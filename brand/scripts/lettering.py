@@ -14,7 +14,8 @@ import pathops
 S = 112.0          # espessura do traço
 X = 500.0          # altura-x
 A = 730.0          # ascendente
-R = X / 2 - S / 2  # raio do eixo das letras redondas (194)
+OS = 12.0          # overshoot: redondas passam 12 da base e da altura-x (correção óptica)
+R = X / 2 - S / 2 + OS  # raio do eixo das letras redondas (206)
 GAP = 38.0         # espaço entre letras
 
 
@@ -112,10 +113,19 @@ def g_b() -> pathops.Path:
     return union(line(H, 0, H, A), ring(CX, X / 2, R))
 
 
+def disk(cx, cy, r) -> pathops.Path:
+    p = pathops.Path()
+    p.moveTo(cx + r, cy)
+    _arc(p, cx, cy, r, 0, 360)
+    p.close()
+    return p
+
+
 def g_e() -> pathops.Path:
     bowl = arc_stroke(CX, X / 2, R, 0, 322)
-    bar = line(H - H, X / 2, CX + R + H, X / 2)
-    return clip_band(union(bowl, bar), 0, X)
+    # barra contida no círculo externo: sem quinas escapando
+    bar = inter(line(CX - R - H, X / 2, CX + R + H, X / 2), disk(CX, X / 2, R + H))
+    return union(bowl, bar)
 
 
 def g_l() -> pathops.Path:
@@ -125,7 +135,7 @@ def g_l() -> pathops.Path:
 def g_t() -> pathops.Path:
     stem_x = 150.0
     stem = line(stem_x, 0, stem_x, 640)
-    bar = line(20, X - H, 300, X - H)
+    bar = line(30, X - H, 268, X - H)
     return union(stem, bar)
 
 

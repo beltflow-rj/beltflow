@@ -62,10 +62,10 @@ def fl_ligature() -> pathops.Path:
     r = 120.0
     fx = H
     lx = fx + 2 * r
-    top = A - H
+    top = A - H + 12.0   # overshoot do arco no topo
     cy = top - r
     arch = union(line(fx, 0, fx, cy), arc_stroke(fx + r, cy, r, 180, 0), line(lx, cy, lx, 0))
-    bar = line(-120, X - H, fx + 120, X - H)
+    bar = line(-78, X - H, fx + 120, X - H)
     g = 16.0
     arch = diff(arch, grow(bar, g))
     return union(arch, bar)

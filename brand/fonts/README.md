@@ -1,2 +1,5 @@
 # Fontes
-Inter e Space Grotesk (variáveis, subconjunto latino), sob a SIL Open Font License 1.1. Usadas só para compor as pranchas da marca. O logotipo v3 é lettering próprio, desenhado em `brand/scripts/lettering.py`, e não depende de fonte.
+- **Manrope** (variável, 200–800, subconjunto latino): família única da interface e da comunicação. SIL Open Font License 1.1.
+- **Inter**: usada só na prancha de conceitos (histórico). SIL Open Font License 1.1.
+
+O logotipo é lettering próprio (`brand/scripts/lettering.py`) e não depende de fonte.
