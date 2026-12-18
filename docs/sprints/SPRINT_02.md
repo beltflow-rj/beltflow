@@ -116,7 +116,8 @@ Estão em `docs/DECISIONS.md`, nas seções "Decisões de implementação da Spr
 - `create_guardian` continua aberto ao professor.
 
 ## Riscos e pendências
-- **CI da Sprint 02:** roda no PR #4. O job de banco aplica as 4 migrations do zero; localmente, o `db:reset` limpo passou.
+- **CI da Sprint 02:** passou no PR #4, no commit `a936afd`, nos jobs `app` e `database`. O job de banco aplica as 4 migrations do zero.
+- **Check da Vercel:** falha no PR #4. A causa provável é a falta das variáveis públicas do Supabase no projeto da Vercel ligado ao repositório; localmente, um build sem elas falha. Os logs da Vercel não foram lidos. Detalhes em `docs/DEPLOYMENT.md`.
 - **Orientação de fotos de retrato:** a regravação no servidor aplica o EXIF, mas falta testar em aparelho real (Android e iOS).
 - **Entrevista com o mestre (D10):** pode mudar status, faixas e a regra do menor.
 - **Revisão jurídica:** texto de ciência (provisório), autorização de imagem de menores e exclusão a pedido do titular (fluxo auditado futuro).

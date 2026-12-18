@@ -1,5 +1,5 @@
 # Configuração de GitHub, Supabase e Vercel
-Nada disto foi executado ainda. Cada passo exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 18/12/2026: o repositório já está ligado a um projeto na Vercel (veja a seção Vercel). As configurações desse projeto não foram conferidas, e os demais passos não foram executados. Cada passo exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
 1. Dar permissão **Write** à conta usada no computador de desenvolvimento (hoje `telesouttax` tem só leitura) — Settings → Collaborators.
@@ -20,6 +20,11 @@ Nada disto foi executado ainda. Cada passo exige ação/aprovação do fundador.
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
 
 ## Vercel
+> **Situação em 18/12/2026:**
+> - Existe o projeto `vertion-stack/beltflow`, ligado ao repositório: cada push cria um build de preview, que aparece nos PRs a partir do #4.
+> - Esses builds falham, provavelmente porque faltam as variáveis do passo 2. O `src/lib/env.ts` valida as três variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
+> - Antes de configurar, confira no painel a branch de produção (o padrão é `main`), a versão do Node e a região.
+
 1. Importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
 2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
 3. Preview nunca aponta para o banco de produção.

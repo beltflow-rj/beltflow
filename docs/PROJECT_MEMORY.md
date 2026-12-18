@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 18/12/2026. O fundador autorizou o push e o PR: a branch da Sprint 02 foi publicada e o **PR #4** foi aberto para `develop`. A Sprint 02 foi concluída e verificada localmente na madrugada, enquanto o fundador dormia.
+> **Última atualização:** 18/12/2026. O fundador autorizou o push e o PR: a branch da Sprint 02 foi publicada, o **PR #4** foi aberto para `develop` e o CI do GitHub passou. A Sprint 02 foi concluída e verificada localmente na madrugada, enquanto o fundador dormia.
 
 ---
 
@@ -10,8 +10,13 @@
 - **Sprint 02 (alunos, responsáveis, professores e configurações): pronta e publicada.**
   - A branch `feature/sprint-02-students` foi publicada no GitHub.
   - O **PR #4** (https://github.com/vertionstack-art/beltflow/pull/4) foi aberto para `develop` em 18/12/2026, com autorização do fundador.
-  - O CI roda no PR.
-  - **O merge não foi feito:** depende do CI verde e de uma autorização expressa do fundador.
+  - **O CI do GitHub passou no PR**, no commit `a936afd`: jobs `app` (lint, typecheck, unitários e build) e `database` (migrations, pgTAP e `db lint`). Os commits seguintes mexem só na documentação.
+  - **O merge não foi feito:** depende de uma autorização expressa do fundador. Antes, confira se o último commit também está verde.
+- **Check "Vercel" falhando no PR #4.** É separado do CI do projeto, que são os dois jobs do GitHub Actions.
+  - Existe um projeto `vertion-stack/beltflow` na Vercel ligado ao repositório. Cada push cria um build de **preview**, não de produção.
+  - O build falha, provavelmente porque o projeto na Vercel não tem `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. O `src/lib/env.ts` valida essas variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
+  - Os logs da Vercel não foram lidos: o conector da Vercel desta sessão não tem acesso ao time `vertion-stack` (erro 403).
+  - **Decisão do fundador:** configurar as variáveis (o que depende de criar o `beltflow-dev` no Supabase) ou desligar os previews até a sprint de deploy. Detalhes em `docs/DEPLOYMENT.md`.
 - **Verificação final:**
   - lint 0;
   - typecheck ok;
@@ -25,7 +30,8 @@
 - **Esperando o fundador:**
   1. Revisar as decisões tomadas sozinho (seção 8, "Decisões a confirmar").
   2. Testar no celular, de preferência uma foto de retrato.
-  3. Com o CI do PR #4 verde, autorizar o **merge em `develop`**. Push e PR já foram feitos.
+  3. Autorizar o **merge do PR #4 em `develop`**. O push e o PR já foram feitos, e o CI do GitHub passou.
+  4. Decidir o que fazer com o projeto da Vercel (veja o item do check "Vercel" acima).
 - **Relatório completo:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
 - **Sprint 03 já planejada:** proposta em `docs/sprints/SPRINT_03_PLAN.md` (turmas, horários, sessões e frequência, com chamada pelo celular), com as decisões D-S3-1 a D-S3-10 e as recomendações. Nada implementado: aguarda aprovação. A branch `feature/sprint-03-classes` deve sair de `develop` depois do merge da Sprint 02.
 - **Frases prontas para um chat novo:**
@@ -109,7 +115,8 @@
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
   - Passou nos PRs #1, #2 e #3.
-  - Na Sprint 02, roda no **PR #4**. Antes do merge, confira o resultado no PR ou com a ferramenta de status do PR.
+  - No **PR #4** (Sprint 02), os dois jobs passaram no commit `a936afd`: `app` em 49 s e `database` em 1 min 33 s. Antes do merge, confira o resultado do último commit no PR.
+- **Vercel:** o projeto `vertion-stack/beltflow` está ligado ao repositório. A partir do PR #4, os PRs mostram os checks "Vercel" e "Vercel Preview Comments". Os previews falham sem as variáveis públicas do Supabase (veja a seção 0).
 - **Pendências no GitHub:**
   - Proteção de `main` e `develop`.
   - Dependabot e Secret scanning.
@@ -257,7 +264,7 @@
 - **Ainda não existe:** turmas, presença, graduação, financeiro, certificados, portais, site, CRM, Intelligence.
 
 ## 10. Sprint 02: estado detalhado
-**Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI roda no PR #4.
+**Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI do GitHub passou no PR #4.
 
 ### Como foi feito (para repetir o método)
 - **Construção:** um Workflow com 5 agentes em paralelo, cada um dono de arquivos disjuntos (cadastro, edição e início; ficha; responsável e configurações; professores; testes unitários). Depois, um revisor adversarial por área e uma passada final de consistência.
@@ -267,7 +274,7 @@
 
 ### Pendente
 1. Aprovação do fundador para as decisões da seção 8. Push e PR já foram autorizados e feitos (PR #4).
-2. CI verde no PR #4 e, depois, autorização expressa do fundador para o merge em `develop`.
+2. Autorização expressa do fundador para o merge do PR #4 em `develop`. O CI do GitHub já passou, no commit `a936afd`.
 3. Teste em aparelho real: foto de retrato no Android e no iOS; uso geral pelo celular.
 4. Débito pequeno:
    - componentes comuns `PageHeader`, `BackLink` e `Callout`;
@@ -300,7 +307,7 @@
   - Orçamento dos planos pagos (D8).
   - Revisão jurídica: LGPD, dados de menores, texto de ciência (D-S2-9), autorização de imagem de menores e exclusão a pedido do titular.
 - **Infraestrutura:**
-  - Criar `beltflow-dev` no Supabase (região São Paulo) e o projeto na Vercel (`docs/DEPLOYMENT.md`).
+  - Criar o `beltflow-dev` no Supabase (região São Paulo) e configurar as variáveis no projeto da Vercel, que já existe e está ligado ao repositório (`docs/DEPLOYMENT.md`).
   - SMTP próprio.
   - CSP.
   - Rate limiting das ações (inclui o envio de foto).
@@ -327,5 +334,8 @@
 - **18/12/2026:** o fundador autorizou o push e o PR.
   - A branch `feature/sprint-02-students` foi publicada, depois de conferir que não havia segredos nem `.env` no diff.
   - O **PR #4** foi aberto para `develop` e vinculado a esta sessão do app.
-  - O CI começou a rodar no PR.
-  - Merge não feito: aguarda CI verde e autorização.
+  - O CI do GitHub passou no PR: os jobs `app` e `database`, no commit `a936afd`.
+  - Apareceu o check "Vercel" falhando. Um projeto na Vercel está ligado ao repositório, e a causa provável é a falta das variáveis públicas do Supabase nesse projeto.
+  - Localmente, um build sem essas variáveis falha da mesma forma esperada. Os logs da Vercel não foram lidos, porque faltou acesso ao time.
+  - O registro está nesta memória e no `docs/DEPLOYMENT.md`.
+  - Merge não feito: aguarda autorização expressa do fundador.
