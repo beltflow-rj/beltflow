@@ -1,6 +1,6 @@
 -- Garantias estruturais: RLS em todas as tabelas, nada para anon.
 begin;
-select plan(7);
+select plan(8);
 
 select is(
   (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -48,6 +48,16 @@ select is(
 select ok(
   not has_column_privilege('authenticated', 'public.academy_invitations', 'token_hash', 'SELECT'),
   'token_hash dos convites não é legível por authenticated'
+);
+
+-- Uma tabela criada depois (como numa migration futura) não pode nascer exposta.
+create table public.__future_table_probe (id int);
+select is(
+  (select count(*)::int from information_schema.role_table_grants
+   where table_schema = 'public' and table_name = '__future_table_probe'
+     and grantee in ('anon', 'authenticated')),
+  0,
+  'Tabelas futuras nascem sem grants para anon/authenticated (default privileges)'
 );
 
 select * from finish();

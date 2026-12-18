@@ -17,6 +17,12 @@ grant usage on schema private to authenticated;
 alter default privileges in schema public revoke execute on functions from public, anon;
 alter default privileges in schema private revoke execute on functions from public, anon;
 
+-- Tabelas/sequências FUTURAS também nascem sem grants para a Data API (deny-by-default),
+-- inclusive no projeto remoto, onde o padrão do Supabase é expor novas tabelas.
+-- Toda migration nova deve conceder explicitamente o mínimo necessário.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+
 -- -----------------------------------------------------------------------------
 -- 1. Tipos
 -- -----------------------------------------------------------------------------
