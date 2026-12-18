@@ -137,8 +137,12 @@ export type ClassDetail = {
   timezone: string;
 };
 
+/**
+ * Turma em que o aluno está matriculado. Vai para o navegador (ficha do aluno): só o que a tela
+ * usa. Há uma matrícula aberta por aluno e turma (class_enrollments_open_unique), então a turma
+ * identifica a linha, e o id da matrícula fica no servidor.
+ */
 export type StudentEnrollment = {
-  enrollmentId: string;
   classId: string;
   className: string;
   classArchived: boolean;
@@ -554,7 +558,7 @@ export async function listStudentEnrollments(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("class_enrollments")
-    .select("id, class_id, starts_on, classes!inner(id, name, archived_at)")
+    .select("class_id, starts_on, classes!inner(id, name, archived_at)")
     .eq("academy_id", academyId)
     .eq("student_id", studentId)
     .is("ends_on", null)
@@ -562,7 +566,6 @@ export async function listStudentEnrollments(
   if (error) throw new Error(ENROLLMENTS_ERROR);
   return (data ?? [])
     .map((e) => ({
-      enrollmentId: e.id,
       classId: e.classes.id,
       className: e.classes.name,
       classArchived: e.classes.archived_at !== null,

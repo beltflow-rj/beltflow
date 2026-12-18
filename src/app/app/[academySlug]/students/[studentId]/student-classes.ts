@@ -13,9 +13,12 @@ import { formatDateBR, STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/s
 // funções. Testado em tests/unit/student-classes-view.test.ts. O banco continua sendo a
 // autoridade: isto só decide o que a tela oferece e como escreve.
 
-/** Turma em que o aluno está matriculado (listStudentEnrollments), só com o que a tela usa. */
+/**
+ * Turma em que o aluno está matriculado (listStudentEnrollments), só com o que a tela usa. A
+ * turma identifica a linha (uma matrícula aberta por aluno e turma): o id da matrícula não vai ao
+ * navegador.
+ */
 export type EnrolledClass = {
-  enrollmentId: string;
   classId: string;
   className: string;
   classArchived: boolean;

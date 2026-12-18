@@ -158,7 +158,7 @@ export function ClassesSection({
         <ul className="grid gap-3">
           {enrollments.map((e) => (
             <li
-              key={e.enrollmentId}
+              key={e.classId}
               className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
             >
               <div className="grid min-w-0 justify-items-start gap-1.5">
