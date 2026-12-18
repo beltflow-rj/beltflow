@@ -386,6 +386,9 @@ isOneToOne: false
               "academy_id": string,"invitation_token": string
             }[]
                            },
+"create_and_link_guardian":
+{ Args: { "p_email": string,"p_full_name": string,"p_is_legal": boolean,"p_phone": string,"p_relationship": Database["public"]['Enums']["guardian_relationship"],"p_student_id": string }; Returns: string
+                           },
 "create_guardian":
 { Args: { "p_academy_id": string,"p_email": string,"p_full_name": string,"p_phone": string }; Returns: string
                            },
