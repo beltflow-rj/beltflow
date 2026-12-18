@@ -1,0 +1,58 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { requireAcademy } from "@/lib/data/academies";
+import { translateDbError } from "@/lib/errors";
+import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
+import { createClient } from "@/lib/supabase/server";
+import { uuidSchema } from "@/lib/validations/schemas";
+import { instructorSchema, settingsSchema } from "@/lib/validations/students";
+
+export async function updateSettingsAction(slug: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { academy } = await requireAcademy(slug);
+  const values = formValues(formData, ["name", "timezone", "phone", "city", "state"]);
+  const parsed = settingsSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const d = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_academy_settings", {
+    p_academy_id: academy.id,
+    p_name: d.name,
+    p_timezone: d.timezone,
+    p_phone: d.phone,
+    p_city: d.city,
+    p_state: d.state,
+  });
+  if (error) return { status: "error", message: translateDbError(error), values };
+  revalidatePath(`/app/${slug}`, "layout");
+  return { status: "success", message: "Configurações salvas.", values };
+}
+
+export async function saveInstructorAction(
+  slug: string,
+  instructorId: string | null,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy } = await requireAcademy(slug);
+  const id = instructorId ? uuidSchema.safeParse(instructorId) : null;
+  if (id && !id.success) return { status: "error", message: "Professor inválido." };
+  const values = formValues(formData, ["fullName", "belt", "degree", "membershipId", "active"]);
+  const parsed = instructorSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const d = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_instructor", {
+    p_academy_id: academy.id,
+    p_instructor_id: sqlNullable(id?.data),
+    p_full_name: d.fullName,
+    p_belt: sqlNullable(d.belt),
+    p_degree: sqlNullable(d.degree),
+    p_membership_id: sqlNullable(d.membershipId),
+    p_active: instructorId ? d.active : true,
+  });
+  if (error) return { status: "error", message: translateDbError(error), values };
+  revalidatePath(`/app/${slug}/instructors`);
+  return { status: "success", message: instructorId ? "Professor atualizado." : "Professor cadastrado." };
+}

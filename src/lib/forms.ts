@@ -38,3 +38,12 @@ export function validationError<T>(
     values: safeValues,
   };
 }
+
+/**
+ * Valor opcional para argumento de RPC. O gerador de tipos do Supabase marca todo
+ * argumento como obrigatório, mas as funções SQL aceitam NULL nesses parâmetros.
+ * Centraliza o cast em um lugar só, em vez de espalhá-lo pelas ações.
+ */
+export function sqlNullable<T>(value: T | "" | null | undefined): T {
+  return (value === "" || value === undefined ? null : value) as T;
+}

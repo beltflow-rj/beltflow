@@ -1,14 +1,16 @@
 import { AppHeader, NavLink } from "@/components/app/app-header";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
+import { can } from "@/lib/permissions/roles";
 
 export default async function AcademyLayout({
   children,
   params,
 }: LayoutProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
-  const { academy, user } = await requireAcademy(academySlug);
+  const { academy, membership, user } = await requireAcademy(academySlug);
   const admin = await isPlatformAdmin();
+  const base = `/app/${academy.slug}`;
 
   return (
     <>
@@ -17,8 +19,13 @@ export default async function AcademyLayout({
         isPlatformAdmin={admin}
         nav={
           <>
-            <NavLink href={`/app/${academy.slug}`}>Início</NavLink>
-            <NavLink href={`/app/${academy.slug}/team`}>Equipe</NavLink>
+            <NavLink href={base}>Início</NavLink>
+            <NavLink href={`${base}/students`}>Alunos</NavLink>
+            <NavLink href={`${base}/instructors`}>Professores</NavLink>
+            <NavLink href={`${base}/team`}>Equipe</NavLink>
+            {can.editSettings(membership.role) ? (
+              <NavLink href={`${base}/settings`}>Configurações</NavLink>
+            ) : null}
           </>
         }
       />
