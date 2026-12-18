@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageUp, LoaderCircle, Trash2 } from "lucide-react";
+import { ImagePlus, ImageUp, LoaderCircle, Trash2 } from "lucide-react";
 import {
   type FormEvent,
   startTransition,
@@ -11,11 +11,11 @@ import {
 } from "react";
 
 import { FormMessage } from "@/components/forms/form-parts";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { removePhotoAction, uploadPhotoAction } from "@/features/students/actions";
 import { type ActionState, initialActionState } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 import { ConfirmStep } from "./confirm-step";
 
@@ -76,6 +76,13 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
   const [preparing, setPreparing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = preparing || uploading;
+  // Nome do arquivo escolhido, guardado com o resultado de envio da hora da escolha:
+  // quando um envio termina com sucesso, o resultado muda e o nome some sozinho.
+  const [chosen, setChosen] = useState<{ name: string; after: ActionState } | null>(null);
+  const chosenName =
+    chosen && !(uploadState !== chosen.after && uploadState.status === "success")
+      ? chosen.name
+      : null;
 
   // O envio é manual (a foto é reduzida antes), então o React não reseta o formulário:
   // depois de um envio bem-sucedido, o arquivo escolhido é limpo aqui.
@@ -124,18 +131,41 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
       {last && !clientError && !busy ? <FormMessage state={state} /> : null}
       <form id="student-photo-form" onSubmit={handleSubmit} noValidate className="grid gap-1.5">
         <Label htmlFor="student-photo">Foto do aluno</Label>
-        <Input
-          ref={fileRef}
-          id="student-photo"
-          name="photo"
-          type="file"
-          accept={accept}
-          disabled={busy}
-          aria-invalid={clientError ? true : undefined}
-          aria-describedby={["student-photo-hint", errorId].filter(Boolean).join(" ")}
-          onChange={() => setClientError(null)}
-          className="file:bg-muted h-auto cursor-pointer py-1.5 file:mr-3 file:h-8 file:cursor-pointer file:items-center file:rounded-md file:px-3"
-        />
+        {/* O botão nativo de arquivo mostra o idioma do navegador ("Choose File"); aqui o input
+            fica acessível mas invisível, e o rótulo estilizado abre o seletor em português. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <input
+            ref={fileRef}
+            id="student-photo"
+            name="photo"
+            type="file"
+            accept={accept}
+            disabled={busy}
+            aria-invalid={clientError ? true : undefined}
+            aria-describedby={["student-photo-hint", errorId].filter(Boolean).join(" ")}
+            onChange={(event) => {
+              setClientError(null);
+              const file = event.currentTarget.files?.[0];
+              setChosen(file ? { name: file.name, after: uploadState } : null);
+            }}
+            className="peer sr-only"
+          />
+          <label
+            htmlFor="student-photo"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-11 cursor-pointer px-4",
+              "peer-focus-visible:border-ring peer-focus-visible:ring-ring/50 peer-focus-visible:ring-3",
+              "peer-disabled:pointer-events-none peer-disabled:opacity-50",
+            )}
+          >
+            <ImagePlus aria-hidden />
+            Escolher foto
+          </label>
+          <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
+            {chosenName ?? "Nenhuma foto escolhida"}
+          </span>
+        </div>
         <p id="student-photo-hint" className="text-muted-foreground text-xs">
           JPG, PNG ou WebP. A foto é reduzida antes do envio.
         </p>

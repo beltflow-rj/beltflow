@@ -20,7 +20,12 @@ export function AppHeader({
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <Logo href="/app" height={24} />
         {nav ? (
-          <nav aria-label="Seções da academia" className="flex flex-wrap gap-1">
+          // No celular o menu vai para a segunda linha, numa faixa só com rolagem lateral
+          // (em vez de quebrar em várias linhas e empurrar o conteúdo para baixo).
+          <nav
+            aria-label="Seções da academia"
+            className="order-last -mx-2 flex w-[calc(100%+1rem)] gap-1 overflow-x-auto px-2 md:order-none md:mx-0 md:w-auto md:flex-wrap md:overflow-visible md:px-0"
+          >
             {nav}
           </nav>
         ) : null}
@@ -46,10 +51,4 @@ export function AppHeader({
   );
 }
 
-export function NavLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Button asChild variant="ghost" className="h-10">
-      <Link href={href}>{children}</Link>
-    </Button>
-  );
-}
+export { NavLink } from "./nav-link";

@@ -19,7 +19,9 @@ export default async function AcademyLayout({
         isPlatformAdmin={admin}
         nav={
           <>
-            <NavLink href={base}>Início</NavLink>
+            <NavLink href={base} exact>
+              Início
+            </NavLink>
             <NavLink href={`${base}/students`}>Alunos</NavLink>
             <NavLink href={`${base}/instructors`}>Professores</NavLink>
             <NavLink href={`${base}/team`}>Equipe</NavLink>
