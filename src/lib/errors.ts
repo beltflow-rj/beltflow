@@ -30,6 +30,28 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   // Revisão de segurança da Sprint 02
   minor_photo_requires_guardian:
     "Para guardar a foto de um menor, vincule antes um responsável legal.",
+  // Sprint 03 — turmas, grade, aulas e chamada
+  class_archived: "Esta turma está arquivada.",
+  class_name_taken: "Já existe uma turma com esse nome.",
+  invalid_schedule:
+    "Revise a grade: dia, horário (HH:MM) e duração de 15 a 300 minutos, sem horários repetidos.",
+  student_not_eligible:
+    "Este aluno não pode entrar na turma nem na chamada (arquivado, inativo ou cancelado).",
+  already_enrolled: "O aluno já está matriculado nesta turma.",
+  not_enrolled: "O aluno não está matriculado nesta turma.",
+  invalid_session: "Informe a data, o horário e a duração da aula.",
+  session_in_future: "Ainda não é possível fazer a chamada de uma aula futura.",
+  schedule_inactive: "Este horário não está mais na grade da turma.",
+  schedule_weekday_mismatch: "Este horário não acontece nesse dia da semana.",
+  correction_window_expired:
+    "O prazo de 48 horas para o professor mexer nesta chamada terminou. Peça ao dono ou ao admin.",
+  session_cancelled: "Esta aula foi cancelada.",
+  session_closed: "Esta chamada já foi fechada.",
+  session_has_attendance:
+    "A chamada já tem marcações. Desfaça as marcações antes de cancelar a aula.",
+  reason_required: "Informe o motivo do cancelamento (de 3 a 300 caracteres).",
+  invalid_attendance: "Não foi possível registrar: revise as marcações.",
+  invalid_period: "Período inválido.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente novamente.";

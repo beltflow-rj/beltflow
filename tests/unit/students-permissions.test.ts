@@ -13,8 +13,9 @@ const ROLES: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
 type Permission = keyof typeof can;
 
 // Matriz esperada: seção 4 de docs/sprints/SPRINT_02_PLAN.md e papéis exigidos pelas RPCs
-// (o db-mirror.test.ts confere o mesmo contra o SQL da migration).
-const EXPECTED: Record<Permission, AcademyRole[]> = {
+// (o db-mirror.test.ts confere o mesmo contra o SQL da migration). As permissões da Sprint 03
+// (turmas e chamada) e a lista completa de can.* ficam em classes-permissions.test.ts.
+const EXPECTED = {
   // "Cadastrar e editar aluno" e mudar status: create_student, update_student, change_student_status, set_student_photo.
   editStudents: ["owner", "admin", "instructor"],
   // "Ver e criar observações privadas": RLS de student_notes e add_student_note. O financeiro não lê.
@@ -31,16 +32,19 @@ const EXPECTED: Record<Permission, AcademyRole[]> = {
   manageInstructors: ["owner", "admin"],
   // "Configurações da academia": update_academy_settings.
   editSettings: ["owner", "admin"],
-};
+} satisfies Partial<Record<Permission, AcademyRole[]>>;
+
+type Sprint02Permission = keyof typeof EXPECTED;
+const SPRINT_02 = Object.keys(EXPECTED) as Sprint02Permission[];
 
 describe("can.* (matriz da Sprint 02)", () => {
-  it("tem exatamente as permissões cobertas por este teste", () => {
-    expect(Object.keys(can).sort()).toEqual(Object.keys(EXPECTED).sort());
+  it("todas as permissões da Sprint 02 continuam em can.*", () => {
+    expect(Object.keys(can)).toEqual(expect.arrayContaining(SPRINT_02));
   });
 
-  for (const permission of Object.keys(EXPECTED) as Permission[]) {
+  for (const permission of SPRINT_02) {
     for (const role of ROLES) {
-      const expected = EXPECTED[permission].includes(role);
+      const expected = (EXPECTED[permission] as AcademyRole[]).includes(role);
       it(`${permission} → ${role}: ${expected ? "permitido" : "negado"}`, () => {
         expect(can[permission](role)).toBe(expected);
       });
@@ -54,8 +58,11 @@ describe("can.* (matriz da Sprint 02)", () => {
     }
   });
 
+  // Na Sprint 03 o financeiro passou a ver só o percentual de frequência (D-S3-10),
+  // conferido em classes-permissions.test.ts.
   it("o financeiro não escreve nada e não vê observações nem fotos", () => {
-    for (const check of Object.values(can)) expect(check("financial")).toBe(false);
+    for (const permission of SPRINT_02)
+      expect(can[permission]("financial"), permission).toBe(false);
   });
 
   it("o professor cadastra e edita, mas não arquiva, não vincula, não gerencia professores nem configurações", () => {
