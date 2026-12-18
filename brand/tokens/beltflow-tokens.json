@@ -1,0 +1,78 @@
+{
+  "brand": "BeltFlow",
+  "version": "3.0.0",
+  "color": {
+    "azul-tatame": "#1B3A6B",
+    "azul-claro": "#8FB3EE",
+    "tinta": "#0E1726",
+    "noite": "#0B1424",
+    "nevoa": "#F4F6F9",
+    "branco": "#FFFFFF",
+    "cinza-texto": "#4A5568",
+    "borda": "#D5DBE4"
+  },
+  "belt": {
+    "branca": "#FFFFFF",
+    "azul": "#1F5FC7",
+    "roxa": "#6B3FB8",
+    "marrom": "#6E4423",
+    "preta": "#111111",
+    "tarja-vermelha": "#C1121F"
+  },
+  "state": {
+    "sucesso": {
+      "claro": "#1F7A3D",
+      "escuro": "#4ADE80"
+    },
+    "aviso": {
+      "claro": "#9A6A12",
+      "escuro": "#E3B341"
+    },
+    "erro": {
+      "claro": "#B42318",
+      "escuro": "#F97066"
+    },
+    "info": {
+      "claro": "#1F5FC7",
+      "escuro": "#8FB3EE"
+    }
+  },
+  "type": {
+    "family": "Manrope",
+    "weights": [
+      400,
+      500,
+      600,
+      700,
+      800
+    ],
+    "scale_px": {
+      "display": 56,
+      "h1": 40,
+      "h2": 30,
+      "h3": 22,
+      "body": 16,
+      "small": 14,
+      "caption": 12
+    },
+    "body_line_height": 1.55,
+    "max_line_chars": 72
+  },
+  "radius_px": {
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "pill": 999
+  },
+  "motion": {
+    "fast_ms": 120,
+    "base_ms": 220,
+    "slow_ms": 480,
+    "easing": "cubic-bezier(0.2, 0.8, 0.2, 1)"
+  },
+  "logo": {
+    "min_width_px": 96,
+    "symbol_min_px": 16,
+    "clear_space": "altura-x (x) em todos os lados"
+  }
+}

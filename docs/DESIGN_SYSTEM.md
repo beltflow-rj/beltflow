@@ -23,3 +23,6 @@ Tokens em `src/app/globals.css`; tema escuro segue `prefers-color-scheme`. Contr
 | Texto secundário escuro | `#A3A3A3` sobre Tatame | 7,54:1 | AAA |
 Acessibilidade aplicada: link "Pular para o conteúdo", foco visível global, labels associados, erros com `aria-invalid`/`aria-describedby`, mensagens com ícone + texto (não só cor), alvos de toque ≥ 40–44 px, `lang="pt-BR"`. Verificado por teste E2E: nenhuma página com rolagem horizontal em celular (Pixel 7).
 Toggle manual claro/escuro: pendente (hoje segue o sistema operacional).
+
+## Identidade v3 (18/12/2026), substitui o que está acima
+A identidade oficial é a v3 (rota Fluxo, tema Tatame azul). Fonte da verdade: `brand/BRAND.md`, o manual `brand/exports/beltflow-manual-de-marca-v3.pdf` e a skill `.claude/skills/beltflow-brand/`. Os tokens Tatame, Energia e Kimono e o wordmark "BELT/FLOW" descritos acima estão obsoletos.

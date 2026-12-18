@@ -18,7 +18,7 @@ export function AppHeader({
   return (
     <header className="bg-card border-b">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <Logo href="/app" />
+        <Logo href="/app" height={24} />
         {nav ? (
           <nav aria-label="Seções da academia" className="flex flex-wrap gap-1">
             {nav}

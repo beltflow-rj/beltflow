@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-12-18 — Identidade visual v3
+### Adicionado
+- Identidade v3 do zero: brief, filosofia visual, lettering próprio "beltflow", símbolo "fl", ícones de app, favicon, patches, grafismo "linha de fluxo", templates e tokens.
+- Manual de marca v3 (PDF, 12 páginas).
+- Exportações pelo Adobe Illustrator: 21 arquivos `.ai` e 21 PDFs vetoriais. PNGs de 16 a 2400 px.
+- Prancha de conceitos (3 rotas, 4 temas) como registro da decisão.
+- Skill do projeto `beltflow-brand` (logo, cores, tipografia, voz, imagem e movimento).
+- App:
+  - tema "Tatame azul" claro e escuro;
+  - fonte Manrope;
+  - logotipo oficial;
+  - `favicon.ico`, `icon.svg`, `apple-icon.png` e `manifest`;
+  - landing nova;
+  - tokens de faixa e de estado;
+  - `prefers-reduced-motion` global.
+
 ## 0.1.0 — 2026-12-18 — Sprint 01: Fundação
 ### Adicionado
 - Aplicação Next.js 16 (App Router, TypeScript strict, Tailwind 4, shadcn/ui) com identidade BeltFlow (claro/escuro, Space Grotesk + Inter, contraste AA).

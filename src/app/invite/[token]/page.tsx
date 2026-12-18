@@ -78,7 +78,7 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-      <Logo className="mb-8 text-2xl" />
+      <Logo className="mb-8" height={36} />
       <main id="conteudo" className="w-full max-w-md">
         <Card>
           <CardHeader>
