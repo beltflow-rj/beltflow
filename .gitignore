@@ -1,6 +1,33 @@
+# dependências
 node_modules/
+.pnp
+.pnp.*
+
+# build
 .next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# testes
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# variáveis de ambiente (nunca commitar segredos)
 .env*
 !.env.example
+
+# plataformas
 .vercel/
-coverage/
+supabase/.temp/
+supabase/.branches/
+supabase/signing_keys.json
+
+# sistema
+.DS_Store
+Thumbs.db
+*.pem
+npm-debug.log*

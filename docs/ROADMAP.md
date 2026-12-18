@@ -12,8 +12,8 @@ Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. N�
 |03–17/03|Landing comercial, assinaturas, onboarding, estudo de caso, vendas|
 
 ## Sprints para Claude
-1. Fundação: Next.js, Supabase, auth, memberships, RLS. Aceite: login, criação de academia, teste negativo entre tenants.
-2. Academias, alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões.
+1. Fundação: Next.js, Supabase, auth, memberships, RLS. Aceite: login, criação de academia, teste negativo entre tenants. **✅ Concluída em 18/12/2026** (ver `docs/sprints/SPRINT_01.md`). Pendente fora do código: push/CI remoto, projetos Supabase/Vercel.
+2. **Próxima.** Academias (configurações/timezone), alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões.
 3. Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico.
 4. Graduação. Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática.
 5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco.
@@ -26,3 +26,9 @@ Prompt recorrente: Leia CLAUDE.md e docs/, implemente somente a sprint N após a
 
 ## Gates
 MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento, backup, feedback e baseline. Lançamento: revisão jurídica/técnica, cobrança testada, suporte, termos, onboarding, estudo de caso autorizado. Se gate falhar, adiar lançamento.
+
+## Status por sprint
+| Sprint | Status | Data | Relatório |
+|---|---|---|---|
+| 01 Fundação | Concluída localmente; aguardando aprovação, push e CI remoto | 18/12/2026 | `docs/sprints/SPRINT_01.md` |
+| 02 Alunos, professores, responsáveis | Não iniciada (aguarda aprovação) | — | — |

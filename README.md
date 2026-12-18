@@ -1,17 +1,33 @@
 # BeltFlow
 **Menos burocracia. Mais Jiu-Jitsu.**
 
-Kit inicial de planejamento e desenvolvimento. Não contém uma aplicação implementada.
+Plataforma SaaS multi-tenant (posicionamento OaaS) para academias de Jiu-Jitsu.
+Status: **Sprint 01 (Fundação) concluída** — autenticação, academias, convites, papéis e isolamento entre academias com RLS testado. Ainda não há módulos de alunos, turmas, graduação ou financeiro.
 
-## Como começar
-1. Crie um repositório privado `beltflow-platform` no GitHub e clone-o localmente.
-2. Copie o conteúdo desta pasta para a raiz do repositório.
-3. Instale Git, Node.js LTS e Claude Code seguindo as instruções oficiais. Crie contas no Supabase e Vercel.
-4. Abra o terminal na raiz do repositório e inicie `claude`.
-5. Cole o conteúdo de `PROMPT_INICIAL.md`. Aprove o planejamento antes de autorizar código.
-6. Crie projetos separados para desenvolvimento e produção; nunca use dados reais em desenvolvimento.
-7. Execute as sprints de `docs/ROADMAP.md`, uma por vez. Registre decisões e testes.
+## Requisitos
+- Node.js 24 LTS (ver `.nvmrc`) e npm
+- Docker Desktop em execução (Supabase local)
+- Git
 
-Links oficiais: https://github.com/ | https://supabase.com/docs | https://vercel.com/docs | https://code.claude.com/docs | https://nextjs.org/docs
+## Primeiros passos (desenvolvimento local)
+```bash
+npm install
+npm run db:start          # sobe Supabase local (portas 55321–55329)
+cp .env.example .env.local # preencha NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY com o valor exibido
+npm run db:reset          # migrations + seed sintético
+npm run dev               # http://localhost:3000
+```
+- Studio do banco: http://127.0.0.1:55323 · E-mails de teste (Mailpit): http://127.0.0.1:55324
+- Login de teste: `superadmin@beltflow.test` / `BeltFlow2026` (somente local)
+
+## Qualidade
+```bash
+npm run check      # lint, typecheck, testes unitários e build
+npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites
+npm run test:e2e   # Playwright: fluxo completo do piloto (desktop + celular)
+```
+
+## Documentação
+`CLAUDE.md` (regras e estado) · `docs/ROADMAP.md` · `docs/DECISIONS.md` · `docs/ARCHITECTURE.md` · `docs/DATABASE.md` · `docs/SECURITY.md` · `docs/DEPLOYMENT.md` · `docs/sprints/`
 
 Nome, preços, cronograma e identidade são propostas aprovadas como direção de projeto; disponibilidade de marca/domínio e preços de fornecedores não foram verificados. Nenhuma integração foi contratada.

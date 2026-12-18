@@ -1,0 +1,27 @@
+# Configuração de GitHub, Supabase e Vercel
+Nada disto foi executado ainda. Cada passo exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+
+## GitHub (`vertionstack-art/beltflow`)
+1. Dar permissão **Write** à conta usada no computador de desenvolvimento (hoje `telesouttax` tem só leitura) — Settings → Collaborators.
+2. Publicar as branches (após aprovação): `main` (produção), `develop` (integração), `feature/*`.
+3. Tornar o repositório **privado** antes de dados reais/piloto (D11).
+4. Proteção de `main` e `develop`: exigir PR, CI verde (`App` e `Database`), sem force-push. Em repositório privado de conta pessoal isso exige GitHub Pro.
+5. Ativar Dependabot alerts e Secret scanning.
+
+## Supabase (projeto remoto)
+1. Criar projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
+2. Authentication → URL Configuration: Site URL = URL da Vercel; Redirect URLs = `https://<dominio>/auth/confirm**` (e a URL de preview, se usada).
+3. Authentication → Providers → Email: confirmação obrigatória; senha mínima 10 com letras e dígitos; "secure password change" ligado.
+4. Data API: a migration já revoga os privilégios padrão de tabelas futuras para `anon`/`authenticated` (deny-by-default). Se o painel oferecer a opção de não expor novas tabelas automaticamente, deixe-a desligada também.
+5. Aplicar migrations **somente com aprovação**: `npx supabase link --project-ref <ref>` → `npx supabase db push`. Nunca rodar o `seed.sql` em produção.
+6. Criar o primeiro Super Admin (uma vez, pelo SQL Editor, após cadastrar a conta e confirmar o e-mail):
+   `insert into public.platform_admins (user_id) select id from auth.users where email = '<seu-email>';`
+7. Rodar o Security Advisor do painel e anexar o resultado ao relatório da sprint.
+8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
+
+## Vercel
+1. Importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
+2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
+3. Preview nunca aponta para o banco de produção.
+4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).
+5. Domínio (Hostinger → DNS para a Vercel) depois da verificação de marca.
