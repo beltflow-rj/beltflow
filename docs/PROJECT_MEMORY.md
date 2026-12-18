@@ -49,18 +49,19 @@
 | Branch | Conteúdo | Situação |
 |---|---|---|
 | `main` | só o kit de planejamento (commit `539f8f4`) | branch padrão do repositório; sem proteção configurada ainda |
-| `develop` | Sprint 01 + identidade v3 (merge `87f94ac`) | integração |
+| `develop` | Sprint 01 + identidade v3 + memória do projeto (último merge `331457c`) | integração |
 | `feature/sprint-01-foundation` | Sprint 01 | **PR #1 mergeado** em 18/12/2026 (`36c6169`) |
 | `feature/brand-identity-v3` | identidade v3 | **PR #2 mergeado** em 18/12/2026 (`87f94ac`) |
 | `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
-| `docs/project-memory` | esta memória e a regra no CLAUDE.md | publicada; **PR #3 aberto** para `develop` (aguarda aprovação para merge) |
+| `docs/project-memory` | esta memória e a regra no CLAUDE.md | **PR #3 mergeado** em 18/12/2026 (`331457c`), CI verde |
+| `chore/project-memory-sync` | atualizações desta memória depois do PR #3 | local, sem push; sobe junto com o próximo trabalho |
 
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
   - Passou nos PRs #1 e #2.
   - Depois do merge do #1, o CI do `develop` foi cancelado porque o push do merge do #2 o substituiu (concorrência do workflow). O CI do merge do #2 no `develop` **passou** (todos os jobs verdes).
-- **Auto-fix do app:** estava ligado nos PRs #1 e #2, que já foram mergeados. Não está ligado no PR #3.
+- **PRs:** #1, #2 e #3 mergeados. Não há PR aberto.
 - **Pendências no GitHub:**
   - Proteção de `main` e `develop` (exigir PR e CI verde).
   - Dependabot e Secret scanning.
@@ -188,3 +189,4 @@ Antes de começar, apresentar plano e critérios de aceitação e **esperar apro
 ## 12. Histórico de atualizações desta memória
 - **18/12/2026:** criação. A Sprint 01 e a identidade v3 estão mergeadas em `develop`. A regra de memória foi registrada no `CLAUDE.md`.
 - **18/12/2026:** branch `docs/project-memory` publicada e PR #3 aberto. O CI do `develop` ficou verde depois do merge do #2.
+- **18/12/2026:** PR #3 mergeado, depois de os 2 checks passarem. Esta atualização fica na branch local `chore/project-memory-sync`.
