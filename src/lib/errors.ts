@@ -56,11 +56,25 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente novamente.";
 
+/** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
+export const NETWORK_ERROR =
+  "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
+
+/**
+ * A chave do erro, quando é uma das nossas (RAISE EXCEPTION '<chave>' nas funções do banco); senão
+ * undefined. Só essa chave pode ir ao navegador: a mensagem bruta de um erro do sistema (tempo
+ * esgotado, deadlock, PostgREST, nome de tabela ou de constraint) nunca sai do servidor.
+ */
+export function dbErrorKey(error: { message?: string } | null): string | undefined {
+  const key = error?.message;
+  return key !== undefined && Object.hasOwn(DB_ERROR_MESSAGES, key) ? key : undefined;
+}
+
 export function translateDbError(error: { message?: string; code?: string } | null): string {
   if (!error) return GENERIC_ERROR;
-  if (error.message && error.message in DB_ERROR_MESSAGES) {
-    return DB_ERROR_MESSAGES[error.message] ?? GENERIC_ERROR;
-  }
+  // Só as chaves do próprio mapa ("constructor" ou "toString" não são chaves nossas).
+  const key = dbErrorKey(error);
+  if (key) return DB_ERROR_MESSAGES[key] ?? GENERIC_ERROR;
   if (error.code === "23514") return "Algum dado não atende às regras de validação.";
   if (error.code === "23505") return "Já existe um registro com estes dados.";
   if (error.code === "42501") return DB_ERROR_MESSAGES.forbidden ?? GENERIC_ERROR;

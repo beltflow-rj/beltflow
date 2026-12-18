@@ -17,13 +17,15 @@ export function SubmitButton({
   ...props
 }: ComponentProps<typeof Button> & { pendingLabel?: string }) {
   const { pending } = useFormStatus();
+  // As props de quem chama vêm antes: um `disabled={false}` explícito não pode destravar o botão
+  // durante o envio, e o botão é sempre de envio.
   return (
     <Button
+      {...props}
       type="submit"
       disabled={pending || props.disabled}
       aria-disabled={pending || props.disabled}
       className={cn("h-11 px-4", className)}
-      {...props}
     >
       {pending ? (
         <>
