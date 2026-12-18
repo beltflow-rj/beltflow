@@ -75,6 +75,31 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - O termo buscado (nome do aluno) vai na URL (`?q=`) e pode ficar no histórico do navegador e nos logs de hospedagem. A retenção de logs será definida no deploy.
 - `create_guardian` continua aberto ao professor, como no plano. Sem vínculo, o cadastro fica solto; o fundador decide se fecha.
 
+## Controles implementados (Sprint 03)
+| Controle | Onde | Evidência |
+|---|---|---|
+| RLS e grants explícitos nas 5 tabelas novas: só leitura para `authenticated` e nenhuma escrita direta (INSERT, UPDATE, DELETE), nem para o dono | migration `20261220000100_classes_attendance.sql` | `12_classes_isolation.sql` (sabotagem: dar escrita em `attendance` é pego) |
+| Isolamento entre academias em turmas, grade, matrículas, aulas e presenças, por UUID conhecido, na leitura e nas 10 RPCs | policies + RPCs | `12_classes_isolation.sql` (sabotagem: `classes_select using (true)` falha em 2 arquivos) |
+| Vínculo impossível entre academias, mesmo por SQL direto: turma e professor, grade e turma, matrícula e aluno ou turma, aula e turma, horário ou professor, presença e aula ou aluno | FKs compostas `(academy_id, ...)` | `15_classes_constraints.sql` (10 violações, cada uma pelo nome da restrição) |
+| Matriz de papéis: dono e admin gerenciam turmas e grade; dono, admin e professor matriculam e fazem a chamada; o financeiro só consulta | `require_role` nas RPCs + `can.*` | `13_classes_roles.sql` (10 RPCs × 4 papéis), unit `classes-permissions` e `db-mirror` |
+| O financeiro não lê o detalhe das presenças (D-S3-10): não lê `attendance` e só pede o resumo dos últimos 30 dias até hoje | policy `attendance_select` + `student_attendance_summary` | `13_classes_roles.sql` (sabotagem: abrir a policy é pego) |
+| Janela de 48 h do professor depois do fim da aula; dono e admin sem janela | `private.session_window_open` (fora do alcance do `authenticated`), espelhada em `canEditSession` | `14_attendance_rules.sql` (no limite exato vale; 1 segundo depois, não), unit `classes-permissions` |
+| Um registro por aluno e aula; uma aula por turma e início, e por horário da grade e data local, inclusive com gravações simultâneas | chave primária, unicidades, `FOR UPDATE` e `on conflict` | `14` e `15`, mais um teste com duas conexões reais |
+| Sem chamada em aula cancelada ou futura; aula só de 2000-01-01 até hoje; hora 24:00 recusada | RPCs + CHECK `class_schedules_starts_before_midnight` | `14_attendance_rules.sql` |
+| O banco decide quem é avulso, e o avulso só pode estar presente; o cliente não envia `drop_in` | `record_attendance` + CHECK `attendance_drop_in_present` | `14` e `15` |
+| JSON das RPCs estrito: chave a mais, tipo errado ou aluno repetido são recusados | `save_class`, `record_attendance` | `14_attendance_rules.sql`, `db-mirror` |
+| Auditoria de todas as escritas, inclusive a correção depois de fechar a chamada (quem, quando, o antes e o depois) | triggers `audit_row` nas 5 tabelas | `15_classes_constraints.sql` |
+| "Hoje", datas e horas no fuso da academia | `private.today_in` e `private.academy_timezone` | `14_attendance_rules.sql` (São Paulo e Manaus) |
+
+## Revisão adversarial do banco da Sprint 03 (2026-12-18)
+- **Método:** um revisor tentou quebrar a migration com sondas reais no banco local, em transações descartadas, com cada papel e entre academias. Cada achado foi confirmado de novo antes da correção, e cada correção ganhou um teste pgTAP que falhava antes dela.
+- **Resultado:** 1 achado médio e 5 baixos ou informativos. Nenhum acesso entre academias, nenhuma escalada de papel.
+  - **Médio:** pelo resumo de frequência, o financeiro remontava a chamada dia a dia (janelas de um dia, ou a diferença entre janelas que deslizam). Corrigido: ele só pede os últimos 30 dias até hoje.
+  - **Baixos e informativos:** trocar o fuso criava uma segunda aula para o mesmo horário; a hora 24:00 era aceita; datas infinitas ou absurdas eram aceitas; a falta errada de um aluno que saiu ficava presa na frequência; um avulso com falta era possível por SQL direto.
+- **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela de 48 h em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
+
+**Risco aceito:** quem consulta o percentual de 30 dias todo dia percebe as variações ao longo do tempo. Isso é inerente a mostrar um percentual.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
 - CSP (Content-Security-Policy) ainda não definida — fazer antes do piloto.
