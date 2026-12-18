@@ -28,15 +28,29 @@ function fromThisSite(request: NextRequest): boolean {
  * para quem entra depois na mesma aba), pergunta antes de sair quando há marcação a caminho ou com
  * falha (beforeunload), e o pedido não espera na fila de Server Actions do Next atrás de uma
  * gravação parada. Depois de encerrar a sessão, vai para /login (303: o navegador segue com GET).
+ *
+ * A sessão sai deste aparelho mesmo quando o servidor de autenticação não responde (rede fora,
+ * erro 5xx, limite de pedidos): no escopo global, o Supabase só apaga a sessão local depois que o
+ * /logout dá certo, e a pessoa veria o login com a sessão ainda no navegador (no tablet da
+ * academia, quem pegasse o aparelho entraria na conta anterior). Com erro, encerra a sessão local
+ * (sem depender da rede); e a resposta apaga todo cookie de sessão do Supabase que veio no pedido.
  */
 export async function POST(request: NextRequest) {
   if (!fromThisSite(request)) {
     return new NextResponse("Pedido recusado.", { status: 403 });
   }
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    console.error("[sign-out] O servidor de autenticação não encerrou a sessão:", error.message);
+    await supabase.auth.signOut({ scope: "local" });
+  }
   const login = request.nextUrl.clone();
   login.pathname = "/login";
   login.search = "";
-  return NextResponse.redirect(login, 303);
+  const response = NextResponse.redirect(login, 303);
+  for (const { name } of request.cookies.getAll()) {
+    if (name.startsWith("sb-")) response.cookies.set(name, "", { path: "/", maxAge: 0 });
+  }
+  return response;
 }

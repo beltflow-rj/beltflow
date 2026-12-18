@@ -1,9 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { SESSION_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/types/database";
 
 const PROTECTED_PREFIXES = ["/app", "/platform", "/account", "/update-password"];
+
+/**
+ * Chamada de Server Action (POST com o cabeçalho Next-Action, como o navegador do app a faz).
+ * O redirecionamento do proxy não serve para ela: o fetch seguiria o 307 como POST até /login, a
+ * resposta não seria de Server Action, e a tela diria "sem conexão" em vez de levar ao login (a
+ * chamada mostraria cada marcação como não salva). A ação passa, e ela mesma exige a sessão:
+ * requireUser/requireAcademy redirecionam para o login de um jeito que o Next entende, e
+ * recordAttendanceAction devolve "Sua sessão expirou" para a linha.
+ */
+function isServerAction(request: NextRequest): boolean {
+  return request.method === "POST" && request.headers.has("next-action");
+}
 
 /**
  * Renova a sessão do Supabase a cada navegação e protege rotas autenticadas.
@@ -17,6 +30,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -44,7 +58,7 @@ export async function updateSession(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
 
-  if (!isAuthenticated && isProtected) {
+  if (!isAuthenticated && isProtected && !isServerAction(request)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
