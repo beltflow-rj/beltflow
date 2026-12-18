@@ -10,6 +10,8 @@ import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
+import { getStudentAttendance } from "@/lib/data/attendance";
+import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
 import {
   getAcademySettings,
   getStudent,
@@ -30,15 +32,19 @@ import {
   STUDENT_STATUS_LABELS,
   todayIn,
 } from "@/lib/students/domain";
+import { emptySection, loadSection } from "@/lib/sections";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from "@/lib/validations/students";
 import { cn } from "@/lib/utils";
 
 import { ArchiveControl } from "./archive-control";
+import { AttendanceSection } from "./attendance-section";
+import { ClassesSection } from "./classes-section";
 import { EmailLink, PhoneLink } from "./contact-links";
 import { GuardiansSection } from "./guardians-section";
 import { NoteForm } from "./note-form";
 import { StatusForm } from "./status-form";
+import { enrollmentControls } from "./student-classes";
 import { StudentPhotoForm } from "./student-photo";
 
 export const metadata: Metadata = { title: "Ficha do aluno" };
@@ -118,6 +124,16 @@ function Byline({
   );
 }
 
+/** Seção que não carregou (o resto da ficha continua): ícone + texto, sem botão inerte. */
+function SectionUnavailable({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-muted-foreground flex items-start gap-2 text-sm">
+      <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 function Callout({ tone, children }: { tone: "info" | "warning"; children: ReactNode }) {
   const Icon = tone === "info" ? Info : TriangleAlert;
   return (
@@ -146,14 +162,24 @@ export default async function StudentPage({
   const canEditGuardians = can.editGuardians(role);
   const canLink = can.linkGuardians(role);
 
-  const [settings, student, academyGuardians] = await Promise.all([
-    getAcademySettings(academy.id),
-    getStudent(academy.id, id.data, {
-      withNotes: can.seeNotes(role),
-      withPhoto: can.seePhotos(role),
-    }),
-    canLink ? listGuardians(academy.id) : Promise.resolve([]),
-  ]);
+  // Turmas e frequência (Sprint 03) vêm junto: o DAL devolve null ou [] para aluno de outra
+  // academia, e a página responde notFound() logo abaixo. A frequência já chega cortada para o
+  // papel (o financeiro recebe só o percentual, D-S3-10). As duas seções falham sozinhas
+  // (loadSection): a ficha continua aparecendo, com a seção avisando que está indisponível.
+  const [settings, student, academyGuardians, attendance, enrollments, enrollOptions] =
+    await Promise.all([
+      getAcademySettings(academy.id),
+      getStudent(academy.id, id.data, {
+        withNotes: can.seeNotes(role),
+        withPhoto: can.seePhotos(role),
+      }),
+      canLink ? listGuardians(academy.id) : Promise.resolve([]),
+      loadSection(getStudentAttendance(academy.id, id.data, { role })),
+      loadSection(listStudentEnrollments(academy.id, id.data)),
+      can.manageEnrollments(role)
+        ? loadSection(listEnrollableClasses(academy.id, id.data))
+        : emptySection([]),
+    ]);
   if (!student) notFound();
 
   const timeZone = settings.timezone;
@@ -173,6 +199,10 @@ export default async function StudentPage({
   const guardianOptions: GuardianOption[] = academyGuardians
     .filter((g) => !linkedIds.has(g.id))
     .map((g) => ({ id: g.id, label: guardianOptionLabel(g) }));
+  // Aluno arquivado: sem ação de matrícula. Inativo ou cancelado: só "Remover" (o banco recusaria
+  // a matrícula nova com student_not_eligible). Sem as opções (falha ao carregar), sem matricular.
+  const enrollment = enrollmentControls(role, student);
+  const canEnrollNow = enrollment.canEnroll && enrollOptions.ok;
 
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
@@ -234,10 +264,10 @@ export default async function StudentPage({
       </div>
 
       {/*
-        Celular: uma coluna, na ordem dados, responsáveis, status, histórico, ciência e observações.
-        Telas grandes: dados, responsáveis e observações à esquerda; status, histórico e ciência à
-        direita, ocupando as duas linhas (a linha 2 é 1fr, então a coluna da direita não abre
-        espaço entre os cartões da esquerda).
+        Celular: uma coluna, na ordem dados, turmas, frequência, responsáveis, status, histórico,
+        ciência e observações. Telas grandes: dados, turmas, frequência, responsáveis e observações
+        à esquerda; status, histórico e ciência à direita, ocupando as duas linhas (a linha 2 é
+        1fr, então a coluna da direita não abre espaço entre os cartões da esquerda).
       */}
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="grid min-w-0 gap-6 lg:col-start-1 lg:row-start-1">
@@ -291,6 +321,54 @@ export default async function StudentPage({
               ) : null}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <SectionTitle>Turmas</SectionTitle>
+            </CardHeader>
+            <CardContent>
+              {enrollments.ok ? (
+                <ClassesSection
+                  slug={academy.slug}
+                  studentId={student.id}
+                  studentName={student.fullName}
+                  enrollments={enrollments.value}
+                  // Para o navegador vão só as opções que a pessoa pode usar.
+                  options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}
+                  canEnroll={canEnrollNow}
+                  canUnenroll={enrollment.canUnenroll}
+                  blockedReason={
+                    enrollment.canEnroll && !enrollOptions.ok
+                      ? "Não foi possível carregar as turmas para matricular. Recarregue a página para tentar de novo."
+                      : enrollment.blockedReason
+                  }
+                />
+              ) : (
+                <SectionUnavailable>
+                  Não foi possível carregar as turmas do aluno agora. Recarregue a página para
+                  tentar de novo.
+                </SectionUnavailable>
+              )}
+            </CardContent>
+          </Card>
+
+          {!attendance.ok || attendance.value ? (
+            <Card>
+              <CardHeader>
+                <SectionTitle>Frequência</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                {attendance.ok && attendance.value ? (
+                  <AttendanceSection slug={academy.slug} attendance={attendance.value} />
+                ) : (
+                  <SectionUnavailable>
+                    Não foi possível carregar a frequência agora. Recarregue a página para tentar de
+                    novo.
+                  </SectionUnavailable>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>
