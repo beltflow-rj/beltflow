@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test";
+
+import { formAlert, signIn, signOut, signUpAndConfirm, SUPER_ADMIN, uniqueSuffix } from "./helpers";
+
+test.describe("Fundação — fluxo completo do piloto", () => {
+  test("visitante é redirecionado para o login ao acessar área protegida", async ({ page }) => {
+    await page.goto("/app");
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp/);
+    await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+  });
+
+  test("login com senha errada mostra erro genérico", async ({ page }) => {
+    await signIn(page, SUPER_ADMIN.email, "SenhaErrada123", { expectSuccess: false });
+    await expect(formAlert(page)).toContainText("E-mail ou senha inválidos");
+  });
+
+  test("open redirect é bloqueado no parâmetro next", async ({ page }) => {
+    await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password, { next: "//evil.example.com" });
+    await expect(page).toHaveURL(/localhost:3000\/app/);
+  });
+
+  test("Super Admin cria academia → dono se cadastra, confirma e-mail, aceita convite → convida professor → isolamento", async ({
+    page,
+  }) => {
+    const id = uniqueSuffix();
+    const academyName = `Academia E2E ${id}`;
+    const slug = `academia-e2e-${id}`;
+    const ownerEmail = `mestre-${id}@beltflow.test`;
+
+    // 1. Super Admin cria a academia e obtém o convite do dono.
+    await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto("/platform");
+    await page.getByLabel("Nome da academia").fill(academyName);
+    await expect(page.getByLabel("Identificador na URL")).toHaveValue(slug);
+    await page.getByLabel("E-mail do dono (mestre)").fill(ownerEmail);
+    await page.getByRole("button", { name: "Criar academia" }).click();
+    const inviteUrl = await page.getByLabel(/Convite de dono/).inputValue();
+    expect(inviteUrl).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+    await expect(page.getByRole("cell", { name: academyName })).toBeVisible();
+
+    // Super Admin NÃO ganha acesso aos dados da academia.
+    await page.goto(`/app/${slug}`);
+    await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+    await page.goto("/platform");
+    await signOut(page);
+
+    // 2. Convite sem login pede para entrar/criar conta.
+    const invitePath = new URL(inviteUrl).pathname;
+    await page.goto(invitePath);
+    await expect(page.getByText("entre ou crie uma conta")).toBeVisible();
+
+    // 3. Dono cria conta, confirma e-mail e volta ao convite autenticado.
+    await signUpAndConfirm(page, "Mestre Teste", ownerEmail, invitePath);
+    await expect(page).toHaveURL(new RegExp(`${invitePath}$`));
+    await expect(page.getByText(academyName)).toBeVisible();
+    await page.getByRole("button", { name: "Aceitar convite" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
+    await expect(page.getByText("Dono / Mestre")).toBeVisible();
+
+    // 4. Token de convite não pode ser reutilizado.
+    await page.goto(invitePath);
+    await expect(page.getByText("Este convite já foi aceito.")).toBeVisible();
+
+    // 5. Dono convida um professor.
+    await page.goto(`/app/${slug}/team`);
+    await page.getByLabel("E-mail da pessoa").fill(`professor-${id}@beltflow.test`);
+    await page.getByRole("button", { name: "Gerar convite" }).click();
+    await expect(page.getByLabel("Link de convite")).toHaveValue(/\/invite\//);
+    await expect(
+      page.getByRole("listitem").filter({ hasText: `professor-${id}@beltflow.test` }),
+    ).toContainText("Professor");
+
+    // 6. Isolamento: dono não acessa outra academia nem a área de plataforma.
+    await page.goto("/app/academia-que-nao-e-minha");
+    await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+    await page.goto("/platform");
+    await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+  });
+});
