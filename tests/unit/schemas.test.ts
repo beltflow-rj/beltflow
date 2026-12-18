@@ -103,6 +103,25 @@ describe("safeNextPath (proteção contra open redirect)", () => {
   ])("%s → %s", (input, expected) => {
     expect(safeNextPath(input)).toBe(expected);
   });
+
+  // O navegador descarta TAB/CR/LF em URLs e trata "\" como "/": "/\t/evil.com" vira "//evil.com".
+  it.each([
+    ["/\t/evil.example", "TAB"],
+    ["/\n/evil.example", "LF"],
+    ["/\r/evil.example", "CR"],
+    ["\t//evil.example", "TAB no início"],
+    ["/app\\..\\..\\/evil.example", "barra invertida no meio"],
+    ["/\u0000/evil.example", "NUL"],
+  ])("recusa caractere de controle ou barra invertida: %j (%s)", (input) => {
+    expect(safeNextPath(input)).toBe("/app");
+  });
+
+  it("mantém query e âncora de caminhos internos e normaliza pontos", () => {
+    expect(safeNextPath("/app/academia-a/students?q=joao#lista")).toBe(
+      "/app/academia-a/students?q=joao#lista",
+    );
+    expect(safeNextPath("/app/../platform")).toBe("/platform");
+  });
 });
 
 describe("suggestSlug", () => {
