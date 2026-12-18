@@ -1,15 +1,17 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Info } from "lucide-react";
+import { Info, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { startTransition, useActionState, useRef } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { type ActionState, initialActionState } from "@/lib/forms";
 import { BELTS, DATA_NOTICE_TEXT, isMinor, maxDegree, type BeltColor } from "@/lib/students/domain";
-import { createStudentSchema, studentSchema } from "@/lib/validations/students";
+import { createStudentSchema, MIN_BIRTH_DATE, studentSchema } from "@/lib/validations/students";
 
 type Values = {
   fullName: string;
@@ -32,7 +34,12 @@ type Props = {
 };
 
 export function StudentForm({ mode, action, today, defaults, cancelHref }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>(action, initialActionState);
+  // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
+  // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
+  const [state, formAction, isPending] = useActionState<ActionState, FormData>(
+    action,
+    initialActionState,
+  );
   const formRef = useRef<HTMLFormElement>(null);
   const schema = mode === "create" ? createStudentSchema : studentSchema;
   const form = useForm<Values>({
@@ -52,10 +59,11 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
       ...defaults,
     },
   });
-  const { register, formState, watch, setError } = form;
+  const { register, formState, control, getValues, setError } = form;
 
-  const birthDate = watch("birthDate");
-  const belt = watch("declaredBelt") as BeltColor | "";
+  // useWatch (e não watch) para o React Compiler conseguir memoizar o componente.
+  const birthDate = useWatch({ control, name: "birthDate" });
+  const belt = useWatch({ control, name: "declaredBelt" }) as BeltColor | "";
   const minor = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) && isMinor(birthDate, today);
   const degrees = Array.from({ length: maxDegree(belt || null) + 1 }, (_, i) => i);
 
@@ -65,6 +73,8 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
     return state.fieldErrors?.[name];
   };
 
+  const pendingLabel = mode === "create" ? "Cadastrando…" : "Salvando…";
+
   return (
     <form
       ref={formRef}
@@ -73,10 +83,12 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
       className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
+        if (isPending) return;
         void form.handleSubmit(() => {
-          if (mode === "create" && minor && watch("status") === "active") {
+          if (mode === "create" && minor && getValues("status") === "active") {
             setError("status", {
-              message: "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
+              message:
+                "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
             });
             return;
           }
@@ -86,13 +98,21 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
     >
       <FormMessage state={state} />
 
-      <Field label="Nome completo" autoComplete="off" errors={err("fullName")} {...register("fullName")} />
+      <Field
+        label="Nome completo"
+        autoComplete="off"
+        required
+        errors={err("fullName")}
+        {...register("fullName")}
+      />
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field
           label="Data de nascimento"
           type="date"
+          min={MIN_BIRTH_DATE}
           max={today}
+          required
           errors={err("birthDate")}
           {...register("birthDate")}
         />
@@ -100,7 +120,11 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
           label="Data de matrícula"
           type="date"
           max={today}
-          hint="Se ficar em branco, vale a data de hoje."
+          hint={
+            mode === "create"
+              ? "Se ficar em branco, vale a data de hoje."
+              : "Se ficar em branco, a data já registrada é mantida."
+          }
           errors={err("enrolledOn")}
           {...register("enrolledOn")}
         />
@@ -110,19 +134,15 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            Menor de 18 anos. O contato principal será o do responsável, e o aluno só fica ativo depois de ter um
-            responsável legal vinculado.
+            Menor de 18 anos. O contato principal será o do responsável, e o aluno só fica ativo
+            depois de ter um responsável legal vinculado.
           </p>
         </div>
       ) : null}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field
+        <PhoneField
           label={minor ? "Telefone do aluno (opcional)" : "Telefone (opcional)"}
-          type="tel"
-          inputMode="tel"
-          autoComplete="off"
-          hint="Com DDD. Ex.: 21 99999-0000"
           errors={err("phone")}
           {...register("phone")}
         />
@@ -138,8 +158,8 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
 
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
-          label="Faixa atual (declarada)"
-          hint="A graduação oficial chega com o módulo de graduação."
+          label="Faixa declarada"
+          hint="A faixa que o aluno informa. Não substitui a graduação oficial."
           errors={err("declaredBelt")}
           {...register("declaredBelt")}
         >
@@ -150,7 +170,12 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
             </option>
           ))}
         </SelectField>
-        <SelectField label="Grau" disabled={!belt} errors={err("declaredDegree")} {...register("declaredDegree")}>
+        <SelectField
+          label="Grau"
+          disabled={!belt}
+          errors={err("declaredDegree")}
+          {...register("declaredDegree")}
+        >
           <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
           {belt
             ? degrees.slice(1).map((d) => (
@@ -165,18 +190,38 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
       {mode === "create" ? (
         <>
           <SelectField label="Status inicial" errors={err("status")} {...register("status")}>
-            <option value="experimental">Experimental (aula experimental ou período de teste)</option>
+            <option value="experimental">
+              Experimental (aula experimental ou período de teste)
+            </option>
             <option value="active">Ativo</option>
           </SelectField>
-          <CheckboxField label={DATA_NOTICE_TEXT} errors={err("dataNotice")} {...register("dataNotice")} />
+          <CheckboxField
+            label={DATA_NOTICE_TEXT}
+            errors={err("dataNotice")}
+            {...register("dataNotice")}
+          />
         </>
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel="Salvando…">{mode === "create" ? "Cadastrar aluno" : "Salvar alterações"}</SubmitButton>
-        <a href={cancelHref} className="text-primary inline-flex h-11 items-center px-2 text-sm font-semibold hover:underline">
+        <SubmitButton pendingLabel={pendingLabel} disabled={isPending}>
+          {isPending ? (
+            <>
+              <LoaderCircle className="animate-spin" aria-hidden />
+              {pendingLabel}
+            </>
+          ) : mode === "create" ? (
+            "Cadastrar aluno"
+          ) : (
+            "Salvar aluno"
+          )}
+        </SubmitButton>
+        <Link
+          href={cancelHref}
+          className="text-primary inline-flex h-11 items-center px-2 text-sm font-semibold underline-offset-4 hover:underline"
+        >
           Cancelar
-        </a>
+        </Link>
       </div>
     </form>
   );

@@ -12,7 +12,15 @@ type SelectFieldProps = ComponentProps<typeof NativeSelect> & {
 };
 
 /** Seletor acessível no mesmo padrão do Field: label, dica e erro ligados por aria. */
-export function SelectField({ name, label, hint, errors, className, children, ...props }: SelectFieldProps) {
+export function SelectField({
+  name,
+  label,
+  hint,
+  errors,
+  className,
+  children,
+  ...props
+}: SelectFieldProps) {
   const id = props.id ?? `field-${name}`;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = errors?.length ? `${id}-error` : undefined;
@@ -54,7 +62,11 @@ export function CheckboxField({ name, label, errors, className, ...props }: Chec
   const errorId = errors?.length ? `${id}-error` : undefined;
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
+      {/* min-h-11 e py-2: a linha inteira é área de toque de pelo menos 44 px. */}
+      <label
+        htmlFor={id}
+        className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm leading-relaxed"
+      >
         <input
           id={id}
           name={name}

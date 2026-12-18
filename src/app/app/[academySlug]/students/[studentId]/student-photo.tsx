@@ -1,0 +1,189 @@
+"use client";
+
+import { ImageUp, LoaderCircle, Trash2 } from "lucide-react";
+import {
+  type FormEvent,
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { FormMessage } from "@/components/forms/form-parts";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { removePhotoAction, uploadPhotoAction } from "@/features/students/actions";
+import { type ActionState, initialActionState } from "@/lib/forms";
+
+import { ConfirmStep } from "./confirm-step";
+
+const MAX_SIDE = 800;
+const JPEG_QUALITY = 0.85;
+
+/**
+ * Reduz a foto no navegador antes do envio: fotos de celular têm de 3 a 8 MB e o limite é 2 MB.
+ * Redesenhar no canvas e reencodar como JPEG também descarta os metadados EXIF do arquivo
+ * original (localização GPS, modelo do aparelho, data e hora), que não precisam sair do celular.
+ */
+async function shrinkPhoto(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas indisponível.");
+    // Sem fundo, a transparência de um PNG viraria preto no JPEG.
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+    );
+    if (!blob) throw new Error("Falha ao gerar o JPEG.");
+    return new File([blob], "foto.jpg", { type: "image/jpeg" });
+  } finally {
+    bitmap.close();
+  }
+}
+
+type Props = {
+  slug: string;
+  studentId: string;
+  hasPhoto: boolean;
+  /** Limites vindos do servidor (PHOTO_MAX_BYTES e PHOTO_TYPES), que revalida tudo no envio. */
+  maxBytes: number;
+  accept: string;
+};
+
+export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }: Props) {
+  const [uploadState, uploadAction, uploading] = useActionState<ActionState, FormData>(
+    uploadPhotoAction.bind(null, slug, studentId),
+    initialActionState,
+  );
+  const [removeState, removeAction] = useActionState<ActionState, FormData>(
+    removePhotoAction.bind(null, slug, studentId),
+    initialActionState,
+  );
+  const [last, setLast] = useState<"upload" | "remove" | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const busy = preparing || uploading;
+
+  // O envio é manual (a foto é reduzida antes), então o React não reseta o formulário:
+  // depois de um envio bem-sucedido, o arquivo escolhido é limpo aqui.
+  useEffect(() => {
+    if (uploadState.status === "success" && fileRef.current) fileRef.current.value = "";
+  }, [uploadState]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setLast("upload");
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      setClientError("Escolha uma foto.");
+      return;
+    }
+    setClientError(null);
+    setPreparing(true);
+    let photo: File;
+    try {
+      photo = await shrinkPhoto(file);
+    } catch {
+      setPreparing(false);
+      setClientError("Não foi possível ler esta imagem. Use uma foto JPG, PNG ou WebP.");
+      return;
+    }
+    if (photo.size > maxBytes) {
+      setPreparing(false);
+      setClientError("A foto pode ter no máximo 2 MB.");
+      return;
+    }
+    const formData = new FormData();
+    formData.set("photo", photo);
+    // "preparing" só volta a false quando o envio termina (mesma transição): o botão não pisca.
+    startTransition(() => {
+      setPreparing(false);
+      uploadAction(formData);
+    });
+  }
+
+  const state = last === "remove" ? removeState : uploadState;
+  const errorId = clientError ? "student-photo-error" : undefined;
+
+  return (
+    <div className="grid gap-3">
+      {last && !clientError && !busy ? <FormMessage state={state} /> : null}
+      <form id="student-photo-form" onSubmit={handleSubmit} noValidate className="grid gap-1.5">
+        <Label htmlFor="student-photo">Foto do aluno</Label>
+        <Input
+          ref={fileRef}
+          id="student-photo"
+          name="photo"
+          type="file"
+          accept={accept}
+          disabled={busy}
+          aria-invalid={clientError ? true : undefined}
+          aria-describedby={["student-photo-hint", errorId].filter(Boolean).join(" ")}
+          onChange={() => setClientError(null)}
+          className="file:bg-muted h-auto cursor-pointer py-1.5 file:mr-3 file:h-8 file:cursor-pointer file:items-center file:rounded-md file:px-3"
+        />
+        <p id="student-photo-hint" className="text-muted-foreground text-xs">
+          JPG, PNG ou WebP. A foto é reduzida antes do envio.
+        </p>
+        {/* role="alert": este erro nasce no navegador, sem a FormMessage que o leitor de tela anuncia. */}
+        {clientError ? (
+          <p id="student-photo-error" role="alert" className="text-destructive text-xs">
+            {clientError}
+          </p>
+        ) : null}
+      </form>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button
+          type="submit"
+          form="student-photo-form"
+          className="h-11 px-4"
+          disabled={busy}
+          aria-disabled={busy}
+        >
+          {busy ? (
+            <>
+              <LoaderCircle className="animate-spin" aria-hidden />
+              {uploading ? "Enviando…" : "Preparando foto…"}
+            </>
+          ) : (
+            <>
+              <ImageUp aria-hidden />
+              Enviar foto
+            </>
+          )}
+        </Button>
+        {hasPhoto ? (
+          <ConfirmStep
+            confirmLabel="Confirmar remoção"
+            pendingLabel="Removendo…"
+            description="A foto atual será apagada."
+            action={removeAction}
+            onSubmit={() => {
+              // Um erro antigo de envio esconderia o resultado da remoção (ver a FormMessage acima).
+              setClientError(null);
+              setLast("remove");
+            }}
+            triggerClassName="h-11 px-4"
+          >
+            <Trash2 aria-hidden />
+            Remover foto
+          </ConfirmStep>
+        ) : null}
+      </div>
+    </div>
+  );
+}

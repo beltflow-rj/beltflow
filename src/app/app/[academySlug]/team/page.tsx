@@ -39,13 +39,20 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
   const roles = assignableRoles(membership.role);
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-bold">Equipe</h1>
+    <div className="mt-2 grid gap-6">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-3xl break-words">Equipe</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Quem tem acesso ao painel da academia.
+          </p>
+        </div>
+      </div>
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Membros</h2>
+            <h2 className="text-lg">Membros</h2>
           </CardTitle>
           <CardDescription>Pessoas com acesso ao painel desta academia.</CardDescription>
         </CardHeader>
@@ -104,7 +111,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
           <Card>
             <CardHeader>
               <CardTitle>
-                <h2>Convidar pessoa</h2>
+                <h2 className="text-lg">Convidar pessoa</h2>
               </CardTitle>
               <CardDescription>
                 O convite gera um link de uso único, válido por 7 dias, vinculado ao e-mail
@@ -119,7 +126,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
           <Card>
             <CardHeader>
               <CardTitle>
-                <h2>Convites pendentes</h2>
+                <h2 className="text-lg">Convites pendentes</h2>
               </CardTitle>
             </CardHeader>
             <CardContent>

@@ -1,0 +1,37 @@
+"use client";
+
+import { useActionState } from "react";
+
+import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { TextareaField } from "@/components/forms/textarea-field";
+import { addNoteAction } from "@/features/students/actions";
+import { type ActionState, initialActionState } from "@/lib/forms";
+
+type Props = { slug: string; studentId: string };
+
+/** Nova observação privada. Depois do envio o React limpa o campo; em erro, o texto volta. */
+export function NoteForm({ slug, studentId }: Props) {
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    addNoteAction.bind(null, slug, studentId),
+    initialActionState,
+  );
+
+  return (
+    <form action={formAction} noValidate className="grid gap-4">
+      <FormMessage state={state} />
+      <TextareaField
+        id="note-body"
+        name="body"
+        label="Nova observação"
+        required
+        maxLength={2000}
+        rows={3}
+        defaultValue={state.status === "error" ? (state.values?.body ?? "") : ""}
+        errors={state.fieldErrors?.body}
+      />
+      <SubmitButton pendingLabel="Registrando…" className="justify-self-start">
+        Registrar observação
+      </SubmitButton>
+    </form>
+  );
+}

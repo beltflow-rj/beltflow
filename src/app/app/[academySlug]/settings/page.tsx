@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { updateSettingsAction } from "@/features/academy/actions";
+import { requireAcademy } from "@/lib/data/academies";
+import { getAcademySettings } from "@/lib/data/students";
+import { can } from "@/lib/permissions/roles";
+import { formatPhoneBR } from "@/lib/students/domain";
+
+import { SettingsForm } from "./settings-form";
+
+export const metadata: Metadata = { title: "Configurações" };
+
+export default async function SettingsPage({ params }: PageProps<"/app/[academySlug]/settings">) {
+  const { academySlug } = await params;
+  const { academy, membership } = await requireAcademy(academySlug);
+  // Só dono e admin configuram a academia; para os outros papéis a página não existe (404).
+  if (!can.editSettings(membership.role)) notFound();
+
+  const settings = await getAcademySettings(academy.id);
+
+  return (
+    <div className="mt-2 grid gap-6">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-3xl break-words">Configurações</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Dados da academia e fuso horário.</p>
+        </div>
+      </div>
+
+      <Card className="max-w-2xl">
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-lg">Dados da academia</h2>
+          </CardTitle>
+          <CardDescription>O nome aparece para toda a equipe no painel.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SettingsForm
+            action={updateSettingsAction.bind(null, academy.slug)}
+            defaults={{
+              name: academy.name,
+              timezone: settings.timezone,
+              phone: formatPhoneBR(settings.phone),
+              city: settings.city ?? "",
+              state: settings.state ?? "",
+            }}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

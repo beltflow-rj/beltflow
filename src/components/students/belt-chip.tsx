@@ -17,7 +17,10 @@ export function BeltChip({
   className?: string;
   compact?: boolean;
 }) {
-  if (!belt) return <span className={cn("text-muted-foreground text-sm", className)}>Faixa não informada</span>;
+  if (!belt)
+    return (
+      <span className={cn("text-muted-foreground text-sm", className)}>Faixa não informada</span>
+    );
   const info = BELTS.find((b) => b.value === belt);
   const [main, stripe] = info?.colors ?? ["#ffffff"];
   const label = `${info?.label ?? belt}${degree ? `, ${degree}º grau` : ""}`;
@@ -29,7 +32,10 @@ export function BeltChip({
         style={{ background: main }}
       >
         {stripe ? (
-          <span className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2" style={{ background: stripe }} />
+          <span
+            className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2"
+            style={{ background: stripe }}
+          />
         ) : null}
       </span>
       {compact ? <span className="sr-only">{label}</span> : <span>{label}</span>}

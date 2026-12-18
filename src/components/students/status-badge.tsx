@@ -12,7 +12,13 @@ const STYLE: Record<StudentStatus, { icon: typeof CircleCheck; className: string
 };
 
 /** Status do aluno: ícone + texto (nunca só cor). */
-export function StudentStatusBadge({ status, className }: { status: StudentStatus; className?: string }) {
+export function StudentStatusBadge({
+  status,
+  className,
+}: {
+  status: StudentStatus;
+  className?: string;
+}) {
   const { icon: Icon, className: tone } = STYLE[status];
   return (
     <span
