@@ -39,9 +39,9 @@ export default async function AcademiesPage() {
             <li key={a.id}>
               <Link
                 href={`/app/${a.slug}`}
-                className="block rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+                className="focus-visible:outline-ring block rounded-xl focus-visible:outline-2"
               >
-                <Card className="h-full transition-colors hover:border-primary">
+                <Card className="hover:border-primary h-full transition-colors">
                   <CardHeader>
                     <CardTitle>
                       <h2>{a.name}</h2>

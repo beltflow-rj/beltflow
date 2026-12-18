@@ -54,14 +54,19 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
     if (!preview) {
       body = <CardDescription>Convite não encontrado.</CardDescription>;
     } else if (preview.status !== "pending") {
-      body = <CardDescription>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</CardDescription>;
+      body = (
+        <CardDescription>
+          {STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}
+        </CardDescription>
+      );
     } else {
       body = (
         <>
           <CardDescription>
-            Você foi convidado para <strong className="text-foreground">{preview.academy_name}</strong>{" "}
-            como <strong className="text-foreground">{ROLE_LABELS[preview.role]}</strong>. O convite
-            foi enviado para {preview.email_hint}; você está conectado como {user.email}.
+            Você foi convidado para{" "}
+            <strong className="text-foreground">{preview.academy_name}</strong> como{" "}
+            <strong className="text-foreground">{ROLE_LABELS[preview.role]}</strong>. O convite foi
+            enviado para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
           <div className="mt-4">
             <AcceptInvitationForm token={parsed.data} />

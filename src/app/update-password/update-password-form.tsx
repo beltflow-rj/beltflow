@@ -8,13 +8,16 @@ import { updatePasswordAction } from "@/features/auth/actions";
 import { type ActionState, initialActionState } from "@/lib/forms";
 
 export function UpdatePasswordForm() {
-  const [state, action] = useActionState<ActionState, FormData>(updatePasswordAction, initialActionState);
+  const [state, action] = useActionState<ActionState, FormData>(
+    updatePasswordAction,
+    initialActionState,
+  );
 
   if (state.status === "success") {
     return (
       <div className="grid gap-4">
         <FormMessage state={state} />
-        <Link className="text-sm text-primary underline-offset-4 hover:underline" href="/app">
+        <Link className="text-primary text-sm underline-offset-4 hover:underline" href="/app">
           Ir para o painel
         </Link>
       </div>

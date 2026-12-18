@@ -34,7 +34,10 @@ export default async function AccountPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <Link className="text-sm text-primary underline-offset-4 hover:underline" href="/update-password">
+            <Link
+              className="text-primary text-sm underline-offset-4 hover:underline"
+              href="/update-password"
+            >
               Alterar senha
             </Link>
           </CardContent>

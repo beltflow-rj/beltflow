@@ -114,6 +114,6 @@
   }
   /* Foco sempre visível para navegação por teclado. */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
+    @apply outline-ring outline-2 outline-offset-2;
   }
 }

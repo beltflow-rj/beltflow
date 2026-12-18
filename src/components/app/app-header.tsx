@@ -16,7 +16,7 @@ export function AppHeader({
   nav?: ReactNode;
 }) {
   return (
-    <header className="border-b bg-card">
+    <header className="bg-card border-b">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <Logo href="/app" />
         {nav ? (

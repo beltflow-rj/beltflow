@@ -37,7 +37,8 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
 export async function signUpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const values = formValues(formData, ["fullName", "email", "password", "confirmPassword"]);
   const parsed = signUpSchema.safeParse(values);
-  if (!parsed.success) return validationError(parsed.error, values, ["password", "confirmPassword"]);
+  if (!parsed.success)
+    return validationError(parsed.error, values, ["password", "confirmPassword"]);
 
   const next = safeNextPath(formData.get("next"));
   const supabase = await createClient();
@@ -98,7 +99,8 @@ export async function updatePasswordAction(
 ): Promise<ActionState> {
   const values = formValues(formData, ["password", "confirmPassword"]);
   const parsed = updatePasswordSchema.safeParse(values);
-  if (!parsed.success) return validationError(parsed.error, values, ["password", "confirmPassword"]);
+  if (!parsed.success)
+    return validationError(parsed.error, values, ["password", "confirmPassword"]);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });

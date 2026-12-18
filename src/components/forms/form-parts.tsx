@@ -83,12 +83,12 @@ export function Field({ name, label, hint, errors, className, ...inputProps }: F
         {...inputProps}
       />
       {hint ? (
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <p id={hintId} className="text-muted-foreground text-xs">
           {hint}
         </p>
       ) : null}
       {errors?.length ? (
-        <p id={errorId} className="text-xs text-destructive">
+        <p id={errorId} className="text-destructive text-xs">
           {errors.join(" ")}
         </p>
       ) : null}

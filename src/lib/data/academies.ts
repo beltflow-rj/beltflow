@@ -78,7 +78,9 @@ export async function getTeam(academyId: string): Promise<TeamMember[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("academy_memberships")
-    .select("id, user_id, role, status, created_at, profiles!academy_memberships_user_id_fkey(full_name)")
+    .select(
+      "id, user_id, role, status, created_at, profiles!academy_memberships_user_id_fkey(full_name)",
+    )
     .eq("academy_id", academyId)
     .neq("status", "removed")
     .order("created_at");
@@ -114,5 +116,10 @@ export async function getPendingInvitations(academyId: string): Promise<PendingI
 
   // Sem permissão (RLS) o resultado é vazio, não erro.
   if (error) throw new Error("Falha ao carregar convites.");
-  return (data ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, expiresAt: i.expires_at }));
+  return (data ?? []).map((i) => ({
+    id: i.id,
+    email: i.email,
+    role: i.role,
+    expiresAt: i.expires_at,
+  }));
 }

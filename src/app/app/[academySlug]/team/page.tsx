@@ -11,7 +11,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getPendingInvitations, getTeam, requireAcademy } from "@/lib/data/academies";
-import { assignableRoles, canManageRole, canManageTeam, ROLE_LABELS, STATUS_LABELS } from "@/lib/permissions/roles";
+import {
+  assignableRoles,
+  canManageRole,
+  canManageTeam,
+  ROLE_LABELS,
+  STATUS_LABELS,
+} from "@/lib/permissions/roles";
 
 import { InviteForm, MemberActions, RevokeInvitationButton } from "./team-forms";
 
@@ -61,7 +67,9 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                   <TableRow key={m.id}>
                     <TableCell className="font-medium">
                       {m.fullName}
-                      {m.userId === user.id ? <span className="text-muted-foreground"> (você)</span> : null}
+                      {m.userId === user.id ? (
+                        <span className="text-muted-foreground"> (você)</span>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{ROLE_LABELS[m.role]}</Badge>
@@ -79,7 +87,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                             roles={roles}
                           />
                         ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="text-muted-foreground text-xs">—</span>
                         )}
                       </TableCell>
                     ) : null}
@@ -116,19 +124,27 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
             </CardHeader>
             <CardContent>
               {invitations.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhum convite pendente.</p>
+                <p className="text-muted-foreground text-sm">Nenhum convite pendente.</p>
               ) : (
                 <ul className="grid gap-3">
                   {invitations.map((i) => (
-                    <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                    <li
+                      key={i.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                    >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{i.email}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {ROLE_LABELS[i.role]} · expira em {dateFormatter.format(new Date(i.expiresAt))}
+                        <p className="text-muted-foreground text-xs">
+                          {ROLE_LABELS[i.role]} · expira em{" "}
+                          {dateFormatter.format(new Date(i.expiresAt))}
                         </p>
                       </div>
                       {canManageRole(membership.role, i.role) ? (
-                        <RevokeInvitationButton slug={academy.slug} invitationId={i.id} email={i.email} />
+                        <RevokeInvitationButton
+                          slug={academy.slug}
+                          invitationId={i.id}
+                          email={i.email}
+                        />
                       ) : null}
                     </li>
                   ))}

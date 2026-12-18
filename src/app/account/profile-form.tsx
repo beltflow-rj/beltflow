@@ -7,7 +7,10 @@ import { updateProfileAction } from "@/features/account/actions";
 import { type ActionState, initialActionState } from "@/lib/forms";
 
 export function ProfileForm({ fullName }: { fullName: string }) {
-  const [state, action] = useActionState<ActionState, FormData>(updateProfileAction, initialActionState);
+  const [state, action] = useActionState<ActionState, FormData>(
+    updateProfileAction,
+    initialActionState,
+  );
   return (
     <form action={action} className="grid gap-4" noValidate>
       <FormMessage state={state} />

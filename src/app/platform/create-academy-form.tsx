@@ -20,7 +20,10 @@ export function CreateAcademyForm() {
     <div className="grid gap-4">
       <FormMessage state={state} />
       {state.status === "success" && state.data ? (
-        <CopyField label={`Convite de dono para ${state.data.ownerEmail}`} value={state.data.inviteUrl} />
+        <CopyField
+          label={`Convite de dono para ${state.data.ownerEmail}`}
+          value={state.data.inviteUrl}
+        />
       ) : null}
       <form key={formKey} action={action} className="grid gap-4" noValidate>
         <Field

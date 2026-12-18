@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
             <SubmitButton pendingLabel="Enviando…">Enviar link</SubmitButton>
           </form>
         ) : null}
-        <Link className="text-sm text-primary underline-offset-4 hover:underline" href="/login">
+        <Link className="text-primary text-sm underline-offset-4 hover:underline" href="/login">
           Voltar para entrar
         </Link>
       </CardContent>

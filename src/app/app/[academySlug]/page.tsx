@@ -19,7 +19,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-bold">Olá{firstName ? `, ${firstName}` : ""}</h1>
-        <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+        <p className="text-muted-foreground mt-1 flex items-center gap-2 text-sm">
           Seu papel: <Badge variant="secondary">{ROLE_LABELS[membership.role]}</Badge>
         </p>
       </div>
@@ -29,7 +29,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           <CardHeader>
             <CardDescription>Equipe ativa</CardDescription>
             <CardTitle>
-              <p className="text-3xl font-bold">{team.filter((m) => m.status === "active").length}</p>
+              <p className="text-3xl font-bold">
+                {team.filter((m) => m.status === "active").length}
+              </p>
             </CardTitle>
           </CardHeader>
           <CardContent>

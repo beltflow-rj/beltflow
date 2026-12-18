@@ -2,7 +2,10 @@ import { AppHeader, NavLink } from "@/components/app/app-header";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 
-export default async function AcademyLayout({ children, params }: LayoutProps<"/app/[academySlug]">) {
+export default async function AcademyLayout({
+  children,
+  params,
+}: LayoutProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
   const { academy, user } = await requireAcademy(academySlug);
   const admin = await isPlatformAdmin();
@@ -20,7 +23,7 @@ export default async function AcademyLayout({ children, params }: LayoutProps<"/
         }
       />
       <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-        <p className="text-sm text-muted-foreground">{academy.name}</p>
+        <p className="text-muted-foreground text-sm">{academy.name}</p>
         {children}
       </main>
     </>

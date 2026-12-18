@@ -36,8 +36,15 @@ function RoleSelect({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>Papel</Label>
-      <Select name="role" defaultValue={defaultValue ?? roles[roles.length - 1]}>
-        <SelectTrigger id={id} className="h-11 w-full" aria-invalid={errors?.length ? true : undefined}>
+      <Select
+        name="role"
+        defaultValue={defaultValue ?? (roles.includes("instructor") ? "instructor" : roles[0])}
+      >
+        <SelectTrigger
+          id={id}
+          className="h-11 w-full"
+          aria-invalid={errors?.length ? true : undefined}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -48,7 +55,7 @@ function RoleSelect({
           ))}
         </SelectContent>
       </Select>
-      {errors?.length ? <p className="text-xs text-destructive">{errors.join(" ")}</p> : null}
+      {errors?.length ? <p className="text-destructive text-xs">{errors.join(" ")}</p> : null}
     </div>
   );
 }
@@ -140,7 +147,12 @@ export function MemberActions({
             <SubmitButton variant="destructive" className="h-10" pendingLabel="Removendo…">
               Confirmar remoção
             </SubmitButton>
-            <Button type="button" variant="ghost" className="h-10" onClick={() => setConfirming(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-10"
+              onClick={() => setConfirming(false)}
+            >
               Cancelar
             </Button>
           </form>
@@ -178,7 +190,12 @@ export function RevokeInvitationButton({
   return (
     <form action={action} className="grid gap-1">
       <input type="hidden" name="invitationId" value={invitationId} />
-      <SubmitButton variant="outline" className="h-10" pendingLabel="Revogando…" aria-label={`Revogar convite de ${email}`}>
+      <SubmitButton
+        variant="outline"
+        className="h-10"
+        pendingLabel="Revogando…"
+        aria-label={`Revogar convite de ${email}`}
+      >
         Revogar
       </SubmitButton>
       <FormMessage state={state} />

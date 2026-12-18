@@ -25,14 +25,22 @@ export function CopyField({ label, value }: { label: string; value: string }) {
     <div className="grid gap-1.5">
       <Label htmlFor="copy-field">{label}</Label>
       <div className="flex gap-2">
-        <Input id="copy-field" value={value} readOnly className="h-11 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+        <Input
+          id="copy-field"
+          value={value}
+          readOnly
+          className="h-11 font-mono text-xs"
+          onFocus={(e) => e.currentTarget.select()}
+        />
         <Button type="button" variant="outline" className="h-11" onClick={copy}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           <span>{copied ? "Copiado" : "Copiar"}</span>
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {copied ? "Link copiado para a área de transferência." : "O link vale por 7 dias e só pode ser usado uma vez."}
+      <p className="text-muted-foreground text-xs" aria-live="polite">
+        {copied
+          ? "Link copiado para a área de transferência."
+          : "O link vale por 7 dias e só pode ser usado uma vez."}
       </p>
     </div>
   );

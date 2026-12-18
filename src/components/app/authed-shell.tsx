@@ -4,7 +4,13 @@ import { AppHeader } from "@/components/app/app-header";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 
 /** Moldura das páginas autenticadas fora de uma academia (lista, conta, plataforma). */
-export async function AuthedShell({ nextPath, children }: { nextPath: string; children: ReactNode }) {
+export async function AuthedShell({
+  nextPath,
+  children,
+}: {
+  nextPath: string;
+  children: ReactNode;
+}) {
   const user = await requireUser(nextPath);
   const admin = await isPlatformAdmin();
   return (

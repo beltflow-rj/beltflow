@@ -4,7 +4,14 @@ import { notFound } from "next/navigation";
 import { AuthedShell } from "@/components/app/authed-shell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,8 +38,9 @@ export default async function PlatformPage() {
   return (
     <AuthedShell nextPath="/platform">
       <h1 className="text-2xl font-bold">Plataforma</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um convite.
+      <p className="text-muted-foreground mt-1 text-sm">
+        Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um
+        convite.
       </p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_3fr]">
@@ -58,7 +66,7 @@ export default async function PlatformPage() {
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {!academies?.length ? (
-              <p className="text-sm text-muted-foreground">Nenhuma academia cadastrada.</p>
+              <p className="text-muted-foreground text-sm">Nenhuma academia cadastrada.</p>
             ) : (
               <Table>
                 <TableHeader>
