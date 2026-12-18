@@ -7,7 +7,7 @@ import {
   DEMO,
   DEMO_BASE,
   expectTapTarget,
-  expectTimeRangesOnOneLine,
+  expectTimeRangesOnOneLineAt,
   expectWithinScreenWidth,
   freeStartTimeVia,
   signIn,
@@ -205,7 +205,7 @@ test("turmas e chamada cabem em 375 px, com os controles principais à vista", a
   await expectWithinScreenWidth(page, card(page, "Frequência").getByText(/^\d{1,3}%$/));
 });
 
-test("horários não quebram no travessão em 320 e 375 px (Chamadas em aberto e Turmas)", async ({
+test("horários não quebram no travessão em nenhuma largura de celular, de 320 a 430 px (Chamadas em aberto e Turmas)", async ({
   page,
 }) => {
   // Uma aula extra de ontem, aberta: aparece em "Chamadas em aberto" na tela Chamada de hoje.
@@ -223,19 +223,27 @@ test("horários não quebram no travessão em 320 e 375 px (Chamadas em aberto e
   expect(opened.error).toBeNull();
   try {
     await signIn(page, "demo.dono@beltflow.test", "BeltFlow2026");
-    for (const width of [320, 375]) {
+    // A quebra depende da largura (o aviso da chamada quebrava só entre 332 e 368 px): a página
+    // passa por todas as larguras de 320 a 430 px, de 2 em 2, sem recarregar
+    // (ux-E2E-HORARIOS-SO-320-375).
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const open = page
+      .getByRole("region", { name: "Chamadas em aberto" })
+      .getByRole("listitem")
+      .filter({ hasText: time });
+    await expect(open).toBeVisible();
+    expect(await expectTimeRangesOnOneLineAt(page, open)).toBeGreaterThan(0);
+    for (const width of [320, 430]) {
       await page.setViewportSize({ width, height: 812 });
-      await page.goto(`${DEMO_BASE}/attendance`);
-      const open = page
-        .getByRole("region", { name: "Chamadas em aberto" })
-        .getByRole("listitem")
-        .filter({ hasText: time });
-      await expect(open).toBeVisible();
-      expect(await expectTimeRangesOnOneLine(open)).toBeGreaterThan(0);
       await expectNoHorizontalOverflow(page);
+    }
 
-      await page.goto(`${DEMO_BASE}/classes`);
-      expect(await expectTimeRangesOnOneLine(page.getByRole("main"))).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${DEMO_BASE}/classes`);
+    expect(await expectTimeRangesOnOneLineAt(page, page.getByRole("main"))).toBeGreaterThan(0);
+    for (const width of [320, 430]) {
+      await page.setViewportSize({ width, height: 812 });
       await expectNoHorizontalOverflow(page);
     }
   } finally {

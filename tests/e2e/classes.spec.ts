@@ -11,9 +11,11 @@ import {
   DEMO_PASSWORD,
   expectNotFound,
   expectTapTarget,
+  finishTestSessions,
   freeStartTimeVia,
   openFreshExtraSession,
   rollCount,
+  sessionIdOf,
   signIn,
   signOut,
   slotCards,
@@ -499,6 +501,12 @@ test.describe("Sprint 03 — permissões de turmas", () => {
 });
 
 test.describe("Sprint 03 — chamada e frequência", () => {
+  // Aulas extras abertas pela tela: no fim do teste, saem das "Chamadas em aberto" (re-execução
+  // sem reset; ux-E2E-AULAS-ABERTAS-ACUMULAM).
+  const opened: string[] = [];
+  test.afterEach(async () => {
+    await finishTestSessions(opened);
+  });
   test("professor abre a chamada de hoje do Treino livre pelo início; abrir de novo leva à mesma aula", async ({
     page,
   }) => {
@@ -789,7 +797,8 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     const reason = `Chuva forte, tatame alagado (E2E ${uniqueSuffix()})`;
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(`${DEMO_BASE}/attendance`);
-    const { time } = await openFreshExtraSession(page, "Treino livre");
+    const { time, rollUrl: cancelledUrl } = await openFreshExtraSession(page, "Treino livre");
+    opened.push(sessionIdOf(cancelledUrl));
 
     const cancel = page.getByRole("button", { name: "Cancelar aula" });
     await waitForHydration(cancel);
@@ -800,8 +809,10 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await expect(
       page.getByText("Informe o motivo do cancelamento (de 3 a 300 caracteres)."),
     ).toBeVisible();
-    // O formulário volta com o que foi digitado.
+    // O formulário volta com o que foi digitado, e o foco vai para o campo com o erro
+    // (ux-A11Y-FOCO-BODY-ERRO-SEM-CONEXAO).
     await expect(reasonField).toHaveValue("ab");
+    await expect(reasonField).toBeFocused();
 
     await reasonField.fill(reason);
     await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
@@ -834,6 +845,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(`${DEMO_BASE}/attendance`);
     const { time, rollUrl } = await openFreshExtraSession(page, "Treino livre");
+    opened.push(sessionIdOf(rollUrl));
 
     const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
     await expect(rows.first()).toBeVisible();

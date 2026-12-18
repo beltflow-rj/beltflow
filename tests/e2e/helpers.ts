@@ -392,3 +392,82 @@ export async function expectTimeRangesOnOneLine(scope: Locator): Promise<number>
   expect(result.broken, "horário quebrado no travessão").toEqual([]);
   return result.checked;
 }
+
+/** Id da aula a partir do endereço da chamada (".../attendance/<id>"). */
+export function sessionIdOf(rollUrl: string): string {
+  const id = /\/attendance\/([0-9a-f-]{36})$/.exec(new URL(rollUrl, "http://x").pathname)?.[1];
+  if (!id) throw new Error(`Endereço de chamada inesperado: ${rollUrl}`);
+  return id;
+}
+
+/**
+ * Encerra as aulas abertas por um teste (e esvazia a lista): cancela a que não tem marcação e
+ * fecha a que tem. Assim, re-executar sem reset não acumula aulas abertas no dia, no card
+ * "Chamadas de hoje" e em "Chamadas em aberto" (ux-E2E-AULAS-ABERTAS-ACUMULAM).
+ */
+export async function finishTestSessions(sessionIds: string[]): Promise<void> {
+  const ids = sessionIds.splice(0);
+  if (ids.length === 0) return;
+  const owner = await supabaseAs(DEMO.owner);
+  for (const id of ids) {
+    const cancelled = await owner.rpc("cancel_session", {
+      p_session_id: id,
+      p_reason: "Aula de teste do E2E",
+    });
+    if (!cancelled.error) continue;
+    const closed = await owner.rpc("close_session", { p_session_id: id });
+    // Já cancelada (pelo próprio teste): nada a fazer.
+    if (closed.error && closed.error.message !== "session_cancelled") {
+      throw new Error(`Não foi possível encerrar a aula de teste ${id}: ${closed.error.message}`);
+    }
+  }
+}
+
+/** Larguras de celular, de 320 a 430 px, de 2 em 2 (a quebra no travessão depende da largura). */
+export const PHONE_WIDTHS = Array.from({ length: 56 }, (_, i) => 320 + i * 2);
+
+/**
+ * Nenhum horário "HH:MM–HH:MM" do trecho quebra no travessão em nenhuma das larguras (sem
+ * recarregar: a página só muda de largura). Devolve quantos horários foram conferidos em cada
+ * largura (o mesmo número em todas). Volta à largura de antes no fim.
+ */
+export async function expectTimeRangesOnOneLineAt(
+  page: Page,
+  scope: Locator,
+  widths: readonly number[] = PHONE_WIDTHS,
+): Promise<number> {
+  const before = page.viewportSize();
+  const broken: string[] = [];
+  let checked = 0;
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: before?.height ?? 812 });
+    const result = await scope.evaluate((root) => {
+      const pattern = /\d{2}:\d{2}–\d{2}:\d{2}/g;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      let count = 0;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (!parent || parent.closest(".sr-only") || parent.getBoundingClientRect().width <= 1) {
+          continue;
+        }
+        for (const match of (node.textContent ?? "").matchAll(pattern)) {
+          count += 1;
+          const range = document.createRange();
+          range.setStart(node, match.index ?? 0);
+          range.setEnd(node, (match.index ?? 0) + match[0].length);
+          const tops = new Set(
+            [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+          );
+          if (tops.size > 1) found.push(match[0]);
+        }
+      }
+      return { found, count };
+    });
+    broken.push(...result.found.map((text) => `${width} px: ${text}`));
+    checked = result.count;
+  }
+  if (before) await page.setViewportSize(before);
+  expect(broken, "horário quebrado no travessão").toEqual([]);
+  return checked;
+}
