@@ -1,0 +1,678 @@
+import "server-only";
+
+import {
+  addDaysIso,
+  ATTENDANCE_RATE_DAYS,
+  type AttendanceCounts,
+  attendanceRate,
+  type AttendanceStatus,
+  type ClassAudience,
+  endTimeHHMM,
+  formatTimeInZone,
+  isCalendarDate,
+  lastNDaysRange,
+  type SessionStatus,
+  sessionWindowEndsAt,
+  todayIn,
+  weekdayOf,
+} from "@/lib/classes/domain";
+import type { DropInCandidate } from "@/lib/classes/results";
+import {
+  buildRoll,
+  type RollCounts,
+  type RollReadOnlyReason,
+  type RollStudent,
+  rollPermissions,
+} from "@/lib/classes/roll";
+import { studentSearchTerm } from "@/lib/classes/search";
+import {
+  mergeDaySlots,
+  type MergedSlot,
+  type SlotAction,
+  slotAction,
+  type SlotInstructor,
+} from "@/lib/classes/slots";
+import {
+  attendanceCountsBySession,
+  fetchAllRows,
+  type InstructorOption,
+  isUuid,
+  listInstructorOptions,
+  ROLL_STUDENT_STATUSES,
+  searchEligibleStudents,
+  type SupabaseServerClient,
+  toInstructor,
+} from "@/lib/data/classes";
+import { getAcademySettings } from "@/lib/data/students";
+import { type AcademyRole, can } from "@/lib/permissions/roles";
+import { isMinor } from "@/lib/students/domain";
+import { createClient } from "@/lib/supabase/server";
+
+// DAL das aulas (class_sessions), da chamada (attendance) e da frequência (Sprint 03). Regras:
+// - datas e horas no fuso da academia (academy_settings.timezone);
+// - o financeiro NUNCA consulta a tabela attendance (o RLS devolveria 0 linhas e a tela
+//   mostraria zeros falsos): as contagens só vêm para can.seeAttendanceDetails, e a frequência
+//   dele vem só da RPC student_attendance_summary (D-S3-10);
+// - academy_id filtrado em toda consulta, além do RLS.
+
+const SLOTS_ERROR = "Falha ao carregar as aulas do dia.";
+const OPEN_SESSIONS_ERROR = "Falha ao carregar as chamadas em aberto.";
+const ROLL_ERROR = "Falha ao carregar a chamada.";
+const ATTENDANCE_ERROR = "Falha ao carregar a frequência do aluno.";
+const SEARCH_ERROR = "Falha ao buscar alunos.";
+
+/** Quantas aulas a seção "Últimas aulas" da ficha do aluno mostra. */
+export const STUDENT_RECENT_ATTENDANCE = 10;
+
+// ---------------------------------------------------------------- tipos
+
+/** Aula do dia na tela "Chamada" e no card "Chamadas de hoje" do início. */
+export type DaySlot = MergedSlot & {
+  /** Lista principal da chamada naquela data: matriculados não arquivados, experimental ou ativo. */
+  enrolledCount: number;
+  /**
+   * Contagens da aula, só para quem vê o detalhe das presenças e só com aula aberta; senão null.
+   * markedOfRoll = alunos da lista principal com marcação ("8 de 12 marcados"); present,
+   * absent e excused contam todas as marcações (avulso conta como presença).
+   */
+  counts: { markedOfRoll: number; present: number; absent: number; excused: number } | null;
+  /** O que oferecer (ver SlotAction em src/lib/classes/slots.ts). */
+  action: SlotAction;
+};
+
+/** Aula ainda aberta de um dia anterior (seção "Chamadas em aberto"). */
+export type OpenSessionItem = {
+  sessionId: string;
+  classId: string;
+  className: string;
+  sessionDate: string;
+  startsAt: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  instructor: SlotInstructor | null;
+  /** "continue" (editável), "view" (só leitura) ou "none" (sem acesso à página da chamada). */
+  action: Extract<SlotAction, "continue" | "view" | "none">;
+};
+
+export type SessionRoll = {
+  session: {
+    id: string;
+    classId: string;
+    /** null = aula extra. */
+    scheduleId: string | null;
+    isExtra: boolean;
+    sessionDate: string;
+    /** Instante ISO do início. */
+    startsAt: string;
+    /** "HH:MM" no fuso da academia. */
+    startTime: string;
+    endTime: string;
+    durationMinutes: number;
+    status: SessionStatus;
+    cancelReason: string | null;
+    closedAt: string | null;
+    /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
+    instructor: SlotInstructor | null;
+  };
+  class: {
+    id: string;
+    name: string;
+    archived: boolean;
+    audience: ClassAudience;
+    minAge: number | null;
+    maxAge: number | null;
+  };
+  timezone: string;
+  /** Hoje no fuso da academia. */
+  today: string;
+  /** Fim do prazo do professor (fim da aula + 48 h), instante ISO. Dono e admin não têm prazo. */
+  correctionWindowEndsAt: string;
+  /** Registrar e corrigir marcações, incluir e remover avulso. */
+  canEdit: boolean;
+  /** "Fechar chamada": editável e ainda aberta. */
+  canClose: boolean;
+  /** "Cancelar aula": editável, aberta e sem NENHUMA marcação (no carregamento). */
+  canCancel: boolean;
+  /** Trocar o professor da aula. */
+  canChangeInstructor: boolean;
+  /** Por que está só leitura: "cancelled", "correction_window_expired" ou "forbidden"; null se editável. */
+  readOnlyReason: RollReadOnlyReason | null;
+  /** Lista principal: experimental e ativo, matriculados na data, não arquivados. */
+  main: RollStudent[];
+  /** Grupo "Em licença" (trancados). Nunca levam falta ao fechar. */
+  onLeave: RollStudent[];
+  /** Presenças avulsas. */
+  dropIns: RollStudent[];
+  /** Marcados que saíram depois (arquivados, inativos ou cancelados): podem ser corrigidos. */
+  others: RollStudent[];
+  counts: RollCounts;
+  /** Professores ATIVOS para o select (vazio = "Sem professor"). */
+  instructorOptions: InstructorOption[];
+};
+
+export type StudentAttendanceItem = {
+  sessionId: string;
+  classId: string;
+  className: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  status: AttendanceStatus;
+  dropIn: boolean;
+};
+
+export type StudentAttendance = {
+  /** Período da frequência: os últimos 30 dias até hoje, inclusive. */
+  range: { from: string; to: string };
+  /** Frequência em % inteiro (presenças ÷ (presenças + faltas)); null sem presença nem falta. */
+  rate: number | null;
+  /** Presenças, faltas e justificadas no período: só para quem vê o detalhe; null para o financeiro. */
+  counts: AttendanceCounts | null;
+  /** Últimas STUDENT_RECENT_ATTENDANCE marcações (qualquer data): null para o financeiro. */
+  recent: StudentAttendanceItem[] | null;
+};
+
+// ---------------------------------------------------------------- aulas do dia
+
+const SESSION_COLUMNS =
+  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
+
+/** Alunos da lista principal de cada turma na data (matrícula cobrindo a data). */
+async function rollMembersOn(
+  supabase: SupabaseServerClient,
+  academyId: string,
+  classIds: readonly string[],
+  isoDate: string,
+): Promise<Map<string, Set<string>>> {
+  const members = new Map<string, Set<string>>();
+  if (classIds.length === 0) return members;
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("class_enrollments")
+        .select("id, class_id, student_id, students!inner(id)")
+        .eq("academy_id", academyId)
+        .in("class_id", [...classIds])
+        .lte("starts_on", isoDate)
+        .or(`ends_on.is.null,ends_on.gte.${isoDate}`)
+        .is("students.archived_at", null)
+        .in("students.status", [...ROLL_STUDENT_STATUSES])
+        .order("id")
+        .range(from, to),
+    SLOTS_ERROR,
+  );
+  // Set: rematricular no mesmo dia pode sobrepor matrículas do mesmo aluno.
+  for (const row of rows) {
+    const set = members.get(row.class_id) ?? new Set<string>();
+    set.add(row.student_id);
+    members.set(row.class_id, set);
+  }
+  return members;
+}
+
+/**
+ * Aulas de uma data (AAAA-MM-DD local da academia), da grade e já abertas, com o que cada papel
+ * pode fazer (contrato da Sprint 03, seção 5.4; regras em mergeDaySlots e slotAction). As
+ * contagens de presença só vêm para can.seeAttendanceDetails(role).
+ */
+export async function listDaySlots(
+  academyId: string,
+  timeZone: string,
+  isoDate: string,
+  opts: { role: AcademyRole; now?: Date },
+): Promise<DaySlot[]> {
+  if (!isCalendarDate(isoDate)) throw new RangeError(`Data inválida: ${JSON.stringify(isoDate)}.`);
+  const now = opts.now ?? new Date();
+  const supabase = await createClient();
+  const [sessions, schedules] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("class_sessions")
+          .select(SESSION_COLUMNS)
+          .eq("academy_id", academyId)
+          .eq("session_date", isoDate)
+          .order("starts_at")
+          .order("id")
+          .range(from, to),
+      SLOTS_ERROR,
+    ),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("class_schedules")
+          .select(
+            "id, class_id, weekday, starts_at, duration_minutes, active, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+          )
+          .eq("academy_id", academyId)
+          .eq("weekday", weekdayOf(isoDate))
+          .eq("active", true)
+          .is("classes.archived_at", null)
+          .order("id")
+          .range(from, to),
+      SLOTS_ERROR,
+    ),
+  ]);
+
+  const merged = mergeDaySlots({
+    isoDate,
+    timeZone,
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      classId: s.class_id,
+      className: s.classes.name,
+      classArchived: s.classes.archived_at !== null,
+      scheduleId: s.schedule_id,
+      sessionDate: s.session_date,
+      startsAt: s.starts_at,
+      durationMinutes: s.duration_minutes,
+      status: s.status,
+      cancelReason: s.cancel_reason,
+      instructor: toInstructor(s.instructors),
+    })),
+    schedules: schedules.map((s) => ({
+      id: s.id,
+      classId: s.class_id,
+      className: s.classes.name,
+      classArchived: s.classes.archived_at !== null,
+      weekday: s.weekday,
+      startsAt: s.starts_at,
+      durationMinutes: s.duration_minutes,
+      active: s.active,
+      defaultInstructor: toInstructor(s.classes.instructors),
+    })),
+  });
+  if (merged.length === 0) return [];
+
+  const withCounts = can.seeAttendanceDetails(opts.role);
+  const sessionIds = merged.flatMap((s) => (s.session ? [s.session.id] : []));
+  const [members, marks] = await Promise.all([
+    rollMembersOn(supabase, academyId, [...new Set(merged.map((s) => s.classId))], isoDate),
+    withCounts
+      ? attendanceCountsBySession(supabase, academyId, sessionIds, SLOTS_ERROR)
+      : Promise.resolve(null),
+  ]);
+  const today = todayIn(timeZone, now);
+
+  return merged.map((slot) => {
+    const roll = members.get(slot.classId) ?? new Set<string>();
+    const sessionMarks = slot.session ? marks?.get(slot.session.id) : undefined;
+    return {
+      ...slot,
+      enrolledCount: roll.size,
+      counts:
+        marks && slot.session
+          ? {
+              markedOfRoll: sessionMarks
+                ? [...sessionMarks.studentIds].filter((id) => roll.has(id)).length
+                : 0,
+              present: sessionMarks?.present ?? 0,
+              absent: sessionMarks?.absent ?? 0,
+              excused: sessionMarks?.excused ?? 0,
+            }
+          : null,
+      action: slotAction(slot, { role: opts.role, today, now }),
+    };
+  });
+}
+
+/**
+ * Aulas ainda ABERTAS dos `days` dias anteriores a `isoDate` (de isoDate − days até isoDate − 1),
+ * da mais recente para a mais antiga: a seção "Chamadas em aberto".
+ */
+export async function listOpenSessionsBefore(
+  academyId: string,
+  isoDate: string,
+  opts: { role: AcademyRole; days?: number; now?: Date },
+): Promise<OpenSessionItem[]> {
+  const days = opts.days ?? 7;
+  if (!isCalendarDate(isoDate)) throw new RangeError(`Data inválida: ${JSON.stringify(isoDate)}.`);
+  if (!Number.isInteger(days) || days < 1) throw new RangeError("days precisa ser 1 ou mais.");
+  const now = opts.now ?? new Date();
+  const supabase = await createClient();
+  const [rows, { timezone }] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("class_sessions")
+          .select(SESSION_COLUMNS)
+          .eq("academy_id", academyId)
+          .eq("status", "open")
+          .gte("session_date", addDaysIso(isoDate, -days))
+          .lte("session_date", addDaysIso(isoDate, -1))
+          .order("starts_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      OPEN_SESSIONS_ERROR,
+    ),
+    getAcademySettings(academyId),
+  ]);
+  const today = todayIn(timezone, now);
+  return rows.map((s) => {
+    const startTime = formatTimeInZone(s.starts_at, timezone);
+    const action = slotAction(
+      {
+        date: s.session_date,
+        startsAt: s.starts_at,
+        durationMinutes: s.duration_minutes,
+        session: { id: s.id, status: s.status, cancelReason: s.cancel_reason },
+      },
+      { role: opts.role, today, now },
+    );
+    return {
+      sessionId: s.id,
+      classId: s.class_id,
+      className: s.classes.name,
+      sessionDate: s.session_date,
+      startsAt: s.starts_at,
+      startTime,
+      endTime: endTimeHHMM(startTime, s.duration_minutes),
+      durationMinutes: s.duration_minutes,
+      instructor: toInstructor(s.instructors),
+      // Aula existente: slotAction só devolve "continue", "view" ou "none".
+      action: action === "continue" || action === "view" ? action : "none",
+    };
+  });
+}
+
+// ---------------------------------------------------------------- chamada de uma aula
+
+const ROLL_STUDENT_COLUMNS = "id, full_name, registration_number, birth_date, status, archived_at";
+
+function toRollStudentInput(s: {
+  id: string;
+  full_name: string;
+  registration_number: number;
+  birth_date: string;
+  status: RollStudent["studentStatus"];
+  archived_at: string | null;
+}) {
+  return {
+    id: s.id,
+    fullName: s.full_name,
+    registrationNumber: s.registration_number,
+    birthDate: s.birth_date,
+    status: s.status,
+    archived: s.archived_at !== null,
+  };
+}
+
+/**
+ * Tudo o que a página da chamada precisa: a aula, a turma, os grupos de alunos com as
+ * marcações, as contagens, o que o papel pode fazer agora e os professores ativos para o select.
+ * null quando a aula não existe nesta academia OU quando o papel não vê o detalhe das presenças
+ * (o financeiro): a página responde notFound() nos dois casos.
+ */
+export async function getSessionRoll(
+  academyId: string,
+  sessionId: string,
+  opts: { role: AcademyRole; now?: Date },
+): Promise<SessionRoll | null> {
+  if (!can.seeAttendanceDetails(opts.role) || !isUuid(sessionId)) return null;
+  const now = opts.now ?? new Date();
+  const supabase = await createClient();
+  const { data: s, error } = await supabase
+    .from("class_sessions")
+    .select(
+      "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, closed_at, instructors(id, full_name, active), classes!inner(id, name, archived_at, audience, min_age, max_age)",
+    )
+    .eq("academy_id", academyId)
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error) throw new Error(ROLL_ERROR);
+  if (!s) return null;
+
+  const [enrolled, marks, instructorOptions, { timezone }] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("class_enrollments")
+          .select(`id, students!inner(${ROLL_STUDENT_COLUMNS})`)
+          .eq("academy_id", academyId)
+          .eq("class_id", s.class_id)
+          .lte("starts_on", s.session_date)
+          .or(`ends_on.is.null,ends_on.gte.${s.session_date}`)
+          .order("id")
+          .range(from, to),
+      ROLL_ERROR,
+    ),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("attendance")
+          .select(
+            `student_id, status, drop_in, recorded_at, students!inner(${ROLL_STUDENT_COLUMNS})`,
+          )
+          .eq("academy_id", academyId)
+          .eq("session_id", s.id)
+          .order("student_id")
+          .range(from, to),
+      ROLL_ERROR,
+    ),
+    listInstructorOptions(academyId),
+    getAcademySettings(academyId),
+  ]);
+
+  const roll = buildRoll({
+    sessionDate: s.session_date,
+    enrolled: enrolled.map((e) => toRollStudentInput(e.students)),
+    marks: marks.map((m) => ({
+      student: toRollStudentInput(m.students),
+      status: m.status,
+      dropIn: m.drop_in,
+      recordedAt: m.recorded_at,
+    })),
+  });
+  const session = {
+    startsAt: s.starts_at,
+    durationMinutes: s.duration_minutes,
+    status: s.status,
+  };
+  const permissions = rollPermissions(opts.role, session, roll.counts.marked, now);
+  const startTime = formatTimeInZone(s.starts_at, timezone);
+
+  return {
+    session: {
+      id: s.id,
+      classId: s.class_id,
+      scheduleId: s.schedule_id,
+      isExtra: s.schedule_id === null,
+      sessionDate: s.session_date,
+      startsAt: s.starts_at,
+      startTime,
+      endTime: endTimeHHMM(startTime, s.duration_minutes),
+      durationMinutes: s.duration_minutes,
+      status: s.status,
+      cancelReason: s.cancel_reason,
+      closedAt: s.closed_at,
+      instructor: toInstructor(s.instructors),
+    },
+    class: {
+      id: s.classes.id,
+      name: s.classes.name,
+      archived: s.classes.archived_at !== null,
+      audience: s.classes.audience,
+      minAge: s.classes.min_age,
+      maxAge: s.classes.max_age,
+    },
+    timezone,
+    today: todayIn(timezone, now),
+    correctionWindowEndsAt: sessionWindowEndsAt(s.starts_at, s.duration_minutes).toISOString(),
+    ...permissions,
+    main: roll.main,
+    onLeave: roll.onLeave,
+    dropIns: roll.dropIns,
+    others: roll.others,
+    counts: roll.counts,
+    instructorOptions,
+  };
+}
+
+/**
+ * Alunos para "Incluir avulso": podem treinar (não arquivados; experimental, ativo ou trancado),
+ * NÃO estão na lista da aula (matrícula cobrindo a data) nem já foram marcados nela; por nome
+ * ou matrícula, até STUDENT_SEARCH_LIMIT. null quando a aula não existe nesta academia; lista
+ * vazia quando não há o que buscar (studentSearchTerm). Só para quem faz chamada (a ação confere).
+ */
+export async function searchDropInCandidates(
+  academyId: string,
+  sessionId: string,
+  query: string,
+): Promise<DropInCandidate[] | null> {
+  if (!isUuid(sessionId)) return null;
+  const supabase = await createClient();
+  const { data: s, error } = await supabase
+    .from("class_sessions")
+    .select("id, class_id, session_date")
+    .eq("academy_id", academyId)
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error) throw new Error(SEARCH_ERROR);
+  if (!s) return null;
+  if (!studentSearchTerm(query)) return [];
+
+  const [enrolled, marked] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("class_enrollments")
+          .select("id, student_id")
+          .eq("academy_id", academyId)
+          .eq("class_id", s.class_id)
+          .lte("starts_on", s.session_date)
+          .or(`ends_on.is.null,ends_on.gte.${s.session_date}`)
+          .order("id")
+          .range(from, to),
+      SEARCH_ERROR,
+    ),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("attendance")
+          .select("student_id")
+          .eq("academy_id", academyId)
+          .eq("session_id", s.id)
+          .order("student_id")
+          .range(from, to),
+      SEARCH_ERROR,
+    ),
+  ]);
+  const exclude = new Set([...enrolled, ...marked].map((r) => r.student_id));
+  const rows = await searchEligibleStudents(supabase, academyId, query, exclude);
+  return rows.map((r) => ({
+    id: r.id,
+    fullName: r.full_name,
+    registrationNumber: r.registration_number,
+    minor: isMinor(r.birth_date, s.session_date),
+  }));
+}
+
+// ---------------------------------------------------------------- frequência do aluno
+
+type SummaryRange = { from: string; to: string };
+
+/**
+ * student_attendance_summary nos últimos ATTENDANCE_RATE_DAYS dias até hoje (o único período
+ * que o financeiro pode pedir; os outros papéis usam o mesmo, D-S3-10). Na virada da meia-noite
+ * o "hoje" do servidor e o do banco podem divergir e o financeiro recebe `forbidden`: recalcula o
+ * período uma vez e tenta de novo.
+ */
+async function attendanceSummary(
+  supabase: SupabaseServerClient,
+  studentId: string,
+  timeZone: string,
+  now: Date,
+): Promise<{ range: SummaryRange; counts: AttendanceCounts }> {
+  const call = (range: SummaryRange) =>
+    supabase.rpc("student_attendance_summary", {
+      p_student_id: studentId,
+      p_from: range.from,
+      p_to: range.to,
+    });
+  let range = lastNDaysRange(todayIn(timeZone, now), ATTENDANCE_RATE_DAYS);
+  let result = await call(range);
+  if (result.error?.message === "forbidden") {
+    range = lastNDaysRange(todayIn(timeZone), ATTENDANCE_RATE_DAYS);
+    result = await call(range);
+  }
+  if (result.error) throw new Error(ATTENDANCE_ERROR);
+  const row = result.data?.[0];
+  return {
+    range,
+    counts: { present: row?.present ?? 0, absent: row?.absent ?? 0, excused: row?.excused ?? 0 },
+  };
+}
+
+/** Últimas marcações do aluno (qualquer data), da aula mais recente para a mais antiga. */
+async function recentAttendance(
+  supabase: SupabaseServerClient,
+  academyId: string,
+  studentId: string,
+  timeZone: string,
+): Promise<StudentAttendanceItem[]> {
+  const { data, error } = await supabase
+    .from("class_sessions")
+    .select(
+      "id, class_id, session_date, starts_at, duration_minutes, classes!inner(id, name), attendance!inner(status, drop_in)",
+    )
+    .eq("academy_id", academyId)
+    .eq("attendance.student_id", studentId)
+    .order("starts_at", { ascending: false })
+    .order("id")
+    .limit(STUDENT_RECENT_ATTENDANCE);
+  if (error) throw new Error(ATTENDANCE_ERROR);
+  return (data ?? []).flatMap((s) => {
+    const mark = s.attendance[0];
+    if (!mark) return [];
+    const startTime = formatTimeInZone(s.starts_at, timeZone);
+    return [
+      {
+        sessionId: s.id,
+        classId: s.class_id,
+        className: s.classes.name,
+        sessionDate: s.session_date,
+        startTime,
+        endTime: endTimeHHMM(startTime, s.duration_minutes),
+        status: mark.status,
+        dropIn: mark.drop_in,
+      },
+    ];
+  });
+}
+
+/**
+ * Frequência da ficha do aluno: o percentual dos últimos 30 dias para todos os papéis; as
+ * contagens e as últimas aulas só para quem vê o detalhe (o financeiro vê SÓ o percentual,
+ * D-S3-10, e a tabela attendance nem é consultada para ele). null quando o aluno não existe
+ * nesta academia.
+ */
+export async function getStudentAttendance(
+  academyId: string,
+  studentId: string,
+  opts: { role: AcademyRole; now?: Date },
+): Promise<StudentAttendance | null> {
+  if (!can.seeAttendanceRate(opts.role) || !isUuid(studentId)) return null;
+  const supabase = await createClient();
+  const { data: student, error } = await supabase
+    .from("students")
+    .select("id")
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .maybeSingle();
+  if (error) throw new Error(ATTENDANCE_ERROR);
+  if (!student) return null;
+
+  const { timezone } = await getAcademySettings(academyId);
+  const details = can.seeAttendanceDetails(opts.role);
+  const [summary, recent] = await Promise.all([
+    attendanceSummary(supabase, studentId, timezone, opts.now ?? new Date()),
+    details ? recentAttendance(supabase, academyId, studentId, timezone) : Promise.resolve(null),
+  ]);
+  return {
+    range: summary.range,
+    rate: attendanceRate(summary.counts),
+    counts: details ? summary.counts : null,
+    recent,
+  };
+}

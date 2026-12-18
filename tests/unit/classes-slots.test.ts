@@ -1,0 +1,327 @@
+import { describe, expect, it } from "vitest";
+
+import type { SessionStatus } from "@/lib/classes/domain";
+import {
+  ATTENDANCE_LOOKBACK_DAYS,
+  attendanceDateBounds,
+  type DayScheduleInput,
+  type DaySessionInput,
+  isAttendanceDateAllowed,
+  mergeDaySlots,
+  resolveAttendanceDate,
+  slotAction,
+  zonedInstant,
+} from "@/lib/classes/slots";
+import type { AcademyRole } from "@/lib/permissions/roles";
+
+const SP = "America/Sao_Paulo";
+const FRIDAY = "2026-12-18"; // sexta-feira (weekday 5)
+
+const CLASS_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const CLASS_B = "aaaaaaaa-0000-4000-8000-000000000002";
+const MESTRE = { id: "cccccccc-0000-4000-8000-000000000001", fullName: "Mestre", active: true };
+const INATIVO = { id: "cccccccc-0000-4000-8000-000000000002", fullName: "Antigo", active: false };
+
+function schedule(over: Partial<DayScheduleInput> = {}): DayScheduleInput {
+  return {
+    id: "bbbbbbbb-0000-4000-8000-000000000001",
+    classId: CLASS_A,
+    className: "Adulto",
+    classArchived: false,
+    weekday: 5,
+    startsAt: "19:00:00",
+    durationMinutes: 90,
+    active: true,
+    defaultInstructor: MESTRE,
+    ...over,
+  };
+}
+
+function session(over: Partial<DaySessionInput> = {}): DaySessionInput {
+  return {
+    id: "dddddddd-0000-4000-8000-000000000001",
+    classId: CLASS_A,
+    className: "Adulto",
+    classArchived: false,
+    scheduleId: "bbbbbbbb-0000-4000-8000-000000000001",
+    sessionDate: FRIDAY,
+    // 19:00 em São Paulo (−03:00).
+    startsAt: "2026-12-18T22:00:00+00:00",
+    durationMinutes: 90,
+    status: "open",
+    cancelReason: null,
+    instructor: MESTRE,
+    ...over,
+  };
+}
+
+describe("janela de datas da tela Chamada", () => {
+  it("vai de hoje − 30 até hoje", () => {
+    expect(ATTENDANCE_LOOKBACK_DAYS).toBe(30);
+    expect(attendanceDateBounds(FRIDAY)).toEqual({ min: "2026-11-18", max: FRIDAY });
+  });
+
+  it.each([
+    [FRIDAY, true],
+    ["2026-11-18", true],
+    ["2026-11-17", false],
+    ["2026-12-19", false],
+    ["2026-02-30", false],
+    ["18/12/2026", false],
+    ["", false],
+  ])("isAttendanceDateAllowed(%j) = %s", (value, expected) => {
+    expect(isAttendanceDateAllowed(value, FRIDAY)).toBe(expected);
+  });
+
+  it("resolveAttendanceDate aceita a data da janela e volta para hoje no resto", () => {
+    expect(resolveAttendanceDate("2026-12-01", FRIDAY)).toBe("2026-12-01");
+    expect(resolveAttendanceDate(["2026-12-17", "2026-12-01"], FRIDAY)).toBe("2026-12-17");
+    expect(resolveAttendanceDate(undefined, FRIDAY)).toBe(FRIDAY);
+    expect(resolveAttendanceDate("2026-12-19", FRIDAY)).toBe(FRIDAY);
+    expect(resolveAttendanceDate("2025-01-01", FRIDAY)).toBe(FRIDAY);
+    expect(resolveAttendanceDate("2026-13-01", FRIDAY)).toBe(FRIDAY);
+    expect(resolveAttendanceDate(20261201, FRIDAY)).toBe(FRIDAY);
+  });
+});
+
+describe("zonedInstant (hora local da academia → instante)", () => {
+  it.each([
+    [FRIDAY, "07:00", SP, "2026-12-18T10:00:00.000Z"],
+    [FRIDAY, "19:00:00", SP, "2026-12-18T22:00:00.000Z"],
+    [FRIDAY, "23:30", SP, "2026-12-19T02:30:00.000Z"],
+    [FRIDAY, "00:00", SP, "2026-12-18T03:00:00.000Z"],
+    [FRIDAY, "07:00", "America/Manaus", "2026-12-18T11:00:00.000Z"],
+    [FRIDAY, "07:00", "America/Noronha", "2026-12-18T09:00:00.000Z"],
+    [FRIDAY, "07:00", "UTC", "2026-12-18T07:00:00.000Z"],
+    // Horário de verão antigo de São Paulo (−02:00 em dezembro de 2018).
+    ["2018-12-18", "19:00", SP, "2018-12-18T21:00:00.000Z"],
+    // Nova York: antes e depois da mudança de horário de 2026-03-08 (EST −05, EDT −04).
+    ["2026-03-08", "01:30", "America/New_York", "2026-03-08T06:30:00.000Z"],
+    ["2026-03-08", "03:30", "America/New_York", "2026-03-08T07:30:00.000Z"],
+  ])("%s %s em %s → %s", (date, time, tz, expected) => {
+    expect(zonedInstant(date, time, tz).toISOString()).toBe(expected);
+  });
+
+  // Valores conferidos no Postgres: select (data + hora) at time zone fuso.
+  it.each([
+    // Hora pulada (relógio adiantado): deslocamento de antes do salto.
+    ["2026-03-08", "02:30", "America/New_York", "2026-03-08T07:30:00.000Z"],
+    ["2018-11-04", "00:30", SP, "2018-11-04T03:30:00.000Z"],
+    // Hora repetida (relógio atrasado): deslocamento de depois do recuo.
+    ["2026-11-01", "01:30", "America/New_York", "2026-11-01T06:30:00.000Z"],
+    ["2019-02-16", "23:30", SP, "2019-02-17T02:30:00.000Z"],
+  ])("mudança de horário como o Postgres: %s %s em %s → %s", (date, time, tz, expected) => {
+    expect(zonedInstant(date, time, tz).toISOString()).toBe(expected);
+  });
+
+  it("recusa data ou hora inválida", () => {
+    expect(() => zonedInstant("2026-02-30", "07:00", SP)).toThrow(RangeError);
+    expect(() => zonedInstant(FRIDAY, "24:00", SP)).toThrow(RangeError);
+    expect(() => zonedInstant(FRIDAY, "7:00", SP)).toThrow(RangeError);
+  });
+});
+
+describe("mergeDaySlots", () => {
+  it("horário da grade sem aula vira 'Não aberta', com o instante e o professor padrão ativo", () => {
+    const [slot, ...rest] = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [],
+      schedules: [schedule()],
+    });
+    expect(rest).toEqual([]);
+    expect(slot).toEqual({
+      key: "schedule:bbbbbbbb-0000-4000-8000-000000000001",
+      classId: CLASS_A,
+      className: "Adulto",
+      classArchived: false,
+      scheduleId: "bbbbbbbb-0000-4000-8000-000000000001",
+      isExtra: false,
+      date: FRIDAY,
+      startTime: "19:00",
+      endTime: "20:30",
+      durationMinutes: 90,
+      startsAt: "2026-12-18T22:00:00.000Z",
+      instructor: MESTRE,
+      session: null,
+    });
+  });
+
+  it("professor padrão inativo não vem no horário ainda não aberto (open_session não o usaria)", () => {
+    const [slot] = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [],
+      schedules: [schedule({ defaultInstructor: INATIVO })],
+    });
+    expect(slot?.instructor).toBeNull();
+  });
+
+  it("liga horário e aula por schedule_id e data, mesmo com o início em outro horário (fuso mudou)", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      // A aula foi aberta quando a academia estava em outro fuso: 19:00 lá = 20:00 em São Paulo.
+      sessions: [session({ startsAt: "2026-12-18T23:00:00+00:00", instructor: INATIVO })],
+      schedules: [schedule()],
+    });
+    expect(slots).toHaveLength(1);
+    expect(slots[0]).toMatchObject({
+      key: "dddddddd-0000-4000-8000-000000000001",
+      startTime: "20:00",
+      endTime: "21:30",
+      instructor: INATIVO,
+      session: { id: "dddddddd-0000-4000-8000-000000000001", status: "open", cancelReason: null },
+    });
+  });
+
+  it("mostra aulas de horário inativo, de turma arquivada e aulas extras; ignora outras datas", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [
+        session({
+          id: "s-inativo",
+          scheduleId: "horario-inativo",
+          startsAt: "2026-12-18T10:00:00Z",
+        }),
+        session({
+          id: "s-arquivada",
+          classId: CLASS_B,
+          className: "Kids",
+          classArchived: true,
+          scheduleId: "horario-kids",
+          startsAt: "2026-12-18T20:30:00Z",
+          status: "closed",
+        }),
+        session({ id: "s-extra", scheduleId: null, startsAt: "2026-12-18T15:00:00Z" }),
+        session({ id: "s-ontem", sessionDate: "2026-12-17", startsAt: "2026-12-17T22:00:00Z" }),
+      ],
+      schedules: [
+        schedule({ id: "horario-inativo", startsAt: "07:00:00", active: false }),
+        schedule({
+          id: "horario-kids",
+          classId: CLASS_B,
+          className: "Kids",
+          classArchived: true,
+          startsAt: "17:30:00",
+        }),
+      ],
+    });
+    expect(slots.map((s) => [s.key, s.startTime, s.isExtra, s.classArchived])).toEqual([
+      ["s-inativo", "07:00", false, false],
+      ["s-extra", "12:00", true, false],
+      ["s-arquivada", "17:30", false, true],
+    ]);
+  });
+
+  it("não mostra horário de outro dia da semana, inativo ou de turma arquivada", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [],
+      schedules: [
+        schedule({ id: "quinta", weekday: 4 }),
+        schedule({ id: "inativo", active: false }),
+        schedule({ id: "arquivada", classArchived: true }),
+      ],
+    });
+    expect(slots).toEqual([]);
+  });
+
+  it("aula extra no mesmo instante de um horário da grade esconde o 'Não aberta' (open_session devolveria a extra)", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [session({ id: "extra", scheduleId: null })],
+      schedules: [schedule()],
+    });
+    expect(slots.map((s) => s.key)).toEqual(["extra"]);
+    // Outra turma no mesmo horário não conta.
+    const other = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [session({ id: "extra", scheduleId: null, classId: CLASS_B })],
+      schedules: [schedule()],
+    });
+    expect(other.map((s) => s.key)).toEqual([
+      "extra",
+      "schedule:bbbbbbbb-0000-4000-8000-000000000001",
+    ]);
+  });
+
+  it("ordena pela hora local e depois pelo nome da turma (sem diferenciar acento)", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [],
+      schedules: [
+        schedule({ id: "h3", className: "Zumba", startsAt: "07:00:00" }),
+        schedule({ id: "h2", className: "Ádulto", startsAt: "07:00:00" }),
+        schedule({ id: "h1", className: "Noite", startsAt: "21:00:00" }),
+        schedule({ id: "h4", className: "Bebês", startsAt: "06:30:00" }),
+      ],
+    });
+    expect(slots.map((s) => `${s.startTime} ${s.className}`)).toEqual([
+      "06:30 Bebês",
+      "07:00 Ádulto",
+      "07:00 Zumba",
+      "21:00 Noite",
+    ]);
+  });
+});
+
+describe("slotAction", () => {
+  // Aula de 19:00 às 20:30 de sexta (22:00Z–23:30Z); o prazo do professor vai até domingo 23:30Z.
+  const unopened = { date: FRIDAY, startsAt: "2026-12-18T22:00:00.000Z", durationMinutes: 90 };
+  const withSession = (status: SessionStatus) => ({
+    ...unopened,
+    session: { id: "s", status, cancelReason: status === "cancelled" ? "Chuva" : null },
+  });
+  const during = new Date("2026-12-18T22:30:00Z");
+  const lastMinute = new Date("2026-12-20T23:30:00Z");
+  const expired = new Date("2026-12-20T23:31:00Z");
+  const action = (
+    slot: Parameters<typeof slotAction>[0],
+    role: AcademyRole,
+    now: Date,
+    today = FRIDAY,
+  ) => slotAction(slot, { role, today, now });
+
+  it("financeiro nunca recebe ação (a chamada dá 404 para ele)", () => {
+    expect(action({ ...unopened, session: null }, "financial", during)).toBe("none");
+    expect(action(withSession("open"), "financial", during)).toBe("none");
+    expect(action(withSession("closed"), "financial", during)).toBe("none");
+  });
+
+  it("professor: abre dentro das 48 h depois do fim; fora delas, 'expired'", () => {
+    expect(action({ ...unopened, session: null }, "instructor", during)).toBe("open");
+    expect(action({ ...unopened, session: null }, "instructor", lastMinute, "2026-12-20")).toBe(
+      "open",
+    );
+    expect(action({ ...unopened, session: null }, "instructor", expired, "2026-12-20")).toBe(
+      "expired",
+    );
+  });
+
+  it("professor: aula aberta continua no prazo e vira só leitura depois; fechada e cancelada, 'view'", () => {
+    expect(action(withSession("open"), "instructor", during)).toBe("continue");
+    expect(action(withSession("open"), "instructor", expired, "2026-12-20")).toBe("view");
+    expect(action(withSession("closed"), "instructor", during)).toBe("view");
+    expect(action(withSession("cancelled"), "instructor", during)).toBe("view");
+  });
+
+  it("dono e admin não têm prazo", () => {
+    const muchLater = new Date("2027-01-10T12:00:00Z");
+    for (const role of ["owner", "admin"] as const) {
+      expect(action({ ...unopened, session: null }, role, muchLater, "2027-01-10")).toBe("open");
+      expect(action(withSession("open"), role, muchLater, "2027-01-10")).toBe("continue");
+      expect(action(withSession("closed"), role, muchLater, "2027-01-10")).toBe("view");
+      expect(action(withSession("cancelled"), role, muchLater, "2027-01-10")).toBe("view");
+    }
+  });
+
+  it("data futura nunca abre", () => {
+    expect(action({ ...unopened, session: null }, "owner", during, "2026-12-17")).toBe("none");
+  });
+});

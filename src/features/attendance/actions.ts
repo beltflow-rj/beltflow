@@ -1,0 +1,269 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { todayIn } from "@/lib/classes/domain";
+import { attendancePath, classPath, homePath, ROUTE_FILES, rollPath } from "@/lib/classes/paths";
+import { openSessionArgs, recordAttendanceArgs } from "@/lib/classes/payloads";
+import type {
+  AttendanceEntryInput,
+  CandidateSearchResult,
+  DropInCandidate,
+  RecordAttendanceResult,
+} from "@/lib/classes/results";
+import { searchQuerySchema } from "@/lib/classes/search";
+import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
+import { requireAcademy } from "@/lib/data/academies";
+import { searchDropInCandidates } from "@/lib/data/attendance";
+import { getAcademySettings } from "@/lib/data/students";
+import { translateDbError } from "@/lib/errors";
+import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
+import { can } from "@/lib/permissions/roles";
+import { createClient } from "@/lib/supabase/server";
+import {
+  cancelSessionSchema,
+  openSessionSchema,
+  recordAttendanceSchema,
+  sessionInstructorSchema,
+} from "@/lib/validations/classes";
+import { uuidSchema } from "@/lib/validations/schemas";
+
+// Aulas e chamada. Regra de todas as ações: o slug vem da URL e a academia é resolvida no
+// servidor (requireAcademy); can.takeAttendance só evita trabalho e dá a mensagem certa, a
+// autorização final (papel, prazo de 48 h do professor, aula cancelada ou futura) é das RPCs.
+// Todo id e toda marcação vêm do cliente (inclusive os argumentos do .bind()) e passam pelo Zod.
+
+const FORBIDDEN = translateDbError({ message: "forbidden" });
+const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
+const INVALID_SESSION = "Aula inválida.";
+const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
+
+/** Telas que mostram a aula: a chamada dela, a tela "Chamada", o início e as páginas de turma. */
+function revalidateSessionViews(
+  slug: string,
+  sessionId: string,
+  opts: { students?: boolean } = {},
+) {
+  revalidatePath(rollPath(slug, sessionId));
+  revalidatePath(attendancePath(slug));
+  revalidatePath(homePath(slug));
+  revalidatePath(ROUTE_FILES.classPage, "page");
+  // Faltas novas mudam a frequência na ficha dos alunos.
+  if (opts.students) revalidatePath(ROUTE_FILES.studentPage, "page");
+}
+
+const OPEN_SESSION_FIELDS = [
+  "classId",
+  "scheduleId",
+  "sessionDate",
+  "startTime",
+  "durationMinutes",
+];
+
+/**
+ * Abre a chamada (open_session, idempotente: se a aula já existe, devolve a mesma). Campos do
+ * FormData: classId e sessionDate sempre; horário da grade → scheduleId; aula extra → startTime
+ * e durationMinutes. A data vale de hoje − 30 até hoje (fuso da academia). Sucesso: redireciona
+ * para a chamada da aula. No erro, `message` já traz o motivo (o card "Abrir chamada" só tem
+ * campos ocultos) e `fieldErrors` marca o campo no formulário "Aula extra".
+ */
+export async function openSessionAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const values = formValues(formData, OPEN_SESSION_FIELDS);
+  const parsed = openSessionSchema.safeParse(values);
+  if (!parsed.success) {
+    const state = validationError(parsed.error, values);
+    return { ...state, message: parsed.error.issues[0]?.message ?? state.message };
+  }
+
+  const { timezone } = await getAcademySettings(academy.id);
+  const today = todayIn(timezone);
+  const date = parsed.data.sessionDate;
+  if (!isAttendanceDateAllowed(date, today)) {
+    const message =
+      date > today
+        ? translateDbError({ message: "session_in_future" })
+        : `Escolha uma data dos últimos ${ATTENDANCE_LOOKBACK_DAYS} dias.`;
+    return { status: "error", message, fieldErrors: { sessionDate: [message] }, values };
+  }
+
+  const supabase = await createClient();
+  const { data: sessionId, error } = await supabase.rpc(
+    "open_session",
+    openSessionArgs(parsed.data),
+  );
+  if (error || !sessionId) return { status: "error", message: translateDbError(error), values };
+
+  revalidatePath(attendancePath(slug));
+  revalidatePath(homePath(slug));
+  revalidatePath(classPath(slug, parsed.data.classId));
+  redirect(rollPath(slug, sessionId));
+}
+
+/**
+ * Grava marcações de uma aula (record_attendance), um aluno ou vários (até 300) por vez:
+ * argumentos simples, chamada direto pelo componente da chamada a cada toque. status null apaga
+ * a marcação (use só para "Remover avulso"). NÃO revalida nada: a tela mantém o próprio estado
+ * (otimista) sem recarregar. `saved` = linhas que mudaram de fato.
+ */
+export async function recordAttendanceAction(
+  slug: string,
+  sessionId: string,
+  entries: readonly AttendanceEntryInput[],
+): Promise<RecordAttendanceResult> {
+  const { membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { ok: false, error: FORBIDDEN };
+  const parsed = recordAttendanceSchema.safeParse({ sessionId, entries });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? translateDbError({ message: "invalid_attendance" }),
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "record_attendance",
+    recordAttendanceArgs(parsed.data.sessionId, parsed.data.entries),
+  );
+  if (error) return { ok: false, error: translateDbError(error) };
+  return { ok: true, saved: data ?? 0 };
+}
+
+function closedMessage(absences: number): string {
+  if (absences === 0) return "Chamada fechada.";
+  return absences === 1
+    ? "Chamada fechada. 1 falta registrada para quem ficou sem marcação."
+    : `Chamada fechada. ${absences} faltas registradas para quem ficou sem marcação.`;
+}
+
+/**
+ * Fecha a chamada (close_session): quem ficou sem marcação na lista principal leva falta (os
+ * trancados não). Fechar de novo não muda nada (0 faltas). Bind: (slug, sessionId).
+ * `data.absences` = faltas criadas agora.
+ */
+export async function closeSessionAction(
+  slug: string,
+  sessionId: string,
+  _prev: ActionState<{ absences: number }>,
+): Promise<ActionState<{ absences: number }>> {
+  const { membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { status: "error", message: INVALID_SESSION };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("close_session", { p_session_id: id.data });
+  if (error) return { status: "error", message: translateDbError(error) };
+
+  const absences = data ?? 0;
+  revalidateSessionViews(slug, id.data, { students: true });
+  return { status: "success", message: closedMessage(absences), data: { absences } };
+}
+
+/**
+ * Cancela a aula (cancel_session): só sem nenhuma marcação, com motivo de 3 a 300 caracteres.
+ * Bind: (slug, sessionId); campo do FormData: reason.
+ */
+export async function cancelSessionAction(
+  slug: string,
+  sessionId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { status: "error", message: INVALID_SESSION };
+  const values = formValues(formData, ["reason"]);
+  const parsed = cancelSessionSchema.safeParse({ sessionId: id.data, reason: values.reason });
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_session", {
+    p_session_id: parsed.data.sessionId,
+    p_reason: parsed.data.reason,
+  });
+  if (error) return { status: "error", message: translateDbError(error), values };
+
+  revalidateSessionViews(slug, parsed.data.sessionId);
+  return { status: "success", message: "Aula cancelada." };
+}
+
+/**
+ * Troca o professor da aula (set_session_instructor). Bind: (slug, sessionId); campo do
+ * FormData: instructorId (vazio = sem professor). Só professores ativos.
+ */
+export async function setSessionInstructorAction(
+  slug: string,
+  sessionId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { status: "error", message: INVALID_SESSION };
+  const values = formValues(formData, ["instructorId"]);
+  const parsed = sessionInstructorSchema.safeParse({
+    sessionId: id.data,
+    instructorId: values.instructorId,
+  });
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_session_instructor", {
+    p_session_id: parsed.data.sessionId,
+    p_instructor_id: sqlNullable(parsed.data.instructorId),
+  });
+  if (error?.message === "not_found" && parsed.data.instructorId) {
+    return {
+      status: "error",
+      message: INSTRUCTOR_GONE,
+      fieldErrors: { instructorId: [INSTRUCTOR_GONE] },
+      values,
+    };
+  }
+  if (error) return { status: "error", message: translateDbError(error), values };
+
+  revalidateSessionViews(slug, parsed.data.sessionId);
+  return {
+    status: "success",
+    message: parsed.data.instructorId
+      ? "Professor da aula atualizado."
+      : "A aula ficou sem professor.",
+  };
+}
+
+/**
+ * Busca para "Incluir avulso": argumentos simples, chamada direto pelo componente da chamada.
+ * Até 10 alunos que podem treinar, fora da lista da aula e ainda não marcados nela. Busca vazia
+ * ou de uma letra devolve lista vazia. Para incluir, chame recordAttendanceAction com
+ * status "present" (o banco marca como avulso).
+ */
+export async function searchDropInCandidatesAction(
+  slug: string,
+  sessionId: string,
+  query: string,
+): Promise<CandidateSearchResult<DropInCandidate>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { ok: false, error: FORBIDDEN };
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { ok: false, error: INVALID_SESSION };
+  const q = searchQuerySchema.safeParse(query);
+  if (!q.success) return { ok: false, error: q.error.issues[0]?.message ?? "Busca inválida." };
+  try {
+    const students = await searchDropInCandidates(academy.id, id.data, q.data);
+    return students === null
+      ? { ok: false, error: "Aula não encontrada." }
+      : { ok: true, students };
+  } catch {
+    return { ok: false, error: SEARCH_FAILED };
+  }
+}

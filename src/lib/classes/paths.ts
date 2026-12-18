@@ -1,0 +1,29 @@
+// Endereços das telas de turmas e chamada, num lugar só: as páginas montam os links e as Server
+// Actions revalidam os mesmos caminhos. Sem dependência de servidor.
+
+export const homePath = (slug: string) => `/app/${slug}`;
+
+export const classesPath = (slug: string) => `/app/${slug}/classes`;
+export const newClassPath = (slug: string) => `/app/${slug}/classes/new`;
+export const classPath = (slug: string, classId: string) => `/app/${slug}/classes/${classId}`;
+export const editClassPath = (slug: string, classId: string) =>
+  `/app/${slug}/classes/${classId}/edit`;
+
+/** Tela "Chamada". Com `date` (AAAA-MM-DD), abre naquele dia (`?date=`). */
+export const attendancePath = (slug: string, date?: string) =>
+  date ? `/app/${slug}/attendance?date=${date}` : `/app/${slug}/attendance`;
+/** Chamada de uma aula (lista de alunos). */
+export const rollPath = (slug: string, sessionId: string) => `/app/${slug}/attendance/${sessionId}`;
+
+export const studentPath = (slug: string, studentId: string) =>
+  `/app/${slug}/students/${studentId}`;
+
+/**
+ * Rotas (arquivos em src/app) para revalidatePath(rota, "page"): invalidam TODAS as páginas
+ * daquele tipo, para quando a ação não sabe quais turmas, chamadas ou alunos a mudança afeta.
+ */
+export const ROUTE_FILES = {
+  classPage: "/app/[academySlug]/classes/[classId]",
+  rollPage: "/app/[academySlug]/attendance/[sessionId]",
+  studentPage: "/app/[academySlug]/students/[studentId]",
+} as const;
