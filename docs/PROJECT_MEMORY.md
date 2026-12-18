@@ -54,7 +54,8 @@
 | `feature/brand-identity-v3` | identidade v3 | **PR #2 mergeado** em 18/12/2026 (`87f94ac`) |
 | `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
 | `docs/project-memory` | esta memória e a regra no CLAUDE.md | **PR #3 mergeado** em 18/12/2026 (`331457c`), CI verde |
-| `chore/project-memory-sync` | atualizações desta memória depois do PR #3 | local, sem push; sobe junto com o próximo trabalho |
+| `chore/project-memory-sync` | atualizações desta memória depois do PR #3 | local; incorporada à branch da Sprint 02 |
+| `feature/sprint-02-students` | plano da Sprint 02 (e depois a implementação) | local, sem push; **plano aguardando aprovação** |
 
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
@@ -182,6 +183,8 @@
   - Mockups no Photoshop dependem de fotos aprovadas.
 
 ## 11. Próximo passo
+**Planejamento da Sprint 02 pronto e aguardando aprovação:** `docs/sprints/SPRINT_02_PLAN.md`. Ele tem o modelo de dados, as permissões, as regras, as telas, os critérios, os testes e 9 decisões (D-S2-1 a D-S2-9) com recomendação. Não implementar antes da aprovação.
+
 **Sprint 02:** configurações da academia (fuso horário), alunos, professores e responsáveis. Segue o mesmo padrão: RLS, testes pgTAP negativos entre academias, Zod, e React Hook Form onde houver formulário complexo.
 
 Antes de começar, apresentar plano e critérios de aceitação e **esperar aprovação**.
@@ -190,3 +193,4 @@ Antes de começar, apresentar plano e critérios de aceitação e **esperar apro
 - **18/12/2026:** criação. A Sprint 01 e a identidade v3 estão mergeadas em `develop`. A regra de memória foi registrada no `CLAUDE.md`.
 - **18/12/2026:** branch `docs/project-memory` publicada e PR #3 aberto. O CI do `develop` ficou verde depois do merge do #2.
 - **18/12/2026:** PR #3 mergeado, depois de os 2 checks passarem. Esta atualização fica na branch local `chore/project-memory-sync`.
+- **18/12/2026:** plano da Sprint 02 escrito (`docs/sprints/SPRINT_02_PLAN.md`) na branch `feature/sprint-02-students`. Aguarda aprovação.
