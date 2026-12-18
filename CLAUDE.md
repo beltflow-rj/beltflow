@@ -13,7 +13,8 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Atualize DECISIONS e CHANGELOG. Não declare conclusão sem evidências.
 - Explicações em português do Brasil; nomes de arquivos, funções, variáveis, tabelas e colunas em inglês.
 - Não faça push, merge ou deploy sem autorização expressa do fundador.
-- **Contas e nuvem:** a BeltFlow usa só contas e projetos próprios. Nunca use projetos, times, contas, chaves ou conectores de outras empresas do fundador. O Supabase e a Vercel da BeltFlow ainda não foram criados (aviso de 18/12/2026): tudo roda no Supabase local até lá. No GitHub, só a conta `vertionstack-art`.
+- **Contas e nuvem:** a BeltFlow usa só contas e projetos próprios. Nunca use projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow é https://beltflow-theta.vercel.app/ (criada pelo fundador em 18/12/2026; publica o `main`); o Supabase da BeltFlow ainda não existe, então tudo roda no Supabase local. No GitHub, só a conta `vertionstack-art`.
+- **Todos os arquivos do projeto ficam no repositório:** contratos, relatórios, capturas e scripts de verificação que importam vão para o repositório (em geral `docs/`), nunca só em pastas temporárias.
 - **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
 ## Estado atual (atualize ao fim de cada sprint)
@@ -26,7 +27,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026.
   - `main` ainda só tem o kit de planejamento.
   - Atualizações da memória feitas depois de um merge ficam na branch local `chore/project-memory-sync` até o próximo PR (hoje ela é a base da `feature/sprint-03-classes`).
-  - O check da Vercel falha nos PRs. Ele vem do projeto `vertion-stack/beltflow`, que o fundador diz não ter criado: é ele quem confere e decide, sem o Claude mexer (ver `docs/DEPLOYMENT.md`).
+  - Vercel: o projeto da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Os PRs também mostravam um check "Vercel" falhando, de um projeto `vertion-stack/beltflow`: o fundador confere; o Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
   - `feature/brand-identity-v2` é histórico descartado (só local).
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 

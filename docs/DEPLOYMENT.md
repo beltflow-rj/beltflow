@@ -1,5 +1,5 @@
 # Configuração de GitHub, Supabase e Vercel
-Situação em 18/12/2026: **o fundador ainda não criou o Supabase nem a Vercel da BeltFlow.** Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Mesmo assim, o repositório aparece ligado a um projeto na Vercel (veja a seção Vercel), que o fundador precisa conferir. Os passos abaixo não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
 1. Usar só a conta `vertionstack-art` (dona do repositório) nesta máquina. A conta `telesouttax`, também logada no GitHub CLI, é de outra empresa: não dar acesso a ela nem usá-la na BeltFlow.
@@ -20,13 +20,18 @@ Situação em 18/12/2026: **o fundador ainda não criou o Supabase nem a Vercel 
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
 
 ## Vercel
-> **Situação em 18/12/2026:**
-> - O fundador informou que **ainda não criou nada na Vercel** para a BeltFlow.
-> - Mesmo assim, existe o projeto `vertion-stack/beltflow`, ligado ao repositório: cada push cria um build de preview, que aparece nos PRs a partir do #4 como o check "Vercel".
-> - Esses builds falham, provavelmente porque faltam as variáveis do passo 2. O `src/lib/env.ts` valida as três variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
-> - **Decisão do fundador:** conferir de onde veio esse projeto e desligá-lo ou apagá-lo, se não for da BeltFlow. O Claude não mexe nele. A Vercel da BeltFlow será criada numa conta própria (passo 1).
+> **Situação em 18/12/2026, tarde:**
+> - **O fundador criou o projeto da BeltFlow na Vercel: https://beltflow-theta.vercel.app/**
+> - Conferido por fora (só leitura da URL pública): o projeto publica o `main`, que ainda só tem o kit de planejamento, como arquivos estáticos. A raiz `/` dá 404 (`NOT_FOUND`), e `/docs/PRD.md` abre. O app ainda não está lá.
+> - Antes disso, os PRs já mostravam um check "Vercel" vindo de um projeto `vertion-stack/beltflow` ligado ao repositório, com builds falhando. Se ele não for o mesmo projeto, o fundador confere e desliga o que sobrar. O Claude não mexe em projetos da Vercel.
+> - **Para o app rodar nessa URL** (passos abaixo, todos com ação ou aprovação do fundador):
+>   1. criar o Supabase próprio da BeltFlow (`beltflow-dev`), que ainda não existe;
+>   2. configurar na Vercel as três variáveis do passo 2, com `NEXT_PUBLIC_SITE_URL=https://beltflow-theta.vercel.app`. Sem elas, o build do app falha: o `src/lib/env.ts` valida as variáveis assim que é carregado;
+>   3. conferir o Framework Preset (Next.js) e a versão do Node (24), porque o projeto foi importado quando o `main` não tinha app;
+>   4. levar o app ao `main` (promover o `develop`, com autorização) ou apontar a produção da Vercel para outra branch;
+>   5. no Supabase, colocar a URL da Vercel em Authentication → URL Configuration e aplicar as migrations (com autorização).
 
-1. Criar a conta ou time **próprio da BeltFlow** e importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
+1. Projeto próprio da BeltFlow na Vercel: **criado pelo fundador** (https://beltflow-theta.vercel.app/). Conferir framework Next.js e Node 24. Região de funções: `gru1` (São Paulo).
 2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
 3. Preview nunca aponta para o banco de produção.
 4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).
