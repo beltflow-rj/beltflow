@@ -12,7 +12,7 @@ export default async function UpdatePasswordPage() {
   await requireUser("/update-password");
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-      <Logo href="/app" className="mb-8 text-2xl" />
+      <Logo href="/app" className="mb-8" height={36} />
       <main id="conteudo" className="w-full max-w-md">
         <Card>
           <CardHeader>
