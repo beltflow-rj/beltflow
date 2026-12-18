@@ -1,5 +1,6 @@
 import { AppHeader, NavLink } from "@/components/app/app-header";
 import { isPlatformAdmin } from "@/lib/auth/session";
+import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { can } from "@/lib/permissions/roles";
 
@@ -22,6 +23,8 @@ export default async function AcademyLayout({
             <NavLink href={base} exact>
               Início
             </NavLink>
+            <NavLink href={attendancePath(academy.slug)}>Chamada</NavLink>
+            <NavLink href={classesPath(academy.slug)}>Turmas</NavLink>
             <NavLink href={`${base}/students`}>Alunos</NavLink>
             <NavLink href={`${base}/instructors`}>Professores</NavLink>
             <NavLink href={`${base}/team`}>Equipe</NavLink>

@@ -18,7 +18,8 @@ export function AppHeader({
   return (
     <header className="bg-card border-b">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <Logo href="/app" height={24} />
+        {/* min-h-11: área de toque de 44 px de altura (o logotipo tem 24 px, centralizado). */}
+        <Logo href="/app" height={24} className="min-h-11" />
         {nav ? (
           // No celular o menu vai para a segunda linha, numa faixa só com rolagem lateral
           // (em vez de quebrar em várias linhas e empurrar o conteúdo para baixo).
@@ -30,18 +31,20 @@ export function AppHeader({
           </nav>
         ) : null}
         <div className="ml-auto flex items-center gap-2 text-sm">
+          {/* Botões de 44 px (área de toque). No celular o nome fica mais curto: logotipo, conta e
+              "Sair" cabem numa linha em 375 px, e o menu vai para a segunda. */}
           {isPlatformAdmin ? (
-            <Button asChild variant="ghost" className="h-10">
+            <Button asChild variant="ghost" className="h-11">
               <Link href="/platform">Plataforma</Link>
             </Button>
           ) : null}
-          <Button asChild variant="ghost" className="h-10">
+          <Button asChild variant="ghost" className="h-11">
             <Link href="/account">
-              <span className="max-w-40 truncate">{user.fullName || user.email}</span>
+              <span className="max-w-28 truncate sm:max-w-40">{user.fullName || user.email}</span>
             </Link>
           </Button>
           <form action={signOutAction}>
-            <Button type="submit" variant="outline" className="h-10">
+            <Button type="submit" variant="outline" className="h-11">
               Sair
             </Button>
           </form>
