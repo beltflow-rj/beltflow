@@ -11,3 +11,35 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Antes de cada sprint: leia documentação, inspecione código, apresente plano e critérios de aceitação. Depois: lint, typecheck, testes, build, revisão de segurança, documentação e relatório de arquivos, riscos e próximos passos. Pare para aprovação.
 - Commits pequenos, migrations versionadas, main protegida, develop para integração e feature branches. Não commite .env.
 - Atualize DECISIONS e CHANGELOG. Não declare conclusão sem evidências.
+- Explicações em português do Brasil; nomes de arquivos, funções, variáveis, tabelas e colunas em inglês.
+- Não faça push, merge ou deploy sem autorização expressa do fundador.
+
+## Estado atual (atualize ao fim de cada sprint)
+- **Sprint concluída:** 01 — Fundação (2026-12-18). Relatório: `docs/sprints/SPRINT_01.md`.
+- **Próxima:** Sprint 02 — alunos, professores e responsáveis (aguarda aprovação).
+- **Branch de trabalho:** `feature/sprint-01-foundation` (local; ainda sem push — ver pendências).
+
+## Como retomar o projeto (nova sessão)
+1. Leia este arquivo, `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.
+2. `npm install` → `npm run db:start` (Docker obrigatório) → copie `.env.example` para `.env.local` e preencha a chave publicável exibida pelo CLI.
+3. `npm run db:reset` aplica migrations + seed sintético. `npm run dev` sobe o app em http://localhost:3000.
+4. Usuário de teste local: `superadmin@beltflow.test` / `BeltFlow2026` (somente seed local).
+
+## Comandos
+| Comando | O que faz |
+|---|---|
+| `npm run check` | lint + typecheck + testes unitários + build |
+| `npm run test:db` | testes pgTAP de RLS/isolamento (exige Supabase local) |
+| `npm run test:e2e` | Playwright contra o Supabase local (desktop + celular) |
+| `npm run db:reset` | recria o banco local com migrations e seed sintético |
+| `npx supabase gen types typescript --schema public > src/types/database.ts` | regenera tipos após migration |
+
+## Convenções de código
+- Next.js 16: `proxy.ts` (não `middleware`), APIs de request assíncronas (`await params`, `await cookies()`). Docs da versão instalada em `node_modules/next/dist/docs/` — leia antes de usar APIs novas.
+- `cacheComponents` desativado (ADR-0003): nada de cache compartilhado com dados de academia.
+- Acesso a dados: sempre por `src/lib/data/*` e `src/lib/auth/session.ts` (DAL). O tenant vem de `requireAcademy(slug)`; ações nunca aceitam `academy_id` do formulário.
+- Mutações sensíveis: funções SQL `SECURITY DEFINER` com `search_path = ''` que validam `auth.uid()` e o papel; tabelas sem `INSERT/DELETE` direto para `authenticated`.
+- Erros do banco: `RAISE EXCEPTION '<chave>'` traduzida em `src/lib/errors.ts`. Nunca exibir erro bruto.
+- Toda nova tabela: RLS + grants explícitos (`auto_expose_new_tables = false`) + teste pgTAP negativo entre academias + entrada no `docs/DATABASE.md`.
+- Matriz de papéis duplicada em SQL (`private.can_manage_role`) e TS (`src/lib/permissions/roles.ts`): altere as duas e os dois testes.
+- Formulários: Server Actions + `useActionState` + Zod no servidor. React Hook Form entra quando houver formulário complexo no cliente (Sprint 02+).
