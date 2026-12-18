@@ -17,15 +17,15 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 
 ## Estado atual (atualize ao fim de cada sprint)
 - **Sprint concluída:** 01 — Fundação (2026-12-18). Relatório: `docs/sprints/SPRINT_01.md`.
-- **Próxima:** Sprint 02 — alunos, professores e responsáveis (aguarda aprovação).
-- **Git:** PR #1 (Sprint 01) e PR #2 (identidade v3) mergeados em `develop` em 18/12/2026. `main` ainda só tem o kit de planejamento. `feature/brand-identity-v2` é histórico descartado (só local).
+- **Em andamento:** Sprint 02 (alunos, responsáveis, professores e configurações), aprovada em 18/12/2026 e **pausada** a pedido do fundador. Estado exato e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10.
+- **Git:** PRs #1 (Sprint 01), #2 (identidade v3) e #3 (memória) mergeados em `develop` em 18/12/2026. `main` ainda só tem o kit de planejamento. A Sprint 02 está em `feature/sprint-02-students` (local, sem push). `feature/brand-identity-v2` é histórico descartado (só local).
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 
 ## Como retomar o projeto (nova sessão)
 1. Leia este arquivo e **`docs/PROJECT_MEMORY.md`** (memória completa e atual). Depois, conforme a tarefa: `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.
 2. `npm install` → `npm run db:start` (Docker obrigatório) → copie `.env.example` para `.env.local` e preencha a chave publicável exibida pelo CLI.
 3. `npm run db:reset` aplica migrations + seed sintético. `npm run dev` sobe o app em http://localhost:3000.
-4. Usuário de teste local: `superadmin@beltflow.test` / `BeltFlow2026` (somente seed local).
+4. Usuários de teste locais (senha `BeltFlow2026`, só no seed): `superadmin@beltflow.test`, e na Academia Demo `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
 
 ## Comandos
 | Comando | O que faz |
