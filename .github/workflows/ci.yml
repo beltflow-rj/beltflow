@@ -31,6 +31,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
+      # Prova que o db-mirror pega divergências SQL ↔ TypeScript (numa cópia temporária, sem banco).
+      - name: db-mirror mutation test
+        run: node scripts/db-mirror-mutations.mjs
       - run: npm run build
 
   database:
@@ -49,5 +52,8 @@ jobs:
         run: npx supabase db reset
       - name: Run pgTAP tests
         run: npx supabase test db
+      # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim).
+      - name: pgTAP sabotage test
+        run: node scripts/pgtap-sabotage.mjs
       - name: Schema lint
         run: npx supabase db lint --schema public,private --level warning --fail-on error
