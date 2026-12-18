@@ -132,6 +132,8 @@
   - `9a758fc` pgTAP 12 a 15;
   - `32c082e` seed;
   - `ed733a9` decisões de implementação e da revisão do banco.
+  - `ac42234`, `ac4419b`, `3b8e6b0`, `a7bb15f` memória, SECURITY (banco), regra de contas próprias, projeto da Vercel e contratos em `docs/sprints/sprint-03/`;
+  - `510b64a` núcleo do app: acesso a dados (`src/lib/data/classes.ts`, `attendance.ts`), ações do servidor, selos de status e helpers com 81 unitários.
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
@@ -311,7 +313,7 @@
 - **Testes:** 518 pgTAP; 853 unitários (inclui `db-mirror` ampliado para a Sprint 03).
 - **Revisão adversarial do banco:** 1 achado médio (financeiro remontava a chamada pelo resumo) e 5 baixos ou informativos, todos corrigidos com teste que falhava antes.
 
-### Em execução: Workflow da camada do app
+### Em execução: Workflow da camada do app (núcleo pronto e commitado em `510b64a`; telas em construção desde 12:47)
 - Contratos usados pelos agentes, **no repositório**: `docs/sprints/sprint-03/contract-db.md` (banco) e `docs/sprints/sprint-03/contract-app.md` (app; a seção 5 traz os fatos do banco que valem por cima do resto). Os agentes leem uma cópia de trabalho no scratchpad da sessão; no fim da sprint, a versão do repositório é sincronizada.
 - Etapas: núcleo (`src/lib/data/classes.ts`, `src/features/classes/actions.ts`, `src/features/attendance/actions.ts`, selos de status em `src/components/classes/`) → telas em paralelo (chamada + início + menu; turmas; ficha do aluno) → E2E (desktop e celular) → revisão de segurança e de UX no navegador → correções.
 - Telas previstas: `/app/[slug]/attendance` (Chamada do dia), `/attendance/[sessionId]` (chamada com toque que grava na hora), `/classes`, `/classes/new`, `/classes/[id]`, `/classes/[id]/edit`; seções "Frequência" e "Turmas" na ficha; card "Chamadas de hoje" no início; menu com "Chamada" e "Turmas".
