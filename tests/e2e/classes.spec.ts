@@ -11,6 +11,7 @@ import {
   DEMO_PASSWORD,
   expectNotFound,
   expectTapTarget,
+  freeStartTimeVia,
   openFreshExtraSession,
   rollCount,
   signIn,
@@ -24,8 +25,30 @@ import {
 } from "./helpers";
 
 // Sprint 03 contra a "Academia Demo" do seed sintético (npm run db:reset). Re-executável sem
-// reset: as turmas criadas têm nome único, e as aulas de hoje são abertas ou continuadas (abrir
-// é idempotente). A chamada no celular está em attendance-mobile.spec.ts.
+// reset: as turmas criadas têm nome único e ficam arquivadas no fim (a grade delas não ocupa o
+// card "Chamadas de hoje" das próximas execuções), as aulas de hoje são abertas ou continuadas
+// (abrir é idempotente), e as aulas extras abertas pela API são canceladas no fim. A chamada no
+// celular está em attendance-mobile.spec.ts.
+
+/** Argumentos de open_session para uma aula extra (sem horário da grade). */
+function extraSessionArgs(classId: string, date: string, time: string, minutes = 60) {
+  return {
+    p_class_id: classId,
+    p_schedule_id: null as unknown as string,
+    p_session_date: date,
+    p_start_time: time,
+    p_duration_minutes: minutes,
+  };
+}
+
+/** Cancela uma aula aberta pelo teste (sem marcações): ela sai das "Chamadas em aberto". */
+async function cancelTestSession(client: SupabaseClient<Database>, sessionId: string) {
+  const { error } = await client.rpc("cancel_session", {
+    p_session_id: sessionId,
+    p_reason: "Aula de teste do E2E",
+  });
+  expect(error).toBeNull();
+}
 
 const WEEKDAY_LABELS = [
   "Domingo",
@@ -82,6 +105,19 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
   const otherWeekday = (todayWeekday + 2) % 7;
   let classUrl = "";
 
+  // A turma criada aqui fica arquivada no fim: a grade dela (hoje às 21:10 e daqui a dois dias às
+  // 18:30) não pode ocupar o card "Chamadas de hoje" das próximas execuções sem reset (tests-T2).
+  test.afterAll(async () => {
+    const classId = classUrl.split("/").pop();
+    if (!classId) return;
+    const owner = await supabaseAs(DEMO.owner);
+    const { error } = await owner.rpc("set_class_archived", {
+      p_class_id: classId,
+      p_archived: true,
+    });
+    expect(error).toBeNull();
+  });
+
   test("dono cria turma com dois horários na grade e ela aparece na Chamada do dia", async ({
     page,
   }) => {
@@ -136,6 +172,53 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
     await expect(slot.getByRole("button", { name: /^Abrir chamada/ })).toBeVisible();
   });
 
+  test("chamada vazia: Matricular alunos só aparece quando matricular enche a chamada", async ({
+    page,
+  }) => {
+    // A turma acabou de ser criada e ainda não tem alunos (os próximos testes matriculam e removem
+    // hoje, e quem sai hoje continua na chamada de hoje). Uma aula extra hoje e outra ontem.
+    const owner = await supabaseAs(DEMO.owner);
+    const classId = classUrl.split("/").pop()!;
+    const yesterday = addDaysIso(today, -1);
+    const [todaySession, pastSession] = await Promise.all([
+      owner.rpc("open_session", extraSessionArgs(classId, today, "06:30", 30)),
+      owner.rpc("open_session", extraSessionArgs(classId, yesterday, "06:30", 30)),
+    ]);
+    expect(todaySession.error).toBeNull();
+    expect(pastSession.error).toBeNull();
+
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    const enrollLink = page.getByRole("link", { name: "Matricular alunos na turma" });
+    const emptyText = page.getByText("Nenhum aluno matriculado nesta turma na data da aula.");
+
+    // Hoje: matricular agora já põe o aluno nesta chamada.
+    await page.goto(`${DEMO_BASE}/attendance/${todaySession.data}`);
+    await expect(emptyText).toBeVisible();
+    await expect(enrollLink).toHaveAttribute("href", classUrl);
+    // Fechar a chamada vazia: ninguém leva falta (e não "todos já têm marcação").
+    const close = page.getByRole("button", { name: "Fechar chamada" });
+    await waitForHydration(close);
+    await close.click();
+    await expect(page.getByText("Nenhum aluno na lista: ninguém leva falta.")).toBeVisible();
+    await expect(page.getByText("Todos os alunos da lista já têm marcação.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Voltar", exact: true }).click();
+
+    // Ontem: a matrícula vale a partir de hoje e nunca entra nesta chamada (pages-PAGES-01).
+    await page.goto(`${DEMO_BASE}/attendance/${pastSession.data}`);
+    await expect(emptyText).toBeVisible();
+    await expect(
+      page.getByText("Quem treinou sem matrícula entra como avulso, logo abaixo."),
+    ).toBeVisible();
+    await expect(enrollLink).toHaveCount(0);
+
+    await cancelTestSession(owner, todaySession.data!);
+    await cancelTestSession(owner, pastSession.data!);
+    // Cancelada: também sem o link (aula cancelada não tem chamada).
+    await page.goto(`${DEMO_BASE}/attendance/${todaySession.data}`);
+    await expect(page.getByText(/^Aula cancelada: /)).toBeVisible();
+    await expect(enrollLink).toHaveCount(0);
+  });
+
   test("dono matricula aluno fora da faixa etária (só aviso) e depois o remove da turma", async ({
     page,
   }) => {
@@ -167,6 +250,29 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
       card(page, "Alunos matriculados").getByText("1 aluno", { exact: true }),
     ).toBeVisible();
 
+    // Busca pela matrícula (um resultado só): depois de matricular, a busca recomeça vazia, sem
+    // "Nenhum aluno encontrado" logo abaixo de "Aluno matriculado na turma." (pages-PAGES-04).
+    await search.fill("0021");
+    await expect(kid).toBeVisible();
+    await expect(results).toHaveCount(1);
+    await kid.getByRole("button", { name: /^Matricular / }).click();
+    await expect(
+      card(page, "Alunos matriculados").getByText("2 alunos", { exact: true }),
+    ).toBeVisible();
+    await expect(enroll.getByRole("status")).toContainText("Aluno matriculado na turma.");
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
+    await expect(enroll.getByText(/Nenhum aluno encontrado/)).toHaveCount(0);
+    await expect(results).toHaveCount(0);
+    const kidEnrolled = card(page, "Alunos matriculados")
+      .getByRole("listitem")
+      .filter({ hasText: "Matrícula 0021" });
+    await kidEnrolled.getByRole("button", { name: /^Remover da turma: / }).click();
+    await kidEnrolled.getByRole("button", { name: "Confirmar remoção" }).click();
+    await expect(
+      card(page, "Alunos matriculados").getByText("1 aluno", { exact: true }),
+    ).toBeVisible();
+
     // WCAG 2.5.3: o nome acessível começa pelo texto visível do botão.
     const remove = enrolled.getByRole("button", { name: /^Remover da turma: .*Henrique Duarte/ });
     await expect(remove).toHaveText("Remover da turma");
@@ -183,25 +289,47 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
     await expect(list).toContainText("Nenhum aluno matriculado ainda.");
   });
 
-  test("dono arquiva e desarquiva a turma", async ({ page }) => {
+  test("dono arquiva e desarquiva a turma; a aula já aberta continua na Chamada", async ({
+    page,
+  }) => {
+    // Uma aula extra aberta hoje, antes de arquivar (a grade da turma tem hoje às 21:10).
+    const owner = await supabaseAs(DEMO.owner);
+    const classId = classUrl.split("/").pop()!;
+    const extra = await owner.rpc("open_session", extraSessionArgs(classId, today, "06:00", 30));
+    expect(extra.error).toBeNull();
+
     await signIn(page, DEMO.owner, DEMO_PASSWORD);
     await page.goto(classUrl);
 
     await page.getByRole("button", { name: "Arquivar turma" }).click();
-    await expect(page.getByText(/^A turma sai da chamada e da lista de turmas\./)).toBeVisible();
+    await expect(
+      page.getByText(
+        "A turma sai da lista de turmas e os horários dela saem da Chamada. Aulas já abertas continuam na Chamada até serem fechadas. O histórico fica guardado e dá para desarquivar depois.",
+      ),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Confirmar arquivamento" }).click();
     await expect(page.getByRole("button", { name: "Desarquivar turma" })).toBeVisible();
-    await expect(page.getByText(/^Turma arquivada\. Ela não aparece na Chamada/)).toBeVisible();
+    await expect(
+      page.getByText(
+        "Turma arquivada. Os horários dela saem da Chamada e ela não recebe matrículas. Aulas já abertas continuam na Chamada até serem fechadas. O histórico continua aqui.",
+      ),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Editar turma" })).toHaveCount(0);
     await expect(card(page, "Matricular aluno")).toHaveCount(0);
 
-    // Sai da lista principal e da Chamada do dia; fica entre as arquivadas.
+    // Sai da lista principal e fica entre as arquivadas.
     await page.goto(`${DEMO_BASE}/classes`);
     await expect(page.getByRole("link", { name: className })).toHaveCount(0);
     await page.goto(`${DEMO_BASE}/classes?archived=1`);
     await expect(page.getByRole("link", { name: className })).toBeVisible();
+    // Na Chamada do dia, o horário da grade (21:10) sai; a aula já aberta continua, com o selo
+    // e a ação de continuar, como o aviso da turma diz (pages-PAGES-02).
     await page.goto(`${DEMO_BASE}/attendance`);
-    await expect(slotCards(page, className)).toHaveCount(0);
+    const extraSlot = slotCards(page, className, "06:00–06:30");
+    await expect(extraSlot).toHaveCount(1);
+    await expect(extraSlot).toContainText("Turma arquivada");
+    await expect(extraSlot.getByRole("link", { name: /^Continuar chamada/ })).toBeVisible();
+    await expect(slotCards(page, className, "21:10–22:10")).toHaveCount(0);
 
     await page.goto(classUrl);
     await page.getByRole("button", { name: "Desarquivar turma" }).click();
@@ -210,6 +338,7 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
     await expect(page.getByText(/^Turma arquivada\./)).toHaveCount(0);
     await page.goto(`${DEMO_BASE}/classes`);
     await expect(page.getByRole("link", { name: className })).toBeVisible();
+    await cancelTestSession(owner, extra.data!);
   });
 
   test("professor matricula pela ficha do aluno, vê o aviso de faixa etária e remove", async ({
@@ -300,8 +429,12 @@ test.describe("Sprint 03 — permissões de turmas", () => {
 
     await signIn(page, DEMO.financial, DEMO_PASSWORD);
     await page.goto(DEMO_BASE);
+    // O card mostra até 4 aulas, abertas e por vir primeiro: qual aparece depende da hora e das
+    // aulas do dia. O que vale para o financeiro: aulas sem nenhuma ação (o 07:00 do Treino livre
+    // é conferido na tela Chamada, abaixo).
     const todayCard = card(page, "Chamadas de hoje");
-    await expect(todayCard).toContainText("Treino livre");
+    await expect(todayCard.getByRole("listitem").first()).toBeVisible();
+    await expect(todayCard.getByRole("link", { name: /^Ver todas/ })).toBeVisible();
     await expect(todayCard.getByRole("button")).toHaveCount(0);
     await expect(todayCard.locator('a[href*="/attendance/"]')).toHaveCount(0);
 
@@ -345,6 +478,10 @@ test.describe("Sprint 03 — permissões de turmas", () => {
 
     // Ficha do aluno: só o percentual, sem contagens nem últimas aulas.
     await openStudent(page, "0001");
+    // O que vai ao navegador: as turmas do aluno sim, o id da matrícula não (security-SEC-S3-R4).
+    const payload = await (await page.request.get(page.url())).text();
+    expect(payload).toContain("Treino livre");
+    expect(payload).not.toContain("enrollmentId");
     const attendance = card(page, "Frequência");
     await expect(attendance.getByText(/^\d{1,3}%$/)).toBeVisible();
     await expect(attendance.getByText("nos últimos 30 dias", { exact: true })).toBeVisible();
@@ -367,8 +504,9 @@ test.describe("Sprint 03 — chamada e frequência", () => {
   }) => {
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(DEMO_BASE);
+    // O card do início leva à tela Chamada (qual aula aparece nele depende da hora e das aulas do
+    // dia; o 07:00 do Treino livre é conferido na tela Chamada).
     const todayCard = card(page, "Chamadas de hoje");
-    await expect(todayCard).toContainText("Treino livre");
     await todayCard.getByRole("link", { name: /^Ver todas/ }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
 
@@ -425,6 +563,33 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     const reopened = await instructor.rpc("open_session", openArgs);
     expect(reopened.data).toBe(sessionId);
 
+    // Dois celulares abrem a MESMA aula extra nova ao mesmo tempo (professor e admin): os dois
+    // recebem a mesma aula, sem erro, e o banco tem uma só (tests-T3).
+    const admin = await supabaseAs(DEMO.admin);
+    const extraTime = await freeStartTimeVia(instructor, classId, today);
+    const extraArgs = extraSessionArgs(classId, today, extraTime);
+    const [first, second] = await Promise.all([
+      instructor.rpc("open_session", extraArgs),
+      admin.rpc("open_session", extraArgs),
+    ]);
+    expect(first.error).toBeNull();
+    expect(second.error).toBeNull();
+    expect(first.data).toBeTruthy();
+    expect(second.data).toBe(first.data);
+    const sameStart = await admin
+      .from("class_sessions")
+      .select("id, starts_at")
+      .eq("class_id", classId)
+      .eq("session_date", today)
+      .is("schedule_id", null);
+    expect(sameStart.error).toBeNull();
+    const startsAt = (sameStart.data ?? []).find((row) => row.id === first.data)?.starts_at;
+    expect(startsAt).toBeTruthy();
+    expect(
+      (sameStart.data ?? []).filter((row) => Date.parse(row.starts_at) === Date.parse(startsAt!)),
+    ).toHaveLength(1);
+    await cancelTestSession(admin, first.data!);
+
     // Um aluno matriculado no Treino livre que pode treinar (fora do grupo de avulsos).
     const enrollments = await instructor
       .from("class_enrollments")
@@ -449,7 +614,6 @@ test.describe("Sprint 03 — chamada e frequência", () => {
       });
 
     // Dois toques ao mesmo tempo no mesmo celular e, depois, em dois celulares (professor e admin).
-    const admin = await supabaseAs(DEMO.admin);
     for (const [first, second] of [
       [instructor, instructor],
       [instructor, admin],
@@ -484,10 +648,12 @@ test.describe("Sprint 03 — chamada e frequência", () => {
       .limit(1);
     // Fechada há pelo menos 3 dias (o prazo do professor acaba 48 h depois do fim da aula) e
     // ainda dentro dos 30 dias que a tela Chamada navega.
+    // De preferência uma aula da grade do seed (as aulas extras dos E2E também ficam fechadas).
     const old = await instructor
       .from("class_sessions")
-      .select("id, session_date, classes(name)")
+      .select("id, session_date")
       .eq("status", "closed")
+      .not("schedule_id", "is", null)
       .lte("session_date", addDaysIso(today, -3))
       .gte("session_date", addDaysIso(today, -30))
       .order("session_date", { ascending: false })
@@ -519,12 +685,12 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await expectReadOnlyRoll(page);
 
     // Na tela Chamada daquele dia, a aula só tem "Ver chamada" (fora do prazo, nada de corrigir).
+    // O link é achado pela aula, e não pelo nome da turma: no mesmo dia pode haver várias aulas da
+    // turma (as aulas extras dos E2E de outras execuções), cada uma com o seu link (tests-T1).
+    const rollLink = page.getByRole("main").locator(`a[href$="/attendance/${oldSession!.id}"]`);
     await page.goto(`${DEMO_BASE}/attendance?date=${oldSession!.session_date}`);
-    const slot = slotCards(page, oldSession!.classes.name);
-    await expect(slot.getByRole("link", { name: /^Ver chamada/ })).toBeVisible();
-    await expect(
-      slot.getByRole("link", { name: /^(Continuar chamada|Ver ou corrigir)/ }),
-    ).toHaveCount(0);
+    await expect(rollLink).toHaveCount(1);
+    await expect(rollLink).toHaveAccessibleName(/^Ver chamada/);
     await signOut(page);
 
     // O dono não tem prazo: a mesma chamada fechada continua editável para ele.
@@ -536,9 +702,8 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await expect(page.getByRole("button", { name: "Presente", exact: true }).first()).toBeVisible();
     // Na tela Chamada, a mesma aula diz que ainda dá para corrigir.
     await page.goto(`${DEMO_BASE}/attendance?date=${oldSession!.session_date}`);
-    await expect(
-      slotCards(page, oldSession!.classes.name).getByRole("link", { name: /^Ver ou corrigir/ }),
-    ).toBeVisible();
+    await expect(rollLink).toHaveCount(1);
+    await expect(rollLink).toHaveAccessibleName(/^Ver ou corrigir/);
   });
 
   test("dia anterior à grade: a tela vazia explica que a grade só vale a partir do cadastro", async ({
@@ -696,6 +861,58 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await page.goForward();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     await expect(slot).toContainText(`Aberta: 1 de ${total} marcados`);
+  });
+});
+
+test.describe("Sprint 03 — turma Kids e início", () => {
+  test("turma: contagens das últimas aulas para a equipe e o selo Menor na chamada", async ({
+    page,
+  }) => {
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/classes`);
+    await page.getByRole("link", { name: /^Kids — 6 a 11 anos/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Kids — 6 a 11 anos" })).toBeVisible();
+
+    // Últimas aulas com a contagem de presença (só a equipe vê; o financeiro, não).
+    const lastSessions = card(page, "Últimas aulas");
+    const closed = lastSessions.getByRole("listitem").filter({ hasText: "Fechada" }).first();
+    await expect(closed).toBeVisible();
+    await expect(closed).toContainText(/\d+ (presentes?|faltas?|justificadas?)/);
+
+    // A chamada de uma aula da turma Kids mostra quem é menor (selo "Menor" na linha do aluno).
+    await closed.getByRole("link").first().click();
+    await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    await expect(
+      rows.filter({ has: page.getByText("Menor", { exact: true }) }).first(),
+    ).toBeVisible();
+  });
+
+  test("início no computador: os cards ao lado das chamadas formam uma coluna, sem um card sozinho embaixo", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(DEMO_BASE);
+    const box = async (title: string) => {
+      const target =
+        title === "Chamadas de hoje"
+          ? card(page, title)
+          : page
+              .locator('[data-slot="card"]')
+              .filter({ has: page.getByText(title, { exact: true }) });
+      await expect(target).toBeVisible();
+      return (await target.boundingBox())!;
+    };
+    const calls = await box("Chamadas de hoje");
+    const students = await box("Alunos ativos");
+    const team = await box("Equipe ativa");
+    // Alunos e equipe na coluna da direita, um embaixo do outro, ao lado das chamadas.
+    expect(students.x).toBeGreaterThan(calls.x + calls.width - 1);
+    expect(team.x).toBe(students.x);
+    expect(team.y).toBeGreaterThan(students.y);
+    expect(team.y).toBeLessThan(calls.y + calls.height);
   });
 });
 

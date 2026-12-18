@@ -226,40 +226,77 @@ export function slotCards(page: Page, className: string, text?: string) {
   return text ? slots.filter({ hasText: text }) : slots;
 }
 
+/** "HH:MM" → minutos desde a meia-noite. */
+function minutesOf(time: string): number {
+  const [hh = 0, mm = 0] = time.split(":").map(Number);
+  return hh * 60 + mm;
+}
+
+/** Minutos desde a meia-noite → "HH:MM" (sem passar de 23:59). */
+function hhmm(minutes: number): string {
+  const clamped = Math.min(Math.max(minutes, 0), 23 * 60 + 59);
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
+
+/** Agora, mais `minutes`, no relógio da academia ("HH:MM"); null se cair amanhã. */
+export function timeInAcademyIn(minutes: number, now = new Date()): string | null {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: ACADEMY_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const total = part("hour") * 60 + part("minute") + minutes;
+  return total < 24 * 60 ? hhmm(total) : null;
+}
+
+/** "19:00" + 90 → "20:30" (a aula extra do teste termina no mesmo dia). */
+export function addMinutesHHMM(time: string, minutes: number): string {
+  return hhmm(minutesOf(time) + minutes);
+}
+
+/** Último início que os testes usam para uma aula extra (a aula de 60 minutos acaba no dia). */
+const LAST_EXTRA_START = "22:59";
+
 /**
  * Horário (HH:MM) em que a turma ainda não tem aula hoje, lido da tela "Chamada" já aberta. Fica
- * entre 08:00 e 22:59: nunca o 07:00 da grade do Treino livre, que continua sendo a primeira aula
- * do card "Chamadas de hoje". Assim cada execução abre uma aula extra nova (sem reset).
+ * entre 08:00 (ou `after`, se for mais tarde) e 22:59: nunca o 07:00 da grade do Treino livre, que
+ * continua sendo a primeira aula do card "Chamadas de hoje". Assim cada execução abre uma aula
+ * extra nova (sem reset). A turma pode não ter aula na grade hoje.
  */
-export async function freeStartTimeToday(page: Page, className: string): Promise<string> {
-  const slots = slotCards(page, className);
-  await expect(slots.first()).toBeVisible();
+export async function freeStartTimeToday(
+  page: Page,
+  className: string,
+  opts: { after?: string } = {},
+): Promise<string> {
+  // A tela carregou (o formulário "Aula extra" vem junto com as aulas do dia).
+  await expect(card(page, "Aula extra")).toBeVisible();
   const taken = new Set<string>();
-  for (const text of await slots.allInnerTexts()) {
+  for (const text of await slotCards(page, className).allInnerTexts()) {
     const start = /(\d{2}:\d{2})–\d{2}:\d{2}/.exec(text)?.[1];
     if (start) taken.add(start);
   }
-  const from = 8 * 60;
-  const span = 15 * 60;
-  const offset = Math.floor(Math.random() * span);
+  const from = Math.max(8 * 60, opts.after ? minutesOf(opts.after) : 0);
+  const span = minutesOf(LAST_EXTRA_START) - from + 1;
+  const offset = Math.floor(Math.random() * Math.max(span, 1));
   for (let i = 0; i < span; i++) {
-    const minutes = from + ((offset + i) % span);
-    const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
-    const mm = String(minutes % 60).padStart(2, "0");
-    if (!taken.has(`${hh}:${mm}`)) return `${hh}:${mm}`;
+    const time = hhmm(from + ((offset + i) % span));
+    if (!taken.has(time)) return time;
   }
   throw new Error(`Nenhum horário livre hoje para uma aula extra de ${className}.`);
 }
 
 /**
- * Na tela "Chamada" (hoje), abre uma aula extra NOVA da turma num horário livre e espera a
- * chamada dela. Devolve o horário e o endereço da chamada.
+ * Na tela "Chamada" (hoje), abre uma aula extra NOVA da turma num horário livre (a partir de
+ * `after`, se vier) e espera a chamada dela. Devolve o horário e o endereço da chamada.
  */
 export async function openFreshExtraSession(
   page: Page,
   className: string,
+  opts: { after?: string } = {},
 ): Promise<{ time: string; rollUrl: string }> {
-  const time = await freeStartTimeToday(page, className);
+  const time = await freeStartTimeToday(page, className, opts);
   const extra = card(page, "Aula extra");
   const classSelect = extra.getByLabel("Turma");
   await waitForHydration(classSelect);
@@ -268,4 +305,90 @@ export async function openFreshExtraSession(
   await extra.getByRole("button", { name: "Abrir aula extra" }).click();
   await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
   return { time, rollUrl: page.url() };
+}
+
+/** Instante ISO → "HH:MM" no relógio da academia. */
+export function hhmmInAcademy(instant: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: ACADEMY_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(instant));
+}
+
+/**
+ * Horário (HH:MM) em que a turma ainda não tem aula na data, lido do banco: entre 08:00 e 22:59,
+ * longe do 07:00 do Treino livre. Para abrir uma aula extra pela API (open_session) sem colidir
+ * com as de outras execuções.
+ */
+export async function freeStartTimeVia(
+  client: SupabaseClient<Database>,
+  classId: string,
+  isoDate: string,
+): Promise<string> {
+  const { data, error } = await client
+    .from("class_sessions")
+    .select("starts_at")
+    .eq("class_id", classId)
+    .eq("session_date", isoDate);
+  if (error) throw new Error(`Falha ao ler as aulas da turma: ${error.message}`);
+  const taken = new Set((data ?? []).map((row) => hhmmInAcademy(row.starts_at)));
+  const from = 8 * 60;
+  const span = minutesOf(LAST_EXTRA_START) - from + 1;
+  const offset = Math.floor(Math.random() * span);
+  for (let i = 0; i < span; i++) {
+    const time = hhmm(from + ((offset + i) % span));
+    if (!taken.has(time)) return time;
+  }
+  throw new Error(`Nenhum horário livre em ${isoDate} para uma aula extra.`);
+}
+
+/** Id de uma turma do seed pelo nome (turma não arquivada). */
+export async function classIdByName(
+  client: SupabaseClient<Database>,
+  name: string,
+): Promise<string> {
+  const { data, error } = await client
+    .from("classes")
+    .select("id")
+    .eq("name", name)
+    .is("archived_at", null)
+    .single();
+  if (error || !data) throw new Error(`Turma ${name} não encontrada no seed.`);
+  return data.id;
+}
+
+/**
+ * Nenhum horário "HH:MM–HH:MM" dentro do trecho quebra de linha no travessão: as caixas de cada
+ * horário na tela ficam todas na mesma linha. Devolve quantos horários foram conferidos.
+ */
+export async function expectTimeRangesOnOneLine(scope: Locator): Promise<number> {
+  const result = await scope.evaluate((root) => {
+    const pattern = /\d{2}:\d{2}–\d{2}:\d{2}/g;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    let checked = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // Texto só para leitor de tela (caixa de 1 px) não aparece na tela.
+      const parent = node.parentElement;
+      if (!parent || parent.closest(".sr-only") || parent.getBoundingClientRect().width <= 1) {
+        continue;
+      }
+      const text = node.textContent ?? "";
+      for (const match of text.matchAll(pattern)) {
+        checked += 1;
+        const range = document.createRange();
+        range.setStart(node, match.index ?? 0);
+        range.setEnd(node, (match.index ?? 0) + match[0].length);
+        const tops = new Set(
+          [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+        );
+        if (tops.size > 1) broken.push(match[0]);
+      }
+    }
+    return { broken, checked };
+  });
+  expect(result.broken, "horário quebrado no travessão").toEqual([]);
+  return result.checked;
 }

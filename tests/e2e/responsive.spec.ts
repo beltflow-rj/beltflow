@@ -1,12 +1,19 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  addDaysIso,
   card,
+  classIdByName,
+  DEMO,
   DEMO_BASE,
   expectTapTarget,
+  expectTimeRangesOnOneLine,
   expectWithinScreenWidth,
+  freeStartTimeVia,
   signIn,
+  supabaseAs,
   SUPER_ADMIN,
+  todayInAcademy,
 } from "./helpers";
 
 // Executado no projeto "mobile" (Pixel 7): nenhuma página pode ter rolagem horizontal.
@@ -99,9 +106,10 @@ test("turmas e chamada cabem em 375 px, com os controles principais à vista", a
     page.getByRole("link", { name: "Hoje", exact: true }),
     page.getByLabel("Outro dia"),
     page.getByRole("button", { name: "Ver dia" }),
+    // Fechada hoje, o dono ainda corrige: "Ver ou corrigir" (tests-T6).
     morning
       .getByRole("button", { name: /^Abrir chamada/ })
-      .or(morning.getByRole("link", { name: /^(Continuar|Ver) chamada/ })),
+      .or(morning.getByRole("link", { name: /^(Continuar chamada|Ver chamada|Ver ou corrigir)/ })),
     page.getByRole("button", { name: "Abrir aula extra" }),
   ]) {
     await expectWithinScreenWidth(page, control);
@@ -195,4 +203,47 @@ test("turmas e chamada cabem em 375 px, com os controles principais à vista", a
   await expectNoHorizontalOverflow(page);
   await expectWithinScreenWidth(page, page.getByLabel("Matricular em turma"));
   await expectWithinScreenWidth(page, card(page, "Frequência").getByText(/^\d{1,3}%$/));
+});
+
+test("horários não quebram no travessão em 320 e 375 px (Chamadas em aberto e Turmas)", async ({
+  page,
+}) => {
+  // Uma aula extra de ontem, aberta: aparece em "Chamadas em aberto" na tela Chamada de hoje.
+  const owner = await supabaseAs(DEMO.owner);
+  const classId = await classIdByName(owner, "Treino livre");
+  const yesterday = addDaysIso(todayInAcademy(), -1);
+  const time = await freeStartTimeVia(owner, classId, yesterday);
+  const opened = await owner.rpc("open_session", {
+    p_class_id: classId,
+    p_schedule_id: null as unknown as string,
+    p_session_date: yesterday,
+    p_start_time: time,
+    p_duration_minutes: 60,
+  });
+  expect(opened.error).toBeNull();
+  try {
+    await signIn(page, "demo.dono@beltflow.test", "BeltFlow2026");
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto(`${DEMO_BASE}/attendance`);
+      const open = page
+        .getByRole("region", { name: "Chamadas em aberto" })
+        .getByRole("listitem")
+        .filter({ hasText: time });
+      await expect(open).toBeVisible();
+      expect(await expectTimeRangesOnOneLine(open)).toBeGreaterThan(0);
+      await expectNoHorizontalOverflow(page);
+
+      await page.goto(`${DEMO_BASE}/classes`);
+      expect(await expectTimeRangesOnOneLine(page.getByRole("main"))).toBeGreaterThan(0);
+      await expectNoHorizontalOverflow(page);
+    }
+  } finally {
+    // A aula de teste sai das "Chamadas em aberto" dos próximos dias.
+    const { error } = await owner.rpc("cancel_session", {
+      p_session_id: opened.data!,
+      p_reason: "Aula de teste do E2E",
+    });
+    expect(error).toBeNull();
+  }
 });
