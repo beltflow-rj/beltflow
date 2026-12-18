@@ -34,6 +34,7 @@ insert into public.platform_admins (user_id) values ('a0000000-0000-4000-8000-00
 -- =============================================================================
 -- Sprint 02 — academia de demonstração (dados 100% fictícios)
 -- Logins locais (senha BeltFlow2026): demo.dono@ / demo.admin@ / demo.professor@ / demo.financeiro@ beltflow.test
+-- Telefones com DDD 20, que não é atribuído no Brasil: nenhum número do seed é de alguém.
 -- =============================================================================
 do $$
 declare
@@ -69,7 +70,7 @@ begin
 
   insert into public.academies (id, name, slug, created_by)
   values (v_academy, 'Academia Demo', 'academia-demo', 'a0000000-0000-4000-8000-000000000001');
-  update public.academy_settings set phone = '2130000000', city = 'Rio de Janeiro', state = 'RJ' where academy_id = v_academy;
+  update public.academy_settings set phone = '2030000000', city = 'Rio de Janeiro', state = 'RJ' where academy_id = v_academy;
   for u in select * from jsonb_array_elements(v_users) loop
     insert into public.academy_memberships (academy_id, user_id, role)
     values (v_academy, (u->>0)::uuid, (u->>3)::public.academy_role);
@@ -91,7 +92,7 @@ begin
     values (v_academy,
       v_first[1 + (i * 7) % 20] || ' ' || v_last[1 + (i * 3) % 10] || ' (fictício)',
       case when v_kid then (current_date - ((6 + i % 9) * 365 + i))::date else (current_date - ((19 + i % 25) * 365 + i))::date end,
-      case when v_kid then null else '2199' || lpad((7000000 + i)::text, 7, '0') end,
+      case when v_kid then null else '2099' || lpad((7000000 + i)::text, 7, '0') end,
       v_status, i, (current_date - (i * 17)),
       case when v_kid then v_kid_belts[1 + i % 6] else v_adult_belts[1 + i % 8] end,
       (i % 5)::smallint, 'demo-v1', 'b0000000-0000-4000-8000-000000000001')
@@ -100,7 +101,7 @@ begin
     values (v_academy, v_student, null, v_status, 'Cadastro (seed)', 'b0000000-0000-4000-8000-000000000001', now() - (i || ' days')::interval);
     if v_kid then
       insert into public.guardians (academy_id, full_name, phone, created_by)
-      values (v_academy, 'Responsável ' || v_last[1 + (i * 3) % 10] || ' (fictício)', '2198' || lpad((8000000 + i)::text, 7, '0'),
+      values (v_academy, 'Responsável ' || v_last[1 + (i * 3) % 10] || ' (fictício)', '2098' || lpad((8000000 + i)::text, 7, '0'),
               'b0000000-0000-4000-8000-000000000001')
       returning id into v_guardian;
       insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, linked_by)

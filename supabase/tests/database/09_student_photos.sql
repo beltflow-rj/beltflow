@@ -1,4 +1,7 @@
 -- Sprint 02: fotos de alunos no Storage (bucket privado, isolado por academia e papel).
+-- Desde a revisão de segurança (migration 20261219000300), o objeto precisa do nome
+-- academy_id/student_id/<uuid>.<ext> de um aluno existente: os nomes abaixo seguem o padrão,
+-- para que cada asserção teste a academia e o papel, e não o formato (o formato está no 11).
 begin;
 select plan(7);
 
@@ -18,14 +21,20 @@ grant all on ids to authenticated;
 
 select ok((select not public from storage.buckets where id = 'student-photos'), 'Bucket de fotos é privado');
 
+select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
+insert into ids select 'sb', public.create_student('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Aluno de B', '1990-01-01', null, null, 'active', null, null, null, 'v1');
+
+reset role;
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into ids select 's', public.create_student('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Aluno Foto', '1990-01-01', null, null, 'active', null, null, null, 'v1');
 select lives_ok(
-  $$ insert into storage.objects (bucket_id, name) values ('student-photos', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/' || (select id from ids where name = 's') || '/foto.jpg') $$,
-  'Dono de A envia foto na pasta da sua academia');
+  $$ insert into storage.objects (bucket_id, name) values ('student-photos',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/' || (select id from ids where name = 's') || '/0f8fad5b-d9cb-469f-a165-70867728950e.jpg') $$,
+  'Dono de A envia foto na pasta de um aluno seu');
 select throws_ok(
-  $$ insert into storage.objects (bucket_id, name) values ('student-photos', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/qualquer/foto.jpg') $$,
-  '42501', null, 'Dono de A não envia foto na pasta de B');
+  $$ insert into storage.objects (bucket_id, name) values ('student-photos',
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/' || (select id from ids where name = 'sb') || '/0f8fad5b-d9cb-469f-a165-70867728950e.jpg') $$,
+  '42501', null, 'Dono de A não envia foto na pasta de um aluno de B');
 select throws_ok(
   $$ select public.set_student_photo((select id from ids where name = 's'), 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/x/foto.jpg') $$,
   'P0001', 'invalid_photo_path', 'Caminho de foto precisa ser da academia e do aluno');

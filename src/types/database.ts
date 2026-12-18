@@ -422,7 +422,12 @@ isOneToOne: false
 { Args: { "p_archived": boolean,"p_student_id": string }; Returns: undefined
                            },
 "set_student_photo":
-{ Args: { "p_path": string,"p_student_id": string }; Returns: undefined
+{ Args: { "p_path": string,"p_student_id": string }; Returns: string
+                           },
+"student_status_reasons":
+{ Args: { "p_student_id": string }; Returns: {
+              "event_id": number,"reason": string
+            }[]
                            },
 "unlink_guardian":
 { Args: { "p_guardian_id": string,"p_student_id": string }; Returns: undefined
