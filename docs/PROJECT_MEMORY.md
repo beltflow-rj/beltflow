@@ -345,6 +345,6 @@
   - Os dois jobs do CI passaram no último commit do PR (`9e2d4e8`).
   - O **PR #4** foi mergeado em `develop` com commit de merge (`d197d48`), no padrão dos PRs anteriores, sem apagar a branch.
   - O CI do `develop` passou depois do merge, nos dois jobs.
-  - O check da Vercel continuou falhando, por falta das variáveis no projeto da Vercel.
+  - O check da Vercel continuou falhando, provavelmente por falta das variáveis no projeto da Vercel.
   - O `develop` local foi atualizado.
   - Este registro ficou na branch local `chore/project-memory-sync`, que parte do `develop` com o merge, sem push.
