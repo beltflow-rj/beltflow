@@ -26,7 +26,7 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
       error.code === "email_not_confirmed"
         ? "Confirme seu e-mail pelo link que enviamos antes de entrar."
         : error.status === 429
-          ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
+          ? "Muitas tentativas. Aguarde alguns minutos e tente de novo."
           : "E-mail ou senha inválidos.";
     return { status: "error", message, values: { email: values.email ?? "" } };
   }
@@ -56,8 +56,8 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
       error.code === "weak_password"
         ? "Senha fraca. Use pelo menos 10 caracteres com letras e números."
         : error.status === 429
-          ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
-          : "Não foi possível criar a conta. Tente novamente.";
+          ? "Muitas tentativas. Aguarde alguns minutos e tente de novo."
+          : "Não foi possível criar a conta. Tente de novo.";
     return {
       status: "error",
       message,

@@ -60,19 +60,25 @@ export function formatTimeRange(startTime: string, endTime: string): string {
 }
 
 /**
- * Uma aula numa linha só, para quando a chamada dela não está na tela (aviso de marcação não
- * salva): "Treino livre, 18/12, 07:00–08:00". A data é a local da academia, sem o ano.
+ * A turma e o dia de uma aula, para quando a chamada dela não está na tela (aviso de marcação não
+ * salva): "Treino livre, 18/12". A data é a local da academia, sem o ano. O aviso põe o horário
+ * logo depois, inteiro numa linha (TimeRange).
  */
+export function formatRollName(className: string, sessionDate: string): string {
+  const date = calendarDate(sessionDate);
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${className}, ${day}/${month}`;
+}
+
+/** Uma aula numa linha só: "Treino livre, 18/12, 07:00–08:00" (formatRollName e o horário). */
 export function formatRollTitle(
   className: string,
   sessionDate: string,
   startTime: string,
   endTime: string,
 ): string {
-  const date = calendarDate(sessionDate);
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  return `${className}, ${day}/${month}, ${formatTimeRange(startTime, endTime)}`;
+  return `${formatRollName(className, sessionDate)}, ${formatTimeRange(startTime, endTime)}`;
 }
 
 /** Aula aberta que ainda não começou (só aviso, nunca bloqueia): "Esta aula começa às 19:00." */

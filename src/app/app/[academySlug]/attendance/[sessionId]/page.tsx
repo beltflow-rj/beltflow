@@ -10,7 +10,7 @@ import { RollWorkspace } from "@/components/classes/roll-workspace";
 import { SessionStartHint } from "@/components/classes/session-start-hint";
 import { SessionStatusBadge } from "@/components/classes/session-status-badge";
 import { TimeRange } from "@/components/classes/time-range";
-import { formatDayHeading, formatRollTitle } from "@/lib/classes/format";
+import { formatDayHeading, formatRollName } from "@/lib/classes/format";
 import { attendancePath, classPath } from "@/lib/classes/paths";
 import { enrollFromRollAllowed } from "@/lib/classes/roll";
 import { isAttendanceDateAllowed } from "@/lib/classes/slots";
@@ -161,12 +161,8 @@ export default async function RollPage({
         slug={slug}
         sessionId={session.id}
         userId={user.id}
-        title={formatRollTitle(
-          roll.class.name,
-          session.sessionDate,
-          session.startTime,
-          session.endTime,
-        )}
+        title={formatRollName(roll.class.name, session.sessionDate)}
+        startTime={session.startTime}
         endsAt={session.endsAt}
         endTime={session.endTime}
         renderedAt={roll.renderedAt}

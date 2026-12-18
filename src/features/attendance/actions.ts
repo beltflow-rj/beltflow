@@ -12,6 +12,7 @@ import type {
   DropInCandidate,
   RecordAttendanceResult,
 } from "@/lib/classes/results";
+import { getCurrentUser } from "@/lib/auth/session";
 import { searchQuerySchema } from "@/lib/classes/search";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
@@ -39,6 +40,13 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
+const SESSION_EXPIRED = translateDbError({ message: "not_authenticated" });
+/**
+ * A marcação chegou com a sessão de outro usuário (outra pessoa entrou na mesma aba). Quem lê é
+ * quem fez a chamada, de volta à própria conta.
+ */
+const SESSION_CHANGED =
+  "Outra conta estava conectada neste aparelho quando a marcação foi enviada. Toque em Tentar de novo.";
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
@@ -135,12 +143,23 @@ export async function openSessionAction(
  * gravado. Com a aula conferida nesta academia, "not_found" é de um aluno, e a chamada isola o
  * aluno que falhou (ATTENDANCE_ENTRY_ERROR_CODES). Sem `code` (aula de outra academia, erro do
  * sistema), a falha vale para o envio inteiro, e a chamada trata a marcação como talvez gravada.
+ *
+ * `userId` é o usuário que fez a chamada na aba. A fila de envio continua depois de a pessoa sair
+ * da chamada: se a sessão dela caiu e outra pessoa entrou na mesma aba, a marcação chegaria com a
+ * sessão de outro usuário, gravada em nome dele. Ela é recusada (`session_changed`, nada gravado)
+ * e fica para quem a fez. O valor do cliente só serve para recusar, nunca para autorizar. Sem
+ * sessão, a recusa é `not_authenticated` (a chamada mostra o motivo e não fica em dúvida): o
+ * redirecionamento para o login fica para a navegação seguinte.
  */
 export async function recordAttendanceAction(
   slug: string,
   sessionId: string,
   entries: readonly AttendanceEntryInput[],
+  userId: string,
 ): Promise<RecordAttendanceResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: SESSION_EXPIRED, code: "not_authenticated" };
+  if (user.id !== userId) return { ok: false, error: SESSION_CHANGED, code: "session_changed" };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { ok: false, error: FORBIDDEN };
   const parsed = recordAttendanceSchema.safeParse({ sessionId, entries });

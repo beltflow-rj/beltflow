@@ -1,5 +1,7 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 
 // Nunca exibimos detalhes técnicos do erro ao usuário.
@@ -17,10 +19,11 @@ export default function ErrorPage({
     >
       <h1 className="text-2xl font-bold">Algo deu errado</h1>
       <p className="text-muted-foreground max-w-md">
-        Não foi possível carregar esta página. Tente novamente em instantes.
+        Não foi possível carregar esta página. Tente de novo em instantes.
       </p>
-      <Button className="h-11" onClick={reset}>
-        Tentar novamente
+      <Button className="h-11 px-4" onClick={reset}>
+        <RotateCcw aria-hidden />
+        Tentar de novo
       </Button>
     </main>
   );

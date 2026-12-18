@@ -49,7 +49,9 @@ export function validationError<T>(
  * (sem conexão, servidor fora), o useActionState relançaria o erro durante a renderização e a
  * página viraria a tela de erro, levando junto o que estava nela (a chamada, por exemplo): aqui
  * a falha vira o erro de conexão, com `values` para o formulário voltar preenchido. O redirect()
- * e o notFound() do Next (sessão expirada, acesso removido) seguem para o Next tratar.
+ * e o notFound() do Next (sessão expirada, acesso removido) seguem para o Next tratar: o proxy
+ * deixa a chamada de Server Action chegar à ação sem sessão (src/lib/supabase/proxy.ts), e o
+ * requireUser/requireAcademy dela leva ao login.
  */
 export async function settleFormAction<TData>(
   run: () => Promise<ActionState<TData>>,

@@ -54,7 +54,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   invalid_period: "Período inválido.",
 };
 
-export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente novamente.";
+export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";
 
 /** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
 export const NETWORK_ERROR =

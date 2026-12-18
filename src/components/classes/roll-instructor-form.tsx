@@ -1,10 +1,10 @@
 "use client";
 
 import { UserRoundPen } from "lucide-react";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useCallback, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { setSessionInstructorAction } from "@/features/attendance/actions";
@@ -41,7 +41,8 @@ function BackButton({ onClick }: { onClick: () => void }) {
  * Professor da aula: o nome e, para quem pode mexer na chamada, "Trocar professor" (select dos
  * professores ativos, vazio = sem professor). Um professor inativo aparece pelo nome, mas o
  * select começa vazio (nunca reenvia um professor inativo). Sem conexão, o erro aparece no
- * formulário, com o professor escolhido (settleFormAction). Monte com key={sessionId}.
+ * formulário, com o professor escolhido (settleFormAction), e recebe o foco; "Voltar" dispensa o
+ * erro (useFormError). Monte com key={sessionId}.
  */
 export function RollInstructorForm({ slug, sessionId, instructor, options, canChange }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
@@ -61,6 +62,12 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
   }
   const triggerRef = useRef<HTMLButtonElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
+  // Professor recusado pelo servidor: o foco vai para o select; outro erro, para a mensagem.
+  const focusSelect = useCallback(
+    () => (state.fieldErrors?.instructorId?.length ? selectRef.current : null),
+    [state],
+  );
+  const { error, message, dismiss } = useFormError(state, focusSelect);
 
   function open() {
     flushSync(() => setEditing(true));
@@ -68,13 +75,16 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
   }
 
   function close() {
-    flushSync(() => setEditing(false));
+    flushSync(() => {
+      setEditing(false);
+      dismiss();
+    });
     triggerRef.current?.focus();
   }
 
   const inactive = instructor !== null && !instructor.active;
   const current = instructor?.active ? instructor.id : "";
-  const sent = state.status === "error" ? state.values?.instructorId : undefined;
+  const sent = error?.values?.instructorId;
   const selected =
     sent !== undefined && (sent === "" || options.some((o) => o.id === sent)) ? sent : current;
 
@@ -113,7 +123,7 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
           noValidate
           className="bg-card grid gap-4 rounded-xl border p-4 sm:max-w-md"
         >
-          {state.status === "error" ? <FormMessage state={state} /> : null}
+          {message}
           {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado ou o atual. */}
           <SelectField
             key={`instructor:${selected}`}
@@ -127,7 +137,7 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
                 ? "O professor desta aula está inativo. Escolha outro ou deixe sem professor."
                 : undefined
             }
-            errors={state.status === "error" ? state.fieldErrors?.instructorId : undefined}
+            errors={error?.fieldErrors?.instructorId}
           >
             <option value="">Sem professor</option>
             {options.map((o) => (

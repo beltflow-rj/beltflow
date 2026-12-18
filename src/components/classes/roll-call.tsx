@@ -33,10 +33,10 @@ import {
   closeListText,
   failedRows,
   failureSummary,
+  groupFailedCount,
   groupRows,
   hasAnyMark,
   initRollState,
-  leaveWarningCount,
   mainFailedCount,
   markAllDoneText,
   markTapAction,
@@ -51,10 +51,10 @@ import {
   rollSync,
   someMainMarked,
   unmarkedMainIds,
-  unsavedLeaveMessage,
+  unsavedCountText,
 } from "@/components/classes/roll-state";
 import { rollStore } from "@/components/classes/roll-store";
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { recordAttendanceAction } from "@/features/attendance/actions";
@@ -82,13 +82,18 @@ export type SessionFormAction<T> = {
 export type RollCallProps = {
   slug: string;
   sessionId: string;
-  /** Usuário da página: a memória da chamada na aba é dele (roll-store.ts). */
+  /**
+   * Usuário da página: a memória da chamada na aba é dele (roll-store.ts), e cada marcação vai ao
+   * servidor com ele (o servidor recusa se a sessão for de outro usuário).
+   */
   userId: string;
   /**
-   * Turma, dia e horário da aula, para o aviso que aparece fora da chamada quando uma marcação
-   * não é salva depois de a pessoa sair dela: "Treino livre, 18/12, 07:00–08:00".
+   * Turma e dia da aula, para o aviso que aparece fora da chamada quando uma marcação não é salva
+   * depois de a pessoa sair dela: "Treino livre, 18/12" (o horário vem de startTime e endTime).
    */
   title: string;
+  /** Início da aula no fuso da academia ("19:00"), para o aviso fora da chamada. */
+  startTime: string;
   /** Fim da aula (instante ISO) e a hora dele no fuso da academia ("20:30"): aviso no fechamento. */
   endsAt: string;
   endTime: string;
@@ -117,24 +122,6 @@ export type RollCallProps = {
   notice?: ReactNode;
 };
 
-/**
- * Clique que leva a outra página do app sem abrir aba nova (link do topo, menu, card): a chamada
- * vai ser desmontada. Devolve o endereço de destino; null quando o clique não sai da página.
- * Outro site fica com o beforeunload do navegador.
- */
-function leavingTo(event: MouseEvent): URL | null {
-  if (event.defaultPrevented || event.button !== 0) return null;
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
-  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-  if (!(link instanceof HTMLAnchorElement)) return null;
-  if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return null;
-  const url = new URL(link.href, window.location.href);
-  if (url.origin !== window.location.origin) return null;
-  return url.pathname !== window.location.pathname || url.search !== window.location.search
-    ? url
-    : null;
-}
-
 /** Título de cada grupo da chamada: recebe o foco quando uma linha some com o foco nela. */
 const GROUP_TITLE_IDS: Record<RollGroupName, string> = {
   main: "roll-main-title",
@@ -143,12 +130,19 @@ const GROUP_TITLE_IDS: Record<RollGroupName, string> = {
   others: "roll-others-title",
 };
 
-/** Controle principal da linha, para onde o foco vai depois de "Tentar de novo" ou "Tentar todas". */
+/**
+ * Controle principal da linha, para onde o foco vai depois de "Tentar de novo" ou "Tentar todas".
+ * Num grupo recolhido ("Afastados"), o grupo abre antes: um botão escondido não recebe o foco, e
+ * o foco cairia no começo da página.
+ */
 function rowControl(row: RollRow, status: AttendanceStatus | null): HTMLElement | null {
-  if (row.group === "dropIns" || status === null) {
-    return document.getElementById(rollControlId(row.studentId, "remove"));
-  }
-  return document.getElementById(rollControlId(row.studentId, status));
+  const control =
+    row.group === "dropIns" || status === null
+      ? document.getElementById(rollControlId(row.studentId, "remove"))
+      : document.getElementById(rollControlId(row.studentId, status));
+  const group = control?.closest("details");
+  if (group && !group.open) group.open = true;
+  return control;
 }
 
 /**
@@ -167,6 +161,7 @@ export function RollCall({
   sessionId,
   userId,
   title,
+  startTime,
   endsAt,
   endTime,
   renderedAt,
@@ -206,23 +201,33 @@ export function RollCall({
 
   // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
   // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
-  const opening = useRef({ groups, renderedAt, cancelled, title });
+  const opening = useRef({ groups, renderedAt, cancelled, title, startTime, endTime });
   useLayoutEffect(() => {
-    opening.current = { groups, renderedAt, cancelled, title };
+    opening.current = { groups, renderedAt, cancelled, title, startTime, endTime };
   });
 
-  // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar. Numa
-  // visita seguinte, o que ficou na aba (gravação a caminho, falha, gravação confirmada depois
-  // deste retrato) se reconstrói sobre ele.
+  // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar
+  // (também quando o React a esconde, com a página seguinte ainda carregando: aí ela já conta como
+  // fora da tela, e "Voltar para a chamada" no aviso não pergunta nada). Numa visita seguinte, o
+  // que ficou na aba (gravação a caminho, falha, gravação confirmada depois deste retrato) se
+  // reconstrói sobre ele. Cada marcação vai ao servidor com o usuário da chamada: com a sessão de
+  // outro usuário na aba, o servidor recusa.
   useLayoutEffect(() => {
     const atOpen = opening.current;
     rollStore.open(sessionId, {
-      label: { userId, slug, href: rollPath(slug, sessionId), title: atOpen.title },
+      label: {
+        userId,
+        slug,
+        href: rollPath(slug, sessionId),
+        title: atOpen.title,
+        startTime: atOpen.startTime,
+        endTime: atOpen.endTime,
+      },
       initial,
       groups: atOpen.groups,
       renderedAt: atOpen.renderedAt,
       cancelled: atOpen.cancelled,
-      send: (entries) => recordAttendanceAction(slug, sessionId, entries),
+      send: (entries) => recordAttendanceAction(slug, sessionId, entries, userId),
     });
     return () => rollStore.close(sessionId);
   }, [userId, slug, sessionId, initial]);
@@ -274,38 +279,11 @@ export function RollCall({
     return () => clearTimeout(timer);
   }, [hasUnannounced, dispatch]);
 
-  // Marcação a caminho ou que falhou. Fechar a aba, recarregar ou "Sair" perderia a memória da
-  // aba: o navegador pede confirmação. Link do app (topo, menu, card): a fila continua fora da
-  // chamada, e na academia o aviso do layout mostra o que falhar (roll-store.ts); por isso a
-  // chamada só pergunta antes de navegar quando há falha na tela, ou, para fora da academia, também
-  // com gravação a caminho (leaveWarningCount). O voltar do navegador não passa por aqui.
-  const { pending: pendingSaves, failed: failedSaves } = sync;
-  useEffect(() => {
-    if (pendingSaves + failedSaves === 0) return;
-    const warnUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Navegadores antigos só pedem confirmação com returnValue preenchido.
-      event.returnValue = "";
-    };
-    const guardLinks = (event: MouseEvent) => {
-      const url = leavingTo(event);
-      if (!url) return;
-      const count = leaveWarningCount(url.pathname, slug, {
-        pending: pendingSaves,
-        failed: failedSaves,
-      });
-      if (count === 0 || window.confirm(unsavedLeaveMessage(count))) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("beforeunload", warnUnload);
-    // Captura na janela: roda antes do <Link> do Next, que navegaria sem perguntar.
-    window.addEventListener("click", guardLinks, true);
-    return () => {
-      window.removeEventListener("beforeunload", warnUnload);
-      window.removeEventListener("click", guardLinks, true);
-    };
-  }, [pendingSaves, failedSaves, slug]);
+  // Marcação a caminho ou que falhou: fechar a aba, recarregar ou "Sair" perderia a memória da aba,
+  // e o navegador pede confirmação (UnsavedRollsGuard, no layout raiz). Um link do app pergunta
+  // pelo aviso do layout da academia (UnsavedRollsNotice): com falha na tela, ou para fora da
+  // academia também com gravação a caminho. A fila continua fora da chamada, e na academia o
+  // aviso mostra o que falhar. O voltar do navegador não pergunta nada.
 
   // As marcações não revalidam nada (a chamada guarda o próprio estado), então o Next mantém no
   // cache de voltar/avançar as páginas como estavam antes dos toques. Ao sair depois de marcar,
@@ -419,9 +397,12 @@ export function RollCall({
   const onLeaveRows = groupRows(state, "onLeave");
   const dropInRows = groupRows(state, "dropIns");
   const otherRows = groupRows(state, "others");
+  const onLeaveFailed = groupFailedCount(state, "onLeave");
   const showCancel = canCancel && !hasAnyMark(state);
+  // O rodapé mostra o resultado de "Fechar chamada" e "Cancelar aula" quando deu certo; o erro
+  // fica no formulário de cada um.
   const showFooter =
-    canClose || showCancel || close.state.status !== "idle" || cancel.state.status !== "idle";
+    canClose || showCancel || close.state.status === "success" || cancel.state.status === "success";
   const { announcement } = state;
   // No celular, com os botões de marcação, o título da lista fica só para leitor de tela: o
   // primeiro aluno e "Marcar todos presentes" aparecem sem rolar a página.
@@ -521,23 +502,9 @@ export function RollCall({
       </section>
 
       {onLeaveRows.length > 0 ? (
-        <details className="group bg-card min-w-0 rounded-xl border">
-          {/* Sem o marcador padrão (some com display flex em alguns navegadores): a seta mostra que abre. */}
-          <summary
-            id="roll-onleave-title"
-            className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden"
-          >
-            Afastados ({onLeaveRows.length})
-            <ChevronDown
-              className="text-muted-foreground ease-brand size-5 shrink-0 transition-transform duration-220 group-open:rotate-180"
-              aria-hidden
-            />
-          </summary>
-          <p className="text-muted-foreground border-t px-4 pt-3 text-sm">
-            Aluno afastado não leva falta ao fechar a chamada.
-          </p>
-          <ul className="divide-y">{rowList(onLeaveRows)}</ul>
-        </details>
+        <OnLeaveGroup count={onLeaveRows.length} failed={onLeaveFailed}>
+          {rowList(onLeaveRows)}
+        </OnLeaveGroup>
       ) : null}
 
       {dropInRows.length > 0 || canEdit ? (
@@ -592,6 +559,7 @@ export function RollCall({
           {canClose ? (
             <CloseRollControl
               action={close.action}
+              state={close.state}
               disabled={locked}
               pendingSaves={sync.pending}
               failedSaves={sync.failed}
@@ -638,14 +606,68 @@ function MarkAllDone({ ref, failed }: { ref: Ref<HTMLParagraphElement>; failed: 
   );
 }
 
-/** Resultado de "Fechar chamada" ou "Cancelar aula"; no sucesso, recebe o foco (o botão sumiu). */
+/**
+ * "Afastados (2)", recolhido: aluno afastado não leva falta, e a lista principal aparece primeiro.
+ * Com marcação que não foi salva, o título diz quantas, e o grupo abre sozinho (inclusive ao
+ * voltar para a chamada): a falha e o "Tentar de novo" nunca ficam escondidos. Depois disso, quem
+ * abre e fecha é a pessoa.
+ */
+function OnLeaveGroup({
+  count,
+  failed,
+  children,
+}: {
+  count: number;
+  failed: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const hasFailure = failed > 0;
+  useLayoutEffect(() => {
+    const group = ref.current;
+    if (hasFailure && group && !group.open) group.open = true;
+  }, [hasFailure]);
+  return (
+    <details ref={ref} className="group bg-card min-w-0 rounded-xl border">
+      {/* Sem o marcador padrão (some com display flex em alguns navegadores): a seta mostra que abre. */}
+      <summary
+        id="roll-onleave-title"
+        className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden"
+      >
+        {/* No celular, a contagem de falhas desce para a linha de baixo; a seta fica à direita. */}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span>Afastados ({count})</span>
+          {hasFailure ? (
+            <span className="text-destructive inline-flex items-center gap-1.5 text-sm">
+              <CircleAlert className="size-4 shrink-0" aria-hidden />
+              {unsavedCountText(failed)}
+            </span>
+          ) : null}
+        </span>
+        <ChevronDown
+          className="text-muted-foreground ease-brand size-5 shrink-0 transition-transform duration-220 group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <p className="text-muted-foreground border-t px-4 pt-3 text-sm">
+        Aluno afastado não leva falta ao fechar a chamada.
+      </p>
+      <ul className="divide-y">{children}</ul>
+    </details>
+  );
+}
+
+/**
+ * Resultado de "Fechar chamada" ou "Cancelar aula" quando deu certo; recebe o foco (o botão
+ * sumiu). O erro aparece no formulário de cada um (FormError).
+ */
 function ResultMessage({ state }: { state: ActionState<unknown> }) {
   const ref = useRef<HTMLDivElement>(null);
   const success = state.status === "success";
   useEffect(() => {
     if (success) ref.current?.focus();
   }, [success]);
-  if (state.status === "idle") return null;
+  if (!success) return null;
   return (
     <div ref={ref} tabIndex={-1} className="rounded-lg">
       <FormMessage state={state} />
@@ -678,6 +700,7 @@ function BackButton({
 
 function CloseRollControl({
   action,
+  state,
   disabled,
   pendingSaves,
   failedSaves,
@@ -688,6 +711,8 @@ function CloseRollControl({
   endTime,
 }: {
   action: (formData: FormData) => void;
+  /** Resultado do último envio: o erro aparece no formulário (o sucesso, no rodapé). */
+  state: ActionState<{ absences: number }>;
   disabled: boolean;
   pendingSaves: number;
   failedSaves: number;
@@ -707,6 +732,7 @@ function CloseRollControl({
   const backRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const waiting = pendingSaves > 0;
+  const { message, dismiss } = useFormError(state);
 
   function open() {
     const beforeEnd = msUntil(endsAt) > 0;
@@ -719,7 +745,10 @@ function CloseRollControl({
   }
 
   function back() {
-    flushSync(() => setConfirming(false));
+    flushSync(() => {
+      setConfirming(false);
+      dismiss();
+    });
     triggerRef.current?.focus();
   }
 
@@ -740,6 +769,7 @@ function CloseRollControl({
 
   return (
     <form action={action} className="bg-card grid gap-4 rounded-xl border p-4">
+      {message}
       <div id={descriptionId} className="grid gap-1 text-sm">
         <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
         <p>
@@ -795,6 +825,12 @@ function CancelSessionControl({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  // Motivo recusado pelo servidor: o foco vai para o campo; outro erro, para a mensagem.
+  const focusReason = useCallback(
+    () => (state.fieldErrors?.reason?.length ? reasonRef.current : null),
+    [state],
+  );
+  const { error, message, dismiss } = useFormError(state, focusReason);
 
   function show() {
     flushSync(() => setOpen(true));
@@ -802,7 +838,10 @@ function CancelSessionControl({
   }
 
   function hide() {
-    flushSync(() => setOpen(false));
+    flushSync(() => {
+      setOpen(false);
+      dismiss();
+    });
     triggerRef.current?.focus();
   }
 
@@ -822,9 +861,9 @@ function CancelSessionControl({
     );
   }
 
-  const failed = state.status === "error";
   return (
     <form action={action} noValidate className="bg-card grid gap-4 rounded-xl border p-4">
+      {message}
       <p className="text-sm">
         Para quando a aula não aconteceu (feriado, chuva forte). Aula cancelada não conta na
         frequência e não recebe chamada.
@@ -838,8 +877,8 @@ function CancelSessionControl({
         rows={2}
         maxLength={CLASS_LIMITS.cancelReasonMax}
         required
-        defaultValue={failed ? (state.values?.reason ?? "") : ""}
-        errors={failed ? state.fieldErrors?.reason : undefined}
+        defaultValue={error?.values?.reason ?? ""}
+        errors={error?.fieldErrors?.reason}
       />
       <div className="flex flex-wrap gap-2">
         <SubmitButton variant="destructive" pendingLabel="Cancelando…" disabled={disabled}>

@@ -13,8 +13,10 @@ type Props = {
   sessionId: string;
   /** Usuário da página: a memória da chamada na aba é dele (roll-store.ts). */
   userId: string;
-  /** Turma, dia e horário ("Treino livre, 18/12, 07:00–08:00"), para o aviso fora da chamada. */
+  /** Turma e dia ("Treino livre, 18/12"), para o aviso fora da chamada. */
   title: string;
+  /** Início da aula no fuso da academia ("19:00"), para o aviso fora da chamada. */
+  startTime: string;
   /** Fim da aula (instante ISO) e a hora dele no fuso da academia: aviso no fechamento. */
   endsAt: string;
   endTime: string;
@@ -37,9 +39,9 @@ type Props = {
  * Casca da chamada. "Fechar chamada" e "Cancelar aula" guardam o estado AQUI, fora da lista: o
  * resultado ("Chamada fechada. 2 faltas registradas…") continua na tela quando a página renderiza
  * de novo com o status novo e a chamada se reconstrói com o retrato do banco. Monte com
- * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. Sem
- * conexão, as duas ações mostram o erro no próprio formulário (settleFormAction), e a chamada
- * continua na tela com o que não foi salvo.
+ * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. O erro
+ * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
+ * na tela com o que não foi salvo; o rodapé só mostra o resultado que deu certo.
  */
 export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
   const [closeState, closeAction, closePending] = useActionState<

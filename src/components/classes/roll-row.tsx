@@ -16,7 +16,12 @@ import {
   DropInBadge,
 } from "@/components/classes/attendance-status-badge";
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
-import { failureLabel, type RollGroupName, type RollRow } from "@/components/classes/roll-state";
+import {
+  failureTitle,
+  isUnsure,
+  type RollGroupName,
+  type RollRow,
+} from "@/components/classes/roll-state";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,6 +75,7 @@ function MarkButton({
   status,
   pressed,
   unsaved,
+  unconfirmed,
   disabled,
   describedBy,
   onClick,
@@ -79,6 +85,11 @@ function MarkButton({
   pressed: boolean;
   /** A marcação que a pessoa escolheu e não foi salva: borda tracejada (a tela mostra o banco). */
   unsaved: boolean;
+  /**
+   * Marcada, mas sem confirmação do banco (a linha está em dúvida, ou é a própria escolha que não
+   * foi salva): borda tracejada na cor da marcação. Nunca parece salva quando não se sabe.
+   */
+  unconfirmed: boolean;
   disabled: boolean;
   describedBy: string;
   onClick: () => void;
@@ -96,6 +107,7 @@ function MarkButton({
         TAP,
         pressed ? PRESSED[status] : "border-border bg-card hover:bg-muted",
         unsaved && !pressed && "border-destructive border-dashed",
+        pressed && unconfirmed && "border-dashed",
       )}
     >
       <Icon
@@ -157,7 +169,10 @@ function RowBadges({ row }: { row: RollRow }) {
  * aria-pressed. O avulso só pode estar presente: mostra o selo "Presente" e o botão "Remover
  * avulso". Só leitura: o selo da marcação. A matrícula aparece em toda linha (nomes repetidos são
  * comuns) e entra na descrição dos botões para o leitor de tela. Falha: diz qual marcação não foi
- * salva, e "Tentar de novo" manda essa marcação de novo.
+ * salva ("Não salvo: Falta.", o banco recusou) ou não teve confirmação ("Sem confirmação: Falta.",
+ * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
+ * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
+ * a borda tracejada.
  */
 export function RollRowItem({
   row,
@@ -194,9 +209,12 @@ export function RollRowItem({
   const nameId = `roll-name-${row.studentId}`;
   const registrationId = `roll-registration-${row.studentId}`;
   const failureId = `roll-failure-${row.studentId}`;
-  const describedBy = `${nameId} ${registrationId}`;
   const isDropIn = row.group === "dropIns";
   const failure = row.sync === "failed" ? row.failure : null;
+  const describedBy = `${nameId} ${registrationId}`;
+  const markDescribedBy = failure ? `${describedBy} ${failureId}` : describedBy;
+  // O banco pode não ter o que a tela mostra: uma requisição da linha ficou sem resposta.
+  const unsure = isUnsure(row);
 
   // Ao sair da tela (a limpeza roda antes de o React tirar a linha do DOM), a linha ainda sabe se
   // o foco estava nela. Os valores mais novos ficam numa ref: a limpeza só roda ao desmontar.
@@ -244,7 +262,7 @@ export function RollRowItem({
             <button
               id={rollControlId(row.studentId, "remove")}
               type="button"
-              aria-describedby={describedBy}
+              aria-describedby={markDescribedBy}
               disabled={disabled}
               onClick={() => onRemoveDropIn(row.studentId)}
               className={cn(TAP, "border-border bg-card hover:bg-muted")}
@@ -262,8 +280,9 @@ export function RollRowItem({
                 status={status}
                 pressed={row.shown === status}
                 unsaved={failure?.status === status}
+                unconfirmed={unsure || failure?.status === status}
                 disabled={disabled}
-                describedBy={describedBy}
+                describedBy={markDescribedBy}
                 onClick={() => onMark(row.studentId, status)}
               />
             ))}
@@ -283,7 +302,7 @@ export function RollRowItem({
           >
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="wrap-anywhere">
-              <span className="font-semibold">Não salvo: {failureLabel(failure.status)}.</span>
+              <span className="font-semibold">{failureTitle(failure)}</span>
               {showFailureReason ? ` ${failure.message}` : null}
             </span>
           </p>

@@ -6,7 +6,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { openSessionAction } from "@/features/attendance/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
 import { CLASS_LIMITS } from "@/lib/validations/classes";
 
 /** Duração sugerida da aula extra, em minutos. */
@@ -28,11 +28,16 @@ type Props = {
 /**
  * "Aula extra": abre a chamada de uma aula fora da grade (turma, data, horário e duração). O
  * servidor confere tudo de novo (data na janela, turma ativa, horário) e leva para a chamada. No
- * erro, os campos voltam com o que foi enviado. Monte com key = dia mostrado.
+ * erro, os campos voltam com o que foi enviado; sem conexão também (settleFormAction), com o
+ * erro no formulário, e a tela "Chamada" continua. Monte com key = dia mostrado.
  */
 export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    openSessionAction.bind(null, slug),
+    (prev, formData) =>
+      settleFormAction(
+        () => openSessionAction(slug, prev, formData),
+        formValues(formData, [...FIELD_ORDER]),
+      ),
     initialActionState,
   );
   const failed = state.status === "error";
@@ -45,18 +50,23 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) 
   const classId = sent?.classId && classes.some((c) => c.id === sent.classId) ? sent.classId : "";
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Erro devolvido pelo servidor: o foco vai para o primeiro campo marcado (como na turma).
+  const messageRef = useRef<HTMLDivElement>(null);
+
+  // Erro devolvido pelo servidor: o foco vai para o primeiro campo marcado (como na turma). Sem
+  // campo marcado (sem conexão, turma arquivada), vai para a mensagem: o botão fica parado durante
+  // o envio, e o foco iria para o começo da página.
   useEffect(() => {
-    if (state.status !== "error" || !state.fieldErrors) return;
+    if (state.status !== "error") return;
     const first = FIELD_ORDER.find((name) => state.fieldErrors?.[name]?.length);
-    if (!first) return;
-    const field = formRef.current?.elements.namedItem(first);
-    if (field instanceof HTMLElement) field.focus();
+    const field = first ? formRef.current?.elements.namedItem(first) : null;
+    (field instanceof HTMLElement ? field : messageRef.current)?.focus();
   }, [state]);
 
   return (
     <form ref={formRef} action={formAction} noValidate className="grid gap-5">
-      <FormMessage state={{ ...state, message }} />
+      <div ref={messageRef} tabIndex={-1} className="rounded-lg empty:hidden">
+        <FormMessage state={{ ...state, message }} />
+      </div>
 
       {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
       <SelectField

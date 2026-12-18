@@ -11,6 +11,7 @@ import {
   rollSync,
 } from "@/components/classes/roll-state";
 import type { AttendanceStatus } from "@/lib/classes/domain";
+import { formatTimeRange } from "@/lib/classes/format";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { formatRegistration } from "@/lib/students/domain";
 
@@ -28,12 +29,15 @@ import { formatRegistration } from "@/lib/students/domain";
 // - a aba guarda o estado de uma chamada mesmo depois de tudo salvo: uma gravação confirmada
 //   depois do retrato que a página trouxe (cache de voltar/avançar, ou a página feita enquanto a
 //   gravação chegava ao banco) continua valendo quando a pessoa volta.
-// Vale para a aba: recarregar ou fechar perde o estado, e por isso o navegador pergunta antes
-// (beforeunload na chamada e no aviso). "Sair" recarrega a página (POST /auth/sign-out), então a
-// memória não passa para quem entra depois na mesma aba; e cada chamada guarda o usuário que a
-// fez: o aviso só mostra as do usuário da página, e abrir a chamada como outro usuário descarta
-// o que estava guardado (inclusive a fila). Só o navegador escreve aqui (efeitos e eventos); no
-// servidor o módulo existe, mas nunca guarda nada (seria compartilhado entre requisições).
+// Vale para a aba: recarregar ou fechar perde o estado, e por isso o navegador pergunta antes, em
+// qualquer página (beforeunload: unsaved-rolls-guard.tsx, no layout raiz). Um link para fora da
+// academia também pergunta (unsaved-rolls-notice.tsx): lá o aviso não aparece. "Sair" recarrega
+// a página (POST /auth/sign-out), então a memória não passa para quem entra depois na mesma aba;
+// e cada chamada guarda o usuário que a fez: o aviso só mostra as do usuário da página, abrir a
+// chamada como outro usuário descarta o que estava guardado (inclusive a fila), e o servidor
+// recusa a marcação enviada com a sessão de outro usuário (recordAttendanceAction). Só o
+// navegador escreve aqui (efeitos e eventos); no servidor o módulo existe, mas nunca guarda nada
+// (seria compartilhado entre requisições).
 
 /** O que o aviso fora da chamada precisa saber dela. */
 export type RollLabel = {
@@ -43,8 +47,25 @@ export type RollLabel = {
   slug: string;
   /** Endereço da chamada ("Voltar para a chamada"). */
   href: string;
-  /** Turma, dia e horário da aula: "Treino livre, 18/12, 07:00–08:00". */
+  /** Turma e dia da aula: "Treino livre, 18/12". */
   title: string;
+  /** Início e fim da aula ("07:00" e "08:00"): no aviso, o horário nunca quebra no travessão. */
+  startTime: string;
+  endTime: string;
+};
+
+/** A chamada por extenso, para leitor de tela e textos corridos: "Treino livre, 18/12, 07:00–08:00". */
+export function rollLabelText(label: RollLabel): string {
+  return `${label.title}, ${formatTimeRange(label.startTime, label.endTime)}`;
+}
+
+/** Chamada com gravação a caminho ou falha, na tela ou fora dela (pergunta antes de um link). */
+export type UnsavedRoll = {
+  label: RollLabel;
+  /** A chamada está na tela. */
+  onScreen: boolean;
+  pending: number;
+  failed: number;
 };
 
 /** Marcação que não foi salva, como o aviso a nomeia. */
@@ -78,6 +99,13 @@ export type RollStore = {
   getState(sessionId: string): RollState | null;
   /** Chamadas fora da tela com gravação a caminho ou falha. Mesmo array enquanto nada muda. */
   getLeftRolls(): readonly LeftRoll[];
+  /**
+   * Alguma chamada da aba (na tela ou fora dela, de qualquer academia) tem gravação a caminho ou
+   * falha: recarregar ou fechar a aba perderia isso.
+   */
+  hasUnsaved(): boolean;
+  /** Chamadas da aba com gravação a caminho ou falha, na tela ou fora dela. */
+  unsavedRolls(): UnsavedRoll[];
   /**
    * A chamada da aula montou. Na primeira visita, o estado começa em `initial` (o mesmo objeto que
    * a tela já mostra). Numa visita seguinte do mesmo usuário, o estado guardado se reconstrói
@@ -192,6 +220,22 @@ export function createRollStore(
       return leftRolls;
     },
 
+    hasUnsaved() {
+      for (const session of sessions.values()) {
+        if (hasUnsaved(session.state)) return true;
+      }
+      return false;
+    },
+
+    unsavedRolls() {
+      return [...sessions.values()].flatMap((session) => {
+        const { pending, failed } = rollSync(session.state);
+        return pending + failed > 0
+          ? [{ label: session.label, onScreen: session.mounted, pending, failed }]
+          : [];
+      });
+    },
+
     open(sessionId, { label, initial, groups, renderedAt, cancelled, send }) {
       if (options.browserOnly && typeof window === "undefined") {
         throw new Error("A chamada só guarda estado no navegador.");
@@ -215,9 +259,14 @@ export function createRollStore(
           mounted: true,
           sender: createRollSender(
             send,
-            (entries, result) => {
+            (entries, result, timing) => {
               if (sessions.get(sessionId) !== session) return;
-              dispatch(sessionId, { type: "resolve", entries, result });
+              dispatch(
+                sessionId,
+                timing === "hang"
+                  ? { type: "hang", entries }
+                  : { type: timing === "late" ? "late" : "resolve", entries, result },
+              );
             },
             undefined,
             undefined,
@@ -295,10 +344,33 @@ export function unsavedMarkText(mark: UnsavedMark): string {
   }
 }
 
-/** "Salvando 1 marcação da chamada de Treino livre, 18/12, 07:00–08:00…" */
-export function savingText(saving: number, title: string): string {
-  const marks = saving === 1 ? "1 marcação" : `${saving} marcações`;
-  return `Salvando ${marks} da chamada de ${title}…`;
+/**
+ * Começo de "Salvando 1 marcação da chamada de Treino livre, 18/12, 07:00–08:00…": o aviso põe a
+ * chamada logo depois, com o horário inteiro numa linha.
+ */
+export function savingLead(saving: number): string {
+  return `Salvando ${saving === 1 ? "1 marcação" : `${saving} marcações`} da chamada de`;
+}
+
+/**
+ * No aviso, cada chamada lista no máximo 3 marcações que não foram salvas: com mais que isso,
+ * as 2 primeiras e "E mais N marcações." (a lista inteira está na própria chamada). Assim o aviso
+ * cabe na tela do celular mesmo quando a turma inteira falhou ("Marcar todos presentes" sem rede).
+ */
+export const NOTICE_MAX_MARKS = 3;
+
+export function noticeMarks(failed: readonly UnsavedMark[]): {
+  listed: readonly UnsavedMark[];
+  more: number;
+} {
+  if (failed.length <= NOTICE_MAX_MARKS) return { listed: failed, more: 0 };
+  const listed = failed.slice(0, NOTICE_MAX_MARKS - 1);
+  return { listed, more: failed.length - listed.length };
+}
+
+/** "E mais 14 marcações." */
+export function moreMarksText(more: number): string {
+  return more === 1 ? "E mais 1 marcação." : `E mais ${more} marcações.`;
 }
 
 /** Junto das falhas de uma chamada, o que ainda está a caminho: "1 marcação ainda está sendo salva." */

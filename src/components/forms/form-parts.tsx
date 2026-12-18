@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,35 @@ export function FormMessage({ state }: { state: ActionState<unknown> }) {
       <p>{state.message}</p>
     </div>
   );
+}
+
+/**
+ * O erro de um formulário que abre e fecha (passo de confirmação, "Trocar professor"), dentro
+ * dele. "Voltar" (`dismiss`) dispensa o erro: ele não volta quando a pessoa abre o formulário de
+ * novo, nem fica ao lado do resultado de outra ação; só um envio novo mostra outro erro. Cada erro
+ * novo recebe o foco: o botão de envio fica parado durante o envio, e o foco iria para o começo da
+ * página. Vai para o campo com erro (`focusField`), se houver, ou para a mensagem.
+ */
+export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLElement | null) {
+  const [dismissed, setDismissed] = useState<ActionState<T> | null>(null);
+  const error = state.status === "error" && state !== dismissed ? state : null;
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useRef(state);
+  useEffect(() => {
+    if (seen.current === state) return;
+    seen.current = state;
+    if (state.status !== "error") return;
+    (focusField?.() ?? ref.current)?.focus();
+  }, [state, focusField]);
+  return {
+    error,
+    dismiss: () => setDismissed(state),
+    message: error ? (
+      <div ref={ref} tabIndex={-1} className="rounded-lg">
+        <FormMessage state={error} />
+      </div>
+    ) : null,
+  };
 }
 
 type FieldProps = ComponentProps<typeof Input> & {

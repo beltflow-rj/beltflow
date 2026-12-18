@@ -17,6 +17,8 @@ const CLASS_ID = "33333333-0000-4000-8000-000000000001";
 const STUDENT_ID = "44444444-0000-4000-8000-000000000001";
 const NOT_FOUND = "Registro não encontrado.";
 
+const USER = { id: "u", email: "dono@beltflow.test", fullName: "Dono" };
+
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   revalidatePath: vi.fn(),
@@ -24,6 +26,12 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`NEXT_REDIRECT ${url}`);
   }),
   inScope: { class: true, session: true, student: true },
+  /** Usuário da sessão da requisição (null: sem sessão). */
+  user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" } as {
+    id: string;
+    email: string;
+    fullName: string;
+  } | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -35,12 +43,16 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => mocks.user }));
 vi.mock("@/lib/data/academies", () => ({
-  requireAcademy: async () => ({
-    academy: ACADEMY,
-    membership: { id: "m", role: "owner", permissions: {} },
-    user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" },
-  }),
+  requireAcademy: async () => {
+    if (!mocks.user) mocks.redirect("/login?next=%2Fapp%2Facademia-a");
+    return {
+      academy: ACADEMY,
+      membership: { id: "m", role: "owner", permissions: {} },
+      user: mocks.user,
+    };
+  },
 }));
 vi.mock("@/lib/data/classes", () => ({
   classExists: async () => mocks.inScope.class,
@@ -85,6 +97,7 @@ beforeEach(() => {
   mocks.inScope.class = true;
   mocks.inScope.session = true;
   mocks.inScope.student = true;
+  mocks.user = USER;
 });
 
 describe("F1: id de outra academia não chega à RPC", () => {
@@ -102,9 +115,12 @@ describe("F1: id de outra academia não chega à RPC", () => {
     ).toMatchObject({ status: "error", message: NOT_FOUND });
     // Sem `code`: vale para o envio inteiro (a chamada não reenvia aluno por aluno).
     expect(
-      await recordAttendanceAction("academia-a", SESSION_ID, [
-        { studentId: STUDENT_ID, status: "present" },
-      ]),
+      await recordAttendanceAction(
+        "academia-a",
+        SESSION_ID,
+        [{ studentId: STUDENT_ID, status: "present" }],
+        USER.id,
+      ),
     ).toEqual({ ok: false, error: NOT_FOUND });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
@@ -163,9 +179,12 @@ describe("F1: id de outra academia não chega à RPC", () => {
 describe("F2: a falha da marcação diz a chave do erro", () => {
   it("record_attendance recusou um aluno: devolve a mensagem e o código", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "student_not_eligible" } });
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
-      { studentId: STUDENT_ID, status: "present" },
-    ]);
+    const result = await recordAttendanceAction(
+      "academia-a",
+      SESSION_ID,
+      [{ studentId: STUDENT_ID, status: "present" }],
+      USER.id,
+    );
     expect(result).toEqual({
       ok: false,
       error:
@@ -184,21 +203,27 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
       "constructor",
     ]) {
       mocks.rpc.mockResolvedValue({ data: null, error: { message } });
-      const result = await recordAttendanceAction("academia-a", SESSION_ID, [
-        { studentId: STUDENT_ID, status: "present" },
-      ]);
+      const result = await recordAttendanceAction(
+        "academia-a",
+        SESSION_ID,
+        [{ studentId: STUDENT_ID, status: "present" }],
+        USER.id,
+      );
       expect(result).toEqual({
         ok: false,
-        error: "Não foi possível concluir a ação. Tente novamente.",
+        error: "Não foi possível concluir a ação. Tente de novo.",
       });
     }
   });
 
   it("recusa da aula inteira também leva a chave (nada foi gravado: a chamada pode desistir)", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "correction_window_expired" } });
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
-      { studentId: STUDENT_ID, status: "present" },
-    ]);
+    const result = await recordAttendanceAction(
+      "academia-a",
+      SESSION_ID,
+      [{ studentId: STUDENT_ID, status: "present" }],
+      USER.id,
+    );
     expect(result).toMatchObject({ ok: false, code: "correction_window_expired" });
   });
 
@@ -213,9 +238,12 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
         vi.setSystemTime(T0 + 5_000);
         return { data: 1, error: null };
       });
-      const result = await recordAttendanceAction("academia-a", SESSION_ID, [
-        { studentId: STUDENT_ID, status: "present" },
-      ]);
+      const result = await recordAttendanceAction(
+        "academia-a",
+        SESSION_ID,
+        [{ studentId: STUDENT_ID, status: "present" }],
+        USER.id,
+      );
       expect(result).toEqual({ ok: true, saved: 1, at: T0 + 5_000 });
     } finally {
       vi.useRealTimers();
@@ -225,13 +253,53 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
   it("sucesso devolve quantas linhas mudaram e o instante do servidor depois da gravação", async () => {
     mocks.rpc.mockResolvedValue({ data: 2, error: null });
     const before = Date.now();
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
-      { studentId: STUDENT_ID, status: "present" },
-    ]);
+    const result = await recordAttendanceAction(
+      "academia-a",
+      SESSION_ID,
+      [{ studentId: STUDENT_ID, status: "present" }],
+      USER.id,
+    );
     expect(result).toEqual({ ok: true, saved: 2, at: expect.any(Number) });
     // A chamada compara este instante com o do retrato da página (renderedAt).
     expect(result.ok && result.at).toBeGreaterThanOrEqual(before);
     expect(result.ok && result.at).toBeLessThanOrEqual(Date.now());
+  });
+});
+
+describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2-02)", () => {
+  const marks = [{ studentId: STUDENT_ID, status: "present" as const }];
+
+  it("com a sessão de outro usuário na aba, a marcação é recusada e nada chega ao banco", async () => {
+    // A fila da chamada de A continua depois de a sessão dele cair; B entra na mesma aba. Antes, o
+    // envio seguinte saía com a sessão de B e era gravado em nome dele.
+    mocks.user = { id: "b", email: "b@beltflow.test", fullName: "B" };
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "Outra conta estava conectada neste aparelho quando a marcação foi enviada. Toque em Tentar de novo.",
+      code: "session_changed",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("sem sessão, a marcação é recusada com o motivo (a linha não fica em dúvida) e sem redirecionar no meio da chamada", async () => {
+    mocks.user = null;
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    expect(result).toEqual({
+      ok: false,
+      error: "Sua sessão expirou. Entre novamente.",
+      code: "not_authenticated",
+    });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("o mesmo usuário segue para a RPC", async () => {
+    mocks.rpc.mockResolvedValue({ data: 1, error: null });
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    expect(result).toMatchObject({ ok: true, saved: 1 });
+    expect(mocks.rpc).toHaveBeenCalledWith("record_attendance", expect.anything());
   });
 });
 

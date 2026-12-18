@@ -4,42 +4,53 @@ import { CircleAlert, ClipboardList, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { leaveQuestion, leavingTo } from "@/components/classes/leave-guard";
 import {
   type LeftRoll,
   leftRollsOf,
+  moreMarksText,
   noLeftRolls,
+  noticeMarks,
+  type RollLabel,
+  rollLabelText,
   rollStore,
-  savingText,
+  savingLead,
   stillSavingText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
+import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
 
 /**
  * Aviso do layout da academia, em todas as páginas dela: chamadas desta academia, feitas pelo
  * usuário da página, que saíram da tela (link, voltar do navegador, gesto de voltar) com gravação
- * a caminho ou que falhou (roll-store.ts). Uma falha nomeia o aluno, a matrícula e a marcação, e
- * leva de volta à chamada, onde a linha mostra "Não salvo" e "Tentar de novo". Enquanto há algo
- * assim, recarregar ou fechar a aba pede confirmação (o estado vale só para a aba). Sem nada a
- * mostrar, não ocupa espaço.
+ * a caminho ou que falhou (roll-store.ts). Uma falha nomeia o aluno, a matrícula e a marcação (até
+ * 3 por chamada; com mais, as 2 primeiras e quantas faltam), e leva de volta à chamada, onde a
+ * linha mostra a falha e "Tentar de novo". Sem nada a mostrar, não ocupa espaço.
+ * Também pergunta antes de um link (leave-guard.ts): da chamada na tela com falha, e de qualquer
+ * página da academia para fora dela, onde este aviso não aparece. Recarregar ou fechar a aba
+ * pergunta em qualquer página (UnsavedRollsGuard, no layout raiz).
  */
 export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: string }) {
   const left = useSyncExternalStore(rollStore.subscribe, rollStore.getLeftRolls, noLeftRolls);
   const rolls = leftRollsOf(left, { slug, userId });
-  const unsaved = rolls.length > 0;
 
   useEffect(() => {
-    if (!unsaved) return;
-    const warnUnload = (event: BeforeUnloadEvent) => {
+    // Captura na janela: roda antes do <Link> do Next, que navegaria sem perguntar. A pergunta lê
+    // a memória da aba na hora do clique (a chamada na tela e as que saíram dela).
+    const guardLinks = (event: MouseEvent) => {
+      const url = leavingTo(event);
+      if (!url) return;
+      const question = leaveQuestion(url.pathname, { slug, userId }, rollStore.unsavedRolls());
+      if (!question || window.confirm(question)) return;
       event.preventDefault();
-      // Navegadores antigos só pedem confirmação com returnValue preenchido.
-      event.returnValue = "";
+      event.stopPropagation();
     };
-    window.addEventListener("beforeunload", warnUnload);
-    return () => window.removeEventListener("beforeunload", warnUnload);
-  }, [unsaved]);
+    window.addEventListener("click", guardLinks, true);
+    return () => window.removeEventListener("click", guardLinks, true);
+  }, [slug, userId]);
 
-  if (!unsaved) return null;
+  if (rolls.length === 0) return null;
   return (
     <div className="mt-2 grid gap-3">
       {rolls.map((roll) =>
@@ -53,32 +64,45 @@ export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: str
   );
 }
 
+/** "Treino livre, 18/12, 07:00–08:00", com o horário inteiro numa linha. */
+function RollName({ label }: { label: RollLabel }) {
+  return (
+    <>
+      {label.title}, <TimeRange start={label.startTime} end={label.endTime} />
+    </>
+  );
+}
+
 /** Chamada com marcação que não foi salva: o que falhou e "Voltar para a chamada". */
-function FailedRoll({ roll }: { roll: LeftRoll }) {
-  const { title, href } = roll.label;
+export function FailedRoll({ roll }: { roll: LeftRoll }) {
+  const { label } = roll;
+  const { listed, more } = noticeMarks(roll.failed);
   return (
     <div role="alert" className="border-destructive/40 grid gap-3 rounded-xl border p-3 text-sm">
       <div className="flex items-start gap-1.5">
         <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="grid min-w-0 gap-1">
-          <p className="text-destructive font-semibold wrap-anywhere">Chamada de {title}</p>
+          <p className="text-destructive font-semibold wrap-anywhere">
+            Chamada de <RollName label={label} />
+          </p>
           <ul className="grid gap-1">
-            {roll.failed.map((mark) => (
+            {listed.map((mark) => (
               <li key={mark.studentId} className="wrap-anywhere">
                 {unsavedMarkText(mark)}
               </li>
             ))}
           </ul>
+          {more > 0 ? <p>{moreMarksText(more)}</p> : null}
           {roll.saving > 0 ? (
             <p className="text-muted-foreground">{stillSavingText(roll.saving)}</p>
           ) : null}
         </div>
       </div>
       <Button asChild variant="outline" className="h-11 w-full px-4 sm:w-fit">
-        <Link href={href}>
+        <Link href={label.href}>
           <ClipboardList aria-hidden />
           Voltar para a chamada
-          <span className="sr-only">: {title}</span>
+          <span className="sr-only">: {rollLabelText(label)}</span>
         </Link>
       </Button>
     </div>
@@ -86,11 +110,13 @@ function FailedRoll({ roll }: { roll: LeftRoll }) {
 }
 
 /** Chamada que saiu da tela com gravação ainda a caminho: uma linha discreta. */
-function SavingRoll({ roll }: { roll: LeftRoll }) {
+export function SavingRoll({ roll }: { roll: LeftRoll }) {
   return (
     <p role="status" className="text-muted-foreground flex items-start gap-1.5 text-sm">
       <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
-      <span className="min-w-0 wrap-anywhere">{savingText(roll.saving, roll.label.title)}</span>
+      <span className="min-w-0 wrap-anywhere">
+        {savingLead(roll.saving)} <RollName label={roll.label} />…
+      </span>
     </p>
   );
 }

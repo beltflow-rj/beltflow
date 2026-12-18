@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, RotateCw, Search, TriangleAlert, UserPlus } from "lucide-react";
+import { LoaderCircle, RotateCcw, Search, TriangleAlert, UserPlus } from "lucide-react";
 import {
   startTransition,
   useActionState,
@@ -200,7 +200,7 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
             {search.message}
           </p>
           <Button type="button" variant="outline" className="h-11" onClick={() => runSearch(query)}>
-            <RotateCw aria-hidden />
+            <RotateCcw aria-hidden />
             Tentar de novo
           </Button>
         </div>
