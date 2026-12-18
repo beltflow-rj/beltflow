@@ -23,10 +23,11 @@
   2. Testar no celular, de preferência uma foto de retrato.
   3. Autorizar o **push** da branch e o **PR para `develop`**. O CI da Sprint 02 só roda aí.
 - **Relatório completo:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
+- **Sprint 03 já planejada:** proposta em `docs/sprints/SPRINT_03_PLAN.md` (turmas, horários, sessões e frequência, com chamada pelo celular), com as decisões D-S3-1 a D-S3-10 e as recomendações. Nada implementado: aguarda aprovação. A branch `feature/sprint-03-classes` deve sair de `develop` depois do merge da Sprint 02.
 - **Frases prontas para um chat novo:**
   > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 02 está pronta e aguarda minha aprovação. Quero revisar as decisões pendentes e depois autorizar o push e o PR."
   >
-  > Ou, para seguir: "... e planeje a Sprint 03 (turmas e frequência)."
+  > Ou, para seguir: "... e depois revise comigo o plano da Sprint 03 (`docs/sprints/SPRINT_03_PLAN.md`)."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -317,4 +318,4 @@
   - relatório com capturas;
   - decisões a confirmar.
 
-  Tudo commitado localmente, sem push.
+  Tudo commitado localmente, sem push. Em seguida, plano da Sprint 03 proposto (`SPRINT_03_PLAN.md`) e roadmap atualizado.
