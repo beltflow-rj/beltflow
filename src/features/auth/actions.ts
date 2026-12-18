@@ -117,8 +117,5 @@ export async function updatePasswordAction(
   return { status: "success", message: "Senha atualizada com sucesso." };
 }
 
-export async function signOutAction(): Promise<void> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect("/login");
-}
+// "Sair" é o Route Handler POST /auth/sign-out (src/app/auth/sign-out/route.ts), não uma Server
+// Action: precisa recarregar a página para descartar a memória da aba.

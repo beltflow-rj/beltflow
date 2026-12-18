@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { signOutAction } from "@/features/auth/actions";
 import type { CurrentUser } from "@/lib/auth/session";
+
+/** Encerra a sessão (Route Handler): POST nativo, que recarrega a página (ver a rota). */
+export const SIGN_OUT_PATH = "/auth/sign-out";
 
 export function AppHeader({
   user,
@@ -43,7 +45,9 @@ export function AppHeader({
               <span className="max-w-28 truncate sm:max-w-40">{user.fullName || user.email}</span>
             </Link>
           </Button>
-          <form action={signOutAction}>
+          {/* POST nativo, sem Server Action: "Sair" recarrega a página e descarta a memória da
+              aba (marcações de chamada não salvas não passam para quem entra depois). */}
+          <form method="post" action={SIGN_OUT_PATH}>
             <Button type="submit" variant="outline" className="h-11">
               Sair
             </Button>
