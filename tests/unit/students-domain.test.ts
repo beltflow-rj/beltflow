@@ -17,6 +17,7 @@ import {
   normalizeSearch,
   onlyDigits,
   phoneHref,
+  detectImageType,
   studentReturnPath,
   RELATIONSHIP_LABELS,
   STUDENT_STATUS_LABELS,
@@ -428,5 +429,36 @@ describe("maskPhoneBR (máscara enquanto digita)", () => {
 
   it("o resultado da máscara sempre passa na formatação de exibição", () => {
     expect(formatPhoneBR(maskPhoneBR("21999990000"))).toBe("(21) 99999-0000");
+  });
+});
+
+describe("detectImageType (assinatura do arquivo, não o tipo declarado)", () => {
+  const bytes = (...values: number[]) =>
+    new Uint8Array([...values, ...new Array(12).fill(0)].slice(0, 12));
+  const text = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
+
+  it("reconhece JPEG, PNG e WebP", () => {
+    expect(detectImageType(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe("image/jpeg");
+    expect(detectImageType(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe(
+      "image/png",
+    );
+    expect(detectImageType(bytes(...text("RIFF"), 0x24, 0x00, 0x00, 0x00, ...text("WEBP")))).toBe(
+      "image/webp",
+    );
+  });
+
+  it.each([
+    ["HTML disfarçado de imagem", bytes(...text("<!doctype"))],
+    ["SVG", bytes(...text("<svg xmlns"))],
+    ["GIF", bytes(...text("GIF89a"))],
+    ["RIFF que não é WebP (WAV)", bytes(...text("RIFF"), 0, 0, 0, 0, ...text("WAVE"))],
+    ["PDF", bytes(...text("%PDF-1.7"))],
+  ])("recusa %s", (_case, input) => {
+    expect(detectImageType(input)).toBeNull();
+  });
+
+  it("recusa arquivo curto demais", () => {
+    expect(detectImageType(new Uint8Array([0xff, 0xd8]))).toBeNull();
+    expect(detectImageType(new Uint8Array([]))).toBeNull();
   });
 });

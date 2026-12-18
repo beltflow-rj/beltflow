@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { requireAcademy } from "@/lib/data/academies";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
-import { DATA_NOTICE_VERSION, studentReturnPath } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, detectImageType, studentReturnPath } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import {
   createStudentSchema,
@@ -183,8 +183,14 @@ export async function uploadPhotoAction(
   }
   if (file.size > PHOTO_MAX_BYTES)
     return { status: "error", message: "A foto pode ter no máximo 2 MB." };
+  // O tipo informado vem do navegador (e pode ser forjado): a assinatura dos bytes precisa
+  // bater com ele. O tipo detectado é o que vale para a extensão e para o content-type.
+  const detected = detectImageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  if (!detected || detected !== file.type) {
+    return { status: "error", message: "Use uma foto JPG, PNG ou WebP." };
+  }
 
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const ext = detected === "image/png" ? "png" : detected === "image/webp" ? "webp" : "jpg";
   const path = `${academy.id}/${id.data}/${randomUUID()}.${ext}`;
   const supabase = await createClient();
 
@@ -195,7 +201,7 @@ export async function uploadPhotoAction(
     .maybeSingle();
   const upload = await supabase.storage
     .from("student-photos")
-    .upload(path, file, { contentType: file.type });
+    .upload(path, file, { contentType: detected });
   if (upload.error) return { status: "error", message: "Não foi possível enviar a foto." };
 
   const { error } = await supabase.rpc("set_student_photo", {
