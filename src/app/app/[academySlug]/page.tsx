@@ -58,7 +58,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         </div>
       </div>
 
-      {/* items-start: um card curto não estica até a altura do "Chamadas de hoje". */}
+      {/* items-start: um card curto não estica até a altura do "Chamadas de hoje". No computador, os
+          outros cards formam uma coluna ao lado das chamadas (sem um card sozinho embaixo delas);
+          no tablet, ficam lado a lado abaixo; no celular, um embaixo do outro. */}
       <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="min-w-0 sm:col-span-2">
           <CardHeader>
@@ -94,66 +96,68 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardDescription>Alunos ativos</CardDescription>
-            <CardTitle>
-              <p className="text-3xl font-bold">{activeStudents}</p>
-            </CardTitle>
-            {experimentalStudents > 0 ? (
-              <p className="text-muted-foreground text-sm">
-                {experimentalStudents} em período experimental
-              </p>
-            ) : null}
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" className="h-10">
-              <Link href={`${studentsHref}?status=active`}>Ver alunos</Link>
-            </Button>
-            {can.editStudents(membership.role) ? (
-              <Button asChild className="h-10">
-                <Link href={`${studentsHref}/new`}>
-                  <UserPlus aria-hidden />
-                  Cadastrar aluno
-                </Link>
-              </Button>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardDescription>Equipe ativa</CardDescription>
-            <CardTitle>
-              <p className="text-3xl font-bold">
-                {team.filter((m) => m.status === "active").length}
-              </p>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" className="h-10">
-              <Link href={`/app/${academy.slug}/team`}>Ver equipe</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        {canManageTeam(membership.role) && team.length === 1 ? (
-          <Card className="border-primary/40">
+        <div className="grid min-w-0 content-start gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
+          <Card>
             <CardHeader>
+              <CardDescription>Alunos ativos</CardDescription>
               <CardTitle>
-                <h2 className="text-lg">Próximo passo: convide sua equipe</h2>
+                <p className="text-3xl font-bold">{activeStudents}</p>
               </CardTitle>
-              <CardDescription>
-                Gere um link de convite para professores, administradores e financeiro.
-              </CardDescription>
+              {experimentalStudents > 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  {experimentalStudents} em período experimental
+                </p>
+              ) : null}
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" className="h-10">
+                <Link href={`${studentsHref}?status=active`}>Ver alunos</Link>
+              </Button>
+              {can.editStudents(membership.role) ? (
+                <Button asChild className="h-10">
+                  <Link href={`${studentsHref}/new`}>
+                    <UserPlus aria-hidden />
+                    Cadastrar aluno
+                  </Link>
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardDescription>Equipe ativa</CardDescription>
+              <CardTitle>
+                <p className="text-3xl font-bold">
+                  {team.filter((m) => m.status === "active").length}
+                </p>
+              </CardTitle>
             </CardHeader>
             <CardContent>
-              <Button asChild className="h-10">
-                <Link href={`/app/${academy.slug}/team`}>Convidar</Link>
+              <Button asChild variant="outline" className="h-10">
+                <Link href={`/app/${academy.slug}/team`}>Ver equipe</Link>
               </Button>
             </CardContent>
           </Card>
-        ) : null}
+
+          {canManageTeam(membership.role) && team.length === 1 ? (
+            <Card className="border-primary/40">
+              <CardHeader>
+                <CardTitle>
+                  <h2 className="text-lg">Próximo passo: convide sua equipe</h2>
+                </CardTitle>
+                <CardDescription>
+                  Gere um link de convite para professores, administradores e financeiro.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild className="h-10">
+                  <Link href={`/app/${academy.slug}/team`}>Convidar</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
       </div>
     </div>
   );
