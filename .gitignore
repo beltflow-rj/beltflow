@@ -31,3 +31,6 @@ supabase/signing_keys.json
 Thumbs.db
 *.pem
 npm-debug.log*
+
+# Referências visuais de terceiros (uso interno, não publicar)
+brand/references/
