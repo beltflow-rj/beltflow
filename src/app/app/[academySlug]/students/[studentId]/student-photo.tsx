@@ -15,22 +15,27 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { removePhotoAction, uploadPhotoAction } from "@/features/students/actions";
 import { type ActionState, initialActionState } from "@/lib/forms";
+import {
+  PHOTO_MAX_SIDE,
+  PHOTO_UNREADABLE_MESSAGE,
+  photoTooLargeMessage,
+} from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
 import { ConfirmStep } from "./confirm-step";
 
-const MAX_SIDE = 800;
 const JPEG_QUALITY = 0.85;
 
 /**
- * Reduz a foto no navegador antes do envio: fotos de celular têm de 3 a 8 MB e o limite é 2 MB.
- * Redesenhar no canvas e reencodar como JPEG também descarta os metadados EXIF do arquivo
- * original (localização GPS, modelo do aparelho, data e hora), que não precisam sair do celular.
+ * Reduz a foto no navegador antes do envio: fotos de celular têm de 3 a 8 MB, e o envio aceita
+ * menos de 1 MB. Redesenhar no canvas e reencodar como JPEG também descarta os metadados EXIF do
+ * arquivo original (localização GPS, modelo do aparelho, data e hora), que não precisam sair do
+ * celular. O servidor não confia nisso: decodifica e regrava a foto de novo, sem metadados.
  */
 async function shrinkPhoto(file: File): Promise<File> {
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement("canvas");
@@ -57,12 +62,24 @@ type Props = {
   slug: string;
   studentId: string;
   hasPhoto: boolean;
+  /**
+   * Menor sem responsável legal: o banco recusa a foto (minor_photo_requires_guardian). A tela
+   * não oferece um envio fadado ao erro; explica o que falta e mantém só a remoção.
+   */
+  uploadBlocked: boolean;
   /** Limites vindos do servidor (PHOTO_MAX_BYTES e PHOTO_TYPES), que revalida tudo no envio. */
   maxBytes: number;
   accept: string;
 };
 
-export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }: Props) {
+export function StudentPhotoForm({
+  slug,
+  studentId,
+  hasPhoto,
+  uploadBlocked,
+  maxBytes,
+  accept,
+}: Props) {
   const [uploadState, uploadAction, uploading] = useActionState<ActionState, FormData>(
     uploadPhotoAction.bind(null, slug, studentId),
     initialActionState,
@@ -106,12 +123,12 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
       photo = await shrinkPhoto(file);
     } catch {
       setPreparing(false);
-      setClientError("Não foi possível ler esta imagem. Use uma foto JPG, PNG ou WebP.");
+      setClientError(PHOTO_UNREADABLE_MESSAGE);
       return;
     }
     if (photo.size > maxBytes) {
       setPreparing(false);
-      setClientError("A foto pode ter no máximo 2 MB.");
+      setClientError(photoTooLargeMessage(maxBytes));
       return;
     }
     const formData = new FormData();
@@ -125,10 +142,46 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
 
   const state = last === "remove" ? removeState : uploadState;
   const errorId = clientError ? "student-photo-error" : undefined;
+  const message = last && !clientError && !busy ? <FormMessage state={state} /> : null;
+
+  const removeControl = hasPhoto ? (
+    <ConfirmStep
+      confirmLabel="Confirmar remoção"
+      pendingLabel="Removendo…"
+      description="A foto atual será apagada."
+      action={removeAction}
+      onSubmit={() => {
+        // Um erro antigo de envio esconderia o resultado da remoção (ver a FormMessage acima).
+        setClientError(null);
+        setLast("remove");
+      }}
+      triggerClassName="h-11 px-4"
+    >
+      <Trash2 aria-hidden />
+      Remover foto
+    </ConfirmStep>
+  ) : null;
+
+  if (uploadBlocked) {
+    return (
+      <div className="grid gap-3">
+        {message}
+        <div className="grid gap-1.5">
+          <h3 className="text-sm leading-none font-medium">Foto do aluno</h3>
+          <p className="text-muted-foreground text-sm">
+            Para guardar a foto de um menor, vincule antes um responsável legal.
+          </p>
+        </div>
+        {removeControl ? (
+          <div className="flex flex-wrap items-start gap-2">{removeControl}</div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-3">
-      {last && !clientError && !busy ? <FormMessage state={state} /> : null}
+      {message}
       <form id="student-photo-form" onSubmit={handleSubmit} noValidate className="grid gap-1.5">
         <Label htmlFor="student-photo">Foto do aluno</Label>
         {/* O botão nativo de arquivo mostra o idioma do navegador ("Choose File"); aqui o input
@@ -167,7 +220,7 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
           </span>
         </div>
         <p id="student-photo-hint" className="text-muted-foreground text-xs">
-          JPG, PNG ou WebP. A foto é reduzida antes do envio.
+          JPG, PNG ou WebP. A foto é reduzida e regravada sem dados de localização.
         </p>
         {/* role="alert": este erro nasce no navegador, sem a FormMessage que o leitor de tela anuncia. */}
         {clientError ? (
@@ -196,23 +249,7 @@ export function StudentPhotoForm({ slug, studentId, hasPhoto, maxBytes, accept }
             </>
           )}
         </Button>
-        {hasPhoto ? (
-          <ConfirmStep
-            confirmLabel="Confirmar remoção"
-            pendingLabel="Removendo…"
-            description="A foto atual será apagada."
-            action={removeAction}
-            onSubmit={() => {
-              // Um erro antigo de envio esconderia o resultado da remoção (ver a FormMessage acima).
-              setClientError(null);
-              setLast("remove");
-            }}
-            triggerClassName="h-11 px-4"
-          >
-            <Trash2 aria-hidden />
-            Remover foto
-          </ConfirmStep>
-        ) : null}
+        {removeControl}
       </div>
     </div>
   );

@@ -13,10 +13,10 @@ import {
   linkExistingGuardianAction,
   unlinkGuardianAction,
 } from "@/features/students/actions";
-import type { GuardianOption, StudentDetail } from "@/lib/data/students";
+import type { StudentDetail } from "@/lib/data/students";
 import { type ActionState, initialActionState } from "@/lib/forms";
 import {
-  formatPhoneBR,
+  type GuardianOption,
   type GuardianRelationship,
   RELATIONSHIP_LABELS,
 } from "@/lib/students/domain";
@@ -30,7 +30,10 @@ type Props = {
   slug: string;
   studentId: string;
   guardians: LinkedGuardian[];
-  /** Responsáveis da academia ainda não vinculados a este aluno (vazio para quem não vincula). */
+  /**
+   * Responsáveis da academia ainda não vinculados a este aluno (vazio para quem não vincula).
+   * Só id e rótulo pronto: o cadastro completo, com e-mails, não vem para o navegador.
+   */
   options: GuardianOption[];
   canEdit: boolean;
   canLink: boolean;
@@ -45,10 +48,11 @@ type Props = {
 
 const RELATIONSHIPS = Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[];
 
-function optionLabel(g: GuardianOption): string {
-  const contact = g.phone ? formatPhoneBR(g.phone) : g.email;
-  return contact ? `${g.fullName}, ${contact}` : g.fullName;
-}
+/**
+ * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). A caixa
+ * começa desmarcada: é uma afirmação que a equipe faz de propósito, não um padrão.
+ */
+const LEGAL_GUARDIAN_LABEL = "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
 
 function RelationshipOptions() {
   return (
@@ -212,7 +216,7 @@ export function GuardiansSection({
                     <option value="">Escolha o responsável</option>
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>
-                        {optionLabel(o)}
+                        {o.label}
                       </option>
                     ))}
                   </SelectField>
@@ -229,8 +233,8 @@ export function GuardiansSection({
                   <CheckboxField
                     id="link-is-legal"
                     name="isLegal"
-                    label="Responsável legal pelo aluno"
-                    defaultChecked={linkTried ? linkTried.isLegal === "on" : true}
+                    label={LEGAL_GUARDIAN_LABEL}
+                    defaultChecked={linkTried?.isLegal === "on"}
                   />
                   <SubmitButton pendingLabel="Vinculando…" className="justify-self-start">
                     Vincular responsável
@@ -303,8 +307,8 @@ export function GuardiansSection({
               <CheckboxField
                 id="new-guardian-is-legal"
                 name="isLegal"
-                label="Responsável legal pelo aluno"
-                defaultChecked={createTried ? createTried.isLegal === "on" : true}
+                label={LEGAL_GUARDIAN_LABEL}
+                defaultChecked={createTried?.isLegal === "on"}
               />
               <SubmitButton pendingLabel="Cadastrando…" className="justify-self-start">
                 Cadastrar e vincular

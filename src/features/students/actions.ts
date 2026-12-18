@@ -4,19 +4,31 @@ import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { z } from "zod";
 
 import { requireAcademy } from "@/lib/data/academies";
+import { getAcademySettings } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
-import { DATA_NOTICE_VERSION, detectImageType, studentReturnPath } from "@/lib/students/domain";
+import { can } from "@/lib/permissions/roles";
+import {
+  DATA_NOTICE_VERSION,
+  detectImageType,
+  PHOTO_UNREADABLE_MESSAGE,
+  photoTooLargeMessage,
+  studentReturnPath,
+  todayIn,
+} from "@/lib/students/domain";
+import { reencodePhoto } from "@/lib/students/photo";
 import { createClient } from "@/lib/supabase/server";
 import {
   createStudentSchema,
+  ENROLLED_BEFORE_BIRTH_MESSAGE,
+  ENROLLED_IN_FUTURE_MESSAGE,
   guardianLinkSchema,
   guardianSchema,
   noteSchema,
   PHOTO_MAX_BYTES,
-  PHOTO_TYPES,
   statusChangeSchema,
   studentSchema,
 } from "@/lib/validations/students";
@@ -35,8 +47,67 @@ const STUDENT_FIELDS = [
   "declaredDegree",
 ];
 
+const PHOTO_BUCKET = "student-photos";
+
+type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
 function studentsPath(slug: string, id?: string) {
   return id ? `/app/${slug}/students/${id}` : `/app/${slug}/students`;
+}
+
+/** Matrícula depois de hoje, no fuso da academia: o schema não sabe que dia é hoje lá. */
+async function enrolledInFuture(academyId: string, enrolledOn: string | undefined) {
+  if (!enrolledOn || !/^\d{4}-\d{2}-\d{2}$/.test(enrolledOn)) return false;
+  const { timezone } = await getAcademySettings(academyId);
+  return enrolledOn > todayIn(timezone);
+}
+
+/** Erros do Zod mais o da matrícula no futuro (só quando a data em si é válida). */
+function studentValidationError<T>(
+  parsed: z.ZodSafeParseResult<T>,
+  values: Record<string, string>,
+  futureEnrollment: boolean,
+): ActionState {
+  const fieldErrors = parsed.success
+    ? {}
+    : { ...validationError(parsed.error, values).fieldErrors };
+  if (futureEnrollment && !fieldErrors.enrolledOn)
+    fieldErrors.enrolledOn = [ENROLLED_IN_FUTURE_MESSAGE];
+  return { status: "error", message: "Revise os campos destacados.", fieldErrors, values };
+}
+
+/**
+ * CHECK students_enrolled_on_not_before_birth. O Zod já recusa uma matrícula informada antes do
+ * nascimento; isto cobre a edição com a matrícula em branco, em que vale a data já registrada.
+ */
+function enrollmentBeforeBirthError(
+  error: { code?: string; message?: string } | null,
+  values: Record<string, string>,
+): ActionState | null {
+  if (error?.code !== "23514" || !error.message?.includes("students_enrolled_on_not_before_birth"))
+    return null;
+  const message = values.enrolledOn
+    ? ENROLLED_BEFORE_BIRTH_MESSAGE
+    : "A matrícula já registrada é anterior a esta data de nascimento. Informe a data de matrícula.";
+  return {
+    status: "error",
+    message: "Revise os campos destacados.",
+    fieldErrors: { enrolledOn: [message] },
+    values,
+  };
+}
+
+/**
+ * Apaga um arquivo do bucket de fotos e confere o resultado: quando a policy recusa (ou o
+ * arquivo não existe), o Storage não devolve erro, só uma lista sem o arquivo pedido. A falha não
+ * desfaz a troca da foto (o aluno já aponta para o arquivo certo): vai para o log do servidor,
+ * só com o caminho (UUIDs, sem dado pessoal), para limpeza manual.
+ */
+async function removePhotoFile(supabase: SupabaseClient, path: string): Promise<void> {
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+  if (error || !data?.some((file) => file.name === path)) {
+    console.error(`[student-photos] Arquivo não apagado do Storage: ${path}`);
+  }
 }
 
 export async function createStudentAction(
@@ -47,7 +118,9 @@ export async function createStudentAction(
   const { academy } = await requireAcademy(slug);
   const values = formValues(formData, [...STUDENT_FIELDS, "status", "dataNotice"]);
   const parsed = createStudentSchema.safeParse(values);
-  if (!parsed.success) return validationError(parsed.error, values);
+  const futureEnrollment = await enrolledInFuture(academy.id, values.enrolledOn);
+  if (!parsed.success || futureEnrollment)
+    return studentValidationError(parsed, values, futureEnrollment);
   const d = parsed.data;
 
   const supabase = await createClient();
@@ -63,7 +136,14 @@ export async function createStudentAction(
     p_declared_degree: sqlNullable(d.declaredDegree),
     p_notice_version: DATA_NOTICE_VERSION,
   });
-  if (error || !id) return { status: "error", message: translateDbError(error), values };
+  if (error || !id)
+    return (
+      enrollmentBeforeBirthError(error, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
 
   revalidatePath(studentsPath(slug));
   redirect(studentsPath(slug, id));
@@ -75,12 +155,14 @@ export async function updateStudentAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAcademy(slug);
+  const { academy } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const values = formValues(formData, STUDENT_FIELDS);
   const parsed = studentSchema.safeParse(values);
-  if (!parsed.success) return validationError(parsed.error, values);
+  const futureEnrollment = await enrolledInFuture(academy.id, values.enrolledOn);
+  if (!parsed.success || futureEnrollment)
+    return studentValidationError(parsed, values, futureEnrollment);
   const d = parsed.data;
 
   const supabase = await createClient();
@@ -94,7 +176,14 @@ export async function updateStudentAction(
     p_declared_belt: sqlNullable(d.declaredBelt),
     p_declared_degree: sqlNullable(d.declaredDegree),
   });
-  if (error) return { status: "error", message: translateDbError(error), values };
+  if (error)
+    return (
+      enrollmentBeforeBirthError(error, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
 
   revalidatePath(studentsPath(slug, id.data));
   redirect(studentsPath(slug, id.data));
@@ -172,48 +261,54 @@ export async function uploadPhotoAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { academy } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
+  // Antes de decodificar a imagem (trabalho pesado): quem não pode trocar a foto nem chega lá.
+  // A decisão final continua com o Storage e a RPC.
+  if (!can.editStudents(membership.role))
+    return { status: "error", message: translateDbError({ message: "forbidden" }) };
   const file = formData.get("photo");
   if (!(file instanceof File) || file.size === 0)
     return { status: "error", message: "Escolha uma foto." };
-  if (!(PHOTO_TYPES as readonly string[]).includes(file.type)) {
-    return { status: "error", message: "Use uma foto JPG, PNG ou WebP." };
-  }
   if (file.size > PHOTO_MAX_BYTES)
-    return { status: "error", message: "A foto pode ter no máximo 2 MB." };
+    return { status: "error", message: photoTooLargeMessage(PHOTO_MAX_BYTES) };
   // O tipo informado vem do navegador (e pode ser forjado): a assinatura dos bytes precisa
-  // bater com ele. O tipo detectado é o que vale para a extensão e para o content-type.
-  const detected = detectImageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  // bater com ele, e só JPEG, PNG e WebP têm assinatura reconhecida.
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const detected = detectImageType(bytes.subarray(0, 12));
   if (!detected || detected !== file.type) {
     return { status: "error", message: "Use uma foto JPG, PNG ou WebP." };
   }
 
-  const ext = detected === "image/png" ? "png" : detected === "image/webp" ? "webp" : "jpg";
-  const path = `${academy.id}/${id.data}/${randomUUID()}.${ext}`;
-  const supabase = await createClient();
+  // O servidor regrava a imagem (orientação aplicada, até 800 px, sem EXIF nem GPS): o que vai
+  // para o bucket é sempre um JPEG gerado aqui, nunca os bytes enviados.
+  let jpeg: Buffer;
+  try {
+    jpeg = await reencodePhoto(bytes);
+  } catch {
+    return { status: "error", message: PHOTO_UNREADABLE_MESSAGE };
+  }
 
-  const { data: current } = await supabase
-    .from("students")
-    .select("photo_path")
-    .eq("id", id.data)
-    .maybeSingle();
+  // Nome novo a cada envio (sem upsert): nenhuma foto é sobrescrita.
+  const path = `${academy.id}/${id.data}/${randomUUID()}.jpg`;
+  const supabase = await createClient();
   const upload = await supabase.storage
-    .from("student-photos")
-    .upload(path, file, { contentType: detected });
+    .from(PHOTO_BUCKET)
+    .upload(path, jpeg, { contentType: "image/jpeg", upsert: false });
   if (upload.error) return { status: "error", message: "Não foi possível enviar a foto." };
 
-  const { error } = await supabase.rpc("set_student_photo", {
+  // A RPC confere o caminho, o arquivo e a regra do menor, e devolve a foto anterior (lida sob
+  // o lock da linha): é exatamente esse arquivo que sai do bucket.
+  const { data: previous, error } = await supabase.rpc("set_student_photo", {
     p_student_id: id.data,
     p_path: path,
   });
   if (error) {
-    await supabase.storage.from("student-photos").remove([path]);
+    await removePhotoFile(supabase, path);
     return { status: "error", message: translateDbError(error) };
   }
-  if (current?.photo_path)
-    await supabase.storage.from("student-photos").remove([current.photo_path]);
+  if (previous && previous !== path) await removePhotoFile(supabase, previous);
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Foto atualizada." };
 }
@@ -227,18 +322,14 @@ export async function removePhotoAction(
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const supabase = await createClient();
-  const { data: current } = await supabase
-    .from("students")
-    .select("photo_path")
-    .eq("id", id.data)
-    .maybeSingle();
-  const { error } = await supabase.rpc("set_student_photo", {
+  // Limpar é sempre permitido (inclusive para menor sem responsável legal). A RPC devolve o
+  // caminho que estava gravado; só depois disso a policy deixa apagar o arquivo.
+  const { data: previous, error } = await supabase.rpc("set_student_photo", {
     p_student_id: id.data,
     p_path: sqlNullable<string>(null),
   });
   if (error) return { status: "error", message: translateDbError(error) };
-  if (current?.photo_path)
-    await supabase.storage.from("student-photos").remove([current.photo_path]);
+  if (previous) await removePhotoFile(supabase, previous);
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Foto removida." };
 }

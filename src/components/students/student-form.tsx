@@ -11,7 +11,12 @@ import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { type ActionState, initialActionState } from "@/lib/forms";
 import { BELTS, DATA_NOTICE_TEXT, isMinor, maxDegree, type BeltColor } from "@/lib/students/domain";
-import { createStudentSchema, MIN_BIRTH_DATE, studentSchema } from "@/lib/validations/students";
+import {
+  createStudentSchema,
+  ENROLLED_IN_FUTURE_MESSAGE,
+  MIN_BIRTH_DATE,
+  studentSchema,
+} from "@/lib/validations/students";
 
 type Values = {
   fullName: string;
@@ -90,6 +95,12 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
               message:
                 "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
             });
+            return;
+          }
+          // "Hoje" no fuso da academia (vem do servidor); a ação confere de novo.
+          const enrolledOn = getValues("enrolledOn");
+          if (enrolledOn !== "" && enrolledOn > today) {
+            setError("enrolledOn", { message: ENROLLED_IN_FUTURE_MESSAGE });
             return;
           }
           startTransition(() => formAction(new FormData(formRef.current!)));

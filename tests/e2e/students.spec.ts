@@ -30,6 +30,9 @@ const TINY_PNG = Buffer.from(
   "base64",
 );
 
+const LEGAL_GUARDIAN_LABEL = "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
+const MINOR_PHOTO_HINT = "Para guardar a foto de um menor, vincule antes um responsável legal.";
+
 async function expectNotFound(page: Page) {
   await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
 }
@@ -38,7 +41,11 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
   const id = uniqueSuffix();
   const studentName = `Aluno E2E ${id}`;
   const guardianName = `Responsável E2E ${id}`;
+  const guardianEmail = `responsavel.e2e.${id}@exemplo.test`;
   const noteText = `Observação E2E ${id}`;
+  // A parte "ref <id>" é só ASCII e única: serve para procurar o motivo no HTML bruto.
+  const statusReasonRef = `ref ${id}`;
+  const statusReason = `Responsável vinculado (${statusReasonRef})`;
   let studentPath = "";
 
   test("professor cadastra um menor como experimental e não consegue ativá-lo sem responsável", async ({
@@ -70,6 +77,12 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     // Sem responsável legal, "Ativo" aparece desabilitado.
     await expect(page.getByLabel("Novo status").locator('option[value="active"]')).toBeDisabled();
 
+    // Nem foto: o banco recusa a de um menor sem responsável legal, então a ficha não oferece
+    // o envio e explica o que falta.
+    await expect(page.getByText(MINOR_PHOTO_HINT)).toBeVisible();
+    await expect(page.getByLabel("Foto do aluno")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Enviar foto" })).toHaveCount(0);
+
     // Professor não vincula responsável nem arquiva.
     await expect(page.getByText("Cadastrar novo responsável")).toHaveCount(0);
     await expect(page.getByText(/fale com o dono ou um administrador/).first()).toBeVisible();
@@ -90,28 +103,38 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     const newGuardian = page.locator("details", { hasText: "Cadastrar novo responsável" });
     await newGuardian.locator("summary").click();
     await newGuardian.getByLabel("Nome completo").fill(guardianName);
-    await newGuardian.getByLabel("Telefone").fill("21 98888-7777");
+    // DDD 20 não existe no Brasil: o telefone sintético nunca é o de alguém de verdade.
+    await newGuardian.getByLabel("Telefone").fill("20 98888-7777");
+    await newGuardian.getByLabel("E-mail").fill(guardianEmail);
     await newGuardian.getByLabel("Parentesco").selectOption("mother");
-    await expect(newGuardian.getByLabel("Responsável legal pelo aluno")).toBeChecked();
+    // A caixa começa desmarcada: dizer que alguém é responsável legal é uma escolha explícita.
+    const legalBox = newGuardian.getByLabel(LEGAL_GUARDIAN_LABEL);
+    await expect(legalBox).not.toBeChecked();
+    await legalBox.check();
     await newGuardian.getByRole("button", { name: "Cadastrar e vincular" }).click();
     await expect(page.getByText("Responsável cadastrado e vinculado.")).toBeVisible();
     const guardianItem = page.getByRole("listitem").filter({ hasText: guardianName });
     await expect(guardianItem).toContainText("Responsável legal");
-    await expect(guardianItem).toContainText("(21) 98888-7777");
+    await expect(guardianItem).toContainText("(20) 98888-7777");
 
     // Agora o menor pode ficar ativo.
     await page.getByLabel("Novo status").selectOption("active");
-    await page.getByLabel("Motivo (opcional)").fill("Responsável vinculado");
+    await page.getByLabel("Motivo (opcional)").fill(statusReason);
+    await expect(page.getByText(/Não registre dados de saúde; use as observações\./)).toBeVisible();
     await page.getByRole("button", { name: "Mudar status" }).click();
     await expect(page.getByText("Status atualizado.")).toBeVisible();
     await expect(page.getByText("Experimental para Ativo")).toBeVisible();
+    // Dono, admin e professor veem o motivo (lido pela RPC student_status_reasons).
+    await expect(page.getByText(`Motivo: ${statusReason}`)).toBeVisible();
 
     // O único responsável legal de um menor ativo não pode ser desvinculado: a tela não
     // oferece um botão fadado ao erro e explica o motivo (o banco também recusa: pgTAP 08).
     await expect(page.getByRole("button", { name: `Desvincular ${guardianName}` })).toHaveCount(0);
     await expect(guardianItem).toContainText(/único responsável legal/i);
 
-    // Foto: enviada pelo navegador já reduzida.
+    // Foto: com o responsável legal vinculado, o envio aparece. O navegador reduz a foto e o
+    // servidor a regrava como JPEG.
+    await expect(page.getByText(MINOR_PHOTO_HINT)).toHaveCount(0);
     await page.getByLabel("Foto do aluno").setInputFiles({
       name: "foto.png",
       mimeType: "image/png",
@@ -129,12 +152,40 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     await expect(page).toHaveURL(/\/guardians\/[0-9a-f-]{36}\/edit\?from=/);
     await expect(page.getByRole("heading", { level: 1, name: "Editar responsável" })).toBeVisible();
 
-    await page.getByLabel("Telefone").fill("(21) 97777-6666");
+    await page.getByLabel("Telefone").fill("(20) 97777-6666");
     await page.getByRole("button", { name: "Salvar responsável" }).click();
     await page.waitForURL((url) => url.pathname === studentPath);
     await expect(page.getByRole("listitem").filter({ hasText: guardianName })).toContainText(
-      "(21) 97777-6666",
+      "(20) 97777-6666",
     );
+  });
+
+  test("na ficha de outro aluno, o responsável aparece só pelo rótulo, sem o e-mail", async ({
+    page,
+  }) => {
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    // Outro aluno do seed: o responsável E2E não está vinculado a ele.
+    await page.goto(`${BASE}/students?q=eduarda`);
+    const otherHref = await page
+      .getByRole("main")
+      .getByRole("listitem")
+      .first()
+      .getByRole("link")
+      .getAttribute("href");
+    expect(otherHref).toMatch(/\/students\/[0-9a-f-]{36}$/);
+    expect(otherHref).not.toBe(studentPath);
+    await page.goto(otherHref!);
+
+    const linkForm = page.locator("details", { hasText: "Vincular responsável já cadastrado" });
+    await linkForm.locator("summary").click();
+    await expect(
+      linkForm
+        .getByLabel("Responsável", { exact: true })
+        .locator("option", { hasText: guardianName }),
+    ).toHaveText(`${guardianName}, (20) 97777-6666`);
+    // Nem o HTML nem os dados da página (payload do React) levam o e-mail de quem não está
+    // vinculado a este aluno: a lista vai para o navegador só com id e rótulo.
+    expect(await page.content()).not.toContain(guardianEmail);
   });
 
   test("financeiro vê a ficha sem observações, sem foto e sem ações de edição", async ({
@@ -148,6 +199,10 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
 
     await expect(page.getByRole("heading", { name: "Observações" })).toHaveCount(0);
     await expect(page.getByText(noteText)).toHaveCount(0);
+    // O histórico de status aparece, mas o motivo não: nem na tela, nem nos dados da página.
+    await expect(page.getByText("Experimental para Ativo")).toBeVisible();
+    await expect(page.getByText(statusReason)).toHaveCount(0);
+    expect(await page.content()).not.toContain(statusReasonRef);
     await expect(page.getByRole("img", { name: `Foto de ${studentName}` })).toHaveCount(0);
     await expect(page.getByLabel("Foto do aluno")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Editar dados" })).toHaveCount(0);
@@ -197,6 +252,24 @@ test.describe("Sprint 02 — busca, professores e configurações", () => {
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(results).toHaveCount(1);
     await expect(results.first()).toContainText("Matrícula 0007");
+  });
+
+  test("página além da última volta para a última página válida, sem erro", async ({ page }) => {
+    await signIn(page, DEMO.admin, DEMO_PASSWORD);
+    // O PostgREST responde 416 para um deslocamento além do total: a lista redireciona.
+    await page.goto(`${BASE}/students?page=999`);
+    await page.waitForURL((url) => url.searchParams.get("page") !== "999");
+    const last = new URL(page.url()).searchParams.get("page");
+    // O seed tem 30 alunos e a lista mostra 20 por página: a última é a 2 ou depois.
+    expect(Number(last)).toBeGreaterThanOrEqual(2);
+    await expect(page.getByText(`Página ${last} de ${last}`)).toBeVisible();
+    await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+
+    // Sem resultado, vai para a primeira página (sem ?page) e mantém a busca.
+    await page.goto(`${BASE}/students?q=zzzz-sem-aluno&page=3`);
+    await page.waitForURL((url) => !url.searchParams.has("page"));
+    expect(new URL(page.url()).searchParams.get("q")).toBe("zzzz-sem-aluno");
+    await expect(page.getByText("Nenhum aluno encontrado com esses filtros.")).toBeVisible();
   });
 
   test("dono cadastra professor; o professor só consulta a lista", async ({ page }) => {

@@ -7,11 +7,15 @@ import {
   type BeltColor,
   DATA_NOTICE_TEXT,
   DATA_NOTICE_VERSION,
+  formatBytesBR,
   formatDateBR,
   formatDateTimeBR,
   formatPhoneBR,
   formatRegistration,
+  guardianOptionLabel,
+  maskEmail,
   maskPhoneBR,
+  photoTooLargeMessage,
   isMinor,
   maxDegree,
   normalizeSearch,
@@ -24,7 +28,7 @@ import {
   STUDENT_STATUSES,
   todayIn,
 } from "@/lib/students/domain";
-import { timezones } from "@/lib/validations/students";
+import { PHOTO_MAX_BYTES, timezones } from "@/lib/validations/students";
 
 // Aritmética de datas só para os testes (UTC, sem fuso).
 function addDays(isoDate: string, days: number): string {
@@ -460,5 +464,59 @@ describe("detectImageType (assinatura do arquivo, não o tipo declarado)", () =>
   it("recusa arquivo curto demais", () => {
     expect(detectImageType(new Uint8Array([0xff, 0xd8]))).toBeNull();
     expect(detectImageType(new Uint8Array([]))).toBeNull();
+  });
+});
+
+describe("mensagens de tamanho da foto (derivadas do limite em vigor)", () => {
+  it("formata KB e MB de 1024, com vírgula decimal", () => {
+    expect(formatBytesBR(900 * 1024)).toBe("900 KB");
+    expect(formatBytesBR(512 * 1024)).toBe("512 KB");
+    expect(formatBytesBR(2 * 1024 * 1024)).toBe("2 MB");
+    expect(formatBytesBR(1.5 * 1024 * 1024)).toBe("1,5 MB");
+  });
+
+  it("a mensagem acompanha o limite: mudar PHOTO_MAX_BYTES muda o texto", () => {
+    expect(photoTooLargeMessage(PHOTO_MAX_BYTES)).toBe(
+      `A foto ficou grande demais (máximo de ${formatBytesBR(PHOTO_MAX_BYTES)}), mesmo depois de reduzida. Tente outra foto.`,
+    );
+    expect(photoTooLargeMessage(900 * 1024)).toBe(
+      "A foto ficou grande demais (máximo de 900 KB), mesmo depois de reduzida. Tente outra foto.",
+    );
+    expect(photoTooLargeMessage(2 * 1024 * 1024)).toContain("máximo de 2 MB");
+  });
+});
+
+describe("guardianOptionLabel (o que vai para o navegador na lista de responsáveis)", () => {
+  const guardian = { fullName: "Ana Souza (fictícia)", phone: null, email: null };
+
+  it("nome e telefone formatado quando há telefone (mesmo com e-mail)", () => {
+    expect(
+      guardianOptionLabel({ ...guardian, phone: "20988887777", email: "ana.souza@exemplo.com" }),
+    ).toBe("Ana Souza (fictícia), (20) 98888-7777");
+  });
+
+  it("sem telefone, o e-mail vai mascarado, nunca inteiro", () => {
+    const label = guardianOptionLabel({ ...guardian, email: "ana.souza@exemplo.com" });
+    expect(label).toBe("Ana Souza (fictícia), a***@exemplo.com");
+    expect(label).not.toContain("ana.souza");
+  });
+
+  it("sem contato nenhum, só o nome", () => {
+    expect(guardianOptionLabel(guardian)).toBe("Ana Souza (fictícia)");
+  });
+});
+
+describe("maskEmail", () => {
+  it.each([
+    ["ana.souza@exemplo.com", "a***@exemplo.com"],
+    ["x@y.co", "x***@y.co"],
+    ["o'brien+bjj@academia.com.br", "o***@academia.com.br"],
+  ])("%s → %s", (email, masked) => {
+    expect(maskEmail(email)).toBe(masked);
+  });
+
+  it("sem parte local reconhecível, esconde tudo", () => {
+    expect(maskEmail("@exemplo.com")).toBe("***");
+    expect(maskEmail("sem-arroba")).toBe("***");
   });
 });

@@ -180,7 +180,53 @@ export function normalizeSearch(value: string): string {
     .trim();
 }
 
+/** Responsável oferecido para vínculo: só o id e um rótulo vão para o navegador. */
+export type GuardianOption = { id: string; label: string };
+
+/**
+ * Rótulo de um responsável na lista "Vincular responsável já cadastrado": nome e telefone, ou o
+ * e-mail mascarado quando não há telefone. É tudo o que vai para o navegador (nunca o cadastro
+ * inteiro com e-mails), e basta para diferenciar dois responsáveis com o mesmo nome.
+ */
+export function guardianOptionLabel(guardian: {
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+}): string {
+  const contact = guardian.phone
+    ? formatPhoneBR(guardian.phone)
+    : guardian.email
+      ? maskEmail(guardian.email)
+      : null;
+  return contact ? `${guardian.fullName}, ${contact}` : guardian.fullName;
+}
+
+/** "ana.souza@exemplo.com" → "a***@exemplo.com": dá uma pista sem expor o endereço. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return "***";
+  return `${email.slice(0, 1)}***${email.slice(at)}`;
+}
+
 export type PhotoMimeType = "image/jpeg" | "image/png" | "image/webp";
+
+/** Maior lado, em pixels, da foto gravada: o navegador reduz para isso e o servidor também. */
+export const PHOTO_MAX_SIDE = 800;
+
+export const PHOTO_UNREADABLE_MESSAGE =
+  "Não foi possível ler esta imagem. Use uma foto JPG, PNG ou WebP.";
+
+/** 921600 → "900 KB"; 2097152 → "2 MB" (KB e MB de 1024, como o limite do bucket). */
+export function formatBytesBR(bytes: number): string {
+  const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+  if (bytes >= 1024 * 1024) return `${number.format(bytes / (1024 * 1024))} MB`;
+  return `${number.format(bytes / 1024)} KB`;
+}
+
+/** Mensagem de foto grande demais, sempre derivada do limite em vigor (PHOTO_MAX_BYTES). */
+export function photoTooLargeMessage(maxBytes: number): string {
+  return `A foto ficou grande demais (máximo de ${formatBytesBR(maxBytes)}), mesmo depois de reduzida. Tente outra foto.`;
+}
 
 /**
  * Tipo real da imagem pela assinatura dos primeiros bytes (JPEG, PNG ou WebP), sem

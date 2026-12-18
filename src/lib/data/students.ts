@@ -49,24 +49,29 @@ export type StudentListQuery = {
   archived?: boolean;
 };
 
-export async function listStudents(
+export type StudentListPage = {
+  items: StudentListItem[];
+  total: number;
+  /** Página pedida. Pode passar de `pages` (link antigo ou digitado): a página redireciona. */
+  page: number;
+  /** Última página válida (1 quando não há alunos). */
+  pages: number;
+};
+
+const LIST_COLUMNS =
+  "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at";
+
+/** Alunos da academia com os filtros da lista (arquivados, status e busca), com contagem exata. */
+function filteredStudents(
+  supabase: Awaited<ReturnType<typeof createClient>>,
   academyId: string,
-  { q, status, page = 1, archived = false }: StudentListQuery,
-): Promise<{ items: StudentListItem[]; total: number; page: number; pages: number }> {
-  const supabase = await createClient();
-  const from = (page - 1) * PAGE_SIZE;
+  { q, status, archived = false }: StudentListQuery,
+  head: boolean,
+) {
   let query = supabase
     .from("students")
-    .select(
-      "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at",
-      {
-        count: "exact",
-      },
-    )
-    .eq("academy_id", academyId)
-    .order("full_name")
-    .range(from, from + PAGE_SIZE - 1);
-
+    .select(LIST_COLUMNS, { count: "exact", head })
+    .eq("academy_id", academyId);
   query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (status) query = query.eq("status", status);
   const term = q
@@ -80,8 +85,34 @@ export async function listStudents(
       ? query.or(`search_name.ilike.%${term}%,registration_number.eq.${asNumber}`)
       : query.ilike("search_name", `%${term}%`);
   }
+  return query;
+}
 
-  const { data, count, error } = await query;
+function lastPage(total: number): number {
+  return Math.max(1, Math.ceil(total / PAGE_SIZE));
+}
+
+export async function listStudents(
+  academyId: string,
+  filters: StudentListQuery,
+): Promise<StudentListPage> {
+  const supabase = await createClient();
+  const page = filters.page ?? 1;
+  const from = (page - 1) * PAGE_SIZE;
+  const { data, count, error } = await filteredStudents(supabase, academyId, filters, false)
+    // Matrícula desempata nomes iguais: a mesma pessoa não aparece em duas páginas.
+    .order("full_name")
+    .order("registration_number")
+    .range(from, from + PAGE_SIZE - 1);
+
+  if (error?.code === "PGRST103") {
+    // Página além da última: o PostgREST responde 416 e não manda a contagem. Conta de novo
+    // (só a contagem) para a página saber qual é a última e redirecionar para lá.
+    const counted = await filteredStudents(supabase, academyId, filters, true);
+    if (counted.error) throw new Error("Falha ao carregar alunos.");
+    const total = counted.count ?? 0;
+    return { items: [], total, page, pages: lastPage(total) };
+  }
   if (error) throw new Error("Falha ao carregar alunos.");
   const total = count ?? 0;
   return {
@@ -97,7 +128,7 @@ export async function listStudents(
     })),
     total,
     page,
-    pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    pages: lastPage(total),
   };
 }
 
@@ -121,6 +152,7 @@ export type StudentDetail = StudentListItem & {
     id: number;
     from: StudentStatus | null;
     to: StudentStatus;
+    /** Só para quem vê os motivos (withNotes); null também quando não houve motivo. */
     reason: string | null;
     at: string;
     by: string;
@@ -128,6 +160,13 @@ export type StudentDetail = StudentListItem & {
   notes: { id: string; body: string; at: string; by: string }[] | null;
 };
 
+const STUDENT_LOAD_ERROR = "Falha ao carregar a ficha do aluno.";
+
+/**
+ * Ficha do aluno. `withNotes` traz o que é só de dono, admin e professor: as observações
+ * privadas e os motivos das mudanças de status (o financeiro vê o histórico sem os motivos).
+ * `withPhoto` gera a URL assinada da foto.
+ */
 export async function getStudent(
   academyId: string,
   studentId: string,
@@ -151,12 +190,15 @@ export async function getStudent(
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
       .order("linked_at"),
+    // Sem "reason": ninguém tem SELECT nessa coluna (pedir a coluna, ou "*", dá 42501 para
+    // todos os papéis). Os motivos vêm da RPC student_status_reasons, logo abaixo.
     supabase
       .from("student_status_events")
-      .select("id, from_status, to_status, reason, changed_at, profiles:changed_by(full_name)")
+      .select("id, from_status, to_status, changed_at, profiles:changed_by(full_name)")
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
       .order("changed_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(STUDENT_HISTORY_LIMIT),
     opts.withNotes
       ? supabase
@@ -166,11 +208,24 @@ export async function getStudent(
           .eq("student_id", studentId)
           .order("created_at", { ascending: false })
           .limit(STUDENT_HISTORY_LIMIT)
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
     opts.withPhoto && s.photo_path
       ? supabase.storage.from("student-photos").createSignedUrl(s.photo_path, 300)
       : Promise.resolve({ data: null }),
   ]);
+  // Falhar alto: um histórico ou uma lista de responsáveis vazia por erro pareceria dado real.
+  if (links.error || events.error || notes.error) throw new Error(STUDENT_LOAD_ERROR);
+
+  // Motivos só dos eventos mostrados. O financeiro nunca chama a RPC (ela responde "forbidden").
+  const reasons = new Map<number, string>();
+  const eventIds = (events.data ?? []).map((e) => e.id);
+  if (opts.withNotes && eventIds.length > 0) {
+    const { data, error } = await supabase
+      .rpc("student_status_reasons", { p_student_id: studentId })
+      .in("event_id", eventIds);
+    if (error) throw new Error(STUDENT_LOAD_ERROR);
+    for (const r of data ?? []) reasons.set(r.event_id, r.reason);
+  }
 
   return {
     id: s.id,
@@ -200,7 +255,7 @@ export async function getStudent(
       id: e.id,
       from: e.from_status,
       to: e.to_status,
-      reason: e.reason,
+      reason: reasons.get(e.id) ?? null,
       at: e.changed_at,
       by: e.profiles?.full_name || "—",
     })),
@@ -215,14 +270,15 @@ export async function getStudent(
   };
 }
 
-export type GuardianOption = {
+/** Cadastro de um responsável. Fica no servidor: para o navegador vai só GuardianOption. */
+export type GuardianRecord = {
   id: string;
   fullName: string;
   phone: string | null;
   email: string | null;
 };
 
-export async function listGuardians(academyId: string): Promise<GuardianOption[]> {
+export async function listGuardians(academyId: string): Promise<GuardianRecord[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("guardians")
@@ -242,7 +298,7 @@ export async function listGuardians(academyId: string): Promise<GuardianOption[]
 export async function getGuardian(
   academyId: string,
   guardianId: string,
-): Promise<GuardianOption | null> {
+): Promise<GuardianRecord | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("guardians")

@@ -24,6 +24,8 @@ import {
   formatDateBR,
   formatDateTimeBR,
   formatRegistration,
+  type GuardianOption,
+  guardianOptionLabel,
   isMinor,
   STUDENT_STATUS_LABELS,
   todayIn,
@@ -166,7 +168,11 @@ export default async function StudentPage({
   const targets = student.archived ? [] : allowedStatusTargets(role, student.status);
   const canChangeStatus = targets.some((t) => !(t === "active" && activeBlocked));
   const linkedIds = new Set(student.guardians.map((g) => g.id));
-  const guardianOptions = academyGuardians.filter((g) => !linkedIds.has(g.id));
+  // Para o navegador vai só id e rótulo (nome e telefone, ou e-mail mascarado), nunca o
+  // cadastro inteiro dos responsáveis da academia com os e-mails.
+  const guardianOptions: GuardianOption[] = academyGuardians
+    .filter((g) => !linkedIds.has(g.id))
+    .map((g) => ({ id: g.id, label: guardianOptionLabel(g) }));
 
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
@@ -271,10 +277,13 @@ export default async function StudentPage({
               ) : null}
               {canEdit ? (
                 <div className="border-t pt-5">
+                  {/* Menor sem responsável legal: o banco recusa a foto (minor_photo_requires_guardian),
+                      então a tela não oferece o envio e explica o que falta. */}
                   <StudentPhotoForm
                     slug={academy.slug}
                     studentId={student.id}
                     hasPhoto={student.photoUrl !== null}
+                    uploadBlocked={minor && !hasLegal}
                     maxBytes={PHOTO_MAX_BYTES}
                     accept={PHOTO_TYPES.join(",")}
                   />

@@ -27,6 +27,9 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   already_linked: "Este responsável já está vinculado ao aluno.",
   invalid_photo_path: "Não foi possível salvar a foto.",
   immutable_record: "Este registro não pode ser alterado.",
+  // Revisão de segurança da Sprint 02
+  minor_photo_requires_guardian:
+    "Para guardar a foto de um menor, vincule antes um responsável legal.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente novamente.";

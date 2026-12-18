@@ -61,6 +61,11 @@ const birthDate = isoDate.refine((v) => !isCalendarDate(v) || v >= MIN_BIRTH_DAT
   error: "Confira o ano. A data de nascimento precisa ser de 1900 em diante.",
 });
 
+export const ENROLLED_BEFORE_BIRTH_MESSAGE =
+  "A data de matrícula não pode ser antes do nascimento.";
+/** Conferida na ação, no fuso da academia (o schema não sabe que dia é hoje lá). */
+export const ENROLLED_IN_FUTURE_MESSAGE = "A data de matrícula não pode estar no futuro.";
+
 export const fullName = z
   .string({ error: "Informe o nome." })
   .trim()
@@ -121,6 +126,15 @@ export const studentSchema = z
         code: "custom",
         path: ["declaredDegree"],
         message: `Esta faixa vai até o ${maxDegree(d.declaredBelt)}º grau.`,
+      });
+    }
+    // CHECK students_enrolled_on_not_before_birth. O Zod 4 roda este refinamento mesmo com
+    // outros campos inválidos: só compara datas que existem, para não somar mensagens.
+    if (isCalendarDate(d.enrolledOn) && isCalendarDate(d.birthDate) && d.enrolledOn < d.birthDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["enrolledOn"],
+        message: ENROLLED_BEFORE_BIRTH_MESSAGE,
       });
     }
   });
@@ -260,5 +274,11 @@ export const instructorSchema = z
     }
   });
 
-export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * Limite da foto recebida pela ação. Fica abaixo do limite padrão de 1 MB do corpo das Server
+ * Actions (com folga para o multipart) e do limite de 2 MB do bucket. O navegador já reduz a foto
+ * para um JPEG de 800 px, que costuma ter de 100 a 300 KB.
+ */
+export const PHOTO_MAX_BYTES = 900 * 1024;
+/** Tipos aceitos na entrada (assinatura conferida no servidor). O arquivo gravado é sempre JPEG. */
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;

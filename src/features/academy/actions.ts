@@ -65,6 +65,21 @@ export async function saveInstructorAction(
       values,
     };
   }
+  if (error?.message === "not_found" && d.membershipId) {
+    // save_instructor só liga acessos ativos de dono, admin ou professor desta academia. A lista
+    // da página já filtra isso; aqui o acesso mudou (suspenso, removido ou virou Financeiro)
+    // depois que a página abriu. Professores não são apagados, então o motivo é o acesso.
+    return {
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: {
+        membershipId: [
+          "Este acesso ao painel não pode mais ser ligado a um professor. Recarregue a página para ver os acessos disponíveis.",
+        ],
+      },
+      values,
+    };
+  }
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(`/app/${slug}/instructors`);
   return {

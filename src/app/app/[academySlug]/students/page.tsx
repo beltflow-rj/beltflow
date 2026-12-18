@@ -1,6 +1,7 @@
 import { Search, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
@@ -25,6 +26,9 @@ function one(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
+/** Teto do ?page= da URL: números absurdos viram uma página alta e caem no redirecionamento. */
+const MAX_PAGE = 100_000;
+
 export default async function StudentsPage({
   params,
   searchParams,
@@ -40,12 +44,9 @@ export default async function StudentsPage({
     ? (statusParam as StudentStatus)
     : undefined;
   const archived = one(sp.archived) === "1";
-  const page = Math.max(1, Number.parseInt(one(sp.page) ?? "1", 10) || 1);
+  const page = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(one(sp.page) ?? "1", 10) || 1));
 
-  const result = await listStudents(academy.id, { q, status, page, archived });
-  const today = todayIn(settings.timezone);
   const base = `/app/${academy.slug}/students`;
-
   const href = (next: Record<string, string | undefined>) => {
     const usp = new URLSearchParams();
     const merged = { q: q || undefined, status, archived: archived ? "1" : undefined, ...next };
@@ -53,6 +54,14 @@ export default async function StudentsPage({
     const s = usp.toString();
     return s ? `${base}?${s}` : base;
   };
+
+  const result = await listStudents(academy.id, { q, status, page, archived });
+  // Página além da última (link antigo, alunos arquivados nesse meio-tempo ou URL digitada):
+  // vai para a última página válida, com os mesmos filtros, em vez de uma lista vazia ou de erro.
+  if (page > result.pages) {
+    redirect(href({ page: result.pages > 1 ? String(result.pages) : undefined }));
+  }
+  const today = todayIn(settings.timezone);
 
   const filters: { label: string; value?: StudentStatus }[] = [
     { label: "Todos" },

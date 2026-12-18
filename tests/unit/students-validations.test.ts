@@ -263,13 +263,61 @@ describe("studentSchema: datas", () => {
   it("a matrícula é opcional, mas quando vem precisa existir no calendário", () => {
     expect(dataOf(studentSchema.safeParse({ ...student, enrolledOn: "" })).enrolledOn).toBe("");
     expect(
-      dataOf(studentSchema.safeParse({ ...student, enrolledOn: "1995-03-01" })).enrolledOn,
-    ).toBe("1995-03-01");
+      dataOf(studentSchema.safeParse({ ...student, enrolledOn: "2005-03-01" })).enrolledOn,
+    ).toBe("2005-03-01");
     for (const enrolledOn of ["2026-02-30", "2026-11-31", "0000-01-01", "31/12/2026"]) {
       expect(errorsOf(studentSchema, { ...student, enrolledOn })).toEqual({
         enrolledOn: ["Data inválida."],
       });
     }
+  });
+});
+
+describe("studentSchema: matrícula e nascimento (CHECK students_enrolled_on_not_before_birth)", () => {
+  // student.birthDate = 2000-05-10
+  it("aceita a matrícula no dia do nascimento ou depois", () => {
+    for (const enrolledOn of ["2000-05-10", "2000-05-11", "2026-12-18"]) {
+      expect(studentSchema.safeParse({ ...student, enrolledOn }).success, enrolledOn).toBe(true);
+    }
+  });
+
+  it.each(["2000-05-09", "1999-12-31", "1900-01-01"])(
+    "recusa a matrícula %s, antes do nascimento, com a mensagem no campo da matrícula",
+    (enrolledOn) => {
+      expect(errorsOf(studentSchema, { ...student, enrolledOn })).toEqual({
+        enrolledOn: ["A data de matrícula não pode ser antes do nascimento."],
+      });
+    },
+  );
+
+  it("vale também no cadastro novo", () => {
+    expect(errorsOf(createStudentSchema, { ...newStudent, enrolledOn: "2000-05-09" })).toEqual({
+      enrolledOn: ["A data de matrícula não pode ser antes do nascimento."],
+    });
+  });
+
+  it("matrícula em branco não é comparada (o banco usa hoje ou a data já gravada)", () => {
+    expect(studentSchema.safeParse({ ...student, enrolledOn: "" }).success).toBe(true);
+  });
+
+  it("data inválida em um dos campos não soma uma segunda mensagem", () => {
+    // Matrícula impossível: só "Data inválida.", sem comparar com o nascimento.
+    expect(errorsOf(studentSchema, { ...student, enrolledOn: "1999-02-30" })).toEqual({
+      enrolledOn: ["Data inválida."],
+    });
+    // Nascimento impossível: o erro fica no nascimento, a matrícula não é acusada.
+    expect(
+      errorsOf(studentSchema, { ...student, birthDate: "2026-02-30", enrolledOn: "2000-01-01" }),
+    ).toEqual({ birthDate: ["Data inválida."] });
+  });
+
+  it("aparece junto com os erros de outros campos (o refinamento roda mesmo assim)", () => {
+    expect(
+      errorsOf(studentSchema, { ...student, fullName: "A", enrolledOn: "2000-05-09" }),
+    ).toEqual({
+      fullName: ["Informe o nome completo."],
+      enrolledOn: ["A data de matrícula não pode ser antes do nascimento."],
+    });
   });
 });
 
