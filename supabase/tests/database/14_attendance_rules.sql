@@ -7,7 +7,7 @@
 -- o fuso não duplica a aula de um horário já aberto). Datas absurdas, infinitas ou às 24:00 e a
 -- correção da marcação de quem saiu depois da aula também estão aqui.
 begin;
-select plan(158);
+select plan(160);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'dono.a@beltflow.test');
 select tests.create_user('33333333-3333-4333-8333-333333333333', 'professor.a@beltflow.test');
@@ -712,24 +712,24 @@ values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '5e550000-0000-4000-8000-0000000
 
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 'r'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 'r'),
        (select day from days where name = 'today') - 10, (select day from days where name = 'today') - 1) $$,
-  $$ values (2, 2, 1) $$,
+  $$ values (2, 2, 1, 50) $$,
   'De hoje-10 a hoje-1: limites inclusivos, falta justificada à parte, aula cancelada fora');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 'r'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 'r'),
        (select day from days where name = 'today') - 3, (select day from days where name = 'today') - 3) $$,
-  $$ values (0, 0, 0) $$,
-  'Aula cancelada não conta, mesmo com marcação gravada');
+  $$ values (0, 0, 0, null::integer) $$,
+  'Aula cancelada não conta, mesmo com marcação gravada (sem aula, sem percentual)');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 'r'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 'r'),
        (select day from days where name = 'today') - 6, (select day from days where name = 'today') - 5) $$,
-  $$ values (1, 0, 1) $$,
+  $$ values (1, 0, 1, 100) $$,
   'Dias cobertos por duas matrículas contam uma vez só');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 'r'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 'r'),
        (select day from days where name = 'today') - 11, (select day from days where name = 'today')) $$,
-  $$ values (4, 2, 1) $$,
+  $$ values (4, 2, 1, 67) $$,
   'Ampliando o período, entram as aulas de hoje-11 e de hoje');
 select results_eq(
   $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 'r'),
@@ -761,6 +761,22 @@ select throws_ok(
 select throws_ok(
   $$ select * from public.student_attendance_summary((select id from ids where name = 'r'), (select day from days where name = 'today'), 'infinity') $$,
   'P0001', 'invalid_period', 'Fim infinity: invalid_period (sem erro bruto de subtração)');
+
+-- Percentual (private.attendance_rate, D-S3-3): presenças ÷ (presenças + faltas), arredondado para o
+-- inteiro mais próximo, com o meio para cima (o Math.round do TypeScript). Sem aula que conte, nulo.
+reset role;
+select results_eq(
+  $$ select private.attendance_rate(p, a)
+     from (values (1, 0, 0), (2, 2, 1), (3, 1, 2), (4, 1, 1), (5, 3, 0), (6, 0, 4), (7, 1, 7),
+                  (8, 7, 1), (9, 1, 199), (10, 199, 1), (11, 3, 1), (12, 1, 3)) v (n, p, a)
+     order by n $$,
+  $$ values (null::integer), (67), (33), (50), (100), (0), (13), (88), (1), (100), (75), (25) $$,
+  'private.attendance_rate: casos de borda (sem aula, 2/3, meio arredondado para cima: 12,5 → 13 e 99,5 → 100)');
+select is_empty(
+  $$ select p, a from generate_series(0, 40) p, generate_series(0, 40) a
+     where p + a > 0
+       and private.attendance_rate(p, a) is distinct from floor(p * 100.0 / (p + a) + 0.5)::integer $$,
+  'private.attendance_rate = Math.round(presenças × 100 ÷ (presenças + faltas)) em toda a grade de 0 a 40');
 
 -- I. Fuso horário da academia -------------------------------------------------------------------
 -- A mesma aula das 19:00 locais, numa academia em São Paulo (UTC-3) e noutra em Manaus (UTC-4).

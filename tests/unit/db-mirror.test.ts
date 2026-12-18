@@ -1557,6 +1557,27 @@ describe("regras das RPCs = regras do TypeScript", () => {
       expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBe(Number(group(call, 2)));
   });
 
+  it("student_attendance_summary: as contagens vêm nulas para quem não vê o detalhe das presenças (D-S3-10)", () => {
+    const sql = fn("public.student_attendance_summary");
+    // Quem recebe as contagens nulas (e só o percentual) = quem vê o percentual sem o detalhe.
+    const hidden = findAll(
+      sql,
+      /if\s+v_role\s*=\s*'(\w+)'\s+then\s+return\s+query\s+select\s+null::integer\s*,\s*null::integer\s*,\s*null::integer\s*,\s*private\.attendance_rate\(/gi,
+      "o ramo que esconde as contagens em student_attendance_summary",
+    )
+      .map((call) => group(call, 1))
+      .sort();
+    const expected = ROLES.filter(
+      (role) => can.seeAttendanceRate(role) && !can.seeAttendanceDetails(role),
+    ).sort();
+    expect(hidden).toEqual(expected);
+    expect(hidden).toEqual(["financial"]);
+    // O percentual de todos os papéis sai da mesma função do banco.
+    expect(sql.match(/private\.attendance_rate\(\s*v_present\s*,\s*v_absent\s*\)/gi)).toHaveLength(
+      2,
+    );
+  });
+
   it("student_not_eligible: a mensagem cita só os status que enroll_student e record_attendance recusam", () => {
     const eligible = ["enroll_student", "record_attendance"].map((rpc) =>
       quoted(

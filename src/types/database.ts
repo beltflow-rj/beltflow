@@ -646,7 +646,7 @@ isOneToOne: false
                            },
 "student_attendance_summary":
 { Args: { "p_from": string,"p_student_id": string,"p_to": string }; Returns: {
-              "absent": number,"excused": number,"present": number
+              "absent": number,"excused": number,"present": number,"rate": number
             }[]
                            },
 "student_status_reasons":

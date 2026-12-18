@@ -6,7 +6,6 @@ import {
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_SHORT_LABELS,
   ATTENDANCE_STATUSES,
-  attendanceRate,
   AUDIENCE_LABELS,
   CLASS_AUDIENCES,
   CORRECTION_WINDOW_HOURS,
@@ -403,114 +402,8 @@ describe("sessionWindowEndsAt (fim da aula + 48 h)", () => {
   });
 });
 
-describe("attendanceRate (frequência, OUTCOMES e D-S3-3)", () => {
-  it("sem presença nem falta no período não há frequência", () => {
-    expect(attendanceRate({ present: 0, absent: 0, excused: 0 })).toBeNull();
-  });
-
-  it("só faltas justificadas também não geram frequência (saem do denominador)", () => {
-    expect(attendanceRate({ present: 0, absent: 0, excused: 3 })).toBeNull();
-  });
-
-  it("2 presenças e 1 falta = 67%", () => {
-    expect(attendanceRate({ present: 2, absent: 1, excused: 0 })).toBe(67);
-  });
-
-  it("a falta justificada não pesa contra o aluno", () => {
-    expect(attendanceRate({ present: 2, absent: 1, excused: 5 })).toBe(67);
-    expect(attendanceRate({ present: 3, absent: 0, excused: 2 })).toBe(100);
-  });
-
-  it.each([
-    [{ present: 1, absent: 2, excused: 0 }, 33],
-    [{ present: 1, absent: 1, excused: 0 }, 50],
-    [{ present: 3, absent: 0, excused: 0 }, 100],
-    [{ present: 0, absent: 4, excused: 0 }, 0],
-    [{ present: 0, absent: 4, excused: 2 }, 0],
-  ])("%j → %i%%", (counts, expected) => {
-    expect(attendanceRate(counts)).toBe(expected);
-  });
-
-  it.each([
-    [{ present: 1, absent: 7, excused: 0 }, 13],
-    [{ present: 7, absent: 1, excused: 0 }, 88],
-    [{ present: 1, absent: 199, excused: 0 }, 1],
-    [{ present: 199, absent: 1, excused: 0 }, 100],
-  ])("arredonda meio para cima (Math.round): %j → %i%%", (counts, expected) => {
-    expect(attendanceRate(counts)).toBe(expected);
-  });
-
-  it("sempre devolve um inteiro de 0 a 100", () => {
-    for (let present = 0; present <= 40; present++) {
-      for (let absent = 0; absent <= 40; absent++) {
-        const rate = attendanceRate({ present, absent, excused: 1 });
-        if (present + absent === 0) {
-          expect(rate).toBeNull();
-          continue;
-        }
-        expect(Number.isInteger(rate)).toBe(true);
-        expect(rate).toBeGreaterThanOrEqual(0);
-        expect(rate).toBeLessThanOrEqual(100);
-      }
-    }
-  });
-
-  // Cenários do plano: as contagens chegam de student_attendance_summary, que soma só aulas
-  // não canceladas. As faltas viram registro quando a chamada é fechada, e só para quem estava
-  // matriculado na data; o avulso entra como presença.
-  type Mark = {
-    session: "open" | "closed" | "cancelled";
-    status: "present" | "absent" | "excused";
-  };
-  function summarize(marks: Mark[]) {
-    const counted = marks.filter((mark) => mark.session !== "cancelled");
-    const count = (status: Mark["status"]) =>
-      counted.filter((mark) => mark.status === status).length;
-    return { present: count("present"), absent: count("absent"), excused: count("excused") };
-  }
-
-  it("aula cancelada nunca conta, nem a favor nem contra", () => {
-    const marks: Mark[] = [
-      { session: "closed", status: "present" },
-      { session: "closed", status: "absent" },
-      { session: "cancelled", status: "present" },
-      { session: "cancelled", status: "absent" },
-    ];
-    expect(attendanceRate(summarize(marks))).toBe(50);
-  });
-
-  it("matrícula no meio do período: as aulas de antes não têm registro e não contam", () => {
-    // 8 aulas no período, o aluno entrou na turma antes da 5ª: só 4 registros (3 presenças e 1 falta).
-    const marks: Mark[] = [
-      { session: "closed", status: "present" },
-      { session: "closed", status: "present" },
-      { session: "closed", status: "absent" },
-      { session: "closed", status: "present" },
-    ];
-    expect(attendanceRate(summarize(marks))).toBe(75);
-  });
-
-  it("presença avulsa (drop-in) conta como presença; chamada ainda aberta conta o que já foi marcado", () => {
-    const marks: Mark[] = [
-      { session: "closed", status: "present" },
-      { session: "closed", status: "absent" },
-      { session: "closed", status: "present" }, // avulso, em outra turma
-      { session: "open", status: "present" },
-    ];
-    expect(attendanceRate(summarize(marks))).toBe(75);
-  });
-
-  it("recusa contagem negativa, fracionada ou que não é número", () => {
-    for (const counts of [
-      { present: -1, absent: 0, excused: 0 },
-      { present: 1, absent: 1.5, excused: 0 },
-      { present: 1, absent: 0, excused: -2 },
-      { present: Number.NaN, absent: 0, excused: 0 },
-    ]) {
-      expect(() => attendanceRate(counts)).toThrow(RangeError);
-    }
-  });
-});
+// A frequência (D-S3-3, arredondamento incluído) é calculada no banco (private.attendance_rate)
+// e testada no pgTAP: supabase/tests/database/14_attendance_rules.sql, seção H.
 
 describe("isOutsideAgeRange (só aviso, D-S3-6)", () => {
   const today = "2026-12-18";

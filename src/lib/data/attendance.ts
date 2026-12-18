@@ -4,7 +4,6 @@ import {
   addDaysIso,
   ATTENDANCE_RATE_DAYS,
   type AttendanceCounts,
-  attendanceRate,
   type AttendanceStatus,
   type ClassAudience,
   endTimeHHMM,
@@ -596,7 +595,7 @@ async function attendanceSummary(
   studentId: string,
   timeZone: string,
   now: Date,
-): Promise<{ range: SummaryRange; counts: AttendanceCounts }> {
+): Promise<{ range: SummaryRange; counts: AttendanceCounts | null; rate: number | null }> {
   const call = (range: SummaryRange) =>
     supabase.rpc("student_attendance_summary", {
       p_student_id: studentId,
@@ -610,11 +609,16 @@ async function attendanceSummary(
     result = await call(range);
   }
   if (result.error) throw new Error(ATTENDANCE_ERROR);
-  const row = result.data?.[0];
-  return {
-    range,
-    counts: { present: row?.present ?? 0, absent: row?.absent ?? 0, excused: row?.excused ?? 0 },
-  };
+  // O percentual vem pronto do banco (private.attendance_rate), para todos os papéis. O financeiro
+  // recebe as contagens nulas (D-S3-10), o que os tipos gerados não dizem: daí o tipo explícito.
+  const row:
+    | { present: number | null; absent: number | null; excused: number | null; rate: number | null }
+    | undefined = result.data?.[0];
+  const counts =
+    row && row.present !== null && row.absent !== null && row.excused !== null
+      ? { present: row.present, absent: row.absent, excused: row.excused }
+      : null;
+  return { range, counts, rate: row?.rate ?? null };
 }
 
 /** Últimas marcações do aluno (qualquer data), da aula mais recente para a mais antiga. */
@@ -684,7 +688,7 @@ export async function getStudentAttendance(
   ]);
   return {
     range: summary.range,
-    rate: attendanceRate(summary.counts),
+    rate: summary.rate,
     counts: details ? summary.counts : null,
     recent,
   };

@@ -216,6 +216,12 @@ const MUTATIONS = [
     "and (s.archived_at is not null or s.status not in ('experimental', 'active', 'on_leave'))",
     "and (s.archived_at is not null or s.status not in ('experimental', 'active'))",
   ],
+  [
+    "S37 contagens escondidas do professor, não do financeiro",
+    SQL,
+    "  if v_role = 'financial' then\n    return query select null::integer",
+    "  if v_role = 'instructor' then\n    return query select null::integer",
+  ],
   // Fundação: o "membro" passaria a depender do papel.
   [
     "S36 is_academy_member filtra papel",

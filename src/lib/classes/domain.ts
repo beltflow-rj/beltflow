@@ -238,24 +238,13 @@ export function sessionWindowEndsAt(startsAt: string | Date, durationMinutes: nu
 
 // ---------------------------------------------------------------- frequência e faixa etária
 
-/** Contagens devolvidas por student_attendance_summary (aulas canceladas já ficam de fora). */
-export type AttendanceCounts = { present: number; absent: number; excused: number };
-
 /**
- * Frequência em % inteiro (OUTCOMES, D-S3-3): presenças ÷ (presenças + faltas), arredondada.
- * A falta justificada sai do denominador e a presença avulsa conta como presença. Sem
- * nenhuma presença ou falta no período não há frequência: null (a tela diz que não houve aula).
+ * Contagens devolvidas por student_attendance_summary (aulas canceladas já ficam de fora). O
+ * percentual (D-S3-3: presenças ÷ (presenças + faltas), arredondado para o inteiro mais próximo)
+ * vem pronto do banco, em `rate`, calculado por private.attendance_rate: uma regra só para todos
+ * os papéis, inclusive o financeiro, que recebe só ele (D-S3-10).
  */
-export function attendanceRate(counts: AttendanceCounts): number | null {
-  const { present, absent, excused } = counts;
-  for (const value of [present, absent, excused]) {
-    if (!Number.isInteger(value) || value < 0) {
-      throw new RangeError("As contagens de presença precisam ser inteiros a partir de zero.");
-    }
-  }
-  const total = present + absent;
-  return total === 0 ? null : Math.round((present * 100) / total);
-}
+export type AttendanceCounts = { present: number; absent: number; excused: number };
 
 /**
  * A idade do aluno em `today` está fora da faixa da turma? Só gera aviso, nunca bloqueia a

@@ -229,8 +229,8 @@ create policy class_enrollments_select on public.class_enrollments for select to
   using (private.is_academy_member(academy_id));
 create policy class_sessions_select on public.class_sessions for select to authenticated
   using (private.is_academy_member(academy_id));
--- Detalhe das presenças: o financeiro NÃO lê (D-S3-10). Ele vê só as contagens,
--- pela RPC student_attendance_summary.
+-- Detalhe das presenças: o financeiro NÃO lê (D-S3-10). Ele vê só o percentual de
+-- frequência, pela RPC student_attendance_summary.
 create policy attendance_select on public.attendance for select to authenticated
   using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));
 
@@ -727,21 +727,35 @@ begin
 end;
 $$;
 
--- Contagens de presença do aluno no período (p_to - p_from de no máximo 366 dias).
--- A frequência sai no TypeScript (D-S3-3): presenças ÷ (presenças + faltas); a falta
--- justificada sai do denominador e aula cancelada nunca conta. Toda a equipe vê o
--- número, inclusive o financeiro (D-S3-10); o detalhe fica na tabela attendance.
--- Dono, admin e professor escolhem o período. O financeiro só pede os últimos 30 dias
--- até hoje (lastNDaysRange(hoje, ATTENDANCE_RATE_DAYS) no TypeScript): com o período à
--- escolha (um dia só, ou janelas que deslizam), as contagens remontariam a chamada dia
--- a dia, o detalhe que a RLS de attendance esconde dele.
+-- Percentual de frequência (D-S3-3): presenças ÷ (presenças + faltas), arredondado para o inteiro
+-- mais próximo (meio para cima, como o Math.round do TypeScript); nulo sem aula que conte. A falta
+-- justificada já ficou de fora das duas parcelas.
+create function private.attendance_rate(p_present integer, p_absent integer)
+returns integer
+language sql immutable set search_path = ''
+as $$
+  select case when p_present + p_absent = 0 then null
+              else round(p_present * 100.0 / (p_present + p_absent))::integer end;
+$$;
+
+-- Frequência do aluno no período (p_to - p_from de no máximo 366 dias): o percentual (rate) e as
+-- contagens. A frequência segue a D-S3-3: presenças ÷ (presenças + faltas); a falta justificada
+-- sai do denominador e aula cancelada nunca conta.
+-- O financeiro recebe SÓ o percentual (D-S3-10): as contagens vêm nulas para ele, e ele só pede
+-- os últimos 30 dias até hoje (lastNDaysRange(hoje, ATTENDANCE_RATE_DAYS) no TypeScript). Com o
+-- período à escolha (um dia só, ou janelas que deslizam), o número remontaria a chamada dia a
+-- dia, o detalhe que a RLS de attendance esconde dele. Dono, admin e professor escolhem o
+-- período e veem as contagens.
 create function public.student_attendance_summary(p_student_id uuid, p_from date, p_to date)
-returns table (present integer, absent integer, excused integer)
+returns table (present integer, absent integer, excused integer, rate integer)
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
   v_academy uuid;
   v_role public.academy_role;
+  v_present integer;
+  v_absent integer;
+  v_excused integer;
 begin
   select s.academy_id into v_academy from public.students s where s.id = p_student_id;
   if not found then raise exception 'not_found'; end if;
@@ -755,15 +769,21 @@ begin
     raise exception 'forbidden';
   end if;
 
-  return query
-    select (count(*) filter (where a.status = 'present'))::integer,
-           (count(*) filter (where a.status = 'absent'))::integer,
-           (count(*) filter (where a.status = 'excused'))::integer
-    from public.attendance a
-    join public.class_sessions cs on cs.id = a.session_id
-    where a.student_id = p_student_id
-      and cs.status <> 'cancelled'
-      and cs.session_date between p_from and p_to;
+  select (count(*) filter (where a.status = 'present'))::integer,
+         (count(*) filter (where a.status = 'absent'))::integer,
+         (count(*) filter (where a.status = 'excused'))::integer
+    into v_present, v_absent, v_excused
+  from public.attendance a
+  join public.class_sessions cs on cs.id = a.session_id
+  where a.student_id = p_student_id
+    and cs.status <> 'cancelled'
+    and cs.session_date between p_from and p_to;
+
+  if v_role = 'financial' then
+    return query select null::integer, null::integer, null::integer, private.attendance_rate(v_present, v_absent);
+  else
+    return query select v_present, v_absent, v_excused, private.attendance_rate(v_present, v_absent);
+  end if;
 end;
 $$;
 

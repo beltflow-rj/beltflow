@@ -75,10 +75,10 @@ select lives_ok($$ select public.cancel_session((select id from ids where name =
 select lives_ok($$ select public.set_session_instructor((select id from ids where name = 'x13'), (select id from ids where name = 'instr')) $$,
   'set_session_instructor: dono troca o professor da aula');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 's1'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 's1'),
        (select day from days where name = 'today') - 29, (select day from days where name = 'today')) $$,
-  $$ values (1, 0, 0) $$,
-  'student_attendance_summary: dono lê as contagens');
+  $$ values (1, 0, 0, 100) $$,
+  'student_attendance_summary: dono lê as contagens e o percentual');
 select results_eq(
   $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 's1'),
        (select day from days where name = 'today'), (select day from days where name = 'today')) $$,
@@ -191,10 +191,10 @@ select throws_ok($$ select public.cancel_session((select id from ids where name 
 select throws_ok($$ select public.set_session_instructor((select id from ids where name = 'x13'), null) $$,
   'P0001', 'forbidden', 'set_session_instructor: financeiro não troca o professor');
 select results_eq(
-  $$ select present, absent, excused from public.student_attendance_summary((select id from ids where name = 's1'),
+  $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 's1'),
        (select day from days where name = 'today') - 29, (select day from days where name = 'today')) $$,
-  $$ values (1, 0, 0) $$,
-  'student_attendance_summary: financeiro lê as contagens (só o número, D-S3-10)');
+  $$ values (null::integer, null::integer, null::integer, 100) $$,
+  'student_attendance_summary: financeiro recebe só o percentual, sem as contagens (D-S3-10)');
 -- Com o período à escolha, o financeiro remontaria a chamada dia a dia: janelas de um dia, ou
 -- f(janela até D) - f(janela até D-1). Ele só recebe os últimos 30 dias até hoje.
 select throws_ok(
