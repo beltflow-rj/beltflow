@@ -44,6 +44,22 @@ Plano: `docs/sprints/SPRINT_02_PLAN.md`, seção 11.
 - **O que segue protegido:** observações (tabela separada com policy própria) e fotos (bucket com policy própria). Detalhes em `SECURITY.md`.
 - **Reavaliar** na Sprint 05 (financeiro), quando o papel ganhar telas próprias.
 
+## Decisões da Sprint 03 (aprovadas em 2026-12-18 — "como proposto")
+Plano: `docs/sprints/SPRINT_03_PLAN.md`, seção 11.
+
+| ID | Decisão | Alternativas | Motivo | Consequência |
+|---|---|---|---|---|
+| D-S3-1 | O professor continua vendo todos os alunos na lista geral; a chamada mostra só a turma | Só os alunos das turmas dele | O professor cobre colegas e recebe alunos novos no tatame | Mantém D-S2-1; reavaliar no piloto |
+| D-S3-2 | O professor matricula e desmatricula alunos na turma, assim como o dono e o admin | Só dono e admin | É o professor quem conhece a turma | Matriz em SQL e em `can.*`, com testes |
+| D-S3-3 | A falta justificada sai do denominador da frequência | Contar como falta | Não pesar contra o aluno | Frequência = presenças ÷ (aulas realizadas em que estava matriculado − justificadas) |
+| D-S3-4 | O professor corrige a chamada até 48 h depois da aula; depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
+| D-S3-5 | A aula é criada na hora, ao tocar em "Abrir chamada", e há "aula extra" manual | Rotina agendada que cria as aulas da grade | Sem rotina de servidor e sem aulas vazias | Abertura idempotente: tocar de novo devolve a mesma aula |
+| D-S3-6 | A faixa etária da turma só gera aviso na matrícula | Bloquear a matrícula | Academias pequenas misturam idades | Aviso na tela; o banco não bloqueia |
+| D-S3-7 | Sem check-in do próprio aluno (QR) nesta fase | Fazer agora | Fora do MVP (PRD) | Portal do aluno na Sprint 07 |
+| D-S3-8 | Capacidade da turma é um campo opcional, só informativo | Bloquear a lotação | O mestre ainda não disse como lida com lotação (D10) | Sem trava no banco |
+| D-S3-9 | Um professor responsável por aula, que pode ser trocado | Vários professores por aula | Simplicidade no MVP | Assistentes ficam para depois |
+| D-S3-10 | O financeiro vê só o percentual de frequência de cada aluno, sem o detalhe das presenças | Ver o detalhe | Minimização (LGPD) | O detalhe fica fora do alcance do financeiro no banco |
+
 ## Decisões técnicas (ADRs)
 ### ADR-0001 — Tenant explícito na URL (2026-12-18)
 - **Contexto:** usuário pode pertencer a várias academias. **Alternativas:** cookie de "academia ativa"; subdomínio.

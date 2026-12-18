@@ -1,6 +1,6 @@
 # Sprint 03 — Plano: turmas, horários, sessões e frequência
 
-**Status:** proposta, aguardando a aprovação do fundador. Nenhum código escrito.
+**Status:** **aprovado como proposto** pelo fundador em 18/12/2026. As decisões D-S3-1 a D-S3-10 estão em `docs/DECISIONS.md`. A implementação acontece na branch `feature/sprint-03-classes`.
 **Base:** `develop`, que já tem a Sprint 02 (PR #4, merge `d197d48`, 18/12/2026). A branch nova (`feature/sprint-03-classes`) sai de `develop`.
 **Janela do roadmap:** 01–07/01/2027, junto com a Sprint 02, que já foi integrada.
 **Aceite do roadmap:** "chamada mobile, registro único por aluno/sessão, histórico".
