@@ -4,16 +4,53 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  ATTENDANCE_RATE_DAYS,
+  ATTENDANCE_STATUS_LABELS,
+  ATTENDANCE_STATUS_SHORT_LABELS,
+  ATTENDANCE_STATUSES,
+  AUDIENCE_LABELS,
+  CLASS_AUDIENCES,
+  CORRECTION_WINDOW_HOURS,
+  isWeekday,
+  lastNDaysRange,
+  SESSION_STATUS_LABELS,
+  SESSION_STATUSES,
+  type SessionStatus,
+  sessionWindowEndsAt,
+  WEEKDAY_LABELS,
+  WEEKDAY_SHORT_LABELS,
+  WEEKDAYS,
+  weekdayOf,
+} from "@/lib/classes/domain";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
-import { type AcademyRole, allowedStatusTargets, can } from "@/lib/permissions/roles";
+import {
+  type AcademyRole,
+  allowedStatusTargets,
+  can,
+  canChooseAttendancePeriod,
+  canEditSession,
+} from "@/lib/permissions/roles";
 import {
   BELTS,
   DATA_NOTICE_VERSION,
   isMinor,
   maxDegree,
   RELATIONSHIP_LABELS,
+  STUDENT_STATUS_LABELS,
   STUDENT_STATUSES,
 } from "@/lib/students/domain";
+import {
+  attendanceEntriesSchema,
+  attendanceEntrySchema,
+  cancelSessionSchema,
+  CLASS_LIMITS,
+  classSchema,
+  MIN_SESSION_DATE,
+  openSessionSchema,
+  scheduleSchema,
+  schedulesSchema,
+} from "@/lib/validations/classes";
 import {
   beltSchema,
   createStudentSchema,
@@ -32,6 +69,7 @@ import {
   studentSchema,
   timezones,
 } from "@/lib/validations/students";
+import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
 // CHECK (uma migration nova pode recriar, trocar ou apagar o que uma antiga criou). Depois
@@ -42,6 +80,16 @@ import {
 const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
 const STUDENTS_MIGRATION = "20261219000100_students.sql";
 const HARDENING_MIGRATION = "20261219000300_security_hardening.sql";
+const CLASSES_MIGRATION = "20261220000100_classes_attendance.sql";
+
+/** Tabelas da Sprint 03 (turmas, grade, matrícula na turma, aulas e chamada). */
+const SPRINT_03_TABLES = [
+  "classes",
+  "class_schedules",
+  "class_enrollments",
+  "class_sessions",
+  "attendance",
+] as const;
 
 /** Texto da migration sem comentários, para não casar SQL comentado. */
 function readMigration(file: string): string {
@@ -177,22 +225,30 @@ const migrationFiles = readdirSync(MIGRATIONS_DIR)
   .filter((file) => file.endsWith(".sql"))
   .sort();
 const allSql = migrationFiles.map(readMigration).join("\n");
-const statements = migrationFiles.flatMap((file) => splitStatements(readMigration(file)));
+const statementsByFile = migrationFiles.map(
+  (file) => [file, splitStatements(readMigration(file))] as const,
+);
+const statements = statementsByFile.flatMap(([, list]) => list);
 
 /** Estado final: corpo do CREATE TABLE e CHECKs (nome → expressão) de cada tabela de public. */
 const tableBodies = new Map<string, string>();
 const checks = new Map<string, Map<string, string>>();
+/** Migration que criou cada tabela, e CHECKs em vigor que ficaram com o nome automático do Postgres. */
+const tableOrigins = new Map<string, string>();
+const unnamedChecks = new Map<string, Set<string>>();
 /** Estado final das funções ("schema.nome" → comando) e das policies ("tabela:nome" → comando). */
 const functions = new Map<string, string>();
 const policies = new Map<string, string>();
 
-function addCheck(found: Map<string, string>, base: string, expression: string) {
+/** Guarda o CHECK e devolve o nome com que ele ficou. */
+function addCheck(found: Map<string, string>, base: string, expression: string): string {
   let name = base;
   for (let n = 1; found.has(name); n++) name = `${base}${n}`;
   found.set(name, expression);
+  return name;
 }
 
-function createTable(table: string, body: string) {
+function createTable(table: string, body: string, file: string) {
   const items = splitTopLevel(body);
   const isConstraint = (item: string) =>
     /^(constraint|check|unique|primary\s+key|foreign\s+key|exclude)\b/i.test(item);
@@ -202,6 +258,7 @@ function createTable(table: string, body: string) {
       .map((item) => group(find(item, /^(\w+)/, `uma coluna de ${table}`)).toLowerCase()),
   );
   const found = new Map<string, string>();
+  const unnamed = new Set<string>();
   for (const item of items) {
     const named = /^constraint\s+(\w+)\s+check\s*\(/i.exec(item);
     if (named) {
@@ -211,11 +268,13 @@ function createTable(table: string, body: string) {
     if (isConstraint(item) && !/^check\b/i.test(item)) continue;
     for (const open of checkOpenings(item)) {
       const expression = balanced(item, open);
-      addCheck(found, autoCheckName(table, expression, columns), expression);
+      unnamed.add(addCheck(found, autoCheckName(table, expression, columns), expression));
     }
   }
   tableBodies.set(table, body);
   checks.set(table, found);
+  tableOrigins.set(table, file);
+  unnamedChecks.set(table, unnamed);
 }
 
 function alterTable(table: string, actions: string) {
@@ -225,6 +284,7 @@ function alterTable(table: string, actions: string) {
     const dropped = /^drop\s+constraint\s+(if\s+exists\s+)?(\w+)/i.exec(action);
     if (dropped) {
       const name = group(dropped, 2);
+      unnamedChecks.get(table)?.delete(name);
       // Um CHECK de nome automático que o leitor não conhece: o nome calculado errou.
       if (!found.delete(name) && !dropped[1] && /_check\d*$/.test(name))
         throw new Error(
@@ -239,24 +299,27 @@ function alterTable(table: string, actions: string) {
   }
 }
 
-for (const statement of statements) {
-  const table = /^create\s+table\s+public\.(\w+)\s*\(/i.exec(statement);
-  const altered = /^alter\s+table\s+(?:only\s+)?public\.(\w+)\s+/i.exec(statement);
-  const fnCreated = /^create\s+(?:or\s+replace\s+)?function\s+(\w+)\.(\w+)\s*\(/i.exec(statement);
-  const fnDropped = /^drop\s+function\s+(?:if\s+exists\s+)?(\w+)\.(\w+)\s*\(/i.exec(statement);
-  const policyCreated = /^create\s+policy\s+(\w+)\s+on\s+([\w.]+)/i.exec(statement);
-  const policyDropped = /^drop\s+policy\s+(?:if\s+exists\s+)?(\w+)\s+on\s+([\w.]+)/i.exec(
-    statement,
-  );
-  if (table) createTable(group(table), balanced(statement, table[0].length - 1));
-  else if (altered) alterTable(group(altered), statement.slice(altered[0].length));
-  else if (fnCreated) functions.set(`${group(fnCreated, 1)}.${group(fnCreated, 2)}`, statement);
-  else if (fnDropped) functions.delete(`${group(fnDropped, 1)}.${group(fnDropped, 2)}`);
-  else if (policyCreated)
-    policies.set(`${group(policyCreated, 2)}:${group(policyCreated, 1)}`, statement);
-  else if (policyDropped) policies.delete(`${group(policyDropped, 2)}:${group(policyDropped, 1)}`);
-  else if (/^alter\s+(policy|type|function)\b/i.test(statement))
-    throw new Error(`Este teste ainda não lê "${statement.slice(0, 60)}...": ajuste o leitor.`);
+for (const [file, list] of statementsByFile) {
+  for (const statement of list) {
+    const table = /^create\s+table\s+public\.(\w+)\s*\(/i.exec(statement);
+    const altered = /^alter\s+table\s+(?:only\s+)?public\.(\w+)\s+/i.exec(statement);
+    const fnCreated = /^create\s+(?:or\s+replace\s+)?function\s+(\w+)\.(\w+)\s*\(/i.exec(statement);
+    const fnDropped = /^drop\s+function\s+(?:if\s+exists\s+)?(\w+)\.(\w+)\s*\(/i.exec(statement);
+    const policyCreated = /^create\s+policy\s+(\w+)\s+on\s+([\w.]+)/i.exec(statement);
+    const policyDropped = /^drop\s+policy\s+(?:if\s+exists\s+)?(\w+)\s+on\s+([\w.]+)/i.exec(
+      statement,
+    );
+    if (table) createTable(group(table), balanced(statement, table[0].length - 1), file);
+    else if (altered) alterTable(group(altered), statement.slice(altered[0].length));
+    else if (fnCreated) functions.set(`${group(fnCreated, 1)}.${group(fnCreated, 2)}`, statement);
+    else if (fnDropped) functions.delete(`${group(fnDropped, 1)}.${group(fnDropped, 2)}`);
+    else if (policyCreated)
+      policies.set(`${group(policyCreated, 2)}:${group(policyCreated, 1)}`, statement);
+    else if (policyDropped)
+      policies.delete(`${group(policyDropped, 2)}:${group(policyDropped, 1)}`);
+    else if (/^alter\s+(policy|type|function)\b/i.test(statement))
+      throw new Error(`Este teste ainda não lê "${statement.slice(0, 60)}...": ajuste o leitor.`);
+  }
 }
 
 function enumValues(typeName: string): string[] {
@@ -307,6 +370,25 @@ function charLengthBounds(table: string, column: string): [number, number] {
   return [Number(group(found, 1)), Number(group(found, 2))];
 }
 
+/** check (coluna between X and Y) → [X, Y]. */
+function betweenBounds(table: string, column: string): [number, number] {
+  const pattern = new RegExp(
+    String.raw`check\s*\(\s*${column}\s+between\s+(\d+)\s+and\s+(\d+)\s*\)`,
+    "i",
+  );
+  const found = find(checkSql(table), pattern, `o CHECK de faixa de ${table}.${column}`);
+  return [Number(group(found, 1)), Number(group(found, 2))];
+}
+
+/** Regex de uma string SQL usada com ~ ou ~* (os padrões das RPCs valem igual no JavaScript). */
+function sqlPattern(source: string, before: string, what: string, flags = ""): RegExp {
+  const found = find(source, new RegExp(String.raw`${before}\s*${SQL_STRING}`, "i"), what);
+  return new RegExp(sqlString(group(found)), flags);
+}
+
+/** Campo do Zod (camelCase) → chave do JSON das RPCs (snake_case): startsAt → starts_at. */
+const snakeCase = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
 function addDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -354,12 +436,52 @@ const settings: Values = {
   city: "",
   state: "",
 };
+const classForm: Values = {
+  name: "Turma Demo (teste)",
+  audience: "all",
+  minAge: "",
+  maxAge: "",
+  defaultInstructorId: "",
+  capacity: "",
+  schedules: "[]",
+};
+/** Um horário da grade como o React Hook Form manda. */
+const slot = { weekday: 1, startsAt: "19:00", durationMinutes: 60 };
+/** Aula extra (sem horário da grade) como o formulário manda. */
+const extraClass: Values = {
+  classId: randomUUID(),
+  sessionDate: "2026-12-18",
+  startTime: "19:00",
+  durationMinutes: "60",
+};
 
 describe("migrations", () => {
-  it("as migrations da Sprint 02 e da revisão de segurança estão na pasta", () => {
+  it("as migrations da Sprint 02, da revisão de segurança e da Sprint 03 estão na pasta", () => {
     expect(migrationFiles).toEqual(
-      expect.arrayContaining([STUDENTS_MIGRATION, HARDENING_MIGRATION]),
+      expect.arrayContaining([STUDENTS_MIGRATION, HARDENING_MIGRATION, CLASSES_MIGRATION]),
     );
+  });
+
+  it("o leitor encontra as tabelas, os CHECKs, a janela de correção e as policies da Sprint 03", () => {
+    for (const table of SPRINT_03_TABLES) {
+      expect(tableOrigins.get(table), table).toBe(CLASSES_MIGRATION);
+      policy(`public.${table}`, `${table}_select`);
+    }
+    // attendance não tem CHECK: a unicidade por aluno e aula é a chave primária.
+    for (const table of SPRINT_03_TABLES.filter((name) => name !== "attendance"))
+      expect(checks.get(table)?.size, table).toBeGreaterThan(0);
+    expect(tableSql("attendance")).toMatch(
+      /primary\s+key\s*\(\s*session_id\s*,\s*student_id\s*\)/i,
+    );
+    expect(functions.has("private.session_window_open")).toBe(true);
+  });
+
+  it("da Sprint 03 em diante, todo CHECK tem nome explícito (sem o nome automático do Postgres)", () => {
+    const recent = [...tableOrigins]
+      .filter(([, file]) => file >= CLASSES_MIGRATION)
+      .map(([table]) => table);
+    expect(recent).toEqual(expect.arrayContaining([...SPRINT_03_TABLES]));
+    for (const table of recent) expect([...(unnamedChecks.get(table) ?? [])], table).toEqual([]);
   });
 
   it("o leitor reconstrói o estado final (tabelas, funções e policies)", () => {
@@ -391,6 +513,61 @@ describe("enums do banco = listas do TypeScript", () => {
     const db = enumValues("guardian_relationship");
     expect(Object.keys(RELATIONSHIP_LABELS)).toEqual(db);
     expect(guardianLinkSchema.shape.relationship.options).toEqual(db);
+  });
+
+  it("class_audience = CLASS_AUDIENCES = público da turma = AUDIENCE_LABELS, na mesma ordem", () => {
+    const db = enumValues("class_audience");
+    expect([...CLASS_AUDIENCES]).toEqual(db);
+    expect(classSchema.shape.audience.options).toEqual(db);
+    expect(Object.keys(AUDIENCE_LABELS)).toEqual(db);
+  });
+
+  it("session_status = SESSION_STATUSES = SESSION_STATUS_LABELS, na mesma ordem", () => {
+    const db = enumValues("session_status");
+    expect([...SESSION_STATUSES]).toEqual(db);
+    expect(Object.keys(SESSION_STATUS_LABELS)).toEqual(db);
+  });
+
+  it("attendance_status = ATTENDANCE_STATUSES = marcações da chamada = rótulos, na mesma ordem", () => {
+    const db = enumValues("attendance_status");
+    expect([...ATTENDANCE_STATUSES]).toEqual(db);
+    expect(attendanceEntrySchema.shape.status.unwrap().options).toEqual(db);
+    expect(Object.keys(ATTENDANCE_STATUS_LABELS)).toEqual(db);
+    expect(Object.keys(ATTENDANCE_STATUS_SHORT_LABELS)).toEqual(db);
+  });
+
+  it("academy_role = papéis das matrizes destes testes", () => {
+    expect(ROLES).toEqual(enumValues("academy_role"));
+  });
+
+  it("os tipos gerados (src/types/database.ts) têm os enums do banco: regenere após cada migration", () => {
+    const created = findAll(
+      allSql,
+      /create\s+type\s+public\.(\w+)\s+as\s+enum\b/gi,
+      "create type public ... as enum",
+    ).map((found) => group(found));
+    expect(Object.keys(Constants.public.Enums).sort()).toEqual(created.sort());
+    for (const [name, values] of Object.entries(Constants.public.Enums))
+      expect([...values], name).toEqual(enumValues(name));
+  });
+
+  it("o público padrão da turma e o status inicial da aula estão entre os do TypeScript", () => {
+    const audience = group(
+      find(
+        tableSql("classes"),
+        /audience\s+public\.class_audience\s+not\s+null\s+default\s+'(\w+)'/i,
+        "o público padrão da turma",
+      ),
+    );
+    expect(CLASS_AUDIENCES).toContain(audience);
+    const status = group(
+      find(
+        tableSql("class_sessions"),
+        /status\s+public\.session_status\s+not\s+null\s+default\s+'(\w+)'/i,
+        "o status inicial da aula",
+      ),
+    );
+    expect(SESSION_STATUSES).toContain(status);
   });
 });
 
@@ -735,6 +912,142 @@ describe("limites dos CHECKs = limites do Zod", () => {
       );
     },
   );
+
+  // ------------------------------------------------------------- Sprint 03: turmas e chamada
+  // CLASS_LIMITS também entra: a tela usa esses números nos atributos min, max e maxLength.
+
+  it("classes.name (nome da turma)", () => {
+    const [min, max] = charLengthBounds("classes", "name");
+    expect([CLASS_LIMITS.nameMin, CLASS_LIMITS.nameMax]).toEqual([min, max]);
+    const accepts = (name: string) => classSchema.safeParse({ ...classForm, name }).success;
+    expect(accepts("a".repeat(min))).toBe(true);
+    expect(accepts("a".repeat(min - 1))).toBe(false);
+    expect(accepts(` ${"a".repeat(min - 1)} `)).toBe(false);
+    expect(accepts(`  ${"a".repeat(max)}  `)).toBe(true);
+    expect(accepts("a".repeat(max + 1))).toBe(false);
+    // char_length conta caracteres, como o Zod 4: um emoji conta 1 nos dois.
+    expect(accepts("\u{1F94B}".repeat(min - 1))).toBe(false);
+    expect(accepts("\u{1F94B}".repeat(max))).toBe(true);
+  });
+
+  it.each([
+    ["min_age", "minAge"],
+    ["max_age", "maxAge"],
+  ] as const)("classes.%s: idade dentro do CHECK; vazio vira null", (column, field) => {
+    const [min, max] = betweenBounds("classes", column);
+    expect([CLASS_LIMITS.ageMin, CLASS_LIMITS.ageMax]).toEqual([min, max]);
+    const accepts = (age: string) => classSchema.safeParse({ ...classForm, [field]: age }).success;
+    expect(accepts("")).toBe(true);
+    expect(accepts(String(min))).toBe(true);
+    expect(accepts(String(max))).toBe(true);
+    expect(accepts(String(min - 1))).toBe(false);
+    expect(accepts(String(max + 1))).toBe(false);
+  });
+
+  it("classes: idade mínima maior que a máxima é recusada no banco e no Zod", () => {
+    find(
+      checkSql("classes"),
+      /check\s*\(\s*min_age\s+is\s+null\s+or\s+max_age\s+is\s+null\s+or\s+min_age\s*<=\s*max_age\s*\)/i,
+      "o CHECK de ordem das idades",
+    );
+    const accepts = (minAge: string, maxAge: string) =>
+      classSchema.safeParse({ ...classForm, minAge, maxAge }).success;
+    expect(accepts("6", "11")).toBe(true);
+    expect(accepts("11", "11")).toBe(true);
+    expect(accepts("12", "11")).toBe(false);
+    expect(accepts("12", "")).toBe(true);
+    expect(accepts("", "11")).toBe(true);
+  });
+
+  it("classes.capacity: opcional (só informativa) e dentro do CHECK", () => {
+    const [min, max] = betweenBounds("classes", "capacity");
+    expect([CLASS_LIMITS.capacityMin, CLASS_LIMITS.capacityMax]).toEqual([min, max]);
+    const accepts = (capacity: string) => classSchema.safeParse({ ...classForm, capacity }).success;
+    expect(accepts("")).toBe(true);
+    expect(accepts(String(min))).toBe(true);
+    expect(accepts(String(max))).toBe(true);
+    expect(accepts(String(min - 1))).toBe(false);
+    expect(accepts(String(max + 1))).toBe(false);
+  });
+
+  it("class_schedules.weekday: dias do CHECK = WEEKDAYS = rótulos = Zod (0 = domingo)", () => {
+    const [min, max] = betweenBounds("class_schedules", "weekday");
+    const days = Array.from({ length: max - min + 1 }, (_, index) => min + index);
+    expect([...WEEKDAYS]).toEqual(days);
+    expect(WEEKDAY_LABELS).toHaveLength(days.length);
+    expect(WEEKDAY_SHORT_LABELS).toHaveLength(days.length);
+    const accepts = (weekday: number) => scheduleSchema.safeParse({ ...slot, weekday }).success;
+    for (const day of days) {
+      expect(accepts(day), String(day)).toBe(true);
+      expect(isWeekday(day), String(day)).toBe(true);
+    }
+    for (const day of [min - 1, max + 1]) {
+      expect(accepts(day), String(day)).toBe(false);
+      expect(isWeekday(day), String(day)).toBe(false);
+    }
+  });
+
+  it.each([
+    ["class_schedules", "horário da grade"],
+    ["class_sessions", "aula extra"],
+  ] as const)("%s.duration_minutes (%s)", (table, _label) => {
+    const [min, max] = betweenBounds(table, "duration_minutes");
+    expect([CLASS_LIMITS.durationMin, CLASS_LIMITS.durationMax]).toEqual([min, max]);
+    const accepts = (minutes: number) =>
+      table === "class_schedules"
+        ? scheduleSchema.safeParse({ ...slot, durationMinutes: minutes }).success
+        : openSessionSchema.safeParse({ ...extraClass, durationMinutes: String(minutes) }).success;
+    expect(accepts(min)).toBe(true);
+    expect(accepts(max)).toBe(true);
+    expect(accepts(min - 1)).toBe(false);
+    expect(accepts(max + 1)).toBe(false);
+  });
+
+  it("class_schedules.starts_at: só minuto cheio e antes de 24:00, como o horário do Zod", () => {
+    find(
+      checkSql("class_schedules"),
+      /check\s*\(\s*extract\s*\(\s*second\s+from\s+starts_at\s*\)\s*=\s*0\s*\)/i,
+      "o CHECK de minuto cheio da grade",
+    );
+    // O time do Postgres aceita 24:00:00 (a meia-noite do dia seguinte): o CHECK e o Zod, não.
+    find(
+      checkSql("class_schedules"),
+      /check\s*\(\s*starts_at\s*<\s*time\s*'24:00'\s*\)/i,
+      "o CHECK de horário antes de 24:00 da grade",
+    );
+    const parsed = (startsAt: string) => {
+      const result = scheduleSchema.safeParse({ ...slot, startsAt });
+      return result.success ? result.data.startsAt : null;
+    };
+    expect(parsed("19:00:00")).toBe("19:00");
+    expect(parsed("23:59")).toBe("23:59");
+    expect(parsed("19:00:30")).toBeNull();
+    expect(parsed("19:00:00.5")).toBeNull();
+    expect(parsed("24:00")).toBeNull();
+    expect(parsed("24:00:00")).toBeNull();
+  });
+
+  it("class_sessions.cancel_reason: motivo do cancelamento no tamanho do CHECK", () => {
+    const [min, max] = charLengthBounds("class_sessions", "cancel_reason");
+    expect([CLASS_LIMITS.cancelReasonMin, CLASS_LIMITS.cancelReasonMax]).toEqual([min, max]);
+    const accepts = (reason: string) =>
+      cancelSessionSchema.safeParse({ sessionId: randomUUID(), reason }).success;
+    expect(accepts("a".repeat(min))).toBe(true);
+    expect(accepts(` ${"a".repeat(min - 1)} `)).toBe(false);
+    expect(accepts(`  ${"a".repeat(max)}  `)).toBe(true);
+    expect(accepts("a".repeat(max + 1))).toBe(false);
+    // Aula cancelada sempre tem motivo (CHECK class_sessions_cancel_consistency).
+    const cancelled = group(
+      find(
+        checkSql("class_sessions"),
+        /check\s*\(\s*\(\s*status\s*=\s*'(\w+)'\s*\)\s*=\s*\(\s*cancel_reason\s+is\s+not\s+null\s*\)\s*\)/i,
+        "o CHECK de motivo da aula cancelada",
+      ),
+    );
+    expect(SESSION_STATUSES).toContain(cancelled);
+    expect(accepts("")).toBe(false);
+    expect(accepts("   ")).toBe(false);
+  });
 });
 
 describe("regras das RPCs = regras do TypeScript", () => {
@@ -799,21 +1112,51 @@ describe("regras das RPCs = regras do TypeScript", () => {
     unlink_guardian: "linkGuardians",
     create_and_link_guardian: "linkGuardians",
     save_instructor: "manageInstructors",
+    // Sprint 03. Turma e grade: dono e admin.
+    save_class: "manageClasses",
+    set_class_archived: "manageClasses",
+    // Matrícula na turma: o professor também (D-S3-2).
+    enroll_student: "manageEnrollments",
+    unenroll_student: "manageEnrollments",
+    // Chamada: abrir, marcar, fechar, cancelar a aula e trocar o professor dela.
+    open_session: "takeAttendance",
+    record_attendance: "takeAttendance",
+    close_session: "takeAttendance",
+    cancel_session: "takeAttendance",
+    set_session_instructor: "takeAttendance",
+    // Percentual de frequência: todos os papéis, inclusive o financeiro (D-S3-10).
+    student_attendance_summary: "seeAttendanceRate",
   };
 
-  /** Papéis exigidos por private.require_role em cada função pública em vigor. */
-  function requiredRolesByRpc(): Map<string, string[]> {
-    const roles = new Map<string, string[]>();
+  const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
+
+  /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
+  function requireRoleCalls(): Map<string, string[][]> {
+    const calls = new Map<string, string[][]>();
     for (const [name, sql] of functions) {
-      const required = sql.match(/private\.require_role\([^,]+,\s*array\[([^\]]*)\]/i);
-      if (name.startsWith("public.") && required)
-        roles.set(name.slice("public.".length), quoted(group(required)));
+      const found = [...sql.matchAll(REQUIRE_ROLE)].map((call) => quoted(group(call)).sort());
+      if (name.startsWith("public.") && found.length > 0)
+        calls.set(name.slice("public.".length), found);
     }
-    return roles;
+    return calls;
   }
 
-  const sqlRoles = requiredRolesByRpc();
+  const roleCalls = requireRoleCalls();
+  /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
+  const sqlRoles = new Map([...roleCalls].map(([rpc, [first]]) => [rpc, first ?? []]));
   const rolesFor = (permission: Permission) => ROLES.filter((role) => can[permission](role)).sort();
+
+  it("toda chamada de require_role tem a lista literal de papéis, a mesma em toda a RPC", () => {
+    for (const [name, sql] of functions) {
+      if (!name.startsWith("public.")) continue;
+      // Papéis numa variável ou expressão escapariam da comparação com can.*.
+      const calls = sql.match(/private\.require_role\(/gi) ?? [];
+      const literal = [...sql.matchAll(REQUIRE_ROLE)];
+      expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
+    }
+    for (const [rpc, calls] of roleCalls)
+      for (const roles of calls) expect(roles, rpc).toEqual(calls[0]);
+  });
 
   it("toda RPC que exige papel tem permissão correspondente em can.*", () => {
     expect([...sqlRoles.keys()].sort()).toEqual(Object.keys(RPC_PERMISSION).sort());
@@ -833,6 +1176,36 @@ describe("regras das RPCs = regras do TypeScript", () => {
   it("RLS de observações = can.seeNotes", () => {
     for (const roles of policyRoles("public.student_notes", "student_notes_select"))
       expect(roles).toEqual(rolesFor("seeNotes"));
+  });
+
+  it("RLS do detalhe das presenças = can.seeAttendanceDetails: o financeiro não lê (D-S3-10)", () => {
+    for (const roles of policyRoles("public.attendance", "attendance_select"))
+      expect(roles).toEqual(rolesFor("seeAttendanceDetails"));
+  });
+
+  it("turmas, grade, matrículas e aulas: toda a equipe vê (is_academy_member, sem lista de papéis)", () => {
+    for (const table of SPRINT_03_TABLES.filter((name) => name !== "attendance")) {
+      const sql = policy(`public.${table}`, `${table}_select`);
+      find(
+        sql,
+        /\bfor\s+select\s+to\s+authenticated\s+using\s*\(\s*private\.is_academy_member\(\s*academy_id\s*\)\s*\)\s*$/i,
+        `a policy ${table}_select`,
+      );
+      expect(sql, table).not.toMatch(/array\[/i);
+    }
+    // is_academy_member não filtra papel: os quatro papéis veem.
+    expect(fn("private.is_academy_member")).not.toMatch(/\brole\b/i);
+  });
+
+  it("nas tabelas da Sprint 03 só há policy de SELECT: a escrita é só pelas RPCs", () => {
+    for (const table of SPRINT_03_TABLES) {
+      const found = [...policies].filter(([key]) => key.startsWith(`public.${table}:`));
+      expect(
+        found.map(([key]) => key),
+        table,
+      ).toEqual([`public.${table}:${table}_select`]);
+      for (const [key, sql] of found) expect(sql, key).toMatch(/\bfor\s+select\b/i);
+    }
   });
 
   it("fotos no Storage: ver = can.seePhotos; enviar e apagar = can.editStudents; sem UPDATE", () => {
@@ -901,6 +1274,312 @@ describe("regras das RPCs = regras do TypeScript", () => {
     expect(PHOTO_MAX_BYTES).toBeLessThanOrEqual(Number(group(found, 2)));
     expect([...PHOTO_TYPES]).toEqual(quoted(group(found, 3)));
   });
+
+  // ------------------------------------------------------------- Sprint 03: turmas e chamada
+
+  /** Aula das 19:00 em São Paulo (22:00 UTC), 90 minutos. */
+  const lesson = { startsAt: "2026-12-18T22:00:00Z", durationMinutes: 90, status: "open" } as const;
+
+  it("private.session_window_open = sessionWindowEndsAt: 48 h depois do FIM da aula, inclusive", () => {
+    const hours = Number(
+      group(
+        find(
+          fn("private.session_window_open"),
+          /now\(\)\s*<=\s*p_starts_at\s*\+\s*make_interval\(\s*mins\s*=>\s*p_duration_minutes\s*\)\s*\+\s*interval\s*'(\d+)\s+hours'/i,
+          "a janela de correção em private.session_window_open",
+        ),
+      ),
+    );
+    expect(CORRECTION_WINDOW_HOURS).toBe(hours);
+    const end = Date.parse(lesson.startsAt) + lesson.durationMinutes * 60_000 + hours * 3_600_000;
+    expect(sessionWindowEndsAt(lesson.startsAt, lesson.durationMinutes).getTime()).toBe(end);
+    // "<=" no banco: o último instante ainda vale; um milissegundo depois, não.
+    expect(canEditSession("instructor", lesson, new Date(end))).toBe(true);
+    expect(canEditSession("instructor", lesson, new Date(end + 1))).toBe(false);
+  });
+
+  it("a janela prende, nas cinco RPCs da chamada, exatamente os papéis que canEditSession prende", () => {
+    const rpcs = Object.entries(RPC_PERMISSION)
+      .filter(([, permission]) => permission === "takeAttendance")
+      .map(([rpc]) => rpc);
+    expect(rpcs).toHaveLength(5);
+    const yearsLater = new Date(Date.parse(lesson.startsAt) + 400 * 24 * 3_600_000);
+    const bound = ROLES.filter(
+      (role) => can.takeAttendance(role) && !canEditSession(role, lesson, yearsLater),
+    );
+    expect(bound).toEqual(["instructor"]);
+    for (const rpc of rpcs) {
+      const inSql = findAll(
+        fn(`public.${rpc}`),
+        /if\s+v_role\s*=\s*'(\w+)'\s+and\s+not\s+private\.session_window_open\(/gi,
+        `a janela do professor em ${rpc}`,
+      ).map((found) => group(found));
+      expect(inSql, rpc).toEqual(bound);
+    }
+  });
+
+  it("aula cancelada: as RPCs que mexem na chamada recusam, e canEditSession também", () => {
+    for (const rpc of ["record_attendance", "close_session", "set_session_instructor"]) {
+      const parsed = group(
+        find(
+          fn(`public.${rpc}`),
+          /if\s+v_session\.status\s*=\s*'(\w+)'\s+then\s+raise\s+exception\s+'session_cancelled'/i,
+          `a regra de aula cancelada em ${rpc}`,
+        ),
+      );
+      const status: SessionStatus | undefined = SESSION_STATUSES.find((value) => value === parsed);
+      if (status === undefined) throw new Error(`${rpc}: status desconhecido "${parsed}".`);
+      for (const role of ROLES)
+        expect(canEditSession(role, { ...lesson, status }, new Date(lesson.startsAt))).toBe(false);
+    }
+  });
+
+  it("save_class: o JSON da grade tem os campos, os padrões e os limites do Zod", () => {
+    const sql = fn("public.save_class");
+    // Chave a mais (ou em camelCase) vira invalid_schedule: a ação converte cada campo assim.
+    const keys = quoted(
+      group(
+        find(sql, /e\.item\s*-\s*array\[([^\]]*)\]\s*=\s*'\{\}'::jsonb/i, "as chaves da grade"),
+      ),
+    );
+    expect(Object.keys(scheduleSchema.shape).map(snakeCase).sort()).toEqual(keys.sort());
+
+    const maxItems = Number(
+      group(
+        find(
+          sql,
+          /jsonb_array_length\(\s*p_schedules\s*\)\s*>\s*(\d+)\s+then\s+raise\s+exception\s+'invalid_schedule'/i,
+          "o limite de horários em save_class",
+        ),
+      ),
+    );
+    expect(CLASS_LIMITS.schedulesMax).toBe(maxItems);
+    const grid = (size: number) =>
+      Array.from({ length: size }, (_, index) => ({
+        ...slot,
+        weekday: index % 7,
+        startsAt: `${String(6 + Math.floor(index / 7)).padStart(2, "0")}:00`,
+      }));
+    expect(schedulesSchema.safeParse(grid(maxItems)).success).toBe(true);
+    expect(schedulesSchema.safeParse(grid(maxItems + 1)).success).toBe(false);
+
+    // Dia e hora repetidos: a RPC conta os pares distintos; o Zod aponta a repetição.
+    find(
+      sql,
+      /count\(\s*distinct\s*\(\s*e\.item\s*->>\s*'weekday'\s*,\s*e\.item\s*->>\s*'starts_at'\s*\)\s*\)/i,
+      "a regra de horário repetido em save_class",
+    );
+    expect(schedulesSchema.safeParse([slot, { ...slot, durationMinutes: 90 }]).success).toBe(false);
+
+    // Todo horário que o Zod aceita sai no formato que a RPC aceita (HH:MM, sem segundos)...
+    const weekdayPattern = sqlPattern(sql, String.raw`'weekday'\s*,\s*''\s*\)\s*~`, "o dia");
+    const timePattern = sqlPattern(sql, String.raw`'starts_at'\s*,\s*''\s*\)\s*~`, "a hora");
+    const digitsPattern = sqlPattern(
+      sql,
+      String.raw`'duration_minutes'\s*,\s*''\s*\)\s*~`,
+      "a duração",
+    );
+    const output = (input: object) => {
+      const result = scheduleSchema.safeParse({ ...slot, ...input });
+      return result.success ? result.data : null;
+    };
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+      for (const input of [time, `${time}:00`]) {
+        const startsAt = output({ startsAt: input })?.startsAt;
+        expect(startsAt, input).toBe(time);
+        expect(startsAt, input).toMatch(timePattern);
+      }
+    }
+    // ...e o que o Zod recusa a RPC também recusaria.
+    for (const time of ["24:00", "7:00", "19:60", "19:00:30", "19h00"]) {
+      expect(output({ startsAt: time }), time).toBeNull();
+      expect(time).not.toMatch(timePattern);
+    }
+    const [minDuration, maxDuration] = betweenBounds("class_schedules", "duration_minutes");
+    const durationRule = find(
+      sql,
+      /then\s+\(\s*e\.item\s*->>\s*'duration_minutes'\s*\)::integer\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "a faixa de duração em save_class",
+    );
+    expect([Number(group(durationRule, 1)), Number(group(durationRule, 2))]).toEqual([
+      minDuration,
+      maxDuration,
+    ]);
+    // Dia e duração saem como número JSON (jsonb_typeof = 'number'), no padrão de dígitos.
+    for (const weekday of WEEKDAYS) {
+      const data = output({ weekday: String(weekday) });
+      expect(typeof data?.weekday).toBe("number");
+      expect(String(data?.weekday)).toMatch(weekdayPattern);
+    }
+    for (const minutes of [minDuration, maxDuration]) {
+      const data = output({ durationMinutes: String(minutes) });
+      expect(typeof data?.durationMinutes).toBe("number");
+      expect(String(data?.durationMinutes)).toMatch(digitsPattern);
+    }
+  });
+
+  it("record_attendance: o JSON da chamada tem os campos e os limites do Zod", () => {
+    const sql = fn("public.record_attendance");
+    const keys = quoted(
+      group(
+        find(sql, /e\.item\s*-\s*array\[([^\]]*)\]\s*=\s*'\{\}'::jsonb/i, "as chaves da chamada"),
+      ),
+    );
+    expect(Object.keys(attendanceEntrySchema.shape).map(snakeCase).sort()).toEqual(keys.sort());
+
+    const found = find(
+      sql,
+      /jsonb_array_length\(\s*p_entries\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'invalid_attendance'/i,
+      "o limite de marcações em record_attendance",
+    );
+    const [min, max] = [Number(group(found, 1)), Number(group(found, 2))];
+    expect(CLASS_LIMITS.attendanceEntriesMax).toBe(max);
+    const entries = (size: number) =>
+      Array.from({ length: size }, () => ({ studentId: randomUUID(), status: "present" }));
+    expect(attendanceEntriesSchema.safeParse(entries(min)).success).toBe(true);
+    expect(attendanceEntriesSchema.safeParse(entries(max)).success).toBe(true);
+    expect(attendanceEntriesSchema.safeParse(entries(min - 1)).success).toBe(false);
+    expect(attendanceEntriesSchema.safeParse(entries(max + 1)).success).toBe(false);
+
+    // Todo id que o Zod aceita passa no padrão de uuid da RPC (~*, sem diferenciar maiúsculas).
+    const uuidPattern = sqlPattern(
+      sql,
+      String.raw`'student_id'\s*,\s*''\s*\)\s*~\*`,
+      "o padrão de uuid em record_attendance",
+      "i",
+    );
+    for (const id of [randomUUID(), randomUUID().toUpperCase()]) {
+      expect(attendanceEntrySchema.safeParse({ studentId: id, status: null }).success, id).toBe(
+        true,
+      );
+      expect(id).toMatch(uuidPattern);
+    }
+  });
+
+  it("open_session: aula extra com a duração e o minuto cheio do Zod; dia da semana como weekdayOf", () => {
+    const sql = fn("public.open_session");
+    const found = find(
+      sql,
+      /p_duration_minutes\s+not\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "a duração da aula extra em open_session",
+    );
+    expect([Number(group(found, 1)), Number(group(found, 2))]).toEqual(
+      betweenBounds("class_sessions", "duration_minutes"),
+    );
+    find(
+      sql,
+      /extract\s*\(\s*second\s+from\s+p_start_time\s*\)\s*<>\s*0/i,
+      "a regra de minuto cheio em open_session",
+    );
+    const accepts = (startTime: string) =>
+      openSessionSchema.safeParse({ ...extraClass, startTime }).success;
+    expect(accepts("19:00:00")).toBe(true);
+    expect(accepts("19:00:30")).toBe(false);
+    // Aula extra antes de 24:00: o time aceita 24:00 (a meia-noite do dia seguinte, outra data).
+    find(sql, /p_start_time\s*>=\s*time\s*'24:00'/i, "a regra de 24:00 em open_session");
+    expect(accepts("23:59")).toBe(true);
+    expect(accepts("24:00")).toBe(false);
+    // extract(dow ...) do Postgres: 0 = domingo (isodow daria 7), como weekdayOf. Comparação
+    // sem nulo (is distinct from): o dia da semana de '-infinity' é nulo e não pode passar.
+    find(
+      sql,
+      /extract\s*\(\s*dow\s+from\s+p_session_date\s*\)\s*is\s+distinct\s+from\s+v_schedule\.weekday/i,
+      "a regra de dia da semana em open_session",
+    );
+    expect(weekdayOf("2026-12-20")).toBe(0); // domingo
+    expect(WEEKDAY_LABELS[0]).toBe("Domingo");
+    expect(weekdayOf("2026-12-19")).toBe(6); // sábado
+    // Data finita e de MIN_SESSION_DATE em diante, no banco e no Zod.
+    const floor = group(
+      find(
+        sql,
+        /p_session_date\s+is\s+null\s+or\s+not\s+isfinite\(\s*p_session_date\s*\)\s+or\s+p_session_date\s*<\s*date\s*'(\d{4}-\d{2}-\d{2})'\s+then\s+raise\s+exception\s+'invalid_session'/i,
+        "a data mínima da aula em open_session",
+      ),
+    );
+    expect(MIN_SESSION_DATE).toBe(floor);
+    const acceptsDate = (sessionDate: string) =>
+      openSessionSchema.safeParse({ ...extraClass, sessionDate }).success;
+    expect(acceptsDate(floor)).toBe(true);
+    expect(acceptsDate(addDays(floor, -1))).toBe(false);
+  });
+
+  it("cancel_session: o motivo tem o tamanho do CHECK (e do Zod)", () => {
+    const found = find(
+      fn("public.cancel_session"),
+      /char_length\(\s*coalesce\(\s*btrim\(\s*p_reason\s*\)\s*,\s*''\s*\)\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'reason_required'/i,
+      "a regra do motivo em cancel_session",
+    );
+    expect([Number(group(found, 1)), Number(group(found, 2))]).toEqual(
+      charLengthBounds("class_sessions", "cancel_reason"),
+    );
+  });
+
+  it("student_attendance_summary: os últimos 30 dias de lastNDaysRange cabem no período aceito", () => {
+    const sql = fn("public.student_attendance_summary");
+    const maxSpan = Number(
+      group(
+        find(
+          sql,
+          /p_to\s*-\s*p_from\s*>\s*(\d+)\s+then\s+raise\s+exception\s+'invalid_period'/i,
+          "o período máximo em student_attendance_summary",
+        ),
+      ),
+    );
+    // As duas pontas entram na contagem, como em lastNDaysRange.
+    find(sql, /session_date\s+between\s+p_from\s+and\s+p_to/i, "o período inclusivo");
+    const accepted = ({ from, to }: { from: string; to: string }) =>
+      from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 <= maxSpan;
+    // Seção 6 do plano da sprint: frequência dos últimos 30 dias.
+    expect(accepted(lastNDaysRange("2026-12-18", ATTENDANCE_RATE_DAYS))).toBe(true);
+    expect(accepted(lastNDaysRange("2028-03-01", maxSpan + 1))).toBe(true);
+    expect(accepted(lastNDaysRange("2028-03-01", maxSpan + 2))).toBe(false);
+  });
+
+  it("student_attendance_summary: quem não escolhe o período recebe só lastNDaysRange(hoje, ATTENDANCE_RATE_DAYS) (D-S3-10)", () => {
+    const found = findAll(
+      fn("public.student_attendance_summary"),
+      /if\s+v_role\s*=\s*'(\w+)'\s+and\s*\(\s*p_to\s*<>\s*private\.today_in\(\s*v_academy\s*\)\s+or\s+p_to\s*-\s*p_from\s*<>\s*(\d+)\s*\)\s*then\s+raise\s+exception\s+'forbidden'/gi,
+      "a janela fixa do financeiro em student_attendance_summary",
+    );
+    // Os papéis presos à janela fixa = quem vê o percentual sem escolher o período (o financeiro).
+    const bound = found.map((call) => group(call, 1)).sort();
+    const expected = ROLES.filter(
+      (role) => can.seeAttendanceRate(role) && !canChooseAttendancePeriod(role),
+    ).sort();
+    expect(bound).toEqual(expected);
+    expect(bound).toEqual(["financial"]);
+    // A janela do banco (hoje - N .. hoje) é a de lastNDaysRange(hoje, ATTENDANCE_RATE_DAYS).
+    const { from, to } = lastNDaysRange("2026-12-18", ATTENDANCE_RATE_DAYS);
+    expect(to).toBe("2026-12-18");
+    for (const call of found)
+      expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBe(Number(group(call, 2)));
+  });
+
+  it("student_not_eligible: a mensagem cita só os status que enroll_student e record_attendance recusam", () => {
+    const eligible = ["enroll_student", "record_attendance"].map((rpc) =>
+      quoted(
+        group(
+          find(
+            fn(`public.${rpc}`),
+            /status\s+not\s+in\s*\(([^)]*)\)[\s)]*then\s+raise\s+exception\s+'student_not_eligible'/i,
+            `os status aceitos em ${rpc}`,
+          ),
+        ),
+      ),
+    );
+    const [enroll = [], record = []] = eligible;
+    expect(record).toEqual(enroll);
+    const refused = STUDENT_STATUSES.filter((status) => !enroll.includes(status));
+    expect(refused.length).toBeGreaterThan(0);
+    const message = translateDbError({ message: "student_not_eligible" }).toLowerCase();
+    const cited = STUDENT_STATUSES.filter((status) =>
+      new RegExp(String.raw`\b${STUDENT_STATUS_LABELS[status].toLowerCase()}\b`).test(message),
+    );
+    // A mensagem pode não citar status nenhum; se citar, cita exatamente os recusados.
+    if (cited.length > 0) expect(cited).toEqual(refused);
+  });
 });
 
 describe("toda exceção do banco tem mensagem em português", () => {
@@ -924,6 +1603,24 @@ describe("toda exceção do banco tem mensagem em português", () => {
         "minor_requires_guardian",
         "invalid_initial_status",
         "minor_photo_requires_guardian",
+        // Sprint 03 (seção 8 do contrato técnico).
+        "class_archived",
+        "class_name_taken",
+        "invalid_schedule",
+        "student_not_eligible",
+        "already_enrolled",
+        "not_enrolled",
+        "invalid_session",
+        "session_in_future",
+        "schedule_inactive",
+        "schedule_weekday_mismatch",
+        "correction_window_expired",
+        "session_cancelled",
+        "session_closed",
+        "session_has_attendance",
+        "reason_required",
+        "invalid_attendance",
+        "invalid_period",
       ]),
     );
   });
