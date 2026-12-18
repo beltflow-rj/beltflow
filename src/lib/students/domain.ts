@@ -25,7 +25,12 @@ export const RELATIONSHIP_LABELS: Record<GuardianRelationship, string> = {
 };
 
 /** Faixas na ordem de exibição, com o hex do sistema de graduação (brand/tokens). */
-export const BELTS: { value: BeltColor; label: string; colors: [string, string?] ; kids?: boolean }[] = [
+export const BELTS: {
+  value: BeltColor;
+  label: string;
+  colors: [string, string?];
+  kids?: boolean;
+}[] = [
   { value: "white", label: "Branca", colors: ["#FFFFFF"] },
   { value: "grey_white", label: "Cinza e branca", colors: ["#9AA3AE", "#FFFFFF"], kids: true },
   { value: "grey", label: "Cinza", colors: ["#9AA3AE"], kids: true },
@@ -48,7 +53,10 @@ export const BELTS: { value: BeltColor; label: string; colors: [string, string?]
   { value: "red", label: "Vermelha", colors: ["#C1121F"] },
 ];
 
-export const BELT_LABELS = Object.fromEntries(BELTS.map((b) => [b.value, b.label])) as Record<BeltColor, string>;
+export const BELT_LABELS = Object.fromEntries(BELTS.map((b) => [b.value, b.label])) as Record<
+  BeltColor,
+  string
+>;
 
 /** Grau máximo por faixa: coloridas até 4; preta até 6; coral 7–8; vermelha 9–10. */
 export function maxDegree(belt: BeltColor | null | undefined): number {
@@ -62,7 +70,12 @@ export function maxDegree(belt: BeltColor | null | undefined): number {
 
 /** Data de hoje (AAAA-MM-DD) no fuso informado. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
 }
 
 /** Idade completa em anos, comparando datas no formato AAAA-MM-DD. */
@@ -87,24 +100,84 @@ export function formatDateBR(isoDate: string | null | undefined): string {
 
 /** Instante formatado no fuso da academia. */
 export function formatDateTimeBR(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone }).format(new Date(iso));
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(iso));
 }
 
 export function onlyDigits(value: string | null | undefined): string {
   return (value ?? "").replace(/\D/g, "");
 }
 
-/** Formata telefone BR para exibição: (21) 99999-0000 / (21) 3333-4444. */
+/** Separa o +55 de um número com DDI (12 ou 13 dígitos começando com 55). */
+function splitCountryCode(digits: string): { country: boolean; local: string } {
+  const country = (digits.length === 12 || digits.length === 13) && digits.startsWith("55");
+  return { country, local: country ? digits.slice(2) : digits };
+}
+
+/** Formata telefone BR para exibição: (21) 99999-0000, (21) 3333-4444 ou +55 (21) 99999-0000. */
 export function formatPhoneBR(value: string | null | undefined): string {
   const d = onlyDigits(value);
-  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  const { country, local } = splitCountryCode(d);
+  const prefix = country ? "+55 " : "";
+  if (local.length === 11)
+    return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  if (local.length === 10)
+    return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
   return d;
+}
+
+/**
+ * Máscara de telefone enquanto a pessoa digita: (21) 3333-4444 ou (21) 99999-0000.
+ * O separador só aparece quando já existe número depois dele, então apagar funciona
+ * normalmente. Quem começa com "+" (DDI) ou passa de 11 dígitos digita livre: o
+ * servidor normaliza e valida de qualquer forma.
+ */
+export function maskPhoneBR(value: string): string {
+  if (value.trimStart().startsWith("+")) return value;
+  const d = onlyDigits(value);
+  if (d.length > 11) return d;
+  if (d.length === 0) return "";
+  if (d.length <= 2) return `(${d}`;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+/**
+ * Link tel: no formato internacional (+55...), que funciona de qualquer DDD e em
+ * qualquer aparelho. Devolve null quando não há número completo para discar.
+ */
+export function phoneHref(value: string | null | undefined): string | null {
+  const { local } = splitCountryCode(onlyDigits(value));
+  if (local.length !== 10 && local.length !== 11) return null;
+  return `tel:+55${local}`;
+}
+
+// UUID estrito (RFC 9562), em minúsculas como o Postgres devolve.
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+
+/**
+ * Caminho de volta seguro (ex.: `?from=` da edição de responsável). Só vale se for
+ * exatamente a ficha de um aluno DESTA academia; qualquer outro valor (outra academia,
+ * URL externa, `..`, query) devolve null. Usado na página e de novo na Server Action.
+ */
+export function studentReturnPath(slug: string, from: unknown): string | null {
+  const value = Array.isArray(from) ? from[0] : from;
+  if (typeof value !== "string") return null;
+  const escapedSlug = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^/app/${escapedSlug}/students/${UUID_PATTERN}$`).test(value) ? value : null;
 }
 
 /** Normaliza texto de busca do mesmo jeito do banco (sem acento, minúsculo). */
 export function normalizeSearch(value: string): string {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }
 
 export function formatRegistration(n: number): string {

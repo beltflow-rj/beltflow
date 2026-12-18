@@ -11,6 +11,9 @@ import { createClient } from "@/lib/supabase/server";
 
 export const PAGE_SIZE = 20;
 
+/** Quantas observações e quantos eventos de status a ficha do aluno traz (os mais recentes). */
+export const STUDENT_HISTORY_LIMIT = 50;
+
 export type AcademySettings = {
   timezone: string;
   phone: string | null;
@@ -39,7 +42,12 @@ export type StudentListItem = {
   archived: boolean;
 };
 
-export type StudentListQuery = { q?: string; status?: StudentStatus; page?: number; archived?: boolean };
+export type StudentListQuery = {
+  q?: string;
+  status?: StudentStatus;
+  page?: number;
+  archived?: boolean;
+};
 
 export async function listStudents(
   academyId: string,
@@ -49,16 +57,23 @@ export async function listStudents(
   const from = (page - 1) * PAGE_SIZE;
   let query = supabase
     .from("students")
-    .select("id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at", {
-      count: "exact",
-    })
+    .select(
+      "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at",
+      {
+        count: "exact",
+      },
+    )
     .eq("academy_id", academyId)
     .order("full_name")
     .range(from, from + PAGE_SIZE - 1);
 
   query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (status) query = query.eq("status", status);
-  const term = q ? normalizeSearch(q).replace(/[%_,()]/g, " ").trim() : "";
+  const term = q
+    ? normalizeSearch(q)
+        .replace(/[%_,()]/g, " ")
+        .trim()
+    : "";
   if (term) {
     const asNumber = /^\d{1,6}$/.test(term) ? Number(term) : null;
     query = asNumber
@@ -102,7 +117,14 @@ export type StudentDetail = StudentListItem & {
     relationship: GuardianRelationship;
     isLegal: boolean;
   }[];
-  events: { id: number; from: StudentStatus | null; to: StudentStatus; reason: string | null; at: string; by: string }[];
+  events: {
+    id: number;
+    from: StudentStatus | null;
+    to: StudentStatus;
+    reason: string | null;
+    at: string;
+    by: string;
+  }[];
   notes: { id: string; body: string; at: string; by: string }[] | null;
 };
 
@@ -135,7 +157,7 @@ export async function getStudent(
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
       .order("changed_at", { ascending: false })
-      .limit(50),
+      .limit(STUDENT_HISTORY_LIMIT),
     opts.withNotes
       ? supabase
           .from("student_notes")
@@ -143,7 +165,7 @@ export async function getStudent(
           .eq("academy_id", academyId)
           .eq("student_id", studentId)
           .order("created_at", { ascending: false })
-          .limit(50)
+          .limit(STUDENT_HISTORY_LIMIT)
       : Promise.resolve({ data: null }),
     opts.withPhoto && s.photo_path
       ? supabase.storage.from("student-photos").createSignedUrl(s.photo_path, 300)
@@ -183,12 +205,22 @@ export async function getStudent(
       by: e.profiles?.full_name || "—",
     })),
     notes: notes.data
-      ? notes.data.map((n) => ({ id: n.id, body: n.body, at: n.created_at, by: n.profiles?.full_name || "—" }))
+      ? notes.data.map((n) => ({
+          id: n.id,
+          body: n.body,
+          at: n.created_at,
+          by: n.profiles?.full_name || "—",
+        }))
       : null,
   };
 }
 
-export type GuardianOption = { id: string; fullName: string; phone: string | null; email: string | null };
+export type GuardianOption = {
+  id: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+};
 
 export async function listGuardians(academyId: string): Promise<GuardianOption[]> {
   const supabase = await createClient();
@@ -199,10 +231,18 @@ export async function listGuardians(academyId: string): Promise<GuardianOption[]
     .order("full_name")
     .limit(500);
   if (error) throw new Error("Falha ao carregar responsáveis.");
-  return (data ?? []).map((g) => ({ id: g.id, fullName: g.full_name, phone: g.phone, email: g.email }));
+  return (data ?? []).map((g) => ({
+    id: g.id,
+    fullName: g.full_name,
+    phone: g.phone,
+    email: g.email,
+  }));
 }
 
-export async function getGuardian(academyId: string, guardianId: string): Promise<GuardianOption | null> {
+export async function getGuardian(
+  academyId: string,
+  guardianId: string,
+): Promise<GuardianOption | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("guardians")
@@ -210,7 +250,9 @@ export async function getGuardian(academyId: string, guardianId: string): Promis
     .eq("academy_id", academyId)
     .eq("id", guardianId)
     .maybeSingle();
-  return data ? { id: data.id, fullName: data.full_name, phone: data.phone, email: data.email } : null;
+  return data
+    ? { id: data.id, fullName: data.full_name, phone: data.phone, email: data.email }
+    : null;
 }
 
 export type Instructor = {
@@ -241,13 +283,33 @@ export async function listInstructors(academyId: string): Promise<Instructor[]> 
   }));
 }
 
-export async function listLinkableMembers(academyId: string): Promise<{ id: string; label: string }[]> {
+export async function listLinkableMembers(
+  academyId: string,
+): Promise<{ id: string; label: string }[]> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("academy_memberships")
     .select("id, role, profiles!academy_memberships_user_id_fkey(full_name)")
     .eq("academy_id", academyId)
     .eq("status", "active")
     .in("role", ["owner", "admin", "instructor"]);
+  // Falhar alto: uma lista vazia por erro faria vínculos válidos parecerem vencidos,
+  // e um "Salvar professor" desfaria a ligação com o acesso ao painel.
+  if (error) throw new Error("Falha ao carregar a equipe.");
   return (data ?? []).map((m) => ({ id: m.id, label: m.profiles?.full_name || "Sem nome" }));
+}
+
+/** Quantos alunos não arquivados a academia tem, com filtro opcional por status (só conta). */
+export async function countStudents(academyId: string, status?: StudentStatus): Promise<number> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("students")
+    .select("id", { count: "exact", head: true })
+    .eq("academy_id", academyId)
+    .is("archived_at", null);
+  if (status) query = query.eq("status", status);
+
+  const { count, error } = await query;
+  if (error) throw new Error("Falha ao contar alunos.");
+  return count ?? 0;
 }

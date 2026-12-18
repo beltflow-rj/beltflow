@@ -19,7 +19,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   minor_requires_guardian:
     "Aluno menor de 18 anos só fica ativo com um responsável legal vinculado. Vincule um responsável primeiro.",
   birth_date_in_future: "A data de nascimento não pode estar no futuro.",
-  data_notice_required: "Confirme que o aluno ou o responsável foi informado sobre o uso dos dados.",
+  data_notice_required:
+    "Confirme que o aluno ou o responsável foi informado sobre o uso dos dados.",
   status_unchanged: "O aluno já está com este status.",
   student_archived: "Este aluno está arquivado. Desarquive antes de alterar.",
   invalid_initial_status: "No cadastro, o status precisa ser Experimental ou Ativo.",

@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { requireAcademy } from "@/lib/data/academies";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
-import { DATA_NOTICE_VERSION } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, studentReturnPath } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import {
   createStudentSchema,
@@ -25,13 +25,25 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // Regra de todas as ações: o slug vem da URL, a academia é resolvida no servidor
 // (requireAcademy) e a autorização final é das RPCs. Nada do formulário é confiável.
 
-const STUDENT_FIELDS = ["fullName", "birthDate", "email", "phone", "enrolledOn", "declaredBelt", "declaredDegree"];
+const STUDENT_FIELDS = [
+  "fullName",
+  "birthDate",
+  "email",
+  "phone",
+  "enrolledOn",
+  "declaredBelt",
+  "declaredDegree",
+];
 
 function studentsPath(slug: string, id?: string) {
   return id ? `/app/${slug}/students/${id}` : `/app/${slug}/students`;
 }
 
-export async function createStudentAction(slug: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function createStudentAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const { academy } = await requireAcademy(slug);
   const values = formValues(formData, [...STUDENT_FIELDS, "status", "dataNotice"]);
   const parsed = createStudentSchema.safeParse(values);
@@ -122,7 +134,10 @@ export async function setArchivedAction(
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_student_archived", { p_student_id: id.data, p_archived: archived });
+  const { error } = await supabase.rpc("set_student_archived", {
+    p_student_id: id.data,
+    p_archived: archived,
+  });
   if (error) return { status: "error", message: translateDbError(error) };
   revalidatePath(studentsPath(slug));
   revalidatePath(studentsPath(slug, id.data));
@@ -142,7 +157,10 @@ export async function addNoteAction(
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   if (!parsed.success) return validationError(parsed.error, values);
   const supabase = await createClient();
-  const { error } = await supabase.rpc("add_student_note", { p_student_id: id.data, p_body: parsed.data.body });
+  const { error } = await supabase.rpc("add_student_note", {
+    p_student_id: id.data,
+    p_body: parsed.data.body,
+  });
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Observação registrada." };
@@ -158,39 +176,63 @@ export async function uploadPhotoAction(
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const file = formData.get("photo");
-  if (!(file instanceof File) || file.size === 0) return { status: "error", message: "Escolha uma foto." };
+  if (!(file instanceof File) || file.size === 0)
+    return { status: "error", message: "Escolha uma foto." };
   if (!(PHOTO_TYPES as readonly string[]).includes(file.type)) {
     return { status: "error", message: "Use uma foto JPG, PNG ou WebP." };
   }
-  if (file.size > PHOTO_MAX_BYTES) return { status: "error", message: "A foto pode ter no máximo 2 MB." };
+  if (file.size > PHOTO_MAX_BYTES)
+    return { status: "error", message: "A foto pode ter no máximo 2 MB." };
 
   const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   const path = `${academy.id}/${id.data}/${randomUUID()}.${ext}`;
   const supabase = await createClient();
 
-  const { data: current } = await supabase.from("students").select("photo_path").eq("id", id.data).maybeSingle();
-  const upload = await supabase.storage.from("student-photos").upload(path, file, { contentType: file.type });
+  const { data: current } = await supabase
+    .from("students")
+    .select("photo_path")
+    .eq("id", id.data)
+    .maybeSingle();
+  const upload = await supabase.storage
+    .from("student-photos")
+    .upload(path, file, { contentType: file.type });
   if (upload.error) return { status: "error", message: "Não foi possível enviar a foto." };
 
-  const { error } = await supabase.rpc("set_student_photo", { p_student_id: id.data, p_path: path });
+  const { error } = await supabase.rpc("set_student_photo", {
+    p_student_id: id.data,
+    p_path: path,
+  });
   if (error) {
     await supabase.storage.from("student-photos").remove([path]);
     return { status: "error", message: translateDbError(error) };
   }
-  if (current?.photo_path) await supabase.storage.from("student-photos").remove([current.photo_path]);
+  if (current?.photo_path)
+    await supabase.storage.from("student-photos").remove([current.photo_path]);
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Foto atualizada." };
 }
 
-export async function removePhotoAction(slug: string, studentId: string, _prev: ActionState): Promise<ActionState> {
+export async function removePhotoAction(
+  slug: string,
+  studentId: string,
+  _prev: ActionState,
+): Promise<ActionState> {
   await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const supabase = await createClient();
-  const { data: current } = await supabase.from("students").select("photo_path").eq("id", id.data).maybeSingle();
-  const { error } = await supabase.rpc("set_student_photo", { p_student_id: id.data, p_path: sqlNullable<string>(null) });
+  const { data: current } = await supabase
+    .from("students")
+    .select("photo_path")
+    .eq("id", id.data)
+    .maybeSingle();
+  const { error } = await supabase.rpc("set_student_photo", {
+    p_student_id: id.data,
+    p_path: sqlNullable<string>(null),
+  });
   if (error) return { status: "error", message: translateDbError(error) };
-  if (current?.photo_path) await supabase.storage.from("student-photos").remove([current.photo_path]);
+  if (current?.photo_path)
+    await supabase.storage.from("student-photos").remove([current.photo_path]);
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Foto removida." };
 }
@@ -202,30 +244,32 @@ export async function createAndLinkGuardianAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { academy } = await requireAcademy(slug);
+  await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   const values = formValues(formData, ["fullName", "email", "phone", "relationship", "isLegal"]);
+  if (!id.success) return { status: "error", message: "Aluno inválido." };
   const g = guardianSchema.safeParse(values);
   const link = guardianLinkSchema.safeParse(values);
-  if (!id.success) return { status: "error", message: "Aluno inválido." };
-  if (!g.success) return validationError(g.error, values);
-  if (!link.success) return validationError(link.error, values);
+  if (!g.success || !link.success) {
+    // Mostra os erros dos dados e do vínculo de uma vez, sem obrigar dois envios.
+    const fieldErrors = {
+      ...(g.success ? {} : validationError(g.error, values).fieldErrors),
+      ...(link.success ? {} : validationError(link.error, values).fieldErrors),
+    };
+    return { status: "error", message: "Revise os campos destacados.", fieldErrors, values };
+  }
 
+  // Uma RPC só: o responsável é criado e vinculado na mesma transação (sem órfãos).
   const supabase = await createClient();
-  const { data: guardianId, error } = await supabase.rpc("create_guardian", {
-    p_academy_id: academy.id,
+  const { error } = await supabase.rpc("create_and_link_guardian", {
+    p_student_id: id.data,
     p_full_name: g.data.fullName,
     p_email: g.data.email,
     p_phone: g.data.phone,
-  });
-  if (error || !guardianId) return { status: "error", message: translateDbError(error), values };
-  const linked = await supabase.rpc("link_guardian", {
-    p_student_id: id.data,
-    p_guardian_id: guardianId,
     p_relationship: link.data.relationship,
     p_is_legal: link.data.isLegal,
   });
-  if (linked.error) return { status: "error", message: translateDbError(linked.error), values };
+  if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Responsável cadastrado e vinculado." };
 }
@@ -238,11 +282,17 @@ export async function linkExistingGuardianAction(
 ): Promise<ActionState> {
   await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
-  const guardianId = uuidSchema.safeParse(formData.get("guardianId"));
-  const values = formValues(formData, ["relationship", "isLegal"]);
+  const values = formValues(formData, ["guardianId", "relationship", "isLegal"]);
+  if (!id.success) return { status: "error", message: "Aluno inválido." };
+  const guardianId = uuidSchema.safeParse(values.guardianId);
   const link = guardianLinkSchema.safeParse(values);
-  if (!id.success || !guardianId.success) return { status: "error", message: "Escolha um responsável." };
-  if (!link.success) return validationError(link.error, values);
+  if (!guardianId.success || !link.success) {
+    const fieldErrors = {
+      ...(guardianId.success ? {} : { guardianId: ["Escolha o responsável."] }),
+      ...(link.success ? {} : validationError(link.error, values).fieldErrors),
+    };
+    return { status: "error", message: "Revise os campos destacados.", fieldErrors, values };
+  }
   const supabase = await createClient();
   const { error } = await supabase.rpc("link_guardian", {
     p_student_id: id.data,
@@ -250,7 +300,7 @@ export async function linkExistingGuardianAction(
     p_relationship: link.data.relationship,
     p_is_legal: link.data.isLegal,
   });
-  if (error) return { status: "error", message: translateDbError(error) };
+  if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Responsável vinculado." };
 }
@@ -266,7 +316,18 @@ export async function unlinkGuardianAction(
   const gid = uuidSchema.safeParse(guardianId);
   if (!sid.success || !gid.success) return { status: "error", message: "Vínculo inválido." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("unlink_guardian", { p_student_id: sid.data, p_guardian_id: gid.data });
+  const { error } = await supabase.rpc("unlink_guardian", {
+    p_student_id: sid.data,
+    p_guardian_id: gid.data,
+  });
+  if (error?.message === "minor_requires_guardian") {
+    // A mensagem padrão fala em "vincular"; aqui a pessoa está desvinculando.
+    return {
+      status: "error",
+      message:
+        "Este é o único responsável legal de um aluno menor e ativo. Vincule outro responsável legal antes de desvincular este.",
+    };
+  }
   if (error) return { status: "error", message: translateDbError(error) };
   revalidatePath(studentsPath(slug, sid.data));
   return { status: "success", message: "Responsável desvinculado." };
@@ -293,7 +354,8 @@ export async function updateGuardianAction(
     p_phone: g.data.phone,
   });
   if (error) return { status: "error", message: translateDbError(error), values };
-  const target = returnTo.startsWith(`/app/${slug}/`) ? returnTo : studentsPath(slug);
+  // Mesma regra estrita da página: só a ficha de um aluno desta academia; senão, a lista.
+  const target = studentReturnPath(slug, returnTo) ?? studentsPath(slug);
   revalidatePath(target);
   redirect(target);
 }

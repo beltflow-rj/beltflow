@@ -28,7 +28,9 @@ export function validationError<T>(
   const fieldErrors: Record<string, string[]> = {};
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "form");
-    (fieldErrors[key] ??= []).push(issue.message);
+    const messages = (fieldErrors[key] ??= []);
+    // Duas regras podem falhar com o mesmo texto; o usuário vê a mensagem uma vez só.
+    if (!messages.includes(issue.message)) messages.push(issue.message);
   }
   const safeValues = Object.fromEntries(Object.entries(values).filter(([k]) => !omit.includes(k)));
   return {

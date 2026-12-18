@@ -9,7 +9,11 @@ import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { instructorSchema, settingsSchema } from "@/lib/validations/students";
 
-export async function updateSettingsAction(slug: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+export async function updateSettingsAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const { academy } = await requireAcademy(slug);
   const values = formValues(formData, ["name", "timezone", "phone", "city", "state"]);
   const parsed = settingsSchema.safeParse(values);
@@ -52,7 +56,19 @@ export async function saveInstructorAction(
     p_membership_id: sqlNullable(d.membershipId),
     p_active: instructorId ? d.active : true,
   });
+  if (error?.code === "23505") {
+    // Índice único instructors_membership_idx: dois gestores ligaram o mesmo acesso ao mesmo tempo.
+    return {
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: { membershipId: ["Este acesso ao painel já está ligado a outro professor."] },
+      values,
+    };
+  }
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(`/app/${slug}/instructors`);
-  return { status: "success", message: instructorId ? "Professor atualizado." : "Professor cadastrado." };
+  return {
+    status: "success",
+    message: instructorId ? "Professor atualizado." : "Professor cadastrado.",
+  };
 }

@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
   // renderização dinâmica evita qualquer risco de cache compartilhado entre academias.
   cacheComponents: false,
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      // Foto do aluno: até 2 MB (validado na ação e no bucket) + folga do multipart.
+      // O padrão do Next é 1 MB, que recusaria fotos válidas.
+      bodySizeLimit: "3mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {
