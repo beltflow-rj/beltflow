@@ -22,8 +22,9 @@ export const SLOT_STATE_STYLE: Record<SlotState, { icon: LucideIcon; tone: strin
 /**
  * Estado da aula: ícone + texto ("Não aberta", "Aberta", "Fechada", "Cancelada"), com um
  * complemento opcional depois de dois-pontos ("Aberta: 8 de 12 marcados", "Cancelada: chuva
- * forte"; veja slotStatusDetail em src/lib/classes/format.ts). O complemento fica numa linha só,
- * cortado com reticências quando não cabe (o texto inteiro vai no title).
+ * forte"; veja slotStatusDetail em src/lib/classes/format.ts). O complemento quebra linha quando
+ * não cabe: no celular não existe dica ao passar o mouse, e o motivo do cancelamento precisa ser
+ * lido inteiro (inclusive pelo financeiro, que não abre a chamada).
  */
 export function SessionStatusBadge({
   status,
@@ -39,14 +40,13 @@ export function SessionStatusBadge({
   return (
     <span
       className={cn(
-        "bg-muted inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+        "bg-muted inline-flex max-w-full items-start gap-1.5 rounded-2xl px-2.5 py-1 text-xs font-semibold",
         tone,
         className,
       )}
-      title={detail ? `${label}: ${detail}` : undefined}
     >
-      <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="text-foreground min-w-0 truncate">
+      <Icon className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span className="text-foreground min-w-0 wrap-anywhere">
         {label}
         {detail ? <span className="font-normal">: {detail}</span> : null}
       </span>
