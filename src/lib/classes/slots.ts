@@ -137,6 +137,12 @@ export type DayScheduleInput = {
   durationMinutes: number;
   active: boolean;
   defaultInstructor: SlotInstructor | null;
+  /**
+   * Data local (AAAA-MM-DD, no fuso da academia) em que o horário entrou na grade. Antes dela o
+   * horário não existia, então não vira "Não aberta" (uma turma criada hoje não aparece pendente
+   * nos 30 dias para trás). Ausente: sem limite.
+   */
+  createdOn?: string;
 };
 
 /** Uma aula do dia: aberta (session) ou só prevista na grade (session null, "Não aberta"). */
@@ -174,6 +180,7 @@ const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivi
  *   (schedule_id, data) vira um item "Não aberta". A ligação é por schedule_id e data, nunca pelo
  *   horário (o fuso da academia pode ter mudado). Se a turma já tem aula no MESMO instante (uma
  *   aula extra aberta no horário da grade), o item não aparece: open_session devolveria essa aula.
+ *   Também não aparece em data anterior ao dia em que o horário entrou na grade (`createdOn`).
  * Ordem: hora local de início, depois nome da turma.
  */
 export function mergeDaySlots(input: {
@@ -212,6 +219,7 @@ export function mergeDaySlots(input: {
 
   for (const schedule of input.schedules) {
     if (!schedule.active || schedule.classArchived || schedule.weekday !== weekday) continue;
+    if (schedule.createdOn !== undefined && schedule.createdOn > isoDate) continue;
     if (openedSchedules.has(schedule.id)) continue;
     const startsAt = zonedInstant(isoDate, schedule.startsAt, timeZone);
     if (sessionInstants.has(`${schedule.classId} ${startsAt.getTime()}`)) continue;

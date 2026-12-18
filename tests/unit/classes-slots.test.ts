@@ -269,6 +269,34 @@ describe("mergeDaySlots", () => {
       "21:00 Noite",
     ]);
   });
+
+  it("horário que entrou na grade DEPOIS da data não vira 'Não aberta'; no próprio dia e depois, vira", () => {
+    const slotsOn = (createdOn: string) =>
+      mergeDaySlots({
+        isoDate: FRIDAY,
+        timeZone: SP,
+        sessions: [],
+        schedules: [schedule({ createdOn })],
+      });
+    expect(slotsOn("2026-12-19")).toEqual([]);
+    expect(slotsOn(FRIDAY)).toHaveLength(1);
+    expect(slotsOn("2026-11-01")).toHaveLength(1);
+    // Sem a data de criação, não há limite (comportamento de antes).
+    expect(
+      mergeDaySlots({ isoDate: FRIDAY, timeZone: SP, sessions: [], schedules: [schedule()] }),
+    ).toHaveLength(1);
+  });
+
+  it("a aula que existe na data aparece mesmo se o horário foi (re)criado depois dela", () => {
+    const slots = mergeDaySlots({
+      isoDate: FRIDAY,
+      timeZone: SP,
+      sessions: [session()],
+      schedules: [schedule({ createdOn: "2026-12-19" })],
+    });
+    expect(slots).toHaveLength(1);
+    expect(slots[0]?.session?.id).toBe("dddddddd-0000-4000-8000-000000000001");
+  });
 });
 
 describe("slotAction", () => {

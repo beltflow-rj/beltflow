@@ -243,7 +243,7 @@ export async function listDaySlots(
         supabase
           .from("class_schedules")
           .select(
-            "id, class_id, weekday, starts_at, duration_minutes, active, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+            "id, class_id, weekday, starts_at, duration_minutes, active, created_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
           )
           .eq("academy_id", academyId)
           .eq("weekday", weekdayOf(isoDate))
@@ -281,6 +281,8 @@ export async function listDaySlots(
       durationMinutes: s.duration_minutes,
       active: s.active,
       defaultInstructor: toInstructor(s.classes.instructors),
+      // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
+      createdOn: todayIn(timeZone, new Date(s.created_at)),
     })),
   });
   if (merged.length === 0) return [];
