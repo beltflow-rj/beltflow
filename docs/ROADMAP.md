@@ -1,0 +1,28 @@
+# Roadmap — 90 dias
+Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. Não sacrificar segurança para cumprir prazo.
+| Janela | Entrega |
+|---|---|
+|18–24/12|Entrevista, escopo, marca, GitHub, Supabase, Vercel, documentação|
+|25–31/12|Auth, academias, permissões|
+|01–07/01|Alunos, responsáveis, turmas, frequência|
+|08–12/01|Graduação e mensalidades|
+|13–16/01|Dashboard, certificados básicos, testes MVP|
+|17/01–15/02|Piloto, treinamento, feedback, correções, portal, site e CRM|
+|16/02–02/03|Intelligence, alertas, relatórios, certificados e campeonatos|
+|03–17/03|Landing comercial, assinaturas, onboarding, estudo de caso, vendas|
+
+## Sprints para Claude
+1. Fundação: Next.js, Supabase, auth, memberships, RLS. Aceite: login, criação de academia, teste negativo entre tenants.
+2. Academias, alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões.
+3. Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico.
+4. Graduação. Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática.
+5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco.
+6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança.
+7. Portais, site e CRM. Aceite: acesso próprio, vínculo responsável, página publicada, lead no funil.
+8. Intelligence e campeonatos. Aceite: alertas deduplicados, métricas verificáveis, links oficiais.
+9. Evolução comercial: assinaturas, editor avançado, avaliação técnica, pagamentos e Super Admin conforme capacidade; não bloquear piloto por recursos avançados.
+
+Prompt recorrente: Leia CLAUDE.md e docs/, implemente somente a sprint N após apresentar plano e critérios. Execute testes, lint, typecheck e build; atualize documentação e informe limitações. Aguarde aprovação para a próxima sprint.
+
+## Gates
+MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento, backup, feedback e baseline. Lançamento: revisão jurídica/técnica, cobrança testada, suporte, termos, onboarding, estudo de caso autorizado. Se gate falhar, adiar lançamento.
