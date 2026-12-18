@@ -114,6 +114,17 @@ export function formatStudentCount(count: number): string {
   return count === 1 ? "1 aluno" : `${count} alunos`;
 }
 
+/**
+ * Lista principal da chamada naquela data (experimental e ativo; afastados e avulsos fora), no
+ * card da tela "Chamada": 0 → "Nenhum aluno na chamada"; 1 → "1 aluno na chamada"; 16 → "16
+ * alunos na chamada". Não é o "N alunos" das Turmas, que conta todas as matrículas abertas de
+ * quem pode treinar.
+ */
+export function formatRollCount(count: number): string {
+  if (count === 0) return "Nenhum aluno na chamada";
+  return count === 1 ? "1 aluno na chamada" : `${count} alunos na chamada`;
+}
+
 /** "8 de 12 marcados" (lista principal da chamada). */
 export function formatMarkedDetail(marked: number, total: number): string {
   return `${marked} de ${total} ${total === 1 ? "marcado" : "marcados"}`;

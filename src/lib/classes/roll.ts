@@ -21,10 +21,13 @@ export type RollMarkInput = {
   student: RollStudentInput;
   status: AttendanceStatus;
   dropIn: boolean;
-  recordedAt: string;
 };
 
-export type RollMark = { status: AttendanceStatus; dropIn: boolean; recordedAt: string };
+/**
+ * Marcação como a chamada mostra. Vai para o navegador: só o que a tela usa (quem marcou e quando
+ * ficam no banco e na auditoria).
+ */
+export type RollMark = { status: AttendanceStatus; dropIn: boolean };
 
 export type RollStudent = {
   studentId: string;
@@ -107,7 +110,7 @@ export function buildRoll(input: {
   const marks = new Map<string, RollMarkInput>();
   for (const m of input.marks) marks.set(m.student.id, m);
   const toMark = (m: RollMarkInput | undefined): RollMark | null =>
-    m ? { status: m.status, dropIn: m.dropIn, recordedAt: m.recordedAt } : null;
+    m ? { status: m.status, dropIn: m.dropIn } : null;
 
   const main: RollStudent[] = [];
   const onLeave: RollStudent[] = [];

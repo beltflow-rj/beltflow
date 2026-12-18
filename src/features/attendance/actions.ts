@@ -16,8 +16,9 @@ import { searchQuerySchema } from "@/lib/classes/search";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { searchDropInCandidates } from "@/lib/data/attendance";
+import { classExists, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { translateDbError } from "@/lib/errors";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -32,9 +33,12 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // Aulas e chamada. Regra de todas as ações: o slug vem da URL e a academia é resolvida no
 // servidor (requireAcademy); can.takeAttendance só evita trabalho e dá a mensagem certa, a
 // autorização final (papel, prazo de 48 h do professor, aula cancelada ou futura) é das RPCs.
-// Todo id e toda marcação vêm do cliente (inclusive os argumentos do .bind()) e passam pelo Zod.
+// Todo id e toda marcação vêm do cliente (inclusive os argumentos do .bind()) e passam pelo Zod,
+// e o id da aula ou da turma é conferido contra a academia da URL antes da RPC (inScope). Os
+// caminhos revalidados e o redirecionamento usam o slug canônico da academia, nunca o recebido.
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
+const NOT_FOUND = translateDbError({ message: "not_found" });
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
@@ -51,6 +55,18 @@ function revalidateSessionViews(
   revalidatePath(ROUTE_FILES.classPage, "page");
   // Faltas novas mudam a frequência na ficha dos alunos.
   if (opts.students) revalidatePath(ROUTE_FILES.studentPage, "page");
+}
+
+/**
+ * O id que veio do cliente é desta academia? null = sim; senão, a mensagem a mostrar ("não
+ * encontrado" para id de outra academia ou inexistente, sem dizer qual dos dois).
+ */
+async function inScope(check: Promise<boolean>): Promise<string | null> {
+  try {
+    return (await check) ? null : NOT_FOUND;
+  } catch {
+    return GENERIC_ERROR;
+  }
 }
 
 const OPEN_SESSION_FIELDS = [
@@ -82,6 +98,9 @@ export async function openSessionAction(
     return { ...state, message: parsed.error.issues[0]?.message ?? state.message };
   }
 
+  const outOfScope = await inScope(classExists(academy.id, parsed.data.classId));
+  if (outOfScope) return { status: "error", message: outOfScope, values };
+
   const { timezone } = await getAcademySettings(academy.id);
   const today = todayIn(timezone);
   const date = parsed.data.sessionDate;
@@ -100,24 +119,27 @@ export async function openSessionAction(
   );
   if (error || !sessionId) return { status: "error", message: translateDbError(error), values };
 
-  revalidatePath(attendancePath(slug));
-  revalidatePath(homePath(slug));
-  revalidatePath(classPath(slug, parsed.data.classId));
-  redirect(rollPath(slug, sessionId));
+  revalidatePath(attendancePath(academy.slug));
+  revalidatePath(homePath(academy.slug));
+  revalidatePath(classPath(academy.slug, parsed.data.classId));
+  redirect(rollPath(academy.slug, sessionId));
 }
 
 /**
  * Grava marcações de uma aula (record_attendance), um aluno ou vários (até 300) por vez:
  * argumentos simples, chamada direto pelo componente da chamada a cada toque. status null apaga
  * a marcação (use só para "Remover avulso"). NÃO revalida nada: a tela mantém o próprio estado
- * (otimista) sem recarregar. `saved` = linhas que mudaram de fato.
+ * (otimista) sem recarregar. `saved` = linhas que mudaram de fato. Na falha da RPC, `code` traz a
+ * chave do erro: com a aula conferida nesta academia, "not_found" é de um aluno, e a chamada
+ * isola o aluno que falhou (ATTENDANCE_ENTRY_ERROR_CODES). Aula de outra academia (ou
+ * inexistente) falha sem `code`: vale para o envio inteiro.
  */
 export async function recordAttendanceAction(
   slug: string,
   sessionId: string,
   entries: readonly AttendanceEntryInput[],
 ): Promise<RecordAttendanceResult> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { ok: false, error: FORBIDDEN };
   const parsed = recordAttendanceSchema.safeParse({ sessionId, entries });
   if (!parsed.success) {
@@ -126,13 +148,16 @@ export async function recordAttendanceAction(
       error: parsed.error.issues[0]?.message ?? translateDbError({ message: "invalid_attendance" }),
     };
   }
+  // Uma consulta por chave primária a cada envio (os toques no meio de um envio saem juntos).
+  const outOfScope = await inScope(sessionExists(academy.id, parsed.data.sessionId));
+  if (outOfScope) return { ok: false, error: outOfScope };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(
     "record_attendance",
     recordAttendanceArgs(parsed.data.sessionId, parsed.data.entries),
   );
-  if (error) return { ok: false, error: translateDbError(error) };
+  if (error) return { ok: false, error: translateDbError(error), code: error.message };
   return { ok: true, saved: data ?? 0 };
 }
 
@@ -153,17 +178,19 @@ export async function closeSessionAction(
   sessionId: string,
   _prev: ActionState<{ absences: number }>,
 ): Promise<ActionState<{ absences: number }>> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
   if (!id.success) return { status: "error", message: INVALID_SESSION };
+  const outOfScope = await inScope(sessionExists(academy.id, id.data));
+  if (outOfScope) return { status: "error", message: outOfScope };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("close_session", { p_session_id: id.data });
   if (error) return { status: "error", message: translateDbError(error) };
 
   const absences = data ?? 0;
-  revalidateSessionViews(slug, id.data, { students: true });
+  revalidateSessionViews(academy.slug, id.data, { students: true });
   return { status: "success", message: closedMessage(absences), data: { absences } };
 }
 
@@ -177,13 +204,15 @@ export async function cancelSessionAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
   if (!id.success) return { status: "error", message: INVALID_SESSION };
   const values = formValues(formData, ["reason"]);
   const parsed = cancelSessionSchema.safeParse({ sessionId: id.data, reason: values.reason });
   if (!parsed.success) return validationError(parsed.error, values);
+  const outOfScope = await inScope(sessionExists(academy.id, parsed.data.sessionId));
+  if (outOfScope) return { status: "error", message: outOfScope, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_session", {
@@ -192,7 +221,7 @@ export async function cancelSessionAction(
   });
   if (error) return { status: "error", message: translateDbError(error), values };
 
-  revalidateSessionViews(slug, parsed.data.sessionId);
+  revalidateSessionViews(academy.slug, parsed.data.sessionId);
   return { status: "success", message: "Aula cancelada." };
 }
 
@@ -206,7 +235,7 @@ export async function setSessionInstructorAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(sessionId);
   if (!id.success) return { status: "error", message: INVALID_SESSION };
@@ -216,6 +245,9 @@ export async function setSessionInstructorAction(
     instructorId: values.instructorId,
   });
   if (!parsed.success) return validationError(parsed.error, values);
+  // A aula é desta academia; o professor, a RPC confere na academia da aula (a mesma).
+  const outOfScope = await inScope(sessionExists(academy.id, parsed.data.sessionId));
+  if (outOfScope) return { status: "error", message: outOfScope, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_session_instructor", {
@@ -232,7 +264,7 @@ export async function setSessionInstructorAction(
   }
   if (error) return { status: "error", message: translateDbError(error), values };
 
-  revalidateSessionViews(slug, parsed.data.sessionId);
+  revalidateSessionViews(academy.slug, parsed.data.sessionId);
   return {
     status: "success",
     message: parsed.data.instructorId

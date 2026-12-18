@@ -74,6 +74,14 @@ function optionalWholeNumber(min: number, max: number, message: string) {
 
 const uuid = (message: string) => z.uuid({ error: message });
 
+/**
+ * Turma escolhida num select: vazio é "Escolha a turma." (a pessoa não escolheu), o resto que
+ * não é um id é "Turma inválida." (valor adulterado).
+ */
+const classIdSchema = z.uuid({
+  error: (issue) => (issue.input === "" ? "Escolha a turma." : "Turma inválida."),
+});
+
 /** Id opcional: vazio (formulário) ou null viram null. */
 function optionalUuid(message: string) {
   return z
@@ -82,19 +90,27 @@ function optionalUuid(message: string) {
     .transform((value) => value || null);
 }
 
-const TIME_MESSAGE = "Informe o horário no formato HH:MM, de 00:00 a 23:59.";
+/**
+ * Horário que não é HH:MM de 00:00 a 23:59. O campo é o seletor de horário do navegador, que só
+ * deixa escolher horas válidas: isto só aparece com valor adulterado, e não fala em formato.
+ */
+const TIME_MESSAGE = "Horário inválido.";
+/** Linha da grade sem horário escolhido. */
+const TIME_REQUIRED_MESSAGE = "Informe o horário de início.";
 
 /** HH:MM de 00:00 a 23:59. Aceita os segundos zerados que o Postgres e alguns navegadores mandam. */
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(?::00)?$/;
 
 /** Horário obrigatório, devolvido sempre como "HH:MM" (o formato que as RPCs esperam). */
 const timeOfDay = z
-  .string({ error: TIME_MESSAGE })
+  .string({ error: TIME_REQUIRED_MESSAGE })
   .trim()
-  .refine((value) => TIME_PATTERN.test(value), { error: TIME_MESSAGE })
+  .refine((value) => TIME_PATTERN.test(value), {
+    error: (issue) => (issue.input === "" ? TIME_REQUIRED_MESSAGE : TIME_MESSAGE),
+  })
   .transform((value) => value.slice(0, 5));
 
-/** Horário opcional: vazio vira null. */
+/** Horário opcional: vazio vira null (quem exige, como a aula extra, diz o que falta). */
 const optionalTimeOfDay = z
   .union([z.string(), z.null()], { error: TIME_MESSAGE })
   .optional()
@@ -228,7 +244,7 @@ export type ScheduleData = z.output<typeof scheduleSchema>;
 
 /** enroll_student e unenroll_student. A faixa etária só gera aviso (D-S3-6), não entra aqui. */
 export const enrollmentSchema = z.object({
-  classId: uuid("Turma inválida."),
+  classId: classIdSchema,
   studentId: uuid("Aluno inválido."),
 });
 
@@ -242,7 +258,7 @@ export const enrollmentSchema = z.object({
  */
 export const openSessionSchema = z
   .object({
-    classId: uuid("Turma inválida."),
+    classId: classIdSchema,
     scheduleId: optionalUuid("Horário da grade inválido."),
     sessionDate,
     startTime: optionalTimeOfDay,

@@ -17,8 +17,8 @@ import { saveClassArgs } from "@/lib/classes/payloads";
 import type { CandidateSearchResult, EnrollmentCandidate } from "@/lib/classes/results";
 import { searchQuerySchema } from "@/lib/classes/search";
 import { requireAcademy } from "@/lib/data/academies";
-import { classExists, searchEnrollmentCandidates } from "@/lib/data/classes";
-import { translateDbError } from "@/lib/errors";
+import { classExists, searchEnrollmentCandidates, studentExists } from "@/lib/data/classes";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -28,9 +28,12 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // Turmas, grade e matrículas na turma. Regra de todas as ações: o slug vem da URL e a academia é
 // resolvida no servidor (requireAcademy); o can.* só evita trabalho e dá a mensagem certa, a
 // autorização final é das RPCs. Todo id e todo dado vêm do cliente (inclusive os argumentos do
-// .bind()) e passam pelo Zod aqui. academy_id nunca vem do formulário.
+// .bind()) e passam pelo Zod aqui; a turma e o aluno são conferidos contra a academia da URL antes
+// da RPC (inScope). academy_id nunca vem do formulário. Os caminhos revalidados e o
+// redirecionamento usam o slug canônico da academia, nunca o recebido.
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
+const NOT_FOUND = translateDbError({ message: "not_found" });
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const NAME_TAKEN = translateDbError({ message: "class_name_taken" });
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
@@ -41,6 +44,18 @@ function revalidateClassViews(slug: string, classId?: string) {
   if (classId) revalidatePath(classPath(slug, classId));
   revalidatePath(attendancePath(slug));
   revalidatePath(homePath(slug));
+}
+
+/**
+ * Os ids que vieram do cliente são desta academia? null = sim; senão, a mensagem a mostrar ("não
+ * encontrado" para id de outra academia ou inexistente, sem dizer qual dos dois).
+ */
+async function inScope(...checks: Promise<boolean>[]): Promise<string | null> {
+  try {
+    return (await Promise.all(checks)).every(Boolean) ? null : NOT_FOUND;
+  } catch {
+    return GENERIC_ERROR;
+  }
 }
 
 function fieldError(field: string, message: string, values: Record<string, string>): ActionState {
@@ -93,10 +108,10 @@ export async function saveClassAction(
   }
   if (error || !savedId) return { status: "error", message: translateDbError(error), values };
 
-  revalidateClassViews(slug, savedId);
+  revalidateClassViews(academy.slug, savedId);
   // O nome da turma aparece na seção "Turmas" da ficha de cada aluno matriculado.
   revalidatePath(ROUTE_FILES.studentPage, "page");
-  redirect(classPath(slug, savedId));
+  redirect(classPath(academy.slug, savedId));
 }
 
 /** Arquiva ou desarquiva a turma (set_class_archived). Bind: (slug, classId, archived). */
@@ -106,11 +121,13 @@ export async function setClassArchivedAction(
   archived: boolean,
   _prev: ActionState,
 ): Promise<ActionState> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.manageClasses(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(classId);
   const flag = z.boolean().safeParse(archived);
   if (!id.success || !flag.success) return { status: "error", message: "Turma inválida." };
+  const outOfScope = await inScope(classExists(academy.id, id.data));
+  if (outOfScope) return { status: "error", message: outOfScope };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_class_archived", {
@@ -126,7 +143,7 @@ export async function setClassArchivedAction(
   }
   if (error) return { status: "error", message: translateDbError(error) };
 
-  revalidateClassViews(slug, id.data);
+  revalidateClassViews(academy.slug, id.data);
   revalidatePath(ROUTE_FILES.studentPage, "page");
   return { status: "success", message: flag.data ? "Turma arquivada." : "Turma desarquivada." };
 }
@@ -149,11 +166,16 @@ export async function enrollStudentAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.manageEnrollments(membership.role)) return { status: "error", message: FORBIDDEN };
   const values = formValues(formData, ["classId", "studentId"]);
   const parsed = enrollmentSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
+  const outOfScope = await inScope(
+    classExists(academy.id, parsed.data.classId),
+    studentExists(academy.id, parsed.data.studentId),
+  );
+  if (outOfScope) return { status: "error", message: outOfScope, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("enroll_student", {
@@ -165,7 +187,7 @@ export async function enrollStudentAction(
   }
   if (error) return { status: "error", message: translateDbError(error), values };
 
-  revalidateEnrollmentViews(slug, parsed.data.classId, parsed.data.studentId);
+  revalidateEnrollmentViews(academy.slug, parsed.data.classId, parsed.data.studentId);
   return { status: "success", message: "Aluno matriculado na turma." };
 }
 
@@ -179,10 +201,15 @@ export async function unenrollStudentAction(
   studentId: string,
   _prev: ActionState,
 ): Promise<ActionState> {
-  const { membership } = await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   if (!can.manageEnrollments(membership.role)) return { status: "error", message: FORBIDDEN };
   const parsed = enrollmentSchema.safeParse({ classId, studentId });
   if (!parsed.success) return { status: "error", message: "Matrícula inválida." };
+  const outOfScope = await inScope(
+    classExists(academy.id, parsed.data.classId),
+    studentExists(academy.id, parsed.data.studentId),
+  );
+  if (outOfScope) return { status: "error", message: outOfScope };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("unenroll_student", {
@@ -191,7 +218,7 @@ export async function unenrollStudentAction(
   });
   if (error) return { status: "error", message: translateDbError(error) };
 
-  revalidateEnrollmentViews(slug, parsed.data.classId, parsed.data.studentId);
+  revalidateEnrollmentViews(academy.slug, parsed.data.classId, parsed.data.studentId);
   return {
     status: "success",
     message: "Matrícula encerrada. O aluno sai da turma depois de hoje.",

@@ -21,13 +21,19 @@ export type AcademySettings = {
   state: string | null;
 };
 
+/**
+ * Configurações da academia. Sem linha (academia antiga), vale o padrão de São Paulo. Falha ao
+ * consultar NÃO vira o padrão: com outro fuso (Manaus, Rio Branco), "hoje", a janela da
+ * frequência e o dia da chamada sairiam errados sem ninguém perceber.
+ */
 export const getAcademySettings = cache(async (academyId: string): Promise<AcademySettings> => {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("academy_settings")
     .select("timezone, phone, city, state")
     .eq("academy_id", academyId)
     .maybeSingle();
+  if (error) throw new Error("Falha ao carregar as configurações da academia.");
   return data ?? { timezone: "America/Sao_Paulo", phone: null, city: null, state: null };
 });
 

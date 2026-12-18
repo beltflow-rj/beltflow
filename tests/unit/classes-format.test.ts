@@ -9,6 +9,7 @@ import {
   formatDayHeading,
   formatMarkedDetail,
   formatPresentDetail,
+  formatRollCount,
   formatScheduleSummary,
   formatStudentCount,
   formatTimeRange,
@@ -90,6 +91,12 @@ describe("grade e turma", () => {
     expect(formatPresentDetail(0)).toBe("Nenhum presente");
     expect(formatPresentDetail(1)).toBe("1 presente");
     expect(formatPresentDetail(10)).toBe("10 presentes");
+  });
+
+  it("lista da chamada no card da Chamada: diz que é a chamada, não o total de matrículas", () => {
+    expect(formatRollCount(0)).toBe("Nenhum aluno na chamada");
+    expect(formatRollCount(1)).toBe("1 aluno na chamada");
+    expect(formatRollCount(16)).toBe("16 alunos na chamada");
   });
 });
 

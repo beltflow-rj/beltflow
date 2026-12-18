@@ -44,7 +44,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   schedule_inactive: "Este horário não está mais na grade da turma.",
   schedule_weekday_mismatch: "Este horário não acontece nesse dia da semana.",
   correction_window_expired:
-    "O prazo de 48 horas para o professor mexer nesta chamada terminou. Peça ao dono ou ao admin.",
+    "O prazo de 48 horas para o professor mexer nesta chamada terminou. Peça ao dono ou a um administrador.",
   session_cancelled: "Esta aula foi cancelada.",
   session_closed: "Esta chamada já foi fechada.",
   session_has_attendance:

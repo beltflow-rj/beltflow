@@ -249,17 +249,46 @@ export function mergeDaySlots(input: {
   );
 }
 
+/** Por que um dia ficou sem nenhuma aula (texto da tela vazia da "Chamada"). */
+export type EmptyDayReason =
+  /** Nenhum horário ativo de turma não arquivada cai neste dia da semana. */
+  | "no_schedule"
+  /** Há horário neste dia da semana, mas ele só entrou na grade depois desta data. */
+  | "schedules_start_later";
+
+/**
+ * Motivo do dia vazio, com os mesmos horários que mergeDaySlots recebeu. Só faz sentido quando
+ * mergeDaySlots não devolveu nada: aí um horário que cai neste dia da semana foi cadastrado depois
+ * (createdOn > data), e a tela não pode dizer que "nenhuma turma tem aula neste dia".
+ */
+export function emptyDayReason(
+  schedules: readonly DayScheduleInput[],
+  isoDate: string,
+): EmptyDayReason {
+  const weekday = weekdayOf(isoDate);
+  const startsLater = schedules.some(
+    (s) =>
+      s.active &&
+      !s.classArchived &&
+      s.weekday === weekday &&
+      s.createdOn !== undefined &&
+      s.createdOn > isoDate,
+  );
+  return startsLater ? "schedules_start_later" : "no_schedule";
+}
+
 /**
  * O que a tela oferece numa aula do dia:
  * - "open": "Abrir chamada" (formulário → openSessionAction com classId, scheduleId e a data);
  * - "continue": link "Continuar chamada" (aula aberta e editável por este papel);
- * - "view": link "Ver chamada" (aula fechada, cancelada, ou fora do prazo do professor; a página
- *   da chamada fica só leitura quando não dá para editar);
+ * - "review": link "Ver ou corrigir" (aula fechada que este papel ainda pode corrigir);
+ * - "view": link "Ver chamada" (aula cancelada, ou fora do prazo do professor: a página da
+ *   chamada fica só leitura);
  * - "expired": nenhum botão, só "Prazo do professor encerrado" (professor, aula não aberta e fora
  *   das 48 h: open_session recusaria com correction_window_expired);
  * - "none": nenhuma ação (financeiro, ou data futura).
  */
-export type SlotAction = "open" | "continue" | "view" | "expired" | "none";
+export type SlotAction = "open" | "continue" | "review" | "view" | "expired" | "none";
 
 export function slotAction(
   slot: Pick<MergedSlot, "date" | "startsAt" | "durationMinutes" | "session">,
@@ -275,7 +304,8 @@ export function slotAction(
       { startsAt: slot.startsAt, durationMinutes: slot.durationMinutes, status: session.status },
       now,
     );
-    return session.status === "open" && editable ? "continue" : "view";
+    if (!editable) return "view";
+    return session.status === "open" ? "continue" : "review";
   }
   if (!can.takeAttendance(ctx.role) || slot.date > ctx.today) return "none";
   const editable = canEditSession(
@@ -284,4 +314,32 @@ export function slotAction(
     now,
   );
   return editable ? "open" : "expired";
+}
+
+// ---------------------------------------------------------------- card do início
+
+/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou. */
+function homeRank(
+  slot: Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
+  now: Date,
+): number {
+  if (slot.session?.status === "open") return 0;
+  const endsAt = new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
+  return endsAt >= now.getTime() ? 1 : 2;
+}
+
+/**
+ * Aulas do card "Chamadas de hoje" do início (no máximo `limit`): primeiro as chamadas abertas,
+ * depois as aulas acontecendo ou por vir, e só então as que já passaram. As escolhidas aparecem
+ * na ordem do dia (a mesma de `slots`, por horário); as demais ficam no "Ver todas".
+ */
+export function pickHomeSlots<
+  T extends Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
+>(slots: readonly T[], now: Date, limit: number): T[] {
+  return slots
+    .map((slot, index) => ({ slot, index, rank: homeRank(slot, now) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .slice(0, Math.max(0, limit))
+    .sort((a, b) => a.index - b.index)
+    .map(({ slot }) => slot);
 }

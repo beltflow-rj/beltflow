@@ -58,7 +58,8 @@ const INSTRUCTOR_ID = "7d8e9f0a-1b2c-4d3e-a4f5-6a7b8c9d0e1f";
 /** Ids de aluno válidos e previsíveis (uuid versão 4). */
 const studentId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const TIME_MESSAGE = "Informe o horário no formato HH:MM, de 00:00 a 23:59.";
+const TIME_MESSAGE = "Horário inválido.";
+const TIME_REQUIRED_MESSAGE = "Informe o horário de início.";
 const DURATION_MESSAGE = "Informe a duração, de 15 a 300 minutos.";
 const NAME_MESSAGE = "Informe o nome da turma (pelo menos 2 caracteres).";
 
@@ -274,7 +275,7 @@ describe("schedulesSchema (grade semanal de save_class)", () => {
     expect(schedulesSchema.safeParse([slot(1, time, 60)]).success).toBe(true);
   });
 
-  it.each(["24:00", "23:60", "7:00", "19h00", "", "19:00:30", "1900", "-01:00"])(
+  it.each(["24:00", "23:60", "7:00", "19h00", "19:00:30", "1900", "-01:00"])(
     "recusa o horário %j",
     (time) => {
       expect(issuesOf(schedulesSchema, [slot(1, time, 60)])).toEqual([
@@ -282,6 +283,12 @@ describe("schedulesSchema (grade semanal de save_class)", () => {
       ]);
     },
   );
+
+  it.each(["", "  "])("horário vazio (%j) pede o início, sem falar em formato", (time) => {
+    expect(issuesOf(schedulesSchema, [slot(1, time, 60)])).toEqual([
+      ["0.startsAt", TIME_REQUIRED_MESSAGE],
+    ]);
+  });
 
   it.each([0, 6, "0", "6"])("aceita o dia %j", (weekday) => {
     expect(schedulesSchema.safeParse([slot(weekday, "19:00", 60)]).success).toBe(true);
@@ -413,6 +420,10 @@ describe("enrollmentSchema (enroll_student e unenroll_student)", () => {
     expect(errorsOf(enrollmentSchema, { ...valid, classId: "abc" })).toEqual({
       classId: ["Turma inválida."],
     });
+    // Select sem turma escolhida: pede a escolha, não fala em "inválida".
+    expect(errorsOf(enrollmentSchema, { ...valid, classId: "" })).toEqual({
+      classId: ["Escolha a turma."],
+    });
     expect(errorsOf(enrollmentSchema, { ...valid, studentId: "" })).toEqual({
       studentId: ["Aluno inválido."],
     });
@@ -455,6 +466,15 @@ describe("openSessionSchema (open_session)", () => {
       sessionDate: "2026-12-18",
       startTime: "06:30",
       durationMinutes: 60,
+    });
+  });
+
+  it("aula extra sem turma escolhida pede a turma", () => {
+    expect(errorsOf(openSessionSchema, { ...extra, classId: "" })).toEqual({
+      classId: ["Escolha a turma."],
+    });
+    expect(errorsOf(openSessionSchema, { ...extra, classId: "abc" })).toEqual({
+      classId: ["Turma inválida."],
     });
   });
 

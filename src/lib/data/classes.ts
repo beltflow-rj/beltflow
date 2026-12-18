@@ -14,6 +14,7 @@ import type { EnrollmentCandidate } from "@/lib/classes/results";
 import { STUDENT_SEARCH_LIMIT, studentSearchTerm } from "@/lib/classes/search";
 import type { SlotInstructor } from "@/lib/classes/slots";
 import { getAcademySettings } from "@/lib/data/students";
+import { fetchAllRows, PAGE_ROWS } from "@/lib/paging";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
 import type { StudentStatus } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
@@ -159,27 +160,6 @@ export function isUuid(value: unknown): value is string {
   return uuidSchema.safeParse(value).success;
 }
 
-/** Teto de linhas por resposta do PostgREST (max_rows do Supabase, supabase/config.jsonc). */
-const PAGE_ROWS = 1000;
-
-/**
- * Lê todas as páginas de uma consulta. O PostgREST corta cada resposta em max_rows sem avisar:
- * uma contagem de presença ou uma lista de matrícula cortada pareceria dado real. `page` monta a
- * MESMA consulta, com ordem estável (chave única), para o intervalo pedido.
- */
-export async function fetchAllRows<Row>(
-  page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>,
-  errorMessage: string,
-): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let from = 0; ; from += PAGE_ROWS) {
-    const { data, error } = await page(from, from + PAGE_ROWS - 1);
-    if (error) throw new Error(errorMessage);
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE_ROWS) return rows;
-  }
-}
-
 export function toInstructor(
   row: { id: string; full_name: string; active: boolean } | null | undefined,
 ): SlotInstructor | null {
@@ -233,7 +213,7 @@ export async function attendanceCountsBySession(
     (from, to) =>
       supabase
         .from("attendance")
-        .select("session_id, student_id, status")
+        .select("session_id, student_id, status", { count: "exact" })
         .eq("academy_id", academyId)
         .in("session_id", [...sessionIds])
         .order("session_id")
@@ -301,7 +281,7 @@ async function openEnrollmentCounts(
     (from, to) =>
       supabase
         .from("class_enrollments")
-        .select("id, class_id, students!inner(id)")
+        .select("id, class_id, students!inner(id)", { count: "exact" })
         .eq("academy_id", academyId)
         .is("ends_on", null)
         .is("students.archived_at", null)
@@ -330,7 +310,7 @@ export async function listClasses(
     fetchAllRows((from, to) => {
       let query = supabase
         .from("classes")
-        .select(CLASS_COLUMNS)
+        .select(CLASS_COLUMNS, { count: "exact" })
         .eq("academy_id", academyId)
         .eq("class_schedules.active", true);
       query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
@@ -354,18 +334,63 @@ export async function listClasses(
     .sort((a, b) => byPtName(a.name, b.name));
 }
 
+/** Resultado de uma consulta de um registro só (maybeSingle). */
+type SingleRow = PromiseLike<{ data: unknown; error: unknown }>;
+
+async function found(query: SingleRow, errorMessage: string): Promise<boolean> {
+  const { data, error } = await query;
+  if (error) throw new Error(errorMessage);
+  return data !== null && data !== undefined;
+}
+
+// Ids que vêm do cliente (formulário, .bind() ou argumento de Server Action) são conferidos
+// contra a academia da URL ANTES da RPC. A RPC autoriza na academia do próprio registro; sem esta
+// conferência, quem é de duas academias mexeria na B pela URL da A, e "não encontrado" ×
+// "sem permissão" diria se um id de outra academia existe. Uma consulta por chave primária.
+
 /** A turma existe nesta academia (arquivada ou não)? */
 export async function classExists(academyId: string, classId: string): Promise<boolean> {
   if (!isUuid(classId)) return false;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("classes")
-    .select("id")
-    .eq("academy_id", academyId)
-    .eq("id", classId)
-    .maybeSingle();
-  if (error) throw new Error(CLASS_ERROR);
-  return data !== null;
+  return found(
+    supabase
+      .from("classes")
+      .select("id")
+      .eq("academy_id", academyId)
+      .eq("id", classId)
+      .maybeSingle(),
+    CLASS_ERROR,
+  );
+}
+
+/** A aula existe nesta academia (qualquer status)? */
+export async function sessionExists(academyId: string, sessionId: string): Promise<boolean> {
+  if (!isUuid(sessionId)) return false;
+  const supabase = await createClient();
+  return found(
+    supabase
+      .from("class_sessions")
+      .select("id")
+      .eq("academy_id", academyId)
+      .eq("id", sessionId)
+      .maybeSingle(),
+    "Falha ao carregar a aula.",
+  );
+}
+
+/** O aluno existe nesta academia (arquivado ou não)? */
+export async function studentExists(academyId: string, studentId: string): Promise<boolean> {
+  if (!isUuid(studentId)) return false;
+  const supabase = await createClient();
+  return found(
+    supabase
+      .from("students")
+      .select("id")
+      .eq("academy_id", academyId)
+      .eq("id", studentId)
+      .maybeSingle(),
+    "Falha ao carregar o aluno.",
+  );
 }
 
 /** Turmas NÃO arquivadas para selects (ex.: "Aula extra"): só id e nome. */
@@ -375,7 +400,7 @@ export async function listClassOptions(academyId: string): Promise<ClassOption[]
     (from, to) =>
       supabase
         .from("classes")
-        .select("id, name")
+        .select("id, name", { count: "exact" })
         .eq("academy_id", academyId)
         .is("archived_at", null)
         .order("name")
@@ -431,6 +456,7 @@ export async function getClass(
           .from("class_enrollments")
           .select(
             "id, student_id, starts_on, students!inner(id, full_name, registration_number, birth_date, status, archived_at)",
+            { count: "exact" },
           )
           .eq("academy_id", academyId)
           .eq("class_id", classId)
@@ -567,7 +593,7 @@ export async function listEnrollableClasses(
       (from, to) =>
         supabase
           .from("classes")
-          .select("id, name, min_age, max_age")
+          .select("id, name, min_age, max_age", { count: "exact" })
           .eq("academy_id", academyId)
           .is("archived_at", null)
           .order("name")
@@ -629,7 +655,7 @@ export async function searchEnrollmentCandidates(
       (from, to) =>
         supabase
           .from("class_enrollments")
-          .select("id, student_id")
+          .select("id, student_id", { count: "exact" })
           .eq("academy_id", academyId)
           .eq("class_id", classId)
           .is("ends_on", null)

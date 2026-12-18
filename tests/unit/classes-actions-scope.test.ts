@@ -1,0 +1,207 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Server Actions de turmas e chamada, com o servidor simulado (revisão de segurança da Sprint 03):
+// - F1: todo id que vem do cliente é conferido contra a academia da URL ANTES da RPC; id de outra
+//   academia (ou inexistente) dá "não encontrado" e a RPC nem é chamada;
+// - F2: a falha de record_attendance devolve a chave do erro (`code`), para a chamada isolar o
+//   aluno que derrubou o envio;
+// - F7: os caminhos revalidados e o redirecionamento usam o slug canônico da academia.
+
+const ACADEMY = {
+  id: "11111111-0000-4000-8000-000000000001",
+  name: "Academia A",
+  slug: "academia-a",
+};
+const SESSION_ID = "22222222-0000-4000-8000-000000000001";
+const CLASS_ID = "33333333-0000-4000-8000-000000000001";
+const STUDENT_ID = "44444444-0000-4000-8000-000000000001";
+const NOT_FOUND = "Registro não encontrado.";
+
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  revalidatePath: vi.fn(),
+  redirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  }),
+  inScope: { class: true, session: true, student: true },
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("next/navigation", () => ({
+  redirect: mocks.redirect,
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/data/academies", () => ({
+  requireAcademy: async () => ({
+    academy: ACADEMY,
+    membership: { id: "m", role: "owner", permissions: {} },
+    user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" },
+  }),
+}));
+vi.mock("@/lib/data/classes", () => ({
+  classExists: async () => mocks.inScope.class,
+  sessionExists: async () => mocks.inScope.session,
+  studentExists: async () => mocks.inScope.student,
+  searchEnrollmentCandidates: async () => [],
+}));
+vi.mock("@/lib/data/attendance", () => ({ searchDropInCandidates: async () => [] }));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({
+    timezone: "America/Sao_Paulo",
+    phone: null,
+    city: null,
+    state: null,
+  }),
+}));
+
+const {
+  cancelSessionAction,
+  closeSessionAction,
+  openSessionAction,
+  recordAttendanceAction,
+  setSessionInstructorAction,
+} = await import("@/features/attendance/actions");
+const { enrollStudentAction, setClassArchivedAction, unenrollStudentAction } =
+  await import("@/features/classes/actions");
+const { todayIn } = await import("@/lib/classes/domain");
+
+const idle = { status: "idle" as const };
+
+function form(values: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
+
+beforeEach(() => {
+  mocks.rpc.mockReset();
+  mocks.rpc.mockResolvedValue({ data: 0, error: null });
+  mocks.revalidatePath.mockClear();
+  mocks.redirect.mockClear();
+  mocks.inScope.class = true;
+  mocks.inScope.session = true;
+  mocks.inScope.student = true;
+});
+
+describe("F1: id de outra academia não chega à RPC", () => {
+  it("aula de outra academia: fechar, cancelar, trocar professor e marcar", async () => {
+    mocks.inScope.session = false;
+    expect(await closeSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(
+      await cancelSessionAction("academia-a", SESSION_ID, idle, form({ reason: "Feriado" })),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    expect(
+      await setSessionInstructorAction("academia-a", SESSION_ID, idle, form({ instructorId: "" })),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    // Sem `code`: vale para o envio inteiro (a chamada não reenvia aluno por aluno).
+    expect(
+      await recordAttendanceAction("academia-a", SESSION_ID, [
+        { studentId: STUDENT_ID, status: "present" },
+      ]),
+    ).toEqual({ ok: false, error: NOT_FOUND });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("turma de outra academia: abrir aula, arquivar, matricular e remover", async () => {
+    mocks.inScope.class = false;
+    const today = todayIn("America/Sao_Paulo");
+    expect(
+      await openSessionAction(
+        "academia-a",
+        idle,
+        form({ classId: CLASS_ID, sessionDate: today, startTime: "10:00", durationMinutes: "60" }),
+      ),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    expect(await setClassArchivedAction("academia-a", CLASS_ID, true, idle)).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(
+      await enrollStudentAction(
+        "academia-a",
+        idle,
+        form({ classId: CLASS_ID, studentId: STUDENT_ID }),
+      ),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    expect(await unenrollStudentAction("academia-a", CLASS_ID, STUDENT_ID, idle)).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("aluno de outra academia: matricular e remover", async () => {
+    mocks.inScope.student = false;
+    expect(
+      await enrollStudentAction(
+        "academia-a",
+        idle,
+        form({ classId: CLASS_ID, studentId: STUDENT_ID }),
+      ),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    expect(await unenrollStudentAction("academia-a", CLASS_ID, STUDENT_ID, idle)).toMatchObject({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("ids desta academia seguem para a RPC", async () => {
+    await closeSessionAction("academia-a", SESSION_ID, idle);
+    expect(mocks.rpc).toHaveBeenCalledWith("close_session", { p_session_id: SESSION_ID });
+  });
+});
+
+describe("F2: a falha da marcação diz a chave do erro", () => {
+  it("record_attendance recusou um aluno: devolve a mensagem e o código", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "student_not_eligible" } });
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
+      { studentId: STUDENT_ID, status: "present" },
+    ]);
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "Este aluno não pode entrar na turma nem na chamada (arquivado, inativo ou cancelado).",
+      code: "student_not_eligible",
+    });
+  });
+
+  it("sucesso devolve quantas linhas mudaram", async () => {
+    mocks.rpc.mockResolvedValue({ data: 2, error: null });
+    expect(
+      await recordAttendanceAction("academia-a", SESSION_ID, [
+        { studentId: STUDENT_ID, status: "present" },
+      ]),
+    ).toEqual({ ok: true, saved: 2 });
+  });
+});
+
+describe("F7: caminhos com o slug canônico da academia", () => {
+  it("fechar a chamada revalida as telas da academia pelo slug do banco, não pelo recebido", async () => {
+    await closeSessionAction(" ACADEMIA-A ", SESSION_ID, idle);
+    const paths = mocks.revalidatePath.mock.calls.map(([path]) => path as string);
+    expect(paths).toContain(`/app/academia-a/attendance/${SESSION_ID}`);
+    expect(paths).toContain("/app/academia-a/attendance");
+    expect(paths.some((path) => path.includes("ACADEMIA"))).toBe(false);
+  });
+
+  it("abrir a aula redireciona para a chamada pelo slug do banco", async () => {
+    mocks.rpc.mockResolvedValue({ data: SESSION_ID, error: null });
+    const today = todayIn("America/Sao_Paulo");
+    await expect(
+      openSessionAction(
+        " ACADEMIA-A ",
+        idle,
+        form({ classId: CLASS_ID, sessionDate: today, startTime: "10:00", durationMinutes: "60" }),
+      ),
+    ).rejects.toThrow(`NEXT_REDIRECT /app/academia-a/attendance/${SESSION_ID}`);
+  });
+});

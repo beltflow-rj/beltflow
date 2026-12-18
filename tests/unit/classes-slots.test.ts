@@ -6,8 +6,10 @@ import {
   attendanceDateBounds,
   type DayScheduleInput,
   type DaySessionInput,
+  emptyDayReason,
   isAttendanceDateAllowed,
   mergeDaySlots,
+  pickHomeSlots,
   resolveAttendanceDate,
   slotAction,
   zonedInstant,
@@ -332,11 +334,16 @@ describe("slotAction", () => {
     );
   });
 
-  it("professor: aula aberta continua no prazo e vira só leitura depois; fechada e cancelada, 'view'", () => {
+  it("professor: aula aberta continua no prazo e vira só leitura depois; cancelada, 'view'", () => {
     expect(action(withSession("open"), "instructor", during)).toBe("continue");
     expect(action(withSession("open"), "instructor", expired, "2026-12-20")).toBe("view");
-    expect(action(withSession("closed"), "instructor", during)).toBe("view");
     expect(action(withSession("cancelled"), "instructor", during)).toBe("view");
+  });
+
+  it("aula fechada que ainda dá para corrigir é 'review' (Ver ou corrigir); fora do prazo, 'view'", () => {
+    expect(action(withSession("closed"), "instructor", during)).toBe("review");
+    expect(action(withSession("closed"), "instructor", lastMinute, "2026-12-20")).toBe("review");
+    expect(action(withSession("closed"), "instructor", expired, "2026-12-20")).toBe("view");
   });
 
   it("dono e admin não têm prazo", () => {
@@ -344,12 +351,70 @@ describe("slotAction", () => {
     for (const role of ["owner", "admin"] as const) {
       expect(action({ ...unopened, session: null }, role, muchLater, "2027-01-10")).toBe("open");
       expect(action(withSession("open"), role, muchLater, "2027-01-10")).toBe("continue");
-      expect(action(withSession("closed"), role, muchLater, "2027-01-10")).toBe("view");
+      expect(action(withSession("closed"), role, muchLater, "2027-01-10")).toBe("review");
       expect(action(withSession("cancelled"), role, muchLater, "2027-01-10")).toBe("view");
     }
   });
 
   it("data futura nunca abre", () => {
     expect(action({ ...unopened, session: null }, "owner", during, "2026-12-17")).toBe("none");
+  });
+});
+
+describe("emptyDayReason (texto do dia sem aula)", () => {
+  it("nenhum horário neste dia da semana", () => {
+    expect(emptyDayReason([], FRIDAY)).toBe("no_schedule");
+    expect(emptyDayReason([schedule({ weekday: 1 })], FRIDAY)).toBe("no_schedule");
+  });
+
+  it("horário do dia da semana cadastrado depois da data: a grade só vale dali em diante", () => {
+    const later = schedule({ createdOn: "2026-12-19" });
+    expect(
+      mergeDaySlots({ isoDate: FRIDAY, timeZone: SP, sessions: [], schedules: [later] }),
+    ).toEqual([]);
+    expect(emptyDayReason([later], FRIDAY)).toBe("schedules_start_later");
+  });
+
+  it("horário inativo ou de turma arquivada não conta", () => {
+    expect(emptyDayReason([schedule({ createdOn: "2026-12-19", active: false })], FRIDAY)).toBe(
+      "no_schedule",
+    );
+    expect(
+      emptyDayReason([schedule({ createdOn: "2026-12-19", classArchived: true })], FRIDAY),
+    ).toBe("no_schedule");
+  });
+});
+
+describe("pickHomeSlots (card Chamadas de hoje)", () => {
+  // Aulas de sexta em São Paulo: 07:00, 10:00, 12:00, 15:00 e 19:00 (+03:00 em UTC).
+  const at = (hour: number, status: SessionStatus | null, key = `k${hour}`) => ({
+    key,
+    startsAt: `2026-12-18T${String(hour + 3).padStart(2, "0")}:00:00.000Z`,
+    durationMinutes: 60,
+    session: status ? { id: key, status, cancelReason: null } : null,
+  });
+  const day = [at(7, "closed"), at(10, null), at(12, "open"), at(15, null), at(19, null)];
+  const keys = (slots: { key: string }[]) => slots.map((s) => s.key);
+
+  it("cedo, cabe tudo na ordem do dia", () => {
+    const morning = new Date("2026-12-18T09:00:00Z"); // 06:00 em São Paulo
+    expect(keys(pickHomeSlots(day, morning, 5))).toEqual(["k7", "k10", "k12", "k15", "k19"]);
+  });
+
+  it("à tarde: aberta primeiro, depois o que está por vir; o que já passou sai do card", () => {
+    const afternoon = new Date("2026-12-18T17:00:00Z"); // 14:00 em São Paulo
+    // Escolhidas: a aberta (12:00), as de 15:00 e 19:00, e a mais cedo das que passaram (07:00).
+    expect(keys(pickHomeSlots(day, afternoon, 4))).toEqual(["k7", "k12", "k15", "k19"]);
+    expect(keys(pickHomeSlots(day, afternoon, 3))).toEqual(["k12", "k15", "k19"]);
+  });
+
+  it("aula acontecendo agora conta como por vir", () => {
+    const duringTen = new Date("2026-12-18T13:30:00Z"); // 10:30 em São Paulo
+    expect(keys(pickHomeSlots(day, duringTen, 2))).toEqual(["k10", "k12"]);
+  });
+
+  it("limite zero ou lista vazia", () => {
+    expect(pickHomeSlots(day, new Date(), 0)).toEqual([]);
+    expect(pickHomeSlots([], new Date(), 4)).toEqual([]);
   });
 });

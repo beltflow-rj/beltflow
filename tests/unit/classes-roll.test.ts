@@ -26,7 +26,7 @@ function student(name: string, over: Partial<RollStudentInput> = {}): RollStuden
 }
 
 function mark(s: RollStudentInput, status: RollMarkInput["status"], dropIn = false): RollMarkInput {
-  return { student: s, status, dropIn, recordedAt: "2026-12-18T22:10:00+00:00" };
+  return { student: s, status, dropIn };
 }
 
 describe("buildRoll", () => {
@@ -66,10 +66,10 @@ describe("buildRoll", () => {
   });
 
   it("leva a marcação de cada aluno, com o avulso como está no banco", () => {
-    expect(roll.main.find((s) => s.fullName === "Ana")?.mark).toEqual({
+    // toStrictEqual: a marcação vai para o navegador só com o que a tela usa (sem recordedAt).
+    expect(roll.main.find((s) => s.fullName === "Ana")?.mark).toStrictEqual({
       status: "present",
       dropIn: false,
-      recordedAt: "2026-12-18T22:10:00+00:00",
     });
     expect(roll.main.find((s) => s.fullName === "Bia")?.mark).toBeNull();
     expect(roll.dropIns[0]?.mark?.dropIn).toBe(true);

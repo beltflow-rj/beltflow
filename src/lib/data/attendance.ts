@@ -26,6 +26,8 @@ import {
 } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import {
+  type EmptyDayReason,
+  emptyDayReason,
   mergeDaySlots,
   type MergedSlot,
   type SlotAction,
@@ -34,7 +36,6 @@ import {
 } from "@/lib/classes/slots";
 import {
   attendanceCountsBySession,
-  fetchAllRows,
   type InstructorOption,
   isUuid,
   listInstructorOptions,
@@ -44,6 +45,7 @@ import {
   toInstructor,
 } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
+import { fetchAllRows } from "@/lib/paging";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
 import { isMinor } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
@@ -78,6 +80,13 @@ export type DaySlot = MergedSlot & {
   counts: { markedOfRoll: number; present: number; absent: number; excused: number } | null;
   /** O que oferecer (ver SlotAction em src/lib/classes/slots.ts). */
   action: SlotAction;
+};
+
+/** Aulas de uma data e, quando não há nenhuma, o motivo (para o texto da tela vazia). */
+export type DaySlots = {
+  slots: DaySlot[];
+  /** null quando há aula; senão, por que o dia está vazio (ver emptyDayReason). */
+  emptyReason: EmptyDayReason | null;
 };
 
 /** Aula ainda aberta de um dia anterior (seção "Chamadas em aberto"). */
@@ -191,7 +200,7 @@ async function rollMembersOn(
     (from, to) =>
       supabase
         .from("class_enrollments")
-        .select("id, class_id, student_id, students!inner(id)")
+        .select("id, class_id, student_id, students!inner(id)", { count: "exact" })
         .eq("academy_id", academyId)
         .in("class_id", [...classIds])
         .lte("starts_on", isoDate)
@@ -221,16 +230,16 @@ export async function listDaySlots(
   timeZone: string,
   isoDate: string,
   opts: { role: AcademyRole; now?: Date },
-): Promise<DaySlot[]> {
+): Promise<DaySlots> {
   if (!isCalendarDate(isoDate)) throw new RangeError(`Data inválida: ${JSON.stringify(isoDate)}.`);
   const now = opts.now ?? new Date();
   const supabase = await createClient();
-  const [sessions, schedules] = await Promise.all([
+  const [sessions, scheduleRows] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
           .from("class_sessions")
-          .select(SESSION_COLUMNS)
+          .select(SESSION_COLUMNS, { count: "exact" })
           .eq("academy_id", academyId)
           .eq("session_date", isoDate)
           .order("starts_at")
@@ -244,6 +253,7 @@ export async function listDaySlots(
           .from("class_schedules")
           .select(
             "id, class_id, weekday, starts_at, duration_minutes, active, created_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+            { count: "exact" },
           )
           .eq("academy_id", academyId)
           .eq("weekday", weekdayOf(isoDate))
@@ -255,6 +265,19 @@ export async function listDaySlots(
     ),
   ]);
 
+  const schedules = scheduleRows.map((s) => ({
+    id: s.id,
+    classId: s.class_id,
+    className: s.classes.name,
+    classArchived: s.classes.archived_at !== null,
+    weekday: s.weekday,
+    startsAt: s.starts_at,
+    durationMinutes: s.duration_minutes,
+    active: s.active,
+    defaultInstructor: toInstructor(s.classes.instructors),
+    // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
+    createdOn: todayIn(timeZone, new Date(s.created_at)),
+  }));
   const merged = mergeDaySlots({
     isoDate,
     timeZone,
@@ -271,21 +294,9 @@ export async function listDaySlots(
       cancelReason: s.cancel_reason,
       instructor: toInstructor(s.instructors),
     })),
-    schedules: schedules.map((s) => ({
-      id: s.id,
-      classId: s.class_id,
-      className: s.classes.name,
-      classArchived: s.classes.archived_at !== null,
-      weekday: s.weekday,
-      startsAt: s.starts_at,
-      durationMinutes: s.duration_minutes,
-      active: s.active,
-      defaultInstructor: toInstructor(s.classes.instructors),
-      // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
-      createdOn: todayIn(timeZone, new Date(s.created_at)),
-    })),
+    schedules,
   });
-  if (merged.length === 0) return [];
+  if (merged.length === 0) return { slots: [], emptyReason: emptyDayReason(schedules, isoDate) };
 
   const withCounts = can.seeAttendanceDetails(opts.role);
   const sessionIds = merged.flatMap((s) => (s.session ? [s.session.id] : []));
@@ -297,7 +308,7 @@ export async function listDaySlots(
   ]);
   const today = todayIn(timeZone, now);
 
-  return merged.map((slot) => {
+  const slots = merged.map((slot) => {
     const roll = members.get(slot.classId) ?? new Set<string>();
     const sessionMarks = slot.session ? marks?.get(slot.session.id) : undefined;
     return {
@@ -317,6 +328,7 @@ export async function listDaySlots(
       action: slotAction(slot, { role: opts.role, today, now }),
     };
   });
+  return { slots, emptyReason: null };
 }
 
 /**
@@ -338,7 +350,7 @@ export async function listOpenSessionsBefore(
       (from, to) =>
         supabase
           .from("class_sessions")
-          .select(SESSION_COLUMNS)
+          .select(SESSION_COLUMNS, { count: "exact" })
           .eq("academy_id", academyId)
           .eq("status", "open")
           .gte("session_date", addDaysIso(isoDate, -days))
@@ -430,7 +442,7 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("class_enrollments")
-          .select(`id, students!inner(${ROLL_STUDENT_COLUMNS})`)
+          .select(`id, students!inner(${ROLL_STUDENT_COLUMNS})`, { count: "exact" })
           .eq("academy_id", academyId)
           .eq("class_id", s.class_id)
           .lte("starts_on", s.session_date)
@@ -443,9 +455,9 @@ export async function getSessionRoll(
       (from, to) =>
         supabase
           .from("attendance")
-          .select(
-            `student_id, status, drop_in, recorded_at, students!inner(${ROLL_STUDENT_COLUMNS})`,
-          )
+          .select(`student_id, status, drop_in, students!inner(${ROLL_STUDENT_COLUMNS})`, {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .eq("session_id", s.id)
           .order("student_id")
@@ -463,7 +475,6 @@ export async function getSessionRoll(
       student: toRollStudentInput(m.students),
       status: m.status,
       dropIn: m.drop_in,
-      recordedAt: m.recorded_at,
     })),
   });
   const session = {
@@ -539,7 +550,7 @@ export async function searchDropInCandidates(
       (from, to) =>
         supabase
           .from("class_enrollments")
-          .select("id, student_id")
+          .select("id, student_id", { count: "exact" })
           .eq("academy_id", academyId)
           .eq("class_id", s.class_id)
           .lte("starts_on", s.session_date)
@@ -552,7 +563,7 @@ export async function searchDropInCandidates(
       (from, to) =>
         supabase
           .from("attendance")
-          .select("student_id")
+          .select("student_id", { count: "exact" })
           .eq("academy_id", academyId)
           .eq("session_id", s.id)
           .order("student_id")
