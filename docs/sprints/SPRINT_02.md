@@ -1,5 +1,5 @@
 # Sprint 02 — Alunos, responsáveis, professores e configurações: relatório
-**Data:** 18/12/2026. **Branch:** `feature/sprint-02-students` (local, sem push). **Status:** concluída localmente, aguardando a aprovação do fundador.
+**Data:** 18/12/2026. **Branch:** `feature/sprint-02-students`, publicada, com o PR #4 para `develop`. **Status:** concluída e verificada localmente, em revisão no PR #4. As decisões aguardam a confirmação do fundador.
 
 ## Objetivo
 Uma academia cadastra e mantém, sem SQL e pelo celular, os alunos (status, matrícula e histórico), os responsáveis (com vínculo verificado), os professores e as configurações básicas. Tudo com isolamento entre academias comprovado por testes. Plano aprovado: `docs/sprints/SPRINT_02_PLAN.md`.
@@ -116,7 +116,7 @@ Estão em `docs/DECISIONS.md`, nas seções "Decisões de implementação da Spr
 - `create_guardian` continua aberto ao professor.
 
 ## Riscos e pendências
-- **CI ainda não rodou na Sprint 02:** depende do push autorizado. O job de banco aplica as 4 migrations do zero; localmente o `db:reset` limpo passou.
+- **CI da Sprint 02:** roda no PR #4. O job de banco aplica as 4 migrations do zero; localmente, o `db:reset` limpo passou.
 - **Orientação de fotos de retrato:** a regravação no servidor aplica o EXIF, mas falta testar em aparelho real (Android e iOS).
 - **Entrevista com o mestre (D10):** pode mudar status, faixas e a regra do menor.
 - **Revisão jurídica:** texto de ciência (provisório), autorização de imagem de menores e exclusão a pedido do titular (fluxo auditado futuro).

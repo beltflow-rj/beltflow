@@ -2,12 +2,16 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 18/12/2026, madrugada. A Sprint 02 foi **concluída e verificada localmente** enquanto o fundador dormia ("continue sem parar até perto de 950k de contexto").
+> **Última atualização:** 18/12/2026. O fundador autorizou o push e o PR: a branch da Sprint 02 foi publicada e o **PR #4** foi aberto para `develop`. A Sprint 02 foi concluída e verificada localmente na madrugada, enquanto o fundador dormia.
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
-- **Sprint 02 (alunos, responsáveis, professores e configurações): pronta localmente.** Tudo está commitado na branch **local** `feature/sprint-02-students`, **sem push**.
+- **Sprint 02 (alunos, responsáveis, professores e configurações): pronta e publicada.**
+  - A branch `feature/sprint-02-students` foi publicada no GitHub.
+  - O **PR #4** (https://github.com/vertionstack-art/beltflow/pull/4) foi aberto para `develop` em 18/12/2026, com autorização do fundador.
+  - O CI roda no PR.
+  - **O merge não foi feito:** depende do CI verde e de uma autorização expressa do fundador.
 - **Verificação final:**
   - lint 0;
   - typecheck ok;
@@ -21,11 +25,11 @@
 - **Esperando o fundador:**
   1. Revisar as decisões tomadas sozinho (seção 8, "Decisões a confirmar").
   2. Testar no celular, de preferência uma foto de retrato.
-  3. Autorizar o **push** da branch e o **PR para `develop`**. O CI da Sprint 02 só roda aí.
+  3. Com o CI do PR #4 verde, autorizar o **merge em `develop`**. Push e PR já foram feitos.
 - **Relatório completo:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
 - **Sprint 03 já planejada:** proposta em `docs/sprints/SPRINT_03_PLAN.md` (turmas, horários, sessões e frequência, com chamada pelo celular), com as decisões D-S3-1 a D-S3-10 e as recomendações. Nada implementado: aguarda aprovação. A branch `feature/sprint-03-classes` deve sair de `develop` depois do merge da Sprint 02.
 - **Frases prontas para um chat novo:**
-  > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 02 está pronta e aguarda minha aprovação. Quero revisar as decisões pendentes e depois autorizar o push e o PR."
+  > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 02 está no PR #4 para `develop`. Confira o CI do PR, revise comigo as decisões pendentes e depois espere minha autorização para o merge."
   >
   > Ou, para seguir: "... e depois revise comigo o plano da Sprint 03 (`docs/sprints/SPRINT_03_PLAN.md`)."
 
@@ -80,7 +84,7 @@
 |---|---|---|
 | `main` | só o kit de planejamento (commit `539f8f4`) | branch padrão do repositório; sem proteção configurada |
 | `develop` | Sprint 01 + identidade v3 + memória do projeto (último merge `331457c`) | integração |
-| `feature/sprint-02-students` | plano + Sprint 02 completa (ver commits abaixo) | **local, sem push; aguardando autorização para push e PR para `develop`** |
+| `feature/sprint-02-students` | plano + Sprint 02 completa (ver commits abaixo) | **publicada; PR #4 aberto para `develop` em 18/12/2026; merge aguarda CI verde e autorização** |
 | `feature/sprint-01-foundation`, `feature/brand-identity-v3`, `docs/project-memory` | PRs #1, #2 e #3 | mergeados em 18/12/2026 |
 | `chore/project-memory-sync` | registro do merge do PR #3 | local; já está dentro da branch da Sprint 02 |
 | `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
@@ -104,7 +108,8 @@
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
-  - Passou nos PRs #1, #2 e #3. **Ainda não rodou na Sprint 02** (sem push).
+  - Passou nos PRs #1, #2 e #3.
+  - Na Sprint 02, roda no **PR #4**. Antes do merge, confira o resultado no PR ou com a ferramenta de status do PR.
 - **Pendências no GitHub:**
   - Proteção de `main` e `develop`.
   - Dependabot e Secret scanning.
@@ -241,7 +246,7 @@
 
 ## 9. O que já existe para o usuário final
 - **Sprint 01:** cadastro com confirmação de e-mail, login e recuperação de senha; o Super Admin cria a academia e o convite do dono; o dono convida a equipe e gerencia papéis; auditoria.
-- **Sprint 02** (branch local):
+- **Sprint 02** (PR #4, ainda não mergeado em `develop`):
   - **Menu da academia:** Início, Alunos, Professores, Equipe e Configurações (para dono e admin), com a seção atual marcada; no celular, numa linha com rolagem lateral.
   - **Alunos:** lista com busca sem acento e por matrícula, filtros, paginação e arquivados; cadastro e edição; ficha completa (foto, dados, status com motivo, arquivar, responsáveis, observações, histórico e ciência).
   - **Responsáveis:** vincular, cadastrar e vincular, editar com retorno à ficha, desvincular.
@@ -252,7 +257,7 @@
 - **Ainda não existe:** turmas, presença, graduação, financeiro, certificados, portais, site, CRM, Intelligence.
 
 ## 10. Sprint 02: estado detalhado
-**Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente; o CI fica pendente até o push.
+**Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI roda no PR #4.
 
 ### Como foi feito (para repetir o método)
 - **Construção:** um Workflow com 5 agentes em paralelo, cada um dono de arquivos disjuntos (cadastro, edição e início; ficha; responsável e configurações; professores; testes unitários). Depois, um revisor adversarial por área e uma passada final de consistência.
@@ -261,8 +266,8 @@
 - **Integração no laço principal:** correções transversais, build, E2E, capturas e documentação.
 
 ### Pendente
-1. Aprovação do fundador (decisões da seção 8) e autorização de push e PR para `develop`.
-2. CI da Sprint 02 (roda no push).
+1. Aprovação do fundador para as decisões da seção 8. Push e PR já foram autorizados e feitos (PR #4).
+2. CI verde no PR #4 e, depois, autorização expressa do fundador para o merge em `develop`.
 3. Teste em aparelho real: foto de retrato no Android e no iOS; uso geral pelo celular.
 4. Débito pequeno:
    - componentes comuns `PageHeader`, `BackLink` e `Callout`;
@@ -319,3 +324,8 @@
   - decisões a confirmar.
 
   Tudo commitado localmente, sem push. Em seguida, plano da Sprint 03 proposto (`SPRINT_03_PLAN.md`) e roadmap atualizado.
+- **18/12/2026:** o fundador autorizou o push e o PR.
+  - A branch `feature/sprint-02-students` foi publicada, depois de conferir que não havia segredos nem `.env` no diff.
+  - O **PR #4** foi aberto para `develop` e vinculado a esta sessão do app.
+  - O CI começou a rodar no PR.
+  - Merge não feito: aguarda CI verde e autorização.
