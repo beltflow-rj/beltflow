@@ -15,8 +15,17 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive\.spec\.ts/ },
+    // A chamada no celular só roda no projeto "mobile" (o spec também se pula fora dele).
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /attendance-mobile\.spec\.ts/,
+    },
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"] },
+      testMatch: /(responsive|attendance-mobile)\.spec\.ts/,
+    },
   ],
   webServer: {
     command: "npm run build && npm run start",

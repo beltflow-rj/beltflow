@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn, SUPER_ADMIN } from "./helpers";
+import {
+  card,
+  DEMO_BASE,
+  expectTapTarget,
+  expectWithinScreenWidth,
+  signIn,
+  SUPER_ADMIN,
+} from "./helpers";
 
 // Executado no projeto "mobile" (Pixel 7): nenhuma página pode ter rolagem horizontal.
 async function expectNoHorizontalOverflow(page: import("@playwright/test").Page) {
@@ -58,4 +65,134 @@ test("telas da academia cabem em 375 px", async ({ page }) => {
     await page.goto(path);
     await expectNoHorizontalOverflow(page);
   }
+});
+
+test("turmas e chamada cabem em 375 px, com os controles principais à vista", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, "demo.dono@beltflow.test", "BeltFlow2026");
+
+  // Início: o menu ganhou "Chamada" e "Turmas", e o card "Chamadas de hoje" leva à tela Chamada.
+  await page.goto(DEMO_BASE);
+  await expectNoHorizontalOverflow(page);
+  const nav = page.getByRole("navigation", { name: "Seções da academia" });
+  for (const name of ["Chamada", "Turmas"]) {
+    await expectWithinScreenWidth(page, nav.getByRole("link", { name, exact: true }));
+    // Menu e cabeçalho com área de toque de 44 px.
+    await expectTapTarget(nav.getByRole("link", { name, exact: true }));
+  }
+  await expectTapTarget(page.getByRole("button", { name: "Sair" }));
+  await expectTapTarget(page.getByRole("link", { name: "BeltFlow, página inicial" }));
+  await expectWithinScreenWidth(
+    page,
+    card(page, "Chamadas de hoje").getByRole("link", { name: /^Ver todas/ }),
+  );
+
+  // Tela Chamada: dia, navegação, a aula de hoje do Treino livre e a aula extra.
+  await page.goto(`${DEMO_BASE}/attendance`);
+  await expectNoHorizontalOverflow(page);
+  const morning = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { level: 3, name: "Treino livre", exact: true }) })
+    .filter({ hasText: "07:00–08:00" });
+  for (const control of [
+    page.getByRole("link", { name: "Ontem", exact: true }),
+    page.getByRole("link", { name: "Hoje", exact: true }),
+    page.getByLabel("Outro dia"),
+    page.getByRole("button", { name: "Ver dia" }),
+    morning
+      .getByRole("button", { name: /^Abrir chamada/ })
+      .or(morning.getByRole("link", { name: /^(Continuar|Ver) chamada/ })),
+    page.getByRole("button", { name: "Abrir aula extra" }),
+  ]) {
+    await expectWithinScreenWidth(page, control);
+  }
+  await page.getByRole("link", { name: "Ontem", exact: true }).click();
+  await expect(page).toHaveURL(/\/attendance\?date=\d{4}-\d{2}-\d{2}$/);
+  await expectNoHorizontalOverflow(page);
+
+  // Turmas: lista, arquivadas e cadastro.
+  await page.goto(`${DEMO_BASE}/classes`);
+  await expectNoHorizontalOverflow(page);
+  await expectWithinScreenWidth(page, page.getByRole("link", { name: "Nova turma" }));
+  const classLink = page.getByRole("link", { name: /Treino livre/ });
+  await expectWithinScreenWidth(page, classLink);
+  const classHref = await classLink.getAttribute("href");
+  expect(classHref).toMatch(/\/classes\/[0-9a-f-]{36}$/);
+
+  // Link de texto solto é sublinhado (no toque não existe "passar o mouse").
+  await expect(page.getByRole("link", { name: "Ver turmas arquivadas" })).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+  await page.goto(`${DEMO_BASE}/classes?archived=1`);
+  await expectNoHorizontalOverflow(page);
+  await expectWithinScreenWidth(
+    page,
+    page.getByRole("link", { name: "Voltar para a lista principal" }),
+  );
+
+  await page.goto(`${DEMO_BASE}/classes/new`);
+  await expectNoHorizontalOverflow(page);
+  for (const control of [
+    page.getByLabel("Nome da turma"),
+    page.getByLabel("Dia", { exact: true }),
+    page.getByLabel("Início", { exact: true }),
+    page.getByRole("button", { name: "Adicionar horário" }),
+    page.getByRole("button", { name: "Cadastrar turma" }),
+  ]) {
+    await expectWithinScreenWidth(page, control);
+  }
+
+  // Turma: ações, matrícula e últimas aulas; e a edição.
+  await page.goto(classHref!);
+  await expectNoHorizontalOverflow(page);
+  for (const control of [
+    page.getByRole("link", { name: "Editar turma" }),
+    page.getByRole("button", { name: "Arquivar turma" }),
+    page.getByLabel("Buscar aluno"),
+    page.getByRole("button", { name: /^Remover da turma: / }).first(),
+  ]) {
+    await expectWithinScreenWidth(page, control);
+  }
+  const rollLink = card(page, "Últimas aulas")
+    .getByRole("link")
+    .filter({ hasNotText: "Cancelada" })
+    .first();
+  await expectWithinScreenWidth(page, rollLink);
+  const rollHref = await rollLink.getAttribute("href");
+  expect(rollHref).toMatch(/\/attendance\/[0-9a-f-]{36}$/);
+
+  await page.goto(`${classHref}/edit`);
+  await expectNoHorizontalOverflow(page);
+  await expectWithinScreenWidth(page, page.getByRole("button", { name: "Salvar turma" }));
+
+  // Chamada de uma aula: o dono corrige a qualquer tempo, então os botões aparecem.
+  await page.goto(rollHref!);
+  await expectNoHorizontalOverflow(page);
+  const firstRow = page
+    .getByRole("region", { name: "Alunos da turma" })
+    .getByRole("listitem")
+    .first();
+  for (const name of ["Presente", "Falta", "Justificada"]) {
+    const button = firstRow.getByRole("button", { name, exact: true });
+    await expectWithinScreenWidth(page, button);
+    await expectTapTarget(button);
+  }
+  await expectWithinScreenWidth(page, page.getByRole("button", { name: "Incluir avulso" }));
+  await expectWithinScreenWidth(page, page.getByRole("button", { name: "Trocar professor" }));
+
+  // Ficha do aluno com as seções Turmas e Frequência (matrícula 0001, adulto com aulas).
+  await page.goto(`${DEMO_BASE}/students?q=0001`);
+  const student = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ hasText: "Matrícula 0001" })
+    .getByRole("link")
+    .first();
+  const studentHref = await student.getAttribute("href");
+  expect(studentHref).toMatch(/\/students\/[0-9a-f-]{36}$/);
+  await page.goto(studentHref!);
+  await expectNoHorizontalOverflow(page);
+  await expectWithinScreenWidth(page, page.getByLabel("Matricular em turma"));
+  await expectWithinScreenWidth(page, card(page, "Frequência").getByText(/^\d{1,3}%$/));
 });
