@@ -1,15 +1,15 @@
 # Configuração de GitHub, Supabase e Vercel
-Situação em 18/12/2026: o repositório já está ligado a um projeto na Vercel (veja a seção Vercel). As configurações desse projeto não foram conferidas, e os demais passos não foram executados. Cada passo exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 18/12/2026: **o fundador ainda não criou o Supabase nem a Vercel da BeltFlow.** Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Mesmo assim, o repositório aparece ligado a um projeto na Vercel (veja a seção Vercel), que o fundador precisa conferir. Os passos abaixo não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
-1. Dar permissão **Write** à conta usada no computador de desenvolvimento (hoje `telesouttax` tem só leitura) — Settings → Collaborators.
+1. Usar só a conta `vertionstack-art` (dona do repositório) nesta máquina. A conta `telesouttax`, também logada no GitHub CLI, é de outra empresa: não dar acesso a ela nem usá-la na BeltFlow.
 2. Publicar as branches (após aprovação): `main` (produção), `develop` (integração), `feature/*`.
 3. Tornar o repositório **privado** antes de dados reais/piloto (D11).
 4. Proteção de `main` e `develop`: exigir PR, CI verde (`App` e `Database`), sem force-push. Em repositório privado de conta pessoal isso exige GitHub Pro.
 5. Ativar Dependabot alerts e Secret scanning.
 
 ## Supabase (projeto remoto)
-1. Criar projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
+1. Criar, numa organização **própria da BeltFlow**, o projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
 2. Authentication → URL Configuration: Site URL = URL da Vercel; Redirect URLs = `https://<dominio>/auth/confirm**` (e a URL de preview, se usada).
 3. Authentication → Providers → Email: confirmação obrigatória; senha mínima 10 com letras e dígitos; "secure password change" ligado.
 4. Data API: a migration já revoga os privilégios padrão de tabelas futuras para `anon`/`authenticated` (deny-by-default). Se o painel oferecer a opção de não expor novas tabelas automaticamente, deixe-a desligada também.
@@ -21,11 +21,12 @@ Situação em 18/12/2026: o repositório já está ligado a um projeto na Vercel
 
 ## Vercel
 > **Situação em 18/12/2026:**
-> - Existe o projeto `vertion-stack/beltflow`, ligado ao repositório: cada push cria um build de preview, que aparece nos PRs a partir do #4.
+> - O fundador informou que **ainda não criou nada na Vercel** para a BeltFlow.
+> - Mesmo assim, existe o projeto `vertion-stack/beltflow`, ligado ao repositório: cada push cria um build de preview, que aparece nos PRs a partir do #4 como o check "Vercel".
 > - Esses builds falham, provavelmente porque faltam as variáveis do passo 2. O `src/lib/env.ts` valida as três variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
-> - Antes de configurar, confira no painel a branch de produção (o padrão é `main`), a versão do Node e a região.
+> - **Decisão do fundador:** conferir de onde veio esse projeto e desligá-lo ou apagá-lo, se não for da BeltFlow. O Claude não mexe nele. A Vercel da BeltFlow será criada numa conta própria (passo 1).
 
-1. Importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
+1. Criar a conta ou time **próprio da BeltFlow** e importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
 2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
 3. Preview nunca aponta para o banco de produção.
 4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).

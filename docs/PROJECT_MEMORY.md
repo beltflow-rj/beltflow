@@ -19,11 +19,13 @@
   - O CI do GitHub passou no último commit do PR (`9e2d4e8`): `app` (lint, typecheck, unitários e build) em 49 s e `database` (migrations, pgTAP e `db lint`) em 1 min 16 s.
   - **O CI do `develop` também passou depois do merge:** `app` em 51 s e `database` em 1 min 44 s.
 - **As atualizações da memória feitas depois do merge** (`80a34cb`, `790871b`) estão na branch local `chore/project-memory-sync`, que é a base da `feature/sprint-03-classes`: elas entram no PR da Sprint 03.
-- **Check "Vercel" falhando** nos PRs e no `develop`. É separado do CI do projeto, que são os dois jobs do GitHub Actions.
+- **Nuvem (aviso do fundador, 18/12/2026):** ele **ainda não criou o Supabase nem a Vercel da BeltFlow**. **Nunca usar recursos de outras empresas dele** (projetos, times, contas, chaves, conectores MCP). Tudo roda no Supabase local até as contas próprias existirem.
+- **Check "Vercel" falhando** nos PRs e no `develop`. É separado do CI do projeto, que são os dois jobs do GitHub Actions. O fundador diz que não criou nada na Vercel, então ele precisa conferir de onde veio o projeto abaixo.
   - Existe um projeto `vertion-stack/beltflow` na Vercel ligado ao repositório. Cada push cria um build. Nos PRs é um **preview**. A branch de produção da Vercel não foi conferida; o padrão é `main`.
   - O build falha, provavelmente porque o projeto na Vercel não tem `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. O `src/lib/env.ts` valida essas variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
   - Os logs da Vercel não foram lidos: o conector da Vercel desta sessão não tem acesso ao time `vertion-stack` (erro 403).
-  - **Decisão do fundador:** configurar as variáveis (o que depende de criar o `beltflow-dev` no Supabase) ou desligar os previews até a sprint de deploy. Detalhes em `docs/DEPLOYMENT.md`.
+  - **Decisão do fundador:** conferir de onde veio esse projeto e desligá-lo ou apagá-lo, se não for da BeltFlow. O Claude não mexe nele. A Vercel e o Supabase da BeltFlow serão criados em contas próprias. Detalhes em `docs/DEPLOYMENT.md`.
+  - Na manhã de 18/12, para diagnosticar o check, houve uma tentativa de ler os logs pelo conector da Vercel desta máquina: acesso negado (403), nada lido nem alterado. Esse conector e os de Supabase não serão mais usados para a BeltFlow (podem estar ligados a outra empresa).
 - **Verificação final:**
   - lint 0;
   - typecheck ok;
@@ -37,7 +39,7 @@
 - **Esperando o fundador:**
   1. Revisar as decisões da Sprint 02 tomadas sem ele (seção 8, "Decisões a confirmar").
   2. Testar no celular, de preferência uma foto de retrato.
-  3. Decidir o que fazer com o projeto da Vercel (veja o item do check "Vercel" acima).
+  3. Conferir o projeto `vertion-stack/beltflow` da Vercel, que ele diz não ter criado (veja o item do check "Vercel" acima), e criar as contas próprias da BeltFlow (Supabase e Vercel) quando quiser a nuvem.
   4. Confirmar as decisões da Sprint 03 tomadas sem ele (seção 8). A principal: o financeiro só pede o resumo de frequência dos últimos 30 dias até hoje.
 - **Relatório completo da Sprint 02:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
 - **Frases prontas para um chat novo:**
@@ -58,6 +60,7 @@
   - Depois: lint, typecheck, testes, build, revisão de segurança, documentação e relatório.
 - **Nunca sem autorização expressa:** push, merge ou deploy.
 - **Proibido sempre:** segredos no chat ou no repositório, dados reais de alunos em IA, funcionalidade fictícia, botão inerte (nem botão fadado ao erro).
+- **Contas e nuvem (18/12/2026):** a BeltFlow usa só contas e projetos próprios. **Nunca** usar projetos, times, contas, chaves ou conectores de outras empresas do fundador. O Supabase e a Vercel da BeltFlow ainda não foram criados: até lá, tudo é local.
 - **Graduação:** sempre aprovada por humano autorizado.
 - **Commits:** pequenos, migrations versionadas (nunca editar migration já commitada; criar uma nova), `develop` para integração, feature branches.
 - **Memória:** atualizar este arquivo a cada mudança (pedido de 18/12/2026).
@@ -74,7 +77,7 @@
   - Adobe Illustrator 2027 e Photoshop 2027 instalados, automatizáveis por COM e ExtendScript.
 - **Contas do GitHub CLI:**
   - Ativa: `vertionstack-art` (dona do repositório, permissão de admin).
-  - `telesouttax` também está logada, mas só tem leitura no repositório.
+  - `telesouttax` também está logada, mas só tem leitura no repositório. **É de outra empresa: não usar na BeltFlow.**
 - **Supabase local** nas portas **55321 a 55329** (API 55321, banco 55322, Studio 55323, Mailpit 55324).
   - Já existe outro stack do fundador ("vertion_*") nas portas 54321 e 54322. **Não mexer nele.**
 - **`.env.local`** existe, é ignorado pelo Git e contém só as chaves padrão do Supabase local.
@@ -361,7 +364,7 @@
   - Orçamento dos planos pagos (D8).
   - Revisão jurídica: LGPD, dados de menores, texto de ciência (D-S2-9), autorização de imagem de menores e exclusão a pedido do titular.
 - **Infraestrutura:**
-  - Criar o `beltflow-dev` no Supabase (região São Paulo) e configurar as variáveis no projeto da Vercel, que já existe e está ligado ao repositório (`docs/DEPLOYMENT.md`).
+  - Criar as contas próprias da BeltFlow: `beltflow-dev` no Supabase (região São Paulo) e a Vercel. Antes, o fundador confere o projeto `vertion-stack/beltflow`, ligado ao repositório, que ele diz não ter criado (`docs/DEPLOYMENT.md`).
   - SMTP próprio.
   - CSP.
   - Rate limiting das ações (inclui o envio de foto).
@@ -405,3 +408,4 @@
   - Um Workflow construiu a camada de banco: migration, seed, tipos, domínio TypeScript, pgTAP 12–15, `db-mirror`, revisão adversarial e correções.
   - Conferido e commitado em partes (`f2608b9` a `ed733a9`), com mais um CHECK de defesa (avulso só presente). Verificado: 518 pgTAP, 853 unitários, typecheck, lint, `db lint`, tipos idênticos ao banco.
 - **18/12/2026, 12:15:** o fundador pediu de novo para continuar a Sprint 03. Workflow da camada do app em execução (seção 10A). Esta memória foi atualizada com o estado em andamento.
+- **18/12/2026, 12:30:** aviso do fundador: o Supabase e a Vercel da BeltFlow ainda não foram criados, e nada de outras empresas dele pode ser usado. Regra registrada aqui (seções 0, 2, 3 e 11), no `CLAUDE.md`, no `docs/DEPLOYMENT.md` e no contrato dos agentes do Workflow. O trabalho segue 100% local.
