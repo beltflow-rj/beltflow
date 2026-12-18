@@ -1,8 +1,8 @@
 # Sprint 03 — Plano: turmas, horários, sessões e frequência
 
 **Status:** proposta, aguardando a aprovação do fundador. Nenhum código escrito.
-**Base:** a Sprint 02 (`feature/sprint-02-students`), ainda sem merge. A branch nova (`feature/sprint-03-classes`) sai de `develop` depois do merge da 02.
-**Janela do roadmap:** 01–07/01/2027, junto com a Sprint 02, que já está pronta.
+**Base:** `develop`, que já tem a Sprint 02 (PR #4, merge `d197d48`, 18/12/2026). A branch nova (`feature/sprint-03-classes`) sai de `develop`.
+**Janela do roadmap:** 01–07/01/2027, junto com a Sprint 02, que já foi integrada.
 **Aceite do roadmap:** "chamada mobile, registro único por aluno/sessão, histórico".
 
 ## 1. Objetivo

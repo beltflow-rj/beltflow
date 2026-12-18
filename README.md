@@ -2,7 +2,7 @@
 **Menos burocracia. Mais Jiu-Jitsu.**
 
 Plataforma SaaS multi-tenant (posicionamento OaaS) para academias de Jiu-Jitsu.
-Status: **Sprint 01 (Fundação)** concluída e integrada em `develop`. **Sprint 02 (alunos, responsáveis, professores e configurações)** implementada na branch `feature/sprint-02-students`, aguardando aprovação. Ainda não há turmas, presença, graduação ou financeiro.
+Status: **Sprint 01 (Fundação)** e **Sprint 02 (alunos, responsáveis, professores e configurações)** concluídas e integradas em `develop`. Ainda não há turmas, presença, graduação ou financeiro.
 
 ## Requisitos
 - Node.js 24 LTS (ver `.nvmrc`) e npm

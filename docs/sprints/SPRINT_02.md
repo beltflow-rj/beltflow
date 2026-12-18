@@ -1,5 +1,5 @@
 # Sprint 02 — Alunos, responsáveis, professores e configurações: relatório
-**Data:** 18/12/2026. **Branch:** `feature/sprint-02-students`, publicada, com o PR #4 para `develop`. **Status:** concluída e verificada localmente, em revisão no PR #4. As decisões aguardam a confirmação do fundador.
+**Data:** 18/12/2026. **Branch:** `feature/sprint-02-students`. **Status:** concluída e integrada em `develop` pelo PR #4 (merge `d197d48`, 18/12/2026). As decisões tomadas sem o fundador aguardam confirmação.
 
 ## Objetivo
 Uma academia cadastra e mantém, sem SQL e pelo celular, os alunos (status, matrícula e histórico), os responsáveis (com vínculo verificado), os professores e as configurações básicas. Tudo com isolamento entre academias comprovado por testes. Plano aprovado: `docs/sprints/SPRINT_02_PLAN.md`.
