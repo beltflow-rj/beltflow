@@ -13,15 +13,16 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Atualize DECISIONS e CHANGELOG. Não declare conclusão sem evidências.
 - Explicações em português do Brasil; nomes de arquivos, funções, variáveis, tabelas e colunas em inglês.
 - Não faça push, merge ou deploy sem autorização expressa do fundador.
+- **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
 ## Estado atual (atualize ao fim de cada sprint)
 - **Sprint concluída:** 01 — Fundação (2026-12-18). Relatório: `docs/sprints/SPRINT_01.md`.
 - **Próxima:** Sprint 02 — alunos, professores e responsáveis (aguarda aprovação).
-- **Branches:** `feature/sprint-01-foundation` (PR #1 aberto para `develop`); `feature/brand-identity-v3` (identidade oficial, local); `feature/brand-identity-v2` (descartada, só histórico).
+- **Git:** PR #1 (Sprint 01) e PR #2 (identidade v3) mergeados em `develop` em 18/12/2026. `main` ainda só tem o kit de planejamento. `feature/brand-identity-v2` é histórico descartado (só local).
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 
 ## Como retomar o projeto (nova sessão)
-1. Leia este arquivo, `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.
+1. Leia este arquivo e **`docs/PROJECT_MEMORY.md`** (memória completa e atual). Depois, conforme a tarefa: `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.
 2. `npm install` → `npm run db:start` (Docker obrigatório) → copie `.env.example` para `.env.local` e preencha a chave publicável exibida pelo CLI.
 3. `npm run db:reset` aplica migrations + seed sintético. `npm run dev` sobe o app em http://localhost:3000.
 4. Usuário de teste local: `superadmin@beltflow.test` / `BeltFlow2026` (somente seed local).
