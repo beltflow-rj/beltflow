@@ -2,17 +2,23 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 18/12/2026, manhã. O fundador autorizou o push, o PR e o merge: a **Sprint 02 está em `develop`** (PR #4, merge `d197d48`). Ela foi concluída e verificada localmente na madrugada, enquanto o fundador dormia.
+> **Última atualização:** 18/12/2026, 12:15. **Sprint 03 em andamento** na branch local `feature/sprint-03-classes`: plano aprovado "como proposto", **camada de banco pronta e commitada**, camada do app sendo construída por um Workflow. A Sprint 02 está em `develop` (PR #4, merge `d197d48`).
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
+- **Sprint 03 (turmas, horários, aulas e frequência): EM ANDAMENTO.** Detalhes na seção 10A.
+  - O fundador aprovou o plano "como proposto" (decisões D-S3-1 a D-S3-10) e mandou continuar.
+  - **Feito e commitado** (local, sem push): migration, RLS e 10 RPCs; seed; tipos; domínio, validações e permissões em TypeScript; 518 asserções pgTAP; 853 unitários; revisão adversarial do banco com 6 achados corrigidos; decisões registradas.
+  - **Em execução:** Workflow da camada do app (núcleo de dados e ações → telas de chamada, turmas e ficha em paralelo → E2E → revisão de segurança e de UX → correções).
+  - **Se a sessão cair no meio:** rode `git status` na branch. Arquivos novos sem commit em `src/lib/data/classes.ts`, `src/features/classes`, `src/features/attendance`, `src/components/classes` ou `src/app/app/[academySlug]/attendance|classes` são trabalho do Workflow: rode `npm run check` e confira antes de commitar.
+  - **Falta depois do Workflow:** verificação completa (check, pgTAP, E2E, `db lint`, `npm audit`), capturas, documentação (SECURITY, CHANGELOG 0.4.0, README, ROADMAP, relatório `docs/sprints/SPRINT_03.md`), esta memória, commits. Depois, **parar para aprovação**. Push e PR só com autorização.
 - **Sprint 02 (alunos, responsáveis, professores e configurações): concluída e integrada em `develop`.**
   - O fundador autorizou o push, o PR e o merge.
   - O **PR #4** (https://github.com/vertionstack-art/beltflow/pull/4) foi mergeado em `develop` em 18/12/2026, às 10:17 de Brasília (13:17 UTC). O commit de merge é `d197d48`.
   - O CI do GitHub passou no último commit do PR (`9e2d4e8`): `app` (lint, typecheck, unitários e build) em 49 s e `database` (migrations, pgTAP e `db lint`) em 1 min 16 s.
   - **O CI do `develop` também passou depois do merge:** `app` em 51 s e `database` em 1 min 44 s.
-- **Esta atualização da memória** está na branch **local** `chore/project-memory-sync`, que parte do `develop` com o merge. Não houve push: ela entra no próximo PR, com autorização.
+- **As atualizações da memória feitas depois do merge** (`80a34cb`, `790871b`) estão na branch local `chore/project-memory-sync`, que é a base da `feature/sprint-03-classes`: elas entram no PR da Sprint 03.
 - **Check "Vercel" falhando** nos PRs e no `develop`. É separado do CI do projeto, que são os dois jobs do GitHub Actions.
   - Existe um projeto `vertion-stack/beltflow` na Vercel ligado ao repositório. Cada push cria um build. Nos PRs é um **preview**. A branch de produção da Vercel não foi conferida; o padrão é `main`.
   - O build falha, provavelmente porque o projeto na Vercel não tem `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. O `src/lib/env.ts` valida essas variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
@@ -32,11 +38,10 @@
   1. Revisar as decisões da Sprint 02 tomadas sem ele (seção 8, "Decisões a confirmar").
   2. Testar no celular, de preferência uma foto de retrato.
   3. Decidir o que fazer com o projeto da Vercel (veja o item do check "Vercel" acima).
-  4. Aprovar o plano da Sprint 03 (decisões D-S3-1 a D-S3-10).
-- **Relatório completo:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
-- **Sprint 03 já planejada:** proposta em `docs/sprints/SPRINT_03_PLAN.md` (turmas, horários, sessões e frequência, com chamada pelo celular), com as decisões D-S3-1 a D-S3-10 e as recomendações. Nada implementado: aguarda aprovação. A branch `feature/sprint-03-classes` sai do `develop`, que já tem a Sprint 02.
+  4. Confirmar as decisões da Sprint 03 tomadas sem ele (seção 8). A principal: o financeiro só pede o resumo de frequência dos últimos 30 dias até hoje.
+- **Relatório completo da Sprint 02:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
 - **Frases prontas para um chat novo:**
-  > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 02 já está em `develop`. Revise comigo as decisões pendentes da Sprint 02 e o plano da Sprint 03 (`docs/sprints/SPRINT_03_PLAN.md`)."
+  > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 03 está em andamento na branch `feature/sprint-03-classes`: confira o `git status` e a seção 10A da memória, e continue de onde parou."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -77,10 +82,10 @@
   - `superadmin@beltflow.test`: Super Admin da plataforma.
   - Academia Demo (`/app/academia-demo`): `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
 - **Retomar o ambiente:**
-  1. `git switch feature/sprint-02-students`
+  1. `git switch feature/sprint-03-classes` (Sprint 03 em andamento; o `develop` tem a Sprint 02)
   2. `npm install` (a Sprint 02 trouxe `react-hook-form`, `@hookform/resolvers` e `sharp` explícito)
   3. `npm run db:start`
-  4. `npm run db:reset` (aplica as **4** migrations e o seed de demonstração)
+  4. `npm run db:reset` (aplica as **5** migrations e o seed de demonstração, que desde a Sprint 03 tem turmas, grade, matrículas e aulas dos últimos 10 dias)
   5. `npm run dev` (ou `npm run build` + `npm run start`, que é o que o E2E reutiliza na porta 3000)
 - **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000).
 
@@ -91,7 +96,8 @@
 | `develop` | Sprint 01 + identidade v3 + memória do projeto + **Sprint 02** (último merge `d197d48`, PR #4) | integração |
 | `feature/sprint-02-students` | plano + Sprint 02 completa (ver commits abaixo) | mergeada pelo PR #4 em 18/12/2026; continua no GitHub, como as branches dos PRs anteriores |
 | `feature/sprint-01-foundation`, `feature/brand-identity-v3`, `docs/project-memory` | PRs #1, #2 e #3 | mergeados em 18/12/2026 |
-| `chore/project-memory-sync` | atualizações da memória feitas depois de cada merge (agora: registro do merge do PR #4) | **local, sem push**; parte do `develop` e entra no próximo PR |
+| `chore/project-memory-sync` | atualizações da memória feitas depois de cada merge (`80a34cb`, `790871b`: registro do merge do PR #4) | **local, sem push**; é a base da `feature/sprint-03-classes` e entra no PR da Sprint 03 |
+| `feature/sprint-03-classes` | Sprint 03 em andamento (commits abaixo) | **local, sem push** |
 | `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
 
 - **Commits da Sprint 02** (em ordem):
@@ -113,6 +119,13 @@
   - `ef0cf76` proposta do plano da Sprint 03;
   - `a936afd` e `9e2d4e8` registro do push, do PR, do CI e do check da Vercel;
   - merge `d197d48` no `develop`.
+- **Commits da Sprint 03** (até agora, em ordem):
+  - `87e5fe9` plano aprovado "como proposto" (D-S3-1 a D-S3-10);
+  - `f2608b9` domínio, validações, permissões e mensagens de erro em TypeScript;
+  - `52299ec` banco: migration, tipos, DATABASE.md e teste `db-mirror`;
+  - `9a758fc` pgTAP 12 a 15;
+  - `32c082e` seed;
+  - `ed733a9` decisões de implementação e da revisão do banco.
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
@@ -170,8 +183,8 @@
   - `supabase/migrations/20261218000100_foundation.sql` (Sprint 01);
   - `20261219000100_students.sql` (modelo da Sprint 02);
   - `20261219000200_guardian_create_and_link.sql` (RPC atômica);
-  - `20261219000300_security_hardening.sql` (revisão de segurança).
-  - As três da Sprint 02 só existem no banco local.
+  - `20261219000300_security_hardening.sql` (revisão de segurança);
+  - **`20261220000100_classes_attendance.sql` (Sprint 03, só na branch local `feature/sprint-03-classes`).**
 - **Tabelas da Sprint 01:** `profiles`, `academies`, `academy_memberships`, `academy_invitations`, `platform_admins`, `audit_logs`.
 - **Tabelas da Sprint 02:**
   - `academy_settings`: fuso BR, telefone, cidade, UF; criada automaticamente com a academia.
@@ -198,17 +211,26 @@
   - O registro de ciência é obrigatório.
   - O professor não cancela nem reativa aluno cancelado.
   - Aluno arquivado não muda de status.
+- **Tabelas da Sprint 03** (chaves compostas com `academy_id`, CHECKs todos com nome, escrita só por RPC):
+  - `classes`: turma; arquivada = inativa (sem coluna `active`); nome único entre as não arquivadas; faixa etária só avisa (D-S3-6); capacidade só informativa (D-S3-8).
+  - `class_schedules`: grade semanal na hora local da academia, `weekday` 0 = domingo; horário que sai da grade é desativado, nunca apagado.
+  - `class_enrollments`: matrícula com histórico (`starts_on`, `ends_on` inclusivo); uma aberta por aluno e turma.
+  - `class_sessions`: aula criada ao abrir a chamada (D-S3-5); única por turma e início **e** por horário da grade e data local; status `open`, `closed`, `cancelled` (motivo obrigatório).
+  - `attendance`: um registro por aluno e aula (chave primária); `drop_in` (avulso) calculado pelo banco e só "presente". **O financeiro não lê esta tabela** (D-S3-10).
+- **RPCs da Sprint 03 (10):** `save_class` (turma + grade numa transação), `set_class_archived`, `enroll_student`, `unenroll_student`, `open_session` (idempotente), `record_attendance` (lista JSON estrita; `null` apaga), `close_session` (lança falta de quem ficou sem marcação, menos trancados), `cancel_session` (só sem marcações), `set_session_instructor`, `student_attendance_summary` (contagens; o financeiro só pede os últimos 30 dias até hoje).
+- **Janela do professor (D-S3-4):** até 48 h depois do fim da aula (`private.session_window_open`, espelhada em `canEditSession`). Dono e admin sem janela.
 - **Storage:** bucket **privado** `student-photos` (2 MB no bucket; o app aceita 900 KB e grava sempre JPEG de até 800 px, sem metadados).
   - Sem policy de UPDATE (não há sobrescrita).
   - INSERT só no padrão de aluno existente.
   - DELETE nunca da foto atual.
   - Leitura só por dono, admin e professor.
-- **Testes:** **190 asserções pgTAP** em `supabase/tests/database/00–11`:
+- **Testes:** **518 asserções pgTAP** em `supabase/tests/database/00–15`:
   - 56 da Sprint 01;
-  - 134 da Sprint 02: `06` isolamento, `07` papéis, `08` regras, `09` fotos, `10` responsável atômico, `11` endurecimento.
-  - Sabotagens detectadas em todas as camadas.
-- **Seed** (`supabase/seed.sql`, 100% fictício, telefones com **DDD 20**): Super Admin, mais a Academia Demo com 4 usuários de equipe, 30 alunos (21 ativos, 10 menores com responsável) e 3 professores.
-- **Detalhes:** `docs/DATABASE.md` e `docs/SECURITY.md` (atualizados na Sprint 02).
+  - 134 da Sprint 02: `06` isolamento, `07` papéis, `08` regras, `09` fotos, `10` responsável atômico, `11` endurecimento;
+  - **328 da Sprint 03:** `12` isolamento, `13` papéis, `14` regras da chamada, `15` restrições e auditoria.
+  - Sabotagens detectadas em todas as camadas (na Sprint 03: 10 sabotagens × 4 arquivos, todas pegas).
+- **Seed** (`supabase/seed.sql`, 100% fictício, telefones com **DDD 20**): Super Admin, mais a Academia Demo com 4 usuários de equipe, 30 alunos (21 ativos, 10 menores com responsável) e 3 professores. **Desde a Sprint 03:** turmas "Adulto — Fundamentos" (seg, qua e sex 19:00), "Kids — 6 a 11 anos" (ter e qui 17:30) e "Treino livre" (todo dia 07:00, então sempre há aula hoje); matrículas pela idade; aulas fechadas dos últimos 10 dias, uma cancelada e uma presença avulsa.
+- **Detalhes:** `docs/DATABASE.md` (com a seção da Sprint 03) e `docs/SECURITY.md`.
 
 ## 7. Identidade visual v3 (oficial)
 - **Direção aprovada:** rota **"Fluxo"** com o tema **"Tatame azul"**. A v2 e o pacote original recebido foram descartados.
@@ -253,6 +275,14 @@
   - limite de foto de 900 KB;
   - `create_guardian` continua aberto ao professor (o fundador decide se fecha);
   - riscos aceitos: oráculo de existência por UUID, cascata pelo Studio, dados pessoais em `audit_logs`, nome na URL da busca.
+- **Sprint 03:** D-S3-1 a D-S3-10 aprovadas "como proposto" em 18/12/2026 (tabela no `DECISIONS.md`).
+- **Decisões da Sprint 03 a confirmar** (tabelas no `DECISIONS.md`):
+  - **o financeiro só pede o resumo de frequência dos últimos 30 dias até hoje** (com período livre, ele remontava a chamada dia a dia); alternativa: função separada que devolve só o percentual;
+  - frequência arredondada para o inteiro mais próximo (199 presenças e 1 falta = 100%);
+  - sem coluna `active` na turma (arquivada = inativa); grade salva junto com a turma;
+  - faltas gravadas no fechamento da chamada (trancado não leva falta); avulso calculado pelo banco e só "presente";
+  - cancelar aula só sem marcações; desmatricular mantém o aluno na chamada de hoje;
+  - correção de marcação vale para quem saiu depois da aula; aula só de 2000-01-01 até hoje; 24:00 recusado; trocar o fuso não duplica aula.
 
 ## 9. O que já existe para o usuário final
 - **Sprint 01:** cadastro com confirmação de e-mail, login e recuperação de senha; o Super Admin cria a academia e o convite do dono; o dono convida a equipe e gerencia papéis; auditoria.
@@ -265,6 +295,28 @@
     - o financeiro só lê, sem observações, fotos nem motivos;
     - o professor não arquiva, não cancela e não vincula responsável.
 - **Ainda não existe:** turmas, presença, graduação, financeiro, certificados, portais, site, CRM, Intelligence.
+
+## 10A. Sprint 03: estado detalhado (em andamento)
+**Plano aprovado:** `docs/sprints/SPRINT_03_PLAN.md` ("como proposto", 18/12/2026). **Branch:** `feature/sprint-03-classes` (local), criada a partir de `chore/project-memory-sync`.
+
+### Feito (commitado)
+- **Banco:** migration `20261220000100_classes_attendance.sql` (seção 6), seed, tipos regenerados, `docs/DATABASE.md`.
+- **TypeScript:** `src/lib/classes/domain.ts` (rótulos, dia da semana com 0 = domingo, `attendanceRate`, janela de 48 h, `ATTENDANCE_RATE_DAYS = 30`, datas e horas no fuso), `src/lib/validations/classes.ts` (Zod; `MIN_SESSION_DATE`), `can.manageClasses`, `manageEnrollments`, `takeAttendance`, `seeAttendanceDetails`, `seeAttendanceRate`, `canEditSession`, `canChooseAttendancePeriod`, e 17 mensagens de erro novas.
+- **Testes:** 518 pgTAP; 853 unitários (inclui `db-mirror` ampliado para a Sprint 03).
+- **Revisão adversarial do banco:** 1 achado médio (financeiro remontava a chamada pelo resumo) e 5 baixos ou informativos, todos corrigidos com teste que falhava antes.
+
+### Em execução: Workflow da camada do app
+- Contratos usados pelos agentes (no scratchpad da sessão, fora do repositório): `sprint03-spec.md` (banco) e `sprint03-app-spec.md` (app; a seção 5 traz os fatos do banco que valem por cima do resto).
+- Etapas: núcleo (`src/lib/data/classes.ts`, `src/features/classes/actions.ts`, `src/features/attendance/actions.ts`, selos de status em `src/components/classes/`) → telas em paralelo (chamada + início + menu; turmas; ficha do aluno) → E2E (desktop e celular) → revisão de segurança e de UX no navegador → correções.
+- Telas previstas: `/app/[slug]/attendance` (Chamada do dia), `/attendance/[sessionId]` (chamada com toque que grava na hora), `/classes`, `/classes/new`, `/classes/[id]`, `/classes/[id]/edit`; seções "Frequência" e "Turmas" na ficha; card "Chamadas de hoje" no início; menu com "Chamada" e "Turmas".
+
+### Armadilhas novas (não repetir)
+- **`db-mirror`, a partir da Sprint 03:** todo CHECK precisa de nome explícito; toda chamada a `require_role` precisa de lista literal `array['...']`; os enums de `src/types/database.ts` precisam bater com o SQL (regenere os tipos depois de cada migration).
+- **JSON das RPCs é estrito:** `save_class` aceita só `weekday`, `starts_at` ("HH:MM") e `duration_minutes`; `record_attendance` aceita só `student_id` e `status`. O Zod devolve camelCase: converta campo a campo. Nunca envie `drop_in`.
+- **PostgREST:** `classes?select=students(...)` não funciona (as FKs compostas incluem `academy_id`); use `class_enrollments(students(...))`.
+- **Aula da grade** se identifica por horário + data local, não pelo instante (`starts_at`): é isso que sobrevive a uma troca de fuso.
+- **Financeiro e resumo de frequência:** só a janela `lastNDaysRange(todayIn(tz), 30)`; outra janela dá `forbidden`.
+- **Professor fora da janela de 48 h:** `open_session` recusa mesmo se a aula já existe; a tela não deve oferecer "Abrir chamada".
 
 ## 10. Sprint 02: estado detalhado
 **Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI do GitHub passou no PR #4, que foi mergeado em `develop` (`d197d48`).
@@ -316,7 +368,7 @@
   - Proteção de branches.
   - Repositório privado antes do piloto.
 - **Marca:** fotografia real com autorização de imagem; prova de bordado do patch; CMYK e Pantone na gráfica; mockups no Photoshop.
-- **Prazo:** a janela do roadmap 01–07/01 cobre as Sprints 02 e 03. A 02 ficou pronta antes e já está em `develop`; a 03 (turmas e frequência) pode começar depois da aprovação.
+- **Prazo:** a janela do roadmap 01–07/01 cobre as Sprints 02 e 03. A 02 ficou pronta antes e já está em `develop`; a 03 (turmas e frequência) começou em 18/12/2026, com o banco pronto no mesmo dia.
 
 ## 12. Histórico de atualizações desta memória
 - **18/12/2026:** criação. A Sprint 01 e a identidade v3 estão mergeadas em `develop`. A regra de memória foi registrada no `CLAUDE.md`.
@@ -348,3 +400,8 @@
   - O check da Vercel continuou falhando, provavelmente por falta das variáveis no projeto da Vercel.
   - O `develop` local foi atualizado.
   - Este registro ficou na branch local `chore/project-memory-sync`, que parte do `develop` com o merge, sem push.
+- **18/12/2026, manhã:** o fundador aprovou o plano da Sprint 03 "como proposto" e pediu para continuar.
+  - Branch local `feature/sprint-03-classes`, a partir de `chore/project-memory-sync`.
+  - Um Workflow construiu a camada de banco: migration, seed, tipos, domínio TypeScript, pgTAP 12–15, `db-mirror`, revisão adversarial e correções.
+  - Conferido e commitado em partes (`f2608b9` a `ed733a9`), com mais um CHECK de defesa (avulso só presente). Verificado: 518 pgTAP, 853 unitários, typecheck, lint, `db lint`, tipos idênticos ao banco.
+- **18/12/2026, 12:15:** o fundador pediu de novo para continuar a Sprint 03. Workflow da camada do app em execução (seção 10A). Esta memória foi atualizada com o estado em andamento.

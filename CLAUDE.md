@@ -19,11 +19,12 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Sprints concluídas:**
   - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
-- **Pendências do fundador:** as decisões da Sprint 02 tomadas sem ele ainda aguardam confirmação. A **Sprint 03** (turmas e frequência) tem o plano em `docs/sprints/SPRINT_03_PLAN.md`, aguardando aprovação. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10.
+- **Em andamento:** **Sprint 03** (turmas, horários, aulas e frequência), plano aprovado "como proposto" em 18/12/2026, na branch local `feature/sprint-03-classes`. Banco pronto e commitado; camada do app em construção. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
+- **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026.
   - `main` ainda só tem o kit de planejamento.
-  - Atualizações da memória feitas depois de um merge ficam na branch local `chore/project-memory-sync` até o próximo PR.
+  - Atualizações da memória feitas depois de um merge ficam na branch local `chore/project-memory-sync` até o próximo PR (hoje ela é a base da `feature/sprint-03-classes`).
   - O check da Vercel falha, provavelmente por falta de variáveis no projeto da Vercel (ver `docs/DEPLOYMENT.md`).
   - `feature/brand-identity-v2` é histórico descartado (só local).
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
