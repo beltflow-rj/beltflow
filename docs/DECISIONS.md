@@ -164,3 +164,30 @@ A revisão em 4 lentes, com verificação adversarial, confirmou 1 achado médio
 | Página da lista além da última | Redireciona para a última página válida, sem erro |
 | Telefones sintéticos | DDD 20 (não atribuído no Brasil) no seed e nos testes |
 | Aceitos e documentados, sem mudança | Diferença entre "sem permissão" e "não encontrado" para UUID de outra academia (UUID v4 não é adivinhável); cascata de exclusão do aluno (só operadores; o fluxo de exclusão da LGPD vai tratar); `create_guardian` aberto ao professor, como no plano (decisão do fundador); dados pessoais em `audit_logs` (retenção a definir no fluxo de exclusão); nome do aluno na URL da busca |
+
+### Decisões de implementação da Sprint 03 — banco (2026-12-18, para confirmação do fundador)
+Tomadas durante a implementação do plano aprovado "como proposto", com o fundador ausente. Seguem o plano e as regras do `CLAUDE.md` e podem ser revistas.
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Turma ativa ou inativa | Sem coluna `active`: a turma arquivada (`archived_at`) é a turma inativa | Um estado só, sem dois campos que possam discordar |
+| Grade semanal | Salva junto com a turma (`save_class`), numa transação só. O horário que sai da grade é desativado, nunca apagado | As aulas guardam de qual horário vieram, e nunca fica uma grade pela metade |
+| Faltas | Ao fechar a chamada, o banco grava a falta de quem ficou sem marcação. Aluno trancado não leva falta | A frequência sai de linhas gravadas e auditáveis, não de uma conta sobre quem "deveria" estar |
+| Aluno avulso | O banco decide quem é avulso (sem matrícula cobrindo a data da aula). O avulso só pode ficar "presente" | O cliente não escolhe quem é avulso, e falta de quem não é da turma não faz sentido |
+| Cancelar aula | Só sem marcações, com motivo de 3 a 300 caracteres | Cancelar não pode apagar presenças já registradas |
+| Desmatricular | O último dia matriculado é hoje: o aluno ainda aparece na chamada de hoje | O dia de hoje fica coerente com quem estava na turma |
+| Professor da aula | Ao abrir a chamada, entra o professor padrão da turma, se ainda estiver ativo | Professor inativo não responde por aula nova; dá para trocar na própria chamada |
+| Arredondamento da frequência | Para o inteiro mais próximo (199 presenças e 1 falta dão 100%) | Regra comum. Se 100% deve significar "nenhuma falta", basta arredondar para baixo |
+
+### Decisões da revisão adversarial do banco da Sprint 03 (2026-12-18, para confirmação do fundador)
+A revisão encontrou 1 achado médio e 5 baixos ou informativos. Todos foram corrigidos, e cada correção tem teste pgTAP que falhava antes dela.
+
+| Tema | Decisão |
+|---|---|
+| Financeiro remontando a chamada pelo resumo (médio) | O financeiro só pede o resumo dos últimos 30 dias até hoje. Com o período livre, janelas de um dia (ou a diferença entre janelas que deslizam) remontavam a chamada dia a dia, o detalhe que a D-S3-10 esconde dele. Dono, admin e professor continuam escolhendo o período. **Confirmar:** isso estreita a D-S3-10 como implementada; a alternativa é uma função separada que devolva só o percentual |
+| Troca do fuso da academia | A aula da grade vale pelo horário e pela data local. Mudar o fuso não cria uma segunda aula para um horário já aberto |
+| Hora 24:00 | Recusada na grade e na aula extra. O tipo `time` aceita 24:00, que cairia no dia seguinte |
+| Datas fora do razoável | Aula só com data finita, de 2000-01-01 até hoje. O período do resumo também precisa de datas finitas |
+| Correção de quem saiu | Corrigir ou apagar uma marcação que já existe vale mesmo se o aluno saiu depois (cancelado, inativo ou arquivado). Marcação nova continua exigindo aluno elegível. Sem isso, uma falta errada ficaria presa na frequência |
+| Avulso com falta | Recusado também por um CHECK na tabela, além da função |
+| Aceito e documentado | Quem consulta o percentual de 30 dias todo dia ainda percebe as variações ao longo do tempo. É inerente a mostrar um percentual |
