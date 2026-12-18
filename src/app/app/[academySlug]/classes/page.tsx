@@ -7,8 +7,9 @@ import {
   formatEnrollmentCount,
   instructorName,
 } from "@/components/classes/class-view";
+import { ScheduleSummary } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
-import { formatClassAudience, formatScheduleSummary } from "@/lib/classes/format";
+import { formatClassAudience } from "@/lib/classes/format";
 import { classesPath, classPath, newClassPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { listClasses } from "@/lib/data/classes";
@@ -88,7 +89,7 @@ export default async function ClassesPage({
                       aria-hidden
                     />
                     <span className="min-w-0 tabular-nums">
-                      {formatScheduleSummary(c.schedules)}
+                      <ScheduleSummary schedules={c.schedules} />
                     </span>
                   </span>
                   <span className="text-muted-foreground flex items-start gap-1.5 text-sm">

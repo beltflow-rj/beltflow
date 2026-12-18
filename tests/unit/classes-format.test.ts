@@ -10,9 +10,12 @@ import {
   formatMarkedDetail,
   formatPresentDetail,
   formatRollCount,
+  formatRollTitle,
   formatScheduleSummary,
   formatStudentCount,
   formatTimeRange,
+  sessionNotEndedText,
+  sessionStartsText,
   slotStatusDetail,
 } from "@/lib/classes/format";
 import {
@@ -51,6 +54,23 @@ describe("datas", () => {
 describe("grade e turma", () => {
   it("formatTimeRange", () => {
     expect(formatTimeRange("19:00", "20:30")).toBe("19:00–20:30");
+  });
+
+  it("formatRollTitle: a aula numa linha, com a data local sem o ano", () => {
+    expect(formatRollTitle("Treino livre", "2026-12-18", "07:00", "08:00")).toBe(
+      "Treino livre, 18/12, 07:00–08:00",
+    );
+    expect(formatRollTitle("Kids — 6 a 11 anos", "2027-01-05", "17:30", "18:30")).toBe(
+      "Kids — 6 a 11 anos, 05/01, 17:30–18:30",
+    );
+    expect(() => formatRollTitle("Treino livre", "2026-02-30", "07:00", "08:00")).toThrow(
+      RangeError,
+    );
+  });
+
+  it("avisos de horário da chamada (só avisos, nunca bloqueiam)", () => {
+    expect(sessionStartsText("19:00")).toBe("Esta aula começa às 19:00.");
+    expect(sessionNotEndedText("20:30")).toBe("Esta aula ainda não terminou: vai até 20:30.");
   });
 
   it("formatScheduleSummary agrupa por horário, segunda primeiro e domingo por último", () => {

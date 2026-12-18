@@ -59,19 +59,51 @@ export function formatTimeRange(startTime: string, endTime: string): string {
   return `${startTime}–${endTime}`;
 }
 
+/**
+ * Uma aula numa linha só, para quando a chamada dela não está na tela (aviso de marcação não
+ * salva): "Treino livre, 18/12, 07:00–08:00". A data é a local da academia, sem o ano.
+ */
+export function formatRollTitle(
+  className: string,
+  sessionDate: string,
+  startTime: string,
+  endTime: string,
+): string {
+  const date = calendarDate(sessionDate);
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${className}, ${day}/${month}, ${formatTimeRange(startTime, endTime)}`;
+}
+
+/** Aula aberta que ainda não começou (só aviso, nunca bloqueia): "Esta aula começa às 19:00." */
+export function sessionStartsText(startTime: string): string {
+  return `Esta aula começa às ${startTime}.`;
+}
+
+/**
+ * "Fechar chamada" antes do fim da aula (só aviso, nunca bloqueia):
+ * "Esta aula ainda não terminou: vai até 20:30."
+ */
+export function sessionNotEndedText(endTime: string): string {
+  return `Esta aula ainda não terminou: vai até ${endTime}.`;
+}
+
 const WEEKDAY_LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
 
 /** Segunda primeiro, domingo por último (como a semana de treino é lida). */
 const weekOrder = (weekday: number) => (weekday + 6) % 7;
 
+/** Texto do resumo da grade sem nenhum horário. */
+export const NO_SCHEDULE_TEXT = "Sem horários na grade";
+
 /**
- * Resumo da grade semanal: "Seg, Qua e Sex, 19:00–20:30"; "Todos os dias, 07:00–08:00";
- * horários diferentes separados por ponto e vírgula. Sem horário: "Sem horários na grade".
+ * Partes do resumo da grade semanal, um horário por parte, na ordem do dia: os dias ("Seg, Qua e
+ * Sex"; "Todos os dias") e o horário ("19:00–20:30"). A tela não deixa o horário quebrar no
+ * travessão (ScheduleSummary); formatScheduleSummary junta as partes num texto só.
  */
-export function formatScheduleSummary(
+export function scheduleSummaryParts(
   schedules: readonly { weekday: number; startTime: string; endTime: string }[],
-): string {
-  if (schedules.length === 0) return "Sem horários na grade";
+): { days: string; range: string }[] {
   const groups = new Map<string, { range: string; days: Set<number> }>();
   const sorted = [...schedules].sort(
     (a, b) => a.startTime.localeCompare(b.startTime) || weekOrder(a.weekday) - weekOrder(b.weekday),
@@ -82,20 +114,42 @@ export function formatScheduleSummary(
     group.days.add(s.weekday);
     groups.set(range, group);
   }
-  return [...groups.values()]
-    .map(({ range, days }) => {
-      const label =
-        days.size === 7
-          ? "Todos os dias"
-          : WEEKDAY_LIST.format(
-              [...days]
-                .sort((a, b) => weekOrder(a) - weekOrder(b))
-                .map((d) => WEEKDAY_SHORT_LABELS[d] ?? String(d)),
-            );
-      return `${label}, ${range}`;
-    })
+  return [...groups.values()].map(({ range, days }) => ({
+    days:
+      days.size === 7
+        ? "Todos os dias"
+        : WEEKDAY_LIST.format(
+            [...days]
+              .sort((a, b) => weekOrder(a) - weekOrder(b))
+              .map((d) => WEEKDAY_SHORT_LABELS[d] ?? String(d)),
+          ),
+    range,
+  }));
+}
+
+/**
+ * Resumo da grade semanal: "Seg, Qua e Sex, 19:00–20:30"; "Todos os dias, 07:00–08:00";
+ * horários diferentes separados por ponto e vírgula. Sem horário: "Sem horários na grade".
+ */
+export function formatScheduleSummary(
+  schedules: readonly { weekday: number; startTime: string; endTime: string }[],
+): string {
+  if (schedules.length === 0) return NO_SCHEDULE_TEXT;
+  return scheduleSummaryParts(schedules)
+    .map(({ days, range }) => `${days}, ${range}`)
     .join("; ");
 }
+
+/**
+ * Arquivar a turma: os horários dela saem da Chamada (nenhuma aula nova aparece como "Não
+ * aberta"), mas as aulas que já existem continuam lá (contrato 5.4: a aula de uma data aparece
+ * sempre, e a chamada aberta pode ser fechada). Confirmação do arquivamento e aviso da turma
+ * arquivada.
+ */
+export const ARCHIVE_CONFIRM_TEXT =
+  "A turma sai da lista de turmas e os horários dela saem da Chamada. Aulas já abertas continuam na Chamada até serem fechadas. O histórico fica guardado e dá para desarquivar depois.";
+export const ARCHIVED_CLASS_TEXT =
+  "Turma arquivada. Os horários dela saem da Chamada e ela não recebe matrículas. Aulas já abertas continuam na Chamada até serem fechadas. O histórico continua aqui.";
 
 /** "Kids, 6 a 11 anos"; "Adultos, a partir de 16 anos"; "Todas as idades". */
 export function formatClassAudience(

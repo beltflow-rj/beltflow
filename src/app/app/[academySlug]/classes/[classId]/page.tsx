@@ -26,13 +26,14 @@ import {
 import { EnrollList } from "@/components/classes/enroll-list";
 import { EnrollSearch } from "@/components/classes/enroll-search";
 import { SessionStatusBadge } from "@/components/classes/session-status-badge";
+import { ScheduleSummary, TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { WEEKDAY_LABELS } from "@/lib/classes/domain";
 import {
+  ARCHIVED_CLASS_TEXT,
   formatClassAudience,
   formatDayHeading,
-  formatScheduleSummary,
   formatStudentCount,
   formatTimeRange,
 } from "@/lib/classes/format";
@@ -79,7 +80,6 @@ function Callout({ tone, children }: { tone: "info" | "warning"; children: React
 function SessionSummary({ session, today }: { session: ClassSessionSummary; today: string }) {
   const instructor = instructorName(session.instructor);
   const details = [
-    formatTimeRange(session.startTime, session.endTime),
     session.isExtra ? "aula extra" : null,
     instructor ? `Professor: ${instructor}` : "Sem professor",
   ].filter((part): part is string => part !== null);
@@ -92,7 +92,9 @@ function SessionSummary({ session, today }: { session: ClassSessionSummary; toda
           detail={session.status === "cancelled" ? session.cancelReason : null}
         />
       </span>
-      <span className="text-muted-foreground text-sm tabular-nums">{details.join(", ")}</span>
+      <span className="text-muted-foreground text-sm tabular-nums">
+        <TimeRange start={session.startTime} end={session.endTime} />, {details.join(", ")}
+      </span>
       {session.counts && session.status !== "cancelled" ? (
         <span className="text-sm tabular-nums">{formatSessionCounts(session.counts)}</span>
       ) : null}
@@ -140,8 +142,7 @@ export default async function ClassPage({
 
       {cls.archived ? (
         <Callout tone="warning">
-          Turma arquivada. Ela não aparece na Chamada e não recebe matrículas. O histórico continua
-          aqui.
+          {ARCHIVED_CLASS_TEXT}
           {canManage ? null : " Para desarquivar, fale com o dono ou um administrador."}
         </Callout>
       ) : null}
@@ -155,7 +156,9 @@ export default async function ClassPage({
           <ul className="mt-3 grid gap-1.5 text-sm">
             <li className="flex items-start gap-2">
               <CalendarDays className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 tabular-nums">{formatScheduleSummary(cls.schedules)}</span>
+              <span className="min-w-0 tabular-nums">
+                <ScheduleSummary schedules={cls.schedules} />
+              </span>
             </li>
             <li className="flex items-start gap-2">
               <User className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />

@@ -226,14 +226,27 @@ export function formatTimeInZone(value: string | Date, timeZone: string): string
   });
 }
 
+/** Fim da aula: início + duração. */
+export function sessionEndsAt(startsAt: string | Date, durationMinutes: number): Date {
+  assertMinutes(durationMinutes);
+  return new Date(toInstant(startsAt).getTime() + durationMinutes * 60_000);
+}
+
 /**
  * Até quando o professor mexe na chamada: fim da aula + 48 h (private.session_window_open,
  * D-S3-4). Até esse instante, inclusive, vale; depois, só o dono ou o admin.
  */
 export function sessionWindowEndsAt(startsAt: string | Date, durationMinutes: number): Date {
-  assertMinutes(durationMinutes);
-  const end = toInstant(startsAt).getTime() + durationMinutes * 60_000;
+  const end = sessionEndsAt(startsAt, durationMinutes).getTime();
   return new Date(end + CORRECTION_WINDOW_HOURS * 3_600_000);
+}
+
+/**
+ * Quanto falta, em milissegundos, de `now` até um instante: positivo antes dele, zero ou
+ * negativo quando ele já chegou. Ex.: msUntil(aula.starts_at) > 0 → a aula ainda não começou.
+ */
+export function msUntil(instant: string | Date, now: Date = new Date()): number {
+  return toInstant(instant).getTime() - now.getTime();
 }
 
 // ---------------------------------------------------------------- frequência e faixa etária

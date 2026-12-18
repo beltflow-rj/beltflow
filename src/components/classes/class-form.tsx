@@ -7,12 +7,12 @@ import { type ReactNode, startTransition, useActionState, useEffect, useRef } fr
 import { flushSync } from "react-dom";
 import { get, useFieldArray, useForm, useWatch } from "react-hook-form";
 
+import { ScheduleSummary } from "@/components/classes/time-range";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { AUDIENCE_LABELS, CLASS_AUDIENCES } from "@/lib/classes/domain";
 import { type ClassFormValues, INACTIVE_DEFAULT_INSTRUCTOR_HINT } from "@/lib/classes/form-data";
-import { formatScheduleSummary } from "@/lib/classes/format";
 import { type ActionState, initialActionState } from "@/lib/forms";
 import { CLASS_LIMITS, classSchema } from "@/lib/validations/classes";
 
@@ -364,7 +364,9 @@ export function ClassForm({
         {preview.length > 0 ? (
           <p className="text-sm">
             <span className="text-muted-foreground">Resumo: </span>
-            <span className="tabular-nums">{formatScheduleSummary(preview)}</span>
+            <span className="tabular-nums">
+              <ScheduleSummary schedules={preview} />
+            </span>
           </p>
         ) : null}
 

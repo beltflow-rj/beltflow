@@ -18,8 +18,10 @@ import {
   isOutsideAgeRange,
   isWeekday,
   lastNDaysRange,
+  msUntil,
   SESSION_STATUS_LABELS,
   SESSION_STATUSES,
+  sessionEndsAt,
   sessionWindowEndsAt,
   todayIn,
   WEEKDAY_LABELS,
@@ -399,6 +401,45 @@ describe("sessionWindowEndsAt (fim da aula + 48 h)", () => {
     expect(() => sessionWindowEndsAt("2026-12-18T22:00:00Z", -1)).toThrow(RangeError);
     expect(() => sessionWindowEndsAt("2026-12-18T22:00:00Z", 1.5)).toThrow(RangeError);
     expect(() => sessionWindowEndsAt("2026-12-18T22:00:00", 90)).toThrow(RangeError);
+  });
+});
+
+describe("sessionEndsAt e msUntil (antes do início e do fim da aula: só avisos)", () => {
+  it("fim da aula = início + duração, com Date ou com o texto do Supabase", () => {
+    expect(sessionEndsAt("2026-12-18T22:00:00+00:00", 90).toISOString()).toBe(
+      "2026-12-18T23:30:00.000Z",
+    );
+    expect(sessionEndsAt(new Date("2026-12-18T22:00:00Z"), 60).toISOString()).toBe(
+      "2026-12-18T23:00:00.000Z",
+    );
+    expect(sessionEndsAt("2026-12-18T19:00:00-03:00", 60).toISOString()).toBe(
+      "2026-12-18T23:00:00.000Z",
+    );
+  });
+
+  it("o prazo do professor continua sendo o fim da aula + 48 h", () => {
+    const start = "2026-12-18T22:00:00Z";
+    expect(sessionWindowEndsAt(start, 90).getTime() - sessionEndsAt(start, 90).getTime()).toBe(
+      CORRECTION_WINDOW_HOURS * 3_600_000,
+    );
+  });
+
+  it("msUntil: positivo antes do instante, zero nele e negativo depois", () => {
+    const start = "2026-12-18T22:00:00Z";
+    expect(msUntil(start, new Date("2026-12-18T21:59:00Z"))).toBe(60_000);
+    expect(msUntil(start, new Date("2026-12-18T22:00:00Z"))).toBe(0);
+    expect(msUntil(start, new Date("2026-12-18T22:00:01Z"))).toBe(-1_000);
+    // Aula das 19:00 (São Paulo) com 90 minutos, às 20:00: começou e ainda não terminou.
+    const now = new Date("2026-12-18T23:00:00Z");
+    expect(msUntil(start, now)).toBeLessThan(0);
+    expect(msUntil(sessionEndsAt(start, 90), now)).toBe(30 * 60_000);
+  });
+
+  it("recusa duração inválida e instante sem fuso", () => {
+    expect(() => sessionEndsAt("2026-12-18T22:00:00Z", -1)).toThrow(RangeError);
+    expect(() => sessionEndsAt("2026-12-18T22:00:00Z", 1.5)).toThrow(RangeError);
+    expect(() => sessionEndsAt("2026-12-18T22:00:00", 90)).toThrow(RangeError);
+    expect(() => msUntil("2026-12-18T22:00:00")).toThrow(RangeError);
   });
 });
 

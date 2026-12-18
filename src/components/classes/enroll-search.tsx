@@ -6,6 +6,7 @@ import {
   useActionState,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -53,19 +54,36 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const [isSearching, startSearch] = useTransition();
+  // A busca mais nova, para a matrícula decidir o que sobra dela quando termina.
+  const latestSearch = useRef(search);
+  useLayoutEffect(() => {
+    latestSearch.current = search;
+  });
 
   const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
     const result = await enrollStudentAction(slug, prev, formData);
     if (result.status === "success") {
-      // Quem acabou de entrar sai dos resultados (ele aparece na lista de matriculados).
+      // Quem acabou de entrar sai dos resultados (ele aparece na lista de matriculados). Se era o
+      // último da busca (busca pela matrícula, por exemplo), a busca recomeça vazia: "Nenhum
+      // aluno encontrado" logo abaixo de "Aluno matriculado na turma." diria o contrário.
       const enrolledId = formData.get("studentId");
-      startTransition(() =>
-        setSearch((current) =>
-          current.status === "done"
-            ? { ...current, students: current.students.filter((s) => s.id !== enrolledId) }
-            : current,
-        ),
-      );
+      const current = latestSearch.current;
+      const remaining =
+        current.status === "done" ? current.students.filter((s) => s.id !== enrolledId) : [];
+      startTransition(() => {
+        if (current.status === "done" && remaining.length === 0) {
+          clearTimeout(timer.current);
+          latest.current += 1;
+          setQuery("");
+          setSearch({ status: "idle" });
+          return;
+        }
+        setSearch((now) =>
+          now.status === "done"
+            ? { ...now, students: now.students.filter((s) => s.id !== enrolledId) }
+            : now,
+        );
+      });
     }
     return result;
   }, initialActionState);
