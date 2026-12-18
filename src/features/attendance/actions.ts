@@ -18,7 +18,7 @@ import { requireAcademy } from "@/lib/data/academies";
 import { searchDropInCandidates } from "@/lib/data/attendance";
 import { classExists, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
+import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -129,10 +129,12 @@ export async function openSessionAction(
  * Grava marcações de uma aula (record_attendance), um aluno ou vários (até 300) por vez:
  * argumentos simples, chamada direto pelo componente da chamada a cada toque. status null apaga
  * a marcação (use só para "Remover avulso"). NÃO revalida nada: a tela mantém o próprio estado
- * (otimista) sem recarregar. `saved` = linhas que mudaram de fato. Na falha da RPC, `code` traz a
- * chave do erro: com a aula conferida nesta academia, "not_found" é de um aluno, e a chamada
- * isola o aluno que falhou (ATTENDANCE_ENTRY_ERROR_CODES). Aula de outra academia (ou
- * inexistente) falha sem `code`: vale para o envio inteiro.
+ * (otimista) sem recarregar. `saved` = linhas que mudaram de fato; `at`, o instante do servidor
+ * depois da gravação (a chamada o compara com o instante do retrato da página). Na falha da RPC,
+ * `code` traz a chave do erro, só quando é uma das nossas (dbErrorKey): a RPC recusou, e nada foi
+ * gravado. Com a aula conferida nesta academia, "not_found" é de um aluno, e a chamada isola o
+ * aluno que falhou (ATTENDANCE_ENTRY_ERROR_CODES). Sem `code` (aula de outra academia, erro do
+ * sistema), a falha vale para o envio inteiro, e a chamada trata a marcação como talvez gravada.
  */
 export async function recordAttendanceAction(
   slug: string,
@@ -157,8 +159,13 @@ export async function recordAttendanceAction(
     "record_attendance",
     recordAttendanceArgs(parsed.data.sessionId, parsed.data.entries),
   );
-  if (error) return { ok: false, error: translateDbError(error), code: error.message };
-  return { ok: true, saved: data ?? 0 };
+  if (error) {
+    // Só a chave conhecida vai ao navegador; a mensagem bruta do banco fica no servidor.
+    const code = dbErrorKey(error);
+    return { ok: false, error: translateDbError(error), ...(code ? { code } : {}) };
+  }
+  // Depois da gravação: um retrato da página feito antes deste instante pode não ter a marcação.
+  return { ok: true, saved: data ?? 0, at: Date.now() };
 }
 
 function closedMessage(absences: number): string {

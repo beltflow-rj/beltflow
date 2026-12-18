@@ -7,9 +7,12 @@ import { RollPill } from "@/components/classes/roll-badges";
 import { RollInstructorForm } from "@/components/classes/roll-instructor-form";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { RollWorkspace } from "@/components/classes/roll-workspace";
+import { SessionStartHint } from "@/components/classes/session-start-hint";
 import { SessionStatusBadge } from "@/components/classes/session-status-badge";
-import { formatDayHeading, formatTimeRange } from "@/lib/classes/format";
+import { TimeRange } from "@/components/classes/time-range";
+import { formatDayHeading, formatRollTitle } from "@/lib/classes/format";
 import { attendancePath, classPath } from "@/lib/classes/paths";
+import { enrollFromRollAllowed } from "@/lib/classes/roll";
 import { isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { getSessionRoll, type SessionRoll } from "@/lib/data/attendance";
@@ -85,7 +88,7 @@ export default async function RollPage({
   params,
 }: PageProps<"/app/[academySlug]/attendance/[sessionId]">) {
   const { academySlug, sessionId } = await params;
-  const { academy, membership } = await requireAcademy(academySlug);
+  const { academy, membership, user } = await requireAcademy(academySlug);
   const role = membership.role;
   // O financeiro não vê o detalhe das presenças (D-S3-10): para ele esta página não existe.
   if (!can.seeAttendanceDetails(role)) notFound();
@@ -98,12 +101,12 @@ export default async function RollPage({
   const backHref = isAttendanceDateAllowed(session.sessionDate, roll.today)
     ? attendanceDayHref(slug, session.sessionDate, roll.today)
     : attendancePath(slug);
-  const when = `${formatDayHeading(session.sessionDate, roll.today)}, ${formatTimeRange(session.startTime, session.endTime)}`;
 
   // Celular primeiro: o cabeçalho é enxuto para "Marcar todos presentes" e o primeiro aluno
-  // aparecerem sem rolar a tela (375 × 812 e 390 × 664).
+  // aparecerem sem rolar a tela (375 × 812 e 390 × 664), inclusive com o aviso "Esta aula começa
+  // às 19:00." (espaços menores no celular; no computador, os de sempre).
   return (
-    <div className="mt-2 grid min-w-0 gap-4 sm:gap-6">
+    <div className="mt-2 grid min-w-0 gap-3 sm:gap-6">
       {/* Links com 44 px de área de toque, mas a linha ocupa só a altura do texto (-my-2.5). */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
         <Link
@@ -121,10 +124,17 @@ export default async function RollPage({
         </Link>
       </div>
 
-      <header className="grid min-w-0 gap-3">
+      <header className="grid min-w-0 gap-2 sm:gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl leading-tight break-words sm:text-3xl">{roll.class.name}</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">{when}</p>
+          <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">
+            {formatDayHeading(session.sessionDate, roll.today)},{" "}
+            <TimeRange start={session.startTime} end={session.endTime} />
+          </p>
+          {/* Aula aberta antes do início: só um aviso (UX-25), nunca um bloqueio. */}
+          {session.startsLater ? (
+            <SessionStartHint startsAt={session.startsAt} startTime={session.startTime} />
+          ) : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SessionStatusBadge
@@ -150,6 +160,16 @@ export default async function RollPage({
         key={session.id}
         slug={slug}
         sessionId={session.id}
+        userId={user.id}
+        title={formatRollTitle(
+          roll.class.name,
+          session.sessionDate,
+          session.startTime,
+          session.endTime,
+        )}
+        endsAt={session.endsAt}
+        endTime={session.endTime}
+        renderedAt={roll.renderedAt}
         status={session.status}
         canEdit={roll.canEdit}
         canClose={roll.canClose}
@@ -158,7 +178,16 @@ export default async function RollPage({
         onLeave={roll.onLeave}
         dropIns={roll.dropIns}
         others={roll.others}
-        enrollHref={can.manageEnrollments(role) ? classPath(slug, roll.class.id) : null}
+        enrollHref={
+          enrollFromRollAllowed(role, {
+            classArchived: roll.class.archived,
+            sessionStatus: session.status,
+            sessionDate: session.sessionDate,
+            today: roll.today,
+          })
+            ? classPath(slug, roll.class.id)
+            : null
+        }
         notice={<EditNotice roll={roll} role={role} />}
       />
     </div>

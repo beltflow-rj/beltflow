@@ -6,42 +6,61 @@ import {
   ChevronDown,
   CircleAlert,
   ClipboardCheck,
+  Clock,
   LoaderCircle,
   RotateCcw,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type Ref, useEffect, useId, useReducer, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
-import { RollRowItem } from "@/components/classes/roll-row";
+import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
 import {
-  createRollSender,
+  closeListText,
+  failedRows,
   failureSummary,
   groupRows,
   hasAnyMark,
   initRollState,
-  isNoop,
+  leaveWarningCount,
+  mainFailedCount,
+  markAllDoneText,
+  markTapAction,
+  removeDropInAction,
   retryEntries,
   type RollEntry,
+  type RollEvent,
   rollCounts,
+  type RollGroupName,
   type RollGroupsInput,
-  rollReducer,
   type RollRow,
-  type RollSender,
   rollSync,
   someMainMarked,
   unmarkedMainIds,
   unsavedLeaveMessage,
 } from "@/components/classes/roll-state";
+import { rollStore } from "@/components/classes/roll-store";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { recordAttendanceAction } from "@/features/attendance/actions";
-import type { AttendanceStatus, SessionStatus } from "@/lib/classes/domain";
-import { formatStudentCount } from "@/lib/classes/format";
+import { type AttendanceStatus, msUntil, type SessionStatus } from "@/lib/classes/domain";
+import { sessionNotEndedText } from "@/lib/classes/format";
+import { rollPath } from "@/lib/classes/paths";
 import type { DropInCandidate } from "@/lib/classes/results";
 import type { RollStudent } from "@/lib/classes/roll";
 import type { ActionState } from "@/lib/forms";
@@ -63,6 +82,21 @@ export type SessionFormAction<T> = {
 export type RollCallProps = {
   slug: string;
   sessionId: string;
+  /** Usuário da página: a memória da chamada na aba é dele (roll-store.ts). */
+  userId: string;
+  /**
+   * Turma, dia e horário da aula, para o aviso que aparece fora da chamada quando uma marcação
+   * não é salva depois de a pessoa sair dela: "Treino livre, 18/12, 07:00–08:00".
+   */
+  title: string;
+  /** Fim da aula (instante ISO) e a hora dele no fuso da academia ("20:30"): aviso no fechamento. */
+  endsAt: string;
+  endTime: string;
+  /**
+   * Instante do servidor (ms) em que as listas desta renderização foram lidas do banco. Uma linha
+   * com gravação confirmada depois dele fica com o que ela sabe (o retrato é mais velho).
+   */
+  renderedAt: number;
   /** Status da aula no último retrato do banco (cancelada: lista simples, sem contagens). */
   status: SessionStatus;
   /** Registrar e corrigir marcações, incluir e remover avulso (canEditSession). */
@@ -85,29 +119,57 @@ export type RollCallProps = {
 
 /**
  * Clique que leva a outra página do app sem abrir aba nova (link do topo, menu, card): a chamada
- * vai ser desmontada. Outro site fica com o beforeunload do navegador.
+ * vai ser desmontada. Devolve o endereço de destino; null quando o clique não sai da página.
+ * Outro site fica com o beforeunload do navegador.
  */
-function leavesPage(event: MouseEvent): boolean {
-  if (event.defaultPrevented || event.button !== 0) return false;
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+function leavingTo(event: MouseEvent): URL | null {
+  if (event.defaultPrevented || event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-  if (!(link instanceof HTMLAnchorElement)) return false;
-  if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return false;
+  if (!(link instanceof HTMLAnchorElement)) return null;
+  if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return null;
   const url = new URL(link.href, window.location.href);
-  if (url.origin !== window.location.origin) return false;
-  return url.pathname !== window.location.pathname || url.search !== window.location.search;
+  if (url.origin !== window.location.origin) return null;
+  return url.pathname !== window.location.pathname || url.search !== window.location.search
+    ? url
+    : null;
+}
+
+/** Título de cada grupo da chamada: recebe o foco quando uma linha some com o foco nela. */
+const GROUP_TITLE_IDS: Record<RollGroupName, string> = {
+  main: "roll-main-title",
+  onLeave: "roll-onleave-title",
+  dropIns: "roll-dropins-title",
+  others: "roll-others-title",
+};
+
+/** Controle principal da linha, para onde o foco vai depois de "Tentar de novo" ou "Tentar todas". */
+function rowControl(row: RollRow, status: AttendanceStatus | null): HTMLElement | null {
+  if (row.group === "dropIns" || status === null) {
+    return document.getElementById(rollControlId(row.studentId, "remove"));
+  }
+  return document.getElementById(rollControlId(row.studentId, status));
 }
 
 /**
  * A chamada de uma aula, no celular, no tatame. Cada toque grava na hora (recordAttendanceAction)
  * com a tela otimista e sem recarregar a página. As regras de sequência e de falha estão em
- * roll-state.ts. Quando a página renderiza de novo (fechar ou cancelar a aula, outro aparelho,
- * revalidação), a chamada se reconstrói com o retrato novo do banco (rebase), sem perder a
- * gravação a caminho nem a falha à espera de "Tentar de novo". Monte com key={sessionId}.
+ * roll-state.ts. O estado e a fila de envio moram na memória da aba (roll-store.ts), não no
+ * componente: sair da chamada de qualquer jeito (link, voltar do navegador, gesto de voltar) não
+ * para as gravações, e o que falhar depois aparece no aviso do layout da academia. Ao voltar, a
+ * chamada mostra de novo o que está a caminho e o que falhou. Quando a página renderiza de novo
+ * (fechar ou cancelar a aula, outro aparelho, revalidação), a chamada se reconstrói com o retrato
+ * novo do banco (rebase), sem perder a gravação a caminho nem a falha à espera de "Tentar de
+ * novo". Monte com key={sessionId}.
  */
 export function RollCall({
   slug,
   sessionId,
+  userId,
+  title,
+  endsAt,
+  endTime,
+  renderedAt,
   status,
   canEdit,
   canClose,
@@ -122,30 +184,74 @@ export function RollCall({
   notice,
 }: RollCallProps) {
   const router = useRouter();
-  const [state, dispatch] = useReducer(
-    rollReducer,
-    { main, onLeave, dropIns, others },
-    initRollState,
+  // Retrato do banco desta renderização (as listas chegam como objetos novos só quando o
+  // servidor renderiza a página).
+  const groups = useMemo<RollGroupsInput>(
+    () => ({ main, onLeave, dropIns, others }),
+    [main, onLeave, dropIns, others],
   );
-  // Retrato novo do banco (as listas chegam como objetos novos só quando o servidor renderiza).
-  const [snapshot, setSnapshot] = useState<RollGroupsInput>({ main, onLeave, dropIns, others });
-  if (
-    snapshot.main !== main ||
-    snapshot.onLeave !== onLeave ||
-    snapshot.dropIns !== dropIns ||
-    snapshot.others !== others
-  ) {
-    const groups = { main, onLeave, dropIns, others };
-    setSnapshot(groups);
-    dispatch({ type: "rebase", groups });
-  }
-  const requestSeq = useRef(0);
-  const sender = useRef<RollSender | null>(null);
+  const cancelled = status === "cancelled";
+  // O que a tela mostra antes de a chamada entrar na memória da aba (servidor e hidratação).
+  const [initial] = useState(() => initRollState(groups, { renderedAt, cancelled }));
+  const state = useSyncExternalStore(
+    rollStore.subscribe,
+    () => rollStore.getState(sessionId) ?? initial,
+    () => initial,
+  );
+  const dispatch = useCallback(
+    (event: RollEvent) => rollStore.dispatch(sessionId, event),
+    [sessionId],
+  );
   const changed = useRef(false);
+
+  // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
+  // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
+  const opening = useRef({ groups, renderedAt, cancelled, title });
+  useLayoutEffect(() => {
+    opening.current = { groups, renderedAt, cancelled, title };
+  });
+
+  // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar. Numa
+  // visita seguinte, o que ficou na aba (gravação a caminho, falha, gravação confirmada depois
+  // deste retrato) se reconstrói sobre ele.
+  useLayoutEffect(() => {
+    const atOpen = opening.current;
+    rollStore.open(sessionId, {
+      label: { userId, slug, href: rollPath(slug, sessionId), title: atOpen.title },
+      initial,
+      groups: atOpen.groups,
+      renderedAt: atOpen.renderedAt,
+      cancelled: atOpen.cancelled,
+      send: (entries) => recordAttendanceAction(slug, sessionId, entries),
+    });
+    return () => rollStore.close(sessionId);
+  }, [userId, slug, sessionId, initial]);
+
+  // Retrato novo do banco (fechar, cancelar, outro aparelho, revalidação): a chamada se reconstrói
+  // com ele, antes de a tela ser pintada.
+  const seenGroups = useRef(groups);
+  useLayoutEffect(() => {
+    if (seenGroups.current === groups) return;
+    seenGroups.current = groups;
+    dispatch({ type: "rebase", groups, renderedAt, cancelled });
+  }, [groups, renderedAt, cancelled, dispatch]);
+
+  // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
+  // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
+  // teclado ou leitor de tela continua no mesmo ponto da lista).
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useLayoutEffect(() => {
+    const find = focusNext.current;
+    if (!find) return;
+    focusNext.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    find()?.focus();
+  });
+  const markAllDoneRef = useRef<HTMLParagraphElement>(null);
 
   // Fechando ou cancelando: nada de toque novo, que chegaria ao banco depois do fechamento.
   const locked = close.pending || cancel.pending;
-  const cancelled = status === "cancelled";
   const counts = rollCounts(state);
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
@@ -158,7 +264,7 @@ export function RollCall({
     if (!hasSaved) return;
     const timer = setTimeout(() => dispatch({ type: "settleSaved" }), SAVED_VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [hasSaved, savedVersion]);
+  }, [hasSaved, savedVersion, dispatch]);
 
   // Leitor de tela: um anúncio que junta os resultados, sem um aviso por toque.
   const hasUnannounced = state.unannounced.saved > 0 || state.unannounced.failed.length > 0;
@@ -166,22 +272,29 @@ export function RollCall({
     if (!hasUnannounced) return;
     const timer = setTimeout(() => dispatch({ type: "announce" }), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [hasUnannounced]);
+  }, [hasUnannounced, dispatch]);
 
-  // Marcação a caminho ou que falhou: sair perderia o aviso (e a marcação, se falhar). Fechar a
-  // aba ou recarregar: o navegador pede confirmação. Link do app (topo, menu, card): a chamada
-  // pergunta antes de navegar.
-  const unsaved = sync.pending + sync.failed;
+  // Marcação a caminho ou que falhou. Fechar a aba, recarregar ou "Sair" perderia a memória da
+  // aba: o navegador pede confirmação. Link do app (topo, menu, card): a fila continua fora da
+  // chamada, e na academia o aviso do layout mostra o que falhar (roll-store.ts); por isso a
+  // chamada só pergunta antes de navegar quando há falha na tela, ou, para fora da academia, também
+  // com gravação a caminho (leaveWarningCount). O voltar do navegador não passa por aqui.
+  const { pending: pendingSaves, failed: failedSaves } = sync;
   useEffect(() => {
-    if (unsaved === 0) return;
-    const message = unsavedLeaveMessage(unsaved);
+    if (pendingSaves + failedSaves === 0) return;
     const warnUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       // Navegadores antigos só pedem confirmação com returnValue preenchido.
       event.returnValue = "";
     };
     const guardLinks = (event: MouseEvent) => {
-      if (!leavesPage(event) || window.confirm(message)) return;
+      const url = leavingTo(event);
+      if (!url) return;
+      const count = leaveWarningCount(url.pathname, slug, {
+        pending: pendingSaves,
+        failed: failedSaves,
+      });
+      if (count === 0 || window.confirm(unsavedLeaveMessage(count))) return;
       event.preventDefault();
       event.stopPropagation();
     };
@@ -192,7 +305,7 @@ export function RollCall({
       window.removeEventListener("beforeunload", warnUnload);
       window.removeEventListener("click", guardLinks, true);
     };
-  }, [unsaved]);
+  }, [pendingSaves, failedSaves, slug]);
 
   // As marcações não revalidam nada (a chamada guarda o próprio estado), então o Next mantém no
   // cache de voltar/avançar as páginas como estavam antes dos toques. Ao sair depois de marcar,
@@ -200,31 +313,24 @@ export function RollCall({
   // início) já mostra as marcações que ainda estavam a caminho.
   useEffect(() => {
     const flag = changed;
-    const queue = sender;
     return () => {
       if (!flag.current) return;
-      void (queue.current?.idle() ?? Promise.resolve()).then(() => router.refresh());
+      void rollStore.idle(sessionId).then(() => router.refresh());
     };
-  }, [router]);
-
-  function nextRequest(): number {
-    requestSeq.current += 1;
-    return requestSeq.current;
-  }
+  }, [router, sessionId]);
 
   /** Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). */
   function send(entries: readonly RollEntry[], request: number) {
     changed.current = true;
-    sender.current ??= createRollSender(
-      (batch) => recordAttendanceAction(slug, sessionId, batch),
-      (batch, result) => dispatch({ type: "resolve", entries: batch, result }),
+    rollStore.send(
+      sessionId,
+      entries.map((entry) => ({ ...entry, request })),
     );
-    void sender.current.push(entries.map((entry) => ({ ...entry, request })));
   }
 
   function submit(entries: readonly RollEntry[]) {
     if (entries.length === 0) return;
-    const request = nextRequest();
+    const request = rollStore.nextRequest();
     dispatch({ type: "request", request, entries });
     send(entries, request);
   }
@@ -237,40 +343,65 @@ export function RollCall({
   function handleMark(studentId: string, status: AttendanceStatus) {
     const row = editableRow(studentId);
     if (!row) return;
-    if (isNoop(row, status)) {
-      // Nunca desmarca por toque repetido. Depois de uma falha, ficar com o que o banco tem
-      // encerra o aviso (a linha diz qual marcação não foi salva).
-      if (row.sync === "failed") dispatch({ type: "dismissFailure", studentId });
-      return;
+    // Nunca desmarca por toque repetido. Depois de uma falha, ficar com a marcação que a tela
+    // mostra encerra o aviso; se a mudança que falhou pode ter sido gravada (sem resposta do
+    // banco), a marcação mostrada vai de novo ao banco, para ele ficar igual à tela.
+    switch (markTapAction(row, status)) {
+      case "send":
+        submit([{ studentId, status }]);
+        return;
+      case "dismiss":
+        dispatch({ type: "dismissFailure", studentId });
+        return;
+      case "none":
+        return;
     }
-    submit([{ studentId, status }]);
   }
 
   function handleRemoveDropIn(studentId: string) {
     const row = editableRow(studentId);
-    if (!row || row.group !== "dropIns") return;
-    if (row.saved === null && row.shown === null && row.sync !== "pending") {
-      // Inclusão que nunca chegou ao banco (ou que falhou): só sai da tela.
-      dispatch({ type: "discardRow", studentId });
-      return;
+    if (!row) return;
+    switch (removeDropInAction(row)) {
+      case "send":
+        submit([{ studentId, status: null }]);
+        return;
+      case "discard":
+        // Inclusão que o banco recusou: só sai da tela.
+        dispatch({ type: "discardRow", studentId });
+        return;
+      case "none":
+        return;
     }
-    if (!isNoop(row, null)) submit([{ studentId, status: null }]);
   }
 
   function handleRetry(studentId: string) {
     const row = editableRow(studentId);
     if (!row?.failure) return;
-    submit([{ studentId, status: row.failure.status }]);
+    const status = row.failure.status;
+    focusNext.current = () => rowControl(row, status);
+    submit([{ studentId, status }]);
   }
 
   function retryAll() {
     if (!canEdit || locked) return;
+    const [first] = failedRows(state);
+    if (!first) return;
+    const status = first.failure?.status ?? null;
+    focusNext.current = () => rowControl(first, status);
     submit(retryEntries(state));
   }
 
   function markAllPresent() {
     if (!canEdit || locked) return;
-    submit(unmarkedMainIds(state).map((studentId) => ({ studentId, status: "present" as const })));
+    const ids = unmarkedMainIds(state);
+    if (ids.length === 0) return;
+    focusNext.current = () => markAllDoneRef.current;
+    submit(ids.map((studentId) => ({ studentId, status: "present" as const })));
+  }
+
+  /** A linha saiu da tela com o foco nela (avulso removido, aluno que mudou de grupo). */
+  function handleRowFocusLost(group: RollGroupName) {
+    document.getElementById(GROUP_TITLE_IDS[group])?.focus();
   }
 
   function addDropIn(student: DropInCandidate) {
@@ -279,7 +410,7 @@ export function RollCall({
       handleMark(student.id, "present");
       return;
     }
-    const request = nextRequest();
+    const request = rollStore.nextRequest();
     dispatch({ type: "addDropIn", request, student });
     send([{ studentId: student.id, status: "present" }], request);
   }
@@ -308,6 +439,7 @@ export function RollCall({
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
         onRetry={handleRetry}
+        onFocusLost={handleRowFocusLost}
       />
     ));
 
@@ -342,12 +474,16 @@ export function RollCall({
 
       <section aria-labelledby="roll-main-title" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="roll-main-title" className={cn("text-xl", compactTitle && "max-sm:sr-only")}>
+          <h2
+            id="roll-main-title"
+            tabIndex={-1}
+            className={cn("text-xl", compactTitle && "max-sm:sr-only")}
+          >
             Alunos da turma{cancelled ? ` (${mainRows.length})` : null}
           </h2>
           {canEdit && mainRows.length > 0 ? (
-            // O lugar do botão fica reservado: quando todos têm marcação, entra um aviso da mesma
-            // altura, e a lista não sobe no meio dos toques.
+            // O lugar do botão fica reservado: quando não sobra ninguém sem marcação, entra um
+            // aviso da mesma altura, e a lista não sobe no meio dos toques.
             unmarked.length > 0 ? (
               <Button
                 type="button"
@@ -361,10 +497,7 @@ export function RollCall({
                   : "Marcar todos presentes"}
               </Button>
             ) : (
-              <p className="text-muted-foreground flex h-12 items-center gap-2 text-sm font-semibold">
-                <CheckCheck className="text-success size-5 shrink-0" aria-hidden />
-                Todos da lista têm marcação.
-              </p>
+              <MarkAllDone ref={markAllDoneRef} failed={mainFailedCount(state)} />
             )
           ) : null}
         </div>
@@ -390,15 +523,18 @@ export function RollCall({
       {onLeaveRows.length > 0 ? (
         <details className="group bg-card min-w-0 rounded-xl border">
           {/* Sem o marcador padrão (some com display flex em alguns navegadores): a seta mostra que abre. */}
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
-            Em licença ({onLeaveRows.length})
+          <summary
+            id="roll-onleave-title"
+            className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden"
+          >
+            Afastados ({onLeaveRows.length})
             <ChevronDown
               className="text-muted-foreground ease-brand size-5 shrink-0 transition-transform duration-220 group-open:rotate-180"
               aria-hidden
             />
           </summary>
           <p className="text-muted-foreground border-t px-4 pt-3 text-sm">
-            Aluno em licença não leva falta ao fechar a chamada.
+            Aluno afastado não leva falta ao fechar a chamada.
           </p>
           <ul className="divide-y">{rowList(onLeaveRows)}</ul>
         </details>
@@ -407,7 +543,7 @@ export function RollCall({
       {dropInRows.length > 0 || canEdit ? (
         <section aria-labelledby="roll-dropins-title" className="grid min-w-0 gap-3">
           <div>
-            <h2 id="roll-dropins-title" className="text-xl">
+            <h2 id="roll-dropins-title" tabIndex={-1} className="text-xl">
               Avulsos
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
@@ -432,7 +568,7 @@ export function RollCall({
       {otherRows.length > 0 ? (
         <section aria-labelledby="roll-others-title" className="grid min-w-0 gap-3">
           <div>
-            <h2 id="roll-others-title" className="text-xl">
+            <h2 id="roll-others-title" tabIndex={-1} className="text-xl">
               Saíram da lista ({otherRows.length})
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
@@ -459,8 +595,11 @@ export function RollCall({
               disabled={locked}
               pendingSaves={sync.pending}
               failedSaves={sync.failed}
+              listSize={mainRows.length}
               unmarked={counts.unmarked}
               hasOnLeave={onLeaveRows.length > 0}
+              endsAt={endsAt}
+              endTime={endTime}
             />
           ) : null}
           {showCancel ? (
@@ -477,6 +616,28 @@ export function RollCall({
   );
 }
 
+/**
+ * No lugar de "Marcar todos presentes" quando não sobra ninguém sem marcação. Recebe o foco
+ * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva, diz
+ * quantas faltam, com o ícone de alerta.
+ */
+function MarkAllDone({ ref, failed }: { ref: Ref<HTMLParagraphElement>; failed: number }) {
+  const Icon = failed > 0 ? CircleAlert : CheckCheck;
+  return (
+    <p
+      ref={ref}
+      tabIndex={-1}
+      className="text-muted-foreground flex h-12 items-center gap-2 rounded-lg text-sm font-semibold"
+    >
+      <Icon
+        className={cn("size-5 shrink-0", failed > 0 ? "text-destructive" : "text-success")}
+        aria-hidden
+      />
+      {markAllDoneText(failed)}
+    </p>
+  );
+}
+
 /** Resultado de "Fechar chamada" ou "Cancelar aula"; no sucesso, recebe o foco (o botão sumiu). */
 function ResultMessage({ state }: { state: ActionState<unknown> }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -490,14 +651,6 @@ function ResultMessage({ state }: { state: ActionState<unknown> }) {
       <FormMessage state={state} />
     </div>
   );
-}
-
-/**
- * `disabled` só quando é para travar: o SubmitButton espalha as props depois de calcular o
- * próprio disabled (pendente), e um `disabled={false}` explícito destravaria o botão no envio.
- */
-function blocked(isBlocked: boolean): { disabled?: true } {
-  return isBlocked ? { disabled: true } : {};
 }
 
 /** "Voltar" de um passo de confirmação: parado enquanto o envio está no ar. */
@@ -528,17 +681,27 @@ function CloseRollControl({
   disabled,
   pendingSaves,
   failedSaves,
+  listSize,
   unmarked,
   hasOnLeave,
+  endsAt,
+  endTime,
 }: {
   action: (formData: FormData) => void;
   disabled: boolean;
   pendingSaves: number;
   failedSaves: number;
+  /** Alunos da lista principal (0: ninguém leva falta). */
+  listSize: number;
   unmarked: number;
   hasOnLeave: boolean;
+  /** Fim da aula (instante ISO) e a hora dele no fuso da academia. */
+  endsAt: string;
+  endTime: string;
 }) {
   const [confirming, setConfirming] = useState(false);
+  // A aula ainda não tinha terminado quando a pessoa tocou em "Fechar chamada" (só aviso).
+  const [early, setEarly] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -546,7 +709,11 @@ function CloseRollControl({
   const waiting = pendingSaves > 0;
 
   function open() {
-    flushSync(() => setConfirming(true));
+    const beforeEnd = msUntil(endsAt) > 0;
+    flushSync(() => {
+      setEarly(beforeEnd);
+      setConfirming(true);
+    });
     const confirm = confirmRef.current;
     (confirm && !confirm.disabled ? confirm : backRef.current)?.focus();
   }
@@ -576,11 +743,15 @@ function CloseRollControl({
       <div id={descriptionId} className="grid gap-1 text-sm">
         <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
         <p>
-          {unmarked === 0
-            ? "Todos os alunos da lista já têm marcação."
-            : `Sem marcação agora: ${formatStudentCount(unmarked)}.`}
-          {hasOnLeave ? " Quem está em licença não leva falta." : null}
+          {closeListText(listSize, unmarked)}
+          {hasOnLeave ? " Quem está afastado não leva falta." : null}
         </p>
+        {early ? (
+          <p className="flex items-start gap-1.5">
+            <Clock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+            {sessionNotEndedText(endTime)}
+          </p>
+        ) : null}
         {waiting ? (
           <p className="text-muted-foreground flex items-start gap-1.5">
             <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
@@ -601,7 +772,7 @@ function CloseRollControl({
           ref={confirmRef}
           pendingLabel="Fechando…"
           aria-describedby={descriptionId}
-          {...blocked(waiting || disabled)}
+          disabled={waiting || disabled}
         >
           <ClipboardCheck aria-hidden />
           Confirmar e fechar
@@ -671,7 +842,7 @@ function CancelSessionControl({
         errors={failed ? state.fieldErrors?.reason : undefined}
       />
       <div className="flex flex-wrap gap-2">
-        <SubmitButton variant="destructive" pendingLabel="Cancelando…" {...blocked(disabled)}>
+        <SubmitButton variant="destructive" pendingLabel="Cancelando…" disabled={disabled}>
           <Ban aria-hidden />
           Confirmar cancelamento
         </SubmitButton>

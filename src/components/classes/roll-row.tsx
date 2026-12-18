@@ -8,6 +8,7 @@ import {
   RotateCcw,
   UserMinus,
 } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 
 import {
   ATTENDANCE_STATUS_STYLE,
@@ -15,7 +16,7 @@ import {
   DropInBadge,
 } from "@/components/classes/attendance-status-badge";
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
-import { failureLabel, type RollRow } from "@/components/classes/roll-state";
+import { failureLabel, type RollGroupName, type RollRow } from "@/components/classes/roll-state";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +33,14 @@ const PRESSED: Record<AttendanceStatus, string> = {
   absent: "border-destructive bg-destructive/15 font-bold",
   excused: "border-info bg-info/15 font-bold",
 };
+
+/**
+ * Id do botão de uma marcação (Presente, Falta, Justificada) ou de "Remover avulso" na linha do
+ * aluno: a chamada leva o foco até ele quando o botão usado sai da tela ("Tentar de novo").
+ */
+export function rollControlId(studentId: string, control: AttendanceStatus | "remove"): string {
+  return `roll-${control}-${studentId}`;
+}
 
 /** Base dos botões grandes da chamada: pelo menos 56 px de altura, ícone em cima do texto. */
 const TAP =
@@ -57,6 +66,7 @@ function RollAvatar({ name }: { name: string }) {
 }
 
 function MarkButton({
+  id,
   status,
   pressed,
   unsaved,
@@ -64,6 +74,7 @@ function MarkButton({
   describedBy,
   onClick,
 }: {
+  id: string;
   status: AttendanceStatus;
   pressed: boolean;
   /** A marcação que a pessoa escolheu e não foi salva: borda tracejada (a tela mostra o banco). */
@@ -75,6 +86,7 @@ function MarkButton({
   const { icon: Icon, tone } = ATTENDANCE_STATUS_STYLE[status];
   return (
     <button
+      id={id}
       type="button"
       aria-pressed={pressed}
       aria-describedby={describedBy}
@@ -156,6 +168,7 @@ export function RollRowItem({
   onMark,
   onRemoveDropIn,
   onRetry,
+  onFocusLost,
 }: {
   row: RollRow;
   /** O papel pode mexer nesta chamada agora. */
@@ -172,6 +185,11 @@ export function RollRowItem({
   onRemoveDropIn: (studentId: string) => void;
   /** "Tentar de novo" depois de uma falha. */
   onRetry: (studentId: string) => void;
+  /**
+   * A linha saiu da tela com o foco num botão dela (avulso removido, aluno que mudou de grupo):
+   * quem chama leva o foco para o título do grupo, e não para o começo da página.
+   */
+  onFocusLost?: (group: RollGroupName) => void;
 }) {
   const nameId = `roll-name-${row.studentId}`;
   const registrationId = `roll-registration-${row.studentId}`;
@@ -180,8 +198,27 @@ export function RollRowItem({
   const isDropIn = row.group === "dropIns";
   const failure = row.sync === "failed" ? row.failure : null;
 
+  // Ao sair da tela (a limpeza roda antes de o React tirar a linha do DOM), a linha ainda sabe se
+  // o foco estava nela. Os valores mais novos ficam numa ref: a limpeza só roda ao desmontar.
+  const itemRef = useRef<HTMLLIElement>(null);
+  const leaving = useRef({ group: row.group, onFocusLost });
+  useLayoutEffect(() => {
+    leaving.current = { group: row.group, onFocusLost };
+  });
+  useLayoutEffect(() => {
+    const item = itemRef.current;
+    const latest = leaving;
+    return () => {
+      if (!item?.contains(document.activeElement)) return;
+      latest.current.onFocusLost?.(latest.current.group);
+    };
+  }, []);
+
   return (
-    <li className="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-x-4 sm:px-4">
+    <li
+      ref={itemRef}
+      className="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-x-4 sm:px-4"
+    >
       <div className="flex min-w-0 items-center gap-3">
         <RollAvatar name={row.fullName} />
         <div className="min-w-0 flex-1">
@@ -205,6 +242,7 @@ export function RollRowItem({
               {row.shown ? <AttendanceStatusBadge status={row.shown} /> : null}
             </div>
             <button
+              id={rollControlId(row.studentId, "remove")}
               type="button"
               aria-describedby={describedBy}
               disabled={disabled}
@@ -220,6 +258,7 @@ export function RollRowItem({
             {ATTENDANCE_STATUSES.map((status) => (
               <MarkButton
                 key={status}
+                id={rollControlId(row.studentId, status)}
                 status={status}
                 pressed={row.shown === status}
                 unsaved={failure?.status === status}

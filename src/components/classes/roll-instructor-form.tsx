@@ -9,7 +9,7 @@ import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { setSessionInstructorAction } from "@/features/attendance/actions";
 import type { SlotInstructor } from "@/lib/classes/slots";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
 
 type Props = {
   slug: string;
@@ -40,11 +40,16 @@ function BackButton({ onClick }: { onClick: () => void }) {
 /**
  * Professor da aula: o nome e, para quem pode mexer na chamada, "Trocar professor" (select dos
  * professores ativos, vazio = sem professor). Um professor inativo aparece pelo nome, mas o
- * select começa vazio (nunca reenvia um professor inativo). Monte com key={sessionId}.
+ * select começa vazio (nunca reenvia um professor inativo). Sem conexão, o erro aparece no
+ * formulário, com o professor escolhido (settleFormAction). Monte com key={sessionId}.
  */
 export function RollInstructorForm({ slug, sessionId, instructor, options, canChange }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    setSessionInstructorAction.bind(null, slug, sessionId),
+    (prev, formData) =>
+      settleFormAction(
+        () => setSessionInstructorAction(slug, sessionId, prev, formData),
+        formValues(formData, ["instructorId"]),
+      ),
     initialActionState,
   );
   const [editing, setEditing] = useState(false);

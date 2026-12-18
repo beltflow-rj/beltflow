@@ -59,7 +59,7 @@ export type RollCounts = {
 export type RollGroups = {
   /** Matriculados na data, não arquivados, experimental ou ativo. */
   main: RollStudent[];
-  /** Matriculados na data, não arquivados, trancados (on_leave): grupo "Em licença", recolhido. */
+  /** Matriculados na data, não arquivados, afastados (on_leave): grupo "Afastados", recolhido. */
   onLeave: RollStudent[];
   /** Presenças avulsas (sem matrícula na turma na data). Só "Presente" ou "Remover avulso". */
   dropIns: RollStudent[];
@@ -151,6 +151,29 @@ export function buildRoll(input: {
     others: others.sort(byName),
     counts,
   };
+}
+
+/**
+ * A chamada vazia oferece "Matricular alunos na turma" só quando matricular agora enche esta
+ * chamada: quem matricula (can.manageEnrollments), turma não arquivada (a turma arquivada não
+ * recebe matrícula), aula não cancelada e aula de hoje (a matrícula vale a partir de hoje, e a
+ * chamada lista só quem estava matriculado na data da aula).
+ */
+export function enrollFromRollAllowed(
+  role: AcademyRole,
+  roll: {
+    classArchived: boolean;
+    sessionStatus: SessionStatus;
+    sessionDate: string;
+    today: string;
+  },
+): boolean {
+  return (
+    can.manageEnrollments(role) &&
+    !roll.classArchived &&
+    roll.sessionStatus !== "cancelled" &&
+    roll.sessionDate === roll.today
+  );
 }
 
 /** Por que a chamada está só leitura (null = editável). */

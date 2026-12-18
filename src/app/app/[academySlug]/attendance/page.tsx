@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { RollNotice } from "@/components/classes/roll-notice";
+import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -59,12 +60,15 @@ function OpenSessionRow({
   item: OpenSessionItem;
   today: string;
 }) {
-  const when = `${formatDayHeading(item.sessionDate, today)}, ${formatTimeRange(item.startTime, item.endTime)}`;
+  const day = formatDayHeading(item.sessionDate, today);
+  const when = `${day}, ${formatTimeRange(item.startTime, item.endTime)}`;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold wrap-anywhere">{item.className}</p>
-        <p className="text-muted-foreground text-sm">{when}</p>
+        <p className="text-muted-foreground text-sm">
+          {day}, <TimeRange start={item.startTime} end={item.endTime} />
+        </p>
         {item.action === "view" ? (
           <p className="text-muted-foreground mt-1 flex items-start gap-1.5 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />

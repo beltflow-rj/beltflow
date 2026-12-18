@@ -9,10 +9,12 @@ export type AttendanceEntryInput = { studentId: string; status: AttendanceStatus
 
 /**
  * Resultado de recordAttendanceAction: `saved` = linhas que mudaram de fato (0 se já estava assim).
- * Na falha, `code` é a chave do erro do banco (record_attendance), quando houver.
+ * `at` é o instante do servidor (ms) logo depois da gravação: a chamada compara com o instante do
+ * retrato da página (`renderedAt`) para saber qual dos dois é mais novo. Na falha, `code` é a chave
+ * do erro do banco (record_attendance), quando houver.
  */
 export type RecordAttendanceResult =
-  { ok: true; saved: number } | { ok: false; error: string; code?: string };
+  { ok: true; saved: number; at?: number } | { ok: false; error: string; code?: string };
 
 /**
  * Erros de record_attendance causados por UMA marcação do envio, e não pela aula: aluno que deixou

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionStatus } from "@/lib/classes/domain";
 import {
   buildRoll,
+  enrollFromRollAllowed,
   type RollMarkInput,
   type RollStudentInput,
   rollPermissions,
@@ -51,7 +52,7 @@ describe("buildRoll", () => {
     ],
   });
 
-  it("separa lista principal, em licença, avulsos e marcados que saíram depois", () => {
+  it("separa lista principal, afastados, avulsos e marcados que saíram depois", () => {
     expect(roll.main.map((s) => s.fullName)).toEqual(["Ana", "Bia", "Fábio"]);
     expect(roll.onLeave.map((s) => s.fullName)).toEqual(["Caio"]);
     expect(roll.dropIns.map((s) => s.fullName)).toEqual(["Gil"]);
@@ -203,5 +204,30 @@ describe("rollPermissions", () => {
       canEdit: false,
       readOnlyReason: "forbidden",
     });
+  });
+});
+
+describe("enrollFromRollAllowed (pages-PAGES-01)", () => {
+  const today = "2026-12-18";
+  const open = {
+    classArchived: false,
+    sessionStatus: "open" as SessionStatus,
+    sessionDate: today,
+    today,
+  };
+
+  it("só quando matricular agora enche esta chamada", () => {
+    for (const role of ["owner", "admin", "instructor"] as AcademyRole[]) {
+      expect(enrollFromRollAllowed(role, open)).toBe(true);
+      // Fechada hoje: quem entra hoje aparece na chamada de hoje (o dono ainda pode marcar).
+      expect(enrollFromRollAllowed(role, { ...open, sessionStatus: "closed" })).toBe(true);
+    }
+    // O financeiro não matricula.
+    expect(enrollFromRollAllowed("financial", open)).toBe(false);
+    // Aula de outro dia: a matrícula vale a partir de hoje e nunca entra nesta chamada.
+    expect(enrollFromRollAllowed("owner", { ...open, sessionDate: "2026-12-17" })).toBe(false);
+    // Turma arquivada não recebe matrícula; aula cancelada não tem chamada.
+    expect(enrollFromRollAllowed("owner", { ...open, classArchived: true })).toBe(false);
+    expect(enrollFromRollAllowed("owner", { ...open, sessionStatus: "cancelled" })).toBe(false);
   });
 });

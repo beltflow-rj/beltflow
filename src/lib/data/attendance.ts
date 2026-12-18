@@ -10,6 +10,8 @@ import {
   formatTimeInZone,
   isCalendarDate,
   lastNDaysRange,
+  msUntil,
+  sessionEndsAt,
   type SessionStatus,
   sessionWindowEndsAt,
   todayIn,
@@ -113,11 +115,18 @@ export type SessionRoll = {
     sessionDate: string;
     /** Instante ISO do início. */
     startsAt: string;
+    /** Instante ISO do fim (início + duração). */
+    endsAt: string;
     /** "HH:MM" no fuso da academia. */
     startTime: string;
     endTime: string;
     durationMinutes: number;
     status: SessionStatus;
+    /**
+     * Aberta e ainda antes do início, quando a página foi feita: "Esta aula começa às 19:00." Só
+     * aviso; abrir, marcar e fechar antes do início continuam permitidos.
+     */
+    startsLater: boolean;
     cancelReason: string | null;
     closedAt: string | null;
     /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
@@ -134,6 +143,11 @@ export type SessionRoll = {
   timezone: string;
   /** Hoje no fuso da academia. */
   today: string;
+  /**
+   * Instante do servidor (ms) em que este retrato começou a ser lido do banco. A chamada no
+   * navegador compara com o instante de cada gravação confirmada: vale o mais novo.
+   */
+  renderedAt: number;
   /** Fim do prazo do professor (fim da aula + 48 h), instante ISO. Dono e admin não têm prazo. */
   correctionWindowEndsAt: string;
   /** Registrar e corrigir marcações, incluir e remover avulso. */
@@ -148,7 +162,7 @@ export type SessionRoll = {
   readOnlyReason: RollReadOnlyReason | null;
   /** Lista principal: experimental e ativo, matriculados na data, não arquivados. */
   main: RollStudent[];
-  /** Grupo "Em licença" (trancados). Nunca levam falta ao fechar. */
+  /** Grupo "Afastados" (on_leave). Nunca levam falta ao fechar. */
   onLeave: RollStudent[];
   /** Presenças avulsas. */
   dropIns: RollStudent[];
@@ -492,10 +506,12 @@ export async function getSessionRoll(
       isExtra: s.schedule_id === null,
       sessionDate: s.session_date,
       startsAt: s.starts_at,
+      endsAt: sessionEndsAt(s.starts_at, s.duration_minutes).toISOString(),
       startTime,
       endTime: endTimeHHMM(startTime, s.duration_minutes),
       durationMinutes: s.duration_minutes,
       status: s.status,
+      startsLater: s.status === "open" && msUntil(s.starts_at, now) > 0,
       cancelReason: s.cancel_reason,
       closedAt: s.closed_at,
       instructor: toInstructor(s.instructors),
@@ -510,6 +526,7 @@ export async function getSessionRoll(
     },
     timezone,
     today: todayIn(timezone, now),
+    renderedAt: now.getTime(),
     correctionWindowEndsAt: sessionWindowEndsAt(s.starts_at, s.duration_minutes).toISOString(),
     ...permissions,
     main: roll.main,

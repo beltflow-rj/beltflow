@@ -174,13 +174,64 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
     });
   });
 
-  it("sucesso devolve quantas linhas mudaram", async () => {
-    mocks.rpc.mockResolvedValue({ data: 2, error: null });
-    expect(
-      await recordAttendanceAction("academia-a", SESSION_ID, [
+  it("erro do sistema (sem chave nossa) não leva a mensagem bruta ao navegador", async () => {
+    // Tempo esgotado, deadlock, PostgREST: a mensagem bruta tem nomes internos (security-SEC-S3-R3).
+    for (const message of [
+      "canceling statement due to statement timeout",
+      "deadlock detected",
+      'duplicate key value violates unique constraint "attendance_pkey"',
+      "Could not find the function public.record_attendance(p_entries, p_session_id) in the schema cache",
+      "constructor",
+    ]) {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message } });
+      const result = await recordAttendanceAction("academia-a", SESSION_ID, [
         { studentId: STUDENT_ID, status: "present" },
-      ]),
-    ).toEqual({ ok: true, saved: 2 });
+      ]);
+      expect(result).toEqual({
+        ok: false,
+        error: "Não foi possível concluir a ação. Tente novamente.",
+      });
+    }
+  });
+
+  it("recusa da aula inteira também leva a chave (nada foi gravado: a chamada pode desistir)", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "correction_window_expired" } });
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
+      { studentId: STUDENT_ID, status: "present" },
+    ]);
+    expect(result).toMatchObject({ ok: false, code: "correction_window_expired" });
+  });
+
+  it("o instante devolvido é tirado DEPOIS de a gravação terminar (tests-T4)", async () => {
+    // Um retrato da página feito durante a gravação não pode parecer mais novo que ela: com o
+    // instante tirado antes da RPC, a chamada desfazia uma marcação salva.
+    const T0 = Date.parse("2026-12-18T22:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(T0);
+      mocks.rpc.mockImplementation(async () => {
+        vi.setSystemTime(T0 + 5_000);
+        return { data: 1, error: null };
+      });
+      const result = await recordAttendanceAction("academia-a", SESSION_ID, [
+        { studentId: STUDENT_ID, status: "present" },
+      ]);
+      expect(result).toEqual({ ok: true, saved: 1, at: T0 + 5_000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sucesso devolve quantas linhas mudaram e o instante do servidor depois da gravação", async () => {
+    mocks.rpc.mockResolvedValue({ data: 2, error: null });
+    const before = Date.now();
+    const result = await recordAttendanceAction("academia-a", SESSION_ID, [
+      { studentId: STUDENT_ID, status: "present" },
+    ]);
+    expect(result).toEqual({ ok: true, saved: 2, at: expect.any(Number) });
+    // A chamada compara este instante com o do retrato da página (renderedAt).
+    expect(result.ok && result.at).toBeGreaterThanOrEqual(before);
+    expect(result.ok && result.at).toBeLessThanOrEqual(Date.now());
   });
 });
 
