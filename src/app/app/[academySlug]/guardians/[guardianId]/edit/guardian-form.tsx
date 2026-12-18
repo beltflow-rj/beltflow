@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+
+import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { PhoneField } from "@/components/forms/phone-field";
+import { type ActionState, initialActionState } from "@/lib/forms";
+
+type GuardianValues = { fullName: string; phone: string; email: string };
+
+type Props = {
+  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  defaults: GuardianValues;
+  cancelHref: string;
+};
+
+export function GuardianForm({ action, defaults, cancelHref }: Props) {
+  const [state, formAction] = useActionState<ActionState, FormData>(action, initialActionState);
+
+  // No sucesso a ação redireciona. No erro, o React limpa o formulário: os campos
+  // voltam com o que foi enviado, para a pessoa só corrigir o que falta.
+  const value = (key: keyof GuardianValues): string =>
+    state.status === "error" ? (state.values?.[key] ?? defaults[key]) : defaults[key];
+
+  return (
+    <form action={formAction} noValidate className="grid gap-5">
+      <FormMessage state={state} />
+
+      <Field
+        name="fullName"
+        label="Nome completo"
+        autoComplete="off"
+        required
+        defaultValue={value("fullName")}
+        errors={state.fieldErrors?.fullName}
+      />
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <PhoneField
+          name="phone"
+          label="Telefone"
+          defaultValue={value("phone")}
+          errors={state.fieldErrors?.phone}
+        />
+        <Field
+          name="email"
+          label="E-mail"
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          defaultValue={value("email")}
+          errors={state.fieldErrors?.email}
+        />
+      </div>
+
+      <p className="text-muted-foreground text-sm">Informe pelo menos telefone ou e-mail.</p>
+
+      <div className="flex flex-wrap gap-3">
+        <SubmitButton pendingLabel="Salvando…">Salvar responsável</SubmitButton>
+        <Link
+          href={cancelHref}
+          className="text-primary inline-flex h-11 items-center px-2 text-sm font-semibold underline-offset-4 hover:underline"
+        >
+          Cancelar
+        </Link>
+      </div>
+    </form>
+  );
+}

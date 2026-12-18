@@ -7,7 +7,7 @@ import "./globals.css";
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "BeltFlow", template: "%s · BeltFlow" },
+  title: { default: "BeltFlow", template: "%s | BeltFlow" },
   description: "Menos burocracia. Mais Jiu-Jitsu. Gestão e evolução para academias de Jiu-Jitsu.",
   robots: { index: false, follow: false },
 };

@@ -2,9 +2,42 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 18/12/2026. A memória foi criada depois do merge dos PRs #1 e #2.
+> **Última atualização:** 18/12/2026. O fundador autorizou o push e o PR: a branch da Sprint 02 foi publicada, o **PR #4** foi aberto para `develop` e o CI do GitHub passou. A Sprint 02 foi concluída e verificada localmente na madrugada, enquanto o fundador dormia.
 
 ---
+
+## 0. Onde paramos (leia primeiro)
+- **Sprint 02 (alunos, responsáveis, professores e configurações): pronta e publicada.**
+  - A branch `feature/sprint-02-students` foi publicada no GitHub.
+  - O **PR #4** (https://github.com/vertionstack-art/beltflow/pull/4) foi aberto para `develop` em 18/12/2026, com autorização do fundador.
+  - **O CI do GitHub passou no PR**, no commit `a936afd`: jobs `app` (lint, typecheck, unitários e build) e `database` (migrations, pgTAP e `db lint`). Os commits seguintes mexem só na documentação.
+  - **O merge não foi feito:** depende de uma autorização expressa do fundador. Antes, confira se o último commit também está verde.
+- **Check "Vercel" falhando no PR #4.** É separado do CI do projeto, que são os dois jobs do GitHub Actions.
+  - Existe um projeto `vertion-stack/beltflow` na Vercel ligado ao repositório. Cada push cria um build de **preview**, não de produção.
+  - O build falha, provavelmente porque o projeto na Vercel não tem `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. O `src/lib/env.ts` valida essas variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
+  - Os logs da Vercel não foram lidos: o conector da Vercel desta sessão não tem acesso ao time `vertion-stack` (erro 403).
+  - **Decisão do fundador:** configurar as variáveis (o que depende de criar o `beltflow-dev` no Supabase) ou desligar os previews até a sprint de deploy. Detalhes em `docs/DEPLOYMENT.md`.
+- **Verificação final:**
+  - lint 0;
+  - typecheck ok;
+  - build ok (23 rotas);
+  - **451/451** unitários;
+  - **190/190** pgTAP (também após `db:reset` limpo);
+  - **18/18** E2E (desktop e celular);
+  - `supabase db lint` sem erros;
+  - `npm audit --omit=dev` 0.
+- **Revisão de segurança feita** (4 lentes + verificação adversarial). 1 achado médio (open redirect no login, código da Sprint 01) e vários baixos. **Todos corrigidos**, e as correções foram verificadas de novo.
+- **Esperando o fundador:**
+  1. Revisar as decisões tomadas sozinho (seção 8, "Decisões a confirmar").
+  2. Testar no celular, de preferência uma foto de retrato.
+  3. Autorizar o **merge do PR #4 em `develop`**. O push e o PR já foram feitos, e o CI do GitHub passou.
+  4. Decidir o que fazer com o projeto da Vercel (veja o item do check "Vercel" acima).
+- **Relatório completo:** `docs/sprints/SPRINT_02.md`, com critérios de aceitação, números, capturas em `docs/sprints/sprint-02/`, riscos e próximos passos.
+- **Sprint 03 já planejada:** proposta em `docs/sprints/SPRINT_03_PLAN.md` (turmas, horários, sessões e frequência, com chamada pelo celular), com as decisões D-S3-1 a D-S3-10 e as recomendações. Nada implementado: aguarda aprovação. A branch `feature/sprint-03-classes` deve sair de `develop` depois do merge da Sprint 02.
+- **Frases prontas para um chat novo:**
+  > "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` do projeto BeltFlow em `C:\Users\lucas\beltflow`. A Sprint 02 está no PR #4 para `develop`. Confira o CI do PR, revise comigo as decisões pendentes e depois espere minha autorização para o merge."
+  >
+  > Ou, para seguir: "... e depois revise comigo o plano da Sprint 03 (`docs/sprints/SPRINT_03_PLAN.md`)."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -20,16 +53,20 @@
   - Antes: plano e critérios de aceitação, depois parar para aprovação.
   - Depois: lint, typecheck, testes, build, revisão de segurança, documentação e relatório.
 - **Nunca sem autorização expressa:** push, merge ou deploy.
-- **Proibido sempre:** segredos no chat ou no repositório, dados reais de alunos em IA, funcionalidade fictícia, botão inerte.
+- **Proibido sempre:** segredos no chat ou no repositório, dados reais de alunos em IA, funcionalidade fictícia, botão inerte (nem botão fadado ao erro).
 - **Graduação:** sempre aprovada por humano autorizado.
-- **Commits:** pequenos, migrations versionadas, `develop` para integração, feature branches.
+- **Commits:** pequenos, migrations versionadas (nunca editar migration já commitada; criar uma nova), `develop` para integração, feature branches.
 - **Memória:** atualizar este arquivo a cada mudança (pedido de 18/12/2026).
 - **Qualidade:** o fundador valoriza qualidade de nível profissional e quer ver evidência (testes, prints), não promessa.
+- **Ritmo:**
+  - O fundador às vezes pede "pause" e quer a memória completa antes de seguir.
+  - Quando ele diz que vai sair ("continue sem parar"), trabalhe direto, sem perguntas: decida pelo caminho mais seguro, registre a decisão para ele confirmar e pare perto de ~950k de contexto, atualizando esta memória e commitando localmente.
+- **Ultracode:** quando ligado, use Workflows com agentes (construção em paralelo com arquivos disjuntos, revisão adversarial, verificação). Veja as armadilhas na seção 10.
 
 ## 3. Ambiente local (máquina do fundador, Windows 11)
 - **Repositório:** `C:\Users\lucas\beltflow`, remoto `https://github.com/vertionstack-art/beltflow`.
   - Está **público** por decisão do fundador (D11). Tornar privado antes do piloto com dados reais.
-- **Ferramentas:** Node 24.15 com npm, Docker 29 (obrigatório para o Supabase local), GitHub CLI.
+- **Ferramentas:** Node 24.15 com npm, Docker 29 (obrigatório para o Supabase local), GitHub CLI, Python 3.14 (geradores da marca).
   - Adobe Illustrator 2027 e Photoshop 2027 instalados, automatizáveis por COM e ExtendScript.
 - **Contas do GitHub CLI:**
   - Ativa: `vertionstack-art` (dona do repositório, permissão de admin).
@@ -37,154 +74,268 @@
 - **Supabase local** nas portas **55321 a 55329** (API 55321, banco 55322, Studio 55323, Mailpit 55324).
   - Já existe outro stack do fundador ("vertion_*") nas portas 54321 e 54322. **Não mexer nele.**
 - **`.env.local`** existe, é ignorado pelo Git e contém só as chaves padrão do Supabase local.
-- **Login de teste local:** `superadmin@beltflow.test` / `BeltFlow2026`. Existe só no seed sintético local.
-- **Retomar:**
-  1. `npm install`
-  2. `npm run db:start`
-  3. `npm run db:reset`
-  4. `npm run dev`
-- **Verificar:** `npm run check`, `npm run test:db`, `npm run test:e2e`.
+- **Logins de teste**, só no seed local, todos com a senha `BeltFlow2026`:
+  - `superadmin@beltflow.test`: Super Admin da plataforma.
+  - Academia Demo (`/app/academia-demo`): `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
+- **Retomar o ambiente:**
+  1. `git switch feature/sprint-02-students`
+  2. `npm install` (a Sprint 02 trouxe `react-hook-form`, `@hookform/resolvers` e `sharp` explícito)
+  3. `npm run db:start`
+  4. `npm run db:reset` (aplica as **4** migrations e o seed de demonstração)
+  5. `npm run dev` (ou `npm run build` + `npm run start`, que é o que o E2E reutiliza na porta 3000)
+- **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000).
 
 ## 4. Estado do Git e do GitHub
 | Branch | Conteúdo | Situação |
 |---|---|---|
-| `main` | só o kit de planejamento (commit `539f8f4`) | branch padrão do repositório; sem proteção configurada ainda |
-| `develop` | Sprint 01 + identidade v3 (merge `87f94ac`) | integração |
-| `feature/sprint-01-foundation` | Sprint 01 | **PR #1 mergeado** em 18/12/2026 (`36c6169`) |
-| `feature/brand-identity-v3` | identidade v3 | **PR #2 mergeado** em 18/12/2026 (`87f94ac`) |
+| `main` | só o kit de planejamento (commit `539f8f4`) | branch padrão do repositório; sem proteção configurada |
+| `develop` | Sprint 01 + identidade v3 + memória do projeto (último merge `331457c`) | integração |
+| `feature/sprint-02-students` | plano + Sprint 02 completa (ver commits abaixo) | **publicada; PR #4 aberto para `develop` em 18/12/2026; merge aguarda CI verde e autorização** |
+| `feature/sprint-01-foundation`, `feature/brand-identity-v3`, `docs/project-memory` | PRs #1, #2 e #3 | mergeados em 18/12/2026 |
+| `chore/project-memory-sync` | registro do merge do PR #3 | local; já está dentro da branch da Sprint 02 |
 | `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
-| `docs/project-memory` | esta memória e a regra no CLAUDE.md | publicada; **PR #3 aberto** para `develop` (aguarda aprovação para merge) |
 
+- **Commits da Sprint 02** (em ordem):
+  - `9358fc5` plano;
+  - `f650fea` banco;
+  - `1f17d5b` app (WIP);
+  - `ca2d627` memória na pausa;
+  - `985aa45` RPC atômica de responsável;
+  - `6ac0e65` validações e ações;
+  - `2ed99e0` telas;
+  - `ceb0a80` unitários;
+  - `37cee74` E2E;
+  - `bf71caf` menu e seletor de foto;
+  - `4aa7071` assinatura da imagem;
+  - `ab5fb63` open redirect do login;
+  - `76eef66` migration de endurecimento;
+  - `00df5a9` endurecimento no app;
+  - e o commit final de documentação (relatório, changelog, docs, memória).
 - **CI** (`.github/workflows/ci.yml`): dois jobs.
   - `app`: lint, typecheck, unit e build.
   - `database`: Supabase local, migrations, pgTAP e `db lint`.
-  - Passou nos PRs #1 e #2.
-  - Depois do merge do #1, o CI do `develop` foi cancelado porque o push do merge do #2 o substituiu (concorrência do workflow). O CI do merge do #2 no `develop` **passou** (todos os jobs verdes).
-- **Auto-fix do app:** estava ligado nos PRs #1 e #2, que já foram mergeados. Não está ligado no PR #3.
+  - Passou nos PRs #1, #2 e #3.
+  - No **PR #4** (Sprint 02), os dois jobs passaram no commit `a936afd`: `app` em 49 s e `database` em 1 min 33 s. Antes do merge, confira o resultado do último commit no PR.
+- **Vercel:** o projeto `vertion-stack/beltflow` está ligado ao repositório. A partir do PR #4, os PRs mostram os checks "Vercel" e "Vercel Preview Comments". Os previews falham sem as variáveis públicas do Supabase (veja a seção 0).
 - **Pendências no GitHub:**
-  - Proteção de `main` e `develop` (exigir PR e CI verde).
+  - Proteção de `main` e `develop`.
   - Dependabot e Secret scanning.
   - Decidir quando promover `develop` para `main`.
 
-## 5. Arquitetura implementada (Sprint 01)
-- **Stack:** Next.js 16.5 (App Router, Turbopack), React 19.3, TypeScript 5 strict, Tailwind 4, shadcn/ui (radix-nova), Zod 4, Supabase (`@supabase/ssr` 0.12, Postgres 17), Vitest 5, Playwright 1.66.
+## 5. Arquitetura
+- **Stack:** Next.js 16.5 (App Router, Turbopack), React 19.3, TypeScript 5 strict, Tailwind 4, shadcn/ui (radix-nova), Zod 4, React Hook Form 7.93, Supabase (`@supabase/ssr` 0.12, Postgres 17), `sharp` 0.35 (fotos), Vitest 5, Playwright 1.66.
 - **Particularidades do Next 16:**
   - usa `src/proxy.ts` (não `middleware`);
   - `cacheComponents` desligado (ADR-0003);
-  - docs da versão instalada em `node_modules/next/dist/docs/`.
-- **Tenant na URL:** `/app/[academySlug]`. O `requireAcademy(slug)` resolve a academia no servidor; sem vínculo, a página dá 404 (ADR-0001).
-- **Escrita sensível** só por funções SQL `SECURITY DEFINER` com `search_path=''` (ADR-0002). O cliente nunca envia `academy_id`.
+  - docs da versão instalada em `node_modules/next/dist/docs/`;
+  - os tipos das rotas (`PageProps<"/rota">`) são gerados por `next typegen`, que o `npm run typecheck` já roda antes do `tsc`;
+  - corpo das Server Actions no padrão (1 MB).
+- **Tenant na URL:** `/app/[academySlug]`. O `requireAcademy(slug)` resolve a academia e o papel (`membership.role`) no servidor; sem vínculo, a página dá 404 (ADR-0001). Página sem permissão para o papel também dá 404.
+- **Escrita sensível** só por funções SQL `SECURITY DEFINER` com `search_path=''` (ADR-0002). O cliente nunca envia `academy_id`. **Argumentos de `.bind()` em Server Actions vão ao cliente e podem ser adulterados:** toda ação revalida slug, ids e caminhos.
 - **Rotas:**
   - `/` landing; `/login`, `/signup`, `/forgot-password`, `/update-password`;
   - `/auth/confirm` (links de e-mail);
-  - `/app` (minhas academias), `/app/[slug]`, `/app/[slug]/team`;
+  - `/app` (minhas academias), `/app/[slug]` (início, com o card "Alunos ativos"), `/app/[slug]/team`;
+  - **Sprint 02:** `/app/[slug]/students`, `/students/new`, `/students/[id]` (ficha), `/students/[id]/edit`, `/guardians/[id]/edit?from=`, `/instructors`, `/settings`;
   - `/invite/[token]`, `/platform` (Super Admin), `/account`.
 - **Código-chave:**
-  - Server Actions em `src/features/*/actions.ts`;
-  - DAL em `src/lib/auth/session.ts` e `src/lib/data/academies.ts`;
-  - permissões em `src/lib/permissions/roles.ts`;
-  - validações Zod em `src/lib/validations/schemas.ts`;
-  - erros do banco traduzidos em `src/lib/errors.ts`.
+  - Server Actions em `src/features/*/actions.ts` (auth, team, platform, invitations, account, **students**, **academy**);
+  - DAL em `src/lib/auth/session.ts`, `src/lib/data/academies.ts` e `src/lib/data/students.ts`:
+    - `getStudent` busca os motivos de status por RPC, só para a equipe;
+    - também ficam ali `countStudents`, `STUDENT_HISTORY_LIMIT` e `listStudents`, que trata página fora do intervalo;
+  - permissões em `src/lib/permissions/roles.ts` (`can.*` e `allowedStatusTargets`, espelho do SQL);
+  - validações Zod em `src/lib/validations/schemas.ts` (`safeNextPath` endurecido) e `students.ts`;
+  - domínio em `src/lib/students/domain.ts`:
+    - rótulos e faixas;
+    - `ageOn`, `todayIn`, formatação;
+    - `maskPhoneBR` e `phoneHref` (`tel:+55`);
+    - `studentReturnPath`;
+    - `detectImageType`;
+  - `src/lib/students/photo.ts` (server-only): regravação com `sharp`;
+  - erros do banco traduzidos em `src/lib/errors.ts`;
+  - helper `sqlNullable()` em `src/lib/forms.ts` (o Supabase tipa todo argumento de RPC como obrigatório). `validationError` não repete mensagens.
+- **Componentes da Sprint 02:**
+  - `forms/phone-field.tsx` (máscara), `forms/textarea-field.tsx`, `forms/select-field.tsx` (`SelectField`, `CheckboxField` com 44 px);
+  - `ui/native-select.tsx` (mesmo visual do Input), `ui/textarea.tsx`;
+  - `app/nav-link.tsx` (seção atual com `aria-current`);
+  - `students/belt-chip.tsx`, `students/status-badge.tsx`, `students/student-form.tsx` (React Hook Form + `isPending`);
+  - componentes da ficha em `src/app/app/[academySlug]/students/[studentId]/`.
 - **Cabeçalhos de segurança:** em `next.config.ts`. CSP ainda pendente.
 
 ## 6. Banco de dados
-- **Migration:** `supabase/migrations/20261218000100_foundation.sql`.
-- **Tabelas:** `profiles`, `academies`, `academy_memberships` (papéis owner/admin/instructor/financial; `permissions[]`), `academy_invitations` (token só como hash SHA-256, 7 dias, preso ao e-mail confirmado), `platform_admins`, `audit_logs`.
-- **Regras de acesso:**
-  - RLS em todas as tabelas.
-  - `anon` sem nenhum privilégio.
-  - `authenticated` sem INSERT e DELETE direto.
-  - Privilégios padrão revogados para tabelas futuras.
-- **RPCs:** `create_academy` (só Super Admin; cria a academia e o convite do dono), `create_invitation`, `revoke_invitation`, `get_invitation_preview`, `accept_invitation`, `change_member_role`, `remove_member`, `is_platform_admin`.
-- **Matriz de papéis:** owner gerencia admin, instructor e financial; admin gerencia instructor e financial. Ninguém promove a owner nem altera o owner.
-- **Testes:** 56 asserções pgTAP em `supabase/tests/database/00–05`. Um teste de sabotagem provou que eles pegam vazamento.
-- **Seed:** sintético (`supabase/seed.sql`), só o Super Admin de teste.
-- **Configuração local** (`supabase/config.jsonc`): confirmação de e-mail obrigatória, senha com 10 ou mais caracteres e letras e números, redirects em `/auth/confirm**`, `auto_expose_new_tables=false`.
-- **Detalhes:** `docs/DATABASE.md` e `docs/SECURITY.md`.
+- **Migrations:**
+  - `supabase/migrations/20261218000100_foundation.sql` (Sprint 01);
+  - `20261219000100_students.sql` (modelo da Sprint 02);
+  - `20261219000200_guardian_create_and_link.sql` (RPC atômica);
+  - `20261219000300_security_hardening.sql` (revisão de segurança).
+  - As três da Sprint 02 só existem no banco local.
+- **Tabelas da Sprint 01:** `profiles`, `academies`, `academy_memberships`, `academy_invitations`, `platform_admins`, `audit_logs`.
+- **Tabelas da Sprint 02:**
+  - `academy_settings`: fuso BR, telefone, cidade, UF; criada automaticamente com a academia.
+  - `academy_counters`: matrícula sequencial; sem acesso direto.
+  - `students`: status `experimental`, `active`, `on_leave`, `inactive`, `cancelled`; matrícula única por academia; faixa e grau declarados; `photo_path`; ciência (`data_notice_*`); `archived_at`; `search_name` sem acento. CHECKs:
+    - e-mail estrito;
+    - versão da ciência curta;
+    - grau só com faixa;
+    - matrícula não antes do nascimento.
+  - `student_status_events`: imutável. A coluna `reason` só sai pela RPC `student_status_reasons` (equipe).
+  - `student_notes`: privadas; o financeiro não lê.
+  - `guardians`: exige telefone ou e-mail. `student_guardians`: chaves compostas com `academy_id`.
+  - `instructors`: com ou sem acesso; ligação só a membro owner, admin ou instructor da mesma academia.
+- **RPCs da Sprint 02 (14):**
+  - `create_student`, `update_student`, `change_student_status`, `set_student_archived`;
+  - `set_student_photo`: devolve o caminho anterior; exige caminho `academia/aluno/<uuid>.jpg` com o objeto existente; menor precisa de responsável legal;
+  - `add_student_note`;
+  - `create_guardian`, `update_guardian`, `link_guardian`, `unlink_guardian`, **`create_and_link_guardian`** (atômica);
+  - `save_instructor`, `update_academy_settings`, **`student_status_reasons`**.
+- **Regras no banco:**
+  - Menor de 18 anos (no fuso da academia) só fica `active` com responsável legal, e não se desvincula o único responsável legal de um menor ativo.
+  - Foto de menor só com responsável legal.
+  - Data de nascimento não pode estar no futuro, nem antes de 1900.
+  - O registro de ciência é obrigatório.
+  - O professor não cancela nem reativa aluno cancelado.
+  - Aluno arquivado não muda de status.
+- **Storage:** bucket **privado** `student-photos` (2 MB no bucket; o app aceita 900 KB e grava sempre JPEG de até 800 px, sem metadados).
+  - Sem policy de UPDATE (não há sobrescrita).
+  - INSERT só no padrão de aluno existente.
+  - DELETE nunca da foto atual.
+  - Leitura só por dono, admin e professor.
+- **Testes:** **190 asserções pgTAP** em `supabase/tests/database/00–11`:
+  - 56 da Sprint 01;
+  - 134 da Sprint 02: `06` isolamento, `07` papéis, `08` regras, `09` fotos, `10` responsável atômico, `11` endurecimento.
+  - Sabotagens detectadas em todas as camadas.
+- **Seed** (`supabase/seed.sql`, 100% fictício, telefones com **DDD 20**): Super Admin, mais a Academia Demo com 4 usuários de equipe, 30 alunos (21 ativos, 10 menores com responsável) e 3 professores.
+- **Detalhes:** `docs/DATABASE.md` e `docs/SECURITY.md` (atualizados na Sprint 02).
 
 ## 7. Identidade visual v3 (oficial)
-- **Direção aprovada:** rota **"Fluxo"** com o tema **"Tatame azul"**.
-  - A v2 ("f" com nó de faixa) e o pacote original recebido foram descartados.
-  - O processo foi refeito do zero com as 21 referências do fundador e 6 skills.
-- **Logotipo:** "beltflow" sempre em minúsculas, em **lettering próprio**, sem fonte.
-  - O "fl" é um traço contínuo e a barra do "f" cruza por cima da haste.
-  - O **símbolo** é o "fl".
+- **Direção aprovada:** rota **"Fluxo"** com o tema **"Tatame azul"**. A v2 e o pacote original recebido foram descartados.
+- **Logotipo:** "beltflow" sempre em minúsculas, em **lettering próprio**, sem fonte. O "fl" é um traço contínuo e é também o **símbolo**.
 - **Cores:**
-  - azul tatame `#1B3A6B` (marca) e azul claro `#8FB3EE` (modo escuro);
+  - azul tatame `#1B3A6B` e azul claro `#8FB3EE` (modo escuro);
   - tinta `#0E1726`, noite `#0B1424`, névoa `#F4F6F9`, cinza de texto `#4A5568`.
-- **Graduação:** as faixas (branca, azul, roxa, marrom e preta com tarja vermelha) são um sistema funcional, sempre com contorno.
-- **Tipografia:** **Manrope** como família única da interface.
-- **Grafismo:** a "linha de fluxo".
-- **Onde está:**
-  - `brand/BRAND.md`: ponto de entrada da marca.
-  - Manual: `brand/exports/beltflow-manual-de-marca-v3.pdf`.
-  - SVGs: `brand/logo/`.
-  - `.ai` e PDF do Illustrator: `brand/exports/ai/` e `brand/exports/pdf/`.
-  - PNG: `brand/exports/png/`.
-  - Templates: `brand/templates/`. Tokens: `brand/tokens/beltflow-tokens.json`.
-  - Estratégia: `brand/strategy/BRIEF.md` e `brand/strategy/DESIGN_PHILOSOPHY.md`.
-  - Prancha de conceitos: `brand/concepts/`.
-- **Regenerar:** `python brand/scripts/build_v3.py` (geometria em `lettering.py` e `concepts.py`). Para o Illustrator, `brand/scripts/illustrator_export.jsx` via COM no PowerShell.
-- **Skill do projeto `beltflow-brand`** (`.claude/skills/beltflow-brand/`). **Use antes de qualquer trabalho visual ou de texto.** Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx`.
-- **No app:**
-  - tema claro e escuro em `src/app/globals.css`;
-  - `favicon.ico`, `icon.svg`, `apple-icon.png`, `manifest.ts`;
-  - landing nova em `src/app/page.tsx`.
-- **Referências de terceiros:** `brand/references/` é **ignorado pelo Git** (local apenas; tem o moodboard).
+- **Graduação:** as faixas são um sistema funcional, sempre com contorno. O componente é `BeltChip`.
+- **Tipografia:** **Manrope**, família única. **Grafismo:** "linha de fluxo".
+- **Onde está:** `brand/BRAND.md`; manual em `brand/exports/beltflow-manual-de-marca-v3.pdf`; SVGs em `brand/logo/`; `.ai` e PDF em `brand/exports/ai/` e `brand/exports/pdf/`; estratégia em `brand/strategy/`.
+- **Regenerar:** `python brand/scripts/build_v3.py`. Para o Illustrator, `brand/scripts/illustrator_export.jsx` via COM.
+- **Skill do projeto `beltflow-brand`** (`.claude/skills/beltflow-brand/`). **Use antes de qualquer tela ou texto.**
+  - Sem rótulos em caixa-alta espaçada, sem ponto médio como separador, sem palavra do título pintada de outra cor.
+  - Status sempre com ícone e texto.
+  - Nunca redesenhe o logo: use `src/components/brand/logo.tsx`.
+- **Referências de terceiros:** `brand/references/` é **ignorado pelo Git** (local apenas).
 
 ## 8. Decisões (resumo, detalhes em `docs/DECISIONS.md`)
-- **Do planejamento:**
-  - D1: repositório `beltflow`.
-  - D3: npm.
-  - D4: login por e-mail e senha.
-  - D5: no piloto, a academia é criada pelo Super Admin, com convite para o dono.
-  - D6: uma membership por academia, com `permissions[]`.
-  - D7: Supabase local com Docker.
-  - D8: planos pagos (GitHub Pro, Vercel Pro, Supabase Pro) antes do piloto com dados reais.
-  - D9: convites na Sprint 01.
-  - D10: entrevista com o mestre (pendente).
-  - D11: repositório público por enquanto.
+- **Do planejamento:** D1 repositório `beltflow`; D3 npm; D4 e-mail e senha; D5 academia criada pelo Super Admin; D6 uma membership por academia; D7 Supabase local; D8 planos pagos antes do piloto; D9 convites; D10 entrevista com o mestre (pendente); D11 repositório público por enquanto.
 - **ADRs:**
   - 0001: tenant na URL.
   - 0002: escrita só por RPC.
   - 0003: `cacheComponents` desligado.
   - 0004: TypeScript 5.
-  - 0005: convite por link copiável (sem SMTP).
-  - 0006: contraste. Era da identidade antiga; foi superado pela ADR-0008.
+  - 0005: convite por link copiável.
+  - 0006: contraste, superado pela 0008.
   - 0007: portas 5532x.
   - 0008: identidade v3.
+  - **0009:** foto reduzida no navegador e regravada no servidor.
+- **Sprint 02:**
+  - D-S2-1 a D-S2-9, aprovadas "como proposto";
+  - ajuste do financeiro, que lê todas as colunas de `students`. Tudo registrado no `DECISIONS.md`.
+- **Decisões a confirmar** (tomadas com o fundador ausente; tabelas no `DECISIONS.md`):
+  - formulário de responsável sem React Hook Form, com a máscara de telefone pedida;
+  - foto de menor só com responsável legal;
+  - motivo do status só para a equipe, com aviso para não registrar saúde;
+  - "Responsável legal" desmarcado por padrão;
+  - status sem pré-seleção;
+  - desvincular travado para o único responsável legal de menor ativo;
+  - e-mail e versão de ciência estritos;
+  - professor ligado só a acesso de equipe;
+  - limite de foto de 900 KB;
+  - `create_guardian` continua aberto ao professor (o fundador decide se fecha);
+  - riscos aceitos: oráculo de existência por UUID, cascata pelo Studio, dados pessoais em `audit_logs`, nome na URL da busca.
 
 ## 9. O que já existe para o usuário final
-- Cadastro com confirmação de e-mail, login, logout e recuperação de senha.
-- O Super Admin cria a academia e gera o convite do dono.
-- O dono aceita, convida a equipe e gerencia papéis e remoções.
-- Auditoria de todas as mudanças.
-- **Ainda não existe:** alunos, turmas, presença, graduação, financeiro, certificados, portais, site, CRM, Intelligence.
+- **Sprint 01:** cadastro com confirmação de e-mail, login e recuperação de senha; o Super Admin cria a academia e o convite do dono; o dono convida a equipe e gerencia papéis; auditoria.
+- **Sprint 02** (PR #4, ainda não mergeado em `develop`):
+  - **Menu da academia:** Início, Alunos, Professores, Equipe e Configurações (para dono e admin), com a seção atual marcada; no celular, numa linha com rolagem lateral.
+  - **Alunos:** lista com busca sem acento e por matrícula, filtros, paginação e arquivados; cadastro e edição; ficha completa (foto, dados, status com motivo, arquivar, responsáveis, observações, histórico e ciência).
+  - **Responsáveis:** vincular, cadastrar e vincular, editar com retorno à ficha, desvincular.
+  - **Professores** e **Configurações**.
+  - **Cada papel vê só o que pode fazer:**
+    - o financeiro só lê, sem observações, fotos nem motivos;
+    - o professor não arquiva, não cancela e não vincula responsável.
+- **Ainda não existe:** turmas, presença, graduação, financeiro, certificados, portais, site, CRM, Intelligence.
 
-## 10. Pendências e riscos
+## 10. Sprint 02: estado detalhado
+**Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI do GitHub passou no PR #4.
+
+### Como foi feito (para repetir o método)
+- **Construção:** um Workflow com 5 agentes em paralelo, cada um dono de arquivos disjuntos (cadastro, edição e início; ficha; responsável e configurações; professores; testes unitários). Depois, um revisor adversarial por área e uma passada final de consistência.
+- **Revisão de segurança:** 4 lentes com sondas reais no app e no banco locais e um verificador adversarial por lente.
+- **Endurecimento:** um agente de banco, depois um de app, depois um verificador.
+- **Integração no laço principal:** correções transversais, build, E2E, capturas e documentação.
+
+### Pendente
+1. Aprovação do fundador para as decisões da seção 8. Push e PR já foram autorizados e feitos (PR #4).
+2. Autorização expressa do fundador para o merge do PR #4 em `develop`. O CI do GitHub já passou, no commit `a936afd`.
+3. Teste em aparelho real: foto de retrato no Android e no iOS; uso geral pelo celular.
+4. Débito pequeno:
+   - componentes comuns `PageHeader`, `BackLink` e `Callout`;
+   - "ver mais" para mais de 50 eventos ou observações;
+   - a asserção 30 do pgTAP 11 depende do schema interno do Storage local.
+
+### Armadilhas já descobertas (não repetir)
+- **Funções criadas depois do `revoke execute on all functions`:** numa migration, toda função nova precisa de `revoke execute ... from public, anon` explícito.
+- **E-mails do seed:** não podem repetir os dos testes pgTAP (os testes usam `dono@` e similares; o seed usa `demo.*@`). **Telefones fictícios usam DDD 20.**
+- **Rotas novas:** rode `next typegen` antes do `tsc` (o `typecheck` já faz).
+- **React Hook Form + Server Action:**
+  - o `<form>` tem `action={formAction}`;
+  - no `onSubmit`, chame `form.handleSubmit(() => startTransition(() => formAction(new FormData(formRef.current))))`;
+  - use `isPending` do `useActionState`: o `useFormStatus` não fica pendente depois da validação assíncrona;
+  - use `useWatch` e `getValues`, nunca `watch()` (React Compiler).
+- **React 19 reseta o formulário depois de cada `<form action>`:**
+  - devolva `values` no erro e use `defaultValue={state.values?.x ?? padrão}`;
+  - `<select>` só aplica `defaultValue` na montagem, então use `key` derivada do valor.
+- **`<select>` nativo** (`NativeSelect`): abre o seletor do celular e funciona com FormData.
+- **Fuso da academia:** em `academy_settings.timezone`. Idade e "hoje" usam esse fuso (`todayIn`).
+- **Server Actions:** os argumentos de `.bind()` são adulteráveis; revalide tudo. Para foto, o corpo é de 1 MB; o navegador reduz a foto e o servidor regrava com `sharp`.
+- **Sabotagem pgTAP em uma transação descartável:** `begin; create extension if not exists pgtap with schema extensions; set local search_path = public, extensions;`, depois os helpers do `00_helpers.sql` sem `begin`/`commit`, depois a sabotagem e o corpo do teste, e por fim `rollback;`. Rode via `docker exec -i supabase_db_beltflow psql -U postgres`.
+- **Agentes e servidor:** agentes que rodam build ou `db:reset` derrubam o `next start` da porta 3000 e as sessões. Depois de um Workflow, confira a porta e suba de novo. Na espera de Workflows, use `grep -c` sem `|| echo`.
+- **Teste `db-mirror`:** ele reconstrói o estado final de todas as migrations em ordem. Uma migration nova com `ALTER POLICY/TYPE/FUNCTION` ou CHECK sem nome faz o teste falhar alto, de propósito. Ajuste o leitor do teste junto.
+
+## 11. Pendências e riscos do projeto
 - **Fundador:**
-  - D10: entrevista com o mestre. Bloqueia as regras de graduação (Sprint 04) e o baseline OaaS.
+  - D10: entrevista com o mestre. Pode mudar status, faixas e a regra do menor, e bloqueia a graduação (Sprint 04) e o baseline OaaS.
   - Busca no INPI e disponibilidade de domínio.
   - Orçamento dos planos pagos (D8).
-  - Revisão jurídica: LGPD e dados de menores.
+  - Revisão jurídica: LGPD, dados de menores, texto de ciência (D-S2-9), autorização de imagem de menores e exclusão a pedido do titular.
 - **Infraestrutura:**
-  - Criar `beltflow-dev` no Supabase (região São Paulo) e o projeto na Vercel, seguindo `docs/DEPLOYMENT.md`.
-  - SMTP próprio (Resend) antes do piloto.
+  - Criar o `beltflow-dev` no Supabase (região São Paulo) e configurar as variáveis no projeto da Vercel, que já existe e está ligado ao repositório (`docs/DEPLOYMENT.md`).
+  - SMTP próprio.
   - CSP.
-  - Rate limiting das ações.
+  - Rate limiting das ações (inclui o envio de foto).
   - Proteção de branches.
   - Repositório privado antes do piloto.
-- **Marca:**
-  - Fotografia real da academia piloto, com autorização de imagem.
-  - Prova de bordado do patch em 50 e 80 mm.
-  - CMYK e Pantone na prova de cor da gráfica.
-  - Mockups no Photoshop dependem de fotos aprovadas.
-
-## 11. Próximo passo
-**Sprint 02:** configurações da academia (fuso horário), alunos, professores e responsáveis. Segue o mesmo padrão: RLS, testes pgTAP negativos entre academias, Zod, e React Hook Form onde houver formulário complexo.
-
-Antes de começar, apresentar plano e critérios de aceitação e **esperar aprovação**.
+- **Marca:** fotografia real com autorização de imagem; prova de bordado do patch; CMYK e Pantone na gráfica; mockups no Photoshop.
+- **Prazo:** a janela do roadmap 01–07/01 cobre as Sprints 02 e 03. A 02 ficou pronta antes; a 03 (turmas e frequência) pode começar depois da aprovação.
 
 ## 12. Histórico de atualizações desta memória
 - **18/12/2026:** criação. A Sprint 01 e a identidade v3 estão mergeadas em `develop`. A regra de memória foi registrada no `CLAUDE.md`.
 - **18/12/2026:** branch `docs/project-memory` publicada e PR #3 aberto. O CI do `develop` ficou verde depois do merge do #2.
+- **18/12/2026:** PR #3 mergeado, depois de os 2 checks passarem. O registro ficou na branch local `chore/project-memory-sync`.
+- **18/12/2026:** plano da Sprint 02 escrito e **aprovado como proposto**.
+- **18/12/2026:** Sprint 02 implementada em parte e **pausada a pedido do fundador**.
+- **18/12/2026 (madrugada):** Sprint 02 **concluída localmente**, com o fundador dormindo:
+  - telas;
+  - RPC atômica;
+  - revisão de segurança em 4 lentes e endurecimento;
+  - 451 unitários, 190 pgTAP e 18 E2E;
+  - relatório com capturas;
+  - decisões a confirmar.
+
+  Tudo commitado localmente, sem push. Em seguida, plano da Sprint 03 proposto (`SPRINT_03_PLAN.md`) e roadmap atualizado.
+- **18/12/2026:** o fundador autorizou o push e o PR.
+  - A branch `feature/sprint-02-students` foi publicada, depois de conferir que não havia segredos nem `.env` no diff.
+  - O **PR #4** foi aberto para `develop` e vinculado a esta sessão do app.
+  - O CI do GitHub passou no PR: os jobs `app` e `database`, no commit `a936afd`.
+  - Apareceu o check "Vercel" falhando. Um projeto na Vercel está ligado ao repositório, e a causa provável é a falta das variáveis públicas do Supabase nesse projeto.
+  - Localmente, um build sem essas variáveis falha da mesma forma esperada. Os logs da Vercel não foram lidos, porque faltou acesso ao time.
+  - O registro está nesta memória e no `docs/DEPLOYMENT.md`.
+  - Merge não feito: aguarda autorização expressa do fundador.

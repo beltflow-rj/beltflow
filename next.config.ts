@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   // renderização dinâmica evita qualquer risco de cache compartilhado entre academias.
   cacheComponents: false,
   poweredByHeader: false,
+  // Corpo das Server Actions no padrão do Next (1 MB). A foto chega já reduzida pelo navegador
+  // e a ação aceita até PHOTO_MAX_BYTES (900 KB), abaixo desse limite com folga para o multipart.
   turbopack: {
     rules: {
       "*.css": {

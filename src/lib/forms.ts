@@ -28,7 +28,9 @@ export function validationError<T>(
   const fieldErrors: Record<string, string[]> = {};
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? "form");
-    (fieldErrors[key] ??= []).push(issue.message);
+    const messages = (fieldErrors[key] ??= []);
+    // Duas regras podem falhar com o mesmo texto; o usuário vê a mensagem uma vez só.
+    if (!messages.includes(issue.message)) messages.push(issue.message);
   }
   const safeValues = Object.fromEntries(Object.entries(values).filter(([k]) => !omit.includes(k)));
   return {
@@ -37,4 +39,13 @@ export function validationError<T>(
     fieldErrors,
     values: safeValues,
   };
+}
+
+/**
+ * Valor opcional para argumento de RPC. O gerador de tipos do Supabase marca todo
+ * argumento como obrigatório, mas as funções SQL aceitam NULL nesses parâmetros.
+ * Centraliza o cast em um lugar só, em vez de espalhá-lo pelas ações.
+ */
+export function sqlNullable<T>(value: T | "" | null | undefined): T {
+  return (value === "" || value === undefined ? null : value) as T;
 }

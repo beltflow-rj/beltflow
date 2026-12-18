@@ -15,6 +15,21 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   cannot_change_self: "Você não pode alterar o seu próprio vínculo.",
   membership_inactive: "Este vínculo não está ativo.",
   not_found: "Registro não encontrado.",
+  // Sprint 02
+  minor_requires_guardian:
+    "Aluno menor de 18 anos só fica ativo com um responsável legal vinculado. Vincule um responsável primeiro.",
+  birth_date_in_future: "A data de nascimento não pode estar no futuro.",
+  data_notice_required:
+    "Confirme que o aluno ou o responsável foi informado sobre o uso dos dados.",
+  status_unchanged: "O aluno já está com este status.",
+  student_archived: "Este aluno está arquivado. Desarquive antes de alterar.",
+  invalid_initial_status: "No cadastro, o status precisa ser Experimental ou Ativo.",
+  already_linked: "Este responsável já está vinculado ao aluno.",
+  invalid_photo_path: "Não foi possível salvar a foto.",
+  immutable_record: "Este registro não pode ser alterado.",
+  // Revisão de segurança da Sprint 02
+  minor_photo_requires_guardian:
+    "Para guardar a foto de um menor, vincule antes um responsável legal.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente novamente.";

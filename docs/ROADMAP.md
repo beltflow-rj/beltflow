@@ -13,8 +13,8 @@ Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. N�
 
 ## Sprints para Claude
 1. Fundação: Next.js, Supabase, auth, memberships, RLS. Aceite: login, criação de academia, teste negativo entre tenants. **✅ Concluída em 18/12/2026** (ver `docs/sprints/SPRINT_01.md`). Pendente fora do código: push/CI remoto, projetos Supabase/Vercel.
-2. **Próxima.** Academias (configurações/timezone), alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões.
-3. Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico.
+2. Academias (configurações/timezone), alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões. **✅ Concluída localmente em 18/12/2026** (ver `docs/sprints/SPRINT_02.md`). Pendente: aprovação, push e CI remoto.
+3. **Próxima.** Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico. Plano proposto em `docs/sprints/SPRINT_03_PLAN.md` (aguarda aprovação).
 4. Graduação. Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática.
 5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco.
 6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança.
@@ -30,5 +30,6 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 ## Status por sprint
 | Sprint | Status | Data | Relatório |
 |---|---|---|---|
-| 01 Fundação | Concluída localmente; aguardando aprovação, push e CI remoto | 18/12/2026 | `docs/sprints/SPRINT_01.md` |
-| 02 Alunos, professores, responsáveis | Não iniciada (aguarda aprovação) | — | — |
+| 01 Fundação | Concluída e integrada em `develop` (PR #1, CI verde) | 18/12/2026 | `docs/sprints/SPRINT_01.md` |
+| 02 Alunos, professores, responsáveis | Concluída localmente; aguardando aprovação, push e CI remoto | 18/12/2026 | `docs/sprints/SPRINT_02.md` |
+| 03 Turmas e frequência | Plano proposto, aguardando aprovação | — | `docs/sprints/SPRINT_03_PLAN.md` |

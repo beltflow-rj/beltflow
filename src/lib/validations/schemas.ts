@@ -84,8 +84,20 @@ export const inviteMemberSchema = z.object({
 /** Aceita apenas caminhos internos ("/x"), bloqueando open redirect ("//evil", "https://..."). */
 export function safeNextPath(value: unknown, fallback = "/app"): string {
   if (typeof value !== "string") return fallback;
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback;
-  return value;
+  // Navegadores descartam TAB, CR e LF dentro de URLs e tratam "\" como "/": "/\t/evil.com"
+  // vira "//evil.com" (outro domínio). Qualquer caractere de controle ou barra invertida,
+  // em qualquer posição, invalida o destino.
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return fallback;
+  if (!value.startsWith("/") || value.startsWith("//")) return fallback;
+  // Confirma com o parser de URL do próprio padrão WHATWG que o destino fica na mesma origem.
+  const base = "http://beltflow.invalid";
+  try {
+    const url = new URL(value, base);
+    if (url.origin !== base) return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 /** Converte um nome em sugestão de slug ("Academia São Jorge" → "academia-sao-jorge"). */

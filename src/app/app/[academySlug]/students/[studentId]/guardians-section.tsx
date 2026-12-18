@@ -1,0 +1,322 @@
+"use client";
+
+import { Pencil, ShieldCheck, Unlink } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useState } from "react";
+
+import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { PhoneField } from "@/components/forms/phone-field";
+import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import { Button } from "@/components/ui/button";
+import {
+  createAndLinkGuardianAction,
+  linkExistingGuardianAction,
+  unlinkGuardianAction,
+} from "@/features/students/actions";
+import type { StudentDetail } from "@/lib/data/students";
+import { type ActionState, initialActionState } from "@/lib/forms";
+import {
+  type GuardianOption,
+  type GuardianRelationship,
+  RELATIONSHIP_LABELS,
+} from "@/lib/students/domain";
+
+import { ConfirmStep } from "./confirm-step";
+import { EmailLink, PhoneLink } from "./contact-links";
+
+type LinkedGuardian = StudentDetail["guardians"][number];
+
+type Props = {
+  slug: string;
+  studentId: string;
+  guardians: LinkedGuardian[];
+  /**
+   * Responsáveis da academia ainda não vinculados a este aluno (vazio para quem não vincula).
+   * Só id e rótulo pronto: o cadastro completo, com e-mails, não vem para o navegador.
+   */
+  options: GuardianOption[];
+  canEdit: boolean;
+  canLink: boolean;
+  /**
+   * Aluno menor e ativo: o banco recusa desvincular o último responsável legal
+   * (unlink_guardian, minor_requires_guardian). A tela não oferece esse botão e explica o motivo.
+   */
+  requiresLegalGuardian: boolean;
+  /** Caminho da ficha: a edição do responsável volta para cá. */
+  returnTo: string;
+};
+
+const RELATIONSHIPS = Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[];
+
+/**
+ * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). A caixa
+ * começa desmarcada: é uma afirmação que a equipe faz de propósito, não um padrão.
+ */
+const LEGAL_GUARDIAN_LABEL = "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
+
+function RelationshipOptions() {
+  return (
+    <>
+      <option value="">Escolha o parentesco</option>
+      {RELATIONSHIPS.map((r) => (
+        <option key={r} value={r}>
+          {RELATIONSHIP_LABELS[r]}
+        </option>
+      ))}
+    </>
+  );
+}
+
+export function GuardiansSection({
+  slug,
+  studentId,
+  guardians,
+  options,
+  canEdit,
+  canLink,
+  requiresLegalGuardian,
+  returnTo,
+}: Props) {
+  // Os três estados ficam aqui (e não em cada item ou formulário) para a mensagem continuar
+  // na tela mesmo quando o item some da lista ou o formulário deixa de ter opções.
+  const [unlinkState, unlinkAction] = useActionState<ActionState, FormData>(
+    (prev, formData) =>
+      unlinkGuardianAction(slug, studentId, String(formData.get("guardianId") ?? ""), prev),
+    initialActionState,
+  );
+  const [linkState, linkAction] = useActionState<ActionState, FormData>(
+    linkExistingGuardianAction.bind(null, slug, studentId),
+    initialActionState,
+  );
+  const [createState, createAction] = useActionState<ActionState, FormData>(
+    createAndLinkGuardianAction.bind(null, slug, studentId),
+    initialActionState,
+  );
+  // Só a mensagem da última ação fica visível: um erro antigo não contradiz um acerto novo.
+  const [last, setLast] = useState<"unlink" | "link" | "create" | null>(null);
+
+  // O React reseta o formulário depois de cada envio: em erro, os campos voltam com o que foi
+  // enviado (as ações devolvem os valores). <select> nativo só aplica a defaultValue ao montar,
+  // por isso as keys abaixo.
+  const linkTried = linkState.status === "error" ? linkState.values : undefined;
+  const linkGuardianId = options.some((o) => o.id === linkTried?.guardianId)
+    ? (linkTried?.guardianId ?? "")
+    : "";
+  const linkRelationship = linkTried?.relationship ?? "";
+  const createTried = createState.status === "error" ? createState.values : undefined;
+  const createRelationship = createTried?.relationship ?? "";
+  const legalCount = guardians.filter((g) => g.isLegal).length;
+
+  return (
+    <div className="grid gap-4">
+      {last === "unlink" ? <FormMessage state={unlinkState} /> : null}
+
+      {guardians.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Nenhum responsável vinculado ainda.</p>
+      ) : (
+        <ul className="grid gap-3">
+          {guardians.map((g) => {
+            // "Responsável legal" já aparece no selo; não repete como parentesco.
+            const relationship =
+              g.relationship === "legal_guardian" && g.isLegal
+                ? null
+                : RELATIONSHIP_LABELS[g.relationship];
+            const lastLegal = requiresLegalGuardian && g.isLegal && legalCount === 1;
+            return (
+              <li
+                key={g.id}
+                className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+              >
+                <div className="grid min-w-0 gap-1.5">
+                  <p className="font-semibold wrap-anywhere">{g.fullName}</p>
+                  {relationship || g.isLegal ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                      {relationship ? (
+                        <span className="text-muted-foreground">{relationship}</span>
+                      ) : null}
+                      {g.isLegal ? (
+                        <span className="bg-muted inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold">
+                          <ShieldCheck className="text-success size-3.5" aria-hidden />
+                          Responsável legal
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {g.phone || g.email ? (
+                    <div className="flex min-w-0 flex-wrap gap-x-4 text-sm">
+                      {g.phone ? <PhoneLink phone={g.phone} /> : null}
+                      {g.email ? <EmailLink email={g.email} /> : null}
+                    </div>
+                  ) : null}
+                  {canLink && lastLegal ? (
+                    <p className="text-muted-foreground text-sm">
+                      Único responsável legal de um aluno menor e ativo. Para desvincular, vincule
+                      outro responsável legal antes.
+                    </p>
+                  ) : null}
+                </div>
+                {canEdit || (canLink && !lastLegal) ? (
+                  <div className="flex flex-wrap items-start gap-2">
+                    {canEdit ? (
+                      <Button asChild variant="outline" className="h-10">
+                        <Link
+                          href={`/app/${slug}/guardians/${g.id}/edit?from=${encodeURIComponent(returnTo)}`}
+                          aria-label={`Editar ${g.fullName}`}
+                        >
+                          <Pencil aria-hidden />
+                          Editar
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {canLink && !lastLegal ? (
+                      <ConfirmStep
+                        triggerAriaLabel={`Desvincular ${g.fullName}`}
+                        confirmLabel="Confirmar desvinculação"
+                        pendingLabel="Desvinculando…"
+                        description="O cadastro do responsável continua salvo."
+                        action={unlinkAction}
+                        fields={{ guardianId: g.id }}
+                        onSubmit={() => setLast("unlink")}
+                      >
+                        <Unlink aria-hidden />
+                        Desvincular
+                      </ConfirmStep>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {canLink && (options.length > 0 || linkState.status === "success") ? (
+        <details className="rounded-lg border">
+          <summary className="cursor-pointer px-4 py-3 font-semibold">
+            Vincular responsável já cadastrado
+          </summary>
+          <div className="border-t p-4">
+            <form
+              action={linkAction}
+              onSubmit={() => setLast("link")}
+              noValidate
+              className="grid gap-4"
+            >
+              {last === "link" ? <FormMessage state={linkState} /> : null}
+              {options.length > 0 ? (
+                <>
+                  <SelectField
+                    key={`guardian:${linkGuardianId}`}
+                    id="link-guardian"
+                    name="guardianId"
+                    label="Responsável"
+                    defaultValue={linkGuardianId}
+                    errors={linkState.fieldErrors?.guardianId}
+                  >
+                    <option value="">Escolha o responsável</option>
+                    {options.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField
+                    key={`relationship:${linkRelationship}`}
+                    id="link-relationship"
+                    name="relationship"
+                    label="Parentesco"
+                    defaultValue={linkRelationship}
+                    errors={linkState.fieldErrors?.relationship}
+                  >
+                    <RelationshipOptions />
+                  </SelectField>
+                  <CheckboxField
+                    id="link-is-legal"
+                    name="isLegal"
+                    label={LEGAL_GUARDIAN_LABEL}
+                    defaultChecked={linkTried?.isLegal === "on"}
+                  />
+                  <SubmitButton pendingLabel="Vinculando…" className="justify-self-start">
+                    Vincular responsável
+                  </SubmitButton>
+                </>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  Não há outros responsáveis cadastrados para vincular.
+                </p>
+              )}
+            </form>
+          </div>
+        </details>
+      ) : null}
+
+      {canLink ? (
+        <details className="rounded-lg border">
+          <summary className="cursor-pointer px-4 py-3 font-semibold">
+            Cadastrar novo responsável
+          </summary>
+          <div className="border-t p-4">
+            <form
+              action={createAction}
+              onSubmit={() => setLast("create")}
+              noValidate
+              className="grid gap-4"
+            >
+              {last === "create" ? <FormMessage state={createState} /> : null}
+              <Field
+                id="new-guardian-name"
+                name="fullName"
+                label="Nome completo"
+                autoComplete="off"
+                required
+                defaultValue={createTried?.fullName}
+                errors={createState.fieldErrors?.fullName}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <PhoneField
+                  id="new-guardian-phone"
+                  name="phone"
+                  label="Telefone"
+                  defaultValue={createTried?.phone}
+                  errors={createState.fieldErrors?.phone}
+                />
+                <Field
+                  id="new-guardian-email"
+                  name="email"
+                  label="E-mail"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  defaultValue={createTried?.email}
+                  errors={createState.fieldErrors?.email}
+                />
+              </div>
+              <p className="text-muted-foreground text-sm">
+                Informe pelo menos telefone ou e-mail.
+              </p>
+              <SelectField
+                key={`relationship:${createRelationship}`}
+                id="new-guardian-relationship"
+                name="relationship"
+                label="Parentesco"
+                defaultValue={createRelationship}
+                errors={createState.fieldErrors?.relationship}
+              >
+                <RelationshipOptions />
+              </SelectField>
+              <CheckboxField
+                id="new-guardian-is-legal"
+                name="isLegal"
+                label={LEGAL_GUARDIAN_LABEL}
+                defaultChecked={createTried?.isLegal === "on"}
+              />
+              <SubmitButton pendingLabel="Cadastrando…" className="justify-self-start">
+                Cadastrar e vincular
+              </SubmitButton>
+            </form>
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}

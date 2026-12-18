@@ -41,12 +41,47 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 
 **Prova de eficácia dos testes:** a policy de leitura de academias foi sabotada de propósito (`using (true)` + grant para `anon`); 6 asserções falharam em 3 arquivos (02_tenant_isolation, 03_roles, 01_rls_baseline). Restaurada, a suíte voltou a passar.
 
+## Controles implementados (Sprint 02)
+| Controle | Onde | Evidência |
+|---|---|---|
+| RLS e grants explícitos nas 8 tabelas novas; `academy_counters` sem nenhum acesso direto; nenhuma tabela nova com INSERT, UPDATE ou DELETE para `authenticated` | migration | `01_rls_baseline.sql`, `06_students_isolation.sql` |
+| Isolamento entre academias em alunos, eventos, observações, responsáveis, vínculos, professores e configurações, por UUID conhecido (leitura e escrita) | policies + RPCs | `06_students_isolation.sql` |
+| Vínculo aluno–responsável impossível entre academias, mesmo por SQL direto | FKs compostas `(academy_id, ...)` | `08_students_rules.sql` |
+| Cadastrar e vincular responsável é atômico, só para dono e admin, e não cruza academias | RPC `create_and_link_guardian` | `10_guardian_create_and_link.sql` (sabotagem: sem a checagem de papel, 4 das 14 asserções falham) |
+| Retorno após editar responsável só para a ficha de um aluno da mesma academia (sem open redirect nem `..`) | `studentReturnPath` na página e na Server Action | unit `students-domain` (14 casos) |
+| Matriz de papéis: financeiro só lê; professor não cancela, não reativa cancelado, não arquiva, não vincula responsável e não gerencia professores nem configurações | RPCs (`require_role`) + `can.*` na interface | `07_students_roles.sql`, unit `students-permissions` |
+| Observações privadas invisíveis ao financeiro | policy própria em `student_notes` | `07_students_roles.sql` |
+| Fotos: bucket privado; assinatura, tipo e tamanho (900 KB) checados na Server Action; regravação no servidor com `sharp` (sem EXIF/GPS, orientação aplicada, até 800 px); caminho exato `academia/aluno/<uuid>.jpg` com objeto existente; sem sobrescrita no Storage; URL assinada de 5 minutos; financeiro e outras academias sem acesso; menor só com responsável legal | Storage + `set_student_photo` + `uploadPhotoAction` | `09_student_photos.sql`, `11_security_hardening.sql`, unit `student-photo` |
+| Menor de 18 anos só fica ativo com responsável legal; idade calculada no fuso da academia | RPCs | `08_students_rules.sql` |
+| Histórico de status imutável, inclusive para funções privilegiadas | trigger `forbid_change` | `08_students_rules.sql` |
+| Matrícula sequencial sem corrida entre cadastros simultâneos | lock de linha em `academy_counters` | `08_students_rules.sql` |
+| Minimização (LGPD): sem CPF, RG, dados de saúde, gênero ou endereço do aluno | modelo de dados (D-S2-5) | revisão |
+| Registro de ciência de uso dos dados com versão, autor e data | `create_student` | `08_students_rules.sql` |
+| Ids da URL validados como UUID; tenant sempre de `requireAcademy`; página sem permissão devolve 404 | páginas em `src/app/app/[academySlug]/` | revisão + E2E |
+| Erros de negócio traduzidos; toda chave lançada pela migration tem tradução | `src/lib/errors.ts` | unit `db-mirror` |
+
+**Ajuste aprovado (D-S2, ver `DECISIONS.md`):** o financeiro lê todas as colunas de `students`, inclusive data de nascimento, telefone e e-mail. Permissão por coluna no Postgres vale por perfil de banco, não por papel do app. Observações e fotos continuam fora do alcance dele.
+
+## Revisão de segurança da Sprint 02 (2026-12-18)
+- **Método:** 4 revisores independentes, cada um com uma lente (autorização e isolamento; entradas, upload e ataques web; privacidade e LGPD; regras de negócio e concorrência). Eles sondaram o app e o banco locais com as contas sintéticas. Depois, um verificador por lente tentou refutar cada achado.
+- **Resultado:** 1 achado médio, o open redirect no `next` do login (código da Sprint 01), e os demais baixos ou informativos. Nenhum crítico ou alto. Todos foram confirmados pela verificação adversarial.
+- **Correções:** migration `20261219000300_security_hardening.sql` (pgTAP `11_security_hardening.sql`) e os ajustes de app listados em `DECISIONS.md` ("Decisões da revisão de segurança da Sprint 02").
+- **Controles que os revisores testaram e acharam firmes:** isolamento entre academias por UUID conhecido, com ataques reais às RPCs, ao REST e ao Storage; argumentos de Server Actions adulterados no cliente (`.bind`); injeção de filtro no PostgREST da busca; ausência de `dangerouslySetInnerHTML`; cabeçalhos de segurança; checagem de origem das Server Actions; locks (`FOR UPDATE`) contra corridas na regra do menor; matrícula sequencial.
+
+**Riscos aceitos (documentados, sem mudança nesta sprint):**
+- Uma RPC responde "sem permissão" para UUID de outra academia e "não encontrado" para UUID inexistente. Revela a existência, mas exige um UUID v4 vazado.
+- Excluir um aluno pelo Studio apaga em cascata o histórico e os vínculos. Só operadores podem fazer isso; o fluxo de exclusão da LGPD precisa tratar o caso.
+- `audit_logs` guarda cópias completas das linhas, com dados pessoais (leitura só por dono e admin). A redação e a retenção entram no fluxo de exclusão.
+- O termo buscado (nome do aluno) vai na URL (`?q=`) e pode ficar no histórico do navegador e nos logs de hospedagem. A retenção de logs será definida no deploy.
+- `create_guardian` continua aberto ao professor, como no plano. Sem vínculo, o cadastro fica solto; o fundador decide se fecha.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
 - CSP (Content-Security-Policy) ainda não definida — fazer antes do piloto.
 - Rate limiting próprio para ações (convites) não implementado; Auth usa os limites do Supabase.
 - SMTP próprio necessário antes do piloto (o SMTP padrão do Supabase tem limite muito baixo).
 - Cadastro público de contas está aberto (sem academia não há acesso a nada); avaliar CAPTCHA (Turnstile) antes do lançamento.
-- Política de privacidade, termos, base legal LGPD e dados de menores: revisão jurídica pendente.
+- Política de privacidade, termos, base legal LGPD e dados de menores: revisão jurídica pendente. Inclui o texto de ciência do cadastro do aluno, hoje provisório (D-S2-9).
+- Exclusão definitiva de aluno a pedido do titular (LGPD): ainda não existe; a interface só arquiva. Precisa de fluxo próprio e auditado antes do piloto com dados reais.
 - Backups/PITR exigem plano pago do Supabase (D8).
 - Revisão humana de segurança antes do piloto real.
