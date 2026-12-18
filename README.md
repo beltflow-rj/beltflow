@@ -2,7 +2,7 @@
 **Menos burocracia. Mais Jiu-Jitsu.**
 
 Plataforma SaaS multi-tenant (posicionamento OaaS) para academias de Jiu-Jitsu.
-Status: **Sprint 01 (Fundação) concluída** — autenticação, academias, convites, papéis e isolamento entre academias com RLS testado. Ainda não há módulos de alunos, turmas, graduação ou financeiro.
+Status: **Sprint 01 (Fundação)** concluída e integrada em `develop`. **Sprint 02 (alunos, responsáveis, professores e configurações)** implementada na branch `feature/sprint-02-students`, aguardando aprovação. Ainda não há turmas, presença, graduação ou financeiro.
 
 ## Requisitos
 - Node.js 24 LTS (ver `.nvmrc`) e npm
@@ -18,13 +18,15 @@ npm run db:reset          # migrations + seed sintético
 npm run dev               # http://localhost:3000
 ```
 - Studio do banco: http://127.0.0.1:55323 · E-mails de teste (Mailpit): http://127.0.0.1:55324
-- Login de teste: `superadmin@beltflow.test` / `BeltFlow2026` (somente local)
+- Logins de teste (senha `BeltFlow2026`, somente local e dados 100% fictícios):
+  - `superadmin@beltflow.test`: Super Admin da plataforma;
+  - Academia Demo (`/app/academia-demo`): `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
 
 ## Qualidade
 ```bash
 npm run check      # lint, typecheck, testes unitários e build
-npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites
-npm run test:e2e   # Playwright: fluxo completo do piloto (desktop + celular)
+npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites, alunos e fotos
+npm run test:e2e   # Playwright: fluxos do piloto e da Sprint 02 por papel (desktop + celular)
 ```
 
 ## Documentação

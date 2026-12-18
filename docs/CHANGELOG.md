@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0 — 2026-12-18 — Sprint 02: alunos, responsáveis, professores e configurações
+### Adicionado
+- **Alunos:**
+  - lista com busca sem acento (também por matrícula), filtros de status, paginação e arquivados;
+  - cadastro e edição com React Hook Form, aviso de menor, faixa e grau declarados e registro de ciência de uso dos dados;
+  - ficha completa: foto, dados, status com motivo, arquivar, responsáveis, observações privadas, histórico e ciência.
+- **Responsáveis:** vincular existente, cadastrar e vincular numa transação só, editar com retorno à ficha e desvincular (o único responsável legal de um menor ativo fica travado, com explicação).
+- **Professores:** lista, cadastro, edição, ativo ou inativo, e ligação ao acesso de um membro da equipe.
+- **Configurações da academia:** nome, fuso horário (16 fusos do Brasil), telefone, cidade e UF.
+- **Início:** card "Alunos ativos", com os experimentais, e o atalho "Cadastrar aluno".
+- **Banco:**
+  - 8 tabelas novas com RLS, enums de status, parentesco e faixas, busca com `unaccent` e `pg_trgm`;
+  - 14 RPCs, matrícula sequencial e histórico de status imutável;
+  - bucket privado de fotos com policies por papel;
+  - migrations `20261219000100`, `20261219000200` e `20261219000300`.
+- **Componentes:** `PhoneField` (máscara BR), `TextareaField`, `Textarea`; menu da academia com a seção atual marcada e, no celular, numa linha com rolagem lateral.
+- **Testes:** 451 unitários (407 novos), 190 asserções pgTAP (134 novas) e 18 E2E (12 novos), com sabotagens comprovadas.
+- **Documentação:** relatório `docs/sprints/SPRINT_02.md` com capturas, decisões D-S2-1 a D-S2-9, ADR-0009, decisões de implementação e da revisão de segurança, DATABASE e SECURITY atualizados.
+
+### Segurança
+- Revisão em 4 lentes com verificação adversarial. Corrigidos:
+  - open redirect no `next` do login (Sprint 01);
+  - motivo do status só para a equipe;
+  - foto com caminho estrito, sem sobrescrita, regravada no servidor (sem EXIF/GPS) e só com responsável legal para menores;
+  - injeção em `mailto:`;
+  - CHECKs mais estritos;
+  - professor só ligado a acessos de equipe.
+- O arquivo de foto é conferido pela assinatura dos bytes, não pelo tipo informado.
+
+### Alterado
+- `<select>` nativo com o visual dos campos de texto; caixa de marcação com área de toque de 44 px; página de Equipe no mesmo padrão de cabeçalho.
+- `sharp` vira dependência explícita (já vinha com o Next).
+- Telefones fictícios do seed passam para o DDD 20, não atribuído no Brasil.
+
 ## 0.2.0 — 2026-12-18 — Identidade visual v3
 ### Adicionado
 - Identidade v3 do zero: brief, filosofia visual, lettering próprio "beltflow", símbolo "fl", ícones de app, favicon, patches, grafismo "linha de fluxo", templates e tokens.
