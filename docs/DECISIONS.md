@@ -57,3 +57,15 @@ Resolução das inconsistências da auditoria (A1–A10): ver `docs/DATABASE.md`
 
 ## Pendências
 Marca/domínio (INPI), entrevista com o mestre (D10), regras de graduação, validação de preços, orçamento real (D8), revisão jurídica (LGPD/termos), integrações, acesso de escrita ao GitHub (D2), tornar o repositório privado antes de dados reais (D11).
+
+### ADR-0008 — Identidade visual v3: rota "Fluxo", tema "Tatame azul" (2026-12-18)
+- **Contexto:** o pacote recebido tinha problemas de leitura e construção. Uma v2 ("f" com nó de faixa) foi descartada pelo fundador, que pediu refazer do zero com as 21 referências enviadas e os 6 repositórios de skills (brand-identity, canvas-design, theme-factory, frontend-design, brand-guidelines, tillwell-brand).
+- **Processo:** brief estratégico e filosofia visual ("Rigor em Movimento"); lettering próprio, sem fonte; três rotas (Graus no b, Lapela, Fluxo) testadas em 16 px, em uma cor, no teste de apertar os olhos, em ícone de app e em patch; quatro temas de cor com contraste medido.
+- **Escolha (fundador):** **Fluxo + Tatame azul**. O "fl" num traço contínuo é o símbolo, e o azul de tatame de competição é a cor da marca.
+- **Motivo:** o nome vira desenho (inspirado na referência favorita, a Azara); a marca é única, funciona em uma cor e evita o clichê digital de fundo preto com laranja. As cores das faixas viram o sistema funcional de graduação.
+- **Consequências:**
+  - Interface em Manrope, família única (Inter e Space Grotesk saem).
+  - Tokens claro e escuro em `src/app/globals.css`.
+  - Componente `Logo` com os SVGs oficiais; favicon, apple-icon e manifest novos; landing refeita sem os sinais de design genérico.
+  - Skill `.claude/skills/beltflow-brand` para manter a marca nas próximas sessões.
+  - Exportações `.ai` e PDF pelo Illustrator 2027.

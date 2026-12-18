@@ -17,7 +17,8 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 ## Estado atual (atualize ao fim de cada sprint)
 - **Sprint concluída:** 01 — Fundação (2026-12-18). Relatório: `docs/sprints/SPRINT_01.md`.
 - **Próxima:** Sprint 02 — alunos, professores e responsáveis (aguarda aprovação).
-- **Branch de trabalho:** `feature/sprint-01-foundation` (local; ainda sem push — ver pendências).
+- **Branches:** `feature/sprint-01-foundation` (PR #1 aberto para `develop`); `feature/brand-identity-v3` (identidade oficial, local); `feature/brand-identity-v2` (descartada, só histórico).
+- **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 
 ## Como retomar o projeto (nova sessão)
 1. Leia este arquivo, `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.

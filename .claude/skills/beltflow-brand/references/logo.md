@@ -1,0 +1,13 @@
+# Logotipo e símbolo
+- **Logotipo:** "beltflow", sempre em minúsculas, em lettering próprio (letras geométricas com traço único). O "f" sobe, faz a curva e desce como o "l" num traço só, e a barra do "f" cruza por cima da haste com um respiro.
+- **Símbolo:** o "fl". Usado em ícone de app, favicon, patch e avatar de redes.
+- **Arquivos** (`brand/logo/`):
+  - `beltflow-logo-azul.svg`: principal, sobre fundo claro.
+  - `beltflow-logo-branco.svg`: sobre azul tatame ou foto escura.
+  - `beltflow-logo-azul-claro.svg`: modo escuro do app.
+  - `beltflow-logo-tinta.svg`: uma cor, para documentos e carimbo.
+  - `beltflow-logo-slogan-*.svg`: com o slogan.
+  - `beltflow-simbolo-*.svg`, `beltflow-icone-app*.svg`, `beltflow-favicon.svg`, `beltflow-patch-*.svg`.
+- **Área de proteção:** a altura-x (altura do "o") livre em todos os lados.
+- **Tamanho mínimo:** logotipo com 96 px de largura (25 mm impresso). Símbolo com 16 px (6 mm). Patch bordado com 50 mm.
+- **Nunca:** distorcer, inclinar, girar, trocar a cor fora das versões acima, usar azul sobre azul, aplicar sombra, contorno ou degradê, redigitar em fonte.
