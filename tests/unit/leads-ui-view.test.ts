@@ -7,6 +7,8 @@ import {
   countLeads,
   eventTitle,
   nextAction,
+  oldestNewSupport,
+  outcomeLabel,
   parseStageFilter,
   participantLine,
   stageTargets,
@@ -146,5 +148,28 @@ describe("textos", () => {
     expect(
       eventTitle({ kind: "site_request", fromStage: null, toStage: null, channel: null }),
     ).toBe("Novo pedido pelo site");
+  });
+});
+
+describe("oldestNewSupport (Visão geral)", () => {
+  const now = new Date("2026-12-19T15:00:00Z");
+  it("sem novos, nada", () => {
+    expect(oldestNewSupport({ newCount: 0, oldestNewAt: null }, now)).toBeNull();
+  });
+  it("um novo e vários novos", () => {
+    expect(oldestNewSupport({ newCount: 1, oldestNewAt: "2026-12-19T12:00:00Z" }, now)).toBe(
+      "Chegou há 3 horas e ainda não teve contato.",
+    );
+    expect(oldestNewSupport({ newCount: 4, oldestNewAt: "2026-12-16T15:00:00Z" }, now)).toBe(
+      "O mais antigo chegou há 3 dias e ainda não teve contato.",
+    );
+  });
+});
+
+describe("resultado do contato", () => {
+  it("rótulo da lista ou o texto como veio", () => {
+    expect(outcomeLabel("no_answer")).toBe("Não atendeu");
+    expect(outcomeLabel("retornar amanhã")).toBe("retornar amanhã");
+    expect(outcomeLabel(null)).toBeNull();
   });
 });
