@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vitest";
+
+import { translateDbError, GENERIC_ERROR } from "@/lib/errors";
+import {
+  addMonths,
+  balanceCents,
+  canGenerateCompetence,
+  competenceMonth,
+  competenceOf,
+  formatCompetence,
+  type GenerationCandidate,
+  INVOICE_FILTERS,
+  invoiceDisplayStatus,
+  isCompetence,
+  isInvoiceFilter,
+  isOverdue,
+  lastDayOf,
+  previewGeneration,
+} from "@/lib/finance/domain";
+import {
+  CANCEL_ERROR_FIELDS,
+  discountField,
+  END_SUBSCRIPTION_ERROR_FIELDS,
+  financeFieldError,
+  GENERATE_ERROR_FIELDS,
+  generatedMessage,
+  PAYMENT_ERROR_FIELDS,
+  PAYMENT_FIELDS,
+  PLAN_ERROR_FIELDS,
+  PLAN_FIELDS,
+  REVERSE_ERROR_FIELDS,
+  SETTINGS_ERROR_FIELDS,
+  SUBSCRIPTION_FIELDS,
+  subscriptionErrorFields,
+  withDefaultDate,
+} from "@/lib/finance/form-data";
+import { financePath, financePlansPath } from "@/lib/finance/paths";
+import { type AcademyRole, can } from "@/lib/permissions/roles";
+import { paymentSchema, planSchema } from "@/lib/validations/finance";
+
+describe("vencida é calculada, nunca guardada", () => {
+  const today = "2026-12-19";
+  it("em aberto ou parcial com vencimento ANTES de hoje", () => {
+    expect(isOverdue("open", "2026-12-18", today)).toBe(true);
+    expect(isOverdue("partial", "2026-12-10", today)).toBe(true);
+    expect(isOverdue("open", today, today)).toBe(false);
+    expect(isOverdue("open", "2026-12-20", today)).toBe(false);
+    expect(isOverdue("paid", "2026-12-01", today)).toBe(false);
+    expect(isOverdue("cancelled", "2026-12-01", today)).toBe(false);
+  });
+  it("situação da tela", () => {
+    expect(invoiceDisplayStatus("partial", "2026-12-01", today)).toBe("overdue");
+    expect(invoiceDisplayStatus("partial", "2026-12-30", today)).toBe("partial");
+    expect(invoiceDisplayStatus("paid", "2026-12-01", today)).toBe("paid");
+  });
+  it("saldo: zero para paga e cancelada, nunca negativo", () => {
+    expect(balanceCents("open", 18000, 0)).toBe(18000);
+    expect(balanceCents("partial", 18000, 5000)).toBe(13000);
+    expect(balanceCents("paid", 18000, 18000)).toBe(0);
+    expect(balanceCents("cancelled", 18000, 0)).toBe(0);
+    expect(balanceCents("partial", 100, 150)).toBe(0);
+  });
+  it("filtros", () => {
+    expect(INVOICE_FILTERS).toContain("overdue");
+    expect(isInvoiceFilter("partial")).toBe(true);
+    expect(isInvoiceFilter("late")).toBe(false);
+    expect(isInvoiceFilter(undefined)).toBe(false);
+  });
+});
+
+describe("competência", () => {
+  it("mês de uma data, soma de meses e último dia", () => {
+    expect(competenceOf("2026-12-19")).toBe("2026-12-01");
+    expect(addMonths("2026-12-01", 1)).toBe("2027-01-01");
+    expect(addMonths("2027-01-01", -1)).toBe("2026-12-01");
+    expect(addMonths("2026-03-01", -15)).toBe("2024-12-01");
+    expect(lastDayOf("2028-02-01")).toBe("2028-02-29");
+    expect(lastDayOf("2027-02-01")).toBe("2027-02-28");
+    expect(lastDayOf("2026-04-01")).toBe("2026-04-30");
+    expect(competenceMonth("2026-12-01")).toBe("2026-12");
+  });
+  it("só o primeiro dia de um mês, de 2000 em diante", () => {
+    expect(isCompetence("2026-12-01")).toBe(true);
+    for (const v of ["2026-12-02", "2026-13-01", "1999-12-01", "2026-12", "", null, 20261201]) {
+      expect(isCompetence(v)).toBe(false);
+    }
+  });
+  it("gerar: até o mês seguinte ao de hoje (como a RPC)", () => {
+    expect(canGenerateCompetence("2027-01-01", "2026-12-31")).toBe(true);
+    expect(canGenerateCompetence("2027-02-01", "2026-12-31")).toBe(false);
+    expect(canGenerateCompetence("2020-05-01", "2026-12-31")).toBe(true);
+  });
+  it("nome do mês em português", () => {
+    expect(formatCompetence("2026-03-01")).toBe("março de 2026");
+  });
+});
+
+describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", () => {
+  const c = (over: Partial<GenerationCandidate>): GenerationCandidate => ({
+    subscriptionId: "s1",
+    studentId: "a1",
+    startsOn: "2026-01-01",
+    endsOn: null,
+    planAmountCents: 18000,
+    discountKind: "none",
+    discountValue: null,
+    studentArchived: false,
+    ...over,
+  });
+
+  it("conta só o que falta, sem repetir", () => {
+    const result = previewGeneration(
+      "2026-12-01",
+      [
+        c({}),
+        c({ subscriptionId: "s2", studentId: "a2" }),
+        c({ subscriptionId: "s3", studentId: "a3", discountKind: "scholarship" }),
+        c({ subscriptionId: "s4", studentId: "a4", studentArchived: true }),
+        c({ subscriptionId: "s5", studentId: "a5", startsOn: "2027-01-01" }),
+        c({ subscriptionId: "s6", studentId: "a6", endsOn: "2026-11-30" }),
+        c({ subscriptionId: "s7", studentId: "a7", discountKind: "fixed", discountValue: 18000 }),
+        c({ subscriptionId: "s8", studentId: "a8", discountKind: "percent", discountValue: 99 }),
+      ],
+      [{ subscriptionId: "s2", studentId: "a2", status: "paid" }],
+    );
+    expect(result).toEqual({ toCreate: 2, alreadyGenerated: 1, zeroAmount: 2 });
+  });
+
+  it("troca de plano no mês: vale a assinatura que começou primeiro", () => {
+    const subs = [
+      c({ subscriptionId: "old", endsOn: "2026-12-14", discountKind: "scholarship" }),
+      c({ subscriptionId: "new", startsOn: "2026-12-15" }),
+    ];
+    // A antiga (bolsa) é a do mês: nada a gerar, mesmo com a nova paga.
+    expect(previewGeneration("2026-12-01", subs, [])).toEqual({
+      toCreate: 0,
+      alreadyGenerated: 0,
+      zeroAmount: 1,
+    });
+    // No mês seguinte só a nova está em vigor.
+    expect(previewGeneration("2027-01-01", subs, []).toCreate).toBe(1);
+  });
+
+  it("mensalidade cancelada: a mesma assinatura não gera de novo; outra do aluno também não, se houver uma não cancelada", () => {
+    expect(
+      previewGeneration(
+        "2026-12-01",
+        [c({})],
+        [{ subscriptionId: "s1", studentId: "a1", status: "cancelled" }],
+      ),
+    ).toEqual({ toCreate: 0, alreadyGenerated: 1, zeroAmount: 0 });
+    expect(
+      previewGeneration(
+        "2026-12-01",
+        [c({ subscriptionId: "s9" })],
+        [{ subscriptionId: "s1", studentId: "a1", status: "open" }],
+      ).alreadyGenerated,
+    ).toBe(1);
+  });
+});
+
+describe("formulários do financeiro", () => {
+  it("os campos são os dos schemas", () => {
+    expect([...PLAN_FIELDS].sort()).toEqual(Object.keys(planSchema.shape).sort());
+    expect([...PAYMENT_FIELDS].sort()).toEqual(Object.keys(paymentSchema.shape).sort());
+    expect(SUBSCRIPTION_FIELDS).toContain("discountPercent");
+    expect(SUBSCRIPTION_FIELDS).toContain("discountAmount");
+  });
+
+  it("data vazia vira hoje; preenchida fica", () => {
+    expect(withDefaultDate({ paidOn: " " }, "paidOn", "2026-12-19")).toEqual({
+      paidOn: "2026-12-19",
+    });
+    expect(withDefaultDate({}, "paidOn", "2026-12-19")).toEqual({ paidOn: "2026-12-19" });
+    expect(withDefaultDate({ paidOn: "2026-12-01" }, "paidOn", "2026-12-19")).toEqual({
+      paidOn: "2026-12-01",
+    });
+  });
+
+  it("erro de desconto vai para o campo do tipo", () => {
+    expect(discountField("percent")).toBe("discountPercent");
+    expect(discountField("fixed")).toBe("discountAmount");
+    expect(discountField("scholarship")).toBe("discountKind");
+    expect(discountField(undefined)).toBe("discountKind");
+  });
+
+  it("financeFieldError: só chaves mapeadas; texto próprio quando pedido", () => {
+    const values = { amount: "10" };
+    expect(
+      financeFieldError({ message: "payment_exceeds_balance" }, PAYMENT_ERROR_FIELDS, values),
+    ).toEqual({
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: { amount: ["O valor passa do que falta pagar nesta mensalidade."] },
+      values,
+    });
+    expect(financeFieldError({ message: "invoice_paid" }, PAYMENT_ERROR_FIELDS, values)).toBeNull();
+    expect(financeFieldError({ message: "toString" }, PAYMENT_ERROR_FIELDS, values)).toBeNull();
+    expect(financeFieldError(null, PAYMENT_ERROR_FIELDS, values)).toBeNull();
+    expect(
+      financeFieldError(
+        { message: "invalid_subscription" },
+        END_SUBSCRIPTION_ERROR_FIELDS,
+        {},
+        {
+          invalid_subscription: "Outro texto.",
+        },
+      )?.fieldErrors,
+    ).toEqual({ endsOn: ["Outro texto."] });
+  });
+
+  it("toda chave dos mapas de campo tem tradução própria", () => {
+    const maps = [
+      PLAN_ERROR_FIELDS,
+      SETTINGS_ERROR_FIELDS,
+      END_SUBSCRIPTION_ERROR_FIELDS,
+      GENERATE_ERROR_FIELDS,
+      PAYMENT_ERROR_FIELDS,
+      CANCEL_ERROR_FIELDS,
+      REVERSE_ERROR_FIELDS,
+      subscriptionErrorFields("percent"),
+    ];
+    for (const map of maps) {
+      for (const key of Object.keys(map)) {
+        expect(translateDbError({ message: key }), key).not.toBe(GENERIC_ERROR);
+      }
+    }
+  });
+
+  it("mensagem de geração no singular, no plural e quando nada falta", () => {
+    expect(generatedMessage(0, "2026-12-01")).toBe(
+      "Nenhuma mensalidade nova: as de dezembro de 2026 já estavam geradas.",
+    );
+    expect(generatedMessage(1, "2026-12-01")).toBe("1 mensalidade gerada para dezembro de 2026.");
+    expect(generatedMessage(12, "2027-01-01")).toBe(
+      "12 mensalidades geradas para janeiro de 2027.",
+    );
+  });
+
+  it("caminhos: só o mês vai na URL", () => {
+    expect(financePath("a")).toBe("/app/a/finance");
+    expect(financePath("a", "2026-12")).toBe("/app/a/finance?month=2026-12");
+    expect(financePlansPath("a")).toBe("/app/a/finance/plans");
+  });
+});
+
+describe("permissões do financeiro (D-S5-5)", () => {
+  const roles: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
+  it("dono, admin e financeiro veem; professor não vê dinheiro", () => {
+    expect(roles.filter((r) => can.seeFinance(r))).toEqual(["owner", "admin", "financial"]);
+  });
+  it("só dono e financeiro gravam; admin só consulta", () => {
+    expect(roles.filter((r) => can.manageFinance(r))).toEqual(["owner", "financial"]);
+  });
+});
