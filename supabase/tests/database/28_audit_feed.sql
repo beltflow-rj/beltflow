@@ -8,7 +8,7 @@
 -- e valores em pt-BR); filtros de período, pessoa e tipo; paginação estável com empate de
 -- created_at; cursor e tipo inválidos; índice novo. Nada depende do seed.
 begin;
-select plan(69);
+select plan(70);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'aud.dono.a@beltflow.test');
@@ -249,6 +249,8 @@ select is((select f.changes from feed_a f where f.entity = 'tabela_sem_mapa'),
   'D7: tabela fora do mapa: só "Outro campo", sem conteúdo');
 select is((select f.title || '|' || coalesce(f.kind, 'sem tipo') from feed_a f where f.entity = 'tabela_sem_mapa'),
   'criou um registro|sem tipo', 'D8: tabela fora do mapa: frase genérica, sem tipo');
+select ok(not exists (select 1 from feed_a f where f.entity = 'platform_admins'),
+  'D10: as linhas da plataforma (sem academia) não entram no histórico da academia');
 reset role;
 -- Coluna liberada que sai do mapa passa a "Outro campo", sem conteúdo (negação por padrão).
 delete from private.audit_field_map where entity = 'classes' and column_name = 'capacity';
