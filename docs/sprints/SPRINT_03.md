@@ -1,5 +1,5 @@
 # Sprint 03 — Turmas, horários, aulas e frequência: relatório
-**Data:** 18/12/2026. **Branch:** `feature/sprint-03-classes`, a partir de `develop` (`d197d48`). **Status:** concluída localmente e aguardando a aprovação do fundador. Nada foi enviado ao GitHub: sem push, PR ou merge. As decisões tomadas sem o fundador aguardam confirmação.
+**Data:** 18/12/2026. **Branch:** `feature/sprint-03-classes`, a partir de `develop` (`d197d48`). **Status:** **aprovada pelo fundador em 18/12/2026**, com push e PR para `develop` autorizados (merge só com nova autorização). As decisões tomadas sem o fundador ainda aguardam confirmação; a defesa no banco contra a inversão de marcações fica para antes do piloto (opção A).
 
 ## Objetivo
 O professor abre a chamada do treino pelo celular e registra presença, falta ou falta justificada em segundos. A academia mantém turmas e horários semanais, sabe quem está matriculado em cada turma e acompanha a frequência de cada aluno. É a base dos alertas de ausência do OaaS. Plano aprovado "como proposto": `docs/sprints/SPRINT_03_PLAN.md` (decisões D-S3-1 a D-S3-10).
