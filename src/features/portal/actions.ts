@@ -12,6 +12,7 @@ import {
   portalKindSchema,
   readInvitationToken,
 } from "@/features/portal/form-data";
+import { WELCOME_PARAM } from "@/components/portal/view";
 import { requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import { siteUrl } from "@/lib/env";
@@ -212,5 +213,6 @@ export async function acceptPortalInvitationAction(
   // Sempre a entrada do portal, que decide pelo que a conta vê agora (portal_contexts): o aluno
   // direto, a escolha entre vários, ou o aviso de espera do responsável ainda não conferido. Ir
   // direto para /portal/<slug> dava 404 a esse responsável (E2E-07A-01).
-  redirect("/portal");
+  // `?bem-vindo=1` mostra uma vez "Pronto, acesso liberado." (nenhum dado pessoal na URL).
+  redirect(`/portal?${WELCOME_PARAM}=1`);
 }

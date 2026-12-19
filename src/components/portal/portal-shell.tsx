@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/logo";
 
 import { PortalTabs } from "./portal-tabs";
 import { StudentSwitcher, type SwitcherStudent } from "./student-switcher";
+import { WelcomeNotice } from "./welcome-notice";
 
 /**
  * Moldura do portal do aluno e do responsável (ref-v2-04, mobile primeiro): no topo, o logotipo,
@@ -21,6 +22,7 @@ export function PortalShell({
   accountRole,
   students = [],
   tabs = true,
+  welcomeText = "Pronto, acesso liberado. Agora é só acompanhar os treinos por aqui.",
   children,
 }: {
   /** Sem slug (a lista /portal), só o topo, sem abas. */
@@ -32,6 +34,8 @@ export function PortalShell({
   accountRole: string;
   students?: readonly SwitcherStudent[];
   tabs?: boolean;
+  /** O aviso de uma vez só depois do aceite do convite (`?bem-vindo=1`). */
+  welcomeText?: string;
   children: ReactNode;
 }) {
   return (
@@ -83,6 +87,9 @@ export function PortalShell({
         id="conteudo"
         className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8"
       >
+        <Suspense fallback={null}>
+          <WelcomeNotice text={welcomeText} />
+        </Suspense>
         {children}
       </main>
     </div>

@@ -112,7 +112,7 @@ describe("convidar para o portal", () => {
     const link = `https://beltflow.test/invite/portal/${TOKEN}`;
     expect(result.data).toEqual({
       inviteUrl: link,
-      message: `Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow: ${link}`,
+      message: `Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: ${link}`,
       expiresAt: null,
     });
     expect(mocks.revalidated).toContain(`/app/${ACADEMY.slug}/students/${STUDENT}`);
@@ -120,7 +120,7 @@ describe("convidar para o portal", () => {
 
   it("a mensagem pronta só tem o nome da academia e o link (nem nome nem e-mail)", () => {
     expect(portalInviteMessage("  Academia A ", "student", "https://x.test/l")).toBe(
-      "Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow: https://x.test/l",
+      "Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/l",
     );
   });
 
@@ -289,7 +289,7 @@ describe("aceitar o convite do portal", () => {
       acceptForm("on", PORTAL_TERMS_VERSION),
     );
     // Nunca direto para /portal/<slug>: o responsável ainda não conferido daria 404 lá.
-    await expect(accepted).rejects.toThrow(/^NEXT_REDIRECT \/portal$/);
+    await expect(accepted).rejects.toThrow(/^NEXT_REDIRECT \/portal\?bem-vindo=1$/);
     expect(mocks.rpc).toHaveBeenCalledWith("accept_portal_invitation", {
       p_token: TOKEN,
       p_terms_version: PORTAL_TERMS_VERSION,
@@ -343,7 +343,7 @@ describe("aceitar o convite do portal", () => {
     mocks.rpcResult = { data: "//evil.example", error: null };
     await expect(
       actions.acceptPortalInvitationAction(TOKEN, idle, acceptForm("on", PORTAL_TERMS_VERSION)),
-    ).rejects.toThrow(/^NEXT_REDIRECT \/portal$/);
+    ).rejects.toThrow(/^NEXT_REDIRECT \/portal\?bem-vindo=1$/);
   });
 });
 

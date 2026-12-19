@@ -7,7 +7,7 @@ import { InitialsAvatar } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
 import { NoPortalAccessNotice, PendingLinkNotice } from "@/components/portal/portal-empty";
 import { PortalShell } from "@/components/portal/portal-shell";
-import { portalPath, portalRoleLabel } from "@/components/portal/view";
+import { portalPath, portalRoleLabel, WELCOME_PARAM } from "@/components/portal/view";
 import { Card } from "@/components/ui/card";
 import { getPortalAccount, groupByAcademy } from "@/lib/auth/portal";
 import { requireUser } from "@/lib/auth/session";
@@ -19,11 +19,13 @@ export const metadata: Metadata = { title: "Portal" };
  * vai direto para o Início dele. Sem nenhum: responsável à espera, a explicação de que a academia
  * ainda precisa conferir o vínculo; sem nada (acesso revogado), um aviso neutro.
  */
-export default async function PortalIndexPage() {
+export default async function PortalIndexPage({ searchParams }: PageProps<"/portal">) {
   const user = await requireUser("/portal");
+  const welcome = (await searchParams)[WELCOME_PARAM] === "1";
   const { contexts, pendingAcademies } = await getPortalAccount();
   const only = contexts.length === 1 && pendingAcademies.length === 0 ? contexts[0] : undefined;
-  if (only) redirect(portalPath(only.academySlug));
+  // Logo depois do aceite (`?bem-vindo=1`), o aviso vai junto para o Início do aluno.
+  if (only) redirect(`${portalPath(only.academySlug)}${welcome ? `?${WELCOME_PARAM}=1` : ""}`);
 
   const academies = groupByAcademy(contexts);
   const accountName = user.fullName || user.email;
@@ -31,6 +33,11 @@ export default async function PortalIndexPage() {
     <PortalShell
       accountName={accountName}
       accountRole={portalRoleLabel(contexts.map((c) => c.relation))}
+      welcomeText={
+        academies.length === 0
+          ? "Pronto, convite aceito. Falta só a academia confirmar o vínculo, como explicado abaixo."
+          : undefined
+      }
     >
       {academies.length === 0 && pendingAcademies.length === 0 ? (
         <NoPortalAccessNotice />
