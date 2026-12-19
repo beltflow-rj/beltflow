@@ -26,16 +26,21 @@ export { NETWORK_ERROR };
 //   sistema), a requisição pode ter sido gravada e só a resposta se perdeu: a linha fica em dúvida
 //   (`unsureAfter`) até uma gravação confirmada ou um retrato mais novo, e nada nela some só da
 //   tela (a desistência e "Remover avulso" vão ao banco);
-// - a fila manda uma requisição por vez (o Next também despacha as Server Actions uma por vez) e
-//   junta os toques que chegam enquanto uma está no ar, no máximo 300 por envio;
+// - a fila manda uma requisição por vez e junta os toques que chegam enquanto uma está no ar, no
+//   máximo 300 por envio. Cada marcação leva o id da aba e um número de sequência (seq) que só
+//   cresce na aba (roll-tab.ts); o banco ignora, por aula, aluno e aba, a marcação com seq menor ou
+//   igual ao último aplicado (docs/sprints/ATTENDANCE_ORDERING_PLAN.md). Mandar de novo a MESMA
+//   marcação ("Tentar de novo") leva o mesmo seq: se a primeira já tinha sido gravada, a segunda
+//   não muda nada, e nunca passa por cima de uma marcação mais nova;
 // - uma requisição sem resposta em ROLL_SEND_TIMEOUT_MS mostra a falha (em dúvida, `hung`), mas
-//   continua no ar: o navegador não tem como cancelá-la, e ela ainda pode ser gravada. A fila
-//   espera por ela antes de mandar a próxima (senão uma marcação nova chegaria ao banco antes da
-//   antiga, depois de uma navegação, e a antiga venceria em silêncio). Enquanto ela está no ar,
-//   nada encerra a dúvida (nem retrato novo, nem outra gravação) nem tira a falha da linha; quando
-//   ela termina, o resultado tardio vale ("late"). As marcações seguintes esperam "na fila"
-//   (rollHasHung), e "Tentar de novo" só volta quando ela termina (mandaria a mesma marcação
-//   para trás dela);
+//   continua no ar: o navegador não tem como cancelá-la, e ela ainda pode ser gravada. A fila NÃO
+//   espera por ela: as marcações seguintes saem (pelo caminho próprio da chamada, fora da fila de
+//   Server Actions do Next: roll-send.ts), e a antiga, se chegar depois, é ignorada pelo banco.
+//   Enquanto ela está no ar e nada mais novo da linha foi confirmado, nada encerra a dúvida (nem
+//   retrato novo) nem tira a falha da linha; quando ela termina, o resultado tardio vale ("late").
+//   "Tentar de novo" só volta quando ela termina;
+// - com o seq, uma resposta de uma requisição mais velha que a última confirmada da linha nunca
+//   muda a tela nem o que a linha sabe do banco: o banco ficou com a mais nova (hasLiveHung);
 // - a falha sem resposta (`failure.unsure`) nunca some só da tela: tocar na marcação mostrada e
 //   "Remover avulso" vão ao banco mesmo depois de um retrato que parece resolver a dúvida. O
 //   retrato pode ter sido feito enquanto a requisição ainda estava no servidor (a página da volta
@@ -97,11 +102,19 @@ export type RollRow = {
    */
   unsureAfter: number | null;
   /**
+   * A requisição mais nova da linha que ficou sem resposta (junto de `unsureAfter`; 0 = nenhuma).
+   * Uma gravação confirmada de uma requisição igual ou mais nova encerra a dúvida: com o seq da
+   * aba, o banco ignora a mais velha que chegar depois.
+   */
+  unsureReq: number;
+  /**
    * Requisições da linha que passaram do tempo-limite e ainda estão no ar (0 = nenhuma): a
-   * marcação delas pode ser gravada a qualquer momento. Enquanto houver uma, nada encerra a
-   * dúvida, nem um retrato novo nem outra gravação confirmada.
+   * marcação delas pode ser gravada a qualquer momento. Enquanto houver uma mais nova que a última
+   * confirmada (hasLiveHung), nada encerra a dúvida, nem um retrato novo.
    */
   hung: number;
+  /** A mais nova das requisições contadas em `hung` (0 quando `hung` é 0). */
+  hungMax: number;
 };
 
 /** Marcação que não foi salva: o motivo e o que "Tentar de novo" manda de novo. */
@@ -119,10 +132,10 @@ export type RollFailure = {
    */
   code?: string;
   /**
-   * A marcação chegou a ser salva, mas uma marcação enviada antes chegou ao servidor depois e
-   * ficou valendo (LATE_WRITE_ERROR): a linha diz "Substituída", e não "Não salvo".
+   * Número de sequência da aba com que a marcação foi enviada: "Tentar de novo" manda a mesma
+   * marcação com o mesmo seq (se a primeira chegou ao banco, a segunda não muda nada).
    */
-  replaced?: boolean;
+  seq?: number;
 };
 
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
@@ -135,10 +148,22 @@ export type RollState = {
   /** Instante do servidor (ms) mais recente que a chamada conhece: retratos e gravações. */
   serverTime: number;
   /**
+   * Instante do servidor (ms) do retrato mais novo aplicado. Uma resposta de gravação feita antes
+   * dele chega atrasada: o retrato já sabe dela (e do que veio depois, como outro aparelho), e vale
+   * o retrato.
+   */
+  snapshotAt: number;
+  /**
    * Avulsos cuja remoção foi confirmada: o instante do servidor da remoção, por aluno. Um retrato
    * feito antes dele ainda traz o avulso, e ele não volta à chamada por isso.
    */
   removedAt: Record<string, number>;
+  /**
+   * Avulsos que saíram da chamada (remoção confirmada) com requisição ainda no ar depois do
+   * tempo-limite: a contagem dela (`hung`, `hungMax`) fica guardada até o resultado tardio, e volta
+   * para a linha se o avulso for incluído de novo antes disso.
+   */
+  removedHung: Record<string, { hung: number; hungMax: number }>;
   /** A aula está cancelada no último retrato: o banco não tem nem aceita marcação nela. */
   cancelled: boolean;
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
@@ -156,8 +181,18 @@ export type RollState = {
 /** Uma marcação a gravar. status null apaga (só para "Remover avulso"). */
 export type RollEntry = { studentId: string; status: AttendanceStatus | null };
 
-/** Marcação na fila de envio, com o número da requisição que a pediu. */
-export type OutboxEntry = RollEntry & { request: number };
+/**
+ * Marcação a mandar: com `seq` quando é a mesma marcação de novo ("Tentar de novo"); sem ele, a
+ * aba dá um seq novo (roll-store.ts).
+ */
+export type MarkEntry = RollEntry & { seq?: number };
+
+/**
+ * Marcação na fila de envio, com o número da requisição que a pediu e o seq da aba. `resend`: é a
+ * mesma marcação de novo, com o mesmo seq ("Tentar de novo", reenvio depois de recarregar): se a
+ * primeira já tinha chegado, o banco ignora esta.
+ */
+export type OutboxEntry = RollEntry & { request: number; seq?: number; resend?: boolean };
 
 export type RollEvent =
   /** Toque (ou "Marcar todos presentes", ou "Tentar de novo"): mostra na hora e espera o banco. */
@@ -211,27 +246,18 @@ export const ROLL_BATCH_MAX = 300;
 
 /**
  * Quanto tempo uma requisição da chamada espera a resposta antes de a linha mostrar a falha (em
- * dúvida: pode ter sido gravada). A requisição continua no ar, e a fila espera por ela antes de
- * mandar a próxima (createRollSender). "Tentar de novo" é seguro, porque gravar a mesma marcação
- * de novo não muda nada. A RPC tem 8 s de limite no banco.
+ * dúvida: pode ter sido gravada). A requisição continua no ar, e a fila segue com as próximas
+ * (createRollSender). "Tentar de novo" é seguro, porque manda a mesma marcação com o mesmo seq.
+ * A RPC tem 8 s de limite no banco.
  */
 export const ROLL_SEND_TIMEOUT_MS = 20_000;
 
 /**
- * Motivo da falha quando uma marcação antiga, que tinha passado do tempo-limite, chegou ao
- * servidor depois da escolha que a tela mostra: ficou valendo a antiga. A linha diz
- * "Substituída: Presente." (failureTitle) e "Tentar de novo" manda a escolha da tela.
- */
-export const LATE_WRITE_ERROR =
-  "A marcação anterior chegou depois e ficou valendo. Para manter esta, toque em Tentar de novo.";
-
-/**
  * Motivo da falha enquanto a requisição passou do tempo-limite e continua no ar (`hung`): ela
- * ainda pode ser salva, e a fila espera por ela. Diz o que acontece com as marcações seguintes e
- * o que se perde ao recarregar (a memória da aba).
+ * ainda pode ser salva. Diz que as marcações seguintes não esperam por ela.
  */
 export const HUNG_ERROR =
-  "O servidor ainda não respondeu. As próximas marcações desta chamada esperam na fila e saem sozinhas quando a resposta chegar, o que pode levar alguns minutos. Se recarregar a página, as marcações na fila se perdem.";
+  "O servidor ainda não respondeu. Esta marcação ainda pode ser salva, e a resposta pode levar alguns minutos. As próximas marcações desta chamada saem normalmente.";
 
 /**
  * A pessoa entrou de novo com a própria conta e voltou à chamada: a marcação recusada por falta de
@@ -271,8 +297,20 @@ function toRow(student: RollStudent, group: RollGroupName): RollRow {
     sync: "idle",
     failure: null,
     unsureAfter: null,
+    unsureReq: 0,
     hung: 0,
+    hungMax: 0,
   };
+}
+
+/**
+ * A linha tem requisição no ar depois do tempo-limite que ainda pode mudar o banco: mais nova que
+ * a última gravação confirmada da linha. Com o seq da aba, a requisição mais velha que uma
+ * gravação confirmada é ignorada pelo banco se chegar depois: continua no ar (`hung`), mas não
+ * muda mais nada.
+ */
+export function hasLiveHung(row: RollRow): boolean {
+  return row.hung > 0 && row.hungMax > row.confirmed;
 }
 
 /**
@@ -280,7 +318,7 @@ function toRow(student: RollStudent, group: RollGroupName): RollRow {
  * do tempo-limite) e pode ter sido gravada. O banco pode não ter `saved`.
  */
 export function isUnsure(row: RollRow): boolean {
-  return row.unsureAfter !== null || row.hung > 0;
+  return row.unsureAfter !== null || hasLiveHung(row);
 }
 
 /**
@@ -296,17 +334,17 @@ export function failureMayBeSaved(row: RollRow): boolean {
 }
 
 /**
- * Alguma requisição da chamada passou do tempo-limite e continua no ar: a fila espera por ela, e
- * toda linha "a caminho" está, na verdade, na fila atrás dela (a fila manda uma por vez).
+ * Alguma requisição da chamada passou do tempo-limite, continua no ar e ainda pode mudar o banco
+ * (hasLiveHung): fechar, cancelar, trocar o professor e incluir avulso esperam por ela.
  */
 export function rollHasHung(state: RollState): boolean {
-  return Object.values(state.rows).some((row) => row.hung > 0);
+  return Object.values(state.rows).some(hasLiveHung);
 }
 
-/** Linhas com requisição no ar depois do tempo-limite, na ordem da tela. */
+/** Linhas com requisição no ar depois do tempo-limite que ainda pode mudar o banco, na ordem da tela. */
 export function hungRows(state: RollState): RollRow[] {
   return (["main", "onLeave", "dropIns", "others"] as const).flatMap((group) =>
-    groupRows(state, group).filter((row) => row.hung > 0),
+    groupRows(state, group).filter(hasLiveHung),
   );
 }
 
@@ -332,7 +370,9 @@ export function initRollState(
     rows,
     order,
     serverTime: snapshot.renderedAt ?? 0,
+    snapshotAt: snapshot.renderedAt ?? 0,
     removedAt: {},
+    removedHung: {},
     cancelled: snapshot.cancelled ?? false,
     savedVersion: 0,
     unannounced: { saved: 0, failed: [], unsure: [] },
@@ -366,6 +406,7 @@ function addDropIn(state: RollState, id: number, student: DropInCandidate): Roll
   if (state.rows[student.id]) {
     return request(state, id, [{ studentId: student.id, status: "present" }]);
   }
+  const ghost = state.removedHung[student.id];
   const row: RollRow = {
     studentId: student.id,
     fullName: student.fullName,
@@ -379,7 +420,10 @@ function addDropIn(state: RollState, id: number, student: DropInCandidate): Roll
     saved: null,
     shown: "present",
     latest: id,
-    confirmed: 0,
+    // Toda requisição anterior deste aluno já terminou, foi recusada ou foi superada pela remoção
+    // confirmada (que era a última dele): com o seq, nenhuma muda mais o banco, e a resposta dela,
+    // se ainda chegar, não diz nada sobre esta linha nova.
+    confirmed: id - 1,
     // Incluído de novo depois de uma remoção confirmada: o banco não tem o aluno desde a remoção.
     // Um retrato mais velho que ela (cache de voltar/avançar) ainda o traz presente, e não pode
     // passar por cima do que a aba sabe (nem tirar a falha da inclusão que ainda está no ar).
@@ -387,15 +431,19 @@ function addDropIn(state: RollState, id: number, student: DropInCandidate): Roll
     sync: "pending",
     failure: null,
     unsureAfter: null,
-    hung: 0,
+    unsureReq: 0,
+    hung: ghost?.hung ?? 0,
+    hungMax: ghost?.hungMax ?? 0,
   };
   const rows = { ...state.rows, [row.studentId]: row };
   const dropIns = [...state.order.dropIns, row.studentId].sort((a, b) =>
     byName(rows[a] as RollRow, rows[b] as RollRow),
   );
-  // Incluído de novo depois de uma remoção: a lápide sai (o instante dela ficou na linha).
+  // Incluído de novo depois de uma remoção: a lápide sai (o instante dela ficou na linha, e a
+  // contagem das requisições ainda no ar também).
   const { [row.studentId]: _removed, ...removedAt } = state.removedAt;
-  return { ...state, rows, order: { ...state.order, dropIns }, removedAt };
+  const { [row.studentId]: _ghost, ...removedHung } = state.removedHung;
+  return { ...state, rows, order: { ...state.order, dropIns }, removedAt, removedHung };
 }
 
 function removeRow(state: RollState, studentId: string): RollState {
@@ -420,10 +468,41 @@ type Outcome = {
   unsure: string[];
   /** Avulsos cuja remoção foi confirmada, com o instante do servidor da remoção. */
   removed: { studentId: string; at: number | undefined }[];
+  /** A contagem das requisições no ar de avulsos que já saíram da chamada (RollState.removedHung). */
+  removedHung: Record<string, { hung: number; hungMax: number }>;
 };
 
 function newOutcome(state: RollState): Outcome {
-  return { rows: { ...state.rows }, saved: 0, failed: [], unsure: [], removed: [] };
+  return {
+    rows: { ...state.rows },
+    saved: 0,
+    failed: [],
+    unsure: [],
+    removed: [],
+    removedHung: state.removedHung,
+  };
+}
+
+/**
+ * Requisição no ar depois do tempo-limite de um avulso que já saiu da chamada (`delta` +1 no
+ * tempo-limite, −1 no resultado tardio): a contagem fica guardada para a linha, se ele voltar.
+ */
+function countRemovedHung(outcome: Outcome, entry: OutboxEntry, delta: 1 | -1): void {
+  const ghost = outcome.removedHung[entry.studentId];
+  if (!ghost && delta < 0) return;
+  const hung = Math.max(0, (ghost?.hung ?? 0) + delta);
+  const { [entry.studentId]: _old, ...rest } = outcome.removedHung;
+  outcome.removedHung =
+    hung === 0
+      ? rest
+      : {
+          ...rest,
+          [entry.studentId]: {
+            hung,
+            hungMax:
+              delta > 0 ? Math.max(ghost?.hungMax ?? 0, entry.request) : (ghost?.hungMax ?? 0),
+          },
+        };
 }
 
 /** Anota a falha nova de uma linha para o anúncio: recusada ou sem confirmação. */
@@ -434,13 +513,19 @@ function noteFailure(outcome: Outcome, row: RollRow, unsure: boolean): void {
 /** Aplica o resultado às linhas (remove os avulsos removidos) e junta os anúncios. */
 function settle(state: RollState, outcome: Outcome, result?: RecordAttendanceResult): RollState {
   const removedAt = { ...state.removedAt };
+  let { removedHung } = outcome;
   for (const { studentId, at } of outcome.removed) {
     if (at !== undefined) removedAt[studentId] = at;
+    const gone = outcome.rows[studentId];
+    if (gone && gone.hung > 0) {
+      removedHung = { ...removedHung, [studentId]: { hung: gone.hung, hungMax: gone.hungMax } };
+    }
   }
   let next: RollState = {
     ...state,
     rows: outcome.rows,
     removedAt,
+    removedHung,
     serverTime:
       result?.ok && result.at !== undefined
         ? Math.max(state.serverTime, result.at)
@@ -462,12 +547,70 @@ function settle(state: RollState, outcome: Outcome, result?: RecordAttendanceRes
 
 /**
  * Gravação confirmada de uma marcação (resposta na hora ou tardia): é o que o banco tem agora. Uma
- * resposta mais antiga que a última já aplicada nunca volta o `saved` para trás.
+ * resposta mais antiga que a última já aplicada nunca volta o `saved` para trás: com o seq da aba,
+ * o banco ignorou a marcação dela, ou a aplicou antes da mais nova.
  */
-function confirm(row: RollRow, entry: OutboxEntry, at: number | undefined): RollRow {
-  return entry.request > row.confirmed
-    ? { ...row, saved: entry.status, confirmed: entry.request, confirmedAt: at ?? 0 }
+function confirm(row: RollRow, entry: OutboxEntry, at: number | undefined, stale = false): RollRow {
+  if (entry.request <= row.confirmed) return row;
+  // Gravação mais velha que o retrato mais novo: o banco tem o que o retrato mostra (a linha já
+  // tem esse `saved`); só fica registrado que esta requisição terminou bem.
+  if (stale) return { ...row, confirmed: entry.request };
+  return { ...row, saved: entry.status, confirmed: entry.request, confirmedAt: at ?? 0 };
+}
+
+/**
+ * A resposta de gravação é mais velha que o retrato mais novo que a chamada já aplicou, e a linha
+ * ainda tem o que esse retrato mostra (nenhuma gravação confirmada depois dele mudou o `saved`).
+ */
+function olderThanSnapshot(
+  state: RollState,
+  row: RollRow,
+  result: RecordAttendanceResult,
+): boolean {
+  return (
+    result.ok &&
+    result.at !== undefined &&
+    result.at < state.snapshotAt &&
+    row.confirmedAt <= state.snapshotAt
+  );
+}
+
+/**
+ * Gravação confirmada da requisição `request`: a dúvida das requisições sem resposta iguais ou
+ * mais velhas acaba (o banco ignora a marcação mais velha da mesma aba que chegar depois).
+ */
+function clearDoubtUpTo(row: RollRow, request: number): RollRow {
+  return row.unsureAfter !== null && request >= row.unsureReq
+    ? { ...row, unsureAfter: null, unsureReq: 0 }
     : row;
+}
+
+/** A linha fica em dúvida pela requisição sem resposta `request`, a partir de `after`. */
+function doubt(row: RollRow, request: number, after: number): RollRow {
+  return {
+    ...row,
+    unsureAfter: Math.max(row.unsureAfter ?? 0, after),
+    unsureReq: Math.max(row.unsureReq, request),
+  };
+}
+
+/**
+ * O sucesso não garante que o banco ficou com esta marcação: ela é a mesma de novo (`resend`, o
+ * mesmo seq), e nem toda marcação do envio mudou alguma coisa. Então o banco pode ter ignorado esta
+ * porque a primeira já tinha chegado, e outro aparelho pode ter mudado o aluno depois dela. Só um
+ * retrato feito depois diz o que ficou (a resposta não diz quais foram ignoradas).
+ */
+function ambiguous(
+  entry: OutboxEntry,
+  entries: readonly OutboxEntry[],
+  result: RecordAttendanceResult,
+): boolean {
+  return entry.resend === true && result.ok && result.saved < entries.length;
+}
+
+/** Aula cancelada: o banco não tem nem aceita marcação nela, então nada ficou sem salvar. */
+function cancelledRow(row: RollRow): RollRow {
+  return { ...row, shown: row.saved, sync: "idle", failure: null, unsureAfter: null, unsureReq: 0 };
 }
 
 function resolve(
@@ -486,53 +629,64 @@ function resolve(
     if (!row) continue;
     const isLatest = entry.request === row.latest;
     if (result.ok) {
-      // Sucesso, mesmo de requisição superada: é o que o banco tem agora. A fila manda uma
-      // requisição por vez e espera a que passou do tempo-limite: esta foi gravada depois de
-      // qualquer outra que ficou sem resposta, e a dúvida acaba. Com uma requisição ainda no ar
-      // (`hung`), ela pode ser gravada depois desta, e a dúvida continua.
-      let updated = confirm(row, entry, result.at);
-      if (updated !== row && row.hung === 0) updated = { ...updated, unsureAfter: null };
+      // Sucesso, mesmo de requisição superada: o banco tem esta marcação, ou uma mais nova desta
+      // aba (o seq). A dúvida das requisições sem resposta mais velhas acaba. A linha com falha
+      // mostra o que o banco tem.
+      const stale = olderThanSnapshot(state, row, result);
+      let updated = clearDoubtUpTo(confirm(row, entry, result.at, stale), entry.request);
+      if (updated.sync === "failed") updated = { ...updated, shown: updated.saved };
       if (isLatest) {
         outcome.saved += 1;
-        if (entry.status === null && row.group === "dropIns") {
+        if (
+          entry.status === null &&
+          row.group === "dropIns" &&
+          (!stale || updated.saved === null)
+        ) {
           // "Remover avulso" confirmado: a linha sai da chamada.
           outcome.removed.push({ studentId: row.studentId, at: result.at });
           continue;
         }
         // A última escolha da linha foi gravada: a tela mostra o que o banco tem agora, mesmo se
-        // outro evento tinha mudado a tela no meio (o tempo-limite volta a linha ao banco).
-        updated = { ...updated, shown: entry.status, sync: "saved", failure: null };
+        // outro evento tinha mudado a tela no meio (o tempo-limite volta a linha ao banco). Com a
+        // resposta mais velha que o retrato, o banco é o que o retrato mostra.
+        updated = stale
+          ? {
+              ...updated,
+              shown: updated.saved,
+              sync: updated.saved === entry.status ? "saved" : "idle",
+              failure: null,
+            }
+          : { ...updated, shown: entry.status, sync: "saved", failure: null };
+        if (ambiguous(entry, entries, result)) {
+          updated = doubt(updated, entry.request, result.at ?? state.serverTime);
+        }
       }
       rows[entry.studentId] = updated;
       continue;
     }
     if (state.cancelled) {
-      // Aula cancelada: o banco não tem nem aceita marcação nela, então nada ficou sem salvar.
-      if (isLatest) {
-        rows[entry.studentId] = {
-          ...row,
-          shown: row.saved,
-          sync: "idle",
-          failure: null,
-          unsureAfter: null,
-        };
-      }
+      if (isLatest) rows[entry.studentId] = cancelledRow(row);
+      continue;
+    }
+    // Requisição igual ou mais velha que uma gravação já confirmada: com o seq, o banco ficou com
+    // a confirmada, e a falha desta não muda nada.
+    if (entry.request <= row.confirmed) {
+      if (isLatest)
+        rows[entry.studentId] = { ...row, shown: row.saved, sync: "idle", failure: null };
       continue;
     }
     // A dúvida vale a partir do instante mais novo que a chamada conhecia quando a requisição
-    // saiu (a fila manda uma por vez, depois da resposta anterior).
-    const unsureAfter = unanswered
-      ? Math.max(row.unsureAfter ?? 0, state.serverTime)
-      : row.unsureAfter;
+    // saiu.
+    const doubted = unanswered ? doubt(row, entry.request, state.serverTime) : row;
     if (isLatest) {
       // Falhou a última escolha: a tela volta ao que o banco tem.
-      if (unsureAfter === null && row.hung === 0 && entry.status === row.saved) {
+      if (doubted.unsureAfter === null && !hasLiveHung(row) && entry.status === row.saved) {
         // O banco já tem essa marcação (uma requisição anterior gravou e toda requisição teve
         // resposta): nada ficou sem salvar.
         rows[entry.studentId] = { ...row, shown: row.saved, sync: "idle", failure: null };
       } else {
         rows[entry.studentId] = {
-          ...row,
+          ...doubted,
           shown: row.saved,
           sync: "failed",
           failure: {
@@ -540,15 +694,15 @@ function resolve(
             status: entry.status,
             unsure: unanswered,
             ...(result.code !== undefined ? { code: result.code } : {}),
+            ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
           },
-          unsureAfter,
         };
         noteFailure(outcome, row, unanswered);
       }
-    } else if (unsureAfter !== row.unsureAfter) {
+    } else if (doubted !== row) {
       // Falha de requisição superada: a requisição mais nova decide o que a tela mostra, mas a
       // superada pode ter sido gravada, e a linha fica em dúvida.
-      rows[entry.studentId] = { ...row, unsureAfter };
+      rows[entry.studentId] = doubted;
     }
   }
   return settle(state, outcome, result);
@@ -565,30 +719,35 @@ function hang(state: RollState, entries: readonly OutboxEntry[]): RollState {
   const { rows } = outcome;
   for (const entry of entries) {
     const row = rows[entry.studentId];
-    if (!row) continue;
-    const isLatest = entry.request === row.latest;
-    if (state.cancelled) {
-      if (isLatest) {
-        rows[entry.studentId] = {
-          ...row,
-          shown: row.saved,
-          sync: "idle",
-          failure: null,
-          unsureAfter: null,
-        };
-      }
+    if (!row) {
+      if (!state.cancelled) countRemovedHung(outcome, entry, 1);
       continue;
     }
-    if (!isLatest) {
-      rows[entry.studentId] = { ...row, hung: row.hung + 1 };
+    const isLatest = entry.request === row.latest;
+    if (state.cancelled) {
+      if (isLatest) rows[entry.studentId] = cancelledRow(row);
+      continue;
+    }
+    const counted: RollRow = {
+      ...row,
+      hung: row.hung + 1,
+      hungMax: Math.max(row.hungMax, entry.request),
+    };
+    // Superada, ou já confirmada por uma gravação igual ou mais nova: a tela não muda.
+    if (!isLatest || entry.request <= row.confirmed) {
+      rows[entry.studentId] = counted;
       continue;
     }
     rows[entry.studentId] = {
-      ...row,
-      hung: row.hung + 1,
+      ...counted,
       shown: row.saved,
       sync: "failed",
-      failure: { message: HUNG_ERROR, status: entry.status, unsure: true },
+      failure: {
+        message: HUNG_ERROR,
+        status: entry.status,
+        unsure: true,
+        ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
+      },
     };
     noteFailure(outcome, row, true);
   }
@@ -598,15 +757,16 @@ function hang(state: RollState, entries: readonly OutboxEntry[]): RollState {
 /**
  * O envio que tinha passado do tempo-limite terminou. Cada linha dele sai de `hung` e fica com o
  * que se sabe agora:
- * - gravado: o banco tem a marcação desde `at`. Se ela é a escolha da tela, a falha vira "Salvo";
- *   se a tela já mostra outra escolha resolvida, o banco ficou com a antiga, e a linha mostra o
- *   banco e oferece a escolha da tela com "Tentar de novo" (nada diverge em silêncio);
+ * - gravado: o banco tem a marcação, ou uma mais nova desta aba (o seq). Se ela é a escolha da
+ *   tela, a falha vira "Salvo". Se a linha já tem uma escolha mais nova, a tardia só atualiza o que
+ *   a linha sabe do banco quando é mais nova que a última confirmada; nunca muda a tela;
  * - recusado (com a chave do banco): nada foi gravado. A falha passa a dizer o motivo. Num envio
  *   de vários alunos que falhou por UM deles, a fila reenvia em partes: cada linha volta a "a
  *   caminho" com a própria escolha, e a resposta da parte dela decide (a recusa do envio inteiro
  *   não é dela). Sem isso, a linha ficaria "recusada, sem dúvida" com a parte a caminho: tocar na
  *   marcação mostrada desistiria só na tela, e a resposta da parte não mostraria o que foi gravado;
- * - sem resposta de novo: pode ter sido gravado, e só um retrato feito depois diz.
+ * - sem resposta de novo: pode ter sido gravado, e só um retrato feito depois diz (ou uma gravação
+ *   confirmada mais nova da linha).
  */
 function late(
   state: RollState,
@@ -618,44 +778,54 @@ function late(
   const isolating = isEntryFailure(result) && entries.length > 1;
   for (const entry of entries) {
     const current = rows[entry.studentId];
-    if (!current) continue;
-    let row: RollRow = { ...current, hung: Math.max(0, current.hung - 1) };
+    if (!current) {
+      countRemovedHung(outcome, entry, -1);
+      continue;
+    }
+    const hung = Math.max(0, current.hung - 1);
+    let row: RollRow = { ...current, hung, hungMax: hung === 0 ? 0 : current.hungMax };
     const isLatest = entry.request === row.latest;
     if (state.cancelled) {
       rows[entry.studentId] = row;
       continue;
     }
     if (result.ok) {
-      // A gravação tardia é a mais nova do banco: a última requisição da linha (nada desta aba saiu
-      // depois dela), ou feita depois da última confirmada (pelo instante do servidor; sem ele,
-      // pelo número da requisição).
-      const newest =
-        isLatest ||
-        (result.at !== undefined ? result.at > row.confirmedAt : entry.request > row.confirmed);
-      if (newest) {
-        row = {
-          ...row,
-          saved: entry.status,
-          confirmed: Math.max(row.confirmed, entry.request),
-          confirmedAt: result.at ?? row.confirmedAt,
-        };
+      // Mais nova que a última confirmada da linha: é o que o banco tem desta aba agora. Mais
+      // velha: o banco ficou com a confirmada (ignorou esta, ou a aplicou antes dela).
+      const stale = olderThanSnapshot(state, row, result);
+      if (isLatest || entry.request > row.confirmed) {
+        row = stale
+          ? { ...row, confirmed: Math.max(row.confirmed, entry.request) }
+          : {
+              ...row,
+              saved: entry.status,
+              confirmed: Math.max(row.confirmed, entry.request),
+              confirmedAt: result.at ?? row.confirmedAt,
+            };
+        // A linha com falha (a escolha mais nova foi recusada ou ficou sem resposta) mostra o que
+        // o banco tem agora; a falha continua oferecendo a escolha da pessoa.
+        if (!isLatest && row.sync === "failed") row = { ...row, shown: row.saved };
       }
-      if (row.hung === 0) row = { ...row, unsureAfter: null };
+      row = clearDoubtUpTo(row, entry.request);
       if (isLatest) {
         outcome.saved += 1;
-        if (entry.status === null && row.group === "dropIns") {
+        if (entry.status === null && row.group === "dropIns" && (!stale || row.saved === null)) {
+          // A linha sai; a contagem das outras requisições dela no ar fica guardada (settle).
+          rows[entry.studentId] = row;
           outcome.removed.push({ studentId: row.studentId, at: result.at });
           continue;
         }
-        row = { ...row, shown: entry.status, sync: "saved", failure: null };
-      } else if (row.sync !== "pending" && row.shown !== row.saved && row.saved === entry.status) {
-        row = {
-          ...row,
-          shown: row.saved,
-          sync: "failed",
-          failure: { message: LATE_WRITE_ERROR, status: row.shown, unsure: false, replaced: true },
-        };
-        noteFailure(outcome, row, false);
+        row = stale
+          ? {
+              ...row,
+              shown: row.saved,
+              sync: row.saved === entry.status ? "saved" : "idle",
+              failure: null,
+            }
+          : { ...row, shown: entry.status, sync: "saved", failure: null };
+        if (ambiguous(entry, entries, result)) {
+          row = doubt(row, entry.request, result.at ?? state.serverTime);
+        }
       }
       rows[entry.studentId] = row;
       continue;
@@ -675,14 +845,16 @@ function late(
                   status: entry.status,
                   unsure: false,
                   code: result.code,
+                  ...(entry.seq !== undefined ? { seq: entry.seq } : {}),
                 },
               };
       }
       rows[entry.studentId] = row;
       continue;
     }
-    // Sem resposta de novo: a requisição terminou (não está mais no ar), mas pode ter sido gravada.
-    row = { ...row, unsureAfter: Math.max(row.unsureAfter ?? 0, state.serverTime) };
+    // Sem resposta de novo: a requisição terminou (não está mais no ar), mas pode ter sido gravada
+    // (a não ser que uma gravação mais nova da linha já tenha sido confirmada).
+    if (entry.request > row.confirmed) row = doubt(row, entry.request, state.serverTime);
     if (isLatest && row.sync === "failed" && row.failure && row.hung === 0) {
       row = { ...row, failure: { ...row.failure, message: NETWORK_ERROR } };
     }
@@ -728,7 +900,8 @@ function settlesDoubt(row: RollRow, renderedAt: number | undefined): boolean {
  *   retrato feito depois da requisição sem resposta pode dizer isso (settlesDoubt);
  * - parada: a tela mostra o que o banco tem (o "Salvo" continua se nada mudou).
  * Linha que o retrato não tem: a caminho, continua na tela até a resposta; com a inclusão de um
- * avulso que falhou, continua com o "Tentar de novo" (a pessoa ainda pode incluí-lo). Outra falha
+ * avulso que falhou, continua com o "Tentar de novo" (a pessoa ainda pode incluí-lo); com uma
+ * gravação confirmada depois do retrato (o retrato não sabe dela), continua. Outra falha
  * sai: um aluno da lista que o retrato não traz (arquivado ou inativado em outro aparelho) não
  * pode mais ser marcado, e a remoção de um avulso que o banco já não tem já aconteceu. Parada,
  * continua só se gravou depois do retrato (avulso incluído depois dele). A linha em dúvida
@@ -751,6 +924,7 @@ function carry(
     confirmed: row.confirmed,
     confirmedAt: row.confirmedAt,
     hung: row.hung,
+    hungMax: row.hungMax,
   };
   if (cancelled) {
     if (base) rows[id] = { ...base, ...requests };
@@ -764,7 +938,8 @@ function carry(
       row.sync === "pending" ||
       row.hung > 0 ||
       !settled ||
-      (row.sync === "failed" ? row.group === "dropIns" && wanted !== null : fresher);
+      fresher ||
+      (row.sync === "failed" && row.group === "dropIns" && wanted !== null);
     if (!keep) return;
     // O retrato traz todo aluno com marcação: quem não está nele não tinha marcação no banco
     // quando ele foi feito. Fica só o que a aba soube depois (gravação confirmada depois do
@@ -774,7 +949,7 @@ function carry(
       settled && !fresher
         ? { ...row, saved: null, ...(row.sync === "pending" ? {} : { shown: null }) }
         : row;
-    rows[id] = settled ? { ...known, unsureAfter: null } : known;
+    rows[id] = settled ? { ...known, unsureAfter: null, unsureReq: 0 } : known;
     order[row.group] = insertByName(order[row.group], rows, id);
     return;
   }
@@ -784,17 +959,19 @@ function carry(
     saved,
     shown: saved,
     unsureAfter: settled ? null : row.unsureAfter,
+    unsureReq: settled ? 0 : row.unsureReq,
   };
   switch (row.sync) {
     case "pending":
       rows[id] = { ...base, ...kept, shown: row.shown, sync: "pending" };
       return;
     case "failed":
-      // O retrato só tira a falha quando o banco já tem a marcação pedida e nada da linha está no
-      // ar: com uma requisição depois do tempo-limite (`hung`), o resultado tardio dela decide (ela
-      // ainda pode ser recusada, ou gravar outra coisa depois do retrato).
+      // O retrato só tira a falha quando o banco já tem a marcação pedida e nada da linha que
+      // ainda possa mudar o banco está no ar: com uma requisição depois do tempo-limite
+      // (hasLiveHung), o resultado tardio dela decide (ela ainda pode ser recusada, ou gravar outra
+      // coisa depois do retrato).
       rows[id] =
-        settled && row.hung === 0 && saved === wanted
+        settled && !hasLiveHung(row) && saved === wanted
           ? { ...base, ...kept }
           : { ...base, ...kept, sync: "failed", failure: row.failure };
       return;
@@ -842,14 +1019,33 @@ function rebase(
   for (const row of Object.values(state.rows)) {
     carry(rows, order, row, { renderedAt, cancelled });
   }
+  // Avulso que saiu (remoção confirmada) com requisição ainda no ar e que o retrato traz de novo
+  // (incluído outra vez em outro aparelho): a linha nova herda a contagem. Essas requisições são
+  // mais velhas que a remoção confirmada e não mudam mais nada no banco (o seq).
+  let removedHung = state.removedHung;
+  for (const [id, ghost] of Object.entries(state.removedHung)) {
+    const row = rows[id];
+    if (!row || state.rows[id]) continue;
+    rows[id] = {
+      ...row,
+      hung: ghost.hung,
+      hungMax: ghost.hungMax,
+      confirmed: Math.max(row.confirmed, ghost.hungMax),
+    };
+    const { [id]: _moved, ...rest } = removedHung;
+    removedHung = rest;
+  }
   return {
     ...state,
     rows,
     order,
     removedAt,
+    removedHung,
     cancelled,
     serverTime:
       renderedAt !== undefined ? Math.max(state.serverTime, renderedAt) : state.serverTime,
+    snapshotAt:
+      renderedAt !== undefined ? Math.max(state.snapshotAt, renderedAt) : state.snapshotAt,
   };
 }
 
@@ -1087,7 +1283,7 @@ export function mainSaveCounts(state: RollState): { failed: number; waiting: num
   let failed = 0;
   let waiting = 0;
   for (const row of groupRows(state, "main")) {
-    if (row.sync === "pending" || (row.sync === "failed" && row.hung > 0)) waiting += 1;
+    if (row.sync === "pending" || (row.sync === "failed" && hasLiveHung(row))) waiting += 1;
     else if (row.sync === "failed") failed += 1;
   }
   return { failed, waiting };
@@ -1127,8 +1323,7 @@ export function markAllDoneText(counts: { failed: number; waiting: number }): st
 
 /**
  * Por que fechar a chamada, incluir avulso ou trocar o professor espera: `count` marcações têm a
- * requisição no ar depois do tempo-limite, e a próxima ação do servidor só sai depois dela (a fila
- * do Next manda uma Server Action por vez, sem como cancelar a que está no ar).
+ * requisição no ar depois do tempo-limite e ainda podem ser gravadas (rollHasHung).
  */
 export function hungWaitText(count: number, action: "close" | "search" | "instructor"): string {
   const what =
@@ -1197,19 +1392,32 @@ export function failedRows(state: RollState): RollRow[] {
 }
 
 /**
- * Linhas com falha que "Tentar de novo" resolve agora: a que tem requisição no ar depois do
- * tempo-limite (`hung`) fica de fora, porque mandar a mesma marcação de novo só a poria na fila
- * atrás dela.
+ * Linhas com falha que "Tentar de novo" resolve agora: a que tem a própria requisição no ar
+ * depois do tempo-limite (hasLiveHung) fica de fora até ela terminar (ela ainda pode ser gravada,
+ * e o resultado dela decide).
  */
 export function retriableRows(state: RollState): RollRow[] {
-  return failedRows(state).filter((row) => row.hung === 0);
+  return failedRows(state).filter((row) => !hasLiveHung(row));
+}
+
+/**
+ * A marcação que "Tentar de novo" manda: a mesma que não foi salva, com o mesmo seq da aba (se a
+ * primeira chegou ao banco, a segunda não muda nada; e nunca passa por cima de uma mais nova).
+ */
+export function retryEntry(row: RollRow): MarkEntry | null {
+  const { failure } = row;
+  if (!failure) return null;
+  return failure.seq !== undefined
+    ? { studentId: row.studentId, status: failure.status, seq: failure.seq }
+    : { studentId: row.studentId, status: failure.status };
 }
 
 /** Marcações para "Tentar todas": cada linha com falha manda de novo o que não foi salvo. */
-export function retryEntries(state: RollState): RollEntry[] {
-  return retriableRows(state).flatMap((row) =>
-    row.failure ? [{ studentId: row.studentId, status: row.failure.status }] : [],
-  );
+export function retryEntries(state: RollState): MarkEntry[] {
+  return retriableRows(state).flatMap((row) => {
+    const entry = retryEntry(row);
+    return entry ? [entry] : [];
+  });
 }
 
 /** A marcação que não foi salva, como o botão a chama: "Justificada"; null é "Remover avulso". */
@@ -1220,13 +1428,11 @@ export function failureLabel(status: AttendanceStatus | null): string {
 /**
  * O que a linha diz da marcação que falhou. O banco recusou (nada foi gravado): "Não salvo:
  * Falta.". Sem resposta do banco (pode ter sido gravada): "Sem confirmação: Falta.", sem afirmar
- * o que não se sabe. Salva e depois trocada por uma marcação anterior que chegou depois:
- * "Substituída: Presente.".
+ * o que não se sabe. (Uma marcação mais velha da aba não passa mais por cima de uma mais nova:
+ * o banco a ignora pelo seq; por isso não existe mais o "Substituída".)
  */
-export function failureTitle(
-  failure: Pick<RollFailure, "status" | "unsure"> & { replaced?: boolean },
-): string {
-  const head = failure.replaced ? "Substituída" : failure.unsure ? "Sem confirmação" : "Não salvo";
+export function failureTitle(failure: Pick<RollFailure, "status" | "unsure">): string {
+  const head = failure.unsure ? "Sem confirmação" : "Não salvo";
   return `${head}: ${failureLabel(failure.status)}.`;
 }
 
@@ -1270,7 +1476,7 @@ export function failureSummary(state: RollState): {
   const unsure = rows.filter((row) => row.failure?.unsure).length;
   return {
     count: rows.length,
-    retriable: rows.filter((row) => row.hung === 0).length,
+    retriable: rows.filter((row) => !hasLiveHung(row)).length,
     text: unsavedText(rows.length - unsure, unsure),
     sharedMessage: messages.size === 1 && only ? only : null,
     signIn: rows.some((row) => SIGN_IN_CODES.includes(row.failure?.code ?? "")),
@@ -1335,7 +1541,10 @@ export function takeBatch(
 export type RollSender = {
   /** Põe marcações na fila e garante o envio. A promessa termina quando a fila esvazia. */
   push(entries: readonly OutboxEntry[]): Promise<void>;
-  /** Termina quando não há nada na fila nem no ar (já termina se a fila está parada). */
+  /**
+   * Termina quando não há nada na fila nem no ar, contando as requisições que passaram do
+   * tempo-limite e ainda não terminaram.
+   */
   idle(): Promise<void>;
   /** Descarta o que ainda não saiu (a requisição no ar não tem volta). */
   clear(): void;
@@ -1356,31 +1565,44 @@ export function isEntryFailure(result: RecordAttendanceResult): boolean {
 }
 
 /**
- * Fila de envio de uma chamada: uma requisição por vez (o Next também despacha uma Server Action
- * por vez), e o que chega enquanto uma está no ar sai junto na próxima, até `max` por envio.
- * Uma exceção (sem conexão, servidor fora) vira falha com NETWORK_ERROR, sem a chave do banco
- * (pode ter sido gravada), e nunca some em silêncio.
+ * Fila de envio de uma chamada: uma requisição por vez, e o que chega enquanto uma está no ar sai
+ * junto na próxima, até `max` por envio. Cada marcação vai com o seq dela (`send` recebe
+ * `studentId`, `status` e `seq`). Uma exceção (sem conexão, servidor fora) vira falha com
+ * NETWORK_ERROR, sem a chave do banco (pode ter sido gravada), e nunca some em silêncio.
  * Uma requisição sem resposta em `timeoutMs` (conexão que caiu em silêncio, servidor parado) é
  * avisada na hora ("hang", com NETWORK_ERROR), mas continua no ar: o navegador não a cancela, e
- * ela ainda pode chegar ao banco. A fila espera por ela antes de mandar a próxima, e o resultado
- * dela, quando vier, é avisado como "late". Sem essa espera, depois de uma navegação (que tira a
- * requisição pendurada da fila de Server Actions do Next) uma marcação nova chegaria ao banco
- * antes da antiga, e a antiga venceria; e cada marcação seguinte esperaria a pendurada na fila do
- * Next e estouraria o tempo-limite sem nem ter saído do navegador.
+ * ela ainda pode chegar ao banco. A fila NÃO espera por ela: segue com o próximo envio, porque o
+ * banco ignora a marcação mais velha da mesma aba que chegar depois (o seq). O resultado dela,
+ * quando vier, é avisado como "late". As marcações vão pelo caminho próprio da chamada
+ * (roll-send.ts), fora da fila de Server Actions do Next, que manda uma por vez e prenderia as
+ * seguintes atrás da presa.
  * Se um envio de vários alunos falha por causa de UM deles (isEntryFailure), ele é reenviado em
  * metades até a falha ficar só com quem a causou (no máximo `isolationMax` requisições extras por
- * envio). `onResult` recebe cada parte com o resultado, na ordem em que foram enviadas.
+ * envio). `onResult` recebe cada parte com o resultado.
  */
 export function createRollSender(
-  send: (entries: RollEntry[]) => Promise<RecordAttendanceResult>,
+  send: (entries: MarkEntry[]) => Promise<RecordAttendanceResult>,
   onResult: (batch: OutboxEntry[], result: RecordAttendanceResult, timing: SendTiming) => void,
   max: number = ROLL_BATCH_MAX,
   isolationMax: number = ROLL_ISOLATION_MAX_REQUESTS,
   timeoutMs: number = ROLL_SEND_TIMEOUT_MS,
 ): RollSender {
   const outbox = new Map<string, OutboxEntry>();
+  /**
+   * Envios recusados por UM aluno depois do tempo-limite, a dividir em partes: saem pela mesma fila
+   * (antes do que entrou depois), uma requisição por vez, e nunca em paralelo com ela.
+   */
+  const parts: {
+    batch: OutboxEntry[];
+    result: RecordAttendanceResult;
+    budget: { left: number };
+  }[] = [];
   let flushing = false;
   let running: Promise<void> = Promise.resolve();
+  /** Requisições que passaram do tempo-limite e ainda não terminaram. */
+  const lingering = new Set<Promise<void>>();
+  /** O número da requisição mais nova que entrou na fila, por aluno. */
+  const newest = new Map<string, number>();
   const unanswered: RecordAttendanceResult = { ok: false, error: NETWORK_ERROR };
 
   /**
@@ -1392,9 +1614,11 @@ export function createRollSender(
   ): Promise<{ result: RecordAttendanceResult; late?: Promise<RecordAttendanceResult> }> {
     let answer: Promise<RecordAttendanceResult>;
     try {
-      answer = send(batch.map(({ studentId, status }) => ({ studentId, status }))).catch(
-        () => unanswered,
-      );
+      answer = send(
+        batch.map(({ studentId, status, seq }) =>
+          seq === undefined ? { studentId, status } : { studentId, status, seq },
+        ),
+      ).catch(() => unanswered);
     } catch {
       answer = Promise.resolve(unanswered);
     }
@@ -1410,31 +1634,61 @@ export function createRollSender(
     }
   }
 
-  async function deliver(batch: OutboxEntry[], budget: { left: number }): Promise<void> {
-    const { result: answered, late } = await attempt(batch);
-    let result = answered;
-    if (late) {
-      onResult(batch, answered, "hang");
-      // A fila espera a requisição pendurada: nada desta chamada sai antes dela.
-      result = await late;
-      onResult(batch, result, "late");
-      // Num envio de vários alunos recusado por UM deles, as partes saem abaixo.
-      if (!(batch.length > 1 && isEntryFailure(result))) return;
+  /**
+   * Num envio de vários alunos recusado por UM deles, reenvia em metades (se ainda der). A marcação
+   * já superada por uma mais nova do mesmo aluno (que entrou na fila depois) não sai de novo: a
+   * mais nova decide, e a velha não fica no ar ao lado dela.
+   */
+  async function isolate(
+    batch: OutboxEntry[],
+    result: RecordAttendanceResult,
+    budget: { left: number },
+  ): Promise<boolean> {
+    if (!(batch.length > 1 && isEntryFailure(result) && budget.left >= 2)) return false;
+    budget.left -= 2;
+    const live = batch.filter((entry) => entry.request >= (newest.get(entry.studentId) ?? 0));
+    const middle = Math.ceil(live.length / 2);
+    for (const part of [live.slice(0, middle), live.slice(middle)]) {
+      if (part.length > 0) await deliver(part, budget);
     }
-    if (batch.length > 1 && isEntryFailure(result) && budget.left >= 2) {
-      budget.left -= 2;
-      const middle = Math.ceil(batch.length / 2);
-      await deliver(batch.slice(0, middle), budget);
-      await deliver(batch.slice(middle), budget);
+    return true;
+  }
+
+  async function deliver(batch: OutboxEntry[], budget: { left: number }): Promise<void> {
+    const { result, late } = await attempt(batch);
+    if (late) {
+      onResult(batch, result, "hang");
+      // A fila segue sem esperar: o resultado tardio chega por fora.
+      const after = late.then((lateResult) => {
+        onResult(batch, lateResult, "late");
+        // Num envio de vários alunos recusado por UM deles, as partes saem pela fila.
+        if (!(batch.length > 1 && isEntryFailure(lateResult))) return;
+        if (budget.left < 2) {
+          onResult(batch, lateResult, "answer");
+          return;
+        }
+        parts.push({ batch, result: lateResult, budget });
+        if (!flushing) running = flush();
+      });
+      lingering.add(after);
+      void after.finally(() => lingering.delete(after));
       return;
     }
+    if (await isolate(batch, result, budget)) return;
     onResult(batch, result, "answer");
   }
 
   async function flush(): Promise<void> {
     flushing = true;
     try {
-      for (let batch = takeBatch(outbox, max); batch.length > 0; batch = takeBatch(outbox, max)) {
+      for (;;) {
+        const part = parts.shift();
+        if (part) {
+          await isolate(part.batch, part.result, part.budget);
+          continue;
+        }
+        const batch = takeBatch(outbox, max);
+        if (batch.length === 0) break;
         await deliver(batch, { left: isolationMax });
       }
     } finally {
@@ -1445,15 +1699,23 @@ export function createRollSender(
 
   return {
     push(entries) {
+      for (const entry of entries) {
+        newest.set(entry.studentId, Math.max(newest.get(entry.studentId) ?? 0, entry.request));
+      }
       enqueue(outbox, entries);
       if (!flushing) running = flush();
       return running;
     },
-    idle() {
-      return flushing ? running : Promise.resolve();
+    async idle() {
+      for (;;) {
+        if (flushing) await running;
+        else if (lingering.size > 0) await Promise.all([...lingering]);
+        else return;
+      }
     },
     clear() {
       outbox.clear();
+      parts.length = 0;
     },
   };
 }

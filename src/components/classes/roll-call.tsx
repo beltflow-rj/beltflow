@@ -37,13 +37,15 @@ import {
   hasAnyMark,
   hungRows,
   hungWaitText,
+  hasLiveHung,
   initRollState,
   mainSaveCounts,
+  type MarkEntry,
   markTapAction,
   removeDropInAction,
   retriableRows,
   retryEntries,
-  type RollEntry,
+  retryEntry,
   type RollEvent,
   rollCounts,
   type RollGroupName,
@@ -55,11 +57,12 @@ import {
   unsavedCountText,
   unsavedText,
 } from "@/components/classes/roll-state";
+import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
 import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
-import { recordAttendanceAction } from "@/features/attendance/actions";
+import { attendanceTabClockAction } from "@/features/attendance/actions";
 import { type AttendanceStatus, msUntil, type SessionStatus } from "@/lib/classes/domain";
 import { sessionNotEndedText } from "@/lib/classes/format";
 import { rollPath } from "@/lib/classes/paths";
@@ -148,8 +151,8 @@ function rowControl(row: RollRow, status: AttendanceStatus | null): HTMLElement 
 }
 
 /**
- * A chamada de uma aula, no celular, no tatame. Cada toque grava na hora (recordAttendanceAction)
- * com a tela otimista e sem recarregar a página. As regras de sequência e de falha estão em
+ * A chamada de uma aula, no celular, no tatame. Cada toque grava na hora (postMarks, o caminho
+ * próprio da chamada, com o id da aba e o seq) com a tela otimista e sem recarregar a página. As regras de sequência e de falha estão em
  * roll-state.ts. O estado e a fila de envio moram na memória da aba (roll-store.ts), não no
  * componente: sair da chamada de qualquer jeito (link, voltar do navegador, gesto de voltar) não
  * para as gravações, e o que falhar depois aparece no aviso do layout da academia. Ao voltar, a
@@ -212,8 +215,10 @@ export function RollCall({
   // (também quando o React a esconde, com a página seguinte ainda carregando: aí ela já conta como
   // fora da tela, e "Voltar para a chamada" no aviso não pergunta nada). Numa visita seguinte, o
   // que ficou na aba (gravação a caminho, falha, gravação confirmada depois deste retrato) se
-  // reconstrói sobre ele. Cada marcação vai ao servidor com o usuário da chamada: com a sessão de
-  // outro usuário na aba, o servidor recusa.
+  // reconstrói sobre ele. Cada marcação vai ao servidor pelo caminho próprio da chamada (postMarks:
+  // fora da fila de Server Actions do Next), com o usuário da chamada, o id da aba e o seq: com a
+  // sessão de outro usuário na aba, o servidor recusa. O relógio da aba no banco
+  // (attendanceTabClockAction) deixa o seq das marcações novas acima do que o banco já aplicou.
   useLayoutEffect(() => {
     const atOpen = opening.current;
     rollStore.open(sessionId, {
@@ -229,7 +234,11 @@ export function RollCall({
       groups: atOpen.groups,
       renderedAt: atOpen.renderedAt,
       cancelled: atOpen.cancelled,
-      send: (entries) => recordAttendanceAction(slug, sessionId, entries, userId),
+      send: (entries) => postMarks(slug, sessionId, userId, entries),
+      tabClock: async (tabId) => {
+        const clock = await attendanceTabClockAction(slug, sessionId, tabId);
+        return clock.ok ? Math.max(0, ...Object.values(clock.clock)) : null;
+      },
     });
     return () => rollStore.close(sessionId);
   }, [userId, slug, sessionId, initial]);
@@ -263,11 +272,11 @@ export function RollCall({
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
-  // Uma requisição passou do tempo-limite e continua no ar: a fila espera por ela, e o Next também
-  // (uma Server Action por vez). Fechar, cancelar, trocar o professor e buscar avulso ficariam
-  // parados atrás dela sem volta: ficam desabilitados, com o motivo à vista.
+  // Uma requisição passou do tempo-limite, continua no ar e ainda pode ser gravada: fechar,
+  // cancelar, trocar o professor e buscar avulso esperam por ela, com o motivo à vista. As
+  // marcações seguintes não esperam (o banco ignora a mais velha da aba que chegar depois).
   const hung = hungRows(state);
-  const queued = hung.length > 0;
+  const waitingOnHung = hung.length > 0;
 
   // "Salvo" some um pouco depois da última gravação confirmada.
   const hasSaved = Object.values(state.rows).some((row) => row.sync === "saved");
@@ -307,8 +316,11 @@ export function RollCall({
     };
   }, [router, sessionId]);
 
-  /** Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). */
-  function send(entries: readonly RollEntry[], request: number) {
+  /**
+   * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem
+   * `seq`, a marcação é nova e ganha um seq novo da aba; com ele, é a mesma marcação de novo.
+   */
+  function send(entries: readonly MarkEntry[], request: number) {
     changed.current = true;
     rollStore.send(
       sessionId,
@@ -316,10 +328,14 @@ export function RollCall({
     );
   }
 
-  function submit(entries: readonly RollEntry[]) {
+  function submit(entries: readonly MarkEntry[]) {
     if (entries.length === 0) return;
     const request = rollStore.nextRequest();
-    dispatch({ type: "request", request, entries });
+    dispatch({
+      type: "request",
+      request,
+      entries: entries.map(({ studentId, status }) => ({ studentId, status })),
+    });
     send(entries, request);
   }
 
@@ -364,11 +380,13 @@ export function RollCall({
 
   function handleRetry(studentId: string) {
     const row = editableRow(studentId);
-    // Com a requisição da linha ainda no ar, a mesma marcação só entraria na fila atrás dela.
-    if (!row?.failure || row.hung > 0) return;
-    const status = row.failure.status;
-    focusNext.current = () => rowControl(row, status);
-    submit([{ studentId, status }]);
+    // Com a requisição da linha ainda no ar, o resultado dela decide (ela ainda pode ser gravada).
+    if (!row?.failure || hasLiveHung(row)) return;
+    const entry = retryEntry(row);
+    if (!entry) return;
+    focusNext.current = () => rowControl(row, entry.status);
+    // A mesma marcação, com o mesmo seq: se a primeira chegou ao banco, esta não muda nada.
+    submit([entry]);
   }
 
   function retryAll() {
@@ -427,7 +445,6 @@ export function RollCall({
         editable={canEdit}
         disabled={locked}
         showNoMark={!cancelled}
-        queued={queued}
         showFailureReason={!failures?.sharedMessage}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
@@ -524,7 +541,7 @@ export function RollCall({
               sessionId={sessionId}
               exclude={new Set(Object.keys(state.rows))}
               disabled={locked}
-              blockedReason={queued ? hungWaitText(hung.length, "search") : null}
+              blockedReason={waitingOnHung ? hungWaitText(hung.length, "search") : null}
               onAdd={addDropIn}
             />
           ) : null}

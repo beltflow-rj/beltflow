@@ -19,6 +19,19 @@ function isServerAction(request: NextRequest): boolean {
 }
 
 /**
+ * Marcações da chamada pelo caminho próprio dela (POST em /app/<slug>/attendance/<aula>/marks,
+ * roll-send.ts). Como a Server Action: o redirecionamento para o login seria seguido pelo fetch, a
+ * resposta não seria o JSON da marcação, e a linha ficaria "sem confirmação" em vez de dizer que a
+ * sessão acabou. O pedido passa, e o Route Handler exige a própria sessão (recordAttendance devolve
+ * `not_authenticated`).
+ */
+const ROLL_MARKS_PATH = /^\/app\/[^/]+\/attendance\/[^/]+\/marks$/;
+
+function isRollMarks(request: NextRequest): boolean {
+  return request.method === "POST" && ROLL_MARKS_PATH.test(request.nextUrl.pathname);
+}
+
+/**
  * "Sair" (POST /auth/sign-out) passa sem renovar a sessão: com o token vencido e o servidor de
  * autenticação fora, a renovação tenta de novo por até uns 25 s antes de desistir, e a pessoa
  * desistiria do "Sair" com a sessão ainda no aparelho. A rota encerra a sessão e apaga os cookies.
@@ -66,7 +79,7 @@ export async function updateSession(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
 
-  if (!isAuthenticated && isProtected && !isServerAction(request)) {
+  if (!isAuthenticated && isProtected && !isServerAction(request) && !isRollMarks(request)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

@@ -353,16 +353,36 @@ describe("cookies de sessão HttpOnly (security-SEC2-04, mitigação)", () => {
 });
 
 describe("proxy sem sessão (security-SEC2-02)", () => {
-  async function proxied(init: { method?: string; headers?: Record<string, string> }) {
+  async function proxied(
+    init: { method?: string; headers?: Record<string, string> },
+    path = "/app/academia-demo/attendance/eeeeeeee-0000-4000-8000-000000000001",
+  ) {
     stubNetwork(204);
     const { updateSession } = await import("@/lib/supabase/proxy");
-    return updateSession(
-      new NextRequest(
-        `${env.NEXT_PUBLIC_SITE_URL}/app/academia-demo/attendance/eeeeeeee-0000-4000-8000-000000000001`,
-        init,
-      ),
-    );
+    return updateSession(new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}${path}`, init));
   }
+  const MARKS = "/app/academia-demo/attendance/eeeeeeee-0000-4000-8000-000000000001/marks";
+
+  it("marcação pelo caminho próprio da chamada (POST .../marks): passa, e o Route Handler exige a sessão (a linha diz que a sessão acabou)", async () => {
+    const response = await proxied(
+      { method: "POST", headers: { "content-type": "application/json" } },
+      MARKS,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("só o POST no caminho exato das marcações passa: GET nele e POST num caminho parecido vão para o login", async () => {
+    expect((await proxied({}, MARKS)).status).toBe(307);
+    for (const path of [
+      `${MARKS}/x`,
+      "/app/academia-demo/marks",
+      "/app/academia-demo/students/eeeeeeee-0000-4000-8000-000000000001/marks",
+    ]) {
+      expect((await proxied({ method: "POST" }, path)).status, path).toBe(307);
+    }
+  });
 
   it("página protegida: vai para o login, com o caminho de volta", async () => {
     const response = await proxied({});

@@ -19,20 +19,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // - I3 (a dúvida acaba): com nada mais vivo que possa gravar o aluno, uma gravação confirmada ou um
 //   retrato feito depois da última gravação encerra a dúvida; no fim, com tudo parado e um retrato
 //   novo, nenhuma linha fica em dúvida e a tela é o banco.
-// - I4 (ordem): nenhuma marcação mais velha da aba vence uma mais nova no banco, nem depois de uma
-//   navegação que tira a requisição presa da fila do Next (rodada 2, ROLL2-01).
+// - I4 (ordem): nenhuma marcação mais velha da aba vence uma mais nova no banco, com as marcações
+//   saindo ao mesmo tempo e chegando em qualquer ordem (o seq da aba; S-seq confere que o seq
+//   segue a ordem dos toques, e que "Tentar de novo" e o reenvio levam o mesmo seq).
 // - I5 (a fila nunca trava): quando toda requisição termina, a fila esvazia: nenhuma linha fica
 //   "Salvando…" nem com requisição contada como no ar.
 //
 // A exploração também confere a cobertura (MIN_COVERAGE): requisições presas, resultados tardios
-// (gravados, recusados e sem resposta), isolamento depois do tempo-limite, navegações que tiram uma
-// gravação da fila do Next, voltas com o retrato do cache, aula cancelada e fechada. Se o gerador
-// deixar de visitar essas situações, o teste falha em vez de passar sem provar nada.
+// (gravados, recusados e sem resposta), isolamento depois do tempo-limite, marcações que saem com
+// uma presa no ar, o banco ignorando a mais velha da aba, páginas recarregadas com marcações a
+// caminho, voltas com o retrato do cache, aula cancelada e fechada. Se o gerador deixar de visitar
+// essas situações, o teste falha em vez de passar sem provar nada.
 //
-// Fora do modelo, de propósito (decisão pendente, ROLL3-02 e ROLL3-03): resposta perdida de uma
-// marcação gravada com uma página da chamada em trânsito, e servidor processando fora da ordem de
-// chegada. Só um número de requisição por aba, gravado no banco e devolvido no retrato, resolve
-// esses dois; sem ele, o modelo os acusaria sempre (ver canLoseResponse em roll-world.ts).
+// Fora do modelo, de propósito: (ROLL3-02) resposta perdida de uma marcação gravada com uma página
+// da chamada em trânsito (o retrato não traz o relógio da aba); e a requisição de uma página que
+// recarregou chegando ao servidor DEPOIS das requisições da página nova (no navegador, ela já tinha
+// saído inteira e é processada antes, ou se perdeu). Ver canLoseResponse e reloadPage em
+// roll-world.ts.
 
 const tap = vi.hoisted(() => ({
   seq: 0,
@@ -78,10 +81,12 @@ import {
   type Act,
   type Call,
   type ModelConfig,
+  OTHER_USER,
   rng,
   type SenderTap,
   settle,
   STATUSES,
+  USER,
   World,
 } from "./support/roll-world";
 
@@ -152,7 +157,14 @@ const MIN_COVERAGE: Record<string, number> = {
   "isolamento-depois-do-tempo-limite": 5,
   "fila:answer:recusa": 50,
   "fila:answer:sem-resposta": 100,
-  "navegacao-descarta:record": 100,
+  // O caminho próprio das marcações: saem com uma presa no ar, chegam fora de ordem, o banco
+  // ignora a mais velha da aba, e a página recarrega com marcações a caminho.
+  "envio-com-presa-no-ar": 100,
+  "banco-ignora-pelo-seq": 50,
+  recarregar: 100,
+  "recarregar-com-fila": 30,
+  "servidor-processa-orfa:record": 20,
+  "troca-de-conta": 20,
   "monta:voltar do navegador, retrato do cache": 50,
   "monta:link, retrato novo": 200,
   "servidor-processa-acao-descartada": 50,
@@ -256,20 +268,21 @@ describe("modelo da chamada: cenários da rodada 2 (requisição presa, tardia, 
     vi.useRealTimers();
   });
 
-  it("ROLL2-01: Falta presa, Presente tocado e um link; a Falta tardia não vence o Presente", async () => {
+  it("ROLL2-01 / O1: Falta presa, Presente tocado e um link; o Presente sai na hora, e a Falta que chega depois é ignorada pelo banco", async () => {
     const w = await scenario({ A: "present" });
     await tapRow(w, "A", "absent"); // #1 fica preso
     await w.apply({ t: "time", ms: 21_000 }); // tempo-limite: falha em dúvida, requisição no ar
     expect(rowOf(w, "A")).toMatchObject({ sync: "failed", hung: 1, failure: { unsure: true } });
     expect(failureTitle(rowOf(w, "A")!.failure!)).toBe("Sem confirmação: Falta.");
     await tapRow(w, "A", "present");
-    await w.apply({ t: "leave" }); // a navegação tira #1 da cabeça da fila do Next
-    // A fila da chamada espera a presa: o Presente não sai antes dela.
-    expect(w.calls.filter((c) => c.kind === "record")).toHaveLength(1);
-    await w.apply({ t: "fast", k: k(w, 1) }); // a Falta grava, tarde
-    expect(dbOf(w, "A")).toBe("absent");
-    await w.apply({ t: "fast", k: k(w, lastCall(w)) }); // e só então o Presente
+    await w.apply({ t: "leave" });
+    // Antes: a fila da chamada esperava a presa. Agora o Presente sai na hora (caminho próprio).
+    expect(w.calls.filter((c) => c.kind === "record")).toHaveLength(2);
+    await w.apply({ t: "fast", k: k(w, lastCall(w)) }); // o Presente grava primeiro
     expect(dbOf(w, "A")).toBe("present");
+    await w.apply({ t: "fast", k: k(w, 1) }); // a Falta chega por último: ignorada (seq menor)
+    expect(dbOf(w, "A")).toBe("present");
+    expect(w.stats["banco-ignora-pelo-seq"]).toBe(1);
     await finish(w);
     expect(rowOf(w, "A")).toMatchObject({
       shown: "present",
@@ -279,23 +292,31 @@ describe("modelo da chamada: cenários da rodada 2 (requisição presa, tardia, 
     });
   });
 
-  it("ROLL2-03: com uma requisição presa, a marcação seguinte espera na fila, sem virar falha sem ter saído", async () => {
+  it("ROLL2-03 / O2: com uma requisição presa, a marcação seguinte sai na hora e é salva; a presa continua Sem confirmação até a resposta dela", async () => {
     const w = await scenario();
     await tapRow(w, "A", "absent");
     await w.apply({ t: "time", ms: 21_000 });
     await tapRow(w, "B", "present");
-    await w.apply({ t: "time", ms: 300_000 });
-    const st = w.state()!;
-    expect(rollHasHung(st)).toBe(true);
-    expect(rowOf(w, "B")).toMatchObject({ sync: "pending", failure: null });
-    expect(w.calls.filter((c) => c.kind === "record")).toHaveLength(1);
-    // A linha presa não oferece "Tentar de novo" (só a poria na fila atrás dela).
-    expect(rollSync(st)).toMatchObject({ pending: 1, failed: 1 });
-    await w.apply({ t: "fast", k: k(w, 1) });
+    // Antes: B esperava "na fila" (uma requisição só no ar).
+    expect(w.calls.filter((c) => c.kind === "record")).toHaveLength(2);
     await w.apply({ t: "fast", k: k(w, lastCall(w)) });
+    const st = w.state()!;
+    expect(rowOf(w, "B")).toMatchObject({ sync: "saved", saved: "present", failure: null });
+    expect(dbOf(w, "B")).toBe("present");
+    // A presa continua mostrando a falha sem confirmação, sem "Tentar de novo" (o resultado dela
+    // decide), e fechar ou incluir avulso esperam por ela.
+    expect(rowOf(w, "A")).toMatchObject({ sync: "failed", hung: 1, failure: { unsure: true } });
+    expect(rollHasHung(st)).toBe(true);
+    expect(rollSync(st)).toMatchObject({ pending: 0, failed: 1, unsure: 1 });
+    await w.apply({ t: "fast", k: k(w, 1) });
     await finish(w);
     expect(dbOf(w, "A")).toBe("absent");
-    expect(dbOf(w, "B")).toBe("present");
+    expect(rowOf(w, "A")).toMatchObject({
+      shown: "absent",
+      saved: "absent",
+      failure: null,
+      hung: 0,
+    });
   });
 
   it("ROLL2-02: avulso removido não volta com o retrato do cache de voltar, feito antes da remoção", async () => {
@@ -490,4 +511,325 @@ describe("modelo da chamada: cenários da rodada 3", () => {
     expect(markTapAction(rowOf(w, "A")!, "present")).toBe("send");
     await finish(w);
   });
+});
+
+describe("modelo da chamada: defesa contra a inversão (id de aba e seq; docs/sprints/ATTENDANCE_ORDERING_PLAN.md)", () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("O1: resposta antiga que chega depois da nova, nas duas ordens de chegada ao servidor: banco e tela ficam com a nova", async () => {
+    for (const oldArrivesFirst of [true, false]) {
+      const w = await scenario({ A: "excused" });
+      await tapRow(w, "A", "absent"); // #1
+      await w.apply({ t: "time", ms: 21_000 }); // presa
+      await tapRow(w, "A", "present"); // #2 sai na hora
+      const old = 1;
+      const fresh = lastCall(w);
+      if (oldArrivesFirst) {
+        await w.apply({ t: "arrive", k: k(w, old) });
+        await w.apply({ t: "arrive", k: k(w, fresh) });
+        await w.apply({ t: "process" }); // a Falta grava
+        await w.apply({ t: "process" }); // o Presente grava por cima
+      } else {
+        await w.apply({ t: "arrive", k: k(w, fresh) });
+        await w.apply({ t: "arrive", k: k(w, old) });
+        await w.apply({ t: "process" }); // o Presente grava
+        await w.apply({ t: "process" }); // a Falta é ignorada (seq menor)
+      }
+      expect(dbOf(w, "A")).toBe("present");
+      // A resposta da nova chega antes, a da antiga depois: a tela não volta para a Falta.
+      await w.apply({ t: "respond", k: k(w, fresh) });
+      expect(rowOf(w, "A")).toMatchObject({ shown: "present", saved: "present", sync: "saved" });
+      await w.apply({ t: "respond", k: k(w, old) });
+      expect(rowOf(w, "A")).toMatchObject({
+        shown: "present",
+        saved: "present",
+        failure: null,
+        hung: 0,
+      });
+      expect(isUnsure(rowOf(w, "A")!)).toBe(false);
+      await finish(w);
+      expect(dbOf(w, "A")).toBe("present");
+    }
+  });
+
+  it("O3: recarregar com marcações a caminho: elas voltam às linhas e saem de novo com o mesmo seq; a da página anterior que chegou não muda nada", async () => {
+    const w = await scenario();
+    await tapRow(w, "A", "absent"); // #1 no ar
+    await tapRow(w, "B", "excused"); // na fila da chamada
+    const seqA = w.calls[0]!.marks[0]!.seq;
+    await w.apply({ t: "reload", s: 0 }); // #1 já tinha saído inteira: chega ao servidor
+    expect(w.stats["recarregar-com-fila"]).toBe(1);
+    // A página nova mostra as duas a caminho e manda de novo.
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", sync: "pending" });
+    expect(rowOf(w, "B")).toMatchObject({ shown: "excused", sync: "pending" });
+    const resent = w.calls[w.calls.length - 1]!;
+    expect(resent.marks).toEqual(
+      expect.arrayContaining([expect.objectContaining({ studentId: id(w, "A"), seq: seqA })]),
+    );
+    await w.apply({ t: "process" }); // a órfã grava a Falta
+    await w.apply({ t: "fast", k: k(w, resent.id) }); // a de agora: a Falta ignorada, a Justificada grava
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", saved: "absent", sync: "saved" });
+    expect(rowOf(w, "B")).toMatchObject({ shown: "excused", saved: "excused", sync: "saved" });
+    await finish(w);
+    expect(dbOf(w, "A")).toBe("absent");
+    expect(dbOf(w, "B")).toBe("excused");
+  });
+
+  it("O3: recarregar com a marcação perdida no caminho (não chegou ao servidor): ela sai de novo e é salva", async () => {
+    const w = await scenario({ A: "present" });
+    await tapRow(w, "A", "absent");
+    await w.apply({ t: "reload", s: 1 }); // a requisição no ar se perde
+    expect(dbOf(w, "A")).toBe("present");
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", sync: "pending" });
+    await w.apply({ t: "fast", k: k(w, lastCall(w)) });
+    expect(dbOf(w, "A")).toBe("absent");
+    await finish(w);
+  });
+
+  it("O4: outra conta na mesma aba: a fila de quem saiu nunca sai com a conta nova, e cada conta tem o próprio id de aba", async () => {
+    const w = await scenario();
+    await tapRow(w, "A", "absent"); // #1 no ar (com a sessão de A)
+    await tapRow(w, "B", "excused"); // na fila da chamada de A
+    const tabA = w.calls[0]!.marks[0]!.tabId;
+    // "Sair" recarrega a página, e outra pessoa entra; a requisição de A já tinha saído inteira.
+    w.reloadPage(OTHER_USER, true);
+    await settle();
+    // Nada da fila de A sai com a conta nova (nem a Justificada de Bia, que esperava na fila).
+    expect(w.calls.filter((c) => c.kind === "record" && c.userId === OTHER_USER)).toHaveLength(0);
+    expect(rowOf(w, "B")).toMatchObject({ shown: null, sync: "idle" });
+    expect([...w.storage.map.keys()].some((key) => key.includes(USER))).toBe(false);
+    // A requisição que A já tinha mandado (com a sessão de A) é dela: chega e grava.
+    await w.apply({ t: "process" });
+    expect(dbOf(w, "A")).toBe("absent");
+    // A conta nova marca com outro id de aba.
+    await tapRow(w, "C", "present");
+    const mine = w.calls[w.calls.length - 1]!;
+    expect(mine.userId).toBe(OTHER_USER);
+    expect(mine.marks[0]!.tabId).not.toBe(tabA);
+    await finish(w);
+    expect(dbOf(w, "B")).toBeNull();
+    expect(dbOf(w, "C")).toBe("present");
+  });
+
+  it("achado do modelo: avulso removido com a inclusão ainda presa e incluído de novo; a resposta antiga não muda a linha nova", async () => {
+    const w = await scenario();
+    await w.apply({ t: "addDropIn", i: 0 }); // Gil, #1
+    await w.apply({ t: "time", ms: 21_000 }); // presa
+    await w.apply({ t: "removeDropIn", k: 0 }); // sai na hora
+    await w.apply({ t: "fast", k: k(w, lastCall(w)) }); // remoção confirmada: a linha sai
+    expect(rowOf(w, "G")).toBeUndefined();
+    expect(w.state()!.removedHung[id(w, "G")]).toEqual({ hung: 1, hungMax: expect.any(Number) });
+    await w.apply({ t: "addDropIn", i: 0 }); // incluído de novo
+    expect(rowOf(w, "G")).toMatchObject({ hung: 1, sync: "pending" });
+    expect(isUnsure(rowOf(w, "G")!)).toBe(false); // a presa é mais velha que a remoção confirmada
+    await w.apply({ t: "fast", k: k(w, 1) }); // a inclusão antiga: ignorada
+    expect(rowOf(w, "G")).toMatchObject({ hung: 0, sync: "pending" });
+    await finish(w);
+    expect(dbOf(w, "G")).toBe("present");
+  });
+
+  it("achado do modelo: reenvio depois de recarregar, com outro aparelho mexendo no aluno no meio; a chamada não afirma o que o banco não tem", async () => {
+    const w = await scenario({}, true);
+    await tapRow(w, "B", "excused"); // #1
+    await w.apply({ t: "arrive", k: k(w, 1) });
+    await w.apply({ t: "process" }); // gravou; a resposta ainda não voltou
+    await w.apply({ t: "reload", s: 0 }); // a resposta se perde com a página
+    await w.apply({ t: "other", i: 1, s: 3 }); // outro aparelho apaga a marcação de Bia
+    await w.apply({ t: "fast", k: k(w, lastCall(w)) }); // o reenvio (mesmo seq): ignorado
+    expect(dbOf(w, "B")).toBeNull();
+    // O banco ignorou o reenvio (a primeira já tinha chegado): a linha fica em dúvida, e não
+    // "Salvo" com certeza, até um retrato novo.
+    expect(isUnsure(rowOf(w, "B")!)).toBe(true);
+    await w.apply({ t: "rerender" });
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
+    expect(rowOf(w, "B")).toMatchObject({ shown: null, saved: null });
+    expect(isUnsure(rowOf(w, "B")!)).toBe(false);
+    await finish(w);
+  });
+
+  it("achado do modelo: resposta atrasada, mais velha que o retrato que a chamada já aplicou; vale o retrato", async () => {
+    const w = await scenario({}, true);
+    await tapRow(w, "B", "excused"); // #1
+    await w.apply({ t: "leave" });
+    await w.apply({ t: "arrive", k: k(w, 1) });
+    await w.apply({ t: "process" }); // gravou
+    await w.apply({ t: "other", i: 1, s: 3 }); // outro aparelho apaga a marcação de Bia
+    await w.apply({ t: "go" });
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" }); // retrato sem a marcação
+    await w.apply({ t: "fast", k: k(w, 1) }); // a resposta atrasada chega
+    expect(rowOf(w, "B")).toMatchObject({ shown: null, saved: null, failure: null });
+    await finish(w);
+    expect(dbOf(w, "B")).toBeNull();
+  });
+});
+
+describe("modelo da chamada: sequências mínimas que a exploração achou nesta etapa (regressões)", () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  const nucleo = CONFIGS[0]!;
+  const outro = CONFIGS[1]!;
+  const cases: { what: string; cfg: ModelConfig; seed: number; trace: Act[] }[] = [
+    {
+      what: "a resposta ignorada (mais velha) chega antes da resposta da nova, com um retrato no meio: a tela fica com a nova",
+      cfg: nucleo,
+      seed: 555,
+      trace: [
+        { t: "tap", i: 7, s: 2 },
+        { t: "tap", i: 3, s: 0 },
+        { t: "time", ms: 21_000 },
+        { t: "arrive", k: 3 },
+        { t: "process" },
+        { t: "leave" },
+        { t: "go" },
+      ],
+    },
+    {
+      what: "recarregar com Remover avulso a caminho e a inclusão ainda no servidor: a linha volta com a remoção à vista",
+      cfg: nucleo,
+      seed: 1431,
+      trace: [
+        { t: "addDropIn", i: 0 },
+        { t: "removeDropIn", k: 1 },
+        { t: "arrive", k: 0 },
+        { t: "reload", s: 3 },
+        { t: "leave" },
+        { t: "time", ms: 21_000 },
+        { t: "go" },
+        { t: "process" },
+      ],
+    },
+    {
+      what: "avulso removido e incluído de novo, e a página recarrega: a inclusão nova volta como linha a caminho",
+      cfg: nucleo,
+      seed: 51653,
+      trace: [
+        { t: "addDropIn", i: 0 },
+        { t: "fast", k: 0 },
+        { t: "removeDropIn", k: 2 },
+        { t: "addDropIn", i: 0 },
+        { t: "fast", k: 3 },
+        { t: "reload", s: 2 },
+      ],
+    },
+    {
+      what: "inclusão confirmada tarde, mais nova que o retrato, com a remoção sem resposta: a linha e a falha ficam",
+      cfg: nucleo,
+      seed: 55201,
+      trace: [
+        { t: "addDropIn", i: 0 },
+        { t: "search" },
+        { t: "removeDropIn", k: 0 },
+        { t: "time", ms: 21_000 },
+        { t: "netFail", k: 2 },
+        { t: "leave" },
+        { t: "go" },
+        { t: "render" },
+        { t: "fast", k: 2 },
+      ],
+    },
+    {
+      what: "recarregar com uma marcação sem resposta: ela sai de novo (pode estar no banco, e o mesmo seq não muda nada)",
+      cfg: nucleo,
+      seed: 196,
+      trace: [
+        { t: "tap", i: 6, s: 0 },
+        { t: "reload", s: 0 },
+        { t: "netFail", k: 2 },
+        { t: "reload", s: 0 },
+      ],
+    },
+    {
+      what: "recarregar com Remover avulso a caminho e a inclusão perdida: a remoção sai de novo sem que a inclusão antiga reapareça",
+      cfg: nucleo,
+      seed: 26,
+      trace: [
+        { t: "tap", i: 3, s: 1 },
+        { t: "addDropIn", i: 0 },
+        { t: "fast", k: 0 },
+        { t: "removeDropIn", k: 2 },
+        { t: "reload", s: 0 },
+      ],
+    },
+    {
+      what: "marcação mais nova recusada com a mais velha ainda presa: a linha mostra a falha, sem desistir nem parecer salva",
+      cfg: outro,
+      seed: 10013,
+      trace: [
+        { t: "expire" },
+        { t: "tap", i: 1, s: 1 },
+        { t: "tap", i: 5, s: 0 },
+        { t: "time", ms: 21_000 },
+        { t: "fast", k: 1 },
+      ],
+    },
+    {
+      what: "parte do isolamento já superada por uma marcação mais nova do aluno: não sai de novo ao lado dela",
+      cfg: outro,
+      seed: 93011,
+      trace: [
+        { t: "addDropIn", i: 1 },
+        { t: "fast", k: 1 },
+        { t: "tap", i: 1, s: 1 },
+        { t: "retry", k: 7 },
+        { t: "tap", i: 2, s: 2 },
+        { t: "netFail", k: 2 },
+        { t: "time", ms: 21_000 },
+        { t: "fast", k: 0 },
+        { t: "expire" },
+        { t: "fast", k: 2 },
+        { t: "tap", i: 6, s: 1 },
+        { t: "fast", k: 3 },
+        { t: "time", ms: 21_000 },
+      ],
+    },
+  ];
+
+  cases.push({
+    what: "parte do isolamento enfileirada depois de uma marcação mais nova do aluno já ter saído: não sai de novo",
+    cfg: nucleo,
+    seed: 54354,
+    trace: [
+      { t: "markAll" },
+      { t: "tap", i: 1, s: 1 },
+      { t: "fast", k: 0 },
+      { t: "fast", k: 0 },
+      { t: "tap", i: 6, s: 1 },
+      { t: "rerender" },
+      { t: "search" },
+      { t: "addDropIn", i: 1 },
+      { t: "tap", i: 7, s: 2 },
+      { t: "tap", i: 2, s: 0 },
+      { t: "time", ms: 300_000 },
+      { t: "tap", i: 1, s: 0 },
+      { t: "tap", i: 6, s: 0 },
+      { t: "fast", k: 2 },
+      { t: "leave" },
+      { t: "fast", k: 2 },
+      { t: "serverError", k: 2 },
+      { t: "netFail", k: 1 },
+      { t: "fast", k: 0 },
+      { t: "fast", k: 3 },
+      { t: "go" },
+      { t: "fast", k: 1 },
+      { t: "fast", k: 2 },
+      { t: "render" },
+      { t: "deliver" },
+      { t: "time", ms: 21_000 },
+    ],
+  });
+
+  for (const c of cases) {
+    it(`semente ${c.seed} (${c.cfg.name}): ${c.what}`, async () => {
+      const { world } = await run(c.cfg, c.seed, c.trace, true);
+      expect(world.violation, world.log.join("\n")).toBeNull();
+    });
+  }
 });

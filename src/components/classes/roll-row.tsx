@@ -4,7 +4,6 @@ import {
   Archive,
   CircleAlert,
   CircleCheck,
-  Clock,
   LoaderCircle,
   RotateCcw,
   UserMinus,
@@ -20,6 +19,7 @@ import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-bad
 import {
   failureMayBeSaved,
   failureTitle,
+  hasLiveHung,
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
@@ -121,13 +121,11 @@ function MarkButton({
 }
 
 /**
- * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). Com uma requisição
- * da chamada no ar depois do tempo-limite, a marcação a caminho ainda nem saiu: espera "Na fila",
- * com o relógio (e não o ícone girando, que diria que ela está sendo salva). O espaço é fixo e fica
- * sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de quebra
- * no meio dos toques rápidos.
+ * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). O espaço é fixo e
+ * fica sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de
+ * quebra no meio dos toques rápidos.
  */
-function SyncIndicator({ row, queued }: { row: RollRow; queued: boolean }) {
+function SyncIndicator({ row }: { row: RollRow }) {
   const pending = row.sync === "pending";
   return (
     <span
@@ -136,12 +134,7 @@ function SyncIndicator({ row, queued }: { row: RollRow; queued: boolean }) {
         pending ? "text-muted-foreground" : "text-success",
       )}
     >
-      {pending && queued ? (
-        <>
-          <Clock className="size-3.5 shrink-0" aria-hidden />
-          Na fila
-        </>
-      ) : pending ? (
+      {pending ? (
         <>
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
           Salvando…
@@ -188,7 +181,6 @@ export function RollRowItem({
   editable,
   disabled,
   showNoMark = true,
-  queued = false,
   showFailureReason = true,
   onMark,
   onRemoveDropIn,
@@ -202,11 +194,6 @@ export function RollRowItem({
   disabled: boolean;
   /** Só leitura: mostrar "Sem marcação" em quem não tem marcação (não na aula cancelada). */
   showNoMark?: boolean;
-  /**
-   * Alguma requisição da chamada está no ar depois do tempo-limite: o que está a caminho espera
-   * "Na fila" atrás dela.
-   */
-  queued?: boolean;
   /** Mostrar o motivo da falha na linha (false quando o aviso acima da lista já diz o motivo). */
   showFailureReason?: boolean;
   /** Toque num dos botões Presente, Falta e Justificada. */
@@ -263,7 +250,7 @@ export function RollRowItem({
               Matrícula {formatRegistration(row.registrationNumber)}
             </span>
             <RowBadges row={row} />
-            {editable ? <SyncIndicator row={row} queued={queued} /> : null}
+            {editable ? <SyncIndicator row={row} /> : null}
           </div>
         </div>
       </div>
@@ -321,7 +308,7 @@ export function RollRowItem({
               {showFailureReason ? ` ${failure.message}` : null}
             </span>
           </p>
-          {editable && row.hung === 0 ? (
+          {editable && !hasLiveHung(row) ? (
             <Button
               type="button"
               variant="outline"
