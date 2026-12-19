@@ -7,6 +7,7 @@ import { useActionState, useState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import { InitialsAvatar } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
 import {
   createAndLinkGuardianAction,
@@ -136,40 +137,43 @@ export function GuardiansSection({
             return (
               <li
                 key={g.id}
-                className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                className="border-border/80 grid gap-3 rounded-2xl border p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
               >
-                <div className="grid min-w-0 gap-1.5">
-                  <p className="font-semibold wrap-anywhere">{g.fullName}</p>
-                  {relationship || g.isLegal ? (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-                      {relationship ? (
-                        <span className="text-muted-foreground">{relationship}</span>
-                      ) : null}
-                      {g.isLegal ? (
-                        <span className="bg-muted inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold">
-                          <ShieldCheck className="text-success size-3.5" aria-hidden />
-                          Responsável legal
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {g.phone || g.email ? (
-                    <div className="flex min-w-0 flex-wrap gap-x-4 text-sm">
-                      {g.phone ? <PhoneLink phone={g.phone} /> : null}
-                      {g.email ? <EmailLink email={g.email} /> : null}
-                    </div>
-                  ) : null}
-                  {canLink && lastLegal ? (
-                    <p className="text-muted-foreground text-sm">
-                      Único responsável legal de um aluno menor e ativo. Para desvincular, vincule
-                      outro responsável legal antes.
-                    </p>
-                  ) : null}
+                <div className="flex min-w-0 items-start gap-3">
+                  <InitialsAvatar name={g.fullName} className="size-11" />
+                  <div className="grid min-w-0 flex-1 gap-1.5 pt-0.5">
+                    <p className="text-[0.9375rem] font-bold wrap-anywhere">{g.fullName}</p>
+                    {relationship || g.isLegal ? (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                        {relationship ? (
+                          <span className="text-muted-foreground">{relationship}</span>
+                        ) : null}
+                        {g.isLegal ? (
+                          <span className="bg-success-soft inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold">
+                            <ShieldCheck className="text-success size-3.5" aria-hidden />
+                            Responsável legal
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {g.phone || g.email ? (
+                      <div className="flex min-w-0 flex-wrap gap-x-4 text-sm">
+                        {g.phone ? <PhoneLink phone={g.phone} /> : null}
+                        {g.email ? <EmailLink email={g.email} /> : null}
+                      </div>
+                    ) : null}
+                    {canLink && lastLegal ? (
+                      <p className="text-muted-foreground text-sm">
+                        Único responsável legal de um aluno menor e ativo. Para desvincular, vincule
+                        outro responsável legal antes.
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
                 {canEdit || (canLink && !lastLegal) ? (
                   <div className="flex flex-wrap items-start gap-2">
                     {canEdit ? (
-                      <Button asChild variant="outline" className="h-10">
+                      <Button asChild variant="outline" className="h-11 rounded-full px-4">
                         <Link
                           href={`/app/${slug}/guardians/${g.id}/edit?from=${encodeURIComponent(returnTo)}`}
                           aria-label={`Editar ${g.fullName}`}
@@ -202,11 +206,11 @@ export function GuardiansSection({
       )}
 
       {canLink && (options.length > 0 || linkState.status === "success") ? (
-        <details className="rounded-lg border">
-          <summary className="cursor-pointer px-4 py-3 font-semibold">
+        <details className="border-border/80 rounded-2xl border">
+          <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold">
             Vincular responsável já cadastrado
           </summary>
-          <div className="border-t p-4">
+          <div className="border-border/80 border-t p-4">
             <form
               action={linkAction}
               onSubmit={() => setLast("link")}
@@ -262,11 +266,11 @@ export function GuardiansSection({
       ) : null}
 
       {canLink ? (
-        <details className="rounded-lg border">
-          <summary className="cursor-pointer px-4 py-3 font-semibold">
+        <details className="border-border/80 rounded-2xl border">
+          <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold">
             Cadastrar novo responsável
           </summary>
-          <div className="border-t p-4">
+          <div className="border-border/80 border-t p-4">
             <form
               action={createAction}
               onSubmit={() => setLast("create")}
@@ -283,7 +287,7 @@ export function GuardiansSection({
                 defaultValue={createTried?.fullName}
                 errors={createState.fieldErrors?.fullName}
               />
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid items-start gap-4 sm:grid-cols-2">
                 <PhoneField
                   id="new-guardian-phone"
                   name="phone"
