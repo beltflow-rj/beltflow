@@ -93,9 +93,9 @@ describe("participantLine", () => {
     ).toBe("Para o filho ou filha: Ana, 9 anos");
   });
   it("anonimizado: sem nome, só o que sobrou", () => {
-    expect(
-      participantLine({ forMinor: true, participantFirstName: null, participantAge: 1 }),
-    ).toBe("Para o filho ou filha: 1 ano");
+    expect(participantLine({ forMinor: true, participantFirstName: null, participantAge: 1 })).toBe(
+      "Para o filho ou filha: 1 ano",
+    );
   });
 });
 
