@@ -66,10 +66,12 @@ describe("getPublicSite", () => {
     spy.mockRestore();
   });
 
-  it("sem site (null ou lista vazia): null, para o mesmo 404", async () => {
+  it("sem site (null, lista ou valor solto): null, para o mesmo 404", async () => {
     expect(await getPublicSite("academia-demo")).toBeNull();
-    state.result = { data: [], error: null };
-    expect(await getPublicSite("academia-demo")).toBeNull();
+    for (const data of [[], "x", 1, true]) {
+      state.result = { data, error: null };
+      expect(await getPublicSite("academia-demo")).toBeNull();
+    }
   });
 
   it("slug fora do formato: null sem ir ao banco", async () => {

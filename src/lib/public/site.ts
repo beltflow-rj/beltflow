@@ -16,8 +16,34 @@ import type { Database } from "@/types/database";
 //   a página do ar na próxima visita.
 // Academia inexistente, suspensa ou sem site publicado: `null`, e a página responde o mesmo 404.
 
-/** O que `public_site(p_slug)` devolve (lista fechada; o pgTAP confere as chaves exatas). */
-export type PublicSite = Database["public"]["Functions"]["public_site"]["Returns"];
+/**
+ * O que `public_site(p_slug)` devolve (jsonb com a lista fechada de campos; o pgTAP confere as
+ * chaves exatas). Vem do banco sem conferência de tipo: a tela confere cada campo antes de usar.
+ */
+export type PublicSite = {
+  name: string;
+  city: string | null;
+  state: string | null;
+  headline: string;
+  about: string | null;
+  address_line: string | null;
+  /** Só dígitos, com o DDI. */
+  whatsapp: string | null;
+  /** Só o usuário, sem @. */
+  instagram: string | null;
+  contact_email: string | null;
+  /** `<academy_id>/logo-<uuid>.png|jpg` no bucket site-assets (URL: siteLogoUrl). */
+  logo_path: string | null;
+  privacy_text_version: string;
+  classes: {
+    id: string;
+    name: string;
+    audience: "kids" | "adults" | "all";
+    min_age: number | null;
+    max_age: number | null;
+    schedules: { weekday: number; starts_at: string; duration_minutes: number }[];
+  }[];
+};
 
 /** Bucket público do logo (`<academy_id>/logo-<uuid>.png|jpg`). */
 export const SITE_ASSETS_BUCKET = "site-assets";
@@ -51,10 +77,9 @@ export async function getPublicSite(slug: string): Promise<PublicSite | null> {
   if (!SLUG.test(normalized)) return null;
   const { data, error } = await anonClient().rpc("public_site", { p_slug: normalized });
   if (error) throw new Error("Falha ao carregar o site da academia.");
-  if (data === null || data === undefined) return null;
-  // Uma linha ou uma lista de uma linha, conforme a RPC devolver.
-  const row = Array.isArray(data) ? (data[0] ?? null) : data;
-  return (row as PublicSite | null) ?? null;
+  // jsonb: um objeto, ou nulo sem site publicado.
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
+  return data as unknown as PublicSite;
 }
 
 /** URL pública do logo a partir do caminho gravado em `academy_sites.logo_path`. */
