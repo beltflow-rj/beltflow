@@ -162,13 +162,27 @@ test("turmas e chamada cabem em 375 px, com os controles principais à vista", a
   ]) {
     await expectWithinScreenWidth(page, control);
   }
-  const rollLink = card(page, "Últimas aulas")
-    .getByRole("link")
-    .filter({ hasNotText: "Cancelada" })
-    .first();
+  // Primeiro link da LISTA de aulas (canceladas também abrem a chamada). Fora da lista fica o
+  // "Ir para a Chamada de hoje": os testes da chamada criam aulas extras canceladas hoje, que podem
+  // ocupar todas as linhas mais recentes.
+  const rollLink = card(page, "Últimas aulas").getByRole("list").getByRole("link").first();
   await expectWithinScreenWidth(page, rollLink);
-  const rollHref = await rollLink.getAttribute("href");
-  expect(rollHref).toMatch(/\/attendance\/[0-9a-f-]{36}$/);
+  expect(await rollLink.getAttribute("href")).toMatch(/\/attendance\/[0-9a-f-]{36}$/);
+  // A chamada aberta abaixo é a aula não cancelada mais recente da turma até hoje (do seed), lida no
+  // banco: a lista da tela pode estar tomada por aulas extras canceladas pelos testes da chamada.
+  const ownerApi = await supabaseAs(DEMO.owner);
+  const { data: lastSession, error: lastError } = await ownerApi
+    .from("class_sessions")
+    .select("id")
+    .eq("class_id", classHref!.split("/").pop()!)
+    .neq("status", "cancelled")
+    .lte("session_date", todayInAcademy())
+    .order("session_date", { ascending: false })
+    .order("starts_at", { ascending: false })
+    .limit(1)
+    .single();
+  expect(lastError).toBeNull();
+  const rollHref = `${DEMO_BASE}/attendance/${lastSession!.id}`;
 
   await page.goto(`${classHref}/edit`);
   await expectNoHorizontalOverflow(page);
