@@ -53,10 +53,11 @@ test.describe("Sprint 05 — financeiro no celular (F7)", () => {
 
     await loginAs(page, DEMO.financial);
     await page.goto(DEMO_BASE);
-    // 1. Menu "Financeiro".
+    // 1. "Ver mensalidades" no cartão de destaque da Visão geral (design v2: no celular, o menu
+    //    fica atrás do botão "Abrir menu", e o destaque do financeiro leva direto ao Financeiro).
     const menu = page
-      .getByRole("navigation", { name: "Seções da academia" })
-      .getByRole("link", { name: "Financeiro" });
+      .locator('[data-slot="highlight-card"]')
+      .getByRole("link", { name: "Ver mensalidades", exact: true });
     await menu.scrollIntoViewIfNeeded();
     await expectTapTarget(menu);
     await menu.click();

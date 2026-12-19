@@ -23,6 +23,7 @@ import {
   uniqueSuffix,
   waitForHydration,
   weekdayOfIso,
+  openAppMenu,
 } from "./helpers";
 
 /** Mensagem de falha sem conexão (roll-state.ts). */
@@ -341,10 +342,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(absent).toHaveAttribute("aria-pressed", "false");
 
     // Dentro da academia (menu), também pergunta enquanto a falha está na tela.
-    await page
-      .getByRole("navigation", { name: "Seções da academia" })
-      .getByRole("link", { name: "Início", exact: true })
-      .click();
+    await (await openAppMenu(page)).getByRole("link", { name: "Visão geral", exact: true }).click();
     await expect.poll(() => dialogs.length).toBe(2);
     expect(page.url()).toBe(rollUrl);
 
@@ -433,10 +431,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     expect(await expectTimeRangesOnOneLineAt(page, notice)).toBe(1);
 
     // O aviso fica em toda página da academia.
-    await page
-      .getByRole("navigation", { name: "Seções da academia" })
-      .getByRole("link", { name: "Início", exact: true })
-      .click();
+    await (await openAppMenu(page)).getByRole("link", { name: "Visão geral", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}$`));
     await expect(notice).toContainText(
       `Falta de ${name}, matrícula ${registration}, está sem confirmação.`,
@@ -694,7 +689,8 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.goto(`${DEMO_BASE}/attendance`);
     await openFreshExtraSessionForTest(page, CLASS_NAME);
 
-    const nav = page.getByRole("navigation", { name: "Seções da academia" });
+    // A moldura do app continua (no celular, o menu fica atrás do botão "Abrir menu").
+    const nav = page.getByRole("button", { name: "Abrir menu" });
     const roll = page.getByRole("region", { name: "Alunos da turma" });
     const crashed = page.getByRole("heading", { name: PAGE_ERROR_TITLE });
     const networkError = page.getByText(NETWORK_MESSAGE);
@@ -1092,7 +1088,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(noteForm.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
     await expect(page.getByLabel("Nova observação")).toHaveValue(typed);
     await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Seções da academia" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Abrir menu" })).toBeVisible();
     // Sem registrar de verdade: a observação de teste não fica na ficha do aluno do seed.
     await context.setOffline(false);
   });
@@ -1130,6 +1126,8 @@ test.describe("Sprint 03 — chamada no celular", () => {
       dialogs.push(dialog.type());
       void dialog.accept();
     });
+    // No celular, o "Sair" fica no rodapé do menu.
+    await openAppMenu(page);
     const clickedAt = Date.now();
     await page.getByRole("button", { name: "Sair" }).click();
     await expect(page).toHaveURL(/\/login/);
@@ -1357,6 +1355,8 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(`${DEMO_BASE}/attendance`);
+    // No celular, o "Sair" fica no rodapé do menu.
+    await openAppMenu(page);
     const signOut = page.getByRole("button", { name: "Sair" });
     await waitForHydration(signOut);
     await context.setOffline(true);
