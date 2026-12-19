@@ -171,11 +171,36 @@ export async function getGuardianPortalAccess(
 }
 
 /**
- * Ids dos alunos desta academia com convite do portal pendente (sem aceite e sem revogação,
- * vencido ou não), para o filtro "Acesso ao portal" da lista de alunos. Vazio para quem não vê a
- * situação (a RLS devolve zero linhas).
+ * O aluno (menor) é acompanhado no portal por algum responsável? Responsável legal, com o vínculo
+ * conferido e com a conta ligada (acesso ativo). Só para a frase da ficha da equipe: quem decide o
+ * que o responsável vê é o banco (private.portal_can_see_student, que também confere a idade).
  */
-export async function listPendingPortalStudentIds(academyId: string): Promise<string[]> {
+export async function isFollowedByGuardian(academyId: string, studentId: string): Promise<boolean> {
+  if (!isUuid(studentId)) return false;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("student_guardians")
+    .select("guardian_id, guardians!inner(profile_id)")
+    .eq("academy_id", academyId)
+    .eq("student_id", studentId)
+    .eq("is_legal_guardian", true)
+    .not("verified_at", "is", null)
+    .not("guardians.profile_id", "is", null)
+    .limit(1);
+  if (error) throw new Error("Falha ao carregar o acesso ao portal.");
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Ids dos alunos desta academia com convite do portal pendente e ainda válido (sem aceite, sem
+ * revogação e sem vencer), para o filtro "Acesso ao portal" da lista de alunos. O convite vencido
+ * não conta como pendente (na lista, o aluno fica em "Sem acesso"; a ficha mostra "Convite
+ * vencido"). Vazio para quem não vê a situação (a RLS devolve zero linhas).
+ */
+export async function listPendingPortalStudentIds(
+  academyId: string,
+  now: Date = new Date(),
+): Promise<string[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("portal_invitations")
@@ -183,7 +208,8 @@ export async function listPendingPortalStudentIds(academyId: string): Promise<st
     .eq("academy_id", academyId)
     .eq("kind", "student")
     .is("accepted_at", null)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .gt("expires_at", now.toISOString());
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
   return [
     ...new Set(

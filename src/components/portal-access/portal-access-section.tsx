@@ -25,6 +25,8 @@ export function PortalAccessSection({
   actions,
   block,
   editHref,
+  email,
+  followedByGuardian,
   footnote,
 }: {
   id?: string;
@@ -36,6 +38,10 @@ export function PortalAccessSection({
   actions: PortalAccessActions | null;
   block: PortalInviteBlock;
   editHref?: string;
+  /** O e-mail do cadastro (o convite vai para ele). */
+  email?: string | null;
+  /** Aluno menor acompanhado por um responsável conferido com acesso ativo. */
+  followedByGuardian?: boolean;
   /** Uma frase sobre o que a pessoa vê no portal. */
   footnote?: ReactNode;
 }) {
@@ -57,6 +63,8 @@ export function PortalAccessSection({
           actions={actions}
           block={block}
           editHref={editHref}
+          email={email}
+          followedByGuardian={followedByGuardian}
         />
       ) : (
         <p role="status" className="text-muted-foreground text-sm">

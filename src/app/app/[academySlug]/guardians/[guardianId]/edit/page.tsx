@@ -97,6 +97,7 @@ export default async function EditGuardianPage({
               timeZone={settings.timezone}
               block={portalInviteBlock({ kind: "guardian", email: guardian.email })}
               editHref="#dados"
+              email={guardian.email}
               footnote="No portal, o responsável vê só os alunos menores de 18 anos ligados a ele como responsável legal, com o vínculo conferido pela academia."
               actions={
                 managePortal
@@ -130,6 +131,7 @@ export default async function EditGuardianPage({
                 <GuardianLinks
                   slug={academy.slug}
                   guardianEmail={guardian.email}
+                  guardianAccess={portal.value.access.state}
                   timeZone={settings.timezone}
                   links={portal.value.links.map((link) => ({
                     studentId: link.studentId,

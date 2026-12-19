@@ -11,6 +11,7 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 
 import { ConfirmAction } from "./confirm-action";
 import {
+  guardianLinkNote,
   guardianLinkVerificationText,
   type PortalFormAction,
   verifyGuardianQuestion,
@@ -38,12 +39,15 @@ export function GuardianLinks({
   slug,
   links,
   guardianEmail,
+  guardianAccess = null,
   timeZone,
   verify,
 }: {
   slug: string;
   links: GuardianLinkView[];
   guardianEmail: string | null;
+  /** A situação do acesso do responsável ao portal (a frase de cada vínculo segue ela). */
+  guardianAccess?: "none" | "pending" | "active" | null;
   timeZone: string;
   /** Sem a ação (professor): só a situação. */
   verify: PortalFormAction | null;
@@ -69,13 +73,7 @@ export function GuardianLinks({
       <ul className="grid gap-3">
         {links.map((link) => {
           const verified = link.verifiedAt !== null;
-          const note = !link.isLegal
-            ? "Sem a marca de responsável legal: não vê este aluno no portal."
-            : !link.minor
-              ? "Aluno com 18 anos ou mais: ele mesmo tem o acesso, o responsável não vê."
-              : verified
-                ? "Vê este aluno no portal quando tiver o acesso ativo."
-                : "Só vê este aluno no portal depois da conferência.";
+          const note = guardianLinkNote({ ...link, verified }, guardianAccess);
           return (
             <li key={link.studentId} className="border-border/80 grid gap-3 rounded-2xl border p-4">
               <div className="flex min-w-0 items-start gap-3">

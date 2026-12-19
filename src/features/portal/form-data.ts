@@ -40,14 +40,19 @@ export function readInvitationToken(token: unknown): string | null {
 }
 
 /**
- * A mensagem pronta (plano, 3.1): só o nome da academia e o link, sem outro dado pessoal (nem o
- * nome do aluno, nem o e-mail).
+ * A mensagem pronta (plano, 3.1): o nome da academia, o link e, quando a tela sabe, qual e-mail
+ * usar (mascarado: a mensagem pode ser encaminhada) e até quando o link vale. Nada do aluno.
  */
 export function portalInviteMessage(
   academyName: string,
   kind: "student" | "guardian",
   link: string,
+  details: { emailHint?: string | null; validUntil?: string | null } = {},
 ): string {
   const what = kind === "student" ? "acompanhar seus treinos" : "acompanhar os treinos do aluno";
-  return `Oi! A ${academyName.trim()} te convidou para ${what} na BeltFlow: ${link}`;
+  const email = details.emailHint?.trim();
+  const until = details.validUntil?.trim();
+  const steps = email ? ` Para aceitar, crie a conta (ou entre) com o e-mail ${email}.` : "";
+  const valid = until ? ` O link vale até ${until}, uma vez só` : " Link";
+  return `Oi! A ${academyName.trim()} te convidou para ${what} na BeltFlow.${steps}${valid}: ${link}`;
 }

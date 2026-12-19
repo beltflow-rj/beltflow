@@ -41,7 +41,7 @@ import {
   revokePortalAccessAction,
   revokePortalInvitationAction,
 } from "@/features/portal/actions";
-import { getStudentPortalAccess } from "@/lib/data/portal-access";
+import { getStudentPortalAccess, isFollowedByGuardian } from "@/lib/data/portal-access";
 import { getEligibility, getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
 import {
   getAcademySettings,
@@ -211,6 +211,7 @@ export default async function StudentPage({
     graduation,
     finance,
     portalAccess,
+    followedByGuardian,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -247,6 +248,10 @@ export default async function StudentPage({
     can.seePortalAccess(role)
       ? loadSection(getStudentPortalAccess(academy.id, id.data))
       : emptySection(null),
+    // Menor acompanhado por responsável conferido com acesso ativo: só muda a frase da situação.
+    can.seePortalAccess(role)
+      ? loadSection(isFollowedByGuardian(academy.id, id.data))
+      : emptySection(false),
   ]);
   if (!student) notFound();
 
@@ -514,6 +519,8 @@ export default async function StudentPage({
                 inactive: student.archived || student.status === "cancelled",
               })}
               editHref={canEdit ? `${studentPath}/edit` : undefined}
+              email={student.email}
+              followedByGuardian={followedByGuardian.ok && followedByGuardian.value}
               actions={
                 managePortal
                   ? {

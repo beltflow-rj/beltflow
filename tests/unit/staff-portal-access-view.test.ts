@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  guardianLinkNote,
   guardianLinkVerificationText,
   isExpired,
   parsePortalFilter,
@@ -18,18 +19,31 @@ const TZ = "America/Sao_Paulo";
 const NOW = new Date("2026-12-19T15:00:00Z");
 
 describe("mensagem pronta do convite", () => {
-  it("leva só o nome da academia e o link", () => {
+  it("sem os detalhes, leva só o nome da academia e o link", () => {
     expect(
       portalInviteMessage("Academia Demo", "student", "https://x.test/invite/portal/abc"),
     ).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow: https://x.test/invite/portal/abc",
+      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/invite/portal/abc",
     );
+  });
+
+  it("diz qual e-mail usar (mascarado) e até quando o link vale, no fuso da academia", () => {
+    const text = portalInviteMessage("Academia Demo", "student", "https://x.test/i", {
+      email: " ana.souza@exemplo.com ",
+      expiresAt: "2026-12-26T15:00:00Z",
+      timeZone: TZ,
+    });
+    expect(text).toBe(
+      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Para aceitar, crie a conta (ou entre) com o e-mail a***@exemplo.com. O link vale até 26/12/2026, 12:00, uma vez só: https://x.test/i",
+    );
+    // O e-mail inteiro não vai na mensagem (ela pode ser encaminhada).
+    expect(text).not.toContain("ana.souza");
   });
 
   it("para o responsável, não fala em 'seus treinos' e não cita o aluno", () => {
     const text = portalInviteMessage(" Academia Demo ", "guardian", "L");
     expect(text).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar os treinos do aluno na BeltFlow: L",
+      "Oi! A Academia Demo te convidou para acompanhar os treinos do aluno na BeltFlow. Link: L",
     );
   });
 });
@@ -98,11 +112,33 @@ describe("o que impede o convite", () => {
 });
 
 describe("conferência do vínculo", () => {
-  it("pergunta exata, com o e-mail mascarado", () => {
-    expect(verifyGuardianQuestion("ana.souza@exemplo.com")).toBe(
-      "Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail a***@exemplo.com?",
+  it("pergunta exata, com o e-mail inteiro do cadastro (é a equipe que confere)", () => {
+    expect(verifyGuardianQuestion(" ana.souza@exemplo.com ")).toBe(
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail ana.souza@exemplo.com?",
     );
-    expect(verifyGuardianQuestion("ana.souza@exemplo.com")).not.toContain("ana.souza");
+    expect(verifyGuardianQuestion(null)).toBe(
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail do cadastro?",
+    );
+  });
+
+  it("a frase de cada vínculo segue a regra e a situação real do acesso", () => {
+    const ok = { isLegal: true, minor: true, verified: true };
+    expect(guardianLinkNote(ok, "active")).toBe("Vê este aluno no portal.");
+    expect(guardianLinkNote(ok, "pending")).toBe(
+      "Vê este aluno no portal depois de aceitar o convite.",
+    );
+    expect(guardianLinkNote(ok, "none")).toBe(
+      "Vê este aluno no portal depois de receber e aceitar um convite.",
+    );
+    expect(guardianLinkNote({ ...ok, verified: false }, "active")).toBe(
+      "Só vê este aluno no portal depois da conferência.",
+    );
+    expect(guardianLinkNote({ ...ok, minor: false }, "active")).toBe(
+      "Aluno com 18 anos ou mais: ele mesmo tem o acesso, o responsável não vê.",
+    );
+    expect(guardianLinkNote({ ...ok, isLegal: false }, "active")).toBe(
+      "Sem a marca de responsável legal: não vê este aluno no portal.",
+    );
   });
 
   it("situação: conferido em <data> por <nome>, ou não conferido", () => {

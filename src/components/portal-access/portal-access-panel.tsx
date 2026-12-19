@@ -41,13 +41,24 @@ type Props = {
   block: PortalInviteBlock;
   /** Onde preencher o e-mail quando falta (a edição do cadastro). */
   editHref?: string;
+  /** O e-mail do cadastro, para onde o convite vai (só a equipe vê; na mensagem vai mascarado). */
+  email?: string | null;
+  /**
+   * Aluno menor acompanhado no portal por um responsável legal conferido e com acesso ativo: a
+   * situação diz isso, em vez de "Sem acesso".
+   */
+  followedByGuardian?: boolean;
 };
 
-function toneOf(access: PortalAccessState, now: Date): StatusTone {
-  if (access.state === "active") return "active";
+function toneOf(access: PortalAccessState, now: Date, followed: boolean): StatusTone {
+  if (access.state === "active" || (access.state === "none" && followed)) return "active";
   if (access.state === "pending") return isExpired(access.expiresAt, now) ? "paused" : "info";
   return "inactive";
 }
+
+const FOLLOWED_LABEL = "Acompanhado pelo responsável";
+const FOLLOWED_DETAIL =
+  "Um responsável legal, com o vínculo conferido pela academia, acompanha este aluno pelo portal.";
 
 /** Botão de copiar com retorno falado ("Link copiado."). */
 function CopyButton({
@@ -108,6 +119,8 @@ export function PortalAccessPanel({
   actions,
   block,
   editHref,
+  email,
+  followedByGuardian = false,
 }: Props) {
   const nowDate = new Date(now);
   const [inviteState, inviteAction] = useActionState<ActionState<PortalInviteData>, FormData>(
@@ -126,8 +139,17 @@ export function PortalAccessPanel({
 
   const created =
     last === "invite" && inviteState.status === "success" ? inviteState.data?.inviteUrl : null;
-  const message = created ? portalInviteMessage(academyName, kind, created) : null;
+  const message = created
+    ? portalInviteMessage(academyName, kind, created, {
+        email,
+        expiresAt: inviteState.data?.expiresAt ?? null,
+        timeZone,
+      })
+    : null;
   const expired = access.state === "pending" && isExpired(access.expiresAt, nowDate);
+  // Só o menor (sem conta própria) aparece como acompanhado pelo responsável.
+  const followed = followedByGuardian && block === "minor" && access.state === "none";
+  const inviteEmail = email?.trim();
   const canInvite = actions !== null && block === null && (access.state === "none" || expired);
   const lastState =
     last === "invite"
@@ -141,9 +163,11 @@ export function PortalAccessPanel({
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <StatusPill tone={toneOf(access, nowDate)}>{portalAccessLabel(access, nowDate)}</StatusPill>
+        <StatusPill tone={toneOf(access, nowDate, followed)}>
+          {followed ? FOLLOWED_LABEL : portalAccessLabel(access, nowDate)}
+        </StatusPill>
         <p className="text-muted-foreground text-sm text-pretty">
-          {portalAccessDetail(access, kind, timeZone, nowDate)}
+          {followed ? FOLLOWED_DETAIL : portalAccessDetail(access, kind, timeZone, nowDate)}
         </p>
       </div>
 
@@ -210,6 +234,14 @@ export function PortalAccessPanel({
         </div>
       ) : null}
 
+      {canInvite && inviteEmail ? (
+        <p className="text-sm text-pretty">
+          O convite vai para o e-mail do cadastro:{" "}
+          <strong className="font-semibold wrap-anywhere">{inviteEmail}</strong>. A pessoa precisa
+          entrar com ele para aceitar.
+        </p>
+      ) : null}
+
       {actions ? (
         <div className="flex flex-wrap items-start gap-2">
           {canInvite ? (
@@ -223,7 +255,8 @@ export function PortalAccessPanel({
               </SubmitButton>
             </form>
           ) : null}
-          {access.state === "pending" ? (
+          {/* Convite vencido já não funciona: a ação é "Convidar" de novo, não revogar. */}
+          {access.state === "pending" && !expired ? (
             <div onSubmitCapture={() => setLast("revokeInvite")} className="contents">
               <ConfirmAction
                 question="Revogar o convite? O link deixa de funcionar na hora."

@@ -33,11 +33,24 @@ export const PORTAL_MINOR_TEXT = "Menores não têm conta: quem acompanha é o r
 export const PORTAL_SECTION_TITLE = "Acesso ao portal";
 
 /**
- * A mensagem pronta que a equipe cola no WhatsApp ou no e-mail (plano, 3.1): o nome da academia e o
- * link, sem outro dado pessoal.
+ * A mensagem pronta que a equipe cola no WhatsApp ou no e-mail (plano, 3.1): o nome da academia, o
+ * e-mail a usar (mascarado, porque a mensagem pode ser encaminhada), a validade no fuso da
+ * academia e o link. Nada do aluno.
  */
-export function portalInviteMessage(academyName: string, kind: PortalKind, link: string): string {
-  return sharedPortalInviteMessage(academyName, kind, link);
+export function portalInviteMessage(
+  academyName: string,
+  kind: PortalKind,
+  link: string,
+  details: { email?: string | null; expiresAt?: string | null; timeZone?: string } = {},
+): string {
+  const email = details.email?.trim();
+  return sharedPortalInviteMessage(academyName, kind, link, {
+    emailHint: email ? maskEmail(email) : null,
+    validUntil:
+      details.expiresAt && details.timeZone
+        ? formatDateTimeBR(details.expiresAt, details.timeZone)
+        : null,
+  });
 }
 
 /** A situação em texto curto, para a pílula. */
@@ -93,10 +106,39 @@ export function portalInviteBlock(input: {
   return null;
 }
 
-/** A pergunta exata da conferência do vínculo (plano, 3.2). */
+/**
+ * A pergunta exata da conferência do vínculo (plano, 3.2). É a equipe que confere e ela já vê o
+ * cadastro: o e-mail vai inteiro, para conferir letra por letra com a pessoa (nada disso vai ao
+ * portal).
+ */
 export function verifyGuardianQuestion(email: string | null): string {
-  const masked = email?.trim() ? maskEmail(email.trim()) : "do cadastro";
-  return `Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail ${masked}?`;
+  const shown = email?.trim() ? email.trim() : "do cadastro";
+  return `Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail ${shown}?`;
+}
+
+/**
+ * A frase de cada vínculo na ficha do responsável: se ele vê este aluno no portal agora, e o que
+ * falta. Segue a regra do banco (responsável legal, vínculo conferido, aluno menor) e a situação
+ * real do acesso do responsável (null: não carregou; a frase não promete nada).
+ */
+export function guardianLinkNote(
+  link: { isLegal: boolean; minor: boolean; verified: boolean },
+  access: "none" | "pending" | "active" | null,
+): string {
+  if (!link.isLegal) return "Sem a marca de responsável legal: não vê este aluno no portal.";
+  if (!link.minor)
+    return "Aluno com 18 anos ou mais: ele mesmo tem o acesso, o responsável não vê.";
+  if (!link.verified) return "Só vê este aluno no portal depois da conferência.";
+  switch (access) {
+    case "active":
+      return "Vê este aluno no portal.";
+    case "pending":
+      return "Vê este aluno no portal depois de aceitar o convite.";
+    case "none":
+      return "Vê este aluno no portal depois de receber e aceitar um convite.";
+    default:
+      return "Vê este aluno no portal quando tiver o acesso ativo.";
+  }
 }
 
 /** "Conferido em 19/12/2026, 14:30 por Ana Souza" ou "Não conferido". */
