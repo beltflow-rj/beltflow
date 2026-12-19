@@ -43,8 +43,11 @@ A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a te
 | `bg-background` | névoa #F4F6F9 | fundo do app |
 | `bg-card` + `rounded-(--radius-card)` + `shadow-card` | branco, 24 px, sombra suave com deslocamento | todo `Card` (o componente já aplica) |
 | `shadow-raised` | sombra maior | cartão de destaque, folha do celular |
-| `bg-brand`, `bg-sidebar-active` | azul tatame #1B3A6B | item ativo, destaque |
-| `--navy-deep` | #0F2548 | fim do degradê do destaque |
+| `bg-brand` | azul tatame #1B3A6B | acentos pequenos: botão do destaque, selos, abas, dia escolhido, rótulo do destaque |
+| `bg-sidebar-active`, `text-sidebar-active-foreground`, `ring-sidebar-active-border` | #E8EEF7, #1B3A6B (9,7:1), #D3DEEF | item ativo claro da barra lateral (v2 "claro") |
+| `--navy-deep` | #0F2548 | hover do botão azul-marinho |
+| `--highlight`, `--highlight-tint`, `border-highlight-border`, `--highlight-line` | #FFFFFF, #E6EEFA, #D3DEEF, #1B3A6B a 8% | superfície clara do destaque, do painel de entrada e da página inicial (degradê, contorno e linhas finas) |
+| `--highlight-warm`, `border-highlight-warm-border`, `--highlight-warm-line` | #FDE6DC, #F3CDBD, #C94A26 a 10% | o mesmo, no tom laranja ("Chamada em dia") |
 | `bg-action`, `hover:bg-action-hover` | #E45735, #C94A26 | **só** a ação principal (variante `action` do `Button`) |
 | `text-action-ink` | #B8401C | texto/link laranja sobre branco ou névoa (5,5:1) |
 | `bg-action-soft`, `bg-brand-soft`, `bg-success-soft`, `bg-warning-soft`, `bg-info-soft` | tons suaves | quadradinhos de ícone, fundos de apoio |
@@ -60,7 +63,7 @@ A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a te
 | `PageHeader` | `src/components/app/page-header.tsx` | `title` (é o h1), `description?`, `action?`, `className?` |
 | `ActionLink` | idem | `href`, `children`, `icon?` (padrão "+"), `className?`: o link laranja da ação principal. Uma por tela |
 | `HighlightCard` | `src/components/app/highlight-card.tsx` | `eyebrow?` (escrito normal; o CSS põe em caixa-alta), `title`, `description?`, `action?`, `beltinho?: { pose, alt?, decorative? }`, `mobileBeltinho?: "small" \| "hidden"`, `headingLevel?: 1 \| 2` (padrão 2), `className?`. É uma `section` com o título como nome (região) e `data-slot="highlight-card"` |
-| `HighlightLink` | idem | `href`, `children`: a pílula branca com a seta. Para formulário, `highlightButtonClass` + `<HighlightArrow />` no `SubmitButton` |
+| `HighlightLink` | idem | `href`, `children`: a pílula azul-marinho com a seta (era branca até o v2 "claro"). Para formulário, `highlightButtonClass` + `<HighlightArrow />` no `SubmitButton` |
 | `StatCard` | `src/components/app/stat-card.tsx` | `title` (h3; `headingLevel?: 2 \| 3`), `icon`, `tone?: "navy" \| "green" \| "orange" \| "amber" \| "purple"`, `value?`, `valueLabel?` (vira dt/dd), `unit?` (na linha do número), `support?`, `description?` (fonte e período), `children?`, `actions?`, `className?`. É um `Card` |
 | `StatIcon` | idem | `tone?`, `children`: o quadradinho colorido sozinho |
 | `Beltinho` | `src/components/app/beltinho.tsx` | `pose: BeltinhoPose` (as 14 de `BELTINHO_POSES`, os arquivos de `public/brand/beltinho/`), `size?` (px da caixa com a margem de 8%; sem `size`, use a classe `[--beltinho-size:…]`), `decorative?`, `alt?`, `priority?`, `className?`. Alt padrão por pose em `BELTINHO_ALT` |
@@ -84,6 +87,19 @@ A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a te
 | Textos de erro | `src/components/errors/error-text.ts` | `PAGE_ERROR_TITLE` e `PAGE_ERROR_TEXT` (o `PageError` sem uso foi apagado) |
 
 Revisão geral: títulos de seção num tamanho só (20 px, 800), seletores com 44 px, colunas de formulário alinhadas pelo topo. Script e capturas em `docs/design/v2-implementation/compartilhado/`.
+
+### v2 "claro" (19/12/2026, pedido do fundador)
+O fundador pediu que as partes escuras ficassem brancas, "com traços", para um ar mais limpo. Os blocos grandes em azul-marinho chapado viraram claros; o azul-marinho ficou só nos acentos pequenos e o laranja continua só na ação principal.
+
+| Peça | Antes | Agora |
+|---|---|---|
+| `HighlightCard` (tom `navy`) | degradê azul-marinho, texto branco, pílula branca | degradê do branco ao azul bem claro (#E6EEFA), contorno fino (#D3DEEF), linhas diagonais finíssimas em azul a 8%, brilho azul atrás do Beltinho; título em tinta, frase em cinza, rótulo em caixa-alta em azul tatame; botão em pílula azul-marinho com texto branco (11,3:1) e hover #0F2548 |
+| `HighlightCard` (tom `orange`) | laranja escuro, texto branco | do branco ao laranja bem claro (#FDE6DC), contorno #F3CDBD, linhas em laranja a 10%; rótulo em `text-action-ink` (4,6:1); mesmo botão azul-marinho |
+| `NavLink` ativo | pílula azul-marinho cheia, texto branco | pílula azul bem clara (#E8EEF7) com contorno fino de 1 px, texto e ícone em azul tatame (9,7:1, negrito) e um traço vertical curto (3 × 20 px) à esquerda |
+| `AuthFrame` (painel da marca) | azul-marinho com texto branco | o mesmo claro do destaque, com borda à direita (computador) ou embaixo (celular); logotipo azul; slogan em tinta e frase em cinza |
+| Página inicial (`/`) | azul tatame chapado | névoa com o grafismo névoa (`public/brand/beltflow-grafismo-nevoa.svg`), título em tinta, "Entrar" em azul-marinho e "Criar conta" em contorno |
+
+Ficam azuis (pequenos, ajudam a leitura): o dia escolhido na faixa de dias, as abas e filtros escolhidos, o avatar de iniciais `brand`, a barrinha da aula aberta. Contraste dos pares novos em `tests/unit/design-v2-contrast.test.ts`. No tema escuro, as superfícies claras viram o azul-noite (#121E33 a #172A48), com o texto claro de sempre. Capturas em `docs/design/v2-implementation/claro/` (`capture.mjs`).
 
 ### Decisões desta fundação
 - O menu tem três grupos: **Academia** (Visão geral, Alunos, Turmas, Frequência, Graduações, Financeiro), **Ferramentas** (Certificados) e **Configurações** (Professores, Equipe, Configurações). As permissões são as de antes (`can.*`); Certificados segue `can.seeCertificates`. Com Certificados à vista, o item Graduações não acende dentro de `/graduation/certificates`.
