@@ -1,6 +1,6 @@
 # Sprint 04 — Plano: graduação
 
-**Status:** Proposta, aguardando aprovação do fundador. Nenhum código escrito. Versão revisada em 18/12/2026, depois de três revisões (regras do projeto, domínio e escopo).
+**Status:** **Aprovado pelo fundador em 18/12/2026**, junto com a Sprint 03. D-S4-0 respondida: começar com o padrão IBJJF editável; as regras do fundador prevalecem quando chegarem. Nenhum código escrito ainda. Versão revisada em 18/12/2026, depois de três revisões (regras do projeto, domínio e escopo).
 **Começa quando:** o fundador aprovar a Sprint 03 e este plano e responder à D-S4-0 (seção 11). O commit final da Sprint 03 é condição técnica, não autorização: o CLAUDE.md e o ROADMAP mandam parar para aprovação entre uma sprint e outra.
 **Base:** o commit final da Sprint 03 na `feature/sprint-03-classes` (D-S4-15). A branch nova, `feature/sprint-04-graduation`, passa para cima de `develop` (rebase) quando a Sprint 03 for integrada. Push e PR só com autorização.
 **Janela:** o roadmap reserva 08–12/01/2027, dividida com as mensalidades (Sprint 05). O prazo dado ao fundador é o MVP em código entre o fim de dezembro e a primeira semana de janeiro (PROJECT_MEMORY), o que aperta as Sprints 04, 05 e 06. A linha de corte está na seção 10.
