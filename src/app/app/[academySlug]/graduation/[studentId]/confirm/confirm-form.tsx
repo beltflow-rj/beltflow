@@ -397,6 +397,7 @@ export function ConfirmBeltForm({
           <div className="flex flex-wrap gap-3">
             <SubmitButton
               ref={confirmRef}
+              variant="action"
               pendingLabel="Confirmando…"
               disabled={isPending}
               aria-describedby={[
@@ -436,7 +437,7 @@ export function ConfirmBeltForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton ref={submitRef} pendingLabel="Confirmando…">
+          <SubmitButton ref={submitRef} variant="action" pendingLabel="Confirmando…">
             <BadgeCheck aria-hidden />
             Confirmar faixa atual
           </SubmitButton>

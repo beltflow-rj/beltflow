@@ -396,7 +396,7 @@ export function ClassForm({
       */}
 
       <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel={pendingLabel} disabled={isPending}>
+        <SubmitButton variant="action" pendingLabel={pendingLabel} disabled={isPending}>
           {isPending ? (
             <>
               <LoaderCircle className="animate-spin" aria-hidden />

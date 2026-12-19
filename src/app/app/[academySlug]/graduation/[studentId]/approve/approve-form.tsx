@@ -482,6 +482,7 @@ export function ApproveForm({
           <div className="flex flex-wrap gap-3">
             <SubmitButton
               ref={confirmRef}
+              variant="action"
               pendingLabel="Aprovando…"
               disabled={isPending}
               aria-describedby={[
@@ -521,7 +522,12 @@ export function ApproveForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton ref={submitRef} pendingLabel="Aprovando…" disabled={!option}>
+          <SubmitButton
+            ref={submitRef}
+            variant="action"
+            pendingLabel="Aprovando…"
+            disabled={!option}
+          >
             <BadgeCheck aria-hidden />
             Aprovar graduação
           </SubmitButton>
