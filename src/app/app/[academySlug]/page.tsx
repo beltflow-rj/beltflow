@@ -9,6 +9,7 @@ import { StatCard } from "@/components/app/stat-card";
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
+import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
 import { hasDashboard } from "@/components/finance/dashboard/model";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,9 +26,11 @@ import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { type DaySlot, listDaySlots } from "@/lib/data/attendance";
+import { getLeadsSummary } from "@/lib/data/leads";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { financePath } from "@/lib/finance/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 import { GraduationHomeCard, GraduationHomeCardLoading } from "./graduation/home-card";
@@ -67,11 +70,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   // cards de antes.
   const dashboard = hasDashboard(role);
   const now = new Date();
-  const [team, activeStudents, experimentalStudents, today] = await Promise.all([
+  // Interessados (Sprint 07b): só quem vê o CRM (dono e admin, D-S7-11); falha sozinho.
+  const seeLeads = can.seeLeads(role);
+  const [team, activeStudents, experimentalStudents, today, leads] = await Promise.all([
     getTeam(academy.id),
     dashboard ? 0 : countStudents(academy.id, "active"),
     dashboard ? 0 : countStudents(academy.id, "experimental"),
     todaySlots(academy.id, role, now),
+    seeLeads ? loadSection(getLeadsSummary(academy.id)) : null,
   ]);
   const studentsHref = `/app/${slug}/students`;
   const activeTeam = team.filter((m) => m.status === "active").length;
@@ -114,6 +120,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           ) : null
         }
       />
+
+      {leads?.ok ? (
+        <LeadsSpamNotice
+          slug={slug}
+          count={leads.value.spamCount}
+          canReview={can.deleteLead(role)}
+        />
+      ) : null}
 
       {/* Destaque e agenda lado a lado no computador largo; um embaixo do outro antes disso. */}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
@@ -218,6 +232,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               }
             />
           )}
+
+          {leads?.ok ? <LeadsHomeCard slug={slug} summary={leads.value} now={now} /> : null}
 
           <StatCard
             title="Equipe ativa"
