@@ -5,19 +5,24 @@ import { type ReactNode, useId } from "react";
 import { Beltinho, type BeltinhoPose } from "@/components/app/beltinho";
 import { cn } from "@/lib/utils";
 
-// Cartão de destaque do design v2 (docs/design/DESIGN_V2.md): um por tela, no topo. Azul-marinho em
-// degradê, rótulo pequeno em caixa-alta (escolha do fundador, 19/12/2026), título grande, uma frase,
-// um botão branco em pílula com seta e o Beltinho à direita. Contraste: branco sobre o degradê de
-// 11,3:1 a 15,2:1; o rótulo #FFB59E sobre o azul-marinho, 6,6:1. O tom laranja ("Chamada em dia",
-// ref-v2-05) usa o laranja escuro (#C94A26 a #A8391A): o branco fica de 4,7:1 a 6,3:1 (AA para
-// texto pequeno), e o brilho claro fica só atrás do Beltinho.
+// Cartão de destaque do design v2 (docs/design/DESIGN_V2.md): um por tela, no topo. Claro e limpo
+// (pedido do fundador, 19/12/2026): degradê do branco a um azul bem claro, contorno fino e linhas
+// finíssimas na diagonal, como a trama do tatame. Rótulo pequeno em caixa-alta em azul tatame
+// (escolha do fundador), título grande em tinta, uma frase em cinza, um botão azul-marinho em pílula
+// com a seta e o Beltinho à direita. Contraste (testado em tests/unit/design-v2-contrast.test.ts):
+// tinta 15,4:1, cinza 6,4:1 e rótulo 9,6:1 no ponto mais escuro do degradê (4,6:1 no laranja). O tom laranja ("Chamada
+// em dia", ref-v2-05) segue a mesma lógica, do branco a um laranja bem claro, com o rótulo no
+// laranja escuro de texto (--action-ink).
 
-/** Fundo de cada tom: o degradê e um brilho atrás do Beltinho. */
+/** Fundo de cada tom: o degradê claro, um brilho atrás do Beltinho e o contorno fino. */
 const TONE_BACKGROUND = {
-  navy: "bg-[radial-gradient(120%_90%_at_85%_15%,rgb(143_179_238/0.38),transparent_60%),linear-gradient(135deg,var(--brand)_0%,var(--navy-deep)_100%)]",
+  navy: "border-highlight-border bg-[radial-gradient(70%_90%_at_88%_12%,rgb(143_179_238/0.22),transparent_62%),linear-gradient(135deg,var(--highlight)_0%,var(--highlight)_35%,var(--highlight-tint)_100%)] before:bg-[repeating-linear-gradient(115deg,transparent_0_46px,var(--highlight-line)_46px_47px)]",
   orange:
-    "bg-[radial-gradient(70%_80%_at_92%_18%,rgb(255_170_125/0.5),transparent_62%),linear-gradient(135deg,var(--action-hover)_0%,#a8391a_100%)]",
+    "border-highlight-warm-border bg-[radial-gradient(70%_90%_at_88%_12%,rgb(255_170_125/0.2),transparent_62%),linear-gradient(135deg,var(--highlight)_0%,var(--highlight)_35%,var(--highlight-warm)_100%)] before:bg-[repeating-linear-gradient(115deg,transparent_0_46px,var(--highlight-warm-line)_46px_47px)]",
 } as const;
+
+/** Cor do rótulo em caixa-alta de cada tom. */
+const TONE_EYEBROW = { navy: "text-brand", orange: "text-action-ink" } as const;
 
 /** Respiro, título e Beltinho de cada tamanho. `compact` é para colunas estreitas. */
 const SIZE = {
@@ -42,18 +47,19 @@ const SIZE = {
 } as const;
 
 /**
- * Classe do botão branco em pílula do cartão de destaque, para quando a ação é um formulário (um
- * SubmitButton) e não um link. A seta vai dentro de um círculo próprio (ver HighlightArrow).
+ * Classe do botão azul-marinho em pílula do cartão de destaque, para quando a ação é um formulário
+ * (um SubmitButton) e não um link. Branco sobre o azul tatame, 11,3:1; no hover, o azul mais fundo.
+ * A seta vai dentro de um círculo próprio (ver HighlightArrow).
  */
 export const highlightButtonClass =
-  "group/highlight-action h-12 gap-3 rounded-full border-0 bg-white pr-1.5 pl-5 text-base font-bold text-brand shadow-[0_10px_24px_-12px_rgb(0_0_0/0.55)] transition-[transform,background-color] duration-150 ease-(--ease-brand) hover:bg-white active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-white/60 disabled:opacity-80";
+  "group/highlight-action h-12 gap-3 rounded-full border-0 bg-brand pr-1.5 pl-5 text-base font-bold text-white shadow-[0_10px_22px_-14px_rgb(15_37_72/0.7)] transition-[transform,background-color] duration-150 ease-(--ease-brand) hover:bg-navy-deep active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-ring/50 disabled:opacity-80 dark:text-primary-foreground dark:hover:bg-brand/85";
 
-/** Seta do botão do cartão de destaque, num círculo azul-claro que anda um pouco no hover. */
+/** Seta do botão do cartão de destaque, num círculo mais claro que anda um pouco no hover. */
 export function HighlightArrow() {
   return (
     <span
       aria-hidden
-      className="bg-brand-soft grid size-9 place-items-center rounded-full transition-transform duration-150 ease-(--ease-brand) group-hover/highlight-action:translate-x-0.5"
+      className="grid size-9 place-items-center rounded-full bg-white/15 transition-transform duration-150 ease-(--ease-brand) group-hover/highlight-action:translate-x-0.5"
     >
       <ArrowRight className="size-[1.125rem]" />
     </span>
@@ -121,7 +127,7 @@ export function HighlightCard({
   beltinho?: HighlightBeltinho | null;
   mobileBeltinho?: "small" | "hidden";
   headingLevel?: 1 | 2;
-  /** Azul-marinho (padrão) ou laranja, para a conquista do momento ("Chamada em dia"). */
+  /** Azul (padrão) ou laranja, para a conquista do momento ("Chamada em dia"). */
   tone?: "navy" | "orange";
   /** `compact`: respiro, título e Beltinho menores, para colunas estreitas. */
   size?: "default" | "compact";
@@ -137,11 +143,11 @@ export function HighlightCard({
       data-tone={tone}
       data-size={size}
       className={cn(
-        "shadow-raised relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] overflow-hidden rounded-(--radius-card) text-white [grid-template-areas:'head_art''body_body''act_act'] sm:[grid-template-areas:'head_art''body_art''act_art']",
-        // Degradê do tom, com um brilho atrás do Beltinho e linhas finas na diagonal, como a
+        "shadow-card text-foreground relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] overflow-hidden rounded-(--radius-card) border [grid-template-areas:'head_art''body_body''act_act'] sm:[grid-template-areas:'head_art''body_art''act_art']",
+        // Degradê claro do tom, com um brilho atrás do Beltinho e linhas finas na diagonal, como a
         // trama do tatame (só decoração, sem conteúdo).
+        "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:content-['']",
         TONE_BACKGROUND[tone],
-        "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[repeating-linear-gradient(115deg,transparent_0_46px,rgb(255_255_255/0.045)_46px_47px)] before:content-['']",
         className,
       )}
     >
@@ -150,7 +156,7 @@ export function HighlightCard({
           <p
             className={cn(
               "text-[0.8125rem] leading-5 font-bold tracking-[0.08em] uppercase",
-              tone === "orange" ? "text-white" : "text-[#ffb59e]",
+              TONE_EYEBROW[tone],
             )}
           >
             {eyebrow}
@@ -170,8 +176,7 @@ export function HighlightCard({
       {description ? (
         <div
           className={cn(
-            "self-start pt-3 text-base text-pretty [grid-area:body]",
-            tone === "orange" ? "text-white" : "text-white/90",
+            "text-muted-foreground self-start pt-3 text-base text-pretty [grid-area:body]",
             sz.body,
           )}
         >

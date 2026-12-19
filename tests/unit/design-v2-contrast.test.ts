@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { buttonVariants } from "@/components/ui/button";
 
-// Design v2 (docs/design/DESIGN_V2.md): laranja #E45735 na ação principal, azul-marinho no destaque.
+// Design v2 (docs/design/DESIGN_V2.md): laranja #E45735 na ação principal; destaque, painel de entrada
+// e item ativo claros (v2 "claro", 19/12/2026), com o azul-marinho só nos acentos pequenos.
 // Branco sobre #E45735 dá 3,68:1: só passa como texto grande (WCAG AA 3:1, a partir de 18,66 px em
 // negrito). O botão "action" precisa então de texto de pelo menos 18,66 px em negrito, e o hover
 // (#C94A26) e o laranja de texto (--action-ink) passam como texto normal (4,5:1). As cores vêm de
@@ -59,12 +60,30 @@ describe("design v2: contraste dos tokens novos (tema claro)", () => {
     }
   });
 
-  it("o texto branco do cartão de destaque passa nas duas pontas do degradê azul-marinho", () => {
+  it("o cartão de destaque claro: tinta, cinza e rótulo passam no ponto mais escuro do degradê", () => {
+    const surfaces = [token("highlight"), token("highlight-tint")];
+    for (const surface of surfaces) {
+      expect(contrast(token("foreground"), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token("muted-foreground"), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token("brand"), surface)).toBeGreaterThanOrEqual(4.5); // rótulo
+    }
+  });
+
+  it("o tom laranja claro: tinta, cinza e o rótulo laranja escuro passam no laranja suave", () => {
+    for (const surface of [token("highlight"), token("highlight-warm")]) {
+      expect(contrast(token("foreground"), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token("muted-foreground"), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token("action-ink"), surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("o botão azul-marinho do destaque: branco passa no azul tatame e no hover mais fundo", () => {
     expect(contrast("#ffffff", token("brand"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#ffffff", token("navy-deep"))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("o item ativo da barra lateral passa como texto normal", () => {
+  it("o item ativo da barra lateral é claro e passa como texto normal", () => {
+    expect(token("sidebar-active").toLowerCase()).not.toBe(token("brand").toLowerCase());
     expect(
       contrast(token("sidebar-active-foreground"), token("sidebar-active")),
     ).toBeGreaterThanOrEqual(4.5);

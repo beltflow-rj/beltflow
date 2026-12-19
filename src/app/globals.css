@@ -52,6 +52,15 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-active-border: var(--sidebar-active-border);
+  /* Superfícies claras do v2 "claro" (19/12/2026): destaque, painel de entrada e o laranja suave. */
+  --color-highlight: var(--highlight);
+  --color-highlight-tint: var(--highlight-tint);
+  --color-highlight-border: var(--highlight-border);
+  --color-highlight-line: var(--highlight-line);
+  --color-highlight-warm: var(--highlight-warm);
+  --color-highlight-warm-border: var(--highlight-warm-border);
+  --color-highlight-warm-line: var(--highlight-warm-line);
   --color-belt-white: #ffffff;
   --color-belt-blue: #1f5fc7;
   --color-belt-purple: #6b3fb8;
@@ -101,8 +110,12 @@
    * em negrito, AA 3:1). Por isso o botão laranja usa texto de 19 px em negrito (variante "action"
    * do Button). No hover, #C94A26 (branco 4,68:1, passa até em texto normal). Texto laranja sobre
    * branco ou névoa usa --action-ink #B8401C (5,54:1 no branco, 5,12:1 na névoa).
-   * Azul-marinho do destaque: degradê de --brand #1B3A6B a --navy-deep #0F2548 (branco 11,3:1 e
-   * 15,2:1). O verde de presença e pago é o --success #1F7A3D (5,4:1 no branco).
+   * Design v2 "claro" (pedido do fundador, 19/12/2026): os blocos grandes deixam de ser azul-marinho
+   * chapado e ficam claros, com contorno e linhas finas. Destaque: degradê do branco (--highlight) ao
+   * azul bem claro (--highlight-tint #E6EEFA), borda --highlight-border e linhas --highlight-line.
+   * Texto: tinta #0E1726 (15,4:1 no tint), cinza #4A5568 (6,4:1) e o rótulo azul tatame (9,6:1).
+   * Tom laranja: branco a --highlight-warm #FDE6DC, rótulo --action-ink (4,6:1). O azul-marinho
+   * (--brand, --navy-deep) fica nos acentos pequenos: botão, selo, dia escolhido. O verde de presença e pago é o --success #1F7A3D (5,4:1 no branco).
    */
   --action: #e45735;
   --action-hover: #c94a26;
@@ -116,8 +129,17 @@
   --info-soft: #e7effb;
   --sidebar: #ffffff;
   --sidebar-foreground: #0e1726;
-  --sidebar-active: #1b3a6b;
-  --sidebar-active-foreground: #ffffff;
+  /* Item ativo: pílula azul bem clara com contorno fino e texto azul tatame (9,7:1). */
+  --sidebar-active: #e8eef7;
+  --sidebar-active-foreground: #1b3a6b;
+  --sidebar-active-border: #d3deef;
+  --highlight: #ffffff;
+  --highlight-tint: #e6eefa;
+  --highlight-border: #d3deef;
+  --highlight-line: #1b3a6b14;
+  --highlight-warm: #fde6dc;
+  --highlight-warm-border: #f3cdbd;
+  --highlight-warm-line: #c94a261a;
   --elevation-card: 0 1px 2px rgb(14 23 38 / 0.04), 0 12px 32px -16px rgb(14 23 38 / 0.12);
   --elevation-raised: 0 2px 4px rgb(14 23 38 / 0.06), 0 20px 40px -18px rgb(14 23 38 / 0.22);
 }
@@ -160,8 +182,16 @@
     --info-soft: #172a48;
     --sidebar: #121e33;
     --sidebar-foreground: #e6ecf5;
-    --sidebar-active: #8fb3ee;
-    --sidebar-active-foreground: #0b1424;
+    --sidebar-active: #1a2840;
+    --sidebar-active-foreground: #8fb3ee;
+    --sidebar-active-border: #2c3d5c;
+    --highlight: #121e33;
+    --highlight-tint: #172a48;
+    --highlight-border: #2c3d5c;
+    --highlight-line: #8fb3ee14;
+    --highlight-warm: #3a2119;
+    --highlight-warm-border: #5a3326;
+    --highlight-warm-line: #ff9b7a1a;
     --elevation-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.5);
     --elevation-raised: 0 2px 4px rgb(0 0 0 / 0.35), 0 20px 40px -18px rgb(0 0 0 / 0.6);
   }
