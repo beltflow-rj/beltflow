@@ -1,14 +1,16 @@
-import { CalendarDays, Plus, User, Users } from "lucide-react";
+import { CalendarDays, ChevronRight, Clock, User, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Beltinho } from "@/components/app/beltinho";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { StatIcon } from "@/components/app/stat-card";
 import {
   formatClassCount,
   formatEnrollmentCount,
   instructorName,
 } from "@/components/classes/class-view";
 import { ScheduleSummary } from "@/components/classes/time-range";
-import { Button } from "@/components/ui/button";
 import { formatClassAudience } from "@/lib/classes/format";
 import { classesPath, classPath, newClassPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
@@ -33,69 +35,73 @@ export default async function ClassesPage({
   const base = classesPath(academy.slug);
 
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">{archived ? "Turmas arquivadas" : "Turmas"}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{formatClassCount(classes.length)}</p>
-        </div>
-        {canManage ? (
-          <Button asChild className="h-11 px-4">
-            <Link href={newClassPath(academy.slug)}>
-              <Plus aria-hidden />
-              Nova turma
-            </Link>
-          </Button>
-        ) : null}
-      </div>
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader
+        title={archived ? "Turmas arquivadas" : "Turmas"}
+        description={formatClassCount(classes.length)}
+        action={
+          canManage ? <ActionLink href={newClassPath(academy.slug)}>Nova turma</ActionLink> : null
+        }
+      />
 
       {classes.length === 0 ? (
-        <div className="bg-card rounded-xl border p-8 text-center">
-          <p className="font-semibold">
+        <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
+          <Beltinho pose="duvida" decorative className="[--beltinho-size:7.5rem]" />
+          <p className="mt-2 font-bold">
             {archived ? "Nenhuma turma arquivada." : "Nenhuma turma cadastrada ainda."}
           </p>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">
             {archived
               ? "Quando uma turma for arquivada, ela aparece aqui."
               : canManage
-                ? "Cadastre a primeira turma com a grade da semana. Os horários aparecem na Chamada."
+                ? "Cadastre a primeira turma com a grade da semana. Os horários aparecem na Frequência."
                 : "Quando o dono ou um administrador cadastrar turmas, elas aparecem aqui."}
           </p>
         </div>
       ) : (
         // min-w-0: um nome comprido (truncate) não pode alargar a coluna da página no celular.
-        <ul className="bg-card min-w-0 divide-y rounded-xl border">
+        <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {classes.map((c) => {
             const instructor = instructorName(c.defaultInstructor);
             return (
-              <li key={c.id}>
+              <li key={c.id} className="min-w-0">
                 <Link
                   href={classPath(academy.slug, c.id)}
-                  className="hover:bg-muted/60 focus-visible:bg-muted/60 grid gap-1.5 px-4 py-3.5"
+                  className="group bg-card shadow-card focus-visible:ring-ring/50 ease-brand hover:shadow-raised grid h-full min-w-0 content-start gap-4 rounded-(--radius-card) p-5 transition-[box-shadow,transform] duration-150 outline-none focus-visible:ring-3 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 sm:p-6"
                 >
-                  <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <span className="min-w-0 flex-1 basis-48 truncate font-semibold">{c.name}</span>
-                    <span className="flex items-center gap-1.5 text-sm tabular-nums">
-                      <Users className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                      {formatEnrollmentCount(c.enrolledCount, c.capacity)}
+                  <span className="flex min-w-0 items-start gap-3">
+                    <StatIcon tone="navy">
+                      <CalendarDays />
+                    </StatIcon>
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="truncate text-lg leading-7 font-bold tracking-[-0.01em]">
+                        {c.name}
+                      </span>
+                      <span className="text-muted-foreground text-sm">
+                        {formatClassAudience(c.audience, c.minAge, c.maxAge)}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-muted-foreground text-sm">
-                    {formatClassAudience(c.audience, c.minAge, c.maxAge)}
-                  </span>
-                  <span className="flex items-start gap-1.5 text-sm">
-                    <CalendarDays
-                      className="text-muted-foreground mt-0.5 size-4 shrink-0"
+                    <ChevronRight
+                      className="text-muted-foreground ease-brand mt-1 size-5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
                       aria-hidden
                     />
+                  </span>
+                  <span className="flex items-start gap-2 text-sm">
+                    <Clock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
                     <span className="min-w-0 tabular-nums">
                       <ScheduleSummary schedules={c.schedules} />
                     </span>
                   </span>
-                  <span className="text-muted-foreground flex items-start gap-1.5 text-sm">
-                    <User className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    <span className="min-w-0 break-words">
-                      {instructor ? `Professor: ${instructor}` : "Sem professor padrão"}
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="bg-brand-soft text-brand inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums">
+                      <Users className="size-3.5 shrink-0" aria-hidden />
+                      {formatEnrollmentCount(c.enrolledCount, c.capacity)}
+                    </span>
+                    <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1.5 text-sm">
+                      <User className="size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 break-words">
+                        {instructor ? `Professor: ${instructor}` : "Sem professor padrão"}
+                      </span>
                     </span>
                   </span>
                 </Link>
@@ -107,7 +113,7 @@ export default async function ClassesPage({
 
       <p className="text-sm">
         <Link
-          className="text-primary inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          className="text-action-ink inline-flex min-h-11 items-center font-bold underline underline-offset-4"
           href={archived ? base : `${base}?archived=1`}
         >
           {archived ? "Voltar para a lista principal" : "Ver turmas arquivadas"}
