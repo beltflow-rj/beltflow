@@ -52,7 +52,7 @@ export function RevokeCertificate({
           key={state.attempt}
           action={formAction}
           noValidate
-          className="grid gap-3 rounded-lg border p-3"
+          className="grid gap-3 rounded-2xl border p-4"
           aria-label={`Cancelar certificado ${label}`}
         >
           {message}

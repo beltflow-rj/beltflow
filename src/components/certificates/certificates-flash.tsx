@@ -46,9 +46,9 @@ export function CertificatesFlash() {
   }, [flash]);
 
   return (
-    <div ref={ref} role="status" tabIndex={-1} className="rounded-lg empty:hidden">
+    <div ref={ref} role="status" tabIndex={-1} className="rounded-2xl empty:hidden">
       {flash ? (
-        <div className="border-success/40 text-success flex items-start gap-2 rounded-lg border p-3 text-sm">
+        <div className="bg-success-soft text-success flex items-start gap-3 rounded-2xl px-4 py-3 text-sm font-semibold">
           <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>{flash.message}</p>
         </div>

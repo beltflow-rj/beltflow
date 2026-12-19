@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/app/page-header";
 import { CertificateSettingsEditor, PreviewLink } from "@/components/certificates/settings-editor";
 import { TemplateThumbnail } from "@/components/certificates/template-thumbnail";
 import { TEMPLATE_OPTIONS } from "@/components/certificates/view";
@@ -40,26 +41,25 @@ export default async function CertificateSettingsPage({ params }: Props) {
   const academySettings = canEdit ? await getAcademySettings(academy.id) : null;
 
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="min-w-0">
+    <div className="grid gap-6 lg:gap-8">
+      <div className="grid min-w-0 gap-2">
         <Link
           href={`/app/${academy.slug}/settings`}
-          className="text-primary -ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-semibold underline-offset-4 hover:underline"
+          className="text-muted-foreground hover:text-foreground -ml-1 inline-flex min-h-11 w-fit items-center gap-1.5 px-1 text-sm font-semibold underline-offset-4 hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden />
           Configurações
         </Link>
-        <h1 className="text-3xl break-words">Certificado</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          O modelo dos certificados de graduação da academia. Quem já recebeu certificado continua
-          com o modelo da emissão.
-        </p>
+        <PageHeader
+          title="Certificado"
+          description="O modelo dos certificados de graduação da academia. Quem já recebeu certificado continua com o modelo da emissão."
+        />
       </div>
 
-      <Card className="max-w-3xl">
+      <Card className="max-w-3xl px-1 sm:px-3">
         <CardHeader>
           <CardTitle>
-            <h2 className="text-lg">Modelo do certificado</h2>
+            <h2 className="text-xl font-extrabold tracking-[-0.02em]">Modelo do certificado</h2>
           </CardTitle>
           <CardDescription>Versão {settings.version} em uso.</CardDescription>
         </CardHeader>
@@ -85,7 +85,10 @@ export default async function CertificateSettingsPage({ params }: Props) {
             />
           ) : (
             <div className="grid gap-4">
-              <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+              <div
+                role="status"
+                className="bg-info-soft flex items-start gap-3 rounded-2xl px-4 py-3 text-sm"
+              >
                 <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
                 <p>Só o dono muda o modelo. Você pode ver a prévia em PDF.</p>
               </div>
