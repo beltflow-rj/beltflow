@@ -33,3 +33,48 @@
 2. **Nomes do menu como nas referências:** "Visão geral" (hoje "Início"), "Frequência" (hoje "Chamada"), "Graduações" (hoje "Graduação"). "Professores" e "Equipe" continuam, no grupo de configurações.
 3. **Rótulo pequeno em caixa-alta** acima do título do cartão de destaque (como nas referências), que o manual da marca v3 desaconselhava: segue a referência do fundador.
 4. **Laranja `#E45735`** (o "BeltFlow" da paleta do Beltinho) como a cor da ação principal, no lugar do `#F26A1B` da proposta v1.
+
+## Fundação implementada (19/12/2026, branch `feature/design-v2`)
+A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a tela com estes tokens e componentes (capturas do antes e depois em `docs/design/v2-implementation/`, geradas por `capture.mjs`).
+
+### Tokens (`src/app/globals.css`)
+| Token (classe Tailwind) | Valor (claro) | Uso |
+|---|---|---|
+| `bg-background` | névoa #F4F6F9 | fundo do app |
+| `bg-card` + `rounded-(--radius-card)` + `shadow-card` | branco, 24 px, sombra suave com deslocamento | todo `Card` (o componente já aplica) |
+| `shadow-raised` | sombra maior | cartão de destaque, folha do celular |
+| `bg-brand`, `bg-sidebar-active` | azul tatame #1B3A6B | item ativo, destaque |
+| `--navy-deep` | #0F2548 | fim do degradê do destaque |
+| `bg-action`, `hover:bg-action-hover` | #E45735, #C94A26 | **só** a ação principal (variante `action` do `Button`) |
+| `text-action-ink` | #B8401C | texto/link laranja sobre branco ou névoa (5,5:1) |
+| `bg-action-soft`, `bg-brand-soft`, `bg-success-soft`, `bg-warning-soft`, `bg-info-soft` | tons suaves | quadradinhos de ícone, fundos de apoio |
+| `text-success` | verde #1F7A3D | presença e pago |
+| `bg-sidebar` | branco | barra lateral |
+
+**Contraste do laranja:** branco sobre #E45735 dá 3,68:1, que só passa como texto grande. Por isso a variante `action` usa texto de 19 px em negrito (texto grande pela WCAG) e escurece para #C94A26 no hover (4,68:1). Teste: `tests/unit/design-v2-contrast.test.ts`. O tema escuro do v2 fica para depois: só há valores mínimos para nada sumir.
+
+### Componentes
+| Componente | Arquivo | Props |
+|---|---|---|
+| `AppShell` | `src/components/app/app-shell.tsx` | `navLabel`, `sections: NavSection[]` (`{ key, label, items: { href, label, icon, exact?, except? }[] }`; grupo vazio some), `academy?: { name, switchHref? }`, `user`, `roleLabel?`, `isPlatformAdmin`, `notice?`, `children`. Barra lateral a partir de 1024 px; abaixo, cabeçalho compacto e folha (`MobileNav`). Também exporta `InitialsAvatar({ name, tone?: "muted" \| "brand" })` e `SIGN_OUT_PATH` |
+| `PageHeader` | `src/components/app/page-header.tsx` | `title` (é o h1), `description?`, `action?`, `className?` |
+| `ActionLink` | idem | `href`, `children`, `icon?` (padrão "+"), `className?`: o link laranja da ação principal. Uma por tela |
+| `HighlightCard` | `src/components/app/highlight-card.tsx` | `eyebrow?` (escrito normal; o CSS põe em caixa-alta), `title`, `description?`, `action?`, `beltinho?: { pose, alt?, decorative? }`, `mobileBeltinho?: "small" \| "hidden"`, `headingLevel?: 1 \| 2` (padrão 2), `className?`. É uma `section` com o título como nome (região) e `data-slot="highlight-card"` |
+| `HighlightLink` | idem | `href`, `children`: a pílula branca com a seta. Para formulário, `highlightButtonClass` + `<HighlightArrow />` no `SubmitButton` |
+| `StatCard` | `src/components/app/stat-card.tsx` | `title` (h3; `headingLevel?: 2 \| 3`), `icon`, `tone?: "navy" \| "green" \| "orange" \| "amber" \| "purple"`, `value?`, `valueLabel?` (vira dt/dd), `unit?` (na linha do número), `support?`, `description?` (fonte e período), `children?`, `actions?`, `className?`. É um `Card` |
+| `StatIcon` | idem | `tone?`, `children`: o quadradinho colorido sozinho |
+| `Beltinho` | `src/components/app/beltinho.tsx` | `pose: BeltinhoPose` (as 14 de `BELTINHO_POSES`, os arquivos de `public/brand/beltinho/`), `size?` (px da caixa com a margem de 8%; sem `size`, use a classe `[--beltinho-size:…]`), `decorative?`, `alt?`, `priority?`, `className?`. Alt padrão por pose em `BELTINHO_ALT` |
+| `Sheet` | `src/components/ui/sheet.tsx` | Sheet do shadcn sobre o Dialog do Radix: `Sheet`, `SheetTrigger`, `SheetContent` (`side?`, `closeLabel?`), `SheetTitle`, `SheetDescription`, `SheetClose` |
+| `NavLink` | `src/components/app/nav-link.tsx` | `href`, `exact?`, `except?` (sub-rotas com item próprio), `icon?`, `children` |
+| `Button variant="action"` | `src/components/ui/button.tsx` | a ação principal laranja em pílula, 48 px |
+
+**Faixa desenhada:** já existe `BeltChip` em `src/components/students/belt-chip.tsx` (Sprint 02); as telas de graduação devem reaproveitá-lo.
+
+### Decisões desta fundação
+- O menu tem três grupos: **Academia** (Visão geral, Alunos, Turmas, Frequência, Graduações, Financeiro), **Ferramentas** (Certificados) e **Configurações** (Professores, Equipe, Configurações). As permissões são as de antes (`can.*`); Certificados segue `can.seeCertificates`. Com Certificados à vista, o item Graduações não acende dentro de `/graduation/certificates`.
+- O cartão da academia no topo da barra só vira "Trocar de academia" quando há para onde trocar (mais de uma academia, ou Super Admin); senão é só o cartão.
+- No celular, o cabeçalho compacto tem o botão de menu, o logotipo e o avatar da conta; o "Sair" fica no rodapé da folha.
+- As páginas fora da academia (lista, conta, plataforma) usam a mesma barra, com "Minhas academias" e "Minha conta".
+- Visão geral: saudação "Oss, mestre <nome>!" para dono e professor e "Oss, <nome>!" para admin e financeiro (um título no começo do nome, como "Mestre", é pulado). A frase e a ação vêm das aulas de hoje: chamada aberta (continuar), próxima aula (abrir chamada), aulas já passadas (ver a frequência) ou sem aula (turmas ou alunos); o financeiro vai às mensalidades. A ação principal laranja é "Novo aluno" para quem cadastra aluno.
+- "Ações do dia" **não** foi criada: além da graduação (que já tem o próprio card, com números reais), o DAL não tem ausentes nem aulas experimentais por confirmar. Fica para quando houver dados.
+- O título "Agenda de hoje" substitui "Chamadas de hoje"; a agenda mostra o professor da aula. Os títulos de página das outras telas (ex.: "Chamada") mudam nas frentes de cada tela.
