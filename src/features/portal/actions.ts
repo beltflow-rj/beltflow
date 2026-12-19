@@ -111,7 +111,11 @@ export async function revokePortalInvitationAction(
   const { error } = await supabase.rpc("revoke_portal_invitation", { p_invitation_id: id.data });
   if (error) return { status: "error", message: translateDbError(error) };
 
+  // O convite não diz de quem é aqui: revalida as fichas pela rota (todas as academias, como os
+  // certificados fazem com ROUTE_FILES) e a lista desta academia.
   revalidatePortalPaths(academy.slug);
+  revalidatePath("/app/[academySlug]/students/[studentId]", "page");
+  revalidatePath("/app/[academySlug]/guardians/[guardianId]/edit", "page");
   return { status: "success", message: "Convite revogado. O link não funciona mais." };
 }
 
