@@ -4,34 +4,45 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * Link do menu da academia (44 px de altura: área de toque). Marca a seção atual com
- * aria-current e com fundo e peso de fonte (não só cor). `exact` serve para o "Início", que é o
- * prefixo de todas as rotas.
+ * Item da barra lateral (design v2): 44 px de altura (área de toque), ícone e rótulo. O item da
+ * seção atual vira uma pílula azul-marinho cheia, marcada também com aria-current e peso de fonte
+ * (não só cor). `exact` serve para a "Visão geral", que é o prefixo de todas as rotas; `except`,
+ * para a sub-rota que tem item próprio (um item ativo por vez).
  */
 export function NavLink({
   href,
   exact = false,
+  except = [],
+  icon,
   children,
 }: {
   href: string;
   exact?: boolean;
+  /** Sub-rotas que têm item próprio no menu (Certificados dentro de Graduações). */
+  except?: readonly string[];
+  /** Ícone Lucide já renderizado (decorativo). */
+  icon?: ReactNode;
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const within = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  const active = exact ? pathname === href : within(href) && !except.some(within);
   return (
-    <Button
-      asChild
-      variant="ghost"
-      className={cn("h-11", active && "bg-muted text-foreground font-semibold")}
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "focus-visible:ring-ring/50 flex min-h-11 items-center gap-3 rounded-2xl px-3.5 text-[0.9375rem] transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0",
+        active
+          ? "bg-sidebar-active text-sidebar-active-foreground font-bold shadow-[0_8px_18px_-10px_rgb(27_58_107/0.8)]"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground font-medium",
+      )}
     >
-      <Link href={href} aria-current={active ? "page" : undefined}>
-        {children}
-      </Link>
-    </Button>
+      {icon}
+      <span className="min-w-0 truncate">{children}</span>
+    </Link>
   );
 }
