@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- script de linha de comando: imprime o progresso */
 // Renderiza cada HTML de src/ para PNG em png/, mais as prévias (círculo do perfil, grade e folhas).
 // Rode da raiz do repositório:  node brand/social/instagram/scripts/render.mjs [filtro]
 // Ex.: node brand/social/instagram/scripts/render.mjs post-2
@@ -58,7 +59,7 @@ body{margin:0;font-family:Manrope,sans-serif;color:#0E1726}`;
 // 1) Foto de perfil no círculo (110 px e 40 px), em fundo claro e escuro, como no app
 const perfis = existsSync(join(OUT, "perfil")) ? readdirSync(join(OUT, "perfil")).filter((n) => /^perfil-[a-z]\.png$/.test(n)).sort() : [];
 if (perfis.length && (!filtro || filtro.includes("perfil"))) {
-  const linha = (tema) => perfis.map((p) => {
+  const linha = () => perfis.map((p) => {
     const src = fileUrl(join(OUT, "perfil", p));
     const letra = p.match(/perfil-([a-z])/)[1].toUpperCase();
     return `<div class="op"><div class="row">
