@@ -37,6 +37,7 @@ const roll = (over: Partial<UnsavedRoll>): UnsavedRoll => ({
   onScreen: true,
   pending: 0,
   failed: 0,
+  unsure: 0,
   ...over,
 });
 
@@ -45,7 +46,7 @@ describe("leaveQuestion: a pergunta antes de um link", () => {
     const saving = [roll({ pending: 2 })];
     expect(leaveQuestion("/app/academia-demo/attendance", SCOPE, saving)).toBe("");
     expect(leaveQuestion("/app", SCOPE, saving)).toBe(
-      "2 marcações ainda não foram salvas. O aviso sobre elas só aparece nas páginas da academia. Sair mesmo assim?",
+      "2 marcações estão sem confirmação. O aviso sobre elas só aparece nas páginas da academia. Sair mesmo assim?",
     );
     expect(leaveQuestion("/app/academia-demo", SCOPE, [roll({ pending: 2, failed: 1 })])).toBe(
       "1 marcação não foi salva. Ela vai ficar num aviso no topo das páginas da academia. Sair da chamada?",
@@ -58,7 +59,7 @@ describe("leaveQuestion: a pergunta antes de um link", () => {
     // Antes: o link para a conta (ou outra academia) não perguntava, e lá a falha sumia da vista.
     for (const path of ["/account", "/platform", "/app", "/app/outra-academia"]) {
       expect(leaveQuestion(path, SCOPE, left)).toBe(
-        "1 marcação ainda não foi salva. O aviso sobre ela só aparece nas páginas da academia. Sair mesmo assim?",
+        "1 marcação não foi salva. O aviso sobre ela só aparece nas páginas da academia. Sair mesmo assim?",
       );
     }
   });
@@ -86,9 +87,25 @@ describe("leaveQuestion: a pergunta antes de um link", () => {
         label: label({ href: "/app/academia-demo/attendance/outra" }),
       }),
     ];
-    expect(leaveQuestion("/account", SCOPE, rolls)).toMatch(/^3 marcações ainda não foram salvas/);
+    expect(leaveQuestion("/account", SCOPE, rolls)).toMatch(/^3 marcações não foram salvas\./);
     expect(leaveQuestion("/app/academia-demo", SCOPE, rolls)).toMatch(
       /^1 marcação não foi salva\./,
+    );
+  });
+
+  it("falha sem resposta (pode estar no banco) nunca é chamada de 'não foi salva' (roll-ROLL3-07, ux-UX3-03)", () => {
+    // Antes: "1 marcação não foi salva." para uma Falta sem resposta que depois apareceu no banco.
+    const unsure = [roll({ onScreen: true, failed: 1, unsure: 1 })];
+    expect(leaveQuestion("/app/academia-demo", SCOPE, unsure)).toBe(
+      "1 marcação está sem confirmação. Ela vai ficar num aviso no topo das páginas da academia. Sair da chamada?",
+    );
+    const mixed = [roll({ onScreen: true, pending: 1, failed: 3, unsure: 1 })];
+    expect(leaveQuestion("/app/academia-demo", SCOPE, mixed)).toBe(
+      "2 marcações não foram salvas e 1 está sem confirmação. Elas vão ficar num aviso no topo das páginas da academia. Sair da chamada?",
+    );
+    // Para fora da academia, o que ainda está a caminho também está sem confirmação.
+    expect(leaveQuestion("/account", SCOPE, mixed)).toBe(
+      "2 marcações não foram salvas e 2 estão sem confirmação. O aviso sobre elas só aparece nas páginas da academia. Sair mesmo assim?",
     );
   });
 });
@@ -130,13 +147,21 @@ describe("memória da aba: o que recarregar ou fechar perderia", () => {
     store.send(sessionId, [{ ...entries[0]!, request }]);
     expect(store.hasUnsaved()).toBe(true);
     expect(store.unsavedRolls()).toEqual([
-      { label: label({ slug: "outra-academia" }), onScreen: true, pending: 1, failed: 0 },
+      {
+        label: label({ slug: "outra-academia" }),
+        onScreen: true,
+        pending: 1,
+        failed: 0,
+        unsure: 0,
+      },
     ]);
 
     store.close(sessionId);
     fail();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(store.hasUnsaved()).toBe(true);
-    expect(store.unsavedRolls()).toMatchObject([{ onScreen: false, pending: 0, failed: 1 }]);
+    expect(store.unsavedRolls()).toMatchObject([
+      { onScreen: false, pending: 0, failed: 1, unsure: 1 },
+    ]);
   });
 });

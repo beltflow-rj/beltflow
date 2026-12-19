@@ -14,7 +14,7 @@ import {
   type RollLabel,
   rollLabelText,
   rollStore,
-  savingLead,
+  savingParts,
   stillSavingText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
@@ -51,8 +51,9 @@ export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: str
   }, [slug, userId]);
 
   if (rolls.length === 0) return null;
+  // mb-4: no celular, o aviso não encosta no título da página logo abaixo.
   return (
-    <div className="mt-2 grid gap-3">
+    <div className="mt-2 mb-4 grid gap-3">
       {rolls.map((roll) =>
         roll.failed.length > 0 ? (
           <FailedRoll key={roll.sessionId} roll={roll} />
@@ -109,14 +110,28 @@ export function FailedRoll({ roll }: { roll: LeftRoll }) {
   );
 }
 
-/** Chamada que saiu da tela com gravação ainda a caminho: uma linha discreta. */
+/**
+ * Chamada que saiu da tela com gravação ainda a caminho: uma linha discreta e o caminho de volta
+ * ("Voltar para a chamada"), que importa quando uma requisição ficou presa e a fila espera.
+ */
 export function SavingRoll({ roll }: { roll: LeftRoll }) {
+  const { lead, tail } = savingParts(roll.saving);
   return (
-    <p role="status" className="text-muted-foreground flex items-start gap-1.5 text-sm">
-      <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
-      <span className="min-w-0 wrap-anywhere">
-        {savingLead(roll.saving)} <RollName label={roll.label} />…
-      </span>
-    </p>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <p role="status" className="text-muted-foreground flex min-w-0 items-start gap-1.5">
+        <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+        <span className="min-w-0 wrap-anywhere">
+          {lead} <RollName label={roll.label} />
+          {tail}
+        </span>
+      </p>
+      <Link
+        href={roll.label.href}
+        className="text-primary -my-2.5 inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+      >
+        Voltar para a chamada
+        <span className="sr-only">: {rollLabelText(roll.label)}</span>
+      </Link>
+    </div>
   );
 }

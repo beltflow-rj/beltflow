@@ -66,15 +66,19 @@ export type UnsavedRoll = {
   onScreen: boolean;
   pending: number;
   failed: number;
+  /** Quantas das falhas estão sem confirmação (podem ter sido gravadas). */
+  unsure: number;
 };
 
-/** Marcação que não foi salva, como o aviso a nomeia. */
+/** Marcação que não foi salva (ou está sem confirmação), como o aviso a nomeia. */
 export type UnsavedMark = {
   studentId: string;
   fullName: string;
   registrationNumber: number;
   /** A marcação que não foi salva; null é "Remover avulso". */
   status: AttendanceStatus | null;
+  /** Sem resposta do banco: pode ter sido gravada ("sem confirmação", e não "não foi salva"). */
+  unsure: boolean;
 };
 
 /** Chamada que saiu da tela com gravação a caminho ou que falhou. */
@@ -163,6 +167,7 @@ function leftRoll(sessionId: string, session: Session): LeftRoll {
       fullName: row.fullName,
       registrationNumber: row.registrationNumber,
       status: row.failure?.status ?? null,
+      unsure: row.failure?.unsure ?? false,
     })),
   };
 }
@@ -229,9 +234,9 @@ export function createRollStore(
 
     unsavedRolls() {
       return [...sessions.values()].flatMap((session) => {
-        const { pending, failed } = rollSync(session.state);
+        const { pending, failed, unsure } = rollSync(session.state);
         return pending + failed > 0
-          ? [{ label: session.label, onScreen: session.mounted, pending, failed }]
+          ? [{ label: session.label, onScreen: session.mounted, pending, failed, unsure }]
           : [];
       });
     },
@@ -328,28 +333,32 @@ export function leftRollsOf(
 
 /**
  * O que não foi salvo, com aluno, matrícula e marcação:
- * "Falta de Ana Almeida (fictício), matrícula 0004, não foi salva."
+ * "Falta de Ana Almeida (fictício), matrícula 0004, não foi salva." Sem resposta do banco (pode
+ * ter sido gravada): "Falta de Ana Almeida (fictício), matrícula 0004, está sem confirmação."
  */
 export function unsavedMarkText(mark: UnsavedMark): string {
   const who = `${mark.fullName}, matrícula ${formatRegistration(mark.registrationNumber)}`;
+  const end = mark.unsure ? "está sem confirmação." : "não foi salva.";
   switch (mark.status) {
     case "present":
-      return `Presença de ${who}, não foi salva.`;
+      return `Presença de ${who}, ${end}`;
     case "absent":
-      return `Falta de ${who}, não foi salva.`;
+      return `Falta de ${who}, ${end}`;
     case "excused":
-      return `Falta justificada de ${who}, não foi salva.`;
+      return `Falta justificada de ${who}, ${end}`;
     case null:
-      return `Remoção do avulso ${who}, não foi salva.`;
+      return `Remoção do avulso ${who}, ${end}`;
   }
 }
 
 /**
- * Começo de "Salvando 1 marcação da chamada de Treino livre, 18/12, 07:00–08:00…": o aviso põe a
- * chamada logo depois, com o horário inteiro numa linha.
+ * "1 marcação da chamada de Treino livre, 18/12, 07:00–08:00, ainda está sendo salva.": o aviso
+ * põe a chamada entre o começo (`lead`) e o fim (`tail`), com o horário inteiro numa linha.
  */
-export function savingLead(saving: number): string {
-  return `Salvando ${saving === 1 ? "1 marcação" : `${saving} marcações`} da chamada de`;
+export function savingParts(saving: number): { lead: string; tail: string } {
+  return saving === 1
+    ? { lead: "1 marcação da chamada de", tail: ", ainda está sendo salva." }
+    : { lead: `${saving} marcações da chamada de`, tail: ", ainda estão sendo salvas." };
 }
 
 /**
@@ -368,9 +377,9 @@ export function noticeMarks(failed: readonly UnsavedMark[]): {
   return { listed, more: failed.length - listed.length };
 }
 
-/** "E mais 14 marcações." */
+/** "E mais 14 marcações a conferir." (a lista inteira, com o motivo de cada uma, está na chamada). */
 export function moreMarksText(more: number): string {
-  return more === 1 ? "E mais 1 marcação." : `E mais ${more} marcações.`;
+  return more === 1 ? "E mais 1 marcação a conferir." : `E mais ${more} marcações a conferir.`;
 }
 
 /** Junto das falhas de uma chamada, o que ainda está a caminho: "1 marcação ainda está sendo salva." */

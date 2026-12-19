@@ -40,13 +40,19 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
-const SESSION_EXPIRED = translateDbError({ message: "not_authenticated" });
+/**
+ * A marcação chegou sem sessão (ela venceu ou foi encerrada). A chamada mostra "Entrar de novo"
+ * junto (navegação suave: a memória da aba fica), e a marcação espera nela até a pessoa voltar.
+ */
+const SESSION_EXPIRED =
+  "Sua sessão terminou. Toque em Entrar de novo: a marcação fica guardada nesta aba até você voltar.";
 /**
  * A marcação chegou com a sessão de outro usuário (outra pessoa entrou na mesma aba). Quem lê é
- * quem fez a chamada, de volta à própria conta.
+ * quem fez a chamada: "Tentar de novo" daria o mesmo erro enquanto a outra conta estiver
+ * conectada, então o caminho é entrar de novo com a própria conta (a chamada mostra o link).
  */
 const SESSION_CHANGED =
-  "Outra conta estava conectada neste aparelho quando a marcação foi enviada. Toque em Tentar de novo.";
+  "Outra conta entrou neste aparelho, e a marcação não foi salva. Toque em Entrar de novo para voltar à sua conta.";
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";

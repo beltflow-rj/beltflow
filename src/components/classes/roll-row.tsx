@@ -4,6 +4,7 @@ import {
   Archive,
   CircleAlert,
   CircleCheck,
+  Clock,
   LoaderCircle,
   RotateCcw,
   UserMinus,
@@ -17,8 +18,8 @@ import {
 } from "@/components/classes/attendance-status-badge";
 import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-badges";
 import {
+  failureMayBeSaved,
   failureTitle,
-  isUnsure,
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
@@ -120,11 +121,13 @@ function MarkButton({
 }
 
 /**
- * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). O espaço é fixo e
- * fica sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de
- * quebra no meio dos toques rápidos.
+ * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). Com uma requisição
+ * da chamada no ar depois do tempo-limite, a marcação a caminho ainda nem saiu: espera "Na fila",
+ * com o relógio (e não o ícone girando, que diria que ela está sendo salva). O espaço é fixo e fica
+ * sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de quebra
+ * no meio dos toques rápidos.
  */
-function SyncIndicator({ row }: { row: RollRow }) {
+function SyncIndicator({ row, queued }: { row: RollRow; queued: boolean }) {
   const pending = row.sync === "pending";
   return (
     <span
@@ -133,7 +136,12 @@ function SyncIndicator({ row }: { row: RollRow }) {
         pending ? "text-muted-foreground" : "text-success",
       )}
     >
-      {pending ? (
+      {pending && queued ? (
+        <>
+          <Clock className="size-3.5 shrink-0" aria-hidden />
+          Na fila
+        </>
+      ) : pending ? (
         <>
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
           Salvando…
@@ -172,13 +180,15 @@ function RowBadges({ row }: { row: RollRow }) {
  * salva ("Não salvo: Falta.", o banco recusou) ou não teve confirmação ("Sem confirmação: Falta.",
  * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
- * a borda tracejada.
+ * a borda tracejada. Com a requisição da linha ainda no ar depois do tempo-limite, a linha não
+ * oferece "Tentar de novo" (a mesma marcação só entraria na fila atrás dela) e diz por que espera.
  */
 export function RollRowItem({
   row,
   editable,
   disabled,
   showNoMark = true,
+  queued = false,
   showFailureReason = true,
   onMark,
   onRemoveDropIn,
@@ -192,6 +202,11 @@ export function RollRowItem({
   disabled: boolean;
   /** Só leitura: mostrar "Sem marcação" em quem não tem marcação (não na aula cancelada). */
   showNoMark?: boolean;
+  /**
+   * Alguma requisição da chamada está no ar depois do tempo-limite: o que está a caminho espera
+   * "Na fila" atrás dela.
+   */
+  queued?: boolean;
   /** Mostrar o motivo da falha na linha (false quando o aviso acima da lista já diz o motivo). */
   showFailureReason?: boolean;
   /** Toque num dos botões Presente, Falta e Justificada. */
@@ -214,7 +229,7 @@ export function RollRowItem({
   const describedBy = `${nameId} ${registrationId}`;
   const markDescribedBy = failure ? `${describedBy} ${failureId}` : describedBy;
   // O banco pode não ter o que a tela mostra: uma requisição da linha ficou sem resposta.
-  const unsure = isUnsure(row);
+  const unsure = failureMayBeSaved(row);
 
   // Ao sair da tela (a limpeza roda antes de o React tirar a linha do DOM), a linha ainda sabe se
   // o foco estava nela. Os valores mais novos ficam numa ref: a limpeza só roda ao desmontar.
@@ -248,7 +263,7 @@ export function RollRowItem({
               Matrícula {formatRegistration(row.registrationNumber)}
             </span>
             <RowBadges row={row} />
-            {editable ? <SyncIndicator row={row} /> : null}
+            {editable ? <SyncIndicator row={row} queued={queued} /> : null}
           </div>
         </div>
       </div>
@@ -306,7 +321,7 @@ export function RollRowItem({
               {showFailureReason ? ` ${failure.message}` : null}
             </span>
           </p>
-          {editable ? (
+          {editable && row.hung === 0 ? (
             <Button
               type="button"
               variant="outline"

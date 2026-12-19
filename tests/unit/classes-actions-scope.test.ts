@@ -277,7 +277,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
     expect(result).toEqual({
       ok: false,
       error:
-        "Outra conta estava conectada neste aparelho quando a marcação foi enviada. Toque em Tentar de novo.",
+        "Outra conta entrou neste aparelho, e a marcação não foi salva. Toque em Entrar de novo para voltar à sua conta.",
       code: "session_changed",
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
@@ -288,7 +288,8 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
     const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
     expect(result).toEqual({
       ok: false,
-      error: "Sua sessão expirou. Entre novamente.",
+      error:
+        "Sua sessão terminou. Toque em Entrar de novo: a marcação fica guardada nesta aba até você voltar.",
       code: "not_authenticated",
     });
     expect(mocks.redirect).not.toHaveBeenCalled();

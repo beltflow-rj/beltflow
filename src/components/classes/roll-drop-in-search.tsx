@@ -1,6 +1,6 @@
 "use client";
 
-import { UserPlus, X } from "lucide-react";
+import { Clock, UserPlus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -44,13 +44,16 @@ function statusText(search: SearchState, visible: number): string {
 /**
  * "Incluir avulso": busca (com espera de 300 ms) quem pode treinar e não está na chamada. Tocar
  * num resultado inclui o aluno como presente (o banco marca como avulso). Respostas de buscas
- * antigas são descartadas: vale sempre a do texto mais recente.
+ * antigas são descartadas: vale sempre a do texto mais recente. Com `blockedReason` (uma marcação
+ * no ar depois do tempo-limite), a busca não sai: ela esperaria na fila de Server Actions do Next
+ * atrás da marcação, em "Buscando…" sem fim, e o motivo aparece no lugar.
  */
 export function RollDropInSearch({
   slug,
   sessionId,
   exclude,
   disabled,
+  blockedReason = null,
   onAdd,
 }: {
   slug: string;
@@ -58,6 +61,8 @@ export function RollDropInSearch({
   /** Quem já está na chamada (some dos resultados). */
   exclude: ReadonlySet<string>;
   disabled: boolean;
+  /** Por que a busca espera agora (null: pode buscar). */
+  blockedReason?: string | null;
   onAdd: (student: DropInCandidate) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -101,7 +106,7 @@ export function RollDropInSearch({
     setQuery(value);
     cancelSearch();
     const current = sequence.current;
-    if (!studentSearchTerm(value)) {
+    if (blockedReason || !studentSearchTerm(value)) {
       setSearch({ status: "idle" });
       return;
     }
@@ -127,8 +132,12 @@ export function RollDropInSearch({
     inputRef.current?.focus();
   }
 
-  const visible = search.status === "done" ? search.students.filter((s) => !exclude.has(s.id)) : [];
-  const status = statusText(search, visible.length);
+  const blocked = blockedReason !== null && blockedReason !== "";
+  const visible =
+    search.status === "done" && !blocked ? search.students.filter((s) => !exclude.has(s.id)) : [];
+  // Bloqueada, a busca não mostra "Buscando…" de um pedido que espera na fila do Next: o motivo
+  // aparece no lugar da dica do campo.
+  const status = blocked ? "" : statusText(search, visible.length);
 
   return (
     <div className="grid gap-3">
@@ -139,11 +148,19 @@ export function RollDropInSearch({
         className="h-11 w-fit px-4"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
+        aria-describedby={blocked && !open ? hintId : undefined}
+        disabled={blocked && !open}
         onClick={toggle}
       >
         {open ? <X aria-hidden /> : <UserPlus aria-hidden />}
         {open ? "Fechar busca de avulso" : "Incluir avulso"}
       </Button>
+      {blocked && !open ? (
+        <p id={hintId} className="text-muted-foreground flex items-start gap-1.5 text-sm">
+          <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {blockedReason}
+        </p>
+      ) : null}
 
       {open ? (
         <div id={panelId} className="bg-card grid gap-3 rounded-xl border p-4">
@@ -160,10 +177,13 @@ export function RollDropInSearch({
               enterKeyHint="search"
               placeholder="Nome ou matrícula"
               aria-describedby={hintId}
+              disabled={blocked}
               className="h-11"
             />
             <p id={hintId} className="text-muted-foreground text-xs">
-              Quem é da turma já está na lista. O avulso entra como presente.
+              {blocked
+                ? blockedReason
+                : "Quem é da turma já está na lista. O avulso entra como presente."}
             </p>
           </div>
 

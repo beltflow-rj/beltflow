@@ -1,6 +1,6 @@
 import {
   isAcademyPath,
-  leaveWarningCount,
+  leaveWarningCounts,
   unsavedLeaveMessage,
 } from "@/components/classes/roll-state";
 import type { UnsavedRoll } from "@/components/classes/roll-store";
@@ -22,6 +22,10 @@ export function leavingTo(event: MouseEvent): URL | null {
   const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!(link instanceof HTMLAnchorElement)) return null;
   if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return null;
+  // Link que a própria chamada oferece para resolver a falha ("Entrar de novo"): navegação suave,
+  // a memória da aba fica, e a pessoa volta à chamada depois. Perguntar "Sair da chamada?" aí
+  // seria contra o que ela acabou de pedir.
+  if (link.dataset.leaveGuard === "skip") return null;
   const url = new URL(link.href, window.location.href);
   if (url.origin !== window.location.origin) return null;
   return url.pathname !== window.location.pathname || url.search !== window.location.search
@@ -38,12 +42,14 @@ export function leaveQuestion(
   scope: { slug: string; userId: string },
   rolls: readonly UnsavedRoll[],
 ): string {
-  let count = 0;
+  const counts = { refused: 0, unconfirmed: 0 };
   for (const roll of rolls) {
     const { label } = roll;
     if (label.slug !== scope.slug || label.userId !== scope.userId) continue;
     if (pathname === label.href) continue;
-    count += leaveWarningCount(pathname, scope.slug, roll, roll.onScreen);
+    const add = leaveWarningCounts(pathname, scope.slug, roll, roll.onScreen);
+    counts.refused += add.refused;
+    counts.unconfirmed += add.unconfirmed;
   }
-  return unsavedLeaveMessage(count, isAcademyPath(pathname, scope.slug) ? "academy" : "outside");
+  return unsavedLeaveMessage(counts, isAcademyPath(pathname, scope.slug) ? "academy" : "outside");
 }

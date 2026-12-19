@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   Clock,
   LoaderCircle,
-  RotateCcw,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,18 +28,20 @@ import { flushSync, useFormStatus } from "react-dom";
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
+import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
 import {
   closeListText,
-  failedRows,
   failureSummary,
   groupFailedCount,
   groupRows,
   hasAnyMark,
+  hungRows,
+  hungWaitText,
   initRollState,
-  mainFailedCount,
-  markAllDoneText,
+  mainSaveCounts,
   markTapAction,
   removeDropInAction,
+  retriableRows,
   retryEntries,
   type RollEntry,
   type RollEvent,
@@ -52,6 +53,7 @@ import {
   someMainMarked,
   unmarkedMainIds,
   unsavedCountText,
+  unsavedText,
 } from "@/components/classes/roll-state";
 import { rollStore } from "@/components/classes/roll-store";
 import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
@@ -261,6 +263,11 @@ export function RollCall({
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
+  // Uma requisição passou do tempo-limite e continua no ar: a fila espera por ela, e o Next também
+  // (uma Server Action por vez). Fechar, cancelar, trocar o professor e buscar avulso ficariam
+  // parados atrás dela sem volta: ficam desabilitados, com o motivo à vista.
+  const hung = hungRows(state);
+  const queued = hung.length > 0;
 
   // "Salvo" some um pouco depois da última gravação confirmada.
   const hasSaved = Object.values(state.rows).some((row) => row.sync === "saved");
@@ -272,7 +279,10 @@ export function RollCall({
   }, [hasSaved, savedVersion, dispatch]);
 
   // Leitor de tela: um anúncio que junta os resultados, sem um aviso por toque.
-  const hasUnannounced = state.unannounced.saved > 0 || state.unannounced.failed.length > 0;
+  const hasUnannounced =
+    state.unannounced.saved > 0 ||
+    state.unannounced.failed.length > 0 ||
+    state.unannounced.unsure.length > 0;
   useEffect(() => {
     if (!hasUnannounced) return;
     const timer = setTimeout(() => dispatch({ type: "announce" }), ANNOUNCE_DELAY_MS);
@@ -354,7 +364,8 @@ export function RollCall({
 
   function handleRetry(studentId: string) {
     const row = editableRow(studentId);
-    if (!row?.failure) return;
+    // Com a requisição da linha ainda no ar, a mesma marcação só entraria na fila atrás dela.
+    if (!row?.failure || row.hung > 0) return;
     const status = row.failure.status;
     focusNext.current = () => rowControl(row, status);
     submit([{ studentId, status }]);
@@ -362,7 +373,7 @@ export function RollCall({
 
   function retryAll() {
     if (!canEdit || locked) return;
-    const [first] = failedRows(state);
+    const [first] = retriableRows(state);
     if (!first) return;
     const status = first.failure?.status ?? null;
     focusNext.current = () => rowControl(first, status);
@@ -416,6 +427,7 @@ export function RollCall({
         editable={canEdit}
         disabled={locked}
         showNoMark={!cancelled}
+        queued={queued}
         showFailureReason={!failures?.sharedMessage}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
@@ -430,27 +442,13 @@ export function RollCall({
       {cancelled ? null : <RollCountsBar counts={counts} />}
 
       {failures ? (
-        <div className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3">
-          <p className="text-destructive flex min-w-0 flex-1 basis-60 items-start gap-1.5 text-sm">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="wrap-anywhere">
-              <span className="font-semibold">{failures.text}</span>
-              {failures.sharedMessage ? ` ${failures.sharedMessage}` : null}
-            </span>
-          </p>
-          {canEdit && failures.count > 1 ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 px-4"
-              disabled={locked}
-              onClick={retryAll}
-            >
-              <RotateCcw aria-hidden />
-              Tentar todas
-            </Button>
-          ) : null}
-        </div>
+        <RollFailureSummary
+          failures={failures}
+          canEdit={canEdit}
+          disabled={locked}
+          signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
+          onRetryAll={retryAll}
+        />
       ) : null}
 
       <section aria-labelledby="roll-main-title" className="grid min-w-0 gap-3">
@@ -478,7 +476,7 @@ export function RollCall({
                   : "Marcar todos presentes"}
               </Button>
             ) : (
-              <MarkAllDone ref={markAllDoneRef} failed={mainFailedCount(state)} />
+              <MarkAllDone ref={markAllDoneRef} counts={mainSaveCounts(state)} />
             )
           ) : null}
         </div>
@@ -526,6 +524,7 @@ export function RollCall({
               sessionId={sessionId}
               exclude={new Set(Object.keys(state.rows))}
               disabled={locked}
+              blockedReason={queued ? hungWaitText(hung.length, "search") : null}
               onAdd={addDropIn}
             />
           ) : null}
@@ -562,7 +561,9 @@ export function RollCall({
               state={close.state}
               disabled={locked}
               pendingSaves={sync.pending}
-              failedSaves={sync.failed}
+              hungSaves={hung.length}
+              failureText={failures ? unsavedText(failures.count - sync.unsure, sync.unsure) : null}
+              retriableSaves={failures?.retriable ?? 0}
               listSize={mainRows.length}
               unmarked={counts.unmarked}
               hasOnLeave={onLeaveRows.length > 0}
@@ -581,28 +582,6 @@ export function RollCall({
         {announcement.version % 2 === 1 ? "\u00a0" : null}
       </p>
     </div>
-  );
-}
-
-/**
- * No lugar de "Marcar todos presentes" quando não sobra ninguém sem marcação. Recebe o foco
- * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva, diz
- * quantas faltam, com o ícone de alerta.
- */
-function MarkAllDone({ ref, failed }: { ref: Ref<HTMLParagraphElement>; failed: number }) {
-  const Icon = failed > 0 ? CircleAlert : CheckCheck;
-  return (
-    <p
-      ref={ref}
-      tabIndex={-1}
-      className="text-muted-foreground flex h-12 items-center gap-2 rounded-lg text-sm font-semibold"
-    >
-      <Icon
-        className={cn("size-5 shrink-0", failed > 0 ? "text-destructive" : "text-success")}
-        aria-hidden
-      />
-      {markAllDoneText(failed)}
-    </p>
   );
 }
 
@@ -703,7 +682,9 @@ function CloseRollControl({
   state,
   disabled,
   pendingSaves,
-  failedSaves,
+  hungSaves,
+  failureText,
+  retriableSaves,
   listSize,
   unmarked,
   hasOnLeave,
@@ -715,7 +696,15 @@ function CloseRollControl({
   state: ActionState<{ absences: number }>;
   disabled: boolean;
   pendingSaves: number;
-  failedSaves: number;
+  /**
+   * Marcações com a requisição no ar depois do tempo-limite: fechar agora entraria na fila de
+   * Server Actions do Next atrás dela, com a chamada travada em "Fechando…" sem volta.
+   */
+  hungSaves: number;
+  /** "1 marcação não foi salva." / "1 marcação está sem confirmação." (null: nada falhou). */
+  failureText: string | null;
+  /** Quantas falhas "Tentar de novo" ou "Tentar todas" resolvem agora. */
+  retriableSaves: number;
   /** Alunos da lista principal (0: ninguém leva falta). */
   listSize: number;
   unmarked: number;
@@ -731,7 +720,7 @@ function CloseRollControl({
   const confirmRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
-  const waiting = pendingSaves > 0;
+  const waiting = pendingSaves > 0 || hungSaves > 0;
   const { message, dismiss } = useFormError(state);
 
   function open() {
@@ -782,18 +771,26 @@ function CloseRollControl({
             {sessionNotEndedText(endTime)}
           </p>
         ) : null}
-        {waiting ? (
+        {hungSaves > 0 ? (
+          <p className="text-muted-foreground flex items-start gap-1.5">
+            <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {hungWaitText(hungSaves, "close")}
+          </p>
+        ) : waiting ? (
           <p className="text-muted-foreground flex items-start gap-1.5">
             <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
             Salvando as últimas marcações. Já dá para fechar quando terminar.
           </p>
         ) : null}
-        {failedSaves > 0 ? (
+        {failureText ? (
           <p className="text-destructive flex items-start gap-1.5">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {failedSaves === 1
-              ? "1 marcação não foi salva. Para mantê-la, toque em Tentar de novo na lista."
-              : `${failedSaves} marcações não foram salvas. Para mantê-las, toque em Tentar todas, acima da lista.`}
+            {failureText}
+            {retriableSaves === 1
+              ? " Para salvá-la, toque em Tentar de novo na lista."
+              : retriableSaves > 1
+                ? " Para salvá-las, toque em Tentar todas, acima da lista."
+                : null}
           </p>
         ) : null}
       </div>

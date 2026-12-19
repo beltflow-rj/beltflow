@@ -4,13 +4,17 @@ import { describe, expect, it } from "vitest";
 
 import { RollRowItem } from "@/components/classes/roll-row";
 import {
+  failureSummary,
+  HUNG_ERROR,
   initRollState,
   NETWORK_ERROR,
   type OutboxEntry,
   type RollEvent,
   rollReducer,
   type RollState,
+  SIGNED_IN_AGAIN,
 } from "@/components/classes/roll-state";
+import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
 import type { LeftRoll } from "@/components/classes/roll-store";
 import { FailedRoll, SavingRoll } from "@/components/classes/unsaved-rolls-notice";
 import type { AttendanceStatus } from "@/lib/classes/domain";
@@ -140,6 +144,7 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
     fullName: `Aluno ${i + 1} (fictício)`,
     registrationNumber: 100 + i,
     status: "present" as const,
+    unsure: false,
   }));
   const roll = (failed: LeftRoll["failed"], saving = 0): LeftRoll => ({
     sessionId: "eeeeeeee-0000-4000-8000-000000000001",
@@ -152,7 +157,7 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
     const html = renderToStaticMarkup(createElement(FailedRoll, { roll: roll(marks) }));
     expect(html.match(/<li[ >]/g)).toHaveLength(2);
     expect(html).toContain("Presença de Aluno 1 (fictício), matrícula 0100, não foi salva.");
-    expect(html).toContain("E mais 14 marcações.");
+    expect(html).toContain("E mais 14 marcações a conferir.");
     expect(html).not.toContain("Aluno 3 (fictício)");
     expect(html).toContain("Voltar para a chamada");
   });
@@ -173,7 +178,150 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
     expect(failed).toContain(": Adulto — Fundamentos, 18/12, 18:38–19:38");
     const saving = renderToStaticMarkup(createElement(SavingRoll, { roll: roll([], 2) }));
     expect(saving).toContain(
-      `Salvando 2 marcações da chamada de Adulto — Fundamentos, 18/12, ${nowrap}…`,
+      `2 marcações da chamada de Adulto — Fundamentos, 18/12, ${nowrap}, ainda estão sendo salvas.`,
     );
+  });
+
+  it("a linha de 'Salvando' também leva de volta à chamada (ux-UX3-01, ux-UX3-09)", () => {
+    // Antes: só o ícone girando, sem caminho de volta, com a fila parada atrás de uma requisição
+    // sem resposta.
+    const saving = renderToStaticMarkup(createElement(SavingRoll, { roll: roll([], 8) }));
+    expect(saving).toContain(`href="${label.href}"`);
+    expect(saving).toContain("Voltar para a chamada");
+  });
+});
+
+describe("requisição presa: a tela diz o que está acontecendo (ux-UX3-01, ux-UX3-04, roll-ROLL3-06)", () => {
+  const bia: RollStudent = {
+    ...carla,
+    studentId: "aaaaaaaa-0000-4000-8000-000000000007",
+    fullName: "Bia Lima (fictício)",
+    registrationNumber: 7,
+  };
+  const groups = { main: [carla, bia], onLeave: [], dropIns: [], others: [] };
+  // Carla: a Falta passou do tempo-limite e continua no ar; Bia: tocada depois, espera na fila.
+  const hung = run(
+    initRollState(groups, { renderedAt: 1_000 }),
+    tap("absent", 1),
+    { type: "hang", entries: [entry("absent", 1)] },
+    { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
+  );
+  const renderOf = (state: RollState, studentId: string, queued: boolean) =>
+    renderToStaticMarkup(
+      createElement(RollRowItem, {
+        row: state.rows[studentId]!,
+        editable: true,
+        disabled: false,
+        queued,
+        showFailureReason: true,
+        onMark: () => {},
+        onRemoveDropIn: () => {},
+        onRetry: () => {},
+      }),
+    );
+
+  it("a linha presa diz que as próximas esperam e não oferece Tentar de novo (só a poria na fila atrás dela)", () => {
+    const html = renderOf(hung, carla.studentId, true);
+    expect(html).toContain("Sem confirmação: Falta.");
+    expect(html).toContain(HUNG_ERROR);
+    // Antes: "Tentar de novo" trocava o aviso por "Salvando…" sem fim.
+    expect(html).not.toContain("Tentar de novo");
+  });
+
+  it("a marcação atrás da presa espera 'Na fila', e não 'Salvando…' com o ícone girando", () => {
+    const html = renderOf(hung, bia.studentId, true);
+    expect(html).toContain("Na fila");
+    expect(html).not.toContain("Salvando…");
+    expect(html).not.toContain("animate-spin");
+    // Sem nada preso, a mesma linha está sendo salva.
+    expect(renderOf(hung, bia.studentId, false)).toContain("Salvando…");
+  });
+
+  it("quando a presa termina sem resposta, Tentar de novo volta, com o motivo da conexão", () => {
+    const after = run(hung, { type: "late", entries: [entry("absent", 1)], result: unanswered });
+    const html = renderOf(after, carla.studentId, false);
+    expect(html).toContain("Tentar de novo");
+    expect(html).toContain(NETWORK_ERROR);
+  });
+
+  it("'Todos da lista têm marcação.' com o sinal verde só quando tudo foi salvo", () => {
+    const done = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { failed: 0, waiting: 0 } }),
+    );
+    expect(done).toContain("Todos da lista têm marcação.");
+    expect(done).toContain("text-success");
+    // Antes: o mesmo sinal verde com as 8 marcações paradas na fila.
+    const waiting = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { failed: 0, waiting: 8 } }),
+    );
+    expect(waiting).toContain("8 marcações ainda estão sendo salvas.");
+    expect(waiting).not.toContain("text-success");
+    expect(waiting).not.toContain("lucide-check-check");
+    expect(waiting).toContain("lucide-clock");
+    expect(done).toContain("lucide-check-check");
+    expect(waiting).not.toContain("Todos da lista");
+    const failed = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { failed: 2, waiting: 1 } }),
+    );
+    expect(failed).toContain("Restam 2 marcações para salvar: toque em Tentar todas.");
+    expect(failed).toContain("text-destructive");
+  });
+});
+
+describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (ux-UX3-05, ux-UX3-06)", () => {
+  const summary = (over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>) =>
+    renderToStaticMarkup(
+      createElement(RollFailureSummary, {
+        failures: {
+          count: 1,
+          retriable: 1,
+          text: "1 marcação não foi salva.",
+          sharedMessage: null,
+          signIn: false,
+          ...over,
+        },
+        canEdit: true,
+        disabled: false,
+        signInHref: "/login?next=%2Fapp%2Facademia-demo%2Fattendance%2Fx",
+        onRetryAll: () => {},
+      }),
+    );
+
+  it("recusa por falta de sessão ou por outra conta: 'Entrar de novo' leva ao login e volta à chamada, sem a pergunta de saída", () => {
+    const html = summary({ signIn: true });
+    // Antes: "Sua sessão expirou. Entre novamente." sem nenhum link, e "Tentar de novo" falhava igual.
+    expect(html).toContain("Entrar de novo");
+    expect(html).toContain('href="/login?next=%2Fapp%2Facademia-demo%2Fattendance%2Fx"');
+    expect(html).toContain('data-leave-guard="skip"');
+    expect(summary({ signIn: false })).not.toContain("Entrar de novo");
+  });
+
+  it("'Tentar todas' só aparece quando mais de uma marcação pode ir de novo agora", () => {
+    expect(summary({ count: 3, retriable: 1 })).not.toContain("Tentar todas");
+    expect(summary({ count: 3, retriable: 2 })).toContain("Tentar todas");
+  });
+
+  it("de volta à chamada com a própria conta, a falha diz que já dá para tentar de novo", () => {
+    const refusedState = run(
+      initRollState({ main: [carla], onLeave: [], dropIns: [], others: [] }),
+      tap("absent", 1),
+      {
+        type: "resolve",
+        entries: [entry("absent", 1)],
+        result: { ok: false, error: "Sua sessão terminou.", code: "not_authenticated" },
+      },
+    );
+    expect(failureSummary(refusedState)).toMatchObject({ signIn: true });
+    // A chamada só volta (restore) para o mesmo usuário da memória: a sessão dele vale de novo.
+    const back = run(refusedState, {
+      type: "restore",
+      groups: { main: [carla], onLeave: [], dropIns: [], others: [] },
+    });
+    expect(back.rows[carla.studentId]!.failure).toMatchObject({
+      status: "absent",
+      message: SIGNED_IN_AGAIN,
+    });
+    expect(back.rows[carla.studentId]!.failure?.code).toBeUndefined();
+    expect(failureSummary(back)).toMatchObject({ signIn: false });
   });
 });

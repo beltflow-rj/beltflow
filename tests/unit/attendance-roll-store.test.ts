@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  HUNG_ERROR,
   initRollState,
   markTapAction,
   NETWORK_ERROR,
@@ -20,7 +21,7 @@ import {
   moreMarksText,
   noticeMarks,
   rollLabelText,
-  savingLead,
+  savingParts,
   stillSavingText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
@@ -196,11 +197,14 @@ describe("roll-store: a fila continua depois de sair da chamada", () => {
           fullName: "Ana Almeida (fictício)",
           registrationNumber: 4,
           status: "absent",
+          unsure: true,
         },
       ],
     });
+    // A conexão caiu: a Falta pode estar no banco, e o aviso não diz que ela não foi salva
+    // (roll-ROLL3-07, ux-UX3-03).
     expect(unsavedMarkText(left!.failed[0]!)).toBe(
-      "Falta de Ana Almeida (fictício), matrícula 0004, não foi salva.",
+      "Falta de Ana Almeida (fictício), matrícula 0004, está sem confirmação.",
     );
     // A falha fica guardada até a pessoa voltar à chamada (a fila já esvaziou).
     await expect(store.idle(SESSION)).resolves.toBeUndefined();
@@ -244,6 +248,7 @@ describe("roll-store: a fila continua depois de sair da chamada", () => {
             fullName: "Caio Costa (fictício)",
             registrationNumber: 12,
             status: "excused",
+            unsure: true,
           },
         ],
       },
@@ -481,6 +486,7 @@ describe("roll-store: textos do aviso", () => {
     studentId: ana.studentId,
     fullName: "Ana Almeida (fictício)",
     registrationNumber: 4,
+    unsure: false,
   };
 
   it("nomeia aluno, matrícula e marcação", () => {
@@ -496,14 +502,23 @@ describe("roll-store: textos do aviso", () => {
     expect(unsavedMarkText({ ...mark, status: null })).toBe(
       "Remoção do avulso Ana Almeida (fictício), matrícula 0004, não foi salva.",
     );
+    // Sem resposta do banco: pode estar salva.
+    expect(unsavedMarkText({ ...mark, status: "absent", unsure: true })).toBe(
+      "Falta de Ana Almeida (fictício), matrícula 0004, está sem confirmação.",
+    );
   });
 
   it("gravações a caminho", () => {
-    // O aviso põe a chamada logo depois, com o horário inteiro numa linha.
-    expect(`${savingLead(1)} ${rollLabelText(label(SESSION))}…`).toBe(
-      "Salvando 1 marcação da chamada de Treino livre, 18/12, 07:00–08:00…",
+    // O aviso põe a chamada no meio, com o horário inteiro numa linha, e termina a frase (antes:
+    // "…07:00–08:00…", com as reticências coladas no horário; ux-UX3-09).
+    const one = savingParts(1);
+    expect(`${one.lead} ${rollLabelText(label(SESSION))}${one.tail}`).toBe(
+      "1 marcação da chamada de Treino livre, 18/12, 07:00–08:00, ainda está sendo salva.",
     );
-    expect(savingLead(3)).toBe("Salvando 3 marcações da chamada de");
+    expect(savingParts(3)).toEqual({
+      lead: "3 marcações da chamada de",
+      tail: ", ainda estão sendo salvas.",
+    });
     expect(stillSavingText(1)).toBe("1 marcação ainda está sendo salva.");
     expect(stillSavingText(2)).toBe("2 marcações ainda estão sendo salvas.");
   });
@@ -518,8 +533,9 @@ describe("roll-store: textos do aviso", () => {
     expect(noticeMarks(marks.slice(0, 3))).toEqual({ listed: marks.slice(0, 3), more: 0 });
     expect(noticeMarks(marks.slice(0, 4))).toEqual({ listed: marks.slice(0, 2), more: 2 });
     expect(noticeMarks(marks)).toEqual({ listed: marks.slice(0, 2), more: 14 });
-    expect(moreMarksText(14)).toBe("E mais 14 marcações.");
-    expect(moreMarksText(1)).toBe("E mais 1 marcação.");
+    // Diz o quê, também fora de contexto (leitor de tela navegando pela lista; ux-UX3-09).
+    expect(moreMarksText(14)).toBe("E mais 14 marcações a conferir.");
+    expect(moreMarksText(1)).toBe("E mais 1 marcação a conferir.");
   });
 });
 
@@ -650,7 +666,7 @@ describe("roll-store: requisição pendurada ao sair e voltar (roll-R2, roll-ROL
       expect(rowOf(store, ana)).toMatchObject({
         sync: "failed",
         hung: 1,
-        failure: { status: "absent", message: NETWORK_ERROR, unsure: true },
+        failure: { status: "absent", message: HUNG_ERROR, unsure: true },
       });
       // Bia espera: a requisição de Ana ainda pode chegar ao banco.
       await vi.advanceTimersByTimeAsync(5_000);
@@ -833,7 +849,7 @@ describe("roll-store: a requisição pendurada não é ultrapassada nem depois d
       // Nenhuma falha falsa: as duas foram gravadas, e a tela diz isso.
       expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "saved" });
       expect(rowOf(store, bia)).toMatchObject({ saved: "present", sync: "saved" });
-      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 0 });
+      expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 0, failed: 0, unsure: 0 });
     } finally {
       vi.useRealTimers();
     }
