@@ -22,7 +22,7 @@ import type { CertificateSnapshot } from "@/lib/certificates/types";
 // texto, linhagem, cidade e data, assinaturas e rodapé. Cada modelo só muda a geometria e os
 // ornamentos; um modelo com outra estrutura pode trazer o próprio desenho no futuro.
 
-const DEFAULT_ACCENT = "#1D4ED8";
+const DEFAULT_ACCENT = "#1B3A6B";
 
 export function drawStandardCertificate(
   page: Page,
