@@ -401,24 +401,52 @@ export function sessionIdOf(rollUrl: string): string {
 }
 
 /**
- * Encerra as aulas abertas por um teste (e esvazia a lista): cancela a que não tem marcação e
- * fecha a que tem. Assim, re-executar sem reset não acumula aulas abertas no dia, no card
- * "Chamadas de hoje" e em "Chamadas em aberto" (ux-E2E-AULAS-ABERTAS-ACUMULAM).
+ * Encerra as aulas abertas por um teste (e esvazia a lista): apaga as marcações e cancela a aula.
+ * Assim, re-executar sem reset não acumula aulas abertas no dia, no card "Chamadas de hoje" e em
+ * "Chamadas em aberto" (ux-E2E-AULAS-ABERTAS-ACUMULAM), nem faltas nos alunos do seed.
  */
 export async function finishTestSessions(sessionIds: string[]): Promise<void> {
   const ids = sessionIds.splice(0);
   if (ids.length === 0) return;
   const owner = await supabaseAs(DEMO.owner);
   for (const id of ids) {
+    // As marcações que o teste gravou saem (o dono apaga qualquer marcação: status null), e a aula é
+    // cancelada. Antes, a aula com marcação era FECHADA, e o fechamento dava falta a todos os alunos
+    // do seed que ficaram sem marcação, a cada execução (ux-E2E-04). Aula cancelada não conta na
+    // frequência (D-S3-3) e não deixa nada no banco. Chamada já fechada pelo próprio teste fica como
+    // está (não aceita cancelamento): as faltas dela são parte do que o teste conferiu.
+    const { data: marks, error: readError } = await owner
+      .from("attendance")
+      .select("student_id")
+      .eq("session_id", id);
+    if (readError)
+      throw new Error(`Não foi possível ler as marcações da aula ${id}: ${readError.message}`);
+    const { data: session } = await owner
+      .from("class_sessions")
+      .select("status")
+      .eq("id", id)
+      .single();
+    if (session?.status === "open" && marks && marks.length > 0) {
+      const cleared = await owner.rpc("record_attendance", {
+        p_session_id: id,
+        p_entries: marks.map((m) => ({ student_id: m.student_id, status: null })),
+      });
+      if (cleared.error) {
+        throw new Error(
+          `Não foi possível apagar as marcações da aula ${id}: ${cleared.error.message}`,
+        );
+      }
+    }
     const cancelled = await owner.rpc("cancel_session", {
       p_session_id: id,
       p_reason: "Aula de teste do E2E",
     });
     if (!cancelled.error) continue;
-    const closed = await owner.rpc("close_session", { p_session_id: id });
-    // Já cancelada (pelo próprio teste): nada a fazer.
-    if (closed.error && closed.error.message !== "session_cancelled") {
-      throw new Error(`Não foi possível encerrar a aula de teste ${id}: ${closed.error.message}`);
+    // Já cancelada (pelo próprio teste) ou fechada por ele: nada a fazer.
+    if (!["session_cancelled", "session_closed"].includes(cancelled.error.message)) {
+      throw new Error(
+        `Não foi possível encerrar a aula de teste ${id}: ${cancelled.error.message}`,
+      );
     }
   }
 }
@@ -429,7 +457,8 @@ export const PHONE_WIDTHS = Array.from({ length: 56 }, (_, i) => 320 + i * 2);
 /**
  * Nenhum horário "HH:MM–HH:MM" do trecho quebra no travessão em nenhuma das larguras (sem
  * recarregar: a página só muda de largura). Devolve quantos horários foram conferidos em cada
- * largura (o mesmo número em todas). Volta à largura de antes no fim.
+ * largura, que tem de ser o mesmo número em todas e maior que zero (um horário que some ou vira
+ * nós separados numa largura intermediária também falha). Volta à largura de antes no fim.
  */
 export async function expectTimeRangesOnOneLineAt(
   page: Page,
@@ -438,7 +467,7 @@ export async function expectTimeRangesOnOneLineAt(
 ): Promise<number> {
   const before = page.viewportSize();
   const broken: string[] = [];
-  let checked = 0;
+  const counts: number[] = [];
   for (const width of widths) {
     await page.setViewportSize({ width, height: before?.height ?? 812 });
     const result = await scope.evaluate((root) => {
@@ -465,9 +494,12 @@ export async function expectTimeRangesOnOneLineAt(
       return { found, count };
     });
     broken.push(...result.found.map((text) => `${width} px: ${text}`));
-    checked = result.count;
+    counts.push(result.count);
   }
   if (before) await page.setViewportSize(before);
   expect(broken, "horário quebrado no travessão").toEqual([]);
-  return checked;
+  const distinct = [...new Set(counts)];
+  expect(distinct, `horários conferidos por largura: ${counts.join(", ")}`).toHaveLength(1);
+  expect(distinct[0], "nenhum horário encontrado").toBeGreaterThan(0);
+  return distinct[0] ?? 0;
 }
