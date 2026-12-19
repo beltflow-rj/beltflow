@@ -72,13 +72,17 @@ export type PortalAccount = {
   pendingAcademies: PortalPendingAcademy[];
 };
 
-/** Separa as linhas de portal_contexts() (exportada para o teste). */
+/**
+ * Separa as linhas de portal_contexts() (exportada para o teste): "self" e "guardian" com aluno são
+ * os alunos visíveis; "pending_guardian" (só a academia, sem nada do aluno) é a academia em que o
+ * vínculo de responsável legal ainda espera a conferência (20261226000200).
+ */
 export function readPortalContexts(rows: readonly ContextRow[]): PortalAccount {
   const contexts: PortalStudentContext[] = [];
   const pendingAcademies: PortalPendingAcademy[] = [];
   for (const row of rows) {
-    if (!isRelation(row.relation) || !row.academy_slug) continue;
-    if (row.student_id && row.student_name !== null) {
+    if (!row.academy_slug) continue;
+    if (isRelation(row.relation) && row.student_id && row.student_name !== null) {
       contexts.push({
         academySlug: row.academy_slug,
         academyName: row.academy_name,
@@ -87,8 +91,7 @@ export function readPortalContexts(rows: readonly ContextRow[]): PortalAccount {
         relation: row.relation,
       });
     } else if (
-      row.student_id === null &&
-      row.relation === "guardian" &&
+      row.relation === "pending_guardian" &&
       !pendingAcademies.some((a) => a.slug === row.academy_slug)
     ) {
       pendingAcademies.push({ slug: row.academy_slug, name: row.academy_name });

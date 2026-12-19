@@ -43,6 +43,8 @@ function failPortal(error: { message?: string }, what: string): never {
 
 export type PortalOverview = {
   fullName: string;
+  /** Hoje (AAAA-MM-DD) no fuso da academia, para "Hoje" e "Amanhã" sem adivinhar o fuso. */
+  today: string;
   /** Faixa atual; null quando a academia ainda não confirmou a faixa do aluno. */
   belt: {
     track: BeltTrack | null;
@@ -101,11 +103,13 @@ type OverviewRow = {
   next_invoice_paid_cents: number | null;
   next_invoice_status: InvoiceStatus | null;
   next_invoice_overdue: boolean | null;
+  today: string;
 };
 
 export function mapOverview(r: OverviewRow): PortalOverview {
   return {
     fullName: r.full_name,
+    today: r.today,
     belt: r.belt
       ? { track: r.track, color: r.belt, degree: r.degree ?? 0, since: r.belt_since }
       : null,
@@ -213,8 +217,13 @@ export async function listPortalGraduations(target: PortalTarget): Promise<Porta
 /** Dias da lista de aulas da Frequência (plano, 3.4: os últimos 90 dias). */
 export const PORTAL_ATTENDANCE_DAYS = 90;
 
+/** Os últimos 90 dias até `today` (AAAA-MM-DD, o hoje da academia que o Início devolve). */
+export function portalAttendanceRangeFor(today: string): { from: string; to: string } {
+  return { from: addDaysIso(today, -(PORTAL_ATTENDANCE_DAYS - 1)), to: today };
+}
+
 /**
- * O período da lista: termina "hoje" pelo fuso mais a leste do Brasil (America/Noronha), para nunca
+ * Sem o hoje da academia à mão: o período da lista termina "hoje" pelo fuso mais a leste do Brasil (America/Noronha), para nunca
  * cortar o dia de hoje de nenhuma academia (o portal não lê o fuso da academia), e começa 90 dias
  * antes (o máximo que a RPC aceita: p_to - p_from <= 90). Numa academia a oeste, perto da meia-noite,
  * a lista pode ter um dia a mais no começo; nunca um a menos.
@@ -472,13 +481,21 @@ export function mapSchedule(r: ScheduleRow): PortalScheduleSlot {
   };
 }
 
-/** Horários: a grade das turmas em que o aluno está matriculado. */
-export async function listPortalSchedule(target: PortalTarget): Promise<PortalScheduleSlot[]> {
+/** Horários: a grade das turmas em que o aluno está matriculado, e o hoje da academia. */
+export async function getPortalSchedule(
+  target: PortalTarget,
+): Promise<{ today: string | null; slots: PortalScheduleSlot[] }> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("portal_schedule", {
     p_academy_slug: target.academy.slug,
     p_student_id: target.student.studentId,
   });
   if (error) failPortal(error, "os horários");
-  return (data ?? []).map(mapSchedule);
+  const rows = data ?? [];
+  return { today: rows[0]?.today ?? null, slots: rows.map(mapSchedule) };
+}
+
+/** Horários: só a grade (sem o hoje da academia). */
+export async function listPortalSchedule(target: PortalTarget): Promise<PortalScheduleSlot[]> {
+  return (await getPortalSchedule(target)).slots;
 }

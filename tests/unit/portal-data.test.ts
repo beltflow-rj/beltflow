@@ -152,6 +152,7 @@ describe("P6: chaves exatas de cada página do portal", () => {
           next_invoice_paid_cents: 0,
           next_invoice_status: "open",
           next_invoice_overdue: true,
+          today: "2026-12-19",
         },
       ],
       error: null,
@@ -164,6 +165,7 @@ describe("P6: chaves exatas de cada página do portal", () => {
     expect(uniq(keyPaths(overview))).toEqual(
       uniq([
         "fullName",
+        "today",
         "belt",
         "belt.track",
         "belt.color",
@@ -224,6 +226,7 @@ describe("P6: chaves exatas de cada página do portal", () => {
           next_invoice_paid_cents: null,
           next_invoice_status: null,
           next_invoice_overdue: null,
+          today: "2026-12-19",
         },
       ],
       error: null,
@@ -306,6 +309,13 @@ describe("P6: chaves exatas de cada página do portal", () => {
     expect(range).toEqual({ from: "2026-09-20", to: "2026-12-19" });
     const days = (Date.parse(range.to) - Date.parse(range.from)) / 86_400_000;
     expect(days).toBe(data.PORTAL_ATTENDANCE_DAYS);
+  });
+
+  it("com o hoje da academia, o período são os 90 dias até hoje", () => {
+    expect(data.portalAttendanceRangeFor("2026-12-19")).toEqual({
+      from: "2026-09-21",
+      to: "2026-12-19",
+    });
   });
 
   it("Mensalidades (pagamentos só com data, valor e forma)", async () => {
@@ -399,6 +409,7 @@ describe("P6: chaves exatas de cada página do portal", () => {
           weekday: 1,
           starts_at: "19:00:00",
           duration_minutes: 60,
+          today: "2026-12-19",
         },
       ],
       error: null,
@@ -408,6 +419,15 @@ describe("P6: chaves exatas de cada página do portal", () => {
       uniq(["className", "weekday", "startsAt", "durationMinutes"].map((k) => `[].${k}`)),
     );
     expectNoForbidden(list);
+    const schedule = await data.getPortalSchedule(target);
+    expect(schedule.today).toBe("2026-12-19");
+    expect(uniq(keyPaths(schedule))).toEqual(
+      uniq([
+        "today",
+        "slots",
+        ...["className", "weekday", "startsAt", "durationMinutes"].map((k) => `slots[].${k}`),
+      ]),
+    );
   });
 });
 

@@ -132,7 +132,7 @@ describe("requirePortal: 404 a qualquer recusa", () => {
   });
 
   it("responsável à espera da conferência (linha sem aluno) não entra na academia", async () => {
-    mocks.rows = [row(A, null, null, "guardian")];
+    mocks.rows = [row(A, null, null, "pending_guardian")];
     await expect(requirePortal(A)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
@@ -153,12 +153,19 @@ describe("contextos da conta", () => {
   it("separa os alunos visíveis das academias à espera da conferência", () => {
     const account = readPortalContexts([
       row(A, KID_1, "Ana (fictícia)", "guardian"),
-      row(B, null, null, "guardian"),
-      row(B, null, null, "guardian"),
+      row(B, null, null, "pending_guardian"),
+      row(B, null, null, "pending_guardian"),
       row(A, SELF, "Pai (fictício)", "intruso"),
+      // A forma antiga (responsável sem aluno) não vira aluno nem espera.
+      row(A, null, null, "guardian"),
+      // pending_guardian nunca vira aluno, mesmo se um dia vier com id.
+      row(A, KID_2, "Zeca (fictício)", "pending_guardian"),
     ]);
     expect(account.contexts.map((c) => c.studentId)).toEqual([KID_1]);
-    expect(account.pendingAcademies).toEqual([{ slug: B, name: "Academia B" }]);
+    expect(account.pendingAcademies).toEqual([
+      { slug: B, name: "Academia B" },
+      { slug: A, name: "Academia A" },
+    ]);
   });
 
   it("sem sessão, nada (sem chamar o banco)", async () => {
@@ -169,7 +176,7 @@ describe("contextos da conta", () => {
   });
 
   it("o responsável só à espera da conferência também tem portal (vê a explicação)", async () => {
-    mocks.rows = [row(A, null, null, "guardian")];
+    mocks.rows = [row(A, null, null, "pending_guardian")];
     expect(await hasPortalAccess()).toBe(true);
   });
 
