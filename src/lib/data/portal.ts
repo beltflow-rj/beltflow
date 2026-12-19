@@ -5,11 +5,7 @@ import { notFound } from "next/navigation";
 import type { PortalSession } from "@/lib/auth/portal";
 import type { CertificateSnapshot } from "@/lib/certificates/types";
 import { addDaysIso } from "@/lib/classes/domain";
-import {
-  ACADEMY_ASSETS_BUCKET,
-  isCertificateLogoPath,
-  toSnapshot,
-} from "@/lib/data/certificates";
+import { ACADEMY_ASSETS_BUCKET, isCertificateLogoPath, toSnapshot } from "@/lib/data/certificates";
 import { isUuid } from "@/lib/data/classes";
 import { dbErrorKey } from "@/lib/errors";
 import { todayIn } from "@/lib/students/domain";

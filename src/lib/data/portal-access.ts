@@ -87,7 +87,10 @@ export async function getStudentPortalAccess(
     .maybeSingle();
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
   if (!data) return NO_ACCESS;
-  return portalAccessFrom(data.profile_id, await invitationsFor(academyId, "student_id", studentId));
+  return portalAccessFrom(
+    data.profile_id,
+    await invitationsFor(academyId, "student_id", studentId),
+  );
 }
 
 /** Um vínculo do responsável com um aluno, com a conferência (plano, 3.2). */

@@ -1314,9 +1314,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     it.each(PORTAL_READ.filter((rpc) => rpc !== "portal_contexts"))(
       "%s confere a conta pelo portal_can_see_student (direto ou por portal_resolve)",
       (rpc) => {
-        expect(fn(`public.${rpc}`)).toMatch(
-          /private\.(portal_resolve|portal_can_see_student)\(/i,
-        );
+        expect(fn(`public.${rpc}`)).toMatch(/private\.(portal_resolve|portal_can_see_student)\(/i);
       },
     );
   });
