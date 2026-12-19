@@ -10,7 +10,9 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04] (sem argumento, as duas sprints).
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05] (sem argumento, todas). Sprint 05
+// (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
+// sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -300,6 +302,95 @@ const ORDERING = [
   ],
 ];
 
+// Sprint 05: mensalidades (20261223000100 a 000400), arquivos 21 a 24.
+const RP = "public.record_payment(uuid, integer, date, public.payment_method, text, uuid)";
+const FINANCE = [
+  [
+    "S32 registrar pagamento sem conferir o papel",
+    replaceInFunction(
+      "S32",
+      RP,
+      "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);",
+      "",
+    ),
+  ],
+  [
+    "S33 pagamento acima do saldo",
+    replaceInFunction(
+      "S33",
+      RP,
+      "if p_amount_cents > v_inv.amount_cents - v_inv.paid_cents then raise exception 'payment_exceeds_balance'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S34 pagamento pode ser apagado",
+    replaceInFunction(
+      "S34",
+      "private.payments_guard()",
+      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+      "if tg_op = 'DELETE' then return old; end if;",
+    ),
+  ],
+  [
+    "S35 sem o índice de uma mensalidade por aluno e mês",
+    "drop index public.invoices_student_competence_unique;",
+  ],
+  [
+    "S36 mês da troca com o plano novo",
+    replaceInFunction(
+      "S36",
+      "public.generate_invoices(uuid, date)",
+      "order by sub.student_id, sub.starts_on",
+      "order by sub.student_id, sub.starts_on desc",
+    ),
+  ],
+  [
+    "S37 assinatura sobreposta aceita",
+    replaceInFunction(
+      "S37",
+      "public.subscribe_student(uuid, uuid, date, public.discount_kind, integer, smallint, text)",
+      "and coalesce(s.ends_on, 'infinity'::date) >= p_starts_on",
+      "and false",
+    ),
+  ],
+  [
+    "S38 encerrar antes de um mês cobrado",
+    replaceInFunction(
+      "S38",
+      "public.end_subscription(uuid, date)",
+      "and i.competence > p_ends_on",
+      "and false",
+    ),
+  ],
+  [
+    "S39 financeiro recebe as contagens de presença",
+    replaceInFunction(
+      "S39",
+      "public.academy_attendance_rate(uuid)",
+      "if v_role = 'financial' then",
+      "if false then",
+    ),
+  ],
+  [
+    "S40 reenvio do mesmo pagamento grava outro",
+    replaceInFunction("S40", RP, "if found then return v_id; end if;", ""),
+  ],
+  [
+    "S41 professor lê os planos",
+    "alter policy membership_plans_select on public.membership_plans using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "S42 desconto percentual arredonda para baixo",
+    replaceInFunction(
+      "S42",
+      "private.discount_cents(integer, public.discount_kind, integer)",
+      "round(p_base * p_value / 100.0)",
+      "floor(p_base * p_value / 100.0)",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -325,6 +416,16 @@ const GROUPS = [
     sprint: "ordem",
     files: ["14_attendance_rules", "20_attendance_ordering"],
     sabotages: ORDERING,
+  },
+  {
+    sprint: "05",
+    files: [
+      "21_finance",
+      "22_finance_review",
+      "23_academy_attendance_rate",
+      "24_payment_request_id",
+    ],
+    sabotages: FINANCE,
   },
 ];
 
