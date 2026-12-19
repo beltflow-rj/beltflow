@@ -158,9 +158,10 @@ export function HighlightCard({
         ) : null}
         <Heading
           id={titleId}
+          // O tamanho vem antes da entrelinha: no cn, um tamanho depois apagaria o leading.
           className={cn(
-            "leading-[1.05] font-extrabold tracking-[-0.03em] text-balance break-words",
             sz.title,
+            "leading-[1.05] font-extrabold tracking-[-0.03em] text-balance break-words",
           )}
         >
           {title}

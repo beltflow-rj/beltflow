@@ -41,7 +41,6 @@ export function SectionCard({
   return (
     <Card
       id={id}
-      data-slot="section-card"
       className={cn(
         "min-w-0 scroll-mt-6",
         roomy ? "sm:[--card-spacing:--spacing(8)]" : "sm:[--card-spacing:--spacing(6)]",
