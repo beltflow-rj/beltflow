@@ -146,6 +146,31 @@ export function graduationsCount(n: number): string {
   return n === 1 ? "1 graduação" : `${n} graduações`;
 }
 
+/**
+ * Contagem de uma data em "Sem certificado": "2 graduações", ou "2 graduações, 1 para emitir"
+ * quando nem todas se emitem agora (o grau cancelado depois de a academia desligar a marca).
+ */
+export function pendingCountText(total: number, issuable: number): string {
+  return total === issuable
+    ? graduationsCount(total)
+    : `${graduationsCount(total)}, ${issuable} para emitir`;
+}
+
+/** Confirmação do "Emitir todos desta data" (a linha sai de "Sem certificado"). */
+export function batchIssuedFlash(issued: number, dateLabel: string): string {
+  if (issued === 0) return `Nenhum certificado novo: os de ${dateLabel} já estavam emitidos.`;
+  return issued === 1
+    ? `1 certificado de ${dateLabel} emitido. Ele está em Emitidos, mais abaixo.`
+    : `${issued} certificados de ${dateLabel} emitidos. Eles estão em Emitidos, mais abaixo.`;
+}
+
+/** Confirmação do "Emitir certificado" de uma linha da lista. */
+export function singleIssuedFlash(number: string | null, studentName: string): string {
+  return number
+    ? `Certificado nº ${number} de ${studentName} emitido. Ele está em Emitidos.`
+    : `Certificado de ${studentName} emitido. Ele está em Emitidos.`;
+}
+
 export const PENDING_EMPTY_TEXT = "Todas as graduações do período já têm certificado.";
 export const ISSUED_EMPTY_TEXT = "Nenhum certificado emitido no período.";
 /** Grau com certificado cancelado depois de a academia desligar o certificado nos graus. */
@@ -167,15 +192,27 @@ export const TEMPLATE_OPTIONS: readonly { key: TemplateKey; label: string; descr
     },
   ];
 
-/** Paleta curta: o azul padrão do certificado e cores da marca e da graduação (hex em maiúsculas). */
+/**
+ * Paleta curta, só com cores da identidade v3 (brand/BRAND.md; skill beltflow-brand): o azul
+ * tatame e a tinta da marca, e as cores da graduação (azul, roxa e marrom da faixa, e o vermelho
+ * da tarja da preta). Um azul só de cada tom: o tatame (escuro) e o da faixa (médio). Todas passam
+ * de 4,5:1 no papel branco. Hex em maiúsculas.
+ */
 export const ACCENT_PALETTE: readonly { hex: string; label: string }[] = [
-  { hex: "#1D4ED8", label: "Azul" },
   { hex: "#1B3A6B", label: "Azul tatame" },
   { hex: "#0E1726", label: "Tinta" },
-  { hex: "#6B3FB8", label: "Roxo" },
-  { hex: "#6E4423", label: "Marrom" },
-  { hex: "#C1121F", label: "Vermelho" },
+  { hex: "#1F5FC7", label: "Azul da faixa" },
+  { hex: "#6B3FB8", label: "Roxo da faixa" },
+  { hex: "#6E4423", label: "Marrom da faixa" },
+  { hex: "#C1121F", label: "Vermelho da tarja" },
 ];
+
+/** "Cor escolhida: Azul tatame" ou "Cor escolhida: personalizada (#1E40AF)". */
+export function chosenColorText(hex: string | null): string {
+  if (!hex) return "Cor escolhida: nenhuma ainda (o código não está completo)";
+  const named = ACCENT_PALETTE.find((c) => c.hex === hex);
+  return named ? `Cor escolhida: ${named.label}` : `Cor escolhida: personalizada (${hex})`;
+}
 
 /**
  * "#1d4ed8", "1D4ED8" ou " #1D4ED8 " → "#1D4ED8". Devolve null se não for uma cor de 6 dígitos
@@ -191,7 +228,10 @@ export const BODY_FIELDS: readonly { token: string; meaning: string }[] = [
   { token: "{nome}", meaning: "nome do aluno" },
   { token: "{faixa}", meaning: "faixa e grau" },
   { token: "{data}", meaning: "data da graduação, por extenso" },
-  { token: "{cidade}", meaning: "cidade da academia" },
+  {
+    token: "{cidade}",
+    meaning: "cidade da academia (a cidade e a data já saem embaixo do texto)",
+  },
   { token: "{academia}", meaning: "nome da academia" },
 ];
 
@@ -226,7 +266,7 @@ export type CertificateRecord = {
   issuedAt: string;
   revokedAt: string | null;
   revocationReason: string | null;
-  /** Nomes de quem emitiu e cancelou, quando a RPC traz (só no certificado da linha). */
+  /** Nomes de quem emitiu e cancelou (null: sem perfil visível, ou não cancelado). */
   issuerName?: string | null;
   revokerName?: string | null;
 };
@@ -253,6 +293,12 @@ export type StudentCertificates = {
 };
 
 /** O mínimo de cada passo de listStudentCertificateSteps que a ficha usa. */
+/** Um certificado como a DAL devolve (CertificateSummary), com os nomes de quem emitiu e cancelou. */
+export type CertificateWithNames = Omit<CertificateRecord, "issuerName" | "revokerName"> & {
+  issuedByName?: string | null;
+  revokedByName?: string | null;
+};
+
 export type StudentStepLike = {
   graduationId: string;
   /** Dá para emitir agora (falso no grau já emitido com a marca da academia desligada). */
@@ -260,12 +306,25 @@ export type StudentStepLike = {
   certificateId: string | null;
   issuedByName: string | null;
   revokedByName: string | null;
-  certificates: readonly Omit<CertificateRecord, "issuerName" | "revokerName">[];
+  certificates: readonly CertificateWithNames[];
 };
+
+/** Os nomes de cada certificado: os dele (DAL) e, se faltarem, os da linha da RPC. */
+function withNames(
+  c: CertificateWithNames,
+  fallback?: { issuedByName: string | null; revokedByName: string | null },
+): CertificateRecord {
+  const { issuedByName, revokedByName, ...rest } = c;
+  return {
+    ...rest,
+    issuerName: issuedByName ?? fallback?.issuedByName ?? null,
+    revokerName: revokedByName ?? fallback?.revokedByName ?? null,
+  };
+}
 
 /**
  * Junta os passos da ficha: os certificáveis e todos os certificados, com os nomes de quem emitiu
- * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado). Um passo que
+ * e cancelou em todos eles (a DAL lê os perfis; no certificado da linha, a RPC também traz). Um passo que
  * veio só porque já teve certificado (`certifiable` falso, como o grau emitido antes de a
  * academia desligar a marca) entra com os certificados, mas não em `certifiable`: o ativo se
  * baixa e se cancela, sem "Emitir". `others` são os certificados dos passos fora da lista, como a
@@ -273,20 +332,16 @@ export type StudentStepLike = {
  */
 export function toStudentCertificates(
   steps: readonly StudentStepLike[],
-  others: readonly Omit<CertificateRecord, "issuerName" | "revokerName">[] = [],
+  others: readonly CertificateWithNames[] = [],
 ): StudentCertificates {
   const stepIds = new Set(steps.map((s) => s.graduationId));
   return {
     certifiable: new Set(steps.filter((s) => s.certifiable).map((s) => s.graduationId)),
     records: [
       ...steps.flatMap((s) =>
-        s.certificates.map((c) =>
-          c.id === s.certificateId
-            ? { ...c, issuerName: s.issuedByName, revokerName: s.revokedByName }
-            : { ...c },
-        ),
+        s.certificates.map((c) => (c.id === s.certificateId ? withNames(c, s) : withNames(c))),
       ),
-      ...others.filter((c) => !stepIds.has(c.graduationId)).map((c) => ({ ...c })),
+      ...others.filter((c) => !stepIds.has(c.graduationId)).map((c) => withNames(c)),
     ],
   };
 }

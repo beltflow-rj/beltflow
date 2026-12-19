@@ -17,7 +17,12 @@ import {
   periodText,
   splitCandidates,
   TEMPLATE_OPTIONS,
+  batchIssuedFlash,
+  chosenColorText,
+  pendingCountText,
+  singleIssuedFlash,
 } from "@/components/certificates/view";
+import { ACCENT_CONTRAST_WARN, contrastWithWhite } from "@/lib/certificates/settings-schema";
 
 const TODAY = "2026-12-19";
 
@@ -160,11 +165,43 @@ describe("modelo", () => {
     ]);
   });
 
-  it("paleta de 6 cores, todas no formato do banco, com o azul padrão", () => {
+  it("paleta de 6 cores da marca, no formato do banco, todas com 4,5:1 no branco", () => {
     expect(ACCENT_PALETTE).toHaveLength(6);
-    for (const c of ACCENT_PALETTE) expect(c.hex).toMatch(/^#[0-9A-F]{6}$/);
-    expect(ACCENT_PALETTE.map((c) => c.hex)).toContain("#1D4ED8");
+    for (const c of ACCENT_PALETTE) {
+      expect(c.hex).toMatch(/^#[0-9A-F]{6}$/);
+      expect(contrastWithWhite(c.hex), c.label).toBeGreaterThanOrEqual(ACCENT_CONTRAST_WARN);
+    }
+    // Só cores da identidade v3: o azul #1D4ED8 (fora da marca) saiu.
+    expect(ACCENT_PALETTE.map((c) => c.hex)).toEqual([
+      "#1B3A6B",
+      "#0E1726",
+      "#1F5FC7",
+      "#6B3FB8",
+      "#6E4423",
+      "#C1121F",
+    ]);
     expect(new Set(ACCENT_PALETTE.map((c) => c.hex)).size).toBe(6);
+  });
+
+  it("cor escolhida: o nome da paleta ou 'personalizada (#hex)'", () => {
+    expect(chosenColorText("#1B3A6B")).toBe("Cor escolhida: Azul tatame");
+    expect(chosenColorText("#1E40AF")).toBe("Cor escolhida: personalizada (#1E40AF)");
+    expect(chosenColorText(null)).toMatch(/^Cor escolhida: nenhuma/);
+  });
+
+  it("contagens e confirmações da lista", () => {
+    expect(pendingCountText(2, 2)).toBe("2 graduações");
+    expect(pendingCountText(2, 1)).toBe("2 graduações, 1 para emitir");
+    expect(batchIssuedFlash(3, "16/12/2026")).toBe(
+      "3 certificados de 16/12/2026 emitidos. Eles estão em Emitidos, mais abaixo.",
+    );
+    expect(batchIssuedFlash(1, "16/12/2026")).toBe(
+      "1 certificado de 16/12/2026 emitido. Ele está em Emitidos, mais abaixo.",
+    );
+    expect(batchIssuedFlash(0, "16/12/2026")).toMatch(/^Nenhum certificado novo/);
+    expect(singleIssuedFlash("2026-0004", "Ana Souza")).toBe(
+      "Certificado nº 2026-0004 de Ana Souza emitido. Ele está em Emitidos.",
+    );
   });
 
   it.each([
@@ -241,6 +278,49 @@ describe("ficha", () => {
     expect(r.records.map((c) => [c.id, c.issuerName ?? null])).toEqual([
       ["b", "Mestre"],
       ["a", null],
+    ]);
+  });
+
+  it("toStudentCertificates: os nomes da DAL valem para todos os certificados, cancelados inclusive", () => {
+    const base = { issuedBy: "u", issuedAt: "2026-01-01T00:00:00Z", revocationReason: null };
+    const r = toStudentCertificates(
+      [
+        {
+          graduationId: "g1",
+          certifiable: true,
+          certificateId: "b",
+          issuedByName: "Mestre",
+          revokedByName: null,
+          certificates: [
+            { ...base, id: "b", graduationId: "g1", number: "2026-0002", revokedAt: null },
+            {
+              ...base,
+              id: "a",
+              graduationId: "g1",
+              number: "2026-0001",
+              revokedAt: "2026-01-02T00:00:00Z",
+              issuedByName: "Professora",
+              revokedByName: "Dono",
+            },
+          ],
+        },
+      ],
+      [
+        {
+          ...base,
+          id: "z",
+          graduationId: "g9",
+          number: "2026-0009",
+          revokedAt: "2026-01-03T00:00:00Z",
+          issuedByName: "Dono",
+          revokedByName: null,
+        },
+      ],
+    );
+    expect(r.records.map((c) => [c.id, c.issuerName, c.revokerName])).toEqual([
+      ["b", "Mestre", null],
+      ["a", "Professora", "Dono"],
+      ["z", "Dono", null],
     ]);
   });
 

@@ -8,6 +8,10 @@ import {
   DownloadCertificate,
   PrintCertificatesForDate,
 } from "@/components/certificates/certificate-links";
+import {
+  CertificatesFlash,
+  CertificatesFlashProvider,
+} from "@/components/certificates/certificates-flash";
 import { IssueCertificate } from "@/components/certificates/issue-certificate";
 import { IssueCertificatesForDate } from "@/components/certificates/issue-for-date";
 import {
@@ -22,6 +26,7 @@ import {
   NO_CANDIDATES_TEXT,
   NOT_CERTIFIABLE_TEXT,
   PENDING_EMPTY_TEXT,
+  pendingCountText,
   periodText,
   splitCandidates,
 } from "@/components/certificates/view";
@@ -100,6 +105,7 @@ function CandidateRow({
               slug={slug}
               graduationId={candidate.graduationId}
               label={studentLabel(candidate)}
+              studentName={candidate.studentName}
               issuable
             />
           ) : !candidate.certifiable ? (
@@ -124,6 +130,7 @@ function DateSection({
 }) {
   const dateLabel = formatDateBR(group.date);
   const headingId = `${kind}-${group.date}`;
+  const issuable = issuableCount(group.items);
   return (
     <section aria-labelledby={headingId} className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -134,7 +141,7 @@ function DateSection({
           </time>
           <span className="text-muted-foreground text-sm font-normal">
             {kind === "pending"
-              ? graduationsCount(group.items.length)
+              ? pendingCountText(group.items.length, issuable)
               : certificatesCount(group.items.length)}
           </span>
         </h3>
@@ -147,7 +154,7 @@ function DateSection({
           slug={slug}
           date={group.date}
           dateLabel={dateLabel}
-          pendingCount={issuableCount(group.items)}
+          pendingCount={issuable}
         />
       ) : null}
       <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
@@ -201,112 +208,116 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
         ) : null}
       </div>
 
-      <nav aria-label="Escolher o período" className="grid gap-2">
-        <Form action={base} className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="cert-from">De</Label>
-            <Input
-              id="cert-from"
-              name="from"
-              type="date"
-              defaultValue={period.from}
-              max={today}
-              className="h-11 w-44"
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="cert-to">Até</Label>
-            <Input
-              id="cert-to"
-              name="to"
-              type="date"
-              defaultValue={period.to}
-              max={today}
-              className="h-11 w-44"
-            />
-          </div>
-          <Button type="submit" variant="outline" className="h-11 px-4">
-            Ver período
-          </Button>
-        </Form>
-        <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-sm">
-          {periodText(period)}
-          {period.isDefault ? " (últimos 90 dias)" : null}
-          {!period.isDefault ? (
-            <Link
-              href={base}
-              className="text-primary inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
-            >
-              Voltar aos últimos 90 dias
-            </Link>
+      <CertificatesFlashProvider key={`${period.from}/${period.to}`}>
+        <nav aria-label="Escolher o período" className="grid gap-2">
+          <Form action={base} className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="cert-from">De</Label>
+              <Input
+                id="cert-from"
+                name="from"
+                type="date"
+                defaultValue={period.from}
+                max={today}
+                className="h-11 w-44"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="cert-to">Até</Label>
+              <Input
+                id="cert-to"
+                name="to"
+                type="date"
+                defaultValue={period.to}
+                max={today}
+                className="h-11 w-44"
+              />
+            </div>
+            <Button type="submit" variant="outline" className="h-11 px-4">
+              Ver período
+            </Button>
+          </Form>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-sm">
+            {periodText(period)}
+            {period.isDefault ? " (últimos 90 dias)" : null}
+            {!period.isDefault ? (
+              <Link
+                href={base}
+                className="text-primary inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+              >
+                Voltar aos últimos 90 dias
+              </Link>
+            ) : null}
+          </p>
+          {period.rejected ? (
+            <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+              <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>
+                Período inválido. Escolha datas até hoje, com o início antes do fim e no máximo um
+                ano entre elas. Mostrando os últimos 90 dias.
+              </p>
+            </div>
           ) : null}
-        </p>
-        {period.rejected ? (
-          <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
-            <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
-            <p>
-              Período inválido. Escolha datas até hoje, com o início antes do fim e no máximo um ano
-              entre elas. Mostrando os últimos 90 dias.
-            </p>
-          </div>
-        ) : null}
-      </nav>
+        </nav>
 
-      {candidates.length === 0 ? (
-        <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
-          {NO_CANDIDATES_TEXT}
-        </p>
-      ) : (
-        <>
-          <section aria-labelledby="sem-certificado" className="grid gap-4">
-            <h2 id="sem-certificado" className="flex flex-wrap items-baseline gap-x-2 text-xl">
-              Sem certificado
-              <span className="text-muted-foreground text-sm font-normal tabular-nums">
-                {graduationsCount(pendingTotal)}
-              </span>
-            </h2>
-            {pending.length === 0 ? (
-              <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
-                {PENDING_EMPTY_TEXT}
-              </p>
-            ) : (
-              pending.map((group) => (
-                <DateSection
-                  key={group.date}
-                  slug={slug}
-                  group={group}
-                  kind="pending"
-                  canIssue={canIssue}
-                />
-              ))
-            )}
-          </section>
+        <CertificatesFlash />
 
-          <section aria-labelledby="emitidos" className="grid gap-4">
-            <h2 id="emitidos" className="flex flex-wrap items-baseline gap-x-2 text-xl">
-              Emitidos
-              <span className="text-muted-foreground text-sm font-normal tabular-nums">
-                {certificatesCount(issuedTotal)}
-              </span>
-            </h2>
-            {issued.length === 0 ? (
-              <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
-                {ISSUED_EMPTY_TEXT}
-              </p>
-            ) : (
-              issued.map((group) => (
-                <DateSection
-                  key={group.date}
-                  slug={slug}
-                  group={group}
-                  kind="issued"
-                  canIssue={canIssue}
-                />
-              ))
-            )}
-          </section>
-        </>
-      )}
+        {candidates.length === 0 ? (
+          <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
+            {NO_CANDIDATES_TEXT}
+          </p>
+        ) : (
+          <>
+            <section aria-labelledby="sem-certificado" className="grid gap-4">
+              <h2 id="sem-certificado" className="flex flex-wrap items-baseline gap-x-2 text-xl">
+                Sem certificado
+                <span className="text-muted-foreground text-sm font-normal tabular-nums">
+                  {graduationsCount(pendingTotal)}
+                </span>
+              </h2>
+              {pending.length === 0 ? (
+                <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
+                  {PENDING_EMPTY_TEXT}
+                </p>
+              ) : (
+                pending.map((group) => (
+                  <DateSection
+                    key={group.date}
+                    slug={slug}
+                    group={group}
+                    kind="pending"
+                    canIssue={canIssue}
+                  />
+                ))
+              )}
+            </section>
+
+            <section aria-labelledby="emitidos" className="grid gap-4">
+              <h2 id="emitidos" className="flex flex-wrap items-baseline gap-x-2 text-xl">
+                Emitidos
+                <span className="text-muted-foreground text-sm font-normal tabular-nums">
+                  {certificatesCount(issuedTotal)}
+                </span>
+              </h2>
+              {issued.length === 0 ? (
+                <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
+                  {ISSUED_EMPTY_TEXT}
+                </p>
+              ) : (
+                issued.map((group) => (
+                  <DateSection
+                    key={group.date}
+                    slug={slug}
+                    group={group}
+                    kind="issued"
+                    canIssue={canIssue}
+                  />
+                ))
+              )}
+            </section>
+          </>
+        )}
+      </CertificatesFlashProvider>
     </div>
   );
 }

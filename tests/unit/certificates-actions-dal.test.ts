@@ -12,6 +12,9 @@ const LOGO = `${ACADEMY_ID}/certificate-logo-88888888-0000-4000-8000-00000000000
 const mocks = vi.hoisted(() => ({
   calls: [] as [string, ...unknown[]][],
   result: { data: null as unknown, error: null as unknown },
+  /** Resultado por tabela (quando há), no lugar de `result`. */
+  byTable: {} as Record<string, { data: unknown; error: unknown }>,
+  table: "",
   rpc: vi.fn(),
   download: vi.fn(),
 }));
@@ -27,11 +30,13 @@ vi.mock("@/lib/supabase/server", () => ({
         return builder;
       };
     }
-    builder.maybeSingle = async () => mocks.result;
-    builder.then = (resolve: (value: unknown) => unknown) => resolve(mocks.result);
+    const result = () => mocks.byTable[mocks.table] ?? mocks.result;
+    builder.maybeSingle = async () => result();
+    builder.then = (resolve: (value: unknown) => unknown) => resolve(result());
     return {
       from: (table: string) => {
         mocks.calls.push(["from", table]);
+        mocks.table = table;
         return builder;
       },
       rpc: mocks.rpc,
@@ -94,6 +99,7 @@ const ROW = {
 beforeEach(() => {
   mocks.calls = [];
   mocks.result = { data: null, error: null };
+  mocks.byTable = {};
   mocks.rpc.mockReset();
   mocks.rpc.mockResolvedValue({ data: [], error: null });
   mocks.download.mockReset();
@@ -227,6 +233,36 @@ describe("escopo da academia", () => {
     ]);
     expect(mocks.calls).toContainEqual(["in", "graduation_id", [g]]);
     expect(mocks.calls).toContainEqual(["eq", "academy_id", ACADEMY_ID]);
+  });
+
+  it("certificados da ficha: nomes de quem emitiu e cancelou em todos, lidos dos perfis (RLS)", async () => {
+    const g = ROW.graduation_id;
+    const issuer = "99999999-0000-4000-8000-000000000001";
+    const revoker = "99999999-0000-4000-8000-000000000002";
+    const gone = "99999999-0000-4000-8000-000000000003";
+    mocks.byTable = {
+      certificates: {
+        data: [
+          { ...ROW, id: "a", issued_by: issuer, revoked_at: null },
+          { ...ROW, id: "b", issued_by: gone, revoked_by: revoker, revoked_at: "2026-12-01" },
+        ],
+        error: null,
+      },
+      profiles: {
+        data: [
+          { id: issuer, full_name: "Mestre Emissor" },
+          { id: revoker, full_name: "Dona" },
+        ],
+        error: null,
+      },
+    };
+    const map = await dal.listCertificatesForGraduations(ctx("owner"), [g]);
+    expect(map.get(g)?.map((c) => [c.id, c.issuedByName, c.revokedByName])).toEqual([
+      ["a", "Mestre Emissor", null],
+      ["b", null, "Dona"],
+    ]);
+    expect(mocks.calls).toContainEqual(["from", "profiles"]);
+    expect(mocks.calls).toContainEqual(["in", "id", [issuer, gone, revoker]]);
   });
 });
 

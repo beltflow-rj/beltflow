@@ -8,8 +8,9 @@ import { useAttemptAction } from "@/components/finance/student/use-attempt-actio
 import { Button } from "@/components/ui/button";
 import { issueCertificatesForDateAction } from "@/features/certificates/actions";
 
+import { useCertificatesFlash } from "./certificates-flash";
 import { InlineResult, useInlineForm } from "./inline-form";
-import { certificatesCount } from "./view";
+import { batchIssuedFlash, certificatesCount } from "./view";
 
 /**
  * "Emitir todos desta data": emite, de uma vez, os certificados das graduações da data que ainda
@@ -28,10 +29,15 @@ export function IssueCertificatesForDate({
   /** Quantas graduações da data estão sem certificado (só para o texto da confirmação). */
   pendingCount: number;
 }) {
-  const [state, formAction] = useAttemptAction(
-    issueCertificatesForDateAction.bind(null, slug, date),
-    [],
-  );
+  // Na lista, a data sai de "Sem certificado" e este componente desmonta: a confirmação vai para
+  // a região da página (CertificatesFlash), mostrada antes de a lista recarregar.
+  const flash = useCertificatesFlash();
+  const [state, formAction] = useAttemptAction<{ issued: number }>(async (prev, formData) => {
+    const result = await issueCertificatesForDateAction(slug, date, prev, formData);
+    if (result.status === "success" && flash)
+      flash(batchIssuedFlash(result.data?.issued ?? 0, dateLabel));
+    return result;
+  }, []);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -39,17 +45,17 @@ export function IssueCertificatesForDate({
   const { message, dismiss } = useFormError(state);
   const descriptionId = useId();
 
-  if (pendingCount === 0 && !form.result) return null;
+  if (pendingCount === 0 && (flash || !form.result)) return null;
 
   return (
     <div className="grid gap-3">
-      <InlineResult result={form.result} resultRef={resultRef} />
+      {flash ? null : <InlineResult result={form.result} resultRef={resultRef} />}
       {pendingCount === 0 ? null : form.isOpen ? (
         <form
           key={state.attempt}
           action={formAction}
           className="grid gap-3 rounded-lg border p-3"
-          aria-label={`Emitir todos os certificados de ${dateLabel}`}
+          aria-label={`Emitir todos desta data (${dateLabel})`}
         >
           {message}
           <p id={descriptionId} className="text-sm">
@@ -83,7 +89,7 @@ export function IssueCertificatesForDate({
           ref={triggerRef}
           type="button"
           className="h-11 w-fit px-4"
-          aria-label={`Emitir todos os certificados de ${dateLabel}`}
+          aria-label={`Emitir todos desta data (${dateLabel})`}
           onClick={form.open}
         >
           <Award aria-hidden />

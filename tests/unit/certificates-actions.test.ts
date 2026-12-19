@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
     throws: false,
   },
   currentLogo: null as string | null,
+  numberThrows: false,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -90,6 +91,10 @@ vi.mock("@/lib/data/certificates", () => ({
     return mocks.scope.certificate;
   },
   getCurrentCertificateSettings: async () => ({ version: 3, logoPath: mocks.currentLogo }),
+  certificateNumber: async () => {
+    if (mocks.numberThrows) throw new Error("db");
+    return "2026-0004";
+  },
 }));
 
 const actions = await import("@/features/certificates/actions");
@@ -177,6 +182,7 @@ const ALL = {
 };
 
 beforeEach(() => {
+  mocks.numberThrows = false;
   mocks.rpc.mockReset();
   mocks.rpc.mockImplementation(async (fn: string) => ({
     data:
@@ -348,11 +354,20 @@ describe("emitir: requestId (idempotência)", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("sucesso devolve o id do certificado", async () => {
+  it("sucesso devolve o id e o número do certificado", async () => {
+    expect(await ALL.issue()).toEqual({
+      status: "success",
+      message: "Certificado nº 2026-0004 emitido.",
+      data: { certificateId: CERTIFICATE_ID, number: "2026-0004" },
+    });
+  });
+
+  it("falha ao ler o número não desfaz a emissão: sucesso sem o número", async () => {
+    mocks.numberThrows = true;
     expect(await ALL.issue()).toEqual({
       status: "success",
       message: "Certificado emitido.",
-      data: { certificateId: CERTIFICATE_ID },
+      data: { certificateId: CERTIFICATE_ID, number: null },
     });
   });
 
@@ -459,7 +474,7 @@ describe("modelo do certificado e o logo", () => {
     mocks.currentLogo = CURRENT_LOGO;
     expect(await save({})).toEqual({
       status: "success",
-      message: "Modelo do certificado salvo.",
+      message: "Modelo salvo. Os próximos certificados saem assim; os já emitidos não mudam.",
       data: { version: 4 },
     });
     expect(mocks.upload).not.toHaveBeenCalled();

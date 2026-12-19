@@ -187,6 +187,12 @@ export type CertificateRecord = {
 /** Resumo para a ficha do aluno (sem o snapshot). */
 export type CertificateSummary = Omit<CertificateRecord, "snapshot" | "settingsVersion"> & {
   revoked: boolean;
+  /**
+   * Nomes de quem emitiu e de quem cancelou (profiles, pela RLS: só quem divide academia com o
+   * usuário). null quando a pessoa não tem perfil visível (saiu da academia) ou não cancelou.
+   */
+  issuedByName: string | null;
+  revokedByName: string | null;
 };
 
 const CERTIFICATE_COLUMNS =
@@ -287,6 +293,19 @@ export async function listActiveCertificatesForDate(
   return (data ?? []).map(mapCertificate);
 }
 
+/**
+ * Nomes de quem emitiu e cancelou (certificates.issued_by e revoked_by). A RLS de profiles só
+ * mostra quem divide academia com o usuário: quem saiu fica sem nome (a tela escreve sem ele).
+ */
+async function profileNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
+  if (unique.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("id, full_name").in("id", unique);
+  if (error) throw new Error(CERTIFICATE_ERROR);
+  return new Map((data ?? []).map((p) => [p.id, p.full_name]));
+}
+
 /** Maior lista de graduações por consulta (cabe na URL do PostgREST com folga). */
 const GRADUATION_IDS_MAX = 200;
 
@@ -310,6 +329,7 @@ export async function listCertificatesForGraduations(
       .in("graduation_id", ids.slice(start, start + GRADUATION_IDS_MAX))
       .order("issued_at", { ascending: false });
     if (error) throw new Error(CERTIFICATE_ERROR);
+    const names = await profileNames((data ?? []).flatMap((r) => [r.issued_by, r.revoked_by]));
     for (const r of data ?? []) {
       const list = byGraduation.get(r.graduation_id) ?? [];
       list.push({
@@ -323,6 +343,8 @@ export async function listCertificatesForGraduations(
         revokedAt: r.revoked_at,
         revocationReason: r.revocation_reason,
         revoked: r.revoked_at !== null,
+        issuedByName: names.get(r.issued_by) ?? null,
+        revokedByName: r.revoked_by ? (names.get(r.revoked_by) ?? null) : null,
       });
       byGraduation.set(r.graduation_id, list);
     }
@@ -468,6 +490,23 @@ export async function graduationStudentId(
     .maybeSingle();
   if (error) throw new Error("Falha ao conferir o registro.");
   return data?.student_id ?? null;
+}
+
+/** Número ("AAAA-NNNN") de um certificado desta academia; null se não for dela ou não existir. */
+export async function certificateNumber(
+  academyId: string,
+  certificateId: string,
+): Promise<string | null> {
+  if (!isUuid(certificateId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("certificates")
+    .select("number")
+    .eq("academy_id", academyId)
+    .eq("id", certificateId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao conferir o registro.");
+  return data?.number ?? null;
 }
 
 /** Quem emitiu o certificado e o aluno dele, se o certificado é desta academia; senão null. */

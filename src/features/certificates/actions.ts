@@ -29,6 +29,7 @@ import { studentPath, ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import {
   ACADEMY_ASSETS_BUCKET,
+  certificateNumber,
   certificateScope,
   getCurrentCertificateSettings,
   graduationStudentId,
@@ -72,17 +73,21 @@ async function scoped<T>(check: Promise<T>): Promise<{ ok: true; value: T } | { 
   }
 }
 
+/** O que "Emitir certificado" devolve: o id e o número do certificado. */
+export type IssuedCertificate = { certificateId: string; number: string | null };
+
 /**
  * Emite o certificado de uma graduação (issue_certificate). Bind: (slug, graduationId). Campo:
  * requestId (UUID novo a cada tentativa, em campo escondido): o reenvio do mesmo pedido devolve
- * o certificado já emitido, sem outro número. Sucesso: `data.certificateId`.
+ * o certificado já emitido, sem outro número. Sucesso: `data.certificateId` e `data.number`
+ * ("AAAA-NNNN"; null se a leitura do número falhar, o que não desfaz a emissão).
  */
 export async function issueCertificateAction(
   slug: string,
   graduationId: string,
-  _prev: ActionState<{ certificateId: string }>,
+  _prev: ActionState<IssuedCertificate>,
   formData: FormData,
-): Promise<ActionState<{ certificateId: string }>> {
+): Promise<ActionState<IssuedCertificate>> {
   const { academy, membership } = await requireAcademy(slug);
   if (!canIssueCertificate(membership.role, membership.permissions))
     return { status: "error", message: FORBIDDEN };
@@ -103,7 +108,14 @@ export async function issueCertificateAction(
   });
   if (error || !certificateId) return { status: "error", message: translateDbError(error) };
   revalidateCertificateViews(academy.slug, owner.value);
-  return { status: "success", message: "Certificado emitido.", data: { certificateId } };
+  // O número sai na confirmação; uma falha aqui não desfaz a emissão (a mensagem fica sem ele).
+  const found = await scoped(certificateNumber(academy.id, certificateId));
+  const number = found.ok ? found.value : null;
+  return {
+    status: "success",
+    message: number ? `Certificado nº ${number} emitido.` : "Certificado emitido.",
+    data: { certificateId, number },
+  };
 }
 
 /**
@@ -277,7 +289,11 @@ export async function saveCertificateSettingsAction(
   }
   revalidatePath(certificateSettingsPath(academy.slug));
   revalidatePath(settingsPath(academy.slug));
-  return { status: "success", message: "Modelo do certificado salvo.", data: { version } };
+  return {
+    status: "success",
+    message: "Modelo salvo. Os próximos certificados saem assim; os já emitidos não mudam.",
+    data: { version },
+  };
 }
 
 /**
