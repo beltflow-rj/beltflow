@@ -672,20 +672,20 @@ select throws_ok($$ select public.revoke_portal_invitation((select i.id from pub
   'not_found', 'K5: o dono de B nem enxerga o id do convite de A');
 reset role;
 select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
-select throws_ok($$ select public.revoke_portal_invitation(pg_temp.id('inv_avo')) $$, 'P0001', 'forbidden',
-  'K6: revogar convite de A por UUID conhecido: forbidden');
+select throws_ok($$ select public.revoke_portal_invitation(pg_temp.id('inv_avo')) $$, 'P0001', 'not_found',
+  'K6: revogar convite de A por UUID conhecido: not_found (não revela que o id existe)');
 select throws_ok($$ select public.revoke_portal_access('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'guardian', 'e0000000-0000-4000-8000-000000000002') $$,
   'P0001', 'forbidden', 'K7: o dono de B não revoga acesso em A');
 select throws_ok($$ select public.revoke_portal_access('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'guardian', 'e0000000-0000-4000-8000-000000000002') $$,
   'P0001', 'not_found', 'K8: responsável de A pela academia B: not_found');
 select throws_ok($$ select public.verify_guardian_link('c0000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002') $$,
-  'P0001', 'forbidden', 'K9: o dono de B não confere vínculo de A');
+  'P0001', 'not_found', 'K9: o dono de B não confere vínculo de A (not_found)');
 reset role;
 select tests.authenticate_as('23232323-2323-4323-8323-232323232323');
 select throws_ok($$ select * from public.create_portal_invitation('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'student',
   'c0000000-0000-4000-8000-000000000009') $$, 'P0001', 'forbidden', 'K10: o admin de B não convida em A');
 select throws_ok($$ select public.verify_guardian_link('c0000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000002') $$,
-  'P0001', 'forbidden', 'K11: o admin de B não confere vínculo de A');
+  'P0001', 'not_found', 'K11: o admin de B não confere vínculo de A (not_found)');
 select is((select count(*)::int from public.portal_invitations), 0, 'K12: o admin de B não lê convite nenhum de A');
 reset role;
 select is((select verified_at from public.student_guardians
