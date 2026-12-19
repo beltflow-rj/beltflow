@@ -159,8 +159,9 @@ test.describe("P1 — o aluno vê só os próprios dados", () => {
       expect((await getWithSession(page, href)).status(), href).toBe(404);
     }
 
-    // A conta do portal não abre a área da equipe.
-    await expectPortal404(page, `/app/${DEMO_SLUG}`);
+    // A conta do portal não abre a área da equipe (o 404 de lá é o da equipe).
+    await page.goto(`/app/${DEMO_SLUG}`);
+    await expectNotFound(page);
   });
 
   test("sem sessão, o portal manda para o login e volta depois", async ({ page }) => {
