@@ -21,10 +21,11 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Sprints concluídas:**
   - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
-- **Aguardando aprovação:** **Sprint 03** (turmas, horários, aulas e frequência), concluída localmente em 18/12/2026 na branch local `feature/sprint-03-classes`, com três rodadas de revisão e verificação completa (relatório `docs/sprints/SPRINT_03.md`). Proposta do plano da Sprint 04 (graduação) em `docs/sprints/SPRINT_04_PLAN.md`. Próximo pedido do fundador: proposta de design a partir das referências em `docs/design/referencias/`, para aprovação antes de mexer nas telas. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
+- **Sprint 03** (turmas, horários, aulas e frequência) **aprovada pelo fundador em 18/12/2026**; **PR #5** aberto para `develop` (merge só com autorização). Relatório `docs/sprints/SPRINT_03.md`.
+- **Próximo:** proposta de design a partir das referências em `docs/design/referencias/` (protótipo, aprovação antes de mexer nas telas); depois a **Sprint 04** (graduação), com plano aprovado em `docs/sprints/SPRINT_04_PLAN.md` (padrão IBJJF editável). Defesa no banco contra a inversão de marcações: antes do piloto, etapa própria. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
 - **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
 - **Git:**
-  - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026.
+  - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) aberto.
   - `main` ainda só tem o kit de planejamento.
   - Atualizações da memória feitas depois de um merge ficam na branch local `chore/project-memory-sync` até o próximo PR (hoje ela é a base da `feature/sprint-03-classes`).
   - Vercel: o projeto da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Os PRs também mostravam um check "Vercel" falhando, de um projeto `vertion-stack/beltflow`: o fundador confere; o Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
