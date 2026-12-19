@@ -1,6 +1,7 @@
 import { UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { type AcademyRole, can, canManageTeam, ROLE_LABELS } from "@/lib/permissions/roles";
 
 import { formatWeekdayDate } from "./attendance/day-view";
+import { GraduationHomeCard, GraduationHomeCardLoading } from "./graduation/home-card";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -123,6 +125,13 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               ) : null}
             </CardContent>
           </Card>
+
+          {/* Graduação: carrega e falha sozinha (Suspense + loadSection), sem segurar o início. */}
+          {can.seeGraduation(membership.role) ? (
+            <Suspense fallback={<GraduationHomeCardLoading />}>
+              <GraduationHomeCard academyId={academy.id} slug={academy.slug} />
+            </Suspense>
+          ) : null}
 
           <Card>
             <CardHeader>

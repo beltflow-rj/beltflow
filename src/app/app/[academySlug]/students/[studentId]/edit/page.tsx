@@ -7,8 +7,15 @@ import { StudentForm } from "@/components/students/student-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateStudentAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
+import { getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
+import {
+  BIRTH_DATE_HISTORY_HINT,
+  beltLockText,
+  exactDegreeValue,
+} from "@/lib/graduation/student-view";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { formatPhoneBR, formatRegistration, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -24,11 +31,18 @@ export default async function EditStudentPage({
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) notFound();
 
-  const [settings, student] = await Promise.all([
+  // Histórico de graduação (Sprint 04): com qualquer linha, mesmo anulada, a faixa declarada
+  // trava (update_student recusa a mudança com belt_already_confirmed). Se o histórico não
+  // carregar, o formulário segue como antes e o banco continua barrando a mudança.
+  const [settings, student, history, belts] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, { withNotes: false, withPhoto: false }),
+    loadSection(getStudentGraduations(academy.id, id.data)),
+    loadSection(getStudentBelts(academy.id)),
   ]);
   if (!student) notFound();
+  const hasHistory = history.ok && history.value.length > 0;
+  const current = belts.ok ? (belts.value.get(student.id) ?? null) : null;
 
   const today = todayIn(settings.timezone);
   const detailHref = `/app/${academy.slug}/students/${student.id}`;
@@ -89,9 +103,23 @@ export default async function EditStudentPage({
               phone: formatPhoneBR(student.phone),
               enrolledOn: student.enrolledOn,
               declaredBelt: student.declaredBelt ?? "",
-              // 0 e null significam "Sem grau" no formulário.
-              declaredDegree: student.declaredDegree ? String(student.declaredDegree) : "",
+              // 0 e null significam "Sem grau" no formulário. Travada, a faixa volta exatamente
+              // como está gravada (0 não vira vazio), senão o banco veria uma mudança.
+              declaredDegree: hasHistory
+                ? exactDegreeValue(student.declaredDegree)
+                : student.declaredDegree
+                  ? String(student.declaredDegree)
+                  : "",
             }}
+            beltLock={
+              hasHistory
+                ? beltLockText(current, {
+                    belt: student.declaredBelt,
+                    degree: student.declaredDegree,
+                  })
+                : undefined
+            }
+            birthDateHint={hasHistory ? BIRTH_DATE_HISTORY_HINT : undefined}
           />
         </CardContent>
       </Card>

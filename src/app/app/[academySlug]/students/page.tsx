@@ -1,4 +1,4 @@
-import { Search, UserPlus } from "lucide-react";
+import { Search, TriangleAlert, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -8,8 +8,11 @@ import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
+import { getStudentBelts } from "@/lib/data/graduation";
 import { getAcademySettings, listStudents } from "@/lib/data/students";
+import { displayBelt } from "@/lib/graduation/display-belt";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import {
   ageOn,
   formatRegistration,
@@ -55,7 +58,12 @@ export default async function StudentsPage({
     return s ? `${base}?${s}` : base;
   };
 
-  const result = await listStudents(academy.id, { q, status, page, archived });
+  // A faixa atual (student_belts, todos os papéis) falha sozinha: sem ela, a lista mostra a
+  // faixa declarada, com o rótulo "declarada" e um aviso.
+  const [result, belts] = await Promise.all([
+    listStudents(academy.id, { q, status, page, archived }),
+    loadSection(getStudentBelts(academy.id)),
+  ]);
   // Página além da última (link antigo, alunos arquivados nesse meio-tempo ou URL digitada):
   // vai para a última página válida, com os mesmos filtros, em vez de uma lista vazia ou de erro.
   if (page > result.pages) {
@@ -130,6 +138,16 @@ export default async function StudentsPage({
         })}
       </nav>
 
+      {!belts.ok && result.items.length > 0 ? (
+        <p role="status" className="text-muted-foreground flex items-start gap-2 text-sm">
+          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Não foi possível carregar a faixa atual agora: a lista mostra a faixa declarada no
+            cadastro. Recarregue a página para tentar de novo.
+          </span>
+        </p>
+      ) : null}
+
       {result.items.length === 0 ? (
         <div className="bg-card rounded-xl border p-8 text-center">
           <p className="font-semibold">
@@ -159,6 +177,11 @@ export default async function StudentsPage({
         <ul className="bg-card min-w-0 divide-y rounded-xl border">
           {result.items.map((s) => {
             const age = ageOn(s.birthDate, today);
+            const shown = displayBelt(
+              belts.ok ? belts.value.get(s.id) : undefined,
+              s.declaredBelt,
+              s.declaredDegree,
+            );
             return (
               <li key={s.id}>
                 <Link
@@ -172,7 +195,12 @@ export default async function StudentsPage({
                       {age === 1 ? "1 ano" : `${age} anos`}
                     </span>
                   </span>
-                  <BeltChip belt={s.declaredBelt} degree={s.declaredDegree} className="basis-40" />
+                  <span className="flex basis-40 flex-wrap items-center gap-x-2 gap-y-1">
+                    <BeltChip belt={shown.belt} degree={shown.degree} />
+                    {shown.declared ? (
+                      <span className="text-muted-foreground text-xs">declarada</span>
+                    ) : null}
+                  </span>
                   <StudentStatusBadge status={s.status} />
                 </Link>
               </li>
