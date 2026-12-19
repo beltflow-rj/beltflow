@@ -1,0 +1,488 @@
+import "server-only";
+
+import { notFound } from "next/navigation";
+
+import type { PortalSession } from "@/lib/auth/portal";
+import type { CertificateSnapshot } from "@/lib/certificates/types";
+import { addDaysIso } from "@/lib/classes/domain";
+import {
+  ACADEMY_ASSETS_BUCKET,
+  isCertificateLogoPath,
+  toSnapshot,
+} from "@/lib/data/certificates";
+import { isUuid } from "@/lib/data/classes";
+import { dbErrorKey } from "@/lib/errors";
+import { todayIn } from "@/lib/students/domain";
+import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
+
+// Leitura do portal do aluno e do responsável (Sprint 07a; plano, seção 3.4). Uma função por RPC
+// portal_*; toda RPC recebe o SLUG da URL e o aluno escolhido (requirePortal), e o banco confere os
+// dois juntos (private.portal_can_see_student). Cada função devolve SÓ os campos da coluna "Mostra"
+// da seção 3.4, escolhidos um a um (lista fechada): um campo novo que a RPC passe a devolver não
+// chega ao navegador sem mudar este arquivo e o teste das chaves (tests/unit/portal-data.test.ts,
+// critério P6). Qualquer recusa do banco (not_found e as outras chaves nossas) vira 404.
+
+type Enums = Database["public"]["Enums"];
+type BeltColor = Enums["belt_color"];
+type BeltTrack = Enums["belt_track"];
+type GraduationKind = Enums["graduation_kind"];
+type AttendanceStatus = Enums["attendance_status"];
+type InvoiceStatus = Enums["invoice_status"];
+type PaymentMethod = Enums["payment_method"];
+
+/** O que a página do portal passa: o slug e o aluno já resolvidos por requirePortal. */
+type PortalTarget = Pick<PortalSession, "academy" | "student">;
+
+/**
+ * Erro da RPC do portal: recusa nossa (not_found, invalid_period...) vira 404, sem dizer se existe;
+ * erro do sistema (rede, tempo esgotado) segue como erro, sem detalhe para o navegador.
+ */
+function failPortal(error: { message?: string }, what: string): never {
+  if (dbErrorKey(error)) notFound();
+  throw new Error(`Falha ao carregar ${what}.`);
+}
+
+// ------------------------------------------------------------------ Início
+
+export type PortalOverview = {
+  fullName: string;
+  /** Faixa atual; null quando a academia ainda não confirmou a faixa do aluno. */
+  belt: {
+    track: BeltTrack | null;
+    color: BeltColor;
+    degree: number;
+    /** Desde quando está nesta faixa (AAAA-MM-DD). */
+    since: string | null;
+  } | null;
+  attendance: {
+    present30d: number;
+    absent30d: number;
+    /** Percentual (0 a 100) dos últimos 30 dias; null sem aula marcada no período. */
+    rate30d: number | null;
+    rate90d: number | null;
+  };
+  /** Semanas seguidas com treino, calculadas dos dados reais; 0 = nenhuma (a tela não mostra). */
+  weeksStreak: number;
+  nextClass: {
+    className: string;
+    /** AAAA-MM-DD, no fuso da academia. */
+    on: string;
+    /** HH:MM:SS, hora local da academia. */
+    startsAt: string;
+    durationMinutes: number;
+  } | null;
+  /** A mensalidade em aberto (ou parcial) de vencimento mais próximo. */
+  nextInvoice: {
+    competence: string;
+    dueOn: string;
+    amountCents: number;
+    paidCents: number;
+    status: InvoiceStatus;
+    overdue: boolean;
+  } | null;
+};
+
+type OverviewRow = {
+  full_name: string;
+  track: BeltTrack | null;
+  belt: BeltColor | null;
+  degree: number | null;
+  belt_since: string | null;
+  present_30d: number | null;
+  absent_30d: number | null;
+  attendance_rate_30d: number | null;
+  attendance_rate_90d: number | null;
+  weeks_streak: number | null;
+  next_class_name: string | null;
+  next_class_on: string | null;
+  next_class_starts_at: string | null;
+  next_class_duration_minutes: number | null;
+  next_invoice_id: string | null;
+  next_invoice_competence: string | null;
+  next_invoice_due_on: string | null;
+  next_invoice_amount_cents: number | null;
+  next_invoice_paid_cents: number | null;
+  next_invoice_status: InvoiceStatus | null;
+  next_invoice_overdue: boolean | null;
+};
+
+export function mapOverview(r: OverviewRow): PortalOverview {
+  return {
+    fullName: r.full_name,
+    belt: r.belt
+      ? { track: r.track, color: r.belt, degree: r.degree ?? 0, since: r.belt_since }
+      : null,
+    attendance: {
+      present30d: r.present_30d ?? 0,
+      absent30d: r.absent_30d ?? 0,
+      rate30d: r.attendance_rate_30d,
+      rate90d: r.attendance_rate_90d,
+    },
+    weeksStreak: r.weeks_streak ?? 0,
+    nextClass:
+      r.next_class_name && r.next_class_on && r.next_class_starts_at
+        ? {
+            className: r.next_class_name,
+            on: r.next_class_on,
+            startsAt: r.next_class_starts_at,
+            durationMinutes: r.next_class_duration_minutes ?? 0,
+          }
+        : null,
+    nextInvoice:
+      r.next_invoice_id &&
+      r.next_invoice_competence &&
+      r.next_invoice_due_on &&
+      r.next_invoice_status &&
+      r.next_invoice_amount_cents !== null
+        ? {
+            competence: r.next_invoice_competence,
+            dueOn: r.next_invoice_due_on,
+            amountCents: r.next_invoice_amount_cents,
+            paidCents: r.next_invoice_paid_cents ?? 0,
+            status: r.next_invoice_status,
+            overdue: r.next_invoice_overdue === true,
+          }
+        : null,
+  };
+}
+
+/** Início: nome, faixa, frequência, semanas seguidas, próximo horário e mensalidade mais próxima. */
+export async function getPortalOverview(target: PortalTarget): Promise<PortalOverview> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_overview", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "o início");
+  const row = data?.[0];
+  if (!row) notFound();
+  return mapOverview(row);
+}
+
+// ------------------------------------------------------------------ Graduação
+
+export type PortalGraduation = {
+  id: string;
+  graduatedOn: string;
+  kind: GraduationKind;
+  track: BeltTrack;
+  belt: BeltColor;
+  degree: number;
+  /** Quem aprovou, pela cópia guardada no histórico (nome e faixa no dia). */
+  approverName: string | null;
+  approverBelt: BeltColor | null;
+  approverDegree: number | null;
+};
+
+type GraduationRow = {
+  graduation_id: string;
+  graduated_on: string;
+  kind: GraduationKind;
+  track: BeltTrack;
+  belt: BeltColor;
+  degree: number;
+  approver_name: string | null;
+  approver_belt: BeltColor | null;
+  approver_degree: number | null;
+};
+
+export function mapGraduation(r: GraduationRow): PortalGraduation {
+  return {
+    id: r.graduation_id,
+    graduatedOn: r.graduated_on,
+    kind: r.kind,
+    track: r.track,
+    belt: r.belt,
+    degree: r.degree,
+    approverName: r.approver_name,
+    approverBelt: r.approver_belt,
+    approverDegree: r.approver_degree,
+  };
+}
+
+/** Graduação: os passos não anulados, do mais recente ao mais antigo. */
+export async function listPortalGraduations(target: PortalTarget): Promise<PortalGraduation[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_graduations", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "a graduação");
+  return (data ?? []).map(mapGraduation);
+}
+
+// ------------------------------------------------------------------ Frequência
+
+/** Dias da lista de aulas da Frequência (plano, 3.4: os últimos 90 dias). */
+export const PORTAL_ATTENDANCE_DAYS = 90;
+
+/**
+ * O período da lista: termina "hoje" pelo fuso mais a leste do Brasil (America/Noronha), para nunca
+ * cortar o dia de hoje de nenhuma academia (o portal não lê o fuso da academia), e começa 90 dias
+ * antes (o máximo que a RPC aceita: p_to - p_from <= 90). Numa academia a oeste, perto da meia-noite,
+ * a lista pode ter um dia a mais no começo; nunca um a menos.
+ */
+export function portalAttendanceRange(now: Date = new Date()): { from: string; to: string } {
+  const to = todayIn("America/Noronha", now);
+  return { from: addDaysIso(to, -PORTAL_ATTENDANCE_DAYS), to };
+}
+
+export type PortalAttendanceEntry = {
+  /** AAAA-MM-DD. */
+  date: string;
+  /** HH:MM:SS, hora local da academia. */
+  startsAt: string;
+  className: string;
+  status: AttendanceStatus;
+};
+
+type AttendanceRow = {
+  session_date: string;
+  starts_at: string;
+  class_name: string;
+  status: AttendanceStatus;
+};
+
+export function mapAttendance(r: AttendanceRow): PortalAttendanceEntry {
+  return { date: r.session_date, startsAt: r.starts_at, className: r.class_name, status: r.status };
+}
+
+/**
+ * Frequência: as aulas com marcação do aluno nos últimos 90 dias (sem quem marcou, sem outros
+ * alunos). Os percentuais de 30 e 90 dias vêm do Início (getPortalOverview), calculados no fuso da
+ * academia.
+ */
+export async function listPortalAttendance(
+  target: PortalTarget,
+  range: { from: string; to: string } = portalAttendanceRange(),
+): Promise<PortalAttendanceEntry[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_attendance", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+    p_from: range.from,
+    p_to: range.to,
+  });
+  if (error) failPortal(error, "a frequência");
+  return (data ?? []).map(mapAttendance);
+}
+
+// ------------------------------------------------------------------ Mensalidades
+
+export type PortalPayment = { paidOn: string; amountCents: number; method: PaymentMethod };
+
+export type PortalInvoice = {
+  id: string;
+  competence: string;
+  dueOn: string;
+  /** Valor final (o desconto já aplicado; o detalhe do desconto não vai ao portal). */
+  amountCents: number;
+  paidCents: number;
+  status: InvoiceStatus;
+  overdue: boolean;
+  /** Pagamentos válidos (os estornados não aparecem): data, valor e forma. */
+  payments: PortalPayment[];
+};
+
+type InvoiceRow = {
+  invoice_id: string;
+  competence: string;
+  due_on: string;
+  amount_cents: number;
+  paid_cents: number;
+  status: InvoiceStatus;
+  overdue: boolean | null;
+  payments: unknown;
+};
+
+const PAYMENT_METHODS: readonly PaymentMethod[] = ["pix", "cash", "card", "transfer", "other"];
+
+/** Os pagamentos do jsonb, só com data, valor e forma (qualquer outra chave fica para trás). */
+export function mapPayments(value: unknown): PortalPayment[] {
+  if (!Array.isArray(value)) return [];
+  const out: PortalPayment[] = [];
+  for (const item of value) {
+    const p = item as Record<string, unknown> | null;
+    if (
+      typeof p?.paid_on === "string" &&
+      typeof p.amount_cents === "number" &&
+      typeof p.method === "string" &&
+      (PAYMENT_METHODS as readonly string[]).includes(p.method)
+    ) {
+      out.push({
+        paidOn: p.paid_on,
+        amountCents: p.amount_cents,
+        method: p.method as PaymentMethod,
+      });
+    }
+  }
+  return out;
+}
+
+export function mapInvoice(r: InvoiceRow): PortalInvoice {
+  return {
+    id: r.invoice_id,
+    competence: r.competence,
+    dueOn: r.due_on,
+    amountCents: r.amount_cents,
+    paidCents: r.paid_cents,
+    status: r.status,
+    overdue: r.overdue === true,
+    payments: mapPayments(r.payments),
+  };
+}
+
+/** Mensalidades: competência, vencimento, valor, situação e pagamentos, da mais recente. */
+export async function listPortalInvoices(target: PortalTarget): Promise<PortalInvoice[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_invoices", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "as mensalidades");
+  return (data ?? []).map(mapInvoice);
+}
+
+// ------------------------------------------------------------------ Certificados
+
+export type PortalCertificate = {
+  id: string;
+  number: string;
+  issuedOn: string;
+  graduatedOn: string;
+  belt: BeltColor | null;
+  degree: number;
+  isKidsBelt: boolean;
+};
+
+type CertificateRow = {
+  certificate_id: string;
+  number: string;
+  issued_on: string;
+  graduated_on: string;
+  belt: BeltColor | null;
+  degree: number;
+  is_kids_belt: boolean | null;
+};
+
+export function mapCertificate(r: CertificateRow): PortalCertificate {
+  return {
+    id: r.certificate_id,
+    number: r.number,
+    issuedOn: r.issued_on,
+    graduatedOn: r.graduated_on,
+    belt: r.belt,
+    degree: r.degree,
+    isKidsBelt: r.is_kids_belt === true,
+  };
+}
+
+/** Certificados ativos (os cancelados não aparecem). */
+export async function listPortalCertificates(target: PortalTarget): Promise<PortalCertificate[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_certificates", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "os certificados");
+  return (data ?? []).map(mapCertificate);
+}
+
+/** Caminho do PDF de um certificado pelo portal (abre na mesma conta, sem `?aluno=`). */
+export function portalCertificatePdfPath(slug: string, certificateId: string): string {
+  return `/portal/${encodeURIComponent(slug)}/certificados/${encodeURIComponent(certificateId)}/pdf`;
+}
+
+export type PortalCertificateSnapshot = {
+  id: string;
+  number: string;
+  renderVersion: number;
+  snapshot: CertificateSnapshot;
+};
+
+/**
+ * O snapshot de um certificado ATIVO de um aluno que a conta vê, para a rota do PDF. Só no
+ * servidor: o snapshot nunca vai para a página. null quando o id é inválido, o certificado está
+ * cancelado, é de outro aluno ou de outra academia (o banco devolve not_found).
+ */
+export async function getPortalCertificateSnapshot(
+  slug: string,
+  certificateId: string,
+): Promise<PortalCertificateSnapshot | null> {
+  if (!isUuid(certificateId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_certificate_snapshot", {
+    p_academy_slug: slug,
+    p_certificate_id: certificateId,
+  });
+  if (error) {
+    if (dbErrorKey(error)) return null;
+    throw new Error("Falha ao carregar o certificado.");
+  }
+  const row = data?.[0];
+  if (!row) return null;
+  return {
+    id: row.certificate_id,
+    number: row.number,
+    renderVersion: row.render_version,
+    snapshot: toSnapshot(row.snapshot),
+  };
+}
+
+/** Teto do logo lido do Storage (o mesmo da rota da equipe). */
+const LOGO_READ_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Bytes do logo gravado no snapshot, lidos do bucket privado com a sessão da conta do portal. A
+ * policy academy_assets_portal_select (20261226000100_portal.sql, seção 9) deixa a conta ler SÓ o
+ * logo do snapshot de um certificado ativo de um aluno que ela vê. Caminho fora do formato, arquivo
+ * ausente ou recusado: o certificado sai sem logo (como na rota da equipe), nunca com outro.
+ */
+export async function getPortalCertificateLogo(path: string | null): Promise<Uint8Array | null> {
+  if (!path) return null;
+  const academyId = path.split("/", 1)[0] ?? "";
+  if (!isCertificateLogoPath(academyId, path)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage.from(ACADEMY_ASSETS_BUCKET).download(path);
+  if (error || !data || data.size > LOGO_READ_MAX_BYTES) return null;
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+// ------------------------------------------------------------------ Horários
+
+export type PortalScheduleSlot = {
+  className: string;
+  /** 0 = domingo ... 6 = sábado (como a grade da turma). */
+  weekday: number;
+  /** HH:MM:SS. */
+  startsAt: string;
+  durationMinutes: number;
+};
+
+type ScheduleRow = {
+  class_name: string;
+  weekday: number;
+  starts_at: string;
+  duration_minutes: number;
+};
+
+export function mapSchedule(r: ScheduleRow): PortalScheduleSlot {
+  return {
+    className: r.class_name,
+    weekday: r.weekday,
+    startsAt: r.starts_at,
+    durationMinutes: r.duration_minutes,
+  };
+}
+
+/** Horários: a grade das turmas em que o aluno está matriculado. */
+export async function listPortalSchedule(target: PortalTarget): Promise<PortalScheduleSlot[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_schedule", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "os horários");
+  return (data ?? []).map(mapSchedule);
+}
