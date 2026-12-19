@@ -17,6 +17,7 @@ import {
   endTimeOf,
   firstName,
   formatClassCount,
+  formatDueOn,
   formatRate,
   formatSessionDay,
   formatTimeInBelt,
@@ -72,7 +73,8 @@ export function PortalHome({
     <div className="grid gap-5 lg:gap-6">
       <HighlightCard
         headingLevel={1}
-        eyebrow={forGuardian ? `Acompanhando ${overview.fullName}` : academyName}
+        // De quem são os dados fica no "Acompanhando:" do topo (responsável); aqui, a academia.
+        eyebrow={academyName}
         title={portalGreeting(accountName)}
         beltinho={{ pose: "faixa", decorative: true }}
         description={
@@ -101,11 +103,12 @@ export function PortalHome({
       />
 
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-        {/* A mensalidade vem logo depois do destaque: no celular, fica à vista sem toque (P8). */}
+        {/* A mensalidade vem logo depois do destaque, no celular e no computador: no celular, fica
+            à vista sem toque (P8). */}
         <NextInvoiceCard
           invoice={overview.nextInvoice}
           href={link("mensalidades")}
-          className="md:col-span-2 lg:order-last lg:col-span-1"
+          className="md:col-span-2 lg:col-span-1"
         />
 
         <StatCard
@@ -189,6 +192,7 @@ function NextInvoiceCard({
 }) {
   const pending = invoice ? isPending(invoice.status) : false;
   const remaining = invoice ? Math.max(invoice.amountCents - invoice.paidCents, 0) : 0;
+  const status = invoice ? invoiceDisplayStatus(invoice.status, invoice.overdue) : null;
   return (
     <Card className={cn("min-w-0 gap-4 px-5 sm:px-6", className)}>
       <div className="flex min-w-0 items-start gap-3">
@@ -216,9 +220,9 @@ function NextInvoiceCard({
               {formatBRL(invoice.amountCents)}
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-              <InvoiceStatusBadge status={invoiceDisplayStatus(invoice.status, invoice.overdue)} />
+              <InvoiceStatusBadge status={status ?? invoice.status} />
               <span className="text-muted-foreground tabular-nums">
-                Vence em {formatDateBR(invoice.dueOn)}
+                {formatDueOn(formatDateBR(invoice.dueOn), status === "overdue")}
               </span>
             </div>
             {invoice.paidCents > 0 ? (
