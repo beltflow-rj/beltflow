@@ -905,7 +905,9 @@ test.describe("Sprint 03 — turma Kids e início", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    // Com o painel da academia (Sprint 05), o dono, o admin e o financeiro trocam o card "Alunos
+    // ativos" pelo card "Alunos" do painel; o professor continua com o início de antes.
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(DEMO_BASE);
     const box = async (title: string) => {
       const target =
