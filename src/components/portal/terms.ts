@@ -8,9 +8,15 @@
 /** Versão registrada no aceite. Troque junto com qualquer mudança no texto. */
 export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio";
 
-/** Aviso mostrado acima dos textos: deixa claro que ainda não são a versão final. */
+/**
+ * Aviso mostrado acima dos textos: honesto sobre ainda não serem a versão final, sem assustar. A
+ * versão técnica (PORTAL_TERMS_VERSION) fica só no banco; a tela mostra PORTAL_TERMS_VERSION_LABEL.
+ */
 export const PORTAL_TERMS_DRAFT_NOTICE =
-  "Versão provisória, em revisão jurídica. A versão final vai substituir esta.";
+  "Estes termos podem ser atualizados; avisaremos você quando mudarem.";
+
+/** A versão em palavras, em letra pequena (corresponde a PORTAL_TERMS_VERSION). */
+export const PORTAL_TERMS_VERSION_LABEL = "Versão provisória de dezembro de 2026";
 
 export type TermsSection = { title: string; paragraphs: readonly string[] };
 
@@ -27,7 +33,7 @@ export const PORTAL_TERMS_OF_USE: TermsSection = {
 export const PORTAL_PRIVACY_POLICY: TermsSection = {
   title: "Política de privacidade",
   paragraphs: [
-    "Os dados são da academia, que é a controladora. A BeltFlow guarda e mostra esses dados em nome dela.",
+    'Os dados são da academia: é ela quem decide como usar os seus dados (na lei, ela é a "controladora"). A BeltFlow guarda e mostra esses dados em nome dela.',
     "No portal você vê só o mínimo: nada de outros alunos, de quem marcou a presença ou de anotações internas da equipe.",
     "Guardamos da sua conta o nome, o e-mail, a data do aceite e a versão destes textos. Não vendemos dados.",
     "Para pedir acesso, correção ou exclusão dos seus dados, fale com a academia.",
