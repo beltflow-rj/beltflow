@@ -1,6 +1,10 @@
+import { Award } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { certificateSettingsPath } from "@/components/certificates/view";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateSettingsAction } from "@/features/academy/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -49,6 +53,31 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
           />
         </CardContent>
       </Card>
+
+      {can.seeCertificateSettings(membership.role) ? (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg">Certificado de graduação</h2>
+            </CardTitle>
+            <CardDescription>
+              {can.editCertificateSettings(membership.role)
+                ? "Modelo, cor, texto, assinaturas e logo dos certificados."
+                : "Veja a prévia do modelo dos certificados. Só o dono muda."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" className="h-11 px-4">
+              <Link href={certificateSettingsPath(academy.slug)}>
+                <Award aria-hidden />
+                {can.editCertificateSettings(membership.role)
+                  ? "Editar certificado"
+                  : "Ver certificado"}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }
