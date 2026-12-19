@@ -23,7 +23,18 @@ import {
   WEEKDAYS,
   weekdayOf,
 } from "@/lib/classes/domain";
+import {
+  ACCENT_COLOR_PATTERN,
+  CERTIFICATE_BODY_FIELDS,
+  CERTIFICATE_LOGO_MAX_BYTES,
+  CERTIFICATE_LOGO_TYPES,
+  CERTIFICATE_SETTINGS_LIMITS,
+  CERTIFICATE_TEMPLATE_KEYS,
+  certificateSettingsSchema,
+  unknownBodyFields,
+} from "@/lib/certificates/settings-schema";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
+import { REVOKE_REASON_MAX, REVOKE_REASON_MIN } from "@/features/certificates/form-data";
 import {
   BELT_TRACKS,
   GRADUATION_KINDS,
@@ -39,6 +50,8 @@ import {
   canApproveGraduation,
   canChooseAttendancePeriod,
   canEditSession,
+  canIssueCertificate,
+  canRevokeCertificate,
   canVoidGraduation,
   GRADUATION_APPROVE,
   MEMBER_PERMISSIONS,
@@ -1193,6 +1206,15 @@ describe("regras das RPCs = regras do TypeScript", () => {
     finance_summary: "seeFinance",
     // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
     academy_attendance_rate: "seeAttendanceRate",
+    // Sprint 06a. Emitir e cancelar: o portão do papel é o de aprovar graduação (dono e
+    // professor); a marca graduation.approve do professor é conferida no bloco da Sprint 06a.
+    issue_certificate: "graduationApproverRole",
+    issue_certificates_for_date: "graduationApproverRole",
+    revoke_certificate: "graduationApproverRole",
+    // Lista de certificados: dono, admin e professor (o financeiro não, D-S4-13).
+    certificate_candidates: "seeCertificates",
+    // Modelo do certificado: só o dono (D-S6-3). set_degree_certificates é só do Super Admin.
+    save_certificate_settings: "editCertificateSettings",
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
@@ -2163,6 +2185,271 @@ describe("regras das RPCs = regras do TypeScript", () => {
         ),
       );
   });
+
+  // ------------------------------------------------------------- Sprint 06a: certificados
+
+  /** RPCs de emissão e cancelamento: portão do papel + marca, como canIssueCertificate. */
+  const CERTIFICATE_ISSUE_RPCS = [
+    "issue_certificate",
+    "issue_certificates_for_date",
+    "revoke_certificate",
+  ] as const;
+
+  it("emitir e cancelar: o professor só com graduation.approve = canIssueCertificate", () => {
+    const gateRoles = rolesFor("graduationApproverRole");
+    for (const rpc of CERTIFICATE_ISSUE_RPCS) {
+      const marked = findAll(
+        fn(`public.${rpc}`),
+        /if\s+v_role\s*=\s*'(\w+)'\s+and\s+not\s+private\.has_permission\(\s*[\w.]+\s*,\s*'([^']+)'\s*\)\s*then\s+raise\s+exception\s+'forbidden'/gi,
+        `o portão da marca em ${rpc}`,
+      );
+      const markedRoles = marked.map((call) => group(call, 1)).sort();
+      for (const call of marked) expect(group(call, 2), rpc).toBe(GRADUATION_APPROVE);
+      for (const role of ROLES)
+        for (const permissions of PERMISSION_SETS) {
+          const sql =
+            gateRoles.includes(role) &&
+            !(markedRoles.includes(role) && !permissions.includes(GRADUATION_APPROVE));
+          expect(sql, `${rpc} ${role} ${permissions.join(",")}`).toBe(
+            canIssueCertificate(role, permissions),
+          );
+        }
+    }
+  });
+
+  it("revoke_certificate: quem cancela o de outra pessoa = canRevokeCertificate", () => {
+    const anyRole = group(
+      find(
+        fn("public.revoke_certificate"),
+        /if\s+v_role\s*<>\s*'(\w+)'\s+and\s+v_c\.issued_by\s*<>\s*\(\s*select\s+auth\.uid\(\)\s*\)\s+then\s+raise\s+exception\s+'certificate_revoke_not_own'/i,
+        "a regra de certificate_revoke_not_own",
+      ),
+    );
+    for (const role of ROLES)
+      for (const permissions of PERMISSION_SETS) {
+        if (!canIssueCertificate(role, permissions)) continue;
+        expect(canRevokeCertificate(role, permissions, other, me), role).toBe(role === anyRole);
+        expect(canRevokeCertificate(role, permissions, me, me), role).toBe(true);
+      }
+  });
+
+  it("revoke_certificate: motivo com os limites do Zod do cancelamento", () => {
+    const found = find(
+      fn("public.revoke_certificate"),
+      /char_length\(\s*v_reason\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'(\w+)'/i,
+      "o tamanho do motivo em revoke_certificate",
+    );
+    expect([REVOKE_REASON_MIN, REVOKE_REASON_MAX]).toEqual([
+      Number(group(found, 1)),
+      Number(group(found, 2)),
+    ]);
+    expect(charLengthBounds("certificates", "revocation_reason")).toEqual([
+      REVOKE_REASON_MIN,
+      REVOKE_REASON_MAX,
+    ]);
+  });
+
+  it("set_degree_certificates: só o Super Admin, fora da matriz da academia", () => {
+    const sql = fn("public.set_degree_certificates");
+    expect(sql).not.toMatch(/private\.require_role\(/i);
+    find(
+      sql,
+      /if\s+not\s+private\.is_platform_admin\(\)\s+then\s+raise\s+exception\s+'forbidden'/i,
+      "o portão do Super Admin",
+    );
+  });
+
+  it("RLS: certificates = can.seeCertificates; certificate_settings = can.seeCertificateSettings; só SELECT", () => {
+    const expected = {
+      certificates: rolesFor("seeCertificates"),
+      certificate_settings: rolesFor("seeCertificateSettings"),
+    };
+    for (const [table, roles] of Object.entries(expected)) {
+      const found = [...policies].filter(([key]) => key.startsWith(`public.${table}:`));
+      expect(
+        found.map(([key]) => key),
+        table,
+      ).toEqual([`public.${table}:${table}_select`]);
+      for (const [key, sql] of found)
+        expect(sql, key).toMatch(/\bfor\s+select\s+to\s+authenticated\b/i);
+      for (const list of policyRoles(`public.${table}`, `${table}_select`))
+        expect(list, table).toEqual(roles);
+    }
+    // O contador da numeração não tem policy nem grant: só a emissão (SECURITY DEFINER) usa.
+    expect(
+      [...policies.keys()].filter((key) => key.startsWith("public.certificate_counters:")),
+    ).toEqual([]);
+    const grants = statements.filter((statement) =>
+      /^grant\s+select\s+on\s+public\./i.test(statement),
+    );
+    for (const grant of grants) expect(grant).not.toMatch(/public\.certificate_counters\b/i);
+  });
+
+  it("logo no Storage: ler = can.seeCertificates (inclui quem vê o modelo); enviar e apagar = can.editCertificateSettings; sem UPDATE", () => {
+    for (const roles of policyRoles("storage.objects", "academy_assets_select"))
+      expect(roles).toEqual(rolesFor("seeCertificates"));
+    for (const role of ROLES)
+      if (can.seeCertificateSettings(role)) expect(can.seeCertificates(role), role).toBe(true);
+    for (const name of ["academy_assets_insert", "academy_assets_delete"])
+      for (const roles of policyRoles("storage.objects", name))
+        expect(roles, name).toEqual(rolesFor("editCertificateSettings"));
+    const overwrite = [...policies]
+      .filter(
+        ([key, sql]) => key.startsWith("storage.objects:") && sql.includes("'academy-assets'"),
+      )
+      .filter(([, sql]) => /\bfor\s+(update|all)\b/i.test(sql))
+      .map(([key]) => key);
+    expect(overwrite).toEqual([]);
+  });
+
+  it("bucket do logo privado, com os tipos do app e limite do app ≤ limite do bucket", () => {
+    const bucket = statements
+      .filter((statement) => /^insert\s+into\s+storage\.buckets\b/i.test(statement))
+      .filter((statement) => statement.includes("'academy-assets'"))
+      .at(-1);
+    const found = find(
+      bucket ?? "",
+      /values\s*\(\s*'academy-assets'\s*,\s*'academy-assets'\s*,\s*(true|false)\s*,\s*(\d+)\s*,\s*array\[([^\]]*)\]/i,
+      "o bucket academy-assets",
+    );
+    expect(group(found, 1).toLowerCase()).toBe("false");
+    expect(CERTIFICATE_LOGO_MAX_BYTES).toBeGreaterThan(0);
+    expect(CERTIFICATE_LOGO_MAX_BYTES).toBeLessThanOrEqual(Number(group(found, 2)));
+    expect([...CERTIFICATE_LOGO_TYPES]).toEqual(quoted(group(found, 3)));
+  });
+
+  it("o caminho que o app grava (<academia>/certificate-logo-<uuid>.png|jpg) passa no Storage, no CHECK e na RPC", () => {
+    const upload = new RegExp(
+      sqlString(
+        group(
+          find(
+            policy("storage.objects", "academy_assets_insert"),
+            new RegExp(String.raw`name\s*~\s*${SQL_STRING}`, "i"),
+            "o padrão de nome da policy de envio do logo",
+          ),
+        ),
+      ),
+    );
+    const tail = sqlString(
+      group(
+        find(
+          fn("public.save_certificate_settings"),
+          new RegExp(String.raw`\|\|\s*'(/certificate-logo-(?:[^']|'')*)'`, "i"),
+          "o padrão do logo em save_certificate_settings",
+        ),
+      ),
+    );
+    const checkTail = sqlString(
+      group(
+        find(
+          checkSql("certificate_settings"),
+          new RegExp(String.raw`\|\|\s*'(/certificate-logo-(?:[^']|'')*)'`, "i"),
+          "o padrão do logo no CHECK de certificate_settings",
+        ),
+      ),
+    );
+    expect(checkTail).toBe(tail);
+    const academyId = randomUUID();
+    const rpc = new RegExp(`^${academyId}${tail}`);
+    for (const ext of ["png", "jpg"]) {
+      const path = `${academyId}/certificate-logo-${randomUUID()}.${ext}`;
+      expect(path).toMatch(upload);
+      expect(path).toMatch(rpc);
+    }
+    expect(`${academyId}/certificate-logo-${randomUUID()}.webp`).not.toMatch(rpc);
+    expect(`${randomUUID()}/certificate-logo-${randomUUID()}.png`).not.toMatch(rpc);
+    expect(`${academyId}/../certificate-logo-${randomUUID()}.png`).not.toMatch(rpc);
+  });
+
+  it("certificate_settings: CHECKs = limites, modelos e cor do Zod", () => {
+    const L = CERTIFICATE_SETTINGS_LIMITS;
+    expect(charLengthBounds("certificate_settings", "title")).toEqual([L.titleMin, L.titleMax]);
+    expect(charLengthBounds("certificate_settings", "body")).toEqual([L.bodyMin, L.bodyMax]);
+    expect(charLengthBounds("certificate_settings", "lineage_line")[1]).toBe(L.lineageMax);
+    const sql = checkSql("certificate_settings");
+    expect(
+      quoted(group(find(sql, /template_key\s+in\s*\(([^)]*)\)/i, "os modelos no CHECK"))),
+    ).toEqual([...CERTIFICATE_TEMPLATE_KEYS]);
+    const color = sqlPattern(sql, String.raw`accent_color\s*~`, "a cor no CHECK");
+    expect(color.source).toBe(ACCENT_COLOR_PATTERN.source);
+  });
+
+  it("assinaturas extras: até 2, nome e cargo com os limites do Zod", () => {
+    const L = CERTIFICATE_SETTINGS_LIMITS;
+    const sql = fn("private.certificate_signatures_valid");
+    expect(
+      Number(group(find(sql, /jsonb_array_length\(\s*p_value\s*\)\s*>\s*(\d+)/i, "o máximo"))),
+    ).toBe(L.signaturesMax);
+    const bounds = (key: string) => {
+      const found = find(
+        sql,
+        new RegExp(
+          String.raw`char_length\(\s*btrim\(\s*e\.item\s*->>\s*'${key}'\s*\)\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)`,
+          "i",
+        ),
+        `o tamanho de ${key}`,
+      );
+      return [Number(group(found, 1)), Number(group(found, 2))];
+    };
+    expect(bounds("name")).toEqual([L.signatureNameMin, L.signatureNameMax]);
+    expect(bounds("role")).toEqual([L.signatureRoleMin, L.signatureRoleMax]);
+    // O Zod manda exatamente {name, role}: o banco recusa objetos com outras chaves.
+    find(sql, /jsonb_object_keys\(\s*e\.item\s*\)\)\s*<>\s*2/i, "as duas chaves do objeto");
+  });
+
+  it("texto do certificado: os mesmos campos e a mesma leitura de '{x}' do Zod", () => {
+    const sql = fn("private.certificate_body_unknown_fields");
+    const fields = quoted(group(find(sql, /not\s+in\s*\(([^)]*)\)/i, "os campos aceitos")));
+    expect(fields).toEqual([...CERTIFICATE_BODY_FIELDS]);
+    const pattern = new RegExp(
+      sqlString(
+        group(find(sql, new RegExp(String.raw`${SQL_STRING}\s*,\s*'g'\s*\)`, "i"), "o padrão")),
+      ),
+      "g",
+    );
+    for (const body of ["{nome} e {x}", "{{nome}}", "{a{b}c}", "{}", "sem campos", "{ nome }"]) {
+      const sqlUnknown = [...new Set([...body.matchAll(pattern)].map((m) => m[1] ?? ""))]
+        .filter((field) => !fields.includes(field))
+        .sort();
+      expect([...unknownBodyFields(body)].sort(), body).toEqual(sqlUnknown);
+    }
+  });
+
+  it("o padrão do banco (versão 1) passa no Zod", () => {
+    const sql = tableSql("certificate_settings");
+    const column = (name: string) =>
+      sqlString(
+        group(
+          find(
+            sql,
+            new RegExp(String.raw`\b${name}\s+text\s+not\s+null\s+default\s+${SQL_STRING}`, "i"),
+            `o padrão de ${name}`,
+          ),
+        ),
+      );
+    const defaults = {
+      templateKey: column("template_key"),
+      accentColor: column("accent_color"),
+      title: column("title"),
+      body: column("body"),
+    };
+    expect(certificateSettingsSchema.safeParse(defaults).success).toBe(true);
+  });
+
+  it("as 6 RPCs dos certificados têm execute só para authenticated", () => {
+    const grant = statements
+      .filter((statement) => /^grant\s+execute\s+on\s+function\b/i.test(statement))
+      .find((statement) => statement.includes("public.issue_certificate("));
+    const sql = grant ?? "";
+    expect(sql).toMatch(/\bto\s+authenticated$/i);
+    for (const rpc of [
+      ...CERTIFICATE_ISSUE_RPCS,
+      "save_certificate_settings",
+      "set_degree_certificates",
+      "certificate_candidates",
+    ])
+      expect(sql, rpc).toContain(`public.${rpc}(`);
+  });
 });
 
 describe("toda exceção do banco tem mensagem em português", () => {
@@ -2225,6 +2512,14 @@ describe("toda exceção do banco tem mensagem em português", () => {
         "birth_date_after_graduation",
         "invalid_belt_rules",
         "invalid_graduation_input",
+        // Sprint 06a (seção 3 do contrato da Sprint 06a).
+        "certificate_not_eligible",
+        "certificate_already_issued",
+        "certificate_not_found",
+        "certificate_already_revoked",
+        "certificate_revoke_not_own",
+        "invalid_certificate_input",
+        "invalid_certificate_settings",
       ]),
     );
   });
