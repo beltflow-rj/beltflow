@@ -956,6 +956,16 @@ isOneToOne: false
               "seq": number,"student_id": string
             }[]
                            },
+"audit_actors":
+{ Args: { "p_academy_id": string }; Returns: {
+              "actor_id": string,"actor_name": string
+            }[]
+                           },
+"audit_feed":
+{ Args: { "p_academy_id": string,"p_actor_id"?: string,"p_cursor"?: string,"p_from"?: string,"p_kind"?: string,"p_to"?: string }; Returns: {
+              "action": string,"actor_id": string,"actor_name": string,"changes": Json,"created_at": string,"cursor": string,"day": string,"entity": string,"has_more": boolean,"id": number,"kind": string,"subject": string,"time_label": string,"title": string
+            }[]
+                           },
 "cancel_invoice":
 { Args: { "p_invoice_id": string,"p_reason": string }; Returns: undefined
                            },
