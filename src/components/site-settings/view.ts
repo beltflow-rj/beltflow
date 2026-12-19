@@ -30,11 +30,20 @@ export function publicSitePath(slug: string): string {
 
 export type SiteState = "published" | "unpublished" | "never";
 
-/** Publicado agora, já foi publicado e saiu do ar, ou nunca publicado (inclusive sem conteúdo). */
+/**
+ * Publicado agora, já foi publicado e saiu do ar, ou nunca publicado (inclusive sem conteúdo).
+ * Com `published` (a coluna do banco), vale ela; sem, decide pelas datas.
+ */
 export function siteState(
-  site: { publishedAt: string | null; unpublishedAt: string | null } | null,
+  site: { published?: boolean; publishedAt: string | null; unpublishedAt: string | null } | null,
 ): SiteState {
-  if (!site?.publishedAt) return site?.unpublishedAt ? "unpublished" : "never";
+  if (!site) return "never";
+  const everPublished = Boolean(site.publishedAt || site.unpublishedAt);
+  if (typeof site.published === "boolean") {
+    if (site.published) return "published";
+    return everPublished ? "unpublished" : "never";
+  }
+  if (!site.publishedAt) return site.unpublishedAt ? "unpublished" : "never";
   if (
     site.unpublishedAt &&
     new Date(site.unpublishedAt).getTime() > new Date(site.publishedAt).getTime()
@@ -84,4 +93,9 @@ export function formatWhatsapp(digits: string | null | undefined): string | null
   if (!digits) return null;
   const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
   return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : `+${digits}`;
+}
+
+/** Tela do site na área da equipe (Configurações). */
+export function siteSettingsPath(slug: string): string {
+  return `/app/${slug}/settings/site`;
 }

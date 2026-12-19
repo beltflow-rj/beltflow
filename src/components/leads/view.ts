@@ -28,6 +28,15 @@ export const LEAD_EVENT_KINDS = [
 ] as const;
 export type LeadEventKind = (typeof LEAD_EVENT_KINDS)[number];
 
+/** Caminhos do CRM na área da equipe. */
+export function leadsPath(slug: string): string {
+  return `/app/${slug}/leads`;
+}
+
+export function leadPath(slug: string, leadId: string): string {
+  return `/app/${slug}/leads/${leadId}`;
+}
+
 /** Etapa no singular (no cartão, na ficha, na linha do tempo). */
 export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
   new: "Novo",
@@ -235,6 +244,21 @@ export function nextAction(
 /** Contagem com a palavra certa: "1 interessado", "3 interessados". */
 export function countLeads(n: number): string {
   return n === 1 ? "1 interessado" : `${n} interessados`;
+}
+
+/**
+ * Linha de apoio do cartão "Interessados" da Visão geral (plano 4.1): há quanto tempo chegou o
+ * novo mais antigo, ainda sem contato. Sem novos, nada (o número zero já diz).
+ */
+export function oldestNewSupport(
+  summary: { newCount: number; oldestNewAt: string | null },
+  now: Date = new Date(),
+): string | null {
+  if (summary.newCount === 0 || !summary.oldestNewAt) return null;
+  const when = timeAgo(summary.oldestNewAt, now);
+  return summary.newCount === 1
+    ? `Chegou ${when} e ainda não teve contato.`
+    : `O mais antigo chegou ${when} e ainda não teve contato.`;
 }
 
 /** Texto do evento da linha do tempo (o "o quê"; quem e quando ficam ao lado). */

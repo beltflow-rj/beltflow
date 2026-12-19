@@ -35,6 +35,22 @@ describe("siteState", () => {
   });
 });
 
+describe("siteState com a coluna published", () => {
+  it("a coluna manda", () => {
+    expect(siteState({ published: true, publishedAt: null, unpublishedAt: null })).toBe(
+      "published",
+    );
+    expect(
+      siteState({
+        published: false,
+        publishedAt: "2026-12-19T10:00:00+00:00",
+        unpublishedAt: null,
+      }),
+    ).toBe("unpublished");
+    expect(siteState({ published: false, publishedAt: null, unpublishedAt: null })).toBe("never");
+  });
+});
+
 describe("siteChecklist", () => {
   it("avisa o que falta", () => {
     expect(siteChecklist(null, 0)).toHaveLength(3);
