@@ -49,6 +49,9 @@ export type StudentStatus = Database["public"]["Enums"]["student_status"];
 const STAFF_WRITERS: AcademyRole[] = ["owner", "admin", "instructor"];
 const MANAGERS: AcademyRole[] = ["owner", "admin"];
 const EVERY_ROLE: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
+/** Sprint 05 (D-S5-5): dono, admin e financeiro leem; só dono e financeiro gravam. */
+const FINANCE_READERS: AcademyRole[] = ["owner", "admin", "financial"];
+const FINANCE_WRITERS: AcademyRole[] = ["owner", "financial"];
 
 export const can = {
   editStudents: (r: AcademyRole) => STAFF_WRITERS.includes(r),
@@ -76,6 +79,9 @@ export const can = {
    * estático falha se este nome aparecer fora deste arquivo e do db-mirror.
    */
   graduationApproverRole: (r: AcademyRole) => r === "owner" || r === "instructor",
+  // Sprint 05 (mensalidades): RPCs e RLS no bloco do fim do arquivo.
+  seeFinance: (r: AcademyRole) => FINANCE_READERS.includes(r),
+  manageFinance: (r: AcademyRole) => FINANCE_WRITERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -177,3 +183,15 @@ export function canVoidGraduation(
   if (!canApproveGraduation(role, permissions)) return false;
   return role === "owner" || approvedBy === userId;
 }
+
+// ---------------------------------------------------------------------------
+// Sprint 05 — mensalidades. Espelho das RPCs e da RLS
+// (supabase/migrations/20261223000100_finance.sql), D-S5-5:
+//   seeFinance     RLS de membership_plans, student_subscriptions, invoices e
+//                  payments; finance_summary                                  dono, admin, financeiro
+//   manageFinance  update_finance_settings, save_membership_plan,
+//                  set_plan_archived, subscribe_student, end_subscription,
+//                  generate_invoices, cancel_invoice, record_payment,
+//                  reverse_payment                                           dono, financeiro
+// O professor não vê dinheiro.
+// ---------------------------------------------------------------------------
