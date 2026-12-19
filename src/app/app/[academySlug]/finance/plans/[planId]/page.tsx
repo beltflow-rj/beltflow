@@ -1,11 +1,11 @@
-import { ArrowLeft, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, TriangleAlert, Users, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SectionCard } from "@/components/app/section-card";
 import { PlanForm } from "@/components/finance/plans/plan-form";
 import { formatPlanStudents, planFormDefaults } from "@/components/finance/plans/plan-view";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { saveMembershipPlanAction } from "@/features/finance/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getPlan } from "@/lib/data/finance";
@@ -70,25 +70,23 @@ export default async function EditPlanPage({
           </p>
         </div>
       ) : (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg font-extrabold tracking-[-0.01em]">Dados do plano</h2>
-            </CardTitle>
-            <CardDescription>
+        <SectionCard
+          roomy
+          className="max-w-2xl"
+          icon={<Wallet />}
+          title="Dados do plano"
+          description="
               O nome novo aparece em todas as mensalidades do plano. O valor novo, só nas próximas.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <PlanForm
-              key={plan.id}
-              mode="edit"
-              action={saveMembershipPlanAction.bind(null, academy.slug, plan.id)}
-              defaults={planFormDefaults(plan)}
-              listHref={listHref}
-            />
-          </CardContent>
-        </Card>
+            "
+        >
+          <PlanForm
+            key={plan.id}
+            mode="edit"
+            action={saveMembershipPlanAction.bind(null, academy.slug, plan.id)}
+            defaults={planFormDefaults(plan)}
+            listHref={listHref}
+          />
+        </SectionCard>
       )}
     </div>
   );

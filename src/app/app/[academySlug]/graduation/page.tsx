@@ -223,7 +223,7 @@ export default async function GraduationPage({
                   href={href({ trilha: f.param })}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "focus-visible:ring-ring/50 flex min-h-11 shrink-0 items-center rounded-full border px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-3",
+                    "focus-visible:ring-ring/50 flex min-h-11 shrink-0 items-center rounded-full border px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-3",
                     active
                       ? "bg-brand border-brand text-white"
                       : "bg-card border-border hover:bg-muted",
@@ -294,7 +294,7 @@ export default async function GraduationPage({
           >
             <h2
               id={headingId}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-extrabold tracking-[-0.02em] sm:text-2xl"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-extrabold tracking-[-0.02em]"
             >
               {GRADUATION_LIST_LABELS[list]}
               <span className="bg-brand-soft text-brand inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2.5 text-sm font-bold tabular-nums">

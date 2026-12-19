@@ -1,11 +1,11 @@
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CalendarDays, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SectionCard } from "@/components/app/section-card";
 import { PageHeader } from "@/components/app/page-header";
 import { ClassForm } from "@/components/classes/class-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { saveClassAction } from "@/features/classes/actions";
 import { classFormDefaults } from "@/lib/classes/form-data";
 import { classPath } from "@/lib/classes/paths";
@@ -61,26 +61,24 @@ export default async function EditClassPage({
           </p>
         </div>
       ) : (
-        <Card className="max-w-3xl sm:px-1">
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg font-extrabold tracking-[-0.02em]">Dados da turma</h2>
-            </CardTitle>
-            <CardDescription>Os alunos ficam na página da turma.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ClassForm
-              key={cls.id}
-              mode="edit"
-              action={saveClassAction.bind(null, academy.slug, cls.id)}
-              defaults={values}
-              instructors={instructors}
-              inactiveDefaultInstructor={inactiveDefaultInstructor}
-              instructorsHref={`/app/${academy.slug}/instructors`}
-              cancelHref={detailHref}
-            />
-          </CardContent>
-        </Card>
+        <SectionCard
+          roomy
+          className="max-w-3xl"
+          icon={<CalendarDays />}
+          title="Dados da turma"
+          description="Os alunos ficam na página da turma."
+        >
+          <ClassForm
+            key={cls.id}
+            mode="edit"
+            action={saveClassAction.bind(null, academy.slug, cls.id)}
+            defaults={values}
+            instructors={instructors}
+            inactiveDefaultInstructor={inactiveDefaultInstructor}
+            instructorsHref={`/app/${academy.slug}/instructors`}
+            cancelHref={detailHref}
+          />
+        </SectionCard>
       )}
     </div>
   );

@@ -1,11 +1,11 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SectionCard } from "@/components/app/section-card";
 import { PlanForm } from "@/components/finance/plans/plan-form";
 import { planFormDefaults } from "@/components/finance/plans/plan-view";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { saveMembershipPlanAction } from "@/features/finance/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { financePlansPath } from "@/lib/finance/paths";
@@ -44,22 +44,20 @@ export default async function NewPlanPage({
         </p>
       </div>
 
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg font-extrabold tracking-[-0.01em]">Dados do plano</h2>
-          </CardTitle>
-          <CardDescription>Desconto e bolsa ficam no plano de cada aluno.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <PlanForm
-            mode="create"
-            action={saveMembershipPlanAction.bind(null, academy.slug, null)}
-            defaults={planFormDefaults(null)}
-            listHref={listHref}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        roomy
+        className="max-w-2xl"
+        icon={<Wallet />}
+        title="Dados do plano"
+        description="Desconto e bolsa ficam no plano de cada aluno."
+      >
+        <PlanForm
+          mode="create"
+          action={saveMembershipPlanAction.bind(null, academy.slug, null)}
+          defaults={planFormDefaults(null)}
+          listHref={listHref}
+        />
+      </SectionCard>
     </div>
   );
 }

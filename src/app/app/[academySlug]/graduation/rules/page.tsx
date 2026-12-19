@@ -52,10 +52,7 @@ export default async function GraduationRulesPage({
     return (
       <section aria-labelledby={`heading-${track}`} className="grid gap-4">
         <div className="grid gap-1">
-          <h2
-            id={`heading-${track}`}
-            className="text-xl font-extrabold tracking-[-0.02em] sm:text-2xl"
-          >
+          <h2 id={`heading-${track}`} className="text-xl font-extrabold tracking-[-0.02em]">
             Trilha {TRACK_LABELS[track].toLowerCase()}
           </h2>
           <p className="text-muted-foreground text-sm">{TRACK_INTRO[track]}</p>

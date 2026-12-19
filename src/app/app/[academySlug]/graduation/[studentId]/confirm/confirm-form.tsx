@@ -270,7 +270,7 @@ export function ConfirmBeltForm({
           <option value="adults">{TRACK_LABELS.adults} (16 anos ou mais no ano)</option>
         </SelectField>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <SelectField
             label="Faixa"
             errors={err("levelId")}
@@ -302,7 +302,7 @@ export function ConfirmBeltForm({
           </Notice>
         ) : null}
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <Field
             label="Na faixa desde"
             type="date"

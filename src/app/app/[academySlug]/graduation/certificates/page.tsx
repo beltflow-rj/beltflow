@@ -333,7 +333,7 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
             >
               <h2
                 id="sem-certificado-titulo"
-                className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em] sm:text-2xl"
+                className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em]"
               >
                 Sem certificado
                 <span className="text-muted-foreground text-sm font-normal tabular-nums">
@@ -362,7 +362,7 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
             >
               <h2
                 id="emitidos-titulo"
-                className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em] sm:text-2xl"
+                className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em]"
               >
                 Emitidos
                 <span className="text-muted-foreground text-sm font-normal tabular-nums">

@@ -47,7 +47,7 @@ export function BeltDistributionCard({
     <Card className={className}>
       <CardHeader className="grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 px-6 pt-1 sm:px-8 sm:pt-3">
         <CardTitle>
-          <h2 className="text-xl font-extrabold tracking-[-0.02em] sm:text-2xl">Alunos por faixa</h2>
+          <h2 className="text-xl font-extrabold tracking-[-0.02em]">Alunos por faixa</h2>
         </CardTitle>
         <p className="text-muted-foreground text-sm tabular-nums">{studentsText(total)}</p>
         <CardDescription className="col-span-2">
