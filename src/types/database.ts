@@ -187,6 +187,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"belt_levels": {
+                  Row: {
+                    "academy_id": string,"active": boolean,"belt": Database["public"]['Enums']["belt_color"],"belt_min_classes": number | null,"created_at": string,"degree_min_classes": number | null,"degree_min_months": number | null,"id": string,"max_degrees": number,"min_months_in_belt": number | null,"position": number,"require_all_degrees": boolean,"system_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"active"?: boolean,"belt": Database["public"]['Enums']["belt_color"],"belt_min_classes"?: number | null,"created_at"?: string,"degree_min_classes"?: number | null,"degree_min_months"?: number | null,"id"?: string,"max_degrees"?: number,"min_months_in_belt"?: number | null,"position": number,"require_all_degrees"?: boolean,"system_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"active"?: boolean,"belt"?: Database["public"]['Enums']["belt_color"],"belt_min_classes"?: number | null,"created_at"?: string,"degree_min_classes"?: number | null,"degree_min_months"?: number | null,"id"?: string,"max_degrees"?: number,"min_months_in_belt"?: number | null,"position"?: number,"require_all_degrees"?: boolean,"system_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "belt_levels_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "belt_levels_academy_id_system_id_fkey"
+      columns: ["academy_id","system_id"]
+isOneToOne: false
+      referencedRelation: "belt_systems"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
+                },"belt_systems": {
+                  Row: {
+                    "academy_id": string,"created_at": string,"id": string,"reviewed_at": string | null,"reviewed_by": string | null,"template_version": string,"track": Database["public"]['Enums']["belt_track"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"created_at"?: string,"id"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"template_version"?: string,"track": Database["public"]['Enums']["belt_track"],"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"created_at"?: string,"id"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"template_version"?: string,"track"?: Database["public"]['Enums']["belt_track"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "belt_systems_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "belt_systems_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"class_enrollments": {
                   Row: {
                     "academy_id": string,"class_id": string,"created_at": string,"ended_by": string | null,"ends_on": string | null,"enrolled_by": string | null,"id": string,"starts_on": string,"student_id": string
@@ -345,6 +397,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"graduations": {
+                  Row: {
+                    "academy_id": string,"approved_at": string,"approved_by": string,"approver_belt": Database["public"]['Enums']["belt_color"],"approver_degree": number | null,"approver_name": string,"belt_since": string | null,"criteria_snapshot": NonNullable<Json>,"degree": number,"graduated_on": string,"id": string,"justification": string | null,"kind": Database["public"]['Enums']["graduation_kind"],"level_id": string,"notes": string | null,"official_exceptions": (string)[],"prior_kids_belt": Database["public"]['Enums']["belt_color"] | null,"student_id": string,"void_reason": string | null,"voided_at": string | null,"voided_by": string | null,"voider_name": string | null,"within_academy": boolean,"within_official": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"approved_at"?: string,"approved_by": string,"approver_belt": Database["public"]['Enums']["belt_color"],"approver_degree"?: number | null,"approver_name": string,"belt_since"?: string | null,"criteria_snapshot": NonNullable<Json>,"degree": number,"graduated_on": string,"id"?: string,"justification"?: string | null,"kind": Database["public"]['Enums']["graduation_kind"],"level_id": string,"notes"?: string | null,"official_exceptions"?: (string)[],"prior_kids_belt"?: Database["public"]['Enums']["belt_color"] | null,"student_id": string,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null,"voider_name"?: string | null,"within_academy": boolean,"within_official": boolean
+                  }
+                  Update: {
+                    "academy_id"?: string,"approved_at"?: string,"approved_by"?: string,"approver_belt"?: Database["public"]['Enums']["belt_color"],"approver_degree"?: number | null,"approver_name"?: string,"belt_since"?: string | null,"criteria_snapshot"?: NonNullable<Json>,"degree"?: number,"graduated_on"?: string,"id"?: string,"justification"?: string | null,"kind"?: Database["public"]['Enums']["graduation_kind"],"level_id"?: string,"notes"?: string | null,"official_exceptions"?: (string)[],"prior_kids_belt"?: Database["public"]['Enums']["belt_color"] | null,"student_id"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null,"voider_name"?: string | null,"within_academy"?: boolean,"within_official"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "graduations_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "graduations_academy_id_level_id_fkey"
+      columns: ["academy_id","level_id"]
+isOneToOne: false
+      referencedRelation: "belt_levels"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "graduations_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
                 },"guardians": {
                   Row: {
                     "academy_id": string,"created_at": string,"created_by": string | null,"email": string | null,"full_name": string,"id": string,"phone": string | null,"profile_id": string | null,"search_name": string,"updated_at": string
@@ -495,6 +579,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"student_ranks": {
+                  Row: {
+                    "academy_id": string,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"graduation_id": string,"id": string,"last_graduated_on": string,"level_id": string,"student_id": string,"track": Database["public"]['Enums']["belt_track"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"graduation_id": string,"id"?: string,"last_graduated_on": string,"level_id": string,"student_id": string,"track": Database["public"]['Enums']["belt_track"]
+                  }
+                  Update: {
+                    "academy_id"?: string,"belt"?: Database["public"]['Enums']["belt_color"],"belt_since"?: string,"degree"?: number,"graduation_id"?: string,"id"?: string,"last_graduated_on"?: string,"level_id"?: string,"student_id"?: string,"track"?: Database["public"]['Enums']["belt_track"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_ranks_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_ranks_academy_id_graduation_id_fkey"
+      columns: ["academy_id","graduation_id"]
+isOneToOne: false
+      referencedRelation: "graduations"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_ranks_academy_id_level_id_fkey"
+      columns: ["academy_id","level_id"]
+isOneToOne: false
+      referencedRelation: "belt_levels"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_ranks_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
                 },"student_status_events": {
                   Row: {
                     "academy_id": string,"changed_at": string,"changed_by": string | null,"from_status": Database["public"]['Enums']["student_status"] | null,"id": number,"reason": string | null,"student_id": string,"to_status": Database["public"]['Enums']["student_status"]
@@ -571,6 +693,9 @@ isOneToOne: false
 "add_student_note":
 { Args: { "p_body": string,"p_student_id": string }; Returns: string
                            },
+"approve_graduation":
+{ Args: { "p_degree": number,"p_graduated_on": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_official_exceptions": (string)[],"p_student_id": string }; Returns: string
+                           },
 "cancel_session":
 { Args: { "p_reason": string,"p_session_id": string }; Returns: undefined
                            },
@@ -582,6 +707,9 @@ isOneToOne: false
                            },
 "close_session":
 { Args: { "p_session_id": string }; Returns: number
+                           },
+"confirm_starting_belt":
+{ Args: { "p_belt_since": string,"p_degree": number,"p_degree_since": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_prior_kids_belt": Database["public"]['Enums']["belt_color"],"p_student_id": string }; Returns: string
                            },
 "create_academy":
 { Args: { "p_name": string,"p_owner_email": string,"p_slug": string }; Returns: {
@@ -608,6 +736,11 @@ isOneToOne: false
               "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string
             }[]
                            },
+"graduation_eligibility":
+{ Args: { "p_academy_id": string,"p_on": string,"p_student_id": string }; Returns: {
+              "belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"birth_date": string,"criteria": Json,"declared_belt": Database["public"]['Enums']["belt_color"],"declared_degree": number,"degree": number,"full_name": string,"last_graduated_on": string,"reductions": Json,"situation": string,"status": Database["public"]['Enums']["student_status"],"step_kind": string,"student_id": string,"target_belt": Database["public"]['Enums']["belt_color"],"target_degree": number,"target_level_id": string,"track": Database["public"]['Enums']["belt_track"],"warnings": Json,"within_academy": boolean,"within_official": boolean,"year_age": number
+            }[]
+                           },
 "is_platform_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -626,6 +759,9 @@ isOneToOne: false
 "revoke_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
+"save_belt_system":
+{ Args: { "p_levels": Json,"p_system_id": string }; Returns: undefined
+                           },
 "save_class":
 { Args: { "p_academy_id": string,"p_audience": Database["public"]['Enums']["class_audience"],"p_capacity": number,"p_class_id": string,"p_default_instructor_id": string,"p_max_age": number,"p_min_age": number,"p_name": string,"p_schedules": Json }; Returns: string
                            },
@@ -634,6 +770,9 @@ isOneToOne: false
                            },
 "set_class_archived":
 { Args: { "p_archived": boolean,"p_class_id": string }; Returns: undefined
+                           },
+"set_graduation_approver":
+{ Args: { "p_allowed": boolean,"p_membership_id": string }; Returns: undefined
                            },
 "set_session_instructor":
 { Args: { "p_instructor_id": string,"p_session_id": string }; Returns: undefined
@@ -647,6 +786,11 @@ isOneToOne: false
 "student_attendance_summary":
 { Args: { "p_from": string,"p_student_id": string,"p_to": string }; Returns: {
               "absent": number,"excused": number,"present": number,"rate": number
+            }[]
+                           },
+"student_belts":
+{ Args: { "p_academy_id": string }; Returns: {
+              "belt": Database["public"]['Enums']["belt_color"],"degree": number,"student_id": string,"track": Database["public"]['Enums']["belt_track"]
             }[]
                            },
 "student_status_reasons":
@@ -668,10 +812,13 @@ isOneToOne: false
                            },
 "update_student":
 { Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_phone": string,"p_student_id": string }; Returns: undefined
+                           },
+"void_graduation":
+{ Args: { "p_graduation_id": string,"p_reason": string }; Returns: undefined
                            }
           }
           Enums: {
-            "academy_role": "owner"|"admin"|"instructor"|"financial","academy_status": "active"|"suspended","attendance_status": "present"|"absent"|"excused","belt_color": "white"|"grey_white"|"grey"|"grey_black"|"yellow_white"|"yellow"|"yellow_black"|"orange_white"|"orange"|"orange_black"|"green_white"|"green"|"green_black"|"blue"|"purple"|"brown"|"black"|"red_black"|"red_white"|"red","class_audience": "kids"|"adults"|"all","guardian_relationship": "mother"|"father"|"legal_guardian"|"grandparent"|"other","membership_status": "active"|"suspended"|"removed","session_status": "open"|"closed"|"cancelled","student_status": "experimental"|"active"|"on_leave"|"inactive"|"cancelled"
+            "academy_role": "owner"|"admin"|"instructor"|"financial","academy_status": "active"|"suspended","attendance_status": "present"|"absent"|"excused","belt_color": "white"|"grey_white"|"grey"|"grey_black"|"yellow_white"|"yellow"|"yellow_black"|"orange_white"|"orange"|"orange_black"|"green_white"|"green"|"green_black"|"blue"|"purple"|"brown"|"black"|"red_black"|"red_white"|"red","belt_track": "kids"|"adults","class_audience": "kids"|"adults"|"all","graduation_kind": "starting_point"|"promotion"|"track_change","guardian_relationship": "mother"|"father"|"legal_guardian"|"grandparent"|"other","membership_status": "active"|"suspended"|"removed","session_status": "open"|"closed"|"cancelled","student_status": "experimental"|"active"|"on_leave"|"inactive"|"cancelled"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -787,7 +934,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "academy_role": ["owner", "admin", "instructor", "financial"],"academy_status": ["active", "suspended"],"attendance_status": ["present", "absent", "excused"],"belt_color": ["white", "grey_white", "grey", "grey_black", "yellow_white", "yellow", "yellow_black", "orange_white", "orange", "orange_black", "green_white", "green", "green_black", "blue", "purple", "brown", "black", "red_black", "red_white", "red"],"class_audience": ["kids", "adults", "all"],"guardian_relationship": ["mother", "father", "legal_guardian", "grandparent", "other"],"membership_status": ["active", "suspended", "removed"],"session_status": ["open", "closed", "cancelled"],"student_status": ["experimental", "active", "on_leave", "inactive", "cancelled"]
+            "academy_role": ["owner", "admin", "instructor", "financial"],"academy_status": ["active", "suspended"],"attendance_status": ["present", "absent", "excused"],"belt_color": ["white", "grey_white", "grey", "grey_black", "yellow_white", "yellow", "yellow_black", "orange_white", "orange", "orange_black", "green_white", "green", "green_black", "blue", "purple", "brown", "black", "red_black", "red_white", "red"],"belt_track": ["kids", "adults"],"class_audience": ["kids", "adults", "all"],"graduation_kind": ["starting_point", "promotion", "track_change"],"guardian_relationship": ["mother", "father", "legal_guardian", "grandparent", "other"],"membership_status": ["active", "suspended", "removed"],"session_status": ["open", "closed", "cancelled"],"student_status": ["experimental", "active", "on_leave", "inactive", "cancelled"]
           }
         }
 } as const

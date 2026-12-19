@@ -65,6 +65,17 @@ export const can = {
   takeAttendance: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeAttendanceDetails: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeAttendanceRate: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  // Sprint 04 (graduação): RPCs e RLS de cada permissão no bloco do fim do arquivo.
+  seeCurrentBelt: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  seeGraduation: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  manageGraduationRules: (r: AcademyRole) => r === "owner",
+  grantGraduationApproval: (r: AcademyRole) => r === "owner",
+  /**
+   * Só o PORTÃO DO PAPEL das RPCs de aprovação (dono e professor). Nunca decide sozinho: o professor
+   * precisa da marca "graduation.approve". Use canApproveGraduation e canVoidGraduation; um teste
+   * estático falha se este nome aparecer fora deste arquivo e do db-mirror.
+   */
+  graduationApproverRole: (r: AcademyRole) => r === "owner" || r === "instructor",
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -125,4 +136,44 @@ export function canEditSession(
  */
 export function canChooseAttendancePeriod(role: AcademyRole): boolean {
   return can.seeAttendanceDetails(role);
+}
+
+// ---------------------------------------------------------------------------
+// Sprint 04 — graduação. Espelho das checagens das RPCs e da RLS
+// (supabase/migrations/20261221000100_graduation.sql):
+//   seeCurrentBelt           student_belts                                todos os papéis (D-S4-13)
+//   seeGraduation            graduation_eligibility; RLS de belt_systems,
+//                            belt_levels, graduations e student_ranks     dono, admin, professor
+//   manageGraduationRules    save_belt_system                             dono (D-S4-2)
+//   grantGraduationApproval  set_graduation_approver                      dono (D-S4-2)
+//   graduationApproverRole   confirm_starting_belt, approve_graduation,
+//                            void_graduation (portão do papel)            dono, professor; o professor
+//                            só com a marca (canApproveGraduation, D-S4-1)
+// A ficha de professor com faixa (D-S4-14) o banco confere à parte (approver_profile_required).
+// ---------------------------------------------------------------------------
+
+/** Permissão extra do vínculo que dá poder de aprovar graduação (academy_memberships.permissions). */
+export const GRADUATION_APPROVE = "graduation.approve";
+/** Todas as permissões extras aceitas pelo CHECK de academy_memberships.permissions. */
+export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE] as const;
+
+/** O vínculo pode confirmar faixa e aprovar graduação? Dono, ou professor com a marca. */
+export function canApproveGraduation(role: AcademyRole, permissions: readonly string[]): boolean {
+  if (!can.graduationApproverRole(role)) return false;
+  return role === "owner" || permissions.includes(GRADUATION_APPROVE);
+}
+
+/**
+ * O vínculo pode anular esta graduação (D-S4-12)? Só aprovador; o dono anula qualquer passo, o
+ * professor com a marca só o que ele mesmo aprovou. O banco ainda confere que é o passo ativo mais
+ * recente do aluno (graduation_not_latest).
+ */
+export function canVoidGraduation(
+  role: AcademyRole,
+  permissions: readonly string[],
+  approvedBy: string,
+  userId: string,
+): boolean {
+  if (!canApproveGraduation(role, permissions)) return false;
+  return role === "owner" || approvedBy === userId;
 }

@@ -52,6 +52,33 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   reason_required: "Informe o motivo do cancelamento (de 3 a 300 caracteres).",
   invalid_attendance: "Não foi possível registrar: revise as marcações.",
   invalid_period: "Período inválido.",
+  // Sprint 04 — graduação
+  belt_not_confirmed: "Confirme a faixa atual do aluno antes de registrar uma graduação.",
+  belt_already_confirmed:
+    "A faixa deste aluno já foi confirmada. Ela muda só por graduação aprovada.",
+  student_not_graduable:
+    "Este aluno não pode ser graduado agora (arquivado, inativo ou cancelado).",
+  graduation_not_forward:
+    "A graduação precisa ser um passo à frente da faixa atual, e este passo já foi registrado.",
+  graduation_date_invalid:
+    "Revise a data: entre a última graduação e hoje, e nunca antes do nascimento.",
+  justification_required:
+    "Escreva a justificativa (de 10 a 500 caracteres): este passo fica fora da regra da IBJJF ou do critério da academia.",
+  degree_out_of_range: "Este grau não existe para esta faixa.",
+  belt_level_inactive: "Esta faixa está desligada nos critérios da academia.",
+  graduation_not_latest: "Só a graduação mais recente do aluno pode ser anulada.",
+  graduation_voided: "Esta graduação já foi anulada.",
+  void_reason_required: "Escreva o motivo da anulação (de 10 a 300 caracteres).",
+  void_not_own: "Você só pode anular as graduações que você aprovou. Peça ao dono.",
+  cannot_graduate_self: "Ninguém aprova a própria graduação. Outra pessoa precisa aprovar.",
+  approver_profile_required:
+    "Para aprovar graduações, sua ficha de professor precisa estar ativa e com a faixa preenchida.",
+  approver_must_be_instructor: "Só professores ativos podem aprovar graduações.",
+  invalid_official_exception: "Esta exceção oficial não vale para este passo.",
+  birth_date_after_graduation:
+    "A data de nascimento não pode ser posterior à primeira faixa registrada no histórico.",
+  invalid_belt_rules: "Revise os critérios: algum valor está fora do permitido.",
+  invalid_graduation_input: "Revise os dados da graduação.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";
