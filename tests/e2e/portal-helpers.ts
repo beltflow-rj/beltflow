@@ -9,7 +9,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
-import { PORTAL_TERMS_VERSION } from "@/components/portal/terms";
+import { PORTAL_TERMS_VERSION, PORTAL_TERMS_VERSION_LABEL } from "@/components/portal/terms";
 
 import { type Client, DEMO_ACADEMY_ID, letterSuffix } from "./certificates-helpers";
 import {
@@ -261,8 +261,10 @@ export async function inviteFromSection(page: Page): Promise<string> {
   await expect(created.getByRole("button", { name: "Copiar link" })).toBeVisible();
   await expect(created.getByRole("button", { name: "Copiar mensagem" })).toBeVisible();
   const text = await created.innerText();
-  // A mensagem pronta: o nome da academia e o link, sem outro dado pessoal.
+  // A mensagem pronta: o nome da academia, o e-mail a usar (mascarado), a validade e o link.
   expect(text).toContain("Academia Demo");
+  expect(text).toMatch(/com o e-mail \S\*\*\*@\S+\./);
+  expect(text).toMatch(/O link vale até \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}, uma vez só: /);
   const token = /\/invite\/portal\/([A-Za-z0-9_-]{43})/.exec(text)?.[1];
   expect(token, "o link do convite não apareceu").toBeTruthy();
   return token!;
@@ -292,15 +294,25 @@ export async function signUpAndAccept(
   const invitePath = `/invite/portal/${token}`;
   await page.context().clearCookies();
   await page.goto(invitePath);
-  await expect(page.getByText("Para aceitar, entre ou crie uma conta")).toBeVisible();
+  // Sem sessão, a tela diz qual e-mail usar; "Criar conta" é a ação principal.
+  await expect(
+    page.getByText("com o mesmo e-mail que a academia tem no seu cadastro"),
+  ).toBeVisible();
   const create = page.getByRole("link", { name: "Criar conta" });
   await expect(create).toHaveAttribute("href", `/signup?next=${encodeURIComponent(invitePath)}`);
+  await expect(create).toHaveAttribute("data-variant", "action");
+  await expect(page.getByRole("link", { name: "Já tenho conta" })).toHaveAttribute(
+    "href",
+    `/login?next=${encodeURIComponent(invitePath)}`,
+  );
 
   await signUpAndConfirm(page, fullName, email, invitePath);
   await page.waitForURL((url) => url.pathname === invitePath);
 
   await expect(page.getByRole("heading", { name: "Convite para o portal" })).toBeVisible();
-  await expect(page.getByText(`versão ${PORTAL_TERMS_VERSION}`)).toBeVisible();
+  // A versão técnica não aparece; a versão em palavras, sim (a técnica vai no aceite).
+  await expect(page.getByText(PORTAL_TERMS_VERSION_LABEL)).toBeVisible();
+  await expect(page.getByText(PORTAL_TERMS_VERSION)).toHaveCount(0);
   const accept = page.getByLabel(
     "Li e aceito os termos de uso e a política de privacidade da BeltFlow.",
   );

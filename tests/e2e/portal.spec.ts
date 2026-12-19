@@ -45,6 +45,17 @@ async function getWithSession(page: Page, href: string) {
 async function expectPortal404(page: Page, href: string) {
   await page.goto(href);
   await expectNotFound(page);
+  // Dentro do portal, a saída é o portal, nunca o painel da equipe.
+  await expect(page.getByRole("link", { name: "Voltar ao portal" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voltar ao painel" })).toHaveCount(0);
+}
+
+/** O responsável está vendo este filho: o "Acompanhando:" do topo aponta para ele. */
+async function expectFollowing(page: Page, fullName: string) {
+  const switcher = page.getByRole("navigation", { name: "Escolher aluno" });
+  const current = switcher.locator('a[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveAttribute("title", fullName);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -184,7 +195,8 @@ test.describe("P2 — o responsável vê só os filhos menores com vínculo conf
     await page.waitForURL(
       (url) => url.pathname === portalUrl() && url.searchParams.get("aluno") === SEED_STUDENTS.davi,
     );
-    await expect(page.getByText("Acompanhando Davi Ramos (fictício)")).toBeVisible();
+    await expectFollowing(page, "Davi Ramos (fictício)");
+    await expect(page.getByText("Acompanhando:")).toBeVisible();
     await expect(page.getByText("A faixa de Davi hoje:")).toBeVisible();
 
     // O seletor dos filhos troca de aluno e mantém a aba.
@@ -266,6 +278,16 @@ test.describe("P3 — menor não recebe convite", () => {
     await expect(caio.getByText("Convite vencido")).toBeVisible();
     await expect(caio.getByText("Menores não têm conta")).toHaveCount(0);
     await expect(caio.getByRole("button", { name: "Convidar" })).toBeVisible();
+    // O convite vencido já não funciona: só "Convidar" de novo, sem "Revogar convite".
+    await expect(caio.getByRole("button", { name: "Revogar convite" })).toHaveCount(0);
+
+    // Na lista, o convite vencido não conta como "Convite pendente": o Caio fica em "Sem acesso".
+    const list = (portal: string) =>
+      `/app/${DEMO_SLUG}/students?portal=${portal}&q=${encodeURIComponent("Caio Dezoito")}`;
+    await page.goto(list("pending"));
+    await expect(page.getByRole("link", { name: /Caio Dezoito/ })).toHaveCount(0);
+    await page.goto(list("none"));
+    await expect(page.getByRole("link", { name: /Caio Dezoito/ }).first()).toBeVisible();
   });
 });
 
@@ -308,6 +330,14 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       // 2. A pessoa abre o link, cria a conta, vê os termos, aceita e entra no portal.
       await signUpAndAccept(page, token, name, email);
       await expect(page.getByRole("heading", { level: 1, name: "Oss, Rita!" })).toBeVisible();
+      // O aviso do aceite aparece uma vez: o `?bem-vindo=1` sai da URL e não volta ao recarregar.
+      await expect(
+        page.getByRole("status").filter({ hasText: "Pronto, acesso liberado." }),
+      ).toBeVisible();
+      await expect.poll(() => new URL(page.url()).searchParams.has("bem-vindo")).toBe(false);
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1, name: "Oss, Rita!" })).toBeVisible();
+      await expect(page.getByText("Pronto, acesso liberado.")).toHaveCount(0);
       const { data: invitation } = await owner
         .from("portal_invitations")
         .select("accepted_at, accepted_terms_version")
@@ -322,6 +352,10 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
         page.getByText("Este convite já foi aceito. Entre no portal pela sua conta."),
       ).toBeVisible();
       await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Ir para o portal" })).toHaveAttribute(
+        "href",
+        "/portal",
+      );
       const self = await supabaseAs(email, PASSWORD);
       const again = await self.rpc("accept_portal_invitation", {
         p_token: token,
@@ -352,7 +386,9 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       await expect(
         page.getByRole("heading", { level: 1, name: "Esta conta não tem acesso ao portal agora" }),
       ).toBeVisible();
-      await expect(page.getByText("A academia ainda precisa confirmar o seu vínculo")).toHaveCount(0);
+      await expect(page.getByText("A academia ainda precisa confirmar o seu vínculo")).toHaveCount(
+        0,
+      );
     } finally {
       await team.close();
     }
@@ -427,9 +463,9 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       await expect(page.getByRole("link", { name: new RegExp(almost) })).toBeVisible();
       await expect(page.getByText(adult)).toHaveCount(0);
       await page.goto(portalUrl(DEMO_SLUG, "", kidId));
-      await expect(page.getByText(`Acompanhando ${kid}`)).toBeVisible();
+      await expectFollowing(page, kid);
       await page.goto(portalUrl(DEMO_SLUG, "", almostId));
-      await expect(page.getByText(`Acompanhando ${almost}`)).toBeVisible();
+      await expectFollowing(page, almost);
       await expectPortal404(page, portalUrl(DEMO_SLUG, "", adultId));
 
       // 5. Revogar o acesso do responsável corta na hora.
@@ -517,6 +553,7 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
       await page.goto("/invite/portal/curto-demais");
       await expect(page.getByText("Link de convite inválido.")).toBeVisible();
+      await expect(page.getByText("Peça um novo link à academia.")).toBeVisible();
     } finally {
       await team.close();
     }

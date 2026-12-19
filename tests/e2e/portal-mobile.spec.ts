@@ -7,6 +7,7 @@ import {
   PORTAL,
   portalPdfUrl,
   portalUrl,
+  SEED_STUDENTS,
   seedPortalData,
 } from "./portal-helpers";
 
@@ -35,7 +36,36 @@ test.describe("P8 — portal no celular", () => {
       .locator('[data-slot="card"]')
       .filter({ has: page.getByRole("heading", { name: "Mensalidade", exact: true }) });
     await expect(invoice.getByText(/^R\$\s?\d/)).toBeInViewport({ ratio: 1 });
-    await expect(invoice.getByText(/^Vence em \d{2}\/\d{2}\/\d{4}$/)).toBeInViewport({ ratio: 1 });
+    // "Vence em" ou, já vencida, "Venceu em".
+    await expect(invoice.getByText(/^Venc(e|eu) em \d{2}\/\d{2}\/\d{4}$/)).toBeInViewport({
+      ratio: 1,
+    });
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("a aba aberta e o filho escolhido aparecem inteiros, sem rolar a página", async ({
+    page,
+  }) => {
+    await loginAs(page, PORTAL.guardian);
+    await page.waitForURL((url) => url.pathname === "/portal");
+    // Lia é a segunda pílula do seletor; Mensalidades fica no fim da faixa de abas.
+    await page.goto(portalUrl(DEMO_SLUG, "mensalidades", SEED_STUDENTS.lia));
+    await expect(page.getByRole("heading", { level: 1, name: "Mensalidades" })).toBeVisible();
+    const tab = page
+      .getByRole("navigation", { name: "Portal" })
+      .getByRole("link", { name: "Mensalidades" });
+    await waitForHydration(tab);
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    const chosen = page
+      .getByRole("navigation", { name: "Escolher aluno" })
+      .locator('a[aria-current="page"]');
+    await expect(chosen).toHaveAttribute("title", "Lia Ramos (fictício)");
+    await expect(chosen).toBeInViewport({ ratio: 1 });
+    // A pílula mostra só o primeiro nome; o nome inteiro fica no title e no nome acessível.
+    await expect(chosen).toContainText("Lia");
+    await expect(chosen.locator("[aria-hidden]").last()).toHaveText("Lia");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expectNoHorizontalScroll(page);
   });
 
