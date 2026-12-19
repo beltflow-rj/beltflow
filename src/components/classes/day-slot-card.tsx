@@ -142,16 +142,25 @@ export function DaySlotCard({ slug, slot }: { slug: string; slot: DaySlot }) {
   );
 }
 
-/** Aula do dia em uma linha (card "Chamadas de hoje" do início). */
+/**
+ * Aula do dia em uma linha (card "Agenda de hoje" da Visão geral, design v2): horário, turma,
+ * professor e estado; a ação embaixo, alinhada ao nome. O cartão é estreito no computador (fica ao
+ * lado do destaque), por isso a linha se arranja pela largura do cartão (container query).
+ */
 export function DaySlotSummary({ slug, slot }: { slug: string; slot: DaySlot }) {
   return (
-    <li className="grid min-w-0 gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4">
-      <p className="font-semibold tabular-nums">{formatTimeRange(slot.startTime, slot.endTime)}</p>
+    <li className="grid min-w-0 grid-cols-[6.25rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 py-4 first:pt-0 last:pb-0">
+      <p className="pt-0.5 text-[0.9375rem] leading-6 font-bold tabular-nums">
+        {formatTimeRange(slot.startTime, slot.endTime)}
+      </p>
       <div className="grid min-w-0 justify-items-start gap-1">
-        <p className="font-semibold wrap-anywhere">{slot.className}</p>
+        <p className="leading-6 font-bold wrap-anywhere">{slot.className}</p>
+        {slot.instructor ? (
+          <p className="text-muted-foreground text-sm wrap-anywhere">{slot.instructor.fullName}</p>
+        ) : null}
         <SlotState slot={slot} />
       </div>
-      <DaySlotAction slug={slug} slot={slot} />
+      <DaySlotAction slug={slug} slot={slot} className="col-start-2 sm:w-fit" />
     </li>
   );
 }
