@@ -478,7 +478,7 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     // Rodando de novo: nada a gerar, sem o botão, e o banco não duplica.
     await page.goto(financeUrl({ month: monthParam(next) }));
     await expect(generate_.getByText(`Nada a gerar em ${nextLabel} agora.`)).toBeVisible();
-    await expect(generate_.getByText("0 mensalidades serão geradas.")).toBeVisible();
+    await expect(generate_.getByText("0 mensalidades serão geradas.")).toHaveCount(0);
     await expect(generate_.getByRole("button", { name: /Gerar mensalidades de/ })).toHaveCount(0);
     expect(await generate(owner, next)).toBe(0);
     const { count } = await owner
@@ -735,7 +735,7 @@ test.describe("Sprint 05 — tela Financeiro", () => {
       await expect(definition(summary, "Recebido").locator("span").first()).toHaveText(
         formatBRL(rpc.received),
       );
-      await expect(definition(summary, "Em aberto").locator("span").first()).toHaveText(
+      await expect(definition(summary, "A receber").locator("span").first()).toHaveText(
         formatBRL(rpc.open),
       );
       await expect(definition(summary, "Vencido").locator("span").first()).toHaveText(
@@ -1147,7 +1147,7 @@ async function expectFinanceCardMatchesRpc(page: Page, email: string) {
     `${rpc.invoices} ${rpc.invoices === 1 ? "mensalidade" : "mensalidades"}, sem as canceladas`,
   );
   await expect(definition(finance, "Recebido")).toHaveText(formatBRL(rpc.received));
-  await expect(definition(finance, "Em aberto")).toHaveText(formatBRL(rpc.open));
+  await expect(definition(finance, "A receber")).toHaveText(formatBRL(rpc.open));
   await expect(definition(finance, "Vencido")).toHaveText(formatBRL(rpc.overdue));
   const delinquency =
     rpc.delinquency === null

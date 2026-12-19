@@ -10,6 +10,7 @@ import { generateInvoicesAction } from "@/features/finance/actions";
 import type { GenerationPreview } from "@/lib/finance/domain";
 import { GENERATE_FIELDS } from "@/lib/finance/form-data";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 import { generationPreviewLines } from "./view";
 
@@ -74,32 +75,43 @@ export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
     triggerRef.current?.focus();
   }
 
+  // Nada a gerar (mês já gerado): só uma linha curta, para não empurrar a lista para baixo no
+  // celular. A contagem "0 mensalidades serão geradas" não aparece; o resto da prévia, sim.
+  const compact = nothingToGenerate && !succeeded;
+  const previewLines = preview
+    ? generationPreviewLines(preview).slice(nothingToGenerate ? 1 : 0)
+    : [];
+
   return (
-    <section aria-labelledby="generate-title" className="bg-card grid gap-3 rounded-xl border p-4">
+    <section
+      aria-labelledby="generate-title"
+      className={cn("bg-card grid rounded-xl border", compact ? "gap-1 px-4 py-3" : "gap-3 p-4")}
+    >
       <div>
-        <h2 id="generate-title" className="text-lg">
+        <h2 id="generate-title" className={compact ? "text-base" : "text-lg"}>
           {label}
         </h2>
+        {compact ? <p className="text-sm">Nada a gerar em {monthLabel} agora.</p> : null}
         {preview ? (
-          <ul className="text-muted-foreground mt-1 grid gap-0.5 text-sm">
-            {generationPreviewLines(preview).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          previewLines.length > 0 ? (
+            <ul className="text-muted-foreground mt-1 grid gap-0.5 text-sm">
+              {previewLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null
         ) : (
           <p className="text-muted-foreground mt-1 text-sm">
             Não foi possível conferir agora quantas serão geradas. Ao gerar, o BeltFlow informa o
             número.
           </p>
         )}
-        <p className="text-muted-foreground mt-1 text-sm">
-          Uma por aluno com plano no mês. Rodar de novo não duplica.
-        </p>
+        {compact ? null : (
+          <p className="text-muted-foreground mt-1 text-sm">
+            Uma por aluno com plano no mês. Rodar de novo não duplica.
+          </p>
+        )}
       </div>
-
-      {nothingToGenerate && !succeeded ? (
-        <p className="text-sm">Nada a gerar em {monthLabel} agora.</p>
-      ) : null}
 
       <div ref={resultRef} tabIndex={-1} className="rounded-lg empty:hidden">
         {succeeded ? <FormMessage state={state} /> : null}

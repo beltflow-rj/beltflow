@@ -121,28 +121,33 @@ export default async function FinancePage({ params, searchParams }: Props) {
         </Button>
       </div>
 
-      <nav aria-label="Escolher o mês" className="flex flex-wrap items-end gap-2">
-        {view.previous ? (
-          <Button asChild variant="outline" className="size-11 p-0">
-            <Link
-              href={href({ month: view.previous })}
-              aria-label={`Mês anterior: ${formatCompetence(`${view.previous}-01`)}`}
-            >
-              <ChevronLeft aria-hidden />
-            </Link>
-          </Button>
-        ) : null}
-        <Form action={financePath(slug)} className="flex flex-wrap items-end gap-2">
+      {/* Seta, mês e seta numa linha só (no celular, o seletor ocupa o espaço entre as setas);
+          "Ver mês" e "Voltar ao mês atual" vêm ao lado ou, sem espaço, na linha de baixo. Sem seta
+          no limite, o lugar dela fica vazio para o seletor não pular de posição. */}
+      <nav aria-label="Escolher o mês" className="grid gap-1.5">
+        <Label htmlFor="finance-month">Mês</Label>
+        <Form action={financePath(slug)} className="flex flex-wrap items-center gap-2">
           {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
           {q ? <input type="hidden" name="q" value={q} /> : null}
-          <div className="grid gap-1.5">
-            <Label htmlFor="finance-month">Mês</Label>
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            {view.previous ? (
+              <Button asChild variant="outline" className="size-11 shrink-0 p-0">
+                <Link
+                  href={href({ month: view.previous })}
+                  aria-label={`Mês anterior: ${formatCompetence(`${view.previous}-01`)}`}
+                >
+                  <ChevronLeft aria-hidden />
+                </Link>
+              </Button>
+            ) : (
+              <span className="size-11 shrink-0" aria-hidden />
+            )}
             <NativeSelect
               key={view.month}
               id="finance-month"
               name="month"
               defaultValue={view.month}
-              className="w-52"
+              className="min-w-0 flex-1 sm:w-60 sm:flex-none"
             >
               {monthOptions(view.month, settings).map((m) => (
                 <option key={m} value={m}>
@@ -151,27 +156,29 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 </option>
               ))}
             </NativeSelect>
+            {view.next ? (
+              <Button asChild variant="outline" className="size-11 shrink-0 p-0">
+                <Link
+                  href={href({ month: view.next })}
+                  aria-label={`Mês seguinte: ${formatCompetence(`${view.next}-01`)}`}
+                >
+                  <ChevronRight aria-hidden />
+                </Link>
+              </Button>
+            ) : (
+              <span className="size-11 shrink-0" aria-hidden />
+            )}
           </div>
           <Button type="submit" variant="outline" className="h-11 px-4">
             <CalendarDays aria-hidden />
             Ver mês
           </Button>
+          {view.isCurrent ? null : (
+            <Button asChild variant="ghost" className="h-11 px-4">
+              <Link href={href({ month: currentMonth })}>Voltar ao mês atual</Link>
+            </Button>
+          )}
         </Form>
-        {view.next ? (
-          <Button asChild variant="outline" className="size-11 p-0">
-            <Link
-              href={href({ month: view.next })}
-              aria-label={`Mês seguinte: ${formatCompetence(`${view.next}-01`)}`}
-            >
-              <ChevronRight aria-hidden />
-            </Link>
-          </Button>
-        ) : null}
-        {view.isCurrent ? null : (
-          <Button asChild variant="ghost" className="h-11 px-4">
-            <Link href={href({ month: currentMonth })}>Voltar ao mês atual</Link>
-          </Button>
-        )}
       </nav>
 
       {view.rejected ? (
@@ -215,50 +222,55 @@ export default async function FinancePage({ params, searchParams }: Props) {
           </span>
         </h2>
 
-        <form role="search" action={financePath(slug)} className="flex gap-2">
-          {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
-          {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
-          <label htmlFor="finance-search" className="sr-only">
-            Buscar aluno pelo nome ou matrícula
-          </label>
-          <Input
-            id="finance-search"
-            name="q"
-            defaultValue={q}
-            placeholder="Nome ou matrícula"
-            maxLength={FINANCE_SEARCH_MAX}
-            className="h-11"
-            autoComplete="off"
-          />
-          <Button type="submit" variant="outline" className="h-11 px-4">
-            <Search aria-hidden />
-            Buscar
-          </Button>
-        </form>
+        {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
+        {list.items.length === 0 && !filtered ? null : (
+          <>
+            <form role="search" action={financePath(slug)} className="flex gap-2">
+              {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
+              {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
+              <label htmlFor="finance-search" className="sr-only">
+                Buscar aluno pelo nome ou matrícula
+              </label>
+              <Input
+                id="finance-search"
+                name="q"
+                defaultValue={q}
+                placeholder="Nome ou matrícula"
+                maxLength={FINANCE_SEARCH_MAX}
+                className="h-11"
+                autoComplete="off"
+              />
+              <Button type="submit" variant="outline" className="h-11 px-4">
+                <Search aria-hidden />
+                Buscar
+              </Button>
+            </form>
 
-        <nav
-          aria-label="Filtrar por situação"
-          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
-          {FILTER_ORDER.map((f) => {
-            const active = f === status;
-            return (
-              <Link
-                key={f}
-                href={href({ status: f })}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold transition-colors",
-                  active
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-card hover:bg-muted",
-                )}
-              >
-                {INVOICE_FILTER_LABELS[f]}
-              </Link>
-            );
-          })}
-        </nav>
+            <nav
+              aria-label="Filtrar por situação"
+              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+            >
+              {FILTER_ORDER.map((f) => {
+                const active = f === status;
+                return (
+                  <Link
+                    key={f}
+                    href={href({ status: f })}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold transition-colors",
+                      active
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card hover:bg-muted",
+                    )}
+                  >
+                    {INVOICE_FILTER_LABELS[f]}
+                  </Link>
+                );
+              })}
+            </nav>
+          </>
+        )}
 
         {filtered ? (
           <p className="text-sm">
