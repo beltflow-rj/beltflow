@@ -114,7 +114,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Só o dono pode mudar a ficha de quem aprova graduações (o dono e os professores com a marca).",
   // Sprint 06a — certificados
   certificate_not_eligible:
-    "Este passo não gera certificado: só a troca de faixa (e o grau, se a academia ligou) de uma graduação não anulada.",
+    "Esta graduação não gera certificado. Só a troca de faixa gera; o grau gera só se a academia pediu isso à BeltFlow. Graduação anulada não gera.",
   certificate_already_issued:
     "Esta graduação já tem um certificado ativo. Para corrigir, cancele o atual e emita de novo.",
   certificate_not_found: "Certificado não encontrado.",

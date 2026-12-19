@@ -45,6 +45,45 @@ export function unknownBodyFields(body: string): string[] {
   return [...new Set(unknown)];
 }
 
+/**
+ * Mensagem dos campos desconhecidos no texto (a mesma no cliente e no servidor):
+ * "O campo {aluno} não existe. Use {nome}, {faixa}, {data}, {cidade} ou {academia}."
+ */
+export function unknownBodyFieldsMessage(unknown: readonly string[]): string {
+  const known = CERTIFICATE_BODY_FIELDS.map((f) => `{${f}}`);
+  const use = `Use ${known.slice(0, -1).join(", ")} ou ${known[known.length - 1]}.`;
+  const names = unknown.map((f) => `{${f}}`);
+  if (names.length === 1) return `O campo ${names[0]} não existe. ${use}`;
+  return `Os campos ${names.slice(0, -1).join(", ")} e ${names[names.length - 1]} não existem. ${use}`;
+}
+
+// ------------------------------------------------------------------ contraste da cor
+
+/**
+ * Contraste mínimo da cor com o papel branco (WCAG 2.x). Abaixo de 4,5:1 a tela avisa; abaixo de
+ * 3:1 a cor é recusada (no cliente e aqui, no servidor). O banco só confere o formato
+ * (CHECK accent_color): o contraste é regra de apresentação, não de integridade.
+ */
+export const ACCENT_CONTRAST_WARN = 4.5;
+export const ACCENT_CONTRAST_MIN = 3;
+
+function channel(value: number): number {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+/** Razão de contraste de "#RRGGBB" com o branco (1 a 21). NaN se o formato não vale. */
+export function contrastWithWhite(hex: string): number {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return Number.NaN;
+  const [r, g, b] = [m[1], m[2], m[3]].map((h) => channel(parseInt(h ?? "0", 16)));
+  const luminance = 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+  return 1.05 / (luminance + 0.05);
+}
+
+export const ACCENT_TOO_LIGHT_WARNING =
+  "Essa cor fica clara demais no papel branco e o texto não vai aparecer bem. Escolha uma mais escura.";
+
 /** Logo: PNG ou JPEG até 1 MB (o tipo é conferido pelos bytes, não pelo que o navegador diz). */
 export const CERTIFICATE_LOGO_MAX_BYTES = 1024 * 1024;
 export const CERTIFICATE_LOGO_TYPES = ["image/png", "image/jpeg"] as const;
@@ -101,7 +140,11 @@ export const certificateSettingsSchema = z
       .trim()
       .transform((v) => v.toUpperCase())
       .refine((v) => ACCENT_COLOR_PATTERN.test(v), {
-        error: "Use uma cor no formato #RRGGBB (por exemplo, #1D4ED8).",
+        error: "Use uma cor no formato #RRGGBB (por exemplo, #1B3A6B).",
+        abort: true,
+      })
+      .refine((v) => contrastWithWhite(v) >= ACCENT_CONTRAST_MIN, {
+        error: ACCENT_TOO_LIGHT_WARNING,
       }),
     title: text(
       L.titleMin,
@@ -115,10 +158,7 @@ export const certificateSettingsSchema = z
     ).superRefine((body, ctx) => {
       const unknown = unknownBodyFields(body);
       if (unknown.length > 0) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Campo desconhecido no texto: ${unknown.map((f) => `{${f}}`).join(", ")}. Use só {nome}, {faixa}, {data}, {cidade} e {academia}.`,
-        });
+        ctx.addIssue({ code: "custom", message: unknownBodyFieldsMessage(unknown) });
       }
     }),
     lineageLine: optionalText(L.lineageMax, `A linhagem tem até ${L.lineageMax} caracteres.`),

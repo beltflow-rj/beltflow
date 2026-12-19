@@ -5,7 +5,9 @@ import {
   CERTIFICATE_SETTINGS_LIMITS as L,
   CERTIFICATE_TEMPLATE_KEYS,
   certificateSettingsSchema,
+  contrastWithWhite,
   unknownBodyFields,
+  unknownBodyFieldsMessage,
 } from "@/lib/certificates/settings-schema";
 import { TEMPLATE_KEYS } from "@/lib/certificates/types";
 
@@ -43,6 +45,29 @@ describe("certificateSettingsSchema", () => {
     expect(parse({ accentColor: " #1d4ed8 " }).data?.accentColor).toBe("#1D4ED8");
     for (const color of ["1D4ED8", "#1D4ED", "#1D4ED8FF", "#GGGGGG", "red", ""])
       expect(errorsOf({ accentColor: color }), color).toHaveProperty("accentColor");
+  });
+
+  it("contraste com o branco: recusa abaixo de 3:1 (no servidor também)", () => {
+    expect(contrastWithWhite("#FFFFFF")).toBeCloseTo(1, 5);
+    expect(contrastWithWhite("#000000")).toBeCloseTo(21, 5);
+    expect(contrastWithWhite("#1B3A6B")).toBeGreaterThan(11);
+    // #767676 (4,5:1) passa; #AAAAAA (2,3:1), o amarelo #FFD700 (1,4:1) e o branco são recusados.
+    expect(parse({ accentColor: "#767676" }).success).toBe(true);
+    for (const color of ["#AAAAAA", "#FFD700", "#FFFFFF"]) {
+      expect(errorsOf({ accentColor: color }).accentColor, color).toMatch(/clara demais/);
+    }
+  });
+
+  it("campo desconhecido: a mesma frase do cliente", () => {
+    expect(unknownBodyFieldsMessage(["aluno"])).toBe(
+      "O campo {aluno} não existe. Use {nome}, {faixa}, {data}, {cidade} ou {academia}.",
+    );
+    expect(unknownBodyFieldsMessage(["a", "b"])).toBe(
+      "Os campos {a} e {b} não existem. Use {nome}, {faixa}, {data}, {cidade} ou {academia}.",
+    );
+    expect(errorsOf({ body: "Certificamos que {aluno} recebeu a {faixa}." }).body).toBe(
+      unknownBodyFieldsMessage(["aluno"]),
+    );
   });
 
   it("título de 3 a 60 caracteres, sem contar os espaços das pontas", () => {

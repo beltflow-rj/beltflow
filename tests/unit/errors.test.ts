@@ -33,6 +33,12 @@ describe("translateDbError", () => {
     expect(translateDbError({ message: "certificate_revoke_not_own" })).toMatch(/dono/);
   });
 
+  it("certificate_not_eligible explica troca de faixa, grau e graduação anulada", () => {
+    expect(translateDbError({ message: "certificate_not_eligible" })).toBe(
+      "Esta graduação não gera certificado. Só a troca de faixa gera; o grau gera só se a academia pediu isso à BeltFlow. Graduação anulada não gera.",
+    );
+  });
+
   it("número repetido não se confunde com a segunda emissão e não pede para emitir de novo", () => {
     const message = translateDbError({ message: "certificate_number_conflict" });
     expect(message).not.toBe(translateDbError({ message: "certificate_already_issued" }));
