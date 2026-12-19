@@ -443,7 +443,7 @@ test.describe("Sprint 03 — permissões de turmas", () => {
     const nav = page.getByRole("navigation", { name: "Seções da academia" });
     await nav.getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
-    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toBeVisible();
     await expect(page.getByText(/Só a equipe do tatame registra presença\.$/)).toBeVisible();
     await expect(slotCards(page, "Treino livre", "07:00–08:00")).toBeVisible();
     await expectNoAttendanceActions(page);
@@ -856,7 +856,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await expect(rows.first().getByText("Salvo", { exact: true })).toBeVisible();
 
     // Volta para a tela Chamada pelo link do topo (navegação dentro do app): contagem nova.
-    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     const slot = slotCards(page, "Treino livre", `${time}–`);
     await expect(slot).toContainText(`Aberta: 1 de ${total} marcados`);

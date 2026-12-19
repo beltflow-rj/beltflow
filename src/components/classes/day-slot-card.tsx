@@ -11,7 +11,8 @@ import {
 import Link from "next/link";
 
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
-import { SessionStatusBadge } from "@/components/classes/session-status-badge";
+import { RollPill } from "@/components/classes/roll-badges";
+import { SessionStatusBadge, type SlotState } from "@/components/classes/session-status-badge";
 import { Button } from "@/components/ui/button";
 import { formatRollCount, formatTimeRange, slotStatusDetail } from "@/lib/classes/format";
 import { rollPath } from "@/lib/classes/paths";
@@ -99,44 +100,53 @@ function SlotState({ slot, className }: { slot: DaySlot; className?: string }) {
   );
 }
 
-/** Aula do dia na tela "Chamada": horário, turma, estado, professor, alunos e a ação. */
+/** Cor da barrinha ao lado da turma, pelo estado da aula (o texto do estado vem no selo). */
+const SLOT_ACCENT: Record<SlotState, string> = {
+  not_open: "bg-border",
+  open: "bg-brand",
+  closed: "bg-success",
+  cancelled: "bg-warning",
+};
+
+/**
+ * Aula do dia na tela Frequência (design v2): o horário grande, uma barrinha na cor do estado, a
+ * turma e o professor, o selo do estado, os alunos e a ação. O horário fica inteiro numa linha
+ * ("07:00–08:00"), com o fim menor.
+ */
 export function DaySlotCard({ slug, slot }: { slug: string; slot: DaySlot }) {
   const instructor = slot.instructor
     ? `Professor: ${slot.instructor.fullName}${slot.instructor.active ? "" : " (inativo)"}`
     : "Sem professor";
+  const state: SlotState = slot.session?.status ?? "not_open";
   return (
-    <li className="bg-card grid min-w-0 content-start gap-3 rounded-xl border p-4">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-44">
-          <p className="text-muted-foreground text-sm font-semibold tabular-nums">
-            {formatTimeRange(slot.startTime, slot.endTime)}
+    <li className="bg-card shadow-card grid min-w-0 content-start gap-4 rounded-(--radius-card) p-5 sm:p-6">
+      <div className="flex min-w-0 items-stretch gap-3.5">
+        <p className="shrink-0 pt-0.5 whitespace-nowrap tabular-nums">
+          <span className="text-xl leading-7 font-extrabold tracking-[-0.02em]">
+            {slot.startTime}
+          </span>
+          <span className="text-muted-foreground text-sm font-semibold">–{slot.endTime}</span>
+        </p>
+        <span aria-hidden className={cn("w-1 shrink-0 rounded-full", SLOT_ACCENT[state])} />
+        <div className="grid min-w-0 flex-1 content-start gap-1">
+          <h3 className="text-lg leading-7 font-bold tracking-[-0.01em] wrap-anywhere">
+            {slot.className}
+          </h3>
+          <p className="text-muted-foreground flex min-w-0 items-start gap-1.5 text-sm">
+            <UserRound className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="wrap-anywhere">{instructor}</span>
           </p>
-          <h3 className="text-lg wrap-anywhere">{slot.className}</h3>
         </div>
-        <SlotState slot={slot} />
       </div>
-      <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <li className="inline-flex min-w-0 items-center gap-1.5">
-          <UserRound className="size-4 shrink-0" aria-hidden />
-          <span className="wrap-anywhere">{instructor}</span>
-        </li>
-        <li className="inline-flex items-center gap-1.5">
-          <Users className="size-4 shrink-0" aria-hidden />
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <SlotState slot={slot} />
+        <span className="bg-muted text-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums">
+          <Users className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
           {formatRollCount(slot.enrolledCount)}
-        </li>
-        {slot.isExtra ? (
-          <li className="inline-flex items-center gap-1.5">
-            <CalendarPlus className="size-4 shrink-0" aria-hidden />
-            Aula extra
-          </li>
-        ) : null}
-        {slot.classArchived ? (
-          <li className="inline-flex items-center gap-1.5">
-            <Archive className="size-4 shrink-0" aria-hidden />
-            Turma arquivada
-          </li>
-        ) : null}
-      </ul>
+        </span>
+        {slot.isExtra ? <RollPill icon={CalendarPlus}>Aula extra</RollPill> : null}
+        {slot.classArchived ? <RollPill icon={Archive}>Turma arquivada</RollPill> : null}
+      </div>
       <DaySlotAction slug={slug} slot={slot} />
     </li>
   );
