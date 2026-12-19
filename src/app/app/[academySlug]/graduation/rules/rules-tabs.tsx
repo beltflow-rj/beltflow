@@ -51,10 +51,10 @@ export function RulesTabs({
               onClick={() => setActive(track)}
               onKeyDown={onKeyDown}
               className={cn(
-                "min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
+                "focus-visible:ring-ring/50 min-h-11 shrink-0 rounded-full border px-5 py-2 text-sm font-semibold transition-colors outline-none focus-visible:ring-3",
                 selected
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card hover:bg-muted",
+                  ? "bg-brand border-brand text-white"
+                  : "bg-card border-border hover:bg-muted",
               )}
             >
               {TRACK_LABELS[track]}

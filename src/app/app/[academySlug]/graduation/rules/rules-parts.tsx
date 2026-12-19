@@ -41,7 +41,10 @@ export function BeltFlowChoice({ children = "escolha do BeltFlow" }: { children?
 /** Aviso da trilha ainda não revisada pelo mestre. */
 export function NotReviewedNotice({ canEdit }: { canEdit: boolean }) {
   return (
-    <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+    <div
+      role="status"
+      className="bg-info-soft flex items-start gap-3 rounded-2xl px-4 py-3 text-sm sm:px-5"
+    >
       {/* O mesmo ícone do aviso na tela Graduação. */}
       <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
       <p>
@@ -55,7 +58,7 @@ export function NotReviewedNotice({ canEdit }: { canEdit: boolean }) {
 /** Regra oficial da faixa, só para leitura. */
 export function OfficialRuleList({ rule }: { rule: OfficialBeltRule }) {
   return (
-    <div className="bg-muted/60 grid gap-2 rounded-lg p-3">
+    <div className="bg-muted/70 grid gap-2 rounded-2xl p-4">
       <p className="text-sm font-semibold">Regra da IBJJF (não muda)</p>
       <dl className="grid gap-2 text-sm">
         <div>

@@ -52,7 +52,10 @@ export default async function GraduationRulesPage({
     return (
       <section aria-labelledby={`heading-${track}`} className="grid gap-4">
         <div className="grid gap-1">
-          <h2 id={`heading-${track}`} className="text-xl">
+          <h2
+            id={`heading-${track}`}
+            className="text-xl font-extrabold tracking-[-0.02em] sm:text-2xl"
+          >
             Trilha {TRACK_LABELS[track].toLowerCase()}
           </h2>
           <p className="text-muted-foreground text-sm">{TRACK_INTRO[track]}</p>
@@ -73,17 +76,19 @@ export default async function GraduationRulesPage({
   }
 
   return (
-    <div className="mt-2 grid gap-6">
+    <div className="grid gap-6 lg:gap-8">
       <div className="grid gap-2">
         <Link
           href={graduationPath(academy.slug)}
-          className="text-primary inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden />
-          Graduação
+          Graduações
         </Link>
-        <h1 className="text-3xl break-words">Critérios de graduação</h1>
-        <p className="text-muted-foreground max-w-prose text-sm">
+        <h1 className="text-[2rem] leading-[1.1] font-extrabold tracking-[-0.025em] text-balance break-words sm:text-[2.5rem]">
+          Critérios de graduação
+        </h1>
+        <p className="text-muted-foreground max-w-[65ch] text-base text-pretty">
           Cada faixa mostra a regra da IBJJF, que não muda, e o critério da academia, que diz quando
           um aluno fica pronto para avaliação. A graduação é sempre aprovada pelo mestre.
           {canEdit ? null : " Só o dono muda os critérios."}

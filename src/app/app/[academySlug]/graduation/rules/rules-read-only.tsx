@@ -1,6 +1,6 @@
 import { CircleCheck, CircleMinus } from "lucide-react";
 
-import { BeltChip } from "@/components/students/belt-chip";
+import { BeltInfo } from "@/components/graduation/belt-graphic";
 import type { BeltLevel } from "@/lib/data/graduation";
 import type { BeltTrack } from "@/lib/graduation/official-rules";
 import {
@@ -37,9 +37,12 @@ export function BeltSystemReadOnly({
         const rule = officialRule(track, level.belt);
         const registrationOnly = isRegistrationOnly(track, level.belt);
         return (
-          <li key={level.id} className="bg-card grid min-w-0 gap-4 rounded-xl border p-4">
-            <h3 className="text-base font-semibold">
-              <BeltChip belt={level.belt} />
+          <li
+            key={level.id}
+            className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 gap-4 rounded-(--radius-card) p-5 ring-1 sm:p-6"
+          >
+            <h3 className="text-base font-bold">
+              <BeltInfo belt={level.belt} />
             </h3>
             {rule ? <OfficialRuleList rule={rule} /> : null}
             {track === "kids" ? <KidsSuggestionNote belt={level.belt} /> : null}
