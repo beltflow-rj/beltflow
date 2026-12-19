@@ -16,18 +16,23 @@ export type LogoImageInfo = {
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
+/** Byte na posição (0 fora do arquivo; quem chama já conferiu o tamanho). */
+function byteAt(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] ?? 0;
+}
+
 function readUint32(bytes: Uint8Array, offset: number): number {
   return (
-    ((bytes[offset] << 24) |
-      (bytes[offset + 1] << 16) |
-      (bytes[offset + 2] << 8) |
-      bytes[offset + 3]) >>>
+    ((byteAt(bytes, offset) << 24) |
+      (byteAt(bytes, offset + 1) << 16) |
+      (byteAt(bytes, offset + 2) << 8) |
+      byteAt(bytes, offset + 3)) >>>
     0
   );
 }
 
 function readUint16(bytes: Uint8Array, offset: number): number {
-  return (bytes[offset] << 8) | bytes[offset + 1];
+  return (byteAt(bytes, offset) << 8) | byteAt(bytes, offset + 1);
 }
 
 function pngInfo(bytes: Uint8Array): LogoImageInfo | null {
@@ -57,7 +62,7 @@ function jpegInfo(bytes: Uint8Array): LogoImageInfo | null {
   let offset = 2;
   while (offset + 4 <= bytes.length) {
     if (bytes[offset] !== 0xff) return null;
-    const marker = bytes[offset + 1];
+    const marker = byteAt(bytes, offset + 1);
     if (marker === 0xff) {
       offset += 1; // preenchimento
       continue;
