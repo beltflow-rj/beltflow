@@ -468,3 +468,50 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 06a — certificados da Academia Demo (dados 100% fictícios)
+-- Tudo pelas RPCs, com o JWT de quem pode (como os pgTAP fazem). O dono grava a versão 2 do
+-- modelo (modern, com linhagem e uma assinatura extra). A aprovadora sintética promove um aluno
+-- infantil (amarela e branca com 3 graus -> amarela) e emite dois certificados: o da Bia (roxa,
+-- adulto) e o do Bruno (amarela, infantil). O primeiro certificado da Bia é cancelado com motivo
+-- e emitido de novo: 2 ativos e 1 cancelado. O PDF sai na hora; aqui só há linhas no banco.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_approver uuid := 'b0000000-0000-4000-8000-000000000005';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_bia_grad uuid;
+  v_kid uuid;
+  v_kid_grad uuid;
+  v_cert uuid;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  perform public.save_certificate_settings(v_academy, 'modern', '#1E40AF', 'Certificado de Graduação',
+    'Certificamos que {nome} foi graduado(a) na {faixa} em {data}, na {academia}, em {cidade}.',
+    'Linhagem Demo de Jiu-Jitsu (fictícia)',
+    '[{"name": "Mestre Demo (teste)", "role": "Mestre responsável"}]'::jsonb, null);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_approver, 'role', 'authenticated')::text, true);
+
+  -- Promoção infantil: Bruno (registro 3), amarela e branca com 3 graus -> amarela.
+  select s.id into v_kid from public.students s where s.academy_id = v_academy and s.registration_number = 3;
+  v_kid_grad := public.approve_graduation(v_kid,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'kids' and l.belt = 'yellow'),
+    0::smallint,
+    greatest((select r.last_graduated_on from public.student_ranks r where r.student_id = v_kid), v_today - 3),
+    null, 'Graduação infantil de fim de ano (seed).', 'Avaliação de faixa no tatame, turma Kids (seed).');
+
+  -- Bia (registro 32): azul -> roxa. Primeiro certificado cancelado (nome com erro) e emitido de novo.
+  select g.id into v_bia_grad from public.graduations g join public.students s on s.id = g.student_id
+    where s.academy_id = v_academy and s.registration_number = 32 and g.kind = 'promotion' and g.voided_at is null;
+  v_cert := public.issue_certificate(v_bia_grad, 'f6a00000-0000-4000-8000-000000000001', 1);
+  perform public.revoke_certificate(v_cert, 'Nome da aluna com erro de digitação (seed).');
+  perform public.issue_certificate(v_kid_grad, 'f6a00000-0000-4000-8000-000000000002', 1);
+  perform public.issue_certificate(v_bia_grad, 'f6a00000-0000-4000-8000-000000000003', 1);
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;
