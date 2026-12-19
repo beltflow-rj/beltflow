@@ -5,7 +5,7 @@ import Link from "next/link";
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
-import { StatusPill, type StatusTone } from "@/components/settings/status-pill";
+import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPendingInvitations, getTeam, requireAcademy } from "@/lib/data/academies";

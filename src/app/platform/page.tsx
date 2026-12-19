@@ -7,7 +7,7 @@ import { AuthedShell } from "@/components/app/authed-shell";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
 import { DegreeCertificatesToggle } from "@/components/certificates/degree-certificates-toggle";
-import { StatusPill } from "@/components/settings/status-pill";
+import { StatusPill } from "@/components/app/status-pill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,

@@ -6,7 +6,7 @@ import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
-import { StatusPill } from "@/components/settings/status-pill";
+import { StatusPill } from "@/components/app/status-pill";
 import { BeltChip } from "@/components/students/belt-chip";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
