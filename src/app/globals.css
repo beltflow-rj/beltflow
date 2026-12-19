@@ -36,6 +36,22 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  /* Design v2 (docs/design/DESIGN_V2.md): ação principal laranja, destaque azul-marinho, tons suaves
+     dos quadradinhos de ícone e a barra lateral. */
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-foreground: var(--action-foreground);
+  --color-action-ink: var(--action-ink);
+  --color-action-soft: var(--action-soft);
+  --color-navy-deep: var(--navy-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-info-soft: var(--info-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
   --color-belt-white: #ffffff;
   --color-belt-blue: #1f5fc7;
   --color-belt-purple: #6b3fb8;
@@ -47,6 +63,10 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
+  /* Cartões do v2: raio de 24 px e sombra suave, difusa, com deslocamento (nunca halo). */
+  --radius-card: 1.5rem;
+  --shadow-card: var(--elevation-card);
+  --shadow-raised: var(--elevation-raised);
   --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -74,6 +94,32 @@
   --input: #c3ccd8;
   --ring: #1b3a6b;
   --radius: 0.75rem;
+
+  /*
+   * Design v2. Laranja BeltFlow #E45735 (paleta do Beltinho) só na ação principal.
+   * Contraste medido (WCAG 2.2): branco/#E45735 3,68:1, que passa só como TEXTO GRANDE (>= 18,66 px
+   * em negrito, AA 3:1). Por isso o botão laranja usa texto de 19 px em negrito (variante "action"
+   * do Button). No hover, #C94A26 (branco 4,68:1, passa até em texto normal). Texto laranja sobre
+   * branco ou névoa usa --action-ink #B8401C (5,54:1 no branco, 5,12:1 na névoa).
+   * Azul-marinho do destaque: degradê de --brand #1B3A6B a --navy-deep #0F2548 (branco 11,3:1 e
+   * 15,2:1). O verde de presença e pago é o --success #1F7A3D (5,4:1 no branco).
+   */
+  --action: #e45735;
+  --action-hover: #c94a26;
+  --action-foreground: #ffffff;
+  --action-ink: #b8401c;
+  --action-soft: #fdece7;
+  --navy-deep: #0f2548;
+  --brand-soft: #e8eef7;
+  --success-soft: #e5f3ea;
+  --warning-soft: #fbf1dc;
+  --info-soft: #e7effb;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0e1726;
+  --sidebar-active: #1b3a6b;
+  --sidebar-active-foreground: #ffffff;
+  --elevation-card: 0 1px 2px rgb(14 23 38 / 0.04), 0 12px 32px -16px rgb(14 23 38 / 0.12);
+  --elevation-raised: 0 2px 4px rgb(14 23 38 / 0.06), 0 20px 40px -18px rgb(14 23 38 / 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -100,6 +146,24 @@
     --border: #22314d;
     --input: #2c3d5c;
     --ring: #8fb3ee;
+
+    /* Design v2: o tema escuro de verdade fica para depois; aqui só o mínimo para nada sumir. */
+    --action: #e45735;
+    --action-hover: #c94a26;
+    --action-foreground: #ffffff;
+    --action-ink: #ff9b7a;
+    --action-soft: #3a2119;
+    --navy-deep: #0a1a35;
+    --brand-soft: #1a2840;
+    --success-soft: #12301f;
+    --warning-soft: #33280f;
+    --info-soft: #172a48;
+    --sidebar: #121e33;
+    --sidebar-foreground: #e6ecf5;
+    --sidebar-active: #8fb3ee;
+    --sidebar-active-foreground: #0b1424;
+    --elevation-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.5);
+    --elevation-raised: 0 2px 4px rgb(0 0 0 / 0.35), 0 20px 40px -18px rgb(0 0 0 / 0.6);
   }
 }
 
@@ -118,6 +182,14 @@
   h2,
   h3 {
     @apply font-heading font-bold tracking-tight;
+  }
+  /* Detalhes que o navegador desenha sozinho, na paleta da marca. */
+  ::selection {
+    background-color: color-mix(in oklch, var(--brand) 22%, transparent);
+  }
+  html {
+    accent-color: var(--brand);
+    caret-color: var(--brand);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
