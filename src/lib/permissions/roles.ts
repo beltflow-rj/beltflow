@@ -86,6 +86,8 @@ export const can = {
   seeCertificates: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeCertificateSettings: (r: AcademyRole) => MANAGERS.includes(r),
   editCertificateSettings: (r: AcademyRole) => r === "owner",
+  // Sprint 06b (histórico de alterações): só o dono (D-S6-4). RPCs no bloco do fim do arquivo.
+  seeAudit: (r: AcademyRole) => r === "owner",
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -236,3 +238,13 @@ export function canRevokeCertificate(
   if (!canIssueCertificate(role, permissions)) return false;
   return role === "owner" || issuedBy === userId;
 }
+
+// ---------------------------------------------------------------------------
+// Sprint 06b — histórico de alterações. Espelho das RPCs
+// (supabase/migrations/20261225000100_audit_feed.sql; contrato em
+// docs/sprints/sprint-06/CONTRACT_06B.md):
+//   seeAudit   audit_feed, audit_actors      dono (D-S6-4)
+// O audit_logs não tem SELECT direto para ninguém da academia: a leitura é só pela RPC, que monta o
+// texto com o mapa de campos (negação por padrão). A Super Admin lê, pela mesma RPC com a academia
+// nula, só as linhas sem academia (fora da matriz da academia).
+// ---------------------------------------------------------------------------
