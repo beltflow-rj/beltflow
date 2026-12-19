@@ -49,7 +49,7 @@ import { VoidGraduation } from "./void-graduation";
 
 function Step({ row, rulesHref }: { row: EligibilityRow; rulesHref: string | null }) {
   return (
-    <li className="grid gap-2 rounded-lg border p-3">
+    <li className="bg-background/60 ring-foreground/[0.06] grid gap-2 rounded-2xl p-4 ring-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{stepLabel(row)}</p>
         <SituationBadge situation={row.situation} />
@@ -83,7 +83,7 @@ function HistoryItem({
   );
   const seals = sealKeys({ official: !record.withinOfficial, academy: !record.withinAcademy });
   return (
-    <li className="grid gap-2 border-l-2 pl-3">
+    <li className="border-brand/25 grid gap-2 border-l-2 pl-4">
       <div className="grid gap-1">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {voided ? (
@@ -271,7 +271,7 @@ export async function GraduationSection({
       ) : null}
 
       {registrationOnly && beltSince ? (
-        <div className="grid gap-1 rounded-lg border p-3 text-sm">
+        <div className="bg-background/60 ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 text-sm ring-1">
           <p>
             Na faixa há {durationText(fullMonthsBetween(beltSince, today))}. Idade no ano:{" "}
             {registrationOnly.yearAge}.
@@ -284,7 +284,7 @@ export async function GraduationSection({
 
       {steps.length > 0 ? (
         <div className="grid gap-3">
-          <h3 className="text-base">Próximos passos</h3>
+          <h3 className="text-base font-bold">Próximos passos</h3>
           <ul className="grid gap-3">
             {steps.map((row) => (
               <Step
@@ -301,14 +301,14 @@ export async function GraduationSection({
       {canApprove && !notGraduable ? (
         <div className="flex flex-wrap gap-3">
           {toConfirm ? (
-            <Button asChild className="h-11 px-4">
+            <Button asChild className="h-11 rounded-full px-5">
               <Link href={confirmBeltPath(slug, studentId)}>
                 <BadgeCheck aria-hidden />
                 Confirmar faixa atual
               </Link>
             </Button>
           ) : current ? (
-            <Button asChild className="h-11 px-4">
+            <Button asChild className="h-11 rounded-full px-5">
               <Link href={approveGraduationPath(slug, studentId)}>
                 <BadgeCheck aria-hidden />
                 Aprovar graduação
@@ -319,7 +319,7 @@ export async function GraduationSection({
       ) : null}
 
       <div className="grid gap-3">
-        <h3 className="text-base">Histórico</h3>
+        <h3 className="text-base font-bold">Histórico</h3>
         {history.length === 0 ? (
           <p className="text-muted-foreground text-sm">Nenhuma graduação registrada ainda.</p>
         ) : (
