@@ -37,14 +37,15 @@ const MIGRATIONS = [
   "supabase/migrations/20261223000100_finance.sql",
   "supabase/migrations/20261223000200_finance_review_fixes.sql",
   "supabase/migrations/20261223000300_academy_attendance_rate.sql",
+  "supabase/migrations/20261223000400_payment_request_id.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
 // SQL04T recria step_criteria, approve_graduation e confirm_starting_belt (tipos explícitos).
 // SQLAO recria record_attendance (defesa contra a inversão de marcações): S19, S21, S29 e S35.
 // SQL05 cria o financeiro; SQL05R recria as RPCs de escrita (revisão do banco); SQL05A é a frequência
-// média da academia.
-const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A] = MIGRATIONS;
+// média da academia; SQL05P recria record_payment com o id do envio (idempotência).
+const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -607,7 +608,7 @@ const MUTATIONS = [
   // Sprint 05: papéis das RPCs (versão em vigor) e RLS das quatro tabelas.
   [
     "F01 registrar pagamento aceita o admin",
-    SQL05R,
+    SQL05P,
     "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
     "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
   ],

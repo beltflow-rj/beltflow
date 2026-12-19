@@ -56,6 +56,9 @@ function firstErrorField(
  */
 export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const [sheet, setSheet] = useState<"pay" | "cancel" | null>(null);
+  // Id do envio, novo a cada abertura da folha: um reenvio do mesmo formulário não grava outro
+  // pagamento (record_payment devolve o já gravado).
+  const [requestId, setRequestId] = useState("");
   const payFormRef = useRef<HTMLFormElement>(null);
   const cancelFormRef = useRef<HTMLFormElement>(null);
   const payTriggerRef = useRef<HTMLButtonElement>(null);
@@ -103,6 +106,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const cancelOpen = sheet === "cancel" && !cancelSucceeded;
 
   function openPay() {
+    setRequestId(crypto.randomUUID());
     payError.dismiss();
     setSeenPay(payState);
     setSeenCancel(cancelState);
@@ -195,6 +199,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
         }
       >
         <form ref={payFormRef} action={payAction} noValidate className="grid gap-4">
+          <input type="hidden" name="requestId" value={requestId} />
           {payError.message}
           <Field
             id={`${ids}-amount`}

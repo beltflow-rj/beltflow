@@ -306,6 +306,29 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     });
   });
 
+  it("pagamento: o id do envio vai para a RPC (reenvio não grava outro); id malformado é recusado", async () => {
+    const requestId = "c1000000-0000-4000-8000-000000000001";
+    await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "10", method: "pix", requestId }),
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "record_payment",
+      expect.objectContaining({ p_request_id: requestId }),
+    );
+    mocks.rpc.mockClear();
+    const bad = await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "10", method: "pix", requestId: "x'; drop" }),
+    );
+    expect(bad).toMatchObject({ status: "error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("desconto fixo em reais vira centavos; percentual fica inteiro", async () => {
     await actions.subscribeStudentAction(
       "academia-a",

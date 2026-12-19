@@ -95,6 +95,12 @@ export function RecordPayment({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, amountId, triggerRef, resultRef);
+  // Id do envio, novo a cada abertura do formulário: um reenvio não grava outro pagamento.
+  const [requestId, setRequestId] = useState("");
+  const open = () => {
+    setRequestId(crypto.randomUUID());
+    form.open();
+  };
 
   if (!payable && !form.result) return null;
 
@@ -107,6 +113,7 @@ export function RecordPayment({
           state={state}
           action={formAction}
           invoiceId={invoiceId}
+          requestId={requestId}
           amountId={amountId}
           label={label}
           balanceCents={balanceCents}
@@ -119,7 +126,7 @@ export function RecordPayment({
           type="button"
           className="h-11 w-fit px-4"
           aria-label={`Registrar pagamento de ${label}`}
-          onClick={form.open}
+          onClick={open}
         >
           <HandCoins aria-hidden />
           Registrar pagamento
@@ -133,6 +140,7 @@ function PaymentForm({
   state,
   action,
   invoiceId,
+  requestId,
   amountId,
   label,
   balanceCents,
@@ -142,6 +150,7 @@ function PaymentForm({
   state: AttemptState<{ paymentId: string }>;
   action: (formData: FormData) => void;
   invoiceId: string;
+  requestId: string;
   amountId: string;
   label: string;
   balanceCents: number;
@@ -167,6 +176,7 @@ function PaymentForm({
       className="grid gap-4 rounded-lg border p-3"
       aria-label={`Registrar pagamento de ${label}`}
     >
+      <input type="hidden" name="requestId" value={requestId} />
       {message}
       <Field
         id={amountId}

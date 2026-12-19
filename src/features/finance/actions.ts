@@ -409,12 +409,21 @@ export async function recordPaymentAction(
   if (parsed.data.paidOn > today) {
     return fieldErrorState("paidOn", FINANCE_MESSAGES.paidOnFuture, values);
   }
+  // Id do envio do formulário (opcional): o reenvio do mesmo formulário devolve o pagamento já
+  // gravado em vez de gravar outro (record_payment). Um id malformado é recusado, não ignorado.
+  const rawRequestId = formData.get("requestId");
+  const requestId =
+    typeof rawRequestId === "string" && rawRequestId !== ""
+      ? uuidSchema.safeParse(rawRequestId)
+      : null;
+  if (requestId && !requestId.success) return { status: "error", message: GENERIC_ERROR, values };
   const owner = await scoped(invoiceStudentId(academy.id, id.data));
   if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
   if (!owner.value) return { status: "error", message: NOT_FOUND, values };
 
   const supabase = await createClient();
   const { data: paymentId, error } = await supabase.rpc("record_payment", {
+    p_request_id: requestId?.success ? requestId.data : undefined,
     p_invoice_id: id.data,
     p_amount_cents: parsed.data.amount,
     p_paid_on: parsed.data.paidOn,

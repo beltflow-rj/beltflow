@@ -597,14 +597,14 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "academy_id": string,"amount_cents": number,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at": string,"recorded_by": string,"reference": string | null,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null
+                    "academy_id": string,"amount_cents": number,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at": string,"recorded_by": string,"reference": string | null,"request_id": string | null,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"amount_cents": number,"id"?: string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at"?: string,"recorded_by": string,"reference"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
+                    "academy_id": string,"amount_cents": number,"id"?: string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at"?: string,"recorded_by": string,"reference"?: string | null,"request_id"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
                   }
                   Update: {
-                    "academy_id"?: string,"amount_cents"?: number,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"],"paid_on"?: string,"recorded_at"?: string,"recorded_by"?: string,"reference"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
+                    "academy_id"?: string,"amount_cents"?: number,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"],"paid_on"?: string,"recorded_at"?: string,"recorded_by"?: string,"reference"?: string | null,"request_id"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -956,7 +956,7 @@ isOneToOne: false
 { Args: { "p_entries": Json,"p_session_id": string }; Returns: number
                            },
 "record_payment":
-{ Args: { "p_amount_cents": number,"p_invoice_id": string,"p_method": Database["public"]['Enums']["payment_method"],"p_paid_on": string,"p_reference": string }; Returns: string
+{ Args: { "p_amount_cents": number,"p_invoice_id": string,"p_method": Database["public"]['Enums']["payment_method"],"p_paid_on": string,"p_reference": string,"p_request_id"?: string }; Returns: string
                            },
 "remove_member":
 { Args: { "p_membership_id": string }; Returns: undefined
