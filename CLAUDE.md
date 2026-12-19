@@ -23,14 +23,14 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
   - 03 — Turmas, horários, aulas e frequência. Integrada em `develop` pelo PR #5 (merge `c49f0b6`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_03.md`.
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
-- **Concluídas localmente, esperando o fundador (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
-  - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
-  - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, em cima da defesa; é a branch da pasta principal). Relatório: `docs/sprints/SPRINT_05.md`.
-  - Ordem dos PRs, só com autorização: primeiro a defesa, depois a Sprint 05.
+- **Concluídas, com PR aberto para `develop` e CI verde, esperando autorização de merge (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
+  - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
+  - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8, em cima da defesa; é a branch da pasta principal). Relatório: `docs/sprints/SPRINT_05.md`.
+  - Ordem do merge, só com autorização: primeiro o #7, depois o #8.
 - **Design v2:** referências em `docs/design/referencias-v2/`, direção em `docs/design/DESIGN_V2.md` e o mascote **Beltinho** em `brand/mascot/beltinho/` (WebP em `public/brand/beltinho/`). Aplicar no app depois das confirmações do fundador.
-- **Pendências do fundador:** aprovar a defesa da chamada e a Sprint 05 e autorizar push e PRs; confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início) e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
+- **Pendências do fundador:** autorizar o merge dos PRs #7 e #8 (nessa ordem); confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início) e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
 - **Git:**
-  - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde).
+  - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde). PRs #7 (defesa da chamada) e #8 (Sprint 05) abertos em 19/12/2026, CI verde, esperando merge.
   - `main` ainda só tem o kit de planejamento.
   - Vercel: o projeto da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Os PRs também mostravam um check "Vercel" falhando, de um projeto `vertion-stack/beltflow`: o fundador confere; o Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
   - `feature/brand-identity-v2` é histórico descartado (só local).

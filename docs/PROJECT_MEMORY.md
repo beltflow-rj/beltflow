@@ -2,22 +2,24 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, manhã (fundador dormindo, autorizou seguir sem perguntar; push, PR e merge continuam só com ele). **Defesa da chamada e Sprint 05 concluídas localmente** na `feature/sprint-05-finance` (que contém a defesa), pasta principal. Esperando o fundador: aprovar, confirmar decisões e autorizar push e PRs.
+> **Última atualização:** 19/12/2026, tarde. **O fundador autorizou os PRs:** PR #7 (defesa da chamada) e PR #8 (Sprint 05) abertos para `develop`, com CI verde. **Merge só com nova autorização**: primeiro o #7, depois o #8.
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
 ### Retomar daqui (atualizado em 19/12/2026, manhã)
-**Estado do Git (tudo local, sem push)**
-- `develop` tem as Sprints 01 a 04. O check externo "Vercel" (`vertion-stack/beltflow`) segue com o fundador.
-- **Pasta principal `C:\Users\lucas\beltflow` na `feature/sprint-05-finance`**, que fica em cima da `feature/attendance-ordering` (defesa da chamada), que fica em cima de `develop`. **Ordem de integração:** PR da `feature/attendance-ordering` para `develop`; depois PR da `feature/sprint-05-finance` (rebaseada no `develop` depois do primeiro merge). A cópia `wt05` foi removida.
+**Estado do Git (19/12, tarde)**
+- `develop` tem as Sprints 01 a 04. O check externo "Vercel" (`vertion-stack/beltflow`) falha também nos PRs #7 e #8 e segue com o fundador.
+- **PR #7** https://github.com/vertionstack-art/beltflow/pull/7 (`feature/attendance-ordering` → `develop`) e **PR #8** https://github.com/vertionstack-art/beltflow/pull/8 (`feature/sprint-05-finance` → `develop`), abertos em 19/12 com autorização do fundador. CI verde nos dois (lint, tipos, unitários, build, migrations e pgTAP). **Merge só com nova autorização, o #7 primeiro**; enquanto o #7 não entra, o diff do #8 mostra também os commits da defesa.
+- Os dois PRs nasceram com conflito no `docs/DECISIONS.md` (o merge do PR #6 confirmou a S4-SEC-01 e registrou a aprovação da Sprint 04 e do plano da Sprint 05). Resolvido sem reescrever histórico: merge do `develop` na defesa (`037bf43`) e da defesa na Sprint 05 (`84df243`). Só documentação mudou.
+- **Pasta principal `C:\Users\lucas\beltflow` na `feature/sprint-05-finance`.** A cópia `wt05` foi removida.
 - `design/proposta-v1` (local): histórico.
 
-**1. Defesa contra a inversão de marcações da chamada — CONCLUÍDA, falta só o fundador**
+**1. Defesa contra a inversão de marcações da chamada — CONCLUÍDA, PR #7 aberto (CI verde), esperando merge**
 - Relatório `docs/sprints/ATTENDANCE_ORDERING.md`. Números: 1454 unitários, 990 pgTAP, 31 sabotagens, 99 mutações, E2E 84 passaram e 1 pulado, duas vezes.
-- **Falta do fundador:** confirmar 2 decisões em `docs/DECISIONS.md` (rota própria das marcações; "Tentar de novo" com o mesmo `seq`) e autorizar push e PR para `develop`.
+- **Falta do fundador:** confirmar 2 decisões em `docs/DECISIONS.md` (rota própria das marcações; "Tentar de novo" com o mesmo `seq`) e autorizar o merge do PR #7.
 
-**2. Sprint 05 (mensalidades e painel) — CONCLUÍDA LOCALMENTE em 19/12, falta só o fundador**
+**2. Sprint 05 (mensalidades e painel) — CONCLUÍDA em 19/12, PR #8 aberto (CI verde), esperando merge depois do #7**
 - Relatório **`docs/sprints/SPRINT_05.md`** (critérios F1 a F9, revisões, decisões, riscos); capturas em `docs/sprints/sprint-05/` (24 PNGs e `capture.mjs`); CHANGELOG, ROADMAP, `DATABASE.md` e `DECISIONS.md` atualizados.
 - **Banco:** migrations `20261223000100` (financeiro), `000200` (correções da revisão: uma mensalidade por aluno e mês, sem sobreposição, trava consultiva na geração, `FOR NO KEY UPDATE`), `000300` (`academy_attendance_rate`: só o percentual para o financeiro), `000400` (pagamento idempotente pelo id do envio). pgTAP 21 a 24.
 - **App:** `src/lib/data/finance.ts`, `src/lib/data/dashboard.ts`, `src/features/finance/actions.ts`, `src/lib/finance/*`, `src/components/finance/{invoices,plans,student,dashboard}`, rotas `/finance`, `/finance/plans` (+ `new`, `[planId]`), seção "Mensalidades" na ficha (âncora `#mensalidades`), "Painel da academia" no início, item "Financeiro" no menu. **Visual atual** (o v2 espera o fundador).
