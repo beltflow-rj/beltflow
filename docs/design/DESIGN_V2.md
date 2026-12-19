@@ -68,7 +68,22 @@ A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a te
 | `NavLink` | `src/components/app/nav-link.tsx` | `href`, `exact?`, `except?` (sub-rotas com item próprio), `icon?`, `children` |
 | `Button variant="action"` | `src/components/ui/button.tsx` | a ação principal laranja em pílula, 48 px |
 
-**Faixa desenhada:** já existe `BeltChip` em `src/components/students/belt-chip.tsx` (Sprint 02); as telas de graduação devem reaproveitá-lo.
+**Faixa desenhada:** um desenho só, em `src/components/students/belt-chip.tsx` (ver abaixo).
+
+### Peças compartilhadas da passada final (19/12/2026)
+| Peça | Arquivo | Uso |
+|---|---|---|
+| `BeltGraphic` / `BeltChip` / `BeltInfo` | `src/components/students/belt-chip.tsx` | Um desenho em SVG para todas as telas: corpo na cor da faixa, tarja do meio nas infantis de duas cores, ponteira preta (vermelha na preta) com uma tarja branca por grau (até 6), blocos alternados na coral, sem ponteira na vermelha; contorno de 1,5 px na cor do texto. `BeltGraphic({ belt, degree?, size?: "sm" \| "md" })` é decorativo. `BeltChip` (listas e fichas; `compact` deixa só o desenho à vista) e `BeltInfo` (destaque, com `note?`) escrevem o texto `beltLabel()` ("Azul, 2º grau"), que os E2E procuram |
+| `SubmitButton` | `src/components/forms/form-parts.tsx` | Pílula de 44 px; `variant="action"` é o laranja de 48 px. Laranja só no envio principal (cadastro em página própria, aprovar graduação, confirmar faixa), um por tela; os salvar de dentro das telas ficam azul-marinho |
+| `Button` | `src/components/ui/button.tsx` | Todo botão é pílula (os tamanhos `xs` e `sm` mantêm o canto curto) |
+| `SectionCard` | `src/components/app/section-card.tsx` | `title`, `icon`, `tone?`, `description?`, `action?`, `id?` (âncora), `headingLevel?`, `roomy?` (respiro dos formulários de página), `contentClassName?`. Seções da ficha do aluno e formulários de aluno, responsável, turma e plano |
+| `StatusPill` | `src/components/app/status-pill.tsx` | `tone: "active" \| "inactive" \| "paused" \| "danger" \| "info"`, `icon?`. Também é a base do status do aluno e da mensalidade |
+| `HighlightCard` | `src/components/app/highlight-card.tsx` | Novos: `size?: "default" \| "compact"` (coluna estreita, como na chamada) e `tone?: "navy" \| "orange"` (laranja escuro, #C94A26 a #A8391A, AA para texto pequeno; só para a conquista do momento, "Chamada em dia") |
+| `PageHeader` | `src/components/app/page-header.tsx` | As ações quebram linha no celular (sem `shrink-0`) |
+| `SwitchTrack` | `src/components/ui/switch-track.tsx` | O desenho do interruptor ("Aprova graduações" e "Certificado também nos graus"); quem usa é um botão com `role="switch"` |
+| Textos de erro | `src/components/errors/error-text.ts` | `PAGE_ERROR_TITLE` e `PAGE_ERROR_TEXT` (o `PageError` sem uso foi apagado) |
+
+Revisão geral: títulos de seção num tamanho só (20 px, 800), seletores com 44 px, colunas de formulário alinhadas pelo topo. Script e capturas em `docs/design/v2-implementation/compartilhado/`.
 
 ### Decisões desta fundação
 - O menu tem três grupos: **Academia** (Visão geral, Alunos, Turmas, Frequência, Graduações, Financeiro), **Ferramentas** (Certificados) e **Configurações** (Professores, Equipe, Configurações). As permissões são as de antes (`can.*`); Certificados segue `can.seeCertificates`. Com Certificados à vista, o item Graduações não acende dentro de `/graduation/certificates`.
