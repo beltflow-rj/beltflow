@@ -190,3 +190,11 @@ export function formatMonthHeading(yearMonth: string): string {
   const text = formatCompetence(`${yearMonth.slice(0, 7)}-01`);
   return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
 }
+
+/** Papel da conta no portal, embaixo do nome: "Aluno", "Responsável" ou "Aluno e responsável". */
+export function portalRoleLabel(relations: readonly ("self" | "guardian")[]): string {
+  const self = relations.includes("self");
+  const guardian = relations.includes("guardian");
+  if (self && guardian) return "Aluno e responsável";
+  return guardian ? "Responsável" : "Aluno";
+}

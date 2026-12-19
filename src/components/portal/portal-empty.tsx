@@ -43,10 +43,11 @@ export function PortalEmptyState({
 }
 
 /**
- * O responsável entrou, mas a academia ainda não conferiu pessoalmente nenhum vínculo dele com um
- * aluno menor (plano, 3.2): nada do aluno aparece até a conferência.
+ * A conta entrou, mas ainda não vê nenhum aluno no portal: em geral, o responsável cujo vínculo a
+ * academia ainda não conferiu pessoalmente (plano, 3.2). Nada do aluno aparece até a conferência.
  */
-export function PendingLinkNotice({ academyName }: { academyName: string }) {
+export function PendingLinkNotice({ academyName }: { academyName?: string }) {
+  const who = academyName ? `a equipe da ${academyName}` : "a equipe da academia";
   return (
     <PortalEmptyState
       headingLevel={1}
@@ -54,9 +55,9 @@ export function PendingLinkNotice({ academyName }: { academyName: string }) {
       title="A academia ainda precisa confirmar o seu vínculo"
       description={
         <>
-          Para proteger os dados do aluno, a equipe da {academyName} confere pessoalmente quem é o
-          responsável antes de liberar o portal. Fale com ela na próxima vez que for ao treino.
-          Depois da confirmação, é só entrar de novo por aqui.
+          Para proteger os dados do aluno, {who} confere pessoalmente quem é o responsável antes de
+          liberar o portal. Fale com ela na próxima vez que for ao treino. Depois da confirmação, é
+          só entrar de novo por aqui.
         </>
       }
     />

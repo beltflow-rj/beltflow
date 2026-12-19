@@ -16,6 +16,9 @@ import {
   pickStudent,
   portalGreeting,
   portalPath,
+  portalRoleLabel,
+  formatMonthHeading,
+  firstName,
   readStudentParam,
 } from "@/components/portal/view";
 
@@ -123,6 +126,14 @@ describe("portal: textos", () => {
     expect(formatClassCount(0)).toBe("Nenhuma aula");
     expect(formatClassCount(1)).toBe("1 aula");
     expect(formatClassCount(12)).toBe("12 aulas");
+  });
+
+  it("nomeia o papel da conta e o mês", () => {
+    expect(portalRoleLabel(["self"])).toBe("Aluno");
+    expect(portalRoleLabel(["guardian", "guardian"])).toBe("Responsável");
+    expect(portalRoleLabel(["guardian", "self"])).toBe("Aluno e responsável");
+    expect(formatMonthHeading("2026-12-05")).toBe("Dezembro de 2026");
+    expect(firstName("(fictício) Ana Souza")).toBe("Ana");
   });
 
   it("versiona os termos provisórios", () => {

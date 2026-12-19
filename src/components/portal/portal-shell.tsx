@@ -23,8 +23,9 @@ export function PortalShell({
   tabs = true,
   children,
 }: {
-  slug: string;
-  academyName: string;
+  /** Sem slug (a lista /portal), só o topo, sem abas. */
+  slug?: string;
+  academyName?: string;
   /** Nome (ou e-mail) da pessoa que entrou. */
   accountName: string;
   /** "Aluno" ou "Responsável". */
@@ -39,9 +40,11 @@ export function PortalShell({
         <div className="flex min-w-0 items-center gap-3">
           {/* min-h-11: área de toque de 44 px. */}
           <Logo href="/portal" height={26} className="min-h-11" />
-          <p className="border-border text-muted-foreground hidden min-w-0 truncate border-l pl-3 text-[0.9375rem] font-semibold sm:block">
-            {academyName}
-          </p>
+          {academyName ? (
+            <p className="border-border text-muted-foreground hidden min-w-0 truncate border-l pl-3 text-[0.9375rem] font-semibold sm:block">
+              {academyName}
+            </p>
+          ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Link
               href="/account"
@@ -61,10 +64,12 @@ export function PortalShell({
             <SignOutForm action={SIGN_OUT_PATH} className="[&_button]:rounded-full" />
           </div>
         </div>
-        <p className="text-muted-foreground -mt-2 truncate text-sm font-semibold sm:hidden">
-          {academyName}
-        </p>
-        {tabs ? (
+        {academyName ? (
+          <p className="text-muted-foreground -mt-2 truncate text-sm font-semibold sm:hidden">
+            {academyName}
+          </p>
+        ) : null}
+        {tabs && slug ? (
           // useSearchParams nas pílulas: o Suspense mostra a faixa vazia até o cliente ler o ?aluno=.
           <Suspense fallback={<div className="h-14" aria-hidden />}>
             <div className="grid min-w-0 gap-3">

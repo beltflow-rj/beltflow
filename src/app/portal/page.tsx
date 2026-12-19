@@ -1,0 +1,77 @@
+import { ChevronRight } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { PageHeader } from "@/components/app/page-header";
+import { PendingLinkNotice } from "@/components/portal/portal-empty";
+import { PortalShell } from "@/components/portal/portal-shell";
+import { portalPath, portalRoleLabel } from "@/components/portal/view";
+import { Card } from "@/components/ui/card";
+import { groupByAcademy, listPortalContexts } from "@/lib/auth/portal";
+import { requireUser } from "@/lib/auth/session";
+
+export const metadata: Metadata = { title: "Portal" };
+
+/**
+ * Entrada do portal: as academias e os alunos que a conta vê (portal_contexts). Com um só aluno,
+ * vai direto para o Início dele. Sem nenhum, a explicação de que a academia ainda precisa conferir
+ * o vínculo.
+ */
+export default async function PortalIndexPage() {
+  const user = await requireUser("/portal");
+  const contexts = await listPortalContexts();
+  const only = contexts.length === 1 ? contexts[0] : undefined;
+  if (only) redirect(portalPath(only.academySlug));
+
+  const academies = groupByAcademy(contexts);
+  const accountName = user.fullName || user.email;
+  return (
+    <PortalShell
+      accountName={accountName}
+      accountRole={portalRoleLabel(contexts.map((c) => c.relation))}
+    >
+      {academies.length === 0 ? (
+        <PendingLinkNotice />
+      ) : (
+        <div className="mx-auto grid max-w-3xl gap-6">
+          <PageHeader
+            title="Escolha quem acompanhar"
+            description="Os alunos que você acompanha, em cada academia."
+          />
+          {academies.map((academy) => (
+            <Card key={academy.slug} className="gap-3 px-5 sm:px-6">
+              <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] break-words">
+                {academy.name}
+              </h2>
+              <ul className="divide-border/80 grid divide-y">
+                {academy.students.map((student) => (
+                  <li key={student.studentId}>
+                    <Link
+                      href={portalPath(
+                        academy.slug,
+                        "",
+                        academy.students.length > 1 ? student.studentId : null,
+                      )}
+                      className="hover:bg-muted focus-visible:ring-ring/50 -mx-2 flex min-h-14 items-center gap-3 rounded-2xl px-2 py-2 transition-colors duration-150 outline-none focus-visible:ring-3"
+                    >
+                      <InitialsAvatar name={student.studentName} tone="brand" />
+                      <span className="grid min-w-0 flex-1">
+                        <span className="font-bold break-words">{student.studentName}</span>
+                        <span className="text-muted-foreground text-sm">
+                          {student.relation === "self" ? "Você" : "Você é o responsável"}
+                        </span>
+                      </span>
+                      <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))}
+        </div>
+      )}
+    </PortalShell>
+  );
+}
