@@ -148,7 +148,8 @@ function HistoryItem({
       {certificateControl ? (
         <div className="grid gap-2 border-t pt-2">{certificateControl}</div>
       ) : null}
-      {voidControl}
+      {/* "Anular graduação" mexe na graduação, não no certificado: fica separado dele. */}
+      {voidControl ? <div className="grid gap-2 border-t pt-2">{voidControl}</div> : null}
     </li>
   );
 }

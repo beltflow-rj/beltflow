@@ -7,6 +7,24 @@ import { IssueCertificate } from "./issue-certificate";
 import { RevokeCertificate } from "./revoke-certificate";
 import type { CertificateRecord } from "./view";
 
+/**
+ * "Por Ana Souza, em 19/12/2026, 12:57. Motivo: …", ou, sem o nome de quem cancelou,
+ * "Em 19/12/2026, 12:57. Motivo: …" (o "Cancelado" já está na linha de cima).
+ */
+export function revokedDetail(
+  record: Pick<CertificateRecord, "revokerName" | "revokedAt" | "revocationReason">,
+  timeZone: string,
+): string {
+  const when = record.revokedAt ? formatDateTimeBR(record.revokedAt, timeZone) : null;
+  const who = record.revokerName
+    ? `Por ${record.revokerName}${when ? `, em ${when}` : ""}.`
+    : when
+      ? `Em ${when}.`
+      : "";
+  const reason = record.revocationReason ? `Motivo: ${record.revocationReason}` : "";
+  return [who, reason].filter(Boolean).join(" ");
+}
+
 /** Um certificado cancelado: número riscado, quem cancelou, quando e o motivo. */
 export function RevokedCertificateLine({
   record,
@@ -24,11 +42,7 @@ export function RevokedCertificateLine({
           Certificado nº {record.number}
         </span>
       </p>
-      <p className="wrap-anywhere">
-        {record.revokerName ? `Por ${record.revokerName}` : "Cancelado"}
-        {record.revokedAt ? `, em ${formatDateTimeBR(record.revokedAt, timeZone)}` : ""}.
-        {record.revocationReason ? ` Motivo: ${record.revocationReason}` : null}
-      </p>
+      <p className="wrap-anywhere">{revokedDetail(record, timeZone)}</p>
     </li>
   );
 }
@@ -64,45 +78,46 @@ export function CertificateStep({
   return (
     <div className="grid gap-2">
       {active ? (
-        <div className="grid gap-2">
-          <p className="flex flex-wrap items-center gap-x-2 text-sm">
-            <Award className="text-primary size-4 shrink-0" aria-hidden />
-            <span className="font-semibold tabular-nums">Certificado nº {active.number}</span>
-            <span className="text-muted-foreground">
-              emitido em {formatDateTimeBR(active.issuedAt, timeZone)}
-              {active.issuerName ? ` por ${active.issuerName}` : ""}
-            </span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <DownloadCertificate
-              slug={slug}
-              certificateId={active.id}
-              label={`nº ${active.number}`}
-            />
-          </div>
-        </div>
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <Award className="text-primary size-4 shrink-0" aria-hidden />
+          <span className="font-semibold tabular-nums">Certificado nº {active.number}</span>
+          <span className="text-muted-foreground">
+            emitido em {formatDateTimeBR(active.issuedAt, timeZone)}
+            {active.issuerName ? ` por ${active.issuerName}` : ""}
+          </span>
+        </p>
       ) : !canIssue ? (
         <p className="text-muted-foreground text-sm">Sem certificado emitido.</p>
       ) : null}
-      {active && canRevoke ? (
-        <RevokeCertificate
-          key={graduationId}
-          slug={slug}
-          certificateId={active.id}
-          label={`nº ${active.number} de ${studentLabel}`}
-          revoked={false}
-        />
-      ) : !active && revoked[0] ? (
-        // Mesma posição e mesma chave do formulário de antes: depois do cancelamento (a página
-        // recarrega sem o ativo), a confirmação "Certificado cancelado." continua na tela.
-        <RevokeCertificate
-          key={graduationId}
-          slug={slug}
-          certificateId={revoked[0].id}
-          label={`nº ${revoked[0].number} de ${studentLabel}`}
-          revoked
-        />
-      ) : null}
+      {/* "Baixar certificado" e "Cancelar certificado" lado a lado. O cancelamento fica sempre na
+          mesma posição e com a mesma chave: depois de cancelar (a página recarrega sem o ativo), a
+          confirmação "Certificado cancelado." continua na tela. */}
+      <div className="flex flex-wrap items-start gap-2 empty:hidden">
+        {active ? (
+          <DownloadCertificate
+            slug={slug}
+            certificateId={active.id}
+            label={`nº ${active.number}`}
+          />
+        ) : null}
+        {active && canRevoke ? (
+          <RevokeCertificate
+            key={graduationId}
+            slug={slug}
+            certificateId={active.id}
+            label={`nº ${active.number} de ${studentLabel}`}
+            revoked={false}
+          />
+        ) : !active && revoked[0] ? (
+          <RevokeCertificate
+            key={graduationId}
+            slug={slug}
+            certificateId={revoked[0].id}
+            label={`nº ${revoked[0].number} de ${studentLabel}`}
+            revoked
+          />
+        ) : null}
+      </div>
       {canIssue ? (
         <IssueCertificate
           slug={slug}

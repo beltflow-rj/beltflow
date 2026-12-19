@@ -44,7 +44,8 @@ export function RevokeCertificate({
   if (revoked && !form.result) return null;
 
   return (
-    <div className="grid gap-3">
+    // Ao lado do "Baixar certificado"; aberto (formulário) ou com a confirmação, ocupa a linha.
+    <div className="grid gap-3 has-[[role=status]]:basis-full has-[form]:basis-full">
       <InlineResult result={form.result} resultRef={resultRef} />
       {revoked ? null : form.isOpen ? (
         <form
