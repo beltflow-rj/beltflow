@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -19,6 +19,8 @@
 // marca desligada, reenvio do cancelado, número repetido, trava do modelo, TRUNCATE e autoemissão.
 // Sprint 06b (arquivos 02 e 28, S82 a S106): leitura direta do audit_logs, quem vê, isolamento,
 // plataforma, mapa com negação por padrão, cursor, período, filtros, textos e índice.
+// Sprint 07b (arquivos 01 e 31, S165 a S213): site público, formulário, limites, quarentena,
+// deduplicação, funil, conversão, anonimização, auditoria mascarada, Storage do logo e isolamento.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -697,7 +699,12 @@ alter table public.certificates add constraint certificates_graduation_id_fkey
     ) +
       // Desde a 07a o lote também pula pelo acts_on_own_student (próprio ou filho): sai junto.
       "\n" +
-      replaceInFunction("S79", BATCH, "continue when private.acts_on_own_student(v_g.student_id);", ""),
+      replaceInFunction(
+        "S79",
+        BATCH,
+        "continue when private.acts_on_own_student(v_g.student_id);",
+        "",
+      ),
   ],
   [
     "S80 professor cancela o próprio certificado",
@@ -898,23 +905,39 @@ const LOGO = "private.portal_can_read_certificate_logo(text)";
 const PORTAL = [
   [
     "S107 convite sem a checagem de idade",
-    replaceInFunction("S107", CREATE_INV,
-      "if private.is_minor_on(v_student.birth_date, private.today_in(p_academy_id)) then", "if false then"),
+    replaceInFunction(
+      "S107",
+      CREATE_INV,
+      "if private.is_minor_on(v_student.birth_date, private.today_in(p_academy_id)) then",
+      "if false then",
+    ),
   ],
   [
     "S108 aceite sem a checagem de idade",
-    replaceInFunction("S108", ACCEPT_INV,
-      "if private.is_minor_on(v_student.birth_date, private.today_in(v_student.academy_id)) then", "if false then"),
+    replaceInFunction(
+      "S108",
+      ACCEPT_INV,
+      "if private.is_minor_on(v_student.birth_date, private.today_in(v_student.academy_id)) then",
+      "if false then",
+    ),
   ],
   [
     "S109 aceite com e-mail livre",
-    replaceInFunction("S109", ACCEPT_INV,
-      "if v_inv.email <> v_email then raise exception 'portal_invitation_email_mismatch'; end if;", ""),
+    replaceInFunction(
+      "S109",
+      ACCEPT_INV,
+      "if v_inv.email <> v_email then raise exception 'portal_invitation_email_mismatch'; end if;",
+      "",
+    ),
   ],
   [
     "S110 aceite sem e-mail confirmado",
-    replaceInFunction("S110", ACCEPT_INV,
-      "if v_email is null then raise exception 'email_not_confirmed'; end if;", ""),
+    replaceInFunction(
+      "S110",
+      ACCEPT_INV,
+      "if v_email is null then raise exception 'email_not_confirmed'; end if;",
+      "",
+    ),
   ],
   [
     "S111 quem confere o próprio vínculo",
@@ -930,22 +953,47 @@ const PORTAL = [
   ],
   [
     "S114 responsável vê depois dos 18",
-    replaceInFunction("S114", CAN_SEE,
-      "or (private.is_minor_on(s.birth_date, private.today_in(s.academy_id))", "or (true"),
+    replaceInFunction(
+      "S114",
+      CAN_SEE,
+      "or (private.is_minor_on(s.birth_date, private.today_in(s.academy_id))",
+      "or (true",
+    ),
   ],
   [
     "S115 menor vê a si mesmo com conta",
-    replaceInFunction("S115", CAN_SEE,
-      "and not private.is_minor_on(s.birth_date, private.today_in(s.academy_id)))", ")"),
+    replaceInFunction(
+      "S115",
+      CAN_SEE,
+      "and not private.is_minor_on(s.birth_date, private.today_in(s.academy_id)))",
+      ")",
+    ),
   ],
-  ["S116 aluno cancelado visível", replaceInFunction("S116", CAN_SEE, "and s.status <> 'cancelled'", "")],
-  ["S117 aluno arquivado visível", replaceInFunction("S117", CAN_SEE, "and s.archived_at is null", "")],
-  ["S118 portal sem o filtro da academia do slug", replaceInFunction("S118", CAN_SEE, "and s.academy_id = p_academy_id", "")],
+  [
+    "S116 aluno cancelado visível",
+    replaceInFunction("S116", CAN_SEE, "and s.status <> 'cancelled'", ""),
+  ],
+  [
+    "S117 aluno arquivado visível",
+    replaceInFunction("S117", CAN_SEE, "and s.archived_at is null", ""),
+  ],
+  [
+    "S118 portal sem o filtro da academia do slug",
+    replaceInFunction("S118", CAN_SEE, "and s.academy_id = p_academy_id", ""),
+  ],
   [
     "S119 portal_resolve sem conferir o aluno",
-    replaceInFunction("S119", RESOLVE, " or not private.portal_can_see_student(v_academy, p_student_id)", ""),
+    replaceInFunction(
+      "S119",
+      RESOLVE,
+      " or not private.portal_can_see_student(v_academy, p_student_id)",
+      "",
+    ),
   ],
-  ["S120 token_hash legível pela API", "grant select (token_hash) on public.portal_invitations to authenticated;"],
+  [
+    "S120 token_hash legível pela API",
+    "grant select (token_hash) on public.portal_invitations to authenticated;",
+  ],
   [
     "S121 convites de todas as academias",
     "alter policy portal_invitations_select on public.portal_invitations using (true);",
@@ -954,49 +1002,107 @@ const PORTAL = [
     "S122 financeiro lê os convites",
     "alter policy portal_invitations_select on public.portal_invitations using (private.is_academy_member(academy_id));",
   ],
-  ["S123 professor convida", replaceInFunction("S123", CREATE_INV, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']")],
-  ["S124 professor confere vínculo", replaceInFunction("S124", VERIFY, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']")],
+  [
+    "S123 professor convida",
+    replaceInFunction(
+      "S123",
+      CREATE_INV,
+      "array['owner', 'admin']",
+      "array['owner', 'admin', 'instructor']",
+    ),
+  ],
+  [
+    "S124 professor confere vínculo",
+    replaceInFunction(
+      "S124",
+      VERIFY,
+      "array['owner', 'admin']",
+      "array['owner', 'admin', 'instructor']",
+    ),
+  ],
   [
     "S125 professor revoga acesso",
-    replaceInFunction("S125", REVOKE_ACCESS, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']"),
+    replaceInFunction(
+      "S125",
+      REVOKE_ACCESS,
+      "array['owner', 'admin']",
+      "array['owner', 'admin', 'instructor']",
+    ),
   ],
   [
     "S126 mudar relação ou marca não apaga a conferência",
     "drop trigger student_guardians_reset_verification on public.student_guardians;",
   ],
-  ["S127 e-mail do responsável não apaga a conferência", "drop trigger guardians_email_changed on public.guardians;"],
-  ["S128 e-mail do aluno não revoga o convite", "drop trigger students_email_changed on public.students;"],
+  [
+    "S127 e-mail do responsável não apaga a conferência",
+    "drop trigger guardians_email_changed on public.guardians;",
+  ],
+  [
+    "S128 e-mail do aluno não revoga o convite",
+    "drop trigger students_email_changed on public.students;",
+  ],
   [
     "S129 desvincular não revoga o convite",
     "drop trigger student_guardians_revoke_invitations on public.student_guardians;",
   ],
-  ["S130 responsável aprova e anula a graduação do filho", "drop trigger graduations_not_own_student on public.graduations;"],
+  [
+    "S130 responsável aprova e anula a graduação do filho",
+    "drop trigger graduations_not_own_student on public.graduations;",
+  ],
   [
     "S131 responsável emite e cancela o certificado do filho",
     "drop trigger certificates_not_own_student on public.certificates;",
   ],
   [
     "S132 lote não pula o filho de quem chama",
-    replaceInFunction("S132", BATCH, "continue when private.acts_on_own_student(v_g.student_id);", ""),
+    replaceInFunction(
+      "S132",
+      BATCH,
+      "continue when private.acts_on_own_student(v_g.student_id);",
+      "",
+    ),
   ],
   [
     "S133 conflito de interesse sem o responsável",
-    replaceInFunction("S133", OWN_STUDENT, "or exists (select 1 from public.student_guardians sg", "or false and exists (select 1 from public.student_guardians sg"),
+    replaceInFunction(
+      "S133",
+      OWN_STUDENT,
+      "or exists (select 1 from public.student_guardians sg",
+      "or false and exists (select 1 from public.student_guardians sg",
+    ),
   ],
-  ["S134 token gravado em claro", replaceInFunction("S134", CREATE_INV, "private.hash_token(v_token)", "v_token")],
+  [
+    "S134 token gravado em claro",
+    replaceInFunction("S134", CREATE_INV, "private.hash_token(v_token)", "v_token"),
+  ],
   [
     "S135 convite com 30 dias",
     "alter table public.portal_invitations alter column expires_at set default now() + interval '30 days';",
   ],
-  ["S136 convite reutilizável", replaceInFunction("S136", ACCEPT_INV, " or v_inv.accepted_at is not null", "")],
-  ["S137 convite vencido aceito", replaceInFunction("S137", ACCEPT_INV, " or v_inv.expires_at <= now()", "")],
-  ["S138 anônimo executa portal_overview", "grant execute on function public.portal_overview(text, uuid) to anon;"],
-  ["S139 convite do portal sem auditoria", "drop trigger portal_invitations_audit on public.portal_invitations;"],
+  [
+    "S136 convite reutilizável",
+    replaceInFunction("S136", ACCEPT_INV, " or v_inv.accepted_at is not null", ""),
+  ],
+  [
+    "S137 convite vencido aceito",
+    replaceInFunction("S137", ACCEPT_INV, " or v_inv.expires_at <= now()", ""),
+  ],
+  [
+    "S138 anônimo executa portal_overview",
+    "grant execute on function public.portal_overview(text, uuid) to anon;",
+  ],
+  [
+    "S139 convite do portal sem auditoria",
+    "drop trigger portal_invitations_audit on public.portal_invitations;",
+  ],
   [
     "S140 linha pendente com os dados do aluno",
-    replaceInFunction("S140", CONTEXTS,
+    replaceInFunction(
+      "S140",
+      CONTEXTS,
       "null::uuid as sid, null::text as full_name, 'pending_guardian'::text as rel",
-      "s.id as sid, s.full_name, 'pending_guardian'::text as rel"),
+      "s.id as sid, s.full_name, 'pending_guardian'::text as rel",
+    ),
   ],
   ["S141 conta em duas fichas de responsável", "drop index public.guardians_academy_profile_idx;"],
   [
@@ -1005,19 +1111,31 @@ const PORTAL = [
   ],
   [
     "S143 PDF do certificado cancelado pelo portal",
-    replaceInFunction("S143", P_SNAPSHOT, "and c.academy_id = v_academy and c.revoked_at is null and g.voided_at is null;",
-      "and c.academy_id = v_academy and g.voided_at is null;"),
+    replaceInFunction(
+      "S143",
+      P_SNAPSHOT,
+      "and c.academy_id = v_academy and c.revoked_at is null and g.voided_at is null;",
+      "and c.academy_id = v_academy and g.voided_at is null;",
+    ),
   ],
   [
     "S144 pessoa do portal vira Equipe BeltFlow",
-    replaceInFunction("S144", ACTOR_NAME,
+    replaceInFunction(
+      "S144",
+      ACTOR_NAME,
       "and exists (select 1 from public.portal_invitations pi\n                     where pi.academy_id = p_academy_id and pi.accepted_by = p_actor_id)\n      then case",
-      "and false\n      then case"),
+      "and false\n      then case",
+    ),
   ],
   // Correções das revisões (migration 20261226000300, arquivo 30): uma sabotagem por correção.
   [
     "S145 confere o próprio vínculo antes de ligar a conta (e-mail do cadastro)",
-    replaceInFunction("S145", VERIFY, "or (g.email is not null and g.email = private.current_user_email())", "or false"),
+    replaceInFunction(
+      "S145",
+      VERIFY,
+      "or (g.email is not null and g.email = private.current_user_email())",
+      "or false",
+    ),
   ],
   [
     "S146 aceite mantém a conferência feita pela própria conta",
@@ -1029,30 +1147,57 @@ const PORTAL = [
   ],
   [
     "S148 quem criou o convite o aceita",
-    replaceInFunction("S148", ACCEPT_INV, "if v_inv.created_by = v_uid then raise exception 'portal_invitation_own'; end if;", ""),
+    replaceInFunction(
+      "S148",
+      ACCEPT_INV,
+      "if v_inv.created_by = v_uid then raise exception 'portal_invitation_own'; end if;",
+      "",
+    ),
   ],
   [
     "S149 e-mail do responsável trocado mantém a conta ligada",
-    replaceInFunction("S149", GUARDIAN_EMAIL,
-      "update public.guardians g set profile_id = null where g.id = new.id and g.profile_id is not null;", ""),
+    replaceInFunction(
+      "S149",
+      GUARDIAN_EMAIL,
+      "update public.guardians g set profile_id = null where g.id = new.id and g.profile_id is not null;",
+      "",
+    ),
   ],
   [
     "S150 e-mail do aluno trocado mantém a conta ligada",
-    replaceInFunction("S150", STUDENT_EMAIL,
-      "update public.students s set profile_id = null where s.id = new.id and s.profile_id is not null;", ""),
+    replaceInFunction(
+      "S150",
+      STUDENT_EMAIL,
+      "update public.students s set profile_id = null where s.id = new.id and s.profile_id is not null;",
+      "",
+    ),
   ],
   [
     "S151 revogar o acesso mantém a conferência",
-    replaceInFunction("S151", REVOKE_ACCESS,
-      "where sg.guardian_id = p_target_id and sg.academy_id = p_academy_id and sg.verified_at is not null;", "where false;"),
+    replaceInFunction(
+      "S151",
+      REVOKE_ACCESS,
+      "where sg.guardian_id = p_target_id and sg.academy_id = p_academy_id and sg.verified_at is not null;",
+      "where false;",
+    ),
   ],
   [
     "S152 revogar convite revela o id de outra academia",
-    replaceInFunction("S152", REVOKE_INV, "if not found or not private.is_academy_member(v_inv.academy_id) then", "if not found then"),
+    replaceInFunction(
+      "S152",
+      REVOKE_INV,
+      "if not found or not private.is_academy_member(v_inv.academy_id) then",
+      "if not found then",
+    ),
   ],
   [
     "S153 conferir vínculo revela o aluno de outra academia",
-    replaceInFunction("S153", VERIFY, "if not found or not private.is_academy_member(v_academy) then", "if not found then"),
+    replaceInFunction(
+      "S153",
+      VERIFY,
+      "if not found or not private.is_academy_member(v_academy) then",
+      "if not found then",
+    ),
   ],
   [
     "S154 frequência aceita período antigo",
@@ -1076,24 +1221,414 @@ const PORTAL = [
   ],
   [
     "S159 aluno sem conta ligada (só o e-mail) decide sobre si",
-    replaceInFunction("S159", OWN_STUDENT, "or (s.email is not null and s.email = private.current_user_email())", "or false"),
+    replaceInFunction(
+      "S159",
+      OWN_STUDENT,
+      "or (s.email is not null and s.email = private.current_user_email())",
+      "or false",
+    ),
   ],
   [
     "S160 professor pai sem conta ligada decide sobre o filho",
-    replaceInFunction("S160", OWN_STUDENT, "or (g.email is not null and g.email = private.current_user_email())", "or false"),
+    replaceInFunction(
+      "S160",
+      OWN_STUDENT,
+      "or (g.email is not null and g.email = private.current_user_email())",
+      "or false",
+    ),
   ],
   [
     "S161 convite sem a validade na resposta",
-    replaceInFunction("S161", CREATE_INV, "return query select v_id, v_token, v_expires;", "return query select v_id, v_token, null::timestamptz;"),
+    replaceInFunction(
+      "S161",
+      CREATE_INV,
+      "return query select v_id, v_token, v_expires;",
+      "return query select v_id, v_token, null::timestamptz;",
+    ),
   ],
   ["S162 sem o índice da policy do logo", "drop index public.certificates_logo_path_idx;"],
   [
     "S163 e-mail e conta do aluno trocados juntos desligam a conta nova",
-    replaceInFunction("S163", STUDENT_EMAIL, "if new.profile_id is not distinct from old.profile_id then", "if true then"),
+    replaceInFunction(
+      "S163",
+      STUDENT_EMAIL,
+      "if new.profile_id is not distinct from old.profile_id then",
+      "if true then",
+    ),
   ],
   [
     "S164 e-mail e conta do responsável trocados juntos desligam a conta nova",
-    replaceInFunction("S164", GUARDIAN_EMAIL, "if new.profile_id is not distinct from old.profile_id then", "if true then"),
+    replaceInFunction(
+      "S164",
+      GUARDIAN_EMAIL,
+      "if new.profile_id is not distinct from old.profile_id then",
+      "if true then",
+    ),
+  ],
+];
+
+// Sprint 07b (arquivos 01 e 31, S165 em diante): site público, formulário, CRM, quarentena,
+// anonimização, auditoria mascarada, Storage do logo e isolamento.
+const SITE = "public.public_site(text)";
+const SUBMIT = "public.submit_public_lead(text, jsonb, text)";
+const LEAD_FIELDS =
+  "private.lead_check_fields(text, text, text, boolean, text, integer, text, text, boolean)";
+const LEAD_FOR_UPDATE = "private.lead_for_update(uuid)";
+const LEAD_WORKABLE = "private.lead_require_workable(public.leads)";
+const LEAD_STAGE = "public.update_lead_stage(uuid, text, date, uuid, text)";
+const LEAD_EVENT = "public.add_lead_event(uuid, text, text, text, text)";
+const LEAD_CONVERT =
+  "public.convert_lead_to_student(uuid, text, date, text, text, public.student_status, date, public.belt_color, smallint, text)";
+const LEAD_DELETE = "public.delete_lead(uuid)";
+const ANONYMIZE = "public.anonymize_stale_leads(timestamptz)";
+const PUBLISH = "public.set_site_published(uuid, boolean)";
+const SHOW_ON_SITE = "public.set_class_show_on_site(uuid, boolean)";
+const PLATFORM_SITE =
+  "public.platform_save_academy_site(text, text, text, text, text, text, text, text, text)";
+const MASKED = "private.audit_row_masked()";
+
+const CRM_SITE = [
+  ["S165 anon executa submit_public_lead", `grant execute on function ${SUBMIT} to anon;`],
+  [
+    "S166 anon perde o public_site (revoke em massa sem o grant)",
+    `revoke execute on function ${SITE} from anon;`,
+  ],
+  [
+    "S167 authenticated lê public_rate_limits",
+    "grant select on public.public_rate_limits to authenticated;",
+  ],
+  [
+    "S168 professor lê os leads",
+    "alter policy leads_select on public.leads using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+  ],
+  [
+    "S169 site mostra o professor da turma",
+    replaceInFunction(
+      "S169",
+      SITE,
+      "'max_age', c.max_age,",
+      "'max_age', c.max_age, 'teacher', (select i.full_name from public.instructors i where i.id = c.default_instructor_id),",
+    ),
+  ],
+  [
+    "S170 site mostra turma não marcada",
+    replaceInFunction(
+      "S170",
+      SITE,
+      "where c.academy_id = a.id and c.show_on_site and c.archived_at is null",
+      "where c.academy_id = a.id and c.archived_at is null",
+    ),
+  ],
+  [
+    "S171 site mostra turma arquivada",
+    replaceInFunction(
+      "S171",
+      SITE,
+      "where c.academy_id = a.id and c.show_on_site and c.archived_at is null",
+      "where c.academy_id = a.id and c.show_on_site",
+    ),
+  ],
+  [
+    "S172 site despublicado continua no ar",
+    replaceInFunction(
+      "S172",
+      SITE,
+      "and a.slug = p_slug and a.status = 'active' and s.published;",
+      "and a.slug = p_slug and a.status = 'active';",
+    ),
+  ],
+  [
+    "S173 site de academia suspensa no ar",
+    replaceInFunction(
+      "S173",
+      SITE,
+      "and a.slug = p_slug and a.status = 'active' and s.published;",
+      "and a.slug = p_slug and s.published;",
+    ),
+  ],
+  ["S174 site mostra horário desativado", replaceInFunction("S174", SITE, " and cs.active", "")],
+  [
+    "S175 site devolve o telefone da academia (lista aberta)",
+    replaceInFunction("S175", SITE, "'state', st.state,", "'state', st.state, 'phone', st.phone,"),
+  ],
+  [
+    "S176 limite por IP de 6 em 10 minutos",
+    replaceInFunction(
+      "S176",
+      SUBMIT,
+      "if v_recent >= 5 or v_daily >= 20 then",
+      "if v_recent >= 6 or v_daily >= 20 then",
+    ),
+  ],
+  [
+    "S177 sem o limite de 20 por dia",
+    replaceInFunction(
+      "S177",
+      SUBMIT,
+      "if v_recent >= 5 or v_daily >= 20 then",
+      "if v_recent >= 5 then",
+    ),
+  ],
+  [
+    "S178 janelas vencidas não são apagadas",
+    replaceInFunction(
+      "S178",
+      SUBMIT,
+      "delete from public.public_rate_limits r where r.window_start < v_now - interval '25 hours';",
+      "",
+    ),
+  ],
+  [
+    "S179 repetição sobrescreve o nome do lead",
+    replaceInFunction(
+      "S179",
+      SUBMIT,
+      "values (v_academy, v_dup, 'site_request', v_message);",
+      "values (v_academy, v_dup, 'site_request', v_message);\n    update public.leads set full_name = v_name where id = v_dup;",
+    ),
+  ],
+  [
+    "S180 sem deduplicação (repetição vira lead novo)",
+    replaceInFunction("S180", SUBMIT, "if v_dup is not null then", "if false then"),
+  ],
+  [
+    "S181 sem quarentena acima de 200 por dia",
+    replaceInFunction(
+      "S181",
+      SUBMIT,
+      "'site', 'new', v_consent, v_now, v_academy_count > 200, v_now, null);",
+      "'site', 'new', v_consent, v_now, false, v_now, null);",
+    ),
+  ],
+  [
+    "S182 quarentena sem o teto de 500",
+    replaceInFunction(
+      "S182",
+      SUBMIT,
+      "and l.suspected_spam) >= 500 then",
+      "and l.suspected_spam) >= 5000 then",
+    ),
+  ],
+  [
+    "S183 quarentena velha não é apagada",
+    replaceInFunction(
+      "S183",
+      SUBMIT,
+      "delete from public.leads l where l.suspected_spam and l.created_at < v_now - interval '7 days';",
+      "",
+    ),
+  ],
+  [
+    "S184 site aceita o IP em claro",
+    replaceInFunction(
+      "S184",
+      SUBMIT,
+      "if p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{64}$' then",
+      "if p_ip_hash is null then",
+    ),
+  ],
+  [
+    "S185 site grava sem o aceite",
+    replaceInFunction(
+      "S185",
+      SUBMIT,
+      "if v_consent is null or char_length(v_consent) > 40 then raise exception 'lead_consent_required'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S186 site aceita turma fora do site",
+    replaceInFunction(
+      "S186",
+      SUBMIT,
+      "c.academy_id = v_academy and c.show_on_site and c.archived_at is null",
+      "c.academy_id = v_academy and c.archived_at is null",
+    ),
+  ],
+  [
+    "S187 site de academia despublicada recebe pedido",
+    replaceInFunction(
+      "S187",
+      SUBMIT,
+      "a.slug = p_slug and a.status = 'active' and s.published;",
+      "a.slug = p_slug and a.status = 'active';",
+    ),
+  ],
+  [
+    'S188 "para mim" com menos de 18 passa na função',
+    replaceInFunction(
+      "S188",
+      LEAD_FIELDS,
+      "if not p_for_minor and p_age is not null and p_age < 18 then raise exception 'lead_minor_self'; end if;",
+      "",
+    ),
+  ],
+  ["S189 sem o CHECK do menor", "alter table public.leads drop constraint leads_minor;"],
+  [
+    "S190 leads e histórico auditados sem máscara",
+    "drop trigger leads_audit on public.leads;\ncreate trigger leads_audit after insert or update or delete on public.leads for each row execute function private.audit_row();",
+  ],
+  [
+    "S191 máscara só no antes",
+    replaceInFunction(
+      "S191",
+      MASKED,
+      "v_new := jsonb_set(v_new, array[v_col], to_jsonb(case when v_changed then 'alterado' else 'oculto' end));",
+      "null;",
+    ),
+  ],
+  ["S192 histórico do lead mutável", "drop trigger lead_events_guard on public.lead_events;"],
+  [
+    "S193 perdido converte",
+    replaceInFunction(
+      "S193",
+      LEAD_CONVERT,
+      "if v_lead.stage = 'lost' then raise exception 'lead_not_open'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S194 funil volta de etapa",
+    replaceInFunction(
+      "S194",
+      LEAD_STAGE,
+      "private.lead_stage_rank(p_stage) < private.lead_stage_rank(v_from)",
+      "false",
+    ),
+  ],
+  [
+    "S195 perdido sem motivo na função",
+    replaceInFunction(
+      "S195",
+      LEAD_STAGE,
+      "if p_stage = 'lost' and (p_lost_reason is null\n     or p_lost_reason not in ('price', 'schedule', 'distance', 'no_response', 'other')) then",
+      "if false then",
+    ),
+  ],
+  [
+    "S196 aula experimental no passado",
+    replaceInFunction(
+      "S196",
+      LEAD_STAGE,
+      "if p_trial_on < private.today_in(v_lead.academy_id) then raise exception 'lead_trial_date_past'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S197 professor move lead",
+    replaceInFunction(
+      "S197",
+      LEAD_STAGE,
+      "private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[])",
+      "private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[])",
+    ),
+  ],
+  [
+    "S198 admin exclui lead",
+    replaceInFunction(
+      "S198",
+      LEAD_DELETE,
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S199 admin publica o site",
+    replaceInFunction(
+      "S199",
+      PUBLISH,
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S200 despublicar sem quem",
+    replaceInFunction(
+      "S200",
+      PUBLISH,
+      "unpublished_at = now(), unpublished_by = (select auth.uid())",
+      "unpublished_at = now()",
+    ),
+  ],
+  [
+    "S201 lead de outra academia responde forbidden (revela o UUID)",
+    replaceInFunction(
+      "S201",
+      LEAD_FOR_UPDATE,
+      "if not found or not private.is_academy_member(v_lead.academy_id) then",
+      "if not found then",
+    ),
+  ],
+  [
+    "S202 lead em quarentena é trabalhado",
+    replaceInFunction(
+      "S202",
+      LEAD_WORKABLE,
+      "if p_lead.suspected_spam then raise exception 'lead_in_quarantine'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S203 contato não leva o lead novo a contatado",
+    replaceInFunction(
+      "S203",
+      LEAD_EVENT,
+      "if p_kind = 'contact_attempt' and v_lead.stage = 'new' then",
+      "if false then",
+    ),
+  ],
+  [
+    "S204 anonimização no fuso UTC",
+    replaceInFunction("S204", ANONYMIZE, "private.academy_timezone(l.academy_id)", "'UTC'"),
+  ],
+  [
+    "S205 anonimização mantém as notas",
+    replaceInFunction(
+      "S205",
+      ANONYMIZE,
+      "where e.lead_id = any (v_ids) and (e.note is not null or e.outcome is not null);",
+      "where false;",
+    ),
+  ],
+  [
+    "S206 anonimização executável pela equipe",
+    `grant execute on function ${ANONYMIZE} to authenticated;`,
+  ],
+  ["S207 authenticated executa public_site", `grant execute on function ${SITE} to authenticated;`],
+  [
+    "S208 dono edita o conteúdo do site",
+    replaceInFunction(
+      "S208",
+      PLATFORM_SITE,
+      "if not private.is_platform_admin() then raise exception 'forbidden'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S209 turma arquivada vai para o site",
+    replaceInFunction(
+      "S209",
+      SHOW_ON_SITE,
+      "if p_show and v_class.archived_at is not null then raise exception 'class_archived'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S210 anon lista o site-assets",
+    "create policy site_assets_anon_list on storage.objects for select to anon using (bucket_id = 'site-assets');",
+  ],
+  [
+    "S211 qualquer conta envia logo",
+    "alter policy site_assets_platform_insert on storage.objects with check (bucket_id = 'site-assets');",
+  ],
+  [
+    "S212 conteúdo do site legível por qualquer conta",
+    "alter policy academy_sites_select on public.academy_sites using (true);",
+  ],
+  [
+    "S213 FK simples (sem academy_id) no aluno convertido",
+    `alter table public.leads drop constraint leads_academy_id_converted_student_id_fkey;
+alter table public.leads add constraint leads_converted_student_id_fkey foreign key (converted_student_id) references public.students (id);`,
   ],
 ];
 
@@ -1150,8 +1685,19 @@ const GROUPS = [
   },
   {
     sprint: "07a",
-    files: ["18_graduation_rules", "26_certificates", "27_certificates_review", "29_portal", "30_portal_review"],
+    files: [
+      "18_graduation_rules",
+      "26_certificates",
+      "27_certificates_review",
+      "29_portal",
+      "30_portal_review",
+    ],
     sabotages: PORTAL,
+  },
+  {
+    sprint: "07b",
+    files: ["01_rls_baseline", "31_crm_site"],
+    sabotages: CRM_SITE,
   },
 ];
 
