@@ -23,9 +23,11 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
   - 03 — Turmas, horários, aulas e frequência. Integrada em `develop` pelo PR #5 (merge `c49f0b6`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_03.md`.
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
-- **Em andamento:** defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, plano `docs/sprints/ATTENDANCE_ORDERING_PLAN.md`) e **Sprint 05** (mensalidades e painel, plano aprovado em 19/12/2026, `feature/sprint-05-finance`).
-- **Próximo:** versão 2 do design quando o fundador mandar as referências novas (a v1 e a revisão estão na branch local `design/proposta-v1`); ela troca a aparência do app inteiro, inclusive as telas da graduação. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
-- **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
+- **Em andamento (pausa de 19/12/2026, ~03:45; detalhes em `docs/PROJECT_MEMORY.md`, seção 0, "Retomar daqui"):**
+  - defesa no banco contra a inversão de marcações da chamada, pronta na `feature/attendance-ordering` (faltam corrigir 4 mutações da Sprint 03 no script, E2E duas vezes, relatório e a aprovação do fundador para push/PR);
+  - **Sprint 05** (mensalidades e painel), plano aprovado, na `feature/sprint-05-finance`, numa cópia de trabalho separada (ver memória);
+  - **design v2:** referências do fundador em `docs/design/referencias-v2/`, direção em `docs/design/DESIGN_V2.md` e o mascote **Beltinho** em `brand/mascot/beltinho/` (WebP em `public/brand/beltinho/`). Aplicar no app depois das confirmações do fundador.
+- **Pendências do fundador:** confirmar as 2 decisões da defesa da chamada e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde).
   - `main` ainda só tem o kit de planejamento.
@@ -38,7 +40,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 1. Leia este arquivo e **`docs/PROJECT_MEMORY.md`** (memória completa e atual). Depois, conforme a tarefa: `docs/ROADMAP.md`, `docs/DECISIONS.md` e o relatório da última sprint em `docs/sprints/`.
 2. `npm install` → `npm run db:start` (Docker obrigatório) → copie `.env.example` para `.env.local` e preencha a chave publicável exibida pelo CLI.
 3. `npm run db:reset` aplica migrations + seed sintético. `npm run dev` sobe o app em http://localhost:3000.
-4. Usuários de teste locais (senha `BeltFlow2026`, só no seed): `superadmin@beltflow.test`, e na Academia Demo `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
+4. Usuários de teste locais (senha `BeltFlow2026`, só no seed): `superadmin@beltflow.test`, e na Academia Demo `demo.dono@`, `demo.admin@`, `demo.professor@`, `demo.financeiro@` e `demo.aprovador@beltflow.test` (professor com a marca "Aprova graduações").
 
 ## Comandos
 | Comando | O que faz |
