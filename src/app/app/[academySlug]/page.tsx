@@ -64,39 +64,50 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           outros cards formam uma coluna ao lado das chamadas (sem um card sozinho embaixo delas);
           no tablet, ficam lado a lado abaixo; no celular, um embaixo do outro. */}
       <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card className="min-w-0 sm:col-span-2">
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg">Chamadas de hoje</h2>
-            </CardTitle>
-            <CardDescription>{formatWeekdayDate(today.date)}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {today.slots.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Nenhuma aula na grade para hoje.</p>
-            ) : (
-              <ul className="divide-y">
-                {today.shown.map((slot) => (
-                  <DaySlotSummary key={slot.key} slug={academy.slug} slot={slot} />
-                ))}
-              </ul>
-            )}
-          </CardContent>
-          <CardContent>
-            <Button asChild variant="outline" className="h-11 px-4">
-              <Link href={attendancePath(academy.slug)}>
-                {today.slots.length === 0 ? (
-                  "Ir para a Chamada"
-                ) : (
-                  <>
-                    Ver todas<span className="sr-only"> as aulas de hoje</span>
-                    {today.slots.length > HOME_SLOTS ? ` (${today.slots.length})` : null}
-                  </>
-                )}
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        {/* Coluna principal: as chamadas de hoje e, embaixo, a graduação. Alunos e equipe ficam na
+            coluna ao lado, um embaixo do outro. */}
+        <div className="grid min-w-0 content-start gap-4 sm:col-span-2">
+          <Card className="min-w-0">
+            <CardHeader>
+              <CardTitle>
+                <h2 className="text-lg">Chamadas de hoje</h2>
+              </CardTitle>
+              <CardDescription>{formatWeekdayDate(today.date)}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {today.slots.length === 0 ? (
+                <p className="text-muted-foreground text-sm">Nenhuma aula na grade para hoje.</p>
+              ) : (
+                <ul className="divide-y">
+                  {today.shown.map((slot) => (
+                    <DaySlotSummary key={slot.key} slug={academy.slug} slot={slot} />
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+            <CardContent>
+              <Button asChild variant="outline" className="h-11 px-4">
+                <Link href={attendancePath(academy.slug)}>
+                  {today.slots.length === 0 ? (
+                    "Ir para a Chamada"
+                  ) : (
+                    <>
+                      Ver todas<span className="sr-only"> as aulas de hoje</span>
+                      {today.slots.length > HOME_SLOTS ? ` (${today.slots.length})` : null}
+                    </>
+                  )}
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Graduação: carrega e falha sozinha (Suspense + loadSection), sem segurar o início. */}
+          {can.seeGraduation(membership.role) ? (
+            <Suspense fallback={<GraduationHomeCardLoading />}>
+              <GraduationHomeCard academyId={academy.id} slug={academy.slug} />
+            </Suspense>
+          ) : null}
+        </div>
 
         <div className="grid min-w-0 content-start gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
           <Card>
@@ -125,13 +136,6 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               ) : null}
             </CardContent>
           </Card>
-
-          {/* Graduação: carrega e falha sozinha (Suspense + loadSection), sem segurar o início. */}
-          {can.seeGraduation(membership.role) ? (
-            <Suspense fallback={<GraduationHomeCardLoading />}>
-              <GraduationHomeCard academyId={academy.id} slug={academy.slug} />
-            </Suspense>
-          ) : null}
 
           <Card>
             <CardHeader>
