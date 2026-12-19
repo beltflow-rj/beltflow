@@ -39,11 +39,16 @@ export function SignOutForm({
   action,
   className,
   placement = "below",
+  next,
+  label = "Sair",
 }: {
   action: string;
   className?: string;
   /** Onde o aviso "sem conexão" aparece: abaixo do botão, ou acima (rodapé da barra lateral). */
   placement?: "below" | "above";
+  /** Para onde o login leva depois (ex.: o convite do portal); o servidor confere o caminho. */
+  next?: string;
+  label?: string;
 }) {
   const [offline, setOffline] = useState(false);
   return (
@@ -61,13 +66,14 @@ export function SignOutForm({
         clearRollStorage();
       }}
     >
+      {next ? <input type="hidden" name="next" value={next} /> : null}
       <Button
         type="submit"
         variant="outline"
         className="h-11 w-full justify-start gap-3 rounded-2xl px-3.5"
       >
         <LogOut className="size-5" aria-hidden />
-        Sair
+        {label}
       </Button>
       {offline ? (
         <p

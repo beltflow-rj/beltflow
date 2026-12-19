@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { PORTAL_TERMS_VERSION } from "@/components/portal/terms";
 import {
+  emailMatchesHint,
   formatClassCount,
+  formatDueOn,
   formatRate,
   formatSessionDay,
   formatTimeInBelt,
@@ -143,5 +145,23 @@ describe("portal: textos", () => {
 
   it("versiona os termos provisórios", () => {
     expect(PORTAL_TERMS_VERSION).toMatch(/provisorio/);
+  });
+});
+
+describe("portal: convite e vencimento", () => {
+  it("emailMatchesHint: só avisa quando a máscara do banco com certeza é de outro e-mail", () => {
+    // A máscara do banco: 2 letras, "***@" e o domínio (get_portal_invitation_preview).
+    expect(emailMatchesHint("rita.portal@exemplo.test", "ri***@exemplo.test")).toBe(true);
+    expect(emailMatchesHint("Rita.Portal@Exemplo.test", "ri***@exemplo.test")).toBe(true);
+    expect(emailMatchesHint("outra@exemplo.test", "ri***@exemplo.test")).toBe(false);
+    expect(emailMatchesHint("rita@outro.test", "ri***@exemplo.test")).toBe(false);
+    // Sem dado para comparar, não avisa (o banco decide no aceite).
+    expect(emailMatchesHint(null, "ri***@exemplo.test")).toBe(true);
+    expect(emailMatchesHint("rita@exemplo.test", null)).toBe(true);
+  });
+
+  it("formatDueOn: 'Vence em' ou, vencida, 'Venceu em'", () => {
+    expect(formatDueOn("10/12/2026", false)).toBe("Vence em 10/12/2026");
+    expect(formatDueOn("10/12/2026", true)).toBe("Venceu em 10/12/2026");
   });
 });

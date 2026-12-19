@@ -25,6 +25,9 @@ export type PortalSegment = (typeof PORTAL_TABS)[number]["segment"];
 /** Nome do parâmetro com o filho escolhido pelo responsável (`?aluno=<id>`). */
 export const STUDENT_PARAM = "aluno";
 
+/** `?bem-vindo=1`: o portal acabou de ser liberado pelo aceite do convite (aviso de uma vez só). */
+export const WELCOME_PARAM = "bem-vindo";
+
 /**
  * Caminho de uma aba do portal, levando o filho escolhido quando há (`?aluno=<id>`). O id só
  * escolhe entre os alunos que o banco já devolveu para a conta; ele é conferido de novo em toda RPC.
@@ -153,6 +156,11 @@ export function invoiceDisplayStatus(
   return overdue && (status === "open" || status === "partial") ? "overdue" : status;
 }
 
+/** O vencimento ao lado da situação: "Vence em 10/12/2026" ou, já vencida, "Venceu em 10/12/2026". */
+export function formatDueOn(date: string, overdue: boolean): string {
+  return `${overdue ? "Venceu" : "Vence"} em ${date}`;
+}
+
 /** Uma linha da grade semanal (turma em que o aluno está matriculado), como o DAL devolve. */
 export type ScheduleSlot = {
   weekday: number;
@@ -198,6 +206,24 @@ export function formatClassCount(n: number): string {
 export function formatMonthHeading(yearMonth: string): string {
   const text = formatCompetence(`${yearMonth.slice(0, 7)}-01`);
   return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+}
+
+/**
+ * A conta conectada pode ser a do convite? A prévia do banco (get_portal_invitation_preview) só
+ * traz o e-mail mascarado: as 2 primeiras letras, "***@" e o domínio. Se a máscara do e-mail da
+ * conta é outra, com certeza não é o mesmo e-mail (false); se é igual, pode ser (true). Quem decide
+ * de verdade é o banco, no aceite. Sem e-mail ou sem prévia, não avisa (true).
+ */
+export function emailMatchesHint(
+  email: string | null | undefined,
+  hint: string | null | undefined,
+): boolean {
+  const e = email?.trim().toLocaleLowerCase("en-US");
+  const h = hint?.trim().toLocaleLowerCase("en-US");
+  if (!e || !h) return true;
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return true;
+  return `${e.slice(0, 2)}***@${e.slice(at + 1)}` === h;
 }
 
 /** Papel da conta no portal, embaixo do nome: "Aluno", "Responsável" ou "Aluno e responsável". */

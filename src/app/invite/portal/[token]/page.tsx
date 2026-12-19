@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { ArrowRight, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { InitialsAvatar } from "@/components/app/app-shell";
+import { InitialsAvatar, SIGN_OUT_PATH } from "@/components/app/app-shell";
+import { SignOutForm } from "@/components/app/sign-out-form";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
 import { PortalTermsPanel } from "@/components/portal/terms-panel";
+import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -37,6 +40,18 @@ const KIND_TEXT: Record<string, string> = {
   guardian: "acompanhar os treinos do seu filho ou da sua filha",
 };
 
+/** Frase de apoio dos avisos sem saída: o caminho é falar com a academia. */
+const ASK_NEW_LINK = "Peça um novo link à academia.";
+
+function Notice({ children, help }: { children: ReactNode; help?: ReactNode }) {
+  return (
+    <div className="grid gap-2">
+      <CardDescription className="text-base text-pretty">{children}</CardDescription>
+      {help ? <p className="text-muted-foreground text-sm text-pretty">{help}</p> : null}
+    </div>
+  );
+}
+
 export default async function PortalInvitePage({ params }: PageProps<"/invite/portal/[token]">) {
   const { token } = await params;
   const parsed = invitationTokenSchema.safeParse(token);
@@ -46,21 +61,27 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
   let body: ReactNode;
 
   if (!parsed.success) {
-    body = (
-      <CardDescription className="text-base text-pretty">Link de convite inválido.</CardDescription>
-    );
+    body = <Notice help={ASK_NEW_LINK}>Link de convite inválido.</Notice>;
   } else if (!user) {
+    // Sem sessão, o banco não mostra a prévia (get_portal_invitation_preview exige a conta): a tela
+    // explica quem mandou o link e qual e-mail usar, sem dizer nada do convite.
     body = (
       <>
-        <CardDescription className="text-base text-pretty">
-          Para aceitar, entre ou crie uma conta com o mesmo e-mail que a academia tem no cadastro.
-        </CardDescription>
+        <div className="grid gap-3">
+          <CardDescription className="text-base text-pretty">
+            A academia mandou este link para você acompanhar os treinos pelo portal da BeltFlow.
+          </CardDescription>
+          <p className="text-muted-foreground text-sm text-pretty">
+            Para aceitar, crie a sua conta (ou entre, se já tiver uma) com o mesmo e-mail que a
+            academia tem no seu cadastro. Depois de entrar, você vê o nome da academia e os termos.
+          </p>
+        </div>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           <Button asChild variant="action">
-            <Link href={`/login?next=${encodeURIComponent(nextPath)}`}>Entrar</Link>
+            <Link href={`/signup?next=${encodeURIComponent(nextPath)}`}>Criar conta</Link>
           </Button>
           <Button asChild variant="outline" className="h-12 rounded-full text-base font-semibold">
-            <Link href={`/signup?next=${encodeURIComponent(nextPath)}`}>Criar conta</Link>
+            <Link href={`/login?next=${encodeURIComponent(nextPath)}`}>Já tenho conta</Link>
           </Button>
         </div>
       </>
@@ -71,16 +92,25 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
     const preview = Array.isArray(data) ? data[0] : data;
 
     if (!preview) {
+      body = <Notice help={ASK_NEW_LINK}>Convite não encontrado.</Notice>;
+    } else if (preview.status === "accepted") {
       body = (
-        <CardDescription className="text-base text-pretty">Convite não encontrado.</CardDescription>
+        <div className="grid gap-6">
+          <Notice>{STATUS_MESSAGES.accepted}</Notice>
+          <Button asChild className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6">
+            <Link href="/portal">
+              Ir para o portal
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </div>
       );
     } else if (preview.status !== "pending") {
-      body = (
-        <CardDescription className="text-base text-pretty">
-          {STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}
-        </CardDescription>
-      );
+      body = <Notice>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</Notice>;
     } else {
+      // O banco só aceita com o e-mail do convite. A prévia traz o e-mail mascarado; se a conta
+      // conectada com certeza é outra, a tela avisa antes e oferece sair e entrar com a certa.
+      const otherAccount = !emailMatchesHint(user.email, preview.email_hint);
       body = (
         <div className="grid gap-5">
           <div className="bg-muted/60 flex min-w-0 items-center gap-3 rounded-2xl p-4">
@@ -101,6 +131,23 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
             {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi enviado
             para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
+          {otherAccount ? (
+            <div className="bg-warning-soft grid gap-3 rounded-2xl px-4 py-3 text-sm">
+              <p className="flex items-start gap-2 text-pretty">
+                <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  Este convite é para outro e-mail. Para aceitar, saia e entre (ou crie a conta) com
+                  o e-mail {preview.email_hint}.
+                </span>
+              </p>
+              <SignOutForm
+                action={SIGN_OUT_PATH}
+                next={nextPath}
+                label="Sair e entrar com outra conta"
+                className="w-full sm:w-fit [&_button]:justify-center [&_button]:rounded-full [&_button]:px-5"
+              />
+            </div>
+          ) : null}
           <PortalTermsPanel />
           <AcceptPortalInvitationForm token={parsed.data} />
         </div>

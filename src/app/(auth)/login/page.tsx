@@ -13,6 +13,18 @@ const ERRORS: Record<string, string> = {
   link: "O link é inválido ou expirou. Solicite um novo.",
 };
 
+/**
+ * A frase do login. Quem vem do convite do portal (aluno ou responsável) não tem "painel": a frase
+ * diz qual e-mail usar. Quem volta ao portal vê uma frase neutra.
+ */
+function loginDescription(next: string): string {
+  if (next.startsWith("/invite/portal/"))
+    return "Entre com o e-mail que a academia tem no seu cadastro para aceitar o convite.";
+  if (next === "/portal" || next.startsWith("/portal/") || next.startsWith("/portal?"))
+    return "Entre para ver o portal da sua academia.";
+  return "Acesse o painel da sua academia.";
+}
+
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const next = safeNextPath(params.next);
@@ -24,7 +36,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <CardTitle>
           <AuthTitle>Entrar</AuthTitle>
         </CardTitle>
-        <CardDescription className="text-base">Acesse o painel da sua academia.</CardDescription>
+        <CardDescription className="text-base text-pretty">
+          {loginDescription(next)}
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <LoginForm next={next} initialError={errorKey ? ERRORS[errorKey] : undefined} />
