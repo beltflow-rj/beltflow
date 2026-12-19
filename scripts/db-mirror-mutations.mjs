@@ -34,12 +34,17 @@ const MIGRATIONS = [
   "supabase/migrations/20261221000300_graduation_history_order.sql",
   "supabase/migrations/20261221000400_graduation_explicit_types.sql",
   "supabase/migrations/20261222000100_attendance_ordering.sql",
+  "supabase/migrations/20261223000100_finance.sql",
+  "supabase/migrations/20261223000200_finance_review_fixes.sql",
+  "supabase/migrations/20261223000300_academy_attendance_rate.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
 // SQL04T recria step_criteria, approve_graduation e confirm_starting_belt (tipos explícitos).
 // SQLAO recria record_attendance (defesa contra a inversão de marcações): S19, S21, S29 e S35.
-const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO] = MIGRATIONS;
+// SQL05 cria o financeiro; SQL05R recria as RPCs de escrita (revisão do banco); SQL05A é a frequência
+// média da academia.
+const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -598,6 +603,49 @@ const MUTATIONS = [
     ERRORS,
     '  void_not_own: "Você só pode anular as graduações que você aprovou. Peça ao dono.",\n',
     "",
+  ],
+  // Sprint 05: papéis das RPCs (versão em vigor) e RLS das quatro tabelas.
+  [
+    "F01 registrar pagamento aceita o admin",
+    SQL05R,
+    "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
+    "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
+  ],
+  [
+    "F02 gerar mensalidades aceita o professor",
+    SQL05R,
+    "perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);\n  if p_competence",
+    "perform private.require_role(p_academy_id, array['owner', 'instructor', 'financial']::public.academy_role[]);\n  if p_competence",
+  ],
+  [
+    "F03 resumo do mês sem o admin",
+    SQL05,
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
+    "perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "F04 RLS das mensalidades para o professor",
+    SQL05,
+    "create policy invoices_select on public.invoices for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'financial']::public.academy_role[]));",
+    "create policy invoices_select on public.invoices for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "F05 RLS dos pagamentos sem o admin",
+    SQL05,
+    "create policy payments_select on public.payments for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'financial']::public.academy_role[]));",
+    "create policy payments_select on public.payments for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "F06 frequência da academia sem o financeiro",
+    SQL05A,
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  v_to",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_to",
+  ],
+  [
+    "F07 estorno aceita o admin",
+    SQL05R,
+    "perform private.require_role(v_pay.academy_id, array['owner', 'financial']::public.academy_role[]);",
+    "perform private.require_role(v_pay.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
   ],
 ];
 

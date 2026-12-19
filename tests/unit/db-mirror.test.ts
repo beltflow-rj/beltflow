@@ -1250,6 +1250,14 @@ describe("regras das RPCs = regras do TypeScript", () => {
       expect(roles).toEqual(rolesFor("seeAttendanceDetails"));
   });
 
+  it("RLS das quatro tabelas do financeiro = can.seeFinance: o professor não vê dinheiro (Sprint 05)", () => {
+    for (const table of ["membership_plans", "student_subscriptions", "invoices", "payments"]) {
+      const lists = policyRoles(`public.${table}`, `${table}_select`);
+      expect(lists.length, table).toBeGreaterThan(0);
+      for (const roles of lists) expect(roles, table).toEqual(rolesFor("seeFinance"));
+    }
+  });
+
   it("turmas, grade, matrículas e aulas: toda a equipe vê (is_academy_member, sem lista de papéis)", () => {
     for (const table of SPRINT_03_TABLES.filter((name) => name !== "attendance")) {
       const sql = policy(`public.${table}`, `${table}_select`);
