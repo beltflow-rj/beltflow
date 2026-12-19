@@ -49,6 +49,21 @@ export function unknownBodyFields(body: string): string[] {
 export const CERTIFICATE_LOGO_MAX_BYTES = 1024 * 1024;
 export const CERTIFICATE_LOGO_TYPES = ["image/png", "image/jpeg"] as const;
 
+/** Cancelamento (revoke_certificate e o CHECK de revocation_reason): motivo de 3 a 300. */
+export const CERTIFICATE_REVOKE_REASON_MIN = 3;
+export const CERTIFICATE_REVOKE_REASON_MAX = 300;
+
+/**
+ * Todos os limites dos certificados num lugar só (os mesmos do banco; o db-mirror confere):
+ * modelo, cancelamento e logo. Os tipos aceitos do logo estão em CERTIFICATE_LOGO_TYPES.
+ */
+export const CERTIFICATE_LIMITS = {
+  ...CERTIFICATE_SETTINGS_LIMITS,
+  revokeReasonMin: CERTIFICATE_REVOKE_REASON_MIN,
+  revokeReasonMax: CERTIFICATE_REVOKE_REASON_MAX,
+  logoMaxBytes: CERTIFICATE_LOGO_MAX_BYTES,
+} as const;
+
 /** Campos do formulário (FormData) do modelo do certificado. */
 export const CERTIFICATE_SETTINGS_FIELDS = [
   "templateKey",

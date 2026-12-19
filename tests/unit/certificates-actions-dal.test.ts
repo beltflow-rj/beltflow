@@ -256,3 +256,44 @@ describe("logo", () => {
     expect(await dal.getCertificateLogo(ctx("owner"), LOGO)).toBeNull();
   });
 });
+
+describe("listStudentCertificateSteps", () => {
+  const STUDENT = "44444444-0000-4000-8000-000000000001";
+  const G = "55555555-0000-4000-8000-000000000001";
+  const candidate = (studentId: string) => ({
+    graduation_id: G,
+    student_id: studentId,
+    student_name: "Aluno",
+    belt_color: "blue",
+    degree: 0,
+    graduated_on: "2026-12-10",
+    approver_name: "Mestre",
+    certificate_id: CERTIFICATE_ID,
+    certificate_number: "2026-0001",
+    revoked: false,
+  });
+
+  it("pede só o aluno (histórico inteiro) e junta os certificados de cada passo", async () => {
+    mocks.rpc.mockResolvedValue({ data: [candidate(STUDENT)], error: null });
+    mocks.result = { data: [{ ...ROW, graduation_id: G }], error: null };
+    const steps = await dal.listStudentCertificateSteps(ctx("instructor"), STUDENT);
+    expect(mocks.rpc).toHaveBeenCalledWith("certificate_candidates", {
+      p_academy_id: ACADEMY_ID,
+      p_student_id: STUDENT,
+      p_from: null,
+      p_to: null,
+    });
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ graduationId: G, certificateNumber: "2026-0001" });
+    expect(steps[0]?.certificates.map((c) => c.id)).toEqual([CERTIFICATE_ID]);
+  });
+
+  it("linha de outro aluno é descartada; financeiro e id inválido não consultam", async () => {
+    mocks.rpc.mockResolvedValue({ data: [candidate("outro")], error: null });
+    expect(await dal.listStudentCertificateSteps(ctx("owner"), STUDENT)).toEqual([]);
+    mocks.rpc.mockClear();
+    expect(await dal.listStudentCertificateSteps(ctx("financial"), STUDENT)).toEqual([]);
+    expect(await dal.listStudentCertificateSteps(ctx("owner"), "x")).toEqual([]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});

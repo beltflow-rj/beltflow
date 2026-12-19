@@ -1,13 +1,17 @@
 import { z } from "zod";
 
+import {
+  CERTIFICATE_REVOKE_REASON_MAX,
+  CERTIFICATE_REVOKE_REASON_MIN,
+} from "@/lib/certificates/settings-schema";
 import { isCalendarDate } from "@/lib/classes/domain";
 
 // Campos e schemas das ações de certificado que não são do modelo (o modelo fica em
 // src/lib/certificates/settings-schema.ts). Sem dependência de servidor.
 
-/** Limites do cancelamento (revoke_certificate): motivo de 3 a 300 caracteres. */
-export const REVOKE_REASON_MIN = 3;
-export const REVOKE_REASON_MAX = 300;
+/** Limites do cancelamento: os de CERTIFICATE_LIMITS (src/lib/certificates/settings-schema.ts). */
+export const REVOKE_REASON_MIN = CERTIFICATE_REVOKE_REASON_MIN;
+export const REVOKE_REASON_MAX = CERTIFICATE_REVOKE_REASON_MAX;
 
 export const revokeCertificateSchema = z.object({
   reason: z

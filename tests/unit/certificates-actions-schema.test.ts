@@ -100,3 +100,18 @@ describe("certificateSettingsSchema", () => {
     ).toHaveProperty("signature1Role");
   });
 });
+
+describe("CERTIFICATE_LIMITS (um lugar só)", () => {
+  it("junta modelo, cancelamento e logo", async () => {
+    const { CERTIFICATE_LIMITS, CERTIFICATE_LOGO_MAX_BYTES, CERTIFICATE_LOGO_TYPES } =
+      await import("@/lib/certificates/settings-schema");
+    expect(CERTIFICATE_LIMITS).toMatchObject({
+      ...L,
+      revokeReasonMin: 3,
+      revokeReasonMax: 300,
+      logoMaxBytes: 1024 * 1024,
+    });
+    expect(CERTIFICATE_LOGO_MAX_BYTES).toBe(1024 * 1024);
+    expect([...CERTIFICATE_LOGO_TYPES]).toEqual(["image/png", "image/jpeg"]);
+  });
+});

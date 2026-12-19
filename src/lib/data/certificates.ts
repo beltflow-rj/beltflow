@@ -4,6 +4,7 @@ import type { CertificateSnapshot, ExtraSignature, TemplateKey } from "@/lib/cer
 import { isCalendarDate } from "@/lib/classes/domain";
 import type { AcademyContext } from "@/lib/data/academies";
 import { isUuid } from "@/lib/data/classes";
+import { sqlNullable } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import type { BeltColor } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
@@ -51,6 +52,34 @@ export type CertificateCandidate = {
   revoked: boolean;
 };
 
+type CandidateDbRow = {
+  graduation_id: string;
+  student_id: string;
+  student_name: string;
+  belt_color: BeltColor;
+  degree: number;
+  graduated_on: string;
+  approver_name: string | null;
+  certificate_id: string | null;
+  certificate_number: string | null;
+  revoked: boolean | null;
+};
+
+function mapCandidate(r: CandidateDbRow): CertificateCandidate {
+  return {
+    graduationId: r.graduation_id,
+    studentId: r.student_id,
+    studentName: r.student_name,
+    beltColor: r.belt_color,
+    degree: r.degree,
+    graduatedOn: r.graduated_on,
+    approverName: r.approver_name ?? null,
+    certificateId: r.certificate_id ?? null,
+    certificateNumber: r.certificate_number ?? null,
+    revoked: r.revoked === true,
+  };
+}
+
 /** Maior período de certificate_candidates, em dias entre `from` e `to` (invalid_period). */
 export const CERTIFICATE_PERIOD_MAX_DAYS = 366;
 
@@ -76,18 +105,45 @@ export async function listCertificateCandidates(
     p_to: period.to,
   });
   if (error) throw new Error(CANDIDATES_ERROR);
-  return (data ?? []).map((r) => ({
-    graduationId: r.graduation_id,
-    studentId: r.student_id,
-    studentName: r.student_name,
-    beltColor: r.belt_color,
-    degree: r.degree,
-    graduatedOn: r.graduated_on,
-    approverName: r.approver_name ?? null,
-    certificateId: r.certificate_id ?? null,
-    certificateNumber: r.certificate_number ?? null,
-    revoked: r.revoked === true,
-  }));
+  return (data ?? []).map(mapCandidate);
+}
+
+/** Um passo certificável da ficha do aluno: a graduação e todos os certificados dela. */
+export type StudentCertificateStep = CertificateCandidate & {
+  /** Todos os certificados da graduação (ativo e cancelados), do mais recente ao mais antigo. */
+  certificates: CertificateSummary[];
+};
+
+/**
+ * Passos certificáveis de UM aluno (a seção "Graduação" da ficha), com os certificados de cada
+ * um, sem ler a academia inteira: certificate_candidates com p_student_id e o período nulo (o
+ * histórico todo do aluno). Só quem vê certificados; id inválido = lista vazia. Os nomes de quem
+ * emitiu e cancelou entram em CertificateSummary quando a RPC/consulta os trouxer.
+ */
+export async function listStudentCertificateSteps(
+  ctx: AcademyContext,
+  studentId: string,
+): Promise<StudentCertificateStep[]> {
+  if (!can.seeCertificates(ctx.membership.role) || !isUuid(studentId)) return [];
+  const supabase = await createClient();
+  // Variável (e não literal) para compilar antes e depois de os tipos ganharem p_student_id.
+  const args = {
+    p_academy_id: ctx.academy.id,
+    p_student_id: studentId,
+    p_from: sqlNullable<string>(null),
+    p_to: sqlNullable<string>(null),
+  };
+  const { data, error } = await supabase.rpc("certificate_candidates", args);
+  if (error) throw new Error(CANDIDATES_ERROR);
+  const steps = (data ?? [])
+    .filter((r) => r.student_id === studentId)
+    .map((r) => ({ ...mapCandidate(r), certificates: [] as CertificateSummary[] }));
+  const certificates = await listCertificatesForGraduations(
+    ctx,
+    steps.map((step) => step.graduationId),
+  );
+  for (const step of steps) step.certificates = certificates.get(step.graduationId) ?? [];
+  return steps;
 }
 
 // ------------------------------------------------------------------ certificados
