@@ -15,8 +15,8 @@ Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. N�
 1. Fundação: Next.js, Supabase, auth, memberships, RLS. Aceite: login, criação de academia, teste negativo entre tenants. **✅ Concluída em 18/12/2026** (ver `docs/sprints/SPRINT_01.md`). Pendente fora do código: push/CI remoto, projetos Supabase/Vercel.
 2. Academias (configurações/timezone), alunos, professores, responsáveis. Aceite: CRUD validado, vínculo verificado, permissões. **✅ Concluída e integrada em `develop` em 18/12/2026** (PR #4, CI verde; ver `docs/sprints/SPRINT_02.md`). Pendente: confirmação das decisões tomadas sem o fundador.
 3. Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #5, CI verde; ver `docs/sprints/SPRINT_03.md`).
-4. Graduação (usa a frequência da Sprint 03). Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática. **✅ Concluída localmente em 19/12/2026** (plano aprovado; ver `docs/sprints/SPRINT_04.md`). Pendente: aprovação do fundador, push e PR. Depois dela, a defesa no banco contra a inversão de marcações da chamada (`docs/sprints/ATTENDANCE_ORDERING_PLAN.md`, em andamento).
-5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco.
+4. Graduação (usa a frequência da Sprint 03). Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #6, CI verde; ver `docs/sprints/SPRINT_04.md`). Depois dela, a defesa no banco contra a inversão de marcações da chamada (`docs/sprints/ATTENDANCE_ORDERING_PLAN.md`, em andamento).
+5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco. **Em andamento** (plano aprovado em 19/12/2026: `docs/sprints/SPRINT_05_PLAN.md`).
 6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança.
 7. Portais, site e CRM. Aceite: acesso próprio, vínculo responsável, página publicada, lead no funil.
 8. Intelligence e campeonatos. Aceite: alertas deduplicados, métricas verificáveis, links oficiais.
@@ -33,4 +33,4 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 01 Fundação | Concluída e integrada em `develop` (PR #1, CI verde) | 18/12/2026 | `docs/sprints/SPRINT_01.md` |
 | 02 Alunos, professores, responsáveis | Concluída e integrada em `develop` (PR #4, CI verde) | 18/12/2026 | `docs/sprints/SPRINT_02.md` |
 | 03 Turmas e frequência | Concluída e integrada em `develop` (PR #5, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_03.md` |
-| 04 Graduação | Concluída na branch `feature/sprint-04-graduation`, aguardando a aprovação do fundador | 19/12/2026 | `docs/sprints/SPRINT_04.md` |
+| 04 Graduação | Concluída e integrada em `develop` (PR #6, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_04.md` |
