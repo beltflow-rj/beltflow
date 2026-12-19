@@ -1,5 +1,5 @@
 # Sprint 04 — Graduação: relatório
-**Data:** 19/12/2026. **Branch:** `feature/sprint-04-graduation`, em cima de `develop` (`c49f0b6`, merge da Sprint 03). **Status:** construída e verificada localmente; **aguarda a aprovação do fundador**. Nada foi enviado ao GitHub: sem push, PR ou merge. As telas usam o visual atual do app; a versão 2 do design (a partir das referências novas do fundador) troca a aparência do app inteiro depois.
+**Data:** 19/12/2026. **Branch:** `feature/sprint-04-graduation`, em cima de `develop` (`c49f0b6`, merge da Sprint 03). **Status:** **aprovada pelo fundador em 19/12/2026**, com push e PR para `develop` autorizados (merge só com nova autorização). As telas usam o visual atual do app; a versão 2 do design (a partir das referências novas do fundador) troca a aparência do app inteiro depois.
 
 ## Objetivo
 O mestre abre uma tela e vê quem está pronto para ser avaliado para o próximo grau ou a próxima faixa, com o motivo de cada critério (idade, tempo de faixa e aulas, da frequência da Sprint 03). Ele aprova com uma confirmação, e o histórico guarda quem aprovou, quando e por quê. O app só calcula e mostra: nunca promove ninguém, e nenhuma IA participa. Plano aprovado: `docs/sprints/SPRINT_04_PLAN.md` (D-S4-0: padrão IBJJF v3.3 editável; as regras do fundador prevalecem quando chegarem).
@@ -50,7 +50,7 @@ Capturas em `docs/sprints/sprint-04/` (script `capture.mjs`, só leitura, dados 
 - **UX e marca (revisor independente):** 2 achados altos, 10 médios e 12 baixos, todos aplicados. Os altos: a confirmação abria sem justificativa e sem dizer qual selo ia sair; os critérios na aprovação e na ficha não mostravam o que estava cumprido.
 
 ## Decisões para o fundador confirmar
-- S4-SEC-01 (ficha de quem aprova só o dono altera), em `docs/DECISIONS.md`.
+- S4-SEC-01 (ficha de quem aprova só o dono altera): **confirmada pelo fundador em 19/12/2026**.
 - Escolhas de tela feitas sem ele: um botão "Avaliar" por aluno (a página de aprovação escolhe o passo); o filtro de trilha usa a faixa declarada para quem está "a confirmar"; na passagem aos 16, só os destinos da passagem.
 
 ## Riscos e pendências
