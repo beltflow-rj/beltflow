@@ -19,8 +19,9 @@
 // marca desligada, reenvio do cancelado, número repetido, trava do modelo, TRUNCATE e autoemissão.
 // Sprint 06b (arquivos 02 e 28, S82 a S106): leitura direta do audit_logs, quem vê, isolamento,
 // plataforma, mapa com negação por padrão, cursor, período, filtros, textos e índice.
-// Sprint 07b (arquivos 01 e 31, S165 a S213): site público, formulário, limites, quarentena,
-// deduplicação, funil, conversão, anonimização, auditoria mascarada, Storage do logo e isolamento.
+// Sprint 07b (arquivos 01, 31 e 32, S165 a S237): site público, formulário, limites, quarentena,
+// deduplicação, funil, conversão, anonimização, auditoria mascarada, Storage do logo e isolamento;
+// S214 em diante, as correções da revisão (enchente, prefixo largo, consentimento, controle).
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -1270,7 +1271,7 @@ const PORTAL = [
 // Sprint 07b (arquivos 01 e 31, S165 em diante): site público, formulário, CRM, quarentena,
 // anonimização, auditoria mascarada, Storage do logo e isolamento.
 const SITE = "public.public_site(text)";
-const SUBMIT = "public.submit_public_lead(text, jsonb, text)";
+const SUBMIT = "public.submit_public_lead(text, jsonb, text, text)";
 const LEAD_FIELDS =
   "private.lead_check_fields(text, text, text, boolean, text, integer, text, text, boolean)";
 const LEAD_FOR_UPDATE = "private.lead_for_update(uuid)";
@@ -1286,6 +1287,7 @@ const SHOW_ON_SITE = "public.set_class_show_on_site(uuid, boolean)";
 const PLATFORM_SITE =
   "public.platform_save_academy_site(text, text, text, text, text, text, text, text, text)";
 const MASKED = "private.audit_row_masked()";
+const UNSAFE = "private.has_unsafe_text(text, boolean)";
 
 const CRM_SITE = [
   ["S165 anon executa submit_public_lead", `grant execute on function ${SUBMIT} to anon;`],
@@ -1383,8 +1385,8 @@ const CRM_SITE = [
     replaceInFunction(
       "S179",
       SUBMIT,
-      "values (v_academy, v_dup, 'site_request', v_message);",
-      "values (v_academy, v_dup, 'site_request', v_message);\n    update public.leads set full_name = v_name where id = v_dup;",
+      "values (v_academy, v_dup, 'site_request', v_message, v_for_minor, v_age, v_class, v_period);",
+      "values (v_academy, v_dup, 'site_request', v_message, v_for_minor, v_age, v_class, v_period);\n        update public.leads set full_name = v_name where id = v_dup;",
     ),
   ],
   [
@@ -1396,7 +1398,7 @@ const CRM_SITE = [
     replaceInFunction(
       "S181",
       SUBMIT,
-      "'site', 'new', v_consent, v_now, v_academy_count > 200, v_now, null);",
+      "'site', 'new', v_consent, v_now, v_flood, v_now, null);",
       "'site', 'new', v_consent, v_now, false, v_now, null);",
     ),
   ],
@@ -1405,8 +1407,8 @@ const CRM_SITE = [
     replaceInFunction(
       "S182",
       SUBMIT,
-      "and l.suspected_spam) >= 500 then",
-      "and l.suspected_spam) >= 5000 then",
+      "offset 499);",
+      "offset 4999);",
     ),
   ],
   [
@@ -1414,7 +1416,7 @@ const CRM_SITE = [
     replaceInFunction(
       "S183",
       SUBMIT,
-      "delete from public.leads l where l.suspected_spam and l.created_at < v_now - interval '7 days';",
+      "delete from public.leads l where l.academy_id = v_academy and l.suspected_spam and l.created_at < v_now - interval '7 days';",
       "",
     ),
   ],
@@ -1432,8 +1434,8 @@ const CRM_SITE = [
     replaceInFunction(
       "S185",
       SUBMIT,
-      "if v_consent is null or char_length(v_consent) > 40 then raise exception 'lead_consent_required'; end if;",
-      "",
+      "if v_consent is null or not (v_consent = any (private.site_consent_versions())) then",
+      "if false then",
     ),
   ],
   [
@@ -1630,6 +1632,186 @@ const CRM_SITE = [
     `alter table public.leads drop constraint leads_academy_id_converted_student_id_fkey;
 alter table public.leads add constraint leads_converted_student_id_fkey foreign key (converted_student_id) references public.students (id);`,
   ],
+  // Correções da revisão (migration 20261227000400, arquivo 32): enchente, prefixo largo,
+  // deduplicação, versões do consentimento, caracteres de controle, conversão e funil.
+  [
+    "S214 enchente apaga o pedido em quarentena mais novo",
+    replaceInFunction(
+      "S214",
+      SUBMIT,
+      "order by q.created_at desc, q.id desc",
+      "order by q.created_at asc, q.id asc",
+    ),
+  ],
+  [
+    "S215 quarentena cheia descarta o pedido novo",
+    replaceInFunction(
+      "S215",
+      SUBMIT,
+      "    delete from public.leads l\n    where l.id in (select q.id",
+      "    if (select count(*) from public.leads q2 where q2.academy_id = v_academy and q2.suspected_spam) >= 500 then return; end if;\n    delete from public.leads l\n    where false and l.id in (select q.id",
+    ),
+  ],
+  [
+    "S216 limpeza de 7 dias apaga a quarentena de todas as academias",
+    replaceInFunction(
+      "S216",
+      SUBMIT,
+      "where l.academy_id = v_academy and l.suspected_spam and l.created_at < v_now - interval '7 days'",
+      "where l.suspected_spam and l.created_at < v_now - interval '7 days'",
+    ),
+  ],
+  [
+    "S217 INSERT de lead em quarentena auditado",
+    replaceInFunction(
+      "S217",
+      MASKED,
+      "if (tg_op = 'INSERT' and coalesce((v_new ->> 'suspected_spam')::boolean, false))",
+      "if (false)",
+    ),
+  ],
+  [
+    "S218 DELETE de lead em quarentena auditado",
+    replaceInFunction(
+      "S218",
+      MASKED,
+      "or (tg_op = 'DELETE' and coalesce((v_old ->> 'suspected_spam')::boolean, false)) then",
+      "or false then",
+    ),
+  ],
+  [
+    "S219 prefixo largo sem o teto de 60",
+    replaceInFunction("S219", SUBMIT, "if v_wide_daily >= 60 then", "if v_wide_daily >= 600 then"),
+  ],
+  [
+    "S220 prefixo largo em claro aceito",
+    replaceInFunction(
+      "S220",
+      SUBMIT,
+      "if p_ip_wide_hash is not null and p_ip_wide_hash !~ '^[0-9a-f]{64}$' then",
+      "if false then",
+    ),
+  ],
+  [
+    "S221 deduplicação considera a quarentena",
+    replaceInFunction(
+      "S221",
+      SUBMIT,
+      "l.anonymized_at is null and not l.suspected_spam",
+      "l.anonymized_at is null",
+    ),
+  ],
+  [
+    "S222 deduplicação durante a enchente",
+    replaceInFunction("S222", SUBMIT, "if not v_flood then", "if true then"),
+  ],
+  [
+    "S223 deduplicação ignora o filho",
+    replaceInFunction(
+      "S223",
+      SUBMIT,
+      "and lower(l.participant_first_name) is not distinct from lower(v_first_name)",
+      "",
+    ),
+  ],
+  [
+    "S224 evento do novo pedido sem os campos não pessoais",
+    replaceInFunction(
+      "S224",
+      SUBMIT,
+      "values (v_academy, v_dup, 'site_request', v_message, v_for_minor, v_age, v_class, v_period);",
+      "values (v_academy, v_dup, 'site_request', v_message, null, null, null, null);",
+    ),
+  ],
+  [
+    "S225 sem o teto de 3 eventos por lead",
+    replaceInFunction("S225", SUBMIT, "if v_dup_requests < 3 then", "if true then"),
+  ],
+  [
+    "S226 consentimento de qualquer versão",
+    replaceInFunction(
+      "S226",
+      SUBMIT,
+      "not (v_consent = any (private.site_consent_versions()))",
+      "char_length(v_consent) > 40",
+    ),
+  ],
+  [
+    "S227 versão antiga do consentimento na lista",
+    replaceInFunction(
+      "S227",
+      "private.site_consent_versions()",
+      "array['2026-12-site-provisorio']",
+      "array['2026-12-site-provisorio', 'v-site']",
+    ),
+  ],
+  [
+    "S228 nome do lead aceita caractere de direção",
+    replaceInFunction(
+      "S228",
+      LEAD_FIELDS,
+      "or private.has_unsafe_text(p_full_name, false) then",
+      "then",
+    ),
+  ],
+  [
+    "S229 filtro sem os caracteres de direção",
+    replaceInFunction(
+      "S229",
+      UNSAFE,
+      "[[:cntrl:]\\u202A-\\u202E\\u2066-\\u2069]",
+      "[[:cntrl:]]",
+    ),
+  ],
+  [
+    "S230 campo de várias linhas recusa a quebra de linha",
+    replaceInFunction("S230", UNSAFE, "when p_multiline then", "when false then"),
+  ],
+  [
+    "S231 nota aceita caractere de controle",
+    replaceInFunction(
+      "S231",
+      LEAD_EVENT,
+      "if private.has_unsafe_text(v_note, true) then raise exception 'lead_invalid_payload'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S232 chamada do site aceita caractere de direção",
+    replaceInFunction(
+      "S232",
+      PLATFORM_SITE,
+      "or private.has_unsafe_text(v_headline, false) then",
+      "then",
+    ),
+  ],
+  [
+    "S233 conversão sem conferir o nome",
+    replaceInFunction("S233", LEAD_CONVERT, "raise exception 'lead_conversion_invalid_name';", "null;"),
+  ],
+  [
+    "S234 conversão sem conferir o e-mail",
+    replaceInFunction("S234", LEAD_CONVERT, "raise exception 'lead_conversion_invalid_email';", "null;"),
+  ],
+  [
+    "S235 lost para contacted mantém a aula experimental",
+    replaceInFunction(
+      "S235",
+      LEAD_STAGE,
+      "when v_from = 'lost' then null else trial_on end",
+      "else trial_on end",
+    ),
+  ],
+  [
+    "S236 reagendar igual grava evento repetido",
+    replaceInFunction(
+      "S236",
+      LEAD_STAGE,
+      "and v_lead.trial_on is not distinct from p_trial_on",
+      "and false",
+    ),
+  ],
+  ["S237 authenticated executa submit_public_lead", `grant execute on function ${SUBMIT} to authenticated;`],
 ];
 
 const GROUPS = [
@@ -1696,7 +1878,7 @@ const GROUPS = [
   },
   {
     sprint: "07b",
-    files: ["01_rls_baseline", "31_crm_site"],
+    files: ["01_rls_baseline", "31_crm_site", "32_crm_site_review"],
     sabotages: CRM_SITE,
   },
 ];
