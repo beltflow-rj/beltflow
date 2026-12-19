@@ -12,6 +12,7 @@ import {
   LEAD_NAME_MIN,
   PREFERRED_PERIODS,
 } from "@/components/site/lead-form-schema";
+import { stampIsHuman } from "@/lib/public/form-stamp";
 import { onlyDigits } from "@/lib/students/domain";
 
 // Sprint 07b, seção 4.3 do plano — a validação do SERVIDOR do formulário "Agendar aula
@@ -21,8 +22,6 @@ import { onlyDigits } from "@/lib/students/domain";
 // versão do consentimento e só deixa passar o que o banco vai guardar. Nenhuma mensagem daqui
 // repete o que a pessoa digitou.
 
-/** Envio antes disto, depois da montagem, é tratado como robô (resposta de sucesso, nada gravado). */
-export const LEAD_MIN_FILL_MS = 3000;
 /** Maior corpo aceito pela rota, em bytes. */
 export const LEAD_BODY_MAX_BYTES = 16 * 1024;
 
@@ -107,6 +106,7 @@ export function publicLeadSchema(consentVersion: string) {
       // Honeypot e instante da montagem: a rota já os conferiu antes (looksAutomated).
       website: z.string({ error: "Campo inválido." }).max(200).optional(),
       started_at: z.string({ error: "Campo inválido." }).max(20).optional(),
+      started_sig: z.string({ error: "Campo inválido." }).max(64).optional(),
     })
     .superRefine((d, ctx) => {
       if (d.phone === "" && d.email === "")
@@ -150,15 +150,13 @@ export function isMinorSelfSubmission(fields: Record<string, string>): boolean {
 }
 
 /**
- * Honeypot preenchido, ou envio rápido demais: menos de 3 s depois da montagem, sem o instante,
- * ou com um instante no futuro. A rota responde como sucesso e não grava. É só um filtro de robô
- * simples (o instante não é assinado).
+ * Honeypot preenchido, ou instante da montagem que não passa: sem assinatura do servidor (ou com
+ * a errada), menos de 3 s, mais de 24 h, ou no futuro (src/lib/public/form-stamp.ts). A rota
+ * responde como sucesso e não grava.
  */
-export function looksAutomated(fields: Record<string, string>, now: number): boolean {
+export function looksAutomated(fields: Record<string, string>, now: number, secret: string): boolean {
   if ((fields.website ?? "").trim() !== "") return true;
-  const raw = (fields.started_at ?? "").trim();
-  if (!/^\d{1,16}$/.test(raw)) return true;
-  return now - Number(raw) < LEAD_MIN_FILL_MS;
+  return !stampIsHuman(fields.started_at, fields.started_sig, now, secret);
 }
 
 /** O que vai ao banco: para "mim", nenhum dado de terceiro; para o filho, só o primeiro nome. */

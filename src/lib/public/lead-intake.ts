@@ -28,7 +28,8 @@ function serviceKey(): string | null {
 }
 
 /**
- * Chama `submit_public_lead(p_slug, p_payload, p_ip_hash)`. Nunca registra em log o pedido, o
+ * Chama `submit_public_lead(p_slug, p_payload, p_ip_hash, p_ip_wide_hash)` (o hash do /48 do IPv6;
+ * nulo no IPv4). Nunca registra em log o pedido, o
  * IP nem a resposta do banco. Deduplicação, quarentena e limite por IP e por academia são do
  * banco; aqui só se traduz o resultado para a rota.
  */
@@ -36,6 +37,7 @@ export async function submitPublicLead(
   slug: string,
   payload: PublicLeadPayload,
   ipHash: string,
+  ipWideHash: string | null = null,
 ): Promise<SubmitLeadResult> {
   const key = serviceKey();
   if (!key) return { ok: false, reason: "unavailable" };
@@ -48,6 +50,7 @@ export async function submitPublicLead(
     p_slug: slug,
     p_payload: payload as unknown as Json,
     p_ip_hash: ipHash,
+    ...(ipWideHash ? { p_ip_wide_hash: ipWideHash } : {}),
   });
   if (!error) return { ok: true };
   if (error.message === "rate_limited") return { ok: false, reason: "rate_limited" };

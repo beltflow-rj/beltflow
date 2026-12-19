@@ -6,8 +6,10 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Sprint 07b, seção 4.3 e S5/S6 — a rota POST /a/[slug]/interesse: origem, tamanho, tipo, Zod
-// estrito, honeypot e tempo mínimo (resposta igual à do sucesso, nada gravado), menor "para mim",
-// HMAC do IP, resposta sem o que foi digitado, `no-store`, e nenhum console.* em nenhum caminho.
+// estrito, honeypot e tempo mínimo com o instante ASSINADO (resposta igual à do sucesso, nada
+// gravado), menor "para mim", HMAC do IP (e do /48 no IPv6), IP só de fonte confiável, corpo lido em
+// stream, resposta sem o que foi digitado, `no-store`, e nenhum console.* — fora a frase fixa de
+// "sem IP confiável".
 
 const SECRET = "segredo-de-teste-do-hmac-com-32-caracteres-ou-mais";
 
@@ -34,6 +36,15 @@ const ORIGIN = "http://localhost:3000";
 const URL_ = `${ORIGIN}/a/academia-demo/interesse`;
 const params = (slug = "academia-demo") => ({ params: Promise.resolve({ slug }) });
 
+/** A assinatura do servidor do instante da montagem (src/lib/public/form-stamp.ts). */
+const sign = (ms: number, secret = SECRET, domain = "started:") =>
+  createHmac("sha256", secret).update(`${domain}${ms}`).digest("hex");
+/** Instante assinado `agoMs` atrás. */
+const stamped = (agoMs: number) => {
+  const at = Date.now() - agoMs;
+  return { started_at: String(at), started_sig: sign(at) };
+};
+
 // Dados digitados, para conferir que nada disso volta na resposta.
 const TYPED = {
   name: "Fulano Digitado (fictício)",
@@ -57,7 +68,7 @@ function fields(overrides: Record<string, string | undefined> = {}): Record<stri
     consent: "on",
     consent_version: SITE_CONSENT_VERSION,
     website: "",
-    started_at: String(Date.now() - 60_000),
+    ...stamped(60_000),
     ...overrides,
   };
   return Object.fromEntries(
@@ -214,10 +225,23 @@ describe("POST /a/[slug]/interesse — caminho feliz", () => {
 describe("POST /a/[slug]/interesse — robôs (resposta igual à do sucesso, nada gravado)", () => {
   const cases: [string, Record<string, string | undefined>][] = [
     ["honeypot preenchido", { website: "https://spam.example" }],
-    ["enviado em menos de 3 s", { started_at: String(Date.now() - 1000) }],
+    ["enviado em menos de 3 s", stamped(1000)],
     ["sem o instante da montagem", { started_at: undefined }],
-    ["instante no futuro", { started_at: String(Date.now() + 60_000) }],
+    ["instante no futuro", stamped(-60_000)],
     ["instante que não é número", { started_at: "ontem" }],
+    ["sem a assinatura", { started_sig: undefined }],
+    ["instante antigo trocado (a assinatura é de outro instante)", {
+      started_at: String(Date.now() - 120_000),
+    }],
+    ["assinatura com outro segredo", (() => {
+      const at = Date.now() - 60_000;
+      return { started_at: String(at), started_sig: sign(at, "outro-segredo-com-mais-de-32-caracteres!!") };
+    })()],
+    ["assinatura sem o prefixo de domínio (como a do IP)", (() => {
+      const at = Date.now() - 60_000;
+      return { started_at: String(at), started_sig: sign(at, SECRET, "") };
+    })()],
+    ["assinatura de mais de 24 h", stamped(25 * 60 * 60 * 1000)],
   ];
 
   it.each(cases)("%s (formulário)", async (_name, overrides) => {
@@ -292,6 +316,28 @@ describe("POST /a/[slug]/interesse — recusas sem gravar", () => {
     expect(read.status).toBe(413);
     const declared = await POST(jsonRequest(fields(), { "content-length": "999999" }), params());
     expect(declared.status).toBe(413);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("sem Content-Length: lê em stream e corta ao passar de 16 KB (não lê o resto)", async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        if (pulled > 1000) controller.close();
+        else controller.enqueue(new Uint8Array(1024).fill(97));
+      },
+    });
+    const request = new NextRequest(URL_, {
+      method: "POST",
+      headers: { host: "localhost:3000", origin: ORIGIN, "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as ConstructorParameters<typeof NextRequest>[1] & { duplex: "half" });
+    expect(request.headers.get("content-length")).toBeNull();
+    const response = await POST(request, params());
+    expect(response.status).toBe(413);
+    expect(pulled).toBeLessThan(40);
     expect(mocks.submit).not.toHaveBeenCalled();
   });
 
@@ -435,32 +481,76 @@ describe("POST /a/[slug]/interesse — respostas do banco", () => {
 describe("POST /a/[slug]/interesse — IP", () => {
   const hmac = (key: string) => createHmac("sha256", SECRET).update(key).digest("hex");
 
-  it("fora da Vercel: IP fixo, cabeçalhos forjados não contam", async () => {
-    await POST(jsonRequest(fields(), { "x-forwarded-for": "203.0.113.9" }), params());
+  it("fora da Vercel, em desenvolvimento: IP fixo, cabeçalhos forjados não contam; sem /48", async () => {
+    await POST(jsonRequest(fields(), { "x-forwarded-for": "2001:db8:1:2::9" }), params());
+    expect(mocks.submit.mock.calls[0]![2]).toBe(hmac("127.0.0.1"));
+    expect(mocks.submit.mock.calls[0]![3]).toBeNull();
+  });
+
+  it("fora da Vercel, em produção: sem IP confiável não grava e loga só a frase fixa", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const response = await POST(
+      jsonRequest(fields(), { "x-forwarded-for": "203.0.113.9", "x-real-ip": "203.0.113.9" }),
+      params(),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ ok: false, error: "falha" });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    const errorSpy = consoleSpies[CONSOLE_METHODS.indexOf("error")]!;
+    expect(errorSpy.mock.calls).toEqual([["lead intake: no trusted client ip"]]);
+    errorSpy.mockClear();
+  });
+
+  it("fora da Vercel, em produção com LEAD_ALLOW_FIXED_IP=1 (E2E): IP fixo", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("LEAD_ALLOW_FIXED_IP", "1");
+    const response = await POST(jsonRequest(fields()), params());
+    expect(response.status).toBe(200);
     expect(mocks.submit.mock.calls[0]![2]).toBe(hmac("127.0.0.1"));
   });
 
-  it("na Vercel: x-vercel-forwarded-for; IPv6 conta pelo /64", async () => {
+  it("na Vercel: x-real-ip, depois x-forwarded-for; x-vercel-forwarded-for é ignorado", async () => {
     vi.stubEnv("VERCEL", "1");
     await POST(
       jsonRequest(fields(), {
-        "x-vercel-forwarded-for": "2001:db8:1:2:aaaa:bbbb:cccc:dddd",
+        "x-vercel-forwarded-for": "198.51.100.66",
+        "x-real-ip": "2001:db8:1:2:aaaa:bbbb:cccc:dddd",
         "x-forwarded-for": "203.0.113.9",
       }),
       params(),
     );
-    await POST(jsonRequest(fields(), { "x-vercel-forwarded-for": "2001:db8:1:2::1" }), params());
+    await POST(jsonRequest(fields(), { "x-forwarded-for": "2001:db8:1:2::1, 10.0.0.1" }), params());
     await POST(jsonRequest(fields(), { "x-real-ip": "198.51.100.7" }), params());
-    const hashes = mocks.submit.mock.calls.map((call) => call[2]);
-    expect(hashes[0]).toBe(hmac("2001:db8:1:2::/64"));
-    expect(hashes[1]).toBe(hashes[0]);
-    expect(hashes[2]).toBe(hmac("198.51.100.7"));
+    const calls = mocks.submit.mock.calls;
+    expect(calls[0]![2]).toBe(hmac("2001:db8:1:2::/64"));
+    expect(calls[0]![3]).toBe(hmac("2001:db8:1::/48"));
+    expect(calls[1]![2]).toBe(calls[0]![2]);
+    expect(calls[1]![3]).toBe(calls[0]![3]);
+    expect(calls[2]![2]).toBe(hmac("198.51.100.7"));
+    expect(calls[2]![3]).toBeNull();
+  });
+
+  it("na Vercel, só com x-vercel-forwarded-for (sem IP confiável): não grava", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const response = await POST(
+      jsonRequest(fields(), { "x-vercel-forwarded-for": "198.51.100.66" }),
+      params(),
+    );
+    expect(response.status).toBe(503);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    consoleSpies[CONSOLE_METHODS.indexOf("error")]!.mockClear();
   });
 });
 
 describe("a rota e os arquivos dela não registram nada em log", () => {
+  it("a rota só tem a frase fixa de \"sem IP confiável\" (sem variável)", () => {
+    const text = readFileSync(join(process.cwd(), "src/app/a/[slug]/interesse/route.ts"), "utf8");
+    const calls = [...text.matchAll(/\bconsole\s*\.\s*\w+\s*\([^)]*\)/g)].map((m) => m[0]);
+    expect(calls).toEqual(['console.error("lead intake: no trusted client ip")']);
+  });
+
   it.each([
-    "src/app/a/[slug]/interesse/route.ts",
+    "src/lib/public/form-stamp.ts",
     "src/lib/public/lead-form.ts",
     "src/lib/public/client-ip.ts",
     "src/lib/public/lead-intake.ts",

@@ -18,6 +18,7 @@
 //     consent_version          SITE_CONSENT_VERSION de ./legal.ts
 //     website                  honeypot (fora da tela, aria-hidden, tabindex=-1); gente deixa vazio
 //     started_at               instante da montagem do formulário em ms desde 1970 (relógio do servidor)
+//     started_sig              assinatura do servidor do started_at (src/lib/public/form-stamp.ts)
 // - sem JavaScript: o navegador posta o formulário nativo e segue o redirecionamento da rota
 //   (sucesso: `/a/<slug>/obrigado`; erro: `/a/<slug>?erro=<dados|menor|limite|falha>#agendar`);
 // - com JavaScript: o mesmo corpo por fetch, com `Accept: application/json`. A rota pode responder
@@ -78,12 +79,15 @@ export function LeadForm({
   slug,
   classOptions,
   startedAt,
+  startedSig,
   initialError = null,
 }: {
   slug: string;
   classOptions: { id: string; label: string }[];
   /** Instante da montagem no servidor (ms), para `started_at`. */
   startedAt: number;
+  /** Assinatura do servidor do instante, para `started_sig`. */
+  startedSig: string;
   /** Erro devolvido pela rota no envio sem JavaScript (`?erro=`). */
   initialError?: LeadErrorCode | null;
 }) {
@@ -487,6 +491,7 @@ export function LeadForm({
 
       <input type="hidden" name="consent_version" value={SITE_CONSENT_VERSION} />
       <input type="hidden" name="started_at" value={String(startedAt)} />
+      <input type="hidden" name="started_sig" value={startedSig} />
       {/* Honeypot: fora da tela, fora do teclado e escondido de leitor de tela. Gente não preenche;
           robô que preenche recebe a mesma resposta de sucesso e nada é gravado. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">

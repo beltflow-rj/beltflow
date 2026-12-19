@@ -7,7 +7,8 @@ import { z } from "zod";
 
 /**
  * Nomes dos campos enviados (application/x-www-form-urlencoded), combinados com a frente APP.
- * `website` é o honeypot e `started_at` o instante (ms desde 1970) em que o formulário foi montado.
+ * `website` é o honeypot e `started_at` o instante (ms desde 1970) em que o formulário foi montado,
+ * com a assinatura do servidor em `started_sig`.
  */
 export const LEAD_FORM_FIELDS = [
   "full_name",
@@ -23,6 +24,7 @@ export const LEAD_FORM_FIELDS = [
   "consent_version",
   "website",
   "started_at",
+  "started_sig",
 ] as const;
 export type LeadFormField = (typeof LEAD_FORM_FIELDS)[number];
 

@@ -3,7 +3,13 @@ import { type NextRequest, NextResponse } from "next/server";
 import type { LeadErrorCode } from "@/components/site/lead-form-schema";
 import { SITE_CONSENT_VERSION } from "@/components/site/legal";
 import { fromThisSite } from "@/lib/http/same-origin";
-import { clientIp, hashIpKey, leadIpSecret, rateLimitKey } from "@/lib/public/client-ip";
+import {
+  clientIp,
+  hashIpKey,
+  leadIpSecret,
+  rateLimitKey,
+  wideRateLimitKey,
+} from "@/lib/public/client-ip";
 import {
   isMinorSelfSubmission,
   LEAD_BODY_MAX_BYTES,
@@ -16,15 +22,19 @@ import { submitPublicLead } from "@/lib/public/lead-intake";
 // Sprint 07b, seção 4.3 do plano — POST do formulário "Agendar aula experimental" do site público.
 //
 // - Só POST (o Next responde 405 aos outros métodos); pedido de outro site: 403.
-// - Corpo de até 16 KB, `application/x-www-form-urlencoded` (formulário sem JavaScript) ou
-//   `application/json` (com JavaScript); Zod estrito (src/lib/public/lead-form.ts).
-// - Honeypot preenchido ou envio em menos de 3 s: a MESMA resposta do sucesso, sem gravar.
+// - Corpo de até 16 KB (lido em stream e cortado ao passar, com ou sem `Content-Length`),
+//   `application/x-www-form-urlencoded` (formulário sem JavaScript) ou `application/json` (com
+//   JavaScript); Zod estrito (src/lib/public/lead-form.ts).
+// - Honeypot preenchido, ou `started_at` sem a assinatura do servidor (`started_sig`), com menos
+//   de 3 s ou mais de 24 h (src/lib/public/form-stamp.ts): a MESMA resposta do sucesso, sem gravar.
 // - "Para mim" com menos de 18: não grava (código `menor`).
-// - O IP sai daqui só como HMAC-SHA256 (src/lib/public/client-ip.ts); o banco faz o limite por IP e
-//   por academia, a quarentena e a deduplicação (submit_public_lead, pela chave de serviço isolada
+// - O IP sai daqui só como HMAC-SHA256 (src/lib/public/client-ip.ts): o do /64 (ou do IPv4) e, no
+//   IPv6, o do /48; o banco faz o limite por IP, pelo prefixo largo e por academia, a quarentena e
+//   a deduplicação (submit_public_lead, pela chave de serviço isolada
 //   em src/lib/public/lead-intake.ts). `rate_limited` vira o código `limite` (a mensagem do plano).
-// - A resposta nunca repete o que foi digitado (só um código), vai com `Cache-Control: no-store`,
-//   e esta rota NUNCA registra nada em log (nem o corpo, nem o IP).
+// - A resposta nunca repete o que foi digitado (só um código) e vai com `Cache-Control: no-store`.
+//   Esta rota nunca registra o corpo nem o IP; o único log é a frase fixa
+//   "lead intake: no trusted client ip" (servidor de produção fora da Vercel, sem IP confiável).
 // - Resposta: com JavaScript (`Accept: application/json` ou corpo JSON), JSON `{ ok: true }` ou
 //   `{ ok: false, error }`; sem JavaScript, 303 para `/a/<slug>/obrigado` ou de volta para
 //   `/a/<slug>?erro=<código>#agendar`. Os códigos são os de LEAD_ERROR_CODES (`dados`, `menor`,
@@ -51,34 +61,38 @@ export async function POST(request: NextRequest, { params }: Params) {
   const isForm = type.startsWith("application/x-www-form-urlencoded");
   if (!isJson && !isForm) return failure(request, slug, mode, "dados", 415);
 
-  // O Content-Length pode faltar ou mentir: confere o declarado e, de novo, os bytes lidos.
+  // O Content-Length pode faltar ou mentir: confere o declarado e lê em stream, cortando ao passar.
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > LEAD_BODY_MAX_BYTES)
     return failure(request, slug, mode, "dados", 413);
-  let text: string;
-  try {
-    const bytes = await request.arrayBuffer();
-    if (bytes.byteLength > LEAD_BODY_MAX_BYTES) return failure(request, slug, mode, "dados", 413);
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return failure(request, slug, mode, "dados", 400);
-  }
+  const body = await readLimited(request, LEAD_BODY_MAX_BYTES);
+  if (body === "too_large") return failure(request, slug, mode, "dados", 413);
+  if (body === null) return failure(request, slug, mode, "dados", 400);
 
-  const fields = isJson ? readJson(text) : readForm(text);
+  const fields = isJson ? readJson(body) : readForm(body);
   if (!fields) return failure(request, slug, mode, "dados", 400);
 
+  const secret = leadIpSecret();
+  if (!secret) return failure(request, slug, mode, "falha", 503);
+
   // Robô: a resposta é igual à do sucesso, e nada vai ao banco.
-  if (looksAutomated(fields, Date.now())) return success(request, slug, mode);
+  if (looksAutomated(fields, Date.now(), secret)) return success(request, slug, mode);
   if (isMinorSelfSubmission(fields)) return failure(request, slug, mode, "menor", 400);
 
   const parsed = publicLeadSchema(SITE_CONSENT_VERSION).safeParse(fields);
   if (!parsed.success) return failure(request, slug, mode, "dados", 400);
 
-  const secret = leadIpSecret();
-  if (!secret) return failure(request, slug, mode, "falha", 503);
-  const ipHash = hashIpKey(rateLimitKey(clientIp(request.headers)), secret);
+  const ip = clientIp(request.headers);
+  if (ip === null) {
+    // Só a frase fixa: nem IP, nem corpo, nem cabeçalhos.
+    console.error("lead intake: no trusted client ip");
+    return failure(request, slug, mode, "falha", 503);
+  }
+  const ipHash = hashIpKey(rateLimitKey(ip), secret);
+  const wideKey = wideRateLimitKey(ip);
+  const ipWideHash = wideKey === null ? null : hashIpKey(wideKey, secret);
 
-  const result = await submitPublicLead(slug, toLeadPayload(parsed.data), ipHash);
+  const result = await submitPublicLead(slug, toLeadPayload(parsed.data), ipHash, ipWideHash);
   if (result.ok) return success(request, slug, mode);
   switch (result.reason) {
     case "rate_limited":
@@ -89,6 +103,43 @@ export async function POST(request: NextRequest, { params }: Params) {
       return failure(request, slug, mode, "dados", 400);
     default:
       return failure(request, slug, mode, "falha", 503);
+  }
+}
+
+/**
+ * O corpo em texto UTF-8, lido em stream e cortado assim que passar de `max` bytes (o
+ * `Content-Length` pode faltar ou mentir). `too_large` acima do limite; `null` se não for UTF-8
+ * válido ou a leitura falhar.
+ */
+async function readLimited(request: NextRequest, max: number): Promise<string | "too_large" | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        return "too_large";
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
   }
 }
 

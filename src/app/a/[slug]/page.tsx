@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { buttonVariants } from "@/components/ui/button";
-import { formRenderedAt, loadSite } from "@/components/site/data";
+import { formStamp, loadSite } from "@/components/site/data";
 import { LeadForm } from "@/components/site/lead-form";
 import { leadErrorCode } from "@/components/site/lead-form-schema";
 import {
@@ -49,7 +49,7 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
   const site = await loadSite(slug);
   if (!site) notFound();
   const sp = await searchParams;
-  const startedAt = await formRenderedAt();
+  const stamp = await formStamp();
   const days = groupSiteSchedule(site.classes);
   const contacts = siteContactItems(site);
   const location = locationLine(site.city, site.state);
@@ -161,7 +161,8 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
             <LeadForm
               slug={site.slug}
               classOptions={classOptions(site.classes)}
-              startedAt={startedAt}
+              startedAt={stamp.startedAt}
+              startedSig={stamp.startedSig}
               initialError={leadErrorCode(sp.erro)}
             />
           </div>

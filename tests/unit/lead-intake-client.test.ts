@@ -69,6 +69,19 @@ describe("submitPublicLead", () => {
     ]);
   });
 
+  it("IPv6: o hash do /48 vai em p_ip_wide_hash", async () => {
+    await submitPublicLead("academia-demo", payload, "a".repeat(64), "b".repeat(64));
+    expect(state.calls.at(-1)).toEqual({
+      fn: "submit_public_lead",
+      args: {
+        p_slug: "academia-demo",
+        p_payload: payload,
+        p_ip_hash: "a".repeat(64),
+        p_ip_wide_hash: "b".repeat(64),
+      },
+    });
+  });
+
   it("sem a chave: indisponível, sem criar cliente", async () => {
     vi.stubEnv("SUPABASE_SECRET_KEY", "");
     expect(await submitPublicLead("academia-demo", payload, "h")).toEqual({

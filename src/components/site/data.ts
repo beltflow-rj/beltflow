@@ -3,6 +3,8 @@ import "server-only";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import { leadIpSecret } from "@/lib/public/client-ip";
+import { signStartedAt } from "@/lib/public/form-stamp";
 import { getPublicSite, siteLogoUrl } from "@/lib/public/site";
 
 import { toSiteView } from "./site-json";
@@ -27,12 +29,18 @@ export const loadSite = cache(async (slug: string): Promise<SiteView | null> => 
   return toSiteView(slug, site, siteLogoUrl);
 });
 
+/** O instante da montagem do formulário e a assinatura dele (campos `started_at` e `started_sig`). */
+export type FormStamp = { startedAt: number; startedSig: string };
+
 /**
- * Instante (ms) em que o formulário foi montado, no relógio do servidor: vai no campo
- * `started_at`, que a rota compara com o relógio dela (tempo mínimo de 3 s). Usar o relógio do
- * navegador faria um aparelho adiantado parecer robô.
+ * Instante (ms) em que o formulário foi montado, no relógio do servidor, assinado com o segredo
+ * do servidor (src/lib/public/form-stamp.ts): a rota confere a assinatura e o tempo mínimo de 3 s.
+ * Usar o relógio do navegador faria um aparelho adiantado parecer robô. Sem o segredo, a
+ * assinatura vai vazia (a rota também não grava sem ele).
  */
-export async function formRenderedAt(): Promise<number> {
+export async function formStamp(): Promise<FormStamp> {
   await connection();
-  return Date.now();
+  const startedAt = Date.now();
+  const secret = leadIpSecret();
+  return { startedAt, startedSig: secret ? signStartedAt(startedAt, secret) : "" };
 }

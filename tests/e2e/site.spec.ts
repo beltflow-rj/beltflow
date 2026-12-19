@@ -316,6 +316,7 @@ test.describe("Sprint 07b — site público da academia", () => {
           "phone",
           "preferred_period",
           "started_at",
+          "started_sig",
           "website",
         ].sort(),
       );

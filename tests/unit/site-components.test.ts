@@ -14,6 +14,7 @@ const renderForm = (props: Partial<Parameters<typeof LeadForm>[0]> = {}) =>
       slug: "academia-demo",
       classOptions: [{ id: "11111111-1111-4111-8111-111111111111", label: "Kids (fictício)" }],
       startedAt: 1766140000000,
+      startedSig: "ab".repeat(32),
       ...props,
     }),
   );
@@ -51,6 +52,7 @@ describe("LeadForm (HTML do servidor, sem JavaScript)", () => {
       "consent_version",
       "website",
       "started_at",
+      "started_sig",
     ]) {
       expect(tagWithName(html, name)).toBeTruthy();
     }
@@ -62,6 +64,7 @@ describe("LeadForm (HTML do servidor, sem JavaScript)", () => {
     expect(consent).not.toContain("checked");
     expect(tagWithName(html, "consent_version")).toContain(`value="${SITE_CONSENT_VERSION}"`);
     expect(tagWithName(html, "started_at")).toContain('value="1766140000000"');
+    expect(tagWithName(html, "started_sig")).toContain(`value="${"ab".repeat(32)}"`);
   });
 
   it("honeypot fora da tela, fora do teclado e escondido do leitor de tela", () => {

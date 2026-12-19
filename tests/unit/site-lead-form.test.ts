@@ -48,6 +48,7 @@ describe("campos do formulário (contrato com a frente APP)", () => {
       "consent_version",
       "website",
       "started_at",
+      "started_sig",
     ]);
   });
 });

@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import {
   type APIRequestContext,
@@ -223,7 +226,35 @@ export async function postLead(
   });
 }
 
-/** Campos de um envio válido "para mim", montado há mais de 3 s. */
+/**
+ * O instante da montagem `agoMs` atrás, assinado como o servidor assina (src/lib/public/
+ * form-stamp.ts): HMAC-SHA256 de "started:<ms>" com o LEAD_IP_HMAC_SECRET do .env.local (o mesmo
+ * arquivo que o servidor local lê). Sem a assinatura, a rota trata o envio como robô.
+ */
+export function signedStamp(agoMs = 10_000): { started_at: string; started_sig: string } {
+  const secret = envLocal("LEAD_IP_HMAC_SECRET");
+  if (!secret) throw new Error("Defina LEAD_IP_HMAC_SECRET no .env.local (o mesmo do servidor local).");
+  const at = Date.now() - agoMs;
+  return {
+    started_at: String(at),
+    started_sig: createHmac("sha256", secret).update(`started:${at}`).digest("hex"),
+  };
+}
+
+function envLocal(name: string): string | undefined {
+  try {
+    const text = readFileSync(path.join(process.cwd(), ".env.local"), "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+      if (match?.[1] === name) return match[2]!.replace(/^(["'])(.*)\1$/, "$2");
+    }
+  } catch {
+    // Sem .env.local: vale o ambiente.
+  }
+  return process.env[name];
+}
+
+/** Campos de um envio válido "para mim", montado há mais de 3 s (instante assinado). */
 export function validFields(lead: LeadData, extra: Record<string, string> = {}) {
   return {
     for_minor: "self",
@@ -237,7 +268,7 @@ export function validFields(lead: LeadData, extra: Record<string, string> = {}) 
     consent: "on",
     consent_version: SITE_CONSENT_VERSION,
     website: "",
-    started_at: String(Date.now() - 10_000),
+    ...signedStamp(),
     ...extra,
   };
 }
