@@ -51,10 +51,11 @@ describe("can.* (matriz da Sprint 02)", () => {
     }
   }
 
-  it("dono e admin podem tudo", () => {
-    for (const check of Object.values(can)) {
-      expect(check("owner")).toBe(true);
-      expect(check("admin")).toBe(true);
+  // Só as chaves da Sprint 02: da Sprint 04 em diante há permissões só do dono (graduação).
+  it("dono e admin podem tudo da Sprint 02", () => {
+    for (const permission of SPRINT_02) {
+      expect(can[permission]("owner"), permission).toBe(true);
+      expect(can[permission]("admin"), permission).toBe(true);
     }
   });
 

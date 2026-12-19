@@ -1,0 +1,185 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  type AcademyRole,
+  can,
+  canApproveGraduation,
+  canVoidGraduation,
+  GRADUATION_APPROVE,
+  MEMBER_PERMISSIONS,
+} from "@/lib/permissions/roles";
+
+const ROLES: AcademyRole[] = ["owner", "admin", "instructor", "financial"];
+
+type Permission = keyof typeof can;
+
+// O portão do papel das RPCs de aprovação nunca decide sozinho (seção 4 do plano da Sprint 04):
+// o nome dele só pode aparecer em src/lib/permissions/roles.ts e no db-mirror. Por isso este
+// arquivo o monta por partes, e o teste estático do fim confere o repositório.
+const APPROVER_GATE = ["graduation", "Approver", "Role"].join("") as Permission;
+
+// Permissões das sprints anteriores (testadas em students-permissions e classes-permissions).
+const SPRINT_02: Permission[] = [
+  "editStudents",
+  "seeNotes",
+  "seePhotos",
+  "archiveStudents",
+  "editGuardians",
+  "linkGuardians",
+  "manageInstructors",
+  "editSettings",
+];
+const SPRINT_03: Permission[] = [
+  "manageClasses",
+  "manageEnrollments",
+  "takeAttendance",
+  "seeAttendanceDetails",
+  "seeAttendanceRate",
+];
+
+// Matriz esperada da Sprint 04: seção 4 de docs/sprints/SPRINT_04_PLAN.md (D-S4-1, D-S4-2,
+// D-S4-13) e papéis exigidos pelas RPCs e pela RLS da migration 20261221000100_graduation.sql.
+const EXPECTED: Partial<Record<Permission, AcademyRole[]>> = {
+  // Faixa, grau e trilha atuais: student_belts, os quatro papéis (D-S4-13).
+  seeCurrentBelt: ["owner", "admin", "instructor", "financial"],
+  // Elegibilidade e histórico: graduation_eligibility e a RLS das 4 tabelas. O financeiro não vê.
+  seeGraduation: ["owner", "admin", "instructor"],
+  // Critérios da academia: save_belt_system, só o dono (D-S4-2).
+  manageGraduationRules: ["owner"],
+  // Ligar "Aprova graduações": set_graduation_approver, só o dono (D-S4-2).
+  grantGraduationApproval: ["owner"],
+  // Portão do papel de confirm_starting_belt, approve_graduation e void_graduation.
+  [APPROVER_GATE]: ["owner", "instructor"],
+};
+const SPRINT_04 = Object.keys(EXPECTED) as Permission[];
+
+describe("can.* (matriz da Sprint 04)", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03 e 04", () => {
+    expect(Object.keys(can).sort()).toEqual([...SPRINT_02, ...SPRINT_03, ...SPRINT_04].sort());
+  });
+
+  for (const permission of SPRINT_04) {
+    for (const role of ROLES) {
+      const expected = (EXPECTED[permission] ?? []).includes(role);
+      const label = permission === APPROVER_GATE ? "portão do aprovador" : permission;
+      it(`${label} → ${role}: ${expected ? "permitido" : "negado"}`, () => {
+        expect(can[permission](role)).toBe(expected);
+      });
+    }
+  }
+
+  it("o financeiro vê só a faixa atual: nada de elegibilidade, critérios ou aprovação (D-S4-13)", () => {
+    expect(SPRINT_04.filter((permission) => can[permission]("financial"))).toEqual([
+      "seeCurrentBelt",
+    ]);
+  });
+
+  it("o admin vê tudo da graduação, mas não muda critérios, não liga a marca e não aprova", () => {
+    expect(can.seeGraduation("admin")).toBe(true);
+    expect(can.seeCurrentBelt("admin")).toBe(true);
+    expect(can.manageGraduationRules("admin")).toBe(false);
+    expect(can.grantGraduationApproval("admin")).toBe(false);
+    expect(can[APPROVER_GATE]("admin")).toBe(false);
+  });
+
+  it("quem vê a elegibilidade também vê a faixa atual", () => {
+    for (const role of ROLES)
+      if (can.seeGraduation(role)) expect(can.seeCurrentBelt(role), role).toBe(true);
+  });
+});
+
+describe("canApproveGraduation (D-S4-1)", () => {
+  it("a marca é a única permissão extra do vínculo", () => {
+    expect(GRADUATION_APPROVE).toBe("graduation.approve");
+    expect([...MEMBER_PERMISSIONS]).toEqual([GRADUATION_APPROVE]);
+  });
+
+  it("o dono aprova com ou sem a marca", () => {
+    expect(canApproveGraduation("owner", [])).toBe(true);
+    expect(canApproveGraduation("owner", [GRADUATION_APPROVE])).toBe(true);
+  });
+
+  it("o professor só aprova com a marca", () => {
+    expect(canApproveGraduation("instructor", [])).toBe(false);
+    expect(canApproveGraduation("instructor", ["outra.permissao"])).toBe(false);
+    expect(canApproveGraduation("instructor", [GRADUATION_APPROVE])).toBe(true);
+  });
+
+  it("admin e financeiro nunca aprovam, nem com a marca (o CHECK do banco nem a deixa existir)", () => {
+    for (const role of ["admin", "financial"] as const) {
+      expect(canApproveGraduation(role, [])).toBe(false);
+      expect(canApproveGraduation(role, [GRADUATION_APPROVE])).toBe(false);
+    }
+  });
+
+  it("aprovar exige o portão do papel: com a marca, aprova exatamente quem passa no portão", () => {
+    for (const role of ROLES) {
+      expect(canApproveGraduation(role, [GRADUATION_APPROVE]), role).toBe(can[APPROVER_GATE](role));
+      if (!can[APPROVER_GATE](role)) expect(canApproveGraduation(role, []), role).toBe(false);
+    }
+  });
+});
+
+describe("canVoidGraduation (D-S4-12)", () => {
+  const me = "11111111-1111-4111-8111-111111111111";
+  const other = "22222222-2222-4222-8222-222222222222";
+
+  it("o dono anula qualquer passo, inclusive o aprovado por outra pessoa", () => {
+    expect(canVoidGraduation("owner", [], me, me)).toBe(true);
+    expect(canVoidGraduation("owner", [], other, me)).toBe(true);
+  });
+
+  it("o professor com a marca anula só o que ele mesmo aprovou", () => {
+    expect(canVoidGraduation("instructor", [GRADUATION_APPROVE], me, me)).toBe(true);
+    expect(canVoidGraduation("instructor", [GRADUATION_APPROVE], other, me)).toBe(false);
+  });
+
+  it("o professor sem a marca não anula nada, nem o que aprovou quando a tinha", () => {
+    expect(canVoidGraduation("instructor", [], me, me)).toBe(false);
+    expect(canVoidGraduation("instructor", [], other, me)).toBe(false);
+  });
+
+  it("admin e financeiro nunca anulam", () => {
+    for (const role of ["admin", "financial"] as const)
+      for (const permissions of [[], [GRADUATION_APPROVE]])
+        for (const approvedBy of [me, other])
+          expect(canVoidGraduation(role, permissions, approvedBy, me), role).toBe(false);
+  });
+
+  it("anular nunca vai além de aprovar", () => {
+    for (const role of ROLES)
+      for (const permissions of [[], [GRADUATION_APPROVE]])
+        for (const approvedBy of [me, other])
+          if (canVoidGraduation(role, permissions, approvedBy, me))
+            expect(canApproveGraduation(role, permissions), role).toBe(true);
+  });
+});
+
+describe("portão do aprovador (teste estático)", () => {
+  const root = process.cwd();
+  const allowed = new Set(["src/lib/permissions/roles.ts", "tests/unit/db-mirror.test.ts"]);
+  const skip = new Set(["node_modules", ".next", ".git", "playwright-report", "test-results"]);
+
+  function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      if (skip.has(name)) return [];
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return sources(path);
+      return /\.(ts|tsx|mts|mjs|js|jsx)$/.test(name) ? [path] : [];
+    });
+  }
+
+  it("o nome só aparece em roles.ts e no db-mirror: a interface decide com canApproveGraduation", () => {
+    const found = ["src", "tests", "scripts"]
+      .flatMap((dir) => sources(join(root, dir)))
+      .filter((file) => readFileSync(file, "utf8").includes(APPROVER_GATE))
+      .map((file) => relative(root, file).split(sep).join("/"))
+      .sort();
+    expect(found.filter((file) => !allowed.has(file))).toEqual([]);
+    // A definição continua lá (se o nome mudar, este teste precisa do novo).
+    expect(found).toContain("src/lib/permissions/roles.ts");
+  });
+});

@@ -7,6 +7,7 @@
 // Roda numa cópia temporária (src, migrations, o teste e a configuração do Vitest, com um link
 // para o node_modules): os arquivos do repositório nunca são alterados, e dá para rodar com outro
 // trabalho em andamento. Não usa banco. Uso: node scripts/db-mirror-mutations.mjs
+// As migrations medidas ficam na lista MIGRATIONS (uma por sprint); cada mutação diz o arquivo.
 // Saída 1 se alguma mutação escapar ou sumir.
 import { spawnSync } from "node:child_process";
 import {
@@ -25,13 +26,23 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SQL = "supabase/migrations/20261220000100_classes_attendance.sql";
+// Migrations medidas, uma por sprint (a mais nova no fim). Cada mutação diz em qual mexe.
+const MIGRATIONS = [
+  "supabase/migrations/20261220000100_classes_attendance.sql",
+  "supabase/migrations/20261221000100_graduation.sql",
+  "supabase/migrations/20261221000200_graduation_performance.sql",
+  "supabase/migrations/20261221000300_graduation_history_order.sql",
+];
+// SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
+// SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
+const [SQL, SQL04, SQL04P, SQL04H] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
 const VALID = "src/lib/validations/classes.ts";
 const ERRORS = "src/lib/errors.ts";
 const TYPES = "src/types/database.ts";
+const OFFICIAL = "src/lib/graduation/official-rules.ts";
 
 /** [nome, arquivo, trecho original (aparece uma vez só), trecho mutado] */
 const MUTATIONS = [
@@ -222,6 +233,212 @@ const MUTATIONS = [
     "  if v_role = 'financial' then\n    return query select null::integer",
     "  if v_role = 'instructor' then\n    return query select null::integer",
   ],
+  // Migration da Sprint 04: regra oficial, papéis, marca, policies, CHECKs, enums e escrita.
+  [
+    "G01 laranja infantil a partir dos 11",
+    SQL04,
+    "('kids',   'orange',        9, 10, 15, null, null),",
+    "('kids',   'orange',        9, 11, 15, null, null),",
+  ],
+  [
+    "G02 azul com 18 meses oficiais",
+    SQL04,
+    "('adults', 'blue',          2, 16, null, 4, 24),",
+    "('adults', 'blue',          2, 16, null, 4, 18),",
+  ],
+  [
+    "G03 preta com 7 graus oficiais",
+    SQL04,
+    "('adults', 'black',         5, 19, null, 6, null),",
+    "('adults', 'black',         5, 19, null, 7, null),",
+  ],
+  [
+    "G04 financeiro vê a elegibilidade (versão em vigor)",
+    SQL04P,
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_student_id is not null",
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_student_id is not null",
+  ],
+  [
+    "G05 admin muda os critérios",
+    SQL04,
+    "perform private.require_role(v_sys.academy_id, array['owner']::public.academy_role[]);",
+    "perform private.require_role(v_sys.academy_id, array['owner', 'admin']::public.academy_role[]);",
+  ],
+  [
+    "G06 admin liga a marca",
+    SQL04,
+    "perform private.require_role(v_m.academy_id, array['owner']::public.academy_role[]);",
+    "perform private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[]);",
+  ],
+  [
+    "G07 admin aprova graduação",
+    SQL04,
+    "v_role := private.require_role(p_academy_id, array['owner', 'instructor']::public.academy_role[]);",
+    "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "G08 professor aprova sem a marca",
+    SQL04,
+    "if v_role = 'instructor' and not private.has_permission(p_academy_id, 'graduation.approve') then",
+    "if false then",
+  ],
+  [
+    "G09 approver_profile com outra marca",
+    SQL04,
+    "'graduation.approve' = any (m.permissions)",
+    "'graduation.approver' = any (m.permissions)",
+  ],
+  [
+    "G10 financeiro sem a faixa atual",
+    SQL04,
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]",
+  ],
+  [
+    "G11 financeiro lê o histórico",
+    SQL04,
+    "create policy graduations_select on public.graduations for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "create policy graduations_select on public.graduations for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "G12 escrita direta em graduations",
+    SQL04,
+    "-- 9. RPCs",
+    "create policy graduations_insert on public.graduations for insert to authenticated with check (private.has_academy_role(academy_id, array['owner']::public.academy_role[]));\n-- 9. RPCs",
+  ],
+  [
+    "G13 CHECK sem a exceção juvenile_purple",
+    SQL04,
+    "'juvenile_blue', 'juvenile_purple'\n  ]::text[]",
+    "'juvenile_blue'\n  ]::text[]",
+  ],
+  [
+    "G14 approve_graduation sem a exceção juvenile_purple",
+    SQL04,
+    "'juvenile_blue', 'juvenile_purple')",
+    "'juvenile_blue')",
+  ],
+  [
+    "G15 graduation_kind ganha 'correction'",
+    SQL04,
+    "('starting_point', 'promotion', 'track_change')",
+    "('starting_point', 'promotion', 'track_change', 'correction')",
+  ],
+  [
+    "G16 o admin (não o dono) anula o passo de outro",
+    SQL04H,
+    "private.actor_role(v_g.academy_id) <> 'owner'",
+    "private.actor_role(v_g.academy_id) <> 'admin'",
+  ],
+  [
+    "G17 approve_graduation sem for update",
+    SQL04,
+    "where s.id = p_student_id for update;\n  if v_s.profile_id is not null and v_s.profile_id = (select auth.uid()) then raise exception 'cannot_graduate_self'; end if;\n  if not private.student_graduable(v_s) then raise exception 'student_not_graduable'; end if;\n\n  select * into v_rank",
+    "where s.id = p_student_id;\n  if v_s.profile_id is not null and v_s.profile_id = (select auth.uid()) then raise exception 'cannot_graduate_self'; end if;\n  if not private.student_graduable(v_s) then raise exception 'student_not_graduable'; end if;\n\n  select * into v_rank",
+  ],
+  [
+    "G18 void_graduation apaga student_ranks direto",
+    SQL04H,
+    "perform private.refresh_student_rank(v_g.student_id);",
+    "delete from public.student_ranks r where r.student_id = v_g.student_id;\n  perform private.refresh_student_rank(v_g.student_id);",
+  ],
+  [
+    "G19 approve_graduation altera o histórico",
+    SQL04,
+    "  perform private.refresh_student_rank(v_s.id);\n  return v_id;\nend;\n$$;\n\n-- Anulação",
+    "  update public.graduations set notes = notes where id = v_id;\n  perform private.refresh_student_rank(v_s.id);\n  return v_id;\nend;\n$$;\n\n-- Anulação",
+  ],
+  [
+    "G20 guard volta a ter pg_trigger_depth",
+    SQL04,
+    "  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+    "  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+  ],
+  [
+    "G21 justificativa (CHECK) 10 vira 5",
+    SQL04,
+    "justification is null or char_length(btrim(justification)) between 10 and 500",
+    "justification is null or char_length(btrim(justification)) between 5 and 500",
+  ],
+  [
+    "G22 motivo da anulação (RPC) até 200",
+    SQL04H,
+    "char_length(v_reason) not between 10 and 300",
+    "char_length(v_reason) not between 10 and 200",
+  ],
+  [
+    "G23 padrão da trilha com outra versão",
+    SQL04,
+    "template_version  text not null default 'ibjjf-3.3-2026-06',",
+    "template_version  text not null default 'ibjjf-3.3-2026-07',",
+  ],
+  [
+    "G24 chave de erro sem tradução",
+    SQL04,
+    "raise exception 'approver_profile_required'",
+    "raise exception 'approver_profile_missing'",
+  ],
+  [
+    "G25 faixa infantil anterior aceita a branca",
+    SQL04,
+    "prior_kids_belt in (\n      'grey_white',",
+    "prior_kids_belt in (\n      'white', 'grey_white',",
+  ],
+  [
+    "G26 marca também para o admin (CHECK)",
+    SQL04,
+    "check (permissions = '{}'::text[] or role = 'instructor');",
+    "check (permissions = '{}'::text[] or role in ('instructor', 'admin'));",
+  ],
+  ["G27 ficha sem faixa aprova", SQL04, "and i.active and i.belt is not null", "and i.active"],
+  [
+    "G28 trigger do aprovador sem conferir quem anula",
+    SQL04,
+    "v_profile := private.approver_profile(new.academy_id, new.voided_by);",
+    "v_profile := private.approver_profile(new.academy_id, new.approved_by);",
+  ],
+  [
+    "G29 graduação aprovada sem private.require_approver",
+    SQL04H,
+    "  v_profile := private.require_approver(v_g.academy_id);",
+    "  v_profile := private.approver_profile(v_g.academy_id, (select auth.uid()));",
+  ],
+  [
+    "G30 teto de graus da academia 10 vira 12",
+    SQL04,
+    "coalesce(r.official_max_degrees, 10)",
+    "coalesce(r.official_max_degrees, 12)",
+  ],
+  [
+    "G31 regra oficial em vigor sem o filtro do template",
+    SQL04P,
+    "  from private.official_belt_rule_rows r\n  where r.template_version = p_template\n",
+    "  from private.official_belt_rule_rows r\n",
+  ],
+  [
+    "G32 step_criteria lê outra versão do template",
+    SQL04P,
+    "where r.template_version = 'ibjjf-3.3-2026-06' and r.track = v_cur_track",
+    "where r.template_version = 'ibjjf-3.3-2026-07' and r.track = v_cur_track",
+  ],
+  [
+    "G33 tabela das regras oficiais aberta à API",
+    SQL04P,
+    "revoke all on private.official_belt_rule_rows from public, anon, authenticated;",
+    "grant select on private.official_belt_rule_rows to authenticated;",
+  ],
+  [
+    "G34 tabela das regras oficiais carregada de outro jeito",
+    SQL04P,
+    "from private.official_belt_rules('ibjjf-3.3-2026-06') r;",
+    "from private.official_belt_rules('ibjjf-3.3-2026-06') r where r.track = 'adults';",
+  ],
+  [
+    "G35 void_graduation (versão em vigor) sem for update",
+    SQL04H,
+    "where s.id = v_g.student_id for update;",
+    "where s.id = v_g.student_id;",
+  ],
   // Fundação: o "membro" passaria a depender do papel.
   [
     "S36 is_academy_member filtra papel",
@@ -296,14 +513,87 @@ const MUTATIONS = [
   [
     "T14 mensagem cita afastado entre os inelegíveis",
     ERRORS,
-    "(arquivado, inativo ou cancelado)",
-    "(arquivado, afastado ou cancelado)",
+    "entrar na turma nem na chamada (arquivado, inativo ou cancelado)",
+    "entrar na turma nem na chamada (arquivado, afastado ou cancelado)",
   ],
   [
     "T15 capacidade no Zod até 501",
     VALID,
     "    capacity: optionalWholeNumber(\n      L.capacityMin,\n      L.capacityMax,",
     "    capacity: optionalWholeNumber(\n      L.capacityMin,\n      L.capacityMax + 1,",
+  ],
+  [
+    "U01 admin passa no portão do aprovador",
+    ROLES,
+    // Sem o nome do portão (o teste estático de graduation-permissions o restringe a roles.ts).
+    '(r: AcademyRole) => r === "owner" || r === "instructor",',
+    '(r: AcademyRole) => r === "owner" || r === "instructor" || r === "admin",',
+  ],
+  [
+    "U02 financeiro vê a elegibilidade",
+    ROLES,
+    "seeGraduation: (r: AcademyRole) => STAFF_WRITERS.includes(r),",
+    "seeGraduation: (r: AcademyRole) => EVERY_ROLE.includes(r),",
+  ],
+  [
+    "U03 professor muda os critérios",
+    ROLES,
+    'manageGraduationRules: (r: AcademyRole) => r === "owner",',
+    'manageGraduationRules: (r: AcademyRole) => r === "owner" || r === "instructor",',
+  ],
+  [
+    "U04 canApproveGraduation ignora a marca",
+    ROLES,
+    'return role === "owner" || permissions.includes(GRADUATION_APPROVE);',
+    "return true;",
+  ],
+  [
+    "U05 canVoidGraduation deixa anular o de outro",
+    ROLES,
+    'return role === "owner" || approvedBy === userId;',
+    "return true;",
+  ],
+  [
+    "U06 permissão extra nova no TypeScript",
+    ROLES,
+    "export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE] as const;",
+    'export const MEMBER_PERMISSIONS = [GRADUATION_APPROVE, "graduation.void"] as const;',
+  ],
+  [
+    "U07 marrom a partir dos 17 no TypeScript",
+    OFFICIAL,
+    '    belt: "brown",\n    position: 4,\n    minAge: 18,',
+    '    belt: "brown",\n    position: 4,\n    minAge: 17,',
+  ],
+  [
+    "U08 roxa com 12 meses no TypeScript",
+    OFFICIAL,
+    "    officialMaxDegrees: 4,\n    baseMinMonths: 18,",
+    "    officialMaxDegrees: 4,\n    baseMinMonths: 12,",
+  ],
+  [
+    "U09 exceção a menos no TypeScript",
+    OFFICIAL,
+    '  "juvenile_purple",\n] as const;',
+    "] as const;",
+  ],
+  [
+    "U10 ordem dos tipos de graduação",
+    OFFICIAL,
+    '  "starting_point",\n  "promotion",\n  "track_change",\n];',
+    '  "promotion",\n  "starting_point",\n  "track_change",\n];',
+  ],
+  [
+    "U11 versão do template no TypeScript",
+    OFFICIAL,
+    'export const TEMPLATE_VERSION = "ibjjf-3.3-2026-06";',
+    'export const TEMPLATE_VERSION = "ibjjf-3.3-2026-07";',
+  ],
+  [
+    "U12 void_not_own sem tradução",
+    ERRORS,
+    '  void_not_own: "Você só pode anular as graduações que você aprovou. Peça ao dono.",\n',
+    "",
   ],
 ];
 
@@ -342,6 +632,12 @@ function runMirror(dir) {
   );
   return { failed: suiteError ? Math.max(1, result.numFailedTests) : result.numFailedTests, names };
 }
+
+for (const file of MIGRATIONS)
+  if (!existsSync(path.join(ROOT, file))) {
+    console.error(`A migration ${file} não existe: atualize a lista MIGRATIONS.`);
+    process.exit(1);
+  }
 
 const dir = sandbox();
 let problems = 0;

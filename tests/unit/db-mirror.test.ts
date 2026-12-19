@@ -25,11 +25,23 @@ import {
 } from "@/lib/classes/domain";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import {
+  BELT_TRACKS,
+  GRADUATION_KINDS,
+  OFFICIAL_BELT_RULES,
+  OFFICIAL_EXCEPTIONS,
+  type OfficialBeltRule,
+  TEMPLATE_VERSION,
+} from "@/lib/graduation/official-rules";
+import {
   type AcademyRole,
   allowedStatusTargets,
   can,
+  canApproveGraduation,
   canChooseAttendancePeriod,
   canEditSession,
+  canVoidGraduation,
+  GRADUATION_APPROVE,
+  MEMBER_PERMISSIONS,
 } from "@/lib/permissions/roles";
 import {
   BELTS,
@@ -81,6 +93,7 @@ const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
 const STUDENTS_MIGRATION = "20261219000100_students.sql";
 const HARDENING_MIGRATION = "20261219000300_security_hardening.sql";
 const CLASSES_MIGRATION = "20261220000100_classes_attendance.sql";
+const GRADUATION_MIGRATION = "20261221000100_graduation.sql";
 
 /** Tabelas da Sprint 03 (turmas, grade, matrícula na turma, aulas e chamada). */
 const SPRINT_03_TABLES = [
@@ -90,6 +103,9 @@ const SPRINT_03_TABLES = [
   "class_sessions",
   "attendance",
 ] as const;
+
+/** Tabelas da Sprint 04 (graduação): só SELECT para a equipe; escrita só pelas RPCs. */
+const SPRINT_04_TABLES = ["belt_systems", "belt_levels", "graduations", "student_ranks"] as const;
 
 /** Texto da migration sem comentários, para não casar SQL comentado. */
 function readMigration(file: string): string {
@@ -456,10 +472,32 @@ const extraClass: Values = {
 };
 
 describe("migrations", () => {
-  it("as migrations da Sprint 02, da revisão de segurança e da Sprint 03 estão na pasta", () => {
+  it("as migrations da Sprint 02, da revisão de segurança, da Sprint 03 e da Sprint 04 estão na pasta", () => {
     expect(migrationFiles).toEqual(
-      expect.arrayContaining([STUDENTS_MIGRATION, HARDENING_MIGRATION, CLASSES_MIGRATION]),
+      expect.arrayContaining([
+        STUDENTS_MIGRATION,
+        HARDENING_MIGRATION,
+        CLASSES_MIGRATION,
+        GRADUATION_MIGRATION,
+      ]),
     );
+  });
+
+  it("o leitor encontra as tabelas, as policies e as funções da Sprint 04", () => {
+    for (const table of SPRINT_04_TABLES) {
+      expect(tableOrigins.get(table), table).toBe(GRADUATION_MIGRATION);
+      policy(`public.${table}`, `${table}_select`);
+    }
+    for (const name of [
+      "private.official_belt_rules",
+      "private.require_approver",
+      "private.approver_profile",
+      "private.step_criteria",
+      "private.refresh_student_rank",
+      "private.graduations_guard",
+      "private.graduations_approver_guard",
+    ])
+      expect(functions.has(name), name).toBe(true);
   });
 
   it("o leitor encontra as tabelas, os CHECKs, a janela de correção e as policies da Sprint 03", () => {
@@ -480,7 +518,7 @@ describe("migrations", () => {
     const recent = [...tableOrigins]
       .filter(([, file]) => file >= CLASSES_MIGRATION)
       .map(([table]) => table);
-    expect(recent).toEqual(expect.arrayContaining([...SPRINT_03_TABLES]));
+    expect(recent).toEqual(expect.arrayContaining([...SPRINT_03_TABLES, ...SPRINT_04_TABLES]));
     for (const table of recent) expect([...(unnamedChecks.get(table) ?? [])], table).toEqual([]);
   });
 
@@ -534,6 +572,11 @@ describe("enums do banco = listas do TypeScript", () => {
     expect(attendanceEntrySchema.shape.status.unwrap().options).toEqual(db);
     expect(Object.keys(ATTENDANCE_STATUS_LABELS)).toEqual(db);
     expect(Object.keys(ATTENDANCE_STATUS_SHORT_LABELS)).toEqual(db);
+  });
+
+  it("belt_track = BELT_TRACKS e graduation_kind = GRADUATION_KINDS, na mesma ordem", () => {
+    expect([...BELT_TRACKS]).toEqual(enumValues("belt_track"));
+    expect([...GRADUATION_KINDS]).toEqual(enumValues("graduation_kind"));
   });
 
   it("academy_role = papéis das matrizes destes testes", () => {
@@ -1126,6 +1169,15 @@ describe("regras das RPCs = regras do TypeScript", () => {
     set_session_instructor: "takeAttendance",
     // Percentual de frequência: todos os papéis, inclusive o financeiro (D-S3-10).
     student_attendance_summary: "seeAttendanceRate",
+    // Sprint 04. Critérios da academia e a marca "Aprova graduações": só o dono (D-S4-2).
+    save_belt_system: "manageGraduationRules",
+    set_graduation_approver: "grantGraduationApproval",
+    // Elegibilidade: dono, admin e professor; o financeiro não (D-S4-13).
+    graduation_eligibility: "seeGraduation",
+    // Faixa atual: os quatro papéis (D-S4-13).
+    student_belts: "seeCurrentBelt",
+    // confirm_starting_belt, approve_graduation e void_graduation não chamam require_role: o
+    // portão é private.require_approver (papel + marca), conferido no bloco da Sprint 04 abaixo.
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
@@ -1601,6 +1653,493 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // A mensagem pode não citar status nenhum; se citar, cita exatamente os recusados.
     if (cited.length > 0) expect(cited).toEqual(refused);
   });
+
+  // ------------------------------------------------------------- Sprint 04: graduação
+
+  /** RPCs de aprovação: o portão é private.require_approver (papel + marca + ficha com faixa). */
+  const APPROVAL_RPCS = ["confirm_starting_belt", "approve_graduation", "void_graduation"] as const;
+  /** RPCs que gravam (o for update vem antes da primeira escrita). */
+  const WRITING_RPCS = ["save_belt_system", "set_graduation_approver", ...APPROVAL_RPCS] as const;
+  const me = "11111111-1111-4111-8111-111111111111";
+  const other = "22222222-2222-4222-8222-222222222222";
+  const PERMISSION_SETS: string[][] = [[], [GRADUATION_APPROVE], ["outra.permissao"]];
+
+  it("as RPCs de aprovação passam por private.require_approver, com os papéis de can.graduationApproverRole", () => {
+    for (const rpc of APPROVAL_RPCS) {
+      const sql = fn(`public.${rpc}`);
+      expect(sql, rpc).toMatch(/private\.require_approver\(\s*v_\w+\.academy_id\s*\)/i);
+      expect(sql, rpc).not.toMatch(/private\.require_role\(/i);
+    }
+    const gate = [...fn("private.require_approver").matchAll(REQUIRE_ROLE)].map((call) =>
+      quoted(group(call)).sort(),
+    );
+    expect(gate).toEqual([rolesFor("graduationApproverRole")]);
+  });
+
+  it("o portão da marca no banco = canApproveGraduation: o professor só com graduation.approve (D-S4-1)", () => {
+    const marked = findAll(
+      fn("private.require_approver"),
+      /if\s+v_role\s*=\s*'(\w+)'\s+and\s+not\s+private\.has_permission\(\s*p_academy_id\s*,\s*'([^']+)'\s*\)\s*then\s+raise\s+exception\s+'forbidden'/gi,
+      "o portão da marca em private.require_approver",
+    );
+    const markedRoles = marked.map((call) => group(call, 1)).sort();
+    for (const call of marked) expect(group(call, 2)).toBe(GRADUATION_APPROVE);
+    expect(markedRoles).toEqual(
+      ROLES.filter(
+        (role) => can.graduationApproverRole(role) && !canApproveGraduation(role, []),
+      ).sort(),
+    );
+    expect(markedRoles).toEqual(["instructor"]);
+    // O portão inteiro (papel e marca) decide como canApproveGraduation, para cada vínculo.
+    const gateRoles = rolesFor("graduationApproverRole");
+    for (const role of ROLES)
+      for (const permissions of PERMISSION_SETS) {
+        const sql =
+          gateRoles.includes(role) &&
+          !(markedRoles.includes(role) && !permissions.includes(GRADUATION_APPROVE));
+        expect(sql, `${role} ${permissions.join(",")}`).toBe(
+          canApproveGraduation(role, permissions),
+        );
+      }
+  });
+
+  it("private.approver_profile (usada também pelo trigger) aprova os mesmos vínculos, com ficha ativa e faixa", () => {
+    const sql = fn("private.approver_profile");
+    const found = find(
+      sql,
+      /m\.role\s*=\s*'(\w+)'\s+or\s*\(\s*m\.role\s*=\s*'(\w+)'\s+and\s+'([^']+)'\s*=\s*any\s*\(\s*m\.permissions\s*\)\s*\)/i,
+      "a regra de papel e marca em private.approver_profile",
+    );
+    const [anyRole, markRole, mark] = [group(found, 1), group(found, 2), group(found, 3)];
+    for (const role of ROLES)
+      for (const permissions of PERMISSION_SETS)
+        expect(role === anyRole || (role === markRole && permissions.includes(mark))).toBe(
+          canApproveGraduation(role, permissions),
+        );
+    find(sql, /m\.status\s*=\s*'active'/i, "o vínculo ativo em private.approver_profile");
+    find(sql, /i\.active\s+and\s+i\.belt\s+is\s+not\s+null/i, "a ficha ativa com faixa (D-S4-14)");
+    // O trigger confere quem aprova e quem anula com a mesma função.
+    const guard = fn("private.graduations_approver_guard");
+    find(
+      guard,
+      /private\.approver_profile\(\s*new\.academy_id\s*,\s*new\.approved_by\s*\)/i,
+      "o aprovador no trigger",
+    );
+    find(
+      guard,
+      /private\.approver_profile\(\s*new\.academy_id\s*,\s*new\.voided_by\s*\)/i,
+      "quem anula no trigger",
+    );
+  });
+
+  it("void_graduation: quem anula o passo de outra pessoa = canVoidGraduation (D-S4-12)", () => {
+    const anyRole = group(
+      find(
+        fn("public.void_graduation"),
+        /if\s+private\.actor_role\(\s*v_g\.academy_id\s*\)\s*<>\s*'(\w+)'\s+and\s+v_g\.approved_by\s*<>\s*\(\s*select\s+auth\.uid\(\)\s*\)\s+then\s+raise\s+exception\s+'void_not_own'/i,
+        "a regra de void_not_own",
+      ),
+    );
+    for (const role of ROLES)
+      for (const permissions of PERMISSION_SETS) {
+        if (!canApproveGraduation(role, permissions)) continue;
+        expect(canVoidGraduation(role, permissions, other, me), role).toBe(role === anyRole);
+        expect(canVoidGraduation(role, permissions, me, me), role).toBe(true);
+      }
+  });
+
+  it("RLS das 4 tabelas da graduação: só SELECT, com os papéis de can.seeGraduation (D-S4-13)", () => {
+    for (const table of SPRINT_04_TABLES) {
+      const found = [...policies].filter(([key]) => key.startsWith(`public.${table}:`));
+      expect(
+        found.map(([key]) => key),
+        table,
+      ).toEqual([`public.${table}:${table}_select`]);
+      for (const [key, sql] of found)
+        expect(sql, key).toMatch(/\bfor\s+select\s+to\s+authenticated\b/i);
+      for (const roles of policyRoles(`public.${table}`, `${table}_select`))
+        expect(roles, table).toEqual(rolesFor("seeGraduation"));
+    }
+  });
+
+  it("as 7 RPCs da graduação têm execute só para authenticated", () => {
+    const grant = statements
+      .filter((statement) => /^grant\s+execute\s+on\s+function\b/i.test(statement))
+      .find((statement) => statement.includes("public.save_belt_system("));
+    const sql = grant ?? "";
+    expect(sql).toMatch(/\bto\s+authenticated$/i);
+    for (const rpc of [...WRITING_RPCS, "graduation_eligibility", "student_belts"])
+      expect(sql, rpc).toContain(`public.${rpc}(`);
+  });
+
+  /**
+   * A tabela de valores da regra oficial: a definição de private.official_belt_rules com
+   * "from (values ...)". Desde a migration de desempenho, os valores moram em
+   * private.official_belt_rule_rows, carregada uma vez dessa definição (teste seguinte).
+   */
+  const officialValuesIndex = statements.findLastIndex(
+    (statement) =>
+      /^create\s+(?:or\s+replace\s+)?function\s+private\.official_belt_rules\s*\(/i.test(
+        statement,
+      ) && /from\s*\(\s*values\b/i.test(statement),
+  );
+  const officialValuesSql = statements[officialValuesIndex] ?? "";
+
+  it("private.official_belt_rules = OFFICIAL_BELT_RULES (idade, graus e tempo oficiais, campo a campo)", () => {
+    expect(officialValuesIndex).toBeGreaterThan(-1);
+    const sql = officialValuesSql;
+    const found = find(
+      sql,
+      /from\s*\(\s*values\s*([\s\S]*?)\)\s*as\s+r\s*\(([^)]*)\)/i,
+      "a tabela de valores de private.official_belt_rules",
+    );
+    expect(
+      group(found, 2)
+        .split(",")
+        .map((column) => column.trim()),
+    ).toEqual(["track", "belt", "pos", "min_age", "max_age", "max_degrees", "months"]);
+    const value = (raw: string) => {
+      const text = raw.trim();
+      if (/^null$/i.test(text)) return null;
+      if (text.startsWith("'")) return text.slice(1, -1);
+      return Number(text);
+    };
+    const rows = findAll(group(found, 1), /\(([^()]*)\)/g, "as linhas da regra oficial").map(
+      (row) => {
+        const [track, belt, position, minAge, maxAge, officialMaxDegrees, baseMinMonths] = group(
+          row,
+        )
+          .split(",")
+          .map(value);
+        return { track, belt, position, minAge, maxAge, officialMaxDegrees, baseMinMonths };
+      },
+    );
+    const expected: OfficialBeltRule[] = [...OFFICIAL_BELT_RULES];
+    expect(rows).toEqual(expected);
+    // Toda faixa da regra oficial existe no enum belt_color.
+    const belts = enumValues("belt_color");
+    for (const rule of OFFICIAL_BELT_RULES) expect(belts, rule.belt).toContain(rule.belt);
+  });
+
+  it("private.official_belt_rule_rows: carregada uma vez da tabela de valores, lida pela regra em vigor e fechada à API", () => {
+    const loads = statements
+      .map((statement, index) => [statement, index] as const)
+      .filter(([statement]) =>
+        /^insert\s+into\s+private\.official_belt_rule_rows\b/i.test(statement),
+      );
+    expect(loads).toHaveLength(1);
+    const [load, loadIndex] = loads[0] ?? ["", -1];
+    // Todas as linhas, todos os campos, da versão do template: nada filtrado nem trocado.
+    const copied = find(
+      load,
+      /^insert\s+into\s+private\.official_belt_rule_rows\s+select\s+'([^']+)'\s*,\s*r\.track\s*,\s*r\.belt\s*,\s*r\.belt_position\s*,\s*r\.min_age\s*,\s*r\.max_age\s*,\s*r\.official_max_degrees\s*,\s*r\.base_min_months\s+from\s+private\.official_belt_rules\(\s*'([^']+)'\s*\)\s+r$/i,
+      "a carga de private.official_belt_rule_rows",
+    );
+    expect([group(copied, 1), group(copied, 2)]).toEqual([TEMPLATE_VERSION, TEMPLATE_VERSION]);
+    // A carga lê a definição com os valores (vem depois dela) e nenhuma outra escrita a muda.
+    expect(loadIndex).toBeGreaterThan(officialValuesIndex);
+    expect(
+      statements.filter((statement) =>
+        /\b(update|delete\s+from|truncate)\s+private\.official_belt_rule_rows\b/i.test(statement),
+      ),
+    ).toEqual([]);
+    expect(
+      [...functions.values()].filter((sql) =>
+        /\b(insert\s+into|update|delete\s+from)\s+private\.official_belt_rule_rows\b/i.test(sql),
+      ),
+    ).toEqual([]);
+    // A regra em vigor lê a tabela, filtrando pela versão pedida.
+    find(
+      fn("private.official_belt_rules"),
+      /from\s+private\.official_belt_rule_rows\s+r\s+where\s+r\.template_version\s*=\s*p_template\b/i,
+      "a leitura de private.official_belt_rule_rows em private.official_belt_rules",
+    );
+    // Sem acesso pela API: revogada de todos e nunca concedida.
+    expect(
+      statements.some((statement) =>
+        /^revoke\s+all\s+on\s+private\.official_belt_rule_rows\s+from\s+public\s*,\s*anon\s*,\s*authenticated$/i.test(
+          statement,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      statements.filter((statement) =>
+        /^grant\b[\s\S]*\bprivate\.official_belt_rule_rows\b/i.test(statement),
+      ),
+    ).toEqual([]);
+  });
+
+  it("a versão do template é a mesma no CHECK, no padrão da trilha, na regra oficial e no TypeScript", () => {
+    expect(
+      quoted(
+        group(
+          find(
+            checkSql("belt_systems"),
+            /template_version\s+in\s*\(([^)]*)\)/i,
+            "o CHECK de template_version",
+          ),
+        ),
+      ),
+    ).toEqual([TEMPLATE_VERSION]);
+    expect(
+      group(
+        find(
+          tableSql("belt_systems"),
+          /template_version\s+text\s+not\s+null\s+default\s+'([^']+)'/i,
+          "o padrão de template_version",
+        ),
+      ),
+    ).toBe(TEMPLATE_VERSION);
+    expect(
+      group(
+        find(
+          officialValuesSql,
+          /where\s+p_template\s*=\s*'([^']+)'/i,
+          "a versão em private.official_belt_rules",
+        ),
+      ),
+    ).toBe(TEMPLATE_VERSION);
+    const used = [...functions.values()].flatMap((sql) =>
+      [
+        ...sql.matchAll(
+          /official_belt_rules\(\s*'([^']+)'\s*\)|'template_version'\s*,\s*'([^']+)'|template_version\s*=\s*'([^']+)'/gi,
+        ),
+      ].map((call) => call[1] ?? call[2] ?? call[3]),
+    );
+    expect(used.length).toBeGreaterThan(0);
+    expect([...new Set(used)]).toEqual([TEMPLATE_VERSION]);
+  });
+
+  it("graus: o teto de save_belt_system e o CHECK de belt_levels cobrem os graus oficiais", () => {
+    const [, levelMax] = betweenBounds("belt_levels", "max_degrees");
+    const [, graduationMax] = betweenBounds("graduations", "degree");
+    const fallback = Number(
+      group(
+        find(
+          fn("public.save_belt_system"),
+          /coalesce\(\s*r\.official_max_degrees\s*,\s*(\d+)\s*\)/i,
+          "o teto de graus em save_belt_system",
+        ),
+      ),
+    );
+    expect(fallback).toBe(levelMax);
+    expect(graduationMax).toBe(levelMax);
+    for (const rule of OFFICIAL_BELT_RULES)
+      if (rule.officialMaxDegrees !== null)
+        expect(rule.officialMaxDegrees, rule.belt).toBeLessThanOrEqual(levelMax);
+  });
+
+  it("faixa infantil anterior: o CHECK aceita as faixas infantis da regra oficial menos a branca, na ordem", () => {
+    const list = quoted(
+      group(
+        find(
+          checks.get("graduations")?.get("graduations_prior_kids_belt") ?? "",
+          /prior_kids_belt\s+in\s*\(([^)]*)\)/i,
+          "a lista de graduations_prior_kids_belt",
+        ),
+      ),
+    );
+    expect(list).toEqual(
+      OFFICIAL_BELT_RULES.filter((rule) => rule.track === "kids" && rule.position > 1).map(
+        (rule) => rule.belt,
+      ),
+    );
+    // Toda faixa infantil cai num grupo de private.kids_group (branca, cinza, amarelo, laranja, verde).
+    const grouped = findAll(
+      fn("private.kids_group"),
+      /when\s+p_belt\s*(?:=\s*('[^']+')|in\s*\(([^)]*)\))\s+then/gi,
+      "os grupos de private.kids_group",
+    ).flatMap((when) => quoted(when[1] ?? when[2] ?? ""));
+    expect(grouped).toEqual(
+      OFFICIAL_BELT_RULES.filter((rule) => rule.track === "kids").map((rule) => rule.belt),
+    );
+  });
+
+  it("exceções oficiais: o CHECK e a lista fechada de approve_graduation = OFFICIAL_EXCEPTIONS", () => {
+    const inCheck = quoted(
+      group(
+        find(
+          checks.get("graduations")?.get("graduations_official_exceptions_values") ?? "",
+          /official_exceptions\s*<@\s*array\[([^\]]*)\]/i,
+          "a lista de graduations_official_exceptions_values",
+        ),
+      ),
+    );
+    expect(inCheck).toEqual([...OFFICIAL_EXCEPTIONS]);
+    const inRpc = quoted(
+      group(
+        find(
+          fn("public.approve_graduation"),
+          /x\.item\s+not\s+in\s*\(([^)]*)\)/i,
+          "a lista fechada de exceções em approve_graduation",
+        ),
+      ),
+    );
+    expect(inRpc).toEqual([...OFFICIAL_EXCEPTIONS]);
+  });
+
+  it("permissões do vínculo: o CHECK de academy_memberships = MEMBER_PERMISSIONS, e só o professor tem marca", () => {
+    const allowed = quoted(
+      group(
+        find(
+          checkSql("academy_memberships"),
+          /permissions\s*<@\s*array\[([^\]]*)\]/i,
+          "a lista de permissões de academy_memberships",
+        ),
+      ),
+    );
+    expect(allowed).toEqual([...MEMBER_PERMISSIONS]);
+    // Quem pode ter a marca = os papéis em que ela muda a decisão de canApproveGraduation.
+    const markRoles = ROLES.filter(
+      (role) => canApproveGraduation(role, [GRADUATION_APPROVE]) && !canApproveGraduation(role, []),
+    );
+    const onlyRole = group(
+      find(
+        checks.get("academy_memberships")?.get("academy_memberships_permissions_instructor_only") ??
+          "",
+        /permissions\s*=\s*'\{\}'::text\[\]\s+or\s+role\s*=\s*'(\w+)'\s*$/i,
+        "o CHECK academy_memberships_permissions_instructor_only",
+      ),
+    );
+    expect([onlyRole]).toEqual(markRoles);
+    const sql = fn("public.set_graduation_approver");
+    expect(
+      group(
+        find(
+          sql,
+          /v_m\.role\s*<>\s*'(\w+)'\s+then\s+raise\s+exception\s+'approver_must_be_instructor'/i,
+          "o papel exigido em set_graduation_approver",
+        ),
+      ),
+    ).toBe(onlyRole);
+    expect(
+      group(find(sql, /set\s+permissions\s*=\s*array\[\s*'([^']+)'\s*\]/i, "a marca gravada")),
+    ).toBe(GRADUATION_APPROVE);
+    expect(
+      findAll(sql, /'([^']+)'\s*=\s*any\s*\(\s*v_m\.permissions\s*\)/gi, "a marca lida").map(
+        (found) => group(found),
+      ),
+    ).toEqual([GRADUATION_APPROVE, GRADUATION_APPROVE]);
+  });
+
+  it("os CHECKs com nome da Sprint 04 existem (seção 1 do contrato)", () => {
+    const named: Record<string, string[]> = {
+      academy_memberships: ["academy_memberships_permissions_instructor_only"],
+      belt_systems: ["belt_systems_template_version"],
+      belt_levels: [
+        "belt_levels_degree_range",
+        "belt_levels_position_range",
+        "belt_levels_months_range",
+        "belt_levels_classes_range",
+      ],
+      graduations: [
+        "graduations_degree_range",
+        "graduations_start_dates",
+        "graduations_prior_kids_belt",
+        "graduations_justification_when_outside",
+        "graduations_justification_length",
+        "graduations_notes_length",
+        "graduations_official_exceptions_values",
+        "graduations_void_consistency",
+        "graduations_void_reason_length",
+      ],
+    };
+    for (const [table, names] of Object.entries(named))
+      expect([...(checks.get(table)?.keys() ?? [])], table).toEqual(expect.arrayContaining(names));
+  });
+
+  it("justificativa, observação e motivo da anulação: os limites das RPCs = os dos CHECKs", () => {
+    const [jMin, jMax] = charLengthBounds("graduations", "justification");
+    const [, notesMax] = charLengthBounds("graduations", "notes");
+    for (const rpc of ["confirm_starting_belt", "approve_graduation"]) {
+      const sql = fn(`public.${rpc}`);
+      const found = find(
+        sql,
+        /char_length\(\s*v_justification\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'justification_required'/i,
+        `o tamanho da justificativa em ${rpc}`,
+      );
+      expect([Number(group(found, 1)), Number(group(found, 2))], rpc).toEqual([jMin, jMax]);
+      const notes = find(
+        sql,
+        /char_length\(\s*v_notes\s*\)\s*>\s*(\d+)/i,
+        `a observação em ${rpc}`,
+      );
+      expect(Number(group(notes, 1)), rpc).toBe(notesMax);
+    }
+    const reason = find(
+      fn("public.void_graduation"),
+      /char_length\(\s*v_reason\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'void_reason_required'/i,
+      "o tamanho do motivo em void_graduation",
+    );
+    expect([Number(group(reason, 1)), Number(group(reason, 2))]).toEqual(
+      charLengthBounds("graduations", "void_reason"),
+    );
+  });
+
+  it("toda RPC de escrita da graduação trava a linha (for update) antes da primeira escrita (A7)", () => {
+    for (const rpc of WRITING_RPCS) {
+      const sql = fn(`public.${rpc}`);
+      const lock = sql.search(/\bfor\s+update\b/i);
+      const write = sql.search(
+        /\b(insert\s+into|update|delete\s+from)\s+public\.|private\.refresh_student_rank\(/i,
+      );
+      expect(lock, `${rpc}: sem for update`).toBeGreaterThan(-1);
+      expect(write, `${rpc}: sem escrita`).toBeGreaterThan(-1);
+      expect(lock, `${rpc}: for update depois da escrita`).toBeLessThan(write);
+    }
+  });
+
+  it("só confirm_starting_belt e approve_graduation inserem no histórico, só void_graduation o altera, e só refresh_student_rank grava a faixa atual", () => {
+    const writers = (pattern: RegExp) =>
+      [...functions]
+        .filter(([, sql]) => pattern.test(sql))
+        .map(([name]) => name)
+        .sort();
+    expect(writers(/\binsert\s+into\s+public\.graduations\b/i)).toEqual([
+      "public.approve_graduation",
+      "public.confirm_starting_belt",
+    ]);
+    expect(writers(/\bupdate\s+public\.graduations\b/i)).toEqual(["public.void_graduation"]);
+    expect(writers(/\b(delete\s+from|truncate)\s+public\.graduations\b/i)).toEqual([]);
+    expect(
+      writers(/\b(insert\s+into|update|delete\s+from|truncate)\s+public\.student_ranks\b/i),
+    ).toEqual(["private.refresh_student_rank"]);
+    // A faixa atual é recalculada na mesma transação de cada escrita no histórico.
+    for (const rpc of APPROVAL_RPCS)
+      expect(fn(`public.${rpc}`), rpc).toMatch(/perform\s+private\.refresh_student_rank\(/i);
+  });
+
+  it("imutabilidade: o guard recusa DELETE e não tem a exceção de pg_trigger_depth; os triggers estão ligados", () => {
+    const guard = fn("private.graduations_guard");
+    expect(guard).not.toMatch(/pg_trigger_depth/i);
+    find(
+      guard,
+      /if\s+tg_op\s*=\s*'DELETE'\s+then\s+raise\s+exception\s+'immutable_record'/i,
+      "o DELETE recusado em graduations_guard",
+    );
+    const triggers = statements.filter((statement) => /^create\s+trigger\b/i.test(statement));
+    const on = (name: string, pattern: RegExp) =>
+      expect(
+        triggers.some((statement) => statement.includes(` ${name} `) && pattern.test(statement)),
+        name,
+      ).toBe(true);
+    on(
+      "graduations_immutable",
+      /before\s+update\s+or\s+delete\s+on\s+public\.graduations\b[\s\S]*private\.graduations_guard\(\)/i,
+    );
+    on(
+      "graduations_approver",
+      /before\s+insert\s+or\s+update\s+on\s+public\.graduations\b[\s\S]*private\.graduations_approver_guard\(\)/i,
+    );
+    for (const table of SPRINT_04_TABLES)
+      on(
+        `${table}_audit`,
+        new RegExp(
+          String.raw`after\s+insert\s+or\s+update\s+or\s+delete\s+on\s+public\.${table}\b[\s\S]*private\.audit_row\(\)`,
+          "i",
+        ),
+      );
+  });
 });
 
 describe("toda exceção do banco tem mensagem em português", () => {
@@ -1642,6 +2181,27 @@ describe("toda exceção do banco tem mensagem em português", () => {
         "reason_required",
         "invalid_attendance",
         "invalid_period",
+        // Sprint 04 (seção 3 do contrato técnico).
+        "immutable_record",
+        "belt_not_confirmed",
+        "belt_already_confirmed",
+        "student_not_graduable",
+        "graduation_not_forward",
+        "graduation_date_invalid",
+        "justification_required",
+        "degree_out_of_range",
+        "belt_level_inactive",
+        "graduation_not_latest",
+        "graduation_voided",
+        "void_reason_required",
+        "void_not_own",
+        "cannot_graduate_self",
+        "approver_profile_required",
+        "approver_must_be_instructor",
+        "invalid_official_exception",
+        "birth_date_after_graduation",
+        "invalid_belt_rules",
+        "invalid_graduation_input",
       ]),
     );
   });
