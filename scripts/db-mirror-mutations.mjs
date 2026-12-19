@@ -33,11 +33,13 @@ const MIGRATIONS = [
   "supabase/migrations/20261221000200_graduation_performance.sql",
   "supabase/migrations/20261221000300_graduation_history_order.sql",
   "supabase/migrations/20261221000400_graduation_explicit_types.sql",
+  "supabase/migrations/20261222000100_attendance_ordering.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
 // SQL04T recria step_criteria, approve_graduation e confirm_starting_belt (tipos explícitos).
-const [SQL, SQL04, SQL04P, SQL04H, SQL04T] = MIGRATIONS;
+// SQLAO recria record_attendance (defesa contra a inversão de marcações): S19, S21, S29 e S35.
+const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -149,7 +151,7 @@ const MUTATIONS = [
   ],
   [
     "S19 chamada com até 200 marcações",
-    SQL,
+    SQLAO,
     "jsonb_array_length(p_entries) not between 1 and 300",
     "jsonb_array_length(p_entries) not between 1 and 200",
   ],
@@ -161,7 +163,7 @@ const MUTATIONS = [
   ],
   [
     "S21 janela vale para o admin, não para o professor",
-    SQL,
+    SQLAO,
     "Dono e admin: sem janela.\n  if v_role = 'instructor'",
     "Dono e admin: sem janela.\n  if v_role = 'admin'",
   ],
@@ -199,7 +201,7 @@ const MUTATIONS = [
   ["S28 idade mínima < máxima (estrito)", SQL, "min_age <= max_age", "min_age < max_age"],
   [
     "S29 marcação recusada em aula fechada",
-    SQL,
+    SQLAO,
     "if v_session.status = 'cancelled' then raise exception 'session_cancelled'; end if;\n  if v_session.session_date",
     "if v_session.status = 'closed' then raise exception 'session_cancelled'; end if;\n  if v_session.session_date",
   ],
@@ -225,7 +227,7 @@ const MUTATIONS = [
   ["S34 dia da semana do JSON 1..7", SQL, "'^[0-6]$'", "'^[1-7]$'"],
   [
     "S35 marcação nova recusa afastado (a matrícula aceita)",
-    SQL,
+    SQLAO,
     "and (s.archived_at is not null or s.status not in ('experimental', 'active', 'on_leave'))",
     "and (s.archived_at is not null or s.status not in ('experimental', 'active'))",
   ],
