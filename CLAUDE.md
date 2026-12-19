@@ -24,7 +24,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 03 — Turmas, horários, aulas e frequência. Integrada em `develop` pelo PR #5 (merge `c49f0b6`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_03.md`.
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
 - **Em andamento:** defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, plano `docs/sprints/ATTENDANCE_ORDERING_PLAN.md`) e **Sprint 05** (mensalidades e painel, plano aprovado em 19/12/2026, `feature/sprint-05-finance`).
-- **Próximo:** versão 2 do design quando o fundador mandar as referências novas (a v1 e a revisão estão na branch local `design/proposta-v1`); depois as telas da Sprint 04 nesse estilo (plano em `docs/sprints/SPRINT_04_PLAN.md`). Defesa no banco contra a inversão de marcações: antes do piloto, etapa própria. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
+- **Próximo:** versão 2 do design quando o fundador mandar as referências novas (a v1 e a revisão estão na branch local `design/proposta-v1`); ela troca a aparência do app inteiro, inclusive as telas da graduação. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
 - **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde).
