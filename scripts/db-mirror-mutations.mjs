@@ -38,6 +38,8 @@ const MIGRATIONS = [
   "supabase/migrations/20261223000200_finance_review_fixes.sql",
   "supabase/migrations/20261223000300_academy_attendance_rate.sql",
   "supabase/migrations/20261223000400_payment_request_id.sql",
+  "supabase/migrations/20261224000100_certificates.sql",
+  "supabase/migrations/20261224000200_certificate_candidates_student.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -45,7 +47,9 @@ const MIGRATIONS = [
 // SQLAO recria record_attendance (defesa contra a inversão de marcações): S19, S21, S29 e S35.
 // SQL05 cria o financeiro; SQL05R recria as RPCs de escrita (revisão do banco); SQL05A é a frequência
 // média da academia; SQL05P recria record_payment com o id do envio (idempotência).
-const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P] = MIGRATIONS;
+// SQL06 cria os certificados e recria void_graduation (com a cascata): G16, G18, G22, G29 e G35
+// passam a mutar a versão em vigor, nela. SQL06S recria certificate_candidates (por aluno).
+const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P, SQL06, SQL06S] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -336,7 +340,7 @@ const MUTATIONS = [
   ],
   [
     "G16 o admin (não o dono) anula o passo de outro",
-    SQL04H,
+    SQL06,
     "private.actor_role(v_g.academy_id) <> 'owner'",
     "private.actor_role(v_g.academy_id) <> 'admin'",
   ],
@@ -348,7 +352,7 @@ const MUTATIONS = [
   ],
   [
     "G18 void_graduation apaga student_ranks direto",
-    SQL04H,
+    SQL06,
     "perform private.refresh_student_rank(v_g.student_id);",
     "delete from public.student_ranks r where r.student_id = v_g.student_id;\n  perform private.refresh_student_rank(v_g.student_id);",
   ],
@@ -372,7 +376,7 @@ const MUTATIONS = [
   ],
   [
     "G22 motivo da anulação (RPC) até 200",
-    SQL04H,
+    SQL06,
     "char_length(v_reason) not between 10 and 300",
     "char_length(v_reason) not between 10 and 200",
   ],
@@ -409,7 +413,7 @@ const MUTATIONS = [
   ],
   [
     "G29 graduação aprovada sem private.require_approver",
-    SQL04H,
+    SQL06,
     "  v_profile := private.require_approver(v_g.academy_id);",
     "  v_profile := private.approver_profile(v_g.academy_id, (select auth.uid()));",
   ],
@@ -445,10 +449,146 @@ const MUTATIONS = [
   ],
   [
     "G35 void_graduation (versão em vigor) sem for update",
-    SQL04H,
+    SQL06,
     "where s.id = v_g.student_id for update;",
     "where s.id = v_g.student_id;",
   ],
+  // Sprint 06a: certificados (SQL06 e SQL06S).
+  [
+    "C01 marca da emissão vale para o admin",
+    SQL06,
+    "if v_role = 'instructor' and not private.has_permission(v_g.academy_id, 'graduation.approve')",
+    "if v_role = 'admin' and not private.has_permission(v_g.academy_id, 'graduation.approve')",
+  ],
+  [
+    "C02 issue_certificate aceita o admin",
+    SQL06,
+    "v_role := private.require_role(v_g.academy_id, array['owner', 'instructor']::public.academy_role[]);",
+    "v_role := private.require_role(v_g.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "C03 lote aceita o admin",
+    SQL06,
+    "v_role := private.require_role(p_academy_id, array['owner', 'instructor']::public.academy_role[]);",
+    "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "C04 revoke_certificate sem a marca do professor",
+    SQL06,
+    "if v_role = 'instructor' and not private.has_permission(v_c.academy_id, 'graduation.approve') then\n    raise exception 'forbidden';\n  end if;\n",
+    "",
+  ],
+  [
+    "C05 quem cancela o de outra pessoa vira o admin",
+    SQL06,
+    "if v_role <> 'owner' and v_c.issued_by",
+    "if v_role <> 'admin' and v_c.issued_by",
+  ],
+  [
+    "C06 motivo do cancelamento (RPC) 3 vira 5",
+    SQL06,
+    "char_length(v_reason) not between 3 and 300",
+    "char_length(v_reason) not between 5 and 300",
+  ],
+  [
+    "C07 motivo do cancelamento (CHECK) até 200",
+    SQL06,
+    "char_length(btrim(revocation_reason)) between 3 and 300",
+    "char_length(btrim(revocation_reason)) between 3 and 200",
+  ],
+  [
+    "C08 financeiro lê os certificados",
+    SQL06,
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "C09 professor lê o modelo",
+    SQL06,
+    "using (private.has_academy_role(academy_id, array['owner', 'admin']::public.academy_role[]));",
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+  ],
+  [
+    "C10 admin grava o modelo",
+    SQL06,
+    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);",
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+  ],
+  [
+    "C11 set_degree_certificates sem o portão do Super Admin",
+    SQL06,
+    "  if not private.is_platform_admin() then raise exception 'forbidden'; end if;\n",
+    "",
+  ],
+  [
+    "C12 candidatos (versão em vigor) sem o professor",
+    SQL06S,
+    "array['owner', 'admin', 'instructor']::public.academy_role[]",
+    "array['owner', 'admin']::public.academy_role[]",
+  ],
+  [
+    "C13 contador aberto à API",
+    SQL06,
+    "grant select on public.certificate_settings, public.certificates to authenticated;",
+    "grant select on public.certificate_settings, public.certificates, public.certificate_counters to authenticated;",
+  ],
+  [
+    "C14 financeiro lê o logo",
+    SQL06,
+    "array['owner', 'admin', 'instructor']::public.academy_role[]));\ncreate policy academy_assets_insert",
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));\ncreate policy academy_assets_insert",
+  ],
+  [
+    "C15 admin envia o logo",
+    SQL06,
+    "array['owner']::public.academy_role[]));\ncreate policy academy_assets_delete",
+    "array['owner', 'admin']::public.academy_role[]));\ncreate policy academy_assets_delete",
+  ],
+  [
+    "C16 logo sobrescrito (policy de UPDATE)",
+    SQL06,
+    "create policy academy_assets_delete",
+    "create policy academy_assets_update on storage.objects for update to authenticated\n  using (bucket_id = 'academy-assets');\ncreate policy academy_assets_delete",
+  ],
+  [
+    "C17 chave de erro sem tradução",
+    SQL06,
+    "raise exception 'certificate_revoke_not_own'",
+    "raise exception 'certificate_revoke_other'",
+  ],
+  [
+    "C18 título do modelo até 80",
+    SQL06,
+    "char_length(btrim(title)) between 3 and 60",
+    "char_length(btrim(title)) between 3 and 80",
+  ],
+  [
+    "C19 cor do modelo aceita minúsculas",
+    SQL06,
+    "check (accent_color ~ '^#[0-9A-F]{6}$')",
+    "check (accent_color ~ '^#[0-9A-Fa-f]{6}$')",
+  ],
+  [
+    "C20 modelo novo 'bold'",
+    SQL06,
+    "check (template_key in ('classic', 'modern', 'minimal'))",
+    "check (template_key in ('classic', 'modern', 'minimal', 'bold'))",
+  ],
+  [
+    "C21 campo {apelido} aceito no texto",
+    SQL06,
+    "'cidade', 'academia')",
+    "'cidade', 'academia', 'apelido')",
+  ],
+  [
+    "C22 três assinaturas extras",
+    SQL06,
+    "jsonb_array_length(p_value) > 2",
+    "jsonb_array_length(p_value) > 3",
+  ],
+  // Fora daqui, de propósito: tirar a cascata da anulação e a trava do contador não mudam o
+  // espelho SQL ↔ TypeScript (o db-mirror não confere essas duas regras). Quem pega: as
+  // sabotagens S45 e S46 do pgTAP e supabase/tests/concurrency/certificate_numbering.mjs.
   // Fundação: o "membro" passaria a depender do papel.
   [
     "S36 is_academy_member filtra papel",
