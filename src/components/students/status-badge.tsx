@@ -3,12 +3,14 @@ import { CircleCheck, CircleMinus, CirclePause, CircleX, Clock3 } from "lucide-r
 import { STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
+// Design v2: pílula no tom suave do status, com o ícone na cor do status e o texto na cor do texto
+// (o texto colorido sobre o fundo suave não passaria de 4,5:1 em todos os tons).
 const STYLE: Record<StudentStatus, { icon: typeof CircleCheck; className: string }> = {
-  active: { icon: CircleCheck, className: "text-success" },
-  experimental: { icon: Clock3, className: "text-info" },
-  on_leave: { icon: CirclePause, className: "text-warning" },
-  inactive: { icon: CircleMinus, className: "text-muted-foreground" },
-  cancelled: { icon: CircleX, className: "text-destructive" },
+  active: { icon: CircleCheck, className: "bg-success-soft text-success" },
+  experimental: { icon: Clock3, className: "bg-info-soft text-info" },
+  on_leave: { icon: CirclePause, className: "bg-warning-soft text-warning" },
+  inactive: { icon: CircleMinus, className: "bg-muted text-muted-foreground" },
+  cancelled: { icon: CircleX, className: "bg-destructive/10 text-destructive" },
 };
 
 /** Status do aluno: ícone + texto (nunca só cor). */
@@ -23,7 +25,7 @@ export function StudentStatusBadge({
   return (
     <span
       className={cn(
-        "bg-muted inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+        "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold",
         tone,
         className,
       )}

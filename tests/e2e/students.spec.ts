@@ -53,7 +53,7 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
   }) => {
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(`${BASE}/students`);
-    await page.getByRole("link", { name: "Cadastrar aluno" }).click();
+    await page.getByRole("link", { name: "Novo aluno" }).click();
     await expect(page).toHaveURL(new RegExp(`${BASE}/students/new$`));
 
     await page.getByLabel("Nome completo").fill(studentName);
@@ -211,7 +211,7 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     await expect(page.getByRole("button", { name: "Mudar status" })).toHaveCount(0);
 
     await page.goto(`${BASE}/students`);
-    await expect(page.getByRole("link", { name: "Cadastrar aluno" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Novo aluno" })).toHaveCount(0);
 
     for (const path of [`${BASE}/students/new`, `${studentPath}/edit`, `${BASE}/settings`]) {
       await page.goto(path);
