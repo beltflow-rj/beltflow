@@ -342,7 +342,7 @@ test.describe("Sprint 04 — critérios numa academia criada pelo teste", () => 
     await loginAs(page, ownerEmail, PASSWORD);
     await atPhoneWidth(page, isMobile);
     await page.goto(graduationUrl(base));
-    await expect(page.getByRole("heading", { level: 1, name: "Graduação" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Graduações" })).toBeVisible();
     const notice = page.getByRole("status").filter({ hasText: NOT_REVIEWED_TEXT });
     await expect(notice).toBeVisible();
     await expect(studentCard(page, "Sem critério definido", studentName)).toBeVisible();
@@ -952,7 +952,7 @@ test.describe("Sprint 04 — quem não aprova", () => {
     await atPhoneWidth(page, isMobile);
     await page.goto(graduationUrl());
     const main = page.getByRole("main");
-    await expect(page.getByRole("heading", { level: 1, name: "Graduação" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Graduações" })).toBeVisible();
     await expect(
       listRegion(page, "Prontos para avaliação").getByRole("listitem").first(),
     ).toBeVisible();
