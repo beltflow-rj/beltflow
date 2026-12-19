@@ -2,16 +2,21 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, tarde. **PRs #7 (defesa da chamada, `d036d2e`) e #8 (Sprint 05, `ead98c6`) mergeados em `develop`** com autorização do fundador; CI do `develop` verde. **Sprint 06a (certificados) em andamento** na `feature/sprint-06a-certificates`, com 5 agentes em paralelo (design, PDF, banco, app, telas) seguindo `docs/sprints/sprint-06/CONTRACT_06A.md`.
+> **Última atualização:** 19/12/2026, noite. PRs #7 e #8 mergeados em `develop`. **Sprint 06a (certificados) concluída localmente** na `feature/sprint-06a-certificates`, esperando o fundador aprovar e autorizar push e PR. Depois, a 06b.
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
-### Sprint 06a em andamento (19/12, tarde)
-- **Decisões do fundador (19/12):** dividir em 06a e 06b; certificado na troca de faixa e nos graus só se a academia pedir (ligado pela equipe BeltFlow); **vários modelos de certificado e o dono edita por dentro da BeltFlow** (D-S6-3, muda a decisão de 18/12 só para o certificado; interpretação do Claude em `DECISIONS.md`, para confirmar); histórico de alterações só para o dono.
-- **Contrato entre as frentes:** `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`): 3 modelos (`classic`, `modern`, `minimal`), `certificate_settings` versionada e editada pelo dono, logo no bucket `academy-assets` com políticas iguais às do `student-photos` (sem chave de serviço), migration `20261224000100_certificates.sql`, pgTAP 26, PDF gerado na hora.
-- **Frentes (agentes em segundo plano, cada uma com arquivos próprios):** DESIGN (maquetes em `docs/design/certificado/` com `LAYOUT_SPEC.md`), PDF (biblioteca, Manrope estática, `src/lib/certificates/*`), BANCO (única que roda `db:reset`/`test:db`), APP (permissões, DAL, actions, rotas de PDF), TELAS. O coordenador integra, roda `npm run check`, E2E, revisões e relatório.
-- **Maquetes dos 3 modelos aprovadas pelo fundador (19/12)**, por enquanto. Ele vai mandar exemplos para **mais modelos, totalmente personalizáveis** (texto por texto, linha por linha, logo, estrutura): etapa futura, fora da 06a. A 06a deve deixar fácil acrescentar modelos.
+### Sprint 06a (certificados) — CONCLUÍDA LOCALMENTE em 19/12, esperando o fundador
+- **Branch:** `feature/sprint-06a-certificates` (pasta principal), sem push. Relatório **`docs/sprints/SPRINT_06A.md`**; contrato `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`); maquetes aprovadas em `docs/design/certificado/`; capturas em `docs/sprints/sprint-06/captures/`.
+- **Decisões do fundador (19/12):** 06a e 06b separadas; certificado na troca de faixa e nos graus só com a marca da academia (ligada pela equipe BeltFlow na `/platform`); vários modelos editados pelo dono (D-S6-3); histórico de alterações só para o dono (06b). 3 maquetes aprovadas "por enquanto": depois virão **modelos totalmente personalizáveis** (texto por texto, linha por linha, logo, estrutura) a partir de exemplos que ele vai mandar.
+- **Banco:** migrations `20261224000100` (certificados), `000200` (candidatos por aluno), `000300` (correções da revisão), `000400` (texto padrão), `000500` (cor padrão #1B3A6B). pgTAP 26 e 27; scripts de concorrência em `supabase/tests/concurrency/`. A regra de certificável fica só no SQL (`private.graduation_certifiable`).
+- **PDF:** pdfkit 0.21 + fontkit, Manrope estática em `brand/fonts/`, `src/lib/certificates/` (um arquivo por modelo em `templates/`, registro único, primitivas). Gerado na hora, bytes estáveis por `render_version`. Logo limitado a 2000×2000 px.
+- **Verificação final:** 1914 unitários, build, 1378 pgTAP, db lint limpo, 130 mutações, 81 sabotagens, audit 0, E2E 120 passaram e 1 pulado, duas rodadas no mesmo servidor.
+- **Para o fundador confirmar:** interpretação da D-S6-3; marca de graus vale na emissão; ninguém emite o próprio certificado; academia não pode mais ser apagada; paleta e cor padrão.
+- **Pendências:** limpeza de logos órfãos; fluxo de exclusão LGPD cobrindo `certificates.snapshot` e as cópias no `audit_logs`; tempo de geração na Vercel não medido.
+- **Próximo:** PR da 06a (com autorização) e depois a **06b** (histórico de alterações: `audit_feed`, leitura direta do `audit_logs` revogada, só o dono, mapa de campos com negação por padrão, < 300 ms com 100 mil linhas).
+- **Como os agentes trabalharam (repetir na 06b):** contrato com tabela de donos de arquivos; uma única frente usa o banco por vez (as outras esperam um arquivo-sinal); o coordenador integra, roda `npm run check` e o E2E duas vezes num servidor só (`npx next start -p 3000`), e depois revisões independentes (segurança, banco, UX) com rodadas de correção.
 
 ### Retomar daqui (atualizado em 19/12/2026, manhã)
 **Estado do Git (19/12, tarde, antes dos merges; os PRs #7 e #8 já entraram)**
