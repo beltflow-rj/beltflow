@@ -1,11 +1,7 @@
-import type {
-  EligibilityRow,
-  GraduationList,
-  Situation,
-  StudentCard,
-} from "@/lib/graduation/domain";
+import type { EligibilityRow, GraduationList, StudentCard } from "@/lib/graduation/domain";
 import type { BeltTrack } from "@/lib/graduation/official-rules";
-import { BELTS, normalizeSearch } from "@/lib/students/domain";
+import { graduationPath, graduationRulesPath } from "@/lib/graduation/paths";
+import { ageOn, BELTS, formatRegistration, normalizeSearch } from "@/lib/students/domain";
 
 // Tela Graduação e card do início (Sprint 04): filtros, rótulos e frases. Só organiza o que o
 // banco já calculou (graduation_eligibility); nada aqui decide elegibilidade.
@@ -19,6 +15,15 @@ export const TRACK_FILTERS: { label: string; param?: string }[] = [
   { label: "Infantil", param: "infantil" },
   { label: "Adulto", param: "adulto" },
 ];
+
+/** Valor do ?trilha= de cada trilha (o inverso de TRACK_PARAM). */
+export const TRACK_TO_PARAM: Record<BeltTrack, string> = { kids: "infantil", adults: "adulto" };
+
+/** Critérios de graduação já na aba da trilha (?trilha=infantil|adulto); sem trilha, a padrão. */
+export function rulesPathForTrack(slug: string, track: BeltTrack | null): string {
+  const base = graduationRulesPath(slug);
+  return track ? `${base}?trilha=${TRACK_TO_PARAM[track]}` : base;
+}
 
 /** ?trilha= da URL: "infantil" ou "adulto"; qualquer outra coisa é "Todas" (null). */
 export function parseTrackParam(value: string | undefined): BeltTrack | null {
@@ -62,15 +67,42 @@ export function cardsInList(cards: readonly StudentCard[], list: GraduationList)
   return cards.filter((card) => card.list === list);
 }
 
-export const SITUATION_LABELS: Record<Situation, string> = {
-  ready: "Pronto para avaliação",
-  near: "Próximo",
-  no_criterion: "Sem critério definido",
-  not_yet: "Ainda não",
-  registration_only: "Só registro",
-  to_confirm: "Faixa a confirmar",
-  not_graduable: "Fora das listas",
-};
+/** Ordem dos passos no cartão: passagem para o adulto, pronto, próximo e sem critério definido. */
+function stepRank(row: Pick<EligibilityRow, "situation" | "stepKind">): number {
+  if (row.stepKind === "adult_transition") return 0;
+  if (row.situation === "ready") return 1;
+  if (row.situation === "near") return 2;
+  if (row.situation === "no_criterion") return 3;
+  return 4;
+}
+
+/**
+ * Passos que o cartão da lista mostra: sem "ainda não" (esses ficam na ficha), na ordem da
+ * situação. `hidden` diz se algum passo ficou de fora, para o cartão apontar a ficha do aluno.
+ */
+export function cardSteps(card: Pick<StudentCard, "steps">): {
+  steps: EligibilityRow[];
+  hidden: boolean;
+} {
+  const all = card.steps.filter((s) => s.stepKind !== null && s.situation !== "to_confirm");
+  const shown = all
+    .filter((s) => s.situation !== "not_yet")
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => stepRank(a.s) - stepRank(b.s) || a.i - b.i)
+    .map(({ s }) => s);
+  return { steps: shown, hidden: shown.length < all.length };
+}
+
+/** "Matrícula 0006, 12 anos" (sem matrícula, só a idade). */
+export function studentMetaLine(
+  registration: number | null | undefined,
+  birthDate: string,
+  today: string,
+): string {
+  const age = ageOn(birthDate, today);
+  const ageText = age === 1 ? "1 ano" : `${age} anos`;
+  return registration ? `Matrícula ${formatRegistration(registration)}, ${ageText}` : ageText;
+}
 
 /** Passo que o aprovador pode avaliar daqui: pronto, próximo, sem critério ou a passagem. */
 export function isEvaluable(row: Pick<EligibilityRow, "situation" | "stepKind">): boolean {
@@ -97,6 +129,9 @@ const EMPTY_LIST_TEXT: Record<GraduationList, string> = {
   to_confirm: "Nenhuma faixa para confirmar.",
 };
 
+/** Com filtro ou busca, as listas vazias somem; se todas ficarem vazias, esta frase. */
+export const FILTERED_EMPTY_TEXT = "Nenhum aluno com esses filtros.";
+
 /** Lista vazia: frase curta; com filtro ou busca, diz que é por causa deles. */
 export function emptyListText(list: GraduationList, filtered: boolean): string {
   return filtered ? "Nenhum aluno desta lista com esses filtros." : EMPTY_LIST_TEXT[list];
@@ -107,14 +142,18 @@ export function studentsCount(n: number): string {
   return n === 1 ? "1 aluno" : `${n} alunos`;
 }
 
-/** Uma linha do card "Graduação" do início; `rules` = a linha leva aos critérios. */
-export type HomeGraduationLine = { key: GraduationList; text: string; rules?: boolean };
+/** Uma linha do card "Graduação" do início; `href` = a linha é um link. */
+export type HomeGraduationLine = { key: GraduationList; text: string; href?: string };
 
 /**
  * Frases do card do início: prontos (sempre), passagem para o adulto (só acima de zero), sem
- * critério definido (com o link para os critérios) e faixa a confirmar.
+ * critério definido (link para os critérios do adulto, onde o padrão vem vazio) e faixa a
+ * confirmar (link para essa lista na tela Graduação).
  */
-export function homeGraduationLines(counts: Record<GraduationList, number>): HomeGraduationLine[] {
+export function homeGraduationLines(
+  counts: Record<GraduationList, number>,
+  slug: string,
+): HomeGraduationLine[] {
   const ready = counts.ready;
   const lines: HomeGraduationLine[] = [
     {
@@ -136,8 +175,12 @@ export function homeGraduationLines(counts: Record<GraduationList, number>): Hom
   lines.push({
     key: "no_criterion",
     text: `${counts.no_criterion} sem critério definido.`,
-    rules: true,
+    href: rulesPathForTrack(slug, "adults"),
   });
-  lines.push({ key: "to_confirm", text: `${counts.to_confirm} com faixa a confirmar.` });
+  lines.push({
+    key: "to_confirm",
+    text: `${counts.to_confirm} com faixa a confirmar.`,
+    href: `${graduationPath(slug)}#a-confirmar`,
+  });
   return lines;
 }

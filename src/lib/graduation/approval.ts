@@ -1,13 +1,15 @@
 import type { BeltLevel, BeltSystem } from "@/lib/data/graduation";
 import {
   beltAndDegreeLabel,
-  criterionText,
+  type Criterion,
   type EligibilityRow,
-  reductionText,
+  type EligibilityWarning,
+  type Reduction,
   type Situation,
+  SITUATION_LABELS,
   type StepKind,
   stepLabel,
-  WARNING_TEXT,
+  stepWarnings,
 } from "@/lib/graduation/domain";
 import {
   type BeltColor,
@@ -31,8 +33,11 @@ export type StepInfo = {
   situation: Situation;
   withinOfficial: boolean | null;
   withinAcademy: boolean | null;
-  /** Critérios, reduções e avisos já em texto (criterionText, reductionText, WARNING_TEXT). */
-  lines: string[];
+  /** Critérios como o banco devolveu (a tela mostra cumprido, não cumprido ou não conta). */
+  criteria: Criterion[];
+  reductions: Reduction[];
+  /** Avisos sem repetir o que as linhas já dizem (stepWarnings). */
+  warnings: EligibilityWarning[];
 };
 
 const STEP_KINDS: readonly StepKind[] = ["degree", "belt", "adult_transition"];
@@ -49,25 +54,13 @@ export function stepInfos(rows: readonly EligibilityRow[]): StepInfo[] {
       situation: r.situation,
       withinOfficial: r.withinOfficial,
       withinAcademy: r.withinAcademy,
-      lines: [
-        ...r.criteria.map(criterionText).filter(Boolean),
-        ...r.reductions.map(reductionText),
-        ...r.warnings.filter((w) => w !== "official_reduction").map((w) => WARNING_TEXT[w]),
-      ],
+      criteria: r.criteria,
+      reductions: r.reductions,
+      warnings: stepWarnings(r),
     });
   }
   return out;
 }
-
-export const SITUATION_LABELS: Record<Situation, string> = {
-  ready: "Pronto para avaliação",
-  near: "Próximo",
-  no_criterion: "Sem critério definido",
-  not_yet: "Ainda não",
-  registration_only: "Só registro",
-  to_confirm: "Faixa a confirmar",
-  not_graduable: "Fora das listas",
-};
 
 export type DestinationOption = {
   /** Valor do <option>: "s0", "s1"… (passos calculados) ou "o:<levelId>" (outro passo à frente). */
@@ -97,7 +90,8 @@ function findLevel(systems: readonly BeltSystem[], levelId: string) {
  * Destinos do formulário de aprovação: primeiro os passos calculados pelo banco (na ordem dele;
  * na passagem do grupo verde, azul e roxa), depois "Outro passo à frente": mais graus na faixa
  * atual e cada faixa ativa seguinte da mesma trilha. O grau de cada opção é editável dentro de
- * [minDegree, maxDegree]; na faixa atual, só acima do grau atual.
+ * [minDegree, maxDegree]; na faixa atual, só acima do grau atual. Com a passagem para o adulto
+ * calculada, ela é o único passo (regra 5): nada de faixas infantis à frente.
  */
 export function destinationOptions(
   steps: readonly EligibilityRow[],
@@ -128,6 +122,7 @@ export function destinationOptions(
   });
 
   if (!system || !currentLevel) return out;
+  if (out.some((o) => o.stepKind === "adult_transition")) return out;
   const taken = new Set(out.map((o) => o.levelId));
   if (
     currentLevel.active &&
@@ -192,29 +187,96 @@ export function degreeChoices(option: Pick<DestinationOption, "minDegree" | "max
   return out;
 }
 
+/** Os selos que um registro pode levar (cada um aparece separado). */
+export type Seals = { official: boolean; academy: boolean };
+
 export type SealPreview =
   /** O passo calculado cabe na regra e no critério: não pede justificativa. */
   | { kind: "within" }
-  /** O passo calculado sai de um ou dos dois: os selos que vão sair. */
-  | { kind: "outside"; official: boolean; academy: boolean }
-  /** Passo fora da ordem calculada (ou a data mudou o passo): o banco decide os selos. */
+  /** O passo sai de um ou dos dois (calculado pelo banco, ou faixa pulada): os selos que vão sair. */
+  | ({ kind: "outside"; skip: boolean } & Seals)
+  /** Grau diferente do sugerido (ou a data mudou o passo): o banco decide os selos. */
   | { kind: "unplanned" };
 
 /**
+ * Faixa pulada: opção "Outro passo à frente" que é uma faixa (o banco sempre calcula a próxima
+ * faixa; qualquer outra à frente pula uma). Pular faixa no adulto sai fora da regra da IBJJF (a
+ * ordem e os mínimos são oficiais); no infantil, que não tem mínimo, fora do critério da academia
+ * (regra 8). É só a prévia: o banco confere de novo.
+ */
+export function skippedBeltSeals(
+  option: Pick<DestinationOption, "computed" | "stepKind" | "track">,
+): Seals | null {
+  if (option.computed || option.stepKind !== "belt") return null;
+  return option.track === "adults"
+    ? { official: true, academy: false }
+    : { official: false, academy: true };
+}
+
+/**
  * Prévia dos selos do passo escolhido na data escolhida, pela linha da elegibilidade nessa data
- * (`steps`). Grau diferente do sugerido, ou passo que o banco não calculou, é "unplanned".
+ * (`steps`). Faixa pulada sai com o selo da regra 8; grau diferente do sugerido, ou passo que o
+ * banco não calculou nessa data, é "unplanned".
  */
 export function sealPreview(
-  option: Pick<DestinationOption, "levelId">,
+  option: Pick<DestinationOption, "levelId"> &
+    Partial<Pick<DestinationOption, "computed" | "stepKind" | "track">>,
   degree: number,
   steps: readonly StepInfo[],
 ): SealPreview {
+  const skip =
+    option.computed !== undefined && option.stepKind && option.track
+      ? skippedBeltSeals({
+          computed: option.computed,
+          stepKind: option.stepKind,
+          track: option.track,
+        })
+      : null;
+  if (skip) return { kind: "outside", skip: true, ...skip };
   const step = steps.find((s) => s.levelId === option.levelId && s.degree === degree);
   if (!step) return { kind: "unplanned" };
   const official = step.withinOfficial === false;
   const academy = step.withinAcademy === false;
   if (!official && !academy) return { kind: "within" };
-  return { kind: "outside", official, academy };
+  return { kind: "outside", skip: false, official, academy };
+}
+
+/** Selos que a confirmação da faixa atual vai levar, pelos motivos da prévia. */
+export function confirmSeals(reasons: readonly ConfirmReason[]): Seals {
+  return {
+    official: reasons.includes("age"),
+    academy: reasons.includes("above_declared") || reasons.includes("reconfirmation"),
+  };
+}
+
+/** Aulas do resumo da aprovação: rótulo e valor, sem repetir "Aulas" no valor. */
+export type ClassSummaryItem = { label: string; value: string };
+
+const CLASS_SUMMARY_LABELS = {
+  classes_in_belt: "Aulas nesta faixa",
+  classes_since_degree: "Aulas desde o último grau",
+} as const;
+
+/**
+ * Aulas da faixa e desde o último grau, como o banco contou (uma vez cada, do primeiro passo que
+ * traz a contagem): "31", ou "9, dados parciais".
+ */
+export function classSummaryItems(
+  rows: readonly Pick<EligibilityRow, "criteria">[],
+): ClassSummaryItem[] {
+  const out = new Map<string, ClassSummaryItem>();
+  for (const row of rows) {
+    for (const c of row.criteria) {
+      if (c.key !== "classes_in_belt" && c.key !== "classes_since_degree") continue;
+      if (out.has(c.key)) continue;
+      const n = typeof c.achieved === "number" ? c.achieved : 0;
+      out.set(c.key, {
+        label: CLASS_SUMMARY_LABELS[c.key],
+        value: c.partial ? `${n}, dados parciais` : String(n),
+      });
+    }
+  }
+  return [...out.values()];
 }
 
 const TRACK_SUFFIX: Record<BeltTrack, string> = { kids: "infantil", adults: "adulto" };

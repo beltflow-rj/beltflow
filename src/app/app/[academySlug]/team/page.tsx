@@ -80,7 +80,9 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
   const roles = assignableRoles(membership.role);
   const instructorsHref = `/app/${academy.slug}/instructors`;
   const graduationInfo = graduation.ok ? graduation.value : null;
-  // Só professor ATIVO pode ter a marca (approver_must_be_instructor).
+  // Só professor ATIVO pode ter a marca (approver_must_be_instructor). O dono aprova sem a marca,
+  // mas também precisa de ficha de professor ativa com faixa (approver_profile_required).
+  const owners = team.filter((m) => m.role === "owner" && m.status === "active");
   const instructors = team.filter((m) => m.role === "instructor" && m.status === "active");
 
   return (
@@ -165,8 +167,9 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
               <h2 className="text-lg">Aprovação de graduações</h2>
             </CardTitle>
             <CardDescription>
-              Professores com a marca &quot;Aprova graduações&quot; confirmam faixas e aprovam
-              graduações. O dono sempre aprova.
+              O dono e os professores com a marca &quot;Aprova graduações&quot; confirmam faixas e
+              aprovam graduações. Para aprovar, cada um precisa de ficha de professor ativa com
+              faixa.
               {canGrant ? " Só você liga e desliga a marca." : " Só o dono liga e desliga a marca."}
             </CardDescription>
           </CardHeader>
@@ -179,12 +182,35 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                   tentar de novo.
                 </span>
               </p>
-            ) : instructors.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                Nenhum professor ativo na equipe. Convide um professor para dividir as aprovações.
-              </p>
             ) : (
               <ul className="grid gap-3">
+                {owners.map((m) => {
+                  const hasBeltProfile = graduationInfo.get(m.id)?.hasBeltProfile ?? false;
+                  return (
+                    <li key={m.id} className="grid gap-2 rounded-lg border p-3">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <p className="min-w-0 font-medium break-words">
+                          {m.fullName}
+                          {m.userId === user.id ? (
+                            <span className="text-muted-foreground"> (você)</span>
+                          ) : null}
+                        </p>
+                        <span className="text-muted-foreground text-sm">
+                          {ROLE_LABELS.owner}: aprova sem a marca
+                        </span>
+                      </div>
+                      {hasBeltProfile ? null : (
+                        <NoBeltProfileWarning instructorsHref={instructorsHref} />
+                      )}
+                    </li>
+                  );
+                })}
+                {instructors.length === 0 ? (
+                  <li className="text-muted-foreground text-sm">
+                    Nenhum professor ativo na equipe. Convide um professor para dividir as
+                    aprovações.
+                  </li>
+                ) : null}
                 {instructors.map((m) => {
                   const info = graduationInfo.get(m.id) ?? {
                     approves: false,

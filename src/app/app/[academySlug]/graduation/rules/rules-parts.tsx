@@ -1,4 +1,4 @@
-import { Info, TriangleAlert } from "lucide-react";
+import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -42,7 +42,8 @@ export function BeltFlowChoice({ children = "escolha do BeltFlow" }: { children?
 export function NotReviewedNotice({ canEdit }: { canEdit: boolean }) {
   return (
     <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
-      <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+      {/* O mesmo ícone do aviso na tela Graduação. */}
+      <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
       <p>
         {NOT_REVIEWED_TEXT}
         {canEdit ? " Ao salvar os critérios, a trilha conta como revisada." : null}

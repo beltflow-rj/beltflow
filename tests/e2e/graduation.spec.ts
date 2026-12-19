@@ -393,7 +393,7 @@ test.describe("Sprint 04 — critérios numa academia criada pelo teste", () => 
     const ready = studentCard(page, "Prontos para avaliação", studentName);
     await expect(ready).toBeVisible();
     await expect(ready).toContainText("Faixa azul");
-    await expect(ready).toContainText("Tempo nesta faixa: 36 de 12 meses (academia)");
+    await expect(ready).toContainText("Tempo nesta faixa: 36 meses, mínimo 12 (academia)");
     await expect(listRegion(page, "Sem critério definido")).toContainText(
       "Nenhum aluno sem critério definido.",
     );
@@ -447,7 +447,7 @@ test.describe("Sprint 04 — aprovação no celular", () => {
     const toConfirm = studentCard(page, "Faixa a confirmar", name);
     await expect(toConfirm).toContainText("Azul, 2º grau");
     await expect(toConfirm).toContainText("declarada");
-    const confirmLink = toConfirm.getByRole("link", { name: `Confirmar faixa de ${name}` });
+    const confirmLink = toConfirm.getByRole("link", { name: `Confirmar faixa atual de ${name}` });
     if (isMobile) {
       await expectNoHorizontalScroll(page);
       await expectTapTarget(confirmLink);
@@ -465,12 +465,12 @@ test.describe("Sprint 04 — aprovação no celular", () => {
     await expect(page.getByLabel("Grau", { exact: true })).toHaveValue("2");
     await since.fill(beltSince);
     if (isMobile) await expectNoHorizontalScroll(page);
-    await page.getByRole("button", { name: "Confirmar faixa" }).click();
+    await page.getByRole("button", { name: "Confirmar faixa atual" }).click();
     // Passo de confirmação, com a frase do que vai ser registrado.
     await expect(
       page.getByText(`${name}: faixa atual Azul, 2º grau, desde ${formatDateBR(beltSince)}.`),
     ).toBeVisible();
-    const finalConfirm = page.getByRole("button", { name: "Confirmar faixa" });
+    const finalConfirm = page.getByRole("button", { name: "Confirmar faixa atual" });
     if (isMobile) await expectTapTarget(finalConfirm);
     await finalConfirm.click();
     await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
@@ -489,7 +489,9 @@ test.describe("Sprint 04 — aprovação no celular", () => {
     await expect(destination.locator("option:checked")).toHaveText(
       "Faixa roxa (pronto para avaliação)",
     );
-    await expect(page.getByText("Tempo nesta faixa: 26 de 24 meses (IBJJF)").first()).toBeVisible();
+    await expect(
+      page.getByText("Tempo nesta faixa: 26 meses, mínimo 24 (IBJJF)").first(),
+    ).toBeVisible();
     await expect(page.getByLabel("Justificativa")).toHaveCount(0);
     if (isMobile) await expectNoHorizontalScroll(page);
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
@@ -547,17 +549,47 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
     await page.goto(approveUrl(studentId));
     const destination = page.getByLabel("Destino");
     await waitForHydration(destination);
-    await destination.selectOption({ label: "Faixa roxa (ainda não)" });
-    // Prévia: o selo "Fora da regra da IBJJF" e o campo da justificativa.
-    await expect(page.getByText("Este passo sai com o selo:")).toBeVisible();
-    await expect(page.getByText("Fora da regra da IBJJF", { exact: true })).toBeVisible();
-    const justification = page.getByLabel("Justificativa");
-    await expect(justification).toBeVisible();
+    const degree = page.getByLabel("Grau", { exact: true });
 
-    // Sem justificativa, o banco recusa e o formulário pede o campo, sem perder o que foi escolhido.
+    // Grau diferente do sugerido (pula o 1º): a tela não prevê os selos; sem justificativa, o
+    // banco recusa (justification_required) e o formulário abre o campo sem perder o que foi
+    // escolhido.
+    await destination.selectOption({ label: "1º grau na azul (sem critério definido)" });
+    await degree.selectOption("2");
+    // O campo aparece, sem "obrigatória": quem decide é o banco.
+    await expect(page.getByText("Este não é o passo calculado para essa data.")).toBeVisible();
+    await expect(page.getByLabel("Justificativa (obrigatória)")).toHaveCount(0);
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
     await expect(page.locator("#field-justification-error")).toContainText(JUSTIFICATION_ERROR);
+    await expect(page.getByLabel("Justificativa (obrigatória)")).toBeVisible();
+    await expect(destination.locator("option:checked")).toHaveText(
+      "1º grau na azul (sem critério definido)",
+    );
+    await expect(degree).toHaveValue("2");
+
+    await destination.selectOption({ label: "Faixa roxa (ainda não)" });
+    // Prévia: o selo "Fora da regra da IBJJF", com o motivo, e o campo da justificativa.
+    await expect(page.getByText("Este passo sai com o selo:")).toBeVisible();
+    await expect(page.getByText("Fora da regra da IBJJF", { exact: true })).toBeVisible();
+    await expect(page.getByText("Idade, tempo ou ordem oficial não cumpridos.")).toBeVisible();
+    const justification = page.getByLabel("Justificativa (obrigatória)");
+    await expect(justification).toBeVisible();
+
+    // Fora da regra, a confirmação não abre sem a justificativa (de 10 a 500 caracteres).
+    await justification.fill("curta");
+    await page.getByRole("button", { name: "Aprovar graduação" }).click();
+    await expect(page.locator("#field-justification-error")).toContainText(
+      "Escreva a justificativa (de 10 a 500 caracteres)",
+    );
+    await expect(page.getByText(`${name} passa de`)).toHaveCount(0);
+    await expect(justification).toBeFocused();
+    await justification.fill("");
+    await page.getByRole("button", { name: "Aprovar graduação" }).click();
+    await expect(page.locator("#field-justification-error")).toContainText(
+      "Ela fica no histórico, junto com o selo.",
+    );
+    await expect(page.getByText(`${name} passa de`)).toHaveCount(0);
     await expect(destination.locator("option:checked")).toHaveText("Faixa roxa (ainda não)");
     const { data: none } = await owner
       .from("graduations")
@@ -570,7 +602,16 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
     await justification.fill(reason);
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
     await expect(page.getByText(`${name} passa de Azul para Roxa em`)).toBeVisible();
+    // A confirmação diz o selo que vai sair e mostra a justificativa digitada.
+    await expect(page.getByText("Sai com o selo: Fora da regra da IBJJF.")).toBeVisible();
+    await expect(page.getByText(`Justificativa: ${reason}`)).toBeVisible();
+    // "Voltar" devolve o foco ao botão do primeiro passo.
+    await page.getByRole("button", { name: "Voltar" }).click();
+    await expect(page.getByRole("button", { name: "Aprovar graduação" })).toBeFocused();
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
+    const finalButton = page.getByRole("button", { name: "Aprovar graduação" });
+    await expect(finalButton).toHaveAccessibleDescription(/não pode ser editado/);
+    await finalButton.click();
     await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
 
     const history = graduationSection(page).getByRole("listitem").filter({ hasText: reason });
@@ -612,9 +653,9 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
 
     await page.getByLabel("Data da graduação").fill(pastDate);
     await expect(page.getByText("Próximo nessa data")).toBeVisible();
-    await expect(page.getByText("Tempo nesta faixa: 23 de 24 meses (IBJJF)")).toBeVisible();
+    await expect(page.getByText("Tempo nesta faixa: 23 meses, mínimo 24 (IBJJF)")).toBeVisible();
     await expect(page.getByText("Fora da regra da IBJJF", { exact: true })).toBeVisible();
-    const justification = page.getByLabel("Justificativa");
+    const justification = page.getByLabel("Justificativa (obrigatória)");
     await expect(justification).toBeVisible();
     const reason = `Graduação feita no evento de setembro, lançada agora (${id}).`;
     await justification.fill(reason);
@@ -800,7 +841,8 @@ test.describe("Sprint 04 — anulação e permissões de quem aprovou", () => {
     await graduationSection(page).getByRole("button", { name: "Confirmar anulação" }).click();
 
     const voided = graduationSection(page).getByRole("listitem").filter({ hasText: reason });
-    await expect(voided).toContainText("Anulada por");
+    await expect(voided).toContainText("Anulada");
+    await expect(voided).toContainText("Por Mestre Demo (teste)");
     await expect(voided).toContainText(`Motivo: ${reason}`);
     // A faixa volta à anterior (branca sem grau), no banco e na tela.
     const { data: belts } = await owner.rpc("student_belts", { p_academy_id: DEMO_ACADEMY_ID });
@@ -915,7 +957,10 @@ test.describe("Sprint 04 — quem não aprova", () => {
     ).toBeVisible();
     await expect(main.getByRole("link", { name: /^Avaliar / })).toHaveCount(0);
     await expect(main.getByRole("link", { name: /^Confirmar faixa/ })).toHaveCount(0);
-    await expect(main.getByRole("link", { name: /^Ver aluno\s*: / }).first()).toBeVisible();
+    await expect(main.getByRole("link", { name: /^Ver aluno / }).first()).toBeVisible();
+    await expect(
+      main.getByText("Só o dono e os professores com a marca Aprova graduações avaliam."),
+    ).toBeVisible();
     if (isMobile) await expectNoHorizontalScroll(page);
 
     await page.goto(approveUrl(marco));
@@ -1029,7 +1074,10 @@ test.describe("Sprint 04 — card do início", () => {
     await expect(home).toContainText(`${counts.adult_transition} na passagem para o adulto.`);
     await expect(home).toContainText(`${counts.to_confirm} com faixa a confirmar.`);
     const rules = home.getByRole("link", { name: `${counts.no_criterion} sem critério definido.` });
-    await expect(rules).toHaveAttribute("href", `${DEMO_BASE}/graduation/rules`);
+    await expect(rules).toHaveAttribute("href", `${DEMO_BASE}/graduation/rules?trilha=adulto`);
+    await expect(
+      home.getByRole("link", { name: `${counts.to_confirm} com faixa a confirmar.` }),
+    ).toHaveAttribute("href", `${DEMO_BASE}/graduation#a-confirmar`);
     await home.getByRole("link", { name: "Ver graduação" }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/graduation$`));
     // As contagens dos atalhos da tela batem com o card.
@@ -1072,6 +1120,7 @@ test.describe("Sprint 04 — re-execução", () => {
     expect(archived.error).toBeNull();
     await page.reload();
     await expect(page.getByRole("main").getByText(name)).toHaveCount(0);
+    // Com a busca, as listas vazias somem e fica uma frase só.
     for (const list of [
       "Passagem para o adulto",
       "Prontos para avaliação",
@@ -1079,10 +1128,9 @@ test.describe("Sprint 04 — re-execução", () => {
       "Sem critério definido",
       "Faixa a confirmar",
     ]) {
-      await expect(listRegion(page, list)).toContainText(
-        "Nenhum aluno desta lista com esses filtros.",
-      );
+      await expect(listRegion(page, list)).toHaveCount(0);
     }
+    await expect(page.getByText("Nenhum aluno com esses filtros.")).toBeVisible();
     // Nenhum aluno de execuções anteriores deste arquivo continua nas listas.
     await page.goto(`${graduationUrl()}?q=${encodeURIComponent("E2E Grad")}`);
     await expect(

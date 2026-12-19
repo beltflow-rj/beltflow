@@ -16,6 +16,7 @@ import {
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
+import { studentMetaLine } from "@/lib/graduation/list-view";
 import { approveGraduationPath } from "@/lib/graduation/paths";
 import { canApproveGraduation } from "@/lib/permissions/roles";
 import { STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
@@ -58,7 +59,10 @@ export default async function ConfirmBeltPage({
       <BackLink href={back}>Ficha do aluno</BackLink>
       <div className="min-w-0">
         <h1 className="text-3xl break-words">Confirmar faixa atual</h1>
-        <p className="text-muted-foreground mt-1 text-sm break-words">{student.fullName}</p>
+        <p className="mt-1 text-sm font-semibold break-words">{student.fullName}</p>
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {studentMetaLine(student.registrationNumber, student.birthDate, today)}
+        </p>
       </div>
     </>
   );

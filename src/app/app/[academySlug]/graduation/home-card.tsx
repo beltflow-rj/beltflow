@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getEligibility } from "@/lib/data/graduation";
 import { groupByStudent, listCounts } from "@/lib/graduation/domain";
 import { homeGraduationLines } from "@/lib/graduation/list-view";
-import { graduationPath, graduationRulesPath } from "@/lib/graduation/paths";
+import { graduationPath } from "@/lib/graduation/paths";
 import { loadSection } from "@/lib/sections";
 
 // Card "Graduação" do início (dono, admin e professor). Carrega sozinho (Suspense no início) e
@@ -48,7 +48,7 @@ export async function GraduationHomeCard({ academyId, slug }: { academyId: strin
     );
   }
 
-  const lines = homeGraduationLines(listCounts(groupByStudent(result.value)));
+  const lines = homeGraduationLines(listCounts(groupByStudent(result.value)), slug);
   return (
     <GraduationCardShell>
       <CardContent className="grid gap-3">
@@ -58,9 +58,9 @@ export async function GraduationHomeCard({ academyId, slug }: { academyId: strin
               key={line.key}
               className={line.key === "ready" ? "text-base font-semibold" : undefined}
             >
-              {line.rules ? (
+              {line.href ? (
                 <Link
-                  href={graduationRulesPath(slug)}
+                  href={line.href}
                   className="text-primary inline-flex min-h-11 items-center underline underline-offset-4"
                 >
                   {line.text}

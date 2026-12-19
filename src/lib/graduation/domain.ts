@@ -144,14 +144,14 @@ export function beltAndDegreeLabel(belt: BeltColor, degree: number | null | unde
   return degree ? `${name}, ${degree}º grau` : name;
 }
 
-/** Nome do passo: "3º grau", "Faixa roxa", "Passagem para o adulto: azul". */
+/** Nome do passo: "1º grau na roxa", "Faixa roxa", "Passagem para o adulto: faixa azul". */
 export function stepLabel(
   row: Pick<EligibilityRow, "stepKind" | "targetBelt" | "targetDegree">,
 ): string {
   const belt = row.targetBelt ? (BELT_LABELS[row.targetBelt] ?? row.targetBelt).toLowerCase() : "";
   switch (row.stepKind) {
     case "degree":
-      return `${row.targetDegree}º grau`;
+      return belt ? `${row.targetDegree}º grau na ${belt}` : `${row.targetDegree}º grau`;
     case "belt":
       return `Faixa ${belt}`;
     case "adult_transition":
@@ -163,13 +163,28 @@ export function stepLabel(
   }
 }
 
+/** Situação de cada passo, numa fonte só (lista, ficha e aprovação). */
+export const SITUATION_LABELS: Record<Situation, string> = {
+  ready: "Pronto para avaliação",
+  near: "Próximo",
+  no_criterion: "Sem critério definido",
+  not_yet: "Ainda não",
+  registration_only: "Só registro",
+  to_confirm: "Faixa a confirmar",
+  not_graduable: "Fora das listas",
+};
+
+/** Dica do passo "sem critério definido" (o dono define em Critérios de graduação). */
+export const NO_CRITERION_HINT = "A academia ainda não definiu tempo nem aulas para este passo.";
+
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
 /**
- * Texto de um critério, com a origem: "Tempo nesta faixa: 26 de 24 meses (IBJJF)",
- * "Aulas desde o último grau: 31 de 40 (academia)", "Idade no ano: 17, mínimo 16",
+ * Texto de um critério, com o valor do aluno primeiro e a origem no fim:
+ * "Tempo nesta faixa: 14 meses, mínimo 12 (IBJJF)", "Aulas nesta faixa: 31, mínimo 40 (academia)",
+ * "Idade no ano: 17, mínimo 16 (IBJJF)", "Idade no ano: 12, até 15 (IBJJF)",
  * "Aulas nesta faixa: 9, dados parciais".
  */
 export function criterionText(c: Criterion): string {
@@ -177,8 +192,10 @@ export function criterionText(c: Criterion): string {
   const n = (v: Criterion["achieved"]) => (typeof v === "number" ? v : 0);
   switch (c.key) {
     case "age": {
-      const max = c.maximum ? `, máximo ${c.maximum}` : "";
-      return `Idade no ano: ${n(c.achieved)}, mínimo ${n(c.required)}${max} (${src})`;
+      const min = n(c.required);
+      const max = c.maximum ? `até ${c.maximum}` : "";
+      if (min === 0 && max) return `Idade no ano: ${n(c.achieved)}, ${max} (${src})`;
+      return `Idade no ano: ${n(c.achieved)}, mínimo ${min}${max ? `, ${max}` : ""} (${src})`;
     }
     case "age_transition":
       return `Idade no ano: ${n(c.achieved)}, passagem a partir dos 16 (${src})`;
@@ -187,15 +204,15 @@ export function criterionText(c: Criterion): string {
     case "next_step":
       return `Pula um passo (${src})`;
     case "time_in_belt":
-      return `Tempo nesta faixa: ${n(c.achieved)} de ${plural(n(c.required), "mês", "meses")} (${src})`;
+      return `Tempo nesta faixa: ${plural(n(c.achieved), "mês", "meses")}, mínimo ${n(c.required)} (${src})`;
     case "time_since_degree":
-      return `Tempo desde o último grau: ${n(c.achieved)} de ${plural(n(c.required), "mês", "meses")} (${src})`;
+      return `Tempo desde o último grau: ${plural(n(c.achieved), "mês", "meses")}, mínimo ${n(c.required)} (${src})`;
     case "classes_in_belt":
     case "classes_since_degree": {
       const label = c.key === "classes_in_belt" ? "Aulas nesta faixa" : "Aulas desde o último grau";
       if (c.partial) return `${label}: ${n(c.achieved)}, dados parciais`;
       if (c.required === null) return `${label}: ${n(c.achieved)}, sem critério`;
-      return `${label}: ${n(c.achieved)} de ${n(c.required)} (${src})`;
+      return `${label}: ${n(c.achieved)}, mínimo ${n(c.required)} (${src})`;
     }
     case "all_degrees":
       return `Graus nesta faixa: ${n(c.achieved)} de ${n(c.required)} (${src})`;
@@ -231,6 +248,30 @@ export const WARNING_TEXT: Record<EligibilityWarning, string> = {
     "Dados parciais: parte do período é anterior à primeira chamada registrada; as aulas não contam.",
   official_reduction: "Redução oficial aplicada.",
 };
+
+/** Nota única por página quando alguma contagem de aulas sai com "dados parciais" (regra 6). */
+export const PARTIAL_DATA_FOOTNOTE =
+  "Dados parciais: antes da primeira chamada registrada, as aulas não contam.";
+
+/** O passo tem alguma contagem de aulas com "dados parciais" (no texto ou no aviso). */
+export function hasPartialData(row: Pick<EligibilityRow, "criteria" | "warnings">): boolean {
+  return row.warnings.includes("partial_data") || row.criteria.some((c) => c.partial);
+}
+
+/**
+ * Avisos a mostrar em um passo, sem repetir o que já está nas linhas: a redução oficial genérica
+ * sai quando o banco detalhou a redução (com o artigo), e "dados parciais" sai quando a linha de
+ * aulas já diz isso (a explicação vai uma vez só, em PARTIAL_DATA_FOOTNOTE).
+ */
+export function stepWarnings(
+  row: Pick<EligibilityRow, "criteria" | "reductions" | "warnings">,
+): EligibilityWarning[] {
+  return row.warnings.filter((w) => {
+    if (w === "official_reduction") return row.reductions.length === 0;
+    if (w === "partial_data") return !row.criteria.some((c) => c.partial);
+    return true;
+  });
+}
 
 export const OFFICIAL_EXCEPTION_LABELS: Record<OfficialException, string> = {
   world_champion: "Campeão mundial adulto na faixa atual",

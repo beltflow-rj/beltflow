@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { requireAcademy } from "@/lib/data/academies";
 import { type BeltSystem, getBeltSystems } from "@/lib/data/graduation";
 import type { BeltTrack } from "@/lib/graduation/official-rules";
+import { parseTrackParam } from "@/lib/graduation/list-view";
 import { graduationPath } from "@/lib/graduation/paths";
 import { levelsToRows } from "@/lib/graduation/rules-form";
 import { can } from "@/lib/permissions/roles";
@@ -41,7 +42,8 @@ export default async function GraduationRulesPage({
   // Falha sozinha: o cabeçalho e o caminho de volta continuam na tela.
   const systems = await loadSection(getBeltSystems(academy.id));
   const trilha = Array.isArray(sp.trilha) ? sp.trilha[0] : sp.trilha;
-  const initial: BeltTrack = trilha === "adulto" ? "adults" : "kids";
+  // ?trilha=infantil|adulto abre a aba da trilha (links do início, da lista e dos passos).
+  const initial: BeltTrack = parseTrackParam(trilha) ?? "kids";
 
   function panel(track: BeltTrack, system: BeltSystem | undefined) {
     if (!system) {
@@ -93,6 +95,7 @@ export default async function GraduationRulesPage({
 
       {systems.ok ? (
         <RulesTabs
+          key={initial}
           initial={initial}
           panels={{
             kids: panel(

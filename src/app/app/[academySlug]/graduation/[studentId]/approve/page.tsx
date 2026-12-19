@@ -19,14 +19,15 @@ import {
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import {
+  classSummaryItems,
   type CurrentRank,
   defaultDestinationFor,
   destinationOptions,
   stepInfos,
 } from "@/lib/graduation/approval";
-import { criterionText, type EligibilityRow } from "@/lib/graduation/domain";
+import { rulesPathForTrack, studentMetaLine } from "@/lib/graduation/list-view";
 import { confirmBeltPath } from "@/lib/graduation/paths";
-import { canApproveGraduation } from "@/lib/permissions/roles";
+import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { formatDateBR, STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -43,19 +44,6 @@ function SummaryItem({ label, children }: { label: string; children: ReactNode }
       <dd className="mt-0.5 font-medium break-words">{children}</dd>
     </div>
   );
-}
-
-/** Aulas da faixa e desde o último grau, como o banco contou (criteria das linhas). */
-function classLines(rows: readonly EligibilityRow[]): string[] {
-  const out = new Map<string, string>();
-  for (const row of rows) {
-    for (const c of row.criteria) {
-      if ((c.key === "classes_in_belt" || c.key === "classes_since_degree") && !out.has(c.key)) {
-        out.set(c.key, criterionText(c));
-      }
-    }
-  }
-  return [...out.values()];
 }
 
 export default async function ApproveGraduationPage({
@@ -89,7 +77,10 @@ export default async function ApproveGraduationPage({
       <BackLink href={back}>Ficha do aluno</BackLink>
       <div className="min-w-0">
         <h1 className="text-3xl break-words">Aprovar graduação</h1>
-        <p className="text-muted-foreground mt-1 text-sm break-words">{student.fullName}</p>
+        <p className="mt-1 text-sm font-semibold break-words">{student.fullName}</p>
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {studentMetaLine(student.registrationNumber, student.birthDate, today)}
+        </p>
       </div>
     </>
   );
@@ -155,7 +146,7 @@ export default async function ApproveGraduationPage({
 
   const options = destinationOptions(rows, systems, current);
   const steps = stepInfos(rows);
-  const classes = classLines(rows);
+  const classes = classSummaryItems(rows);
 
   return (
     <div className="mt-2 grid max-w-2xl gap-6">
@@ -185,15 +176,11 @@ export default async function ApproveGraduationPage({
             <SummaryItem label="Idade no ano">
               {first ? `${first.yearAge} anos` : "Não informada"}
             </SummaryItem>
-            {classes.length > 0 ? (
-              <SummaryItem label="Aulas">
-                {classes.map((line) => (
-                  <span key={line} className="block font-normal">
-                    {line}
-                  </span>
-                ))}
+            {classes.map((item) => (
+              <SummaryItem key={item.label} label={item.label}>
+                {item.value}
               </SummaryItem>
-            ) : null}
+            ))}
           </dl>
         </CardContent>
       </Card>
@@ -225,6 +212,11 @@ export default async function ApproveGraduationPage({
               minDate={first?.lastGraduatedOn ?? student.birthDate}
               approver={{ belt: profile.belt, degree: profile.degree }}
               cancelHref={back}
+              rulesHref={
+                can.manageGraduationRules(membership.role)
+                  ? rulesPathForTrack(academy.slug, current.track)
+                  : null
+              }
             />
           )}
         </CardContent>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type EligibilityRow, groupByStudent, type StudentCard } from "@/lib/graduation/domain";
 import {
   approverAction,
+  cardSteps,
   cardsInList,
   cardTrack,
   emptyListText,
@@ -10,6 +11,8 @@ import {
   homeGraduationLines,
   isEvaluable,
   parseTrackParam,
+  rulesPathForTrack,
+  studentMetaLine,
   studentsCount,
 } from "@/lib/graduation/list-view";
 
@@ -159,25 +162,39 @@ describe("textos", () => {
   });
   it("card do início: passagem só acima de zero; critérios com link", () => {
     expect(
-      homeGraduationLines({
-        adult_transition: 0,
-        ready: 12,
-        near: 4,
-        no_criterion: 40,
-        to_confirm: 5,
-      }),
+      homeGraduationLines(
+        {
+          adult_transition: 0,
+          ready: 12,
+          near: 4,
+          no_criterion: 40,
+          to_confirm: 5,
+        },
+        "demo",
+      ),
     ).toEqual([
       { key: "ready", text: "12 alunos prontos para avaliação." },
-      { key: "no_criterion", text: "40 sem critério definido.", rules: true },
-      { key: "to_confirm", text: "5 com faixa a confirmar." },
+      {
+        key: "no_criterion",
+        text: "40 sem critério definido.",
+        href: "/app/demo/graduation/rules?trilha=adulto",
+      },
+      {
+        key: "to_confirm",
+        text: "5 com faixa a confirmar.",
+        href: "/app/demo/graduation#a-confirmar",
+      },
     ]);
-    const lines = homeGraduationLines({
-      adult_transition: 3,
-      ready: 1,
-      near: 0,
-      no_criterion: 0,
-      to_confirm: 0,
-    });
+    const lines = homeGraduationLines(
+      {
+        adult_transition: 3,
+        ready: 1,
+        near: 0,
+        no_criterion: 0,
+        to_confirm: 0,
+      },
+      "demo",
+    );
     expect(lines.map((l) => l.text)).toEqual([
       "1 aluno pronto para avaliação.",
       "3 na passagem para o adulto.",
@@ -185,13 +202,54 @@ describe("textos", () => {
       "0 com faixa a confirmar.",
     ]);
     expect(
-      homeGraduationLines({
-        adult_transition: 0,
-        ready: 0,
-        near: 0,
-        no_criterion: 0,
-        to_confirm: 0,
-      })[0]?.text,
+      homeGraduationLines(
+        {
+          adult_transition: 0,
+          ready: 0,
+          near: 0,
+          no_criterion: 0,
+          to_confirm: 0,
+        },
+        "demo",
+      )[0]?.text,
     ).toBe("Nenhum aluno pronto para avaliação agora.");
+  });
+});
+
+describe("cartão da lista: passos mostrados, matrícula e critérios por trilha", () => {
+  it("sem os passos 'ainda não', na ordem da situação, e avisa quando escondeu algum", () => {
+    const card = {
+      steps: [
+        row({ targetDegree: 1, situation: "no_criterion" }),
+        row({ stepKind: "belt", targetBelt: "purple", situation: "not_yet" }),
+        row({ stepKind: "belt", targetBelt: "brown", situation: "ready" }),
+        row({ targetDegree: 2, situation: "near" }),
+      ],
+    };
+    const { steps, hidden } = cardSteps(card);
+    expect(steps.map((s) => s.situation)).toEqual(["ready", "near", "no_criterion"]);
+    expect(hidden).toBe(true);
+    expect(cardSteps({ steps: [row({ situation: "ready" })] }).hidden).toBe(false);
+  });
+
+  it("a passagem para o adulto vem primeiro", () => {
+    const { steps } = cardSteps({
+      steps: [
+        row({ situation: "ready" }),
+        row({ stepKind: "adult_transition", situation: "ready", targetBelt: "blue" }),
+      ],
+    });
+    expect(steps[0]?.stepKind).toBe("adult_transition");
+  });
+
+  it("Matrícula 0006, 12 anos (sem matrícula, só a idade)", () => {
+    expect(studentMetaLine(6, "2014-03-10", "2026-12-19")).toBe("Matrícula 0006, 12 anos");
+    expect(studentMetaLine(null, "2014-12-20", "2026-12-19")).toBe("11 anos");
+  });
+
+  it("critérios já na aba da trilha", () => {
+    expect(rulesPathForTrack("demo", "kids")).toBe("/app/demo/graduation/rules?trilha=infantil");
+    expect(rulesPathForTrack("demo", "adults")).toBe("/app/demo/graduation/rules?trilha=adulto");
+    expect(rulesPathForTrack("demo", null)).toBe("/app/demo/graduation/rules");
   });
 });

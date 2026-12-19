@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { BeltSystem } from "@/lib/data/graduation";
 import {
+  classSummaryItems,
   confirmJustificationReasons,
+  confirmSeals,
   confirmSentence,
   defaultDestinationFor,
   degreeChoices,
@@ -10,6 +12,7 @@ import {
   isKidsOnlyBelt,
   promotionSentence,
   sealPreview,
+  skippedBeltSeals,
   stepInfos,
   suggestedTrack,
   yearAge,
@@ -103,7 +106,7 @@ describe("destinationOptions: passos calculados primeiro, depois outro passo à 
 
   it("calculados na ordem do banco, com a situação no rótulo", () => {
     expect(options.slice(0, 2).map((o) => [o.key, o.label, o.computed])).toEqual([
-      ["s0", "4º grau (sem critério definido)", true],
+      ["s0", "4º grau na azul (sem critério definido)", true],
       ["s1", "Faixa roxa (pronto para avaliação)", true],
     ]);
   });
@@ -161,6 +164,8 @@ describe("destinationOptions: passos calculados primeiro, depois outro passo à 
       ["adults", "purple", 0, "adult_transition"],
     ]);
     expect(degreeChoices(computed[0]!)).toEqual([0, 1, 2, 3, 4]);
+    // Regra 5: com a passagem calculada, ela é o único passo (nada de faixa infantil à frente).
+    expect(transition.filter((o) => !o.computed)).toEqual([]);
   });
 
   it("destino inicial: o primeiro passo pronto; sem pronto, o primeiro calculado", () => {
@@ -185,20 +190,104 @@ describe("stepInfos e sealPreview: a prévia do selo vem da linha do banco", () 
     row({ stepKind: "registration_only", targetLevelId: null, targetBelt: null }),
   ]);
 
-  it("ignora a linha sem destino e escreve só os avisos que não repetem a redução", () => {
+  it("ignora a linha sem destino e guarda só os avisos que não repetem a redução", () => {
     expect(steps).toHaveLength(2);
-    expect(steps[1]!.lines).toEqual(["Afastado: o tempo continua contando."]);
+    expect(steps[1]!.warnings).toEqual(["official_reduction", "on_leave"]);
+    expect(steps[1]!.criteria).toEqual([]);
   });
 
   it("dentro, fora (com os selos) e fora da ordem calculada", () => {
     expect(sealPreview({ levelId: "a-blue" }, 4, steps)).toEqual({ kind: "within" });
     expect(sealPreview({ levelId: "a-purple" }, 0, steps)).toEqual({
       kind: "outside",
+      skip: false,
       official: true,
       academy: false,
     });
     expect(sealPreview({ levelId: "a-purple" }, 2, steps)).toEqual({ kind: "unplanned" });
     expect(sealPreview({ levelId: "a-black" }, 0, steps)).toEqual({ kind: "unplanned" });
+  });
+});
+
+describe("faixa pulada (regra 8): o selo sai mesmo sem a linha do banco", () => {
+  it("no adulto, fora da regra da IBJJF; no infantil, fora do critério da academia", () => {
+    expect(skippedBeltSeals({ computed: false, stepKind: "belt", track: "adults" })).toEqual({
+      official: true,
+      academy: false,
+    });
+    expect(skippedBeltSeals({ computed: false, stepKind: "belt", track: "kids" })).toEqual({
+      official: false,
+      academy: true,
+    });
+    expect(skippedBeltSeals({ computed: true, stepKind: "belt", track: "adults" })).toBeNull();
+    // Outro grau na faixa atual não é faixa pulada: o banco decide (prévia "unplanned").
+    expect(skippedBeltSeals({ computed: false, stepKind: "degree", track: "adults" })).toBeNull();
+    expect(
+      sealPreview(
+        { levelId: "a-black", computed: false, stepKind: "belt", track: "adults" },
+        0,
+        [],
+      ),
+    ).toEqual({ kind: "outside", skip: true, official: true, academy: false });
+    expect(
+      sealPreview(
+        { levelId: "a-blue", computed: false, stepKind: "degree", track: "adults" },
+        4,
+        [],
+      ),
+    ).toEqual({ kind: "unplanned" });
+  });
+
+  it("selos da confirmação da faixa atual, pelos motivos", () => {
+    expect(confirmSeals(["age"])).toEqual({ official: true, academy: false });
+    expect(confirmSeals(["above_declared", "reconfirmation"])).toEqual({
+      official: false,
+      academy: true,
+    });
+    expect(confirmSeals([])).toEqual({ official: false, academy: false });
+  });
+});
+
+describe("resumo da aprovação: aulas sem repetir o rótulo", () => {
+  it("uma vez cada contagem, com o valor só em número (ou dados parciais)", () => {
+    const items = classSummaryItems([
+      row({
+        criteria: [
+          {
+            key: "classes_since_degree",
+            source: "academy",
+            required: null,
+            achieved: 4,
+            met: null,
+            partial: false,
+          },
+        ],
+      }),
+      row({
+        criteria: [
+          {
+            key: "classes_in_belt",
+            source: "academy",
+            required: 40,
+            achieved: 9,
+            met: null,
+            partial: true,
+          },
+          {
+            key: "classes_since_degree",
+            source: "academy",
+            required: null,
+            achieved: 99,
+            met: null,
+            partial: false,
+          },
+        ],
+      }),
+    ]);
+    expect(items).toEqual([
+      { label: "Aulas desde o último grau", value: "4" },
+      { label: "Aulas nesta faixa", value: "9, dados parciais" },
+    ]);
   });
 });
 

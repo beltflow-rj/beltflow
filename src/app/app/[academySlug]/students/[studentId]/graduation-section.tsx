@@ -1,39 +1,31 @@
-import {
-  BadgeCheck,
-  CircleCheck,
-  CircleDashed,
-  CircleSlash,
-  Clock,
-  Info,
-  ShieldAlert,
-  TriangleAlert,
-} from "lucide-react";
+import { BadgeCheck, CircleSlash } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { BeltChip } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
+import { requireAcademy } from "@/lib/data/academies";
 import type { CurrentBelt, GraduationRecord } from "@/lib/data/graduation";
-import { SITUATION_LABELS } from "@/lib/graduation/approval";
 import {
   beltAndDegreeLabel,
-  criterionText,
   type EligibilityRow,
+  hasPartialData,
   OFFICIAL_EXCEPTION_LABELS,
-  reductionText,
-  type Situation,
   stepLabel,
-  WARNING_TEXT,
+  stepWarnings,
 } from "@/lib/graduation/domain";
+import { rulesPathForTrack } from "@/lib/graduation/list-view";
 import type { OfficialException } from "@/lib/graduation/official-rules";
 import { approveGraduationPath, confirmBeltPath } from "@/lib/graduation/paths";
 import {
   durationText,
   fullMonthsBetween,
   GRADUATION_KIND_LABELS,
-  SEAL_TEXT,
+  historyLines,
+  sealKeys,
   TRACK_LABELS,
 } from "@/lib/graduation/student-view";
+import { can } from "@/lib/permissions/roles";
 import {
   BELT_LABELS,
   formatDateBR,
@@ -41,68 +33,29 @@ import {
   STUDENT_STATUS_LABELS,
   type StudentStatus,
 } from "@/lib/students/domain";
-import { cn } from "@/lib/utils";
 
+import { PartialDataFootnote, Seal, SituationBadge, StepDetails } from "../../graduation/criteria";
 import { CurrentBeltChip } from "./current-belt";
 import { VoidGraduation } from "./void-graduation";
 
 // Seção "Graduação" da ficha (Sprint 04), para dono, admin e professor. Só exibe o que o banco
 // calculou (graduation_eligibility) e o histórico (graduations). O financeiro não recebe a seção.
+// A situação, os critérios e os selos usam as mesmas peças da tela Graduação (../../graduation/criteria).
 
-const SITUATION_STYLE: Record<Situation, { icon: typeof CircleCheck; tone: string }> = {
-  ready: { icon: CircleCheck, tone: "text-success" },
-  near: { icon: Clock, tone: "text-info" },
-  no_criterion: { icon: CircleDashed, tone: "text-muted-foreground" },
-  not_yet: { icon: CircleSlash, tone: "text-muted-foreground" },
-  registration_only: { icon: Info, tone: "text-info" },
-  to_confirm: { icon: TriangleAlert, tone: "text-warning" },
-  not_graduable: { icon: CircleSlash, tone: "text-muted-foreground" },
-};
-
-function SituationLabel({ situation }: { situation: Situation }) {
-  const { icon: Icon, tone } = SITUATION_STYLE[situation];
-  return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-      <Icon className={cn("size-4 shrink-0", tone)} aria-hidden />
-      {SITUATION_LABELS[situation]}
-    </span>
-  );
-}
-
-function Seal({ children }: { children: ReactNode }) {
-  return (
-    <span className="border-warning/50 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold">
-      <ShieldAlert className="text-warning size-3.5 shrink-0" aria-hidden />
-      {children}
-    </span>
-  );
-}
-
-function Step({ row }: { row: EligibilityRow }) {
-  const lines = [
-    ...row.criteria.map(criterionText).filter(Boolean),
-    ...row.reductions.map(reductionText),
-  ];
-  const warnings = row.warnings.filter((w) => w !== "official_reduction");
+function Step({ row, rulesHref }: { row: EligibilityRow; rulesHref: string | null }) {
   return (
     <li className="grid gap-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{stepLabel(row)}</p>
-        <SituationLabel situation={row.situation} />
+        <SituationBadge situation={row.situation} />
       </div>
-      {lines.length > 0 ? (
-        <ul className="text-muted-foreground grid list-disc gap-1 pl-5 text-sm">
-          {lines.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
-      {warnings.map((w) => (
-        <p key={w} className="flex items-start gap-1.5 text-sm">
-          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-          {WARNING_TEXT[w]}
-        </p>
-      ))}
+      <StepDetails
+        situation={row.situation}
+        criteria={row.criteria}
+        reductions={row.reductions}
+        warnings={stepWarnings(row)}
+        rulesHref={rulesHref}
+      />
     </li>
   );
 }
@@ -120,39 +73,53 @@ function HistoryItem({
   const exceptions = record.officialExceptions.filter(
     (e): e is OfficialException => e in OFFICIAL_EXCEPTION_LABELS,
   );
+  const seals = sealKeys({ official: !record.withinOfficial, academy: !record.withinAcademy });
   return (
     <li className="grid gap-2 border-l-2 pl-3">
-      <div className={cn("grid gap-1", voided && "text-muted-foreground line-through")}>
+      <div className="grid gap-1">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <time dateTime={record.graduatedOn} className="font-semibold tabular-nums">
-            {formatDateBR(record.graduatedOn)}
-          </time>
-          {record.belt ? <BeltChip belt={record.belt} degree={record.degree} /> : null}
+          {voided ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+              <CircleSlash className="text-muted-foreground size-4 shrink-0" aria-hidden />
+              Anulada
+            </span>
+          ) : null}
+          {/* Na anulada, só a data e a faixa ficam riscadas; o resto continua legível. */}
+          <span
+            className={
+              voided
+                ? "text-muted-foreground inline-flex flex-wrap items-center gap-x-3 gap-y-1 line-through"
+                : "inline-flex flex-wrap items-center gap-x-3 gap-y-1"
+            }
+          >
+            <time dateTime={record.graduatedOn} className="font-semibold tabular-nums">
+              {formatDateBR(record.graduatedOn)}
+            </time>
+            {record.belt ? <BeltChip belt={record.belt} degree={record.degree} /> : null}
+          </span>
           {record.track === "kids" ? (
             <span className="text-muted-foreground text-xs">{TRACK_LABELS.kids}</span>
           ) : null}
         </p>
         <p className="text-sm">{GRADUATION_KIND_LABELS[record.kind]}</p>
-        <p className="text-muted-foreground text-xs wrap-anywhere">
-          {record.kind === "starting_point" ? "Confirmada" : "Aprovada"} por {record.approverName} (
-          {beltAndDegreeLabel(record.approverBelt, record.approverDegree)})
-        </p>
+        {historyLines(record, timeZone).map((line) => (
+          <p key={line} className="text-muted-foreground text-xs wrap-anywhere">
+            {line}
+          </p>
+        ))}
       </div>
       {voided ? (
-        <p className="flex items-start gap-1.5 text-sm wrap-anywhere">
-          <CircleSlash className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            Anulada
-            {record.voiderName ? ` por ${record.voiderName}` : ""}
-            {record.voidedAt ? `, ${formatDateTimeBR(record.voidedAt, timeZone)}` : ""}.
-            {record.voidReason ? ` Motivo: ${record.voidReason}` : ""}
-          </span>
+        <p className="text-sm wrap-anywhere">
+          {record.voiderName ? `Por ${record.voiderName}` : "Anulada"}
+          {record.voidedAt ? `, em ${formatDateTimeBR(record.voidedAt, timeZone)}` : ""}.
+          {record.voidReason ? ` Motivo: ${record.voidReason}` : ""}
         </p>
       ) : null}
-      {!record.withinOfficial || !record.withinAcademy ? (
-        <div className="flex flex-wrap gap-2">
-          {!record.withinOfficial ? <Seal>{SEAL_TEXT.official}</Seal> : null}
-          {!record.withinAcademy ? <Seal>{SEAL_TEXT.academy}</Seal> : null}
+      {seals.length > 0 ? (
+        <div className="flex flex-wrap gap-3">
+          {seals.map((key) => (
+            <Seal key={key} seal={key} />
+          ))}
         </div>
       ) : null}
       {record.justification ? (
@@ -175,7 +142,7 @@ function HistoryItem({
   );
 }
 
-export function GraduationSection({
+export async function GraduationSection({
   slug,
   studentId,
   status,
@@ -213,6 +180,13 @@ export function GraduationSection({
   );
   const registrationOnly = rows.find((r) => r.stepKind === "registration_only");
   const beltSince = first?.beltSince ?? null;
+  // "Definir critérios" no passo sem critério, só para o dono. requireAcademy é cacheado por
+  // requisição: aqui não refaz a consulta da página.
+  const { membership } = await requireAcademy(slug);
+  const rulesHref =
+    can.manageGraduationRules(membership.role) && current
+      ? rulesPathForTrack(slug, current.track)
+      : null;
 
   return (
     <div className="grid gap-5">
@@ -231,7 +205,11 @@ export function GraduationSection({
             <span className="text-muted-foreground text-xs">{TRACK_LABELS[current.track]}</span>
           ) : null}
         </div>
-        {toConfirm ? <SituationLabel situation="to_confirm" /> : null}
+        {toConfirm ? (
+          <p>
+            <SituationBadge situation="to_confirm" />
+          </p>
+        ) : null}
       </div>
 
       {notGraduable ? (
@@ -258,9 +236,14 @@ export function GraduationSection({
           <h3 className="text-base">Próximos passos</h3>
           <ul className="grid gap-3">
             {steps.map((row) => (
-              <Step key={`${row.targetLevelId}-${row.targetDegree}`} row={row} />
+              <Step
+                key={`${row.targetLevelId}-${row.targetDegree}`}
+                row={row}
+                rulesHref={rulesHref}
+              />
             ))}
           </ul>
+          {steps.some(hasPartialData) ? <PartialDataFootnote /> : null}
         </div>
       ) : null}
 

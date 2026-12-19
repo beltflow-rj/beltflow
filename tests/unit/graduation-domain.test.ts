@@ -6,10 +6,13 @@ import {
   criterionText,
   type EligibilityRow,
   groupByStudent,
+  hasPartialData,
   listCounts,
   reductionText,
+  SITUATION_LABELS,
   stepLabel,
   studentList,
+  stepWarnings,
 } from "@/lib/graduation/domain";
 
 // Graduação: o TypeScript só traduz, agrupa e escreve o que o banco calculou.
@@ -101,7 +104,17 @@ describe("textos dos critérios, com a origem", () => {
         met: false,
         partial: false,
       }),
-    ).toBe("Tempo nesta faixa: 18 de 24 meses (IBJJF)");
+    ).toBe("Tempo nesta faixa: 18 meses, mínimo 24 (IBJJF)");
+    expect(
+      criterionText({
+        key: "time_in_belt",
+        source: "ibjjf",
+        required: 12,
+        achieved: 14,
+        met: true,
+        partial: false,
+      }),
+    ).toBe("Tempo nesta faixa: 14 meses, mínimo 12 (IBJJF)");
   });
   it("singular de mês", () => {
     expect(
@@ -109,11 +122,21 @@ describe("textos dos critérios, com a origem", () => {
         key: "time_since_degree",
         source: "academy",
         required: 1,
-        achieved: 0,
-        met: false,
+        achieved: 1,
+        met: true,
         partial: false,
       }),
-    ).toBe("Tempo desde o último grau: 0 de 1 mês (academia)");
+    ).toBe("Tempo desde o último grau: 1 mês, mínimo 1 (academia)");
+    expect(
+      criterionText({
+        key: "time_since_degree",
+        source: "academy",
+        required: 1,
+        achieved: 6,
+        met: true,
+        partial: false,
+      }),
+    ).toBe("Tempo desde o último grau: 6 meses, mínimo 1 (academia)");
   });
   it("aulas com dados parciais e sem critério", () => {
     expect(
@@ -145,7 +168,7 @@ describe("textos dos critérios, com a origem", () => {
         met: false,
         partial: false,
       }),
-    ).toBe("Aulas nesta faixa: 31 de 40 (academia)");
+    ).toBe("Aulas nesta faixa: 31, mínimo 40 (academia)");
   });
   it("idade do ano", () => {
     expect(
@@ -158,6 +181,41 @@ describe("textos dos critérios, com a origem", () => {
         partial: false,
       }),
     ).toBe("Idade no ano: 17, mínimo 16 (IBJJF)");
+    // Mínimo 0 (a branca infantil): só o limite de cima.
+    expect(
+      criterionText({
+        key: "age",
+        source: "ibjjf",
+        required: 0,
+        achieved: 12,
+        met: true,
+        partial: false,
+        maximum: 15,
+      }),
+    ).toBe("Idade no ano: 12, até 15 (IBJJF)");
+    expect(
+      criterionText({
+        key: "age",
+        source: "ibjjf",
+        required: 7,
+        achieved: 8,
+        met: true,
+        partial: false,
+        maximum: 15,
+      }),
+    ).toBe("Idade no ano: 8, mínimo 7, até 15 (IBJJF)");
+  });
+  it("todos os graus", () => {
+    expect(
+      criterionText({
+        key: "all_degrees",
+        source: "academy",
+        required: 3,
+        achieved: 3,
+        met: true,
+        partial: false,
+      }),
+    ).toBe("Graus nesta faixa: 3 de 3 (academia)");
   });
   it("redução oficial pelo histórico do BeltFlow", () => {
     expect(reductionText({ item: "art_3_1_3_III_b", source: "history" })).toBe(
@@ -168,7 +226,10 @@ describe("textos dos critérios, com a origem", () => {
 
 describe("stepLabel", () => {
   it("grau, faixa e passagem", () => {
-    expect(stepLabel({ stepKind: "degree", targetBelt: "blue", targetDegree: 3 })).toBe("3º grau");
+    expect(stepLabel({ stepKind: "degree", targetBelt: "purple", targetDegree: 1 })).toBe(
+      "1º grau na roxa",
+    );
+    expect(stepLabel({ stepKind: "degree", targetBelt: null, targetDegree: 3 })).toBe("3º grau");
     expect(stepLabel({ stepKind: "belt", targetBelt: "purple", targetDegree: 0 })).toBe(
       "Faixa roxa",
     );
@@ -211,5 +272,43 @@ describe("avisos do aprovador (regra 15): não bloqueiam", () => {
   });
   it("coral conta como 7º, 8º e 9º graus", () => {
     expect(approverWarnings({ belt: "red_black", degree: null }, "black")).toEqual([]);
+  });
+});
+
+describe("situação numa fonte só e avisos sem repetição", () => {
+  it("rótulos da situação", () => {
+    expect(SITUATION_LABELS.ready).toBe("Pronto para avaliação");
+    expect(SITUATION_LABELS.no_criterion).toBe("Sem critério definido");
+  });
+
+  it("dados parciais: o aviso longo sai quando a linha de aulas já diz isso", () => {
+    const partial = {
+      key: "classes_in_belt" as const,
+      source: "academy" as const,
+      required: 40,
+      achieved: 9,
+      met: null,
+      partial: true,
+    };
+    const withLine = row({ criteria: [partial], warnings: ["partial_data", "on_leave"] });
+    expect(stepWarnings(withLine)).toEqual(["on_leave"]);
+    expect(hasPartialData(withLine)).toBe(true);
+    // Sem a linha de aulas parcial, o aviso fica (e a nota da página também aparece).
+    const withoutLine = row({ warnings: ["partial_data"] });
+    expect(stepWarnings(withoutLine)).toEqual(["partial_data"]);
+    expect(hasPartialData(withoutLine)).toBe(true);
+    expect(hasPartialData(row({}))).toBe(false);
+  });
+
+  it("redução genérica só quando o banco não detalhou o artigo", () => {
+    expect(stepWarnings(row({ warnings: ["official_reduction"] }))).toEqual(["official_reduction"]);
+    expect(
+      stepWarnings(
+        row({
+          warnings: ["official_reduction"],
+          reductions: [{ item: "art_3_1_3_II_b", source: "history" }],
+        }),
+      ),
+    ).toEqual([]);
   });
 });

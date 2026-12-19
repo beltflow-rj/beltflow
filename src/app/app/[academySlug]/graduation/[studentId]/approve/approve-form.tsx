@@ -1,9 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BadgeCheck, LoaderCircle, ShieldAlert } from "lucide-react";
+import { BadgeCheck, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -21,18 +21,25 @@ import {
   type DestinationOption,
   promotionSentence,
   sealPreview,
-  SITUATION_LABELS,
   type StepInfo,
+  skippedBeltSeals,
 } from "@/lib/graduation/approval";
 import {
   applicableExceptions,
   approverWarnings,
+  hasPartialData,
   OFFICIAL_EXCEPTION_LABELS,
 } from "@/lib/graduation/domain";
 import type { BeltColor } from "@/lib/graduation/official-rules";
-import { SEAL_TEXT } from "@/lib/graduation/student-view";
+import {
+  JUSTIFICATION_NEEDED_MESSAGE,
+  SEAL_TEXT,
+  sealKeys,
+  sealsSentence,
+} from "@/lib/graduation/student-view";
 import { GRADUATION_LIMITS } from "@/lib/validations/graduation";
 
+import { PartialDataFootnote, Seal, SituationBadge, StepDetails } from "../../criteria";
 import { ApproverWarnings, Notice } from "../parts";
 import type { DateCheck } from "./check-date";
 
@@ -77,6 +84,8 @@ type Props = {
   minDate: string;
   approver: { belt: BeltColor; degree: number | null };
   cancelHref: string;
+  /** Critérios da trilha, só para o dono ("Definir critérios" no passo sem critério). */
+  rulesHref: string | null;
 };
 
 function degreeLabel(d: number) {
@@ -102,6 +111,7 @@ export function ApproveForm({
   minDate,
   approver,
   cancelHref,
+  rulesHref,
 }: Props) {
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
     settledAction(action),
@@ -109,6 +119,11 @@ export function ApproveForm({
   );
   const formRef = useRef<HTMLFormElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const sentenceId = useId();
+  const sealsId = useId();
+  const justificationTextId = useId();
+  const immutableId = useId();
   const firstOption = options.find((o) => o.key === defaultDestination) ?? options[0];
   const form = useForm<Values>({
     resolver: zodResolver(formSchema),
@@ -143,6 +158,7 @@ export function ApproveForm({
 
   const option = options.find((o) => o.key === destination) ?? null;
   const degree = Number(degreeValue);
+  // Só as exceções que valem para o destino escolhido (recalcula ao trocar o destino).
   const exceptions = option
     ? applicableExceptions(current.track, current.belt, option.stepKind)
     : [];
@@ -152,7 +168,11 @@ export function ApproveForm({
   const stepsAtDate: StepInfo[] | null =
     graduatedOn === today ? initialSteps : checkAtDate?.ok ? checkAtDate.steps : null;
   const dateCheckFailed = graduatedOn !== today && checkAtDate !== undefined && !checkAtDate.ok;
-  const preview = option && stepsAtDate ? sealPreview(option, degree, stepsAtDate) : null;
+  // Faixa pulada sai com o selo da regra 8 em qualquer data; o resto depende da linha nessa data.
+  const skipSeals = option ? skippedBeltSeals(option) : null;
+  const preview =
+    option && (stepsAtDate || skipSeals) ? sealPreview(option, degree, stepsAtDate ?? []) : null;
+  const justificationRequired = preview?.kind === "outside";
   const chosenStep =
     option && stepsAtDate
       ? stepsAtDate.find((s) => s.levelId === option.levelId && s.degree === degree)
@@ -164,6 +184,7 @@ export function ApproveForm({
     justification.trim() !== "" ||
     (preview !== null && preview.kind !== "within") ||
     (stepsAtDate === null && graduatedOn !== today);
+  const seals = preview?.kind === "outside" ? preview : null;
 
   const { message: errorMessage } = useFormError(state, () => {
     const key = Object.keys(state.fieldErrors ?? {})[0];
@@ -208,6 +229,11 @@ export function ApproveForm({
         setError("graduatedOn", { message: DATE_INVALID }, { shouldFocus: true });
         return;
       }
+      // Fora da regra ou do critério: a confirmação só abre com a justificativa escrita.
+      if (justificationRequired && getValues("justification").trim().length < L.justificationMin) {
+        setError("justification", { message: JUSTIFICATION_NEEDED_MESSAGE }, { shouldFocus: true });
+        return;
+      }
       flushSync(() => setConfirmingFor(state));
       confirmRef.current?.focus();
     })();
@@ -220,7 +246,10 @@ export function ApproveForm({
     fd.set("levelId", option.levelId);
     fd.set("degree", v.degree);
     fd.set("graduatedOn", v.graduatedOn);
-    for (const e of v.exceptions) fd.append("exceptions", e);
+    // Só as exceções que valem para o destino (o banco confere de novo).
+    for (const e of v.exceptions) {
+      if ((exceptions as string[]).includes(e)) fd.append("exceptions", e);
+    }
     fd.set("notes", v.notes);
     fd.set("justification", v.justification);
     startTransition(() => formAction(fd));
@@ -309,17 +338,20 @@ export function ApproveForm({
 
         {chosenStep ? (
           <div className="grid gap-2 rounded-lg border p-3 text-sm">
-            <p className="font-semibold">
-              {SITUATION_LABELS[chosenStep.situation]}
-              {graduatedOn !== today ? " nessa data" : null}
+            <p>
+              <SituationBadge
+                situation={chosenStep.situation}
+                suffix={graduatedOn !== today ? " nessa data" : undefined}
+              />
             </p>
-            {chosenStep.lines.length > 0 ? (
-              <ul className="text-muted-foreground grid list-disc gap-1 pl-5">
-                {chosenStep.lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            ) : null}
+            <StepDetails
+              situation={chosenStep.situation}
+              criteria={chosenStep.criteria}
+              reductions={chosenStep.reductions}
+              warnings={chosenStep.warnings}
+              rulesHref={rulesHref}
+            />
+            {hasPartialData(chosenStep) ? <PartialDataFootnote /> : null}
           </div>
         ) : null}
 
@@ -338,24 +370,27 @@ export function ApproveForm({
           </Notice>
         ) : null}
 
-        {preview?.kind === "outside" ? (
+        {seals ? (
           <Notice tone="warning">
-            <p>Este passo sai com o selo:</p>
-            <ul className="grid gap-1">
-              {preview.official ? (
-                <li className="flex items-center gap-1.5 font-semibold">
-                  <ShieldAlert className="size-4 shrink-0" aria-hidden />
-                  {SEAL_TEXT.official}
+            {seals.skip ? (
+              <p>
+                {option?.track === "adults"
+                  ? `Pular faixa no adulto sai com o selo ${SEAL_TEXT.official}. Escreva a justificativa.`
+                  : `Pular faixa no infantil sai com o selo ${SEAL_TEXT.academy}. Escreva a justificativa.`}
+              </p>
+            ) : (
+              <p>Este passo sai com o selo:</p>
+            )}
+            <ul className="grid gap-2">
+              {sealKeys(seals).map((key) => (
+                <li key={key}>
+                  <Seal seal={key} />
                 </li>
-              ) : null}
-              {preview.academy ? (
-                <li className="flex items-center gap-1.5 font-semibold">
-                  <ShieldAlert className="size-4 shrink-0" aria-hidden />
-                  {SEAL_TEXT.academy}
-                </li>
-              ) : null}
+              ))}
             </ul>
-            <p>Escreva a justificativa. Ela fica no histórico, junto com o selo.</p>
+            {seals.skip ? null : (
+              <p>Escreva a justificativa. Ela fica no histórico, junto com o selo.</p>
+            )}
           </Notice>
         ) : null}
         {preview?.kind === "unplanned" ? (
@@ -410,7 +445,11 @@ export function ApproveForm({
 
         {showJustification ? (
           <TextareaField
-            label="Justificativa"
+            label={
+              justificationRequired || serverAskedJustification
+                ? "Justificativa (obrigatória)"
+                : "Justificativa"
+            }
             hint={`De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
             maxLength={L.justificationMax}
             rows={3}
@@ -424,12 +463,36 @@ export function ApproveForm({
 
       {confirming ? (
         <div className="grid gap-3 rounded-lg border p-4">
-          <p className="font-semibold">{sentence}</p>
-          <p className="text-muted-foreground text-sm">
+          <p id={sentenceId} className="font-semibold">
+            {sentence}
+          </p>
+          {seals ? (
+            <p id={sealsId} className="text-sm">
+              {sealsSentence(seals)}
+            </p>
+          ) : null}
+          {justification.trim() ? (
+            <p id={justificationTextId} className="text-sm wrap-anywhere whitespace-pre-line">
+              Justificativa: {justification.trim()}
+            </p>
+          ) : null}
+          <p id={immutableId} className="text-muted-foreground text-sm">
             O registro não pode ser editado. Para corrigir, anule a graduação na ficha do aluno.
           </p>
           <div className="flex flex-wrap gap-3">
-            <SubmitButton ref={confirmRef} pendingLabel="Aprovando…" disabled={isPending}>
+            <SubmitButton
+              ref={confirmRef}
+              pendingLabel="Aprovando…"
+              disabled={isPending}
+              aria-describedby={[
+                sentenceId,
+                seals ? sealsId : null,
+                justification.trim() ? justificationTextId : null,
+                immutableId,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
               {isPending ? (
                 <>
                   <LoaderCircle className="animate-spin" aria-hidden />
@@ -447,7 +510,10 @@ export function ApproveForm({
               variant="ghost"
               className="h-11"
               disabled={isPending}
-              onClick={() => setConfirmingFor(null)}
+              onClick={() => {
+                flushSync(() => setConfirmingFor(null));
+                submitRef.current?.focus();
+              }}
             >
               Voltar
             </Button>
@@ -455,7 +521,7 @@ export function ApproveForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton pendingLabel="Aprovando…" disabled={!option}>
+          <SubmitButton ref={submitRef} pendingLabel="Aprovando…" disabled={!option}>
             <BadgeCheck aria-hidden />
             Aprovar graduação
           </SubmitButton>

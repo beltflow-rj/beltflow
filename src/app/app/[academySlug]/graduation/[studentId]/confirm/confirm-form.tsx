@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BadgeCheck, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -18,13 +18,18 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 import {
   CONFIRM_REASON_TEXT,
   confirmJustificationReasons,
+  confirmSeals,
   confirmSentence,
   suggestedTrack,
   yearAge,
 } from "@/lib/graduation/approval";
 import { approverWarnings } from "@/lib/graduation/domain";
 import type { BeltColor, BeltTrack } from "@/lib/graduation/official-rules";
-import { TRACK_LABELS } from "@/lib/graduation/student-view";
+import {
+  JUSTIFICATION_NEEDED_MESSAGE,
+  sealsSentence,
+  TRACK_LABELS,
+} from "@/lib/graduation/student-view";
 import { BELT_LABELS, BELTS } from "@/lib/students/domain";
 import { GRADUATION_LIMITS } from "@/lib/validations/graduation";
 
@@ -113,6 +118,11 @@ export function ConfirmBeltForm({
     initialActionState,
   );
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const sentenceId = useId();
+  const sealsId = useId();
+  const justificationTextId = useId();
+  const immutableId = useId();
   const age = yearAge(birthDate, today);
   const initialTrack = suggestedTrack(declaredBelt, age);
   const initialLevel = levelFor(levels[initialTrack], declaredBelt);
@@ -161,8 +171,11 @@ export function ConfirmBeltForm({
       })
     : [];
   const warnings = level ? approverWarnings(approver, level.belt) : [];
+  const justificationRequired = reasons.length > 0;
+  const serverAskedJustification = Boolean(state.fieldErrors?.justification);
   const showJustification =
-    reasons.length > 0 || Boolean(state.fieldErrors?.justification) || justification.trim() !== "";
+    justificationRequired || serverAskedJustification || justification.trim() !== "";
+  const seals = justificationRequired ? confirmSeals(reasons) : null;
 
   const { message: errorMessage } = useFormError(state, () => {
     const key = Object.keys(state.fieldErrors ?? {})[0];
@@ -198,6 +211,11 @@ export function ConfirmBeltForm({
       }
       if (last !== "" && last > today) {
         setError("degreeSince", { message: DATE_INVALID }, { shouldFocus: true });
+        return;
+      }
+      // A confirmação vai pedir justificativa: ela só abre com a justificativa escrita.
+      if (justificationRequired && getValues("justification").trim().length < L.justificationMin) {
+        setError("justification", { message: JUSTIFICATION_NEEDED_MESSAGE }, { shouldFocus: true });
         return;
       }
       flushSync(() => setConfirmingFor(state));
@@ -342,7 +360,11 @@ export function ConfirmBeltForm({
 
         {showJustification ? (
           <TextareaField
-            label="Justificativa"
+            label={
+              justificationRequired || serverAskedJustification
+                ? "Justificativa (obrigatória)"
+                : "Justificativa"
+            }
             hint={`De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
             maxLength={L.justificationMax}
             rows={3}
@@ -356,14 +378,36 @@ export function ConfirmBeltForm({
 
       {confirming && level && degree !== null ? (
         <div className="grid gap-3 rounded-lg border p-4">
-          <p className="font-semibold">
+          <p id={sentenceId} className="font-semibold">
             {confirmSentence(studentName, level.belt, degree, getValues("beltSince"))}
           </p>
-          <p className="text-muted-foreground text-sm">
+          {seals ? (
+            <p id={sealsId} className="text-sm">
+              {sealsSentence(seals)}
+            </p>
+          ) : null}
+          {justification.trim() ? (
+            <p id={justificationTextId} className="text-sm wrap-anywhere whitespace-pre-line">
+              Justificativa: {justification.trim()}
+            </p>
+          ) : null}
+          <p id={immutableId} className="text-muted-foreground text-sm">
             O registro não pode ser editado. Para corrigir, anule a confirmação na ficha do aluno.
           </p>
           <div className="flex flex-wrap gap-3">
-            <SubmitButton ref={confirmRef} pendingLabel="Confirmando…" disabled={isPending}>
+            <SubmitButton
+              ref={confirmRef}
+              pendingLabel="Confirmando…"
+              disabled={isPending}
+              aria-describedby={[
+                sentenceId,
+                seals ? sealsId : null,
+                justification.trim() ? justificationTextId : null,
+                immutableId,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
               {isPending ? (
                 <>
                   <LoaderCircle className="animate-spin" aria-hidden />
@@ -372,7 +416,7 @@ export function ConfirmBeltForm({
               ) : (
                 <>
                   <BadgeCheck aria-hidden />
-                  Confirmar faixa
+                  Confirmar faixa atual
                 </>
               )}
             </SubmitButton>
@@ -381,7 +425,10 @@ export function ConfirmBeltForm({
               variant="ghost"
               className="h-11"
               disabled={isPending}
-              onClick={() => setConfirmingFor(null)}
+              onClick={() => {
+                flushSync(() => setConfirmingFor(null));
+                submitRef.current?.focus();
+              }}
             >
               Voltar
             </Button>
@@ -389,9 +436,9 @@ export function ConfirmBeltForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton pendingLabel="Confirmando…">
+          <SubmitButton ref={submitRef} pendingLabel="Confirmando…">
             <BadgeCheck aria-hidden />
-            Confirmar faixa
+            Confirmar faixa atual
           </SubmitButton>
           <Link
             href={cancelHref}

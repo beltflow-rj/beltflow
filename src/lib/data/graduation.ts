@@ -106,6 +106,25 @@ export async function getEligibility(
   return rows.map(mapEligibilityRow);
 }
 
+/**
+ * Matrícula de cada aluno da academia (cartões da tela Graduação: "Matrícula 0006, 12 anos").
+ * Só id e número: o resto do cartão vem da elegibilidade.
+ */
+export async function getRegistrationNumbers(academyId: string): Promise<Map<string, number>> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows<{ id: string; registration_number: number }>(
+    (from, to) =>
+      supabase
+        .from("students")
+        .select("id, registration_number", { count: "exact" })
+        .eq("academy_id", academyId)
+        .order("id")
+        .range(from, to),
+    "Falha ao carregar as matrículas.",
+  );
+  return new Map(rows.map((r) => [r.id, r.registration_number]));
+}
+
 export type CurrentBelt = { track: BeltTrack; belt: BeltColor; degree: number };
 
 /** Faixa ATUAL confirmada de cada aluno (student_belts, os quatro papéis). */

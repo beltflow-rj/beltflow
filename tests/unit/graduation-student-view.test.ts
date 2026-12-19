@@ -5,7 +5,10 @@ import {
   durationText,
   exactDegreeValue,
   fullMonthsBetween,
+  historyLines,
   latestActiveGraduation,
+  SEAL_EXPLANATION,
+  sealsSentence,
 } from "@/lib/graduation/student-view";
 
 // Ficha do aluno e edição (Sprint 04): exibição do histórico e da faixa travada.
@@ -62,5 +65,75 @@ describe("edição do aluno com histórico: a faixa declarada trava", () => {
     expect(exactDegreeValue(0)).toBe("0");
     expect(exactDegreeValue(3)).toBe("3");
     expect(exactDegreeValue(null)).toBe("");
+  });
+});
+
+describe("histórico: ponto de partida, autoria e selos", () => {
+  const base = {
+    approvedAt: "2026-12-19T15:00:00Z",
+    approverName: "Ana",
+    approverBelt: "black" as const,
+    approverDegree: 2,
+  };
+  it("ponto de partida: faixa desde, último grau e quem confirmou", () => {
+    expect(
+      historyLines(
+        {
+          ...base,
+          kind: "starting_point",
+          degree: 2,
+          graduatedOn: "2026-08-21",
+          beltSince: "2025-04-28",
+        },
+        "America/Sao_Paulo",
+      ),
+    ).toEqual([
+      "Na faixa desde 28/04/2025.",
+      "Último grau em 21/08/2026.",
+      "Confirmada em 19/12/2026 por Ana (Preta, 2º grau).",
+    ]);
+    // Sem grau, não há "último grau".
+    expect(
+      historyLines(
+        {
+          ...base,
+          kind: "starting_point",
+          degree: 0,
+          graduatedOn: "2025-04-28",
+          beltSince: "2025-04-28",
+        },
+        "America/Sao_Paulo",
+      ),
+    ).toEqual(["Na faixa desde 28/04/2025.", "Confirmada em 19/12/2026 por Ana (Preta, 2º grau)."]);
+  });
+  it("graduação: quem aprovou e quando foi registrada (no fuso da academia)", () => {
+    expect(
+      historyLines(
+        {
+          ...base,
+          approvedAt: "2026-12-20T01:30:00Z",
+          kind: "promotion",
+          degree: 0,
+          graduatedOn: "2026-12-10",
+          beltSince: null,
+        },
+        "America/Sao_Paulo",
+      ),
+    ).toEqual(["Aprovada por Ana (Preta, 2º grau), registrada em 19/12/2026."]);
+  });
+  it("selos: frase da confirmação e explicação de cada um", () => {
+    expect(sealsSentence({ official: true, academy: false })).toBe(
+      "Sai com o selo: Fora da regra da IBJJF.",
+    );
+    expect(sealsSentence({ official: true, academy: true })).toBe(
+      "Sai com os selos: Fora da regra da IBJJF e Fora do critério da academia.",
+    );
+    expect(sealsSentence({ official: false, academy: false })).toBe("");
+    expect(SEAL_EXPLANATION.official).toBe(
+      "Fora da regra da IBJJF: idade, tempo ou ordem oficial não cumpridos.",
+    );
+    expect(SEAL_EXPLANATION.academy).toBe(
+      "Fora do critério da academia: o critério definido pelo dono não estava cumprido.",
+    );
   });
 });
