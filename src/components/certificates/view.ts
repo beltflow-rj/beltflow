@@ -1,4 +1,4 @@
-import { CERTIFICATE_SETTINGS_LIMITS } from "@/lib/certificates/settings-schema";
+import { CERTIFICATE_LIMITS, CERTIFICATE_LOGO_TYPES } from "@/lib/certificates/settings-schema";
 import type { ExtraSignature, TemplateKey } from "@/lib/certificates/types";
 import { addDaysIso, isCalendarDate } from "@/lib/classes/domain";
 import { formatDateBR } from "@/lib/students/domain";
@@ -81,20 +81,20 @@ export type CandidateLike = {
   graduationId: string;
   studentName: string;
   graduatedOn: string;
-  /** O certificado ATIVO; null = sem certificado (nunca emitido ou só cancelados). */
+  /** O ativo, ou (sem ativo) o último cancelado; null = nunca teve certificado. */
   certificateId: string | null;
-  /** A graduação já teve um certificado cancelado. */
+  /** `certificateId` é um cancelado (não há ativo). */
   revoked: boolean;
 };
 
 export type DateGroup<T> = { date: string; items: T[] };
 
 /**
- * Tem certificado ativo? `certificateId` já é só o ativo (certificate_candidates); `revoked` diz se
- * a graduação teve algum cancelado, e não muda a resposta.
+ * Tem certificado ativo? Em certificate_candidates, `certificateId` é o ativo quando existe; sem
+ * ativo, é o último cancelado (`revoked` = true), e a graduação precisa de emissão nova.
  */
-export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId">): boolean {
-  return c.certificateId !== null;
+export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId" | "revoked">): boolean {
+  return c.certificateId !== null && !c.revoked;
 }
 
 /** Agrupa por data de graduação, da mais recente para a mais antiga; dentro da data, por nome. */
@@ -175,15 +175,9 @@ export const BODY_FIELDS: readonly { token: string; meaning: string }[] = [
   { token: "{academia}", meaning: "nome da academia" },
 ];
 
-/** Limites do modelo (os mesmos do banco), do cancelamento (3 a 300) e do logo (1 MB). */
-export const CERTIFICATE_LIMITS = {
-  ...CERTIFICATE_SETTINGS_LIMITS,
-  revokeReasonMin: 3,
-  revokeReasonMax: 300,
-  logoMaxBytes: 1024 * 1024,
-} as const;
-
-export const LOGO_TYPES = ["image/png", "image/jpeg"] as const;
+/** Os limites ficam em settings-schema (os mesmos do banco); reexportados para as telas. */
+export { CERTIFICATE_LIMITS };
+export const LOGO_TYPES = CERTIFICATE_LOGO_TYPES;
 
 /** Lê o jsonb extra_signatures sem confiar no formato (até 2 objetos {name, role}). */
 export function parseExtraSignatures(value: unknown): ExtraSignature[] {
@@ -212,6 +206,9 @@ export type CertificateRecord = {
   issuedAt: string;
   revokedAt: string | null;
   revocationReason: string | null;
+  /** Nomes de quem emitiu e cancelou, quando a RPC traz (só no certificado da linha). */
+  issuerName?: string | null;
+  revokerName?: string | null;
 };
 
 /** Separa, de uma graduação, o certificado ativo (no máximo um) e os cancelados (mais novo antes). */
@@ -235,10 +232,28 @@ export type StudentCertificates = {
   records: readonly CertificateRecord[];
 };
 
-/** Início do período para certificate_candidates cobrir o histórico do aluno (a graduação mais antiga). */
-export function historyStart(history: readonly { graduatedOn: string }[]): string | null {
-  return history.reduce<string | null>(
-    (min, g) => (min === null || g.graduatedOn < min ? g.graduatedOn : min),
-    null,
-  );
+/** O mínimo de cada passo de listStudentCertificateSteps que a ficha usa. */
+export type StudentStepLike = {
+  graduationId: string;
+  certificateId: string | null;
+  issuedByName: string | null;
+  revokedByName: string | null;
+  certificates: readonly Omit<CertificateRecord, "issuerName" | "revokerName">[];
+};
+
+/**
+ * Junta os passos da ficha: os certificáveis e todos os certificados, com os nomes de quem emitiu
+ * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado).
+ */
+export function toStudentCertificates(steps: readonly StudentStepLike[]): StudentCertificates {
+  return {
+    certifiable: new Set(steps.map((s) => s.graduationId)),
+    records: steps.flatMap((s) =>
+      s.certificates.map((c) =>
+        c.id === s.certificateId
+          ? { ...c, issuerName: s.issuedByName, revokerName: s.revokedByName }
+          : { ...c },
+      ),
+    ),
+  };
 }

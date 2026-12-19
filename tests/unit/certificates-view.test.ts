@@ -9,7 +9,7 @@ import {
   certificatesPrintPath,
   groupByDate,
   hasActiveCertificate,
-  historyStart,
+  toStudentCertificates,
   normalizeHex,
   parseExtraSignatures,
   periodText,
@@ -94,12 +94,12 @@ describe("lista por data", () => {
   const items = [
     row("g1", "Bruno", "2026-12-10"),
     row("g2", "Ana", "2026-12-10", "c2"),
-    row("g3", "Carla", "2026-11-05", null, true),
+    row("g3", "Carla", "2026-11-05", "c3", true),
     row("g4", "Álvaro", "2026-12-10"),
-    row("g5", "Davi", "2026-12-15", "c5", true),
+    row("g5", "Davi", "2026-12-15", "c5"),
   ];
 
-  it("só o certificado ativo conta; já ter um cancelado não muda nada", () => {
+  it("certificado cancelado (revoked) conta como sem certificado", () => {
     expect(hasActiveCertificate(items[2]!)).toBe(false);
     expect(hasActiveCertificate(items[1]!)).toBe(true);
     expect(hasActiveCertificate(items[4]!)).toBe(true);
@@ -186,15 +186,38 @@ describe("endereços", () => {
 });
 
 describe("ficha", () => {
-  it("historyStart: a graduação mais antiga, ou null sem histórico", () => {
-    expect(historyStart([])).toBeNull();
-    expect(
-      historyStart([
-        { graduatedOn: "2025-03-01" },
-        { graduatedOn: "2024-12-10" },
-        { graduatedOn: "2026-01-05" },
-      ]),
-    ).toBe("2024-12-10");
+  it("toStudentCertificates: certificáveis e nomes só no certificado da linha", () => {
+    const base = { issuedBy: "u", issuedAt: "2026-01-01T00:00:00Z", revocationReason: null };
+    const r = toStudentCertificates([
+      {
+        graduationId: "g1",
+        certificateId: "b",
+        issuedByName: "Mestre",
+        revokedByName: null,
+        certificates: [
+          { ...base, id: "b", graduationId: "g1", number: "2026-0002", revokedAt: null },
+          {
+            ...base,
+            id: "a",
+            graduationId: "g1",
+            number: "2026-0001",
+            revokedAt: "2026-01-02T00:00:00Z",
+          },
+        ],
+      },
+      {
+        graduationId: "g2",
+        certificateId: null,
+        issuedByName: null,
+        revokedByName: null,
+        certificates: [],
+      },
+    ]);
+    expect([...r.certifiable]).toEqual(["g1", "g2"]);
+    expect(r.records.map((c) => [c.id, c.issuerName ?? null])).toEqual([
+      ["b", "Mestre"],
+      ["a", null],
+    ]);
   });
 
   it("certificatesOfGraduation: o ativo e os cancelados, o mais novo antes", () => {

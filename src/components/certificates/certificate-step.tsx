@@ -25,7 +25,8 @@ export function RevokedCertificateLine({
         </span>
       </p>
       <p className="wrap-anywhere">
-        {record.revokedAt ? `Em ${formatDateTimeBR(record.revokedAt, timeZone)}.` : null}
+        {record.revokerName ? `Por ${record.revokerName}` : "Cancelado"}
+        {record.revokedAt ? `, em ${formatDateTimeBR(record.revokedAt, timeZone)}` : ""}.
         {record.revocationReason ? ` Motivo: ${record.revocationReason}` : null}
       </p>
     </li>
@@ -69,6 +70,7 @@ export function CertificateStep({
             <span className="font-semibold tabular-nums">Certificado nº {active.number}</span>
             <span className="text-muted-foreground">
               emitido em {formatDateTimeBR(active.issuedAt, timeZone)}
+              {active.issuerName ? ` por ${active.issuerName}` : ""}
             </span>
           </p>
           <div className="flex flex-wrap gap-2">

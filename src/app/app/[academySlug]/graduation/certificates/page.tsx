@@ -54,8 +54,8 @@ function CandidateRow({
   candidate: CertificateCandidate;
   canIssue: boolean;
 }) {
-  // certificateId é só o ativo (hasActiveCertificate); aqui o próprio id faz o estreitamento.
-  const activeId = candidate.certificateId;
+  // certificateId é o ativo, ou (revoked) o último cancelado: só o ativo se baixa aqui.
+  const activeId = candidate.revoked ? null : candidate.certificateId;
   return (
     <li className="grid gap-2 rounded-lg border p-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -85,7 +85,9 @@ function CandidateRow({
         <>
           {candidate.revoked ? (
             <p className="text-muted-foreground text-sm">
-              O certificado anterior foi cancelado. Os detalhes estão na ficha do aluno.
+              O certificado nº {candidate.certificateNumber} foi cancelado
+              {candidate.revokedByName ? ` por ${candidate.revokedByName}` : ""}. O motivo está na
+              ficha do aluno.
             </p>
           ) : null}
           {canIssue ? (

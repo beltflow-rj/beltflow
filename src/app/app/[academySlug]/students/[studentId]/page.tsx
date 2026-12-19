@@ -5,12 +5,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { loadStudentCertificates } from "@/components/certificates/student-certificates";
+import { toStudentCertificates } from "@/components/certificates/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
+import { listStudentCertificateSteps } from "@/lib/data/certificates";
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
@@ -255,16 +256,14 @@ export default async function StudentPage({
       ? latest.id
       : null;
 
-  // Certificados (Sprint 06a): dependem do histórico de graduação, por isso vêm depois. Falham
-  // sozinhos (a seção Graduação continua, sem os controles de certificado). O financeiro não vê.
+  // Certificados (Sprint 06a): os passos certificáveis do aluno e os certificados de cada um.
+  // Falham sozinhos (a seção Graduação continua, sem os controles de certificado). O financeiro não
+  // vê (nem recebe a seção Graduação).
   const certificates =
     graduation.ok && graduation.value && can.seeCertificates(role)
       ? await loadSection(
-          loadStudentCertificates(
-            { academy, membership, user },
-            student.id,
-            graduation.value[1],
-            today,
+          listStudentCertificateSteps({ academy, membership, user }, student.id).then(
+            toStudentCertificates,
           ),
         )
       : null;
