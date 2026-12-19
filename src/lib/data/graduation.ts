@@ -285,3 +285,68 @@ export const graduationInAcademy = (academyId: string, graduationId: string) =>
 /** O vínculo é desta academia (e visível para quem pergunta)? */
 export const membershipInAcademy = (academyId: string, membershipId: string) =>
   existsIn("academy_memberships", academyId, membershipId);
+
+// ---------------------------------------------------------------- aprovadores
+
+export type ApproverProfile = {
+  fullName: string;
+  belt: BeltColor | null;
+  degree: number | null;
+  active: boolean;
+};
+
+/**
+ * Ficha de professor ligada ao vínculo (instructors.membership_id): a faixa que vai no histórico e
+ * nos avisos do aprovador (regra 15, D-S4-14). Nula se o vínculo não tem ficha.
+ */
+export async function getApproverProfile(
+  academyId: string,
+  membershipId: string,
+): Promise<ApproverProfile | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("instructors")
+    .select("full_name, belt, degree, active")
+    .eq("academy_id", academyId)
+    .eq("membership_id", membershipId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao carregar a ficha de professor.");
+  return data
+    ? { fullName: data.full_name, belt: data.belt, degree: data.degree, active: data.active }
+    : null;
+}
+
+export type MemberGraduationInfo = {
+  /** Tem a marca "Aprova graduações" (graduation.approve). */
+  approves: boolean;
+  /** Ficha de professor ativa com faixa: sem ela, a marca não basta (approver_profile_required). */
+  hasBeltProfile: boolean;
+};
+
+/** Marca de aprovador e ficha com faixa de cada vínculo da equipe (tela Equipe). */
+export async function getTeamGraduationInfo(
+  academyId: string,
+): Promise<Map<string, MemberGraduationInfo>> {
+  const supabase = await createClient();
+  const [members, instructors] = await Promise.all([
+    supabase.from("academy_memberships").select("id, permissions").eq("academy_id", academyId),
+    supabase
+      .from("instructors")
+      .select("membership_id, belt, active")
+      .eq("academy_id", academyId)
+      .not("membership_id", "is", null),
+  ]);
+  if (members.error || instructors.error) throw new Error("Falha ao carregar a equipe.");
+  const withBelt = new Set(
+    (instructors.data ?? []).filter((i) => i.active && i.belt !== null).map((i) => i.membership_id),
+  );
+  return new Map(
+    (members.data ?? []).map((m) => [
+      m.id,
+      {
+        approves: m.permissions.includes("graduation.approve"),
+        hasBeltProfile: withBelt.has(m.id),
+      },
+    ]),
+  );
+}
