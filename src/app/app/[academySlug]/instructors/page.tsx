@@ -1,33 +1,21 @@
-import { CircleCheck, CircleMinus, UserPlus } from "lucide-react";
+import { ChevronDown, GraduationCap, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { Beltinho } from "@/components/app/beltinho";
+import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { StatCard } from "@/components/app/stat-card";
+import { StatusPill } from "@/components/settings/status-pill";
 import { BeltChip } from "@/components/students/belt-chip";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { listInstructors, listLinkableMembers } from "@/lib/data/students";
 import { can, ROLE_LABELS } from "@/lib/permissions/roles";
-import { cn } from "@/lib/utils";
 
 import { CreateInstructorForm, EditInstructorForm, type MemberOption } from "./instructor-forms";
 
 export const metadata: Metadata = { title: "Professores" };
-
-/** Situação do professor: ícone + texto (nunca só cor), no mesmo estilo do status de aluno. */
-function InstructorStatus({ active }: { active: boolean }) {
-  const Icon = active ? CircleCheck : CircleMinus;
-  return (
-    <span
-      className={cn(
-        "bg-muted inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-        active ? "text-success" : "text-muted-foreground",
-      )}
-    >
-      <Icon className="size-3.5" aria-hidden />
-      <span className="text-foreground">{active ? "Ativo" : "Inativo"}</span>
-    </span>
-  );
-}
 
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -67,27 +55,53 @@ export default async function InstructorsPage({
   const freeMembers = members.filter((m) => !linked.has(m.id));
   const activeCount = instructors.filter((i) => i.active).length;
 
+  const withAccess = instructors.filter((i) => i.membershipId && memberLabel.has(i.membershipId));
+  const h2 = "text-xl font-extrabold tracking-[-0.02em]";
+
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Professores</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Quem dá aula na academia.</p>
-        </div>
-        {canManage && instructors.length > 0 ? (
-          <Button asChild className="h-11 px-4">
-            <a href="#cadastrar-professor">
-              <UserPlus aria-hidden />
-              Cadastrar professor
-            </a>
-          </Button>
-        ) : null}
-      </div>
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader
+        title="Professores"
+        description="Quem dá aula na academia."
+        action={
+          canManage && instructors.length > 0 ? (
+            <ActionLink href="#cadastrar-professor">Novo professor</ActionLink>
+          ) : null
+        }
+      />
+
+      {instructors.length === 0 && canManage ? (
+        <HighlightCard
+          title="Cadastre o primeiro professor"
+          description="Com a faixa e o grau de quem dá aula, as turmas e a graduação ficam completas."
+          action={<HighlightLink href="#cadastrar-professor">Cadastrar agora</HighlightLink>}
+          beltinho={{ pose: "guarda", decorative: true }}
+        />
+      ) : null}
+
+      {instructors.length > 0 ? (
+        <section aria-label="Números dos professores" className="grid gap-4 sm:grid-cols-2">
+          <StatCard
+            title="Professores ativos"
+            icon={<GraduationCap />}
+            tone="navy"
+            value={activeCount}
+            support={`de ${count(instructors.length, "professor cadastrado", "professores cadastrados")}`}
+          />
+          <StatCard
+            title="Com acesso ao painel"
+            icon={<UserCheck />}
+            tone="purple"
+            value={withAccess.length}
+            support="ligados a alguém da equipe"
+          />
+        </section>
+      ) : null}
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-lg">Equipe de professores</h2>
+            <h2 className={h2}>Equipe de professores</h2>
           </CardTitle>
           {instructors.length > 0 ? (
             <CardDescription>
@@ -98,36 +112,53 @@ export default async function InstructorsPage({
         </CardHeader>
         <CardContent>
           {instructors.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Nenhum professor cadastrado ainda.{canManage ? " Cadastre o primeiro abaixo." : null}
-            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <Beltinho pose="duvida" decorative className="[--beltinho-size:5.5rem]" />
+              <p className="text-muted-foreground min-w-0 flex-1 basis-56 text-base">
+                Nenhum professor cadastrado ainda.
+                {canManage ? " Cadastre o primeiro abaixo." : null}
+              </p>
+            </div>
           ) : (
-            <ul className="divide-y">
+            <ul className="divide-border/70 divide-y">
               {instructors.map((i) => {
                 const accessLabel = i.membershipId ? memberLabel.get(i.membershipId) : undefined;
                 return (
                   <li key={i.id} className="grid gap-3 py-4 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      <h3 className="min-w-0 flex-1 basis-48 text-base font-semibold wrap-anywhere">
-                        {i.fullName}
-                      </h3>
-                      <BeltChip belt={i.belt} degree={i.degree} />
-                      <InstructorStatus active={i.active} />
+                      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+                        <InitialsAvatar name={i.fullName} />
+                        <div className="grid min-w-0 gap-0.5">
+                          <h3 className="text-base font-bold wrap-anywhere">{i.fullName}</h3>
+                          {i.membershipId ? (
+                            <p className="text-muted-foreground text-sm wrap-anywhere">
+                              {accessText(i.membershipId)}
+                            </p>
+                          ) : (
+                            <p className="text-muted-foreground text-sm">Sem acesso ao painel</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-[3.25rem] sm:pl-0">
+                        <BeltChip belt={i.belt} degree={i.degree} />
+                        <StatusPill tone={i.active ? "active" : "inactive"}>
+                          {i.active ? "Ativo" : "Inativo"}
+                        </StatusPill>
+                      </div>
                     </div>
-                    {i.membershipId ? (
-                      <p className="text-muted-foreground text-sm wrap-anywhere">
-                        {accessText(i.membershipId)}
-                      </p>
-                    ) : null}
                     {canManage ? (
-                      <details className="rounded-lg border">
+                      <details className="group/edit sm:pl-[3.25rem]">
                         <summary
-                          className="cursor-pointer px-4 py-3 font-semibold"
+                          className="bg-muted hover:bg-muted/70 focus-visible:ring-ring/50 inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden"
                           aria-label={`Editar ${i.fullName}`}
                         >
                           Editar
+                          <ChevronDown
+                            aria-hidden
+                            className="size-4 transition-transform duration-200 ease-(--ease-brand) group-open/edit:rotate-180"
+                          />
                         </summary>
-                        <div className="border-t p-4">
+                        <div className="bg-muted/40 mt-3 rounded-2xl p-4 sm:p-5">
                           <EditInstructorForm
                             slug={academy.slug}
                             instructorId={i.id}
@@ -158,10 +189,10 @@ export default async function InstructorsPage({
       </Card>
 
       {canManage ? (
-        <Card id="cadastrar-professor" className="scroll-mt-6">
+        <Card id="cadastrar-professor" className="scroll-mt-24 xl:max-w-3xl">
           <CardHeader>
             <CardTitle>
-              <h2 className="text-lg">Cadastrar professor</h2>
+              <h2 className={h2}>Cadastrar professor</h2>
             </CardTitle>
             <CardDescription>
               Se a pessoa também usa o BeltFlow, ligue o cadastro ao acesso dela na equipe.

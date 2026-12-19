@@ -1,17 +1,13 @@
-import { BadgeCheck, TriangleAlert } from "lucide-react";
+import { BadgeCheck, MailPlus, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { StatIcon } from "@/components/app/stat-card";
+import { StatusPill, type StatusTone } from "@/components/settings/status-pill";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { getPendingInvitations, getTeam, requireAcademy } from "@/lib/data/academies";
 import { getTeamGraduationInfo, type MemberGraduationInfo } from "@/lib/data/graduation";
 import {
@@ -19,6 +15,7 @@ import {
   can,
   canManageRole,
   canManageTeam,
+  type MembershipStatus,
   ROLE_LABELS,
   STATUS_LABELS,
 } from "@/lib/permissions/roles";
@@ -37,12 +34,22 @@ const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
 /** Selo "Aprova graduações": ícone e texto, nunca só cor. */
 function ApproverBadge() {
   return (
-    <Badge variant="outline" className="h-auto py-1">
+    <Badge variant="outline" className="h-auto rounded-full py-1">
       <BadgeCheck aria-hidden />
       Aprova graduações
     </Badge>
   );
 }
+
+/** Tom da pílula de situação de cada vínculo (ícone e texto, nunca só cor). */
+const STATUS_TONES: Record<MembershipStatus, StatusTone> = {
+  active: "active",
+  suspended: "paused",
+  removed: "inactive",
+};
+
+/** Título de seção dos cartões desta tela. */
+const H2 = "text-xl font-extrabold tracking-[-0.02em]";
 
 /** Sem ficha de professor ativa com faixa, a marca não basta (approver_profile_required). */
 function NoBeltProfileWarning({ instructorsHref }: { instructorsHref: string }) {
@@ -53,7 +60,7 @@ function NoBeltProfileWarning({ instructorsHref }: { instructorsHref: string }) 
         Sem ficha de professor com faixa: ainda não consegue aprovar.{" "}
         <Link
           href={instructorsHref}
-          className="text-primary font-semibold underline-offset-4 hover:underline"
+          className="text-brand font-semibold underline-offset-4 hover:underline"
         >
           Professores
         </Link>
@@ -85,78 +92,79 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
   const owners = team.filter((m) => m.role === "owner" && m.status === "active");
   const instructors = team.filter((m) => m.role === "instructor" && m.status === "active");
 
+  const activeCount = team.filter((m) => m.status === "active").length;
+
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Equipe</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Quem tem acesso ao painel da academia.
-          </p>
-        </div>
-      </div>
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader
+        title="Equipe"
+        description="Quem tem acesso ao painel da academia."
+        action={canManage ? <ActionLink href="#convidar">Convidar pessoa</ActionLink> : null}
+      />
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-lg">Membros</h2>
+            <h2 className={H2}>Membros</h2>
           </CardTitle>
-          <CardDescription>Pessoas com acesso ao painel desta academia.</CardDescription>
+          <CardDescription>
+            {team.length === 1
+              ? "1 pessoa com acesso ao painel desta academia."
+              : `${team.length} pessoas com acesso ao painel desta academia, ${activeCount} ${activeCount === 1 ? "ativa" : "ativas"}.`}
+          </CardDescription>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nome</TableHead>
-                <TableHead>Papel</TableHead>
-                <TableHead>Situação</TableHead>
-                <TableHead>Desde</TableHead>
-                {canManage ? <TableHead className="text-right">Ações</TableHead> : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {team.map((m) => {
-                const manageable = m.userId !== user.id && canManageRole(membership.role, m.role);
-                return (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-medium">
-                      {m.fullName}
-                      {m.userId === user.id ? (
-                        <span className="text-muted-foreground"> (você)</span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
+        <CardContent>
+          <ul className="divide-border/70 divide-y">
+            {team.map((m) => {
+              const manageable =
+                canManage && m.userId !== user.id && canManageRole(membership.role, m.role);
+              return (
+                <li
+                  key={m.id}
+                  className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+                    <InitialsAvatar name={m.fullName} />
+                    <div className="grid min-w-0 gap-1">
+                      <p className="text-base font-bold break-words">
+                        {m.fullName}
+                        {m.userId === user.id ? (
+                          <span className="text-muted-foreground font-medium"> (você)</span>
+                        ) : null}
+                      </p>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="secondary">{ROLE_LABELS[m.role]}</Badge>
+                        <Badge variant="secondary" className="rounded-full">
+                          {ROLE_LABELS[m.role]}
+                        </Badge>
                         {m.role === "instructor" &&
                         m.status === "active" &&
                         graduationInfo?.get(m.id)?.approves ? (
                           <ApproverBadge />
                         ) : null}
                       </div>
-                    </TableCell>
-                    <TableCell>{STATUS_LABELS[m.status]}</TableCell>
-                    <TableCell>{dateFormatter.format(new Date(m.createdAt))}</TableCell>
-                    {canManage ? (
-                      <TableCell className="text-right">
-                        {manageable ? (
-                          <MemberActions
-                            slug={academy.slug}
-                            membershipId={m.id}
-                            memberName={m.fullName}
-                            currentRole={m.role}
-                            roles={roles}
-                          />
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-[3.25rem] sm:pl-0">
+                    <StatusPill tone={STATUS_TONES[m.status]}>{STATUS_LABELS[m.status]}</StatusPill>
+                    <span className="text-muted-foreground text-sm tabular-nums">
+                      Desde {dateFormatter.format(new Date(m.createdAt))}
+                    </span>
+                  </div>
+                  {manageable ? (
+                    <div className="w-full pl-[3.25rem] lg:w-auto lg:pl-0">
+                      <MemberActions
+                        slug={academy.slug}
+                        membershipId={m.id}
+                        memberName={m.fullName}
+                        currentRole={m.role}
+                        roles={roles}
+                      />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
         </CardContent>
       </Card>
 
@@ -164,7 +172,7 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-lg">Aprovação de graduações</h2>
+              <h2 className={H2}>Aprovação de graduações</h2>
             </CardTitle>
             <CardDescription>
               O dono e os professores com a marca &quot;Aprova graduações&quot; confirmam faixas e
@@ -187,14 +195,17 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                 {owners.map((m) => {
                   const hasBeltProfile = graduationInfo.get(m.id)?.hasBeltProfile ?? false;
                   return (
-                    <li key={m.id} className="grid gap-2 rounded-lg border p-3">
+                    <li key={m.id} className="bg-muted/40 grid gap-2 rounded-2xl p-4">
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                        <p className="min-w-0 font-medium break-words">
-                          {m.fullName}
-                          {m.userId === user.id ? (
-                            <span className="text-muted-foreground"> (você)</span>
-                          ) : null}
-                        </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <InitialsAvatar name={m.fullName} className="size-9 text-xs" />
+                          <p className="min-w-0 font-bold break-words">
+                            {m.fullName}
+                            {m.userId === user.id ? (
+                              <span className="text-muted-foreground font-medium"> (você)</span>
+                            ) : null}
+                          </p>
+                        </div>
                         <span className="text-muted-foreground text-sm">
                           {ROLE_LABELS.owner}: aprova sem a marca
                         </span>
@@ -217,14 +228,17 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                     hasBeltProfile: false,
                   };
                   return (
-                    <li key={m.id} className="grid gap-2 rounded-lg border p-3">
+                    <li key={m.id} className="bg-muted/40 grid gap-2 rounded-2xl p-4">
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                        <p className="min-w-0 font-medium break-words">
-                          {m.fullName}
-                          {m.userId === user.id ? (
-                            <span className="text-muted-foreground"> (você)</span>
-                          ) : null}
-                        </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <InitialsAvatar name={m.fullName} className="size-9 text-xs" />
+                          <p className="min-w-0 font-bold break-words">
+                            {m.fullName}
+                            {m.userId === user.id ? (
+                              <span className="text-muted-foreground font-medium"> (você)</span>
+                            ) : null}
+                          </p>
+                        </div>
                         {!canGrant ? (
                           info.approves ? (
                             <ApproverBadge />
@@ -256,11 +270,11 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
       ) : null}
 
       {canManage ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Card id="convidar" className="scroll-mt-24">
             <CardHeader>
               <CardTitle>
-                <h2 className="text-lg">Convidar pessoa</h2>
+                <h2 className={H2}>Convidar pessoa</h2>
               </CardTitle>
               <CardDescription>
                 O convite gera um link de uso único, válido por 7 dias, vinculado ao e-mail
@@ -275,25 +289,37 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
           <Card>
             <CardHeader>
               <CardTitle>
-                <h2 className="text-lg">Convites pendentes</h2>
+                <h2 className={H2}>Convites pendentes</h2>
               </CardTitle>
+              {invitations.length > 0 ? (
+                <CardDescription>
+                  {invitations.length === 1
+                    ? "1 convite esperando o aceite."
+                    : `${invitations.length} convites esperando o aceite.`}
+                </CardDescription>
+              ) : null}
             </CardHeader>
             <CardContent>
               {invitations.length === 0 ? (
-                <p className="text-muted-foreground text-sm">Nenhum convite pendente.</p>
+                <p className="text-muted-foreground text-base">Nenhum convite pendente.</p>
               ) : (
                 <ul className="grid gap-3">
                   {invitations.map((i) => (
                     <li
                       key={i.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                      className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
                     >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{i.email}</p>
-                        <p className="text-muted-foreground text-xs">
-                          {ROLE_LABELS[i.role]}, expira em{" "}
-                          {dateFormatter.format(new Date(i.expiresAt))}
-                        </p>
+                      <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
+                        <StatIcon tone="orange">
+                          <MailPlus />
+                        </StatIcon>
+                        <div className="grid min-w-0">
+                          <p className="truncate text-sm font-bold">{i.email}</p>
+                          <p className="text-muted-foreground text-sm">
+                            {ROLE_LABELS[i.role]}, expira em{" "}
+                            {dateFormatter.format(new Date(i.expiresAt))}
+                          </p>
+                        </div>
                       </div>
                       {canManageRole(membership.role, i.role) ? (
                         <RevokeInvitationButton

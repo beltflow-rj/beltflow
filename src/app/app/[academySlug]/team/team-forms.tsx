@@ -121,12 +121,12 @@ export function MemberActions({
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex flex-wrap items-end justify-end gap-2">
+    <div className="flex flex-col items-start gap-2 lg:items-end">
+      <div className="flex flex-wrap items-end gap-2 lg:justify-end">
         <form action={roleAction} className="flex items-end gap-2">
           <input type="hidden" name="membershipId" value={membershipId} />
           <Select name="role" defaultValue={currentRole}>
-            <SelectTrigger className="h-10 w-40" aria-label={`Papel de ${memberName}`}>
+            <SelectTrigger className="h-11 w-40" aria-label={`Papel de ${memberName}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -137,20 +137,20 @@ export function MemberActions({
               ))}
             </SelectContent>
           </Select>
-          <SubmitButton variant="outline" className="h-10" pendingLabel="Salvando…">
+          <SubmitButton variant="outline" className="h-11" pendingLabel="Salvando…">
             Salvar
           </SubmitButton>
         </form>
         {confirming ? (
           <form action={removeAction} className="flex items-center gap-2">
             <input type="hidden" name="membershipId" value={membershipId} />
-            <SubmitButton variant="destructive" className="h-10" pendingLabel="Removendo…">
+            <SubmitButton variant="destructive" className="h-11" pendingLabel="Removendo…">
               Confirmar remoção
             </SubmitButton>
             <Button
               type="button"
               variant="ghost"
-              className="h-10"
+              className="h-11"
               onClick={() => setConfirming(false)}
             >
               Cancelar
@@ -160,7 +160,7 @@ export function MemberActions({
           <Button
             type="button"
             variant="destructive"
-            className="h-10"
+            className="h-11"
             onClick={() => setConfirming(true)}
             aria-label={`Remover ${memberName}`}
           >
@@ -192,7 +192,7 @@ export function RevokeInvitationButton({
       <input type="hidden" name="invitationId" value={invitationId} />
       <SubmitButton
         variant="outline"
-        className="h-10"
+        className="h-11"
         pendingLabel="Revogando…"
         aria-label={`Revogar convite de ${email}`}
       >
