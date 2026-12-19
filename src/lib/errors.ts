@@ -111,9 +111,28 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Este plano já tem mensalidade gerada depois dessa data. Escolha uma data dentro do último mês cobrado ou cancele a mensalidade antes.",
   approver_profile_owner_only:
     "Só o dono pode mudar a ficha de quem aprova graduações (o dono e os professores com a marca).",
+  // Sprint 06a — certificados
+  certificate_not_eligible:
+    "Este passo não gera certificado: só a troca de faixa (e o grau, se a academia ligou) de uma graduação não anulada.",
+  certificate_already_issued:
+    "Esta graduação já tem um certificado ativo. Para corrigir, cancele o atual e emita de novo.",
+  certificate_not_found: "Certificado não encontrado.",
+  certificate_already_revoked: "Este certificado já foi cancelado.",
+  certificate_revoke_not_own:
+    "Você só pode cancelar os certificados que você emitiu. Peça ao dono.",
+  invalid_certificate_input: "Revise os dados do certificado.",
+  invalid_certificate_settings:
+    "Revise o modelo do certificado: título de 3 a 60 caracteres, texto de 10 a 400 só com os campos {nome}, {faixa}, {data}, {cidade} e {academia}, linhagem até 120 caracteres e até 2 assinaturas extras.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";
+
+/**
+ * O PDF do certificado não sai porque algum texto (nome do aluno, da academia, do modelo) tem uma
+ * letra que a fonte do certificado não desenha (CertificateGlyphError, src/lib/certificates/render.ts).
+ */
+export const CERTIFICATE_GLYPH_ERROR =
+  "Não foi possível gerar o PDF: algum nome ou texto do certificado tem um caractere que a fonte não tem. Revise a grafia (o nome do aluno, da academia ou o texto do modelo) e tente de novo.";
 
 /** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
 export const NETWORK_ERROR =
