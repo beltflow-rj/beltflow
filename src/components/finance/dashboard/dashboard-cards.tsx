@@ -1,4 +1,4 @@
-import { ListChecks, TriangleAlert, UserPlus, Users, Wallet } from "lucide-react";
+import { ChevronDown, ListChecks, TriangleAlert, UserPlus, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
@@ -45,7 +45,13 @@ function DashboardCardShell({
 }) {
   const look = CARD_LOOK[title] ?? { icon: <Users />, tone: "navy" as const };
   return (
-    <StatCard title={title} icon={look.icon} tone={look.tone} description={description}>
+    <StatCard
+      title={title}
+      icon={look.icon}
+      tone={look.tone}
+      description={description}
+      className="h-full"
+    >
       {children}
     </StatCard>
   );
@@ -53,7 +59,7 @@ function DashboardCardShell({
 
 function SourceLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Button asChild variant="outline" className="h-11 px-4">
+    <Button asChild variant="outline" className="h-11 rounded-full px-4">
       <Link href={href}>{children}</Link>
     </Button>
   );
@@ -83,6 +89,40 @@ function CardLoading({ title, what }: { title: string; what: string }) {
   );
 }
 
+/**
+ * Detalhes do card, fechados por padrão (design v2: o card mostra só o número e uma linha de
+ * apoio). É um <details> nativo: abre e fecha pelo teclado e pelo leitor de tela, sem JavaScript.
+ */
+function CardDetails({ children, label = "Detalhes" }: { children: ReactNode; label?: string }) {
+  return (
+    <details className="group/details -mx-2 text-sm">
+      <summary className="text-muted-foreground hover:text-foreground flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-full px-2 font-semibold transition-colors [&::-webkit-details-marker]:hidden">
+        <ChevronDown
+          aria-hidden
+          className="size-4 transition-transform duration-200 ease-(--ease-brand) group-open/details:rotate-180 motion-reduce:transition-none"
+        />
+        {label}
+      </summary>
+      <div className="grid gap-3 px-2 pt-1 pb-1">{children}</div>
+    </details>
+  );
+}
+
+/** Fonte e período do número, pequeno, no pé do card (obrigatório em todo número do painel). */
+function SourceNote({ children }: { children: ReactNode }) {
+  return <p className="text-muted-foreground text-xs leading-5">{children}</p>;
+}
+
+/** Barra fina do recebido sobre o previsto (decorativa: o percentual está escrito ao lado). */
+function ProgressBar({ percent }: { percent: number }) {
+  const width = Math.min(100, Math.max(0, percent));
+  return (
+    <span aria-hidden className="bg-muted block h-2 overflow-hidden rounded-full">
+      <span className="bg-success block h-full rounded-full" style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------- mensalidades
 
 async function FinanceDashboardCard({ academyId, slug }: CardProps) {
@@ -102,20 +142,24 @@ async function FinanceDashboardCard({ academyId, slug }: CardProps) {
   const received = view.lines.find((line) => line.key === "received");
   const others = view.lines.filter((line) => line.key !== "received");
   const { expectedCents, receivedCents } = result.value;
+  const receivedPercent = expectedCents > 0 ? (receivedCents * 100) / expectedCents : null;
   return (
     <StatCard
       title="Mensalidades"
       icon={<Wallet />}
       tone="orange"
-      description={<>Mês de {view.period}. Fonte: mensalidades do Financeiro.</>}
+      className="h-full"
       valueLabel={view.empty ? undefined : received?.label}
       value={view.empty ? undefined : received?.value}
       support={
-        view.empty
-          ? view.emptyText
-          : expectedCents > 0
-            ? `${formatPercent((receivedCents * 100) / expectedCents)} do previsto`
-            : undefined
+        view.empty ? (
+          view.emptyText
+        ) : receivedPercent !== null ? (
+          <span className="grid gap-2">
+            <span>{formatPercent(receivedPercent)} do previsto</span>
+            <ProgressBar percent={receivedPercent} />
+          </span>
+        ) : undefined
       }
       actions={
         <>
@@ -132,25 +176,26 @@ async function FinanceDashboardCard({ academyId, slug }: CardProps) {
       }
     >
       {view.empty ? null : (
-        <>
-          <dl className="bg-muted/60 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl p-4">
+        <CardDetails>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {others.map((line) => (
               <div key={line.key} className="min-w-0">
                 <dt className="text-muted-foreground text-[0.8125rem]">{line.label}</dt>
-                <dd className="text-lg font-bold break-words tabular-nums">{line.value}</dd>
+                <dd className="text-base font-bold break-words tabular-nums">{line.value}</dd>
                 {line.hint ? <dd className="text-muted-foreground text-xs">{line.hint}</dd> : null}
               </div>
             ))}
           </dl>
           <div>
-            <p className="text-sm">
+            <p>
               <span className="text-muted-foreground">Inadimplência: </span>
-              <span className="text-lg font-bold tabular-nums">{view.delinquency.value}</span>
+              <span className="text-base font-bold tabular-nums">{view.delinquency.value}</span>
             </p>
             <p className="text-muted-foreground text-xs">{view.delinquency.text}</p>
           </div>
-        </>
+        </CardDetails>
       )}
+      <SourceNote>Mês de {view.period}. Fonte: mensalidades do Financeiro.</SourceNote>
     </StatCard>
   );
 }
@@ -176,20 +221,15 @@ async function StudentsDashboardCard({ academyId, slug, role }: CardProps) {
       title="Alunos"
       icon={<Users />}
       tone="navy"
-      description="Fonte: cadastro de alunos, sem os arquivados."
+      className="h-full"
       value={view.active}
       unit={view.activeText}
-      support={
-        <ul className="grid gap-1">
-          <li>{view.experimentalText}</li>
-          <li>{view.newText}</li>
-        </ul>
-      }
+      support={view.experimentalText}
       actions={
         <>
           <SourceLink href={`${studentsHref}?status=active`}>Ver alunos</SourceLink>
           {can.editStudents(role) ? (
-            <Button asChild className="h-11 px-4">
+            <Button asChild className="h-11 rounded-full px-4">
               <Link href={`${studentsHref}/new`}>
                 <UserPlus aria-hidden />
                 Cadastrar aluno
@@ -198,7 +238,12 @@ async function StudentsDashboardCard({ academyId, slug, role }: CardProps) {
           ) : null}
         </>
       }
-    />
+    >
+      <CardDetails>
+        <p>{view.newText}</p>
+      </CardDetails>
+      <SourceNote>Fonte: cadastro de alunos, sem os arquivados.</SourceNote>
+    </StatCard>
   );
 }
 
@@ -222,11 +267,18 @@ async function AttendanceDashboardCard({ academyId, slug }: CardProps) {
       title="Frequência média"
       icon={<ListChecks />}
       tone="green"
-      description={<>{view.period}. Fonte: chamadas registradas.</>}
+      className="h-full"
       value={view.value ?? undefined}
-      support={view.text}
+      support={view.value === null ? view.text : "Presenças nos últimos 30 dias"}
       actions={<SourceLink href={attendancePath(slug)}>Ir para a Chamada</SourceLink>}
-    />
+    >
+      {view.value === null ? null : (
+        <CardDetails label="Como é calculada">
+          <p>{view.text}</p>
+        </CardDetails>
+      )}
+      <SourceNote>{view.period}. Fonte: chamadas registradas.</SourceNote>
+    </StatCard>
   );
 }
 
@@ -244,9 +296,9 @@ export function AcademyDashboard(props: CardProps) {
       <h2 id="painel-da-academia" className="text-xl font-extrabold tracking-[-0.02em]">
         Painel da academia
       </h2>
-      {/* No computador, três lado a lado; no tablet, dois, e as mensalidades (o card maior) na
-          linha de baixo. Cada card tem a altura do próprio conteúdo. */}
-      <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {/* No computador, três lado a lado, da mesma altura (os detalhes ficam fechados); no
+          tablet, dois, e as mensalidades na linha de baixo, com a largura toda. */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.students ? (
           <Suspense fallback={<CardLoading title="Alunos" what="os alunos" />}>
             <StudentsDashboardCard {...props} />
