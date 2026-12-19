@@ -2,7 +2,7 @@ import { CircleSlash, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { InvoiceStatusBadge } from "@/components/finance/student/invoice-status";
+import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
 import { SubscriptionControls } from "@/components/finance/student/subscription-controls";
 import {
