@@ -17,7 +17,7 @@ Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. N�
 3. Turmas, horários, sessões e frequência. Aceite: chamada mobile, registro único por aluno/sessão, histórico. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #5, CI verde; ver `docs/sprints/SPRINT_03.md`).
 4. Graduação (usa a frequência da Sprint 03). Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #6, CI verde; ver `docs/sprints/SPRINT_04.md`). Depois dela, a defesa no banco contra a inversão de marcações da chamada (`docs/sprints/ATTENDANCE_ORDERING_PLAN.md`, em andamento).
 5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco. **Concluída localmente em 19/12/2026**, esperando a aprovação do fundador (relatório `docs/sprints/SPRINT_05.md`).
-6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança.
+6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança. **Plano proposto em 19/12/2026, aguardando o fundador** (`docs/sprints/SPRINT_06_PLAN.md`).
 7. Portais, site e CRM. Aceite: acesso próprio, vínculo responsável, página publicada, lead no funil.
 8. Intelligence e campeonatos. Aceite: alertas deduplicados, métricas verificáveis, links oficiais.
 9. Evolução comercial: assinaturas, editor avançado, avaliação técnica, pagamentos e Super Admin conforme capacidade; não bloquear piloto por recursos avançados.
