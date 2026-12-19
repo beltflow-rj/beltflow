@@ -85,6 +85,11 @@ export type CandidateLike = {
   certificateId: string | null;
   /** `certificateId` é um cancelado (não há ativo). */
   revoked: boolean;
+  /**
+   * Dá para emitir agora (a regra é do banco). Falso num passo que só aparece porque já teve
+   * certificado, como o grau emitido antes de a academia desligar o certificado nos graus.
+   */
+  certifiable: boolean;
 };
 
 export type DateGroup<T> = { date: string; items: T[] };
@@ -95,6 +100,18 @@ export type DateGroup<T> = { date: string; items: T[] };
  */
 export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId" | "revoked">): boolean {
   return c.certificateId !== null && !c.revoked;
+}
+
+/** Mostra "Emitir certificado": certificável agora e sem certificado ativo. */
+export function canIssueFor(
+  c: Pick<CandidateLike, "certificateId" | "revoked" | "certifiable">,
+): boolean {
+  return c.certifiable && !hasActiveCertificate(c);
+}
+
+/** Quantos da lista o "Emitir todos desta data" emitiria (os certificáveis sem ativo). */
+export function issuableCount(items: readonly CandidateLike[]): number {
+  return items.filter(canIssueFor).length;
 }
 
 /** Agrupa por data de graduação, da mais recente para a mais antiga; dentro da data, por nome. */
@@ -131,6 +148,9 @@ export function graduationsCount(n: number): string {
 
 export const PENDING_EMPTY_TEXT = "Todas as graduações do período já têm certificado.";
 export const ISSUED_EMPTY_TEXT = "Nenhum certificado emitido no período.";
+/** Grau com certificado cancelado depois de a academia desligar o certificado nos graus. */
+export const NOT_CERTIFIABLE_TEXT =
+  "A academia não emite mais certificado de grau. O certificado cancelado fica no histórico.";
 export const NO_CANDIDATES_TEXT =
   "Nenhuma troca de faixa no período. Os certificados aparecem aqui depois que o mestre aprova a graduação.";
 
@@ -235,6 +255,8 @@ export type StudentCertificates = {
 /** O mínimo de cada passo de listStudentCertificateSteps que a ficha usa. */
 export type StudentStepLike = {
   graduationId: string;
+  /** Dá para emitir agora (falso no grau já emitido com a marca da academia desligada). */
+  certifiable: boolean;
   certificateId: string | null;
   issuedByName: string | null;
   revokedByName: string | null;
@@ -243,9 +265,11 @@ export type StudentStepLike = {
 
 /**
  * Junta os passos da ficha: os certificáveis e todos os certificados, com os nomes de quem emitiu
- * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado). `others` são os
- * certificados dos passos que não são (mais) certificáveis, como a graduação anulada, que
- * cancela o certificado: aparecem riscados no passo, sem entrar em `certifiable`.
+ * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado). Um passo que
+ * veio só porque já teve certificado (`certifiable` falso, como o grau emitido antes de a
+ * academia desligar a marca) entra com os certificados, mas não em `certifiable`: o ativo se
+ * baixa e se cancela, sem "Emitir". `others` são os certificados dos passos fora da lista, como a
+ * graduação anulada, que cancela o certificado: aparecem riscados no passo.
  */
 export function toStudentCertificates(
   steps: readonly StudentStepLike[],
@@ -253,7 +277,7 @@ export function toStudentCertificates(
 ): StudentCertificates {
   const stepIds = new Set(steps.map((s) => s.graduationId));
   return {
-    certifiable: stepIds,
+    certifiable: new Set(steps.filter((s) => s.certifiable).map((s) => s.graduationId)),
     records: [
       ...steps.flatMap((s) =>
         s.certificates.map((c) =>

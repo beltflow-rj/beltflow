@@ -52,6 +52,13 @@ export type CertificateCandidate = {
   /** Nome de quem emitiu / cancelou o certificado da linha (null = sem certificado ou sem nome). */
   issuedByName: string | null;
   revokedByName: string | null;
+  /**
+   * Dá para emitir AGORA (private.graduation_certifiable, na hora da consulta). Falso num passo
+   * que só aparece porque já teve certificado: um grau emitido antes de a academia desligar o
+   * certificado nos graus continua na lista, para baixar e cancelar, mas não se emite de novo
+   * (migration 20261224000300).
+   */
+  certifiable: boolean;
 };
 
 type CandidateDbRow = {
@@ -68,6 +75,8 @@ type CandidateDbRow = {
   /** Desde 20261224000200: nomes de quem emitiu e cancelou o certificado da linha. */
   issued_by_name?: string | null;
   revoked_by_name?: string | null;
+  /** Desde 20261224000300: se a graduação é certificável agora. */
+  certifiable?: boolean | null;
 };
 
 function mapCandidate(r: CandidateDbRow): CertificateCandidate {
@@ -84,6 +93,7 @@ function mapCandidate(r: CandidateDbRow): CertificateCandidate {
     revoked: r.revoked === true,
     issuedByName: r.issued_by_name ?? null,
     revokedByName: r.revoked_by_name ?? null,
+    certifiable: r.certifiable === true,
   };
 }
 
@@ -91,8 +101,9 @@ function mapCandidate(r: CandidateDbRow): CertificateCandidate {
 export const CERTIFICATE_PERIOD_MAX_DAYS = 366;
 
 /**
- * Graduações certificáveis do período (RPC certificate_candidates), com o certificado (ver
- * CertificateCandidate.revoked). Só dono, admin e professor (can.seeCertificates); para os
+ * Graduações do período que são certificáveis ou já tiveram certificado (RPC
+ * certificate_candidates), com o certificado (ver CertificateCandidate.revoked e .certifiable).
+ * Só dono, admin e professor (can.seeCertificates); para os
  * outros, lista vazia. `from` e `to` são AAAA-MM-DD, inclusive, no máximo
  * CERTIFICATE_PERIOD_MAX_DAYS de distância (período inválido = lista vazia).
  */
@@ -115,7 +126,7 @@ export async function listCertificateCandidates(
   return (data ?? []).map(mapCandidate);
 }
 
-/** Um passo certificável da ficha do aluno: a graduação e todos os certificados dela. */
+/** Um passo da ficha do aluno com certificado possível ou já emitido: a graduação e todos os certificados dela. */
 export type StudentCertificateStep = CertificateCandidate & {
   /** Todos os certificados da graduação (ativo e cancelados), do mais recente ao mais antigo. */
   certificates: CertificateSummary[];
@@ -126,7 +137,7 @@ const STUDENT_HISTORY_FROM = "1900-01-01";
 const STUDENT_HISTORY_TO = "9999-12-31";
 
 /**
- * Passos certificáveis de UM aluno (a seção "Graduação" da ficha), com os certificados de cada
+ * Passos certificáveis (ou que já tiveram certificado) de UM aluno (a seção "Graduação" da ficha), com os certificados de cada
  * um, sem ler a academia inteira: certificate_candidates com p_student_id e o período aberto
  * (o histórico todo do aluno; migration 20261224000200). Só quem vê certificados; id inválido = lista vazia. Os nomes de quem
  * emitiu e cancelou entram em CertificateSummary quando a RPC/consulta os trouxer.

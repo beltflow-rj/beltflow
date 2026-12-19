@@ -12,6 +12,8 @@ const CERTIFICATE_KEYS = [
   "certificate_revoke_not_own",
   "invalid_certificate_input",
   "invalid_certificate_settings",
+  // Revisão do banco da 06a (20261224000300).
+  "certificate_number_conflict",
 ];
 
 describe("translateDbError", () => {
@@ -29,6 +31,18 @@ describe("translateDbError", () => {
 
   it("o cancelamento de outro professor manda pedir ao dono", () => {
     expect(translateDbError({ message: "certificate_revoke_not_own" })).toMatch(/dono/);
+  });
+
+  it("número repetido não se confunde com a segunda emissão e não pede para emitir de novo", () => {
+    const message = translateDbError({ message: "certificate_number_conflict" });
+    expect(message).not.toBe(translateDbError({ message: "certificate_already_issued" }));
+    expect(message).toMatch(/Nada foi emitido/);
+  });
+
+  it("autograduação cobre o certificado (emitir e cancelar o próprio)", () => {
+    const message = translateDbError({ message: "cannot_graduate_self" });
+    expect(message).toMatch(/certificado/);
+    expect(message).not.toContain("cannot_graduate_self");
   });
 
   it("as configurações recusadas citam os campos aceitos do texto", () => {

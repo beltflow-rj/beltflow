@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCENT_PALETTE,
+  canIssueFor,
   certificatePdfPath,
   certificatesOfGraduation,
   certificatePeriod,
@@ -9,6 +10,7 @@ import {
   certificatesPrintPath,
   groupByDate,
   hasActiveCertificate,
+  issuableCount,
   toStudentCertificates,
   normalizeHex,
   parseExtraSignatures,
@@ -88,7 +90,8 @@ const row = (
   graduatedOn: string,
   certificateId: string | null = null,
   revoked = false,
-) => ({ graduationId, studentName, graduatedOn, certificateId, revoked });
+  certifiable = true,
+) => ({ graduationId, studentName, graduatedOn, certificateId, revoked, certifiable });
 
 describe("lista por data", () => {
   const items = [
@@ -126,6 +129,25 @@ describe("lista por data", () => {
 
   it("lista vazia", () => {
     expect(splitCandidates([])).toEqual({ pending: [], issued: [] });
+  });
+
+  it("emitir só o certificável sem ativo; o grau com a marca desligada fica sem 'Emitir' (20261224000300)", () => {
+    const degreeActive = row("g6", "Eva", "2026-12-10", "c6", false, false);
+    const degreeRevoked = row("g7", "Gil", "2026-12-10", "c7", true, false);
+    expect(canIssueFor(items[0]!)).toBe(true);
+    expect(canIssueFor(items[2]!)).toBe(true);
+    expect(canIssueFor(items[1]!)).toBe(false);
+    expect(canIssueFor(degreeActive)).toBe(false);
+    expect(canIssueFor(degreeRevoked)).toBe(false);
+    // O ativo de grau continua em "Emitidos"; o cancelado, em "Sem certificado", sem contar no lote.
+    const { pending, issued } = splitCandidates([...items, degreeActive, degreeRevoked]);
+    expect(issued.find((g) => g.date === "2026-12-10")!.items.map((i) => i.graduationId)).toEqual([
+      "g2",
+      "g6",
+    ]);
+    const pendingDay = pending.find((g) => g.date === "2026-12-10")!.items;
+    expect(pendingDay.map((i) => i.graduationId)).toEqual(["g4", "g1", "g7"]);
+    expect(issuableCount(pendingDay)).toBe(2);
   });
 });
 
@@ -191,6 +213,7 @@ describe("ficha", () => {
     const r = toStudentCertificates([
       {
         graduationId: "g1",
+        certifiable: true,
         certificateId: "b",
         issuedByName: "Mestre",
         revokedByName: null,
@@ -207,6 +230,7 @@ describe("ficha", () => {
       },
       {
         graduationId: "g2",
+        certifiable: true,
         certificateId: null,
         issuedByName: null,
         revokedByName: null,
@@ -218,6 +242,24 @@ describe("ficha", () => {
       ["b", "Mestre"],
       ["a", null],
     ]);
+  });
+
+  it("toStudentCertificates: o grau já emitido com a marca desligada traz o certificado, sem entrar nos certificáveis", () => {
+    const base = { issuedBy: "u", issuedAt: "2026-01-01T00:00:00Z", revocationReason: null };
+    const r = toStudentCertificates([
+      {
+        graduationId: "g1",
+        certifiable: false,
+        certificateId: "a",
+        issuedByName: "Mestre",
+        revokedByName: null,
+        certificates: [
+          { ...base, id: "a", graduationId: "g1", number: "2026-0001", revokedAt: null },
+        ],
+      },
+    ]);
+    expect([...r.certifiable]).toEqual([]);
+    expect(r.records.map((c) => [c.id, c.issuerName ?? null])).toEqual([["a", "Mestre"]]);
   });
 
   it("certificatesOfGraduation: o ativo e os cancelados, o mais novo antes", () => {

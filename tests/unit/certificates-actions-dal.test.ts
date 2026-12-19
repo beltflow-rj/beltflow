@@ -170,6 +170,7 @@ describe("escopo da academia", () => {
           certificate_id: null,
           certificate_number: null,
           revoked: false,
+          certifiable: true,
         },
       ],
       error: null,
@@ -192,6 +193,7 @@ describe("escopo da academia", () => {
         revoked: false,
         issuedByName: null,
         revokedByName: null,
+        certifiable: true,
       },
     ]);
     expect(mocks.rpc).toHaveBeenCalledWith("certificate_candidates", {
@@ -275,6 +277,8 @@ describe("listStudentCertificateSteps", () => {
     revoked: false,
     issued_by_name: "Mestre Emissor",
     revoked_by_name: null,
+    // Grau já emitido com a marca da academia desligada (20261224000300): vem, sem poder emitir.
+    certifiable: false,
   });
 
   it("pede só o aluno (histórico inteiro) e junta os certificados de cada passo", async () => {
@@ -293,6 +297,7 @@ describe("listStudentCertificateSteps", () => {
       certificateNumber: "2026-0001",
       issuedByName: "Mestre Emissor",
       revokedByName: null,
+      certifiable: false,
     });
     expect(steps[0]?.certificates.map((c) => c.id)).toEqual([CERTIFICATE_ID]);
   });

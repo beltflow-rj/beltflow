@@ -73,7 +73,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   graduation_voided: "Esta graduação já foi anulada.",
   void_reason_required: "Escreva o motivo da anulação (de 10 a 300 caracteres).",
   void_not_own: "Você só pode anular as graduações que você aprovou. Peça ao dono.",
-  cannot_graduate_self: "Ninguém aprova a própria graduação. Outra pessoa precisa aprovar.",
+  cannot_graduate_self:
+    "Ninguém aprova a própria graduação nem emite ou cancela o próprio certificado. Outra pessoa precisa fazer isso.",
   approver_profile_required:
     "Para aprovar graduações, sua ficha de professor precisa estar ativa e com a faixa preenchida.",
   approver_must_be_instructor: "Só professores ativos podem aprovar graduações.",
@@ -123,6 +124,9 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   invalid_certificate_input: "Revise os dados do certificado.",
   invalid_certificate_settings:
     "Revise o modelo do certificado: título de 3 a 60 caracteres, texto de 10 a 400 só com os campos {nome}, {faixa}, {data}, {cidade} e {academia}, linhagem até 120 caracteres e até 2 assinaturas extras.",
+  // Revisão do banco da 06a (20261224000300): número que já existe (o contador saiu do lugar).
+  certificate_number_conflict:
+    "O número do próximo certificado já está em uso. Nada foi emitido; avise o suporte da BeltFlow.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

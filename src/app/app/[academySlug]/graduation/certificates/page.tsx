@@ -11,13 +11,16 @@ import {
 import { IssueCertificate } from "@/components/certificates/issue-certificate";
 import { IssueCertificatesForDate } from "@/components/certificates/issue-for-date";
 import {
+  canIssueFor,
   certificatePeriod,
   certificatesCount,
   certificatesPath,
   type DateGroup,
   graduationsCount,
+  issuableCount,
   ISSUED_EMPTY_TEXT,
   NO_CANDIDATES_TEXT,
+  NOT_CERTIFIABLE_TEXT,
   PENDING_EMPTY_TEXT,
   periodText,
   splitCandidates,
@@ -90,13 +93,17 @@ function CandidateRow({
               ficha do aluno.
             </p>
           ) : null}
-          {canIssue ? (
+          {/* Só o que é certificável agora: o grau cancelado depois de a academia desligar a
+              marca continua aqui, mas não se emite de novo (a marca vale na hora da emissão). */}
+          {canIssue && canIssueFor(candidate) ? (
             <IssueCertificate
               slug={slug}
               graduationId={candidate.graduationId}
               label={studentLabel(candidate)}
               issuable
             />
+          ) : !candidate.certifiable ? (
+            <p className="text-muted-foreground text-sm">{NOT_CERTIFIABLE_TEXT}</p>
           ) : null}
         </>
       )}
@@ -140,7 +147,7 @@ function DateSection({
           slug={slug}
           date={group.date}
           dateLabel={dateLabel}
-          pendingCount={group.items.length}
+          pendingCount={issuableCount(group.items)}
         />
       ) : null}
       <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
