@@ -143,7 +143,8 @@ function failure(
   error: LeadErrorCode,
   status: number,
 ) {
-  if (mode === "json") return NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
+  if (mode === "json")
+    return NextResponse.json({ ok: false, error }, { status, headers: NO_STORE });
   // Slug fora do formato: volta para a raiz do site (a página dá o 404 de sempre).
   const base = SLUG.test(slug) ? `/a/${slug}` : "/";
   return seeOther(request, `${base}?erro=${error}#agendar`);

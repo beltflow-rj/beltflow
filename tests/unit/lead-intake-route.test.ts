@@ -18,7 +18,9 @@ const mocks = vi.hoisted(() => {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste_unitario_000000000",
   });
   return {
-    submit: vi.fn(async (..._args: unknown[]) => ({ ok: true }) as { ok: boolean; reason?: string }),
+    submit: vi.fn(
+      async (..._args: unknown[]) => ({ ok: true }) as { ok: boolean; reason?: string },
+    ),
   };
 });
 vi.mock("server-only", () => ({}));
@@ -127,9 +129,7 @@ describe("POST /a/[slug]/interesse — caminho feliz", () => {
   it("formulário sem JavaScript: grava e vai para /obrigado com 303 e no-store", async () => {
     const response = await POST(formRequest(fields()), params());
     expect(response.status).toBe(303);
-    expect(new URL(response.headers.get("location")!).pathname).toBe(
-      "/a/academia-demo/obrigado",
-    );
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/a/academia-demo/obrigado");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expectNothingTyped(await bodyText(response));
     expect(mocks.submit).toHaveBeenCalledTimes(1);
@@ -160,10 +160,7 @@ describe("POST /a/[slug]/interesse — caminho feliz", () => {
   });
 
   it("formulário com Accept: application/json responde JSON", async () => {
-    const response = await POST(
-      formRequest(fields(), { accept: "application/json" }),
-      params(),
-    );
+    const response = await POST(formRequest(fields(), { accept: "application/json" }), params());
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
   });
@@ -254,10 +251,10 @@ describe("POST /a/[slug]/interesse — robôs (resposta igual à do sucesso, nad
 
 describe("POST /a/[slug]/interesse — recusas sem gravar", () => {
   it("de outro site: 403", async () => {
-    for (const headers of [
-      { origin: "https://outro.site" },
-      { origin: "null" },
-    ] as Record<string, string>[]) {
+    for (const headers of [{ origin: "https://outro.site" }, { origin: "null" }] as Record<
+      string,
+      string
+    >[]) {
       const response = await POST(jsonRequest(fields(), headers), params());
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ ok: false, error: "falha" });
@@ -334,10 +331,28 @@ describe("POST /a/[slug]/interesse — recusas sem gravar", () => {
     ["sem telefone nem e-mail", { phone: "", email: "" }],
     ["nome curto", { full_name: "A" }],
     ["nome longo", { full_name: "A".repeat(121) }],
-    ["idade abaixo de 3", { for_minor: "child", participant_first_name: "Ana", participant_age: "2" }],
+    [
+      "idade abaixo de 3",
+      { for_minor: "child", participant_first_name: "Ana", participant_age: "2" },
+    ],
     ["idade sem número", { participant_age: "trinta" }],
     ["filho sem o primeiro nome", { for_minor: "child", participant_age: "9" }],
-    ["primeiro nome com números", { for_minor: "child", participant_first_name: "Ana2", participant_age: "9" }],
+    [
+      "primeiro nome com números",
+      { for_minor: "child", participant_first_name: "Ana2", participant_age: "9" },
+    ],
+    [
+      "primeiro nome com espaço",
+      { for_minor: "child", participant_first_name: "Ana Clara", participant_age: "9" },
+    ],
+    [
+      "primeiro nome acima de 40",
+      { for_minor: "child", participant_first_name: "A".repeat(41), participant_age: "9" },
+    ],
+    [
+      "filho com 18 ou mais",
+      { for_minor: "child", participant_first_name: "Ana", participant_age: "18" },
+    ],
     ["mensagem acima de 500", { message: "a".repeat(501) }],
     ["período fora da lista", { preferred_period: "madrugada" }],
     ["turma que não é UUID", { class_id: "turma-1" }],
@@ -434,10 +449,7 @@ describe("POST /a/[slug]/interesse — IP", () => {
       }),
       params(),
     );
-    await POST(
-      jsonRequest(fields(), { "x-vercel-forwarded-for": "2001:db8:1:2::1" }),
-      params(),
-    );
+    await POST(jsonRequest(fields(), { "x-vercel-forwarded-for": "2001:db8:1:2::1" }), params());
     await POST(jsonRequest(fields(), { "x-real-ip": "198.51.100.7" }), params());
     const hashes = mocks.submit.mock.calls.map((call) => call[2]);
     expect(hashes[0]).toBe(hmac("2001:db8:1:2::/64"));

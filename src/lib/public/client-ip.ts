@@ -72,7 +72,11 @@ function ipv6Groups(ip: string): number[] | null {
  * de um IPv6 (`::ffff:1.2.3.4`) volta a ser o IPv4. Qualquer outra coisa vira UNKNOWN_IP.
  */
 export function rateLimitKey(ip: string): string {
-  const raw = ip.trim().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
+  const raw =
+    ip
+      .trim()
+      .replace(/^\[|\]$/g, "")
+      .split("%")[0] ?? "";
   if (isIPv4(raw)) return raw;
   if (!isIPv6(raw)) return raw === FIXED_LOCAL_IP ? raw : UNKNOWN_IP;
   const groups = ipv6Groups(raw.toLowerCase());

@@ -13,9 +13,7 @@ const sql = readdirSync(MIGRATIONS)
   .filter((file) => file >= "20261227000100" && file.endsWith(".sql"))
   .map((file) => readFileSync(join(MIGRATIONS, file), "utf8"))
   .join("\n");
-const keys = [
-  ...new Set([...sql.matchAll(/raise\s+exception\s+'([a-z_]+)'/gi)].map((m) => m[1]!)),
-]
+const keys = [...new Set([...sql.matchAll(/raise\s+exception\s+'([a-z_]+)'/gi)].map((m) => m[1]!))]
   .filter((key) => /^(lead_|site_|rate_limited$)/.test(key))
   .sort();
 

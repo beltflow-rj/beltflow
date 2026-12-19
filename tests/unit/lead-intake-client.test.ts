@@ -84,7 +84,10 @@ describe("submitPublicLead", () => {
     [{ message: "lead_invalid_payload" }, "invalid"],
     [{ message: "new row violates check constraint", code: "23514" }, "invalid"],
     [{ message: "canceling statement due to statement timeout", code: "57014" }, "unavailable"],
-    [{ message: "permission denied for function submit_public_lead", code: "42501" }, "unavailable"],
+    [
+      { message: "permission denied for function submit_public_lead", code: "42501" },
+      "unavailable",
+    ],
   ])("erro %o vira %s", async (error, reason) => {
     state.error = error;
     expect(await submitPublicLead("academia-demo", payload, "h")).toEqual({ ok: false, reason });

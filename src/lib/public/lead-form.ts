@@ -43,6 +43,8 @@ export type PublicLeadPayload = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Uma palavra, só letras (com apóstrofo ou hífen no meio), até 40 caracteres. */
+const FIRST_NAME = /^\p{L}[\p{L}'-]{0,39}$/u;
 const AGE_MESSAGE = `Informe a idade, de ${LEAD_AGE_MIN} a ${LEAD_AGE_MAX} anos.`;
 
 /** Texto opcional: ausente ou só espaços vira "". */
@@ -73,10 +75,11 @@ export function publicLeadSchema(consentVersion: string) {
         .transform((v) => v.toLowerCase())
         .refine((v) => v === "" || z.email().safeParse(v).success, { error: "Confira o e-mail." }),
       for_minor: z.enum(["self", "child"], { error: "Diga para quem é a aula." }),
+      // O banco guarda uma palavra de até 40 letras (CHECK leads_participant_first_name).
       participant_first_name: optionalText(
         LEAD_CHILD_NAME_MAX,
         "Escreva só o primeiro nome da criança.",
-      ).refine((v) => v === "" || /^\p{L}[\p{L}' -]*$/u.test(v), {
+      ).refine((v) => v === "" || FIRST_NAME.test(v), {
         error: "Escreva só o primeiro nome da criança.",
       }),
       participant_age: z
@@ -123,6 +126,13 @@ export function publicLeadSchema(consentVersion: string) {
           code: "custom",
           path: ["participant_first_name"],
           message: "Escreva o primeiro nome da criança.",
+        });
+      // CHECK leads_minor: a aula "para o filho" é de quem tem menos de 18.
+      if (d.for_minor === "child" && d.participant_age >= LEAD_ADULT_AGE)
+        ctx.addIssue({
+          code: "custom",
+          path: ["participant_age"],
+          message: "Para quem tem 18 anos ou mais, a própria pessoa preenche o formulário.",
         });
     });
 }

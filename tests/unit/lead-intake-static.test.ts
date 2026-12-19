@@ -51,7 +51,7 @@ describe("chave de serviço isolada (Sprint 07b)", () => {
     }
   });
 
-  it("o arquivo só chama .rpc(\"submit_public_lead\")", () => {
+  it('o arquivo só chama .rpc("submit_public_lead")', () => {
     const body = code(intake);
     const rpcCalls = [...body.matchAll(/\.rpc\(\s*(["'`])([^"'`]*)\1/g)].map((m) => m[2]);
     expect(rpcCalls).toEqual(["submit_public_lead"]);

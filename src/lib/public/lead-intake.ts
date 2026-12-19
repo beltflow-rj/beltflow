@@ -20,8 +20,7 @@ import type { Database, Json } from "@/types/database";
 
 /** Resultado para a rota: gravou (ou o banco tratou como gravado), limite, ou falha. */
 export type SubmitLeadResult =
-  | { ok: true }
-  | { ok: false; reason: "rate_limited" | "not_found" | "invalid" | "unavailable" };
+  { ok: true } | { ok: false; reason: "rate_limited" | "not_found" | "invalid" | "unavailable" };
 
 function serviceKey(): string | null {
   const key = process.env.SUPABASE_SECRET_KEY;
