@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, GraduationCap, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,6 +9,7 @@ import { Beltinho } from "@/components/app/beltinho";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { hasPortalAccess } from "@/lib/auth/portal";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
 import { ROLE_LABELS } from "@/lib/permissions/roles";
@@ -20,11 +21,17 @@ export const metadata: Metadata = { title: "Minhas academias" };
  * ao painel dela. Sem academia, o Beltinho em dúvida explica que o acesso é por convite.
  */
 export default async function AcademiesPage() {
-  const academies = await getMyAcademies();
-  const admin = await isPlatformAdmin();
+  const [academies, admin, portal] = await Promise.all([
+    getMyAcademies(),
+    isPlatformAdmin(),
+    hasPortalAccess(),
+  ]);
 
-  // Com um único vínculo, vai direto para a academia (menos toques).
-  if (academies.length === 1 && !admin) redirect(`/app/${academies[0]!.slug}`);
+  // Destino depois do login (Sprint 07a, plano 3.1, item 5): quem só tem o portal (aluno ou
+  // responsável, sem vínculo de equipe) vai para /portal; quem tem os dois escolhe aqui.
+  if (academies.length === 0 && !admin && portal) redirect("/portal");
+  // Com um único vínculo (e sem portal), vai direto para a academia (menos toques).
+  if (academies.length === 1 && !admin && !portal) redirect(`/app/${academies[0]!.slug}`);
 
   return (
     <AuthedShell nextPath="/app">
@@ -51,14 +58,24 @@ export default async function AcademiesPage() {
                   O acesso acontece por convite. Peça ao responsável pela sua academia um link de
                   convite enviado para o e-mail desta conta.
                 </p>
-                {admin ? (
-                  <div className="mt-1">
-                    <Button asChild className="h-11 rounded-full px-5">
-                      <Link href="/platform">
-                        <ShieldCheck aria-hidden />
-                        Abrir a Plataforma
-                      </Link>
-                    </Button>
+                {admin || portal ? (
+                  <div className="mt-1 flex flex-wrap justify-center gap-3 sm:justify-start">
+                    {admin ? (
+                      <Button asChild className="h-11 rounded-full px-5">
+                        <Link href="/platform">
+                          <ShieldCheck aria-hidden />
+                          Abrir a Plataforma
+                        </Link>
+                      </Button>
+                    ) : null}
+                    {portal ? (
+                      <Button asChild variant="outline" className="h-11 rounded-full px-5">
+                        <Link href="/portal">
+                          <GraduationCap aria-hidden />
+                          Abrir o portal do aluno
+                        </Link>
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -88,6 +105,35 @@ export default async function AcademiesPage() {
                 </Link>
               </li>
             ))}
+            {portal ? (
+              <li>
+                <Link
+                  href="/portal"
+                  className="group/academy focus-visible:ring-ring/50 block h-full rounded-(--radius-card) outline-none focus-visible:ring-3"
+                >
+                  <Card className="group-hover/academy:shadow-raised h-full flex-row items-center gap-4 px-5 transition-[box-shadow,transform] duration-150 ease-(--ease-brand) motion-safe:group-active/academy:scale-[0.99] sm:px-6">
+                    <span
+                      aria-hidden
+                      className="bg-brand-soft text-brand grid size-12 shrink-0 place-items-center rounded-full"
+                    >
+                      <GraduationCap className="size-6" />
+                    </span>
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <h2 className="text-base font-bold break-words">Portal do aluno</h2>
+                      <p className="text-muted-foreground text-sm">
+                        Seus treinos ou os dos seus filhos
+                      </p>
+                    </div>
+                    <span
+                      aria-hidden
+                      className="bg-brand-soft text-brand grid size-10 shrink-0 place-items-center rounded-full transition-transform duration-150 ease-(--ease-brand) group-hover/academy:translate-x-0.5"
+                    >
+                      <ArrowRight className="size-[1.125rem]" />
+                    </span>
+                  </Card>
+                </Link>
+              </li>
+            ) : null}
           </ul>
         )}
       </div>
