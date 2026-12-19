@@ -7,13 +7,14 @@ import { StatCard, StatIcon } from "@/components/app/stat-card";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
-import { formatDateLong } from "@/lib/classes/format";
-import { formatCompetence, type InvoiceStatus, isPending } from "@/lib/finance/domain";
+import type { PortalOverview } from "@/lib/data/portal";
+import { formatCompetence, isPending } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
-import type { BeltColor } from "@/lib/students/domain";
 import { formatDateBR } from "@/lib/students/domain";
+import { cn } from "@/lib/utils";
 
 import {
+  endTimeOf,
   firstName,
   formatClassCount,
   formatRate,
@@ -26,63 +27,67 @@ import {
   portalPath,
 } from "./view";
 
-/** Tudo o que o Início mostra (plano, 3.4): nada de elegibilidade, critérios ou observações. */
-export type PortalHomeView = {
+/** Link de texto dos cartões do Início, com área de toque de 44 px. */
+export const portalCardLinkClass =
+  "text-brand focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 items-center rounded-md py-2.5 text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
+
+/**
+ * Início do portal (plano, 3.4): o destaque com a faixa desenhada, os graus e o tempo na faixa; e,
+ * embaixo, a frequência de 30 dias, o próximo treino, a mensalidade mais próxima e, só quando o
+ * banco calculou pelo menos uma, as semanas seguidas. Nada de elegibilidade, critérios ou
+ * observações.
+ */
+export function PortalHome({
+  slug,
+  linkStudentId,
+  relation,
+  academyName,
+  accountName,
+  overview,
+  today,
+}: {
   slug: string;
-  /** Filho escolhido pelo responsável (vai nos links); null para o próprio aluno. */
+  /** Filho escolhido (vai nos links); null quando não há o que escolher. */
   linkStudentId: string | null;
   /** "self": a conta é do aluno; "guardian": do responsável. */
   relation: "self" | "guardian";
-  /** Quem entrou (a saudação é para essa pessoa). */
+  academyName: string;
+  /** Quem entrou: a saudação é para essa pessoa. */
   accountName: string;
-  studentName: string;
-  /** Hoje (AAAA-MM-DD) no fuso da academia. */
+  overview: PortalOverview;
+  /** Hoje (AAAA-MM-DD), para o tempo na faixa (em meses: um dia de diferença de fuso não muda). */
   today: string;
-  belt: { color: BeltColor; degree: number | null; since: string | null } | null;
-  attendance30: { rate: number | null; present: number; total: number };
-  /** Semanas seguidas com treino, calculadas dos dados; null quando não vem calculado. */
-  weekStreak: number | null;
-  nextSession: { date: string; startTime: string; endTime: string; className: string } | null;
-  nextInvoice: {
-    competence: string;
-    dueOn: string;
-    amountCents: number;
-    status: InvoiceStatus;
-  } | null;
-};
-
-const linkClass =
-  "text-brand focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 items-center rounded-md py-2.5 text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
-
-/** Início do portal: o destaque com a faixa e, embaixo, frequência, próximo treino e mensalidade. */
-export function PortalHome({ view }: { view: PortalHomeView }) {
-  const forGuardian = view.relation === "guardian";
-  const studentFirst = firstName(view.studentName) || view.studentName;
-  const timeInBelt = view.belt ? formatTimeInBelt(view.belt.since, view.today) : null;
-  const rate = formatRate(view.attendance30.rate);
-  const streak = formatWeekStreak(view.weekStreak);
-  const link = (segment: string) => portalPath(view.slug, segment, view.linkStudentId);
+}) {
+  const forGuardian = relation === "guardian";
+  const studentFirst = firstName(overview.fullName) || overview.fullName;
+  const belt = overview.belt;
+  const timeInBelt = belt ? formatTimeInBelt(belt.since, today) : null;
+  const rate = formatRate(overview.attendance.rate30d);
+  const total30 = overview.attendance.present30d + overview.attendance.absent30d;
+  const streak = formatWeekStreak(overview.weeksStreak);
+  const next = overview.nextClass;
+  const link = (segment: string) => portalPath(slug, segment, linkStudentId);
 
   return (
     <div className="grid gap-5 lg:gap-6">
       <HighlightCard
         headingLevel={1}
-        eyebrow={forGuardian ? `Acompanhando ${view.studentName}` : formatDateLong(view.today)}
-        title={portalGreeting(view.accountName)}
+        eyebrow={forGuardian ? `Acompanhando ${overview.fullName}` : academyName}
+        title={portalGreeting(accountName)}
         beltinho={{ pose: "faixa", decorative: true }}
         description={
-          view.belt ? (
+          belt ? (
             <div className="grid gap-4">
               <p>{forGuardian ? `A faixa de ${studentFirst} hoje:` : "A sua faixa hoje:"}</p>
               <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
                 <BeltGraphic
-                  belt={view.belt.color}
-                  degree={view.belt.degree}
+                  belt={belt.color}
+                  degree={belt.degree}
                   className="h-9 w-[8.1rem] sm:h-11 sm:w-[9.9rem]"
                 />
                 <p className="grid min-w-0 gap-0.5">
                   <strong className="text-foreground text-xl leading-tight font-extrabold tracking-[-0.02em] sm:text-2xl">
-                    {beltLabel(view.belt.color, view.belt.degree)}
+                    {beltLabel(belt.color, belt.degree)}
                   </strong>
                   {timeInBelt ? <span>{timeInBelt} na faixa</span> : null}
                 </p>
@@ -96,20 +101,28 @@ export function PortalHome({ view }: { view: PortalHomeView }) {
       />
 
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+        {/* A mensalidade vem logo depois do destaque: no celular, fica à vista sem toque (P8). */}
+        <NextInvoiceCard
+          invoice={overview.nextInvoice}
+          href={link("mensalidades")}
+          className="md:col-span-2 lg:order-last lg:col-span-1"
+        />
+
         <StatCard
           title="Frequência"
           icon={<ListChecks />}
           tone="green"
+          headingLevel={2}
           description="Últimos 30 dias"
           value={rate ?? undefined}
           unit={rate ? "de presença" : undefined}
           support={
-            view.attendance30.total
-              ? `${view.attendance30.present} ${view.attendance30.present === 1 ? "presença" : "presenças"} em ${formatClassCount(view.attendance30.total).toLocaleLowerCase("pt-BR")}`
-              : "Nenhuma aula registrada nos últimos 30 dias."
+            total30
+              ? `${overview.attendance.present30d} ${overview.attendance.present30d === 1 ? "presença" : "presenças"} em ${formatClassCount(total30).toLocaleLowerCase("pt-BR")}`
+              : "Nenhuma aula marcada nos últimos 30 dias."
           }
           actions={
-            <Link href={link("frequencia")} className={linkClass}>
+            <Link href={link("frequencia")} className={portalCardLinkClass}>
               Ver frequência
             </Link>
           }
@@ -119,34 +132,27 @@ export function PortalHome({ view }: { view: PortalHomeView }) {
           title="Próximo treino"
           icon={<CalendarClock />}
           tone="navy"
-          description={
-            view.nextSession ? view.nextSession.className : "Turmas em que está matriculado"
-          }
+          headingLevel={2}
+          description={next ? next.className : "Turmas da matrícula"}
           value={
-            view.nextSession ? (
-              <span className="text-[1.625rem]">
-                {formatSessionDay(view.nextSession.date, view.today)},{" "}
-                {hhmm(view.nextSession.startTime)}
+            next ? (
+              <span className="text-[1.5rem] leading-tight">
+                {formatSessionDay(next.on)}, {hhmm(next.startsAt)}
               </span>
             ) : undefined
           }
           support={
-            view.nextSession
-              ? `Até ${hhmm(view.nextSession.endTime)}`
-              : "Nenhum horário na grade das turmas por enquanto."
+            next
+              ? next.durationMinutes
+                ? `Até ${endTimeOf(next.startsAt, next.durationMinutes)}`
+                : null
+              : "Nenhum treino na grade das próximas duas semanas."
           }
           actions={
-            <Link href={link("horarios")} className={linkClass}>
+            <Link href={link("horarios")} className={portalCardLinkClass}>
               Ver horários
             </Link>
           }
-        />
-
-        <NextInvoiceCard
-          invoice={view.nextInvoice}
-          today={view.today}
-          href={link("mensalidades")}
-          className="md:col-span-2 lg:col-span-1"
         />
       </div>
 
@@ -157,9 +163,9 @@ export function PortalHome({ view }: { view: PortalHomeView }) {
           </StatIcon>
           <div className="grid min-w-0 gap-0.5">
             <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em]">{streak}</h2>
-            <p className="text-muted-foreground text-sm">
-              {forGuardian ? `${studentFirst} treinou` : "Você treinou"} em todas essas semanas, sem
-              pular nenhuma.
+            <p className="text-muted-foreground text-sm text-pretty">
+              {forGuardian ? `${studentFirst} treinou` : "Você treinou"} pelo menos uma vez em cada
+              semana, sem pular nenhuma.
             </p>
           </div>
         </Card>
@@ -169,38 +175,37 @@ export function PortalHome({ view }: { view: PortalHomeView }) {
 }
 
 /**
- * A mensalidade mais próxima. Em aberto: o Beltinho em Guarda e o lembrete de que o pagamento é
- * feito na academia. Não há botão de pagar: não existe pagamento pelo app.
+ * A mensalidade em aberto mais próxima. Em aberto: o Beltinho em Guarda e o lembrete de que o
+ * pagamento é feito na academia. Não há botão de pagar: não existe pagamento pelo app.
  */
 function NextInvoiceCard({
   invoice,
-  today,
   href,
   className,
 }: {
-  invoice: PortalHomeView["nextInvoice"];
-  today: string;
+  invoice: PortalOverview["nextInvoice"];
   href: string;
   className?: string;
 }) {
   const pending = invoice ? isPending(invoice.status) : false;
+  const remaining = invoice ? Math.max(invoice.amountCents - invoice.paidCents, 0) : 0;
   return (
-    <Card className={`relative min-w-0 gap-4 px-5 sm:px-6 ${className ?? ""}`}>
+    <Card className={cn("min-w-0 gap-4 px-5 sm:px-6", className)}>
       <div className="flex min-w-0 items-start gap-3">
         <StatIcon tone="orange">
           <Wallet />
         </StatIcon>
         <div className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
-          <h3 className="text-base leading-6 font-bold tracking-[-0.01em]">Mensalidade</h3>
-          <p className="text-muted-foreground text-[0.8125rem] leading-5">
-            {invoice ? formatCompetence(invoice.competence) : "A mais próxima"}
+          <h2 className="text-base leading-6 font-bold tracking-[-0.01em]">Mensalidade</h2>
+          <p className="text-muted-foreground text-[0.8125rem] leading-5 first-letter:uppercase">
+            {invoice ? formatCompetence(invoice.competence) : "A mais próxima em aberto"}
           </p>
         </div>
         {pending ? (
           <Beltinho
             pose="guarda"
             decorative
-            className="-my-2 -mr-2 [--beltinho-size:5.5rem] sm:[--beltinho-size:6rem]"
+            className="-my-3 -mr-2 [--beltinho-size:5.5rem] sm:[--beltinho-size:6rem]"
           />
         ) : null}
       </div>
@@ -211,19 +216,20 @@ function NextInvoiceCard({
               {formatBRL(invoice.amountCents)}
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-              <InvoiceStatusBadge
-                status={invoiceDisplayStatus(invoice.status, invoice.dueOn, today)}
-              />
+              <InvoiceStatusBadge status={invoiceDisplayStatus(invoice.status, invoice.overdue)} />
               <span className="text-muted-foreground tabular-nums">
                 Vence em {formatDateBR(invoice.dueOn)}
               </span>
             </div>
+            {invoice.paidCents > 0 ? (
+              <p className="text-muted-foreground text-sm tabular-nums">
+                Já pago {formatBRL(invoice.paidCents)}; falta {formatBRL(remaining)}.
+              </p>
+            ) : null}
           </div>
-          {pending ? (
-            <p className="text-muted-foreground -mt-1 text-sm text-pretty">
-              O pagamento é feito direto com a academia.
-            </p>
-          ) : null}
+          <p className="text-muted-foreground -mt-1 text-sm text-pretty">
+            O pagamento é feito direto com a academia.
+          </p>
         </>
       ) : (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
@@ -232,7 +238,7 @@ function NextInvoiceCard({
         </p>
       )}
       <div className="mt-auto pt-1">
-        <Link href={href} className={linkClass}>
+        <Link href={href} className={portalCardLinkClass}>
           Ver mensalidades
         </Link>
       </div>

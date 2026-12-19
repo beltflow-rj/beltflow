@@ -4,28 +4,12 @@ import { StatIcon } from "@/components/app/stat-card";
 import { BeltChip } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { BeltColor } from "@/lib/students/domain";
+import { type PortalCertificate, portalCertificatePdfPath } from "@/lib/data/portal";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { PortalEmptyState } from "./portal-empty";
 
-/** Certificado ativo (plano, 3.4); os cancelados não vêm. */
-export type PortalCertificate = {
-  id: string;
-  /** Número do certificado ("2026-0007"). */
-  number: string;
-  /** AAAA-MM-DD. */
-  issuedOn: string;
-  belt: BeltColor | null;
-  degree: number | null;
-};
-
 const NEW_TAB = "(abre em nova aba)";
-
-/** Rota do PDF pelo portal (a mesma renderização da 06a, conferida no banco). */
-export function portalCertificatePdfPath(slug: string, certificateId: string): string {
-  return `/portal/${encodeURIComponent(slug)}/certificados/${encodeURIComponent(certificateId)}/pdf`;
-}
 
 /**
  * Certificados com o número, a data e "Baixar PDF". O link é um <a> comum (a resposta é um arquivo)

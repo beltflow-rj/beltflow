@@ -2,39 +2,16 @@ import { Info } from "lucide-react";
 
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { Card } from "@/components/ui/card";
-import {
-  formatCompetence,
-  type InvoiceStatus,
-  PAYMENT_METHOD_LABELS,
-  type PaymentMethod,
-} from "@/lib/finance/domain";
+import type { PortalInvoice } from "@/lib/data/portal";
+import { formatCompetence, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { PortalEmptyState } from "./portal-empty";
 import { invoiceDisplayStatus } from "./view";
 
-/**
- * Uma mensalidade (plano, 3.4): competência, vencimento, valor final, situação e pagamentos. Sem
- * referência do pagamento, motivos, observações nem o desconto em detalhe.
- */
-export type PortalInvoice = {
-  id: string;
-  competence: string;
-  dueOn: string;
-  amountCents: number;
-  status: InvoiceStatus;
-  payments: readonly { id: string; paidOn: string; amountCents: number; method: PaymentMethod }[];
-};
-
 /** Mensalidades, da mais recente para a mais antiga. Sem botão de pagar: o pagamento é na academia. */
-export function PortalInvoices({
-  invoices,
-  today,
-}: {
-  invoices: readonly PortalInvoice[];
-  today: string;
-}) {
+export function PortalInvoices({ invoices }: { invoices: readonly PortalInvoice[] }) {
   if (invoices.length === 0) {
     return (
       <PortalEmptyState
@@ -63,7 +40,7 @@ export function PortalInvoices({
                     {formatCompetence(invoice.competence)}
                   </h2>
                   <InvoiceStatusBadge
-                    status={invoiceDisplayStatus(invoice.status, invoice.dueOn, today)}
+                    status={invoiceDisplayStatus(invoice.status, invoice.overdue)}
                   />
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -86,9 +63,9 @@ export function PortalInvoices({
                       {invoice.payments.length === 1 ? "Pagamento" : "Pagamentos"}
                     </h3>
                     <ul className="grid gap-1.5 text-sm">
-                      {invoice.payments.map((payment) => (
+                      {invoice.payments.map((payment, index) => (
                         <li
-                          key={payment.id}
+                          key={`${payment.paidOn}-${index}`}
                           className="flex flex-wrap justify-between gap-x-4 tabular-nums"
                         >
                           <span>

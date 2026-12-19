@@ -3,7 +3,6 @@ import {
   formatCompetence,
   type InvoiceDisplayStatus,
   type InvoiceStatus,
-  isOverdue,
 } from "@/lib/finance/domain";
 
 // Textos e caminhos do portal do aluno e do responsável (Sprint 07a), sem dependência de servidor.
@@ -121,10 +120,13 @@ export function formatWeekStreak(weeks: number | null | undefined): string | nul
   return n === 1 ? "1 semana seguida" : `${n} semanas seguidas`;
 }
 
-/** "Hoje", "Amanhã" ou "Segunda-feira, 22/12" para o dia de uma aula. */
-export function formatSessionDay(date: string, today: string): string {
-  if (date === today) return "Hoje";
-  if (date === addDaysIso(today, 1)) return "Amanhã";
+/**
+ * Dia de uma aula: "Segunda-feira, 22/12". Com `today` (AAAA-MM-DD, no fuso da academia), "Hoje" e
+ * "Amanhã" no lugar do nome do dia. O portal não lê o fuso da academia: sem `today`, sempre a data.
+ */
+export function formatSessionDay(date: string, today?: string | null): string {
+  if (today && date === today) return "Hoje";
+  if (today && date === addDaysIso(today, 1)) return "Amanhã";
   const d = new Date(`${date}T00:00:00Z`);
   const day = String(d.getUTCDate()).padStart(2, "0");
   const month = String(d.getUTCMonth() + 1).padStart(2, "0");
@@ -136,20 +138,27 @@ export function hhmm(time: string): string {
   return time.slice(0, 5);
 }
 
-/** Situação mostrada da mensalidade: "Vencida" quando está em aberto e o vencimento já passou. */
-export function invoiceDisplayStatus(
-  status: InvoiceStatus,
-  dueOn: string,
-  today: string,
-): InvoiceDisplayStatus {
-  return isOverdue(status, dueOn, today) ? "overdue" : status;
+/** Fim da aula pelo início e a duração: "19:00:00" + 90 → "20:30" (passa da meia-noite: volta a 00). */
+export function endTimeOf(start: string, durationMinutes: number): string {
+  const [h = 0, m = 0] = start.split(":").map(Number);
+  const total = (((h * 60 + m + Math.max(0, Math.round(durationMinutes))) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** Uma linha da grade semanal (turma em que o aluno está matriculado). */
+/** Situação mostrada da mensalidade: "Vencida" quando o banco diz que está em aberto e venceu. */
+export function invoiceDisplayStatus(
+  status: InvoiceStatus,
+  overdue: boolean,
+): InvoiceDisplayStatus {
+  return overdue && (status === "open" || status === "partial") ? "overdue" : status;
+}
+
+/** Uma linha da grade semanal (turma em que o aluno está matriculado), como o DAL devolve. */
 export type ScheduleSlot = {
   weekday: number;
-  startTime: string;
-  endTime: string;
+  /** HH:MM:SS. */
+  startsAt: string;
+  durationMinutes: number;
   className: string;
 };
 
@@ -157,11 +166,11 @@ export type ScheduleSlot = {
  * Grade agrupada por dia, de segunda a domingo (como a semana de treino é lida), com os horários
  * de cada dia em ordem. Dias sem aula ficam de fora.
  */
-export function groupScheduleByWeekday(
-  slots: readonly ScheduleSlot[],
-): { weekday: number; label: string; short: string; slots: ScheduleSlot[] }[] {
+export function groupScheduleByWeekday<T extends ScheduleSlot>(
+  slots: readonly T[],
+): { weekday: number; label: string; short: string; slots: T[] }[] {
   const order = (w: number) => (w + 6) % 7;
-  const byDay = new Map<number, ScheduleSlot[]>();
+  const byDay = new Map<number, T[]>();
   for (const slot of slots) {
     const list = byDay.get(slot.weekday) ?? [];
     list.push(slot);
@@ -174,7 +183,7 @@ export function groupScheduleByWeekday(
       label: WEEKDAY_LABELS[weekday] ?? String(weekday),
       short: WEEKDAY_SHORT_LABELS[weekday] ?? String(weekday),
       slots: [...list].sort(
-        (a, b) => a.startTime.localeCompare(b.startTime) || a.className.localeCompare(b.className),
+        (a, b) => a.startsAt.localeCompare(b.startsAt) || a.className.localeCompare(b.className),
       ),
     }));
 }

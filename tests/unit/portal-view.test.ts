@@ -8,6 +8,7 @@ import {
   formatTimeInBelt,
   formatWeekStreak,
   groupScheduleByWeekday,
+  endTimeOf,
   hhmm,
   invoiceDisplayStatus,
   isPortalTabActive,
@@ -102,24 +103,28 @@ describe("portal: textos", () => {
     expect(formatSessionDay("2026-12-19", "2026-12-19")).toBe("Hoje");
     expect(formatSessionDay("2026-12-20", "2026-12-19")).toBe("Amanhã");
     expect(formatSessionDay("2026-12-22", "2026-12-19")).toBe("Terça-feira, 22/12");
+    expect(formatSessionDay("2026-12-19")).toBe("Sábado, 19/12");
     expect(hhmm("19:00:00")).toBe("19:00");
+    expect(endTimeOf("19:00:00", 90)).toBe("20:30");
+    expect(endTimeOf("23:30", 60)).toBe("00:30");
   });
 
-  it("marca a mensalidade vencida no fuso da academia", () => {
-    expect(invoiceDisplayStatus("open", "2026-12-18", "2026-12-19")).toBe("overdue");
-    expect(invoiceDisplayStatus("open", "2026-12-19", "2026-12-19")).toBe("open");
-    expect(invoiceDisplayStatus("paid", "2026-12-01", "2026-12-19")).toBe("paid");
+  it("marca a mensalidade vencida como o banco diz", () => {
+    expect(invoiceDisplayStatus("open", true)).toBe("overdue");
+    expect(invoiceDisplayStatus("partial", true)).toBe("overdue");
+    expect(invoiceDisplayStatus("open", false)).toBe("open");
+    expect(invoiceDisplayStatus("paid", true)).toBe("paid");
   });
 
   it("agrupa a grade de segunda a domingo", () => {
     const days = groupScheduleByWeekday([
-      { weekday: 0, startTime: "10:00", endTime: "11:00", className: "Livre" },
-      { weekday: 3, startTime: "19:00", endTime: "20:00", className: "Adulto" },
-      { weekday: 1, startTime: "19:00", endTime: "20:00", className: "Adulto" },
-      { weekday: 1, startTime: "07:00", endTime: "08:00", className: "Manhã" },
+      { weekday: 0, startsAt: "10:00:00", durationMinutes: 60, className: "Livre" },
+      { weekday: 3, startsAt: "19:00:00", durationMinutes: 60, className: "Adulto" },
+      { weekday: 1, startsAt: "19:00:00", durationMinutes: 60, className: "Adulto" },
+      { weekday: 1, startsAt: "07:00:00", durationMinutes: 60, className: "Manhã" },
     ]);
     expect(days.map((d) => d.short)).toEqual(["Seg", "Qua", "Dom"]);
-    expect(days[0]?.slots.map((s) => s.startTime)).toEqual(["07:00", "19:00"]);
+    expect(days[0]?.slots.map((s) => s.startsAt)).toEqual(["07:00:00", "19:00:00"]);
   });
 
   it("conta as aulas", () => {

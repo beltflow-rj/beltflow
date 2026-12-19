@@ -5,19 +5,10 @@ import { StatCard } from "@/components/app/stat-card";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { ATTENDANCE_STATUS_LABELS, type AttendanceStatus } from "@/lib/classes/domain";
 import { formatDateLong } from "@/lib/classes/format";
+import type { PortalAttendanceEntry } from "@/lib/data/portal";
 
 import { PortalEmptyState } from "./portal-empty";
 import { formatClassCount, formatMonthHeading, formatRate, hhmm } from "./view";
-
-/** Uma aula da lista (plano, 3.4): data, turma e situação. Sem quem marcou nem outros alunos. */
-export type AttendanceEntry = {
-  id: string;
-  /** AAAA-MM-DD, na data local da academia. */
-  date: string;
-  className: string;
-  startTime: string | null;
-  status: AttendanceStatus;
-};
 
 export type AttendancePeriod = { rate: number | null; present: number; total: number };
 
@@ -53,12 +44,12 @@ export function PortalAttendance({
 }: {
   last30: AttendancePeriod;
   last90: AttendancePeriod;
-  entries: readonly AttendanceEntry[];
+  entries: readonly PortalAttendanceEntry[];
 }) {
   const sorted = [...entries].sort(
-    (a, b) => b.date.localeCompare(a.date) || (b.startTime ?? "").localeCompare(a.startTime ?? ""),
+    (a, b) => b.date.localeCompare(a.date) || b.startsAt.localeCompare(a.startsAt),
   );
-  const months = new Map<string, AttendanceEntry[]>();
+  const months = new Map<string, PortalAttendanceEntry[]>();
   for (const entry of sorted) {
     const key = entry.date.slice(0, 7);
     months.set(key, [...(months.get(key) ?? []), entry]);
@@ -91,7 +82,7 @@ export function PortalAttendance({
                   const style = STATUS_STYLE[entry.status];
                   return (
                     <li
-                      key={entry.id}
+                      key={`${entry.date}-${entry.startsAt}-${entry.className}`}
                       className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-3"
                     >
                       <div className="grid min-w-0">
@@ -99,8 +90,7 @@ export function PortalAttendance({
                           <time dateTime={entry.date}>{formatDateLong(entry.date)}</time>
                         </p>
                         <p className="text-muted-foreground text-sm break-words">
-                          {entry.className}
-                          {entry.startTime ? `, ${hhmm(entry.startTime)}` : ""}
+                          {entry.className}, {hhmm(entry.startsAt)}
                         </p>
                       </div>
                       <StatusPill tone={style.tone} icon={style.icon}>

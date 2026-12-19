@@ -2,23 +2,10 @@ import { Award } from "lucide-react";
 
 import { SectionCard } from "@/components/app/section-card";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
-import type { BeltColor } from "@/lib/students/domain";
+import type { PortalGraduation } from "@/lib/data/portal";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { PortalEmptyState } from "./portal-empty";
-
-/** Um passo da graduação (plano, 3.4): sem observação, justificativa nem passos anulados. */
-export type GraduationEntry = {
-  id: string;
-  /** AAAA-MM-DD. */
-  date: string;
-  belt: BeltColor;
-  degree: number | null;
-  /** Nome e faixa de quem aprovou, da cópia guardada no histórico. */
-  approverName: string | null;
-  approverBelt: BeltColor | null;
-  approverDegree: number | null;
-};
 
 /**
  * Linha do tempo das faixas e graus, do mais recente para o mais antigo. O primeiro passo é a faixa
@@ -28,7 +15,7 @@ export function GraduationTimeline({
   entries,
   forGuardian,
 }: {
-  entries: readonly GraduationEntry[];
+  entries: readonly PortalGraduation[];
   forGuardian: boolean;
 }) {
   if (entries.length === 0) {
@@ -43,7 +30,7 @@ export function GraduationTimeline({
       />
     );
   }
-  const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date));
+  const sorted = [...entries].sort((a, b) => b.graduatedOn.localeCompare(a.graduatedOn));
   return (
     <SectionCard
       title="Linha do tempo"
@@ -69,7 +56,7 @@ export function GraduationTimeline({
               </span>
               <div className={`grid min-w-0 gap-2 ${last ? "" : "pb-7"}`}>
                 <p className="text-muted-foreground text-sm font-semibold tabular-nums">
-                  <time dateTime={entry.date}>{formatDateBR(entry.date)}</time>
+                  <time dateTime={entry.graduatedOn}>{formatDateBR(entry.graduatedOn)}</time>
                   {current ? <span className="text-brand"> (faixa atual)</span> : null}
                 </p>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
