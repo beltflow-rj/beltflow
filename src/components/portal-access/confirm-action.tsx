@@ -1,0 +1,115 @@
+"use client";
+
+import { type ReactNode, useId, useRef, useState } from "react";
+import { flushSync, useFormStatus } from "react-dom";
+
+import { SubmitButton } from "@/components/forms/form-parts";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+function CancelButton({ onClick }: { onClick: () => void }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-11 rounded-full px-4"
+      disabled={pending}
+      onClick={onClick}
+    >
+      Cancelar
+    </Button>
+  );
+}
+
+/**
+ * Ação em dois passos, no próprio lugar (revogar, confirmar vínculo): o botão abre a pergunta e o
+ * "Confirmar …" + "Cancelar". O foco acompanha a troca, para quem usa teclado ou leitor de tela.
+ * Alvos de 44 px. `tone="destructive"` para o que tira acesso; `"brand"` para o que confirma.
+ */
+export function ConfirmAction({
+  children,
+  triggerAriaLabel,
+  question,
+  confirmLabel,
+  pendingLabel,
+  action,
+  fields,
+  tone = "destructive",
+}: {
+  /** Conteúdo do botão inicial (ícone + texto). */
+  children: ReactNode;
+  triggerAriaLabel?: string;
+  /** A pergunta ou a consequência, lida junto com o botão de confirmar. */
+  question: ReactNode;
+  confirmLabel: string;
+  pendingLabel: string;
+  action: (formData: FormData) => void;
+  fields?: Record<string, string>;
+  tone?: "destructive" | "brand";
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+
+  function open() {
+    flushSync(() => setConfirming(true));
+    confirmRef.current?.focus();
+  }
+
+  function cancel() {
+    flushSync(() => setConfirming(false));
+    triggerRef.current?.focus();
+  }
+
+  if (!confirming) {
+    return (
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="outline"
+        className={cn(
+          "h-11 rounded-full px-4",
+          tone === "destructive" ? "text-destructive hover:text-destructive" : null,
+        )}
+        aria-label={triggerAriaLabel}
+        onClick={open}
+      >
+        {children}
+      </Button>
+    );
+  }
+
+  return (
+    <form
+      action={action}
+      className={cn(
+        "grid w-full gap-3 rounded-2xl p-4",
+        tone === "destructive" ? "bg-destructive/5" : "bg-brand-soft",
+      )}
+    >
+      {Object.entries(fields ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <p id={questionId} className="text-sm font-semibold text-pretty">
+        {question}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton
+          ref={confirmRef}
+          variant={tone === "destructive" ? "destructive" : "default"}
+          className={cn(
+            "h-11 rounded-full px-5",
+            tone === "brand" ? "bg-brand text-white hover:bg-(--navy-deep)" : null,
+          )}
+          pendingLabel={pendingLabel}
+          aria-describedby={questionId}
+        >
+          {confirmLabel}
+        </SubmitButton>
+        <CancelButton onClick={cancel} />
+      </div>
+    </form>
+  );
+}
