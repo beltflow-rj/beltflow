@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { useRevealActive } from "./use-reveal-active";
 import {
   isPortalTabActive,
   PORTAL_TABS,
@@ -26,20 +27,21 @@ export const portalPillState = (active: boolean) =>
 /**
  * Abas do portal em pílulas no topo (Início, Graduação, Frequência, Mensalidades, Certificados,
  * Horários). No celular, a faixa rola na horizontal dentro dela mesma (a página não rola de lado) e
- * a aba aberta entra na tela. O filho escolhido pelo responsável (`?aluno=`) vai junto em toda aba.
+ * a aba aberta aparece inteira (useRevealActive). O filho escolhido pelo responsável (`?aluno=`) vai junto em toda aba.
  */
 export function PortalTabs({ slug }: { slug: string }) {
   const pathname = usePathname();
   const studentId = readStudentParam(useSearchParams().get(STUDENT_PARAM));
+  const listRef = useRef<HTMLUListElement>(null);
   const activeRef = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [pathname]);
+  useRevealActive(listRef, activeRef, pathname);
 
   return (
     <nav aria-label="Portal" className="min-w-0">
-      <ul className="border-border/80 bg-card flex snap-x scroll-px-1.5 [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain rounded-full border p-1.5 [&::-webkit-scrollbar]:hidden">
+      <ul
+        ref={listRef}
+        className="border-border/80 bg-card flex snap-x scroll-px-1.5 [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain rounded-full border p-1.5 [&::-webkit-scrollbar]:hidden"
+      >
         {PORTAL_TABS.map((tab) => {
           const active = isPortalTabActive(pathname, slug, tab.segment);
           return (

@@ -25,7 +25,11 @@ export default async function PortalAcademyLayout({
       academyName={portal.academy.name}
       accountName={portal.user.fullName || portal.user.email}
       accountRole={portalRoleLabel(portal.students.map((s) => s.relation))}
-      students={portal.students.map((s) => ({ studentId: s.studentId, fullName: s.studentName }))}
+      students={portal.students.map((s) => ({
+        studentId: s.studentId,
+        fullName: s.studentName,
+        relation: s.relation,
+      }))}
     >
       {children}
     </PortalShell>
