@@ -1,9 +1,13 @@
+import { Award, Building2, CirclePause } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
 import { AuthedShell } from "@/components/app/authed-shell";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { StatCard } from "@/components/app/stat-card";
 import { DegreeCertificatesToggle } from "@/components/certificates/degree-certificates-toggle";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/settings/status-pill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -25,6 +29,14 @@ const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 
+function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Plataforma (Super Admin, design v2): os números das academias, a criação de uma academia nova, a
+ * lista e o certificado nos graus. Mesmos dados e permissões de antes.
+ */
 export default async function PlatformPage() {
   await requireUser("/platform");
   if (!(await isPlatformAdmin())) notFound();
@@ -37,98 +49,152 @@ export default async function PlatformPage() {
     .select("id, name, slug, status, created_at, degree_certificates")
     .order("created_at", { ascending: false });
 
+  const list = academies ?? [];
+  const active = list.filter((a) => a.status === "active").length;
+  const suspended = list.length - active;
+  const withDegreeCertificates = list.filter((a) => a.degree_certificates).length;
+  const h2 = "text-xl font-extrabold tracking-[-0.02em]";
+
   return (
     <AuthedShell nextPath="/platform">
-      <h1 className="text-2xl font-bold">Plataforma</h1>
-      <p className="text-muted-foreground mt-1 text-sm">
-        Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um
-        convite.
-      </p>
+      <div className="grid gap-6 lg:gap-8">
+        <PageHeader
+          title="Plataforma"
+          description="Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um convite."
+          action={<ActionLink href="#nova-academia">Nova academia</ActionLink>}
+        />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_3fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Nova academia</h2>
-            </CardTitle>
-            <CardDescription>
-              Cria a academia e gera um convite de dono vinculado ao e-mail informado.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <CreateAcademyForm />
-          </CardContent>
-        </Card>
+        {list.length > 0 ? (
+          <section aria-label="Números da plataforma" className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              title="Academias ativas"
+              icon={<Building2 />}
+              tone="navy"
+              value={active}
+              support={`de ${count(list.length, "academia cadastrada", "academias cadastradas")}`}
+            />
+            <StatCard title="Suspensas" icon={<CirclePause />} tone="amber" value={suspended} />
+            <StatCard
+              title="Certificado nos graus"
+              icon={<Award />}
+              tone="purple"
+              value={withDegreeCertificates}
+              support={
+                withDegreeCertificates === 1
+                  ? "academia com a opção ligada"
+                  : "academias com a opção ligada"
+              }
+            />
+          </section>
+        ) : null}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Academias</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="overflow-x-auto">
-            {!academies?.length ? (
-              <p className="text-muted-foreground text-sm">Nenhuma academia cadastrada.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Nome</TableHead>
-                    <TableHead>Identificador</TableHead>
-                    <TableHead>Situação</TableHead>
-                    <TableHead>Criada em</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {academies.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell className="font-medium">{a.name}</TableCell>
-                      <TableCell className="font-mono text-xs">{a.slug}</TableCell>
-                      <TableCell>
-                        <Badge variant={a.status === "active" ? "secondary" : "destructive"}>
-                          {a.status === "active" ? "Ativa" : "Suspensa"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{dateFormatter.format(new Date(a.created_at))}</TableCell>
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Card id="nova-academia" className="scroll-mt-24">
+            <CardHeader>
+              <CardTitle>
+                <h2 className={h2}>Nova academia</h2>
+              </CardTitle>
+              <CardDescription>
+                Cria a academia e gera um convite de dono vinculado ao e-mail informado.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <CreateAcademyForm />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2 className={h2}>Academias</h2>
+              </CardTitle>
+              {list.length > 0 ? (
+                <CardDescription>
+                  {count(list.length, "academia", "academias")}, da mais nova para a mais antiga.
+                </CardDescription>
+              ) : null}
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              {list.length === 0 ? (
+                <p className="text-muted-foreground text-sm">Nenhuma academia cadastrada.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Academia</TableHead>
+                      <TableHead>Situação</TableHead>
+                      <TableHead className="text-right">Criada em</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                  </TableHeader>
+                  <TableBody>
+                    {list.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <InitialsAvatar name={a.name} />
+                            <div className="grid min-w-0">
+                              <span className="font-bold wrap-anywhere whitespace-normal">
+                                {a.name}
+                              </span>
+                              <span className="text-muted-foreground font-mono text-xs wrap-anywhere">
+                                {a.slug}
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {a.status === "active" ? (
+                            <StatusPill tone="active">Ativa</StatusPill>
+                          ) : (
+                            <StatusPill tone="danger">Suspensa</StatusPill>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {dateFormatter.format(new Date(a.created_at))}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-      {academies?.length ? (
-        <Card className="mt-6 max-w-2xl">
-          <CardHeader>
-            <CardTitle>
-              <h2>Certificado nos graus</h2>
-            </CardTitle>
-            <CardDescription>
-              Toda troca de faixa gera certificado. Ligue aqui para a academia que também quer
-              certificado a cada grau.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y">
-              {academies.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
-                >
-                  <span className="min-w-0 font-medium wrap-anywhere">{a.name}</span>
-                  <DegreeCertificatesToggle
-                    academyId={a.id}
-                    academyName={a.name}
-                    enabled={a.degree_certificates}
-                  />
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ) : null}
+        {list.length > 0 ? (
+          <Card className="xl:max-w-3xl">
+            <CardHeader>
+              <CardTitle>
+                <h2 className={h2}>Certificado nos graus</h2>
+              </CardTitle>
+              <CardDescription>
+                Toda troca de faixa gera certificado. Ligue aqui para a academia que também quer
+                certificado a cada grau.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-border/70 divide-y">
+                {list.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <InitialsAvatar name={a.name} className="size-9 text-xs" />
+                      <span className="min-w-0 font-semibold wrap-anywhere">{a.name}</span>
+                    </span>
+                    <DegreeCertificatesToggle
+                      academyId={a.id}
+                      academyName={a.name}
+                      enabled={a.degree_certificates}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
     </AuthedShell>
   );
 }
