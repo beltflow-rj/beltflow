@@ -15,17 +15,18 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    // A chamada no celular e o financeiro no celular só rodam no projeto "mobile" (os specs também se
+    // A chamada, o financeiro e os certificados no celular só rodam no projeto "mobile" (os specs também se
     // pulam fora dele). A graduação roda nos dois projetos (no "mobile", as telas em 375 px).
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /(attendance|finance)-mobile\.spec\.ts/,
+      testIgnore: /(attendance|finance|certificates)-mobile\.spec\.ts/,
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
-      testMatch: /(responsive|attendance-mobile|finance-mobile|graduation)\.spec\.ts/,
+      testMatch:
+        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation)\.spec\.ts/,
     },
   ],
   webServer: {
