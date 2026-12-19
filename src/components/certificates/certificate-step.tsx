@@ -86,11 +86,21 @@ export function CertificateStep({
       ) : null}
       {active && canRevoke ? (
         <RevokeCertificate
-          key={active.id}
+          key={graduationId}
           slug={slug}
           certificateId={active.id}
           label={`nº ${active.number} de ${studentLabel}`}
           revoked={false}
+        />
+      ) : !active && revoked[0] ? (
+        // Mesma posição e mesma chave do formulário de antes: depois do cancelamento (a página
+        // recarrega sem o ativo), a confirmação "Certificado cancelado." continua na tela.
+        <RevokeCertificate
+          key={graduationId}
+          slug={slug}
+          certificateId={revoked[0].id}
+          label={`nº ${revoked[0].number} de ${studentLabel}`}
+          revoked
         />
       ) : null}
       {canIssue ? (
