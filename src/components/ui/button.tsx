@@ -25,7 +25,7 @@ const buttonVariants = cva(
         // 3,68:1, que só passa como texto grande (WCAG: 18,66 px em negrito), por isso o texto é de
         // 19 px em negrito; o hover escurece para #C94A26 (4,68:1). Altura mínima de 48 px.
         action:
-          "min-h-12 gap-2 rounded-full bg-action px-5 text-[1.1875rem] leading-tight font-bold text-action-foreground shadow-[0_8px_20px_-10px_rgb(228_87_53/0.7)] transition-[background-color,transform] duration-150 ease-(--ease-brand) hover:bg-action-hover active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-action/40 [&_svg:not([class*='size-'])]:size-5",
+          "rounded-full bg-action text-[1.1875rem] leading-tight font-bold text-action-foreground shadow-[0_8px_20px_-10px_rgb(228_87_53/0.7)] transition-[background-color,transform] duration-150 ease-(--ease-brand) hover:bg-action-hover active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-action/40 [&_svg:not([class*='size-'])]:size-5",
       },
       size: {
         default:
@@ -41,6 +41,8 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
       },
     },
+    // A ação principal tem altura e respiro próprios em qualquer tamanho (vêm depois de `size`).
+    compoundVariants: [{ variant: "action", class: "h-12 gap-2 px-5" }],
     defaultVariants: {
       variant: "default",
       size: "default",
