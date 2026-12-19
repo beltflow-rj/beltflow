@@ -32,10 +32,12 @@ const MIGRATIONS = [
   "supabase/migrations/20261221000100_graduation.sql",
   "supabase/migrations/20261221000200_graduation_performance.sql",
   "supabase/migrations/20261221000300_graduation_history_order.sql",
+  "supabase/migrations/20261221000400_graduation_explicit_types.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
-const [SQL, SQL04, SQL04P, SQL04H] = MIGRATIONS;
+// SQL04T recria step_criteria, approve_graduation e confirm_starting_belt (tipos explícitos).
+const [SQL, SQL04, SQL04P, SQL04H, SQL04T] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -314,7 +316,7 @@ const MUTATIONS = [
   ],
   [
     "G14 approve_graduation sem a exceção juvenile_purple",
-    SQL04,
+    SQL04T,
     "'juvenile_blue', 'juvenile_purple')",
     "'juvenile_blue')",
   ],
@@ -332,7 +334,7 @@ const MUTATIONS = [
   ],
   [
     "G17 approve_graduation sem for update",
-    SQL04,
+    SQL04T,
     "where s.id = p_student_id for update;\n  if v_s.profile_id is not null and v_s.profile_id = (select auth.uid()) then raise exception 'cannot_graduate_self'; end if;\n  if not private.student_graduable(v_s) then raise exception 'student_not_graduable'; end if;\n\n  select * into v_rank",
     "where s.id = p_student_id;\n  if v_s.profile_id is not null and v_s.profile_id = (select auth.uid()) then raise exception 'cannot_graduate_self'; end if;\n  if not private.student_graduable(v_s) then raise exception 'student_not_graduable'; end if;\n\n  select * into v_rank",
   ],
@@ -344,9 +346,9 @@ const MUTATIONS = [
   ],
   [
     "G19 approve_graduation altera o histórico",
-    SQL04,
-    "  perform private.refresh_student_rank(v_s.id);\n  return v_id;\nend;\n$$;\n\n-- Anulação",
-    "  update public.graduations set notes = notes where id = v_id;\n  perform private.refresh_student_rank(v_s.id);\n  return v_id;\nend;\n$$;\n\n-- Anulação",
+    SQL04T,
+    "    raise exception 'graduation_not_forward';\n  end;\n\n  perform private.refresh_student_rank(v_s.id);",
+    "    raise exception 'graduation_not_forward';\n  end;\n\n  update public.graduations set notes = notes where id = v_id;\n  perform private.refresh_student_rank(v_s.id);",
   ],
   [
     "G20 guard volta a ter pg_trigger_depth",
@@ -417,7 +419,7 @@ const MUTATIONS = [
   ],
   [
     "G32 step_criteria lê outra versão do template",
-    SQL04P,
+    SQL04T,
     "where r.template_version = 'ibjjf-3.3-2026-06' and r.track = v_cur_track",
     "where r.template_version = 'ibjjf-3.3-2026-07' and r.track = v_cur_track",
   ],
