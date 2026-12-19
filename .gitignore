@@ -34,3 +34,9 @@ npm-debug.log*
 
 # Referências visuais de terceiros (uso interno, não publicar)
 brand/references/
+
+# Referências visuais de terceiros (direção de design): ficam com o projeto, mas não vão para o
+# repositório público. Ver docs/design/referencias/README.md.
+docs/design/referencias/*.png
+docs/design/referencias/*.webp
+docs/design/referencias/*.jpg
