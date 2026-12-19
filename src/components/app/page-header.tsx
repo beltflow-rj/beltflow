@@ -35,7 +35,7 @@ export function PageHeader({
           <p className="text-muted-foreground max-w-[65ch] text-base text-pretty">{description}</p>
         ) : null}
       </div>
-      {action ? <div className="flex shrink-0 flex-wrap gap-3">{action}</div> : null}
+      {action ? <div className="flex min-w-0 flex-wrap gap-3">{action}</div> : null}
     </div>
   );
 }
