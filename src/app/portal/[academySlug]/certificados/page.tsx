@@ -21,7 +21,10 @@ export default async function PortalCertificatesPage({
     <>
       <PortalPageTitle
         title="Certificados"
-        description="Os certificados de faixa e de grau emitidos pela academia."
+        description="Os seus certificados de faixa e de grau, emitidos pela academia."
+        guardianDescription={(name) =>
+          `Os certificados de faixa e de grau de ${name}, emitidos pela academia.`
+        }
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}
       />

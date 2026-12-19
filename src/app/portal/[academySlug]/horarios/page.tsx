@@ -21,7 +21,8 @@ export default async function PortalSchedulePage({
     <>
       <PortalPageTitle
         title="Horários"
-        description="A grade das turmas em que você está matriculado."
+        description="A grade das turmas da sua matrícula."
+        guardianDescription={(name) => `A grade das turmas da matrícula de ${name}.`}
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}
       />

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 // Sem "use client": usado tanto pela página (servidor) quanto pela lista de responsáveis (cliente).
 
-const contactClass = "inline-flex min-h-10 max-w-full items-center gap-1.5";
+const contactClass = "inline-flex min-h-11 max-w-full items-center gap-1.5";
 const linkClass = "text-primary font-semibold underline-offset-4 hover:underline";
 
 /** Telefone que disca ao tocar (tel: +55). Número incompleto aparece só como texto. */

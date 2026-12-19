@@ -22,7 +22,7 @@ export default async function PortalGraduationPage({
     <>
       <PortalPageTitle
         title="Graduação"
-        description="As suas faixas e graus, com a data e o mestre que aprovou."
+        description="As suas faixas e graus, com a data e quem aprovou."
         studentName={portal.student.studentName}
         forGuardian={forGuardian}
       />

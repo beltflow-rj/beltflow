@@ -12,9 +12,16 @@ import { formatClassCount, formatMonthHeading, formatRate, hhmm } from "./view";
 
 export type AttendancePeriod = { rate: number | null; present: number; total: number };
 
-const STATUS_STYLE: Record<AttendanceStatus, { tone: StatusTone; icon: typeof CircleCheck }> = {
+/**
+ * Cor de cada marcação, como na chamada da equipe (design v2): Presente em verde, Falta em laranja
+ * (não em vermelho: falta não é erro) e Justificada em azul. Sempre com ícone e texto.
+ */
+const STATUS_STYLE: Record<
+  AttendanceStatus,
+  { tone: StatusTone; icon: typeof CircleCheck; className?: string }
+> = {
   present: { tone: "active", icon: CircleCheck },
-  absent: { tone: "danger", icon: CircleX },
+  absent: { tone: "danger", icon: CircleX, className: "bg-action-soft text-action-ink" },
   excused: { tone: "info", icon: CircleSlash },
 };
 
@@ -93,7 +100,7 @@ export function PortalAttendance({
                           {entry.className}, {hhmm(entry.startsAt)}
                         </p>
                       </div>
-                      <StatusPill tone={style.tone} icon={style.icon}>
+                      <StatusPill tone={style.tone} icon={style.icon} className={style.className}>
                         {ATTENDANCE_STATUS_LABELS[entry.status]}
                       </StatusPill>
                     </li>
