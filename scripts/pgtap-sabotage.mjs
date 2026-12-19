@@ -1,28 +1,26 @@
 /* eslint-disable no-console -- script de linha de comando: o console é a saída dele */
-// Sabotagens do pgTAP da Sprint 03: prova que os testes do banco pegam regras quebradas. Cada
-// sabotagem quebra UMA regra (janela do professor, policy, falta de afastado, resumo de
-// frequência, avulso, grant, FK composta, isolamento, papéis, fuso, percentual do financeiro) e,
-// na mesma transação, roda os arquivos de teste da Sprint 03. Pelo menos um teste tem de falhar.
+// Sabotagens do pgTAP: prova que os testes do banco pegam regras quebradas. Cada sabotagem quebra
+// UMA regra e, na mesma transação, roda os arquivos de teste da sprint dela. Pelo menos um teste
+// tem de falhar. Sprint 03 (arquivos 12 a 15): janela do professor, policy, falta de afastado,
+// resumo de frequência, avulso, grant, FK composta, isolamento, papéis, fuso, percentual do
+// financeiro. Sprint 04 (arquivos 16 a 19, seção 8 do plano): marca, passo para trás,
+// imutabilidade, trigger do aprovador, RLS, elegibilidade, contagem de aulas, idade do ano,
+// passagem aos 16, anulação e trava da faixa declarada.
 //
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs
-// Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar.
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04] (sem argumento, as duas sprints).
+// Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
+// que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TESTS = path.join(ROOT, "supabase", "tests", "database");
 const CONTAINER = "supabase_db_beltflow";
-const FILES = [
-  "12_classes_isolation",
-  "13_classes_roles",
-  "14_attendance_rules",
-  "15_classes_constraints",
-];
 const APPLIED = "SABOTAGEM_APLICADA";
 
 /** Troca um trecho do corpo de uma função; falha se o trecho não existir mais. */
@@ -39,7 +37,7 @@ function literal(text) {
   return `'${text.replaceAll("'", "''")}'`;
 }
 
-const SABOTAGES = [
+const SPRINT_03 = [
   [
     "S1 chamada sem a janela de 48 h do professor",
     replaceInFunction(
@@ -130,6 +128,168 @@ alter table public.attendance add constraint attendance_student_id_fkey
       "floor(p_present * 100.0 / (p_present + p_absent))",
     ),
   ],
+];
+
+/** Sprint 04 (graduação). As assinaturas são as das definições em vigor (migrations 000100 a 000300). */
+const STEP_CRITERIA =
+  "private.step_criteria(public.students, public.student_ranks, public.belt_levels, smallint, date, text[], jsonb)";
+const SPRINT_04 = [
+  [
+    "S13 professor aprova sem a marca",
+    replaceInFunction(
+      "S13",
+      "private.require_approver(uuid)",
+      "if v_role = 'instructor' and not private.has_permission(p_academy_id, 'graduation.approve') then",
+      "if false then",
+    ),
+  ],
+  [
+    "S14 aprovação aceita passo para trás",
+    replaceInFunction(
+      "S14",
+      "public.approve_graduation(uuid, uuid, smallint, date, text[], text, text)",
+      "if not (v_l.position > v_cur.position or (v_l.id = v_cur.id and p_degree > v_rank.degree)) then",
+      "if false then",
+    ),
+  ],
+  [
+    "S15 trigger de imutabilidade desligado",
+    "alter table public.graduations disable trigger graduations_immutable;",
+  ],
+  [
+    "S16 guard volta a ter a exceção de pg_trigger_depth",
+    replaceInFunction(
+      "S16",
+      "private.graduations_guard()",
+      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+      "if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+    ),
+  ],
+  [
+    "S17 trigger do aprovador desligado",
+    "alter table public.graduations disable trigger graduations_approver;",
+  ],
+  [
+    "S18 financeiro lê o histórico",
+    "alter policy graduations_select on public.graduations using (private.is_academy_member(academy_id));",
+  ],
+  [
+    "S19 histórico sem filtro de academia",
+    "alter policy graduations_select on public.graduations using (true);",
+  ],
+  [
+    "S20 elegibilidade sem o filtro de academia",
+    replaceInFunction(
+      "S20",
+      "public.graduation_eligibility(uuid, uuid, date)",
+      "where s.academy_id = p_academy_id\n      and (case when p_student_id is null",
+      "where true\n      and (case when p_student_id is null",
+    ),
+  ],
+  [
+    "S21 admin liga a marca",
+    replaceInFunction(
+      "S21",
+      "public.set_graduation_approver(uuid, boolean)",
+      "private.require_role(v_m.academy_id, array['owner']::public.academy_role[])",
+      "private.require_role(v_m.academy_id, array['owner', 'admin']::public.academy_role[])",
+    ),
+  ],
+  [
+    "S22 financeiro vê a elegibilidade",
+    replaceInFunction(
+      "S22",
+      "public.graduation_eligibility(uuid, uuid, date)",
+      "private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[])",
+      "private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[])",
+    ),
+  ],
+  [
+    "S23 falta justificada conta como presença",
+    [
+      replaceInFunction(
+        "S23a",
+        STEP_CRITERIA,
+        "a.status = 'present'",
+        "a.status in ('present', 'excused')",
+      ),
+      replaceInFunction(
+        "S23b",
+        "public.graduation_eligibility(uuid, uuid, date)",
+        "a.status = 'present'",
+        "a.status in ('present', 'excused')",
+      ),
+      replaceInFunction(
+        "S23c",
+        "private.classes_attended(uuid, date, date)",
+        "a.status = 'present'",
+        "a.status in ('present', 'excused')",
+      ),
+    ].join("\n"),
+  ],
+  [
+    "S24 idade exata no lugar da idade do ano",
+    replaceInFunction(
+      "S24",
+      "private.graduation_age(date, date)",
+      "extract(year from p_on)::integer - extract(year from p_birth_date)::integer",
+      "extract(year from age(p_on, p_birth_date))::integer",
+    ),
+  ],
+  [
+    "S25 passagem aos 16 com tempo e graus",
+    replaceInFunction("S25", STEP_CRITERIA, "if v_is_transition then", "if false then"),
+  ],
+  [
+    "S26 anulação não recalcula a faixa atual",
+    replaceInFunction(
+      "S26",
+      "public.void_graduation(uuid, text)",
+      "perform private.refresh_student_rank(v_g.student_id);",
+      "",
+    ),
+  ],
+  [
+    "S27 faixa declarada destrava ao anular o ponto de partida",
+    replaceInFunction(
+      "S27",
+      "public.update_student(uuid, text, date, text, text, date, public.belt_color, smallint)",
+      "and exists (select 1 from public.graduations g where g.student_id = v_s.id) then",
+      "and exists (select 1 from public.graduations g where g.student_id = v_s.id and g.voided_at is null) then",
+    ),
+  ],
+  [
+    "S28 professor anula o passo de outro aprovador",
+    replaceInFunction(
+      "S28",
+      "public.void_graduation(uuid, text)",
+      "if private.actor_role(v_g.academy_id) <> 'owner' and v_g.approved_by <> (select auth.uid()) then",
+      "if false then",
+    ),
+  ],
+];
+
+const GROUPS = [
+  {
+    sprint: "03",
+    files: [
+      "12_classes_isolation",
+      "13_classes_roles",
+      "14_attendance_rules",
+      "15_classes_constraints",
+    ],
+    sabotages: SPRINT_03,
+  },
+  {
+    sprint: "04",
+    files: [
+      "16_graduation_isolation",
+      "17_graduation_roles",
+      "18_graduation_rules",
+      "19_graduation_constraints",
+    ],
+    sabotages: SPRINT_04,
+  },
 ];
 
 const FINGERPRINT = `select 'FP:' || md5(string_agg(x, '|' order by x)) from (
@@ -225,42 +385,63 @@ const fingerprint = () =>
     .find((line) => line.startsWith("FP:"));
 
 let problems = 0;
+let pending = 0;
+let total = 0;
 const before = fingerprint();
 if (!before) {
   console.error(`Sem resposta do banco: o contêiner ${CONTAINER} está rodando?`);
   process.exit(1);
 }
 
-for (const file of FILES) {
-  const result = run(file);
-  const clean =
-    result.applied && result.notOk === 0 && result.errors === 0 && result.ok === result.plan;
-  if (!clean) problems += 1;
-  console.log(
-    `sem sabotagem ${file.padEnd(24)} ${clean ? "verde" : "FALHOU"} (${result.ok}/${result.plan}) ${result.firstError}`,
-  );
-}
+const only = process.argv[2];
+for (const { sprint, files, sabotages } of GROUPS) {
+  if (only && only !== sprint) continue;
+  console.log(`\n--- Sprint ${sprint} ---`);
+  const present = files.filter((file) => existsSync(path.join(TESTS, `${file}.sql`)));
+  const missing = files.filter((file) => !present.includes(file));
+  if (missing.length > 0) console.log(`AVISO: arquivos ainda ausentes: ${missing.join(", ")}`);
 
-for (const [name, sql] of SABOTAGES) {
-  const caughtBy = [];
-  let applied = true;
-  for (const file of FILES) {
-    const result = run(file, sql);
-    if (!result.applied) {
-      applied = false;
-      console.log(`${name.padEnd(48)} NÃO APLICOU: ${result.firstError}`);
-      break;
+  for (const file of present) {
+    const result = run(file);
+    const clean =
+      result.applied && result.notOk === 0 && result.errors === 0 && result.ok === result.plan;
+    if (!clean) problems += 1;
+    console.log(
+      `sem sabotagem ${file.padEnd(26)} ${clean ? "verde" : "FALHOU"} (${result.ok}/${result.plan}) ${result.firstError}`,
+    );
+  }
+
+  for (const [name, sql] of sabotages) {
+    total += 1;
+    const caughtBy = [];
+    let applied = true;
+    for (const file of present) {
+      const result = run(file, sql);
+      if (!result.applied) {
+        applied = false;
+        console.log(`${name.padEnd(56)} NÃO APLICOU: ${result.firstError}`);
+        break;
+      }
+      if (result.notOk > 0 || result.errors > 0 || result.ok !== result.plan) {
+        caughtBy.push(`${file} (${result.notOk} falha(s)${result.errors ? ", erro" : ""})`);
+      }
     }
-    if (result.notOk > 0 || result.errors > 0 || result.ok !== result.plan) {
-      caughtBy.push(`${file} (${result.notOk} falha(s)${result.errors ? ", erro" : ""})`);
+    if (!applied) {
+      problems += 1;
+      continue;
+    }
+    if (caughtBy.length > 0) {
+      console.log(`${name.padEnd(56)} PEGA: ${caughtBy.join("; ")}`);
+    } else if (missing.length > 0) {
+      pending += 1;
+      console.log(
+        `${name.padEnd(56)} PENDENTE (escapou dos presentes; faltam ${missing.join(", ")})`,
+      );
+    } else {
+      problems += 1;
+      console.log(`${name.padEnd(56)} ESCAPOU`);
     }
   }
-  if (!applied) {
-    problems += 1;
-    continue;
-  }
-  if (caughtBy.length === 0) problems += 1;
-  console.log(`${name.padEnd(48)} ${caughtBy.length ? `PEGA: ${caughtBy.join("; ")}` : "ESCAPOU"}`);
 }
 
 const after = fingerprint();
@@ -269,6 +450,6 @@ if (after !== before) {
   console.error("O schema mudou depois das rodadas: alguma transação não foi desfeita.");
 }
 console.log(
-  `\n${SABOTAGES.length} sabotagens; ${problems} problema(s). Schema intacto: ${after === before}.`,
+  `\n${total} sabotagens; ${problems} problema(s); ${pending} pendente(s). Schema intacto: ${after === before}.`,
 );
-if (problems > 0) process.exitCode = 1;
+if (problems > 0 || pending > 0) process.exitCode = 1;

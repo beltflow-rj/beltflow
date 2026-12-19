@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — 2026-12-19 — Sprint 04: graduação
+### Adicionado
+- **Graduação (`/graduation`):** cinco listas ("Passagem para o adulto", "Prontos para avaliação", "Próximos", "Sem critério definido" e "Faixa a confirmar"), com filtro de trilha e busca; um cartão por aluno com a faixa atual, os passos e cada critério com a origem (IBJJF ou academia). Elegibilidade não é aprovação: o app mostra quem está pronto; quem gradua é o mestre.
+- **Aprovar graduação** (dono e professores com "Aprova graduações"): destino já no próximo passo, data (a situação é recalculada nessa data), exceções oficiais que valem para o passo, observação, justificativa e selos separados ("Fora da regra da IBJJF", "Fora do critério da academia"), avisos do aprovador e confirmação.
+- **Confirmar faixa atual:** o ponto de partida do histórico, com a faixa declarada já preenchida; a declarada trava na primeira confirmação.
+- **Ficha do aluno:** seção "Graduação" com a faixa atual, os passos, o histórico com quem aprovou e os selos, e "Anular" só no passo mais recente, com motivo.
+- **Critérios de graduação:** abas Infantil e Adulto, regra oficial só para leitura e critérios da academia editáveis pelo dono, com as sugestões da IBJJF (trimestral e quadrimestral).
+- **Equipe:** "Aprova graduações" com interruptor para o dono; aviso quando falta a ficha de professor com faixa.
+- **Lista de alunos, cabeçalho da ficha e início:** faixa atual (ou a declarada, com o rótulo "declarada"); card "Graduação" no início e item no menu.
+- **Banco:** 4 tabelas (`belt_systems`, `belt_levels`, `graduations`, `student_ranks`), regras oficiais da IBJJF v3.3 em tabela privada, 7 RPCs, histórico imutável, trigger do aprovador e seed com o login `demo.aprovador@beltflow.test`. Migrations `20261221000100` a `20261221000500`.
+### Segurança
+- Só o dono altera a ficha de professor de quem aprova graduação (S4-SEC-01).
+### Desempenho
+- Elegibilidade de 500 alunos com 20 mil presenças em cerca de 190 ms no banco local (eram 4,3 s na primeira versão).
+### Testes
+- 1399 unitários, 966 asserções pgTAP (446 novas), 83 E2E (26 novos da graduação, computador e celular), 99 mutações e 28 sabotagens, todas pegas. Relatório: `docs/sprints/SPRINT_04.md`.
+
 ## 0.4.0 — 2026-12-18 — Sprint 03: turmas, horários, aulas e frequência
 ### Adicionado
 - **Chamada (`/attendance`):**

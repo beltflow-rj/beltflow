@@ -44,8 +44,11 @@ const EXPECTED = {
 type Sprint03Permission = keyof typeof EXPECTED;
 
 describe("can.* (matriz da Sprint 03)", () => {
-  it("can tem exatamente as permissões da Sprint 02 e da Sprint 03", () => {
-    expect(Object.keys(can).sort()).toEqual([...SPRINT_02, ...Object.keys(EXPECTED)].sort());
+  // O conjunto exato de can.* (com as chaves da Sprint 04) fica em graduation-permissions.test.ts.
+  it("can tem todas as permissões da Sprint 02 e da Sprint 03", () => {
+    expect(Object.keys(can)).toEqual(
+      expect.arrayContaining([...SPRINT_02, ...Object.keys(EXPECTED)]),
+    );
   });
 
   for (const permission of Object.keys(EXPECTED) as Sprint03Permission[]) {

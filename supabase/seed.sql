@@ -249,3 +249,136 @@ begin
     end if;
   end loop;
 end $$;
+
+-- =============================================================================
+-- Sprint 04 — graduação da Academia Demo (dados 100% fictícios)
+-- Login novo: demo.aprovador@beltflow.test (senha BeltFlow2026), professor com a marca
+-- "Aprova graduações", ligado à "Professora Convidada (teste)" (preta, 1 grau: caso do aviso
+-- na promoção à preta). O demo.professor@ continua sem a marca.
+-- Tudo passa pelas RPCs, com o JWT do aprovador sintético (como os pgTAP fazem): nenhuma
+-- graduação nasce sem aprovador. Casos: a maioria com a faixa confirmada (a declarada, com o grau
+-- limitado aos graus da faixa), um em cada quatro ainda "a confirmar", passagem para o adulto aos
+-- 16, ex-azul juvenil (redução III b), marrom pronto para a preta, uma graduação anulada.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_approver uuid := 'b0000000-0000-4000-8000-000000000005';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_year int := extract(year from private.today_in('d0000000-0000-4000-8000-000000000001'))::int;
+  v_s record;
+  v_level public.belt_levels;
+  v_track public.belt_track;
+  v_degree smallint;
+  v_since date;
+  v_n int := 0;
+  v_student uuid;
+  v_grad uuid;
+
+begin
+  -- Login e vínculo do aprovador sintético.
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_approver, 'authenticated', 'authenticated', 'demo.aprovador@beltflow.test',
+    extensions.crypt('BeltFlow2026', extensions.gen_salt('bf')), now(),
+    '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', 'Professora Convidada (teste)'), now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_approver, v_approver::text,
+    jsonb_build_object('sub', v_approver, 'email', 'demo.aprovador@beltflow.test', 'email_verified', true), 'email', now(), now(), now());
+  insert into public.academy_memberships (academy_id, user_id, role, permissions)
+  values (v_academy, v_approver, 'instructor', array['graduation.approve']);
+  update public.instructors set membership_id = (select m.id from public.academy_memberships m
+    where m.academy_id = v_academy and m.user_id = v_approver)
+  where academy_id = v_academy and full_name = 'Professora Convidada (teste)';
+
+  -- Casos especiais (alunos novos, todos ativos e adultos de cadastro, salvo a passagem).
+  insert into public.students (academy_id, full_name, birth_date, phone, status, registration_number, enrolled_on,
+    declared_belt, declared_degree, data_notice_version, created_by)
+  values
+    (v_academy, 'Teo Passagem (fictício)', make_date(v_year - 16, 3, 10), null, 'active', 31, v_today - 400,
+     'orange', 1, 'demo-v1', v_owner),
+    (v_academy, 'Bia Ex-azul Juvenil (fictício)', make_date(v_year - 20, 5, 2), '20997000031', 'active', 32, v_today - 900,
+     'blue', 0, 'demo-v1', v_owner),
+    (v_academy, 'Marco Marrom (fictício)', date '1988-07-14', '20997000032', 'active', 33, v_today - 1500,
+     'brown', 4, 'demo-v1', v_owner),
+    (v_academy, 'Nina Anulada (fictício)', date '1995-02-20', '20997000033', 'active', 34, v_today - 700,
+     'white', 2, 'demo-v1', v_owner);
+  -- Teo é menor (16 no ano): ativo só com responsável legal.
+  insert into public.guardians (id, academy_id, full_name, phone, created_by)
+  values ('e0000000-0000-4000-8000-000000000031', v_academy, 'Responsável Passagem (fictício)', '2098800031', v_owner);
+  insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, linked_by)
+  select v_academy, s.id, 'e0000000-0000-4000-8000-000000000031', 'mother', true, v_owner
+  from public.students s where s.academy_id = v_academy and s.registration_number = 31;
+  update public.academy_counters set next_registration = 35 where academy_id = v_academy;
+
+  -- A partir daqui, como o aprovador sintético.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_approver, 'role', 'authenticated')::text, true);
+
+  -- Ponto de partida dos alunos do cadastro (registro 1 a 30): um em cada quatro fica "a confirmar".
+  for v_s in
+    select s.* from public.students s
+    where s.academy_id = v_academy and s.registration_number <= 30 and s.declared_belt is not null
+      and s.archived_at is null and s.status in ('active', 'experimental', 'on_leave')
+    order by s.registration_number
+  loop
+    v_n := v_n + 1;
+    continue when v_s.registration_number % 4 = 0;
+    v_track := case
+      when v_s.declared_belt not in ('white', 'blue', 'purple', 'brown', 'black', 'red_black', 'red_white', 'red') then 'kids'
+      when v_s.declared_belt = 'white' and private.graduation_age(v_s.birth_date, v_today) < 16 then 'kids'
+      else 'adults' end;
+    select l.* into v_level from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = v_track and l.belt = v_s.declared_belt;
+    v_degree := least(coalesce(v_s.declared_degree, 0), v_level.max_degrees);
+    -- "Na faixa desde": de 3 a 30 meses atrás, determinístico; o último grau, um terço depois.
+    v_since := greatest(v_s.birth_date + 1, v_today - (90 + (v_s.registration_number * 37) % 810));
+    begin
+      perform public.confirm_starting_belt(v_s.id, v_level.id, v_degree, v_since,
+        v_since + (v_today - v_since) / 3, null, null, null);
+    exception when others then
+      if sqlerrm <> 'justification_required' then raise; end if;
+      perform public.confirm_starting_belt(v_s.id, v_level.id, v_degree, v_since,
+        v_since + (v_today - v_since) / 3, null, null, 'Faixa declarada no cadastro, conferida no tatame (seed).');
+    end;
+  end loop;
+
+  -- Passagem para o adulto: laranja infantil com 1 grau há 2 meses, 16 no ano.
+  select s.id into v_student from public.students s where s.academy_id = v_academy and s.registration_number = 31;
+  perform public.confirm_starting_belt(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'kids' and l.belt = 'orange'),
+    1::smallint, v_today - 60, v_today - 60, null, null, null);
+
+  -- Ex-azul juvenil: azul aos 17 (ponto de partida), roxa há 14 meses: pronta para a marrom (III b).
+  select s.id into v_student from public.students s where s.academy_id = v_academy and s.registration_number = 32;
+  perform public.confirm_starting_belt(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'blue'),
+    0::smallint, make_date(v_year - 3, 6, 1), make_date(v_year - 3, 6, 1), null, null, null);
+  perform public.approve_graduation(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'purple'),
+    0::smallint, (v_today - interval '14 months')::date, null, 'Graduação de fim de ano (seed).', null);
+
+  -- Marrom com 4 graus há 2 anos: pronto para a preta (aviso: a aprovadora tem 1 grau na preta).
+  select s.id into v_student from public.students s where s.academy_id = v_academy and s.registration_number = 33;
+  perform public.confirm_starting_belt(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'brown'),
+    4::smallint, v_today - 730, v_today - 200, null, null, null);
+
+  -- Graduação anulada: branca com 2 graus, o 3º grau lançado e anulado com motivo.
+  select s.id into v_student from public.students s where s.academy_id = v_academy and s.registration_number = 34;
+  perform public.confirm_starting_belt(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'white'),
+    2::smallint, v_today - 600, v_today - 120, null, null, null);
+  v_grad := public.approve_graduation(v_student,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'white'),
+    3::smallint, v_today - 5, null, null, null);
+  perform public.void_graduation(v_grad, 'Grau lançado na aluna errada (seed).');
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;

@@ -12,13 +12,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
+import { getEligibility, getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
 import {
   getAcademySettings,
   getStudent,
   listGuardians,
   STUDENT_HISTORY_LIMIT,
 } from "@/lib/data/students";
-import { allowedStatusTargets, can } from "@/lib/permissions/roles";
+import { latestActiveGraduation } from "@/lib/graduation/student-view";
+import {
+  allowedStatusTargets,
+  can,
+  canApproveGraduation,
+  canVoidGraduation,
+} from "@/lib/permissions/roles";
 import {
   ageOn,
   DATA_NOTICE_TEXT,
@@ -41,6 +48,8 @@ import { ArchiveControl } from "./archive-control";
 import { AttendanceSection } from "./attendance-section";
 import { ClassesSection } from "./classes-section";
 import { EmailLink, PhoneLink } from "./contact-links";
+import { CurrentBeltChip } from "./current-belt";
+import { GraduationSection } from "./graduation-section";
 import { GuardiansSection } from "./guardians-section";
 import { NoteForm } from "./note-form";
 import { StatusForm } from "./status-form";
@@ -151,7 +160,7 @@ export default async function StudentPage({
   params,
 }: PageProps<"/app/[academySlug]/students/[studentId]">) {
   const { academySlug, studentId } = await params;
-  const { academy, membership } = await requireAcademy(academySlug);
+  const { academy, membership, user } = await requireAcademy(academySlug);
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) notFound();
 
@@ -166,20 +175,39 @@ export default async function StudentPage({
   // academia, e a página responde notFound() logo abaixo. A frequência já chega cortada para o
   // papel (o financeiro recebe só o percentual, D-S3-10). As duas seções falham sozinhas
   // (loadSection): a ficha continua aparecendo, com a seção avisando que está indisponível.
-  const [settings, student, academyGuardians, attendance, enrollments, enrollOptions] =
-    await Promise.all([
-      getAcademySettings(academy.id),
-      getStudent(academy.id, id.data, {
-        withNotes: can.seeNotes(role),
-        withPhoto: can.seePhotos(role),
-      }),
-      canLink ? listGuardians(academy.id) : Promise.resolve([]),
-      loadSection(getStudentAttendance(academy.id, id.data, { role })),
-      loadSection(listStudentEnrollments(academy.id, id.data)),
-      can.manageEnrollments(role)
-        ? loadSection(listEnrollableClasses(academy.id, id.data))
-        : emptySection([]),
-    ]);
+  // Graduação (Sprint 04): a faixa atual (student_belts) vale para os quatro papéis; a seção
+  // "Graduação" (elegibilidade e histórico) só para dono, admin e professor. Cada uma falha sozinha.
+  const [
+    settings,
+    student,
+    academyGuardians,
+    attendance,
+    enrollments,
+    enrollOptions,
+    belts,
+    graduation,
+  ] = await Promise.all([
+    getAcademySettings(academy.id),
+    getStudent(academy.id, id.data, {
+      withNotes: can.seeNotes(role),
+      withPhoto: can.seePhotos(role),
+    }),
+    canLink ? listGuardians(academy.id) : Promise.resolve([]),
+    loadSection(getStudentAttendance(academy.id, id.data, { role })),
+    loadSection(listStudentEnrollments(academy.id, id.data)),
+    can.manageEnrollments(role)
+      ? loadSection(listEnrollableClasses(academy.id, id.data))
+      : emptySection([]),
+    loadSection(getStudentBelts(academy.id)),
+    can.seeGraduation(role)
+      ? loadSection(
+          Promise.all([
+            getEligibility(academy.id, id.data),
+            getStudentGraduations(academy.id, id.data),
+          ]),
+        )
+      : emptySection(null),
+  ]);
   if (!student) notFound();
 
   const timeZone = settings.timezone;
@@ -203,6 +231,15 @@ export default async function StudentPage({
   // a matrícula nova com student_not_eligible). Sem as opções (falha ao carregar), sem matricular.
   const enrollment = enrollmentControls(role, student);
   const canEnrollNow = enrollment.canEnroll && enrollOptions.ok;
+
+  const currentBelt = belts.ok ? (belts.value.get(student.id) ?? null) : null;
+  const canApprove = canApproveGraduation(role, membership.permissions);
+  const latest =
+    graduation.ok && graduation.value ? latestActiveGraduation(graduation.value[1]) : null;
+  const voidableId =
+    latest && canVoidGraduation(role, membership.permissions, latest.approvedBy, user.id)
+      ? latest.id
+      : null;
 
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
@@ -238,7 +275,11 @@ export default async function StudentPage({
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <StudentStatusBadge status={student.status} />
-              <BeltChip belt={student.declaredBelt} degree={student.declaredDegree} />
+              <CurrentBeltChip
+                current={currentBelt}
+                declaredBelt={student.declaredBelt}
+                declaredDegree={student.declaredDegree}
+              />
             </div>
           </div>
         </div>
@@ -264,8 +305,9 @@ export default async function StudentPage({
       </div>
 
       {/*
-        Celular: uma coluna, na ordem dados, turmas, frequência, responsáveis, status, histórico,
-        ciência e observações. Telas grandes: dados, turmas, frequência, responsáveis e observações
+        Celular: uma coluna, na ordem dados, turmas, frequência, graduação, responsáveis, status,
+        histórico, ciência e observações. Telas grandes: dados, turmas, frequência, graduação,
+        responsáveis e observações
         à esquerda; status, histórico e ciência à direita, ocupando as duas linhas (a linha 2 é
         1fr, então a coluna da direita não abre espaço entre os cartões da esquerda).
       */}
@@ -296,9 +338,18 @@ export default async function StudentPage({
                     <span className="text-muted-foreground font-normal">Não informado</span>
                   )}
                 </DataItem>
-                <DataItem label="Faixa declarada">
-                  <BeltChip belt={student.declaredBelt} degree={student.declaredDegree} />
+                <DataItem label="Faixa atual">
+                  <CurrentBeltChip
+                    current={currentBelt}
+                    declaredBelt={student.declaredBelt}
+                    declaredDegree={student.declaredDegree}
+                  />
                 </DataItem>
+                {currentBelt ? (
+                  <DataItem label="Faixa declarada no cadastro">
+                    <BeltChip belt={student.declaredBelt} degree={student.declaredDegree} />
+                  </DataItem>
+                ) : null}
               </dl>
               {minor ? (
                 <Callout tone="info">
@@ -369,6 +420,37 @@ export default async function StudentPage({
               </CardContent>
             </Card>
           ) : null}
+
+          {graduation.ok && graduation.value === null ? null : (
+            <Card>
+              <CardHeader>
+                <SectionTitle>Graduação</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                {graduation.ok && graduation.value ? (
+                  <GraduationSection
+                    slug={academy.slug}
+                    studentId={student.id}
+                    status={student.status}
+                    rows={graduation.value[0]}
+                    history={graduation.value[1]}
+                    current={currentBelt}
+                    declaredBelt={student.declaredBelt}
+                    declaredDegree={student.declaredDegree}
+                    today={today}
+                    timeZone={timeZone}
+                    canApprove={canApprove}
+                    voidableId={voidableId}
+                  />
+                ) : (
+                  <SectionUnavailable>
+                    Não foi possível carregar a graduação agora. Recarregue a página para tentar de
+                    novo.
+                  </SectionUnavailable>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>

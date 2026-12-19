@@ -36,9 +36,24 @@ type Props = {
   today: string;
   defaults?: Partial<Values>;
   cancelHref: string;
+  /**
+   * Edição de aluno com histórico de graduação: o texto que substitui a faixa declarada (que não
+   * muda mais). Os valores gravados seguem em campos ocultos, sem mudança.
+   */
+  beltLock?: string;
+  /** Aviso na data de nascimento (regra 12, aluno com histórico). */
+  birthDateHint?: string;
 };
 
-export function StudentForm({ mode, action, today, defaults, cancelHref }: Props) {
+export function StudentForm({
+  mode,
+  action,
+  today,
+  defaults,
+  cancelHref,
+  beltLock,
+  birthDateHint,
+}: Props) {
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
@@ -124,6 +139,7 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
           min={MIN_BIRTH_DATE}
           max={today}
           required
+          hint={birthDateHint}
           errors={err("birthDate")}
           {...register("birthDate")}
         />
@@ -167,36 +183,51 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
         />
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <SelectField
-          label="Faixa declarada"
-          hint="A faixa que o aluno informa. Não substitui a graduação oficial."
-          errors={err("declaredBelt")}
-          {...register("declaredBelt")}
-        >
-          <option value="">Não informada</option>
-          {BELTS.map((b) => (
-            <option key={b.value} value={b.value}>
-              {b.label}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label="Grau"
-          disabled={!belt}
-          errors={err("declaredDegree")}
-          {...register("declaredDegree")}
-        >
-          <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
-          {belt
-            ? degrees.slice(1).map((d) => (
-                <option key={d} value={d}>
-                  {d}º grau
-                </option>
-              ))
-            : null}
-        </SelectField>
-      </div>
+      {beltLock ? (
+        <div role="note" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+          <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
+          <p>{beltLock}</p>
+          {/* Valores gravados, sem mudança (o banco recusaria qualquer mudança). */}
+          <input type="hidden" readOnly name="declaredBelt" value={defaults?.declaredBelt ?? ""} />
+          <input
+            type="hidden"
+            readOnly
+            name="declaredDegree"
+            value={defaults?.declaredDegree ?? ""}
+          />
+        </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <SelectField
+            label="Faixa declarada"
+            hint="A faixa que o aluno informa. Não substitui a graduação oficial."
+            errors={err("declaredBelt")}
+            {...register("declaredBelt")}
+          >
+            <option value="">Não informada</option>
+            {BELTS.map((b) => (
+              <option key={b.value} value={b.value}>
+                {b.label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Grau"
+            disabled={!belt}
+            errors={err("declaredDegree")}
+            {...register("declaredDegree")}
+          >
+            <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
+            {belt
+              ? degrees.slice(1).map((d) => (
+                  <option key={d} value={d}>
+                    {d}º grau
+                  </option>
+                ))
+              : null}
+          </SelectField>
+        </div>
+      )}
 
       {mode === "create" ? (
         <>

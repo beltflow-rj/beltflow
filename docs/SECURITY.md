@@ -161,6 +161,18 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
   - **Não corrigido:** cookies do código PKCE de fluxos de e-mail antigos ficam no navegador (07); a correção depende de uma opção experimental do auth-js.
   - **Já conhecido:** um token de acesso copiado continua valendo (e gravando) até vencer, mesmo depois do "Sair" (09 = SEC2-04).
 
+## Controles implementados (Sprint 04 — graduação)
+- **Elegibilidade não é aprovação:** o banco calcula (`graduation_eligibility`) e mostra; um registro no histórico só nasce de `confirm_starting_belt` ou `approve_graduation`, chamadas por um aprovador. Nenhum trigger, rotina, importação ou IA grava graduação. Três camadas: as RPCs, o trigger `graduations_approver_guard` (todo INSERT tem aprovador ativo na academia, igual a `auth.uid()` com sessão; vale para seed e SQL direto) e o db-mirror (só essas duas RPCs inserem, só `void_graduation` atualiza, só `refresh_student_rank` escreve a faixa atual).
+- **Quem aprova (D-S4-1, D-S4-14):** o dono, ou professor com a marca `graduation.approve`, sempre com ficha de professor ativa com faixa (`approver_profile_required`). Só o dono liga a marca e edita os critérios (D-S4-2). O admin tira a marca só indiretamente (trocando o papel ou removendo o professor). CHECK novo: permissão extra só em vínculo de professor.
+- **Ficha de quem aprova só o dono altera (S4-SEC-01):** o histórico copia nome e faixa dessa ficha; o admin não cria nem altera a ficha do dono nem a de um professor com a marca (`approver_profile_owner_only`). Decisão para o fundador confirmar (`docs/DECISIONS.md`).
+- **Ninguém gradua a si mesmo:** as três RPCs recusam quando o aluno está ligado ao login de quem aprova (`cannot_graduate_self`). Hoje `students.profile_id` fica vazio até o portal (Sprint 07); a regra já vale para quando for preenchido.
+- **Histórico imutável:** `graduations_guard` recusa DELETE e qualquer UPDATE que não seja a anulação única, sem exceção para trigger aninhado ou função privilegiada; FKs `on delete restrict`; apagar a conta de quem aprovou não muda o histórico (cópia do nome e da faixa). Anula só o passo mais recente, o dono qualquer um, o professor com a marca só o que aprovou (D-S4-12), com motivo e auditoria.
+- **Financeiro (D-S4-13):** nada das quatro tabelas, da elegibilidade, dos critérios ou das observações; só faixa, grau e trilha atuais pela RPC `student_belts`. Telas da graduação dão 404.
+- **Isolamento:** FKs compostas `(academy_id, ...)`, RLS só de SELECT para dono, admin e professor, todas as RPCs com o tenant tirado do próprio registro; as Server Actions conferem cada id contra a academia da URL antes da RPC.
+- **Concorrência:** as RPCs de escrita travam a linha do aluno (`for update`) e reconferem depois da trava; índices únicos parciais garantem um passo ativo por aluno, faixa e grau. Provado no E2E com dois clientes em paralelo.
+- **LGPD:** observação e justificativa avisam para não registrar dados de saúde e têm limite de tamanho; os textos também ficam no `audit_logs` (o fluxo de exclusão a pedido do titular vai precisar tratar o histórico imutável e essas cópias).
+- **Verificação:** pgTAP 16 a 19, 16 sabotagens novas (28 no total), mutações do espelho, E2E por papel, desempenho medido (A12) e revisão de segurança independente (1 achado médio, corrigido).
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
 - CSP (Content-Security-Policy) ainda não definida — fazer antes do piloto.
@@ -173,3 +185,4 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - Revisão humana de segurança antes do piloto real.
 - Um token de acesso já emitido vale até vencer (1 h), mesmo depois do "Sair", e também grava (SEC2-04 e SEC3-AUTH-09): decidir o prazo do token ao criar o Supabase de produção.
 - Chamada: sem a defesa no banco contra a inversão de marcações (decisão pendente em `docs/DECISIONS.md`), uma resposta perdida com o servidor processando fora de ordem, ou outra conta conectada na mesma aba sem recarregar, ainda pode deixar uma marcação errada sem aviso. São casos raros; recomendação: a defesa no banco antes do piloto.
+- Graduação: a exclusão a pedido do titular (LGPD) vai precisar de uma função própria e auditada que apague os textos do histórico imutável (observação, justificativa, motivo) e as cópias no `audit_logs`; desenhar com o material jurídico antes do piloto.

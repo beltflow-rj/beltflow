@@ -203,6 +203,14 @@ function localSupabaseEnv(): { url: string; key: string } {
   return { url, key };
 }
 
+/** Cliente anônimo do Supabase local (ex.: cadastro de uma conta nova pela API de Auth). */
+export function supabaseAnon(): SupabaseClient<Database> {
+  const { url, key } = localSupabaseEnv();
+  return createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 /** Cliente do Supabase local autenticado como um usuário do seed (RLS e RPCs valem como no app). */
 export async function supabaseAs(
   email: string,
