@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
 import { SelectField } from "@/components/forms/select-field";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { formatPhoneBR } from "@/lib/students/domain";
 import { states, timezones } from "@/lib/validations/students";
 
@@ -25,7 +25,10 @@ type Props = {
 };
 
 export function SettingsForm({ action, defaults }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>(action, initialActionState);
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action, ["name", "timezone", "phone", "city", "state"]),
+    initialActionState,
+  );
 
   // A ação devolve os valores enviados no sucesso e no erro, e o React limpa o
   // formulário depois de cada envio: os campos voltam com esses valores.

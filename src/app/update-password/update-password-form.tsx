@@ -5,11 +5,11 @@ import { useActionState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { updatePasswordAction } from "@/features/auth/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 export function UpdatePasswordForm() {
   const [state, action] = useActionState<ActionState, FormData>(
-    updatePasswordAction,
+    settledAction(updatePasswordAction),
     initialActionState,
   );
 

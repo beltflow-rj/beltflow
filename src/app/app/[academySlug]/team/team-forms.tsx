@@ -19,7 +19,7 @@ import {
   removeMemberAction,
   revokeInvitationAction,
 } from "@/features/team/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { type AcademyRole, ROLE_LABELS } from "@/lib/permissions/roles";
 
 function RoleSelect({
@@ -62,7 +62,7 @@ function RoleSelect({
 
 export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[] }) {
   const [state, action] = useActionState<ActionState<{ inviteUrl: string }>, FormData>(
-    inviteMemberAction.bind(null, slug),
+    settledAction(inviteMemberAction.bind(null, slug), ["email", "role"]),
     initialActionState,
   );
   // Remonta o formulário após sucesso para limpar os campos.
@@ -111,11 +111,11 @@ export function MemberActions({
   roles: AcademyRole[];
 }) {
   const [roleState, roleAction] = useActionState<ActionState, FormData>(
-    changeMemberRoleAction.bind(null, slug),
+    settledAction(changeMemberRoleAction.bind(null, slug)),
     initialActionState,
   );
   const [removeState, removeAction] = useActionState<ActionState, FormData>(
-    removeMemberAction.bind(null, slug),
+    settledAction(removeMemberAction.bind(null, slug)),
     initialActionState,
   );
   const [confirming, setConfirming] = useState(false);
@@ -184,7 +184,7 @@ export function RevokeInvitationButton({
   email: string;
 }) {
   const [state, action] = useActionState<ActionState, FormData>(
-    revokeInvitationAction.bind(null, slug),
+    settledAction(revokeInvitationAction.bind(null, slug)),
     initialActionState,
   );
   return (

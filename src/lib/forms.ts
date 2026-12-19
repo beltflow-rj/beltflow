@@ -66,6 +66,22 @@ export async function settleFormAction<TData>(
 }
 
 /**
+ * A ação de um formulário (useActionState) por settleFormAction: sem resposta do servidor, o erro
+ * fica no próprio formulário (e não derruba a página), e os campos `fields` voltam preenchidos
+ * (`values`) com o que a pessoa digitou. Senha nunca entra em `fields`.
+ */
+export function settledAction<TData>(
+  action: (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>>,
+  fields: readonly string[] = [],
+): (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>> {
+  return (prev, formData) =>
+    settleFormAction(
+      () => action(prev, formData),
+      fields.length > 0 ? formValues(formData, [...fields]) : undefined,
+    );
+}
+
+/**
  * Valor opcional para argumento de RPC. O gerador de tipos do Supabase marca todo
  * argumento como obrigatório, mas as funções SQL aceitam NULL nesses parâmetros.
  * Centraliza o cast em um lugar só, em vez de espalhá-lo pelas ações.

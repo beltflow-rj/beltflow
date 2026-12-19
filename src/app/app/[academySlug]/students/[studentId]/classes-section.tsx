@@ -9,7 +9,13 @@ import { SelectField } from "@/components/forms/select-field";
 import { unenrollDescription } from "@/components/classes/class-view";
 import { enrollStudentAction, unenrollStudentAction } from "@/features/classes/actions";
 import { classPath } from "@/lib/classes/paths";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import {
+  type ActionState,
+  formValues,
+  initialActionState,
+  settledAction,
+  settleFormAction,
+} from "@/lib/forms";
 
 import { ConfirmStep } from "./confirm-step";
 import {
@@ -109,13 +115,17 @@ export function ClassesSection({
   // Os dois estados ficam aqui (e não em cada item) para a mensagem continuar na tela quando a
   // turma sai da lista (remoção) ou quando a última opção do seletor some (matrícula).
   const [unenrollState, unenrollAction] = useActionState<ActionState, FormData>(
-    (prev, formData) =>
+    settledAction((prev, formData) =>
       unenrollStudentAction(slug, String(formData.get("classId") ?? ""), studentId, prev),
+    ),
     initialActionState,
   );
   const [enrollState, enrollAction] = useActionState<EnrollState, FormData>(
     async (prev, formData) => ({
-      ...(await enrollStudentAction(slug, prev, formData)),
+      ...(await settleFormAction(
+        () => enrollStudentAction(slug, prev, formData),
+        formValues(formData, ["classId"]),
+      )),
       attempt: prev.attempt + 1,
     }),
     initialEnrollState,

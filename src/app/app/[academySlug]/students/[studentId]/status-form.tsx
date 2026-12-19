@@ -6,7 +6,7 @@ import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { changeStatusAction } from "@/features/students/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/students/domain";
 
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
 
 export function StatusForm({ slug, studentId, current, targets, activeBlocked }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    changeStatusAction.bind(null, slug, studentId),
+    settledAction(changeStatusAction.bind(null, slug, studentId), ["status", "reason"]),
     initialActionState,
   );
   const isBlocked = (status: StudentStatus) => status === "active" && activeBlocked;

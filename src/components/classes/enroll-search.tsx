@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { enrollStudentAction, searchEnrollmentCandidatesAction } from "@/features/classes/actions";
 import type { EnrollmentCandidate } from "@/lib/classes/results";
 import { SEARCH_QUERY_MAX, STUDENT_SEARCH_LIMIT, studentSearchTerm } from "@/lib/classes/search";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
 
 /** Espera depois da última tecla antes de buscar. */
@@ -61,7 +61,8 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
   });
 
   const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
-    const result = await enrollStudentAction(slug, prev, formData);
+    // Sem conexão, o erro fica aqui, e a busca continua na tela (settleFormAction).
+    const result = await settleFormAction(() => enrollStudentAction(slug, prev, formData));
     if (result.status === "success") {
       // Quem acabou de entrar sai dos resultados (ele aparece na lista de matriculados). Se era o
       // último da busca (busca pela matrícula, por exemplo), a busca recomeça vazia: "Nenhum

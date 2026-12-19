@@ -8,7 +8,7 @@ import { FormMessage } from "@/components/forms/form-parts";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { unenrollStudentAction } from "@/features/classes/actions";
 import { studentPath } from "@/lib/classes/paths";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
 import { ConfirmStep } from "./class-confirm-step";
@@ -40,15 +40,18 @@ function ArchivedBadge() {
  * mensagem fica no topo da lista, que recebe o foco para quem usa teclado não se perder.
  */
 export function EnrollList({ slug, classId, enrollments, canRemove, ageWarning }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>((prev, formData) => {
-    const studentId = formData.get("studentId");
-    return unenrollStudentAction(
-      slug,
-      classId,
-      typeof studentId === "string" ? studentId : "",
-      prev,
-    );
-  }, initialActionState);
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction((prev, formData) => {
+      const studentId = formData.get("studentId");
+      return unenrollStudentAction(
+        slug,
+        classId,
+        typeof studentId === "string" ? studentId : "",
+        prev,
+      );
+    }),
+    initialActionState,
+  );
   const messageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

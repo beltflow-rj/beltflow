@@ -9,7 +9,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { BELTS, DATA_NOTICE_TEXT, isMinor, maxDegree, type BeltColor } from "@/lib/students/domain";
 import {
   createStudentSchema,
@@ -42,7 +42,7 @@ export function StudentForm({ mode, action, today, defaults, cancelHref }: Props
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
-    action,
+    settledAction(action),
     initialActionState,
   );
   const formRef = useRef<HTMLFormElement>(null);

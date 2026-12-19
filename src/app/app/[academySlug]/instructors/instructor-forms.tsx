@@ -7,7 +7,7 @@ import { useActionState, useState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { saveInstructorAction } from "@/features/academy/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { BELTS, type BeltColor, maxDegree } from "@/lib/students/domain";
 
 /** Acesso da equipe que pode ser ligado ao cadastro de um professor. */
@@ -142,7 +142,13 @@ function InstructorForm({
   staleLink = false,
 }: InstructorFormProps) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    saveInstructorAction.bind(null, slug, instructorId),
+    settledAction(saveInstructorAction.bind(null, slug, instructorId), [
+      "fullName",
+      "belt",
+      "degree",
+      "membershipId",
+      "active",
+    ]),
     initialActionState,
   );
 

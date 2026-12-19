@@ -2,7 +2,7 @@
 // Nunca exibimos a mensagem bruta do banco ao usuário.
 
 const DB_ERROR_MESSAGES: Record<string, string> = {
-  not_authenticated: "Sua sessão expirou. Entre novamente.",
+  not_authenticated: "Sua sessão expirou. Entre de novo.",
   forbidden: "Você não tem permissão para esta ação.",
   slug_taken: "Este identificador já está em uso. Escolha outro.",
   already_member: "Esta pessoa já faz parte da academia.",

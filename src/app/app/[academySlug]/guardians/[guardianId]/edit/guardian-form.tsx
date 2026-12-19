@@ -5,7 +5,7 @@ import { useActionState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 type GuardianValues = { fullName: string; phone: string; email: string };
 
@@ -16,7 +16,10 @@ type Props = {
 };
 
 export function GuardianForm({ action, defaults, cancelHref }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>(action, initialActionState);
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action, ["fullName", "phone", "email"]),
+    initialActionState,
+  );
 
   // No sucesso a ação redireciona. No erro, o React limpa o formulário: os campos
   // voltam com o que foi enviado, para a pessoa só corrigir o que falta.

@@ -14,7 +14,7 @@ import {
   unlinkGuardianAction,
 } from "@/features/students/actions";
 import type { StudentDetail } from "@/lib/data/students";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import {
   type GuardianOption,
   type GuardianRelationship,
@@ -80,16 +80,27 @@ export function GuardiansSection({
   // Os três estados ficam aqui (e não em cada item ou formulário) para a mensagem continuar
   // na tela mesmo quando o item some da lista ou o formulário deixa de ter opções.
   const [unlinkState, unlinkAction] = useActionState<ActionState, FormData>(
-    (prev, formData) =>
+    settledAction((prev, formData) =>
       unlinkGuardianAction(slug, studentId, String(formData.get("guardianId") ?? ""), prev),
+    ),
     initialActionState,
   );
   const [linkState, linkAction] = useActionState<ActionState, FormData>(
-    linkExistingGuardianAction.bind(null, slug, studentId),
+    settledAction(linkExistingGuardianAction.bind(null, slug, studentId), [
+      "guardianId",
+      "relationship",
+      "isLegal",
+    ]),
     initialActionState,
   );
   const [createState, createAction] = useActionState<ActionState, FormData>(
-    createAndLinkGuardianAction.bind(null, slug, studentId),
+    settledAction(createAndLinkGuardianAction.bind(null, slug, studentId), [
+      "fullName",
+      "phone",
+      "email",
+      "relationship",
+      "isLegal",
+    ]),
     initialActionState,
   );
   // Só a mensagem da última ação fica visível: um erro antigo não contradiz um acerto novo.

@@ -13,7 +13,7 @@ import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { AUDIENCE_LABELS, CLASS_AUDIENCES } from "@/lib/classes/domain";
 import { type ClassFormValues, INACTIVE_DEFAULT_INSTRUCTOR_HINT } from "@/lib/classes/form-data";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { CLASS_LIMITS, classSchema } from "@/lib/validations/classes";
 
 import {
@@ -70,7 +70,7 @@ export function ClassForm({
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
-    action,
+    settledAction(action),
     initialActionState,
   );
   const formRef = useRef<HTMLFormElement>(null);
