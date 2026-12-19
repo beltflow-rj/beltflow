@@ -32,3 +32,10 @@ Uma academia consegue completar todos os fluxos administrativos sem SQL manual. 
 
 ## Fora do MVP
 Aplicativos nativos, QR check-in temporário, integrações de federações, cobrança automática, editor avançado, IA generativa, múltiplas unidades avançadas, domínio personalizado e automações externas. Não prometer antes de validar.
+
+## Notas de implementação da Sprint 07 (19/12/2026)
+- **Interessado** deixou de ser uma situação do aluno: virou o **lead** do CRM (`leads`), com funil próprio (novo, contatado, aula agendada, virou aluno, perdido). O aluno nasce na conversão, como `experimental` ou `active`; a conversão do OUTCOMES conta quando ele passa a ativo (D-S7-15).
+- **Portal do aluno:** faixa, grau, tempo na faixa, frequência dos últimos 90 dias, horários, certificados e mensalidades. **Ficaram fora:** avisos (não há módulo de avisos) e elegibilidade à graduação (D-S7-3).
+- **Portal do responsável:** filhos menores com vínculo legal conferido. **Ficaram fora:** autorizações e pagamento pelo app (não existe pagamento online).
+- **Site da academia** (`/a/<slug>`): gerado dos dados, com formulário de aula experimental. **Ficaram fora:** fotos, equipe, cores e modalidades (D-S7-14).
+- Nenhuma conta para menores de 18 no piloto (D-S7-2).
