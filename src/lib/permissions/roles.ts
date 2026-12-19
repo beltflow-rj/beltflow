@@ -92,6 +92,12 @@ export const can = {
   managePortalAccess: (r: AcademyRole) => MANAGERS.includes(r),
   seePortalAccess: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   verifyGuardianLink: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 07b (CRM de interessados e site da academia): RPCs no bloco do fim do arquivo.
+  seeLeads: (r: AcademyRole) => MANAGERS.includes(r),
+  manageLeads: (r: AcademyRole) => MANAGERS.includes(r),
+  deleteLead: (r: AcademyRole) => r === "owner",
+  showOnSite: (r: AcademyRole) => MANAGERS.includes(r),
+  publishSite: (r: AcademyRole) => r === "owner",
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -267,4 +273,19 @@ export function canRevokeCertificate(
 // (private.portal_can_see_student, e-mail confirmado), sem private.require_role. Por isso elas
 // ficam fora do RPC_PERMISSION do db-mirror, que só cobre as RPCs que exigem papel da equipe; um
 // teste do db-mirror confere que nenhuma delas chama require_role.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 07b — CRM de interessados e site da academia. Espelho das RPCs da equipe
+// (supabase/migrations/20261227000100_crm_site.sql; contrato em
+// docs/sprints/sprint-07/CONTRACT_07B.md; plano, seção 6):
+//   seeLeads      SELECT de leads e lead_events (RLS)                          dono, admin (D-S7-11)
+//   manageLeads   create_lead, update_lead_stage, add_lead_event,
+//                 convert_lead_to_student                                      dono, admin
+//   deleteLead    delete_lead, release_spam_lead, discard_spam_leads           dono
+//   showOnSite    set_class_show_on_site                                       dono, admin
+//   publishSite   set_site_published                                           dono
+// Fora da matriz da academia: editSite é da equipe BeltFlow (platform_save_academy_site, só
+// platform_admins, D-S7-6); public_site é do anônimo (a única função do `anon`);
+// submit_public_lead é só da chave de serviço (src/lib/public/lead-intake.ts, D-S7-8).
 // ---------------------------------------------------------------------------
