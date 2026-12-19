@@ -82,6 +82,10 @@ export const can = {
   // Sprint 05 (mensalidades): RPCs e RLS no bloco do fim do arquivo.
   seeFinance: (r: AcademyRole) => FINANCE_READERS.includes(r),
   manageFinance: (r: AcademyRole) => FINANCE_WRITERS.includes(r),
+  // Sprint 06a (certificados): RPCs, RLS e Storage no bloco do fim do arquivo.
+  seeCertificates: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  seeCertificateSettings: (r: AcademyRole) => MANAGERS.includes(r),
+  editCertificateSettings: (r: AcademyRole) => r === "owner",
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -195,3 +199,40 @@ export function canVoidGraduation(
 //                  reverse_payment                                           dono, financeiro
 // O professor não vê dinheiro.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 06a — certificados de graduação. Espelho das RPCs, da RLS e do Storage
+// (supabase/migrations/20261224000100_certificates.sql; contrato em
+// docs/sprints/sprint-06/CONTRACT_06A.md, seção 2):
+//   seeCertificates          RLS de certificates; certificate_candidates;
+//                            leitura do logo (academy-assets); rotas de PDF     dono, admin, professor
+//                                                                              (o financeiro não, D-S4-13)
+//   seeCertificateSettings   RLS de certificate_settings; leitura do logo;
+//                            rota da prévia                                     dono, admin
+//   editCertificateSettings  save_certificate_settings; envio do logo           dono
+//   canIssueCertificate      issue_certificate, issue_certificates_for_date     dono; professor só com
+//                            (o mesmo portão de aprovar graduação)              a marca graduation.approve
+//   canRevokeCertificate     revoke_certificate                                 como emitir; o professor
+//                                                                              só os que ele emitiu
+//   set_degree_certificates  só Super Admin (equipe BeltFlow), fora da matriz da academia.
+// O banco é a fonte de verdade: estas funções só decidem o que a interface oferece.
+// ---------------------------------------------------------------------------
+
+/** O vínculo pode emitir certificado? Quem aprova graduação: o dono, ou o professor com a marca. */
+export function canIssueCertificate(role: AcademyRole, permissions: readonly string[]): boolean {
+  return canApproveGraduation(role, permissions);
+}
+
+/**
+ * O vínculo pode cancelar este certificado? Só quem pode emitir; o dono cancela qualquer um, o
+ * professor com a marca só os que ele mesmo emitiu (certificate_revoke_not_own).
+ */
+export function canRevokeCertificate(
+  role: AcademyRole,
+  permissions: readonly string[],
+  issuedBy: string,
+  userId: string,
+): boolean {
+  if (!canIssueCertificate(role, permissions)) return false;
+  return role === "owner" || issuedBy === userId;
+}
