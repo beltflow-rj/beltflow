@@ -15,7 +15,14 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 
 import { FinanceSheet } from "./finance-sheet";
-import { CANCEL_NEEDS_REVERSAL_TEXT, centsToInput, type InvoiceRowActions } from "./view";
+import {
+  CANCEL_NEEDS_REVERSAL_TEXT,
+  centsToInput,
+  type InvoiceRowActions,
+  PAYMENT_AMOUNT_HINT,
+  PAYMENT_DATE_HINT,
+  PAYMENT_REFERENCE_HINT,
+} from "./view";
 
 export type InvoiceActionsInvoice = {
   id: string;
@@ -138,7 +145,14 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
     sentPay?.method && (PAYMENT_METHODS as readonly string[]).includes(sentPay.method)
       ? sentPay.method
       : "pix";
-  const valuesLine = `Valor ${formatBRL(invoice.amountCents)}, pago ${formatBRL(invoice.paidCents)}, falta ${formatBRL(invoice.balanceCents)}.`;
+  // Cada valor numa peça só: "R$" e o número nunca quebram em linhas diferentes no celular.
+  const money = (cents: number) => <span className="whitespace-nowrap">{formatBRL(cents)}</span>;
+  const valuesLine = (
+    <>
+      Valor {money(invoice.amountCents)}, pago {money(invoice.paidCents)}, falta{" "}
+      {money(invoice.balanceCents)}.
+    </>
+  );
 
   return (
     <div className="grid gap-2">
@@ -209,7 +223,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
             autoComplete="off"
             required
             defaultValue={sentPay?.amount ?? centsToInput(invoice.balanceCents)}
-            hint="Sugerido: o que falta. Pode ser menos: o restante fica em aberto."
+            hint={PAYMENT_AMOUNT_HINT}
             errors={payError.error?.fieldErrors?.amount}
             data-autofocus
           />
@@ -221,6 +235,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
             max={today}
             required
             defaultValue={sentPay?.paidOn ?? today}
+            hint={PAYMENT_DATE_HINT}
             errors={payError.error?.fieldErrors?.paidOn}
           />
           {/* <select> nativo só lê o padrão ao montar: a key remonta com o valor enviado. */}
@@ -246,7 +261,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
             maxLength={FINANCE_LIMITS.referenceMax}
             autoComplete="off"
             defaultValue={sentPay?.reference ?? ""}
-            hint="Ex.: identificador do Pix ou número do recibo."
+            hint={PAYMENT_REFERENCE_HINT}
             errors={payError.error?.fieldErrors?.reference}
           />
           <div className="flex flex-wrap gap-2">
@@ -276,7 +291,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
           <>
             <p>
               {invoice.studentName}, mensalidade de {invoice.monthLabel},{" "}
-              {formatBRL(invoice.amountCents)}.
+              {money(invoice.amountCents)}.
             </p>
             <p>
               Ela continua na lista como cancelada e sai do previsto do mês. Não dá para desfazer.

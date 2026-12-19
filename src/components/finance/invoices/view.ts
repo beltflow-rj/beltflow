@@ -163,6 +163,16 @@ export function invoiceRowActions(
   };
 }
 
+/**
+ * Textos do formulário "Registrar pagamento", os mesmos na folha da tela Financeiro e no
+ * formulário da ficha do aluno (a mesma ação tem o mesmo nome e a mesma explicação nos dois).
+ */
+export const PAYMENT_AMOUNT_HINT =
+  "Sugerido: o que falta. Pode ser menos: a mensalidade fica Parcial até completar o valor.";
+export const PAYMENT_DATE_HINT = "Não pode ser no futuro.";
+export const PAYMENT_REFERENCE_HINT =
+  "Ex.: identificador do Pix ou número do recibo. Não registre dados bancários.";
+
 export const CANCEL_NEEDS_REVERSAL_TEXT =
   "Esta mensalidade tem pagamento. Para cancelar, estorne os pagamentos na ficha do aluno.";
 

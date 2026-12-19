@@ -973,7 +973,7 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     const form = invoice.getByRole("form", { name: `Registrar pagamento de ${monthLabel}` });
     await expect(form.getByLabel("Valor recebido (R$)")).toHaveValue("180,00");
     await form.getByLabel("Valor recebido (R$)").fill("50");
-    await form.getByRole("button", { name: "Confirmar pagamento" }).click();
+    await form.getByRole("button", { name: "Registrar pagamento" }).click();
     await expect(invoice.getByRole("status")).toHaveText("Pagamento registrado.");
     await expect(invoice).toContainText("Parcial");
     await expect(definition(invoice, "Pago")).toHaveText("R$ 50,00");

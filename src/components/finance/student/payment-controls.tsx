@@ -4,6 +4,11 @@ import { HandCoins, Undo2 } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import {
+  PAYMENT_AMOUNT_HINT,
+  PAYMENT_DATE_HINT,
+  PAYMENT_REFERENCE_HINT,
+} from "@/components/finance/invoices/view";
 import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
@@ -11,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { recordPaymentAction, reversePaymentAction } from "@/features/finance/actions";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { PAYMENT_FIELDS, REASON_FIELDS } from "@/lib/finance/form-data";
-import { formatBRL } from "@/lib/finance/money";
 import { FINANCE_LIMITS as L, PAYMENT_METHODS } from "@/lib/validations/finance";
 
 import { type AttemptState, useAttemptAction } from "./use-attempt-action";
@@ -185,7 +189,7 @@ function PaymentForm({
         inputMode="decimal"
         autoComplete="off"
         defaultValue={typed?.amount ?? centsToInput(balanceCents)}
-        hint={`Falta ${formatBRL(balanceCents)}. Pode ser parcial: a mensalidade fica Parcial até completar o valor.`}
+        hint={PAYMENT_AMOUNT_HINT}
         errors={errors?.amount}
       />
       <Field
@@ -195,7 +199,7 @@ function PaymentForm({
         label="Data do pagamento"
         max={today}
         defaultValue={typed?.paidOn ?? today}
-        hint="Não pode ser no futuro."
+        hint={PAYMENT_DATE_HINT}
         errors={errors?.paidOn}
       />
       <SelectField
@@ -219,11 +223,14 @@ function PaymentForm({
         autoComplete="off"
         maxLength={L.referenceMax}
         defaultValue={typed?.reference ?? ""}
-        hint="Ex.: número do recibo. Não registre dados bancários."
+        hint={PAYMENT_REFERENCE_HINT}
         errors={errors?.reference}
       />
       <div className="flex flex-wrap gap-2">
-        <SubmitButton pendingLabel="Registrando…">Confirmar pagamento</SubmitButton>
+        <SubmitButton pendingLabel="Registrando…">
+          <HandCoins aria-hidden />
+          Registrar pagamento
+        </SubmitButton>
         <Button
           type="button"
           variant="ghost"
@@ -233,7 +240,7 @@ function PaymentForm({
             onCancel();
           }}
         >
-          Cancelar
+          Voltar
         </Button>
       </div>
     </form>
@@ -313,7 +320,7 @@ export function ReversePayment({
                 form.close();
               }}
             >
-              Cancelar
+              Voltar
             </Button>
           </div>
         </form>
