@@ -16,6 +16,13 @@ import {
   PAYMENT_METHOD_LABELS,
 } from "@/lib/finance/domain";
 import { GRADUATION_KIND_LABELS, TRACK_LABELS } from "@/lib/graduation/student-view";
+import {
+  CONTACT_CHANNEL_LABELS,
+  LEAD_SOURCE_LABELS,
+  LEAD_STAGE_LABELS,
+  LOST_REASON_LABELS,
+  PERIOD_LABELS,
+} from "@/components/leads/view";
 import { ROLE_LABELS, STATUS_LABELS } from "@/lib/permissions/roles";
 import { BELT_LABELS, RELATIONSHIP_LABELS, STUDENT_STATUS_LABELS } from "@/lib/students/domain";
 
@@ -243,6 +250,24 @@ for (const found of allSql.matchAll(
   enums.get(found[1]!)?.push(found[2]!);
 }
 
+/**
+ * Valores das listas fechadas em texto com CHECK nomeado (Sprint 07b): os literais do último
+ * "constraint <nome> check (...)" das migrations.
+ */
+function checkValues(name: string): string[] {
+  let last: string[] | null = null;
+  for (const source of sql) {
+    for (const found of source.matchAll(
+      new RegExp(`constraint\\s+${name}\\s+check\\s*\\(`, "gi"),
+    )) {
+      const body = balanced(source, (found.index ?? 0) + found[0].length - 1);
+      last = [...body.matchAll(/'([^']*)'/g)].map((m) => m[1]!);
+    }
+  }
+  if (!last) throw new Error(`constraint ${name} não encontrada`);
+  return last;
+}
+
 // Nome de coluna que é sempre sensível: o valor NUNCA aparece no histórico.
 const SENSITIVE =
   /(note|reason|justification|phone|email|address|document|cpf|rg$|snapshot|token|health|medical|allerg|birth|photo|full_name|search_name|reference|description|signature|logo|exception|profile_id|^user_id$|_by$)/;
@@ -363,6 +388,27 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       expect(labels, `${key}: rótulos de ${row.domain}`).toBeDefined();
       for (const value of enums.get(row.domain!) ?? [])
         expect(labels!.has(value), `${row.domain}.${value}`).toBe(true);
+    }
+  });
+
+  it("listas fechadas do CRM: todo valor do CHECK tem rótulo, e o rótulo é o mesmo do app (Sprint 07b)", () => {
+    const lists: [string, string, Record<string, string> | null][] = [
+      ["lead_stage", "leads_stage", LEAD_STAGE_LABELS],
+      ["lead_source", "leads_source", LEAD_SOURCE_LABELS],
+      ["lead_lost_reason", "leads_lost_reason", LOST_REASON_LABELS],
+      ["lead_period", "leads_preferred_period", PERIOD_LABELS],
+      ["lead_channel", "lead_events_channel", CONTACT_CHANNEL_LABELS],
+      ["lead_event_kind", "lead_events_kind", null],
+    ];
+    for (const [domain, constraint, app] of lists) {
+      const values = checkValues(constraint);
+      const labels = valueLabels.get(domain);
+      expect(labels, domain).toBeDefined();
+      expect([...labels!.keys()].sort(), domain).toEqual([...values].sort());
+      if (app) {
+        expect(Object.keys(app).sort(), `${domain}: valores do app`).toEqual([...values].sort());
+        for (const [value, label] of labels!) expect(label, `${domain}.${value}`).toBe(app[value]);
+      }
     }
   });
 

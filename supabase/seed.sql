@@ -753,17 +753,17 @@ begin
                              null, 'morning', null);
   v_lead := public.create_lead(v_academy, 'instagram', 'Paulo Contatado (fictício)', null, 'lead.paulo@beltflow.test',
                                false, null, 22, v_adult, 'evening', null);
-  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'Pediu os horários', null);
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
   v_lead := public.create_lead(v_academy, 'referral', 'Sofia Mãe Experimental (fictício)', '20961000005', null, true, 'Lara', 7,
                                v_kids, 'afternoon', null);
-  perform public.add_lead_event(v_lead, 'contact_attempt', 'phone', 'Atendeu', 'Nota fictícia: prefere terça.');
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'phone', 'reached', 'Nota fictícia: prefere terça.');
   perform public.update_lead_stage(v_lead, 'trial_scheduled', v_today, v_kids, null);
   v_lead := public.create_lead(v_academy, 'phone', 'Igor Agendado (fictício)', '20961000006', null, false, null, 41,
                                v_adult, 'evening', null);
   perform public.update_lead_stage(v_lead, 'trial_scheduled', v_today + 3, v_adult, null);
   v_lead := public.create_lead(v_academy, 'other', 'Lúcia Perdida (fictício)', '20961000007', null, false, null, 50,
                                null, null, null);
-  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'Achou caro', null);
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
   perform public.update_lead_stage(v_lead, 'lost', null, null, 'price');
   perform set_config('request.jwt.claims', '', true);
 
@@ -785,7 +785,7 @@ begin
           now() - interval '210 days', now() - interval '200 days')
   returning id into v_lead;
   insert into public.lead_events (academy_id, lead_id, kind, channel, outcome, note, actor_id, created_at)
-  values (v_academy, v_lead, 'contact_attempt', 'phone', 'Não atendeu', 'Nota fictícia antiga.', v_owner, now() - interval '200 days');
+  values (v_academy, v_lead, 'contact_attempt', 'phone', 'no_answer', 'Nota fictícia antiga.', v_owner, now() - interval '200 days');
   perform public.anonymize_stale_leads();
 
   -- Em quarentena (o teto da academia foi passado).

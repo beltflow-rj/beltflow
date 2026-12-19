@@ -12,7 +12,7 @@
 --    porta da plataforma (S9). H. Anonimização com relógio fixo e o audit_logs sem dado pessoal (S8).
 -- Cada academia, usuário, turma e lead nasce aqui; nada depende do seed.
 begin;
-select plan(198);
+select plan(202);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'crm.dono.a@beltflow.test');
@@ -363,6 +363,9 @@ select throws_ok($$ insert into public.leads (academy_id, full_name, phone, sour
 select throws_ok($$ insert into public.leads (academy_id, full_name, phone, source, stage, for_minor, converted_student_id)
   values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, null, 'walk_in', 'converted', false, '5b000000-0000-4000-8000-000000000001') $$,
   '23503', null, 'D11 (S9): FK composta recusa aluno de outra academia');
+select throws_ok($$ insert into public.lead_events (academy_id, lead_id, kind, channel, outcome)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('site1'), 'contact_attempt', 'phone', 'resultado secreto') $$,
+  '23514', null, 'D11b: CHECK do resultado da tentativa de contato (lista fechada)');
 select throws_ok($$ update public.lead_events set note = 'trocada' where lead_id = pg_temp.id('site1') $$,
   'P0001', 'immutable_record', 'D12: o histórico do lead é imutável');
 select throws_ok($$ delete from public.lead_events where lead_id = pg_temp.id('site1') $$,
@@ -426,7 +429,9 @@ select throws_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'note', nul
   'P0001', 'lead_note_required', 'E24: nota vazia');
 select throws_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'note', null, null, repeat('n', 301)) $$,
   'P0001', 'lead_note_too_long', 'E25: nota acima de 300');
-select lives_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'contact_attempt', 'whatsapp', 'resultado secreto', 'nota secreta') $$,
+select throws_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'contact_attempt', 'whatsapp', 'resultado secreto', null) $$,
+  'P0001', 'lead_invalid_outcome', 'E25b: resultado da lista fechada (sem texto livre)');
+select lives_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'contact_attempt', 'whatsapp', 'reached', 'nota secreta') $$,
   'E26: tentativa de contato registrada');
 select lives_ok($$ select public.add_lead_event(pg_temp.id('site1'), 'contact_attempt', 'phone', null, null) $$,
   'E27: contato num lead novo');
@@ -603,6 +608,11 @@ select throws_ok($$ insert into storage.objects (bucket_id, name) values
   ('site-assets', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/logo-2f8fad5b-d9cb-469f-a165-70867728950e.png') $$,
   '42501', null, 'G15 (D-S7-6): nem o dono envia logo para o site-assets');
 reset role;
+select ok(exists (select 1 from storage.objects where bucket_id = 'site-assets'), 'G16a: há logos no site-assets (o G16b não passa vazio)');
+select tests.authenticate_as_anon();
+select is_empty($$ select 1 from storage.objects where bucket_id = 'site-assets' $$,
+  'G16b (S9): com logos no bucket, o anon continua sem listar (baixa só pela URL pública)');
+reset role;
 select tests.authenticate_as('23232323-2323-4323-8323-232323232323');
 select throws_ok($$ select public.add_lead_event(pg_temp.id('openA'), 'contact_attempt', 'phone', null, null) $$, 'P0001', 'not_found',
   'G16: admin de B também não');
@@ -632,7 +642,7 @@ insert into public.leads (id, academy_id, full_name, phone, source, stage, lost_
   ('8a000000-0000-4000-8000-000000000003', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Evento Sigilo', '20961000083', 'walk_in', 'lost', 'price',
    false, 27, pg_temp.at_local(300, '10:00'), pg_temp.at_local(300, '10:00'));
 insert into public.lead_events (academy_id, lead_id, kind, channel, outcome, note, created_at) values
-  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '8a000000-0000-4000-8000-000000000001', 'contact_attempt', 'phone', 'resultado secreto', 'nota secreta antiga',
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '8a000000-0000-4000-8000-000000000001', 'contact_attempt', 'phone', 'no_answer', 'nota secreta antiga',
    pg_temp.at_local(185, '10:00')),
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '8a000000-0000-4000-8000-000000000003', 'note', null, null, 'nota secreta recente',
    pg_temp.at_local(10, '10:00'));
