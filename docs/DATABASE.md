@@ -167,6 +167,43 @@ Calculada no banco, por `private.attendance_rate`, e devolvida em `rate` por `st
 - **Aulas dos últimos 10 dias (sem hoje):** fechadas, com presenças sempre iguais (presente, falta e justificada), uma presença avulsa e uma aula cancelada com motivo.
 - As datas seguem o "hoje" no fuso da academia, e o seed respeita todas as regras do banco.
 
+## Estado implementado (Sprint 04 — graduação, em andamento)
+Migrations `20261221000100_graduation.sql`, `20261221000200_graduation_performance.sql` e `20261221000300_graduation_history_order.sql`. Plano aprovado: `docs/sprints/SPRINT_04_PLAN.md`; contrato dos testes: `docs/sprints/sprint-04/contract-db.md`.
+
+### Tabelas
+| Tabela | Campos principais | Acesso e regras |
+|---|---|---|
+| `belt_systems` (trilha) | `track` (`kids`, `adults`), `template_version` (`ibjjf-3.3-2026-06`), `reviewed_by/at` | Uma por academia e trilha, criada com a academia (trigger `academies_init_graduation`) e copiada do padrão (D-S4-4). `reviewed_at` nulo = "padrão a confirmar" |
+| `belt_levels` (faixa da trilha) | `belt`, `position`, `active`, `max_degrees`, `min_months_in_belt`, `degree_min_months`, `belt_min_classes`, `degree_min_classes`, `require_all_degrees` | Uma linha por faixa, só com os **critérios da academia** (o dono edita por `save_belt_system`). Número nulo = não se aplica. O tempo e as aulas de um passo vêm da faixa ATUAL |
+| `graduations` (histórico) | `level_id`, `degree`, `kind` (`starting_point`, `promotion`, `track_change`), `graduated_on`, `belt_since` e `prior_kids_belt` (só no ponto de partida), `within_official`, `within_academy`, `official_exceptions`, `criteria_snapshot`, `justification`, `notes`, `approved_by/at`, cópia do aprovador (`approver_name/belt/degree`), anulação (`voided_by/at`, `void_reason`, `voider_name`) | **Imutável** (`graduations_guard`, sem exceção para trigger aninhado): só a anulação, uma vez. Trigger `graduations_approver_guard`: todo INSERT tem aprovador ativo (e igual a `auth.uid()` com sessão). Um passo ativo por aluno, faixa e grau, e um ponto de partida ativo por aluno. Fora da regra ou do critério só com justificativa (10–500). Aluno `on delete restrict` |
+| `student_ranks` (faixa atual) | `track`, `belt`, `degree`, `belt_since`, `last_graduated_on`, `graduation_id`, `level_id` | Fonte única da faixa atual, regravada só por `private.refresh_student_rank`, na mesma transação de cada RPC. Sem linha = faixa não confirmada |
+| `private.official_belt_rule_rows` | regras oficiais por template e faixa | Sem acesso pela API. Lida por `private.official_belt_rules` |
+
+- **RLS:** só SELECT, e só dono, admin e professor nas quatro tabelas (D-S4-13). O financeiro vê faixa, grau e trilha atuais só pela RPC `student_belts`.
+- **CHECK novo em tabela antiga:** `academy_memberships_permissions_instructor_only` (só professor tem permissão extra; D-S4-18 a).
+- **Versionamento dos critérios (D-S4-16):** sem tabela de versões. Cada graduação guarda a cópia dos critérios que valiam (`criteria_snapshot`); as mudanças de critério ficam no `audit_logs`.
+
+### Funções (RPC, `SECURITY DEFINER`, `search_path = ''`)
+| RPC | Quem | O que faz |
+|---|---|---|
+| `save_belt_system(system, levels)` | dono | Salva os critérios de uma trilha inteira (JSON estrito) e marca a trilha como revisada |
+| `set_graduation_approver(membership, allowed)` | dono | Liga ou desliga "Aprova graduações" de um professor ativo |
+| `confirm_starting_belt(...)` | aprovador | Ponto de partida do histórico (a faixa que o aluno já tem); trava a faixa declarada para sempre |
+| `approve_graduation(...)` | aprovador | Aprova um passo, recalculando as duas situações na data escolhida |
+| `void_graduation(graduation, reason)` | aprovador (professor só o que aprovou) | Anula o passo ativo mais recente, com motivo |
+| `graduation_eligibility(academy, student, on)` | dono, admin, professor | Calcula os passos de cada aluno (pronto, próximo, sem critério, ainda não, passagem, a confirmar) |
+| `student_belts(academy)` | todos | Faixa, grau e trilha atuais |
+
+- **Aprovador:** dono, ou professor com `graduation.approve`, sempre com ficha de professor ativa com faixa (D-S4-1, D-S4-14).
+- **Cálculo:** só no banco, em `private.step_criteria` (regras 5 a 8 do plano: idade do ano, meses completos, aulas presentes em aulas não canceladas, dados parciais antes da primeira chamada da academia, reduções oficiais pelo histórico ou por exceção declarada, 75 % para "próximo").
+- **Ordem do histórico:** data da graduação, instante da aprovação e, no empate, ponto de partida, trilha, faixa e grau (`20261221000300`).
+- **Desempenho (A12):** 500 alunos e 20 mil presenças em cerca de 190 ms no banco local (`docs/sprints/sprint-04/perf-eligibility.sql`; eram 4,3 s antes de `20261221000200`).
+- **Indicador do OaaS:** graduações aprovadas por mês, dentro e fora dos critérios, sem anuladas e sem ponto de partida:
+  `select to_char(graduated_on, 'YYYY-MM'), count(*) filter (where within_official and within_academy), count(*) filter (where not (within_official and within_academy)) from graduations where academy_id = $1 and voided_at is null and kind <> 'starting_point' group by 1` (testado no pgTAP 18).
+
+### Seed de demonstração (Sprint 04)
+Login `demo.aprovador@beltflow.test` (professor com a marca, "Professora Convidada (teste)", preta com 1 grau). A maioria dos alunos com faixa confirmada, um em cada quatro "a confirmar", e os registros 31 a 34: passagem para o adulto, ex-azul juvenil pronta para a marrom (III b), marrom pronto para a preta e uma graduação anulada.
+
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
 
