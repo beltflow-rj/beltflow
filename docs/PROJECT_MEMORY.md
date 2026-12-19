@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, noite. PRs #7 e #8 mergeados em `develop`. **Sprint 06a (certificados) concluída localmente** na `feature/sprint-06a-certificates`, esperando o fundador aprovar e autorizar push e PR. Depois, a 06b.
+> **Última atualização:** 19/12/2026, noite. Três frentes locais, sem push: **06a concluída** (`feature/sprint-06a-certificates`, esperando o fundador); **design v2** em andamento na pasta principal (`feature/design-v2`, em cima da 06a; fundação e as 5 frentes de tela prontas, falta a passada das peças compartilhadas e a verificação); **06b** em andamento na cópia `C:\Users\lucas\beltflow-06b` (`feature/sprint-06b-audit`, em cima da 06a; contrato `docs/sprints/sprint-06/CONTRACT_06B.md`).
 
 ---
 
@@ -13,6 +13,15 @@
 - **Testes:** `npm run check` verde (1932 unitários); E2E da suíte toda: 119 passaram, 1 pulado, 1 falhou e foi corrigido (a folha não fechava quando a pergunta de marcação não salva segurava o link); o arquivo dele passou de novo (24 de 24, celular). Helper novo `openAppMenu(page)` nos E2E. Capturas em `docs/design/v2-implementation/` (`capture.mjs antes|depois`).
 - **Para o fundador confirmar:** as decisões da seção "Fundação do design v2" em `docs/DECISIONS.md`.
 - **Próximo:** aplicar o v2 tela a tela (Alunos, Turmas, Frequência/Chamada, Graduações, Financeiro, Certificados) com esses componentes; títulos das páginas ("Chamada" → "Frequência" etc.) mudam junto.
+
+### Design v2 e 06b em andamento (19/12, noite)
+- **Design v2** (`feature/design-v2`, pasta principal): o fundador confirmou as 4 escolhas (barra lateral, nomes "Visão geral", "Frequência", "Graduações", rótulo em caixa-alta, laranja #E45735) e disse "o design está feio, aplique as referências com o Beltinho, seja criativo". Feito por agentes:
+  - fundação (tokens, `AppShell` com barra lateral e folha no celular, `PageHeader`, `HighlightCard` com o Beltinho, `StatCard`, `Beltinho`, `Sheet`, `Button variant="action"`; props em `docs/design/DESIGN_V2.md`, "Fundação implementada");
+  - 5 frentes de tela (Alunos, Turmas e Frequência, Graduações e Certificados, Financeiro e painel, Configurações/equipe/plataforma/conta/entrada/erros), com regras comuns em `docs/design/v2-implementation/BRIEF_TELAS.md` e capturas antes/depois em `docs/design/v2-implementation/<frente>/`;
+  - em andamento: a passada das peças compartilhadas (faixa única com ponteira e graus, `SubmitButton` em pílula, `SectionCard`, `StatusPill`, `HighlightCard` compacto e laranja, `PageHeader` que quebra linha no celular);
+  - falta: verificação completa e E2E duas vezes (os specs foram ajustados aos rótulos novos e não rodaram ainda), relatório e PR.
+  - Fora por falta de dados reais: formas de pagamento, gráficos históricos, colunas "Frequência %" e "Treinos", "Ações do dia". Tema escuro fica para depois.
+- **06b** na cópia `C:\Users\lucas\beltflow-06b` (worktree com `node_modules` próprio e `.env.local` copiado), um agente fazendo a sprint inteira pelo contrato; usa a porta 3100 para build e E2E, porque a pasta principal tem um servidor de desenvolvimento na 3000. O banco local é um só para as duas pastas: quem roda `db:reset` aplica as migrations da própria branch.
 
 ### Sprint 06a (certificados) — CONCLUÍDA LOCALMENTE em 19/12, esperando o fundador
 - **Branch:** `feature/sprint-06a-certificates` (pasta principal), sem push. Relatório **`docs/sprints/SPRINT_06A.md`**; contrato `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`); maquetes aprovadas em `docs/design/certificado/`; capturas em `docs/sprints/sprint-06/captures/`.
