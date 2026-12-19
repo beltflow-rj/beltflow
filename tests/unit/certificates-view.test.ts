@@ -8,7 +8,6 @@ import {
   certificatesPrintPath,
   groupByDate,
   hasActiveCertificate,
-  issuedForDateMessage,
   normalizeHex,
   parseExtraSignatures,
   periodText,
@@ -56,7 +55,7 @@ describe("certificatePeriod", () => {
     expect(certificatePeriod({ from: ["2026-12-01", "x"] }, TODAY).from).toBe("2026-12-01");
   });
 
-  it.each([
+  it.each<[{ from?: string; to?: string }, string]>([
     [{ from: "2026-12-10", to: "2026-12-01" }, "invertido"],
     [{ from: "2026-12-01", to: "2026-12-20" }, "no futuro"],
     [{ from: "2025-01-01", to: "2026-12-01" }, "longo demais"],
@@ -124,14 +123,6 @@ describe("lista por data", () => {
 
   it("lista vazia", () => {
     expect(splitCandidates([])).toEqual({ pending: [], issued: [] });
-  });
-
-  it("mensagem da emissão por data", () => {
-    expect(issuedForDateMessage(0, "2026-12-10")).toBe(
-      "Nenhum certificado novo: as graduações de 10/12/2026 já tinham.",
-    );
-    expect(issuedForDateMessage(1, "2026-12-10")).toBe("1 certificado emitido para 10/12/2026.");
-    expect(issuedForDateMessage(3, "2026-12-10")).toBe("3 certificados emitidos para 10/12/2026.");
   });
 });
 

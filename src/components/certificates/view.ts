@@ -1,3 +1,5 @@
+import { CERTIFICATE_SETTINGS_LIMITS } from "@/lib/certificates/settings-schema";
+import type { ExtraSignature, TemplateKey } from "@/lib/certificates/types";
 import { addDaysIso, isCalendarDate } from "@/lib/classes/domain";
 import { formatDateBR } from "@/lib/students/domain";
 
@@ -56,7 +58,8 @@ export function certificatePeriod(
   const rawTo = one(params.to) ?? "";
   if (!rawFrom && !rawTo) return { ...fallback, isDefault: true, rejected: false };
   const to = rawTo || today;
-  const from = rawFrom || (isCalendarDate(to) ? addDaysIso(to, -(CERTIFICATE_PERIOD_DAYS - 1)) : "");
+  const from =
+    rawFrom || (isCalendarDate(to) ? addDaysIso(to, -(CERTIFICATE_PERIOD_DAYS - 1)) : "");
   const valid =
     isCalendarDate(from) &&
     isCalendarDate(to) &&
@@ -126,21 +129,17 @@ export const ISSUED_EMPTY_TEXT = "Nenhum certificado emitido no período.";
 export const NO_CANDIDATES_TEXT =
   "Nenhuma troca de faixa no período. Os certificados aparecem aqui depois que o mestre aprova a graduação.";
 
-/** Mensagem do "Emitir todos desta data" depois de emitir. */
-export function issuedForDateMessage(count: number, date: string): string {
-  if (count === 0) return `Nenhum certificado novo: as graduações de ${formatDateBR(date)} já tinham.`;
-  return `${count === 1 ? "1 certificado emitido" : `${count} certificados emitidos`} para ${formatDateBR(date)}.`;
-}
-
 // ------------------------------------------------------------------------------------ modelo
-
-export type TemplateKey = "classic" | "modern" | "minimal";
 
 export const TEMPLATE_OPTIONS: readonly { key: TemplateKey; label: string; description: string }[] =
   [
     { key: "classic", label: "Clássico", description: "Moldura dupla e título centralizado." },
     { key: "modern", label: "Moderno", description: "Faixa de cor na lateral e texto à esquerda." },
-    { key: "minimal", label: "Minimalista", description: "Só o texto, com bastante espaço em branco." },
+    {
+      key: "minimal",
+      label: "Minimalista",
+      description: "Só o texto, com bastante espaço em branco.",
+    },
   ];
 
 /** Paleta curta: o azul padrão do certificado e cores da marca e da graduação (hex em maiúsculas). */
@@ -171,26 +170,15 @@ export const BODY_FIELDS: readonly { token: string; meaning: string }[] = [
   { token: "{academia}", meaning: "nome da academia" },
 ];
 
-/** Limites das configurações e do cancelamento (os mesmos do banco, contrato 06a). */
+/** Limites do modelo (os mesmos do banco), do cancelamento (3 a 300) e do logo (1 MB). */
 export const CERTIFICATE_LIMITS = {
-  titleMin: 3,
-  titleMax: 60,
-  bodyMin: 10,
-  bodyMax: 400,
-  lineageMax: 120,
-  signaturesMax: 2,
-  signatureNameMin: 2,
-  signatureNameMax: 60,
-  signatureRoleMin: 2,
-  signatureRoleMax: 40,
+  ...CERTIFICATE_SETTINGS_LIMITS,
   revokeReasonMin: 3,
   revokeReasonMax: 300,
   logoMaxBytes: 1024 * 1024,
 } as const;
 
 export const LOGO_TYPES = ["image/png", "image/jpeg"] as const;
-
-export type ExtraSignature = { name: string; role: string };
 
 /** Lê o jsonb extra_signatures sem confiar no formato (até 2 objetos {name, role}). */
 export function parseExtraSignatures(value: unknown): ExtraSignature[] {
@@ -205,4 +193,32 @@ export function parseExtraSignatures(value: unknown): ExtraSignature[] {
     )
     .slice(0, CERTIFICATE_LIMITS.signaturesMax)
     .map((s) => ({ name: s.name, role: s.role }));
+}
+
+// ------------------------------------------------------------------------------------ ficha
+
+/** O que a ficha mostra de um certificado, ativo ou cancelado (CertificateSummary da DAL). */
+export type CertificateRecord = {
+  id: string;
+  graduationId: string;
+  /** "AAAA-NNNN". */
+  number: string;
+  issuedBy: string;
+  issuedAt: string;
+  revokedAt: string | null;
+  revocationReason: string | null;
+};
+
+/** Separa, de uma graduação, o certificado ativo (no máximo um) e os cancelados (mais novo antes). */
+export function certificatesOfGraduation(
+  records: readonly CertificateRecord[],
+  graduationId: string,
+): { active: CertificateRecord | null; revoked: CertificateRecord[] } {
+  const mine = records.filter((r) => r.graduationId === graduationId);
+  return {
+    active: mine.find((r) => r.revokedAt === null) ?? null,
+    revoked: mine
+      .filter((r) => r.revokedAt !== null)
+      .sort((a, b) => (a.revokedAt! < b.revokedAt! ? 1 : a.revokedAt! > b.revokedAt! ? -1 : 0)),
+  };
 }
