@@ -40,7 +40,7 @@ create table public.portal_invitations (
   student_id              uuid,
   guardian_id             uuid,
   -- Cópia do e-mail do cadastro no momento do convite (minúsculo).
-  email                   text not null check (email = lower(btrim(email)) and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  email                   text not null,
   -- Somente o hash SHA-256 do token; o token em claro é devolvido uma única vez.
   token_hash              text not null unique,
   expires_at              timestamptz not null default (now() + interval '7 days'),
@@ -52,6 +52,7 @@ create table public.portal_invitations (
   revoked_at              timestamptz,
   revoked_by              uuid references public.profiles (id) on delete set null,
   constraint portal_invitations_kind check (kind in ('student', 'guardian')),
+  constraint portal_invitations_email check (email = lower(btrim(email)) and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
   constraint portal_invitations_target check (
     (kind = 'student' and student_id is not null and guardian_id is null)
     or (kind = 'guardian' and guardian_id is not null and student_id is null)),

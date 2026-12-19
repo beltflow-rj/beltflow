@@ -1146,12 +1146,12 @@ isOneToOne: false
                            },
 "portal_overview":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
-              "absent_30d": number,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"present_30d": number,"relation": string,"student_id": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
+              "absent_30d": number,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"present_30d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
             }[]
                            },
 "portal_schedule":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
-              "class_name": string,"duration_minutes": number,"starts_at": string,"weekday": number
+              "class_name": string,"duration_minutes": number,"starts_at": string,"today": string,"weekday": number
             }[]
                            },
 "record_attendance":
