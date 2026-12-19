@@ -1,8 +1,9 @@
-import { Info, Search } from "lucide-react";
+import { Award, Info, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { certificatesPath } from "@/components/certificates/view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
@@ -104,15 +105,25 @@ export default async function GraduationPage({
 
   return (
     <div className="mt-2 grid gap-6">
-      <div className="min-w-0">
-        <h1 className="text-3xl break-words">Graduação</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          O BeltFlow mostra quem está pronto. A decisão é sempre do mestre.
-        </p>
-        {readOnlyInstructor ? (
-          <p className="mt-2 text-sm">
-            Só o dono e os professores com a marca Aprova graduações avaliam.
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-3xl break-words">Graduação</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            O BeltFlow mostra quem está pronto. A decisão é sempre do mestre.
           </p>
+          {readOnlyInstructor ? (
+            <p className="mt-2 text-sm">
+              Só o dono e os professores com a marca Aprova graduações avaliam.
+            </p>
+          ) : null}
+        </div>
+        {can.seeCertificates(membership.role) ? (
+          <Button asChild variant="outline" className="h-11 px-4">
+            <Link href={certificatesPath(academy.slug)}>
+              <Award aria-hidden />
+              Certificados
+            </Link>
+          </Button>
         ) : null}
       </div>
 

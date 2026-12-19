@@ -81,15 +81,20 @@ export type CandidateLike = {
   graduationId: string;
   studentName: string;
   graduatedOn: string;
+  /** O certificado ATIVO; null = sem certificado (nunca emitido ou só cancelados). */
   certificateId: string | null;
+  /** A graduação já teve um certificado cancelado. */
   revoked: boolean;
 };
 
 export type DateGroup<T> = { date: string; items: T[] };
 
-/** Tem certificado ativo? Sem certificado, ou só com um cancelado, conta como "sem certificado". */
-export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId" | "revoked">): boolean {
-  return c.certificateId !== null && !c.revoked;
+/**
+ * Tem certificado ativo? `certificateId` já é só o ativo (certificate_candidates); `revoked` diz se
+ * a graduação teve algum cancelado, e não muda a resposta.
+ */
+export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId">): boolean {
+  return c.certificateId !== null;
 }
 
 /** Agrupa por data de graduação, da mais recente para a mais antiga; dentro da data, por nome. */

@@ -92,14 +92,15 @@ describe("lista por data", () => {
   const items = [
     row("g1", "Bruno", "2026-12-10"),
     row("g2", "Ana", "2026-12-10", "c2"),
-    row("g3", "Carla", "2026-11-05", "c3", true),
+    row("g3", "Carla", "2026-11-05", null, true),
     row("g4", "Álvaro", "2026-12-10"),
-    row("g5", "Davi", "2026-12-15", "c5"),
+    row("g5", "Davi", "2026-12-15", "c5", true),
   ];
 
-  it("cancelado conta como sem certificado", () => {
+  it("só o certificado ativo conta; já ter um cancelado não muda nada", () => {
     expect(hasActiveCertificate(items[2]!)).toBe(false);
     expect(hasActiveCertificate(items[1]!)).toBe(true);
+    expect(hasActiveCertificate(items[4]!)).toBe(true);
     expect(hasActiveCertificate(items[0]!)).toBe(false);
   });
 
