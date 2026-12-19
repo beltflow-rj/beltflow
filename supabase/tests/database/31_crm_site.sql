@@ -76,7 +76,7 @@ insert into vals select 'ip' || n, encode(extensions.digest('ip-teste-' || n, 's
 -- Pedido válido de adulto (o contato e o nome mudam em cada caso).
 create function pg_temp.p(p_name text, p_phone text) returns jsonb language sql immutable as $$
   select jsonb_build_object('full_name', p_name, 'phone', p_phone, 'for_minor', false, 'participant_age', 30,
-                            'consent_text_version', 'v-site') $$;
+                            'consent_text_version', '2026-12-site-provisorio') $$;
 create function pg_temp.as_service() returns void language plpgsql as $$
 begin
   perform set_config('role', 'service_role', true);
@@ -104,11 +104,11 @@ select is_empty($$ select n.nspname || '.' || p.proname from pg_proc p join pg_n
                      and has_function_privilege('anon', p.oid, 'execute') $$,
   'A8 (negativo): o anon não executa nenhuma outra função de public ou private');
 select ok(not has_function_privilege('authenticated', 'public.public_site(text)', 'execute')
-          and not has_function_privilege('authenticated', 'public.submit_public_lead(text, jsonb, text)', 'execute')
+          and not has_function_privilege('authenticated', 'public.submit_public_lead(text, jsonb, text, text)', 'execute')
           and not has_function_privilege('authenticated', 'public.anonymize_stale_leads(timestamptz)', 'execute'),
   'A9: o authenticated não executa public_site, submit_public_lead nem anonymize_stale_leads');
-select ok(has_function_privilege('service_role', 'public.submit_public_lead(text, jsonb, text)', 'execute')
-          and not has_function_privilege('anon', 'public.submit_public_lead(text, jsonb, text)', 'execute'),
+select ok(has_function_privilege('service_role', 'public.submit_public_lead(text, jsonb, text, text)', 'execute')
+          and not has_function_privilege('anon', 'public.submit_public_lead(text, jsonb, text, text)', 'execute'),
   'A10: submit_public_lead só pela chave de serviço');
 select is_empty($$ select format('%s:%s:%s', table_name, grantee, privilege_type) collate "default" from information_schema.role_table_grants
                    where table_schema = 'public' and table_name in ('leads', 'lead_events', 'academy_sites', 'public_rate_limits')
@@ -204,7 +204,7 @@ select lives_ok($$ select public.submit_public_lead('crm-a',
   pg_temp.v('ip1')) $$, 'C2 (S4): pedido válido gravado pela chave de serviço');
 reset role;
 insert into ids select 'site1', id from public.leads where phone = '20961000001' and academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-select ok((select stage = 'new' and source = 'site' and consent_text_version = 'v-site' and consent_at is not null
+select ok((select stage = 'new' and source = 'site' and consent_text_version = '2026-12-site-provisorio' and consent_at is not null
                   and created_by is null and email = 'sigilo@beltflow.test' and not suspected_spam
                   and class_id = 'c1000000-0000-4000-8000-000000000001' and preferred_period = 'evening'
            from public.leads where id = pg_temp.id('site1')),
@@ -241,7 +241,7 @@ select throws_ok($$ select public.submit_public_lead('crm-a', pg_temp.p('X Y', '
   || jsonb_build_object('message', repeat('m', 501)), pg_temp.v('ip2')) $$,
   'P0001', 'lead_message_too_long', 'C15: mensagem acima de 500');
 select lives_ok($$ select public.submit_public_lead('crm-a', jsonb_build_object('full_name', 'Mae Sigilo', 'phone', '20961000002',
-  'for_minor', true, 'participant_first_name', 'Theo', 'participant_age', 8, 'consent_text_version', 'v-site'), pg_temp.v('ip2')) $$,
+  'for_minor', true, 'participant_first_name', 'Theo', 'participant_age', 8, 'consent_text_version', '2026-12-site-provisorio'), pg_temp.v('ip2')) $$,
   'C16 (S6): pedido para o filho');
 reset role;
 insert into ids select 'minor', id from public.leads where phone = '20961000002' and academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -267,7 +267,7 @@ select results_eq($$ select kind, note, actor_id::text from public.lead_events w
   'C22 (S5): vira um evento "novo pedido pelo site" com a mensagem nova à parte');
 select pg_temp.as_service();
 select lives_ok($$ select public.submit_public_lead('crm-a', jsonb_build_object('full_name', 'Fulano Sigilo', 'email', 'SIGILO@beltflow.test',
-  'for_minor', false, 'participant_age', 30, 'consent_text_version', 'v-site'), pg_temp.v('ip3')) $$,
+  'for_minor', false, 'participant_age', 30, 'consent_text_version', '2026-12-site-provisorio'), pg_temp.v('ip3')) $$,
   'C23 (S5): repetição pelo e-mail (sem diferenciar maiúsculas)');
 reset role;
 select is((select count(*)::int from public.lead_events where lead_id = pg_temp.id('site1') and kind = 'site_request'), 2,
@@ -326,8 +326,8 @@ select pg_temp.as_service();
 select lives_ok($$ select public.submit_public_lead('crm-d', pg_temp.p('Pedido 202', '20963000002'), pg_temp.v('ip9')) $$,
   'C37 (S5): com 500 na quarentena o pedido responde igual');
 reset role;
-select is((select count(*)::int from public.leads where academy_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'), 500,
-  'C38 (S5): a quarentena guarda até 500 (o 501º é descartado)');
+select ok((select count(*) = 500 and bool_or(phone = '20963000002') from public.leads where academy_id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+  'C38 (S5, revisão): a quarentena guarda até 500 e o pedido novo fica (sai o mais antigo; 32_crm_site_review)');
 
 -- D. CHECKs (S6, S7), direto como superusuário ------------------------------------------------
 select throws_ok($$ insert into public.leads (academy_id, full_name, phone, source, for_minor, participant_age)
