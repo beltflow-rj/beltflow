@@ -204,6 +204,40 @@ Migrations `20261221000100_graduation.sql`, `20261221000200_graduation_performan
 ### Seed de demonstração (Sprint 04)
 Login `demo.aprovador@beltflow.test` (professor com a marca, "Professora Convidada (teste)", preta com 1 grau). A maioria dos alunos com faixa confirmada, um em cada quatro "a confirmar", e os registros 31 a 34: passagem para o adulto, ex-azul juvenil pronta para a marrom (III b), marrom pronto para a preta e uma graduação anulada.
 
+## Estado implementado (Sprint 05 — mensalidades, em andamento)
+Migrations `20261223000100_finance.sql` e `20261223000200_finance_review_fixes.sql` (correções da revisão adversarial). Valores sempre em **centavos inteiros**; datas no fuso da academia (`private.today_in`).
+
+### Tabelas
+| Tabela | Campos principais | Acesso |
+|---|---|---|
+| `membership_plans` (planos) | `name` (2–80, único entre os não arquivados, sem diferenciar maiúsculas), `amount_cents` (1 a 10.000.000), `description` (até 300), `archived_at` | SELECT por dono, admin e financeiro; escrita só por RPC. Arquivar em vez de apagar; mudar o valor não muda mensalidades já geradas |
+| `student_subscriptions` (plano do aluno) | `student_id`, `plan_id`, `starts_on`, `ends_on`, `discount_kind` (`none`, `percent` 1–99, `fixed` em centavos, `scholarship`), `discount_value`, `due_day` (1–31, nulo = padrão da academia), `notes` | Idem. **Uma aberta por aluno** (índice parcial) e **sem sobreposição** de períodos (conferida na RPC, que trava a linha do aluno) |
+| `invoices` (mensalidades) | `student_id`, `subscription_id`, `plan_id`, `competence` (dia 1 do mês), `due_on` (dentro da competência), `base_amount_cents`, `discount_cents`, `amount_cents` (≥ 1, copiado na geração), `paid_cents`, `status` (`open`, `partial`, `paid`, `cancelled`), `cancel_reason` (3–300), `generated_by/at`, `cancelled_by/at` | Idem. **Uma não cancelada por aluno e competência** (`invoices_student_competence_unique`) e uma por assinatura e competência. "Vencida" é calculada (aberta ou parcial com `due_on` antes de hoje). Sem DELETE; status e `paid_cents` só pela função interna `refresh_invoice` |
+| `payments` (pagamentos) | `invoice_id`, `amount_cents`, `paid_on` (até hoje, no máximo um ano antes da competência), `method` (`pix`, `cash`, `card`, `transfer`, `other`), `reference` (até 120), `recorded_by/at`, `reversed_by/at`, `reversal_reason` (10–300) | Idem. **Imutável**: só o estorno, uma vez, com motivo (trigger `payments_guard`) |
+
+Chaves compostas `(academy_id, ...)` em todas as referências; auditoria nas quatro tabelas; `academy_settings.default_due_day` (1–31) é o vencimento padrão.
+
+### Funções (RPC, `SECURITY DEFINER`, `search_path = ''`)
+| Função | Quem | Regra |
+|---|---|---|
+| `update_finance_settings(academy, due_day)` | dono, financeiro | Vencimento padrão da academia |
+| `save_membership_plan(academy, plan, name, amount_cents, description)` | dono, financeiro | Cria (plano nulo) ou edita; nome repetido → `plan_name_taken`; entrada inválida → `invalid_amount` / `invalid_finance_input` |
+| `set_plan_archived(plan, archived)` | dono, financeiro | Recusa arquivar com aluno ligado (`plan_in_use`) |
+| `subscribe_student(student, plan, starts_on, discount_kind, discount_value, due_day, notes)` | dono, financeiro | Abre ou troca o plano (a aberta termina no dia anterior). Recusa sobreposição com qualquer assinatura do aluno (`subscription_overlap`) e troca a partir de um mês já cobrado pela assinatura antiga (`subscription_has_invoices`) |
+| `end_subscription(subscription, ends_on)` | dono, financeiro | Recusa encerrar antes de um mês já cobrado (`subscription_has_invoices`) |
+| `generate_invoices(academy, competence)` | dono, financeiro | Idempotente; até o mês seguinte ao de hoje. **Uma por aluno e mês:** vale a assinatura que começou primeiro no mês (mês cheio, D-S5-1); aluno arquivado, bolsa e valor zero não geram; vencimento nunca antes do início. Uma geração por academia por vez, por trava consultiva (`pg_advisory_xact_lock`), sem travar a linha da academia |
+| `cancel_invoice(invoice, reason)` | dono, financeiro | Só sem pagamento ativo (`invoice_has_payments`) |
+| `record_payment(invoice, amount_cents, paid_on, method, reference)` | dono, financeiro | Parcial aceito (D-S5-2); nunca passa do saldo (trava a mensalidade) |
+| `reverse_payment(payment, reason)` | dono, financeiro | Uma vez, com motivo; recalcula a mensalidade na mesma transação |
+| `finance_summary(academy, competence)` | dono, admin, financeiro | Previsto, recebido, em aberto, vencido, contagens e inadimplência (valor vencido em aberto ÷ valor vencido no mês, OUTCOMES). `received_cents` = pago contra mensalidades daquele mês, não o caixa do período |
+
+Todas as travas de linha são `FOR NO KEY UPDATE` (não conflitam com as FKs nem com a auditoria). Testes: pgTAP `21_finance.sql` e `22_finance_review.sql`.
+
+### Pendências conhecidas (achados baixos da revisão)
+- Quem não é da academia distingue um ID existente de outra academia (`forbidden`) de um inexistente (`not_found`); IDs são UUID aleatórios. Mesmo padrão das sprints anteriores.
+- `service_role` ainda pode dar TRUNCATE em `payments` e `invoices` (pula os triggers de imutabilidade).
+- Mensalidade cancelada por engano não é gerada de novo para a mesma assinatura e mês.
+
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
 
