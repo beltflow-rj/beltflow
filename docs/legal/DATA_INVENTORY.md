@@ -21,7 +21,8 @@
 | Dados da academia como cliente da BeltFlow (nome, cidade, telefone, e-mail do dono no convite) e, no futuro, assinatura e cobrança da BeltFlow | **A BeltFlow é a controladora** | Relação comercial entre a BeltFlow e a academia. A cobrança da plataforma ainda **não existe** (`docs/ROADMAP.md`, Sprint 9). |
 | Trilha de auditoria (`audit_logs`) | **Ponto para o advogado decidir** | Ela registra as ações feitas na academia (dado da academia), mas também serve à segurança da plataforma. Pode ser tratada como operação para a academia, com uso pela BeltFlow restrito a segurança e incidentes. |
 | Métricas de resultado (OaaS) e estudo de caso | **Ponto para o advogado decidir** | O modelo de negócio prevê medir resultados das academias (`docs/OUTCOMES.md`) e fazer estudo de caso autorizado (`docs/BUSINESS.md`). Se a BeltFlow usar dados das academias para fins próprios (relatórios, marketing, melhoria do produto), nesse uso ela deixaria de ser só operadora. Hoje **nada disso está construído**. |
-| Futuro: interessados vindos do site da academia (CRM) | Provável: academia controladora, BeltFlow operadora | Planejado para a Sprint 07; não existe no código. |
+| Interessados (leads) do site e da recepção, e o conteúdo do site da academia (Sprint 07b) | **Proposta: academia controladora, BeltFlow operadora** | A academia decide contatar e matricular; o aviso de privacidade do site (`src/components/site/legal.ts`, provisório) diz isso ao visitante. O texto do site é editado pela equipe BeltFlow a pedido da academia (ADR-0012), por conta dela. |
+| Contas de aluno e de responsável no portal e o aceite dos termos (Sprint 07a) | **A BeltFlow é a controladora da conta**; os dados mostrados no portal continuam da academia | O aceite registra a versão dos termos provisórios (`src/components/portal/terms.ts`). |
 
 ## 3. Titulares
 
@@ -138,13 +139,30 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Ferramentas externas | — | **Nenhuma** no código hoje: sem analytics, sem rastreadores, sem e-mail de marketing, sem intermediador de pagamento, sem monitoramento de erros, sem IA (conferido em `package.json` e por busca em `src/`). A regra do projeto proíbe enviar dados reais de alunos a IA (`CLAUDE.md`) |
 | Assistente de IA do painel local do Supabase | `supabase/config.jsonc`, linha 117 (`openai_api_key`) | É um recurso do painel de desenvolvimento (Studio), não do app, e só funciona se alguém configurar a chave. Recomendação: nunca usar com dados reais |
 
+### 4.10b Portal do aluno e do responsável (Sprint 07a)
+
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Conta ligada ao cadastro (`students.profile_id`, `guardians.profile_id`) | Tabelas do aluno e do responsável | Aluno adulto; responsável | Dar ao titular acesso aos próprios dados e aos do filho menor | Só pelas RPCs `portal_*`; a equipe vê a situação do acesso | Execução de contrato; art. 14 (menor, pelo responsável) | Até revogar, trocar o e-mail do cadastro, o aluno fazer 18 (para o responsável), ser cancelado ou arquivado | Nenhum menor tem conta no piloto |
+| Convite do portal: e-mail do cadastro, validade, quem criou, aceite, versão dos termos aceitos, revogação | `portal_invitations` (token só em hash) | Aluno adulto; responsável | Ligar a conta ao cadastro com segurança | Dono, Admin e Professor da academia (sem o hash) | Execução de contrato | Sem exclusão | Auditado sem o hash |
+| Conferência presencial do vínculo (quem conferiu e quando) | `student_guardians.verified_by/at` | Responsável; menor | Garantir que o responsável é quem diz ser | Equipe da academia | Legítimo interesse; art. 14 | Apagada ao mudar relação, marca de responsável legal, e-mail ou ao revogar o acesso | Nenhum documento é guardado |
+
+### 4.10c Site da academia e CRM de interessados (Sprint 07b)
+
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Interessado: nome, telefone e/ou e-mail, "para mim/para o filho", primeiro nome e idade da criança, turma e período de interesse, mensagem, origem, etapa, aula agendada, motivo da perda, versão e instante do consentimento | `leads` | Interessado; criança (só primeiro nome e idade) | Contato para a aula experimental e matrícula | Dono e Admin da academia (CRM) | Procedimentos preliminares a pedido do titular (art. 7º, V), com o aceite registrado | **Anonimizado após 180 dias sem atividade** (`anonymize_stale_leads`; agendamento com o Supabase de nuvem); o dono apaga na hora a pedido; convertido perde o contato (fica no aluno) | Quarentena (envios demais) apagada em 7 dias |
+| Histórico do interessado: tentativas de contato (canal, resultado), notas curtas, mudanças de etapa, quem fez | `lead_events` | Interessado | Acompanhar o atendimento | Dono e Admin | Idem | Notas limpas na anonimização | Aviso "não escreva dados de saúde" |
+| Hash do IP de quem envia o formulário (HMAC com segredo do servidor; IPv6 por /64), contagem por janela | `public_rate_limits` | Visitante | Limitar abuso | Ninguém pela API (sem grant) | Legítimo interesse (segurança) | Janelas vencidas apagadas pela própria função | O IP nunca é guardado em claro; a rota nunca registra corpo nem IP em log. **A hospedagem (Vercel) registra URL e IP do POST**: retenção é decisão do deploy |
+| Conteúdo do site: chamada, texto, endereço, WhatsApp, Instagram e e-mail **da academia**, logo | `academy_sites`, bucket público `site-assets` | Academia (pode conter nome do mestre no texto livre) | Divulgar a academia | Público (só o publicado, por `public_site`) | Legítimo interesse; consentimento da academia | Até a academia pedir mudança | Nome da turma é texto livre e fica público quando a turma aparece no site (a tela avisa) |
+| Link "Abrir WhatsApp" do lead | Aparelho da equipe | Interessado | Falar com o interessado | Equipe | — | — | Leva o telefone do lead ao WhatsApp pelo aparelho da equipe: compartilhamento feito pelo próprio usuário |
+
+**Auditoria do CRM:** `leads` e `lead_events` usam `private.audit_row_masked`: o `audit_logs` guarda os campos pessoais como "oculto"/"alterado", nunca o conteúdo.
+
 ### 4.11 Planejado, ainda não construído (futuro)
 
 | Item | Sprint | Dados pessoais novos | Ponto de atenção |
 |---|---|---|---|
-| Auditoria legível | 06b | — | Plano: tirar a leitura direta do `audit_logs` e mostrar só por uma tela, com observações, motivos, e-mails e telefones **sem conteúdo** |
-| Portal do aluno e do responsável | 07 | Contas de login para alunos e responsáveis (`students.profile_id`, `guardians.profile_id` já existem, vazios) | Acesso do titular aos próprios dados; verificação de que o responsável é quem diz ser; cadastro de menor iniciado pelo responsável (`docs/PRD.md`) |
-| Site da academia e CRM (leads) | 07 | Nome e contato de interessados, aula experimental, conversão | Formulário público, consentimento e prazo de guarda de quem não se matricula |
 | Alertas e inteligência | 08 | Sinais derivados (7 e 15 dias sem treinar, mensalidade vencida) | Mensagens externas só com autorização e integração adequadas (`docs/OUTCOMES.md`). IA futura "sem decisão automática de graduação" |
 | Avaliação técnica | Evolução | Avaliações e "observações privadas" de desempenho | Nova categoria; avaliar necessidade |
 | Cobrança integrada (Asaas ou Mercado Pago), e-mail transacional (Resend), monitoramento de erros (Sentry) | Evolução / antes do piloto | Dados enviados a terceiros | Cada um vira um suboperador a listar no contrato (`docs/ARCHITECTURE.md`) |
