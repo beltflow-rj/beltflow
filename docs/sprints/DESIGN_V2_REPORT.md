@@ -79,7 +79,7 @@ Skills usadas pelos agentes: `beltflow-brand`, `impeccable`, `high-end-visual-de
 | Verificação | Resultado |
 |---|---|
 | `npm run check` | lint e tipos ok, **1956 testes unitários** em 76 arquivos, build ok |
-| `npx playwright test`, duas vezes seguidas no mesmo servidor, depois de `db:reset` | **120 passaram e 1 pulado** em cada rodada (antes da troca dos blocos escuros por claros, que roda de novo no fim) |
+| `npx playwright test`, duas vezes seguidas no mesmo servidor, depois de `db:reset` | **120 passaram e 1 pulado** em cada rodada ; depois da troca dos blocos escuros por claros, de novo 120 passaram e 1 pulado em cada rodada (1958 unitários) |
 
 Os specs E2E foram ajustados aos rótulos novos ("Visão geral", "Frequência", "Graduações", "Novo aluno") e à folha do menu no celular (helper `openAppMenu`). O teste da fundação passou a aceitar o nome da academia duas vezes na página de convite.
 
