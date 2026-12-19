@@ -1,5 +1,16 @@
 # Changelog
 
+## Não lançado — Sprint 07a: portais do aluno e do responsável
+### Adicionado
+- **Portal** (`/portal`): o aluno adulto e o responsável legal conferido de um menor veem a faixa e o tempo nela, a frequência recente, as mensalidades (sem pagamento pelo app), os certificados em PDF e os horários. Pílulas no topo, seletor "Acompanhando:" para quem tem mais de um filho, Beltinho, mobile primeiro.
+- **Convite do portal** (`/invite/portal/<token>`): a equipe convida pela ficha do aluno adulto ou do responsável; o link é de uso único, vale 7 dias e só funciona com a conta do e-mail do cadastro, confirmado. Termos provisórios aceitos e registrados com a versão.
+- **Equipe:** "Acesso ao portal" nas fichas (convidar, copiar link e mensagem, revogar), "Confirmar vínculo" do responsável (conferência presencial), filtro "Acesso ao portal" na lista de alunos; o histórico de alterações (06b) no visual v2.
+- **Banco:** `portal_invitations`, conferência do vínculo em `student_guardians`, `private.portal_can_see_student` e as RPCs da equipe, do convite e do portal. Migrations `20261226000100` a `000300`.
+### Segurança
+- Nenhum menor de 18 anos tem conta; o acesso do responsável acaba aos 18. Ninguém confere o próprio vínculo (nem antes de ligar a conta); quem criou o convite não o aceita; trocar o e-mail do cadastro desliga a conta; revogar corta na hora. Quem é aluno ou responsável (também o professor que é pai) não aprova graduação nem emite certificado para si ou para o filho.
+### Testes
+- pgTAP 29 e 30 (215 asserções), sabotagens S107 a S164, mutações P01 a P10, E2E `portal.spec.ts` e `portal-mobile.spec.ts`. Relatório: `docs/sprints/SPRINT_07A.md`.
+
 ## Não lançado — Design v2 (referências do fundador e o Beltinho)
 ### Alterado
 - **Todas as telas no v2** (Alunos, Turmas, Frequência e chamada, Graduações, Certificados, Financeiro e Planos, Configurações, Professores, Equipe, plataforma, conta, telas de entrada e páginas de erro): título grande com no máximo uma ação laranja, cartão de destaque com o Beltinho na pose do assunto, listas leves com avatar e faixa desenhada (ponteira e graus) igual em todo o app, botões em pílula, "Chamada em dia" em laranja. Relatório: `docs/sprints/DESIGN_V2_REPORT.md`.
