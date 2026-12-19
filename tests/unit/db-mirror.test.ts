@@ -33,6 +33,12 @@ import {
   certificateSettingsSchema,
   unknownBodyFields,
 } from "@/lib/certificates/settings-schema";
+import {
+  LEAD_AGE_MAX,
+  LEAD_AGE_MIN,
+  LEAD_MESSAGE_MAX,
+  PREFERRED_PERIODS,
+} from "@/components/site/lead-form-schema";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { REVOKE_REASON_MAX, REVOKE_REASON_MIN } from "@/features/certificates/form-data";
 import {
@@ -662,6 +668,36 @@ describe("listas de CHECK = listas do TypeScript", () => {
   });
 });
 
+describe("formulário do site = CHECKs dos interessados (Sprint 07b)", () => {
+  it("períodos de leads.preferred_period = PREFERRED_PERIODS", () => {
+    const list = group(
+      find(
+        checkSql("leads"),
+        /preferred_period\s+in\s*\(([^)]*)\)/i,
+        "o CHECK de preferred_period",
+      ),
+    );
+    expect([...PREFERRED_PERIODS]).toEqual(quoted(list));
+  });
+
+  it("idade de quem vai treinar e tamanho da mensagem = limites do formulário", () => {
+    const age = find(
+      checkSql("leads"),
+      /participant_age\s+is\s+null\s+or\s+participant_age\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "o CHECK da idade de quem vai treinar",
+    );
+    expect([Number(group(age, 1)), Number(group(age, 2))]).toEqual([LEAD_AGE_MIN, LEAD_AGE_MAX]);
+    const message = group(
+      find(
+        checkSql("leads"),
+        /char_length\(message\)\s+between\s+1\s+and\s+(\d+)/i,
+        "o CHECK da mensagem",
+      ),
+    );
+    expect(Number(message)).toBe(LEAD_MESSAGE_MAX);
+  });
+});
+
 describe("limites dos CHECKs = limites do Zod", () => {
   it.each([
     ["students", studentSchema, student],
@@ -1228,6 +1264,22 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // portal (portal_*) e as do convite (get_portal_invitation_preview, accept_portal_invitation)
     // ficam FORA deste mapa: a conta do portal não tem papel na academia, e elas não chamam
     // require_role (conferido no bloco "o portal não usa a matriz da equipe").
+    // Sprint 07b. Trabalhar os interessados e converter: dono e admin (D-S7-11).
+    create_lead: "manageLeads",
+    update_lead_stage: "manageLeads",
+    add_lead_event: "manageLeads",
+    convert_lead_to_student: "manageLeads",
+    // Excluir o lead, liberar e descartar a quarentena: só o dono.
+    delete_lead: "deleteLead",
+    release_spam_lead: "deleteLead",
+    discard_spam_leads: "deleteLead",
+    // Turma no site: dono e admin. Publicar e despublicar: só o dono.
+    set_class_show_on_site: "showOnSite",
+    set_site_published: "publishSite",
+    // seeLeads não tem RPC: é a RLS de leads e lead_events (conferida abaixo). public_site (anon),
+    // submit_public_lead (chave de serviço), anonymize_stale_leads (sem grant para authenticated) e
+    // platform_save_academy_site (só platform_admins, D-S7-6) ficam FORA deste mapa (bloco
+    // "o site e o formulário público não usam a matriz da academia").
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
@@ -1279,6 +1331,47 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const lists = policyRoles("public.portal_invitations", "portal_invitations_select");
     expect(lists.length).toBeGreaterThan(0);
     for (const roles of lists) expect(roles).toEqual(rolesFor("seePortalAccess"));
+  });
+
+  it("RLS dos interessados = can.seeLeads: dono e admin (Sprint 07b, D-S7-11)", () => {
+    for (const [table, name] of [
+      ["public.leads", "leads_select"],
+      ["public.lead_events", "lead_events_select"],
+    ] as const) {
+      const lists = policyRoles(table, name);
+      expect(lists.length, name).toBeGreaterThan(0);
+      for (const roles of lists) expect(roles, name).toEqual(rolesFor("seeLeads"));
+    }
+  });
+
+  describe("o site e o formulário público não usam a matriz da academia (Sprint 07b)", () => {
+    const OUTSIDE = [
+      "public_site",
+      "submit_public_lead",
+      "anonymize_stale_leads",
+      "platform_save_academy_site",
+    ];
+
+    it.each(OUTSIDE)("%s não chama require_role e fica fora do RPC_PERMISSION", (rpc) => {
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+    });
+
+    it("platform_save_academy_site é só da equipe BeltFlow (editSite, D-S7-6)", () => {
+      expect(fn("public.platform_save_academy_site")).toMatch(/private\.is_platform_admin\(\)/i);
+    });
+
+    it("public_site e submit_public_lead recebem o slug, nunca o academy_id", () => {
+      for (const rpc of ["public_site", "submit_public_lead"]) {
+        const signature = find(
+          fn(`public.${rpc}`),
+          new RegExp(String.raw`function\s+public\.${rpc}\s*\(([^)]*)\)`, "i"),
+          `a assinatura de ${rpc}`,
+        );
+        expect(group(signature)).toMatch(/p_slug\s+text/i);
+        expect(group(signature)).not.toMatch(/academy_id/i);
+      }
+    });
   });
 
   describe("o portal não usa a matriz da equipe (Sprint 07a)", () => {
