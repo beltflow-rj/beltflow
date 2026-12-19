@@ -515,3 +515,173 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 07a — portais do aluno e do responsável (dados 100% fictícios)
+-- Logins novos (senha BeltFlow2026, e-mail confirmado, nenhum é da equipe):
+--   demo.aluno@beltflow.test        aluno adulto com conta: a Bia (registro 32, roxa, com
+--                                   certificados, mensalidades, matrícula e presenças);
+--   demo.responsavel@beltflow.test  responsável legal CONFERIDO da Lia (9 anos) e do Davi (14);
+--   demo.naoconferido@beltflow.test responsável legal NÃO conferido do Leo (nascido em 29/02):
+--                                   não vê nada.
+-- Outros casos: o Rui (17 anos e 364 dias) e o Caio (18 anos completos), com o mesmo responsável
+-- legal conferido, sem conta (o portal mostra só o Rui a ele; o Caio é adulto); um convite
+-- pendente (responsável do Rui) e um vencido (Caio). Idades calculadas a partir de "hoje" no
+-- fuso da academia: o seed não envelhece. Datas exatas de 18 anos e 29/02 valem no dia do reset.
+-- Tudo direto no banco (como os blocos das Sprints 02 e 03) ou pelas RPCs com o JWT de quem
+-- pode (aprovadora e dono), como os pgTAP fazem.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_approver uuid := 'b0000000-0000-4000-8000-000000000005';
+  v_tz text := private.academy_timezone('d0000000-0000-4000-8000-000000000001');
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_month date := date_trunc('month', private.today_in('d0000000-0000-4000-8000-000000000001'))::date;
+  v_users jsonb := '[
+    ["b0000000-0000-4000-8000-000000000006","demo.aluno@beltflow.test","Bia Ex-azul Juvenil (fictício)"],
+    ["b0000000-0000-4000-8000-000000000007","demo.responsavel@beltflow.test","Responsável Ramos (fictício)"],
+    ["b0000000-0000-4000-8000-000000000008","demo.naoconferido@beltflow.test","Responsável Sem Conferência (fictício)"]
+  ]';
+  u jsonb;
+  v_aluno uuid := 'b0000000-0000-4000-8000-000000000006';
+  v_resp uuid := 'b0000000-0000-4000-8000-000000000007';
+  v_unverified uuid := 'b0000000-0000-4000-8000-000000000008';
+  v_bia uuid;
+  v_lia uuid := 'c7a00000-0000-4000-8000-000000000035';
+  v_davi uuid := 'c7a00000-0000-4000-8000-000000000036';
+  v_rui uuid := 'c7a00000-0000-4000-8000-000000000037';
+  v_caio uuid := 'c7a00000-0000-4000-8000-000000000038';
+  v_leo uuid := 'c7a00000-0000-4000-8000-000000000039';
+  v_g_ramos uuid := 'e7a00000-0000-4000-8000-000000000001';
+  v_g_unverified uuid := 'e7a00000-0000-4000-8000-000000000002';
+  v_g_limit uuid := 'e7a00000-0000-4000-8000-000000000003';
+  v_leap int;
+  v_adult_class uuid;
+  v_kids_class uuid;
+  v_open_class uuid;
+  v_kids_plan uuid;
+  v_s record;
+  v_inv record;
+begin
+  for u in select * from jsonb_array_elements(v_users) loop
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', (u->>0)::uuid, 'authenticated', 'authenticated', u->>1,
+      extensions.crypt('BeltFlow2026', extensions.gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', u->>2), now(), now(), '', '', '', '');
+    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (gen_random_uuid(), (u->>0)::uuid, u->>0,
+      jsonb_build_object('sub', u->>0, 'email', u->>1, 'email_verified', true), 'email', now(), now(), now());
+  end loop;
+
+  select c.id into v_adult_class from public.classes c where c.academy_id = v_academy and c.name = 'Adulto — Fundamentos';
+  select c.id into v_kids_class from public.classes c where c.academy_id = v_academy and c.name = 'Kids — 6 a 11 anos';
+  select c.id into v_open_class from public.classes c where c.academy_id = v_academy and c.name = 'Treino livre';
+
+  -- Aluno adulto com conta: a Bia (registro 32). O e-mail do cadastro é o da conta.
+  select s.id into v_bia from public.students s where s.academy_id = v_academy and s.registration_number = 32;
+  update public.students set email = 'demo.aluno@beltflow.test', profile_id = v_aluno where id = v_bia;
+
+  -- Último 29/02 de pelo menos 8 anos atrás (Leo, ~8 a 11 anos).
+  v_leap := extract(year from v_today)::int - 8;
+  while not (v_leap % 4 = 0 and (v_leap % 100 <> 0 or v_leap % 400 = 0)) loop
+    v_leap := v_leap - 1;
+  end loop;
+
+  insert into public.students (id, academy_id, full_name, birth_date, email, phone, status, registration_number, enrolled_on,
+    declared_belt, declared_degree, data_notice_version, created_by)
+  values
+    (v_lia, v_academy, 'Lia Ramos (fictício)', (v_today - interval '9 years' - interval '40 days')::date, null, null,
+     'active', 35, v_today - 400, 'grey_white', 1, 'demo-v1', v_owner),
+    (v_davi, v_academy, 'Davi Ramos (fictício)', (v_today - interval '14 years' - interval '100 days')::date, null, null,
+     'active', 36, v_today - 500, 'green', 0, 'demo-v1', v_owner),
+    (v_rui, v_academy, 'Rui Quase Dezoito (fictício)', (v_today - interval '18 years')::date + 1, null, '20997000037',
+     'active', 37, v_today - 300, null, null, 'demo-v1', v_owner),
+    (v_caio, v_academy, 'Caio Dezoito (fictício)', (v_today - interval '18 years')::date, 'caio.dezoito@beltflow.test', '20997000038',
+     'active', 38, v_today - 300, null, null, 'demo-v1', v_owner),
+    (v_leo, v_academy, 'Leo Bissexto (fictício)', make_date(v_leap, 2, 29), null, null,
+     'experimental', 39, v_today - 30, null, null, 'demo-v1', v_owner);
+  insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_by, changed_at)
+  select v_academy, s.id, null, s.status, 'Cadastro (seed)', v_owner, now() - interval '30 days'
+  from public.students s where s.id in (v_lia, v_davi, v_rui, v_caio, v_leo);
+  update public.academy_counters set next_registration = 40 where academy_id = v_academy;
+
+  insert into public.guardians (id, academy_id, profile_id, full_name, email, phone, created_by) values
+    (v_g_ramos, v_academy, v_resp, 'Responsável Ramos (fictício)', 'demo.responsavel@beltflow.test', '2098800035', v_owner),
+    (v_g_unverified, v_academy, v_unverified, 'Responsável Sem Conferência (fictício)', 'demo.naoconferido@beltflow.test', '2098800039', v_owner),
+    (v_g_limit, v_academy, null, 'Responsável Limite (fictício)', 'resp.limite@beltflow.test', '2098800037', v_owner);
+  insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, linked_by, verified_by, verified_at) values
+    (v_academy, v_lia, v_g_ramos, 'mother', true, v_owner, v_owner, now() - interval '3 days'),
+    (v_academy, v_davi, v_g_ramos, 'mother', true, v_owner, v_owner, now() - interval '3 days'),
+    (v_academy, v_leo, v_g_unverified, 'father', true, v_owner, null, null),
+    (v_academy, v_rui, v_g_limit, 'legal_guardian', true, v_owner, v_owner, now() - interval '10 days'),
+    (v_academy, v_caio, v_g_limit, 'legal_guardian', true, v_owner, v_owner, now() - interval '10 days');
+
+  -- Convites: os três aceitos (as contas acima), um pendente e um vencido. O token de verdade
+  -- nunca existiu: só um hash aleatório (ninguém consegue aceitar estes).
+  insert into public.portal_invitations (academy_id, kind, student_id, guardian_id, email, token_hash, expires_at,
+    created_by, created_at, accepted_at, accepted_by, accepted_terms_version) values
+    (v_academy, 'student', v_bia, null, 'demo.aluno@beltflow.test', private.hash_token(gen_random_uuid()::text),
+     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_aluno, 'seed-v1'),
+    (v_academy, 'guardian', null, v_g_ramos, 'demo.responsavel@beltflow.test', private.hash_token(gen_random_uuid()::text),
+     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_resp, 'seed-v1'),
+    (v_academy, 'guardian', null, v_g_unverified, 'demo.naoconferido@beltflow.test', private.hash_token(gen_random_uuid()::text),
+     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_unverified, 'seed-v1');
+  insert into public.portal_invitations (academy_id, kind, student_id, guardian_id, email, token_hash, expires_at, created_by, created_at) values
+    (v_academy, 'guardian', null, v_g_limit, 'resp.limite@beltflow.test', private.hash_token(gen_random_uuid()::text),
+     now() + interval '6 days', v_owner, now() - interval '1 day'),
+    (v_academy, 'student', v_caio, null, 'caio.dezoito@beltflow.test', private.hash_token(gen_random_uuid()::text),
+     now() - interval '1 day', v_owner, now() - interval '8 days');
+
+  -- Matrículas e presenças nas aulas fechadas dos últimos dias (Bia no Adulto, Lia no Kids,
+  -- Davi no Treino livre), sempre o mesmo resultado: presente, com uma falta de vez em quando.
+  insert into public.class_enrollments (academy_id, class_id, student_id, starts_on, enrolled_by) values
+    (v_academy, v_adult_class, v_bia, v_today - 60, v_owner),
+    (v_academy, v_kids_class, v_lia, v_today - 60, v_owner),
+    (v_academy, v_open_class, v_davi, v_today - 60, v_owner);
+  insert into public.attendance (academy_id, session_id, student_id, status, drop_in, recorded_by, recorded_at)
+  select v_academy, cs.id, e.student_id,
+         (case when (extract(day from cs.session_date)::int + e.n) % 5 = 0 then 'absent' else 'present' end)::public.attendance_status,
+         false, cs.closed_by, cs.starts_at + interval '10 minutes'
+  from (values (v_bia, v_adult_class, 1), (v_lia, v_kids_class, 2), (v_davi, v_open_class, 3)) as e (student_id, class_id, n)
+  join public.class_sessions cs on cs.class_id = e.class_id and cs.academy_id = v_academy
+  where cs.status = 'closed' and cs.session_date < v_today;
+
+  -- Faixa de partida das crianças com conta de responsável (pela aprovadora, como o bloco da 04).
+  perform set_config('request.jwt.claims', json_build_object('sub', v_approver, 'role', 'authenticated')::text, true);
+  for v_s in select * from (values (v_lia, 'kids', 'grey_white', 1, 200), (v_davi, 'kids', 'green', 0, 300))
+             as x (sid, track, belt, degree, days) loop
+    begin
+      perform public.confirm_starting_belt(v_s.sid,
+        (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+          where bs.academy_id = v_academy and bs.track = v_s.track::public.belt_track and l.belt = v_s.belt::public.belt_color),
+        v_s.degree::smallint, v_today - v_s.days, v_today - v_s.days / 2, null, null, null);
+    exception when others then
+      if sqlerrm <> 'justification_required' then raise; end if;
+      perform public.confirm_starting_belt(v_s.sid,
+        (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+          where bs.academy_id = v_academy and bs.track = v_s.track::public.belt_track and l.belt = v_s.belt::public.belt_color),
+        v_s.degree::smallint, v_today - v_s.days, v_today - v_s.days / 2, null, null,
+        'Faixa declarada no cadastro, conferida no tatame (seed).');
+    end;
+  end loop;
+
+  -- Mensalidades das crianças (pelo dono): dois meses pagos e o atual em aberto.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  select p.id into v_kids_plan from public.membership_plans p where p.academy_id = v_academy and p.name = 'Kids 2x por semana';
+  perform public.subscribe_student(v_lia, v_kids_plan, (v_month - interval '2 months')::date, 'none', null, null, null);
+  perform public.subscribe_student(v_davi, v_kids_plan, (v_month - interval '2 months')::date, 'none', null, null, null);
+  perform public.generate_invoices(v_academy, (v_month - interval '2 months')::date);
+  perform public.generate_invoices(v_academy, (v_month - interval '1 month')::date);
+  perform public.generate_invoices(v_academy, v_month);
+  for v_inv in
+    select i.* from public.invoices i
+    where i.student_id in (v_lia, v_davi) and i.competence < v_month and i.status = 'open'
+    order by i.competence, i.student_id
+  loop
+    perform public.record_payment(v_inv.id, v_inv.amount_cents, least(v_inv.due_on, v_today), 'pix', null);
+  end loop;
+  perform set_config('request.jwt.claims', '', true);
+end $$;
