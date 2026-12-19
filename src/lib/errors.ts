@@ -79,6 +79,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "A data de nascimento não pode ser posterior à primeira faixa registrada no histórico.",
   invalid_belt_rules: "Revise os critérios: algum valor está fora do permitido.",
   invalid_graduation_input: "Revise os dados da graduação.",
+  approver_profile_owner_only:
+    "Só o dono pode mudar a ficha de quem aprova graduações (o dono e os professores com a marca).",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

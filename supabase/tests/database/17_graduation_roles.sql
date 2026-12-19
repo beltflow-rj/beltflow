@@ -6,7 +6,7 @@
 -- (nada das 4 tabelas, só student_belts); a marca chega ao audit_logs.
 -- Cada usuário, ficha de professor e aluno nasce aqui; nada depende do seed.
 begin;
-select plan(93);
+select plan(98);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'papel.dono@beltflow.test');
@@ -456,6 +456,38 @@ select results_eq(
      where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' $$,
   $$ values (11, 3, 4) $$,
   'Histórico: 11 registros (3 anulados) gravados só por dono, aprovadora, professor com a marca e o removido antes de sair');
+
+-- S4-SEC-01 (migration 20261221000500): a ficha de quem aprova só o dono mexe -----------------------------
+-- O histórico copia nome e faixa dessa ficha. O admin continua cuidando das fichas de quem não aprova.
+reset role;
+select tests.authenticate_as('44444444-4444-4444-8444-444444444444');
+select throws_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       (select i.id from public.instructors i where i.membership_id = 'a1000000-0000-4000-8000-000000000005'),
+       'Mestre Falso', 'red', null, 'a1000000-0000-4000-8000-000000000005', true) $$,
+  'P0001', 'approver_profile_owner_only', 'Admin não muda o nome nem a faixa da ficha de um professor com a marca');
+select throws_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       (select i.id from public.instructors i where i.membership_id = 'a1000000-0000-4000-8000-000000000005'),
+       'Professora Aprovadora', 'black', 1::smallint, null, true) $$,
+  'P0001', 'approver_profile_owner_only', 'Admin não desliga a ficha de um aprovador do acesso dele');
+select throws_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       (select i.id from public.instructors i where i.membership_id = 'a1000000-0000-4000-8000-000000000001'),
+       'Dono da Academia', 'red', null, 'a1000000-0000-4000-8000-000000000001', true) $$,
+  'P0001', 'approver_profile_owner_only', 'Admin não muda a ficha do dono');
+select lives_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       (select i.id from public.instructors i where i.membership_id = 'a1000000-0000-4000-8000-000000000003'),
+       'Professor Sem Marca', 'black', 0::smallint, 'a1000000-0000-4000-8000-000000000003', true) $$,
+  'Admin continua mudando a ficha de quem não aprova');
+reset role;
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+select lives_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       (select i.id from public.instructors i where i.membership_id = 'a1000000-0000-4000-8000-000000000005'),
+       'Professora Aprovadora', 'black', 2::smallint, 'a1000000-0000-4000-8000-000000000005', true) $$,
+  'O dono muda a ficha de um aprovador');
 
 select * from finish();
 rollback;

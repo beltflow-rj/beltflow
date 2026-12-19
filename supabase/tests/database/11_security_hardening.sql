@@ -2,7 +2,7 @@
 -- D1 motivo da mudança de status, D4 set_student_photo, D5 policies do bucket de fotos,
 -- D6 save_instructor e D7 CHECKs mais estritos.
 begin;
-select plan(60);
+select plan(61);
 
 -- Cenário (como postgres) -------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'dono.a@beltflow.test');
@@ -236,10 +236,18 @@ select throws_ok(
   $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids where name = 'i1'), 'Professor Ligado', 'black', 1::smallint,
        'a1000000-0000-4000-8000-000000000005', true) $$,
   'P0001', 'not_found', 'D6: nem trocando o acesso de um professor existente pelo do financeiro');
+-- Sprint 04 (S4-SEC-01, migration 20261221000500): a ficha de quem aprova graduação (o dono, ou
+-- professor com a marca) só o dono cria ou altera. O admin não liga mais uma ficha ao acesso do dono.
+select throws_ok(
+  $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'Mestre Dono', 'black', 3::smallint,
+       'a1000000-0000-4000-8000-000000000001', true) $$,
+  'P0001', 'approver_profile_owner_only', 'D6 + S4-SEC-01: o admin não liga uma ficha ao acesso do dono');
+reset role;
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select lives_ok(
   $$ select public.save_instructor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'Mestre Dono', 'black', 3::smallint,
        'a1000000-0000-4000-8000-000000000001', true) $$,
-  'D6: o acesso do dono pode ser ligado a um professor');
+  'D6: o dono liga a própria ficha de professor ao acesso dele');
 
 -- D7: CHECKs ---------------------------------------------------------------------------
 -- As injeções usam um "@" só (ou %40): o CHECK antigo, mais frouxo, aceitava as duas.
