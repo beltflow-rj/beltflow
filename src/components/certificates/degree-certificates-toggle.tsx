@@ -44,14 +44,15 @@ export function DegreeCertificatesToggle({
           <span
             className={cn(
               "absolute inset-x-1 h-7 rounded-full border transition-colors",
-              enabled ? "bg-primary border-primary" : "bg-muted border-border",
+              // Desligado com borda visível (3:1 com o fundo), não só um cinza claro sobre branco.
+              enabled ? "bg-primary border-primary" : "bg-muted border-muted-foreground/60",
             )}
             aria-hidden
           />
           <span
             className={cn(
               "bg-background relative flex size-6 items-center justify-center rounded-full border shadow-sm transition-transform",
-              enabled ? "translate-x-8" : "translate-x-2",
+              enabled ? "translate-x-8" : "border-foreground/40 translate-x-2",
             )}
             aria-hidden
           >
@@ -66,7 +67,8 @@ export function DegreeCertificatesToggle({
           </span>
         </span>
       </div>
-      {state.status === "error" ? <FormMessage state={state} /> : null}
+      {/* Erro ou sucesso ("Certificado nos graus ligado."), anunciado pelo leitor de tela. */}
+      <FormMessage state={state} />
     </form>
   );
 }

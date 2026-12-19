@@ -3,6 +3,7 @@
 import {
   Check,
   CircleAlert,
+  TriangleAlert,
   FileText,
   ImageUp,
   LoaderCircle,
@@ -19,6 +20,16 @@ import { useAttemptAction } from "@/components/finance/student/use-attempt-actio
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { saveCertificateSettingsAction } from "@/features/certificates/actions";
+import {
+  ACCENT_CONTRAST_MIN,
+  ACCENT_CONTRAST_WARN,
+  ACCENT_TOO_LIGHT_WARNING,
+  contrastWithWhite,
+  unknownBodyFields,
+  unknownBodyFieldsMessage,
+} from "@/lib/certificates/settings-schema";
+import { fillBody } from "@/lib/certificates/text";
+import { PREVIEW_STUDENT_NAME } from "@/lib/certificates/preview";
 import type { ExtraSignature, TemplateKey } from "@/lib/certificates/types";
 import { formatBytesBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
@@ -29,6 +40,7 @@ import {
   BODY_FIELDS,
   CERTIFICATE_LIMITS as L,
   certificatePreviewPath,
+  chosenColorText,
   LOGO_TYPES,
   normalizeHex,
   TEMPLATE_OPTIONS,
@@ -46,7 +58,31 @@ export type CertificateSettingsDefaults = {
   logoDataUrl: string | null;
 };
 
+/** Dados fictícios da linha "Fica assim:" (a academia é a de verdade; o aluno, não). */
+export type BodyPreviewAcademy = {
+  name: string;
+  city: string | null;
+  /** Hoje no fuso da academia (AAAA-MM-DD), calculado no servidor. */
+  today: string;
+};
+
 type Signature = ExtraSignature & { key: number };
+
+/** "Fica assim: Certificamos que Aluno Exemplo recebeu a faixa azul em …". */
+function bodyPreview(body: string, academy: BodyPreviewAcademy): string {
+  try {
+    return fillBody(body, {
+      student_name: PREVIEW_STUDENT_NAME,
+      belt_color: "blue",
+      degree: 0,
+      graduated_on: academy.today,
+      academy_city: academy.city,
+      academy_name: academy.name,
+    });
+  } catch {
+    return body;
+  }
+}
 
 /**
  * Editor do modelo do certificado (só o dono). Cada gravação cria uma versão nova; os
@@ -57,9 +93,11 @@ type Signature = ExtraSignature & { key: number };
 export function CertificateSettingsEditor({
   slug,
   defaults,
+  previewAcademy,
 }: {
   slug: string;
   defaults: CertificateSettingsDefaults;
+  previewAcademy: BodyPreviewAcademy;
 }) {
   const [state, formAction, pending] = useAttemptAction(
     saveCertificateSettingsAction.bind(null, slug),
@@ -93,8 +131,27 @@ export function CertificateSettingsEditor({
   const touch = () => setEditedAt(state.attempt);
   const dirty = editedAt !== null && !(state.status === "success" && state.attempt > editedAt);
 
+  // Conferências no cliente, as mesmas do servidor (settings-schema): campo desconhecido no texto
+  // e cor clara demais (abaixo de 3:1 no branco) seguram o envio; entre 3:1 e 4,5:1, só o aviso.
+  const unknownFields = unknownBodyFields(body);
+  const bodyClientError = unknownFields.length > 0 ? unknownBodyFieldsMessage(unknownFields) : null;
+  const chosenHex = normalizeHex(hex);
+  const contrast = chosenHex ? contrastWithWhite(chosenHex) : Number.NaN;
+  const colorTooLight = chosenHex !== null && contrast < ACCENT_CONTRAST_MIN;
+  const colorWeak = chosenHex !== null && !colorTooLight && contrast < ACCENT_CONTRAST_WARN;
+  const [hexChecked, setHexChecked] = useState(false);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (bodyClientError) {
+      bodyRef.current?.focus();
+      return;
+    }
+    if (colorTooLight || (hex.trim() !== "" && chosenHex === null)) {
+      setHexChecked(true);
+      document.getElementById(hexId)?.focus();
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     startTransition(() => formAction(formData));
   }
@@ -115,7 +172,14 @@ export function CertificateSettingsEditor({
   }
 
   const hexId = useId();
-  const hexError = hex.trim() !== "" && normalizeHex(hex) === null;
+  // O formato só se cobra ao sair do campo (blur), para não acusar erro no meio da digitação.
+  const hexFormatError = hexChecked && hex.trim() !== "" && chosenHex === null;
+  const hexErrors = hexFormatError
+    ? ["Use 6 dígitos depois do #, por exemplo #1B3A6B."]
+    : colorTooLight
+      ? [ACCENT_TOO_LIGHT_WARNING]
+      : errors?.accentColor;
+  const colorWarningId = `${hexId}-warning`;
 
   return (
     <form
@@ -132,14 +196,14 @@ export function CertificateSettingsEditor({
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Modelo</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-3 items-start gap-2 sm:gap-3">
           {TEMPLATE_OPTIONS.map((t) => {
             const checked = template === t.key;
             return (
               <label
                 key={t.key}
                 className={cn(
-                  "has-focus-visible:ring-ring/50 grid cursor-pointer gap-2 rounded-lg border p-3 has-focus-visible:ring-3",
+                  "has-focus-visible:ring-ring/50 grid min-w-0 cursor-pointer content-start gap-2 rounded-lg border p-2 has-focus-visible:ring-3 sm:p-3",
                   checked ? "border-primary bg-primary/5 ring-primary ring-1" : "hover:bg-muted",
                 )}
               >
@@ -154,12 +218,20 @@ export function CertificateSettingsEditor({
                   }}
                   className="sr-only"
                 />
-                <TemplateThumbnail template={t.key} color={normalizeHex(color) ?? "#1D4ED8"} />
-                <span className="flex min-h-6 items-center justify-between gap-2 font-semibold">
+                <TemplateThumbnail template={t.key} color={normalizeHex(color) ?? "#1B3A6B"} />
+                <span className="flex min-h-6 min-w-0 items-center justify-between gap-1 text-sm font-semibold wrap-anywhere sm:text-base">
                   {t.label}
-                  {checked ? <Check className="text-primary size-4" aria-hidden /> : null}
+                  {checked ? <Check className="text-primary size-4 shrink-0" aria-hidden /> : null}
                 </span>
-                <span className="text-muted-foreground text-xs">{t.description}</span>
+                {/* No celular, a descrição só no escolhido (os cartões ficam lado a lado). */}
+                <span
+                  className={cn(
+                    "text-muted-foreground text-xs",
+                    checked ? "col-span-full" : "hidden sm:block",
+                  )}
+                >
+                  {t.description}
+                </span>
               </label>
             );
           })}
@@ -201,33 +273,59 @@ export function CertificateSettingsEditor({
             );
           })}
         </div>
-        <div className="flex items-end gap-3">
+        <p className="text-sm" aria-live="polite">
+          {chosenColorText(chosenHex)}
+        </p>
+        <div className="flex items-start gap-3">
           <Field
             id={hexId}
             name="accentColor"
-            label="Código da cor"
+            label="Outra cor (código)"
             value={hex}
             maxLength={7}
             autoComplete="off"
             spellCheck={false}
-            className="w-40"
-            hint="Formato #RRGGBB."
-            errors={
-              hexError ? ["Use 6 dígitos depois do #, por exemplo #1D4ED8."] : errors?.accentColor
-            }
+            className="max-w-xs min-w-0 flex-1"
+            hint="Se a academia tem uma cor própria, cole o código dela. Exemplo: #1B3A6B."
+            errors={hexErrors}
+            aria-describedby={[
+              `${hexId}-hint`,
+              hexErrors?.length ? `${hexId}-error` : null,
+              colorWeak ? colorWarningId : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onChange={(e) => {
               setHex(e.target.value);
+              setHexChecked(false);
               const n = normalizeHex(e.target.value);
               if (n) setColor(n);
               touch();
             }}
+            onBlur={() => setHexChecked(true)}
           />
-          <span
-            className="mb-6 size-11 shrink-0 rounded-lg border"
-            style={{ backgroundColor: normalizeHex(color) ?? "transparent" }}
-            aria-hidden
+          {/* Seletor do sistema, ao lado do código: escolhe a cor sem digitar. */}
+          <input
+            type="color"
+            aria-label="Escolher a cor no seletor"
+            value={(normalizeHex(color) ?? "#1B3A6B").toLowerCase()}
+            onChange={(e) => {
+              const n = normalizeHex(e.target.value);
+              if (!n) return;
+              setColor(n);
+              setHex(n);
+              setHexChecked(true);
+              touch();
+            }}
+            className="focus-visible:ring-ring/50 mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-lg border bg-transparent p-1 outline-none focus-visible:ring-3"
           />
         </div>
+        {colorWeak ? (
+          <p id={colorWarningId} className="text-warning flex items-start gap-1.5 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {ACCENT_TOO_LIGHT_WARNING}
+          </p>
+        ) : null}
       </fieldset>
 
       <Field
@@ -257,19 +355,26 @@ export function CertificateSettingsEditor({
           maxLength={L.bodyMax}
           required
           hint={`De ${L.bodyMin} a ${L.bodyMax} caracteres (${body.length} agora). Os campos entre chaves viram os dados de cada aluno.`}
-          errors={errors?.body}
+          errors={bodyClientError ? [bodyClientError] : errors?.body}
           onChange={(e) => {
             setBody(e.target.value);
             touch();
           }}
         />
+        {/* Prévia ao vivo, com um aluno fictício e a academia de verdade. */}
+        <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">
+          <span className="font-semibold">Fica assim:</span> {bodyPreview(body, previewAcademy)}
+        </p>
         <div className="grid gap-2">
           <p className="text-sm font-medium" id="body-fields-title">
             Campos do texto
           </p>
           <ul className="grid gap-1" aria-labelledby="body-fields-title">
             {BODY_FIELDS.map((f) => (
-              <li key={f.token} className="flex flex-wrap items-center gap-x-3">
+              <li
+                key={f.token}
+                className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3"
+              >
                 <Button
                   type="button"
                   variant="outline"
@@ -431,7 +536,7 @@ export function PreviewLink({ slug, version }: { slug: string; version: number }
     <Button asChild variant="outline" className="h-11 px-4">
       <a
         href={certificatePreviewPath(slug, version)}
-        aria-label={`Ver prévia em PDF do modelo salvo (versão ${version})`}
+        aria-label={`Ver prévia (PDF) do modelo salvo, versão ${version}`}
         rel="nofollow"
       >
         <FileText aria-hidden />

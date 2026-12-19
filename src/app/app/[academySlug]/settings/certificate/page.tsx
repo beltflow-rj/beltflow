@@ -9,8 +9,9 @@ import { TEMPLATE_OPTIONS } from "@/components/certificates/view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
 import { getCertificateLogo, getCurrentCertificateSettings } from "@/lib/data/certificates";
+import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
-import { detectImageType } from "@/lib/students/domain";
+import { detectImageType, todayIn } from "@/lib/students/domain";
 
 export const metadata: Metadata = { title: "Certificado" };
 
@@ -35,6 +36,8 @@ export default async function CertificateSettingsPage({ params }: Props) {
   const settings = await getCurrentCertificateSettings(ctx);
   if (!settings) notFound();
   const template = TEMPLATE_OPTIONS.find((t) => t.key === settings.templateKey);
+  // A linha "Fica assim:" do editor: a academia de verdade, o aluno fictício.
+  const academySettings = canEdit ? await getAcademySettings(academy.id) : null;
 
   return (
     <div className="mt-2 grid gap-6">
@@ -73,6 +76,11 @@ export default async function CertificateSettingsPage({ params }: Props) {
                 lineageLine: settings.lineageLine,
                 extraSignatures: settings.extraSignatures,
                 logoDataUrl: toDataUrl(await getCertificateLogo(ctx, settings.logoPath)),
+              }}
+              previewAcademy={{
+                name: academy.name,
+                city: academySettings?.city ?? null,
+                today: todayIn(academySettings?.timezone ?? "America/Sao_Paulo"),
               }}
             />
           ) : (

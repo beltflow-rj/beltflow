@@ -72,7 +72,7 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 <Award aria-hidden />
                 {can.editCertificateSettings(membership.role)
                   ? "Editar certificado"
-                  : "Ver certificado"}
+                  : "Ver modelo do certificado"}
               </Link>
             </Button>
           </CardContent>
