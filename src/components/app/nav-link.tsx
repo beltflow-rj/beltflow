@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Item da barra lateral (design v2): 44 px de altura (área de toque), ícone e rótulo. O item da
- * seção atual vira uma pílula azul-marinho cheia, marcada também com aria-current e peso de fonte
- * (não só cor). `exact` serve para a "Visão geral", que é o prefixo de todas as rotas; `except`,
+ * seção atual vira uma pílula azul bem clara com contorno fino, texto e ícone em azul tatame e um
+ * traço vertical curto à esquerda; é marcado também com aria-current e peso de fonte (não só cor). `exact` serve para a "Visão geral", que é o prefixo de todas as rotas; `except`,
  * para a sub-rota que tem item próprio (um item ativo por vez).
  */
 export function NavLink({
@@ -35,9 +35,9 @@ export function NavLink({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "focus-visible:ring-ring/50 flex min-h-11 items-center gap-3 rounded-2xl px-3.5 text-[0.9375rem] transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0",
+        "focus-visible:ring-ring/50 relative flex min-h-11 items-center gap-3 rounded-2xl px-3.5 text-[0.9375rem] transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0",
         active
-          ? "bg-sidebar-active text-sidebar-active-foreground font-bold shadow-[0_8px_18px_-10px_rgb(27_58_107/0.8)]"
+          ? "bg-sidebar-active text-sidebar-active-foreground ring-sidebar-active-border font-bold ring-1 ring-inset before:absolute before:top-1/2 before:left-1.5 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-current before:content-['']"
           : "text-muted-foreground hover:bg-muted hover:text-foreground font-medium",
       )}
     >
