@@ -14,8 +14,8 @@ export type DashboardCards = {
   /** Alunos ativos, em período experimental e matriculados no mês. */
   students: boolean;
   /**
-   * Frequência média da academia nos últimos 30 dias. Só dono e admin: a conta lê as presenças
-   * (RLS de attendance), que o financeiro não lê (D-S3-10). Ver o relatório da tarefa.
+   * Frequência média da academia nos últimos 30 dias (RPC academy_attendance_rate). O financeiro
+   * vê só o percentual, sem as contagens de presenças e faltas (D-S3-10).
    */
   attendance: boolean;
 };
@@ -30,7 +30,7 @@ export function dashboardCardsFor(role: AcademyRole): DashboardCards {
   return {
     finance: dashboard,
     students: dashboard,
-    attendance: dashboard && can.seeAttendanceDetails(role),
+    attendance: dashboard && can.seeAttendanceRate(role),
   };
 }
 
@@ -160,19 +160,22 @@ export function studentsCardView(s: StudentsCardInput) {
 export type AttendanceCardInput = {
   from: string;
   to: string;
-  present: number;
-  absent: number;
+  /** Nulas para o financeiro (só o percentual, D-S3-10). */
+  present: number | null;
+  absent: number | null;
+  rate: number | null;
 };
 
-/** Textos do card "Frequência" (presenças e faltas das aulas não canceladas do período). */
+/** Textos do card "Frequência" (aulas não canceladas do período; o percentual vem do banco). */
 export function attendanceCardView(s: AttendanceCardInput) {
-  const rate = attendanceRate(s.present, s.absent);
+  const counts =
+    s.present === null || s.absent === null
+      ? "Presenças ÷ (presenças + faltas) nas aulas não canceladas. Falta justificada não conta."
+      : `${s.present} ${plural(s.present, "presença", "presenças")} e ${s.absent} ${plural(s.absent, "falta", "faltas")} nas aulas não canceladas. Falta justificada não conta.`;
   return {
     period: `Últimos 30 dias, ${formatPeriod(s.from, s.to)}`,
-    value: rate === null ? null : formatPercent(rate),
+    value: s.rate === null ? null : formatPercent(s.rate),
     text:
-      rate === null
-        ? "Nenhuma presença ou falta registrada na chamada neste período."
-        : `${s.present} ${plural(s.present, "presença", "presenças")} e ${s.absent} ${plural(s.absent, "falta", "faltas")} nas aulas não canceladas. Falta justificada não conta.`,
+      s.rate === null ? "Nenhuma presença ou falta registrada na chamada neste período." : counts,
   };
 }

@@ -20,11 +20,11 @@ describe("cards do painel por papel", () => {
       expect(hasDashboard(role)).toBe(true);
     }
   });
-  it("financeiro vê dinheiro e alunos, sem a frequência que lê as presenças (D-S3-10)", () => {
+  it("financeiro vê dinheiro, alunos e o percentual de frequência (D-S3-10: sem contagens)", () => {
     expect(dashboardCardsFor("financial")).toEqual({
       finance: true,
       students: true,
-      attendance: false,
+      attendance: true,
     });
     expect(hasDashboard("financial")).toBe(true);
   });
@@ -56,6 +56,7 @@ describe("frequência (D-S3-3)", () => {
       to: "2026-12-19",
       present: 0,
       absent: 0,
+      rate: null,
     });
     expect(empty.value).toBeNull();
     expect(empty.period).toBe("Últimos 30 dias, de 20/11/2026 a 19/12/2026");
@@ -65,11 +66,21 @@ describe("frequência (D-S3-3)", () => {
       to: "2026-12-19",
       present: 1,
       absent: 1,
+      rate: 50,
     });
     expect(full.value).toBe("50%");
     expect(full.text).toBe(
       "1 presença e 1 falta nas aulas não canceladas. Falta justificada não conta.",
     );
+    const financial = attendanceCardView({
+      from: "2026-11-20",
+      to: "2026-12-19",
+      present: null,
+      absent: null,
+      rate: 75,
+    });
+    expect(financial.value).toBe("75%");
+    expect(financial.text).not.toMatch(/\d+ presen/);
   });
 });
 

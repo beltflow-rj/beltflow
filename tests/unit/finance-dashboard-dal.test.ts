@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
     calls: Call[],
   ) => Result,
   counted: [] as (string | undefined)[],
+  rpcs: [] as [string, unknown][],
+  rpcResult: { data: null, error: null } as { data: unknown; error: unknown },
 }));
 
 function builder(table: string) {
@@ -41,7 +43,13 @@ function builder(table: string) {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ from: (table: string) => builder(table) }),
+  createClient: async () => ({
+    from: (table: string) => builder(table),
+    rpc: async (name: string, args: unknown) => {
+      mocks.rpcs.push([name, args]);
+      return mocks.rpcResult;
+    },
+  }),
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({
@@ -57,7 +65,7 @@ vi.mock("@/lib/data/students", () => ({
 }));
 
 const dal = await import("@/lib/data/dashboard");
-const { todayIn, addDaysIso } = await import("@/lib/classes/domain");
+const { todayIn } = await import("@/lib/classes/domain");
 const { lastDayOf } = await import("@/lib/finance/domain");
 const today = todayIn("America/Manaus");
 const thisMonth = `${today.slice(0, 7)}-01`;
@@ -95,38 +103,37 @@ describe("getStudentsOverview", () => {
 });
 
 describe("getAcademyAttendance", () => {
-  it("conta presenças e faltas dos últimos 30 dias, sem aulas canceladas, só da academia", async () => {
-    mocks.respond = (_table, calls) => ({
-      data: null,
+  it("usa a RPC academy_attendance_rate da academia e devolve o período do banco", async () => {
+    mocks.rpcs.length = 0;
+    mocks.rpcResult = {
+      data: [{ from_date: "2026-11-20", to_date: "2026-12-19", present: 30, absent: 10, rate: 75 }],
       error: null,
-      count: has(calls, "eq", "status", "present") ? 30 : 10,
-    });
+    };
     const result = await dal.getAcademyAttendance(ACADEMY);
-    const from = addDaysIso(today, -29);
-    expect(result).toEqual({ from, to: today, present: 30, absent: 10 });
-
-    const queries = mocks.queries.filter((x) => x.table === "attendance");
-    expect(queries).toHaveLength(2);
-    for (const { calls } of queries) {
-      expect(
-        has(calls, "select", "session_id, class_sessions!inner(status, session_date)", {
-          count: "exact",
-          head: true,
-        }),
-      ).toBe(true);
-      expect(has(calls, "eq", "academy_id", ACADEMY)).toBe(true);
-      expect(has(calls, "neq", "class_sessions.status", "cancelled")).toBe(true);
-      expect(has(calls, "gte", "class_sessions.session_date", from)).toBe(true);
-      expect(has(calls, "lte", "class_sessions.session_date", today)).toBe(true);
-    }
-    // A falta justificada não é contada (D-S3-3).
-    const statuses = queries.flatMap((q) =>
-      q.calls.filter((c) => c[0] === "eq" && c[1] === "status").map((c) => c[2]),
-    );
-    expect(statuses.sort()).toEqual(["absent", "present"]);
+    expect(result).toEqual({
+      from: "2026-11-20",
+      to: "2026-12-19",
+      present: 30,
+      absent: 10,
+      rate: 75,
+    });
+    expect(mocks.rpcs).toEqual([["academy_attendance_rate", { p_academy_id: ACADEMY }]]);
+    expect(mocks.queries.filter((x) => x.table === "attendance")).toHaveLength(0);
+  });
+  it("financeiro: contagens nulas, só o percentual (D-S3-10)", async () => {
+    mocks.rpcResult = {
+      data: [
+        { from_date: "2026-11-20", to_date: "2026-12-19", present: null, absent: null, rate: 75 },
+      ],
+      error: null,
+    };
+    const result = await dal.getAcademyAttendance(ACADEMY);
+    expect(result.present).toBeNull();
+    expect(result.absent).toBeNull();
+    expect(result.rate).toBe(75);
   });
   it("erro do banco vira mensagem própria", async () => {
-    mocks.respond = () => ({ data: null, error: { message: "boom" }, count: null });
+    mocks.rpcResult = { data: null, error: { message: "boom" } };
     await expect(dal.getAcademyAttendance(ACADEMY)).rejects.toThrow(
       "Falha ao calcular a frequência da academia.",
     );

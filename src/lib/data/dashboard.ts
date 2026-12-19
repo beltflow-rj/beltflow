@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ATTENDANCE_RATE_DAYS, lastNDaysRange, todayIn } from "@/lib/classes/domain";
+import { todayIn } from "@/lib/classes/domain";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { competenceOf, lastDayOf } from "@/lib/finance/domain";
 import { createClient } from "@/lib/supabase/server";
@@ -49,36 +49,33 @@ export async function getStudentsOverview(academyId: string): Promise<StudentsOv
 }
 
 export type AcademyAttendance = {
-  /** Período: os últimos 30 dias com hoje incluído (como a ficha do aluno). */
+  /** Período: os últimos 30 dias com hoje incluído, no fuso da academia (definido pelo banco). */
   from: string;
   to: string;
-  present: number;
-  absent: number;
+  /** Presenças e faltas: nulas para o financeiro, que só recebe o percentual (D-S3-10). */
+  present: number | null;
+  absent: number | null;
+  /** Presenças ÷ (presenças + faltas), arredondado; nulo sem nenhuma presença ou falta. */
+  rate: number | null;
 };
 
 /**
- * Presenças e faltas de toda a academia nos últimos 30 dias, nas aulas não canceladas (D-S3-3: a
- * falta justificada fica de fora; o percentual é calculado em attendanceRate). Lê a tabela
- * attendance, que só dono, admin e professor leem (D-S3-10): NÃO chame para o financeiro (o RLS
- * devolveria zero, e o card mostraria "sem registro" como se fosse verdade).
+ * Frequência média da academia nos últimos 30 dias (RPC academy_attendance_rate): aulas não
+ * canceladas, falta justificada fora (D-S3-3). O banco confere o papel e devolve ao financeiro só
+ * o percentual, sem as contagens (D-S3-10).
  */
 export async function getAcademyAttendance(academyId: string): Promise<AcademyAttendance> {
-  const today = await academyToday(academyId);
-  const { from, to } = lastNDaysRange(today, ATTENDANCE_RATE_DAYS);
   const supabase = await createClient();
-  const count = (status: "present" | "absent") =>
-    supabase
-      .from("attendance")
-      .select("session_id, class_sessions!inner(status, session_date)", {
-        count: "exact",
-        head: true,
-      })
-      .eq("academy_id", academyId)
-      .eq("status", status)
-      .neq("class_sessions.status", "cancelled")
-      .gte("class_sessions.session_date", from)
-      .lte("class_sessions.session_date", to);
-  const [present, absent] = await Promise.all([count("present"), count("absent")]);
-  if (present.error || absent.error) throw new Error(ATTENDANCE_ERROR);
-  return { from, to, present: present.count ?? 0, absent: absent.count ?? 0 };
+  const { data, error } = await supabase.rpc("academy_attendance_rate", {
+    p_academy_id: academyId,
+  });
+  const row = Array.isArray(data) ? data[0] : null;
+  if (error || !row) throw new Error(ATTENDANCE_ERROR);
+  return {
+    from: row.from_date,
+    to: row.to_date,
+    present: row.present ?? null,
+    absent: row.absent ?? null,
+    rate: row.rate ?? null,
+  };
 }

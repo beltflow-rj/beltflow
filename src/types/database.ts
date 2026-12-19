@@ -865,7 +865,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "accept_invitation":
+            "academy_attendance_rate":
+{ Args: { "p_academy_id": string }; Returns: {
+              "absent": number,"from_date": string,"present": number,"rate": number,"to_date": string
+            }[]
+                           },
+"accept_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
 "add_student_note":

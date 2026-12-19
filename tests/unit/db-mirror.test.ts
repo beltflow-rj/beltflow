@@ -1191,6 +1191,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
     record_payment: "manageFinance",
     reverse_payment: "manageFinance",
     finance_summary: "seeFinance",
+    // Frequência média da academia: os quatro papéis; o financeiro só o percentual (D-S3-10).
+    academy_attendance_rate: "seeAttendanceRate",
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
