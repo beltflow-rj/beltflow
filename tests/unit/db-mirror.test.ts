@@ -1180,6 +1180,17 @@ describe("regras das RPCs = regras do TypeScript", () => {
     student_belts: "seeCurrentBelt",
     // confirm_starting_belt, approve_graduation e void_graduation não chamam require_role: o
     // portão é private.require_approver (papel + marca), conferido no bloco da Sprint 04 abaixo.
+    // Sprint 05: só dono e financeiro gravam; o admin só consulta o resumo (D-S5-5).
+    update_finance_settings: "manageFinance",
+    save_membership_plan: "manageFinance",
+    set_plan_archived: "manageFinance",
+    subscribe_student: "manageFinance",
+    end_subscription: "manageFinance",
+    generate_invoices: "manageFinance",
+    cancel_invoice: "manageFinance",
+    record_payment: "manageFinance",
+    reverse_payment: "manageFinance",
+    finance_summary: "seeFinance",
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;

@@ -153,7 +153,7 @@ select lives_ok($$ select public.save_membership_plan('aaaaaaaa-aaaa-4aaa-8aaa-a
 reset role;
 select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
 select is((select count(*)::integer from public.invoices where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 0, 'G1: dono de B não lê mensalidades de A');
-select throws_ok($$ select public.record_payment(pg_temp.id('inv'), 100, private.today_in('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 'pix', null) $$,
+select throws_ok($$ select public.record_payment(pg_temp.id('inv'), 100, pg_temp.d('today'), 'pix', null) $$,
   'forbidden', 'G2: dono de B não registra pagamento em A');
 select throws_ok($$ select public.subscribe_student(pg_temp.id('cheio'), pg_temp.id('plano'), current_date, 'none', null, null, null) $$,
   'forbidden', 'G3: dono de B não liga aluno de A');
