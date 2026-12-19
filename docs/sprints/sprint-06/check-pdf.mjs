@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- script de linha de comando: o relatório sai no console */
 // Confere um PDF de certificado (Sprint 06a, critério C1): fontes embutidas (FontFile2 ou
 // FontFile3 em todo FontDescriptor, e nenhuma fonte padrão sem arquivo), todas as páginas em A4
 // deitado e o número de páginas. Usa o pdfjs-dist (dependência de desenvolvimento) para ler as
