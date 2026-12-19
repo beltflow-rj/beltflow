@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BeltChip } from "@/components/students/belt-chip";
+import { BeltInfo } from "@/components/graduation/belt-graphic";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { approveGraduationAction } from "@/features/graduation/actions";
@@ -31,7 +31,7 @@ import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { formatDateBR, STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { BackLink, Notice } from "../parts";
+import { Notice, StudentPageHeader } from "../parts";
 import { ApproveForm } from "./approve-form";
 import { checkGraduationDateAction } from "./check-date";
 
@@ -73,21 +73,17 @@ export default async function ApproveGraduationPage({
   const first = rows[0];
 
   const header = (
-    <>
-      <BackLink href={back}>Ficha do aluno</BackLink>
-      <div className="min-w-0">
-        <h1 className="text-3xl break-words">Aprovar graduação</h1>
-        <p className="mt-1 text-sm font-semibold break-words">{student.fullName}</p>
-        <p className="text-muted-foreground text-sm tabular-nums">
-          {studentMetaLine(student.registrationNumber, student.birthDate, today)}
-        </p>
-      </div>
-    </>
+    <StudentPageHeader
+      backHref={back}
+      title="Aprovar graduação"
+      name={student.fullName}
+      meta={studentMetaLine(student.registrationNumber, student.birthDate, today)}
+    />
   );
 
   if (first?.situation === "not_graduable" || student.archived) {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice tone="warning">
           <p>
@@ -102,12 +98,12 @@ export default async function ApproveGraduationPage({
 
   if (first?.situation === "to_confirm") {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice tone="warning">
           <p>Confirme a faixa atual do aluno antes de registrar uma graduação.</p>
         </Notice>
-        <Button asChild className="h-11 w-fit px-4">
+        <Button asChild className="h-11 w-fit rounded-full px-5">
           <Link href={confirmBeltPath(academy.slug, student.id)}>
             <BadgeCheck aria-hidden />
             Confirmar faixa atual
@@ -119,13 +115,13 @@ export default async function ApproveGraduationPage({
 
   if (!profile || !profile.active || !profile.belt) {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice tone="warning">
           <p>{translateDbError({ message: "approver_profile_required" })}</p>
           <p>Peça ao dono para revisar a sua ficha em Professores.</p>
         </Notice>
-        <Button asChild variant="outline" className="h-11 w-fit px-4">
+        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
           <Link href={`/app/${academy.slug}/instructors`}>
             <Users aria-hidden />
             Professores
@@ -149,78 +145,82 @@ export default async function ApproveGraduationPage({
   const classes = classSummaryItems(rows);
 
   return (
-    <div className="mt-2 grid max-w-2xl gap-6">
+    <div className="grid gap-6 lg:gap-8">
       {header}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg">Resumo</h2>
-          </CardTitle>
-          <CardDescription>
-            O tempo conta da graduação registrada na academia. A IBJJF conta do registro na
-            federação.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            <SummaryItem label="Faixa atual">
-              <BeltChip belt={current.belt} degree={current.degree} />
-            </SummaryItem>
-            <SummaryItem label="Na faixa desde">
-              {first?.beltSince ? formatDateBR(first.beltSince) : "Não informado"}
-            </SummaryItem>
-            <SummaryItem label="Última graduação">
-              {first?.lastGraduatedOn ? formatDateBR(first.lastGraduatedOn) : "Não informada"}
-            </SummaryItem>
-            <SummaryItem label="Idade no ano">
-              {first ? `${first.yearAge} anos` : "Não informada"}
-            </SummaryItem>
-            {classes.map((item) => (
-              <SummaryItem key={item.label} label={item.label}>
-                {item.value}
+      {/* No computador largo, o formulário à esquerda e o resumo ao lado; no celular, o resumo
+          vem antes (é o que se confere primeiro). */}
+      <div className="grid max-w-2xl items-start gap-6 xl:max-w-none xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <Card className="xl:sticky xl:top-6 xl:order-2">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">Resumo</h2>
+            </CardTitle>
+            <CardDescription>
+              O tempo conta da graduação registrada na academia. A IBJJF conta do registro na
+              federação.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-1">
+              <SummaryItem label="Faixa atual">
+                <BeltInfo belt={current.belt} degree={current.degree} className="mt-1" />
               </SummaryItem>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
+              <SummaryItem label="Na faixa desde">
+                {first?.beltSince ? formatDateBR(first.beltSince) : "Não informado"}
+              </SummaryItem>
+              <SummaryItem label="Última graduação">
+                {first?.lastGraduatedOn ? formatDateBR(first.lastGraduatedOn) : "Não informada"}
+              </SummaryItem>
+              <SummaryItem label="Idade no ano">
+                {first ? `${first.yearAge} anos` : "Não informada"}
+              </SummaryItem>
+              {classes.map((item) => (
+                <SummaryItem key={item.label} label={item.label}>
+                  {item.value}
+                </SummaryItem>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg">Graduação</h2>
-          </CardTitle>
-          <CardDescription>
-            A decisão é sua. O BeltFlow mostra os critérios; nada é aprovado sozinho.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {options.length === 0 ? (
-            <Notice>
-              <p>Não há passo à frente para registrar nesta trilha.</p>
-            </Notice>
-          ) : (
-            <ApproveForm
-              action={approveGraduationAction.bind(null, academy.slug, student.id)}
-              checkDate={checkGraduationDateAction.bind(null, academy.slug, student.id)}
-              studentName={student.fullName}
-              current={current}
-              options={options}
-              initialSteps={steps}
-              defaultDestination={defaultDestinationFor(options, steps)}
-              today={today}
-              minDate={first?.lastGraduatedOn ?? student.birthDate}
-              approver={{ belt: profile.belt, degree: profile.degree }}
-              cancelHref={back}
-              rulesHref={
-                can.manageGraduationRules(membership.role)
-                  ? rulesPathForTrack(academy.slug, current.track)
-                  : null
-              }
-            />
-          )}
-        </CardContent>
-      </Card>
+        <Card className="xl:order-1">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">Graduação</h2>
+            </CardTitle>
+            <CardDescription>
+              A decisão é sua. O BeltFlow mostra os critérios; nada é aprovado sozinho.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {options.length === 0 ? (
+              <Notice>
+                <p>Não há passo à frente para registrar nesta trilha.</p>
+              </Notice>
+            ) : (
+              <ApproveForm
+                action={approveGraduationAction.bind(null, academy.slug, student.id)}
+                checkDate={checkGraduationDateAction.bind(null, academy.slug, student.id)}
+                studentName={student.fullName}
+                current={current}
+                options={options}
+                initialSteps={steps}
+                defaultDestination={defaultDestinationFor(options, steps)}
+                today={today}
+                minDate={first?.lastGraduatedOn ?? student.birthDate}
+                approver={{ belt: profile.belt, degree: profile.degree }}
+                cancelHref={back}
+                rulesHref={
+                  can.manageGraduationRules(membership.role)
+                    ? rulesPathForTrack(academy.slug, current.track)
+                    : null
+                }
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

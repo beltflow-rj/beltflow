@@ -377,7 +377,7 @@ export function ConfirmBeltForm({
       <ApproverWarnings warnings={warnings} />
 
       {confirming && level && degree !== null ? (
-        <div className="grid gap-3 rounded-lg border p-4">
+        <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p id={sentenceId} className="font-semibold">
             {confirmSentence(studentName, level.belt, degree, getValues("beltSince"))}
           </p>

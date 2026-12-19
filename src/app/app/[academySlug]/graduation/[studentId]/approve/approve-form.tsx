@@ -337,7 +337,7 @@ export function ApproveForm({
         </div>
 
         {chosenStep ? (
-          <div className="grid gap-2 rounded-lg border p-3 text-sm">
+          <div className="grid gap-2 rounded-2xl border p-4 text-sm">
             <p>
               <SituationBadge
                 situation={chosenStep.situation}
@@ -462,7 +462,7 @@ export function ApproveForm({
       <ApproverWarnings warnings={warnings} />
 
       {confirming ? (
-        <div className="grid gap-3 rounded-lg border p-4">
+        <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p id={sentenceId} className="font-semibold">
             {sentence}
           </p>
