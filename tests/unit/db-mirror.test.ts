@@ -1218,6 +1218,16 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Sprint 06b. Histórico de alterações e as pessoas do filtro: só o dono (D-S6-4).
     audit_feed: "seeAudit",
     audit_actors: "seeAudit",
+    // Sprint 07a. Convidar para o portal, revogar o convite e o acesso: dono e admin (D-S7-4).
+    create_portal_invitation: "managePortalAccess",
+    revoke_portal_invitation: "managePortalAccess",
+    revoke_portal_access: "managePortalAccess",
+    // Conferir o vínculo do responsável: dono e admin.
+    verify_guardian_link: "verifyGuardianLink",
+    // seePortalAccess não tem RPC: é a RLS de portal_invitations (conferida abaixo). As RPCs do
+    // portal (portal_*) e as do convite (get_portal_invitation_preview, accept_portal_invitation)
+    // ficam FORA deste mapa: a conta do portal não tem papel na academia, e elas não chamam
+    // require_role (conferido no bloco "o portal não usa a matriz da equipe").
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
@@ -1264,6 +1274,52 @@ describe("regras das RPCs = regras do TypeScript", () => {
       (found) => quoted(group(found)).sort(),
     );
   }
+
+  it("RLS dos convites do portal = can.seePortalAccess: dono, admin e professor (Sprint 07a)", () => {
+    const lists = policyRoles("public.portal_invitations", "portal_invitations_select");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const roles of lists) expect(roles).toEqual(rolesFor("seePortalAccess"));
+  });
+
+  describe("o portal não usa a matriz da equipe (Sprint 07a)", () => {
+    // As RPCs da conta do aluno e do responsável: sem papel na academia, a porta é a própria conta
+    // (private.portal_can_see_student, e-mail confirmado). Elas ficam fora do RPC_PERMISSION.
+    const PORTAL_READ = [
+      "portal_contexts",
+      "portal_overview",
+      "portal_graduations",
+      "portal_attendance",
+      "portal_invoices",
+      "portal_certificates",
+      "portal_certificate_snapshot",
+      "portal_schedule",
+    ];
+    const PORTAL_INVITE = ["get_portal_invitation_preview", "accept_portal_invitation"];
+
+    it.each([...PORTAL_READ, ...PORTAL_INVITE])("%s não chama require_role", (rpc) => {
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+    });
+
+    it.each(PORTAL_READ)("%s não recebe academy_id: a academia vem do slug", (rpc) => {
+      const signature = find(
+        fn(`public.${rpc}`),
+        new RegExp(String.raw`function\s+public\.${rpc}\s*\(([^)]*)\)`, "i"),
+        `a assinatura de ${rpc}`,
+      );
+      expect(group(signature)).not.toMatch(/academy_id/i);
+      if (rpc !== "portal_contexts") expect(group(signature)).toMatch(/p_academy_slug\s+text/i);
+    });
+
+    it.each(PORTAL_READ.filter((rpc) => rpc !== "portal_contexts"))(
+      "%s confere a conta pelo portal_can_see_student (direto ou por portal_resolve)",
+      (rpc) => {
+        expect(fn(`public.${rpc}`)).toMatch(
+          /private\.(portal_resolve|portal_can_see_student)\(/i,
+        );
+      },
+    );
+  });
 
   it("RLS de observações = can.seeNotes", () => {
     for (const roles of policyRoles("public.student_notes", "student_notes_select"))
