@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
-import { PendingLinkNotice } from "@/components/portal/portal-empty";
+import { NoPortalAccessNotice, PendingLinkNotice } from "@/components/portal/portal-empty";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalPath, portalRoleLabel } from "@/components/portal/view";
 import { Card } from "@/components/ui/card";
@@ -16,8 +16,8 @@ export const metadata: Metadata = { title: "Portal" };
 
 /**
  * Entrada do portal: as academias e os alunos que a conta vê (portal_contexts). Com um só aluno,
- * vai direto para o Início dele. Sem nenhum, a explicação de que a academia ainda precisa conferir
- * o vínculo.
+ * vai direto para o Início dele. Sem nenhum: responsável à espera, a explicação de que a academia
+ * ainda precisa conferir o vínculo; sem nada (acesso revogado), um aviso neutro.
  */
 export default async function PortalIndexPage() {
   const user = await requireUser("/portal");
@@ -32,7 +32,9 @@ export default async function PortalIndexPage() {
       accountName={accountName}
       accountRole={portalRoleLabel(contexts.map((c) => c.relation))}
     >
-      {academies.length === 0 ? (
+      {academies.length === 0 && pendingAcademies.length === 0 ? (
+        <NoPortalAccessNotice />
+      ) : academies.length === 0 ? (
         <PendingLinkNotice
           academyName={pendingAcademies.length === 1 ? pendingAcademies[0]?.name : undefined}
         />

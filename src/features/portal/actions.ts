@@ -19,7 +19,7 @@ import { translateDbError } from "@/lib/errors";
 import type { ActionState } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
-import { slugSchema, uuidSchema } from "@/lib/validations/schemas";
+import { uuidSchema } from "@/lib/validations/schemas";
 
 // Ações do portal (Sprint 07a). Do lado da equipe (convidar, revogar o convite, revogar o acesso,
 // conferir o vínculo do responsável): o slug vem da URL e a academia é resolvida no servidor
@@ -181,7 +181,7 @@ export async function verifyGuardianLinkAction(
  * Aceite do convite do portal (/invite/portal/[token]). Exige a conta (anônimo vai ao login e
  * volta para o convite); a pessoa marca que leu os termos, e a versão registrada é a que a tela
  * mostrou (outra versão é recusada aqui). O banco confere o e-mail confirmado, o uso único, a
- * validade e as regras de idade de novo, e liga a conta ao cadastro. Depois, o portal.
+ * validade e as regras de idade de novo, e liga a conta ao cadastro. Depois, a entrada do portal.
  */
 export async function acceptPortalInvitationAction(
   token: string,
@@ -203,13 +203,14 @@ export async function acceptPortalInvitationAction(
     };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("accept_portal_invitation", {
+  const { error } = await supabase.rpc("accept_portal_invitation", {
     p_token: parsedToken,
     p_terms_version: terms.data.version,
   });
   if (error) return { status: "error", message: translateDbError(error) };
 
-  // A RPC devolve o slug da academia; sem ele (ou fora do formato), a entrada do portal decide.
-  const slug = slugSchema.safeParse(data);
-  redirect(slug.success ? `/portal/${slug.data}` : "/portal");
+  // Sempre a entrada do portal, que decide pelo que a conta vê agora (portal_contexts): o aluno
+  // direto, a escolha entre vários, ou o aviso de espera do responsável ainda não conferido. Ir
+  // direto para /portal/<slug> dava 404 a esse responsável (E2E-07A-01).
+  redirect("/portal");
 }

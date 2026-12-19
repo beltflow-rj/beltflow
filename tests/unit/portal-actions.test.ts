@@ -281,11 +281,15 @@ describe("aceitar o convite do portal", () => {
     return form;
   };
 
-  it("com a caixa marcada e a versão em vigor, aceita e vai ao portal da academia", async () => {
+  it("com a caixa marcada e a versão em vigor, aceita e vai à entrada do portal (E2E-07A-01)", async () => {
     mocks.rpcResult = { data: "academia-a", error: null };
-    await expect(
-      actions.acceptPortalInvitationAction(TOKEN, idle, acceptForm("on", PORTAL_TERMS_VERSION)),
-    ).rejects.toThrow("NEXT_REDIRECT /portal/academia-a");
+    const accepted = actions.acceptPortalInvitationAction(
+      TOKEN,
+      idle,
+      acceptForm("on", PORTAL_TERMS_VERSION),
+    );
+    // Nunca direto para /portal/<slug>: o responsável ainda não conferido daria 404 lá.
+    await expect(accepted).rejects.toThrow(/^NEXT_REDIRECT \/portal$/);
     expect(mocks.rpc).toHaveBeenCalledWith("accept_portal_invitation", {
       p_token: TOKEN,
       p_terms_version: PORTAL_TERMS_VERSION,

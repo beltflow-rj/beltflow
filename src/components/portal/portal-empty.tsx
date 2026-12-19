@@ -63,3 +63,23 @@ export function PendingLinkNotice({ academyName }: { academyName?: string }) {
     />
   );
 }
+
+/**
+ * A conta entrou, mas não tem portal em nenhuma academia agora (acesso revogado, e-mail trocado no
+ * cadastro, aluno que deixou de ser visível). Aviso neutro: não supõe que a pessoa é responsável.
+ */
+export function NoPortalAccessNotice() {
+  return (
+    <PortalEmptyState
+      headingLevel={1}
+      className="mx-auto max-w-2xl"
+      title="Esta conta não tem acesso ao portal agora"
+      description={
+        <>
+          Nenhuma academia liberou o portal para esta conta no momento. Se você esperava ver algo
+          aqui, fale com a academia.
+        </>
+      }
+    />
+  );
+}

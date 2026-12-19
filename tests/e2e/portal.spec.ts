@@ -347,6 +347,12 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       // 5. O acesso cai na hora: a próxima página do portal já é 404.
       await expectPortal404(page, portalUrl());
       await expectPortal404(page, portalUrl(DEMO_SLUG, "certificados"));
+      // E a entrada do portal dá um aviso neutro (não o texto do responsável à espera).
+      await page.goto("/portal");
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Esta conta não tem acesso ao portal agora" }),
+      ).toBeVisible();
+      await expect(page.getByText("A academia ainda precisa confirmar o seu vínculo")).toHaveCount(0);
     } finally {
       await team.close();
     }
@@ -391,8 +397,7 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       // 2. Aceite. Sem vínculo conferido, nada do aluno: só o aviso.
       await signUpAndAccept(page, token, guardianName, email, { expectPortalStudent: false });
       await page.waitForURL((url) => url.pathname.startsWith("/portal"));
-      // BUG E2E-07A-01: o aceite leva a /portal/<slug>, que dá 404 enquanto nenhum vínculo foi
-      // conferido (teste "fixme" logo abaixo). Aqui a pessoa abre a entrada do portal.
+      // O aceite leva à entrada do portal (E2E-07A-01, teste logo abaixo); de novo, por garantia.
       await page.goto("/portal");
       await expect(
         page.getByRole("heading", {
@@ -442,12 +447,10 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
     }
   });
 
-  // BUG E2E-07A-01 (a consertar no app): o responsável que aceita o convite ANTES da conferência
-  // do vínculo é mandado para /portal/<slug> (acceptPortalInvitationAction, src/features/portal/
-  // actions.ts:214, com o slug que accept_portal_invitation sempre devolve), e requirePortal
-  // (src/lib/auth/portal.ts:151) responde 404 porque a conta ainda não vê nenhum aluno. O esperado
-  // é cair no aviso "A academia ainda precisa confirmar o seu vínculo" (a página /portal).
-  test.fixme("responsável sem vínculo conferido: logo depois do aceite, vê o aviso e não um 404", async ({
+  // E2E-07A-01 (corrigido): o responsável que aceita o convite ANTES da conferência do vínculo ia
+  // para /portal/<slug> e caía num 404. Agora o aceite leva sempre à entrada do portal (/portal),
+  // que mostra o aviso "A academia ainda precisa confirmar o seu vínculo".
+  test("responsável sem vínculo conferido: logo depois do aceite, vê o aviso e não um 404", async ({
     page,
   }) => {
     const owner = await supabaseAs(DEMO.owner);
