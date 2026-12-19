@@ -1,0 +1,293 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarPlus,
+  Contact,
+  History,
+  MessageSquarePlus,
+  ShieldAlert,
+  Trash2,
+  UserCheck,
+} from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { notFound } from "next/navigation";
+
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { SectionCard } from "@/components/app/section-card";
+import { ConfirmTwice } from "@/components/leads/confirm-twice";
+import { ContactForm } from "@/components/leads/contact-form";
+import { LeadContactLinks } from "@/components/leads/contact-links";
+import { leadDisplayName } from "@/components/leads/lead-card";
+import { ReleaseSpamButton } from "@/components/leads/spam-controls";
+import {
+  LeadNoteForm,
+  LostForm,
+  ScheduleTrialForm,
+  StageButton,
+} from "@/components/leads/stage-forms";
+import { LeadStagePill } from "@/components/leads/stage-pill";
+import { LeadTimeline } from "@/components/leads/timeline";
+import {
+  canConvert,
+  canMarkLost,
+  canScheduleTrial,
+  isOpenStage,
+  LEAD_SOURCE_LABELS,
+  leadsPath,
+  LOST_REASON_LABELS,
+  nextAction,
+  participantLine,
+  PERIOD_LABELS,
+  stageTargets,
+  timeAgo,
+} from "@/components/leads/view";
+import {
+  addLeadEventAction,
+  deleteLeadAction,
+  releaseSpamLeadAction,
+  updateLeadStageAction,
+} from "@/features/leads/actions";
+import { requireAcademy } from "@/lib/data/academies";
+import { listClassOptions } from "@/lib/data/classes";
+import { getLead, listLeadEvents } from "@/lib/data/leads";
+import { getAcademySettings } from "@/lib/data/students";
+import { can } from "@/lib/permissions/roles";
+import { formatDateBR, todayIn } from "@/lib/students/domain";
+import { uuidSchema } from "@/lib/validations/schemas";
+
+export const metadata: Metadata = { title: "Interessado" };
+
+/** Uma linha "rótulo: valor" da ficha (lista de definição). */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="text-muted-foreground text-sm font-medium">{label}</dt>
+      <dd className="min-w-0 text-[0.9375rem] break-words">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * Ficha do interessado (dono e admin): contato, para quem é a aula, o próximo passo (mudar etapa,
+ * agendar a aula, perdido com motivo, reabrir), "Virou aluno" (o cadastro preenchido), o registro
+ * de contato, a linha do tempo com as observações e, para o dono, "Excluir dados deste interessado".
+ */
+export default async function LeadPage({ params }: PageProps<"/app/[academySlug]/leads/[leadId]">) {
+  const { academySlug, leadId } = await params;
+  const { academy, membership } = await requireAcademy(academySlug);
+  const role = membership.role;
+  if (!can.seeLeads(role)) notFound();
+  const id = uuidSchema.safeParse(leadId);
+  if (!id.success) notFound();
+
+  const [lead, events, settings, classes] = await Promise.all([
+    getLead(academy.id, id.data),
+    listLeadEvents(academy.id, id.data),
+    getAcademySettings(academy.id),
+    listClassOptions(academy.id),
+  ]);
+  if (!lead) notFound();
+
+  const slug = academy.slug;
+  const now = new Date();
+  const today = todayIn(settings.timezone, now);
+  const name = leadDisplayName(lead);
+  const manage = can.manageLeads(role);
+  const anonymized = lead.anonymizedAt !== null;
+  const open = isOpenStage(lead.stage) && !anonymized;
+  const stageAction = updateLeadStageAction.bind(null, slug, lead.id);
+  const eventAction = addLeadEventAction.bind(null, slug, lead.id);
+  const next = anonymized ? null : nextAction(lead, today);
+  const who = participantLine(lead);
+
+  return (
+    <div className="grid gap-6 lg:gap-8">
+      <Link
+        href={leadsPath(slug)}
+        className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Interessados
+      </Link>
+
+      <PageHeader
+        title={name}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <LeadStagePill stage={lead.stage} />
+            <span>
+              {LEAD_SOURCE_LABELS[lead.source]}, chegou {timeAgo(lead.createdAt, now)}.
+            </span>
+          </span>
+        }
+        action={
+          manage && open && canConvert(lead.stage) ? (
+            <ActionLink
+              href={`${leadsPath(slug)}/${lead.id}/convert`}
+              icon={<UserCheck aria-hidden />}
+            >
+              Virou aluno
+            </ActionLink>
+          ) : null
+        }
+      />
+
+      {lead.suspectedSpam ? (
+        <div role="status" className="bg-warning-soft/70 grid gap-3 rounded-2xl p-4 text-sm">
+          <p className="flex items-start gap-2">
+            <ShieldAlert className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
+            <span>
+              Este pedido está em quarentena: chegou quando o formulário recebia envios demais e não
+              aparece na lista. Se for de verdade, libere.
+            </span>
+          </p>
+          {can.deleteLead(role) ? (
+            <ReleaseSpamButton
+              action={releaseSpamLeadAction.bind(null, slug, lead.id)}
+              who={name}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {anonymized ? (
+        <p role="status" className="bg-muted rounded-2xl p-4 text-sm">
+          Os dados pessoais deste interessado saíram em {formatDateBR(lead.anonymizedAt)}, depois de
+          180 dias sem atividade (prazo de guarda). Ficaram só a etapa, a origem, a idade e as
+          datas, para os números do funil.
+        </p>
+      ) : null}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-6">
+          <SectionCard icon={<Contact />} title="Contato">
+            <dl className="grid gap-3">
+              {lead.phone ? (
+                <Row label="Telefone">
+                  <LeadContactLinks phone={lead.phone} />
+                </Row>
+              ) : null}
+              {lead.email ? (
+                <Row label="E-mail">
+                  <a
+                    href={`mailto:${lead.email}`}
+                    className="text-primary inline-flex min-h-11 items-center font-semibold break-all underline-offset-4 hover:underline"
+                  >
+                    {lead.email}
+                  </a>
+                </Row>
+              ) : null}
+              {who ? <Row label="A aula é para">{who}</Row> : null}
+              {lead.interestClassName ? (
+                <Row label="Turma de interesse">{lead.interestClassName}</Row>
+              ) : null}
+              {lead.preferredPeriod ? (
+                <Row label="Período preferido">{PERIOD_LABELS[lead.preferredPeriod]}</Row>
+              ) : null}
+              {lead.message ? (
+                <Row label={lead.source === "site" ? "Mensagem pelo site" : "Observação"}>
+                  <span className="whitespace-pre-line">{lead.message}</span>
+                </Row>
+              ) : null}
+              {lead.stage === "lost" && lead.lostReason ? (
+                <Row label="Motivo da perda">{LOST_REASON_LABELS[lead.lostReason]}</Row>
+              ) : null}
+              {lead.stage === "trial_scheduled" && lead.trialOn ? (
+                <Row label="Aula experimental">
+                  {formatDateBR(lead.trialOn)}
+                  {lead.trialClassName ? `, ${lead.trialClassName}` : ""}
+                </Row>
+              ) : null}
+            </dl>
+            {lead.stage === "converted" && lead.convertedStudentId ? (
+              <Link
+                href={`/app/${slug}/students/${lead.convertedStudentId}`}
+                className="text-action-ink focus-visible:ring-ring/50 mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+              >
+                Ver a ficha do aluno
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            ) : null}
+          </SectionCard>
+
+          {manage && !anonymized && lead.stage !== "converted" ? (
+            <SectionCard
+              icon={<CalendarPlus />}
+              tone="green"
+              title="Próximo passo"
+              description={next ?? undefined}
+            >
+              <div className="grid gap-5">
+                {stageTargets(lead.stage).map((to) => (
+                  <StageButton key={to} action={stageAction} to={to}>
+                    {lead.stage === "lost" ? "Reabrir" : "Marcar como contatado"}
+                  </StageButton>
+                ))}
+                {canScheduleTrial(lead.stage) ? (
+                  <ScheduleTrialForm
+                    action={stageAction}
+                    classes={classes}
+                    today={today}
+                    defaultDate={lead.trialOn && lead.trialOn >= today ? lead.trialOn : null}
+                    defaultClassId={lead.trialClassId}
+                    rescheduling={lead.stage === "trial_scheduled"}
+                  />
+                ) : null}
+                {canMarkLost(lead.stage) ? <LostForm action={stageAction} /> : null}
+              </div>
+            </SectionCard>
+          ) : null}
+
+          {manage && open ? (
+            <SectionCard
+              icon={<MessageSquarePlus />}
+              title="Registrar contato"
+              description="Ligou ou mandou mensagem? Registre aqui: o app não envia nada sozinho."
+            >
+              <ContactForm action={eventAction} />
+            </SectionCard>
+          ) : null}
+        </div>
+
+        <div className="grid min-w-0 gap-6">
+          <SectionCard icon={<History />} tone="purple" title="Histórico">
+            <div className="grid gap-6">
+              {manage && !anonymized ? <LeadNoteForm action={eventAction} /> : null}
+              <LeadTimeline events={events} timeZone={settings.timezone} />
+            </div>
+          </SectionCard>
+
+          {can.deleteLead(role) ? (
+            <SectionCard
+              icon={<Trash2 />}
+              tone="orange"
+              title="Excluir dados deste interessado"
+              description="Para quando a pessoa pedir. Apaga o interessado e o histórico dele de vez."
+            >
+              <ConfirmTwice
+                action={deleteLeadAction.bind(null, slug, lead.id)}
+                confirmLabel="Excluir de vez"
+                pendingLabel="Excluindo…"
+                destructiveTrigger
+                description={
+                  <>
+                    Os dados de <strong className="font-bold">{name}</strong> e todo o histórico
+                    saem agora e não dá para desfazer.
+                    {lead.convertedStudentId
+                      ? " O cadastro do aluno não é apagado (ele tem os próprios dados)."
+                      : ""}
+                  </>
+                }
+              >
+                <Trash2 aria-hidden />
+                Excluir dados deste interessado
+              </ConfirmTwice>
+            </SectionCard>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

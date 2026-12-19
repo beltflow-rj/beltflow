@@ -124,20 +124,25 @@ export function NewLeadForm({
             label="Primeiro nome da criança"
             autoComplete="off"
             required
-            maxLength={60}
-            hint="Só o primeiro nome. O cadastro completo vem se ela virar aluna."
+            maxLength={40}
+            hint="Só o primeiro nome, uma palavra. O cadastro completo vem se ela virar aluna."
             defaultValue={values?.participantFirstName}
             errors={err("participantFirstName")}
           />
         ) : null}
         <Field
           name="participantAge"
-          label={forWhom === "child" ? "Idade da criança" : "Idade"}
+          label={forWhom === "child" ? "Idade da criança" : "Idade (opcional)"}
           type="number"
           inputMode="numeric"
           min={3}
-          max={99}
-          required
+          max={forWhom === "child" ? 17 : 99}
+          required={forWhom === "child"}
+          hint={
+            forWhom === "child"
+              ? "De 3 a 17 anos."
+              : "Menor de 18: marque que a aula é para filho ou filha e cadastre o responsável."
+          }
           defaultValue={values?.participantAge}
           errors={err("participantAge")}
         />
