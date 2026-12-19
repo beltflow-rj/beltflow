@@ -1,6 +1,6 @@
 # Etapa própria — Defesa no banco contra a inversão de marcações da chamada
 
-**Status:** decisão do fundador em 18/12/2026: **opção A, antes do piloto, numa etapa própria depois da Sprint 04** (`docs/DECISIONS.md`, terceira revisão da Sprint 03 e seção final). Este é o plano técnico; nenhum código escrito ainda.
+**Status:** decisão do fundador em 18/12/2026: **opção A, antes do piloto, numa etapa própria depois da Sprint 04**. **Implementada em 19/12/2026** na `feature/attendance-ordering` (migration `20261222000100`, pgTAP 20, sabotagens S29 a S31, fila do navegador com id de aba e seq, fila que não trava na requisição presa, fila guardada ao recarregar e rota própria para as marcações). Duas mudanças em relação a este plano: `record_attendance` manteve o retorno (uma marcação velha ignorada só não conta), e as marcações passaram a ir por uma rota própria em vez de Server Action (`docs/DECISIONS.md`). Revisão de segurança independente em andamento.
 **Base:** `develop` depois do merge da Sprint 04 (ou a `feature/sprint-04-graduation`, se a Sprint 04 ainda não tiver entrado). Branch: `feature/attendance-ordering`.
 
 ## 1. O problema (casos que sobraram da Sprint 03)
