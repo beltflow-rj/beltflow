@@ -15,7 +15,8 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    // A chamada no celular só roda no projeto "mobile" (o spec também se pula fora dele).
+    // A chamada no celular só roda no projeto "mobile" (o spec também se pula fora dele). A graduação
+    // roda nos dois projetos (no "mobile", as telas em 375 px).
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
@@ -24,7 +25,7 @@ export default defineConfig({
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
-      testMatch: /(responsive|attendance-mobile)\.spec\.ts/,
+      testMatch: /(responsive|attendance-mobile|graduation)\.spec\.ts/,
     },
   ],
   webServer: {
