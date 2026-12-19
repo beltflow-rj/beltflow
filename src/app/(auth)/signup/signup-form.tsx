@@ -53,7 +53,9 @@ export function SignUpForm({ next }: { next: string }) {
         required
         errors={state.fieldErrors?.confirmPassword}
       />
-      <SubmitButton pendingLabel="Criando conta…">Criar conta</SubmitButton>
+      <SubmitButton variant="action" className="mt-1 h-12 w-full" pendingLabel="Criando conta…">
+        Criar conta
+      </SubmitButton>
     </form>
   );
 }

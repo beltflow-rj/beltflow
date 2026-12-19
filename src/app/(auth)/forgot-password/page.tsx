@@ -1,8 +1,10 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
+import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requestPasswordResetAction } from "@/features/auth/actions";
@@ -15,12 +17,14 @@ export default function ForgotPasswordPage() {
   );
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
+      <CardHeader className="gap-2">
         <CardTitle>
-          <h1 className="text-2xl">Redefinir senha</h1>
+          <AuthTitle>Redefinir senha</AuthTitle>
         </CardTitle>
-        <CardDescription>Enviaremos um link para o seu e-mail.</CardDescription>
+        <CardDescription className="text-base">
+          Enviaremos um link para o seu e-mail.
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <FormMessage state={state} />
@@ -36,10 +40,13 @@ export default function ForgotPasswordPage() {
               defaultValue={state.values?.email}
               errors={state.fieldErrors?.email}
             />
-            <SubmitButton pendingLabel="Enviando…">Enviar link</SubmitButton>
+            <SubmitButton variant="action" className="mt-1 h-12 w-full" pendingLabel="Enviando…">
+              Enviar link
+            </SubmitButton>
           </form>
         ) : null}
-        <Link className="text-primary text-sm underline-offset-4 hover:underline" href="/login">
+        <Link className={`${authLinkClass} gap-1.5 justify-self-start text-sm`} href="/login">
+          <ArrowLeft className="size-4" aria-hidden />
           Voltar para entrar
         </Link>
       </CardContent>

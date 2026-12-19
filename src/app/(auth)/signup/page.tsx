@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeNextPath } from "@/lib/validations/schemas";
 
@@ -13,12 +14,12 @@ export default async function SignUpPage({ searchParams }: PageProps<"/signup">)
   const next = safeNextPath(params.next);
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
+      <CardHeader className="gap-2">
         <CardTitle>
-          <h1 className="text-2xl">Criar conta</h1>
+          <AuthTitle>Criar conta</AuthTitle>
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-base text-pretty">
           Durante o piloto, o acesso a uma academia acontece por convite. Use o mesmo e-mail que
           recebeu o convite.
         </CardDescription>
@@ -27,10 +28,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/signup">)
         <SignUpForm next={next} />
         <p className="text-sm">
           Já tem conta?{" "}
-          <Link
-            className="text-primary underline-offset-4 hover:underline"
-            href={`/login?next=${encodeURIComponent(next)}`}
-          >
+          <Link className={authLinkClass} href={`/login?next=${encodeURIComponent(next)}`}>
             Entrar
           </Link>
         </p>

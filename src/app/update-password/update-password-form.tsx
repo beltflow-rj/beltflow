@@ -1,8 +1,10 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 
+import { authLinkClass } from "@/components/auth/auth-frame";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { updatePasswordAction } from "@/features/auth/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -17,8 +19,9 @@ export function UpdatePasswordForm() {
     return (
       <div className="grid gap-4">
         <FormMessage state={state} />
-        <Link className="text-primary text-sm underline-offset-4 hover:underline" href="/app">
+        <Link className={`${authLinkClass} gap-1.5 justify-self-start text-sm`} href="/app">
           Ir para o painel
+          <ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>
     );
@@ -43,7 +46,9 @@ export function UpdatePasswordForm() {
         required
         errors={state.fieldErrors?.confirmPassword}
       />
-      <SubmitButton pendingLabel="Salvando…">Salvar nova senha</SubmitButton>
+      <SubmitButton variant="action" className="mt-1 h-12 w-full" pendingLabel="Salvando…">
+        Salvar nova senha
+      </SubmitButton>
     </form>
   );
 }
