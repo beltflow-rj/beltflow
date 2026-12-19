@@ -93,7 +93,10 @@ async function captureFinance(page, prefix, who, { sheet, generate }) {
   if (sheet && wanted(`${prefix}03`)) {
     await page.goto(`${FINANCE}?month=${monthAgo(1)}&status=pending`);
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /^Registrar pagamento/ }).first().click();
+    await page
+      .getByRole("button", { name: /^Registrar pagamento/ })
+      .first()
+      .click();
     await page.getByRole("dialog").waitFor();
     await shot(page, `${prefix}03-folha-pagamento-${who}`, null, { fullPage: false });
   }
