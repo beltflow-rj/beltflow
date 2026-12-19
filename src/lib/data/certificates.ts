@@ -4,7 +4,6 @@ import type { CertificateSnapshot, ExtraSignature, TemplateKey } from "@/lib/cer
 import { isCalendarDate } from "@/lib/classes/domain";
 import type { AcademyContext } from "@/lib/data/academies";
 import { isUuid } from "@/lib/data/classes";
-import { sqlNullable } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import type { BeltColor } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
@@ -50,6 +49,9 @@ export type CertificateCandidate = {
   certificateId: string | null;
   certificateNumber: string | null;
   revoked: boolean;
+  /** Nome de quem emitiu / cancelou o certificado da linha (null = sem certificado ou sem nome). */
+  issuedByName: string | null;
+  revokedByName: string | null;
 };
 
 type CandidateDbRow = {
@@ -63,6 +65,9 @@ type CandidateDbRow = {
   certificate_id: string | null;
   certificate_number: string | null;
   revoked: boolean | null;
+  /** Desde 20261224000200: nomes de quem emitiu e cancelou o certificado da linha. */
+  issued_by_name?: string | null;
+  revoked_by_name?: string | null;
 };
 
 function mapCandidate(r: CandidateDbRow): CertificateCandidate {
@@ -77,6 +82,8 @@ function mapCandidate(r: CandidateDbRow): CertificateCandidate {
     certificateId: r.certificate_id ?? null,
     certificateNumber: r.certificate_number ?? null,
     revoked: r.revoked === true,
+    issuedByName: r.issued_by_name ?? null,
+    revokedByName: r.revoked_by_name ?? null,
   };
 }
 
@@ -114,10 +121,14 @@ export type StudentCertificateStep = CertificateCandidate & {
   certificates: CertificateSummary[];
 };
 
+/** Período "todo o histórico" (com p_student_id, a RPC não limita a 366 dias). */
+const STUDENT_HISTORY_FROM = "1900-01-01";
+const STUDENT_HISTORY_TO = "9999-12-31";
+
 /**
  * Passos certificáveis de UM aluno (a seção "Graduação" da ficha), com os certificados de cada
- * um, sem ler a academia inteira: certificate_candidates com p_student_id e o período nulo (o
- * histórico todo do aluno). Só quem vê certificados; id inválido = lista vazia. Os nomes de quem
+ * um, sem ler a academia inteira: certificate_candidates com p_student_id e o período aberto
+ * (o histórico todo do aluno; migration 20261224000200). Só quem vê certificados; id inválido = lista vazia. Os nomes de quem
  * emitiu e cancelou entram em CertificateSummary quando a RPC/consulta os trouxer.
  */
 export async function listStudentCertificateSteps(
@@ -130,8 +141,8 @@ export async function listStudentCertificateSteps(
   const args = {
     p_academy_id: ctx.academy.id,
     p_student_id: studentId,
-    p_from: sqlNullable<string>(null),
-    p_to: sqlNullable<string>(null),
+    p_from: STUDENT_HISTORY_FROM,
+    p_to: STUDENT_HISTORY_TO,
   };
   const { data, error } = await supabase.rpc("certificate_candidates", args);
   if (error) throw new Error(CANDIDATES_ERROR);

@@ -190,6 +190,8 @@ describe("escopo da academia", () => {
         certificateId: null,
         certificateNumber: null,
         revoked: false,
+        issuedByName: null,
+        revokedByName: null,
       },
     ]);
     expect(mocks.rpc).toHaveBeenCalledWith("certificate_candidates", {
@@ -271,6 +273,8 @@ describe("listStudentCertificateSteps", () => {
     certificate_id: CERTIFICATE_ID,
     certificate_number: "2026-0001",
     revoked: false,
+    issued_by_name: "Mestre Emissor",
+    revoked_by_name: null,
   });
 
   it("pede só o aluno (histórico inteiro) e junta os certificados de cada passo", async () => {
@@ -280,11 +284,16 @@ describe("listStudentCertificateSteps", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("certificate_candidates", {
       p_academy_id: ACADEMY_ID,
       p_student_id: STUDENT,
-      p_from: null,
-      p_to: null,
+      p_from: "1900-01-01",
+      p_to: "9999-12-31",
     });
     expect(steps).toHaveLength(1);
-    expect(steps[0]).toMatchObject({ graduationId: G, certificateNumber: "2026-0001" });
+    expect(steps[0]).toMatchObject({
+      graduationId: G,
+      certificateNumber: "2026-0001",
+      issuedByName: "Mestre Emissor",
+      revokedByName: null,
+    });
     expect(steps[0]?.certificates.map((c) => c.id)).toEqual([CERTIFICATE_ID]);
   });
 
