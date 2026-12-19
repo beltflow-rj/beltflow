@@ -77,6 +77,24 @@ export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
   other: "Outro",
 };
 
+/**
+ * Resultado da tentativa de contato (lead_events.outcome). Lista curta para registrar em um toque;
+ * o valor gravado é a chave. Um resultado fora da lista (gravado por outra via) aparece como veio.
+ */
+export const CONTACT_OUTCOMES = ["reached", "no_answer", "left_message"] as const;
+export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
+
+export const CONTACT_OUTCOME_LABELS: Record<ContactOutcome, string> = {
+  reached: "Conversamos",
+  no_answer: "Não atendeu",
+  left_message: "Deixei recado",
+};
+
+export function outcomeLabel(outcome: string | null | undefined): string | null {
+  if (!outcome) return null;
+  return CONTACT_OUTCOME_LABELS[outcome as ContactOutcome] ?? outcome;
+}
+
 /** Aviso das notas e do registro de contato (plano 4.1): texto livre não leva dado de saúde. */
 export const NO_HEALTH_DATA_HINT = "Não escreva dados de saúde.";
 
