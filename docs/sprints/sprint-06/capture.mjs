@@ -2,10 +2,14 @@
 // Capturas das telas da Sprint 06a (certificados) para a revisão de UX (pasta captures/), com os
 // dados fictícios do seed, mais a primeira página do PDF de cada um dos 3 modelos.
 //
-// Quase tudo é só leitura. A exceção, para ter o PDF do modelo Minimalista (o seed só tem o
-// Clássico, versão 1, e o Moderno, versão 2): o dono grava uma versão com o modelo Minimalista e,
-// logo depois, outra com o Moderno de volta (os mesmos textos). Rode `npm run db:reset` depois se
-// quiser o banco igual ao seed.
+// Quase tudo é só leitura. As exceções:
+// - para ter o PDF do modelo Minimalista (o seed só tem o Clássico, versão 1, e o Moderno, versão
+//   2): o dono grava uma versão com o modelo Minimalista e, logo depois, outra com o Moderno de
+//   volta (os mesmos textos);
+// - para ter o PDF com logo (p05) e o editor com a prévia do logo (c07): o dono escolhe o modelo
+//   Clássico e um logo PNG SINTÉTICO, gerado aqui pelo sharp (um emblema geométrico, sem marca de
+//   ninguém), salva, e depois grava o Moderno de volta, sem logo.
+// Rode `npm run db:reset` depois se quiser o banco igual ao seed.
 //
 // Os PDFs viram PNG no próprio Chromium: o pdf.js (pdfjs-dist, dependência de desenvolvimento)
 // desenha a página num <canvas>, servido por page.route (nada sai da máquina).
@@ -20,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
+import sharp from "sharp";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, "captures");
@@ -180,6 +185,20 @@ async function saveTemplate(page, label) {
   await form.getByRole("status").waitFor();
 }
 
+/**
+ * Logo PNG sintético (240 × 120, fundo transparente): um emblema geométrico em azul tatame, sem
+ * texto (não depende de fonte instalada) e sem marca de ninguém.
+ */
+async function syntheticLogo() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <circle cx="60" cy="60" r="48" fill="#1B3A6B"/>
+  <circle cx="60" cy="60" r="30" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+  <rect x="124" y="34" width="100" height="16" rx="8" fill="#1B3A6B"/>
+  <rect x="124" y="70" width="72" height="16" rx="8" fill="#6B3FB8"/>
+</svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 try {
@@ -220,6 +239,39 @@ try {
       await pdfBytes(owner, `${BASE}${await download.getAttribute("href")}`),
       "p04-pdf-certificado-emitido",
     );
+  }
+
+  // Logo: o editor com a prévia do logo escolhido (c07) e o PDF do Clássico com logo (p05).
+  if (wanted("c07") || wanted("p05")) {
+    await owner.goto(SETTINGS);
+    const form = owner.getByRole("form", { name: "Modelo do certificado" });
+    await form.getByRole("button", { name: "Salvar modelo" }).waitFor();
+    await owner.waitForLoadState("networkidle");
+    await form.locator("label").filter({ hasText: "Clássico" }).click();
+    await form.locator('input[type="file"][name="logo"]').setInputFiles({
+      name: "logo-sintetico.png",
+      mimeType: "image/png",
+      buffer: await syntheticLogo(),
+    });
+    await form.getByRole("img", { name: "Prévia do logo" }).waitFor();
+    await shot(owner, "c07-modelo-certificado-logo");
+    await form.getByRole("button", { name: "Salvar modelo" }).click();
+    await form.getByRole("status").filter({ hasText: "Modelo salvo." }).waitFor();
+    const withLogo = await currentVersion(owner);
+    await pdfFirstPage(
+      browser,
+      await pdfBytes(owner, `${SETTINGS}/preview?version=${withLogo}`),
+      "p05-pdf-modelo-classico-com-logo",
+    );
+    // Volta ao Moderno, sem logo (os mesmos textos).
+    await owner.goto(SETTINGS);
+    const again = owner.getByRole("form", { name: "Modelo do certificado" });
+    await again.getByRole("button", { name: "Salvar modelo" }).waitFor();
+    await owner.waitForLoadState("networkidle");
+    await again.getByRole("button", { name: "Remover logo" }).click();
+    await again.locator("label").filter({ hasText: "Moderno" }).click();
+    await again.getByRole("button", { name: "Salvar modelo" }).click();
+    await again.getByRole("status").filter({ hasText: "Modelo salvo." }).waitFor();
   }
   await owner.context().close();
 
