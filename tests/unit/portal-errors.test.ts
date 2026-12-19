@@ -21,7 +21,7 @@ const PORTAL_KEYS = [
   "portal_invitation_account_linked",
   "portal_invitation_terms_required",
   "cannot_verify_own_link",
-  "guardian_link_not_verified",
+  "portal_invitation_own",
 ];
 
 describe("erros do portal (Sprint 07a)", () => {

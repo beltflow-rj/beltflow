@@ -151,7 +151,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Para aceitar, leia e aceite os termos de uso e a política de privacidade.",
   cannot_verify_own_link:
     "Ninguém confere o próprio vínculo com um aluno. Outra pessoa da academia precisa fazer isso.",
-  guardian_link_not_verified: "O vínculo deste responsável ainda não foi conferido pela academia.",
+  portal_invitation_own:
+    "Quem criou o convite não pode aceitá-lo. Peça a outra pessoa da academia para convidar você.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

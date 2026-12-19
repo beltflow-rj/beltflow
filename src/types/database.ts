@@ -1064,7 +1064,7 @@ isOneToOne: false
                            },
 "create_portal_invitation":
 { Args: { "p_academy_id": string,"p_kind": string,"p_target_id": string }; Returns: {
-              "invitation_id": string,"token": string
+              "expires_at": string,"invitation_id": string,"token": string
             }[]
                            },
 "create_student":
