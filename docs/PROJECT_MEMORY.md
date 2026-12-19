@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, fim da tarde — **PAUSA pedida pelo fundador** (volta ~22 h, vai limpar o chat). Tudo commitado localmente, sem push. Retomar pela seção 0 (0.4 = próximos passos da 07a).
+> **Última atualização:** 19/12/2026, noite — **07a CONCLUÍDA** localmente (relatório `docs/sprints/SPRINT_07A.md`); **07b em andamento** na `feature/sprint-07b-site-crm` (contrato `docs/sprints/sprint-07/CONTRACT_07B.md`). Tudo commitado localmente, sem push. Retomar pela seção 0.
 
 ---
 
@@ -17,7 +17,8 @@
 | `feature/sprint-06a-certificates` | pasta principal | `develop` | `d0cc087` | **06a concluída**, esperando o fundador aprovar + autorizar push/PR |
 | `feature/sprint-06b-audit` | **worktree `C:\Users\lucas\beltflow-06b`** | 06a | `a083db3` | **06b concluída**, esperando o fundador |
 | `feature/design-v2` | pasta principal | 06a | `4e56f1c` | **Design v2 claro concluído**, esperando o fundador |
-| `feature/sprint-07a-portals` | **pasta principal (branch atual)** | design-v2 + merge local da 06b | `039cf3e` | **07a em andamento** (ver 0.4) |
+| `feature/sprint-07a-portals` | pasta principal | design-v2 + merge local da 06b | `b5cc20c`+ | **07a concluída**, esperando o fundador |
+| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | 07a | — | **07b em andamento** (ver 0.4b) |
 - **Ordem sugerida dos PRs (só com autorização expressa):** 06a → 06b → design v2 → 07a. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
 - Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
 - O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
@@ -31,21 +32,17 @@
 - Peças em `brand/social/instagram/` (commit `1b8422d`, na branch da 07a): foto de perfil (3 opções; **recomendada a A**, busto do Beltinho no azul tatame), 3 carrosséis de 7 slides para fixar (apresentação; "a folha de chamada pode se aposentar"; "quem gradua é o mestre"), `LEGENDAS.md`, `PERFIL.md` (bio de 142 caracteres, nome "BeltFlow | Gestão de academia"), `CRITICA.md`, HTML-fonte e `scripts/render.mjs`. Nada publicado: o fundador posta.
 - **O fundador decide antes de postar:** a resposta para quem mandar "PILOTO" no direct; suavizar ou não "Pensada com a LGPD desde o primeiro dia" e "nada de CPF, RG ou dado de saúde" (revisão jurídica pendente; CPF pode voltar no financeiro); perfil sem link por enquanto.
 
-### 0.4 Sprint 07a — Portais do aluno e do responsável (EM ANDAMENTO, pausada)
-- **Plano aprovado** em 19/12 (`docs/sprints/SPRINT_07_PLAN.md`): todas as decisões D-S7-0 a D-S7-17 como recomendadas; 07a portais primeiro, depois 07b site e CRM; nenhuma conta antes dos 18 no piloto; site editado pela equipe BeltFlow, o dono publica. **Contrato:** `docs/sprints/sprint-07/CONTRACT_07A.md`.
-- **Feito e commitado** (4 frentes por agentes + integração do coordenador):
-  - BANCO: migrations `20261226000100_portal.sql` e `000200_portal_today_pending.sql` (`portal_invitations`, `student_guardians.verified_by/at`, `private.portal_can_see_student`, RPCs da equipe/convite/portal, `cannot_graduate_self` também para o responsável, linha `pending_guardian`, `today` da academia), seed (`demo.aluno@` e `demo.responsavel@beltflow.test`, senha `BeltFlow2026`, idades calculadas de `current_date`), pgTAP `29_portal.sql`, sabotagens S107–S144, mutações P01–P10, `DATABASE.md`. O agente foi parado na **conferência final** (todos os commits já feitos): **rodar de novo** `npm run test:db`, sabotagens, mutações e `db lint` para confirmar.
-  - APP: `src/lib/auth/portal.ts` (`requirePortal`, `getPortalAccount`), `src/lib/data/portal.ts`, `src/lib/data/portal-access.ts`, `src/features/portal/**`, rota do PDF do portal, permissões (`managePortalAccess`, `seePortalAccess`, `verifyGuardianLink`), proxy barrando `/portal`, redirecionamento depois do login, testes `portal-*`.
-  - TELAS-PORTAL: `src/app/portal/**` (pílulas no topo, seletor de filhos, Início com Beltinho, Graduação, Frequência, Mensalidades, Certificados, Horários), `src/app/invite/portal/[token]` com termos provisórios (`src/components/portal/terms.ts`, versão `2026-12-portal-provisorio`).
-  - TELAS-EQUIPE: "Acesso ao portal" na ficha do aluno e na edição do responsável, "Confirmar vínculo", filtro na lista de alunos, **histórico de alterações (06b) no visual v2**.
-  - Integração (`b9afa2b`): mensagem única do convite por tipo, frequência a partir do `today` da academia, academias pendentes listadas em `/portal`.
-- **FALTA na 07a (próximos passos, nesta ordem):**
-  1. `npm run check` e `npm run test:db` (+ sabotagens, mutações, `db lint`) na branch.
-  2. Frente E2E: `tests/e2e/portal*.spec.ts` (P1 acesso próprio e 404 entre alunos/academias, P2 responsável conferido vs. não conferido e 18 anos, P3, P4 aceite do convite, P7 PDF igual, P8 celular) e a suíte inteira duas vezes num servidor só.
-  3. Revisões independentes em paralelo: segurança (portal, convite, anônimo), banco adversarial, UX com capturas (`docs/sprints/sprint-07/captures/`). Rodada de correções.
-  4. Pendências conhecidas: `create_portal_invitation` não devolve `expires_at` (a tela mostra a validade só depois de recarregar); `guardian_link_not_verified` traduzida mas sem uso; "Minha conta" do portal usa a moldura da equipe.
-  5. Relatório `docs/sprints/SPRINT_07A.md`, CHANGELOG, ROADMAP, DECISIONS, esta memória, CLAUDE.md "Estado atual".
-- Depois: 07b (site `/a/<slug>` e CRM de leads), pelo mesmo plano.
+### 0.4 Sprint 07a — Portais do aluno e do responsável (CONCLUÍDA localmente em 19/12, noite)
+- Relatório `docs/sprints/SPRINT_07A.md`; contrato `docs/sprints/sprint-07/CONTRACT_07A.md`; capturas `docs/sprints/sprint-07/captures/` (sem sufixo = revisão; `-depois` = após as correções).
+- Números finais: 2181 unitários, 1666 pgTAP (29 e 30), 164 sabotagens (S107–S164 da 07a), 151 mutações, E2E 147 + 15 pulados duas vezes no mesmo servidor.
+- Migrations `20261226000100`, `000200` e `000300` (correções das revisões: ninguém confere o próprio vínculo nem antes de ligar a conta; quem cria o convite não aceita (`portal_invitation_own`); trocar e-mail desliga a conta, exceto quando o mesmo UPDATE troca e-mail e conta juntos (seed); revogar apaga a conferência; `not_found` para quem é de fora; frequência só recente; certificados de graduação anulada fora; professor-pai pelo e-mail; `create_portal_invitation` devolve `expires_at`).
+- App: aceite sempre leva a `/portal` (com `?bem-vindo=1`), aviso neutro para conta sem acesso, "Minha conta" na moldura do portal para quem só tem portal, 404 do portal com "Voltar ao portal", convite com "Criar conta" em destaque, termos provisórios versão `2026-12-portal-provisorio-2`.
+- Decisões para o fundador: `docs/DECISIONS.md`, seção "Sprint 07a" (+ e-mail mascarado na mensagem do convite; versão dos termos trocada; Beltinho 2x no Início).
+- Pendências: checklist da produção (confirmação obrigatória também da troca de e-mail; SMTP); textos jurídicos provisórios.
+
+### 0.4b Sprint 07b — Site da academia e CRM (EM ANDAMENTO)
+- Contrato `docs/sprints/sprint-07/CONTRACT_07B.md` (nomes, rotas, donos de arquivos); especificação no plano, seções 4, 5 (07b), 6, 7, 8 e 9 (S1–S10).
+- Mesmo método da 0.6: frentes BANCO, APP, TELAS-SITE, TELAS-CRM em paralelo; depois E2E, revisões (segurança com foco no anônimo e na chave de serviço, banco, UX) e correções.
 
 ### 0.5 Pendências do fundador (consolidado)
 1. Aprovar 06a, 06b, design v2 e autorizar push e PRs (ordem 0.1).
@@ -64,7 +61,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e continue a Sprint 07a de onde parou (seção 0.4, 'FALTA'). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e continue a Sprint 07b de onde parou (seção 0.4b). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).

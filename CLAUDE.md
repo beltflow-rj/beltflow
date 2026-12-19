@@ -25,7 +25,8 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
   - Defesa da chamada (PR #7, `d036d2e`) e 05 — Mensalidades e painel (PR #8, `ead98c6`), integradas em `develop` em 19/12/2026.
 - **Concluídas localmente, esperando o fundador (sem push):** 06a — Certificados (`feature/sprint-06a-certificates`, relatório `docs/sprints/SPRINT_06A.md`); 06b — Histórico de alterações (`feature/sprint-06b-audit`, cópia `C:\Users\lucas\beltflow-06b`, relatório `docs/sprints/SPRINT_06B.md` nela); design v2 claro (`feature/design-v2`, relatório `docs/sprints/DESIGN_V2_REPORT.md`). Ordem sugerida dos PRs: 06a → 06b → design v2.
-- **Em andamento (pausada em 19/12):** Sprint 07a — portais do aluno e do responsável (`feature/sprint-07a-portals`, pasta principal, em cima do design v2 com a 06b mergeada localmente). Plano aprovado em `docs/sprints/SPRINT_07_PLAN.md`; contrato `docs/sprints/sprint-07/CONTRACT_07A.md`; o que falta em `docs/PROJECT_MEMORY.md`, seção 0.4.
+- **Concluída localmente em 19/12 (noite), esperando o fundador:** Sprint 07a — portais do aluno e do responsável (`feature/sprint-07a-portals`, relatório `docs/sprints/SPRINT_07A.md`). Ordem dos PRs: 06a → 06b → design v2 → 07a.
+- **Em andamento:** Sprint 07b — site da academia e CRM (`feature/sprint-07b-site-crm`, pasta principal, em cima da 07a). Contrato `docs/sprints/sprint-07/CONTRACT_07B.md`; estado em `docs/PROJECT_MEMORY.md`, seção 0.4b.
 - **Histórico das integrações de 19/12 (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
   - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
   - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8). Relatório: `docs/sprints/SPRINT_05.md`.
