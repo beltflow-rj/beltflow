@@ -10,9 +10,11 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
+// Sprint 06a (arquivos 18 e 26): cascata da anulação, trava do contador, regra de certificável,
+// papéis, RLS, idempotência, imutabilidade, modelo, Storage do logo e candidatos por aluno.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -413,6 +415,177 @@ const PRIVACY = [
   ],
 ];
 
+// Sprint 06a: certificados (20261224000100 e 20261224000200), arquivos 18 e 26.
+const CERT_ROW = "private.issue_certificate_row(public.graduations, uuid, integer)";
+const ISSUE = "public.issue_certificate(uuid, uuid, integer)";
+const BATCH = "public.issue_certificates_for_date(uuid, date, integer)";
+const REVOKE = "public.revoke_certificate(uuid, text)";
+const SAVE_SETTINGS = "public.save_certificate_settings(uuid, text, text, text, text, text, jsonb, text)";
+const CERTIFICATES = [
+  [
+    "S45 anular a graduação não cancela o certificado",
+    replaceInFunction(
+      "S45",
+      "public.void_graduation(uuid, text)",
+      "where graduation_id = v_g.id and academy_id = v_g.academy_id and revoked_at is null;",
+      "where false;",
+    ),
+  ],
+  [
+    "S46 contador sem a trava (FOR NO KEY UPDATE)",
+    replaceInFunction("S46", CERT_ROW, "c.year = v_year for no key update;", "c.year = v_year;"),
+  ],
+  [
+    "S47 financeiro lê os certificados",
+    "alter policy certificates_select on public.certificates using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "S48 ponto de partida gera certificado",
+    replaceInFunction(
+      "S48",
+      "private.graduation_certifiable(uuid)",
+      " or v_g.kind = 'starting_point' then return false;",
+      " then return false;",
+    ),
+  ],
+  [
+    "S49 grau gera certificado sem a marca da academia",
+    replaceInFunction("S49", "private.graduation_certifiable(uuid)", "select a.degree_certificates from", "select true from"),
+  ],
+  [
+    "S50 graduação anulada gera certificado",
+    replaceInFunction("S50", "private.graduation_certifiable(uuid)", " or v_g.voided_at is not null", ""),
+  ],
+  [
+    "S51 professor sem a marca emite",
+    replaceInFunction(
+      "S51",
+      ISSUE,
+      "if v_role = 'instructor' and not private.has_permission(v_g.academy_id, 'graduation.approve') then",
+      "if false then",
+    ),
+  ],
+  [
+    "S52 professor cancela o certificado de outra pessoa",
+    replaceInFunction("S52", REVOKE, "if v_role <> 'owner' and v_c.issued_by", "if false and v_c.issued_by"),
+  ],
+  [
+    "S53 cancelamento muda depois (guard sem a regra do uma vez só)",
+    replaceInFunction(
+      "S53",
+      "private.certificates_guard()",
+      "if old.revoked_at is not null or new.revoked_at is null then",
+      "if new.revoked_at is null then",
+    ),
+  ],
+  [
+    "S54 certificado pode ser apagado",
+    replaceInFunction(
+      "S54",
+      "private.certificates_guard()",
+      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+      "if tg_op = 'DELETE' then return old; end if;",
+    ),
+  ],
+  [
+    "S55 emissão sem idempotência pelo request_id",
+    replaceInFunction("S55", ISSUE, "c.request_id = p_request_id;", "c.request_id = p_request_id and false;"),
+  ],
+  [
+    "S56 modelo aceita o campo {apelido}",
+    replaceInFunction(
+      "S56",
+      "private.certificate_body_unknown_fields(text)",
+      "'cidade', 'academia')",
+      "'cidade', 'academia', 'apelido')",
+    ),
+  ],
+  [
+    "S57 cor em minúsculas na RPC",
+    replaceInFunction("S57", SAVE_SETTINGS, "p_accent_color !~ '^#[0-9A-F]{6}$'", "p_accent_color !~* '^#[0-9A-F]{6}$'"),
+  ],
+  [
+    "S58 três assinaturas extras",
+    replaceInFunction(
+      "S58",
+      "private.certificate_signatures_valid(jsonb)",
+      "jsonb_array_length(p_value) > 2",
+      "jsonb_array_length(p_value) > 3",
+    ),
+  ],
+  [
+    "S59 admin grava o modelo",
+    replaceInFunction(
+      "S59",
+      SAVE_SETTINGS,
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S60 dono liga o certificado nos graus",
+    replaceInFunction(
+      "S60",
+      "public.set_degree_certificates(uuid, boolean)",
+      "if not private.is_platform_admin() then",
+      "if not private.is_platform_admin() and private.actor_role(p_academy_id) is distinct from 'owner' then",
+    ),
+  ],
+  [
+    "S61 professor lê o modelo",
+    "alter policy certificate_settings_select on public.certificate_settings using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+  ],
+  [
+    "S62 contador aberto à API",
+    "grant select on public.certificate_counters to authenticated;",
+  ],
+  [
+    "S63 financeiro lê o logo no Storage",
+    "alter policy academy_assets_select on storage.objects using (bucket_id = 'academy-assets' and private.is_academy_member(private.photo_academy(name)));",
+  ],
+  [
+    "S64 admin envia o logo",
+    "alter policy academy_assets_insert on storage.objects with check (bucket_id = 'academy-assets' and private.has_academy_role(private.photo_academy(name), array['owner', 'admin']::public.academy_role[]));",
+  ],
+  [
+    "S65 candidatos ignoram o aluno pedido",
+    replaceInFunction(
+      "S65",
+      "public.certificate_candidates(uuid, date, date, uuid)",
+      "and (p_student_id is null or g.student_id = p_student_id)",
+      "",
+    ),
+  ],
+  [
+    "S66 snapshot sem a faixa infantil",
+    replaceInFunction("S66", CERT_ROW, "'is_kids_belt', v_track = 'kids',", "'is_kids_belt', false,"),
+  ],
+  [
+    "S67 lote emite de novo o que já tem certificado ativo",
+    replaceInFunction(
+      "S67",
+      BATCH,
+      "continue when exists (select 1 from public.certificates c where c.graduation_id = v_g.id and c.revoked_at is null);",
+      "",
+    ),
+  ],
+  [
+    "S68 FK simples (sem academy_id) do certificado para a graduação",
+    `alter table public.certificates drop constraint certificates_academy_id_graduation_id_fkey;
+alter table public.certificates add constraint certificates_graduation_id_fkey
+  foreign key (graduation_id) references public.graduations (id) on delete restrict;`,
+  ],
+  [
+    "S69 candidatos de outra academia pelo aluno",
+    replaceInFunction(
+      "S69",
+      "public.certificate_candidates(uuid, date, date, uuid)",
+      "where s.id = p_student_id and s.academy_id = p_academy_id",
+      "where s.id = p_student_id",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -453,6 +626,11 @@ const GROUPS = [
     sprint: "privacidade",
     files: ["10_guardian_create_and_link", "25_minor_photo_guardian"],
     sabotages: PRIVACY,
+  },
+  {
+    sprint: "06a",
+    files: ["18_graduation_rules", "26_certificates"],
+    sabotages: CERTIFICATES,
   },
 ];
 
