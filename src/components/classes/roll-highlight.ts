@@ -11,6 +11,8 @@ export type RollHighlight = {
   title: string;
   description: string;
   pose: BeltinhoPose;
+  /** Laranja só na "Chamada em dia" (como a referência); o resto no azul-marinho. */
+  tone: "navy" | "orange";
 };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -58,6 +60,7 @@ export function rollHighlight({
       title: presentTitle,
       description: absencesText(counts),
       pose: "piscada",
+      tone: "navy",
     };
   }
   if (unmarked === 0 && saving === 0) {
@@ -68,6 +71,7 @@ export function rollHighlight({
         ? `${absencesText(counts)} Agora é só fechar a chamada.`
         : absencesText(counts),
       pose: "oss",
+      tone: "orange",
     };
   }
   return {
@@ -77,5 +81,6 @@ export function rollHighlight({
       ? "Toque em Presente, Falta ou Justificada. Cada toque já fica salvo."
       : "A equipe do tatame está registrando a presença.",
     pose: "guarda",
+    tone: "navy",
   };
 }

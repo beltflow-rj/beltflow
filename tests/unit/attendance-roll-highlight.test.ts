@@ -27,6 +27,7 @@ describe("rollHighlight", () => {
       title: "14 de 18 presentes",
       description: "4 faltas registradas.",
       pose: "piscada",
+      tone: "navy",
     });
     expect(
       rollHighlight({ ...base, counts: counts(6, 1, 1, 0), status: "closed" })?.description,
@@ -39,6 +40,7 @@ describe("rollHighlight", () => {
       title: "5 de 5 presentes",
       description: "Nenhuma falta registrada. Agora é só fechar a chamada.",
       pose: "oss",
+      tone: "orange",
     });
   });
 

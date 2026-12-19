@@ -645,12 +645,10 @@ export function RollCall({
           title={highlight.title}
           description={highlight.description}
           beltinho={{ pose: highlight.pose, decorative: true }}
-          className={cn(
-            "lg:col-start-1 lg:row-start-2 lg:self-start",
-            // Na coluna estreita do computador, o Beltinho e o título menores (o padrão do cartão
-            // é para a largura da página).
-            "lg:[&_[data-slot=beltinho]]:[--beltinho-size:8.5rem] lg:[&_h2]:text-[2rem]",
-          )}
+          tone={highlight.tone}
+          // Fica na coluna estreita da agenda no computador.
+          size="compact"
+          className="lg:col-start-1 lg:row-start-2 lg:self-start"
         />
       ) : null}
 
