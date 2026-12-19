@@ -574,23 +574,24 @@ select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4
 select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2023-01-01', '2024-12-31') $$,
   'invalid_period', 'I8: período acima de 366 dias é recusado');
 select results_eq(
-  $$ select student_name, belt_color::text, degree::int, graduated_on, approver_name, certificate_number, revoked
+  $$ select student_name, belt_color::text, degree::int, graduated_on, approver_name, certificate_number, revoked, certifiable
      from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2024-01-01', '2024-12-31') $$,
-  $$ values ('Eva Professora'::text, 'blue'::text, 0, '2024-07-01'::date, 'Professora Aprovadora A'::text, null::text, false),
-            ('Vic Anulada'::text, 'blue'::text, 0, '2024-06-01'::date, 'Mestre A'::text, pg_temp.n(42), false),
-            ('Caio Criança'::text, 'grey_white'::text, 0, '2024-03-01'::date, 'Mestre A'::text, pg_temp.n(44), false) $$,
-  'I9: candidatos do período: só os certificáveis (o grau, com a marca desligada, sai), com o certificado ativo');
+  $$ values ('Eva Professora'::text, 'blue'::text, 0, '2024-07-01'::date, 'Professora Aprovadora A'::text, null::text, false, true),
+            ('Vic Anulada'::text, 'blue'::text, 0, '2024-06-01'::date, 'Mestre A'::text, pg_temp.n(42), false, true),
+            ('Caio Criança'::text, 'grey_white'::text, 0, '2024-03-01'::date, 'Mestre A'::text, pg_temp.n(44), false, true),
+            ('Ana Adulta'::text, 'blue'::text, 1, '2024-01-10'::date, 'Mestre A'::text, pg_temp.n(45), false, false) $$,
+  'I9: candidatos do período: os certificáveis e o grau já emitido (com a marca desligada, certifiable falso; 20261224000300), com o certificado ativo');
 reset role;
 select tests.authenticate_as('44444444-4444-4444-8444-444444444444');
 select is((select count(*)::int from public.certificates), 7, 'I10: o admin lê os certificados');
 select is((select count(*)::int from public.certificate_settings), 4, 'I11: o admin lê o modelo (prévia)');
-select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2024-01-01', '2024-12-31')), 3,
+select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2024-01-01', '2024-12-31')), 4,
   'I12: o admin lista candidatos');
 reset role;
 select tests.authenticate_as('55555555-5555-4555-8555-555555555555');
 select is((select count(*)::int from public.certificates), 7, 'I13: o professor sem a marca lê os certificados');
 select is((select count(*)::int from public.certificate_settings), 0, 'I14: o professor não lê o modelo');
-select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2024-01-01', '2024-12-31')), 3,
+select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2024-01-01', '2024-12-31')), 4,
   'I15: o professor lista candidatos');
 reset role;
 select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
@@ -673,8 +674,8 @@ select results_eq(
      from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
   $$ values ('Caio Criança'::text, pg_temp.n(44), false, 'cert.dono.a@beltflow.test'::text, null::text) $$,
   'L1: com o aluno, só os passos dele, o histórico inteiro (mais de 366 dias) e o nome de quem emitiu');
-select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('ana'))), 1,
-  'L2: da Ana, só a troca de faixa (o ponto de partida e o grau sem a marca ficam fora)');
+select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('ana'))), 2,
+  'L2: da Ana, a troca de faixa e o grau já emitido (o ponto de partida fica fora; 20261224000300)');
 select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('bob')) $$,
   'not_found', 'L3: aluno de B com a academia A: not_found');
 select lives_ok($$ select public.revoke_certificate(pg_temp.id('c_kid3'), 'Cancelado para a ficha') $$, 'L4: o dono cancela o certificado do Caio');
