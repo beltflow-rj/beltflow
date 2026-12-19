@@ -37,7 +37,9 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     await page.getByRole("button", { name: "Criar academia" }).click();
     const inviteUrl = await page.getByLabel(/Convite de dono/).inputValue();
     expect(inviteUrl).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
-    await expect(page.getByRole("cell", { name: academyName })).toBeVisible();
+    // A primeira célula da linha (nome e slug). Desde a 07b a linha também tem o link "Editar site de
+    // <academia>", cuja célula carrega o nome no rótulo acessível.
+    await expect(page.getByRole("cell", { name: `${academyName} ${slug}` })).toBeVisible();
 
     // Super Admin NÃO ganha acesso aos dados da academia.
     await page.goto(`/app/${slug}`);
