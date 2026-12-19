@@ -1,0 +1,208 @@
+import { addDaysIso, isCalendarDate } from "@/lib/classes/domain";
+import { formatDateBR } from "@/lib/students/domain";
+
+// Estado das telas de certificado (Sprint 06a) que vem da URL e os textos derivados, sem
+// dependência de servidor (testado em tests/unit/certificates-view.test.ts). A regra de quem tem
+// certificado é do banco (private.graduation_certifiable); aqui só se organiza o que ele devolveu.
+
+// ------------------------------------------------------------------------------------ endereços
+
+export const certificatesPath = (slug: string) => `/app/${slug}/graduation/certificates`;
+export const certificateSettingsPath = (slug: string) => `/app/${slug}/settings/certificate`;
+export const certificatePdfPath = (slug: string, certificateId: string) =>
+  `/app/${slug}/certificates/${certificateId}/pdf`;
+/** Todos os certificados ativos de uma data de graduação, num PDF só. */
+export const certificatesPrintPath = (slug: string, date: string) =>
+  `/app/${slug}/certificates/print?date=${encodeURIComponent(date)}`;
+/** A versão salva do modelo, com dados fictícios. */
+export const certificatePreviewPath = (slug: string, version: number) =>
+  `/app/${slug}/settings/certificate/preview?version=${version}`;
+
+// ------------------------------------------------------------------------------------ período
+
+/** Período padrão da tela de certificados: os últimos 90 dias, hoje incluído. */
+export const CERTIFICATE_PERIOD_DAYS = 90;
+/** Período mais longo aceito na URL (um ano, mais um dia para o bissexto). */
+export const CERTIFICATE_PERIOD_MAX_DAYS = 366;
+
+function one(value: unknown): string | undefined {
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === "string" ? v.trim() : undefined;
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+export type CertificatePeriod = {
+  from: string;
+  to: string;
+  /** Sem ?from= nem ?to=: os últimos 90 dias. */
+  isDefault: boolean;
+  /** Veio um período que não vale (formato, invertido, no futuro ou longo demais): mostra o padrão. */
+  rejected: boolean;
+};
+
+/**
+ * Lê ?from= e ?to= (AAAA-MM-DD). Os dois são opcionais: sem `to`, até hoje; sem `from`, 90 dias
+ * antes do `to`. Não aceita futuro, início depois do fim nem mais de 366 dias.
+ */
+export function certificatePeriod(
+  params: { from?: unknown; to?: unknown },
+  today: string,
+): CertificatePeriod {
+  const fallback = { from: addDaysIso(today, -(CERTIFICATE_PERIOD_DAYS - 1)), to: today };
+  const rawFrom = one(params.from) ?? "";
+  const rawTo = one(params.to) ?? "";
+  if (!rawFrom && !rawTo) return { ...fallback, isDefault: true, rejected: false };
+  const to = rawTo || today;
+  const from = rawFrom || (isCalendarDate(to) ? addDaysIso(to, -(CERTIFICATE_PERIOD_DAYS - 1)) : "");
+  const valid =
+    isCalendarDate(from) &&
+    isCalendarDate(to) &&
+    from <= to &&
+    to <= today &&
+    daysBetween(from, to) < CERTIFICATE_PERIOD_MAX_DAYS;
+  if (!valid) return { ...fallback, isDefault: true, rejected: true };
+  return { from, to, isDefault: false, rejected: false };
+}
+
+export function periodText(period: { from: string; to: string }): string {
+  return `De ${formatDateBR(period.from)} a ${formatDateBR(period.to)}`;
+}
+
+// ------------------------------------------------------------------------------------ lista
+
+/** O mínimo de cada linha de certificate_candidates que a tela usa. */
+export type CandidateLike = {
+  graduationId: string;
+  studentName: string;
+  graduatedOn: string;
+  certificateId: string | null;
+  revoked: boolean;
+};
+
+export type DateGroup<T> = { date: string; items: T[] };
+
+/** Tem certificado ativo? Sem certificado, ou só com um cancelado, conta como "sem certificado". */
+export function hasActiveCertificate(c: Pick<CandidateLike, "certificateId" | "revoked">): boolean {
+  return c.certificateId !== null && !c.revoked;
+}
+
+/** Agrupa por data de graduação, da mais recente para a mais antiga; dentro da data, por nome. */
+export function groupByDate<T extends CandidateLike>(items: readonly T[]): DateGroup<T>[] {
+  const byDate = new Map<string, T[]>();
+  for (const item of items) {
+    const list = byDate.get(item.graduatedOn) ?? [];
+    list.push(item);
+    byDate.set(item.graduatedOn, list);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, list]) => ({
+      date,
+      items: [...list].sort((a, b) => a.studentName.localeCompare(b.studentName, "pt-BR")),
+    }));
+}
+
+/** As duas seções da tela: "Sem certificado" e "Emitidos", cada uma agrupada por data. */
+export function splitCandidates<T extends CandidateLike>(items: readonly T[]) {
+  return {
+    pending: groupByDate(items.filter((c) => !hasActiveCertificate(c))),
+    issued: groupByDate(items.filter(hasActiveCertificate)),
+  };
+}
+
+export function certificatesCount(n: number): string {
+  return n === 1 ? "1 certificado" : `${n} certificados`;
+}
+
+export function graduationsCount(n: number): string {
+  return n === 1 ? "1 graduação" : `${n} graduações`;
+}
+
+export const PENDING_EMPTY_TEXT = "Todas as graduações do período já têm certificado.";
+export const ISSUED_EMPTY_TEXT = "Nenhum certificado emitido no período.";
+export const NO_CANDIDATES_TEXT =
+  "Nenhuma troca de faixa no período. Os certificados aparecem aqui depois que o mestre aprova a graduação.";
+
+/** Mensagem do "Emitir todos desta data" depois de emitir. */
+export function issuedForDateMessage(count: number, date: string): string {
+  if (count === 0) return `Nenhum certificado novo: as graduações de ${formatDateBR(date)} já tinham.`;
+  return `${count === 1 ? "1 certificado emitido" : `${count} certificados emitidos`} para ${formatDateBR(date)}.`;
+}
+
+// ------------------------------------------------------------------------------------ modelo
+
+export type TemplateKey = "classic" | "modern" | "minimal";
+
+export const TEMPLATE_OPTIONS: readonly { key: TemplateKey; label: string; description: string }[] =
+  [
+    { key: "classic", label: "Clássico", description: "Moldura dupla e título centralizado." },
+    { key: "modern", label: "Moderno", description: "Faixa de cor na lateral e texto à esquerda." },
+    { key: "minimal", label: "Minimalista", description: "Só o texto, com bastante espaço em branco." },
+  ];
+
+/** Paleta curta: o azul padrão do certificado e cores da marca e da graduação (hex em maiúsculas). */
+export const ACCENT_PALETTE: readonly { hex: string; label: string }[] = [
+  { hex: "#1D4ED8", label: "Azul" },
+  { hex: "#1B3A6B", label: "Azul tatame" },
+  { hex: "#0E1726", label: "Tinta" },
+  { hex: "#6B3FB8", label: "Roxo" },
+  { hex: "#6E4423", label: "Marrom" },
+  { hex: "#C1121F", label: "Vermelho" },
+];
+
+/**
+ * "#1d4ed8", "1D4ED8" ou " #1D4ED8 " → "#1D4ED8". Devolve null se não for uma cor de 6 dígitos
+ * (o banco só aceita ^#[0-9A-F]{6}$).
+ */
+export function normalizeHex(input: string): string | null {
+  const v = input.trim().replace(/^#/, "").toUpperCase();
+  return /^[0-9A-F]{6}$/.test(v) ? `#${v}` : null;
+}
+
+/** Os campos que o texto aceita, com o que cada um vira no certificado. */
+export const BODY_FIELDS: readonly { token: string; meaning: string }[] = [
+  { token: "{nome}", meaning: "nome do aluno" },
+  { token: "{faixa}", meaning: "faixa e grau" },
+  { token: "{data}", meaning: "data da graduação, por extenso" },
+  { token: "{cidade}", meaning: "cidade da academia" },
+  { token: "{academia}", meaning: "nome da academia" },
+];
+
+/** Limites das configurações e do cancelamento (os mesmos do banco, contrato 06a). */
+export const CERTIFICATE_LIMITS = {
+  titleMin: 3,
+  titleMax: 60,
+  bodyMin: 10,
+  bodyMax: 400,
+  lineageMax: 120,
+  signaturesMax: 2,
+  signatureNameMin: 2,
+  signatureNameMax: 60,
+  signatureRoleMin: 2,
+  signatureRoleMax: 40,
+  revokeReasonMin: 3,
+  revokeReasonMax: 300,
+  logoMaxBytes: 1024 * 1024,
+} as const;
+
+export const LOGO_TYPES = ["image/png", "image/jpeg"] as const;
+
+export type ExtraSignature = { name: string; role: string };
+
+/** Lê o jsonb extra_signatures sem confiar no formato (até 2 objetos {name, role}). */
+export function parseExtraSignatures(value: unknown): ExtraSignature[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (s): s is ExtraSignature =>
+        typeof s === "object" &&
+        s !== null &&
+        typeof (s as ExtraSignature).name === "string" &&
+        typeof (s as ExtraSignature).role === "string",
+    )
+    .slice(0, CERTIFICATE_LIMITS.signaturesMax)
+    .map((s) => ({ name: s.name, role: s.role }));
+}

@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  ACCENT_PALETTE,
+  certificatePdfPath,
+  certificatePeriod,
+  certificatePreviewPath,
+  certificatesPrintPath,
+  groupByDate,
+  hasActiveCertificate,
+  issuedForDateMessage,
+  normalizeHex,
+  parseExtraSignatures,
+  periodText,
+  splitCandidates,
+  TEMPLATE_OPTIONS,
+} from "@/components/certificates/view";
+
+const TODAY = "2026-12-19";
+
+describe("certificatePeriod", () => {
+  it("sem parâmetros: os últimos 90 dias, hoje incluído", () => {
+    expect(certificatePeriod({}, TODAY)).toEqual({
+      from: "2026-09-21",
+      to: TODAY,
+      isDefault: true,
+      rejected: false,
+    });
+  });
+
+  it("período válido", () => {
+    expect(certificatePeriod({ from: "2026-01-01", to: "2026-06-30" }, TODAY)).toEqual({
+      from: "2026-01-01",
+      to: "2026-06-30",
+      isDefault: false,
+      rejected: false,
+    });
+  });
+
+  it("só o início: até hoje", () => {
+    expect(certificatePeriod({ from: "2026-12-01" }, TODAY)).toMatchObject({
+      from: "2026-12-01",
+      to: TODAY,
+      rejected: false,
+    });
+  });
+
+  it("só o fim: 90 dias antes dele", () => {
+    expect(certificatePeriod({ to: "2026-03-31" }, TODAY)).toMatchObject({
+      from: "2026-01-01",
+      to: "2026-03-31",
+    });
+  });
+
+  it("lê o primeiro valor quando vem repetido", () => {
+    expect(certificatePeriod({ from: ["2026-12-01", "x"] }, TODAY).from).toBe("2026-12-01");
+  });
+
+  it.each([
+    [{ from: "2026-12-10", to: "2026-12-01" }, "invertido"],
+    [{ from: "2026-12-01", to: "2026-12-20" }, "no futuro"],
+    [{ from: "2025-01-01", to: "2026-12-01" }, "longo demais"],
+    [{ from: "2026-02-30" }, "data que não existe"],
+    [{ from: "ontem" }, "formato"],
+  ])("recusa %o (%s) e volta ao padrão", (params) => {
+    expect(certificatePeriod(params, TODAY)).toMatchObject({
+      from: "2026-09-21",
+      to: TODAY,
+      isDefault: true,
+      rejected: true,
+    });
+  });
+
+  it("aceita exatamente 366 dias", () => {
+    expect(certificatePeriod({ from: "2025-12-19", to: TODAY }, TODAY).rejected).toBe(false);
+    expect(certificatePeriod({ from: "2025-12-18", to: TODAY }, TODAY).rejected).toBe(true);
+  });
+
+  it("texto do período", () => {
+    expect(periodText({ from: "2026-09-21", to: TODAY })).toBe("De 21/09/2026 a 19/12/2026");
+  });
+});
+
+const row = (
+  graduationId: string,
+  studentName: string,
+  graduatedOn: string,
+  certificateId: string | null = null,
+  revoked = false,
+) => ({ graduationId, studentName, graduatedOn, certificateId, revoked });
+
+describe("lista por data", () => {
+  const items = [
+    row("g1", "Bruno", "2026-12-10"),
+    row("g2", "Ana", "2026-12-10", "c2"),
+    row("g3", "Carla", "2026-11-05", "c3", true),
+    row("g4", "Álvaro", "2026-12-10"),
+    row("g5", "Davi", "2026-12-15", "c5"),
+  ];
+
+  it("cancelado conta como sem certificado", () => {
+    expect(hasActiveCertificate(items[2]!)).toBe(false);
+    expect(hasActiveCertificate(items[1]!)).toBe(true);
+    expect(hasActiveCertificate(items[0]!)).toBe(false);
+  });
+
+  it("agrupa da data mais recente para a mais antiga, com nomes em ordem (acentos em pt-BR)", () => {
+    const groups = groupByDate(items);
+    expect(groups.map((g) => g.date)).toEqual(["2026-12-15", "2026-12-10", "2026-11-05"]);
+    expect(groups[1]!.items.map((i) => i.studentName)).toEqual(["Álvaro", "Ana", "Bruno"]);
+  });
+
+  it("separa as seções", () => {
+    const { pending, issued } = splitCandidates(items);
+    expect(pending.map((g) => [g.date, g.items.map((i) => i.graduationId)])).toEqual([
+      ["2026-12-10", ["g4", "g1"]],
+      ["2026-11-05", ["g3"]],
+    ]);
+    expect(issued.map((g) => [g.date, g.items.map((i) => i.graduationId)])).toEqual([
+      ["2026-12-15", ["g5"]],
+      ["2026-12-10", ["g2"]],
+    ]);
+  });
+
+  it("lista vazia", () => {
+    expect(splitCandidates([])).toEqual({ pending: [], issued: [] });
+  });
+
+  it("mensagem da emissão por data", () => {
+    expect(issuedForDateMessage(0, "2026-12-10")).toBe(
+      "Nenhum certificado novo: as graduações de 10/12/2026 já tinham.",
+    );
+    expect(issuedForDateMessage(1, "2026-12-10")).toBe("1 certificado emitido para 10/12/2026.");
+    expect(issuedForDateMessage(3, "2026-12-10")).toBe("3 certificados emitidos para 10/12/2026.");
+  });
+});
+
+describe("modelo", () => {
+  it("três modelos, na ordem do contrato", () => {
+    expect(TEMPLATE_OPTIONS.map((t) => [t.key, t.label])).toEqual([
+      ["classic", "Clássico"],
+      ["modern", "Moderno"],
+      ["minimal", "Minimalista"],
+    ]);
+  });
+
+  it("paleta de 6 cores, todas no formato do banco, com o azul padrão", () => {
+    expect(ACCENT_PALETTE).toHaveLength(6);
+    for (const c of ACCENT_PALETTE) expect(c.hex).toMatch(/^#[0-9A-F]{6}$/);
+    expect(ACCENT_PALETTE.map((c) => c.hex)).toContain("#1D4ED8");
+    expect(new Set(ACCENT_PALETTE.map((c) => c.hex)).size).toBe(6);
+  });
+
+  it.each([
+    ["#1d4ed8", "#1D4ED8"],
+    ["1D4ED8", "#1D4ED8"],
+    ["  #abcdef ", "#ABCDEF"],
+    ["#ABC", null],
+    ["#GGGGGG", null],
+    ["", null],
+    ["##1D4ED8", null],
+  ])("normalizeHex(%j) = %j", (input, expected) => {
+    expect(normalizeHex(input)).toBe(expected);
+  });
+
+  it("assinaturas extras: só objetos {name, role}, no máximo 2", () => {
+    expect(parseExtraSignatures(null)).toEqual([]);
+    expect(
+      parseExtraSignatures([
+        { name: "A", role: "Professor", extra: 1 },
+        { name: 2, role: "x" },
+        { name: "B", role: "Mestre" },
+        { name: "C", role: "Mestre" },
+      ]),
+    ).toEqual([
+      { name: "A", role: "Professor" },
+      { name: "B", role: "Mestre" },
+    ]);
+  });
+});
+
+describe("endereços", () => {
+  it("PDF, impressão e prévia", () => {
+    expect(certificatePdfPath("demo", "abc")).toBe("/app/demo/certificates/abc/pdf");
+    expect(certificatesPrintPath("demo", "2026-12-10")).toBe(
+      "/app/demo/certificates/print?date=2026-12-10",
+    );
+    expect(certificatePreviewPath("demo", 2)).toBe(
+      "/app/demo/settings/certificate/preview?version=2",
+    );
+  });
+});
