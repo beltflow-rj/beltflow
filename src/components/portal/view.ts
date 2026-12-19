@@ -1,0 +1,176 @@
+import { addDaysIso, WEEKDAY_LABELS, WEEKDAY_SHORT_LABELS } from "@/lib/classes/domain";
+import { type InvoiceDisplayStatus, type InvoiceStatus, isOverdue } from "@/lib/finance/domain";
+
+// Textos e caminhos do portal do aluno e do responsável (Sprint 07a), sem dependência de servidor.
+// Testado em tests/unit/portal-view.test.ts. Datas sempre AAAA-MM-DD na data local da academia
+// (o banco já devolve assim); nada aqui decide acesso: quem decide é o banco
+// (private.portal_can_see_student), e a página responde 404 a qualquer recusa.
+
+/** Abas do portal, na ordem das pílulas do topo (ref-v2-04). `segment` vazio é o Início. */
+export const PORTAL_TABS = [
+  { segment: "", label: "Início" },
+  { segment: "graduacao", label: "Graduação" },
+  { segment: "frequencia", label: "Frequência" },
+  { segment: "mensalidades", label: "Mensalidades" },
+  { segment: "certificados", label: "Certificados" },
+  { segment: "horarios", label: "Horários" },
+] as const;
+
+export type PortalSegment = (typeof PORTAL_TABS)[number]["segment"];
+
+/** Nome do parâmetro com o filho escolhido pelo responsável (`?aluno=<id>`). */
+export const STUDENT_PARAM = "aluno";
+
+/**
+ * Caminho de uma aba do portal, levando o filho escolhido quando há (`?aluno=<id>`). O id só
+ * escolhe entre os alunos que o banco já devolveu para a conta; ele é conferido de novo em toda RPC.
+ */
+export function portalPath(
+  slug: string,
+  segment: PortalSegment | string = "",
+  studentId?: string | null,
+): string {
+  const base = `/portal/${encodeURIComponent(slug)}${segment ? `/${segment}` : ""}`;
+  return studentId ? `${base}?${STUDENT_PARAM}=${encodeURIComponent(studentId)}` : base;
+}
+
+/** A aba está aberta? O Início só na rota exata; as outras também nas sub-rotas. */
+export function isPortalTabActive(pathname: string, slug: string, segment: string): boolean {
+  const base = `/portal/${slug}`;
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (!segment) return path === base;
+  const tab = `${base}/${segment}`;
+  return path === tab || path.startsWith(`${tab}/`);
+}
+
+/** Valor bruto do `?aluno=` (pode vir repetido): o primeiro, sem espaços; senão null. */
+export function readStudentParam(value: string | string[] | undefined | null): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * O aluno da página: o pedido no `?aluno=`, se ele estiver entre os que a conta vê; sem pedido, o
+ * primeiro. Pedido que não está na lista devolve null (a página dá 404, sem dizer se o id existe).
+ */
+export function pickStudent<T extends { studentId: string }>(
+  students: readonly T[],
+  requested: string | null,
+): T | null {
+  if (!requested) return students[0] ?? null;
+  return students.find((s) => s.studentId === requested) ?? null;
+}
+
+// ---------------------------------------------------------------- textos
+
+/** "Oss, Lucas!" com o primeiro nome (ignora o que não começa com letra, como "(fictício)"). */
+export function portalGreeting(fullName: string): string {
+  const first = fullName.split(/\s+/).find((w) => /^\p{L}/u.test(w)) ?? "";
+  return first ? `Oss, ${first}!` : "Oss!";
+}
+
+/** Meses completos entre duas datas AAAA-MM-DD (o dia do mês ainda não chegou: um a menos). */
+export function monthsBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number) as [number, number, number];
+  const [ty, tm, td] = to.split("-").map(Number) as [number, number, number];
+  let months = (ty - fy) * 12 + (tm - fm);
+  if (td < fd) months -= 1;
+  return Math.max(months, 0);
+}
+
+const years = (n: number) => (n === 1 ? "1 ano" : `${n} anos`);
+const months = (n: number) => (n === 1 ? "1 mês" : `${n} meses`);
+
+/**
+ * Tempo na faixa desde a data da faixa atual: "Menos de 1 mês", "4 meses", "1 ano",
+ * "1 ano e 4 meses". Sem data (faixa declarada sem histórico), null: a tela não inventa.
+ */
+export function formatTimeInBelt(since: string | null | undefined, today: string): string | null {
+  if (!since) return null;
+  const total = monthsBetween(since.slice(0, 10), today);
+  if (total < 1) return "Menos de 1 mês";
+  const y = Math.floor(total / 12);
+  const m = total % 12;
+  if (!y) return months(m);
+  return m ? `${years(y)} e ${months(m)}` : years(y);
+}
+
+/** Percentual de frequência do banco (já arredondado): "92%"; sem aula no período, null. */
+export function formatRate(rate: number | null | undefined): string | null {
+  return rate === null || rate === undefined ? null : `${Math.round(rate)}%`;
+}
+
+/**
+ * "Semanas seguidas" só com o número calculado dos dados reais (plano, 8): sem número, ou zero,
+ * sem cartão (null). 1 → "1 semana seguida"; 4 → "4 semanas seguidas".
+ */
+export function formatWeekStreak(weeks: number | null | undefined): string | null {
+  if (weeks === null || weeks === undefined || !Number.isFinite(weeks) || weeks < 1) return null;
+  const n = Math.floor(weeks);
+  return n === 1 ? "1 semana seguida" : `${n} semanas seguidas`;
+}
+
+/** "Hoje", "Amanhã" ou "Segunda-feira, 22/12" para o dia de uma aula. */
+export function formatSessionDay(date: string, today: string): string {
+  if (date === today) return "Hoje";
+  if (date === addDaysIso(today, 1)) return "Amanhã";
+  const d = new Date(`${date}T00:00:00Z`);
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `${WEEKDAY_LABELS[d.getUTCDay()]}, ${day}/${month}`;
+}
+
+/** "19:00:00" ou "19:00" → "19:00". */
+export function hhmm(time: string): string {
+  return time.slice(0, 5);
+}
+
+/** Situação mostrada da mensalidade: "Vencida" quando está em aberto e o vencimento já passou. */
+export function invoiceDisplayStatus(
+  status: InvoiceStatus,
+  dueOn: string,
+  today: string,
+): InvoiceDisplayStatus {
+  return isOverdue(status, dueOn, today) ? "overdue" : status;
+}
+
+/** Uma linha da grade semanal (turma em que o aluno está matriculado). */
+export type ScheduleSlot = {
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  className: string;
+};
+
+/**
+ * Grade agrupada por dia, de segunda a domingo (como a semana de treino é lida), com os horários
+ * de cada dia em ordem. Dias sem aula ficam de fora.
+ */
+export function groupScheduleByWeekday(
+  slots: readonly ScheduleSlot[],
+): { weekday: number; label: string; short: string; slots: ScheduleSlot[] }[] {
+  const order = (w: number) => (w + 6) % 7;
+  const byDay = new Map<number, ScheduleSlot[]>();
+  for (const slot of slots) {
+    const list = byDay.get(slot.weekday) ?? [];
+    list.push(slot);
+    byDay.set(slot.weekday, list);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => order(a) - order(b))
+    .map(([weekday, list]) => ({
+      weekday,
+      label: WEEKDAY_LABELS[weekday] ?? String(weekday),
+      short: WEEKDAY_SHORT_LABELS[weekday] ?? String(weekday),
+      slots: [...list].sort(
+        (a, b) => a.startTime.localeCompare(b.startTime) || a.className.localeCompare(b.className),
+      ),
+    }));
+}
+
+/** Contagem de aulas para a frase da frequência: "Nenhuma aula", "1 aula", "12 aulas". */
+export function formatClassCount(n: number): string {
+  if (n === 0) return "Nenhuma aula";
+  return n === 1 ? "1 aula" : `${n} aulas`;
+}
