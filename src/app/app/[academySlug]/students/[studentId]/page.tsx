@@ -11,7 +11,10 @@ import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
-import { listStudentCertificateSteps } from "@/lib/data/certificates";
+import {
+  listCertificatesForGraduations,
+  listStudentCertificateSteps,
+} from "@/lib/data/certificates";
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
@@ -263,7 +266,16 @@ export default async function StudentPage({
     graduation.ok && graduation.value && can.seeCertificates(role)
       ? await loadSection(
           listStudentCertificateSteps({ academy, membership, user }, student.id).then(
-            toStudentCertificates,
+            async (steps) => {
+              // Os certificados dos passos fora da lista de certificáveis (a graduação anulada
+              // cancela o certificado): continuam no histórico, riscados, com o motivo.
+              const stepIds = new Set(steps.map((s) => s.graduationId));
+              const others = await listCertificatesForGraduations(
+                { academy, membership, user },
+                graduation.value![1].map((g) => g.id).filter((gid) => !stepIds.has(gid)),
+              );
+              return toStudentCertificates(steps, [...others.values()].flat());
+            },
           ),
         )
       : null;

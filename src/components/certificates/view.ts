@@ -243,17 +243,26 @@ export type StudentStepLike = {
 
 /**
  * Junta os passos da ficha: os certificáveis e todos os certificados, com os nomes de quem emitiu
- * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado).
+ * e cancelou no certificado da linha (o ativo ou, sem ativo, o último cancelado). `others` são os
+ * certificados dos passos que não são (mais) certificáveis, como a graduação anulada, que
+ * cancela o certificado: aparecem riscados no passo, sem entrar em `certifiable`.
  */
-export function toStudentCertificates(steps: readonly StudentStepLike[]): StudentCertificates {
+export function toStudentCertificates(
+  steps: readonly StudentStepLike[],
+  others: readonly Omit<CertificateRecord, "issuerName" | "revokerName">[] = [],
+): StudentCertificates {
+  const stepIds = new Set(steps.map((s) => s.graduationId));
   return {
-    certifiable: new Set(steps.map((s) => s.graduationId)),
-    records: steps.flatMap((s) =>
-      s.certificates.map((c) =>
-        c.id === s.certificateId
-          ? { ...c, issuerName: s.issuedByName, revokerName: s.revokedByName }
-          : { ...c },
+    certifiable: stepIds,
+    records: [
+      ...steps.flatMap((s) =>
+        s.certificates.map((c) =>
+          c.id === s.certificateId
+            ? { ...c, issuerName: s.issuedByName, revokerName: s.revokedByName }
+            : { ...c },
+        ),
       ),
-    ),
+      ...others.filter((c) => !stepIds.has(c.graduationId)).map((c) => ({ ...c })),
+    ],
   };
 }
