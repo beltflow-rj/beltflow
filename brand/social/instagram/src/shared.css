@@ -1,0 +1,171 @@
+/* BeltFlow no Instagram: base comum das peças (identidade v3 + design v2 "claro").
+   Caminhos relativos a src/<pasta>/arquivo.html. */
+@font-face {
+  font-family: "Manrope";
+  src: url("../../../fonts/Manrope-Variable-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+
+:root {
+  --azul: #1B3A6B;
+  --azul-fundo: #0F2548;
+  --tinta: #0E1726;
+  --nevoa: #F4F6F9;
+  --branco: #FFFFFF;
+  --cinza: #4A5568;
+  --borda: #D5DBE4;
+  --laranja: #E45735;
+  --laranja-tinta: #B8401C;
+  --verde: #1F7A3D;
+  --azul-suave: #E8EEF7;
+  --azul-claro-fundo: #E6EEFA;
+  --azul-contorno: #D3DEEF;
+  --quente: #FDE6DC;
+  --quente-contorno: #F3CDBD;
+  --m: 72px; /* margem de segurança */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1350px; }
+body {
+  position: relative;
+  overflow: hidden;
+  font-family: "Manrope", sans-serif;
+  color: var(--tinta);
+  background: var(--nevoa);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 0;
+}
+body.quadrado { width: 1080px; height: 1080px; }
+html:has(body.quadrado) { width: 1080px; height: 1080px; }
+
+/* Fundos */
+.fundo-nevoa { background: var(--nevoa); }
+.fundo-branco { background: var(--branco); }
+/* o destaque do app (HighlightCard "navy" claro): branco ao azul bem claro com linhas finas */
+.fundo-destaque {
+  background:
+    repeating-linear-gradient(135deg, rgba(27, 58, 107, 0.045) 0 2px, transparent 2px 46px),
+    linear-gradient(160deg, #FFFFFF 0%, #F3F7FC 45%, var(--azul-claro-fundo) 100%);
+}
+/* o destaque laranja claro ("conquista do momento") */
+.fundo-quente {
+  background:
+    repeating-linear-gradient(135deg, rgba(201, 74, 38, 0.06) 0 2px, transparent 2px 46px),
+    linear-gradient(160deg, #FFFFFF 0%, #FFF4EE 45%, var(--quente) 100%);
+}
+
+/* Logotipo (arquivo oficial, nunca redigitado) */
+.logo { position: absolute; left: var(--m); top: var(--m); height: 46px; }
+.logo-rodape { position: absolute; left: var(--m); bottom: 64px; height: 30px; opacity: 0.9; }
+
+/* Tipografia */
+.display { font-weight: 800; letter-spacing: -0.035em; line-height: 0.98; }
+.titulo { font-weight: 800; letter-spacing: -0.03em; line-height: 1.04; }
+.texto { font-weight: 500; color: var(--cinza); line-height: 1.38; letter-spacing: -0.005em; }
+.forte { color: var(--tinta); font-weight: 700; }
+
+/* Cartão branco do v2 */
+.cartao {
+  background: var(--branco);
+  border-radius: 40px;
+  border: 1px solid #E4E9F0;
+  box-shadow: 0 2px 4px rgba(14, 23, 38, 0.04), 0 18px 40px -16px rgba(14, 23, 38, 0.16);
+}
+
+/* Quadradinho de ícone (StatIcon) */
+.icone {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 88px; height: 88px; border-radius: 26px; flex: none;
+}
+.icone svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tom-azul { background: var(--azul-suave); color: var(--azul); }
+.tom-verde { background: #E3F2E8; color: var(--verde); }
+.tom-laranja { background: var(--quente); color: var(--laranja-tinta); }
+.tom-ambar { background: #FBF0D9; color: #9A6A12; }
+.tom-roxo { background: #EEE8F8; color: #6B3FB8; }
+
+/* Beltinho: brilho suave atrás, como no destaque do app */
+.beltinho { position: absolute; display: block; }
+.brilho {
+  position: absolute; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(143, 179, 238, 0.55), rgba(143, 179, 238, 0));
+}
+.brilho-quente {
+  position: absolute; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(228, 87, 53, 0.22), rgba(228, 87, 53, 0));
+}
+
+/* Pílulas */
+.pilula {
+  display: inline-flex; align-items: center; gap: 16px;
+  border-radius: 999px; font-weight: 800; letter-spacing: -0.01em;
+}
+.pilula-acao { background: var(--laranja); color: #fff; }
+.pilula-azul { background: var(--azul); color: #fff; }
+
+/* Celular com a captura real */
+.celular {
+  position: absolute;
+  background: #0E1726;
+  border-radius: 78px;
+  padding: 16px;
+  box-shadow: 0 40px 80px -30px rgba(14, 23, 38, 0.45), 0 0 0 2px #2A3447 inset;
+}
+.celular .tela {
+  position: relative; width: 100%; height: 100%;
+  border-radius: 62px; overflow: hidden; background: #fff;
+}
+.celular .barra {
+  height: 54px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 44px; font-weight: 700; font-size: 21px; color: var(--tinta); background: #fff;
+}
+.celular .ilha {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  width: 150px; height: 40px; border-radius: 20px; background: #0E1726; z-index: 2;
+}
+.celular .tela img { display: block; width: 100%; }
+.sinais { display: flex; gap: 8px; align-items: center; }
+.sinais i { display: block; width: 26px; height: 13px; border-radius: 4px; border: 2.5px solid var(--tinta); }
+.sinais b { display: block; width: 5px; height: 14px; border-radius: 2px; background: var(--tinta); }
+
+.nota-ficticia { font-size: 22px; font-weight: 600; color: #6B7689; }
+
+/* ---------- Capas (mesmo esqueleto nos 3 posts fixados) ---------- */
+.capa-titulo { position: absolute; left: var(--m); top: 196px; font-size: 132px; }
+.capa-sub { position: absolute; left: var(--m); width: 470px; font-size: 40px; }
+
+/* ---------- Rótulos em pílula (caixa de frase, nunca caixa-alta) ---------- */
+.rotulo { display: inline-flex; align-items: center; height: 54px; padding: 0 26px; border-radius: 999px; font-size: 26px; font-weight: 700; }
+.rotulo-antes { background: #ECEFF3; color: #4A5568; }
+.rotulo-agora { background: var(--azul); color: #fff; }
+
+/* ---------- Papéis do "antes" (desenhados, sem dado de ninguém) ---------- */
+.papel { position: absolute; border-radius: 10px; box-shadow: 0 14px 30px -12px rgba(14, 23, 38, .28), 0 1px 2px rgba(14,23,38,.08); overflow: hidden; }
+.papel h4 { font-size: 24px; font-weight: 700; color: #4A5568; padding: 22px 24px 8px; letter-spacing: -0.01em; }
+.folha { background: #FFFDF7 repeating-linear-gradient(180deg, transparent 0 41px, #CFDCEB 41px 43px); background-position: 0 58px; }
+.folha::before { content: ""; position: absolute; left: 50px; top: 0; bottom: 0; width: 2px; background: #EBB4A6; }
+.linha { position: absolute; left: 80px; height: 12px; border-radius: 6px; background: #C3CAD4; }
+.marca { position: absolute; width: 26px; height: 26px; }
+.marca svg { width: 100%; height: 100%; fill: none; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.planilha { background-color: #fff;
+  background-image: linear-gradient(90deg, #D5DBE4 2px, transparent 2px), linear-gradient(180deg, #D5DBE4 2px, transparent 2px);
+  background-size: 92px 44px; background-position: -2px 56px; }
+.planilha .cab { position: absolute; left: 0; right: 0; top: 56px; height: 44px; background: #EEF1F5; }
+.celula { position: absolute; height: 40px; }
+.caderno { background: #FFFDF7 repeating-linear-gradient(180deg, transparent 0 41px, #D9DEE6 41px 43px); background-position: 0 70px; }
+.caderno .espiral { position: absolute; left: 0; top: 0; bottom: 0; width: 46px; background: #F1EADB;
+  background-image: radial-gradient(circle at 23px 50%, #8A93A3 0 7px, transparent 8px); background-size: 46px 44px; }
+
+/* ---------- Faixas desenhadas (cor só onde há graduação, contorno na cor do texto) ---------- */
+.faixa { position: relative; height: 66px; border: 3px solid var(--tinta); border-radius: 12px; overflow: hidden; }
+.faixa .ponteira { position: absolute; right: 70px; top: 0; bottom: 0; width: 170px; background: #111111; display: flex; gap: 14px; align-items: stretch; justify-content: flex-end; padding-right: 18px; }
+.faixa .ponteira i { display: block; width: 13px; background: #fff; }
+.faixa.preta .ponteira { background: #C1121F; }
+
+h1, h2, h3, p { text-wrap: balance; }
+
+.nw { white-space: nowrap; }
+.display { line-height: 1.0; }
+.folha h4 { padding-left: 66px; }
