@@ -49,7 +49,7 @@ const MIGRATIONS = [
 // média da academia; SQL05P recria record_payment com o id do envio (idempotência).
 // SQL06 cria os certificados e recria void_graduation (com a cascata): G16, G18, G22, G29 e G35
 // passam a mutar a versão em vigor, nela. SQL06S recria certificate_candidates (por aluno).
-const [SQL, SQL04, SQL04P, SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P, SQL06, SQL06S] = MIGRATIONS;
+const [SQL, SQL04, SQL04P, _SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P, SQL06, SQL06S] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";

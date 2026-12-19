@@ -18,6 +18,6 @@ for (const key of ["classic", "modern", "minimal"]) {
   for (const id of ["adulto", "infantil", "limite"]) {
     await page.locator(`#${id} svg.cert`).screenshot({ path: join(out, `${key}-${id}.png`) });
   }
-  console.log(key, JSON.stringify(results));
+  console.warn(key, JSON.stringify(results));
 }
 await browser.close();
