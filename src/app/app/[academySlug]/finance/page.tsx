@@ -1,9 +1,19 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Info, ListChecks, Search } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  ListChecks,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Beltinho } from "@/components/app/beltinho";
+import { PageHeader } from "@/components/app/page-header";
 import { FinanceSummaryView } from "@/components/finance/invoices/finance-summary";
 import { GenerateInvoices } from "@/components/finance/invoices/generate-invoices";
 import { InvoiceCard } from "@/components/finance/invoices/invoice-card";
@@ -20,6 +30,7 @@ import {
 } from "@/components/finance/invoices/view";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireAcademy } from "@/lib/data/academies";
@@ -35,6 +46,7 @@ import {
   competenceMonth,
   formatCompetence,
   INVOICE_FILTER_LABELS,
+  type InvoiceFilter,
 } from "@/lib/finance/domain";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { can } from "@/lib/permissions/roles";
@@ -102,36 +114,56 @@ export default async function FinancePage({ params, searchParams }: Props) {
         })
       : null;
 
+  // Quantas mensalidades cada filtro mostra no mês (do resumo; sem a busca). Sem resumo, os
+  // filtros ficam sem número.
+  const counts: Partial<Record<InvoiceFilter, number>> | null = summary.ok
+    ? {
+        all: summary.value.invoicesCount + summary.value.cancelledCount,
+        pending: summary.value.openCount + summary.value.partialCount,
+        overdue: summary.value.overdueCount,
+        open: summary.value.openCount,
+        partial: summary.value.partialCount,
+        paid: summary.value.paidCount,
+        cancelled: summary.value.cancelledCount,
+      }
+    : null;
+
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Financeiro</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {canManage
-              ? "Mensalidades do mês: quem pagou, quem falta e o que venceu."
-              : "Mensalidades do mês para consulta. Só o dono e o financeiro registram pagamentos e geram mensalidades."}
-          </p>
-        </div>
-        <Button asChild variant="outline" className="h-11 px-4">
-          <Link href={financePlansPath(slug)}>
-            <ListChecks aria-hidden />
-            Planos
-          </Link>
-        </Button>
-      </div>
+    <div className="grid min-w-0 gap-6 lg:gap-8">
+      <PageHeader
+        title="Financeiro"
+        description={
+          canManage
+            ? "Mensalidades do mês: quem pagou, quem falta e o que venceu."
+            : "Mensalidades do mês para consulta. Só o dono e o financeiro registram pagamentos e geram mensalidades."
+        }
+        action={
+          <Button asChild variant="outline" className="h-12 rounded-full px-5">
+            <Link href={financePlansPath(slug)}>
+              <ListChecks aria-hidden />
+              Planos
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Seta, mês e seta numa linha só (no celular, o seletor ocupa o espaço entre as setas);
           "Ver mês" e "Voltar ao mês atual" vêm ao lado ou, sem espaço, na linha de baixo. Sem seta
           no limite, o lugar dela fica vazio para o seletor não pular de posição. */}
-      <nav aria-label="Escolher o mês" className="grid gap-1.5">
-        <Label htmlFor="finance-month">Mês</Label>
+      <nav aria-label="Escolher o mês" className="-mt-2 grid gap-1.5 lg:-mt-4">
+        <Label htmlFor="finance-month" className="text-muted-foreground">
+          Mês
+        </Label>
         <Form action={financePath(slug)} className="flex flex-wrap items-center gap-2">
           {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
           {q ? <input type="hidden" name="q" value={q} /> : null}
           <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
             {view.previous ? (
-              <Button asChild variant="outline" className="size-11 shrink-0 p-0">
+              <Button
+                asChild
+                variant="outline"
+                className="bg-card size-11 shrink-0 rounded-full p-0"
+              >
                 <Link
                   href={href({ month: view.previous })}
                   aria-label={`Mês anterior: ${formatCompetence(`${view.previous}-01`)}`}
@@ -147,7 +179,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
               id="finance-month"
               name="month"
               defaultValue={view.month}
-              className="min-w-0 flex-1 sm:w-60 sm:flex-none"
+              className="bg-card min-w-0 flex-1 sm:w-60 sm:flex-none"
             >
               {monthOptions(view.month, settings).map((m) => (
                 <option key={m} value={m}>
@@ -157,7 +189,11 @@ export default async function FinancePage({ params, searchParams }: Props) {
               ))}
             </NativeSelect>
             {view.next ? (
-              <Button asChild variant="outline" className="size-11 shrink-0 p-0">
+              <Button
+                asChild
+                variant="outline"
+                className="bg-card size-11 shrink-0 rounded-full p-0"
+              >
                 <Link
                   href={href({ month: view.next })}
                   aria-label={`Mês seguinte: ${formatCompetence(`${view.next}-01`)}`}
@@ -169,12 +205,12 @@ export default async function FinancePage({ params, searchParams }: Props) {
               <span className="size-11 shrink-0" aria-hidden />
             )}
           </div>
-          <Button type="submit" variant="outline" className="h-11 px-4">
+          <Button type="submit" variant="outline" className="bg-card h-11 rounded-full px-4">
             <CalendarDays aria-hidden />
             Ver mês
           </Button>
           {view.isCurrent ? null : (
-            <Button asChild variant="ghost" className="h-11 px-4">
+            <Button asChild variant="ghost" className="h-11 rounded-full px-4">
               <Link href={href({ month: currentMonth })}>Voltar ao mês atual</Link>
             </Button>
           )}
@@ -182,7 +218,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
       </nav>
 
       {view.rejected ? (
-        <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+        <div role="status" className="bg-info-soft flex items-start gap-2 rounded-2xl p-4 text-sm">
           <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             Escolha um mês de janeiro de 2000 até {formatCompetence(settings.maxCompetence)}.
@@ -192,16 +228,23 @@ export default async function FinancePage({ params, searchParams }: Props) {
       ) : null}
 
       {summary.ok ? (
-        <FinanceSummaryView summary={summary.value} monthLabel={monthLabel} />
+        <FinanceSummaryView
+          summary={summary.value}
+          monthLabel={monthLabel}
+          overdueHref={href({ status: "overdue", q: "" })}
+        />
       ) : (
-        <section aria-labelledby="summary-title" className="grid gap-2">
-          <h2 id="summary-title" className="text-xl">
-            Resumo de {monthLabel}
-          </h2>
-          <p className="bg-card text-muted-foreground rounded-xl border p-4 text-sm">
-            O resumo do mês está indisponível agora. Recarregue a página em instantes.
-          </p>
-        </section>
+        <Card className="px-5 sm:px-6">
+          <section aria-labelledby="summary-title" className="grid gap-2">
+            <h2 id="summary-title" className="text-xl font-extrabold tracking-[-0.02em]">
+              Resumo de {monthLabel}
+            </h2>
+            <p className="text-muted-foreground flex items-start gap-2 text-sm">
+              <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />O resumo
+              do mês está indisponível agora. Recarregue a página em instantes.
+            </p>
+          </section>
+        </Card>
       )}
 
       {canGenerate ? (
@@ -214,81 +257,106 @@ export default async function FinancePage({ params, searchParams }: Props) {
         />
       ) : null}
 
-      <section aria-labelledby="invoices-title" className="grid min-w-0 gap-3">
-        <h2 id="invoices-title" className="flex flex-wrap items-baseline gap-x-2 text-xl">
-          Mensalidades de {monthLabel}
-          <span className="text-muted-foreground text-sm font-normal tabular-nums">
-            {plural(list.items.length, "mensalidade", "mensalidades")}
-          </span>
-        </h2>
+      <section
+        aria-labelledby="invoices-title"
+        className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 overflow-hidden rounded-(--radius-card) ring-1"
+      >
+        <div className="grid min-w-0 gap-4 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
+          <h2
+            id="invoices-title"
+            className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-[-0.02em]"
+          >
+            Mensalidades de {monthLabel}
+            <span className="text-muted-foreground text-sm font-medium tabular-nums">
+              {plural(list.items.length, "mensalidade", "mensalidades")}
+            </span>
+          </h2>
 
-        {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
-        {list.items.length === 0 && !filtered ? null : (
-          <>
-            <form role="search" action={financePath(slug)} className="flex gap-2">
-              {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
-              {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
-              <label htmlFor="finance-search" className="sr-only">
-                Buscar aluno pelo nome ou matrícula
-              </label>
-              <Input
-                id="finance-search"
-                name="q"
-                defaultValue={q}
-                placeholder="Nome ou matrícula"
-                maxLength={FINANCE_SEARCH_MAX}
-                className="h-11"
-                autoComplete="off"
-              />
-              <Button type="submit" variant="outline" className="h-11 px-4">
-                <Search aria-hidden />
-                Buscar
-              </Button>
-            </form>
+          {/* Mês sem nenhuma mensalidade (e sem filtro): busca e filtros não teriam o que achar. */}
+          {list.items.length === 0 && !filtered ? null : (
+            <>
+              <form role="search" action={financePath(slug)} className="flex gap-2">
+                {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
+                {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
+                <label htmlFor="finance-search" className="sr-only">
+                  Buscar aluno pelo nome ou matrícula
+                </label>
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    aria-hidden
+                    className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2"
+                  />
+                  <Input
+                    id="finance-search"
+                    name="q"
+                    defaultValue={q}
+                    placeholder="Nome ou matrícula"
+                    maxLength={FINANCE_SEARCH_MAX}
+                    className="bg-background h-11 rounded-full pl-10"
+                    autoComplete="off"
+                  />
+                </div>
+                <Button type="submit" variant="outline" className="h-11 rounded-full px-5">
+                  Buscar
+                </Button>
+              </form>
 
-            <nav
-              aria-label="Filtrar por situação"
-              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-            >
-              {FILTER_ORDER.map((f) => {
-                const active = f === status;
-                return (
-                  <Link
-                    key={f}
-                    href={href({ status: f })}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-semibold transition-colors",
-                      active
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-card hover:bg-muted",
-                    )}
-                  >
-                    {INVOICE_FILTER_LABELS[f]}
-                  </Link>
-                );
-              })}
-            </nav>
-          </>
-        )}
+              <nav
+                aria-label="Filtrar por situação"
+                className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+              >
+                {FILTER_ORDER.map((f) => {
+                  const active = f === status;
+                  const count = counts?.[f];
+                  return (
+                    <Link
+                      key={f}
+                      href={href({ status: f })}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors duration-150",
+                        active
+                          ? "bg-brand text-white"
+                          : "bg-muted/70 text-foreground hover:bg-brand-soft",
+                      )}
+                    >
+                      {INVOICE_FILTER_LABELS[f]}
+                      {count === undefined ? null : (
+                        <span
+                          className={cn(
+                            "min-w-6 rounded-full px-1.5 text-center text-xs font-bold tabular-nums",
+                            active ? "bg-white/20" : "bg-card",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </>
+          )}
 
-        {filtered ? (
-          <p className="text-sm">
-            <Link
-              href={href({ status: "all", q: "" })}
-              className="text-primary inline-flex min-h-11 items-center underline-offset-4 hover:underline"
-            >
-              Limpar filtros
-            </Link>
-          </p>
-        ) : null}
+          {filtered ? (
+            <p className="-mt-2 text-sm">
+              <Link
+                href={href({ status: "all", q: "" })}
+                className="text-action-ink inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+              >
+                Limpar filtros
+              </Link>
+            </p>
+          ) : null}
+        </div>
 
         {empty ? (
-          <div className="bg-card rounded-xl border p-8 text-center">
-            <p className="font-semibold">{empty.title}</p>
-            <p className="text-muted-foreground mt-1 text-sm">{empty.text}</p>
+          <div className="grid justify-items-center gap-1 border-t px-6 py-10 text-center">
+            <Beltinho pose="duvida" decorative className="[--beltinho-size:7rem]" />
+            <p className="mt-2 font-bold">{empty.title}</p>
+            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
             {empty.link === "plans" ? (
-              <Button asChild variant="outline" className="mt-4 h-11 px-4">
+              <Button asChild variant="outline" className="mt-3 h-11 rounded-full px-5">
                 <Link href={financePlansPath(slug)}>
                   <ListChecks aria-hidden />
                   Ver planos
@@ -297,7 +365,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
             ) : null}
           </div>
         ) : (
-          <ul className="grid min-w-0 gap-3 lg:grid-cols-2">
+          <ul className="grid min-w-0 divide-y border-t">
             {list.items.map((invoice) => (
               <InvoiceCard
                 key={invoice.id}

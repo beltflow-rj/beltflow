@@ -1,14 +1,70 @@
+import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import type { BeltinhoPose } from "@/components/app/beltinho";
+import { Card } from "@/components/ui/card";
 import type { FinanceSummary } from "@/lib/data/finance";
 import { formatBRL } from "@/lib/finance/money";
+import { cn } from "@/lib/utils";
 
+import { ReceivedRing } from "./received-ring";
 import { DELINQUENCY_FORMULA, delinquencyPeriod, formatPercent, plural } from "./view";
 
-function Item({ label, value, detail }: { label: string; value: string; detail: string }) {
+// Resumo do mês da tela Financeiro (design v2, referência ref-v2-02): à esquerda, o cartão de
+// destaque com a receita recebida e o próximo passo; à direita, o anel do recebido sobre o
+// previsto com os valores do mês. Todo número vem da RPC finance_summary; nada é estimado, e não
+// há série histórica (o banco não guarda uma), então não há gráfico de linha nem "em relação ao mês
+// anterior".
+
+/** Pose do Beltinho e frase do destaque, pelo que o mês pede. */
+export function summaryHighlight(s: FinanceSummary): {
+  pose: BeltinhoPose;
+  text: string;
+  overdue: boolean;
+} {
+  if (s.overdueCount > 0) {
+    return {
+      pose: "guarda",
+      text: `${formatBRL(s.overdueCents)} vencidos em ${plural(s.overdueCount, "mensalidade", "mensalidades")}. Hora de cobrar.`,
+      overdue: true,
+    };
+  }
+  if (s.openCents > 0) {
+    return {
+      pose: "piscada",
+      text: `Faltam ${formatBRL(s.openCents)} a receber, nada vencido até hoje.`,
+      overdue: false,
+    };
+  }
+  return { pose: "oss", text: "Todas as mensalidades do mês estão pagas.", overdue: false };
+}
+
+function Dot({ className }: { className: string }) {
   return (
-    <div className="bg-card min-w-0 rounded-xl border p-4">
-      <dt className="text-muted-foreground text-sm">{label}</dt>
-      <dd className="mt-1">
-        <span className="block text-xl font-semibold tabular-nums">{value}</span>
+    <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", className)} />
+  );
+}
+
+/** Um valor do anel: bolinha da cor do trecho, rótulo, valor e detalhe. */
+function LegendItem({
+  label,
+  value,
+  detail,
+  dot,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  dot: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground flex items-center gap-2 text-sm">
+        <Dot className={dot} />
+        {label}
+      </dt>
+      <dd className="pl-[1.125rem]">
+        <span className="block text-lg leading-7 font-extrabold tracking-[-0.01em] tabular-nums">
+          {value}
+        </span>
         <span className="text-muted-foreground block text-xs">{detail}</span>
       </dd>
     </div>
@@ -17,78 +73,157 @@ function Item({ label, value, detail }: { label: string; value: string; detail: 
 
 /**
  * Resumo do mês (RPC finance_summary): previsto, recebido, a receber, vencido e inadimplência,
- * com o período e a fórmula. Todo número vem do banco; nada é estimado.
+ * com o período e a fórmula. `overdueHref` leva à lista do mês filtrada nas vencidas.
  */
 export function FinanceSummaryView({
   summary,
   monthLabel,
+  overdueHref,
 }: {
   summary: FinanceSummary;
   monthLabel: string;
+  overdueHref: string;
 }) {
   const s = summary;
-  // Mês sem nenhuma mensalidade gerada: uma frase em vez de cinco cartões zerados.
+  // Mês sem nenhuma mensalidade gerada: uma frase em vez de cinco valores zerados.
   if (s.invoicesCount === 0 && s.cancelledCount === 0) {
     return (
-      <section aria-labelledby="summary-title" className="grid min-w-0 gap-2">
-        <h2 id="summary-title" className="text-xl">
-          Resumo de {monthLabel}
-        </h2>
-        <p className="text-muted-foreground text-sm">
-          Nenhuma mensalidade gerada para {monthLabel}. Os valores aparecem depois da geração.
-        </p>
-      </section>
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <HighlightCard
+          eyebrow={`Receita de ${monthLabel}`}
+          title={`Nenhuma mensalidade em ${monthLabel}`}
+          description="Os valores do mês aparecem depois que as mensalidades forem geradas."
+          beltinho={{ pose: "duvida", decorative: true }}
+        />
+        <Card className="min-w-0 justify-center px-5 sm:px-6">
+          <section aria-labelledby="summary-title" className="grid min-w-0 gap-2">
+            <h2 id="summary-title" className="text-xl font-extrabold tracking-[-0.02em]">
+              Resumo de {monthLabel}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              Nenhuma mensalidade gerada para {monthLabel}. Os valores aparecem depois da geração.
+            </p>
+          </section>
+        </Card>
+      </div>
     );
   }
+
   const receivedDetail =
     s.partialCount > 0
       ? `${plural(s.paidCount, "paga", "pagas")}, ${plural(s.partialCount, "parcial", "parciais")}`
       : plural(s.paidCount, "paga", "pagas");
+  const percent =
+    s.expectedCents > 0 ? formatPercent((s.receivedCents * 100) / s.expectedCents) : null;
+  const highlight = summaryHighlight(s);
+  const onTimeCents = Math.max(0, s.openCents - s.overdueCents);
+
   return (
-    <section aria-labelledby="summary-title" className="grid min-w-0 gap-3">
-      <h2 id="summary-title" className="text-xl">
-        Resumo de {monthLabel}
-      </h2>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Item
-          label="Previsto"
-          value={formatBRL(s.expectedCents)}
-          detail={plural(s.invoicesCount, "mensalidade", "mensalidades")}
-        />
-        <Item label="Recebido" value={formatBRL(s.receivedCents)} detail={receivedDetail} />
-        {/* "A receber", como o filtro da lista e a ficha do aluno: em aberto e parciais, vencidas
-            ou não ("Em aberto" é só a situação de quem não pagou nada). */}
-        <Item
-          label="A receber"
-          value={formatBRL(s.openCents)}
-          detail={`${plural(s.openCount + s.partialCount, "mensalidade", "mensalidades")}, vencidas ou não`}
-        />
-        <Item
-          label="Vencido"
-          value={formatBRL(s.overdueCents)}
-          detail={plural(s.overdueCount, "vencida", "vencidas")}
-        />
-        <div className="bg-card col-span-2 min-w-0 rounded-xl border p-4 lg:col-span-1">
-          <dt className="text-muted-foreground text-sm">Inadimplência</dt>
-          <dd className="mt-1">
-            <span className="block text-xl font-semibold tabular-nums">
-              {s.delinquencyRate === null ? "Nada venceu" : formatPercent(s.delinquencyRate)}
-            </span>
-            <span className="text-muted-foreground block text-xs">
-              {s.delinquencyRate === null
-                ? `Nenhuma mensalidade de ${monthLabel} venceu até hoje.`
-                : `${DELINQUENCY_FORMULA} ${delinquencyPeriod(monthLabel, s.today)}`}
-            </span>
-          </dd>
-        </div>
-      </dl>
-      {s.cancelledCount > 0 ? (
-        <p className="text-muted-foreground text-xs">
-          {s.cancelledCount === 1
-            ? "1 mensalidade cancelada não entra nos valores."
-            : `${s.cancelledCount} mensalidades canceladas não entram nos valores.`}
-        </p>
-      ) : null}
-    </section>
+    <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <HighlightCard
+        eyebrow={`Recebido em ${monthLabel}`}
+        title={<span className="tabular-nums">{formatBRL(s.receivedCents)}</span>}
+        description={
+          <>
+            {percent ? (
+              <p>
+                {percent} dos {formatBRL(s.expectedCents)} previstos.
+              </p>
+            ) : null}
+            <p>{highlight.text}</p>
+          </>
+        }
+        action={
+          highlight.overdue ? <HighlightLink href={overdueHref}>Ver vencidas</HighlightLink> : null
+        }
+        beltinho={{ pose: highlight.pose, decorative: true }}
+      />
+
+      <Card className="min-w-0 gap-5 px-5 sm:px-6">
+        <section aria-labelledby="summary-title" className="grid min-w-0 gap-5">
+          <div className="grid gap-0.5">
+            <h2 id="summary-title" className="text-xl font-extrabold tracking-[-0.02em]">
+              Resumo de {monthLabel}
+            </h2>
+            <p className="text-muted-foreground text-[0.8125rem]">
+              Fonte: mensalidades do mês, sem as canceladas.
+            </p>
+          </div>
+
+          <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+            {percent ? (
+              <ReceivedRing
+                label={`${percent} do previsto de ${monthLabel} já recebido`}
+                percent={percent}
+                totalCents={s.expectedCents}
+                segments={[
+                  { key: "received", cents: s.receivedCents, className: "stroke-success" },
+                  { key: "on-time", cents: onTimeCents, className: "stroke-info" },
+                  { key: "overdue", cents: s.overdueCents, className: "stroke-destructive" },
+                ]}
+                className="size-32 sm:size-40"
+              />
+            ) : null}
+            <dl className="grid min-w-0 flex-1 gap-3">
+              <LegendItem
+                label="Recebido"
+                value={formatBRL(s.receivedCents)}
+                detail={receivedDetail}
+                dot="bg-success"
+              />
+              {/* "A receber", como o filtro da lista e a ficha do aluno: em aberto e parciais,
+                  vencidas ou não ("Em aberto" é só a situação de quem não pagou nada). */}
+              <LegendItem
+                label="A receber"
+                value={formatBRL(s.openCents)}
+                detail={`${plural(s.openCount + s.partialCount, "mensalidade", "mensalidades")}, vencidas ou não`}
+                dot="bg-info"
+              />
+              <LegendItem
+                label="Vencido"
+                value={formatBRL(s.overdueCents)}
+                detail={plural(s.overdueCount, "vencida", "vencidas")}
+                dot="bg-destructive"
+              />
+            </dl>
+          </div>
+
+          <dl className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-muted-foreground text-sm">Previsto</dt>
+              <dd>
+                <span className="block text-lg leading-7 font-extrabold tracking-[-0.01em] tabular-nums">
+                  {formatBRL(s.expectedCents)}
+                </span>
+                <span className="text-muted-foreground block text-xs">
+                  {plural(s.invoicesCount, "mensalidade", "mensalidades")}
+                </span>
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-foreground text-sm">Inadimplência</dt>
+              <dd>
+                <span className="block text-lg leading-7 font-extrabold tracking-[-0.01em] tabular-nums">
+                  {s.delinquencyRate === null ? "Nada venceu" : formatPercent(s.delinquencyRate)}
+                </span>
+                <span className="text-muted-foreground block text-xs">
+                  {s.delinquencyRate === null
+                    ? `Nenhuma mensalidade de ${monthLabel} venceu até hoje.`
+                    : `${DELINQUENCY_FORMULA} ${delinquencyPeriod(monthLabel, s.today)}`}
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          {s.cancelledCount > 0 ? (
+            <p className="text-muted-foreground -mt-2 text-xs">
+              {s.cancelledCount === 1
+                ? "1 mensalidade cancelada não entra nos valores."
+                : `${s.cancelledCount} mensalidades canceladas não entram nos valores.`}
+            </p>
+          ) : null}
+        </section>
+      </Card>
+    </div>
   );
 }
