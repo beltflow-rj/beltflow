@@ -1,15 +1,26 @@
-import { ArrowLeft, UsersRound } from "lucide-react";
+import { ArrowLeft, Link2, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
+import { GuardianLinks } from "@/components/portal-access/guardian-links";
+import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
+import { portalInviteBlock } from "@/components/portal-access/view";
+import {
+  createPortalInvitationAction,
+  revokePortalAccessAction,
+  revokePortalInvitationAction,
+  verifyGuardianLinkAction,
+} from "@/features/portal/actions";
 import { updateGuardianAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
-import { getGuardian } from "@/lib/data/students";
+import { getGuardianPortalAccess } from "@/lib/data/portal-access";
+import { getAcademySettings, getGuardian } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
-import { formatPhoneBR, studentReturnPath } from "@/lib/students/domain";
+import { loadSection } from "@/lib/sections";
+import { formatPhoneBR, RELATIONSHIP_LABELS, studentReturnPath } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 import { GuardianForm } from "./guardian-form";
@@ -28,8 +39,17 @@ export default async function EditGuardianPage({
   const id = uuidSchema.safeParse(guardianId);
   if (!id.success) notFound();
 
-  const guardian = await getGuardian(academy.id, id.data);
+  const role = membership.role;
+  const showPortal = can.seePortalAccess(role);
+  const [guardian, settings, portal] = await Promise.all([
+    getGuardian(academy.id, id.data),
+    getAcademySettings(academy.id),
+    // Acesso ao portal e vínculos (Sprint 07a): falham sozinhos; o formulário continua.
+    showPortal ? loadSection(getGuardianPortalAccess(academy.id, id.data)) : null,
+  ]);
   if (!guardian) notFound();
+  const managePortal = can.managePortalAccess(role);
+  const canVerify = can.verifyGuardianLink(role);
 
   // `?from=` só vale se for exatamente a ficha de um aluno DESTA academia (mesma regra que a
   // ação confere antes de redirecionar); qualquer outro valor volta para a lista de alunos.
@@ -48,24 +68,94 @@ export default async function EditGuardianPage({
 
       <PageHeader title="Editar responsável" description={<>{guardian.fullName}</>} />
 
-      <SectionCard
-        roomy
-        className="max-w-3xl"
-        icon={<UsersRound />}
-        title="Dados do responsável"
-        description="Os dados valem para todos os alunos ligados a este responsável."
-      >
-        <GuardianForm
-          key={guardian.id}
-          action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
-          cancelHref={returnTo}
-          defaults={{
-            fullName: guardian.fullName,
-            phone: formatPhoneBR(guardian.phone),
-            email: guardian.email ?? "",
-          }}
-        />
-      </SectionCard>
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8">
+        <SectionCard
+          id="dados"
+          roomy
+          icon={<UsersRound />}
+          title="Dados do responsável"
+          description="Os dados valem para todos os alunos ligados a este responsável."
+        >
+          <GuardianForm
+            key={guardian.id}
+            action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
+            cancelHref={returnTo}
+            defaults={{
+              fullName: guardian.fullName,
+              phone: formatPhoneBR(guardian.phone),
+              email: guardian.email ?? "",
+            }}
+          />
+        </SectionCard>
+
+        {showPortal && portal ? (
+          <div className="grid min-w-0 gap-6 lg:gap-8">
+            <PortalAccessSection
+              academyName={academy.name}
+              kind="guardian"
+              access={portal.ok ? portal.value.access : null}
+              timeZone={settings.timezone}
+              block={portalInviteBlock({ kind: "guardian", email: guardian.email })}
+              editHref="#dados"
+              footnote="No portal, o responsável vê só os alunos menores de 18 anos ligados a ele como responsável legal, com o vínculo conferido pela academia."
+              actions={
+                managePortal
+                  ? {
+                      invite: createPortalInvitationAction.bind(
+                        null,
+                        academy.slug,
+                        "guardian",
+                        guardian.id,
+                      ),
+                      revokeInvitation: revokePortalInvitationAction.bind(null, academy.slug),
+                      revokeAccess: revokePortalAccessAction.bind(
+                        null,
+                        academy.slug,
+                        "guardian",
+                        guardian.id,
+                      ),
+                    }
+                  : null
+              }
+            />
+
+            <SectionCard
+              id="vinculos"
+              title="Alunos e vínculos"
+              icon={<Link2 />}
+              tone="green"
+              description="A academia confere pessoalmente cada vínculo. Nenhum documento é guardado: só quem conferiu e quando."
+            >
+              {portal.ok ? (
+                <GuardianLinks
+                  slug={academy.slug}
+                  guardianEmail={guardian.email}
+                  timeZone={settings.timezone}
+                  links={portal.value.links.map((link) => ({
+                    studentId: link.studentId,
+                    studentName: link.studentName,
+                    relationshipLabel: RELATIONSHIP_LABELS[link.relationship],
+                    isLegal: link.isLegal,
+                    minor: link.minor,
+                    verifiedAt: link.verifiedAt,
+                    verifiedByName: link.verifiedByName,
+                  }))}
+                  verify={
+                    canVerify
+                      ? verifyGuardianLinkAction.bind(null, academy.slug, guardian.id)
+                      : null
+                  }
+                />
+              ) : (
+                <p role="status" className="text-muted-foreground text-sm">
+                  Não foi possível carregar os vínculos agora. Recarregue a página para tentar de
+                  novo.
+                </p>
+              )}
+            </SectionCard>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

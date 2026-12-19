@@ -21,6 +21,8 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { SectionCard } from "@/components/app/section-card";
+import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
+import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
@@ -34,6 +36,12 @@ import {
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
+import {
+  createPortalInvitationAction,
+  revokePortalAccessAction,
+  revokePortalInvitationAction,
+} from "@/features/portal/actions";
+import { getStudentPortalAccess } from "@/lib/data/portal-access";
 import { getEligibility, getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
 import {
   getAcademySettings,
@@ -202,6 +210,7 @@ export default async function StudentPage({
     belts,
     graduation,
     finance,
+    portalAccess,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -232,6 +241,11 @@ export default async function StudentPage({
             can.manageFinance(role) ? listPlans(academy.id) : Promise.resolve(null),
           ]),
         )
+      : emptySection(null),
+    // Acesso ao portal (Sprint 07a): dono, admin e professor veem a situação; só dono e admin
+    // convidam e revogam. Falha sozinho, como as outras seções.
+    can.seePortalAccess(role)
+      ? loadSection(getStudentPortalAccess(academy.id, id.data))
       : emptySection(null),
   ]);
   if (!student) notFound();
@@ -297,10 +311,13 @@ export default async function StudentPage({
   const showGraduation = !(graduation.ok && graduation.value === null);
   const showFinance = !(finance.ok && finance.value === null);
   const showNotes = student.notes !== null;
+  const showPortal = can.seePortalAccess(role);
+  const managePortal = can.managePortalAccess(role);
   // Navegação "Nesta ficha": só as seções que o papel vê, na ordem da página.
   const sections = [
     { id: "dados", label: "Dados" },
     { id: "responsaveis", label: "Responsáveis" },
+    ...(showPortal ? [{ id: "portal", label: "Portal" }] : []),
     { id: "turmas", label: "Turmas" },
     ...(showAttendance ? [{ id: "frequencia", label: "Frequência" }] : []),
     ...(showGraduation ? [{ id: "graduacao", label: "Graduação" }] : []),
@@ -483,6 +500,41 @@ export default async function StudentPage({
               </p>
             ) : null}
           </SectionCard>
+
+          {showPortal ? (
+            <PortalAccessSection
+              academyName={academy.name}
+              kind="student"
+              access={portalAccess.ok ? portalAccess.value : null}
+              timeZone={timeZone}
+              block={portalInviteBlock({
+                kind: "student",
+                email: student.email,
+                minor,
+                inactive: student.archived || student.status === "cancelled",
+              })}
+              editHref={canEdit ? `${studentPath}/edit` : undefined}
+              actions={
+                managePortal
+                  ? {
+                      invite: createPortalInvitationAction.bind(
+                        null,
+                        academy.slug,
+                        "student",
+                        student.id,
+                      ),
+                      revokeInvitation: revokePortalInvitationAction.bind(null, academy.slug),
+                      revokeAccess: revokePortalAccessAction.bind(
+                        null,
+                        academy.slug,
+                        "student",
+                        student.id,
+                      ),
+                    }
+                  : null
+              }
+            />
+          ) : null}
 
           <SectionCard id="turmas" title="Turmas" icon={<CalendarDays />}>
             {enrollments.ok ? (
