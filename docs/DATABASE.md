@@ -321,6 +321,53 @@ pgTAP `28_audit_feed.sql` (72 asserções: SELECT direto recusado para dono e ad
 ### Ao criar uma tabela auditada nova
 Inclua a tabela em `private.audit_entities` e **cada coluna** em `private.audit_field_map` (numa migration nova, com `insert`): o teste estático falha se faltar. Na dúvida, `show_value = false`.
 
+## Sprint 07a — portais do aluno e do responsável (migrations `20261226000100_portal.sql` e `20261226000200_portal_today_pending.sql`)
+Contrato: `docs/sprints/sprint-07/CONTRACT_07A.md`; plano: `docs/sprints/SPRINT_07_PLAN.md` (seções 3, 5, 6, 7 e 9). Nenhuma policy nova nas tabelas da equipe: o portal lê só pelas RPCs `portal_*`.
+
+### Tabela nova e mudanças
+| Tabela ou mudança | Colunas | Acesso |
+|---|---|---|
+| `portal_invitations` | `academy_id`, `kind` (`student`/`guardian`, CHECK nomeado), `student_id` ou `guardian_id` (FK compostas com a academia; um dos dois, `portal_invitations_target`), `email` (cópia minúscula do cadastro), `token_hash` (SHA-256, único), `expires_at` (7 dias), `created_by`, `accepted_at/by`, `accepted_terms_version` (obrigatória no aceite), `revoked_at/by` | SELECT por **dono, admin e professor** (`can.seePortalAccess`), **sem** a coluna `token_hash` (grant por coluna); escrita só pelas RPCs; auditada (o `audit_row` tira o hash). Um convite pendente por cadastro (índices parciais em `student_id` e `guardian_id`) |
+| `students.profile_id`, `guardians.profile_id` | — | Índices únicos parciais `(academy_id, profile_id) where profile_id is not null`: uma conta é no máximo um aluno e um responsável por academia. Escrita só pelo aceite e por `revoke_portal_access` |
+| `student_guardians.verified_by`, `verified_at` | CHECK `student_guardians_verified` | Lidas pela equipe (grant da tabela); escritas só por `verify_guardian_link` e pelos triggers |
+
+### Triggers
+- `student_guardians_reset_verification` (BEFORE UPDATE): mudar `relationship` ou `is_legal_guardian` apaga a conferência.
+- `student_guardians_revoke_invitations` (AFTER UPDATE/DELETE): desvincular, ou mudar a relação ou a marca, revoga os convites pendentes do responsável.
+- `guardians_email_changed`: e-mail do responsável trocado revoga os convites pendentes e apaga a conferência de todos os vínculos dele (a conta ligada continua ligada até alguém revogar, mas não vê nada).
+- `students_email_changed`: e-mail do aluno trocado revoga os convites pendentes.
+- `graduations_not_own_student` (BEFORE INSERT/UPDATE OF voided_at) e `certificates_not_own_student` (BEFORE INSERT/UPDATE OF revoked_at): `cannot_graduate_self` também para quem é **responsável** do aluno (qualquer vínculo, por `guardians.profile_id`), em qualquer caminho de escrita. O lote `issue_certificates_for_date` (recriado) pula o filho de quem chama.
+
+### Funções
+| Função | Quem | Regras |
+|---|---|---|
+| `private.portal_can_see_student(academia, aluno)` | interna | Aluno da academia, não arquivado, não cancelado, academia ativa; e (a) conta ligada ao aluno com 18 anos ou mais, ou (b) conta de responsável com vínculo de **responsável legal conferido** e aluno **menor**. Idade por `private.is_minor_on(nascimento, private.today_in(academia))` (a mesma conta de `is_minor`; quem nasceu em 29/02 faz 18 em 01/03) |
+| `private.acts_on_own_student(aluno)` | interna | Quem chama é o próprio aluno ou responsável dele |
+| `create_portal_invitation(p_academy_id, p_kind, p_target_id)` → `(invitation_id, token)` | dono e admin (`managePortalAccess`) | E-mail do cadastro (sem campo livre); menor recusado (`portal_minor_no_account`); cancelado ou arquivado recusado; token devolvido uma vez |
+| `revoke_portal_invitation(p_invitation_id)` | dono e admin | Só pendente (`portal_invitation_closed`) |
+| `revoke_portal_access(p_academy_id, p_kind, p_target_id)` | dono e admin | Desliga a conta do cadastro e revoga os convites pendentes; o acesso cai na hora |
+| `verify_guardian_link(p_student_id, p_guardian_id)` | dono e admin (`verifyGuardianLink`) | `cannot_verify_own_link`; já conferido = nada muda |
+| `get_portal_invitation_preview(p_token)` | conta logada | Academia, tipo, e-mail mascarado, situação |
+| `accept_portal_invitation(p_token, p_terms_version)` → slug | conta logada | E-mail **confirmado** igual ao do convite e ao do cadastro atual; uso único; validade; regras da idade e da situação de novo; grava a versão dos termos |
+| `portal_contexts()` | conta logada | `(academy_slug, academy_name, student_id, student_name, relation)`: `self`, `guardian` ou **`pending_guardian`** (vínculo legal ainda não conferido com um menor ativo: só a academia, `student_id` e `student_name` nulos) |
+| `portal_overview(p_academy_slug, p_student_id)` | conta que vê o aluno | Nome, relação, faixa atual, frequência de 30 e 90 dias, semanas seguidas com presença, próximo horário (sem aula cancelada), mensalidade em aberto mais próxima e **`today`** (hoje no fuso da academia) |
+| `portal_graduations`, `portal_attendance` (até 91 dias, `invalid_period`), `portal_invoices`, `portal_certificates` (só ativos), `portal_certificate_snapshot(p_academy_slug, p_certificate_id)` (só ativo), `portal_schedule` (com **`today`**) | conta que vê o aluno | Lista fechada da seção 3.4 do plano. Recusa sempre `not_found` (a página responde 404). O slug resolve a academia; nenhuma aceita `academy_id` |
+
+### Storage
+Policy `academy_assets_portal_select`: a conta do portal lê **só** o logo gravado no snapshot de um certificado ativo de um aluno que ela vê (`private.portal_can_read_certificate_logo`), para o PDF do portal sair com os mesmos bytes do da equipe.
+
+### Histórico (06b)
+`portal_invitations` e as duas colunas novas entram no mapa (`e-mail` e `token_hash` nunca mostram o valor). Frases novas ("convidou para o portal", "aceitou um convite do portal", "ligou uma conta do portal a um aluno", "revogou o acesso de um aluno ao portal", "confirmou o vínculo de um responsável"). Quem aceitou um convite do portal e não é da equipe aparece como **"Aluno (portal)"** ou **"Responsável (portal)"**, nunca como "Equipe BeltFlow".
+
+### Chaves de erro novas
+`portal_minor_no_account`, `portal_invitation_invalid`, `portal_invitation_closed`, `portal_invitation_email_mismatch`, `portal_invitation_pending`, `portal_invitation_no_email`, `portal_invitation_invalid_kind`, `portal_invitation_already_linked`, `portal_invitation_account_linked`, `portal_invitation_student_unavailable`, `portal_invitation_terms_required`, `cannot_verify_own_link` (mais as já existentes `not_found`, `forbidden`, `email_not_confirmed`, `invalid_period`, `cannot_graduate_self`).
+
+### Testes
+pgTAP `29_portal.sql` (159 asserções): estrutura e grants; idades (17 anos e 364 dias, 18 anos, 29/02); convite e aceite; conferência; visibilidade (P1, P2, linha pendente sem dado do aluno); **P5** (a conta do aluno e a do responsável leem zero linhas em todas as tabelas de `public` e nenhuma RPC da equipe tem sucesso, chamada com a academia e o id reais); colunas exatas das RPCs; **P9** (o dono que é pai não confirma, não aprova, não anula, não emite nem cancela; o lote pula o filho); triggers; **P10** (dono e admin de B). Sabotagens S107 a S144 (grupo `07a`; S78 e S79 passam a tirar também a defesa nova) e mutações P01 a P10 (C03 aponta para a migration da 07a).
+
+### Seed (07a)
+`demo.aluno@beltflow.test` (Bia, registro 32, adulta com certificados), `demo.responsavel@beltflow.test` (responsável legal conferido da Lia, 9 anos, e do Davi, 14), `demo.naoconferido@beltflow.test` (responsável legal não conferido do Leo, nascido em 29/02), o Rui (17 anos e 364 dias) e o Caio (18 completos) com um responsável conferido sem conta, um convite pendente e um vencido. Idades calculadas a partir de hoje no fuso da academia, no momento do `db:reset`.
+
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
 
