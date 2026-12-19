@@ -2,6 +2,11 @@ import { BadgeCheck, CircleSlash } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import {
+  CertificateStep,
+  RevokedCertificateLine,
+} from "@/components/certificates/certificate-step";
+import { certificatesOfGraduation, type StudentCertificates } from "@/components/certificates/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { requireAcademy } from "@/lib/data/academies";
@@ -25,7 +30,7 @@ import {
   sealKeys,
   TRACK_LABELS,
 } from "@/lib/graduation/student-view";
-import { can } from "@/lib/permissions/roles";
+import { can, canIssueCertificate, canRevokeCertificate } from "@/lib/permissions/roles";
 import {
   BELT_LABELS,
   formatDateBR,
@@ -64,10 +69,13 @@ function HistoryItem({
   record,
   timeZone,
   voidControl,
+  certificateControl,
 }: {
   record: GraduationRecord;
   timeZone: string;
   voidControl: ReactNode;
+  /** Certificado do passo (Sprint 06a): emitir, baixar, cancelar e os cancelados. */
+  certificateControl: ReactNode;
 }) {
   const voided = record.voidedAt !== null;
   const exceptions = record.officialExceptions.filter(
@@ -137,6 +145,9 @@ function HistoryItem({
       {record.notes ? (
         <p className="text-sm wrap-anywhere whitespace-pre-line">Observação: {record.notes}</p>
       ) : null}
+      {certificateControl ? (
+        <div className="grid gap-2 border-t pt-2">{certificateControl}</div>
+      ) : null}
       {voidControl}
     </li>
   );
@@ -155,6 +166,7 @@ export async function GraduationSection({
   timeZone,
   canApprove,
   voidableId,
+  certificates,
 }: {
   slug: string;
   studentId: string;
@@ -170,6 +182,8 @@ export async function GraduationSection({
   canApprove: boolean;
   /** A graduação que esta pessoa pode anular (a mais recente ativa, se canVoidGraduation). */
   voidableId: string | null;
+  /** Certificados (Sprint 06a); null para quem não vê ou se não carregaram. */
+  certificates: StudentCertificates | null;
 }) {
   const first = rows[0];
   const situation = first?.situation;
@@ -180,9 +194,45 @@ export async function GraduationSection({
   );
   const registrationOnly = rows.find((r) => r.stepKind === "registration_only");
   const beltSince = first?.beltSince ?? null;
-  // "Definir critérios" no passo sem critério, só para o dono. requireAcademy é cacheado por
-  // requisição: aqui não refaz a consulta da página.
-  const { membership } = await requireAcademy(slug);
+  // requireAcademy é cacheado por requisição: aqui não refaz a consulta da página.
+  const { membership, user } = await requireAcademy(slug);
+  const canIssue = canIssueCertificate(membership.role, membership.permissions);
+  // Certificado do passo: emitir, baixar e cancelar nos certificáveis. Um certificado ativo num
+  // passo que deixou de ser certificável (a academia desligou os graus) continua para baixar e
+  // cancelar; nos outros passos (por exemplo, anulados) só aparecem os cancelados, riscados.
+  const certificateControl = (record: GraduationRecord): ReactNode => {
+    if (!certificates) return null;
+    const { active, revoked } = certificatesOfGraduation(certificates.records, record.id);
+    const certifiable = certificates.certifiable.has(record.id);
+    if (certifiable || active) {
+      return (
+        <CertificateStep
+          slug={slug}
+          graduationId={record.id}
+          studentLabel={`${formatDateBR(record.graduatedOn)}, ${
+            record.belt ? beltAndDegreeLabel(record.belt, record.degree) : ""
+          }`}
+          active={active}
+          revoked={revoked}
+          timeZone={timeZone}
+          canIssue={certifiable && canIssue}
+          canRevoke={
+            active !== null &&
+            canRevokeCertificate(membership.role, membership.permissions, active.issuedBy, user.id)
+          }
+        />
+      );
+    }
+    return revoked.length > 0 ? (
+      <ul className="grid gap-2" aria-label="Certificados cancelados">
+        {revoked.map((r) => (
+          <RevokedCertificateLine key={r.id} record={r} timeZone={timeZone} />
+        ))}
+      </ul>
+    ) : null;
+  };
+
+  // "Definir critérios" no passo sem critério, só para o dono.
   const rulesHref =
     can.manageGraduationRules(membership.role) && current
       ? rulesPathForTrack(slug, current.track)
@@ -278,6 +328,7 @@ export async function GraduationSection({
                 key={record.id}
                 record={record}
                 timeZone={timeZone}
+                certificateControl={certificateControl(record)}
                 voidControl={
                   record.id === voidableId ? (
                     <VoidGraduation

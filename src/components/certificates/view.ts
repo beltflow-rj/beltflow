@@ -227,3 +227,18 @@ export function certificatesOfGraduation(
       .sort((a, b) => (a.revokedAt! < b.revokedAt! ? 1 : a.revokedAt! > b.revokedAt! ? -1 : 0)),
   };
 }
+
+/** Os certificados de um aluno na ficha: quais passos são certificáveis e os certificados deles. */
+export type StudentCertificates = {
+  /** Ids das graduações certificáveis (certificate_candidates; a regra é do banco). */
+  certifiable: ReadonlySet<string>;
+  records: readonly CertificateRecord[];
+};
+
+/** Início do período para certificate_candidates cobrir o histórico do aluno (a graduação mais antiga). */
+export function historyStart(history: readonly { graduatedOn: string }[]): string | null {
+  return history.reduce<string | null>(
+    (min, g) => (min === null || g.graduatedOn < min ? g.graduatedOn : min),
+    null,
+  );
+}

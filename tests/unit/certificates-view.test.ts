@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   ACCENT_PALETTE,
   certificatePdfPath,
+  certificatesOfGraduation,
   certificatePeriod,
   certificatePreviewPath,
   certificatesPrintPath,
   groupByDate,
   hasActiveCertificate,
+  historyStart,
   normalizeHex,
   parseExtraSignatures,
   periodText,
@@ -180,5 +182,44 @@ describe("endereços", () => {
     expect(certificatePreviewPath("demo", 2)).toBe(
       "/app/demo/settings/certificate/preview?version=2",
     );
+  });
+});
+
+describe("ficha", () => {
+  it("historyStart: a graduação mais antiga, ou null sem histórico", () => {
+    expect(historyStart([])).toBeNull();
+    expect(
+      historyStart([
+        { graduatedOn: "2025-03-01" },
+        { graduatedOn: "2024-12-10" },
+        { graduatedOn: "2026-01-05" },
+      ]),
+    ).toBe("2024-12-10");
+  });
+
+  it("certificatesOfGraduation: o ativo e os cancelados, o mais novo antes", () => {
+    const base = { issuedBy: "u", issuedAt: "2026-01-01T00:00:00Z", revocationReason: null };
+    const records = [
+      {
+        ...base,
+        id: "a",
+        graduationId: "g1",
+        number: "2026-0001",
+        revokedAt: "2026-02-01T00:00:00Z",
+      },
+      { ...base, id: "b", graduationId: "g1", number: "2026-0002", revokedAt: null },
+      {
+        ...base,
+        id: "c",
+        graduationId: "g1",
+        number: "2026-0003",
+        revokedAt: "2026-03-01T00:00:00Z",
+      },
+      { ...base, id: "d", graduationId: "g2", number: "2026-0004", revokedAt: null },
+    ];
+    const g1 = certificatesOfGraduation(records, "g1");
+    expect(g1.active?.id).toBe("b");
+    expect(g1.revoked.map((r) => r.id)).toEqual(["c", "a"]);
+    expect(certificatesOfGraduation(records, "g3")).toEqual({ active: null, revoked: [] });
   });
 });

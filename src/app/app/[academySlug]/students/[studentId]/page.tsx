@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { loadStudentCertificates } from "@/components/certificates/student-certificates";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
@@ -254,6 +255,20 @@ export default async function StudentPage({
       ? latest.id
       : null;
 
+  // Certificados (Sprint 06a): dependem do histórico de graduação, por isso vêm depois. Falham
+  // sozinhos (a seção Graduação continua, sem os controles de certificado). O financeiro não vê.
+  const certificates =
+    graduation.ok && graduation.value && can.seeCertificates(role)
+      ? await loadSection(
+          loadStudentCertificates(
+            { academy, membership, user },
+            student.id,
+            graduation.value[1],
+            today,
+          ),
+        )
+      : null;
+
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
   // Arquivado volta para a lista de arquivados, e o link diz isso.
@@ -454,6 +469,7 @@ export default async function StudentPage({
                     timeZone={timeZone}
                     canApprove={canApprove}
                     voidableId={voidableId}
+                    certificates={certificates?.ok ? certificates.value : null}
                   />
                 ) : (
                   <SectionUnavailable>
