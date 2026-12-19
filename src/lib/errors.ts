@@ -153,6 +153,58 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Ninguém confere o próprio vínculo com um aluno. Outra pessoa da academia precisa fazer isso.",
   portal_invitation_own:
     "Quem criou o convite não pode aceitá-lo. Peça a outra pessoa da academia para convidar você.",
+  // Sprint 07b — CRM de interessados e site da academia (20261227000100_crm_site.sql)
+  rate_limited:
+    "Muitas tentativas agora. Tente de novo mais tarde ou chame a academia no WhatsApp.",
+  lead_invalid_name: "Informe o nome do interessado (de 2 a 120 caracteres).",
+  lead_contact_required: "Informe um telefone ou um e-mail para contato.",
+  lead_invalid_phone: "Informe o telefone com DDD (10 ou 11 dígitos).",
+  lead_invalid_email: "E-mail inválido.",
+  lead_invalid_payload: "Revise os dados do interessado.",
+  lead_invalid_age:
+    "Revise a idade de quem vai treinar: de 3 a 99 anos, e menor de 18 quando a aula é para um filho ou filha.",
+  lead_minor_self:
+    "Para quem tem menos de 18 anos, marque que a aula é para um filho ou filha: quem fala com a academia é o responsável.",
+  lead_invalid_participant_name:
+    "Informe só o primeiro nome da criança (uma palavra, até 40 letras).",
+  lead_invalid_period: "Período inválido.",
+  lead_message_too_long: "A mensagem pode ter até 500 caracteres.",
+  lead_invalid_class: "Escolha uma turma ativa desta academia.",
+  lead_consent_required:
+    "Marque que leu o aviso de privacidade e aceita ser contatado pela academia.",
+  lead_invalid_ip_hash: "Não foi possível enviar agora. Tente de novo em instantes.",
+  lead_invalid_source: "Escolha de onde veio o interessado.",
+  lead_invalid_stage: "Etapa inválida.",
+  lead_invalid_transition:
+    "Esta mudança de etapa não é permitida. O funil só anda para a frente; um perdido só reabre como contatado.",
+  lead_stage_unchanged: "O interessado já está nesta etapa.",
+  lead_conversion_required: 'Para marcar como aluno, use "Virou aluno" e preencha o cadastro.',
+  lead_trial_date_required: "Escolha a data da aula experimental.",
+  lead_trial_date_past: "A aula experimental não pode ser numa data que já passou.",
+  lead_lost_reason_required: "Escolha o motivo da perda.",
+  lead_invalid_event_kind: "Tipo de registro inválido.",
+  lead_invalid_channel: "Escolha o canal do contato.",
+  lead_note_required: "Escreva a nota.",
+  lead_note_too_long: "A nota pode ter até 300 caracteres.",
+  lead_invalid_outcome: "O resultado do contato pode ter até 120 caracteres.",
+  lead_in_quarantine:
+    "Este pedido está na quarentena. O dono precisa liberá-lo antes de qualquer outra ação.",
+  lead_anonymized:
+    "Os dados deste interessado foram apagados pelo prazo de guarda. Não dá para mexer nele.",
+  lead_already_converted: "Este interessado já virou aluno.",
+  lead_not_open: "Este interessado está como perdido. Reabra como contatado antes de converter.",
+  lead_not_in_quarantine: "Este pedido não está na quarentena.",
+  site_invalid_input: "Dados inválidos. Atualize a página e tente de novo.",
+  site_not_configured:
+    "O site desta academia ainda não tem conteúdo. Peça à equipe BeltFlow para preparar o site antes de publicar.",
+  site_invalid_headline: "A chamada precisa ter de 2 a 80 caracteres.",
+  site_invalid_about: "O texto sobre a academia pode ter até 1.500 caracteres.",
+  site_invalid_address: "O endereço precisa ter de 3 a 200 caracteres.",
+  site_invalid_whatsapp: "Informe o WhatsApp só com números, com o DDI (55) e o DDD.",
+  site_invalid_instagram: "Informe só o usuário do Instagram, sem @ (letras, números, ponto e _).",
+  site_invalid_email: "E-mail de contato inválido.",
+  site_invalid_logo: "Não foi possível usar este logo. Envie o arquivo de novo.",
+  site_invalid_privacy_version: "A versão do aviso de privacidade é inválida. Atualize a página.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";
