@@ -45,12 +45,14 @@ function Remaining({ value, max }: { value: string; max: number }) {
 export function SiteContentForm({
   action,
   defaults,
-  hasLogo,
+  logoUrl,
 }: {
   action: FormAction;
   defaults: SiteContentValues;
-  hasLogo: boolean;
+  /** URL pública do logo atual (bucket site-assets), ou null. */
+  logoUrl: string | null;
 }) {
+  const hasLogo = Boolean(logoUrl);
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, [...FIELDS]),
     initialActionState,
@@ -136,6 +138,15 @@ export function SiteContentForm({
 
       <div className="grid gap-1.5">
         <Label htmlFor="field-logo">{hasLogo ? "Trocar o logo" : "Logo"}</Label>
+        {logoUrl ? (
+          // Logo público (o mesmo do site): só para conferir o atual.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt="Logo atual"
+            className="ring-border size-20 rounded-xl bg-white object-contain p-1 ring-1"
+          />
+        ) : null}
         <input
           id="field-logo"
           name="logo"
