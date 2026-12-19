@@ -6,7 +6,7 @@
 // do advogado.
 
 /** Versão registrada no aceite. Troque junto com qualquer mudança no texto. */
-export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio";
+export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio-2";
 
 /**
  * Aviso mostrado acima dos textos: honesto sobre ainda não serem a versão final, sem assustar. A
