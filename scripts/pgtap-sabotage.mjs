@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -683,7 +683,9 @@ alter table public.certificates add constraint certificates_graduation_id_fkey
       ISSUE,
       "if exists (select 1 from public.students s where s.id = v_g.student_id and s.profile_id = (select auth.uid())) then",
       "if false then",
-    ),
+    ) +
+      // Desde a 07a o trigger certificates_not_own_student também barra o próprio: sai junto.
+      "\ndrop trigger certificates_not_own_student on public.certificates;",
   ],
   [
     "S79 lote não pula o certificado de quem chama",
@@ -692,7 +694,10 @@ alter table public.certificates add constraint certificates_graduation_id_fkey
       BATCH,
       "continue when exists (select 1 from public.students s where s.id = v_g.student_id and s.profile_id = (select auth.uid()));",
       "",
-    ),
+    ) +
+      // Desde a 07a o lote também pula pelo acts_on_own_student (próprio ou filho): sai junto.
+      "\n" +
+      replaceInFunction("S79", BATCH, "continue when private.acts_on_own_student(v_g.student_id);", ""),
   ],
   [
     "S80 professor cancela o próprio certificado",
@@ -868,6 +873,142 @@ grant select on public.audit_logs to authenticated;`,
   ],
 ];
 
+// Sprint 07a (arquivo 29 e os da graduação e dos certificados, S107 em diante): idade no convite e
+// no aceite, e-mail livre e não confirmado, ninguém confere o próprio vínculo, conferência, marca
+// de responsável legal, 18 anos, cancelado, arquivado, slug, grants e RLS dos convites, papéis,
+// triggers da conferência e dos convites, responsável que decide sobre o filho, token em hash,
+// validade, uso único, período da frequência, certificado cancelado, linha pendente e histórico.
+const CREATE_INV = "public.create_portal_invitation(uuid, text, uuid)";
+const ACCEPT_INV = "public.accept_portal_invitation(text, text)";
+const VERIFY = "public.verify_guardian_link(uuid, uuid)";
+const REVOKE_ACCESS = "public.revoke_portal_access(uuid, text, uuid)";
+const CAN_SEE = "private.portal_can_see_student(uuid, uuid)";
+const RESOLVE = "private.portal_resolve(text, uuid)";
+const OWN_STUDENT = "private.acts_on_own_student(uuid)";
+const CONTEXTS = "public.portal_contexts()";
+const P_ATTENDANCE = "public.portal_attendance(text, uuid, date, date)";
+const P_SNAPSHOT = "public.portal_certificate_snapshot(text, uuid)";
+
+const PORTAL = [
+  [
+    "S107 convite sem a checagem de idade",
+    replaceInFunction("S107", CREATE_INV,
+      "if private.is_minor_on(v_student.birth_date, private.today_in(p_academy_id)) then", "if false then"),
+  ],
+  [
+    "S108 aceite sem a checagem de idade",
+    replaceInFunction("S108", ACCEPT_INV,
+      "if private.is_minor_on(v_student.birth_date, private.today_in(v_student.academy_id)) then", "if false then"),
+  ],
+  [
+    "S109 aceite com e-mail livre",
+    replaceInFunction("S109", ACCEPT_INV,
+      "if v_inv.email <> v_email then raise exception 'portal_invitation_email_mismatch'; end if;", ""),
+  ],
+  [
+    "S110 aceite sem e-mail confirmado",
+    replaceInFunction("S110", ACCEPT_INV,
+      "if v_email is null then raise exception 'email_not_confirmed'; end if;", ""),
+  ],
+  [
+    "S111 quem confere o próprio vínculo",
+    replaceInFunction("S111", VERIFY, "raise exception 'cannot_verify_own_link';", "null;"),
+  ],
+  [
+    "S112 responsável vê sem a conferência",
+    replaceInFunction("S112", CAN_SEE, "and sg.verified_at is not null", ""),
+  ],
+  [
+    "S113 vínculo comum (sem a marca legal) vê",
+    replaceInFunction("S113", CAN_SEE, "and sg.is_legal_guardian\n", "\n"),
+  ],
+  [
+    "S114 responsável vê depois dos 18",
+    replaceInFunction("S114", CAN_SEE,
+      "or (private.is_minor_on(s.birth_date, private.today_in(s.academy_id))", "or (true"),
+  ],
+  [
+    "S115 menor vê a si mesmo com conta",
+    replaceInFunction("S115", CAN_SEE,
+      "and not private.is_minor_on(s.birth_date, private.today_in(s.academy_id)))", ")"),
+  ],
+  ["S116 aluno cancelado visível", replaceInFunction("S116", CAN_SEE, "and s.status <> 'cancelled'", "")],
+  ["S117 aluno arquivado visível", replaceInFunction("S117", CAN_SEE, "and s.archived_at is null", "")],
+  ["S118 portal sem o filtro da academia do slug", replaceInFunction("S118", CAN_SEE, "and s.academy_id = p_academy_id", "")],
+  [
+    "S119 portal_resolve sem conferir o aluno",
+    replaceInFunction("S119", RESOLVE, " or not private.portal_can_see_student(v_academy, p_student_id)", ""),
+  ],
+  ["S120 token_hash legível pela API", "grant select (token_hash) on public.portal_invitations to authenticated;"],
+  [
+    "S121 convites de todas as academias",
+    "alter policy portal_invitations_select on public.portal_invitations using (true);",
+  ],
+  [
+    "S122 financeiro lê os convites",
+    "alter policy portal_invitations_select on public.portal_invitations using (private.is_academy_member(academy_id));",
+  ],
+  ["S123 professor convida", replaceInFunction("S123", CREATE_INV, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']")],
+  ["S124 professor confere vínculo", replaceInFunction("S124", VERIFY, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']")],
+  [
+    "S125 professor revoga acesso",
+    replaceInFunction("S125", REVOKE_ACCESS, "array['owner', 'admin']", "array['owner', 'admin', 'instructor']"),
+  ],
+  [
+    "S126 mudar relação ou marca não apaga a conferência",
+    "drop trigger student_guardians_reset_verification on public.student_guardians;",
+  ],
+  ["S127 e-mail do responsável não apaga a conferência", "drop trigger guardians_email_changed on public.guardians;"],
+  ["S128 e-mail do aluno não revoga o convite", "drop trigger students_email_changed on public.students;"],
+  [
+    "S129 desvincular não revoga o convite",
+    "drop trigger student_guardians_revoke_invitations on public.student_guardians;",
+  ],
+  ["S130 responsável aprova e anula a graduação do filho", "drop trigger graduations_not_own_student on public.graduations;"],
+  [
+    "S131 responsável emite e cancela o certificado do filho",
+    "drop trigger certificates_not_own_student on public.certificates;",
+  ],
+  [
+    "S132 lote não pula o filho de quem chama",
+    replaceInFunction("S132", BATCH, "continue when private.acts_on_own_student(v_g.student_id);", ""),
+  ],
+  [
+    "S133 conflito de interesse sem o responsável",
+    replaceInFunction("S133", OWN_STUDENT, "or exists (select 1 from public.student_guardians sg", "or false and exists (select 1 from public.student_guardians sg"),
+  ],
+  ["S134 token gravado em claro", replaceInFunction("S134", CREATE_INV, "private.hash_token(v_token)", "v_token")],
+  [
+    "S135 convite com 30 dias",
+    "alter table public.portal_invitations alter column expires_at set default now() + interval '30 days';",
+  ],
+  ["S136 convite reutilizável", replaceInFunction("S136", ACCEPT_INV, " or v_inv.accepted_at is not null", "")],
+  ["S137 convite vencido aceito", replaceInFunction("S137", ACCEPT_INV, " or v_inv.expires_at <= now()", "")],
+  ["S138 anônimo executa portal_overview", "grant execute on function public.portal_overview(text, uuid) to anon;"],
+  ["S139 convite do portal sem auditoria", "drop trigger portal_invitations_audit on public.portal_invitations;"],
+  [
+    "S140 linha pendente com os dados do aluno",
+    replaceInFunction("S140", CONTEXTS,
+      "null::uuid as sid, null::text as full_name, 'pending_guardian'::text as rel",
+      "s.id as sid, s.full_name, 'pending_guardian'::text as rel"),
+  ],
+  ["S141 conta em duas fichas de responsável", "drop index public.guardians_academy_profile_idx;"],
+  [
+    "S142 frequência sem o limite de 91 dias",
+    replaceInFunction("S142", P_ATTENDANCE, " or p_to - p_from > 90 then", " then"),
+  ],
+  [
+    "S143 PDF do certificado cancelado pelo portal",
+    replaceInFunction("S143", P_SNAPSHOT, "and c.academy_id = v_academy and c.revoked_at is null;", "and c.academy_id = v_academy;"),
+  ],
+  [
+    "S144 pessoa do portal vira Equipe BeltFlow",
+    replaceInFunction("S144", ACTOR_NAME,
+      "and exists (select 1 from public.portal_invitations pi\n                     where pi.academy_id = p_academy_id and pi.accepted_by = p_actor_id)\n      then case",
+      "and false\n      then case"),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -918,6 +1059,11 @@ const GROUPS = [
     sprint: "06b",
     files: ["02_tenant_isolation", "28_audit_feed"],
     sabotages: AUDIT,
+  },
+  {
+    sprint: "07a",
+    files: ["18_graduation_rules", "26_certificates", "27_certificates_review", "29_portal"],
+    sabotages: PORTAL,
   },
 ];
 

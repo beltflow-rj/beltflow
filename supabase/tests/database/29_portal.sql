@@ -13,7 +13,7 @@
 -- (o lote pula o filho); P10: dono e admin de B não leem nem escrevem nada do portal de A.
 -- Cada academia, usuário, aluno e responsável nasce aqui; nada depende do seed.
 begin;
-select plan(157);
+select plan(159);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'portal.dono.a@beltflow.test');
@@ -484,6 +484,15 @@ select results_eq($$ select student_id, relation from public.portal_contexts() $
   'E26: uma conta serve para tudo: o dono que é pai conferido vê o filho no portal');
 reset role;
 
+-- Menor com conta ligada (só por manutenção errada): mesmo assim não vê a si mesmo.
+update public.students set profile_id = '70000000-0000-4000-8000-000000000004' where id = 'c0000000-0000-4000-8000-000000000008';
+select tests.authenticate_as('70000000-0000-4000-8000-000000000004');
+select throws_ok($$ select * from public.portal_overview('portal-a', 'c0000000-0000-4000-8000-000000000008') $$, 'P0001', 'not_found',
+  'E27: menor de 18 com conta ligada não vê a si mesmo');
+select is_empty($$ select * from public.portal_contexts() $$, 'E28: e não tem contexto no portal');
+reset role;
+update public.students set profile_id = null where id = 'c0000000-0000-4000-8000-000000000008';
+
 -- F. P5: zero linhas e nenhuma RPC da equipe --------------------------------------------------
 select tests.authenticate_as('70000000-0000-4000-8000-000000000001');
 select is(pg_temp.visible_rows(), '', 'F1: o aluno lê ZERO linhas em todas as tabelas de public por SELECT direto');
@@ -644,7 +653,8 @@ select throws_ok($$ select * from public.portal_overview('portal-a', 'c0000000-0
   'J4: sem acesso, o início dá not_found');
 reset role;
 select is((select count(*)::int from public.audit_logs where entity = 'students' and action = 'update'
-           and academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and (old_data ->> 'profile_id') is not null and (new_data ->> 'profile_id') is null), 1,
+           and academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and entity_id = 'c0000000-0000-4000-8000-000000000001'
+           and (old_data ->> 'profile_id') is not null and (new_data ->> 'profile_id') is null), 1,
   'J5: a revogação do acesso é auditada');
 
 -- K. P10: dono e admin de B -----------------------------------------------------------------------
