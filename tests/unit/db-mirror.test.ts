@@ -1215,6 +1215,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
     certificate_candidates: "seeCertificates",
     // Modelo do certificado: só o dono (D-S6-3). set_degree_certificates é só do Super Admin.
     save_certificate_settings: "editCertificateSettings",
+    // Sprint 06b. Histórico de alterações e as pessoas do filtro: só o dono (D-S6-4).
+    audit_feed: "seeAudit",
+    audit_actors: "seeAudit",
   };
 
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;

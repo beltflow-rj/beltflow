@@ -1,4 +1,4 @@
-import { ArrowUpRight, Award, GraduationCap, UserCog } from "lucide-react";
+import { ArrowUpRight, Award, GraduationCap, History, UserCog } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
+import { auditHistoryPath } from "@/components/audit/view";
 import { certificateSettingsPath } from "@/components/certificates/view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateSettingsAction } from "@/features/academy/actions";
@@ -135,6 +136,15 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 tone="purple"
                 title="Equipe"
                 text="Convites, papéis e quem aprova graduações."
+              />
+            ) : null}
+            {can.seeAudit(role) ? (
+              <ShortcutCard
+                href={auditHistoryPath(academy.slug)}
+                icon={<History />}
+                tone="navy"
+                title="Histórico de alterações"
+                text="Ver histórico: quem mudou o quê na academia, e quando. Só você, o dono, vê."
               />
             ) : null}
           </ul>

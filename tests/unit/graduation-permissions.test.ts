@@ -63,12 +63,18 @@ const SPRINT_06A: Permission[] = [
   "seeCertificateSettings",
   "editCertificateSettings",
 ];
+// Sprint 06b (histórico de alterações), testada abaixo e no db-mirror.
+const SPRINT_06B: Permission[] = ["seeAudit"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05 e 06a", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a e 06b", () => {
     expect(Object.keys(can).sort()).toEqual(
-      [...SPRINT_02, ...SPRINT_03, ...SPRINT_04, ...SPRINT_05, ...SPRINT_06A].sort(),
+      [...SPRINT_02, ...SPRINT_03, ...SPRINT_04, ...SPRINT_05, ...SPRINT_06A, ...SPRINT_06B].sort(),
     );
+  });
+
+  it("seeAudit: só o dono (D-S6-4)", () => {
+    expect(ROLES.filter((role) => can.seeAudit(role))).toEqual(["owner"]);
   });
 
   for (const permission of SPRINT_04) {

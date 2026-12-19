@@ -71,7 +71,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 **Riscos aceitos (documentados, sem mudança nesta sprint):**
 - Uma RPC responde "sem permissão" para UUID de outra academia e "não encontrado" para UUID inexistente. Revela a existência, mas exige um UUID v4 vazado.
 - Excluir um aluno pelo Studio apaga em cascata o histórico e os vínculos. Só operadores podem fazer isso; o fluxo de exclusão da LGPD precisa tratar o caso.
-- `audit_logs` guarda cópias completas das linhas, com dados pessoais (leitura só por dono e admin). A redação e a retenção entram no fluxo de exclusão.
+- `audit_logs` guarda cópias completas das linhas, com dados pessoais. Desde a Sprint 06b ninguém da academia lê as linhas: só o dono vê o histórico, pelo mapa que esconde os campos sensíveis. A redação e a retenção entram no fluxo de exclusão.
 - O termo buscado (nome do aluno) vai na URL (`?q=`) e pode ficar no histórico do navegador e nos logs de hospedagem. A retenção de logs será definida no deploy.
 - `create_guardian` continua aberto ao professor, como no plano. Sem vínculo, o cadastro fica solto; o fundador decide se fecha.
 
@@ -178,6 +178,18 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - **Rota própria das marcações** (`POST /app/[slug]/attendance/[sessionId]/marks`): conferência de origem (403 para outro site, `Origin: null` e `Sec-Fetch-Site: cross-site`), só `application/json` (força o preflight), corpo de até 128 KB (413 acima, SEC-AO-02), só as chaves do próprio objeto, a academia e a aula pela URL, a mesma lógica da Server Action (sessão, papel, Zod, aula da academia) e `Cache-Control: no-store`. O proxy deixa passar só esse POST, no caminho exato, sem sessão, para a tela dizer "sessão terminou" em vez de "sem conexão".
 - **Revisão de segurança independente:** 3 achados baixos ou informativos (resíduo no `sessionStorage` depois do "Sair", corpo grande lido antes da sessão, mensagem crua do Zod no `seq`), todos corrigidos com teste.
 
+## Controles implementados (Sprint 06b — histórico de alterações)
+| Controle | Onde | Teste |
+|---|---|---|
+| Sem leitura direta do `audit_logs` (grant e policy removidos; RLS ligada sem policy) | migration `20261225000100` | pgTAP 28 (A1–A3, B1–B3), 02; sabotagens S82 e S83 |
+| Só o dono lê o histórico (D-S6-4); admin, professor, financeiro, dono de outra academia e anônimo recusados; a Super Admin só lê as linhas sem academia | `audit_feed`, `audit_actors`, `can.seeAudit`, página com 404 | pgTAP 28 (C), db-mirror, mutações A01–A03, E2E `audit.spec.ts` |
+| Texto montado no banco por um mapa com negação por padrão; campo sensível nunca mostra conteúdo | `private.audit_field_map` | pgTAP 28 (D), teste estático `audit-map.test.ts`, mutações A05–A08, sabotagens S89–S91, E2E |
+| O nome de quem não é da academia (equipe BeltFlow, mesmo depois de sair) aparece como "Equipe BeltFlow" | `private.audit_actor_name` | pgTAP 28 (E3, E4, E14), S99, S104 |
+| Filtros só como parâmetros (`EXECUTE ... USING` com texto fixo); cursor, tipo e período conferidos no banco e no servidor | `audit_feed`, `src/features/audit/actions.ts`, `src/lib/audit/domain.ts` | pgTAP 28 (F), unitários `audit-domain.test.ts` |
+
+### Revisão de segurança da Sprint 06b (19/12/2026, revisor independente)
+Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe BeltFlow aparecia depois de sair do `platform_admins` (L1) e o de qualquer ator de fora da academia (L2), agora decididos pelo vínculo; valor de enum ou permissão desconhecido saía cru; uma data de fim muito no futuro dava erro bruto do banco (agora `invalid_period`). Conferido e seguro: vazamento de campo (tabela e coluna fora do mapa, só no antes, aluno apagado), assunto de outra academia, papéis, grants das funções privadas, injeção nos filtros e as guardas do app.
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
 - CSP (Content-Security-Policy) ainda não definida — fazer antes do piloto.
@@ -190,4 +202,5 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - Revisão humana de segurança antes do piloto real.
 - Um token de acesso já emitido vale até vencer (1 h), mesmo depois do "Sair", e também grava (SEC2-04 e SEC3-AUTH-09): decidir o prazo do token ao criar o Supabase de produção.
 - Chamada: sem a defesa no banco contra a inversão de marcações (decisão pendente em `docs/DECISIONS.md`), uma resposta perdida com o servidor processando fora de ordem, ou outra conta conectada na mesma aba sem recarregar, ainda pode deixar uma marcação errada sem aviso. São casos raros; recomendação: a defesa no banco antes do piloto.
+- Histórico de alterações: as cópias completas continuam no `audit_logs` (só a tela esconde os campos sensíveis); retenção e redação ainda sem prazo, no fluxo de exclusão.
 - Graduação: a exclusão a pedido do titular (LGPD) vai precisar de uma função própria e auditada que apague os textos do histórico imutável (observação, justificativa, motivo) e as cópias no `audit_logs`; desenhar com o material jurídico antes do piloto.

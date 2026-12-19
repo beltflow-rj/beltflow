@@ -1,5 +1,5 @@
 /* eslint-disable no-console -- script de linha de comando: o console é a saída dele */
-// Teste de mutação do tests/unit/db-mirror.test.ts: prova que o espelho SQL ↔ TypeScript pega
+// Teste de mutação do tests/unit/db-mirror.test.ts (e, desde a 06b, do audit-map.test.ts): prova que o espelho SQL ↔ TypeScript pega
 // divergências. Cada mutação muda UM trecho da migration ou do TypeScript, como alguém faria por
 // engano, roda só o db-mirror e confere que ele falha. Uma mutação que passa ("ESCAPOU") é um
 // buraco no teste; um trecho que não existe mais ("SUMIU") pede a atualização desta lista.
@@ -41,6 +41,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261224000100_certificates.sql",
   "supabase/migrations/20261224000200_certificate_candidates_student.sql",
   "supabase/migrations/20261224000300_certificates_review_fixes.sql",
+  "supabase/migrations/20261225000100_audit_feed.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -53,6 +54,8 @@ const MIGRATIONS = [
 // SQL06R (revisão do banco da 06a) recria o núcleo da emissão, issue_certificate, o lote,
 // revoke_certificate, save_certificate_settings e certificate_candidates: C01 a C06, C10, C12 e C24
 // mutam a versão em vigor, nela.
+// SQL06B (Sprint 06b) cria audit_feed, audit_actors e o mapa do histórico: A01 a A11, pegas pelo
+// db-mirror (papéis) e pelo tests/unit/audit-map.test.ts (mapa, campos sensíveis e rótulos).
 const [
   SQL,
   SQL04,
@@ -67,6 +70,7 @@ const [
   SQL06,
   _SQL06S,
   SQL06R,
+  SQL06B,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -818,6 +822,68 @@ const MUTATIONS = [
     "perform private.require_role(v_pay.academy_id, array['owner', 'financial']::public.academy_role[]);",
     "perform private.require_role(v_pay.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
   ],
+  // Sprint 06b: histórico de alterações (papéis no db-mirror; mapa no audit-map.test.ts).
+  [
+    "A01 audit_feed aceita o admin",
+    SQL06B,
+    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n    v_tz",
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n    v_tz",
+  ],
+  [
+    "A02 audit_actors aceita o admin",
+    SQL06B,
+    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query",
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query",
+  ],
+  [
+    "A03 can.seeAudit aceita o admin",
+    ROLES,
+    'seeAudit: (r: AcademyRole) => r === "owner",',
+    'seeAudit: (r: AcademyRole) => r === "owner" || r === "admin",',
+  ],
+  [
+    "A04 chave invalid_cursor sem tradução",
+    ERRORS,
+    '  invalid_cursor: "Não foi possível carregar mais alterações. Atualize a página.",\n',
+    "",
+  ],
+  [
+    "A05 observação da graduação liberada no mapa",
+    SQL06B,
+    "('graduations', 'notes', 'Observações', false,",
+    "('graduations', 'notes', 'Observações', true,",
+  ],
+  [
+    "A06 telefone do aluno liberado no mapa",
+    SQL06B,
+    "('students', 'phone', 'Telefone', false,",
+    "('students', 'phone', 'Telefone', true,",
+  ],
+  [
+    "A07 coluna auditada sem decisão no mapa",
+    SQL06B,
+    "  ('payments', 'reference', 'Referência', false, true, 'text', null),\n",
+    "",
+  ],
+  [
+    "A08 tabela auditada fora do mapa",
+    SQL06B,
+    "  ('membership_plans', 'payments', 'Plano', 'um plano'),\n",
+    "",
+  ],
+  [
+    "A09 rótulo de enum diferente do app",
+    SQL06B,
+    "('payment_method', 'pix', 'Pix')",
+    "('payment_method', 'pix', 'PIX')",
+  ],
+  ["A10 valor de enum sem rótulo", SQL06B, "  ('student_status', 'cancelled', 'Cancelado'),\n", ""],
+  [
+    "A11 tipo do mapa que a tela não conhece",
+    SQL06B,
+    "('classes', 'settings', 'Turma', 'uma turma')",
+    "('classes', 'turmas', 'Turma', 'uma turma')",
+  ],
 ];
 
 function sandbox() {
@@ -826,6 +892,7 @@ function sandbox() {
     "src",
     "supabase/migrations",
     "tests/unit/db-mirror.test.ts",
+    "tests/unit/audit-map.test.ts",
     "vitest.config.mts",
     "package.json",
   ]) {
@@ -842,7 +909,14 @@ function runMirror(dir) {
   const vitest = path.join(ROOT, "node_modules", "vitest", "vitest.mjs");
   spawnSync(
     process.execPath,
-    [vitest, "run", "tests/unit/db-mirror.test.ts", "--reporter=json", `--outputFile=${report}`],
+    [
+      vitest,
+      "run",
+      "tests/unit/db-mirror.test.ts",
+      "tests/unit/audit-map.test.ts",
+      "--reporter=json",
+      `--outputFile=${report}`,
+    ],
     { cwd: dir, encoding: "utf8" },
   );
   if (!existsSync(report)) return { failed: null, names: [] };
