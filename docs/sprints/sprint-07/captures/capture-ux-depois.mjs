@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- script de verificação: imprime o progresso */
 // Capturas "-depois" das correções de UX da Sprint 07a. Escreve só no banco LOCAL (convites e uma
 // conta de teste); o coordenador roda `npm run db:reset` no fim.
 import { createRequire } from "node:module";
