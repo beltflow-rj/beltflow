@@ -11,7 +11,7 @@
 - **Decisões do fundador (19/12):** dividir em 06a e 06b; certificado na troca de faixa e nos graus só se a academia pedir (ligado pela equipe BeltFlow); **vários modelos de certificado e o dono edita por dentro da BeltFlow** (D-S6-3, muda a decisão de 18/12 só para o certificado; interpretação do Claude em `DECISIONS.md`, para confirmar); histórico de alterações só para o dono.
 - **Contrato entre as frentes:** `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`): 3 modelos (`classic`, `modern`, `minimal`), `certificate_settings` versionada e editada pelo dono, logo no bucket `academy-assets` com políticas iguais às do `student-photos` (sem chave de serviço), migration `20261224000100_certificates.sql`, pgTAP 26, PDF gerado na hora.
 - **Frentes (agentes em segundo plano, cada uma com arquivos próprios):** DESIGN (maquetes em `docs/design/certificado/` com `LAYOUT_SPEC.md`), PDF (biblioteca, Manrope estática, `src/lib/certificates/*`), BANCO (única que roda `db:reset`/`test:db`), APP (permissões, DAL, actions, rotas de PDF), TELAS. O coordenador integra, roda `npm run check`, E2E, revisões e relatório.
-- **Falta do fundador na 06a:** aprovar as maquetes dos 3 modelos antes da versão final do PDF.
+- **Maquetes dos 3 modelos aprovadas pelo fundador (19/12)**, por enquanto. Ele vai mandar exemplos para **mais modelos, totalmente personalizáveis** (texto por texto, linha por linha, logo, estrutura): etapa futura, fora da 06a. A 06a deve deixar fácil acrescentar modelos.
 
 ### Retomar daqui (atualizado em 19/12/2026, manhã)
 **Estado do Git (19/12, tarde, antes dos merges; os PRs #7 e #8 já entraram)**

@@ -29,7 +29,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
   - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8). Relatório: `docs/sprints/SPRINT_05.md`.
 - **Design v2:** referências em `docs/design/referencias-v2/`, direção em `docs/design/DESIGN_V2.md` e o mascote **Beltinho** em `brand/mascot/beltinho/` (WebP em `public/brand/beltinho/`). Aplicar no app depois das confirmações do fundador.
-- **Pendências do fundador:** aprovar as maquetes dos 3 modelos de certificado; confirmar a interpretação da D-S6-3; confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início) e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
+- **Pendências do fundador:** mandar os exemplos dos próximos modelos de certificado (totalmente personalizáveis); confirmar a interpretação da D-S6-3; confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início) e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde). PRs #7 (defesa da chamada) e #8 (Sprint 05) abertos em 19/12/2026, CI verde, esperando merge.
   - `main` ainda só tem o kit de planejamento.
