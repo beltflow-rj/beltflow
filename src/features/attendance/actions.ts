@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import { todayIn } from "@/lib/classes/domain";
 import { attendancePath, classPath, homePath, ROUTE_FILES, rollPath } from "@/lib/classes/paths";
@@ -330,4 +331,38 @@ export async function searchDropInCandidatesAction(
   } catch {
     return { ok: false, error: SEARCH_FAILED };
   }
+}
+
+export type TabClockResult =
+  { ok: true; clock: Record<string, number> } | { ok: false; error: string };
+
+/**
+ * Relógio da aba na aula (attendance_tab_clock): o maior `seq` que o banco já aplicou desta aba em
+ * cada aluno, só das marcações da própria conta. A chamada lê ao abrir (e depois de recarregar)
+ * para recomeçar o contador acima dele: um `seq` repetido seria ignorado pelo banco como velho.
+ */
+export async function attendanceTabClockAction(
+  slug: string,
+  sessionId: string,
+  tabId: string,
+): Promise<TabClockResult> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.seeAttendanceDetails(membership.role)) return { ok: false, error: FORBIDDEN };
+  const ids = z
+    .object({ sessionId: uuidSchema, tabId: uuidSchema })
+    .safeParse({ sessionId, tabId });
+  if (!ids.success) return { ok: false, error: INVALID_SESSION };
+  const outOfScope = await inScope(sessionExists(academy.id, ids.data.sessionId));
+  if (outOfScope) return { ok: false, error: outOfScope };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("attendance_tab_clock", {
+    p_session_id: ids.data.sessionId,
+    p_tab_id: ids.data.tabId,
+  });
+  if (error) return { ok: false, error: translateDbError(error) };
+  return {
+    ok: true,
+    clock: Object.fromEntries((data ?? []).map((r) => [r.student_id, Number(r.seq)])),
+  };
 }

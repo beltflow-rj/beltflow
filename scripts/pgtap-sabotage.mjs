@@ -269,6 +269,37 @@ const SPRINT_04 = [
   ],
 ];
 
+// Defesa no banco contra a inversão de marcações da chamada (20261222000100).
+const ORDERING = [
+  [
+    "S29 reenvio com o mesmo seq passa a gravar",
+    replaceInFunction(
+      "S29",
+      "public.record_attendance(uuid, jsonb)",
+      "and c.tab_id = x.tab_id and c.seq >= x.seq",
+      "and c.tab_id = x.tab_id and c.seq > x.seq",
+    ),
+  ],
+  [
+    "S30 marcação antiga da mesma aba volta a gravar",
+    replaceInFunction(
+      "S30",
+      "public.record_attendance(uuid, jsonb)",
+      "select array_agg(x.tab_id is null or not exists (",
+      "select array_agg(true or not exists (",
+    ),
+  ],
+  [
+    "S31 outra conta na mesma aba grava",
+    replaceInFunction(
+      "S31",
+      "public.record_attendance(uuid, jsonb)",
+      "      and c.tab_id = any (v_tab_ids)\n  ) then raise exception 'session_changed'; end if;",
+      "      and false\n  ) then raise exception 'session_changed'; end if;",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -289,6 +320,11 @@ const GROUPS = [
       "19_graduation_constraints",
     ],
     sabotages: SPRINT_04,
+  },
+  {
+    sprint: "ordem",
+    files: ["14_attendance_rules", "20_attendance_ordering"],
+    sabotages: ORDERING,
   },
 ];
 

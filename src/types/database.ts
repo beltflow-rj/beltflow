@@ -167,6 +167,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"attendance_mark_clock": {
+                  Row: {
+                    "academy_id": string,"applied_at": string,"applied_by": string | null,"seq": number,"session_id": string,"student_id": string,"tab_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"applied_at"?: string,"applied_by"?: string | null,"seq": number,"session_id": string,"student_id": string,"tab_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"applied_at"?: string,"applied_by"?: string | null,"seq"?: number,"session_id"?: string,"student_id"?: string,"tab_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "attendance_mark_clock_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attendance_mark_clock_academy_id_session_id_fkey"
+      columns: ["academy_id","session_id"]
+isOneToOne: false
+      referencedRelation: "class_sessions"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "attendance_mark_clock_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
                 },"audit_logs": {
                   Row: {
                     "academy_id": string | null,"action": string,"actor_id": string | null,"created_at": string,"entity": string,"entity_id": string | null,"id": number,"new_data": Json | null,"old_data": Json | null
@@ -695,6 +727,11 @@ isOneToOne: false
                            },
 "approve_graduation":
 { Args: { "p_degree": number,"p_graduated_on": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_official_exceptions": (string)[],"p_student_id": string }; Returns: string
+                           },
+"attendance_tab_clock":
+{ Args: { "p_session_id": string,"p_tab_id": string }; Returns: {
+              "seq": number,"student_id": string
+            }[]
                            },
 "cancel_session":
 { Args: { "p_reason": string,"p_session_id": string }; Returns: undefined

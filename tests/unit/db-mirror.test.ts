@@ -1164,6 +1164,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Chamada: abrir, marcar, fechar, cancelar a aula e trocar o professor dela.
     open_session: "takeAttendance",
     record_attendance: "takeAttendance",
+    // Relógio da aba (defesa contra a inversão): quem faz a chamada lê o da própria aba.
+    attendance_tab_clock: "seeAttendanceDetails",
     close_session: "takeAttendance",
     cancel_session: "takeAttendance",
     set_session_instructor: "takeAttendance",
