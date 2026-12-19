@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado — Design v2: fundação
+### Alterado
+- **Moldura do app:** barra lateral branca com o logotipo, o cartão da academia, os grupos Academia, Ferramentas e Configurações e, no rodapé, a conta e o "Sair". Item ativo em pílula azul-marinho. No celular, cabeçalho compacto e o menu numa folha. Rótulos novos: "Visão geral", "Frequência", "Graduações"; "Certificados" entra no menu. As rotas não mudaram.
+- **Visão geral:** título grande, "Novo aluno" em laranja, cartão de destaque com a saudação, a data e a ação do momento (com o Beltinho), "Agenda de hoje" com o professor de cada aula, e os indicadores no novo cartão (ícone, rótulo e número grande), com os mesmos dados de antes.
+- **Tokens:** cartões de 24 px com sombra suave, laranja #E45735 na ação principal, tons suaves dos ícones.
+### Adicionado
+- Componentes `PageHeader`, `ActionLink`, `HighlightCard`, `HighlightLink`, `StatCard`, `Beltinho`, `Sheet` e `AppShell` (ver `docs/design/DESIGN_V2.md`).
+### Testes
+- Unitários novos de contraste do v2, saudação e cartão de destaque; E2E atualizados para o menu novo (119 passando e 1 pulado na suíte toda; o único que falhou foi corrigido e passou ao rodar de novo o arquivo dele).
+
 ## Não lançado — Sprint 06a: certificados
 ### Adicionado
 - **Certificado de graduação em PDF:** emitir, baixar e cancelar com motivo pela ficha do aluno. Na Graduação → Certificados, a emissão e a impressão em lote por data. O PDF é gerado na hora, a partir da cópia dos dados do dia, e sai em A4 deitado com fontes embutidas e texto pesquisável.
