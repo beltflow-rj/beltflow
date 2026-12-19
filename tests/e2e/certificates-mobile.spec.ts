@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -77,21 +75,26 @@ test.describe("Sprint 06a — certificados no celular (C8)", () => {
     await expectWithinScreenWidth(page, confirm);
     await expectTapTarget(confirm);
     await confirm.click();
-    await expect(section.getByRole("status")).toHaveText("Certificado emitido.");
+    await expect(section.getByRole("status")).toHaveText(/^Certificado nº \d{4}-\d{4} emitido\.$/);
     expect(taps, "toques antes da confirmação").toBeLessThanOrEqual(2);
     const [certificate] = await certificatesOf(owner, graduationId);
     expect(certificate).toBeDefined();
 
-    // 3. Baixar: 1 toque, e o navegador recebe o PDF.
+    // 3. Baixar: 1 toque, que abre o PDF numa aba nova (B10); o leitor de tela ouve isso.
     const download = section.getByRole("link", {
-      name: `Baixar certificado nº ${certificate!.number} (PDF)`,
+      name: `Baixar certificado nº ${certificate!.number} (PDF) (abre em nova aba)`,
     });
     await expectWithinScreenWidth(page, download);
     await expectTapTarget(download);
-    const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
-    const bytes = readFileSync(await file.path());
+    await expect(download).toHaveAttribute("target", "_blank");
+    await expect(download).toHaveAttribute("rel", /\bnoopener\b/);
+    const response = await page.request.get((await download.getAttribute("href"))!);
+    expect(response.status()).toBe(200);
+    const bytes = Buffer.from(await response.body());
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
-    expect(file.suggestedFilename()).toBe(`certificado-${certificate!.number}.pdf`);
+    expect(response.headers()["content-disposition"]).toContain(
+      `certificado-${certificate!.number}.pdf`,
+    );
 
     // "Cancelar certificado" também é um alvo de 44 px, e o formulário cabe na tela.
     const cancel = section.getByRole("button", { name: /^Cancelar certificado/ });
@@ -124,7 +127,7 @@ test.describe("Sprint 06a — certificados no celular (C8)", () => {
       await expectTapTarget(page.getByLabel(label, { exact: true }));
     }
     await expectTapTarget(page.getByRole("button", { name: "Ver período" }));
-    const batch = page.getByRole("button", { name: /^Emitir todos os certificados de/ }).first();
+    const batch = page.getByRole("button", { name: /^Emitir todos desta data/ }).first();
     await waitForHydration(batch);
     await expectWithinScreenWidth(page, batch);
     await expectTapTarget(batch);
@@ -140,10 +143,11 @@ test.describe("Sprint 06a — certificados no celular (C8)", () => {
     await expectNoHorizontalScroll(page);
     const form = page.getByRole("form", { name: "Modelo do certificado" });
     for (const control of [
-      form.getByRole("button", { name: "Roxo (#6B3FB8)" }),
+      form.getByRole("button", { name: "Roxo da faixa (#6B3FB8)" }),
+      form.getByLabel("Escolher a cor no seletor"),
       form.getByRole("button", { name: /^Inserir \{nome\}/ }),
       form.getByRole("button", { name: "Salvar modelo" }),
-      form.getByRole("link", { name: /^Ver prévia em PDF/ }),
+      form.getByRole("link", { name: /^Ver prévia \(PDF\)/ }),
     ]) {
       await expectWithinScreenWidth(page, control);
       await expectTapTarget(control);
@@ -154,7 +158,7 @@ test.describe("Sprint 06a — certificados no celular (C8)", () => {
     await page.goto(settingsUrl());
     await expect(page.getByText("Só o dono muda o modelo.", { exact: false })).toBeVisible();
     await expectNoHorizontalScroll(page);
-    await expectTapTarget(page.getByRole("link", { name: /^Ver prévia em PDF/ }));
+    await expectTapTarget(page.getByRole("link", { name: /^Ver prévia \(PDF\)/ }));
 
     // Super Admin: o interruptor da plataforma.
     await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);

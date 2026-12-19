@@ -42,6 +42,9 @@ import {
   studentUrl,
 } from "./certificates-helpers";
 
+/** Confirmação da emissão na ficha: "Certificado nº 2026-0004 emitido.". */
+const ISSUED_ONE = /^Certificado nº \d{4}-\d{4} emitido\.$/;
+
 // Sprint 06a — certificados de graduação (plano, seção 7: C1, C4, C5, C6; o C8 está em
 // certificates-mobile.spec.ts). Roda no projeto "desktop". Re-executável sem `npm run db:reset`:
 // cada teste cria os próprios alunos e graduações, e o afterEach anula as graduações (o que
@@ -98,7 +101,7 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
       .getByRole("button", { name: "Confirmar emissão" });
     await expect(confirm).toBeFocused();
     await confirm.click();
-    await expect(section.getByRole("status")).toHaveText("Certificado emitido.");
+    await expect(section.getByRole("status")).toHaveText(ISSUED_ONE);
 
     const [certificate] = await certificatesOf(owner, graduationId);
     expect(certificate).toBeDefined();
@@ -110,7 +113,7 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     await expect(section.getByRole("button", { name: /^Emitir certificado/ })).toHaveCount(0);
 
     const download = section.getByRole("link", {
-      name: `Baixar certificado nº ${certificate!.number} (PDF)`,
+      name: `Baixar certificado nº ${certificate!.number} (PDF) (abre em nova aba)`,
     });
     await expect(download).toBeVisible();
     const href = await hrefOf(download);
@@ -147,7 +150,7 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
       button.click();
       button.click();
     });
-    await expect(section.getByRole("status")).toHaveText("Certificado emitido.");
+    await expect(section.getByRole("status")).toHaveText(ISSUED_ONE);
     await page.reload();
     await expect(graduationSection(page).getByText(/^Certificado nº \d{4}-\d{4}$/)).toHaveCount(1);
     const certificates = await certificatesOf(owner, graduationId);
@@ -222,9 +225,7 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     await waitForHydration(issue);
     await issue.click();
     await section.getByRole("button", { name: "Confirmar emissão" }).click();
-    await expect(
-      section.getByRole("status").filter({ hasText: "Certificado emitido." }),
-    ).toBeVisible();
+    await expect(section.getByRole("status").filter({ hasText: ISSUED_ONE })).toBeVisible();
     const all = await certificatesOf(owner, graduationId);
     expect(all).toHaveLength(2);
     expect(all[0]!.id).toBe(firstId);
@@ -234,6 +235,10 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     expect(all[1]!.number).not.toBe(first!.number);
     await expect(section).toContainText(`Certificado nº ${all[1]!.number}`);
     await expect(revokedList).toContainText(`Certificado nº ${first!.number}`);
+    // O cancelado que não é mais o "da linha" continua com o nome de quem cancelou (M6), e a
+    // linha não repete "Cancelado".
+    await expect(revokedList).toContainText("Por Professora Convidada (teste), em");
+    await expect(revokedList.getByText("Cancelado", { exact: true })).toHaveCount(1);
 
     // Cancelar de novo o mesmo certificado: recusado.
     const again = await approver.rpc("revoke_certificate", {
@@ -254,7 +259,9 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     await page.goto(studentUrl(studentId));
     const section = graduationSection(page);
     await expect(section).toContainText(`Certificado nº ${certificate!.number}`);
-    const voidButton = section.getByRole("button", { name: `Anular: ${stepLabel(graduatedOn)}` });
+    const voidButton = section.getByRole("button", {
+      name: `Anular graduação: ${stepLabel(graduatedOn)}`,
+    });
     await waitForHydration(voidButton);
     await voidButton.click();
     const reason = `Faixa lançada no aluno errado (${letterSuffix()}).`;
@@ -332,17 +339,24 @@ test.describe("Sprint 06a — tela Certificados", () => {
       await expect(pendingRegion.getByRole("link", { name: n, exact: true })).toBeVisible();
     }
     const trigger = pendingRegion.getByRole("button", {
-      name: `Emitir todos os certificados de ${dateLabel}`,
+      name: `Emitir todos desta data (${dateLabel})`,
     });
     await waitForHydration(trigger);
     await trigger.click();
     const form = pendingRegion.getByRole("form", {
-      name: `Emitir todos os certificados de ${dateLabel}`,
+      name: `Emitir todos desta data (${dateLabel})`,
     });
     await form.getByRole("button", { name: "Confirmar emissão" }).click();
-    // A confirmação "N certificados emitidos." some junto com o grupo da data, que sai de "Sem
-    // certificado" quando todos são emitidos (achado de UX, ver o relatório): o teste confere o
-    // resultado na lista e no banco.
+    // O grupo da data sai de "Sem certificado"; a confirmação fica na região da página, abaixo
+    // do filtro, com o foco (achados A1 e A2 da revisão de UX).
+    const flash = page.getByRole("status").filter({ hasText: "em Emitidos, mais abaixo." });
+    // Pelo menos os 2 do teste (outro teste pode ter graduado alguém na mesma data).
+    await expect(flash).toHaveText(
+      new RegExp(
+        `^\\d+ certificados de ${dateLabel} emitidos\\. Eles estão em Emitidos, mais abaixo\\.$`,
+      ),
+    );
+    await expect(flash).toBeFocused();
     await expect(pendingRegion.getByRole("link", { name: names[0]!, exact: true })).toHaveCount(0);
 
     for (const n of names) {
@@ -361,7 +375,7 @@ test.describe("Sprint 06a — tela Certificados", () => {
     expect(active.length).toBeGreaterThanOrEqual(names.length);
 
     const print = issuedRegion.getByRole("link", {
-      name: `Baixar para imprimir os certificados de ${dateLabel} (PDF)`,
+      name: `Baixar para imprimir os certificados de ${dateLabel} (PDF) (abre em nova aba)`,
     });
     const href = await hrefOf(print);
     expect(href).toBe(printUrl(date));
@@ -381,6 +395,44 @@ test.describe("Sprint 06a — tela Certificados", () => {
     });
     expect(again.error, again.error?.message).toBeNull();
     expect(again.data).toBe(0);
+  });
+
+  test("'Emitir certificado' de uma linha: a confirmação, com o número, fica visível depois de a linha ir para 'Emitidos' (A2)", async ({
+    page,
+  }) => {
+    const owner = await supabaseAs(DEMO.owner);
+    const today = todayInAcademy();
+    const date = addDays(today, -(10 + Math.floor(Math.random() * 70)));
+    const name = `Aluna Linha ${letterSuffix()}`;
+    const { graduationId } = await graduatedStudent(owner, name, { graduatedOn: date });
+    const dateLabel = formatDateBR(date);
+
+    await loginAs(page, DEMO.owner);
+    await page.goto(certificatesUrl({ from: date, to: date }));
+    const pendingRegion = page.getByRole("region", { name: /^Sem certificado/ });
+    const issuedRegion = page.getByRole("region", { name: /^Emitidos/ });
+    const issue = pendingRegion.getByRole("button", {
+      name: `Emitir certificado: ${name}, Azul em ${dateLabel}`,
+    });
+    await waitForHydration(issue);
+    await issue.click();
+    await pendingRegion
+      .getByRole("form", { name: `Emitir certificado: ${name}, Azul em ${dateLabel}` })
+      .getByRole("button", { name: "Confirmar emissão" })
+      .click();
+
+    await expect(issuedRegion.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(pendingRegion.getByRole("link", { name, exact: true })).toHaveCount(0);
+    const [certificate] = await certificatesOf(owner, graduationId);
+    expect(certificate).toBeDefined();
+    const flash = page
+      .getByRole("status")
+      .filter({ hasText: `Certificado nº ${certificate!.number} de ${name} emitido.` });
+    await expect(flash).toHaveText(
+      `Certificado nº ${certificate!.number} de ${name} emitido. Ele está em Emitidos.`,
+    );
+    await expect(flash).toBeVisible();
+    await expect(flash).toBeFocused();
   });
 });
 
@@ -404,7 +456,7 @@ test.describe("Sprint 06a — papéis nos certificados (C5)", () => {
       const section = graduationSection(page);
       await expect(section).toContainText(`Certificado nº ${certificate!.number}`);
       const download = section.getByRole("link", {
-        name: `Baixar certificado nº ${certificate!.number} (PDF)`,
+        name: `Baixar certificado nº ${certificate!.number} (PDF) (abre em nova aba)`,
       });
       await expectPdf(await getWithSession(page, await hrefOf(download)));
       await expect(section.getByRole("button", { name: /^Cancelar certificado/ })).toHaveCount(0);
@@ -498,14 +550,37 @@ test.describe("Sprint 06a — modelo do certificado", () => {
 
       await form.locator("label").filter({ hasText: "Minimalista" }).click();
       await expect(form.getByRole("radio", { name: /Minimalista/ })).toBeChecked();
-      await form.getByRole("button", { name: "Roxo (#6B3FB8)" }).click();
-      await expect(form.getByLabel("Código da cor")).toHaveValue("#6B3FB8");
+      // Cor: clara demais (abaixo de 3:1) segura o envio; entre 3:1 e 4,5:1, só o aviso (M3).
+      const hex = form.getByLabel("Outra cor (código)");
+      await hex.fill("#AAAAAA");
+      await hex.blur();
+      await expect(
+        form.getByText(
+          "Essa cor fica clara demais no papel branco e o texto não vai aparecer bem. Escolha uma mais escura.",
+        ),
+      ).toBeVisible();
+      await expect(form.getByText("Cor escolhida: personalizada (#AAAAAA)")).toBeVisible();
+      await form.getByRole("button", { name: "Salvar modelo" }).click();
+      await expect(hex).toBeFocused();
+      await expect(hex).toHaveAttribute("aria-invalid", "true");
+      await hex.fill("#808080");
+      await expect(hex).not.toHaveAttribute("aria-invalid", "true");
+      await expect(form.getByText(/^Essa cor fica clara demais/)).toBeVisible();
+      await form.getByRole("button", { name: "Roxo da faixa (#6B3FB8)" }).click();
+      await expect(hex).toHaveValue("#6B3FB8");
+      await expect(form.getByText("Cor escolhida: Roxo da faixa")).toBeVisible();
+      await expect(form.getByText(/^Essa cor fica clara demais/)).toHaveCount(0);
       await form.getByLabel("Título", { exact: true }).fill(title);
       const body = form.getByLabel("Texto", { exact: true });
       await body.fill("Certificamos que {nome}, de {idade} anos, recebeu a {faixa} em {data}.");
+      // O campo desconhecido aparece no próprio campo, na hora, e segura o envio (M2).
+      await expect(
+        form.getByText(
+          "O campo {idade} não existe. Use {nome}, {faixa}, {data}, {cidade} ou {academia}.",
+        ),
+      ).toBeVisible();
       await form.getByRole("button", { name: "Salvar modelo" }).click();
-      await expect(form.getByRole("alert").first()).toHaveText("Revise os campos destacados.");
-      await expect(form.getByText(/^Campo desconhecido no texto: \{idade\}\./)).toBeVisible();
+      await expect(body).toBeFocused();
       expect((await currentSettings(owner)).version).toBe(before.version);
 
       await body.fill("Certificamos que {nome} recebeu a ");
@@ -513,6 +588,10 @@ test.describe("Sprint 06a — modelo do certificado", () => {
       await expect(body).toHaveValue("Certificamos que {nome} recebeu a {faixa}");
       await body.press("End");
       await body.pressSequentially(" em {data}, na {academia}.");
+      // Prévia ao vivo do texto, com o aluno fictício (M1).
+      await expect(
+        form.getByText(/^Fica assim: Certificamos que Aluno Exemplo recebeu a faixa azul em \d/),
+      ).toBeVisible();
       const signatures = Array.isArray(before.extra_signatures)
         ? before.extra_signatures.length
         : 0;
@@ -525,7 +604,9 @@ test.describe("Sprint 06a — modelo do certificado", () => {
         .setInputFiles("public/brand/beltflow-icone-app-192.png");
       await expect(form.getByRole("img", { name: "Prévia do logo" })).toBeVisible();
       await form.getByRole("button", { name: "Salvar modelo" }).click();
-      await expect(form.getByRole("status")).toHaveText("Modelo do certificado salvo.");
+      await expect(form.getByRole("status").filter({ hasText: "Modelo salvo." })).toHaveText(
+        "Modelo salvo. Os próximos certificados saem assim; os já emitidos não mudam.",
+      );
 
       const saved = await currentSettings(owner);
       expect(saved.version).toBe(before.version + 1);
@@ -542,7 +623,7 @@ test.describe("Sprint 06a — modelo do certificado", () => {
       await expect(page.getByText(`Versão ${saved.version} em uso.`)).toBeVisible();
 
       const preview = form.getByRole("link", {
-        name: `Ver prévia em PDF do modelo salvo (versão ${saved.version})`,
+        name: `Ver prévia (PDF) do modelo salvo, versão ${saved.version}`,
       });
       const bytes = await expectPdf(await getWithSession(page, await hrefOf(preview)));
       checkPdfFile(bytes, testInfo, "previa-dono", 1);
@@ -560,7 +641,7 @@ test.describe("Sprint 06a — modelo do certificado", () => {
       await expect(page.getByRole("button", { name: "Salvar modelo" })).toHaveCount(0);
       await expect(page.locator('input[type="file"]')).toHaveCount(0);
       const adminPreview = page.getByRole("link", {
-        name: `Ver prévia em PDF do modelo salvo (versão ${saved.version})`,
+        name: `Ver prévia (PDF) do modelo salvo, versão ${saved.version}`,
       });
       await expectPdf(await getWithSession(page, await hrefOf(adminPreview)));
       // O banco recusa a gravação do admin.
@@ -679,7 +760,7 @@ test.describe("Sprint 06a — certificado nos graus (plataforma)", () => {
       await waitForHydration(issue);
       await issue.click();
       await graduationSection(page).getByRole("button", { name: "Confirmar emissão" }).click();
-      await expect(graduationSection(page).getByRole("status")).toHaveText("Certificado emitido.");
+      await expect(graduationSection(page).getByRole("status")).toHaveText(ISSUED_ONE);
       expect(await certificatesOf(owner, graduationId)).toHaveLength(1);
 
       // Desliga de novo pela tela.
