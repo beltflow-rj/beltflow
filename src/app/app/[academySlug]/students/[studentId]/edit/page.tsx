@@ -1,8 +1,10 @@
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft, IdCard, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/app/page-header";
+import { StatIcon } from "@/components/app/stat-card";
 import { StudentForm } from "@/components/students/student-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateStudentAction } from "@/features/students/actions";
@@ -48,28 +50,28 @@ export default async function EditStudentPage({
   const detailHref = `/app/${academy.slug}/students/${student.id}`;
 
   return (
-    <div className="mt-2 grid gap-6">
+    <div className="grid gap-6 lg:gap-8">
       <Link
         href={detailHref}
-        className="text-primary inline-flex min-h-10 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
+        className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Ficha do aluno
       </Link>
 
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Editar aluno</h1>
-          <p className="text-muted-foreground mt-1 text-sm break-words">
+      <PageHeader
+        title="Editar aluno"
+        description={
+          <>
             {student.fullName}, matrícula {formatRegistration(student.registrationNumber)}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {student.archived ? (
         <div
           role="status"
-          className="bg-muted flex max-w-2xl items-start gap-2 rounded-lg p-3 text-sm"
+          className="bg-warning-soft flex max-w-3xl items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
         >
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
@@ -82,12 +84,23 @@ export default async function EditStudentPage({
         </div>
       ) : null}
 
-      <Card className="max-w-2xl">
+      <Card className="max-w-3xl sm:[--card-spacing:--spacing(8)]">
         <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg">Dados do aluno</h2>
-          </CardTitle>
-          <CardDescription>Status, responsáveis e foto ficam na ficha do aluno.</CardDescription>
+          <div className="flex min-w-0 items-center gap-3">
+            <StatIcon>
+              <IdCard />
+            </StatIcon>
+            <div className="grid min-w-0 gap-0.5">
+              <CardTitle>
+                <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em]">
+                  Dados do aluno
+                </h2>
+              </CardTitle>
+              <CardDescription>
+                Status, responsáveis e foto ficam na ficha do aluno.
+              </CardDescription>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           <StudentForm
