@@ -466,7 +466,7 @@ export default async function StudentPage({
           )}
 
           {finance.ok && finance.value === null ? null : (
-            <Card>
+            <Card id="mensalidades" className="scroll-mt-4">
               <CardHeader>
                 <SectionTitle>Mensalidades</SectionTitle>
               </CardHeader>

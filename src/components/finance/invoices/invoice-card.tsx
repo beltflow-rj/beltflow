@@ -19,7 +19,7 @@ type Props = {
   today: string;
 };
 
-/** Uma mensalidade da lista: aluno (link para a ficha), plano, vencimento, valores e situação. */
+/** Uma mensalidade da lista: aluno (link para a seção Mensalidades da ficha), plano, vencimento, valores e situação. */
 export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Props) {
   const actions = invoiceRowActions(invoice, canManage);
   const cancelled = invoice.status === "cancelled";
@@ -28,7 +28,7 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1 basis-48">
           <Link
-            href={studentPath(slug, invoice.studentId)}
+            href={`${studentPath(slug, invoice.studentId)}#mensalidades`}
             className="text-primary inline-flex min-h-11 items-center font-semibold wrap-anywhere underline-offset-4 hover:underline"
           >
             {invoice.studentName}
