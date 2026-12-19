@@ -1,0 +1,93 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Route Handler das marcações da chamada (attendance/[sessionId]/marks/route.ts): conferência de
+// origem (sem a das Server Actions), só JSON, e o mesmo núcleo de recordAttendanceAction, com a
+// academia e a aula vindas da URL.
+
+const mocks = vi.hoisted(() => ({
+  record: vi.fn(async () => ({ ok: true as const, saved: 1, at: 5 })),
+}));
+vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
+
+const { MARKS_BODY_MAX_BYTES, POST } =
+  await import("@/app/app/[academySlug]/attendance/[sessionId]/marks/route");
+
+const SESSION = "eeeeeeee-0000-4000-8000-000000000001";
+const URL_ = `http://localhost:3000/app/academia-demo/attendance/${SESSION}/marks`;
+const params = Promise.resolve({ academySlug: "academia-demo", sessionId: SESSION });
+const body = { userId: "u", entries: [{ studentId: "s", status: "absent", tabId: "t", seq: 1 }] };
+
+function request(headers: Record<string, string>, payload: string = JSON.stringify(body)) {
+  return new NextRequest(URL_, {
+    method: "POST",
+    headers: { host: "localhost:3000", ...headers },
+    body: payload,
+  });
+}
+
+beforeEach(() => {
+  mocks.record.mockClear();
+});
+
+describe("POST .../attendance/[sessionId]/marks", () => {
+  it("da própria página: grava pelo núcleo, com a academia e a aula da URL, e responde JSON sem cache", async () => {
+    const response = await POST(
+      request({ origin: "http://localhost:3000", "content-type": "application/json" }),
+      { params },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ ok: true, saved: 1, at: 5 });
+    expect(mocks.record).toHaveBeenCalledWith("academia-demo", SESSION, body.entries, "u");
+  });
+
+  it("de outro site: recusa sem gravar", async () => {
+    const cases: Record<string, string>[] = [
+      { origin: "https://outro.site", "content-type": "application/json" },
+      { origin: "null", "content-type": "application/json" },
+      { "sec-fetch-site": "cross-site", "content-type": "application/json" },
+    ];
+    for (const headers of cases) {
+      const response = await POST(request(headers), { params });
+      expect(response.status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it("sem JSON (formulário de outro site, corpo quebrado): recusa sem gravar", async () => {
+    const form = await POST(
+      request({ origin: "http://localhost:3000", "content-type": "text/plain" }),
+      { params },
+    );
+    expect(form.status).toBe(415);
+    const broken = await POST(
+      request({ origin: "http://localhost:3000", "content-type": "application/json" }, "{"),
+      { params },
+    );
+    expect(broken.status).toBe(400);
+    expect(await broken.json()).toMatchObject({ ok: false });
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it("corpo sem os campos: o núcleo recebe undefined (e recusa pela sessão ou pelo Zod)", async () => {
+    await POST(
+      request({ origin: "http://localhost:3000", "content-type": "application/json" }, "[1]"),
+      { params },
+    );
+    expect(mocks.record).toHaveBeenCalledWith("academia-demo", SESSION, undefined, undefined);
+  });
+
+  it("corpo acima do teto (SEC-AO-02): recusa sem interpretar nem gravar, com ou sem Content-Length", async () => {
+    const big = JSON.stringify({ ...body, pad: "x".repeat(MARKS_BODY_MAX_BYTES) });
+    const headers = { origin: "http://localhost:3000", "content-type": "application/json" };
+    const declared = await POST(
+      request({ ...headers, "content-length": String(big.length) }, big),
+      { params },
+    );
+    expect(declared.status).toBe(413);
+    const undeclared = await POST(request(headers, big), { params });
+    expect(undeclared.status).toBe(413);
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+});

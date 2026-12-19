@@ -176,6 +176,49 @@ describe("F1: id de outra academia não chega à RPC", () => {
   });
 });
 
+describe("defesa contra a inversão: o id da aba e o seq de cada marcação chegam à RPC", () => {
+  const TAB = "bbbbbbbb-0000-4000-8000-000000000001";
+
+  it("com tabId e seq, o item vai com tab_id e seq (em minúsculas, nada mais)", async () => {
+    mocks.rpc.mockResolvedValue({ data: 1, error: null });
+    const result = await recordAttendanceAction(
+      "academia-a",
+      SESSION_ID,
+      [
+        {
+          studentId: STUDENT_ID,
+          status: "absent",
+          tabId: TAB.toUpperCase(),
+          seq: 1_797_000_000_123,
+        },
+      ],
+      USER.id,
+    );
+    expect(result).toMatchObject({ ok: true, saved: 1 });
+    expect(mocks.rpc).toHaveBeenCalledWith("record_attendance", {
+      p_session_id: SESSION_ID,
+      p_entries: [
+        { student_id: STUDENT_ID, status: "absent", tab_id: TAB, seq: 1_797_000_000_123 },
+      ],
+    });
+  });
+
+  it("só um dos dois, seq inválido ou id de aba inválido: recusa antes da RPC", async () => {
+    for (const entry of [
+      { studentId: STUDENT_ID, status: "absent" as const, tabId: TAB },
+      { studentId: STUDENT_ID, status: "absent" as const, seq: 3 },
+      { studentId: STUDENT_ID, status: "absent" as const, tabId: TAB, seq: 0 },
+      { studentId: STUDENT_ID, status: "absent" as const, tabId: TAB, seq: 1.5 },
+      { studentId: STUDENT_ID, status: "absent" as const, tabId: "aba", seq: 3 },
+    ]) {
+      mocks.rpc.mockClear();
+      const result = await recordAttendanceAction("academia-a", SESSION_ID, [entry], USER.id);
+      expect(result.ok, JSON.stringify(entry)).toBe(false);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe("F2: a falha da marcação diz a chave do erro", () => {
   it("record_attendance recusou um aluno: devolve a mensagem e o código", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "student_not_eligible" } });

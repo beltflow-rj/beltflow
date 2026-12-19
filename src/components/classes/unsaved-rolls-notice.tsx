@@ -112,7 +112,7 @@ export function FailedRoll({ roll }: { roll: LeftRoll }) {
 
 /**
  * Chamada que saiu da tela com gravação ainda a caminho: uma linha discreta e o caminho de volta
- * ("Voltar para a chamada"), que importa quando uma requisição ficou presa e a fila espera.
+ * ("Voltar para a chamada"), que importa quando uma requisição ficou presa.
  */
 export function SavingRoll({ roll }: { roll: LeftRoll }) {
   const { lead, tail } = savingParts(roll.saving);

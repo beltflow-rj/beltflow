@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { marksPath, parseMarksResponse, postMarks } from "@/components/classes/roll-send";
+
+// Caminho próprio das marcações da chamada no navegador (roll-send.ts).
+
+const SESSION = "eeeeeeee-0000-4000-8000-000000000001";
+const USER = "dddddddd-0000-4000-8000-00000000000a";
+const TAB = "bbbbbbbb-0000-4000-8000-000000000001";
+const ANA = "aaaaaaaa-0000-4000-8000-000000000004";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("resposta do caminho próprio", () => {
+  it("aceita só o formato da gravação (sucesso ou recusa)", () => {
+    expect(parseMarksResponse({ ok: true, saved: 1, at: 5 })).toEqual({
+      ok: true,
+      saved: 1,
+      at: 5,
+    });
+    expect(parseMarksResponse({ ok: true, saved: 0 })).toEqual({ ok: true, saved: 0 });
+    expect(
+      parseMarksResponse({ ok: false, error: "Prazo.", code: "correction_window_expired" }),
+    ).toEqual({
+      ok: false,
+      error: "Prazo.",
+      code: "correction_window_expired",
+    });
+    expect(parseMarksResponse({ ok: false, error: "Erro." })).toEqual({
+      ok: false,
+      error: "Erro.",
+    });
+    // Campos estranhos não passam adiante.
+    expect(parseMarksResponse({ ok: true, saved: 2, at: "x", extra: 1 })).toEqual({
+      ok: true,
+      saved: 2,
+    });
+  });
+
+  it("qualquer outra coisa é erro (a fila trata como sem resposta), nunca sucesso", () => {
+    for (const body of [
+      null,
+      "ok",
+      1,
+      {},
+      { ok: true },
+      { ok: true, saved: "1" },
+      { ok: false },
+      { ok: "true", saved: 1 },
+    ]) {
+      expect(() => parseMarksResponse(body), JSON.stringify(body)).toThrow();
+    }
+  });
+});
+
+describe("postMarks", () => {
+  const marks = [{ studentId: ANA, status: "absent" as const, tabId: TAB, seq: 12 }];
+
+  it("manda JSON na mesma origem, sem cache e sem seguir redirecionamento, com o usuário e as marcações", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ ok: true, saved: 1, at: 9 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(postMarks("academia-demo", SESSION, USER, marks)).resolves.toEqual({
+      ok: true,
+      saved: 1,
+      at: 9,
+    });
+    expect(marksPath("academia-demo", SESSION)).toBe(
+      `/app/academia-demo/attendance/${SESSION}/marks`,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(`/app/academia-demo/attendance/${SESSION}/marks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: USER, entries: marks }),
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    });
+  });
+
+  it("página de erro, redirecionamento ou rede fora: rejeita", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html>erro</html>", { status: 500 })),
+    );
+    await expect(postMarks("academia-demo", SESSION, USER, marks)).rejects.toThrow();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    await expect(postMarks("academia-demo", SESSION, USER, marks)).rejects.toThrow();
+  });
+});

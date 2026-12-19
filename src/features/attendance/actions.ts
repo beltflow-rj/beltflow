@@ -2,31 +2,31 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import { todayIn } from "@/lib/classes/domain";
 import { attendancePath, classPath, homePath, ROUTE_FILES, rollPath } from "@/lib/classes/paths";
-import { openSessionArgs, recordAttendanceArgs } from "@/lib/classes/payloads";
+import { FORBIDDEN, inScope, recordAttendance } from "@/features/attendance/record-attendance";
+import { openSessionArgs } from "@/lib/classes/payloads";
 import type {
   AttendanceEntryInput,
   CandidateSearchResult,
   DropInCandidate,
   RecordAttendanceResult,
 } from "@/lib/classes/results";
-import { getCurrentUser } from "@/lib/auth/session";
 import { searchQuerySchema } from "@/lib/classes/search";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { searchDropInCandidates } from "@/lib/data/attendance";
 import { classExists, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
+import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import {
   cancelSessionSchema,
   openSessionSchema,
-  recordAttendanceSchema,
   sessionInstructorSchema,
 } from "@/lib/validations/classes";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -38,21 +38,6 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // e o id da aula ou da turma é conferido contra a academia da URL antes da RPC (inScope). Os
 // caminhos revalidados e o redirecionamento usam o slug canônico da academia, nunca o recebido.
 
-const FORBIDDEN = translateDbError({ message: "forbidden" });
-const NOT_FOUND = translateDbError({ message: "not_found" });
-/**
- * A marcação chegou sem sessão (ela venceu ou foi encerrada). A chamada mostra "Entrar de novo"
- * junto (navegação suave: a memória da aba fica), e a marcação espera nela até a pessoa voltar.
- */
-const SESSION_EXPIRED =
-  "Sua sessão terminou. Toque em Entrar de novo: a marcação fica guardada nesta aba até você voltar.";
-/**
- * A marcação chegou com a sessão de outro usuário (outra pessoa entrou na mesma aba). Quem lê é
- * quem fez a chamada: "Tentar de novo" daria o mesmo erro enquanto a outra conta estiver
- * conectada, então o caminho é entrar de novo com a própria conta (a chamada mostra o link).
- */
-const SESSION_CHANGED =
-  "Outra conta entrou neste aparelho, e a marcação não foi salva. Toque em Entrar de novo para voltar à sua conta.";
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const INVALID_SESSION = "Aula inválida.";
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
@@ -69,18 +54,6 @@ function revalidateSessionViews(
   revalidatePath(ROUTE_FILES.classPage, "page");
   // Faltas novas mudam a frequência na ficha dos alunos.
   if (opts.students) revalidatePath(ROUTE_FILES.studentPage, "page");
-}
-
-/**
- * O id que veio do cliente é desta academia? null = sim; senão, a mensagem a mostrar ("não
- * encontrado" para id de outra academia ou inexistente, sem dizer qual dos dois).
- */
-async function inScope(check: Promise<boolean>): Promise<string | null> {
-  try {
-    return (await check) ? null : NOT_FOUND;
-  } catch {
-    return GENERIC_ERROR;
-  }
 }
 
 const OPEN_SESSION_FIELDS = [
@@ -140,22 +113,10 @@ export async function openSessionAction(
 }
 
 /**
- * Grava marcações de uma aula (record_attendance), um aluno ou vários (até 300) por vez:
- * argumentos simples, chamada direto pelo componente da chamada a cada toque. status null apaga
- * a marcação (use só para "Remover avulso"). NÃO revalida nada: a tela mantém o próprio estado
- * (otimista) sem recarregar. `saved` = linhas que mudaram de fato; `at`, o instante do servidor
- * depois da gravação (a chamada o compara com o instante do retrato da página). Na falha da RPC,
- * `code` traz a chave do erro, só quando é uma das nossas (dbErrorKey): a RPC recusou, e nada foi
- * gravado. Com a aula conferida nesta academia, "not_found" é de um aluno, e a chamada isola o
- * aluno que falhou (ATTENDANCE_ENTRY_ERROR_CODES). Sem `code` (aula de outra academia, erro do
- * sistema), a falha vale para o envio inteiro, e a chamada trata a marcação como talvez gravada.
- *
- * `userId` é o usuário que fez a chamada na aba. A fila de envio continua depois de a pessoa sair
- * da chamada: se a sessão dela caiu e outra pessoa entrou na mesma aba, a marcação chegaria com a
- * sessão de outro usuário, gravada em nome dele. Ela é recusada (`session_changed`, nada gravado)
- * e fica para quem a fez. O valor do cliente só serve para recusar, nunca para autorizar. Sem
- * sessão, a recusa é `not_authenticated` (a chamada mostra o motivo e não fica em dúvida): o
- * redirecionamento para o login fica para a navegação seguinte.
+ * Grava marcações de uma aula (recordAttendance: o mesmo núcleo do caminho próprio da chamada,
+ * attendance/[sessionId]/marks/route.ts, que a chamada usa para não esperar na fila de Server
+ * Actions do Next). Argumentos simples; `entries` aceita o id da aba e o seq de cada marcação.
+ * Ver recordAttendance para o resultado e as recusas.
  */
 export async function recordAttendanceAction(
   slug: string,
@@ -163,34 +124,7 @@ export async function recordAttendanceAction(
   entries: readonly AttendanceEntryInput[],
   userId: string,
 ): Promise<RecordAttendanceResult> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: SESSION_EXPIRED, code: "not_authenticated" };
-  if (user.id !== userId) return { ok: false, error: SESSION_CHANGED, code: "session_changed" };
-  const { academy, membership } = await requireAcademy(slug);
-  if (!can.takeAttendance(membership.role)) return { ok: false, error: FORBIDDEN };
-  const parsed = recordAttendanceSchema.safeParse({ sessionId, entries });
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? translateDbError({ message: "invalid_attendance" }),
-    };
-  }
-  // Uma consulta por chave primária a cada envio (os toques no meio de um envio saem juntos).
-  const outOfScope = await inScope(sessionExists(academy.id, parsed.data.sessionId));
-  if (outOfScope) return { ok: false, error: outOfScope };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    "record_attendance",
-    recordAttendanceArgs(parsed.data.sessionId, parsed.data.entries),
-  );
-  if (error) {
-    // Só a chave conhecida vai ao navegador; a mensagem bruta do banco fica no servidor.
-    const code = dbErrorKey(error);
-    return { ok: false, error: translateDbError(error), ...(code ? { code } : {}) };
-  }
-  // Depois da gravação: um retrato da página feito antes deste instante pode não ter a marcação.
-  return { ok: true, saved: data ?? 0, at: Date.now() };
+  return recordAttendance(slug, sessionId, entries, userId);
 }
 
 function closedMessage(absences: number): string {
@@ -330,4 +264,38 @@ export async function searchDropInCandidatesAction(
   } catch {
     return { ok: false, error: SEARCH_FAILED };
   }
+}
+
+export type TabClockResult =
+  { ok: true; clock: Record<string, number> } | { ok: false; error: string };
+
+/**
+ * Relógio da aba na aula (attendance_tab_clock): o maior `seq` que o banco já aplicou desta aba em
+ * cada aluno, só das marcações da própria conta. A chamada lê ao abrir (e depois de recarregar)
+ * para recomeçar o contador acima dele: um `seq` repetido seria ignorado pelo banco como velho.
+ */
+export async function attendanceTabClockAction(
+  slug: string,
+  sessionId: string,
+  tabId: string,
+): Promise<TabClockResult> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.seeAttendanceDetails(membership.role)) return { ok: false, error: FORBIDDEN };
+  const ids = z
+    .object({ sessionId: uuidSchema, tabId: uuidSchema })
+    .safeParse({ sessionId, tabId });
+  if (!ids.success) return { ok: false, error: INVALID_SESSION };
+  const outOfScope = await inScope(sessionExists(academy.id, ids.data.sessionId));
+  if (outOfScope) return { ok: false, error: outOfScope };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("attendance_tab_clock", {
+    p_session_id: ids.data.sessionId,
+    p_tab_id: ids.data.tabId,
+  });
+  if (error) return { ok: false, error: translateDbError(error) };
+  return {
+    ok: true,
+    clock: Object.fromEntries((data ?? []).map((r) => [r.student_id, Number(r.seq)])),
+  };
 }

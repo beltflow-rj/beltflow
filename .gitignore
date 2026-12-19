@@ -40,3 +40,8 @@ brand/references/
 docs/design/referencias/*.png
 docs/design/referencias/*.webp
 docs/design/referencias/*.jpg
+
+# Kit do Beltinho: arquivos de origem pesados ficam só na máquina até o fundador decidir (repositório público).
+brand/mascot/beltinho/04_Blender/
+brand/mascot/beltinho/06_Originais/
+brand/mascot/beltinho/07_PSD/

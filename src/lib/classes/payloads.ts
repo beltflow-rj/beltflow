@@ -20,7 +20,12 @@ type RpcArgs<Name extends keyof Database["public"]["Functions"]> =
 export type SchedulePayload = { weekday: number; starts_at: string; duration_minutes: number };
 
 /** Item de record_attendance.p_entries: exatamente estas duas chaves. */
-export type AttendancePayload = { student_id: string; status: AttendanceStatus | null };
+export type AttendancePayload = {
+  student_id: string;
+  status: AttendanceStatus | null;
+  tab_id?: string;
+  seq?: number;
+};
 
 export function schedulesPayload(schedules: readonly ScheduleData[]): SchedulePayload[] {
   return schedules.map((s) => ({
@@ -31,7 +36,16 @@ export function schedulesPayload(schedules: readonly ScheduleData[]): SchedulePa
 }
 
 export function attendancePayload(entries: readonly AttendanceEntry[]): AttendancePayload[] {
-  return entries.map((e) => ({ student_id: e.studentId.toLowerCase(), status: e.status }));
+  return entries.map((e) =>
+    e.tabId !== undefined && e.seq !== undefined
+      ? {
+          student_id: e.studentId.toLowerCase(),
+          status: e.status,
+          tab_id: e.tabId.toLowerCase(),
+          seq: e.seq,
+        }
+      : { student_id: e.studentId.toLowerCase(), status: e.status },
+  );
 }
 
 /** save_class: cria quando `classId` é null, senão edita. A academia vem do servidor. */

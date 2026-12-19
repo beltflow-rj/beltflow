@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado — Defesa no banco contra a inversão de marcações da chamada
+### Alterado
+- **Chamada:** uma marcação antiga que chega atrasada nunca passa por cima de uma nova da mesma aba. Uma conexão presa não trava mais as marcações seguintes, e recarregar a página não perde o que estava na fila.
+- **Marcações** passam a ir por uma rota própria (`POST /app/[slug]/attendance/[sessionId]/marks`), com conferência de origem, só JSON e corpo até 128 KB.
+- **Banco:** tabela técnica `attendance_mark_clock` e `record_attendance` com `tab_id` e `seq` por marcação. Outra conta na mesma aba é recusada. Migration `20261222000100`.
+### Segurança
+- O "Sair" apaga o que a chamada guardou na aba (SEC-AO-01). Limite de 128 KB no corpo da rota (SEC-AO-02).
+### Testes
+- 1454 unitários, 990 asserções pgTAP, 31 sabotagens e 99 mutações, todas pegas. E2E 84 passaram e 1 pulado duas vezes. Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`.
+
 ## 0.5.0 — 2026-12-19 — Sprint 04: graduação
 ### Adicionado
 - **Graduação (`/graduation`):** cinco listas ("Passagem para o adulto", "Prontos para avaliação", "Próximos", "Sem critério definido" e "Faixa a confirmar"), com filtro de trilha e busca; um cartão por aluno com a faixa atual, os passos e cada critério com a origem (IBJJF ou academia). Elegibilidade não é aprovação: o app mostra quem está pronto; quem gradua é o mestre.

@@ -791,3 +791,20 @@ describe("mensagens das exceções da Sprint 03 (src/lib/errors.ts)", () => {
     );
   });
 });
+
+describe("seq da marcação (SEC-AO-03): mensagem nossa, nunca a padrão do Zod", () => {
+  it("valores inválidos de seq", async () => {
+    const { attendanceEntrySchema } = await import("@/lib/validations/classes");
+    const base = {
+      studentId: "11111111-0000-4000-8000-000000000001",
+      status: "present",
+      tabId: "22222222-0000-4000-8000-000000000002",
+    };
+    for (const seq of [1e300, 0, 1.5, -1]) {
+      const result = attendanceEntrySchema.safeParse({ ...base, seq });
+      expect(result.success).toBe(false);
+      for (const issue of result.error?.issues ?? [])
+        expect(issue.message).not.toMatch(/[Tt]oo|expected|Invalid/);
+    }
+  });
+});

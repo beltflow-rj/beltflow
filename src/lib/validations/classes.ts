@@ -306,13 +306,32 @@ export const sessionInstructorSchema = z.object({
 const ATTENDANCE_MESSAGE = dbMessage("invalid_attendance");
 
 /** Uma marcação: presente, falta, justificada, ou null para desmarcar (apaga o registro). */
-export const attendanceEntrySchema = z.object(
-  {
-    studentId: uuid("Aluno inválido."),
-    status: z.enum(ATTENDANCE_STATUSES, { error: "Marcação inválida." }).nullable(),
-  },
-  { error: ATTENDANCE_MESSAGE },
-);
+/** Maior número de sequência aceito (o padrão da RPC: até 15 dígitos, sem zero à esquerda). */
+export const ATTENDANCE_SEQ_MAX = 999_999_999_999_999;
+
+/**
+ * Uma marcação. `tabId` e `seq` (defesa contra a inversão, migration 20261222000100) vêm juntos
+ * ou não vêm: a aba da chamada manda o id dela e um número que só cresce, e o banco ignora uma
+ * marcação mais velha da mesma aba que chegue depois.
+ */
+export const attendanceEntrySchema = z
+  .object(
+    {
+      studentId: uuid("Aluno inválido."),
+      status: z.enum(ATTENDANCE_STATUSES, { error: "Marcação inválida." }).nullable(),
+      tabId: uuid("Aba inválida.").optional(),
+      seq: z
+        .number({ error: ATTENDANCE_MESSAGE })
+        .int({ error: ATTENDANCE_MESSAGE })
+        .min(1, { error: ATTENDANCE_MESSAGE })
+        .max(ATTENDANCE_SEQ_MAX, { error: ATTENDANCE_MESSAGE })
+        .optional(),
+    },
+    { error: ATTENDANCE_MESSAGE },
+  )
+  .refine((e) => (e.tabId === undefined) === (e.seq === undefined), {
+    error: ATTENDANCE_MESSAGE,
+  });
 
 /** Marcações de um envio (record_attendance): de 1 a 300, cada aluno uma vez só. */
 export const attendanceEntriesSchema = z.preprocess(

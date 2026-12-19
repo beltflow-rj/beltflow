@@ -4,11 +4,20 @@ import type { AttendanceStatus } from "@/lib/classes/domain";
 // componentes de cliente: a marcação da chamada e as buscas de aluno. Ficam aqui (e não no
 // arquivo "use server") para o cliente importar sem puxar código de servidor.
 
-/** Uma marcação enviada por recordAttendanceAction. status null apaga a marcação. */
-export type AttendanceEntryInput = { studentId: string; status: AttendanceStatus | null };
+/**
+ * Uma marcação enviada por recordAttendanceAction (ou pelo caminho próprio da chamada). status
+ * null apaga a marcação. `tabId` e `seq` (defesa contra a inversão) vêm juntos ou não vêm.
+ */
+export type AttendanceEntryInput = {
+  studentId: string;
+  status: AttendanceStatus | null;
+  tabId?: string;
+  seq?: number;
+};
 
 /**
- * Resultado de recordAttendanceAction: `saved` = linhas que mudaram de fato (0 se já estava assim).
+ * Resultado de recordAttendance (Server Action e caminho próprio da chamada): `saved` = linhas que
+ * mudaram de fato (0 se já estava assim, ou se o banco ignorou uma marcação mais velha da aba).
  * `at` é o instante do servidor (ms) logo depois da gravação: a chamada compara com o instante do
  * retrato da página (`renderedAt`) para saber qual dos dois é mais novo. Na falha, `code` é a chave
  * do erro do banco (record_attendance), quando houver.

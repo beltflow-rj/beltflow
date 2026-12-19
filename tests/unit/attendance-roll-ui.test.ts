@@ -199,20 +199,19 @@ describe("requisição presa: a tela diz o que está acontecendo (ux-UX3-01, ux-
     registrationNumber: 7,
   };
   const groups = { main: [carla, bia], onLeave: [], dropIns: [], others: [] };
-  // Carla: a Falta passou do tempo-limite e continua no ar; Bia: tocada depois, espera na fila.
+  // Carla: a Falta passou do tempo-limite e continua no ar; Bia: tocada depois, já está saindo.
   const hung = run(
     initRollState(groups, { renderedAt: 1_000 }),
     tap("absent", 1),
     { type: "hang", entries: [entry("absent", 1)] },
     { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
   );
-  const renderOf = (state: RollState, studentId: string, queued: boolean) =>
+  const renderOf = (state: RollState, studentId: string) =>
     renderToStaticMarkup(
       createElement(RollRowItem, {
         row: state.rows[studentId]!,
         editable: true,
         disabled: false,
-        queued,
         showFailureReason: true,
         onMark: () => {},
         onRemoveDropIn: () => {},
@@ -220,26 +219,34 @@ describe("requisição presa: a tela diz o que está acontecendo (ux-UX3-01, ux-
       }),
     );
 
-  it("a linha presa diz que as próximas esperam e não oferece Tentar de novo (só a poria na fila atrás dela)", () => {
-    const html = renderOf(hung, carla.studentId, true);
+  it("a linha presa diz que ainda pode ser salva, que as próximas saem normalmente, e não oferece Tentar de novo enquanto ela está no ar", () => {
+    const html = renderOf(hung, carla.studentId);
     expect(html).toContain("Sem confirmação: Falta.");
     expect(html).toContain(HUNG_ERROR);
     // Antes: "Tentar de novo" trocava o aviso por "Salvando…" sem fim.
     expect(html).not.toContain("Tentar de novo");
   });
 
-  it("a marcação atrás da presa espera 'Na fila', e não 'Salvando…' com o ícone girando", () => {
-    const html = renderOf(hung, bia.studentId, true);
-    expect(html).toContain("Na fila");
-    expect(html).not.toContain("Salvando…");
-    expect(html).not.toContain("animate-spin");
-    // Sem nada preso, a mesma linha está sendo salva.
-    expect(renderOf(hung, bia.studentId, false)).toContain("Salvando…");
+  it("a marcação tocada depois da presa está sendo salva de verdade ('Salvando…'; a fila não espera a presa)", () => {
+    const html = renderOf(hung, bia.studentId);
+    expect(html).toContain("Salvando…");
+    expect(html).not.toContain("Na fila");
+  });
+
+  it("a linha presa com uma marcação mais nova já salva não fica presa: a resposta antiga não muda mais nada", () => {
+    const newer = run(hung, tap("present", 3), {
+      type: "resolve",
+      entries: [entry("present", 3)],
+      result: { ok: true, saved: 1 },
+    });
+    const html = renderOf(newer, carla.studentId);
+    expect(html).not.toContain("Sem confirmação");
+    expect(html).toContain("Salvo");
   });
 
   it("quando a presa termina sem resposta, Tentar de novo volta, com o motivo da conexão", () => {
     const after = run(hung, { type: "late", entries: [entry("absent", 1)], result: unanswered });
-    const html = renderOf(after, carla.studentId, false);
+    const html = renderOf(after, carla.studentId);
     expect(html).toContain("Tentar de novo");
     expect(html).toContain(NETWORK_ERROR);
   });

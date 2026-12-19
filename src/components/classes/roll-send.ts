@@ -1,0 +1,55 @@
+import type { SentMark } from "@/components/classes/roll-store";
+import { rollPath } from "@/lib/classes/paths";
+import type { RecordAttendanceResult } from "@/lib/classes/results";
+
+// Caminho próprio das marcações da chamada no navegador (Route Handler
+// attendance/[sessionId]/marks/route.ts, o mesmo núcleo de recordAttendanceAction). As Server
+// Actions do Next saem uma por vez, sem como cancelar a que está no ar: com uma gravação presa
+// (conexão que caiu em silêncio), toda marcação seguinte esperaria atrás dela e estouraria o
+// tempo-limite sem nem ter saído do navegador. Pelo fetch, cada envio sai na hora, e a ordem fica
+// com o banco (o seq da aba: docs/sprints/ATTENDANCE_ORDERING_PLAN.md). Sem React (testado em
+// tests/unit/attendance-roll-send.test.ts).
+
+/** Endereço do caminho próprio das marcações da aula. */
+export function marksPath(slug: string, sessionId: string): string {
+  return `${rollPath(slug, sessionId)}/marks`;
+}
+
+/**
+ * A resposta do caminho próprio, conferida. Qualquer coisa fora do formato (página de erro,
+ * redirecionamento, JSON estranho) é um erro: a fila trata como sem resposta (pode ter sido
+ * gravada), e nunca como sucesso.
+ */
+export function parseMarksResponse(body: unknown): RecordAttendanceResult {
+  if (body === null || typeof body !== "object") throw new Error("Resposta inválida.");
+  const { ok, saved, at, error, code } = body as Record<string, unknown>;
+  if (ok === true && typeof saved === "number" && Number.isFinite(saved)) {
+    return typeof at === "number" && Number.isFinite(at) ? { ok, saved, at } : { ok, saved };
+  }
+  if (ok === false && typeof error === "string") {
+    return typeof code === "string" ? { ok, error, code } : { ok, error };
+  }
+  throw new Error("Resposta inválida.");
+}
+
+/**
+ * Manda marcações da aula pelo caminho próprio. A sessão vai nos cookies (mesma origem); `userId`
+ * é quem fez a chamada (o servidor recusa se a sessão for de outro usuário). Falha de rede ou
+ * resposta fora do formato: rejeita (createRollSender trata como sem resposta).
+ */
+export async function postMarks(
+  slug: string,
+  sessionId: string,
+  userId: string,
+  entries: readonly SentMark[],
+): Promise<RecordAttendanceResult> {
+  const response = await fetch(marksPath(slug, sessionId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, entries }),
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+  });
+  return parseMarksResponse(await response.json());
+}
