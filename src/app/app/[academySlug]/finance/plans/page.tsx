@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { Beltinho } from "@/components/app/beltinho";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
-import { StatIcon } from "@/components/app/stat-card";
+import { SectionCard } from "@/components/app/section-card";
 import { DueDayForm } from "@/components/finance/plans/due-day-form";
 import { PlanList } from "@/components/finance/plans/plan-list";
 import {
@@ -14,7 +14,6 @@ import {
   formatDueDay,
   newPlanPath,
 } from "@/components/finance/plans/plan-view";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateFinanceSettingsAction } from "@/features/finance/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getFinanceSettings, listPlans } from "@/lib/data/finance";
@@ -117,36 +116,26 @@ export default async function FinancePlansPage({
         </section>
       ) : null}
 
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h2 className="flex items-center gap-3 text-lg font-extrabold tracking-[-0.01em]">
-              <StatIcon tone="navy">
-                <CalendarClock />
-              </StatIcon>
-              Vencimento padrão
-            </h2>
-          </CardTitle>
-          <CardDescription>
-            Dia do mês em que as mensalidades vencem quando o plano do aluno não diz outro dia.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!settings.ok ? (
-            <Unavailable>Não foi possível carregar o vencimento padrão agora.</Unavailable>
-          ) : canManage ? (
-            <DueDayForm
-              action={updateFinanceSettingsAction.bind(null, academy.slug)}
-              defaultDueDay={settings.value.defaultDueDay}
-            />
-          ) : (
-            <div className="grid gap-1.5">
-              <p className="font-semibold">{formatDueDay(settings.value.defaultDueDay)}</p>
-              <p className="text-muted-foreground text-xs">{DUE_DAY_HINT}</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <SectionCard
+        className="max-w-2xl"
+        icon={<CalendarClock />}
+        title="Vencimento padrão"
+        description="Dia do mês em que as mensalidades vencem quando o plano do aluno não diz outro dia."
+      >
+        {!settings.ok ? (
+          <Unavailable>Não foi possível carregar o vencimento padrão agora.</Unavailable>
+        ) : canManage ? (
+          <DueDayForm
+            action={updateFinanceSettingsAction.bind(null, academy.slug)}
+            defaultDueDay={settings.value.defaultDueDay}
+          />
+        ) : (
+          <div className="grid gap-1.5">
+            <p className="font-semibold">{formatDueDay(settings.value.defaultDueDay)}</p>
+            <p className="text-muted-foreground text-xs">{DUE_DAY_HINT}</p>
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }

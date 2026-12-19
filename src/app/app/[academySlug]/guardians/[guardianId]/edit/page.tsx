@@ -4,8 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
-import { StatIcon } from "@/components/app/stat-card";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/app/section-card";
 import { updateGuardianAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getGuardian } from "@/lib/data/students";
@@ -49,37 +48,24 @@ export default async function EditGuardianPage({
 
       <PageHeader title="Editar responsável" description={<>{guardian.fullName}</>} />
 
-      <Card className="max-w-3xl sm:[--card-spacing:--spacing(8)]">
-        <CardHeader>
-          <div className="flex min-w-0 items-center gap-3">
-            <StatIcon>
-              <UsersRound />
-            </StatIcon>
-            <div className="grid min-w-0 gap-0.5">
-              <CardTitle>
-                <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em]">
-                  Dados do responsável
-                </h2>
-              </CardTitle>
-              <CardDescription>
-                Os dados valem para todos os alunos ligados a este responsável.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <GuardianForm
-            key={guardian.id}
-            action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
-            cancelHref={returnTo}
-            defaults={{
-              fullName: guardian.fullName,
-              phone: formatPhoneBR(guardian.phone),
-              email: guardian.email ?? "",
-            }}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        roomy
+        className="max-w-3xl"
+        icon={<UsersRound />}
+        title="Dados do responsável"
+        description="Os dados valem para todos os alunos ligados a este responsável."
+      >
+        <GuardianForm
+          key={guardian.id}
+          action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
+          cancelHref={returnTo}
+          defaults={{
+            fullName: guardian.fullName,
+            phone: formatPhoneBR(guardian.phone),
+            email: guardian.email ?? "",
+          }}
+        />
+      </SectionCard>
     </div>
   );
 }

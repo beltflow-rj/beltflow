@@ -4,9 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
-import { StatIcon } from "@/components/app/stat-card";
+import { SectionCard } from "@/components/app/section-card";
 import { StudentForm } from "@/components/students/student-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateStudentAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
@@ -84,58 +83,45 @@ export default async function EditStudentPage({
         </div>
       ) : null}
 
-      <Card className="max-w-3xl sm:[--card-spacing:--spacing(8)]">
-        <CardHeader>
-          <div className="flex min-w-0 items-center gap-3">
-            <StatIcon>
-              <IdCard />
-            </StatIcon>
-            <div className="grid min-w-0 gap-0.5">
-              <CardTitle>
-                <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em]">
-                  Dados do aluno
-                </h2>
-              </CardTitle>
-              <CardDescription>
-                Status, responsáveis e foto ficam na ficha do aluno.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <StudentForm
-            key={student.id}
-            mode="edit"
-            action={updateStudentAction.bind(null, academy.slug, student.id)}
-            today={today}
-            cancelHref={detailHref}
-            defaults={{
-              fullName: student.fullName,
-              birthDate: student.birthDate,
-              email: student.email ?? "",
-              phone: formatPhoneBR(student.phone),
-              enrolledOn: student.enrolledOn,
-              declaredBelt: student.declaredBelt ?? "",
-              // 0 e null significam "Sem grau" no formulário. Travada, a faixa volta exatamente
-              // como está gravada (0 não vira vazio), senão o banco veria uma mudança.
-              declaredDegree: hasHistory
-                ? exactDegreeValue(student.declaredDegree)
-                : student.declaredDegree
-                  ? String(student.declaredDegree)
-                  : "",
-            }}
-            beltLock={
-              hasHistory
-                ? beltLockText(current, {
-                    belt: student.declaredBelt,
-                    degree: student.declaredDegree,
-                  })
-                : undefined
-            }
-            birthDateHint={hasHistory ? BIRTH_DATE_HISTORY_HINT : undefined}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        roomy
+        className="max-w-3xl"
+        icon={<IdCard />}
+        title="Dados do aluno"
+        description="Status, responsáveis e foto ficam na ficha do aluno."
+      >
+        <StudentForm
+          key={student.id}
+          mode="edit"
+          action={updateStudentAction.bind(null, academy.slug, student.id)}
+          today={today}
+          cancelHref={detailHref}
+          defaults={{
+            fullName: student.fullName,
+            birthDate: student.birthDate,
+            email: student.email ?? "",
+            phone: formatPhoneBR(student.phone),
+            enrolledOn: student.enrolledOn,
+            declaredBelt: student.declaredBelt ?? "",
+            // 0 e null significam "Sem grau" no formulário. Travada, a faixa volta exatamente
+            // como está gravada (0 não vira vazio), senão o banco veria uma mudança.
+            declaredDegree: hasHistory
+              ? exactDegreeValue(student.declaredDegree)
+              : student.declaredDegree
+                ? String(student.declaredDegree)
+                : "",
+          }}
+          beltLock={
+            hasHistory
+              ? beltLockText(current, {
+                  belt: student.declaredBelt,
+                  degree: student.declaredDegree,
+                })
+              : undefined
+          }
+          birthDateHint={hasHistory ? BIRTH_DATE_HISTORY_HINT : undefined}
+        />
+      </SectionCard>
     </div>
   );
 }

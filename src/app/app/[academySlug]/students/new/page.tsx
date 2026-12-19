@@ -4,9 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
-import { StatIcon } from "@/components/app/stat-card";
+import { SectionCard } from "@/components/app/section-card";
 import { StudentForm } from "@/components/students/student-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { createStudentAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
@@ -42,33 +41,20 @@ export default async function NewStudentPage({
         description={<>A matrícula é gerada automaticamente.</>}
       />
 
-      <Card className="max-w-3xl sm:[--card-spacing:--spacing(8)]">
-        <CardHeader>
-          <div className="flex min-w-0 items-center gap-3">
-            <StatIcon>
-              <UserPlus />
-            </StatIcon>
-            <div className="grid min-w-0 gap-0.5">
-              <CardTitle>
-                <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em]">
-                  Dados do aluno
-                </h2>
-              </CardTitle>
-              <CardDescription>
-                Responsáveis e foto entram depois, na ficha do aluno.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <StudentForm
-            mode="create"
-            action={createStudentAction.bind(null, academy.slug)}
-            today={today}
-            cancelHref={listHref}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        roomy
+        className="max-w-3xl"
+        icon={<UserPlus />}
+        title="Dados do aluno"
+        description="Responsáveis e foto entram depois, na ficha do aluno."
+      >
+        <StudentForm
+          mode="create"
+          action={createStudentAction.bind(null, academy.slug)}
+          today={today}
+          cancelHref={listHref}
+        />
+      </SectionCard>
     </div>
   );
 }

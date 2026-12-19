@@ -20,12 +20,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { StatIcon, type StatTone } from "@/components/app/stat-card";
+import { SectionCard } from "@/components/app/section-card";
 import { toStudentCertificates } from "@/components/certificates/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
 import {
   listCertificatesForGraduations,
@@ -109,47 +109,6 @@ function StudentAvatar({ name, photoUrl }: { name: string; photoUrl: string | nu
     >
       {initials(name) || "?"}
     </div>
-  );
-}
-
-/**
- * Seção da ficha (design v2): cartão com o quadradinho do ícone, o título (h2) e a descrição. O
- * `id` é a âncora da navegação "Nesta ficha"; o scroll-mt deixa o título visível ao pular.
- */
-function Section({
-  id,
-  title,
-  icon,
-  tone = "navy",
-  description,
-  children,
-  contentClassName,
-}: {
-  id: string;
-  title: string;
-  icon: ReactNode;
-  tone?: StatTone;
-  description?: ReactNode;
-  children: ReactNode;
-  contentClassName?: string;
-}) {
-  return (
-    <Card id={id} className="scroll-mt-6 sm:[--card-spacing:--spacing(6)]">
-      <CardHeader>
-        <div className="flex min-w-0 items-center gap-3">
-          <StatIcon tone={tone}>{icon}</StatIcon>
-          <div className="grid min-w-0 gap-0.5">
-            <CardTitle>
-              <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] break-words">
-                {title}
-              </h2>
-            </CardTitle>
-            {description ? <CardDescription>{description}</CardDescription> : null}
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className={contentClassName}>{children}</CardContent>
-    </Card>
   );
 }
 
@@ -436,7 +395,7 @@ export default async function StudentPage({
       */}
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="grid min-w-0 gap-6 lg:gap-8">
-          <Section
+          <SectionCard
             id="dados"
             title="Dados do aluno"
             icon={<IdCard />}
@@ -494,9 +453,9 @@ export default async function StudentPage({
                 />
               </div>
             ) : null}
-          </Section>
+          </SectionCard>
 
-          <Section
+          <SectionCard
             id="responsaveis"
             title="Responsáveis"
             icon={<UsersRound />}
@@ -523,9 +482,9 @@ export default async function StudentPage({
                 Para vincular ou desvincular responsáveis, fale com o dono ou um administrador.
               </p>
             ) : null}
-          </Section>
+          </SectionCard>
 
-          <Section id="turmas" title="Turmas" icon={<CalendarDays />}>
+          <SectionCard id="turmas" title="Turmas" icon={<CalendarDays />}>
             {enrollments.ok ? (
               <ClassesSection
                 slug={academy.slug}
@@ -548,10 +507,10 @@ export default async function StudentPage({
                 de novo.
               </SectionUnavailable>
             )}
-          </Section>
+          </SectionCard>
 
           {showAttendance ? (
-            <Section id="frequencia" title="Frequência" icon={<ListChecks />} tone="green">
+            <SectionCard id="frequencia" title="Frequência" icon={<ListChecks />} tone="green">
               {attendance.ok && attendance.value ? (
                 <AttendanceSection slug={academy.slug} attendance={attendance.value} />
               ) : (
@@ -560,11 +519,11 @@ export default async function StudentPage({
                   novo.
                 </SectionUnavailable>
               )}
-            </Section>
+            </SectionCard>
           ) : null}
 
           {showGraduation ? (
-            <Section id="graduacao" title="Graduação" icon={<Award />} tone="purple">
+            <SectionCard id="graduacao" title="Graduação" icon={<Award />} tone="purple">
               {graduation.ok && graduation.value ? (
                 <GraduationSection
                   slug={academy.slug}
@@ -587,11 +546,11 @@ export default async function StudentPage({
                   novo.
                 </SectionUnavailable>
               )}
-            </Section>
+            </SectionCard>
           ) : null}
 
           {showFinance ? (
-            <Section id="mensalidades" title="Mensalidades" icon={<Wallet />} tone="orange">
+            <SectionCard id="mensalidades" title="Mensalidades" icon={<Wallet />} tone="orange">
               {finance.ok && finance.value?.[0] ? (
                 <FinanceSection
                   slug={academy.slug}
@@ -612,12 +571,12 @@ export default async function StudentPage({
                   de novo.
                 </SectionUnavailable>
               )}
-            </Section>
+            </SectionCard>
           ) : null}
         </div>
 
         <div className="grid min-w-0 gap-6 lg:gap-8">
-          <Section
+          <SectionCard
             id="status"
             title="Status"
             icon={<Activity />}
@@ -643,10 +602,10 @@ export default async function StudentPage({
                 administrador.
               </p>
             ) : null}
-          </Section>
+          </SectionCard>
 
           {student.notes !== null ? (
-            <Section
+            <SectionCard
               id="observacoes"
               title="Observações"
               icon={<NotebookPen />}
@@ -673,10 +632,10 @@ export default async function StudentPage({
                   Mostrando as {STUDENT_HISTORY_LIMIT} observações mais recentes.
                 </p>
               ) : null}
-            </Section>
+            </SectionCard>
           ) : null}
 
-          <Section id="historico" title="Histórico de status" icon={<History />}>
+          <SectionCard id="historico" title="Histórico de status" icon={<History />}>
             {student.events.length === 0 ? (
               <p className="text-muted-foreground text-sm">
                 Nenhuma mudança de status registrada ainda.
@@ -711,9 +670,9 @@ export default async function StudentPage({
                 Mostrando as {STUDENT_HISTORY_LIMIT} mudanças mais recentes.
               </p>
             ) : null}
-          </Section>
+          </SectionCard>
 
-          <Section
+          <SectionCard
             id="ciencia"
             title="Ciência de uso dos dados"
             icon={<FileCheck2 />}
@@ -737,7 +696,7 @@ export default async function StudentPage({
                 <p className="border-border/80 border-t p-4">{DATA_NOTICE_TEXT}</p>
               </details>
             ) : null}
-          </Section>
+          </SectionCard>
         </div>
       </div>
     </div>
