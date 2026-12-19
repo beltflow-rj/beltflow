@@ -119,7 +119,7 @@ describe("convidar para o portal", () => {
   });
 
   it("a mensagem pronta só tem o nome da academia e o link (nem nome nem e-mail)", () => {
-    expect(portalInviteMessage("  Academia A ", "https://x.test/l")).toBe(
+    expect(portalInviteMessage("  Academia A ", "student", "https://x.test/l")).toBe(
       "Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow: https://x.test/l",
     );
   });

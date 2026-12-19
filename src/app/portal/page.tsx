@@ -9,7 +9,7 @@ import { PendingLinkNotice } from "@/components/portal/portal-empty";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { portalPath, portalRoleLabel } from "@/components/portal/view";
 import { Card } from "@/components/ui/card";
-import { groupByAcademy, listPortalContexts } from "@/lib/auth/portal";
+import { getPortalAccount, groupByAcademy } from "@/lib/auth/portal";
 import { requireUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Portal" };
@@ -21,8 +21,8 @@ export const metadata: Metadata = { title: "Portal" };
  */
 export default async function PortalIndexPage() {
   const user = await requireUser("/portal");
-  const contexts = await listPortalContexts();
-  const only = contexts.length === 1 ? contexts[0] : undefined;
+  const { contexts, pendingAcademies } = await getPortalAccount();
+  const only = contexts.length === 1 && pendingAcademies.length === 0 ? contexts[0] : undefined;
   if (only) redirect(portalPath(only.academySlug));
 
   const academies = groupByAcademy(contexts);
@@ -33,7 +33,9 @@ export default async function PortalIndexPage() {
       accountRole={portalRoleLabel(contexts.map((c) => c.relation))}
     >
       {academies.length === 0 ? (
-        <PendingLinkNotice />
+        <PendingLinkNotice
+          academyName={pendingAcademies.length === 1 ? pendingAcademies[0]?.name : undefined}
+        />
       ) : (
         <div className="mx-auto grid max-w-3xl gap-6">
           <PageHeader
@@ -68,6 +70,17 @@ export default async function PortalIndexPage() {
                   </li>
                 ))}
               </ul>
+            </Card>
+          ))}
+          {pendingAcademies.map((academy) => (
+            <Card key={`pending-${academy.slug}`} className="gap-2 px-5 sm:px-6">
+              <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] break-words">
+                {academy.name}
+              </h2>
+              <p className="text-muted-foreground text-sm text-pretty">
+                A academia ainda precisa confirmar o seu vínculo de responsável. Depois da
+                confirmação, o aluno aparece aqui.
+              </p>
             </Card>
           ))}
         </div>

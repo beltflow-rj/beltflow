@@ -4,7 +4,11 @@ import { PortalAttendance } from "@/components/portal/attendance-list";
 import { PortalPageTitle } from "@/components/portal/page-title";
 import { readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
-import { getPortalOverview, listPortalAttendance } from "@/lib/data/portal";
+import {
+  getPortalOverview,
+  listPortalAttendance,
+  portalAttendanceRangeFor,
+} from "@/lib/data/portal";
 
 export const metadata: Metadata = { title: "Frequência" };
 
@@ -19,10 +23,9 @@ export default async function PortalAttendancePage({
   const { academySlug } = await params;
   const sp = await searchParams;
   const portal = await requirePortal(academySlug, readStudentParam(sp.aluno));
-  const [overview, entries] = await Promise.all([
-    getPortalOverview(portal),
-    listPortalAttendance(portal),
-  ]);
+  // O período de 90 dias sai do "hoje" da academia (portal_overview), não de um fuso padrão.
+  const overview = await getPortalOverview(portal);
+  const entries = await listPortalAttendance(portal, portalAttendanceRangeFor(overview.today));
   const present90 = entries.filter((e) => e.status === "present").length;
   const absent90 = entries.filter((e) => e.status === "absent").length;
   return (

@@ -1,3 +1,4 @@
+import { portalInviteMessage as sharedPortalInviteMessage } from "@/features/portal/form-data";
 import type { ActionState } from "@/lib/forms";
 import { formatDateTimeBR, maskEmail } from "@/lib/students/domain";
 
@@ -36,8 +37,7 @@ export const PORTAL_SECTION_TITLE = "Acesso ao portal";
  * link, sem outro dado pessoal.
  */
 export function portalInviteMessage(academyName: string, kind: PortalKind, link: string): string {
-  const what = kind === "student" ? "acompanhar seus treinos" : "acompanhar os treinos do aluno";
-  return `Oi! A ${academyName.trim()} te convidou para ${what} na BeltFlow: ${link}`;
+  return sharedPortalInviteMessage(academyName, kind, link);
 }
 
 /** A situação em texto curto, para a pílula. */

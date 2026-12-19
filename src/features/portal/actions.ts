@@ -89,7 +89,7 @@ export async function createPortalInvitationAction(
     message: "Convite criado. Copie o link ou a mensagem e envie pelo canal que preferir.",
     data: {
       inviteUrl,
-      message: portalInviteMessage(academy.name, inviteUrl),
+      message: portalInviteMessage(academy.name, parsedKind.data, inviteUrl),
       expiresAt: created.expiresAt,
     },
   };

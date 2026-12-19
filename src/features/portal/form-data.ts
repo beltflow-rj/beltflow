@@ -43,6 +43,11 @@ export function readInvitationToken(token: unknown): string | null {
  * A mensagem pronta (plano, 3.1): só o nome da academia e o link, sem outro dado pessoal (nem o
  * nome do aluno, nem o e-mail).
  */
-export function portalInviteMessage(academyName: string, link: string): string {
-  return `Oi! A ${academyName.trim()} te convidou para acompanhar seus treinos na BeltFlow: ${link}`;
+export function portalInviteMessage(
+  academyName: string,
+  kind: "student" | "guardian",
+  link: string,
+): string {
+  const what = kind === "student" ? "acompanhar seus treinos" : "acompanhar os treinos do aluno";
+  return `Oi! A ${academyName.trim()} te convidou para ${what} na BeltFlow: ${link}`;
 }
