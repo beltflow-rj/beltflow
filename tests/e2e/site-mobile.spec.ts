@@ -41,15 +41,11 @@ test.describe("Sprint 07b — site e Interessados no celular", () => {
     await cleanupLeads();
   });
 
-  // BUG (achado pelo E2E da 07b, não corrigido aqui): em 375 px a PÁGINA do site rola na horizontal
-  // (scrollWidth 474 para 375 de largura). As pílulas dos dias ficam numa faixa com
-  // `overflow-x-auto` (src/components/site/site-schedule.tsx), mas o texto `sr-only` de cada pílula
-  // ("Sábado", "Domingo") é `position: absolute` e a faixa não é `relative`: esses spans escapam do
-  // recorte da faixa e alargam o documento em ~99 px. Passo a passo: Pixel 7 (ou 375 px de
-  // largura), abrir /a/academia-demo, esperar a hidratação (as pílulas aparecem) e conferir
-  // `document.documentElement.scrollWidth` > `clientWidth`; dá para arrastar a página para o lado.
-  // Correção provável: `relative` na faixa das pílulas (ou no botão). Ao corrigir, tirar o fixme.
-  test.fixme("o site em 375 px não rola na horizontal (com as pílulas dos dias)", async ({
+  // Regressão (achada pelo E2E da 07b e corrigida na revisão): em 375 px a página rolava na
+  // horizontal (scrollWidth 474) porque o texto `sr-only` das pílulas dos dias (`position:
+  // absolute`) escapava da faixa com `overflow-x-auto`, que não era `relative`
+  // (src/components/site/site-schedule.tsx).
+  test("o site em 375 px não rola na horizontal (com as pílulas dos dias)", async ({
     page,
   }) => {
     await page.goto(siteUrl());
@@ -94,7 +90,7 @@ test.describe("Sprint 07b — site e Interessados no celular", () => {
     await other.click();
     await expect(other).toHaveAttribute("aria-pressed", "true");
     await expect.poll(visibleDays).toEqual([target]);
-    // O cartão do dia escolhido cabe inteiro na largura (a rolagem da página: o fixme acima).
+    // O cartão do dia escolhido cabe inteiro na largura (e a página não rola: o teste acima).
     await expectWithinScreenWidth(page, page.locator(`#${target}`));
   });
 

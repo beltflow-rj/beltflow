@@ -40,7 +40,9 @@ export function SiteSchedule({ days }: { days: SiteScheduleDay[] }) {
         <div
           role="group"
           aria-label="Escolha o dia da semana"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:hidden"
+          // `relative`: o texto sr-only das pílulas é `position: absolute`; sem um ancestral
+          // posicionado dentro da faixa, ele escapa do recorte e alarga a página (E2E em 375 px).
+          className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:hidden"
         >
           {days.map((day) => {
             const active = day.weekday === selected;
