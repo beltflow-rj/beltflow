@@ -62,4 +62,5 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Erros do banco: `RAISE EXCEPTION '<chave>'` traduzida em `src/lib/errors.ts`. Nunca exibir erro bruto.
 - Toda nova tabela: RLS + grants explícitos (`auto_expose_new_tables = false`) + teste pgTAP negativo entre academias + entrada no `docs/DATABASE.md`.
 - Matriz de papéis duplicada em SQL (`private.can_manage_role`) e TS (`src/lib/permissions/roles.ts`): altere as duas e os dois testes.
+- Site público `/a/*` (Sprint 07b): cliente sem cookies (`src/lib/public/site.ts`), fora da renovação de sessão no proxy, `no-store`, só `public_site`. Toda migration com `revoke execute on all functions in schema public from public, anon` devolve `grant execute on function public.public_site(text) to anon`. A chave de serviço só em `src/lib/public/lead-intake.ts` (teste estático).
 - Formulários: Server Actions + `useActionState` + Zod no servidor. React Hook Form entra quando houver formulário complexo no cliente (Sprint 02+).
