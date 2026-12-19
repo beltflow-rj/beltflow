@@ -1,8 +1,9 @@
-import { Award } from "lucide-react";
+import { Award, History } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { auditHistoryPath } from "@/components/audit/view";
 import { certificateSettingsPath } from "@/components/certificates/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,6 +74,27 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 {can.editCertificateSettings(membership.role)
                   ? "Editar certificado"
                   : "Ver modelo do certificado"}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {can.seeAudit(membership.role) ? (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-lg">Histórico de alterações</h2>
+            </CardTitle>
+            <CardDescription>
+              Quem mudou o quê na academia, e quando. Só você, o dono, vê.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" className="h-11 px-4">
+              <Link href={auditHistoryPath(academy.slug)}>
+                <History aria-hidden />
+                Ver histórico
               </Link>
             </Button>
           </CardContent>
