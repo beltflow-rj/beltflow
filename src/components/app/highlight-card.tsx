@@ -65,7 +65,9 @@ export type HighlightBeltinho = {
 /**
  * Cartão de destaque. No celular, o Beltinho fica pequeno ao lado do título (`mobileBeltinho`
  * "small") ou some quando a mensagem precisa do espaço ("hidden"); a frase e a ação ocupam a
- * largura toda. O título é um h2 (h1 quando o cartão abre a página sem PageHeader).
+ * largura toda. Quando o cartão fica mais alto que o conteúdo (ao lado de outro cartão), o título e a
+ * frase ficam no alto e a ação desce para o pé. O título é um h2 (h1 quando o cartão abre a página
+ * sem PageHeader).
  */
 export function HighlightCard({
   eyebrow,
@@ -95,7 +97,7 @@ export function HighlightCard({
       aria-labelledby={titleId}
       data-slot="highlight-card"
       className={cn(
-        "shadow-raised relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-(--radius-card) text-white [grid-template-areas:'head_art''body_body''act_act'] sm:[grid-template-areas:'head_art''body_art''act_art']",
+        "shadow-raised relative isolate grid min-w-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] overflow-hidden rounded-(--radius-card) text-white [grid-template-areas:'head_art''body_body''act_act'] sm:[grid-template-areas:'head_art''body_art''act_art']",
         // Degradê do azul tatame ao azul-marinho fundo, com um brilho frio atrás do Beltinho e
         // linhas finas na diagonal, como a trama do tatame (só decoração, sem conteúdo).
         "bg-[radial-gradient(120%_90%_at_85%_15%,rgb(143_179_238/0.38),transparent_60%),linear-gradient(135deg,var(--brand)_0%,var(--navy-deep)_100%)]",
@@ -117,7 +119,7 @@ export function HighlightCard({
         </Heading>
       </div>
       {description ? (
-        <div className="px-6 pt-3 text-base text-pretty text-white/90 [grid-area:body] sm:px-10 sm:text-lg">
+        <div className="self-start px-6 pt-3 text-base text-pretty text-white/90 [grid-area:body] sm:px-10 sm:text-lg">
           {description}
         </div>
       ) : null}

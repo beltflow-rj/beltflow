@@ -2,7 +2,7 @@
 
 import { Menu } from "lucide-react";
 import Link from "next/link";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import {
@@ -29,12 +29,20 @@ export function MobileNav({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // Fecha a folha ao seguir um link dela (a navegação acontece por baixo). Formulários, como o
-  // "Sair", seguem o fluxo deles.
-  const closeOnLink = (event: MouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("a[href]")) setOpen(false);
-  };
+  const panel = useRef<HTMLDivElement>(null);
+  // Fecha a folha ao tocar num link dela, siga a navegação ou não. Escuta na captura da janela,
+  // como a pergunta de "marcação não salva" (unsaved-rolls-notice), que para a propagação quando a
+  // pessoa decide ficar: assim a folha fecha também nesse caso, e a chamada volta à vista.
+  // Formulários, como o "Sair", seguem o fluxo deles.
+  useEffect(() => {
+    if (!open) return;
+    const closeOnLink = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("a[href]") && panel.current?.contains(target)) setOpen(false);
+    };
+    window.addEventListener("click", closeOnLink, true);
+    return () => window.removeEventListener("click", closeOnLink, true);
+  }, [open]);
   return (
     <header className="bg-sidebar/95 border-border/70 sticky top-0 z-30 flex h-16 items-center gap-2 border-b px-2 backdrop-blur-md sm:px-4 lg:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -47,8 +55,7 @@ export function MobileNav({
         <SheetContent side="left" closeLabel="Fechar menu" className="overflow-y-auto">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <SheetDescription className="sr-only">Seções do app e a sua conta.</SheetDescription>
-          {/* Clique de link dentro da folha (delegação: o conteúdo vem do servidor). */}
-          <div onClickCapture={closeOnLink} className="min-h-full">
+          <div ref={panel} className="min-h-full">
             {children}
           </div>
         </SheetContent>
