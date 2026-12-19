@@ -31,9 +31,20 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/app/\\[academySlug\\]/certificates/**": ["./brand/fonts/Manrope-*.ttf"],
     "/app/\\[academySlug\\]/settings/certificate/preview": ["./brand/fonts/Manrope-*.ttf"],
+    // O mesmo PDF pelo portal do aluno e do responsável (Sprint 07a).
+    "/portal/\\[academySlug\\]/certificados/**": ["./brand/fonts/Manrope-*.ttf"],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Convite do portal (Sprint 07a): o token vai na URL. Sem Referer nenhum, nem para a própria
+      // origem (o metadata `referrer` da página cobre o HTML; este cabeçalho cobre a resposta
+      // inteira, inclusive redirecionamentos). Vem depois da regra geral e a substitui.
+      {
+        source: "/invite/portal/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+    ];
   },
 };
 

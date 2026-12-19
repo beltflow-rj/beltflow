@@ -4,7 +4,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/types/database";
 
-const PROTECTED_PREFIXES = ["/app", "/platform", "/account", "/update-password"];
+/**
+ * Prefixos que exigem sessão. `/portal` (Sprint 07a) é a porta do aluno e do responsável; o aceite
+ * do convite do portal fica em `/invite/portal/[token]`, FORA destes prefixos (o anônimo vê a
+ * página, que manda ao login com o `next` protegido por safeNextPath). `/portalx` ou `/apps` não
+ * casam: o prefixo vale só inteiro ou seguido de "/".
+ */
+export const PROTECTED_PREFIXES = ["/app", "/portal", "/platform", "/account", "/update-password"];
+
+/** O caminho exige sessão? (o prefixo inteiro, ou seguido de "/"). */
+export function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
 
 /**
  * Chamada de Server Action (POST com o cabeçalho Next-Action, como o navegador do app a faz).
@@ -75,9 +86,7 @@ export async function updateSession(request: NextRequest) {
   const isAuthenticated = Boolean(data?.claims?.sub);
 
   const { pathname, search } = request.nextUrl;
-  const isProtected = PROTECTED_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
-  );
+  const isProtected = isProtectedPath(pathname);
 
   if (!isAuthenticated && isProtected && !isServerAction(request) && !isRollMarks(request)) {
     const url = request.nextUrl.clone();
