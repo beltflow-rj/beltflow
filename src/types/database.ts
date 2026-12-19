@@ -681,14 +681,14 @@ isOneToOne: false
                   ]
                 },"lead_events": {
                   Row: {
-                    "academy_id": string,"actor_id": string | null,"channel": string | null,"created_at": string,"from_stage": string | null,"id": string,"kind": string,"lead_id": string,"lost_reason": string | null,"note": string | null,"outcome": string | null,"to_stage": string | null,"trial_class_id": string | null,"trial_on": string | null
+                    "academy_id": string,"actor_id": string | null,"channel": string | null,"class_id": string | null,"created_at": string,"for_minor": boolean | null,"from_stage": string | null,"id": string,"kind": string,"lead_id": string,"lost_reason": string | null,"note": string | null,"outcome": string | null,"participant_age": number | null,"preferred_period": string | null,"to_stage": string | null,"trial_class_id": string | null,"trial_on": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"actor_id"?: string | null,"channel"?: string | null,"created_at"?: string,"from_stage"?: string | null,"id"?: string,"kind": string,"lead_id": string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
+                    "academy_id": string,"actor_id"?: string | null,"channel"?: string | null,"class_id"?: string | null,"created_at"?: string,"for_minor"?: boolean | null,"from_stage"?: string | null,"id"?: string,"kind": string,"lead_id": string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"participant_age"?: number | null,"preferred_period"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
                   }
                   Update: {
-                    "academy_id"?: string,"actor_id"?: string | null,"channel"?: string | null,"created_at"?: string,"from_stage"?: string | null,"id"?: string,"kind"?: string,"lead_id"?: string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
+                    "academy_id"?: string,"actor_id"?: string | null,"channel"?: string | null,"class_id"?: string | null,"created_at"?: string,"for_minor"?: boolean | null,"from_stage"?: string | null,"id"?: string,"kind"?: string,"lead_id"?: string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"participant_age"?: number | null,"preferred_period"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
                   }
                   Relationships: [
                     {
@@ -709,6 +709,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "lead_events_class_fkey"
+      columns: ["academy_id","class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
     }
                   ]
                 },"leads": {
@@ -1391,7 +1397,7 @@ isOneToOne: false
             }[]
                            },
 "submit_public_lead":
-{ Args: { "p_ip_hash": string,"p_payload": Json,"p_slug": string }; Returns: undefined
+{ Args: { "p_ip_hash": string,"p_ip_wide_hash"?: string,"p_payload": Json,"p_slug": string }; Returns: undefined
                            },
 "subscribe_student":
 { Args: { "p_discount_kind": Database["public"]['Enums']["discount_kind"],"p_discount_value": number,"p_due_day": number,"p_notes": string,"p_plan_id": string,"p_starts_on": string,"p_student_id": string }; Returns: string
