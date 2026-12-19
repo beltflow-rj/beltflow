@@ -238,6 +238,51 @@ Todas as travas de linha são `FOR NO KEY UPDATE` (não conflitam com as FKs nem
 - `service_role` ainda pode dar TRUNCATE em `payments` e `invoices` (pula os triggers de imutabilidade).
 - Mensalidade cancelada por engano não é gerada de novo para a mesma assinatura e mês.
 
+## Estado implementado (Sprint 06a — certificados, em andamento)
+Migrations `20261224000100_certificates.sql` e `20261224000200_certificate_candidates_student.sql` (filtro por aluno, pedido da frente TELAS). Contrato: `docs/sprints/sprint-06/CONTRACT_06A.md`, seções 1 a 3. O PDF não é guardado: sai na hora do snapshot.
+
+### Tabelas
+| Tabela | Campos principais | Acesso |
+|---|---|---|
+| `academies.degree_certificates` (coluna nova) | `boolean`, padrão `false` (D-S6-2) | Só o Super Admin muda, pela RPC `set_degree_certificates`; o UPDATE direto de `academies` continua só em `name` |
+| `certificate_settings` (modelo) | PK `(academy_id, version)`; `template_key` (`classic`, `modern`, `minimal`), `accent_color` (`^#[0-9A-F]{6}$`), `title` (3–60), `body` (10–400, só os campos `{nome}`, `{faixa}`, `{data}`, `{cidade}`, `{academia}`: a leitura é a de `unknownBodyFields`, chaves sem outra chave dentro), `lineage_line` (até 120), `extra_signatures` (lista de 0 a 2 `{name 2–60, role 2–40}`), `logo_path` (`<academy_id>/certificate-logo-<uuid>.png\|jpg`), `created_by/at` | SELECT por dono e admin (`seeCertificateSettings`). **Imutável e versionado**: cada gravação cria a versão seguinte; vale a maior. Toda academia nasce com a versão 1 (padrões das colunas, trigger `academies_init_certificate_settings`; as existentes receberam a 1 na migration) |
+| `certificate_counters` | PK `(academy_id, year)`, `last_number` | Sem grant e sem policy: só a emissão usa, com a linha travada (`FOR NO KEY UPDATE`). Sem auditoria (como `academy_counters`): o número fica no INSERT auditado do certificado |
+| `certificates` | `graduation_id` (FK composta), `settings_version` (FK composta para o modelo), `render_version` (≥ 1), `number` (`AAAA-NNNN`, único por academia; passa de 4 dígitos se a academia emitir mais de 9.999 no ano), `snapshot` (as 19 chaves de `CertificateSnapshot`, conferidas por CHECK), `issued_by/at`, `request_id` (único por academia), `revoked_by/at`, `revocation_reason` (3–300) | SELECT por dono, admin e professor (`seeCertificates`); o financeiro não vê (D-S4-13). **Um ativo por graduação** (índice parcial). **Imutável**: só o cancelamento, uma vez (trigger `certificates_guard`, sem exceção de `pg_trigger_depth`) |
+
+Auditoria (`audit_row`) em `certificate_settings` e `certificates`; a mudança de `degree_certificates` entra pela auditoria de `academies`. `issued_by`, `revoked_by` e `created_by` sem FK, como nos outros registros imutáveis.
+
+**Snapshot** (montado na emissão): aluno `student_name` (`students.full_name`), `belt_color`, `degree`, `is_kids_belt` (a trilha do nível da graduação é `kids`; a branca existe nas duas trilhas, então a cor não basta), `graduated_on`; academia `academy_name` e `academy_city` (de `academy_settings.city`); aprovador `approver_name/belt/degree` (as cópias da graduação); modelo `template_key`, `accent_color`, `title`, `body`, `lineage_line`, `extra_signatures`, `logo_path` (versão em vigor); emissão `number` e `issued_on` (no fuso da academia).
+
+### Regra do certificado
+`private.graduation_certifiable(graduation_id)` é a única regra (o TypeScript lê o que o banco devolve): graduação não anulada; `track_change` sim; `promotion` para outro nível da tabela que o do passo ativo anterior do aluno (mesma ordem de `refresh_student_rank`) sim, inclusive infantil → adulto; grau (mesmo nível) só com `academies.degree_certificates`; `starting_point` nunca. Desligar a marca não cancela o que já foi emitido.
+
+### Funções (RPC, `SECURITY DEFINER`, `search_path = ''`)
+| Função | Quem | Regra |
+|---|---|---|
+| `issue_certificate(graduation, request_id, render_version)` | dono; professor com a marca "Aprova graduações" | Academia da graduação. Trava a graduação (`FOR NO KEY UPDATE`), depois o contador. Reenvio com o mesmo `request_id` devolve o mesmo id; o mesmo `request_id` para outra graduação → `invalid_certificate_input`; outro com um ativo → `certificate_already_issued`; fora da regra → `certificate_not_eligible` |
+| `issue_certificates_for_date(academy, date, render_version)` | idem | Emite os certificáveis da data sem ativo e devolve quantos. Trava todas as graduações da data (ordem de id) antes de numerar: mesma ordem de travas da emissão avulsa, sem deadlock. Números em ordem alfabética dos alunos |
+| `revoke_certificate(certificate, reason)` | dono (qualquer um); professor com a marca (só os que emitiu, `certificate_revoke_not_own`) | Uma vez (`certificate_already_revoked`), motivo 3–300 (`reason_required`). Academia do certificado |
+| `save_certificate_settings(academy, template_key, accent_color, title, body, lineage_line, extra_signatures, logo_path)` | só o dono (D-S6-3) | Devolve a versão nova. Textos aparados; qualquer regra quebrada → `invalid_certificate_settings`; o logo precisa existir no bucket, na pasta da academia. Trava a versão em vigor: duas gravações entram em fila |
+| `set_degree_certificates(academy, enabled)` | só o Super Admin | Idempotente; `not_found` para academia inexistente |
+| `certificate_candidates(academy, from, to, student default null)` | dono, admin, professor | Graduações certificáveis do período (até 366 dias; com o aluno, sem limite, e aluno de outra academia → `not_found`). Certificado: o ativo; sem ativo, o último cancelado (`revoked = true`); sem nenhum, nulos. Devolve também `issued_by_name` e `revoked_by_name` (perfil, ou nulo) |
+| `void_graduation` (recriada) | como na Sprint 04 | A definição em vigor, igual, mais a cascata: cancela o certificado ativo da graduação na mesma transação, por quem anulou, com o motivo `Graduação anulada: <motivo>` (cortado em 300) |
+
+Chaves de erro novas: `certificate_not_eligible`, `certificate_already_issued`, `certificate_not_found`, `certificate_already_revoked`, `certificate_revoke_not_own`, `invalid_certificate_input`, `invalid_certificate_settings` (e as antigas `not_found`, `forbidden`, `reason_required`, `invalid_period`, `not_authenticated`).
+
+### Storage
+Bucket privado `academy-assets`, PNG ou JPEG até 1 MB, caminho `<academy_id>/certificate-logo-<uuid>.png|jpg`. Lê: dono, admin e professor. Envia: só o dono. Sem UPDATE (nada se sobrescreve). Apaga: só o dono, e só o logo que nenhuma versão do modelo usa (`private.is_certificate_logo_in_use`).
+
+### Testes
+pgTAP `26_certificates.sql` (184 asserções: estrutura, regra, emissão e idempotência, número por academia e ano, matriz de papéis, imutabilidade, cancelamento, lote, modelo, Storage, isolamento por UUID conhecido, cascata e filtro por aluno). Concorrência da numeração com conexões de verdade: `node supabase/tests/concurrency/certificate_numbering.mjs` (5 emissões avulsas e um lote ao mesmo tempo; grava uma academia sintética no banco local, que o `db:reset` limpa). Sabotagens S45 a S69 (grupo `06a`) e mutações C01 a C22.
+
+### Seed de demonstração (Sprint 06a)
+Academia Demo: versão 2 do modelo (`modern`, linhagem e uma assinatura extra), a promoção infantil do registro 3 (amarela e branca → amarela) e três certificados emitidos pela aprovadora: o da Bia (registro 32, roxa) cancelado com motivo e emitido de novo, e o do Bruno (registro 3, amarela, infantil). Ficam 2 ativos e 1 cancelado.
+
+### Pendências e riscos conhecidos
+- Se a emissão falha depois de numerar, a transação inteira desfaz, inclusive o contador: não fica buraco na numeração. Um certificado cancelado mantém o número (não é reutilizado).
+- O snapshot copia o nome de alunos, inclusive menores (LGPD): o fluxo de exclusão a pedido do titular precisa cobrir `certificates.snapshot` e as cópias no `audit_logs`.
+- Sem a trava do contador, um número repetido cairia no unique e voltaria como `certificate_already_issued`; a trava impede isso, e o script de concorrência confere.
+
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
 
