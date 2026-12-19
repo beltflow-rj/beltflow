@@ -60,7 +60,7 @@ export function StatusForm({ slug, studentId, current, targets, activeBlocked }:
         id="status-reason"
         name="reason"
         label="Motivo (opcional)"
-        hint="Fica no histórico e não pode ser apagado. Não registre dados de saúde; use as observações."
+        hint="Fica no histórico e não pode ser apagado. Não registre dados de saúde."
         maxLength={280}
         rows={2}
         defaultValue={state.status === "error" ? (state.values?.reason ?? "") : ""}

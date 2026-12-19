@@ -120,7 +120,9 @@ test.describe.serial("Sprint 02 — alunos, responsáveis e permissões", () => 
     // Agora o menor pode ficar ativo.
     await page.getByLabel("Novo status").selectOption("active");
     await page.getByLabel("Motivo (opcional)").fill(statusReason);
-    await expect(page.getByText(/Não registre dados de saúde; use as observações\./)).toBeVisible();
+    await expect(
+      page.getByText("Fica no histórico e não pode ser apagado. Não registre dados de saúde."),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Mudar status" }).click();
     await expect(page.getByText("Status atualizado.")).toBeVisible();
     await expect(page.getByText("Experimental para Ativo")).toBeVisible();

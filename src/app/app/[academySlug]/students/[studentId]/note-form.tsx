@@ -26,6 +26,7 @@ export function NoteForm({ slug, studentId }: Props) {
         id="note-body"
         name="body"
         label="Nova observação"
+        hint="Fica na ficha e não pode ser editada nem apagada. Não registre dados de saúde."
         required
         maxLength={2000}
         rows={3}
