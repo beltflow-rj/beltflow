@@ -122,9 +122,22 @@ const bool = (token: Token | undefined): boolean => {
 
 const auditedTables = [
   ...allSql.matchAll(
-    /create\s+trigger\s+\w+\s+after\s+[\w\s]+?\s+on\s+public\.(\w+)\s+for\s+each\s+row\s+execute\s+function\s+private\.audit_row\(\)/gi,
+    /create\s+trigger\s+\w+\s+after\s+[\w\s]+?\s+on\s+public\.(\w+)\s+for\s+each\s+row\s+execute\s+function\s+private\.audit_row(?:_masked)?\(/gi,
   ),
 ].map((found) => found[1]!.toLowerCase());
+
+// Sprint 07b: tabelas com o gatilho private.audit_row_masked('col', ...) e as colunas que ele
+// mascara já no audit_logs (o prazo de guarda apaga o dado; o histórico não pode guardá-lo).
+const maskedColumns = new Map<string, string[]>(
+  [
+    ...allSql.matchAll(
+      /create\s+trigger\s+\w+\s+after\s+[\w\s]+?\s+on\s+public\.(\w+)\s+for\s+each\s+row\s+execute\s+function\s+private\.audit_row_masked\(([^)]*)\)/gi,
+    ),
+  ].map((found) => [
+    found[1]!.toLowerCase(),
+    [...found[2]!.matchAll(/'([^']*)'/g)].map((m) => m[1]!.toLowerCase()),
+  ]),
+);
 
 const entities = new Map(
   insertedTuples("private.audit_entities").map((t) => [str(t[0]), { kind: str(t[1]) }]),
@@ -305,8 +318,41 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       "academy_settings.phone",
       "academy_invitations.email",
       "academy_invitations.token_hash",
+      // Sprint 07b: dados do interessado e do histórico dele.
+      "leads.full_name",
+      "leads.phone",
+      "leads.email",
+      "leads.participant_first_name",
+      "leads.message",
+      "leads.lost_reason",
+      "lead_events.note",
+      "lead_events.outcome",
+      "academy_sites.whatsapp",
+      "academy_sites.contact_email",
+      "academy_sites.address_line",
     ])
       expect(fieldMap.get(key)?.showValue, key).toBe(false);
+  });
+
+  it("leads e lead_events usam o gatilho mascarado, com as colunas pessoais (Sprint 07b)", () => {
+    expect(maskedColumns.get("leads")?.slice().sort()).toEqual(
+      ["email", "full_name", "message", "participant_first_name", "phone"].sort(),
+    );
+    expect(maskedColumns.get("lead_events")?.slice().sort()).toEqual(["note", "outcome"]);
+    // A tabela mascarada não pode ter também o gatilho sem máscara.
+    for (const table of maskedColumns.keys())
+      expect(
+        auditedTables.filter((t) => t === table),
+        `${table} com dois gatilhos de auditoria`,
+      ).toHaveLength(1);
+  });
+
+  it("coluna mascarada no audit_logs nunca mostra o valor no mapa", () => {
+    for (const [table, cols] of maskedColumns)
+      for (const column of cols) {
+        expect(columns.get(table)?.has(column), `${table}.${column} existe`).toBe(true);
+        expect(fieldMap.get(`${table}.${column}`)?.showValue, `${table}.${column}`).toBe(false);
+      }
   });
 
   it("formato de enum tem a lista de rótulos, e todo valor do enum tem rótulo", () => {
