@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
+import { getStudentFinance, listPlans } from "@/lib/data/finance";
 import { getEligibility, getStudentBelts, getStudentGraduations } from "@/lib/data/graduation";
 import {
   getAcademySettings,
@@ -49,6 +50,7 @@ import { AttendanceSection } from "./attendance-section";
 import { ClassesSection } from "./classes-section";
 import { EmailLink, PhoneLink } from "./contact-links";
 import { CurrentBeltChip } from "./current-belt";
+import { FinanceSection } from "./finance-section";
 import { GraduationSection } from "./graduation-section";
 import { GuardiansSection } from "./guardians-section";
 import { NoteForm } from "./note-form";
@@ -186,6 +188,7 @@ export default async function StudentPage({
     enrollOptions,
     belts,
     graduation,
+    finance,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -204,6 +207,16 @@ export default async function StudentPage({
           Promise.all([
             getEligibility(academy.id, id.data),
             getStudentGraduations(academy.id, id.data),
+          ]),
+        )
+      : emptySection(null),
+    // Mensalidades (Sprint 05): só dono, admin e financeiro; o professor não vê dinheiro e a
+    // página nem busca. Os planos (seletor) só para quem grava (dono e financeiro).
+    can.seeFinance(role)
+      ? loadSection(
+          Promise.all([
+            getStudentFinance(academy.id, id.data),
+            can.manageFinance(role) ? listPlans(academy.id) : Promise.resolve(null),
           ]),
         )
       : emptySection(null),
@@ -446,6 +459,36 @@ export default async function StudentPage({
                   <SectionUnavailable>
                     Não foi possível carregar a graduação agora. Recarregue a página para tentar de
                     novo.
+                  </SectionUnavailable>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {finance.ok && finance.value === null ? null : (
+            <Card id="mensalidades" className="scroll-mt-4">
+              <CardHeader>
+                <SectionTitle>Mensalidades</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                {finance.ok && finance.value?.[0] ? (
+                  <FinanceSection
+                    slug={academy.slug}
+                    studentId={student.id}
+                    finance={finance.value[0]}
+                    // Para o navegador vão só id, nome e valor dos planos ativos.
+                    plans={(finance.value[1]?.active ?? []).map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      amountCents: p.amountCents,
+                    }))}
+                    timeZone={timeZone}
+                    canManage={can.manageFinance(role)}
+                  />
+                ) : (
+                  <SectionUnavailable>
+                    Não foi possível carregar as mensalidades agora. Recarregue a página para tentar
+                    de novo.
                   </SectionUnavailable>
                 )}
               </CardContent>

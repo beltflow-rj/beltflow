@@ -82,6 +82,33 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "A data de nascimento não pode ser posterior à primeira faixa registrada no histórico.",
   invalid_belt_rules: "Revise os critérios: algum valor está fora do permitido.",
   invalid_graduation_input: "Revise os dados da graduação.",
+  // Sprint 05 — mensalidades
+  invalid_due_day: "O dia de vencimento vai de 1 a 31.",
+  plan_archived: "Este plano está arquivado.",
+  invalid_amount: "Informe um valor maior que zero.",
+  plan_name_taken: "Já existe um plano com esse nome.",
+  plan_in_use: "Este plano tem alunos ligados. Troque o plano deles antes de arquivar.",
+  invalid_finance_input: "Revise os dados.",
+  invalid_subscription: "Revise as datas e as observações do plano do aluno.",
+  invalid_discount: "Revise o desconto: percentual de 1 a 99, valor fixo maior que zero, ou bolsa.",
+  subscription_overlap:
+    "O aluno já tem um plano nessa data. Escolha uma data de início depois do fim do plano anterior.",
+  subscription_ended: "Este plano do aluno já foi encerrado.",
+  invalid_competence: "Escolha um mês válido, no máximo o mês seguinte ao atual.",
+  invoice_cancelled: "Esta mensalidade foi cancelada.",
+  invoice_has_payments:
+    "Esta mensalidade tem pagamento registrado. Estorne o pagamento antes de cancelar.",
+  invoice_paid: "Esta mensalidade já está paga.",
+  payment_exceeds_balance: "O valor passa do que falta pagar nesta mensalidade.",
+  invalid_payment_date:
+    "Revise a data do pagamento: não pode estar no futuro nem mais de um ano antes do mês da mensalidade.",
+  invalid_payment_method: "Escolha a forma de pagamento.",
+  invalid_payment_reference: "A referência pode ter até 120 caracteres.",
+  payment_reversed: "Este pagamento já foi estornado.",
+  reversal_reason_required: "Escreva o motivo do estorno (de 10 a 300 caracteres).",
+  // Revisão do banco do financeiro (20261223000200): encerrar ou trocar o plano antes de um mês já cobrado.
+  subscription_has_invoices:
+    "Este plano já tem mensalidade gerada depois dessa data. Escolha uma data dentro do último mês cobrado ou cancele a mensalidade antes.",
   approver_profile_owner_only:
     "Só o dono pode mudar a ficha de quem aprova graduações (o dono e os professores com a marca).",
 };

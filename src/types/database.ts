@@ -111,14 +111,14 @@ isOneToOne: false
                   ]
                 },"academy_settings": {
                   Row: {
-                    "academy_id": string,"city": string | null,"phone": string | null,"state": string | null,"timezone": string,"updated_at": string
+                    "academy_id": string,"city": string | null,"default_due_day": number,"phone": string | null,"state": string | null,"timezone": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"city"?: string | null,"phone"?: string | null,"state"?: string | null,"timezone"?: string,"updated_at"?: string
+                    "academy_id": string,"city"?: string | null,"default_due_day"?: number,"phone"?: string | null,"state"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "academy_id"?: string,"city"?: string | null,"phone"?: string | null,"state"?: string | null,"timezone"?: string,"updated_at"?: string
+                    "academy_id"?: string,"city"?: string | null,"default_due_day"?: number,"phone"?: string | null,"state"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -519,6 +519,108 @@ isOneToOne: false
       referencedColumns: ["academy_id","id"]
     }
                   ]
+                },"invoices": {
+                  Row: {
+                    "academy_id": string,"amount_cents": number,"base_amount_cents": number,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"competence": string,"discount_cents": number,"due_on": string,"generated_at": string,"generated_by": string | null,"id": string,"paid_cents": number,"plan_id": string,"status": Database["public"]['Enums']["invoice_status"],"student_id": string,"subscription_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"amount_cents": number,"base_amount_cents": number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"competence": string,"discount_cents"?: number,"due_on": string,"generated_at"?: string,"generated_by"?: string | null,"id"?: string,"paid_cents"?: number,"plan_id": string,"status"?: Database["public"]['Enums']["invoice_status"],"student_id": string,"subscription_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"amount_cents"?: number,"base_amount_cents"?: number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"competence"?: string,"discount_cents"?: number,"due_on"?: string,"generated_at"?: string,"generated_by"?: string | null,"id"?: string,"paid_cents"?: number,"plan_id"?: string,"status"?: Database["public"]['Enums']["invoice_status"],"student_id"?: string,"subscription_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoices_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_academy_id_plan_id_fkey"
+      columns: ["academy_id","plan_id"]
+isOneToOne: false
+      referencedRelation: "membership_plans"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "invoices_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "invoices_academy_id_subscription_id_fkey"
+      columns: ["academy_id","subscription_id"]
+isOneToOne: false
+      referencedRelation: "student_subscriptions"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "invoices_cancelled_by_fkey"
+      columns: ["cancelled_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_generated_by_fkey"
+      columns: ["generated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"membership_plans": {
+                  Row: {
+                    "academy_id": string,"amount_cents": number,"archived_at": string | null,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"amount_cents": number,"archived_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"amount_cents"?: number,"archived_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "membership_plans_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "membership_plans_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "academy_id": string,"amount_cents": number,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at": string,"recorded_by": string,"reference": string | null,"request_id": string | null,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"amount_cents": number,"id"?: string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"],"paid_on": string,"recorded_at"?: string,"recorded_by": string,"reference"?: string | null,"request_id"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"amount_cents"?: number,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"],"paid_on"?: string,"recorded_at"?: string,"recorded_by"?: string,"reference"?: string | null,"request_id"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payments_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_academy_id_invoice_id_fkey"
+      columns: ["academy_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
                 },"platform_admins": {
                   Row: {
                     "created_at": string,"user_id": string
@@ -675,6 +777,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"student_subscriptions": {
+                  Row: {
+                    "academy_id": string,"created_at": string,"created_by": string | null,"discount_kind": Database["public"]['Enums']["discount_kind"],"discount_value": number | null,"due_day": number | null,"ended_by": string | null,"ends_on": string | null,"id": string,"notes": string | null,"plan_id": string,"starts_on": string,"student_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"created_at"?: string,"created_by"?: string | null,"discount_kind"?: Database["public"]['Enums']["discount_kind"],"discount_value"?: number | null,"due_day"?: number | null,"ended_by"?: string | null,"ends_on"?: string | null,"id"?: string,"notes"?: string | null,"plan_id": string,"starts_on": string,"student_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"created_at"?: string,"created_by"?: string | null,"discount_kind"?: Database["public"]['Enums']["discount_kind"],"discount_value"?: number | null,"due_day"?: number | null,"ended_by"?: string | null,"ends_on"?: string | null,"id"?: string,"notes"?: string | null,"plan_id"?: string,"starts_on"?: string,"student_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_subscriptions_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_subscriptions_academy_id_plan_id_fkey"
+      columns: ["academy_id","plan_id"]
+isOneToOne: false
+      referencedRelation: "membership_plans"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_subscriptions_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_subscriptions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_subscriptions_ended_by_fkey"
+      columns: ["ended_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"students": {
                   Row: {
                     "academy_id": string,"archived_at": string | null,"birth_date": string,"created_at": string,"created_by": string | null,"data_notice_confirmed_at": string,"data_notice_confirmed_by": string | null,"data_notice_version": string,"declared_belt": Database["public"]['Enums']["belt_color"] | null,"declared_degree": number | null,"email": string | null,"enrolled_on": string,"full_name": string,"id": string,"phone": string | null,"photo_path": string | null,"profile_id": string | null,"registration_number": number,"search_name": string,"status": Database["public"]['Enums']["student_status"],"updated_at": string
@@ -719,7 +865,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "accept_invitation":
+            "academy_attendance_rate":
+{ Args: { "p_academy_id": string }; Returns: {
+              "absent": number,"from_date": string,"present": number,"rate": number,"to_date": string
+            }[]
+                           },
+"accept_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
 "add_student_note":
@@ -732,6 +883,9 @@ isOneToOne: false
 { Args: { "p_session_id": string,"p_tab_id": string }; Returns: {
               "seq": number,"student_id": string
             }[]
+                           },
+"cancel_invoice":
+{ Args: { "p_invoice_id": string,"p_reason": string }; Returns: undefined
                            },
 "cancel_session":
 { Args: { "p_reason": string,"p_session_id": string }; Returns: undefined
@@ -765,8 +919,19 @@ isOneToOne: false
 "create_student":
 { Args: { "p_academy_id": string,"p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
                            },
+"end_subscription":
+{ Args: { "p_ends_on": string,"p_subscription_id": string }; Returns: undefined
+                           },
 "enroll_student":
 { Args: { "p_class_id": string,"p_student_id": string }; Returns: string
+                           },
+"finance_summary":
+{ Args: { "p_academy_id": string,"p_competence": string }; Returns: {
+              "cancelled_count": number,"delinquency_rate": number,"expected_cents": number,"invoices_count": number,"open_cents": number,"open_count": number,"overdue_cents": number,"overdue_count": number,"paid_count": number,"partial_count": number,"received_cents": number
+            }[]
+                           },
+"generate_invoices":
+{ Args: { "p_academy_id": string,"p_competence": string }; Returns: number
                            },
 "get_invitation_preview":
 { Args: { "p_token": string }; Returns: {
@@ -790,8 +955,14 @@ isOneToOne: false
 "record_attendance":
 { Args: { "p_entries": Json,"p_session_id": string }; Returns: number
                            },
+"record_payment":
+{ Args: { "p_amount_cents": number,"p_invoice_id": string,"p_method": Database["public"]['Enums']["payment_method"],"p_paid_on": string,"p_reference": string,"p_request_id"?: string }; Returns: string
+                           },
 "remove_member":
 { Args: { "p_membership_id": string }; Returns: undefined
+                           },
+"reverse_payment":
+{ Args: { "p_payment_id": string,"p_reason": string }; Returns: undefined
                            },
 "revoke_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
@@ -805,11 +976,17 @@ isOneToOne: false
 "save_instructor":
 { Args: { "p_academy_id": string,"p_active": boolean,"p_belt": Database["public"]['Enums']["belt_color"],"p_degree": number,"p_full_name": string,"p_instructor_id": string,"p_membership_id": string }; Returns: string
                            },
+"save_membership_plan":
+{ Args: { "p_academy_id": string,"p_amount_cents": number,"p_description": string,"p_name": string,"p_plan_id": string }; Returns: string
+                           },
 "set_class_archived":
 { Args: { "p_archived": boolean,"p_class_id": string }; Returns: undefined
                            },
 "set_graduation_approver":
 { Args: { "p_allowed": boolean,"p_membership_id": string }; Returns: undefined
+                           },
+"set_plan_archived":
+{ Args: { "p_archived": boolean,"p_plan_id": string }; Returns: undefined
                            },
 "set_session_instructor":
 { Args: { "p_instructor_id": string,"p_session_id": string }; Returns: undefined
@@ -835,6 +1012,9 @@ isOneToOne: false
               "event_id": number,"reason": string
             }[]
                            },
+"subscribe_student":
+{ Args: { "p_discount_kind": Database["public"]['Enums']["discount_kind"],"p_discount_value": number,"p_due_day": number,"p_notes": string,"p_plan_id": string,"p_starts_on": string,"p_student_id": string }; Returns: string
+                           },
 "unenroll_student":
 { Args: { "p_class_id": string,"p_student_id": string }; Returns: undefined
                            },
@@ -843,6 +1023,9 @@ isOneToOne: false
                            },
 "update_academy_settings":
 { Args: { "p_academy_id": string,"p_city": string,"p_name": string,"p_phone": string,"p_state": string,"p_timezone": string }; Returns: undefined
+                           },
+"update_finance_settings":
+{ Args: { "p_academy_id": string,"p_default_due_day": number }; Returns: undefined
                            },
 "update_guardian":
 { Args: { "p_email": string,"p_full_name": string,"p_guardian_id": string,"p_phone": string }; Returns: undefined
@@ -855,7 +1038,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "academy_role": "owner"|"admin"|"instructor"|"financial","academy_status": "active"|"suspended","attendance_status": "present"|"absent"|"excused","belt_color": "white"|"grey_white"|"grey"|"grey_black"|"yellow_white"|"yellow"|"yellow_black"|"orange_white"|"orange"|"orange_black"|"green_white"|"green"|"green_black"|"blue"|"purple"|"brown"|"black"|"red_black"|"red_white"|"red","belt_track": "kids"|"adults","class_audience": "kids"|"adults"|"all","graduation_kind": "starting_point"|"promotion"|"track_change","guardian_relationship": "mother"|"father"|"legal_guardian"|"grandparent"|"other","membership_status": "active"|"suspended"|"removed","session_status": "open"|"closed"|"cancelled","student_status": "experimental"|"active"|"on_leave"|"inactive"|"cancelled"
+            "academy_role": "owner"|"admin"|"instructor"|"financial","academy_status": "active"|"suspended","attendance_status": "present"|"absent"|"excused","belt_color": "white"|"grey_white"|"grey"|"grey_black"|"yellow_white"|"yellow"|"yellow_black"|"orange_white"|"orange"|"orange_black"|"green_white"|"green"|"green_black"|"blue"|"purple"|"brown"|"black"|"red_black"|"red_white"|"red","belt_track": "kids"|"adults","class_audience": "kids"|"adults"|"all","discount_kind": "none"|"percent"|"fixed"|"scholarship","graduation_kind": "starting_point"|"promotion"|"track_change","guardian_relationship": "mother"|"father"|"legal_guardian"|"grandparent"|"other","invoice_status": "open"|"partial"|"paid"|"cancelled","membership_status": "active"|"suspended"|"removed","payment_method": "pix"|"cash"|"card"|"transfer"|"other","session_status": "open"|"closed"|"cancelled","student_status": "experimental"|"active"|"on_leave"|"inactive"|"cancelled"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -971,7 +1154,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "academy_role": ["owner", "admin", "instructor", "financial"],"academy_status": ["active", "suspended"],"attendance_status": ["present", "absent", "excused"],"belt_color": ["white", "grey_white", "grey", "grey_black", "yellow_white", "yellow", "yellow_black", "orange_white", "orange", "orange_black", "green_white", "green", "green_black", "blue", "purple", "brown", "black", "red_black", "red_white", "red"],"belt_track": ["kids", "adults"],"class_audience": ["kids", "adults", "all"],"graduation_kind": ["starting_point", "promotion", "track_change"],"guardian_relationship": ["mother", "father", "legal_guardian", "grandparent", "other"],"membership_status": ["active", "suspended", "removed"],"session_status": ["open", "closed", "cancelled"],"student_status": ["experimental", "active", "on_leave", "inactive", "cancelled"]
+            "academy_role": ["owner", "admin", "instructor", "financial"],"academy_status": ["active", "suspended"],"attendance_status": ["present", "absent", "excused"],"belt_color": ["white", "grey_white", "grey", "grey_black", "yellow_white", "yellow", "yellow_black", "orange_white", "orange", "orange_black", "green_white", "green", "green_black", "blue", "purple", "brown", "black", "red_black", "red_white", "red"],"belt_track": ["kids", "adults"],"class_audience": ["kids", "adults", "all"],"discount_kind": ["none", "percent", "fixed", "scholarship"],"graduation_kind": ["starting_point", "promotion", "track_change"],"guardian_relationship": ["mother", "father", "legal_guardian", "grandparent", "other"],"invoice_status": ["open", "partial", "paid", "cancelled"],"membership_status": ["active", "suspended", "removed"],"payment_method": ["pix", "cash", "card", "transfer", "other"],"session_status": ["open", "closed", "cancelled"],"student_status": ["experimental", "active", "on_leave", "inactive", "cancelled"]
           }
         }
 } as const

@@ -1,6 +1,6 @@
 # Sprint 05 — Plano: mensalidades e painel da academia
 
-**Status:** proposta, aguardando a aprovação do fundador. Nenhum código escrito.
+**Status:** **aprovado como proposto pelo fundador em 19/12/2026** (D-S5-1 a D-S5-6 com as recomendações; `docs/DECISIONS.md`).
 **Começa quando:** o fundador aprovar a Sprint 04 e este plano e responder às decisões da seção 9 (as marcadas "antes de começar").
 **Base:** `develop` depois do merge da Sprint 04 (ou a branch da Sprint 04, se o merge ainda não tiver acontecido). Branch: `feature/sprint-05-finance`.
 **Aceite do roadmap:** "valores corretos, pagamentos manuais, pendências e dados reais do banco". PRD: planos, bolsas, descontos, vencimentos, mensalidades, pagamentos manuais, receitas previstas e recebidas, inadimplência; e o painel com alunos ativos, receitas, inadimplência, frequência, crescimento e ações.

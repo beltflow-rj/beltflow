@@ -1,5 +1,18 @@
 # Changelog
 
+## Não lançado — Sprint 05: mensalidades e painel da academia
+### Adicionado
+- **Financeiro (`/finance`):** mês, resumo (previsto, recebido, a receber, vencido e inadimplência com a fórmula), filtros, busca por nome ou matrícula, lista com a situação em ícone e texto, registrar pagamento (inteiro ou parcial) numa folha no celular, cancelar com motivo e gerar as mensalidades do mês com a contagem antes.
+- **Planos (`/finance/plans`):** criar, editar, arquivar e desarquivar; vencimento padrão da academia.
+- **Ficha do aluno:** seção "Mensalidades" com o plano atual, totais, últimas mensalidades com pagamentos e estornos e planos anteriores; ligar, trocar e encerrar o plano (desconto percentual, fixo ou bolsa, vencimento próprio), registrar pagamento e estornar com motivo.
+- **Início:** "Painel da academia" para dono, admin e financeiro (Mensalidades, Alunos e Frequência média, cada número com a fonte e o período; o financeiro vê só o percentual da frequência). Item "Financeiro" no menu.
+- **Banco:** 4 tabelas (`membership_plans`, `student_subscriptions`, `invoices`, `payments`), 10 RPCs, `academy_attendance_rate`, pagamentos imutáveis com estorno, auditoria e seed sintético. Migrations `20261223000100` a `20261223000400`.
+### Segurança
+- Uma mensalidade por aluno e mês, sem assinaturas sobrepostas; a geração não trava mais a academia inteira (revisão do banco, H1 e H2).
+- Pagamento idempotente pelo id do envio do formulário; totais do aluno lidos por inteiro (revisão da camada do app).
+### Testes
+- 1659 unitários, 1116 asserções pgTAP (arquivos 21 a 24), 106 mutações e 42 sabotagens, todas pegas, e E2E com 107 passando e 1 pulado, duas vezes. Relatório: `docs/sprints/SPRINT_05.md`.
+
 ## Não lançado — Defesa no banco contra a inversão de marcações da chamada
 ### Alterado
 - **Chamada:** uma marcação antiga que chega atrasada nunca passa por cima de uma nova da mesma aba. Uma conexão presa não trava mais as marcações seguintes, e recarregar a página não perde o que estava na fila.

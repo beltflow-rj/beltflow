@@ -382,3 +382,89 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 05 — mensalidades da Academia Demo (dados 100% fictícios)
+-- Tudo pelas RPCs, com o JWT do dono (como os pgTAP fazem). Datas relativas a "hoje" no fuso
+-- da academia. 3 planos; assinaturas para os alunos ativos, experimentais e afastados (um com
+-- desconto de 15%, um com desconto fixo, um bolsista, um com vencimento no dia 31); mensalidades
+-- dos dois meses anteriores e do mês atual; a maioria das antigas paga, algumas parciais, outras
+-- vencidas em aberto; um estorno e um cancelamento.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_month date := date_trunc('month', private.today_in('d0000000-0000-4000-8000-000000000001'))::date;
+  v_adult uuid;
+  v_kids uuid;
+  v_twice uuid;
+  v_s record;
+  v_n int := 0;
+  v_inv record;
+  v_pay uuid;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+
+  v_adult := public.save_membership_plan(v_academy, null, 'Adulto livre', 18000, 'Todas as turmas de adulto (teste)');
+  v_kids := public.save_membership_plan(v_academy, null, 'Kids 2x por semana', 13000, null);
+  v_twice := public.save_membership_plan(v_academy, null, 'Adulto 2x por semana', 14000, null);
+
+  for v_s in
+    select s.* from public.students s
+    where s.academy_id = v_academy and s.archived_at is null and s.status in ('active', 'experimental', 'on_leave')
+    order by s.registration_number
+  loop
+    v_n := v_n + 1;
+    continue when v_s.registration_number % 9 = 0;  -- alguns alunos sem plano
+    perform public.subscribe_student(
+      v_s.id,
+      case when private.graduation_age(v_s.birth_date, v_today) < 16 then v_kids
+           when v_s.registration_number % 2 = 0 then v_adult else v_twice end,
+      (v_month - interval '2 months')::date,
+      case v_s.registration_number when 2 then 'percent' when 4 then 'fixed' when 5 then 'scholarship' else 'none' end::public.discount_kind,
+      case v_s.registration_number when 2 then 15 when 4 then 3000 end,
+      case when v_s.registration_number = 8 then 31::smallint end,
+      null);
+  end loop;
+
+  perform public.generate_invoices(v_academy, (v_month - interval '2 months')::date);
+  perform public.generate_invoices(v_academy, (v_month - interval '1 month')::date);
+  perform public.generate_invoices(v_academy, v_month);
+
+  -- Pagamentos: meses anteriores quase todos pagos; alguns parciais e alguns vencidos em aberto.
+  for v_inv in
+    select i.*, s.registration_number from public.invoices i join public.students s on s.id = i.student_id
+    where i.academy_id = v_academy order by i.competence, s.registration_number
+  loop
+    if v_inv.competence < v_month then
+      if v_inv.registration_number % 7 = 3 then
+        continue;  -- vencida em aberto
+      elsif v_inv.registration_number % 7 = 6 then
+        perform public.record_payment(v_inv.id, v_inv.amount_cents / 2, v_inv.due_on, 'cash', null);
+      else
+        perform public.record_payment(v_inv.id, v_inv.amount_cents, least(v_inv.due_on, v_today),
+          (array['pix', 'cash', 'card', 'transfer']::public.payment_method[])[1 + v_inv.registration_number % 4], null);
+      end if;
+    elsif v_inv.registration_number % 3 = 0 and v_inv.due_on <= v_today then
+      perform public.record_payment(v_inv.id, v_inv.amount_cents, v_today, 'pix', 'Pix (teste)');
+    end if;
+  end loop;
+
+  -- Um estorno (pagamento lançado na mensalidade errada) e um cancelamento (aluno trancou).
+  select p.id into v_pay from public.payments p join public.invoices i on i.id = p.invoice_id
+    where i.academy_id = v_academy and i.competence = (v_month - interval '1 month')::date and p.reversed_at is null
+    order by p.recorded_at limit 1;
+  if v_pay is not null then
+    perform public.reverse_payment(v_pay, 'Pagamento lançado na mensalidade errada (teste).');
+  end if;
+  select i.* into v_inv from public.invoices i join public.students s on s.id = i.student_id
+    where i.academy_id = v_academy and i.competence = v_month and i.status = 'open' and s.status = 'on_leave'
+    limit 1;
+  if found then
+    perform public.cancel_invoice(v_inv.id, 'Aluno afastado neste mês (teste).');
+  end if;
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;

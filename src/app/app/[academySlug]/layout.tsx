@@ -3,6 +3,7 @@ import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
+import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { can } from "@/lib/permissions/roles";
 
@@ -29,6 +30,9 @@ export default async function AcademyLayout({
             <NavLink href={classesPath(academy.slug)}>Turmas</NavLink>
             {can.seeGraduation(membership.role) ? (
               <NavLink href={graduationPath(academy.slug)}>Graduação</NavLink>
+            ) : null}
+            {can.seeFinance(membership.role) ? (
+              <NavLink href={financePath(academy.slug)}>Financeiro</NavLink>
             ) : null}
             <NavLink href={`${base}/students`}>Alunos</NavLink>
             <NavLink href={`${base}/instructors`}>Professores</NavLink>

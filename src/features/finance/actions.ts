@@ -1,0 +1,480 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { isCalendarDate, todayIn } from "@/lib/classes/domain";
+import { homePath, ROUTE_FILES, studentPath } from "@/lib/classes/paths";
+import { requireAcademy } from "@/lib/data/academies";
+import { studentExists } from "@/lib/data/classes";
+import {
+  invoiceStudentId,
+  paymentStudentId,
+  planInAcademy,
+  subscriptionStudentId,
+} from "@/lib/data/finance";
+import { getAcademySettings } from "@/lib/data/students";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
+import { canGenerateCompetence } from "@/lib/finance/domain";
+import {
+  CANCEL_ERROR_FIELDS,
+  END_SUBSCRIPTION_ERROR_FIELDS,
+  END_SUBSCRIPTION_FIELDS,
+  FINANCE_MESSAGES,
+  FINANCE_SETTINGS_FIELDS,
+  financeFieldError,
+  fieldErrorState,
+  GENERATE_ERROR_FIELDS,
+  GENERATE_FIELDS,
+  generatedMessage,
+  PAYMENT_ERROR_FIELDS,
+  PAYMENT_FIELDS,
+  PLAN_ERROR_FIELDS,
+  PLAN_FIELDS,
+  REASON_FIELDS,
+  REVERSE_ERROR_FIELDS,
+  SETTINGS_ERROR_FIELDS,
+  SUBSCRIPTION_FIELDS,
+  subscriptionErrorFields,
+  withDefaultDate,
+} from "@/lib/finance/form-data";
+import { financePath, financePlansPath, settingsPath } from "@/lib/finance/paths";
+import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
+import { can } from "@/lib/permissions/roles";
+import { createClient } from "@/lib/supabase/server";
+import {
+  cancelInvoiceSchema,
+  competenceSchema,
+  financeSettingsSchema,
+  paymentSchema,
+  planSchema,
+  reversePaymentSchema,
+  subscriptionSchema,
+} from "@/lib/validations/finance";
+import { uuidSchema } from "@/lib/validations/schemas";
+
+// Financeiro (Sprint 05). Regra de todas as ações, como nas de turmas e graduação: o slug vem da
+// URL e a academia é resolvida no servidor (requireAcademy); o can.manageFinance (dono e
+// financeiro, D-S5-5; o admin só consulta) só evita trabalho e dá a mensagem certa, a autorização
+// final é das RPCs. Todo id que vem do cliente (aluno, plano, assinatura, mensalidade, pagamento)
+// passa pelo Zod e é conferido contra a academia da URL antes da RPC; um id de outra academia dá
+// "Registro não encontrado." academy_id nunca vem do formulário. Dinheiro chega como texto em
+// reais ("180,00") e vai ao banco em centavos inteiros (parseBRLToCents, pelos schemas). Datas
+// vazias viram hoje no fuso da academia. Revalidação e links usam o slug canônico da academia.
+
+const FORBIDDEN = translateDbError({ message: "forbidden" });
+const NOT_FOUND = translateDbError({ message: "not_found" });
+
+/** O que mostra dinheiro: Financeiro, planos, início (painel) e, se houver, a ficha do aluno. */
+function revalidateFinanceViews(slug: string, studentId?: string | null) {
+  revalidatePath(financePath(slug));
+  revalidatePath(financePlansPath(slug));
+  revalidatePath(homePath(slug));
+  if (studentId) revalidatePath(studentPath(slug, studentId));
+}
+
+/** Hoje no fuso da academia. */
+async function academyToday(academyId: string): Promise<string> {
+  const { timezone } = await getAcademySettings(academyId);
+  return todayIn(timezone);
+}
+
+/** Roda a conferência de escopo; erro de leitura vira a mensagem genérica. */
+async function scoped<T>(check: Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
+  try {
+    return { ok: true, value: await check };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Vencimento padrão da academia (update_finance_settings). Campo: defaultDueDay. */
+export async function updateFinanceSettingsAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const values = formValues(formData, [...FINANCE_SETTINGS_FIELDS]);
+  const parsed = financeSettingsSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_finance_settings", {
+    p_academy_id: academy.id,
+    p_default_due_day: parsed.data.defaultDueDay,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, SETTINGS_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidatePath(settingsPath(academy.slug));
+  revalidateFinanceViews(academy.slug);
+  return { status: "success", message: "Vencimento padrão salvo." };
+}
+
+/**
+ * Cria (planId null) ou edita um plano (save_membership_plan). Bind: (slug, planId). Campos:
+ * name, amount (reais), description. O valor novo vale só para as próximas mensalidades.
+ * Sucesso: `data.planId`.
+ */
+export async function saveMembershipPlanAction(
+  slug: string,
+  planId: string | null,
+  _prev: ActionState<{ planId: string }>,
+  formData: FormData,
+): Promise<ActionState<{ planId: string }>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = planId === null || planId === undefined ? null : uuidSchema.safeParse(planId);
+  if (id && !id.success) return { status: "error", message: NOT_FOUND };
+  const targetId = id ? id.data : null;
+
+  const values = formValues(formData, [...PLAN_FIELDS]);
+  const parsed = planSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  if (targetId) {
+    const check = await scoped(planInAcademy(academy.id, targetId));
+    if (!check.ok) return { status: "error", message: GENERIC_ERROR, values };
+    if (!check.value) return { status: "error", message: NOT_FOUND, values };
+  }
+
+  const supabase = await createClient();
+  const { data: savedId, error } = await supabase.rpc("save_membership_plan", {
+    p_academy_id: academy.id,
+    p_plan_id: sqlNullable(targetId),
+    p_name: parsed.data.name,
+    p_amount_cents: parsed.data.amount,
+    p_description: sqlNullable(parsed.data.description),
+  });
+  if (error || !savedId) {
+    return (
+      financeFieldError(error, PLAN_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug);
+  // O nome do plano aparece na seção "Mensalidades" da ficha de cada aluno ligado a ele.
+  revalidatePath(ROUTE_FILES.studentPage, "page");
+  return {
+    status: "success",
+    message: targetId ? "Plano salvo." : "Plano criado.",
+    data: { planId: savedId },
+  };
+}
+
+/** Arquiva ou desarquiva um plano (set_plan_archived). Bind: (slug, planId, archived). */
+export async function setPlanArchivedAction(
+  slug: string,
+  planId: string,
+  archived: boolean,
+  _prev: ActionState,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(planId);
+  const flag = z.boolean().safeParse(archived);
+  if (!id.success || !flag.success) return { status: "error", message: NOT_FOUND };
+  const check = await scoped(planInAcademy(academy.id, id.data));
+  if (!check.ok) return { status: "error", message: GENERIC_ERROR };
+  if (!check.value) return { status: "error", message: NOT_FOUND };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_plan_archived", {
+    p_plan_id: id.data,
+    p_archived: flag.data,
+  });
+  if (error?.message === "plan_name_taken" || error?.code === "23505") {
+    return { status: "error", message: FINANCE_MESSAGES.planNameTakenOnRestore };
+  }
+  if (error) return { status: "error", message: translateDbError(error) };
+  revalidateFinanceViews(academy.slug);
+  revalidatePath(ROUTE_FILES.studentPage, "page");
+  return { status: "success", message: flag.data ? "Plano arquivado." : "Plano desarquivado." };
+}
+
+/**
+ * Liga o aluno a um plano (subscribe_student): abre a assinatura ou troca o plano (a anterior
+ * termina na véspera de startsOn). Bind: (slug, studentId). Campos: SUBSCRIPTION_FIELDS;
+ * startsOn vazio = hoje; discountPercent (1 a 99) ou discountAmount (reais) conforme discountKind;
+ * dueDay vazio = o padrão da academia. Sucesso: `data.subscriptionId`.
+ */
+export async function subscribeStudentAction(
+  slug: string,
+  studentId: string,
+  _prev: ActionState<{ subscriptionId: string }>,
+  formData: FormData,
+): Promise<ActionState<{ subscriptionId: string }>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const student = uuidSchema.safeParse(studentId);
+  if (!student.success) return { status: "error", message: NOT_FOUND };
+
+  const raw = formValues(formData, [...SUBSCRIPTION_FIELDS]);
+  const values = withDefaultDate(raw, "startsOn", await academyToday(academy.id));
+  const parsed = subscriptionSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const check = await scoped(
+    Promise.all([
+      studentExists(academy.id, student.data),
+      planInAcademy(academy.id, parsed.data.planId),
+    ]),
+  );
+  if (!check.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!check.value.every(Boolean)) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { data: subscriptionId, error } = await supabase.rpc("subscribe_student", {
+    p_student_id: student.data,
+    p_plan_id: parsed.data.planId,
+    p_starts_on: parsed.data.startsOn,
+    p_discount_kind: parsed.data.discountKind,
+    p_discount_value: sqlNullable(parsed.data.discountValue),
+    p_due_day: sqlNullable(parsed.data.dueDay),
+    p_notes: sqlNullable(parsed.data.notes),
+  });
+  if (error?.message === "student_not_eligible") {
+    return { status: "error", message: FINANCE_MESSAGES.studentNotEligible, values };
+  }
+  if (error || !subscriptionId) {
+    return (
+      financeFieldError(error, subscriptionErrorFields(values.discountKind), values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug, student.data);
+  return {
+    status: "success",
+    message: "Plano do aluno salvo.",
+    data: { subscriptionId },
+  };
+}
+
+/**
+ * Encerra a assinatura aberta (end_subscription). Bind: (slug, subscriptionId). Campo: endsOn,
+ * o último dia (inclusive); vazio = hoje.
+ */
+export async function endSubscriptionAction(
+  slug: string,
+  subscriptionId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(subscriptionId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const raw = formValues(formData, [...END_SUBSCRIPTION_FIELDS]);
+  const values = withDefaultDate(raw, "endsOn", await academyToday(academy.id));
+  const endsOn = (values.endsOn ?? "").trim();
+  if (!isCalendarDate(endsOn)) {
+    return fieldErrorState("endsOn", "Informe o último dia do plano.", values);
+  }
+  const owner = await scoped(subscriptionStudentId(academy.id, id.data));
+  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("end_subscription", {
+    p_subscription_id: id.data,
+    p_ends_on: endsOn,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, END_SUBSCRIPTION_ERROR_FIELDS, values, {
+        invalid_subscription: FINANCE_MESSAGES.endBeforeStart,
+      }) ?? { status: "error", message: translateDbError(error), values }
+    );
+  }
+  revalidateFinanceViews(academy.slug, owner.value);
+  return { status: "success", message: "Plano do aluno encerrado." };
+}
+
+/**
+ * Gera as mensalidades de um mês (generate_invoices), idempotente. Campo: competence ("AAAA-MM"),
+ * até o mês seguinte ao de hoje (fuso da academia). Sucesso: `data.created` (quantas criou) e
+ * `data.competence` ("AAAA-MM-01").
+ */
+export async function generateInvoicesAction(
+  slug: string,
+  _prev: ActionState<{ created: number; competence: string }>,
+  formData: FormData,
+): Promise<ActionState<{ created: number; competence: string }>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const values = formValues(formData, [...GENERATE_FIELDS]);
+  const parsed = competenceSchema.safeParse(values.competence);
+  if (!parsed.success) {
+    return fieldErrorState(
+      "competence",
+      translateDbError({ message: "invalid_competence" }),
+      values,
+    );
+  }
+  if (!canGenerateCompetence(parsed.data, await academyToday(academy.id))) {
+    return fieldErrorState("competence", FINANCE_MESSAGES.competenceTooLate, values);
+  }
+
+  const supabase = await createClient();
+  const { data: created, error } = await supabase.rpc("generate_invoices", {
+    p_academy_id: academy.id,
+    p_competence: parsed.data,
+  });
+  if (error || typeof created !== "number") {
+    return (
+      financeFieldError(error, GENERATE_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug);
+  // As mensalidades novas aparecem na ficha de cada aluno do mês.
+  revalidatePath(ROUTE_FILES.studentPage, "page");
+  return {
+    status: "success",
+    message: generatedMessage(created, parsed.data),
+    data: { created, competence: parsed.data },
+  };
+}
+
+/** Cancela uma mensalidade sem pagamento ativo (cancel_invoice). Bind: (slug, invoiceId). Campo: reason. */
+export async function cancelInvoiceAction(
+  slug: string,
+  invoiceId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(invoiceId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const values = formValues(formData, [...REASON_FIELDS]);
+  const parsed = cancelInvoiceSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const owner = await scoped(invoiceStudentId(academy.id, id.data));
+  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_invoice", {
+    p_invoice_id: id.data,
+    p_reason: parsed.data.reason,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, CANCEL_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug, owner.value);
+  return { status: "success", message: "Mensalidade cancelada." };
+}
+
+/**
+ * Registra um pagamento manual (record_payment), integral ou parcial (D-S5-2). Bind: (slug,
+ * invoiceId). Campos: amount (reais), paidOn (vazio = hoje; nunca no futuro, fuso da academia),
+ * method, reference. Sucesso: `data.paymentId`.
+ */
+export async function recordPaymentAction(
+  slug: string,
+  invoiceId: string,
+  _prev: ActionState<{ paymentId: string }>,
+  formData: FormData,
+): Promise<ActionState<{ paymentId: string }>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(invoiceId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const today = await academyToday(academy.id);
+  const values = withDefaultDate(formValues(formData, [...PAYMENT_FIELDS]), "paidOn", today);
+  const parsed = paymentSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  if (parsed.data.paidOn > today) {
+    return fieldErrorState("paidOn", FINANCE_MESSAGES.paidOnFuture, values);
+  }
+  // Id do envio do formulário (opcional): o reenvio do mesmo formulário devolve o pagamento já
+  // gravado em vez de gravar outro (record_payment). Um id malformado é recusado, não ignorado.
+  const rawRequestId = formData.get("requestId");
+  const requestId =
+    typeof rawRequestId === "string" && rawRequestId !== ""
+      ? uuidSchema.safeParse(rawRequestId)
+      : null;
+  if (requestId && !requestId.success) return { status: "error", message: GENERIC_ERROR, values };
+  const owner = await scoped(invoiceStudentId(academy.id, id.data));
+  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { data: paymentId, error } = await supabase.rpc("record_payment", {
+    p_request_id: requestId?.success ? requestId.data : undefined,
+    p_invoice_id: id.data,
+    p_amount_cents: parsed.data.amount,
+    p_paid_on: parsed.data.paidOn,
+    p_method: parsed.data.method,
+    p_reference: sqlNullable(parsed.data.reference),
+  });
+  if (error || !paymentId) {
+    return (
+      financeFieldError(error, PAYMENT_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug, owner.value);
+  return { status: "success", message: "Pagamento registrado.", data: { paymentId } };
+}
+
+/** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId). Campo: reason. */
+export async function reversePaymentAction(
+  slug: string,
+  paymentId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(paymentId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const values = formValues(formData, [...REASON_FIELDS]);
+  const parsed = reversePaymentSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const owner = await scoped(paymentStudentId(academy.id, id.data));
+  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reverse_payment", {
+    p_payment_id: id.data,
+    p_reason: parsed.data.reason,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, REVERSE_ERROR_FIELDS, values) ?? {
+        status: "error",
+        message: translateDbError(error),
+        values,
+      }
+    );
+  }
+  revalidateFinanceViews(academy.slug, owner.value);
+  return { status: "success", message: "Pagamento estornado." };
+}

@@ -1,0 +1,557 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Server Actions do financeiro (Sprint 05), com o servidor simulado:
+// - permissão: só dono e financeiro gravam (D-S5-5); admin e professor não chegam à RPC;
+// - escopo: todo id que vem do cliente é conferido contra a academia da URL ANTES da RPC;
+// - dinheiro: o texto em reais vira centavos inteiros no argumento da RPC;
+// - datas: vazias viram hoje no fuso da academia; pagamento no futuro nem chega à RPC;
+// - erros do banco: a chave vira mensagem em português, no campo certo;
+// - revalidação com o slug canônico da academia.
+
+const ACADEMY = {
+  id: "11111111-0000-4000-8000-000000000001",
+  name: "Academia A",
+  slug: "academia-a",
+};
+const STUDENT_ID = "44444444-0000-4000-8000-000000000001";
+const PLAN_ID = "55555555-0000-4000-8000-000000000001";
+const SUB_ID = "66666666-0000-4000-8000-000000000001";
+const INVOICE_ID = "77777777-0000-4000-8000-000000000001";
+const PAYMENT_ID = "88888888-0000-4000-8000-000000000001";
+const NOT_FOUND = "Registro não encontrado.";
+const FORBIDDEN = "Você não tem permissão para esta ação.";
+const TZ = "America/Sao_Paulo";
+
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  revalidatePath: vi.fn(),
+  role: "owner" as string,
+  scope: {
+    student: true as boolean,
+    plan: true as boolean,
+    owner: "44444444-0000-4000-8000-000000000001" as string | null,
+    throws: false,
+  },
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  },
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/data/academies", () => ({
+  // A URL pode trazer o slug em outra forma; a academia resolvida tem o canônico.
+  requireAcademy: async () => ({
+    academy: ACADEMY,
+    membership: { id: "m", role: mocks.role, permissions: [] },
+    user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" },
+  }),
+}));
+vi.mock("@/lib/data/classes", () => ({
+  studentExists: async () => {
+    if (mocks.scope.throws) throw new Error("db");
+    return mocks.scope.student;
+  },
+}));
+vi.mock("@/lib/data/finance", () => {
+  const owner = async () => {
+    if (mocks.scope.throws) throw new Error("db");
+    return mocks.scope.owner;
+  };
+  return {
+    planInAcademy: async () => {
+      if (mocks.scope.throws) throw new Error("db");
+      return mocks.scope.plan;
+    },
+    subscriptionStudentId: owner,
+    invoiceStudentId: owner,
+    paymentStudentId: owner,
+  };
+});
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: TZ, phone: null, city: null, state: null }),
+}));
+
+const actions = await import("@/features/finance/actions");
+const { todayIn, addDaysIso } = await import("@/lib/classes/domain");
+const { addMonths, competenceOf, competenceMonth } = await import("@/lib/finance/domain");
+
+const idle = { status: "idle" as const };
+
+function form(values: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
+
+const today = () => todayIn(TZ);
+
+beforeEach(() => {
+  mocks.rpc.mockReset();
+  mocks.rpc.mockResolvedValue({ data: "99999999-0000-4000-8000-000000000001", error: null });
+  mocks.revalidatePath.mockClear();
+  mocks.role = "owner";
+  mocks.scope.student = true;
+  mocks.scope.plan = true;
+  mocks.scope.owner = STUDENT_ID;
+  mocks.scope.throws = false;
+});
+
+/** Chama cada ação com dados válidos. */
+const ALL = {
+  settings: () =>
+    actions.updateFinanceSettingsAction("academia-a", idle, form({ defaultDueDay: "5" })),
+  savePlan: () =>
+    actions.saveMembershipPlanAction(
+      "academia-a",
+      null,
+      idle,
+      form({ name: "Adulto", amount: "180,00" }),
+    ),
+  archivePlan: () => actions.setPlanArchivedAction("academia-a", PLAN_ID, true, idle),
+  subscribe: () =>
+    actions.subscribeStudentAction(
+      "academia-a",
+      STUDENT_ID,
+      idle,
+      form({ planId: PLAN_ID, discountKind: "none" }),
+    ),
+  endSubscription: () => actions.endSubscriptionAction("academia-a", SUB_ID, idle, form({})),
+  generate: () =>
+    actions.generateInvoicesAction(
+      "academia-a",
+      idle,
+      form({ competence: competenceMonth(competenceOf(today())) }),
+    ),
+  cancel: () =>
+    actions.cancelInvoiceAction("academia-a", INVOICE_ID, idle, form({ reason: "Trancou" })),
+  pay: () =>
+    actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "180", method: "pix" }),
+    ),
+  reverse: () =>
+    actions.reversePaymentAction(
+      "academia-a",
+      PAYMENT_ID,
+      idle,
+      form({ reason: "Lançado em duplicidade" }),
+    ),
+};
+
+describe("permissão (D-S5-5): só dono e financeiro gravam", () => {
+  it.each(["admin", "instructor"])(
+    "%s recebe 'sem permissão' e a RPC não é chamada",
+    async (role) => {
+      mocks.role = role;
+      for (const run of Object.values(ALL)) {
+        expect(await run()).toMatchObject({ status: "error", message: FORBIDDEN });
+      }
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["owner", "financial"])("%s chega à RPC em todas as ações", async (role) => {
+    mocks.role = role;
+    mocks.rpc.mockImplementation(async (fn: string) => ({
+      data:
+        fn === "generate_invoices"
+          ? 0
+          : fn.endsWith("_plan") || fn === "subscribe_student" || fn === "record_payment"
+            ? "99999999-0000-4000-8000-000000000001"
+            : null,
+      error: null,
+    }));
+    for (const run of Object.values(ALL)) {
+      expect((await run()).status).toBe("success");
+    }
+    expect(mocks.rpc.mock.calls.map((c) => c[0])).toEqual([
+      "update_finance_settings",
+      "save_membership_plan",
+      "set_plan_archived",
+      "subscribe_student",
+      "end_subscription",
+      "generate_invoices",
+      "cancel_invoice",
+      "record_payment",
+      "reverse_payment",
+    ]);
+  });
+});
+
+describe("escopo: id de outra academia não chega à RPC", () => {
+  it("plano, aluno, assinatura, mensalidade e pagamento de outra academia", async () => {
+    mocks.scope.plan = false;
+    expect(
+      await actions.saveMembershipPlanAction(
+        "academia-a",
+        PLAN_ID,
+        idle,
+        form({ name: "Adulto", amount: "180" }),
+      ),
+    ).toMatchObject({ status: "error", message: NOT_FOUND });
+    expect(await ALL.archivePlan()).toEqual({ status: "error", message: NOT_FOUND });
+    expect(await ALL.subscribe()).toMatchObject({ status: "error", message: NOT_FOUND });
+    mocks.scope.plan = true;
+    mocks.scope.student = false;
+    expect(await ALL.subscribe()).toMatchObject({ status: "error", message: NOT_FOUND });
+    mocks.scope.owner = null;
+    for (const run of [ALL.endSubscription, ALL.cancel, ALL.pay, ALL.reverse]) {
+      expect(await run()).toMatchObject({ status: "error", message: NOT_FOUND });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("id que não é UUID: 'não encontrado' sem consultar", async () => {
+    expect(await actions.setPlanArchivedAction("academia-a", "x", true, idle)).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(
+      await actions.recordPaymentAction("academia-a", "1 or 1=1", idle, form({ amount: "1" })),
+    ).toEqual({ status: "error", message: NOT_FOUND });
+    expect(await actions.saveMembershipPlanAction("academia-a", "nope", idle, form({}))).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("falha ao conferir o escopo vira a mensagem genérica (sem erro bruto)", async () => {
+    mocks.scope.throws = true;
+    const result = await ALL.pay();
+    expect(result).toMatchObject({
+      status: "error",
+      message: "Não foi possível concluir a ação. Tente de novo.",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("archived que não é booleano não passa", async () => {
+    expect(
+      await actions.setPlanArchivedAction(
+        "academia-a",
+        PLAN_ID,
+        "true" as unknown as boolean,
+        idle,
+      ),
+    ).toEqual({ status: "error", message: NOT_FOUND });
+  });
+});
+
+describe("dinheiro: reais em texto viram centavos inteiros", () => {
+  it.each([
+    ["180", 18000],
+    ["180,5", 18050],
+    ["180,50", 18050],
+    ["1.234,56", 123456],
+    ["R$ 1.234,56", 123456],
+    ["0,01", 1],
+    ["100.000,00", 10_000_000],
+  ])("plano: %s → %i centavos", async (amount, cents) => {
+    await actions.saveMembershipPlanAction(
+      "academia-a",
+      null,
+      idle,
+      form({ name: "Plano", amount }),
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith("save_membership_plan", {
+      p_academy_id: ACADEMY.id,
+      p_plan_id: null,
+      p_name: "Plano",
+      p_amount_cents: cents,
+      p_description: null,
+    });
+  });
+
+  it.each(["0", "0,00", "-1", "1,234", "100.000,01", "1.23,45", "abc", "", "1e3"])(
+    "plano: %j é recusado no campo amount sem chegar à RPC",
+    async (amount) => {
+      const result = await actions.saveMembershipPlanAction(
+        "academia-a",
+        null,
+        idle,
+        form({ name: "Plano", amount }),
+      );
+      expect(result.status).toBe("error");
+      expect(result.fieldErrors?.amount?.length).toBeGreaterThan(0);
+      expect(result.values?.amount).toBe(amount);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it("pagamento: valor em centavos, data vazia = hoje no fuso da academia", async () => {
+    const result = await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "90,25", paidOn: "", method: "cash", reference: "  recibo 12 " }),
+    );
+    expect(result).toMatchObject({ status: "success", data: { paymentId: expect.any(String) } });
+    expect(mocks.rpc).toHaveBeenCalledWith("record_payment", {
+      p_invoice_id: INVOICE_ID,
+      p_amount_cents: 9025,
+      p_paid_on: today(),
+      p_method: "cash",
+      p_reference: "recibo 12",
+    });
+  });
+
+  it("pagamento: o id do envio vai para a RPC (reenvio não grava outro); id malformado é recusado", async () => {
+    const requestId = "c1000000-0000-4000-8000-000000000001";
+    await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "10", method: "pix", requestId }),
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "record_payment",
+      expect.objectContaining({ p_request_id: requestId }),
+    );
+    mocks.rpc.mockClear();
+    const bad = await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "10", method: "pix", requestId: "x'; drop" }),
+    );
+    expect(bad).toMatchObject({ status: "error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("desconto fixo em reais vira centavos; percentual fica inteiro", async () => {
+    await actions.subscribeStudentAction(
+      "academia-a",
+      STUDENT_ID,
+      idle,
+      form({
+        planId: PLAN_ID,
+        startsOn: "2026-12-01",
+        discountKind: "fixed",
+        discountAmount: "30,00",
+        dueDay: "",
+      }),
+    );
+    expect(mocks.rpc).toHaveBeenLastCalledWith("subscribe_student", {
+      p_student_id: STUDENT_ID,
+      p_plan_id: PLAN_ID,
+      p_starts_on: "2026-12-01",
+      p_discount_kind: "fixed",
+      p_discount_value: 3000,
+      p_due_day: null,
+      p_notes: null,
+    });
+    await actions.subscribeStudentAction(
+      "academia-a",
+      STUDENT_ID,
+      idle,
+      form({
+        planId: PLAN_ID,
+        startsOn: "",
+        discountKind: "percent",
+        discountPercent: "15",
+        dueDay: "31",
+        notes: "Irmão",
+      }),
+    );
+    expect(mocks.rpc).toHaveBeenLastCalledWith("subscribe_student", {
+      p_student_id: STUDENT_ID,
+      p_plan_id: PLAN_ID,
+      p_starts_on: today(),
+      p_discount_kind: "percent",
+      p_discount_value: 15,
+      p_due_day: 31,
+      p_notes: "Irmão",
+    });
+  });
+});
+
+describe("datas no fuso da academia", () => {
+  it("pagamento com data futura não chega à RPC", async () => {
+    const result = await actions.recordPaymentAction(
+      "academia-a",
+      INVOICE_ID,
+      idle,
+      form({ amount: "10", paidOn: addDaysIso(today(), 1), method: "pix" }),
+    );
+    expect(result).toMatchObject({
+      status: "error",
+      fieldErrors: { paidOn: ["A data do pagamento não pode estar no futuro."] },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("encerrar plano: vazio = hoje; data inválida fica no campo", async () => {
+    await ALL.endSubscription();
+    expect(mocks.rpc).toHaveBeenCalledWith("end_subscription", {
+      p_subscription_id: SUB_ID,
+      p_ends_on: today(),
+    });
+    mocks.rpc.mockClear();
+    const bad = await actions.endSubscriptionAction(
+      "academia-a",
+      SUB_ID,
+      idle,
+      form({ endsOn: "2026-02-30" }),
+    );
+    expect(bad.fieldErrors?.endsOn).toEqual(["Informe o último dia do plano."]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("gerar: aceita até o mês seguinte; dois meses à frente ou formato errado ficam no campo", async () => {
+    const next = competenceMonth(addMonths(competenceOf(today()), 1));
+    mocks.rpc.mockResolvedValue({ data: 3, error: null });
+    const ok = await actions.generateInvoicesAction("academia-a", idle, form({ competence: next }));
+    expect(ok).toMatchObject({
+      status: "success",
+      data: { created: 3, competence: `${next}-01` },
+    });
+    expect(ok.message).toMatch(/^3 mensalidades geradas para /);
+    expect(mocks.rpc).toHaveBeenCalledWith("generate_invoices", {
+      p_academy_id: ACADEMY.id,
+      p_competence: `${next}-01`,
+    });
+    mocks.rpc.mockClear();
+    const tooLate = competenceMonth(addMonths(competenceOf(today()), 2));
+    for (const competence of [tooLate, "2026-13", "2026-1", "", "1999-12"]) {
+      const result = await actions.generateInvoicesAction("academia-a", idle, form({ competence }));
+      expect(result.status).toBe("error");
+      expect(result.fieldErrors?.competence?.length).toBe(1);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("erros do banco: chave traduzida, no campo certo", () => {
+  const rpcError = (message: string, code = "P0001") =>
+    mocks.rpc.mockResolvedValue({ data: null, error: { message, code } });
+
+  it("pagamento acima do saldo vai para amount; mensalidade paga é mensagem geral", async () => {
+    rpcError("payment_exceeds_balance");
+    expect(await ALL.pay()).toMatchObject({
+      status: "error",
+      fieldErrors: { amount: ["O valor passa do que falta pagar nesta mensalidade."] },
+      values: { amount: "180", method: "pix", paidOn: today() },
+    });
+    rpcError("invoice_paid");
+    expect(await ALL.pay()).toMatchObject({
+      status: "error",
+      message: "Esta mensalidade já está paga.",
+    });
+  });
+
+  it("nome de plano repetido vai para name", async () => {
+    rpcError("plan_name_taken");
+    expect((await ALL.savePlan()).fieldErrors).toEqual({
+      name: ["Já existe um plano com esse nome."],
+    });
+  });
+
+  it("desarquivar com nome repetido tem mensagem própria; plano em uso é geral", async () => {
+    rpcError("plan_name_taken");
+    expect(
+      (await actions.setPlanArchivedAction("academia-a", PLAN_ID, false, idle)).message,
+    ).toMatch(/Renomeie um deles/);
+    rpcError("plan_in_use");
+    expect((await ALL.archivePlan()).message).toBe(
+      "Este plano tem alunos ligados. Troque o plano deles antes de arquivar.",
+    );
+  });
+
+  it("assinatura: desconto no campo do tipo, sobreposição e mês cobrado no início", async () => {
+    rpcError("invalid_discount");
+    const pct = await actions.subscribeStudentAction(
+      "academia-a",
+      STUDENT_ID,
+      idle,
+      form({ planId: PLAN_ID, discountKind: "percent", discountPercent: "10" }),
+    );
+    expect(Object.keys(pct.fieldErrors ?? {})).toEqual(["discountPercent"]);
+    rpcError("subscription_overlap");
+    expect(Object.keys((await ALL.subscribe()).fieldErrors ?? {})).toEqual(["startsOn"]);
+    rpcError("subscription_has_invoices");
+    expect(Object.keys((await ALL.subscribe()).fieldErrors ?? {})).toEqual(["startsOn"]);
+    rpcError("student_not_eligible");
+    expect((await ALL.subscribe()).message).toBe(
+      "Este aluno não pode receber um plano agora (arquivado, inativo ou cancelado).",
+    );
+  });
+
+  it("encerrar antes do início: mensagem própria no campo endsOn", async () => {
+    rpcError("invalid_subscription");
+    expect((await ALL.endSubscription()).fieldErrors).toEqual({
+      endsOn: ["O último dia não pode ser antes do início do plano."],
+    });
+  });
+
+  it("motivo curto do estorno é recusado antes; o do banco também vai para reason", async () => {
+    const short = await actions.reversePaymentAction(
+      "academia-a",
+      PAYMENT_ID,
+      idle,
+      form({ reason: "erro" }),
+    );
+    expect(short.fieldErrors?.reason?.length).toBe(1);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    rpcError("payment_reversed");
+    expect((await ALL.reverse()).message).toBe("Este pagamento já foi estornado.");
+  });
+
+  it("cancelar com pagamento ativo: mensagem geral; erro bruto do sistema nunca sai", async () => {
+    rpcError("invoice_has_payments");
+    expect((await ALL.cancel()).message).toMatch(/Estorne o pagamento/);
+    rpcError('duplicate key value violates unique constraint "invoices_pkey"', "XX000");
+    const raw = await ALL.cancel();
+    expect(raw.message).toBe("Não foi possível concluir a ação. Tente de novo.");
+    expect(JSON.stringify(raw)).not.toContain("invoices_pkey");
+  });
+
+  it("vencimento padrão fora de 1 a 31: recusado no campo antes da RPC", async () => {
+    for (const defaultDueDay of ["0", "32", "", "dez", "1.5"]) {
+      const result = await actions.updateFinanceSettingsAction(
+        "academia-a",
+        idle,
+        form({ defaultDueDay }),
+      );
+      expect(result.fieldErrors?.defaultDueDay).toEqual(["O dia de vencimento vai de 1 a 31."]);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("revalidação com o slug canônico", () => {
+  it("pagamento revalida o financeiro, os planos, o início e a ficha do aluno", async () => {
+    await actions.recordPaymentAction(
+      "ACADEMIA-A",
+      INVOICE_ID,
+      idle,
+      form({ amount: "180", method: "pix" }),
+    );
+    const paths = mocks.revalidatePath.mock.calls.map((c) => c[0]);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "/app/academia-a/finance",
+        "/app/academia-a/finance/plans",
+        "/app/academia-a",
+        `/app/academia-a/students/${STUDENT_ID}`,
+      ]),
+    );
+    expect(paths.every((p: string) => !p.includes("ACADEMIA-A"))).toBe(true);
+  });
+
+  it("nada é revalidado quando a RPC falha", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "invoice_cancelled" } });
+    await ALL.pay();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});

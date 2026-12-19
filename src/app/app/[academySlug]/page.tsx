@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { DaySlotSummary } from "@/components/classes/day-slot-card";
+import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
+import { hasDashboard } from "@/components/finance/dashboard/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,10 +42,14 @@ async function todaySlots(
 export default async function AcademyHomePage({ params }: PageProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
+  // Painel da academia (Sprint 05): dono, admin e financeiro. Decidido aqui, no servidor; com o
+  // painel, o card "Alunos" dele substitui o "Alunos ativos" de baixo. O professor fica com o
+  // início de antes.
+  const dashboard = hasDashboard(membership.role);
   const [team, activeStudents, experimentalStudents, today] = await Promise.all([
     getTeam(academy.id),
-    countStudents(academy.id, "active"),
-    countStudents(academy.id, "experimental"),
+    dashboard ? 0 : countStudents(academy.id, "active"),
+    dashboard ? 0 : countStudents(academy.id, "experimental"),
     todaySlots(academy.id, membership.role),
   ]);
   const firstName = user.fullName.split(" ")[0] || "";
@@ -59,6 +65,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           </p>
         </div>
       </div>
+
+      {dashboard ? (
+        <AcademyDashboard academyId={academy.id} slug={academy.slug} role={membership.role} />
+      ) : null}
 
       {/* items-start: um card curto não estica até a altura do "Chamadas de hoje". No computador, os
           outros cards formam uma coluna ao lado das chamadas (sem um card sozinho embaixo delas);
@@ -110,32 +120,34 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         </div>
 
         <div className="grid min-w-0 content-start gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
-          <Card>
-            <CardHeader>
-              <CardDescription>Alunos ativos</CardDescription>
-              <CardTitle>
-                <p className="text-3xl font-bold">{activeStudents}</p>
-              </CardTitle>
-              {experimentalStudents > 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  {experimentalStudents} em período experimental
-                </p>
-              ) : null}
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" className="h-10">
-                <Link href={`${studentsHref}?status=active`}>Ver alunos</Link>
-              </Button>
-              {can.editStudents(membership.role) ? (
-                <Button asChild className="h-10">
-                  <Link href={`${studentsHref}/new`}>
-                    <UserPlus aria-hidden />
-                    Cadastrar aluno
-                  </Link>
+          {dashboard ? null : (
+            <Card>
+              <CardHeader>
+                <CardDescription>Alunos ativos</CardDescription>
+                <CardTitle>
+                  <p className="text-3xl font-bold">{activeStudents}</p>
+                </CardTitle>
+                {experimentalStudents > 0 ? (
+                  <p className="text-muted-foreground text-sm">
+                    {experimentalStudents} em período experimental
+                  </p>
+                ) : null}
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" className="h-10">
+                  <Link href={`${studentsHref}?status=active`}>Ver alunos</Link>
                 </Button>
-              ) : null}
-            </CardContent>
-          </Card>
+                {can.editStudents(membership.role) ? (
+                  <Button asChild className="h-10">
+                    <Link href={`${studentsHref}/new`}>
+                      <UserPlus aria-hidden />
+                      Cadastrar aluno
+                    </Link>
+                  </Button>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
