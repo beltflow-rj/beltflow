@@ -194,6 +194,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   lead_already_converted: "Este interessado já virou aluno.",
   lead_not_open: "Este interessado está como perdido. Reabra como contatado antes de converter.",
   lead_not_in_quarantine: "Este pedido não está na quarentena.",
+  lead_conversion_invalid_name: "Informe o nome completo do aluno (de 2 a 120 caracteres).",
+  lead_conversion_invalid_email: "Confira o e-mail do aluno.",
   site_invalid_input: "Dados inválidos. Atualize a página e tente de novo.",
   site_not_configured:
     "O site desta academia ainda não tem conteúdo. Peça à equipe BeltFlow para preparar o site antes de publicar.",
