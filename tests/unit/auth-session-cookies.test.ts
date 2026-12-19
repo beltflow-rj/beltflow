@@ -1,3 +1,8 @@
+import { RequestCookies } from "next/dist/server/web/spec-extension/cookies";
+import {
+  appendMutableCookies,
+  MutableRequestCookiesAdapter,
+} from "next/dist/server/web/spec-extension/adapters/request-cookies";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //   navegador; um script na página não copia o token).
 // - security-SEC2-02: sem sessão, o proxy não redireciona a chamada de Server Action (o 307 virava
 //   "sem conexão" na tela); a própria ação exige a sessão.
+// - security-SEC3-AUTH-01 a 04 e 06: "Sair" só neste aparelho (escopo local, decisão SEC2-05), a
+//   resposta expira os cookies de um jeito que sobrevive à junção de cookies do Next, o "Sair" não
+//   espera o servidor de autenticação (nem no proxy), Secure em HTTPS, X-Forwarded-Host com dois
+//   valores.
 
 const env = vi.hoisted(() => {
   const values = {
@@ -78,8 +87,11 @@ function session(expiresIn = 3600) {
 }
 const sessionCookie = () => `base64-${b64url(JSON.stringify(session()))}`;
 
-/** Rede: o /logout responde `logout` (status) ou cai; o login devolve uma sessão. */
-function stubNetwork(logout: number | "down") {
+/**
+ * Rede: o /logout responde `logout` (status), cai ou fica pendurado; o login devolve uma sessão;
+ * a renovação (refresh) responde `refresh` ("down": cai; "hang": nunca responde).
+ */
+function stubNetwork(logout: number | "down" | "hang", refresh: "ok" | "down" | "hang" = "ok") {
   const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -87,6 +99,7 @@ function stubNetwork(logout: number | "down") {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       calls.push(url);
       if (url.includes("/auth/v1/logout")) {
+        if (logout === "hang") return new Promise<Response>(() => {});
         if (logout === "down") throw new TypeError("fetch failed");
         return logout === 204
           ? new Response(null, { status: 204 })
@@ -101,22 +114,46 @@ function stubNetwork(logout: number | "down") {
           headers: { "content-type": "application/json" },
         });
       }
+      if (url.includes("/auth/v1/token?grant_type=refresh_token")) {
+        if (refresh === "hang") return new Promise<Response>(() => {});
+        if (refresh === "down") throw new TypeError("fetch failed");
+        return new Response(JSON.stringify(session()), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
       return new Response(JSON.stringify({ msg: "chamada inesperada" }), { status: 500 });
     }),
   );
   return calls;
 }
 
-function signOutRequest(): NextRequest {
+function signOutRequest(extra: Record<string, string> = {}): NextRequest {
   return new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}/auth/sign-out`, {
     method: "POST",
     headers: {
       origin: env.NEXT_PUBLIC_SITE_URL,
       host: "localhost:3000",
       cookie: `${COOKIE}=${jar.cookies.get(COOKIE) ?? ""}; outro=1`,
+      ...extra,
     },
   });
 }
+
+/**
+ * O que o navegador recebe de verdade: depois do handler, o Next junta os cookies gravados pelo
+ * cookies() (a biblioteca) com os da resposta, relendo o Set-Cookie da resposta
+ * (appendMutableCookies em app-route/module.js). Os da resposta têm precedência.
+ */
+function setCookiesAfterNextMerge(response: Response): string[] {
+  const mutable = MutableRequestCookiesAdapter.wrap(new RequestCookies(new Headers()));
+  for (const write of jar.sets) mutable.set(write.name, write.value, write.options);
+  appendMutableCookies(response.headers, mutable);
+  return response.headers.getSetCookie();
+}
+
+const expired = (cookie: string) =>
+  /Expires=Thu, 01 Jan 1970 00:00:00 GMT/i.test(cookie) || /Max-Age=0(;|$)/i.test(cookie);
 
 /** O cookie de sessão foi apagado no cookies() do Next (a biblioteca encerrou a sessão local). */
 const removedByLibrary = () =>
@@ -143,21 +180,102 @@ describe("Sair: a sessão sai deste aparelho mesmo com o servidor de autenticaç
       // Antes: com o /logout falhando, o cookie ficava, e /app abria a conta anterior.
       expect(jar.cookies.has(COOKIE)).toBe(false);
       expect(removedByLibrary()).toBe(true);
-      // Primeiro tenta encerrar em todos os aparelhos (decisão atual); na falha, encerra este.
+      // Só esta sessão (escopo local, security-SEC3-AUTH-01): uma chamada, e o erro vai para o log.
       expect(calls.filter((url) => url.includes("/logout"))).toEqual([
-        `${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/logout?scope=global`,
         `${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/logout?scope=local`,
       ]);
     });
   }
 
-  it("a resposta também apaga todo cookie de sessão do Supabase que veio no pedido (e só eles)", async () => {
+  it("só neste aparelho: o celular do professor continua conectado quando alguém sai no tablet (security-SEC3-AUTH-01, decisão SEC2-05)", async () => {
+    // Antes: signOut() no escopo global revogava as sessões de todos os aparelhos da conta.
+    const calls = stubNetwork(204);
+    const { POST } = await import("@/app/auth/sign-out/route");
+    await POST(signOutRequest());
+    const logout = calls.filter((url) => url.includes("/logout"));
+    expect(logout).toEqual([`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/logout?scope=local`]);
+    expect(logout.some((url) => url.includes("scope=global"))).toBe(false);
+  });
+
+  it("a resposta expira todo cookie de sessão do Supabase que veio no pedido (e só eles), também depois da junção de cookies do Next (security-SEC3-AUTH-02)", async () => {
     stubNetwork("down");
     const { POST } = await import("@/app/auth/sign-out/route");
     const response = await POST(signOutRequest());
-    const setCookies = response.headers.getSetCookie();
-    expect(setCookies.some((c) => c.startsWith(`${COOKIE}=;`) && /Max-Age=0/i.test(c))).toBe(true);
-    expect(setCookies.some((c) => c.startsWith("outro="))).toBe(false);
+    // Antes: `maxAge: 0` sumia na releitura do Set-Cookie (o 0 é falso), e o navegador guardava
+    // "sb-…=; Path=/" (cookie de sessão vazio, sem HttpOnly) até fechar.
+    const final = setCookiesAfterNextMerge(response);
+    const sessionCookies = final.filter((c) => c.startsWith(`${COOKIE}=`));
+    expect(sessionCookies.length).toBeGreaterThan(0);
+    for (const cookie of sessionCookies) {
+      expect(cookie, cookie).toMatch(new RegExp(`^${COOKIE}=;`));
+      expect(expired(cookie), cookie).toBe(true);
+      expect(cookie, cookie).toMatch(/;\s*HttpOnly/i);
+    }
+    expect(final.some((c) => c.startsWith("outro="))).toBe(false);
+  });
+
+  it("servidor de autenticação pendurado e token vencido: o Sair não espera mais que 3 s, e a resposta apaga a sessão (security-SEC3-AUTH-03)", async () => {
+    vi.useFakeTimers();
+    try {
+      const old = { ...session(), expires_at: Math.floor(Date.now() / 1000) - 60 };
+      jar.cookies = new Map([[COOKIE, `base64-${b64url(JSON.stringify(old))}`]]);
+      // A renovação e o /logout nunca respondem: antes, o Sair levava uns 50 s (25 s no proxy e
+      // mais 25 s na rota) e, se a pessoa desistisse, a sessão ficava no tablet.
+      stubNetwork("hang", "hang");
+      const { POST } = await import("@/app/auth/sign-out/route");
+      let done: Response | null = null;
+      void POST(signOutRequest()).then((r) => {
+        done = r;
+      });
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(done).toBeNull();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(done).not.toBeNull();
+      const response = done as unknown as Response;
+      expect(response.status).toBe(303);
+      const sessionCookies = setCookiesAfterNextMerge(response).filter((c) =>
+        c.startsWith(`${COOKIE}=`),
+      );
+      expect(sessionCookies.length).toBeGreaterThan(0);
+      for (const cookie of sessionCookies) expect(expired(cookie), cookie).toBe(true);
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining("não respondeu"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("o proxy não renova a sessão no Sair (security-SEC3-AUTH-03)", async () => {
+    const old = { ...session(), expires_at: Math.floor(Date.now() / 1000) - 60 };
+    const calls = stubNetwork(204, "hang");
+    const { updateSession } = await import("@/lib/supabase/proxy");
+    const response = await updateSession(
+      new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}/auth/sign-out`, {
+        method: "POST",
+        headers: { cookie: `${COOKIE}=base64-${b64url(JSON.stringify(old))}` },
+      }),
+    );
+    // Antes: o proxy tentava renovar o token vencido (até uns 25 s com o servidor fora).
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(calls).toEqual([]);
+  });
+
+  it("atrás de mais de um proxy (X-Forwarded-Host com dois valores), o Sair da própria página passa (security-SEC3-AUTH-06)", async () => {
+    stubNetwork(204);
+    const { POST } = await import("@/app/auth/sign-out/route");
+    const response = await POST(
+      signOutRequest({ "x-forwarded-host": "localhost:3000, proxy.interno" }),
+    );
+    // Antes: 403 "Pedido recusado.", e a sessão continuava.
+    expect(response.status).toBe(303);
+    expect(jar.cookies.has(COOKIE)).toBe(false);
+    // Outro site continua recusado, mesmo com o primeiro valor certo no cabeçalho de outro.
+    const other = await POST(
+      signOutRequest({
+        origin: "https://outro-site.example",
+        "x-forwarded-host": "localhost:3000, proxy.interno",
+      }),
+    );
+    expect(other.status).toBe(403);
   });
 
   it("/logout respondeu: uma chamada só, e a sessão sai", async () => {
@@ -266,5 +384,52 @@ describe("proxy sem sessão (security-SEC2-02)", () => {
   it("POST de formulário sem o cabeçalho de Server Action continua indo para o login", async () => {
     const response = await proxied({ method: "POST" });
     expect(response.status).toBe(307);
+  });
+});
+
+describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
+  afterEach(() => {
+    process.env.NEXT_PUBLIC_SITE_URL = env.NEXT_PUBLIC_SITE_URL;
+    vi.resetModules();
+  });
+
+  it("no site HTTPS (Vercel), a sessão e a expiração no Sair saem com Secure; no local (HTTP), sem", async () => {
+    // Antes: { httpOnly: true } só, e o @supabase/ssr não liga o Secure sozinho.
+    process.env.NEXT_PUBLIC_SITE_URL = "https://beltflow-theta.vercel.app";
+    vi.resetModules();
+    jar.cookies = new Map();
+    stubNetwork(204);
+    const https = await import("@/lib/supabase/cookie-options");
+    expect(https.SESSION_COOKIE_OPTIONS).toMatchObject({ httpOnly: true, secure: true });
+    const { createClient } = await import("@/lib/supabase/server");
+    const { error } = await (
+      await createClient()
+    ).auth.signInWithPassword({
+      email: "teste@beltflow.test",
+      password: "senha-de-teste",
+    });
+    expect(error).toBeNull();
+    const written = jar.sets.filter((s: SetCall) => s.name.startsWith(COOKIE) && s.value !== "");
+    expect(written.length).toBeGreaterThan(0);
+    for (const cookie of written) expect(cookie.options).toMatchObject({ secure: true });
+    const { POST } = await import("@/app/auth/sign-out/route");
+    const response = await POST(
+      new NextRequest("https://beltflow-theta.vercel.app/auth/sign-out", {
+        method: "POST",
+        headers: {
+          origin: "https://beltflow-theta.vercel.app",
+          host: "beltflow-theta.vercel.app",
+          cookie: `${COOKIE}=${sessionCookie()}`,
+        },
+      }),
+    );
+    for (const cookie of setCookiesAfterNextMerge(response).filter((c) => c.startsWith(COOKIE))) {
+      expect(cookie, cookie).toMatch(/;\s*Secure/i);
+    }
+
+    process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+    vi.resetModules();
+    const http = await import("@/lib/supabase/cookie-options");
+    expect(http.SESSION_COOKIE_OPTIONS.secure).toBe(false);
   });
 });

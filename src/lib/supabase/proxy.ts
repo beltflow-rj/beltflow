@@ -19,11 +19,19 @@ function isServerAction(request: NextRequest): boolean {
 }
 
 /**
+ * "Sair" (POST /auth/sign-out) passa sem renovar a sessão: com o token vencido e o servidor de
+ * autenticação fora, a renovação tenta de novo por até uns 25 s antes de desistir, e a pessoa
+ * desistiria do "Sair" com a sessão ainda no aparelho. A rota encerra a sessão e apaga os cookies.
+ */
+const SIGN_OUT_PATH = "/auth/sign-out";
+
+/**
  * Renova a sessão do Supabase a cada navegação e protege rotas autenticadas.
  * A autorização real (vínculo com a academia, papel) acontece no servidor e no RLS;
  * aqui só bloqueamos visitantes sem sessão de forma rápida.
  */
 export async function updateSession(request: NextRequest) {
+  if (request.nextUrl.pathname === SIGN_OUT_PATH) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(

@@ -1,7 +1,9 @@
 "use server";
 
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 
+import { requireUser } from "@/lib/auth/session";
 import { siteUrl } from "@/lib/env";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
@@ -93,10 +95,21 @@ export async function requestPasswordResetAction(
   };
 }
 
+/** Página da nova senha: entrar de novo volta para ela. */
+const UPDATE_PASSWORD_PATH = "/update-password";
+
+/**
+ * Troca a senha de quem está conectado (também no fim da recuperação de senha: /auth/confirm já
+ * deixou a sessão). Página protegida: o proxy deixa a Server Action passar sem sessão, e a ação
+ * exige a própria (requireUser leva ao login, como as outras). A sessão revogada em outro aparelho
+ * passa na conferência local do token, mas o servidor de autenticação recusa a troca
+ * (session_not_found): também vai para o login, em vez de um erro genérico que não diz o que houve.
+ */
 export async function updatePasswordAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireUser(UPDATE_PASSWORD_PATH);
   const values = formValues(formData, ["password", "confirmPassword"]);
   const parsed = updatePasswordSchema.safeParse(values);
   if (!parsed.success)
@@ -104,12 +117,15 @@ export async function updatePasswordAction(
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error && (error.code === "session_not_found" || isAuthSessionMissingError(error))) {
+    redirect(`/login?next=${encodeURIComponent(UPDATE_PASSWORD_PATH)}`);
+  }
   if (error) {
     const message =
       error.code === "same_password"
         ? "A nova senha precisa ser diferente da atual."
         : error.code === "reauthentication_needed"
-          ? "Por segurança, entre novamente antes de trocar a senha."
+          ? "Por segurança, entre de novo antes de trocar a senha."
           : "Não foi possível atualizar a senha.";
     return { status: "error", message };
   }

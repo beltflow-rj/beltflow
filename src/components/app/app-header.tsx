@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { SignOutForm } from "@/components/app/sign-out-form";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import type { CurrentUser } from "@/lib/auth/session";
@@ -46,12 +47,9 @@ export function AppHeader({
             </Link>
           </Button>
           {/* POST nativo, sem Server Action: "Sair" recarrega a página e descarta a memória da
-              aba (marcações de chamada não salvas não passam para quem entra depois). */}
-          <form method="post" action={SIGN_OUT_PATH}>
-            <Button type="submit" variant="outline" className="h-11">
-              Sair
-            </Button>
-          </form>
+              aba (marcações de chamada não salvas não passam para quem entra depois). Sem rede,
+              avisa em vez de levar à página de erro do navegador. */}
+          <SignOutForm action={SIGN_OUT_PATH} />
         </div>
       </div>
     </header>
