@@ -17,8 +17,10 @@ const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]); // "%PDF-"
 
 const mocks = vi.hoisted(() => {
   class CertificateGlyphError extends Error {}
+  class CertificateLayoutError extends Error {}
   return {
     CertificateGlyphError,
+    CertificateLayoutError,
     role: "owner" as string,
     member: true,
     render: vi.fn(),
@@ -67,13 +69,14 @@ vi.mock("@/lib/data/students", () => ({
 vi.mock("@/lib/certificates/render", () => ({
   renderCertificatesPdf: mocks.render,
   CertificateGlyphError: mocks.CertificateGlyphError,
+  CertificateLayoutError: mocks.CertificateLayoutError,
 }));
 vi.mock("@/lib/certificates/preview", () => ({ previewSnapshot: mocks.previewSnapshot }));
 
 const pdfRoute = await import("@/app/app/[academySlug]/certificates/[certificateId]/pdf/route");
 const printRoute = await import("@/app/app/[academySlug]/certificates/print/route");
 const previewRoute = await import("@/app/app/[academySlug]/settings/certificate/preview/route");
-const { CERTIFICATE_GLYPH_ERROR } = await import("@/lib/errors");
+const { CERTIFICATE_GLYPH_ERROR, CERTIFICATE_LAYOUT_ERROR } = await import("@/lib/errors");
 
 function snapshot(number: string, logoPath: string | null = LOGO) {
   return { number, logo_path: logoPath, graduated_on: "2026-12-10", student_name: "Aluno" };
@@ -188,6 +191,16 @@ describe("GET .../certificates/[certificateId]/pdf", () => {
     const html = await response.text();
     expect(html).toContain(CERTIFICATE_GLYPH_ERROR);
     expect(html).not.toContain("missing glyph");
+  });
+
+  it("texto que não coube no modelo: página 422 em português, sem cache", async () => {
+    mocks.render.mockRejectedValue(new mocks.CertificateLayoutError("overflow"));
+    const response = await openPdf();
+    expect(response.status).toBe(422);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const html = await response.text();
+    expect(html).toContain(CERTIFICATE_LAYOUT_ERROR);
+    expect(html).not.toContain("overflow");
   });
 
   it("outro erro do desenho segue para o Next (500), sem virar PDF", async () => {

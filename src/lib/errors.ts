@@ -134,6 +134,9 @@ export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de nov
 export const CERTIFICATE_GLYPH_ERROR =
   "Não foi possível gerar o PDF: algum nome ou texto do certificado tem um caractere que a fonte não tem. Revise a grafia (o nome do aluno, da academia ou o texto do modelo) e tente de novo.";
 
+export const CERTIFICATE_LAYOUT_ERROR =
+  "Não foi possível gerar o PDF: algum nome ou texto do certificado não coube no modelo. Encurte o texto do modelo ou revise a grafia e tente de novo.";
+
 /** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
 export const NETWORK_ERROR =
   "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";

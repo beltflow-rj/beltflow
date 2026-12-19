@@ -2,9 +2,13 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 
-import { CertificateGlyphError, renderCertificatesPdf } from "@/lib/certificates/render";
+import {
+  CertificateGlyphError,
+  CertificateLayoutError,
+  renderCertificatesPdf,
+} from "@/lib/certificates/render";
 import type { CertificateRenderItem } from "@/lib/certificates/types";
-import { CERTIFICATE_GLYPH_ERROR } from "@/lib/errors";
+import { CERTIFICATE_GLYPH_ERROR, CERTIFICATE_LAYOUT_ERROR } from "@/lib/errors";
 
 // Resposta das rotas de PDF dos certificados (certificado, impressão do dia e prévia do modelo).
 // O PDF é gerado na hora, a partir do snapshot, e nunca vai para cache (dado de aluno). Quem não
@@ -23,13 +27,13 @@ export function safePdfFilename(name: string): string {
 }
 
 /** Página curta, em português, para o PDF que não pôde ser gerado (abre na aba do PDF). */
-function glyphErrorPage(): Response {
+function pdfErrorPage(message: string): Response {
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Certificado indisponível</title></head>
 <body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; color: #0f172a">
 <h1 style="font-size: 1.25rem">Certificado indisponível</h1>
-<p>${CERTIFICATE_GLYPH_ERROR}</p>
+<p>${message}</p>
 <p>Feche esta aba para voltar.</p>
 </body>
 </html>`;
@@ -41,7 +45,8 @@ function glyphErrorPage(): Response {
 
 /**
  * Desenha os certificados num PDF só e responde inline. Lista vazia = 404. Letra que a fonte não
- * tem (CertificateGlyphError) = página 422 com a mensagem de CERTIFICATE_GLYPH_ERROR; qualquer
+ * tem (CertificateGlyphError) ou texto que não coube (CertificateLayoutError) = página 422 com a
+ * mensagem certa; qualquer
  * outro erro segue para o Next (500, sem detalhe para o navegador).
  */
 export async function certificatesPdfResponse(
@@ -53,7 +58,8 @@ export async function certificatesPdfResponse(
   try {
     bytes = await renderCertificatesPdf(items);
   } catch (error) {
-    if (error instanceof CertificateGlyphError) return glyphErrorPage();
+    if (error instanceof CertificateGlyphError) return pdfErrorPage(CERTIFICATE_GLYPH_ERROR);
+    if (error instanceof CertificateLayoutError) return pdfErrorPage(CERTIFICATE_LAYOUT_ERROR);
     throw error;
   }
   return new Response(new Uint8Array(bytes), {
