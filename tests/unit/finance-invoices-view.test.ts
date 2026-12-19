@@ -1,0 +1,254 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  centsToInput,
+  delinquencyPeriod,
+  emptyInvoicesState,
+  financeHref,
+  financeMonthView,
+  formatPercent,
+  generationPreviewLines,
+  invoiceRowActions,
+  monthOptions,
+  MONTH_OPTIONS_BACK,
+  parseFinanceSearch,
+  parseInvoiceFilter,
+  plural,
+} from "@/components/finance/invoices/view";
+import { parseBRLToCents } from "@/lib/finance/money";
+
+const SETTINGS = { currentCompetence: "2026-12-01", maxCompetence: "2027-01-01" };
+
+describe("financeMonthView", () => {
+  it("sem ?month=: o mês de hoje, sem aviso", () => {
+    expect(financeMonthView(undefined, SETTINGS)).toEqual({
+      competence: "2026-12-01",
+      month: "2026-12",
+      rejected: false,
+      previous: "2026-11",
+      next: "2027-01",
+      isCurrent: true,
+    });
+  });
+
+  it("mês passado válido", () => {
+    const v = financeMonthView("2026-03", SETTINGS);
+    expect(v).toMatchObject({ competence: "2026-03-01", rejected: false, isCurrent: false });
+    expect(v.previous).toBe("2026-02");
+    expect(v.next).toBe("2026-04");
+  });
+
+  it("o mês seguinte é o último: sem seta para frente", () => {
+    const v = financeMonthView("2027-01", SETTINGS);
+    expect(v).toMatchObject({ competence: "2027-01-01", rejected: false, next: null });
+  });
+
+  it("janeiro de 2000 é o primeiro: sem seta para trás", () => {
+    expect(financeMonthView("2000-01", SETTINGS).previous).toBeNull();
+  });
+
+  it.each(["2027-02", "1999-12", "2026-13", "2026-1", "abc", "2026-12-01"])(
+    "%s recusado: mostra o mês de hoje com aviso",
+    (param) => {
+      expect(financeMonthView(param, SETTINGS)).toMatchObject({
+        competence: "2026-12-01",
+        rejected: true,
+        isCurrent: true,
+      });
+    },
+  );
+
+  it("vazio ou só espaços não é recusa", () => {
+    expect(financeMonthView("  ", SETTINGS).rejected).toBe(false);
+  });
+
+  it("array: usa o primeiro valor", () => {
+    expect(financeMonthView(["2026-05", "2026-06"], SETTINGS).competence).toBe("2026-05-01");
+  });
+});
+
+describe("monthOptions", () => {
+  it("do mês seguinte até MONTH_OPTIONS_BACK meses antes do atual, do mais novo ao mais antigo", () => {
+    const options = monthOptions("2026-12", SETTINGS);
+    expect(options[0]).toBe("2027-01");
+    expect(options[1]).toBe("2026-12");
+    expect(options).toHaveLength(MONTH_OPTIONS_BACK + 2);
+    expect(options.at(-1)).toBe("2025-01");
+  });
+
+  it("inclui o mês mostrado quando é mais antigo que a lista", () => {
+    const options = monthOptions("2020-06", SETTINGS);
+    expect(options.at(-1)).toBe("2020-06");
+  });
+});
+
+describe("parâmetros de filtro e busca", () => {
+  it("situação: só os filtros conhecidos; o resto vira todas", () => {
+    expect(parseInvoiceFilter("overdue")).toBe("overdue");
+    expect(parseInvoiceFilter("partial")).toBe("partial");
+    expect(parseInvoiceFilter("deleted")).toBe("all");
+    expect(parseInvoiceFilter(undefined)).toBe("all");
+    expect(parseInvoiceFilter(["paid"])).toBe("paid");
+  });
+
+  it("busca: corta no limite e tira espaços", () => {
+    expect(parseFinanceSearch("  Ana  ")).toBe("Ana");
+    expect(parseFinanceSearch("x".repeat(200))).toHaveLength(80);
+    expect(parseFinanceSearch(undefined)).toBe("");
+  });
+});
+
+describe("financeHref", () => {
+  it("mês de hoje, todas e sem busca: o endereço do menu", () => {
+    expect(financeHref("demo", { month: "2026-12", status: "all", q: "" }, "2026-12")).toBe(
+      "/app/demo/finance",
+    );
+  });
+
+  it("leva mês, situação e busca (codificada)", () => {
+    expect(
+      financeHref("demo", { month: "2026-11", status: "overdue", q: "João Silva" }, "2026-12"),
+    ).toBe("/app/demo/finance?month=2026-11&status=overdue&q=Jo%C3%A3o+Silva");
+  });
+});
+
+describe("centsToInput", () => {
+  it.each([
+    [18000, "180,00"],
+    [5, "0,05"],
+    [123456, "1234,56"],
+    [0, "0,00"],
+  ])("%i → %s, e volta igual pelo parseBRLToCents", (cents, text) => {
+    expect(centsToInput(cents)).toBe(text);
+    expect(parseBRLToCents(text)).toBe(cents);
+  });
+});
+
+describe("textos", () => {
+  it("percentual com uma casa e vírgula", () => {
+    expect(formatPercent(12.5)).toBe("12,5%");
+    expect(formatPercent(0)).toBe("0,0%");
+  });
+
+  it("plural", () => {
+    expect(plural(1, "mensalidade", "mensalidades")).toBe("1 mensalidade");
+    expect(plural(0, "mensalidade", "mensalidades")).toBe("0 mensalidades");
+  });
+
+  it("período da inadimplência: vencimento antes de hoje", () => {
+    expect(delinquencyPeriod("dezembro de 2026", "2026-12-19")).toBe(
+      "Mensalidades de dezembro de 2026 com vencimento antes de 19/12/2026.",
+    );
+  });
+
+  it("prévia da geração: só as linhas com número", () => {
+    expect(generationPreviewLines({ toCreate: 1, alreadyGenerated: 0, zeroAmount: 0 })).toEqual([
+      "1 mensalidade será gerada.",
+    ]);
+    expect(generationPreviewLines({ toCreate: 3, alreadyGenerated: 2, zeroAmount: 1 })).toEqual([
+      "3 mensalidades serão geradas.",
+      "2 alunos já têm a mensalidade deste mês.",
+      "1 aluno com bolsa ou desconto total não recebe mensalidade.",
+    ]);
+  });
+});
+
+describe("invoiceRowActions", () => {
+  const open = { status: "open" as const, paidCents: 0, balanceCents: 18000 };
+  const partial = { status: "partial" as const, paidCents: 9000, balanceCents: 9000 };
+  const paid = { status: "paid" as const, paidCents: 18000, balanceCents: 0 };
+  const cancelled = { status: "cancelled" as const, paidCents: 0, balanceCents: 0 };
+
+  it("quem só lê (admin) não recebe nenhuma ação", () => {
+    for (const i of [open, partial, paid, cancelled]) {
+      expect(invoiceRowActions(i, false)).toEqual({
+        pay: false,
+        cancel: false,
+        cancelNeedsReversal: false,
+      });
+    }
+  });
+
+  it("em aberto sem pagamento: paga ou cancela", () => {
+    expect(invoiceRowActions(open, true)).toEqual({
+      pay: true,
+      cancel: true,
+      cancelNeedsReversal: false,
+    });
+  });
+
+  it("parcial: paga o resto; cancelar pede estorno antes", () => {
+    expect(invoiceRowActions(partial, true)).toEqual({
+      pay: true,
+      cancel: false,
+      cancelNeedsReversal: true,
+    });
+  });
+
+  it("paga e cancelada: nada", () => {
+    expect(invoiceRowActions(paid, true)).toEqual({
+      pay: false,
+      cancel: false,
+      cancelNeedsReversal: false,
+    });
+    expect(invoiceRowActions(cancelled, true)).toEqual({
+      pay: false,
+      cancel: false,
+      cancelNeedsReversal: false,
+    });
+  });
+});
+
+describe("emptyInvoicesState", () => {
+  const base = {
+    filtered: false,
+    canManage: true,
+    monthLabel: "dezembro de 2026",
+    hasActivePlans: true,
+    preview: null,
+  };
+
+  it("com filtro: só avisa", () => {
+    expect(emptyInvoicesState({ ...base, filtered: true })).toMatchObject({
+      title: "Nenhuma mensalidade com esse filtro.",
+      link: null,
+    });
+  });
+
+  it("sem plano: quem grava vai aos planos; o admin é avisado de quem cadastra", () => {
+    expect(emptyInvoicesState({ ...base, hasActivePlans: false }).link).toBe("plans");
+    const admin = emptyInvoicesState({ ...base, hasActivePlans: false, canManage: false });
+    expect(admin.link).toBeNull();
+    expect(admin.text).toContain("O dono ou o financeiro");
+  });
+
+  it("com algo a gerar: aponta para Gerar mensalidades", () => {
+    const s = emptyInvoicesState({
+      ...base,
+      preview: { toCreate: 4, alreadyGenerated: 0, zeroAmount: 0 },
+    });
+    expect(s.title).toBe("Nenhuma mensalidade em dezembro de 2026.");
+    expect(s.text).toContain("Gerar mensalidades");
+  });
+
+  it("só bolsistas: explica que não há o que cobrar", () => {
+    const s = emptyInvoicesState({
+      ...base,
+      preview: { toCreate: 0, alreadyGenerated: 0, zeroAmount: 2 },
+    });
+    expect(s.text).toContain("bolsa");
+  });
+
+  it("ninguém com plano no mês: leva aos planos", () => {
+    const s = emptyInvoicesState({
+      ...base,
+      preview: { toCreate: 0, alreadyGenerated: 0, zeroAmount: 0 },
+    });
+    expect(s.link).toBe("plans");
+  });
+
+  it("admin com planos: quem gera é o dono ou o financeiro", () => {
+    const s = emptyInvoicesState({ ...base, canManage: false });
+    expect(s.text).toBe("O dono ou o financeiro gera as mensalidades de cada mês.");
+  });
+});

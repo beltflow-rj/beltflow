@@ -1,0 +1,256 @@
+import { SEARCH_QUERY_MAX } from "@/lib/classes/search";
+import {
+  addMonths,
+  competenceMonth,
+  type GenerationPreview,
+  INVOICE_FILTERS,
+  type InvoiceFilter,
+  type InvoiceStatus,
+  isCompetence,
+  isInvoiceFilter,
+  isPending,
+} from "@/lib/finance/domain";
+import { formatDateBR } from "@/lib/students/domain";
+
+// Estado da tela "Financeiro" (/finance) que vem da URL (?month=, ?status=, ?q=) e os textos
+// derivados, sem dependência de servidor (testado em tests/unit/finance-invoices-view.test.ts).
+// Nada de valor ou dado de aluno na URL: só o mês, a situação e a busca (plano, seção 8).
+
+/** Primeira competência que a tela aceita (a mesma de isCompetence). */
+export const MIN_COMPETENCE = "2000-01-01";
+/** Busca por nome ou matrícula: o mesmo limite da busca de alunos. */
+export const FINANCE_SEARCH_MAX = SEARCH_QUERY_MAX;
+/** Quantos meses para trás o seletor de mês lista (as setas chegam aos mais antigos). */
+export const MONTH_OPTIONS_BACK = 23;
+
+function one(value: unknown): string | undefined {
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === "string" ? v : undefined;
+}
+
+export type FinanceMonthView = {
+  /** Competência mostrada ("AAAA-MM-01"). */
+  competence: string;
+  /** A mesma, no formato do parâmetro ("AAAA-MM"). */
+  month: string;
+  /** Veio um ?month= que não vale (formato, antes de 2000 ou depois do mês seguinte): mostra o atual. */
+  rejected: boolean;
+  /** Mês anterior e seguinte ("AAAA-MM"), ou null no limite. */
+  previous: string | null;
+  next: string | null;
+  /** É o mês de hoje (fuso da academia)? */
+  isCurrent: boolean;
+};
+
+/**
+ * Lê o ?month= ("AAAA-MM"): vale de 2000-01 até `maxCompetence` (o mês seguinte ao de hoje, o
+ * último que generate_invoices aceita). Vazio = mês de hoje; inválido = mês de hoje com aviso.
+ */
+export function financeMonthView(
+  param: unknown,
+  settings: { currentCompetence: string; maxCompetence: string },
+): FinanceMonthView {
+  const raw = one(param)?.trim() ?? "";
+  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? `${raw}-01` : null;
+  const valid = asked !== null && isCompetence(asked) && asked <= settings.maxCompetence;
+  const competence = valid ? asked : settings.currentCompetence;
+  const previous = addMonths(competence, -1);
+  const next = addMonths(competence, 1);
+  return {
+    competence,
+    month: competenceMonth(competence),
+    rejected: raw !== "" && !valid,
+    previous: previous >= MIN_COMPETENCE ? competenceMonth(previous) : null,
+    next: next <= settings.maxCompetence ? competenceMonth(next) : null,
+    isCurrent: competence === settings.currentCompetence,
+  };
+}
+
+/**
+ * Meses do seletor ("AAAA-MM"), do mais novo ao mais antigo: de `maxCompetence` até
+ * MONTH_OPTIONS_BACK meses antes do atual, mais o mês mostrado se for mais antigo.
+ */
+export function monthOptions(
+  shown: string,
+  settings: { currentCompetence: string; maxCompetence: string },
+): string[] {
+  const out: string[] = [];
+  const oldest = addMonths(settings.currentCompetence, -MONTH_OPTIONS_BACK);
+  for (let c = settings.maxCompetence; c >= oldest && c >= MIN_COMPETENCE; c = addMonths(c, -1)) {
+    out.push(competenceMonth(c));
+  }
+  if (!out.includes(shown)) out.push(shown);
+  return out;
+}
+
+/** ?status= → filtro da lista; ausente ou desconhecido = "all". */
+export function parseInvoiceFilter(param: unknown): InvoiceFilter {
+  const raw = one(param);
+  return isInvoiceFilter(raw) ? raw : "all";
+}
+
+/** ?q= → texto da busca (até FINANCE_SEARCH_MAX, sem espaços nas pontas). */
+export function parseFinanceSearch(param: unknown): string {
+  return (one(param) ?? "").slice(0, FINANCE_SEARCH_MAX).trim();
+}
+
+/** Ordem dos filtros na tela. */
+export const FILTER_ORDER: readonly InvoiceFilter[] = INVOICE_FILTERS;
+
+/**
+ * Endereço da tela com mês, situação e busca. O mês de hoje, "Todas" e a busca vazia ficam fora
+ * da URL (o endereço do menu é o do mês de hoje).
+ */
+export function financeHref(
+  slug: string,
+  next: { month: string; status: InvoiceFilter; q: string },
+  currentMonth: string,
+): string {
+  const usp = new URLSearchParams();
+  if (next.month !== currentMonth) usp.set("month", next.month);
+  if (next.status !== "all") usp.set("status", next.status);
+  if (next.q) usp.set("q", next.q);
+  const s = usp.toString();
+  return s ? `/app/${slug}/finance?${s}` : `/app/${slug}/finance`;
+}
+
+/** Centavos → valor do campo em reais ("18000" → "180,00"), sem separador de milhar. */
+export function centsToInput(cents: number): string {
+  const safe = Math.max(0, Math.trunc(cents));
+  return `${Math.floor(safe / 100)},${String(safe % 100).padStart(2, "0")}`;
+}
+
+/** "12,5%" (uma casa, vírgula). */
+export function formatPercent(rate: number): string {
+  return `${rate.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+/** "1 mensalidade" / "3 mensalidades". */
+export function plural(n: number, singular: string, pluralForm: string): string {
+  return `${n} ${n === 1 ? singular : pluralForm}`;
+}
+
+/**
+ * Período da inadimplência, como a RPC finance_summary calcula: mensalidades do mês (não
+ * canceladas) com vencimento ANTES de hoje, no fuso da academia.
+ */
+export function delinquencyPeriod(monthLabel: string, today: string): string {
+  return `Mensalidades de ${monthLabel} com vencimento antes de ${formatDateBR(today)}.`;
+}
+
+export const DELINQUENCY_FORMULA = "Valor vencido em aberto ÷ valor vencido no período.";
+
+/** O que cada linha da lista oferece a quem grava (dono e financeiro). */
+export type InvoiceRowActions = {
+  /** "Registrar pagamento": em aberto ou parcial, com saldo. */
+  pay: boolean;
+  /** "Cancelar mensalidade": em aberto e sem pagamento ativo (com pagamento, estorne antes). */
+  cancel: boolean;
+  /** Parcial: não cancela; a linha explica que é preciso estornar os pagamentos antes. */
+  cancelNeedsReversal: boolean;
+};
+
+export function invoiceRowActions(
+  invoice: { status: InvoiceStatus; paidCents: number; balanceCents: number },
+  canManage: boolean,
+): InvoiceRowActions {
+  if (!canManage) return { pay: false, cancel: false, cancelNeedsReversal: false };
+  const pending = isPending(invoice.status);
+  return {
+    pay: pending && invoice.balanceCents > 0,
+    cancel: invoice.status === "open" && invoice.paidCents === 0,
+    cancelNeedsReversal: pending && invoice.paidCents > 0,
+  };
+}
+
+export const CANCEL_NEEDS_REVERSAL_TEXT =
+  "Esta mensalidade tem pagamento. Para cancelar, estorne os pagamentos na ficha do aluno.";
+
+/** Linhas da prévia de "Gerar mensalidades" (só as que têm número). */
+export function generationPreviewLines(preview: GenerationPreview): string[] {
+  const lines = [
+    preview.toCreate === 1
+      ? "1 mensalidade será gerada."
+      : `${preview.toCreate} mensalidades serão geradas.`,
+  ];
+  if (preview.alreadyGenerated > 0) {
+    lines.push(
+      preview.alreadyGenerated === 1
+        ? "1 aluno já tem a mensalidade deste mês."
+        : `${preview.alreadyGenerated} alunos já têm a mensalidade deste mês.`,
+    );
+  }
+  if (preview.zeroAmount > 0) {
+    lines.push(
+      preview.zeroAmount === 1
+        ? "1 aluno com bolsa ou desconto total não recebe mensalidade."
+        : `${preview.zeroAmount} alunos com bolsa ou desconto total não recebem mensalidade.`,
+    );
+  }
+  return lines;
+}
+
+export type EmptyInvoicesState = {
+  title: string;
+  text: string;
+  /** Link de próximo passo: os planos, ou nenhum. */
+  link: "plans" | null;
+};
+
+/**
+ * Lista vazia: o texto diz o próximo passo. Com filtro ou busca, só avisa (o "Limpar filtros" fica
+ * ao lado). Sem plano ativo, leva aos planos. Com algo a gerar, aponta para "Gerar mensalidades".
+ */
+export function emptyInvoicesState(input: {
+  filtered: boolean;
+  canManage: boolean;
+  monthLabel: string;
+  /** null = não deu para conferir (a tela não afirma nada sobre os planos). */
+  hasActivePlans: boolean | null;
+  /** Prévia da geração (só para quem grava e em mês que aceita geração); null = sem prévia. */
+  preview: GenerationPreview | null;
+}): EmptyInvoicesState {
+  const { filtered, canManage, monthLabel, hasActivePlans, preview } = input;
+  if (filtered) {
+    return {
+      title: "Nenhuma mensalidade com esse filtro.",
+      text: "Troque a situação ou a busca, ou limpe os filtros.",
+      link: null,
+    };
+  }
+  const title = `Nenhuma mensalidade em ${monthLabel}.`;
+  if (hasActivePlans === false) {
+    return {
+      title,
+      text: canManage
+        ? "Cadastre um plano e ligue cada aluno a ele na ficha do aluno. Depois, gere as mensalidades do mês."
+        : "A academia ainda não tem plano de mensalidade. O dono ou o financeiro cadastra os planos.",
+      link: canManage ? "plans" : null,
+    };
+  }
+  if (!canManage) {
+    return {
+      title,
+      text: "O dono ou o financeiro gera as mensalidades de cada mês.",
+      link: null,
+    };
+  }
+  if (preview && preview.toCreate > 0) {
+    return { title, text: "Use “Gerar mensalidades” acima para criar as do mês.", link: null };
+  }
+  if (preview && preview.zeroAmount > 0) {
+    return {
+      title,
+      text: "Os alunos com plano neste mês têm bolsa ou desconto total: não há o que cobrar.",
+      link: null,
+    };
+  }
+  if (preview) {
+    return {
+      title,
+      text: "Nenhum aluno tem plano neste mês. Ligue os alunos a um plano na ficha de cada aluno.",
+      link: "plans",
+    };
+  }
+  return { title, text: "Gere as mensalidades do mês para elas aparecerem aqui.", link: null };
+}

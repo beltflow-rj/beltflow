@@ -1,0 +1,135 @@
+"use client";
+
+import { FilePlus2 } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { Button } from "@/components/ui/button";
+import { generateInvoicesAction } from "@/features/finance/actions";
+import type { GenerationPreview } from "@/lib/finance/domain";
+import { GENERATE_FIELDS } from "@/lib/finance/form-data";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+
+import { generationPreviewLines } from "./view";
+
+type Props = {
+  slug: string;
+  /** Mês a gerar ("AAAA-MM"). */
+  month: string;
+  /** "dezembro de 2026". */
+  monthLabel: string;
+  /** Contagem antes de confirmar; null = não deu para conferir agora (gera mesmo assim). */
+  preview: GenerationPreview | null;
+};
+
+/**
+ * "Gerar mensalidades de {mês}" (dono e financeiro): mostra quantas serão geradas
+ * (previewInvoiceGeneration), pede confirmação e, depois, diz quantas a RPC criou de fato (o
+ * número final é o dela: entre a prévia e o clique alguém pode ter gerado). Rodar de novo não
+ * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
+ * Monte com key = mês.
+ */
+export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
+  const [state, formAction] = useActionState<
+    ActionState<{ created: number; competence: string }>,
+    FormData
+  >(
+    settledAction(
+      (prev, formData) => generateInvoicesAction(slug, prev, formData),
+      GENERATE_FIELDS,
+    ),
+    initialActionState,
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [seen, setSeen] = useState(state);
+  const { message: errorMessage, dismiss } = useFormError(state);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const succeeded = state.status === "success" && state !== seen;
+  // Sucesso novo: a confirmação sai da tela e o resultado (com quantas foram criadas) recebe o foco.
+  const lastState = useRef(state);
+  useEffect(() => {
+    if (lastState.current === state) return;
+    lastState.current = state;
+    if (state.status === "success") resultRef.current?.focus();
+  }, [state]);
+  const showConfirm = confirming && !succeeded;
+
+  const nothingToGenerate = preview !== null && preview.toCreate === 0;
+  const label = `Gerar mensalidades de ${monthLabel}`;
+
+  function open() {
+    dismiss();
+    flushSync(() => {
+      setSeen(state);
+      setConfirming(true);
+    });
+    confirmRef.current?.focus();
+  }
+
+  function back() {
+    flushSync(() => setConfirming(false));
+    triggerRef.current?.focus();
+  }
+
+  return (
+    <section aria-labelledby="generate-title" className="bg-card grid gap-3 rounded-xl border p-4">
+      <div>
+        <h2 id="generate-title" className="text-lg">
+          {label}
+        </h2>
+        {preview ? (
+          <ul className="text-muted-foreground mt-1 grid gap-0.5 text-sm">
+            {generationPreviewLines(preview).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground mt-1 text-sm">
+            Não foi possível conferir agora quantas serão geradas. Ao gerar, o BeltFlow informa o
+            número.
+          </p>
+        )}
+        <p className="text-muted-foreground mt-1 text-sm">
+          Uma por aluno com plano no mês. Rodar de novo não duplica.
+        </p>
+      </div>
+
+      {nothingToGenerate && !succeeded ? (
+        <p className="text-sm">Nada a gerar em {monthLabel} agora.</p>
+      ) : null}
+
+      <div ref={resultRef} tabIndex={-1} className="rounded-lg empty:hidden">
+        {succeeded ? <FormMessage state={state} /> : null}
+      </div>
+
+      {showConfirm ? (
+        <form action={formAction} className="grid gap-2">
+          <input type="hidden" name="competence" value={month} />
+          {errorMessage}
+          <p className="text-sm">
+            {preview
+              ? `Confirma a geração das mensalidades de ${monthLabel}?`
+              : `Confirma a geração das mensalidades de ${monthLabel}? O número aparece em seguida.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton ref={confirmRef} pendingLabel="Gerando…" className="flex-1 sm:flex-none">
+              <FilePlus2 aria-hidden />
+              Confirmar geração
+            </SubmitButton>
+            <Button type="button" variant="ghost" className="h-11 px-4" onClick={back}>
+              Voltar
+            </Button>
+          </div>
+        </form>
+      ) : nothingToGenerate ? null : (
+        <Button ref={triggerRef} type="button" className="h-11 w-full px-4 sm:w-fit" onClick={open}>
+          <FilePlus2 aria-hidden />
+          {label}
+        </Button>
+      )}
+    </section>
+  );
+}
