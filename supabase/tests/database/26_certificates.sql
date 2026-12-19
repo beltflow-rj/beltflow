@@ -10,7 +10,7 @@
 -- supabase/tests/concurrency/certificate_numbering.mjs; aqui fica a parte estrutural (a trava).
 -- Cada academia, usuário, ficha e aluno nasce aqui; nada depende do seed.
 begin;
-select plan(176);
+select plan(184);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 -- Apagar direto do storage.objects (o teste do logo) exige a liberação da sessão, como no 11.
@@ -136,7 +136,7 @@ select ok(
   and has_function_privilege('authenticated', 'public.revoke_certificate(uuid, text)', 'execute')
   and has_function_privilege('authenticated', 'public.save_certificate_settings(uuid, text, text, text, text, text, jsonb, text)', 'execute')
   and has_function_privilege('authenticated', 'public.set_degree_certificates(uuid, boolean)', 'execute')
-  and has_function_privilege('authenticated', 'public.certificate_candidates(uuid, date, date)', 'execute'),
+  and has_function_privilege('authenticated', 'public.certificate_candidates(uuid, date, date, uuid)', 'execute'),
   'A11: as 6 RPCs novas executam para authenticated');
 select ok(
   not has_function_privilege('anon', 'public.issue_certificate(uuid, uuid, integer)', 'execute')
@@ -144,7 +144,7 @@ select ok(
   and not has_function_privilege('anon', 'public.revoke_certificate(uuid, text)', 'execute')
   and not has_function_privilege('anon', 'public.save_certificate_settings(uuid, text, text, text, text, text, jsonb, text)', 'execute')
   and not has_function_privilege('anon', 'public.set_degree_certificates(uuid, boolean)', 'execute')
-  and not has_function_privilege('anon', 'public.certificate_candidates(uuid, date, date)', 'execute')
+  and not has_function_privilege('anon', 'public.certificate_candidates(uuid, date, date, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.void_graduation(uuid, text)', 'execute')
   and not has_function_privilege('authenticated', 'private.issue_certificate_row(public.graduations, uuid, integer)', 'execute')
   and not has_function_privilege('authenticated', 'private.graduation_certifiable(uuid)', 'execute'),
@@ -665,6 +665,35 @@ select results_eq(
   $$ select count(*)::int, count(distinct number)::int from public.certificates where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' $$,
   $$ values (8, 8) $$,
   'K3: nenhum número repetido na academia');
+
+-- L. certificate_candidates por aluno (migration 20261224000200) ------------------------------
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+select results_eq(
+  $$ select student_name, certificate_number, revoked, issued_by_name, revoked_by_name
+     from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
+  $$ values ('Caio Criança'::text, pg_temp.n(44), false, 'cert.dono.a@beltflow.test'::text, null::text) $$,
+  'L1: com o aluno, só os passos dele, o histórico inteiro (mais de 366 dias) e o nome de quem emitiu');
+select is((select count(*)::int from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('ana'))), 1,
+  'L2: da Ana, só a troca de faixa (o ponto de partida e o grau sem a marca ficam fora)');
+select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('bob')) $$,
+  'not_found', 'L3: aluno de B com a academia A: not_found');
+select lives_ok($$ select public.revoke_certificate(pg_temp.id('c_kid3'), 'Cancelado para a ficha') $$, 'L4: o dono cancela o certificado do Caio');
+select results_eq(
+  $$ select certificate_number, revoked, issued_by_name, revoked_by_name
+     from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
+  $$ values (pg_temp.n(44), true, 'cert.dono.a@beltflow.test'::text, 'cert.dono.a@beltflow.test'::text) $$,
+  'L5: sem ativo, o último cancelado, com o nome de quem cancelou');
+reset role;
+select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
+select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
+  'forbidden', 'L6: dono de B não lista os passos de um aluno de A');
+select throws_ok($$ select * from public.certificate_candidates('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
+  'not_found', 'L7: dono de B com o aluno de A na própria academia: not_found');
+reset role;
+select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
+select throws_ok($$ select * from public.certificate_candidates('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2000-01-01', '2030-12-31', pg_temp.id('kid')) $$,
+  'forbidden', 'L8: o financeiro não lista os passos do aluno');
+reset role;
 
 select * from finish();
 rollback;

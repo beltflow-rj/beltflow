@@ -963,8 +963,8 @@ isOneToOne: false
 { Args: { "p_reason": string,"p_session_id": string }; Returns: undefined
                            },
 "certificate_candidates":
-{ Args: { "p_academy_id": string,"p_from": string,"p_to": string }; Returns: {
-              "approver_name": string,"belt_color": Database["public"]['Enums']["belt_color"],"certificate_id": string,"certificate_number": string,"degree": number,"graduated_on": string,"graduation_id": string,"revoked": boolean,"student_id": string,"student_name": string
+{ Args: { "p_academy_id": string,"p_from": string,"p_student_id"?: string,"p_to": string }; Returns: {
+              "approver_name": string,"belt_color": Database["public"]['Enums']["belt_color"],"certificate_id": string,"certificate_number": string,"degree": number,"graduated_on": string,"graduation_id": string,"issued_by_name": string,"revoked": boolean,"revoked_by_name": string,"student_id": string,"student_name": string
             }[]
                            },
 "change_member_role":

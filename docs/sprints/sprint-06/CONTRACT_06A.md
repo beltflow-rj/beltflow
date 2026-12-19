@@ -81,7 +81,7 @@ Branch: `feature/sprint-06a-certificates` (a partir do `develop` com os PRs #7 e
   - `revoke_certificate(p_certificate_id uuid, p_reason text) returns void`;
   - `save_certificate_settings(p_academy_id uuid, p_template_key text, p_accent_color text, p_title text, p_body text, p_lineage_line text, p_extra_signatures jsonb, p_logo_path text) returns int`. Devolve a versão nova;
   - `set_degree_certificates(p_academy_id uuid, p_enabled boolean) returns void`. Só Super Admin;
-  - `certificate_candidates(p_academy_id uuid, p_from date, p_to date) returns table(graduation_id, student_id, student_name, belt_color, degree, graduated_on, approver_name, certificate_id, certificate_number, revoked)`. Lista as graduações certificáveis do período, com o certificado ativo quando existe. Quem vê: `seeCertificates`;
+  - `certificate_candidates(p_academy_id uuid, p_from date, p_to date, p_student_id uuid default null) returns table(graduation_id, student_id, student_name, belt_color, degree, graduated_on, approver_name, certificate_id, certificate_number, revoked, issued_by_name, revoked_by_name)`. Lista as graduações certificáveis do período (com `p_student_id`, só as do aluno, e o período pode passar de 366 dias; aluno de outra academia: `not_found`). O certificado é o ativo quando existe (`revoked = false`); sem ativo, o último cancelado (`revoked = true`); sem nenhum, colunas nulas. `issued_by_name` e `revoked_by_name` vêm do perfil (null quando não há). Período inválido: `invalid_period`. Quem vê: `seeCertificates`. Migration `20261224000200_certificate_candidates_student.sql`;
   - `void_graduation` (existente) passa a cancelar o certificado ativo.
 - **Chaves de erro novas** (traduzidas em `src/lib/errors.ts`, frente APP):
   - `certificate_not_eligible`;
