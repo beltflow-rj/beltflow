@@ -73,6 +73,10 @@ Capturas em `docs/sprints/sprint-05/` (script `capture.mjs`, só leitura, dados 
 - **Teste de turmas da Sprint 03 corrigido:** a checagem do celular abria a primeira aula da lista "Últimas aulas", que os testes da chamada podem lotar de aulas extras canceladas. Agora abre a aula não cancelada mais recente, lida no banco.
 - **Ambiente:** a cópia de trabalho da sprint (`wt05`) agora tem um `node_modules` próprio (o Turbopack recusa o atalho para outra pasta) e um `.env.local` copiado da pasta principal (ignorado pelo Git).
 
+## Depois do relatório (19/12, madrugada)
+- **Inventário de dados pessoais (LGPD)** em `docs/legal/DATA_INVENTORY.md`, para a parte jurídica.
+- **Correções de privacidade que ele apontou:** aviso de dado de saúde nas observações (e o motivo do status não manda mais para elas); foto de menor sem responsável legal agora é recusada também ao desvincular o último responsável e ao mudar a data de nascimento (migration `20261223000500`, pgTAP 25, sabotagens S43 e S44). Verificação depois delas: 1123 pgTAP, 1659 unitários, 106 mutações, 44 sabotagens, E2E 107 passaram e 1 pulado, duas vezes.
+
 ## Próximos passos
 1. O fundador aprova a defesa da chamada e a Sprint 05, confirma as decisões e autoriza push e PRs (primeiro a defesa, depois a Sprint 05).
 2. Escolhas do design v2 (4 perguntas em `docs/design/DESIGN_V2.md`) para aplicar o visual novo em todas as telas, inclusive as do financeiro.

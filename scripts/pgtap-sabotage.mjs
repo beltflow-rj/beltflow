@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
@@ -391,6 +391,28 @@ const FINANCE = [
   ],
 ];
 
+// Foto de menor sem responsável legal (20261223000500, inventário de dados), arquivo 25.
+const PRIVACY = [
+  [
+    "S43 último responsável sai de menor com foto",
+    replaceInFunction(
+      "S43",
+      "public.unlink_guardian(uuid, uuid)",
+      "if v_s.photo_path is not null and private.is_minor(v_s.birth_date, v_s.academy_id)",
+      "if false and private.is_minor(v_s.birth_date, v_s.academy_id)",
+    ),
+  ],
+  [
+    "S44 data de nascimento torna menor um aluno com foto",
+    replaceInFunction(
+      "S44",
+      "public.update_student(uuid, text, date, text, text, date, public.belt_color, smallint)",
+      "if v_s.photo_path is not null and private.is_minor(p_birth_date, v_s.academy_id)",
+      "if false and private.is_minor(p_birth_date, v_s.academy_id)",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -426,6 +448,11 @@ const GROUPS = [
       "24_payment_request_id",
     ],
     sabotages: FINANCE,
+  },
+  {
+    sprint: "privacidade",
+    files: ["10_guardian_create_and_link", "25_minor_photo_guardian"],
+    sabotages: PRIVACY,
   },
 ];
 
