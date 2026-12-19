@@ -40,6 +40,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261223000400_payment_request_id.sql",
   "supabase/migrations/20261224000100_certificates.sql",
   "supabase/migrations/20261224000200_certificate_candidates_student.sql",
+  "supabase/migrations/20261224000300_certificates_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -49,7 +50,24 @@ const MIGRATIONS = [
 // média da academia; SQL05P recria record_payment com o id do envio (idempotência).
 // SQL06 cria os certificados e recria void_graduation (com a cascata): G16, G18, G22, G29 e G35
 // passam a mutar a versão em vigor, nela. SQL06S recria certificate_candidates (por aluno).
-const [SQL, SQL04, SQL04P, _SQL04H, SQL04T, SQLAO, SQL05, SQL05R, SQL05A, SQL05P, SQL06, SQL06S] = MIGRATIONS;
+// SQL06R (revisão do banco da 06a) recria o núcleo da emissão, issue_certificate, o lote,
+// revoke_certificate, save_certificate_settings e certificate_candidates: C01 a C06, C10, C12 e C24
+// mutam a versão em vigor, nela.
+const [
+  SQL,
+  SQL04,
+  SQL04P,
+  _SQL04H,
+  SQL04T,
+  SQLAO,
+  SQL05,
+  SQL05R,
+  SQL05A,
+  SQL05P,
+  SQL06,
+  _SQL06S,
+  SQL06R,
+] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
@@ -456,37 +474,37 @@ const MUTATIONS = [
   // Sprint 06a: certificados (SQL06 e SQL06S).
   [
     "C01 marca da emissão vale para o admin",
-    SQL06,
+    SQL06R,
     "if v_role = 'instructor' and not private.has_permission(v_g.academy_id, 'graduation.approve')",
     "if v_role = 'admin' and not private.has_permission(v_g.academy_id, 'graduation.approve')",
   ],
   [
     "C02 issue_certificate aceita o admin",
-    SQL06,
+    SQL06R,
     "v_role := private.require_role(v_g.academy_id, array['owner', 'instructor']::public.academy_role[]);",
     "v_role := private.require_role(v_g.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
   [
     "C03 lote aceita o admin",
-    SQL06,
+    SQL06R,
     "v_role := private.require_role(p_academy_id, array['owner', 'instructor']::public.academy_role[]);",
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
   [
     "C04 revoke_certificate sem a marca do professor",
-    SQL06,
+    SQL06R,
     "if v_role = 'instructor' and not private.has_permission(v_c.academy_id, 'graduation.approve') then\n    raise exception 'forbidden';\n  end if;\n",
     "",
   ],
   [
     "C05 quem cancela o de outra pessoa vira o admin",
-    SQL06,
+    SQL06R,
     "if v_role <> 'owner' and v_c.issued_by",
     "if v_role <> 'admin' and v_c.issued_by",
   ],
   [
     "C06 motivo do cancelamento (RPC) 3 vira 5",
-    SQL06,
+    SQL06R,
     "char_length(v_reason) not between 3 and 300",
     "char_length(v_reason) not between 5 and 300",
   ],
@@ -510,7 +528,7 @@ const MUTATIONS = [
   ],
   [
     "C10 admin grava o modelo",
-    SQL06,
+    SQL06R,
     "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);",
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
   ],
@@ -522,7 +540,7 @@ const MUTATIONS = [
   ],
   [
     "C12 candidatos (versão em vigor) sem o professor",
-    SQL06S,
+    SQL06R,
     "array['owner', 'admin', 'instructor']::public.academy_role[]",
     "array['owner', 'admin']::public.academy_role[]",
   ],
@@ -586,9 +604,21 @@ const MUTATIONS = [
     "jsonb_array_length(p_value) > 2",
     "jsonb_array_length(p_value) > 3",
   ],
-  // Fora daqui, de propósito: tirar a cascata da anulação e a trava do contador não mudam o
-  // espelho SQL ↔ TypeScript (o db-mirror não confere essas duas regras). Quem pega: as
-  // sabotagens S45 e S46 do pgTAP e supabase/tests/concurrency/certificate_numbering.mjs.
+  // A cascata da anulação e a trava do contador: desde a revisão do banco da 06a, o db-mirror
+  // confere as duas na definição em vigor (antes, só as sabotagens S45 e S46 e o script de
+  // concorrência pegavam).
+  [
+    "C23 anulação sem a cascata do certificado",
+    SQL06,
+    "where graduation_id = v_g.id and academy_id = v_g.academy_id and revoked_at is null;",
+    "where false;",
+  ],
+  [
+    "C24 contador sem a trava (FOR NO KEY UPDATE)",
+    SQL06R,
+    "c.year = v_year for no key update;",
+    "c.year = v_year;",
+  ],
   // Fundação: o "membro" passaria a depender do papel.
   [
     "S36 is_academy_member filtra papel",

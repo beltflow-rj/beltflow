@@ -2450,6 +2450,78 @@ describe("regras das RPCs = regras do TypeScript", () => {
     ])
       expect(sql, rpc).toContain(`public.${rpc}(`);
   });
+
+  // Duas regras que antes só o pgTAP (sabotagens S45 e S46) e o script de concorrência pegavam;
+  // aqui, na definição em vigor de cada função (a última migration que a cria ou recria).
+
+  /** Funções em vigor cujo corpo casa o padrão, em ordem. */
+  const writersOf = (pattern: RegExp) =>
+    [...functions]
+      .filter(([, sql]) => pattern.test(sql))
+      .map(([name]) => name)
+      .sort();
+
+  it("void_graduation cancela o certificado ativo depois de anular; só revoke_certificate e void_graduation alteram certificates", () => {
+    const sql = fn("public.void_graduation");
+    const voided = sql.search(
+      /\bupdate\s+public\.graduations\s+set\s+voided_by\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)\s*,\s*voided_at\s*=\s*now\(\)/i,
+    );
+    const cascade = sql.search(
+      /\bupdate\s+public\.certificates\s+set\s+revoked_by\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)\s*,\s*revoked_at\s*=\s*now\(\)\s*,\s*revocation_reason\s*=\s*left\(\s*'Graduação anulada: '\s*\|\|\s*v_reason\s*,\s*300\s*\)\s*where\s+graduation_id\s*=\s*v_g\.id\s+and\s+academy_id\s*=\s*v_g\.academy_id\s+and\s+revoked_at\s+is\s+null\s*;/i,
+    );
+    expect(voided, "void_graduation: sem a anulação").toBeGreaterThan(-1);
+    expect(cascade, "void_graduation: sem a cascata do certificado ativo").toBeGreaterThan(-1);
+    expect(cascade, "void_graduation: cascata antes da anulação").toBeGreaterThan(voided);
+    // O motivo da cascata cabe no CHECK do cancelamento.
+    expect(charLengthBounds("certificates", "revocation_reason")[1]).toBe(300);
+    expect(writersOf(/\bupdate\s+public\.certificates\b/i)).toEqual([
+      "public.revoke_certificate",
+      "public.void_graduation",
+    ]);
+    expect(writersOf(/\b(delete\s+from|truncate)\s+public\.certificates\b/i)).toEqual([]);
+  });
+
+  it("só o núcleo da emissão grava o contador, travando a linha antes; issue_certificate trava a graduação antes de chamá-lo", () => {
+    const core = "private.issue_certificate_row";
+    expect(
+      writersOf(
+        /\b(insert\s+into|update|delete\s+from|truncate)\s+public\.certificate_counters\b/i,
+      ),
+    ).toEqual([core]);
+    const sql = fn(core);
+    const lock = sql.search(
+      /\bfrom\s+public\.certificate_counters\s+c\s+where\s+c\.academy_id\s*=\s*p_graduation\.academy_id\s+and\s+c\.year\s*=\s*v_year\s+for\s+no\s+key\s+update\s*;/i,
+    );
+    const write = sql.search(/\bupdate\s+public\.certificate_counters\b/i);
+    expect(lock, `${core}: sem a trava do contador`).toBeGreaterThan(-1);
+    expect(write, `${core}: sem a gravação do contador`).toBeGreaterThan(-1);
+    expect(lock, `${core}: trava depois da gravação`).toBeLessThan(write);
+    // Quem chama o núcleo: as duas emissões, cada uma com a graduação já travada.
+    expect(writersOf(/\bprivate\.issue_certificate_row\s*\(/i)).toEqual(
+      [core, "public.issue_certificate", "public.issue_certificates_for_date"].sort(),
+    );
+    const single = fn("public.issue_certificate");
+    const singleLock = single.search(
+      /\bfrom\s+public\.graduations\s+g\s+where\s+g\.id\s*=\s*p_graduation_id\s+for\s+no\s+key\s+update\s*;/i,
+    );
+    const singleCall = single.search(/\bprivate\.issue_certificate_row\s*\(/i);
+    expect(singleLock, "issue_certificate: sem a trava da graduação").toBeGreaterThan(-1);
+    expect(singleLock, "issue_certificate: trava depois do núcleo").toBeLessThan(singleCall);
+    const batch = fn("public.issue_certificates_for_date");
+    const batchLock = batch.search(/\border\s+by\s+g\.id\s+for\s+no\s+key\s+update\b/i);
+    const batchLoop = batch.search(/\bwhere\s+g\.id\s*=\s*any\s*\(\s*v_locked\s*\)/i);
+    const batchCall = batch.search(/\bprivate\.issue_certificate_row\s*\(/i);
+    expect(batchLock, "issue_certificates_for_date: sem a trava das graduações").toBeGreaterThan(
+      -1,
+    );
+    expect(
+      batchLoop,
+      "issue_certificates_for_date: o laço não percorre só as travadas",
+    ).toBeGreaterThan(batchLock);
+    expect(batchCall, "issue_certificates_for_date: núcleo antes do laço").toBeGreaterThan(
+      batchLoop,
+    );
+  });
 });
 
 describe("toda exceção do banco tem mensagem em português", () => {
