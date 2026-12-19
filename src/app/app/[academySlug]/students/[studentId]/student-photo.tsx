@@ -14,7 +14,7 @@ import { FormMessage } from "@/components/forms/form-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { removePhotoAction, uploadPhotoAction } from "@/features/students/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import {
   PHOTO_MAX_SIDE,
   PHOTO_UNREADABLE_MESSAGE,
@@ -81,11 +81,11 @@ export function StudentPhotoForm({
   accept,
 }: Props) {
   const [uploadState, uploadAction, uploading] = useActionState<ActionState, FormData>(
-    uploadPhotoAction.bind(null, slug, studentId),
+    settledAction(uploadPhotoAction.bind(null, slug, studentId)),
     initialActionState,
   );
   const [removeState, removeAction] = useActionState<ActionState, FormData>(
-    removePhotoAction.bind(null, slug, studentId),
+    settledAction(removePhotoAction.bind(null, slug, studentId)),
     initialActionState,
   );
   const [last, setLast] = useState<"upload" | "remove" | null>(null);

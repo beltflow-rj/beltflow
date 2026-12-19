@@ -1,15 +1,15 @@
 # Configuração de GitHub, Supabase e Vercel
-Situação em 18/12/2026: o repositório já está ligado a um projeto na Vercel (veja a seção Vercel). As configurações desse projeto não foram conferidas, e os demais passos não foram executados. Cada passo exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Decisão do fundador: o Supabase na nuvem só será criado depois que tudo estiver redondo (de preferência uma semana antes do piloto, para testar e-mails, links de login, desempenho no celular e backup no ambiente real). Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
-1. Dar permissão **Write** à conta usada no computador de desenvolvimento (hoje `telesouttax` tem só leitura) — Settings → Collaborators.
+1. Usar só a conta `vertionstack-art` (dona do repositório) nesta máquina. A conta `telesouttax`, também logada no GitHub CLI, é de outra empresa: não dar acesso a ela nem usá-la na BeltFlow.
 2. Publicar as branches (após aprovação): `main` (produção), `develop` (integração), `feature/*`.
 3. Tornar o repositório **privado** antes de dados reais/piloto (D11).
 4. Proteção de `main` e `develop`: exigir PR, CI verde (`App` e `Database`), sem force-push. Em repositório privado de conta pessoal isso exige GitHub Pro.
 5. Ativar Dependabot alerts e Secret scanning.
 
 ## Supabase (projeto remoto)
-1. Criar projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
+1. Criar, numa organização **própria da BeltFlow**, o projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
 2. Authentication → URL Configuration: Site URL = URL da Vercel; Redirect URLs = `https://<dominio>/auth/confirm**` (e a URL de preview, se usada).
 3. Authentication → Providers → Email: confirmação obrigatória; senha mínima 10 com letras e dígitos; "secure password change" ligado.
 4. Data API: a migration já revoga os privilégios padrão de tabelas futuras para `anon`/`authenticated` (deny-by-default). Se o painel oferecer a opção de não expor novas tabelas automaticamente, deixe-a desligada também.
@@ -18,14 +18,21 @@ Situação em 18/12/2026: o repositório já está ligado a um projeto na Vercel
    `insert into public.platform_admins (user_id) select id from auth.users where email = '<seu-email>';`
 7. Rodar o Security Advisor do painel e anexar o resultado ao relatório da sprint.
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
+9. Authentication → Sessions (Sprint 03, decisão SEC2-04 em `docs/DECISIONS.md`): decidir o prazo do token de acesso (JWT expiry). O Supabase não revoga um token já emitido: uma cópia do cookie vale até o fim desse prazo, mesmo depois do "Sair" (o padrão é 1 h). Um prazo menor reduz essa janela, mas renova a sessão com mais frequência; os pedidos de renovação saem do servidor do app (Vercel), e o Supabase limita as renovações por IP. Os cookies de sessão do app já são HttpOnly.
 
 ## Vercel
-> **Situação em 18/12/2026:**
-> - Existe o projeto `vertion-stack/beltflow`, ligado ao repositório: cada push cria um build de preview, que aparece nos PRs a partir do #4.
-> - Esses builds falham, provavelmente porque faltam as variáveis do passo 2. O `src/lib/env.ts` valida as três variáveis assim que é carregado. Num teste local sem elas, o build para em "Collecting page data".
-> - Antes de configurar, confira no painel a branch de produção (o padrão é `main`), a versão do Node e a região.
+> **Situação em 18/12/2026, tarde:**
+> - **O fundador criou o projeto da BeltFlow na Vercel: https://beltflow-theta.vercel.app/**
+> - Conferido por fora (só leitura da URL pública): o projeto publica o `main`, que ainda só tem o kit de planejamento, como arquivos estáticos. A raiz `/` dá 404 (`NOT_FOUND`), e `/docs/PRD.md` abre. O app ainda não está lá.
+> - Antes disso, os PRs já mostravam um check "Vercel" vindo de um projeto `vertion-stack/beltflow` ligado ao repositório, com builds falhando. Se ele não for o mesmo projeto, o fundador confere e desliga o que sobrar. O Claude não mexe em projetos da Vercel.
+> - **Para o app rodar nessa URL** (passos abaixo, todos com ação ou aprovação do fundador):
+>   1. criar o Supabase próprio da BeltFlow (`beltflow-dev`), que ainda não existe;
+>   2. configurar na Vercel as três variáveis do passo 2, com `NEXT_PUBLIC_SITE_URL=https://beltflow-theta.vercel.app`. Sem elas, o build do app falha: o `src/lib/env.ts` valida as variáveis assim que é carregado;
+>   3. conferir o Framework Preset (Next.js) e a versão do Node (24), porque o projeto foi importado quando o `main` não tinha app;
+>   4. levar o app ao `main` (promover o `develop`, com autorização) ou apontar a produção da Vercel para outra branch;
+>   5. no Supabase, colocar a URL da Vercel em Authentication → URL Configuration e aplicar as migrations (com autorização).
 
-1. Importar o repositório (framework Next.js, Node 24). Região de funções: `gru1` (São Paulo).
+1. Projeto próprio da BeltFlow na Vercel: **criado pelo fundador** (https://beltflow-theta.vercel.app/). Conferir framework Next.js e Node 24. Região de funções: `gru1` (São Paulo).
 2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
 3. Preview nunca aponta para o banco de produção.
 4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).

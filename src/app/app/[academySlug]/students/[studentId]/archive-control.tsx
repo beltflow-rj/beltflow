@@ -5,7 +5,7 @@ import { useActionState } from "react";
 
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { setArchivedAction } from "@/features/students/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 import { ConfirmStep } from "./confirm-step";
 
@@ -15,8 +15,9 @@ type Props = { slug: string; studentId: string; archived: boolean };
 export function ArchiveControl({ slug, studentId, archived }: Props) {
   // Um só estado para as duas direções: a mensagem mostrada é sempre a da última ação.
   const [state, formAction] = useActionState<ActionState, FormData>(
-    (prev, formData) =>
+    settledAction((prev, formData) =>
       setArchivedAction(slug, studentId, formData.get("intent") === "archive", prev),
+    ),
     initialActionState,
   );
   // Depois de uma troca bem-sucedida, o controle novo recebe o foco (o anterior saiu da tela).

@@ -3,7 +3,7 @@ Next.js App Router + TypeScript strict + Tailwind + shadcn/ui; Zod, React Hook F
 
 Fluxo: navegador -> Next.js -> validação/autorização/regra de negócio -> Supabase com identidade do usuário e RLS. Integrações externas server-side. Service role excepcional e isolada. Jobs idempotentes e auditáveis. Webhooks futuros com assinatura, deduplicação e reconciliação. Separar cobrança da plataforma e cobranças da academia. Não armazenar cartão.
 
-## Versões em uso (Sprint 01)
+## Versões em uso (desde a Sprint 01)
 Node 24 LTS · Next.js 16.5.3 (Turbopack) · React 19.3 · TypeScript 5 (ADR-0004) · Tailwind 4.3 · shadcn (radix-nova) · Zod 4.6 · @supabase/supabase-js 2.120 · @supabase/ssr 0.12 · Supabase CLI 3.7 · PostgreSQL 17 · Vitest 5 · Playwright 1.66.
 
 ## Estrutura implementada
@@ -14,26 +14,40 @@ src/
     page.tsx                   # landing pública
     (auth)/login, signup, forgot-password
     auth/confirm/route.ts      # links de e-mail (PKCE ?code= e ?token_hash=)
+    auth/sign-out/route.ts     # "Sair": POST nativo, confere a origem, recarrega a página (Sprint 03)
     update-password/
     app/page.tsx               # minhas academias
-    app/[academySlug]/         # área do tenant (layout exige vínculo) — início, team/
+    app/[academySlug]/         # área do tenant (layout exige vínculo): início, students/, guardians/,
+                               # instructors/, team/, settings/ (Sprint 02), classes/, attendance/ (Sprint 03),
+                               # not-found.tsx e error.tsx dentro da academia (mantêm cabeçalho e menu)
     invite/[token]/            # aceite de convite
     platform/                  # Super Admin: criar academia + convite do dono
     account/                   # perfil
   components/ui                # shadcn
   components/{app,brand,forms} # cabeçalho, logo, campos acessíveis
-  features/<módulo>/actions.ts # Server Actions por módulo (auth, team, platform, invitations, account)
+  components/students          # selos e formulários do aluno (Sprint 02)
+  components/classes           # turma, grade, matrícula, selos de aula e presença, chamada (Sprint 03):
+                               # roll-state.ts (redutor e fila), roll-store.ts (memória da aba),
+                               # unsaved-rolls-notice.tsx, unsaved-rolls-guard.tsx (beforeunload global),
+                               # leave-guard.ts (perguntas antes de sair), time-range.tsx
+  features/<módulo>/actions.ts # Server Actions por módulo (auth, team, platform, invitations, account,
+                               # academy, students, classes, attendance)
   lib/
     env.ts                     # variáveis públicas validadas com Zod
-    supabase/server.ts, proxy.ts
+    supabase/server.ts, proxy.ts, cookie-options.ts   # cookies de sessão HttpOnly; o proxy não redireciona Server Actions
     auth/session.ts            # DAL: getCurrentUser, requireUser, isPlatformAdmin
     data/academies.ts          # DAL: requireAcademy(slug), getMyAcademies, getTeam, getPendingInvitations
+    data/students.ts           # DAL de alunos, responsáveis, professores e configurações (Sprint 02)
+    data/classes.ts, attendance.ts # DAL de turmas, aulas, chamada e frequência (Sprint 03; só no servidor)
+    students/, classes/        # regras puras do domínio, usáveis no navegador (datas no fuso, grade, chamada)
+    paging.ts, sections.ts     # paginação pelo total exato; seção de página que falha sem derrubar a página
     permissions/roles.ts       # espelho da matriz SQL de papéis
-    validations/schemas.ts     # Zod (pt-BR)
+    validations/               # Zod (pt-BR): schemas.ts, students.ts, classes.ts
     errors.ts, forms.ts
   types/database.ts            # gerado pelo Supabase CLI
 supabase/ migrations/, tests/database/, seed.sql, config.jsonc
 tests/ unit/ (Vitest), e2e/ (Playwright)
+scripts/ db-mirror-mutations.mjs, pgtap-sabotage.mjs   # provam que os testes pegam erros
 .github/workflows/ci.yml
 ```
 Decisão sobre route groups: a área autenticada usa o segmento explícito `/app` (evita colisão entre grupos). Grupos por papel (`(instructor)`, `(student)`...) serão avaliados quando houver portais distintos.
@@ -44,8 +58,18 @@ Decisão sobre route groups: a área autenticada usa o segmento explícito `/app
 3. Server Actions repetem `requireAcademy` (nunca confiam no layout) e chamam RPCs; o banco revalida papel e escopo.
 4. Nenhuma página usa chave secreta; todas as consultas rodam com a identidade do usuário.
 
+## Chamada: gravação otimista com fila (Sprint 03)
+A chamada é a tela mais usada no tatame, com conexão ruim. O desenho:
+1. **Cada toque aparece na hora** (estado otimista) e entra numa fila de envio no navegador (`createRollSender`, em `src/components/classes/roll-state.ts`, sem React e testado à parte). A fila manda **uma requisição por vez**, como o Next faz com as Server Actions; o que chega durante um envio sai junto no próximo, até 300 marcações.
+2. **O último toque vence:** cada linha guarda o número da última requisição que mexeu nela. Uma resposta antiga nunca muda o que a tela mostra; se deu certo, só atualiza o que o banco tem.
+3. **Falha nunca some em silêncio:** a linha volta ao que o banco tem e diz o que não foi salvo, com "Tentar de novo". A RPC grava tudo ou nada; quando um aluno derruba o lote (erro por aluno), a fila reenvia em metades até isolar a linha do problema. Erros da aula inteira (prazo, aula cancelada, sem permissão) e de rede falham o lote todo. **Recusa × sem resposta:** só a recusa do banco, com a chave do erro, garante que nada foi gravado. Uma requisição sem resposta (conexão caída ou o tempo-limite de 20 s por tentativa) pode ter gravado: a linha fica **em dúvida** (`unsureAfter`, "Sem confirmação: Falta."), a falha não sai nem quando a tela já mostra a marcação pedida, e tocar na marcação mostrada reenvia. A dúvida acaba com uma gravação confirmada ou com um retrato da página feito depois da requisição sem resposta; um retrato velho (cache de voltar e avançar) não a encerra. **Requisição presa:** o navegador não cancela uma Server Action. Depois do tempo-limite, a linha mostra a falha (`hung`), mas a fila espera essa requisição antes de mandar a próxima (assim, uma marcação antiga da aba nunca chega ao banco depois de uma nova), e o resultado tardio vale (evento `late`). Enquanto ela está viva, nada encerra a dúvida, e a tela explica a espera: a linha presa diz que as próximas marcações esperam por ela, as de trás mostram "Na fila", e fechar, trocar o professor e incluir avulso esperam com o motivo. Uma falha sem resposta nunca some só na tela (tocar na marcação mostrada reenvia). Um avulso cuja remoção foi confirmada deixa uma lápide (`removedAt`): um retrato mais velho não o traz de volta. **Teste de modelo** (`tests/unit/attendance-roll-model.test.ts`, com o mundo falso em `tests/unit/support/roll-world.ts`): o código real da fila e do redutor contra um banco falso que se comporta como o `record_attendance`, a fila de Server Actions do Next, tempo-limite, respostas perdidas, navegação, retratos do cache, aula cancelada e outro aparelho, com sementes fixas; ele confere a cada passo que a tela nunca mostra como salvo algo diferente do banco. **Limite conhecido:** sem a defesa no banco (decisão pendente), uma resposta perdida com o servidor fora de ordem ainda escapa.
+4. **A gravação não revalida a página** (senão cada toque recarregaria a chamada). Por isso, quando a chamada sai de cena, a fila termina o que tem e a página de destino é atualizada (`router.refresh()`): sem isso, o cache de voltar e avançar do Next 16 mostraria contagens velhas.
+5. **Sair com gravação pendente ou com falha:** o estado de cada chamada e a fila de envio dela moram num registro da aba, fora do React (`src/components/classes/roll-store.ts`, por aula). Sair da tela desmonta só a visualização: as gravações continuam e as respostas chegam. Um link para dentro da academia só pergunta com falha na tela; para fora dela, pergunta também com gravação a caminho; ir para a própria chamada nunca pergunta. A regra fica em `leave-guard.ts` e a pergunta, no aviso do layout da academia (que lê se a chamada ainda está na tela). Recarregar, fechar a aba e "Sair" avisam em qualquer página (`beforeunload` em `unsaved-rolls-guard.tsx`, no layout raiz). A memória é por usuário, a gravação leva o usuário que fez a chamada (o servidor recusa outra conta), e "Sair" é um POST nativo para `/auth/sign-out` (Route Handler, fora da fila de Server Actions): a página recarrega e a memória some. O voltar do navegador não pode ser interrompido com segurança (o roteador do Next recarrega a página em entradas de histórico que ele não criou): o que falhar depois de sair aparece no topo da academia (`unsaved-rolls-notice.tsx`), com o aluno, a matrícula, a marcação e o link de volta. De volta à chamada, o estado se reconstrói sobre o retrato novo do banco, e a linha volta com "Tentar de novo". Os números de requisição crescem na aba inteira, então uma resposta antiga sempre cai na linha certa.
+6. **O banco é a autoridade:** quem é avulso, quem leva falta ao fechar, a janela de 48 h do professor e a unicidade da marcação são decididos pelas RPCs. A tela só organiza o que mostrar; quando o servidor manda um retrato novo, a chamada se reconstrói sem perder o que está a caminho ou com falha (`rebase`). Retrato e gravação são ordenados pelo relógio do servidor: a ação devolve o instante depois de gravar (`at`), a página o instante em que foi montada (`renderedAt`), e vale o mais novo. A memória da aba só existe no navegador; no servidor ela nunca guarda nada (seria compartilhada entre requisições).
+7. **Formulário sem resposta não derruba a página:** o `useActionState` relança uma ação que rejeitou para o error boundary. Todos os formulários do app usam `settledAction` (que embrulha `settleFormAction`, em `src/lib/forms.ts`; o React 19 ainda reenvia um envio feito antes de a página carregar), e os da chamada (abrir, aula extra, fechar, cancelar, trocar professor) usam `settleFormAction` (`src/lib/forms.ts`), que transforma a falta de resposta no erro de conexão e mantém os valores; `redirect()` e `notFound()` seguem para o Next. O erro aparece dentro do próprio formulário, e o foco vai para o campo ou para a mensagem (`useFormError`, em `src/components/forms/form-parts.tsx`). Um erro inesperado em qualquer página da academia cai em `src/app/app/[academySlug]/error.tsx`, que troca só o conteúdo e mantém cabeçalho, menu e aviso; ele e o `src/app/error.tsx` usam o mesmo `PageError` (`src/components/app/page-error.tsx`).
+
 ## Ambientes e CI
-Dev local/sintético, homologação isolada, produção isolada. GitHub Actions (`.github/workflows/ci.yml`): job **app** (npm ci, lint, typecheck, unit, build) e job **database** (Supabase local, migrations + seed, pgTAP, `db lint`). E2E roda localmente (`npm run test:e2e`); entra no CI quando houver ambiente de homologação. Preview não usa dados de produção. Backup e teste de restauração antes de lançamento. Monitoramento de erros sem dados pessoais.
+Dev local/sintético, homologação isolada, produção isolada. GitHub Actions (`.github/workflows/ci.yml`): job **app** (npm ci, lint, typecheck, unit, mutação do `db-mirror`, build) e job **database** (Supabase local, migrations + seed, pgTAP, sabotagens do pgTAP, `db lint`). E2E roda localmente (`npm run test:e2e`); entra no CI quando houver ambiente de homologação. Preview não usa dados de produção. Backup e teste de restauração antes de lançamento. Monitoramento de erros sem dados pessoais.
 
 ## Integrações
 Campeonatos: cadastro manual e links oficiais primeiro; buscar parceria IBJJF, CBJJ, CBJJE, AJP Tour e federações estaduais. Não presumir APIs. Pagamentos: avaliar Asaas/Mercado Pago, modelo de conta por academia e responsabilidades. E-mail e WhatsApp com consentimentos e limites. Certificados: PDF inicial, editor com templates versionados e QR público mínimo posteriormente.

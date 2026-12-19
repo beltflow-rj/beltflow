@@ -1,0 +1,72 @@
+"use client";
+
+import { type ReactNode, useActionState } from "react";
+
+import { RollCall } from "@/components/classes/roll-call";
+import { cancelSessionAction, closeSessionAction } from "@/features/attendance/actions";
+import type { SessionStatus } from "@/lib/classes/domain";
+import type { RollStudent } from "@/lib/classes/roll";
+import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
+
+type Props = {
+  slug: string;
+  sessionId: string;
+  /** Usuário da página: a memória da chamada na aba é dele (roll-store.ts). */
+  userId: string;
+  /** Turma e dia ("Treino livre, 18/12"), para o aviso fora da chamada. */
+  title: string;
+  /** Início da aula no fuso da academia ("19:00"), para o aviso fora da chamada. */
+  startTime: string;
+  /** Fim da aula (instante ISO) e a hora dele no fuso da academia: aviso no fechamento. */
+  endsAt: string;
+  endTime: string;
+  /** Instante do servidor (ms) em que o retrato da chamada foi lido (ver RollCall). */
+  renderedAt: number;
+  status: SessionStatus;
+  canEdit: boolean;
+  canClose: boolean;
+  canCancel: boolean;
+  main: RollStudent[];
+  onLeave: RollStudent[];
+  dropIns: RollStudent[];
+  others: RollStudent[];
+  enrollHref: string | null;
+  /** Aviso de prazo ou de chamada fechada, mostrado depois da lista. */
+  notice?: ReactNode;
+};
+
+/**
+ * Casca da chamada. "Fechar chamada" e "Cancelar aula" guardam o estado AQUI, fora da lista: o
+ * resultado ("Chamada fechada. 2 faltas registradas…") continua na tela quando a página renderiza
+ * de novo com o status novo e a chamada se reconstrói com o retrato do banco. Monte com
+ * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. O erro
+ * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
+ * na tela com o que não foi salvo; o rodapé só mostra o resultado que deu certo.
+ */
+export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
+  const [closeState, closeAction, closePending] = useActionState<
+    ActionState<{ absences: number }>,
+    FormData
+  >(
+    (prev) => settleFormAction(() => closeSessionAction(slug, sessionId, prev)),
+    initialActionState,
+  );
+  const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
+    (prev, formData) =>
+      settleFormAction(
+        () => cancelSessionAction(slug, sessionId, prev, formData),
+        formValues(formData, ["reason"]),
+      ),
+    initialActionState,
+  );
+
+  return (
+    <RollCall
+      slug={slug}
+      sessionId={sessionId}
+      {...roll}
+      close={{ state: closeState, action: closeAction, pending: closePending }}
+      cancel={{ state: cancelState, action: cancelAction, pending: cancelPending }}
+    />
+  );
+}

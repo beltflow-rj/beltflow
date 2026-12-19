@@ -1,0 +1,1320 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import {
+  addMinutesHHMM,
+  card,
+  DEMO,
+  DEMO_BASE,
+  DEMO_PASSWORD,
+  expectNoHorizontalScroll,
+  expectTapTarget,
+  expectTimeRangesOnOneLineAt,
+  expectWithinScreenWidth,
+  finishTestSessions,
+  freeStartTimeToday,
+  openFreshExtraSession,
+  rollCount,
+  sessionIdOf,
+  signIn,
+  slotCards,
+  supabaseAs,
+  timeInAcademyIn,
+  todayInAcademy,
+  uniqueSuffix,
+  waitForHydration,
+  weekdayOfIso,
+} from "./helpers";
+
+/** Mensagem de falha sem conexão (roll-state.ts). */
+const NETWORK_MESSAGE = "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
+
+/**
+ * Pergunta antes de um link para fora da academia, com 1 marcação ainda sem confirmação (a caminho,
+ * ou sem resposta do servidor: pode ter sido salva; roll-state.ts, roll-ROLL3-07).
+ */
+const LEAVE_ACADEMY_QUESTION =
+  "1 marcação está sem confirmação. O aviso sobre ela só aparece nas páginas da academia. Sair mesmo assim?";
+
+/** Qualquer aviso de marcação não salva ou sem confirmação (linha do aviso do layout). */
+const UNSAVED_MARK_TEXT = /não foi salva\.|está sem confirmação\./;
+
+/** Título da página de erro (src/components/app/page-error.tsx). */
+const PAGE_ERROR_TITLE = "Não foi possível carregar esta página";
+
+/** O elemento com o foco do teclado. */
+const focused = (page: Page) => page.locator(":focus");
+
+/**
+ * Segura no ar as gravações da chamada (a Server Action é um POST na própria página da chamada)
+ * até o teste decidir: `release("abort")` derruba a conexão; `release("continue")` deixa passar.
+ */
+async function holdSaves(page: Page, rollUrl: string) {
+  let release: (mode: "continue" | "abort") => void = () => {};
+  const decided = new Promise<"continue" | "abort">((resolve) => {
+    release = resolve;
+  });
+  await page.route(rollUrl, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    return (await decided) === "abort" ? route.abort("internetdisconnected") : route.continue();
+  });
+  return { release: (mode: "continue" | "abort") => release(mode) };
+}
+
+/**
+ * A primeira linha da lista principal, pelo id do nome (o seed tem nomes repetidos): a linha
+ * continua a mesma depois de sair da chamada e voltar. Devolve também o nome e a matrícula.
+ */
+async function firstRollRow(page: Page) {
+  const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  const nameId = await rows.first().locator('p[id^="roll-name-"]').getAttribute("id");
+  expect(nameId).toMatch(/^roll-name-[0-9a-f-]{36}$/);
+  const row = rows.filter({ has: page.locator(`[id="${nameId}"]`) });
+  const name = (await row.locator(`[id="${nameId}"]`).innerText()).trim();
+  const registration = (await row.getByText(/^Matrícula \d{4}$/).innerText()).slice(-4);
+  return { rows, row, name, registration };
+}
+
+/** Aviso do layout da academia sobre a chamada de uma turma (role=alert, como o do Next, filtrado). */
+function unsavedNotice(page: Page, className: string) {
+  return page.getByRole("alert").filter({ hasText: `Chamada de ${className}` });
+}
+
+/**
+ * O controle aparece inteiro na tela SEM rolar (a página está no topo): "Chamada em dez segundos"
+ * começa sem precisar procurar o botão nem o primeiro aluno.
+ */
+async function expectAboveTheFold(page: Page, locator: Locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  const height = page.viewportSize()?.height ?? 0;
+  expect(box, "o controle não tem caixa na tela").not.toBeNull();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+}
+
+// Chamada no celular (projeto "mobile": Pixel 7, em 375 px), contra a Academia Demo do seed.
+// Re-executável sem reset: cada execução abre uma aula extra NOVA do "Treino livre" hoje, num
+// horário em que a turma ainda não tem aula, então a chamada sempre começa vazia e aberta.
+
+const CLASS_NAME = "Treino livre";
+
+test.describe("Sprint 03 — chamada no celular", () => {
+  test.skip(({ isMobile }) => !isMobile, "A chamada no celular roda no projeto mobile (Pixel 7).");
+
+  // Aulas abertas por cada teste: no fim, são canceladas (sem marcação) ou fechadas, e não se
+  // acumulam no dia nem em "Chamadas em aberto" nas próximas execuções sem reset.
+  const opened: string[] = [];
+  test.afterEach(async () => {
+    await finishTestSessions(opened);
+  });
+  async function openFreshExtraSessionForTest(
+    page: Page,
+    className: string,
+    opts: { after?: string } = {},
+  ) {
+    const result = await openFreshExtraSession(page, className, opts);
+    opened.push(sessionIdOf(result.rollUrl));
+    return result;
+  }
+
+  test("professor abre a chamada de hoje, marca todos, ajusta uma falta, inclui avulso e fecha, sem recarregar a página", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+
+    // 1. Tela Chamada: abre uma aula extra do Treino livre, hoje, num horário livre.
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await expectNoHorizontalScroll(page);
+    const { time, rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    await expect(page.getByRole("heading", { level: 1, name: CLASS_NAME })).toBeVisible();
+    await expect(page.getByText(new RegExp(`^Hoje, .+, ${time}–\\d{2}:\\d{2}$`))).toBeVisible();
+    await expect(page.getByText("Aula extra", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Você pode registrar e corrigir esta chamada até /)).toBeVisible();
+
+    const mainRows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(mainRows.first()).toBeVisible();
+    const total = await mainRows.count();
+
+    // Primeira tela, sem rolar: "Marcar todos presentes" e os botões do primeiro aluno, em 375 × 812
+    // e na área visível do Safari num iPhone de 390 px (390 × 664).
+    const markAllButton = page.getByRole("button", { name: "Marcar todos presentes" });
+    const firstAbsent = mainRows.first().getByRole("button", { name: "Falta", exact: true });
+    for (const size of [
+      { width: 375, height: 812 },
+      { width: 390, height: 664 },
+    ]) {
+      await page.setViewportSize(size);
+      await expectAboveTheFold(page, markAllButton);
+      await expectAboveTheFold(page, firstAbsent);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    // Nomes repetidos são comuns: cada linha mostra a matrícula, e ela entra na descrição dos botões.
+    const firstRegistration = mainRows.first().getByText(/^Matrícula \d{4}$/);
+    await expect(firstRegistration).toBeVisible();
+    await expect(firstAbsent).toHaveAccessibleDescription(
+      new RegExp(`Matrícula ${(await firstRegistration.innerText()).slice(-4)}$`),
+    );
+    expect(total, "o Treino livre do seed tem vários alunos").toBeGreaterThan(1);
+    await expect(rollCount(page, "Presentes")).toHaveText("0");
+    await expect(rollCount(page, "Sem marcação")).toHaveText(String(total));
+
+    // Na tela de 375 px: nada passa da largura e os botões da linha são grandes (≥ 44 px).
+    await expectNoHorizontalScroll(page);
+    const firstRow = mainRows.first();
+    for (const name of ["Presente", "Falta", "Justificada"]) {
+      const button = firstRow.getByRole("button", { name, exact: true });
+      await expectWithinScreenWidth(page, button);
+      await expectTapTarget(button);
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+    }
+
+    // Daqui em diante, nenhum carregamento de página: cada toque grava sem recarregar.
+    const documentLoads: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") documentLoads.push(request.url());
+    });
+    await page.evaluate(() => {
+      (window as Window & { __sameRollPage?: boolean }).__sameRollPage = true;
+    });
+
+    // 2. "Marcar todos presentes": um toque marca a lista inteira. A lista não pula: o lugar do
+    // botão fica com um aviso da mesma altura, e "Salvando…"/"Salvo" têm espaço reservado.
+    const markAll = page.getByRole("button", { name: "Marcar todos presentes" });
+    await expectWithinScreenWidth(page, markAll);
+    await expectTapTarget(markAll);
+    await waitForHydration(markAll);
+    const before = await firstRow.boundingBox();
+    // Pelo teclado: o botão sai da tela, e o foco vai para o aviso que entra no lugar dele, não
+    // para o começo da página (roll-R7).
+    await markAll.focus();
+    await page.keyboard.press("Enter");
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total));
+    await expect(rollCount(page, "Sem marcação")).toHaveCount(1);
+    await expect(rollCount(page, "Sem marcação")).toHaveText("0");
+    await expect(markAll).toHaveCount(0);
+    await expect(page.getByText("Todos da lista têm marcação.")).toBeVisible();
+    await expect(page.getByText("Todos da lista têm marcação.")).toBeFocused();
+    await expect(firstRow.getByText("Salvo", { exact: true })).toBeVisible();
+    const whileSaved = await firstRow.boundingBox();
+    expect(whileSaved?.y).toBe(before?.y);
+    expect(whileSaved?.height).toBe(before?.height);
+    await expect(firstRow.getByRole("button", { name: "Presente", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+
+    // 3. Ajuste: um aluno vira falta. As contagens mudam na hora, sem recarregar. (O id do nome
+    // identifica a linha depois da recarga: o seed tem nomes repetidos.)
+    const nameId = await firstRow.locator('p[id^="roll-name-"]').getAttribute("id");
+    expect(nameId).toMatch(/^roll-name-[0-9a-f-]{36}$/);
+    await firstRow.getByRole("button", { name: "Falta", exact: true }).click();
+    await expect(firstRow.getByRole("button", { name: "Falta", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(firstRow.getByRole("button", { name: "Presente", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 1));
+    await expect(rollCount(page, "Faltas")).toHaveText("1");
+    await expect(firstRow.getByText("Salvo", { exact: true })).toBeVisible();
+
+    // 4. Avulso: a matrícula 0002 (adulto sem matrícula no Treino livre) entra como presente.
+    await page.getByRole("button", { name: "Incluir avulso" }).click();
+    await page.getByLabel("Buscar aluno para incluir como avulso").fill("0002");
+    await page.getByRole("button", { name: /Matrícula 0002/ }).click();
+    const dropIns = page.getByRole("region", { name: "Avulsos" }).getByRole("listitem");
+    await expect(dropIns).toHaveCount(1);
+    await expect(dropIns.first()).toContainText("Avulso");
+    await expect(dropIns.first()).toContainText("Matrícula 0002");
+    // Avulso só pode estar presente: o selo diz isso, sem um botão que nunca muda nada.
+    await expect(dropIns.first().getByText("Presente", { exact: true })).toBeVisible();
+    await expect(
+      dropIns.first().getByRole("button", { name: "Presente", exact: true }),
+    ).toHaveCount(0);
+    await expect(dropIns.first().getByRole("button", { name: "Remover avulso" })).toBeVisible();
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total));
+    await page.getByRole("button", { name: "Fechar busca de avulso" }).click();
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+
+    // 5. Fechar a chamada, com o passo de confirmação.
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(page.getByText("Quem ficou sem marcação vai ficar com falta.")).toBeVisible();
+    await expect(page.getByText("Todos os alunos da lista já têm marcação.")).toBeVisible();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fechar chamada" })).toHaveCount(0);
+    await expect(page.getByText("Fechada", { exact: true })).toBeVisible();
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total));
+    await expect(rollCount(page, "Faltas")).toHaveText("1");
+    await expect(rollCount(page, "Justificadas")).toHaveText("0");
+    await expect(rollCount(page, "Sem marcação")).toHaveText("0");
+
+    // Tudo na mesma página: sem navegação nem recarga desde o primeiro toque.
+    expect(page.url()).toBe(rollUrl);
+    expect(documentLoads).toEqual([]);
+    expect(
+      await page.evaluate(() => (window as Window & { __sameRollPage?: boolean }).__sameRollPage),
+    ).toBe(true);
+
+    // 6. O banco guardou a chamada: recarregar mostra as mesmas marcações (o professor ainda
+    // corrige por 48 horas).
+    await page.reload();
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total));
+    await expect(rollCount(page, "Faltas")).toHaveText("1");
+    await expect(
+      page.getByText(/^Chamada fechada\. Você ainda pode corrigir as marcações até /),
+    ).toBeVisible();
+    const adjusted = page
+      .getByRole("region", { name: "Alunos da turma" })
+      .getByRole("listitem")
+      .filter({ has: page.locator(`[id="${nameId}"]`) });
+    await expect(adjusted.getByRole("button", { name: "Falta", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // 7. Na tela Chamada, a aula aparece fechada, com as presenças.
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const slot = slotCards(page, CLASS_NAME, `${time}–`);
+    await expect(slot).toContainText(`Fechada: ${total} presentes`);
+    // Fechada, mas o professor ainda corrige por 48 horas: o link diz isso.
+    await expect(slot.getByRole("link", { name: /^Ver ou corrigir/ })).toBeVisible();
+    await expect(slot).toContainText(`${total} alunos na chamada`);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("sair da chamada por um link: na academia só pergunta com falha; para fora dela, também com gravação a caminho", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { time, rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    const total = await rows.count();
+    expect(total, "o Treino livre do seed tem vários alunos").toBeGreaterThan(1);
+    const absent = rows.first().getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+    const saves = await holdSaves(page, rollUrl);
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    await absent.click();
+    await expect(rows.first().getByText("Salvando…")).toBeVisible();
+
+    // Para fora da academia (logotipo, que leva a /app): lá não há o aviso da academia, então a
+    // gravação no ar faz a chamada perguntar; "Cancelar" fica na chamada.
+    await page.getByRole("link", { name: "BeltFlow, página inicial" }).click();
+    await expect.poll(() => dialogs).toEqual([LEAVE_ACADEMY_QUESTION]);
+    expect(page.url()).toBe(rollUrl);
+
+    // A gravação falha sem resposta: a linha diz QUAL marcação ficou sem confirmação (ela pode ter
+    // chegado ao banco); o motivo aparece uma vez, acima.
+    saves.release("abort");
+    await expect(rows.first().getByText("Sem confirmação: Falta.")).toBeVisible();
+    // Sem resposta, a Falta pode estar no banco: o aviso não diz que ela não foi salva (ROLL3-07).
+    await expect(page.getByText("1 marcação está sem confirmação.")).toBeVisible();
+    await expect(page.getByText(NETWORK_MESSAGE)).toHaveCount(1);
+    await expect(absent).toHaveAttribute("aria-pressed", "false");
+
+    // Dentro da academia (menu), também pergunta enquanto a falha está na tela.
+    await page
+      .getByRole("navigation", { name: "Seções da academia" })
+      .getByRole("link", { name: "Início", exact: true })
+      .click();
+    await expect.poll(() => dialogs.length).toBe(2);
+    expect(page.url()).toBe(rollUrl);
+
+    // "Tentar de novo" pelo teclado, com a rede de volta: salva, e o foco vai para a Falta (o
+    // botão usado sai da tela; roll-R7).
+    await page.unroute(rollUrl);
+    const retry = rows.first().getByRole("button", { name: "Tentar de novo" });
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await expect(rows.first().getByText("Salvo", { exact: true })).toBeVisible();
+    await expect(absent).toHaveAttribute("aria-pressed", "true");
+    await expect(absent).toBeFocused();
+
+    // Gravação a caminho e um link da academia ("← Chamada"): sai sem perguntar (roll-R6). A fila
+    // continua fora da chamada, e o aviso do layout mostra que ainda está salvando.
+    const second = await holdSaves(page, rollUrl);
+    const excused = rows.nth(1).getByRole("button", { name: "Justificada", exact: true });
+    await excused.click();
+    await expect(rows.nth(1).getByText("Salvando…")).toBeVisible();
+    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    expect(dialogs).toHaveLength(2);
+    const saving = page
+      .getByRole("status")
+      .filter({ hasText: `1 marcação da chamada de ${CLASS_NAME}` })
+      .filter({ hasText: "ainda está sendo salva." });
+    await expect(saving).toBeVisible();
+    second.release("continue");
+    await expect(saving).toHaveCount(0);
+    // A tela Chamada já mostra as duas marcações (ela atualiza depois que a fila esvazia).
+    await expect(slotCards(page, CLASS_NAME, `${time}–`)).toContainText(
+      `Aberta: 2 de ${total} marcados`,
+    );
+    await page.unroute(rollUrl);
+  });
+
+  test("voltar pelo navegador com a gravação no ar: a falha vira aviso em toda a academia, e a chamada a mostra de volta", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { time, rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const { rows, row, name, registration } = await firstRollRow(page);
+    const total = await rows.count();
+    const absent = row.getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+    // O horário do cabeçalho da chamada não quebra no travessão em nenhuma largura de celular.
+    expect(
+      await expectTimeRangesOnOneLineAt(page, page.getByRole("main").locator("header").first()),
+    ).toBe(1);
+    const saves = await holdSaves(page, rollUrl);
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    await absent.click();
+    await expect(row.getByText("Salvando…")).toBeVisible();
+
+    // Voltar do navegador (também o gesto de voltar do Android): não passa por link nenhum. A
+    // chamada sai da tela, e a gravação continua no ar.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: `1 marcação da chamada de ${CLASS_NAME}` })
+        .filter({ hasText: "ainda está sendo salva." }),
+    ).toBeVisible();
+
+    // A gravação falha fora da chamada: o aviso diz o aluno, a matrícula e a marcação.
+    saves.release("abort");
+    const notice = unsavedNotice(page, CLASS_NAME);
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(`${time}–`);
+    await expect(notice).toContainText(
+      `Falta de ${name}, matrícula ${registration}, está sem confirmação.`,
+    );
+    await expectNoHorizontalScroll(page);
+    // O horário do aviso não quebra no travessão em nenhuma largura de celular (antes: quebrava
+    // entre 332 e 368 px; pages-PAGES03).
+    expect(await expectTimeRangesOnOneLineAt(page, notice)).toBe(1);
+
+    // O aviso fica em toda página da academia.
+    await page
+      .getByRole("navigation", { name: "Seções da academia" })
+      .getByRole("link", { name: "Início", exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}$`));
+    await expect(notice).toContainText(
+      `Falta de ${name}, matrícula ${registration}, está sem confirmação.`,
+    );
+
+    // "Voltar para a chamada" (44 px): a linha mostra a falha como se ela tivesse acontecido na
+    // tela, e o aviso daquela chamada sai.
+    await page.unroute(rollUrl);
+    const back = notice.getByRole("link", { name: /^Voltar para a chamada/ });
+    await expectTapTarget(back);
+    await back.click();
+    await expect(page).toHaveURL(rollUrl);
+    await expect(row.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await expect(page.getByText("1 marcação está sem confirmação.")).toBeVisible();
+    await expect(absent).toHaveAttribute("aria-pressed", "false");
+    await expect(unsavedNotice(page, CLASS_NAME)).toHaveCount(0);
+
+    // "Tentar de novo" salva; sair agora não deixa aviso nem pergunta nada.
+    await row.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+    await expect(absent).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    await expect(slotCards(page, CLASS_NAME, `${time}–`)).toContainText(
+      `Aberta: 1 de ${total} marcados`,
+    );
+    await expect(unsavedNotice(page, CLASS_NAME)).toHaveCount(0);
+    await expect(page.getByText(UNSAVED_MARK_TEXT)).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  test("a gravação antiga que falha depois de voltar para a chamada aparece na linha", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const { row } = await firstRollRow(page);
+    const excused = row.getByRole("button", { name: "Justificada", exact: true });
+    await waitForHydration(excused);
+    const saves = await holdSaves(page, rollUrl);
+
+    await excused.click();
+    await expect(row.getByText("Salvando…")).toBeVisible();
+    // Sai e volta pelo navegador com a gravação ainda no ar: a linha continua a caminho.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    await page.goForward();
+    await expect(page).toHaveURL(rollUrl);
+    await expect(row.getByText("Salvando…")).toBeVisible();
+    await expect(excused).toHaveAttribute("aria-pressed", "true");
+
+    // A resposta da requisição antiga chega com a chamada de volta na tela: falha na linha.
+    saves.release("abort");
+    await expect(row.getByText("Sem confirmação: Justificada.")).toBeVisible();
+    await expect(excused).toHaveAttribute("aria-pressed", "false");
+    await expect(unsavedNotice(page, CLASS_NAME)).toHaveCount(0);
+
+    await page.unroute(rollUrl);
+    await row.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(excused).toHaveAttribute("aria-pressed", "true");
+    await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+  });
+
+  test("aula de hoje que ainda não começou: um aviso do horário, sem bloquear nada", async ({
+    page,
+  }) => {
+    // Começa daqui a pelo menos 30 minutos, para o aviso não sumir no meio do teste.
+    const after = timeInAcademyIn(30);
+    test.skip(
+      after === null || after > "22:30",
+      "Tarde demais hoje para uma aula extra que ainda não começou.",
+    );
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { time } = await openFreshExtraSessionForTest(page, CLASS_NAME, { after: after! });
+    const end = addMinutesHHMM(time, 60);
+
+    const hint = page.getByText(`Esta aula começa às ${time}.`, { exact: true });
+    await expect(hint).toBeVisible();
+    // Celular primeiro: com o aviso, "Marcar todos presentes" e o primeiro aluno continuam na
+    // primeira tela, sem rolar.
+    const { row } = await firstRollRow(page);
+    const markAll = page.getByRole("button", { name: "Marcar todos presentes" });
+    const absent = row.getByRole("button", { name: "Falta", exact: true });
+    for (const size of [
+      { width: 375, height: 812 },
+      { width: 390, height: 664 },
+    ]) {
+      await page.setViewportSize(size);
+      await expectAboveTheFold(page, markAll);
+      await expectAboveTheFold(page, absent);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expectNoHorizontalScroll(page);
+
+    // Só aviso: marcar e fechar continuam permitidos antes do início.
+    await waitForHydration(absent);
+    await absent.click();
+    await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(
+      page.getByText(`Esta aula ainda não terminou: vai até ${end}.`, { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    // Fechada, a chamada não é mais uma aula "por começar".
+    await expect(hint).toHaveCount(0);
+  });
+
+  test("afastados ficam num grupo à parte, com o nome usado no resto do app", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    // A turma Adulto do seed tem alunos afastados matriculados.
+    await openFreshExtraSessionForTest(page, "Adulto — Fundamentos");
+
+    const group = page.locator("details").filter({ hasText: /^Afastados \(\d+\)/ });
+    await expect(group).toHaveCount(1);
+    const summary = group.locator("summary");
+    await waitForHydration(page.getByRole("button", { name: "Fechar chamada" }));
+    await summary.click();
+    await expect(
+      group.getByText("Aluno afastado não leva falta ao fechar a chamada."),
+    ).toBeVisible();
+    await expect(group.getByRole("listitem").first()).toBeVisible();
+    await expect(page.getByText(/licença/i)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(page.getByText(/Quem está afastado não leva falta\./)).toBeVisible();
+    await page.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Fechar chamada" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("sem conexão, Marcar todos presentes falha com um aviso só, e Tentar todas salva tudo", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    const total = await rows.count();
+    expect(total, "o Treino livre do seed tem vários alunos").toBeGreaterThan(1);
+    const markAll = page.getByRole("button", { name: "Marcar todos presentes" });
+    await waitForHydration(markAll);
+
+    await context.setOffline(true);
+    await markAll.click();
+    // Um aviso acima da lista, com o motivo uma vez só; cada linha diz o que não foi salvo.
+    await expect(page.getByText(`${total} marcações estão sem confirmação.`)).toBeVisible();
+    await expect(page.getByText(NETWORK_MESSAGE)).toHaveCount(1);
+    await expect(rows.filter({ hasText: "Sem confirmação: Presente." })).toHaveCount(total);
+    await expect(rollCount(page, "Presentes")).toHaveText("0");
+    // Ninguém mais para marcar: no lugar do botão, quantas marcações faltam salvar (roll-R5).
+    await expect(
+      page.getByText(`Restam ${total} marcações para salvar: toque em Tentar todas.`),
+    ).toBeVisible();
+
+    // "Tentar todas" pelo teclado: o aviso some, e o foco vai para o primeiro aluno, não para o
+    // começo da página (roll-R7).
+    await context.setOffline(false);
+    const retryAll = page.getByRole("button", { name: "Tentar todas" });
+    await retryAll.focus();
+    await page.keyboard.press("Enter");
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total));
+    await expect(rows.first().getByRole("button", { name: "Presente", exact: true })).toBeFocused();
+    await expect(
+      page.getByText(/marcaç(ão|ões) (não fo(i|ram) salvas?|estão? sem confirmação)\./),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Tentar todas" })).toHaveCount(0);
+    // A nova tentativa terminou de gravar antes de a conexão cair de novo (sem isso, a resposta
+    // ainda chegando seria cortada no meio, e a fila esperaria por ela).
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+
+    // Trocar para Justificada sem conexão: a linha diz que a Justificada não foi salva, mostra o
+    // que o banco tem (Presente) e marca a escolha perdida com borda tracejada.
+    const first = rows.first();
+    const excused = first.getByRole("button", { name: "Justificada", exact: true });
+    await context.setOffline(true);
+    await excused.click();
+    await expect(first.getByText("Sem confirmação: Justificada.")).toBeVisible();
+    await expect(first.getByRole("button", { name: "Presente", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(excused).toHaveAttribute("aria-pressed", "false");
+    await expect(excused).toHaveClass(/border-dashed/);
+    await context.setOffline(false);
+    await first.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(excused).toHaveAttribute("aria-pressed", "true");
+    // O aria-pressed é a escolha na tela (otimista); só o "Salvo" diz que o banco confirmou. Sem
+    // esperar por ele, o recarregar abortava a gravação ainda no ar (corrida do teste).
+    await expect(first.getByText("Salvo", { exact: true })).toBeVisible();
+
+    // O banco guardou: recarregar mostra o mesmo.
+    await page.reload();
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 1));
+    await expect(rollCount(page, "Justificadas")).toHaveText("1");
+  });
+
+  test("Marcar restantes como presentes não passa por cima de uma falta que não foi salva", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.first()).toBeVisible();
+    const total = await rows.count();
+    expect(total, "o Treino livre do seed tem vários alunos").toBeGreaterThan(1);
+    const first = rows.first();
+    const absent = first.getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+
+    // A falta não sai (sem conexão): a linha fica com "Sem confirmação: Falta." e sem marcação.
+    await context.setOffline(true);
+    await absent.click();
+    await expect(first.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await context.setOffline(false);
+
+    // A pessoa já decidiu essa linha: o botão é "restantes" e marca só os outros (roll-R5).
+    await page.getByRole("button", { name: "Marcar restantes como presentes" }).click();
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 1));
+    await expect(first.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await expect(first.getByRole("button", { name: "Presente", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(page.getByText("Resta salvar 1 marcação: toque em Tentar de novo.")).toBeVisible();
+
+    // "Tentar de novo" grava a falta que a pessoa escolheu.
+    await first.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(absent).toHaveAttribute("aria-pressed", "true");
+    await expect(rollCount(page, "Faltas")).toHaveText("1");
+    await expect(page.getByText("Todos da lista têm marcação.")).toBeVisible();
+  });
+
+  test("sem conexão, cancelar, trocar o professor e fechar mostram o erro no próprio formulário, com o foco nele, e a chamada continua na tela", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const nav = page.getByRole("navigation", { name: "Seções da academia" });
+    const roll = page.getByRole("region", { name: "Alunos da turma" });
+    const crashed = page.getByRole("heading", { name: PAGE_ERROR_TITLE });
+    const networkError = page.getByText(NETWORK_MESSAGE);
+    const cancel = page.getByRole("button", { name: "Cancelar aula" });
+    await waitForHydration(cancel);
+
+    // Cancelar sem conexão: o erro aparece DENTRO do formulário (antes: no rodapé, acima de
+    // "Fechar chamada"), com o foco nele (antes: no começo da página), o motivo continua no
+    // campo, e a página não cai (antes do roll-R3: a tela inteira virava "Algo deu errado").
+    await cancel.click();
+    const reason = page.getByLabel("Motivo do cancelamento");
+    const cancelForm = page.locator("form").filter({ has: reason });
+    await reason.fill("Chuva forte (E2E)");
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
+    await expect(cancelForm.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
+    await expect(networkError).toHaveCount(1);
+    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(reason).toHaveValue("Chuva forte (E2E)");
+    await expect(crashed).toHaveCount(0);
+    await expect(nav).toBeVisible();
+    await expect(roll).toBeVisible();
+    // "Voltar" dispensa o erro: ele não fica na tela, nem volta ao abrir o formulário de novo.
+    await cancelForm.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(networkError).toHaveCount(0);
+    await cancel.click();
+    await expect(networkError).toHaveCount(0);
+    await expect(reason).toHaveValue("");
+    await page.getByRole("button", { name: "Voltar", exact: true }).click();
+
+    // Trocar o professor sem conexão: o erro aparece no formulário, com o professor escolhido e
+    // o foco na mensagem; "Voltar" também o dispensa.
+    await page.getByRole("button", { name: "Trocar professor" }).click();
+    const instructorSelect = page.getByLabel("Professor da aula");
+    const instructorForm = page.locator("form").filter({ has: instructorSelect });
+    await instructorSelect.selectOption({ label: "Sem professor" });
+    await page.getByRole("button", { name: "Salvar professor" }).click();
+    await expect(instructorForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+    await expect(networkError).toHaveCount(1);
+    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(page.getByLabel("Professor da aula")).toHaveValue("");
+    await expect(crashed).toHaveCount(0);
+    await expect(roll).toBeVisible();
+    await instructorForm.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(networkError).toHaveCount(0);
+
+    // Fechar sem conexão: um erro só, no formulário de fechar, com o foco nele, e a chamada
+    // continua aberta (antes: três mensagens iguais, a do cancelamento abandonado entre elas).
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    const confirmClose = page.getByRole("button", { name: "Confirmar e fechar" });
+    const closeForm = page.locator("form").filter({ has: confirmClose });
+    await confirmClose.click();
+    await expect(closeForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+    await expect(networkError).toHaveCount(1);
+    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(crashed).toHaveCount(0);
+    await expect(nav).toBeVisible();
+    await expect(page.getByText("Aberta", { exact: true })).toBeVisible();
+
+    // De volta à rede, fechar dá certo, e nenhum erro antigo fica ao lado do resultado.
+    await context.setOffline(false);
+    await confirmClose.click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    await expect(networkError).toHaveCount(0);
+  });
+
+  test("falha nos Afastados: o grupo abre e diz quantas não foram salvas, e Tentar todas leva o foco até lá mesmo com o grupo recolhido", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    // A turma Adulto do seed tem dois alunos afastados matriculados.
+    const { rollUrl } = await openFreshExtraSessionForTest(page, "Adulto — Fundamentos");
+    const group = page.locator("details").filter({ hasText: /^Afastados \(\d+\)/ });
+    const summary = group.locator("summary");
+    await waitForHydration(page.getByRole("button", { name: "Fechar chamada" }));
+    await summary.click();
+    const onLeave = group.getByRole("listitem");
+    await expect(onLeave.nth(1)).toBeVisible();
+    const firstAbsent = onLeave.first().getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(firstAbsent);
+
+    // As duas faltas ficam sem confirmação.
+    await context.setOffline(true);
+    await firstAbsent.click();
+    await onLeave.nth(1).getByRole("button", { name: "Falta", exact: true }).click();
+    await expect(page.getByText("2 marcações estão sem confirmação.")).toBeVisible();
+    // O título do grupo diz quantas, mesmo recolhido (antes: só "Afastados (2)"), sem afirmar que
+    // não foram salvas (podem estar no banco; ROLL3-07).
+    await expect(summary).toContainText("2 marcações a conferir");
+    await summary.click();
+    await expect(group).not.toHaveAttribute("open", "");
+    await expect(summary).toContainText("2 marcações a conferir");
+
+    // "Tentar todas" pelo teclado, com o grupo recolhido: o grupo abre e o foco vai para o
+    // primeiro afastado (antes: o foco caía no começo da página).
+    await context.setOffline(false);
+    const retryAll = page.getByRole("button", { name: "Tentar todas" });
+    await retryAll.focus();
+    await page.keyboard.press("Enter");
+    await expect(group).toHaveAttribute("open", "");
+    await expect(firstAbsent).toBeFocused();
+    await expect(firstAbsent).toHaveAttribute("aria-pressed", "true");
+    await expect(summary).not.toContainText("a conferir");
+
+    // De volta à chamada com uma falha nos Afastados: o grupo abre sozinho.
+    await context.setOffline(true);
+    await onLeave.nth(1).getByRole("button", { name: "Justificada", exact: true }).click();
+    await expect(summary).toContainText("1 marcação a conferir");
+    await context.setOffline(false);
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.accept();
+    });
+    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    expect(dialogs).toEqual([
+      "1 marcação está sem confirmação. Ela vai ficar num aviso no topo das páginas da academia. Sair da chamada?",
+    ]);
+    await unsavedNotice(page, "Adulto — Fundamentos")
+      .getByRole("link", { name: /^Voltar para a chamada/ })
+      .click();
+    await expect(page).toHaveURL(rollUrl);
+    await expect(group).toHaveAttribute("open", "");
+    await expect(summary).toContainText("1 marcação a conferir");
+  });
+
+  test("falha no aviso e um link para fora da academia: pergunta antes; e recarregar fora dela também pergunta", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row, name, registration } = await firstRollRow(page);
+    const absent = row.getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+    const saves = await holdSaves(page, rollUrl);
+    saves.release("abort");
+    await absent.click();
+    await expect(row.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await page.unroute(rollUrl);
+
+    // Voltar pelo navegador: a falha vai para o aviso da tela Chamada.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    const notice = unsavedNotice(page, CLASS_NAME);
+    await expect(notice).toContainText(
+      `Falta de ${name}, matrícula ${registration}, está sem confirmação.`,
+    );
+
+    let answer: "accept" | "dismiss" = "dismiss";
+    const dialogs: { type: string; message: string }[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push({ type: dialog.type(), message: dialog.message() });
+      void (answer === "accept" ? dialog.accept() : dialog.dismiss());
+    });
+
+    // O nome do usuário leva à conta, fora da academia: lá o aviso não aparece, e o link pergunta
+    // (antes: saía sem perguntar, e a falha sumia da vista).
+    const account = page.locator('header a[href="/account"]');
+    await account.click();
+    await expect
+      .poll(() => dialogs)
+      .toEqual([{ type: "confirm", message: LEAVE_ACADEMY_QUESTION }]);
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+
+    // Sai mesmo assim; na conta, recarregar pergunta antes (a falha só existe na memória da aba).
+    answer = "accept";
+    await account.click();
+    await expect(page).toHaveURL(/\/account$/);
+    answer = "dismiss";
+    void page.evaluate(() => window.location.reload()).catch(() => {});
+    await expect.poll(() => dialogs.map((d) => d.type)).toContain("beforeunload");
+    await expect(page).toHaveURL(/\/account$/);
+
+    // De volta à academia, a falha continua no aviso.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    await expect(unsavedNotice(page, CLASS_NAME)).toContainText(
+      `Falta de ${name}, matrícula ${registration}, está sem confirmação.`,
+    );
+  });
+
+  test("com a tela seguinte ainda carregando, Voltar para a chamada no aviso não pergunta nada", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row } = await firstRollRow(page);
+    const absent = row.getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+    const saves = await holdSaves(page, rollUrl);
+    saves.release("abort");
+    await absent.click();
+    await expect(row.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await page.unroute(rollUrl);
+
+    // A tela Chamada demora a chegar (rede lenta): a chamada sai da tela e o aviso aparece, com a
+    // página seguinte ainda carregando.
+    const attendance = new URL(`${DEMO_BASE}/attendance`, page.url()).href;
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.href.startsWith(attendance) && !url.pathname.includes("/attendance/"),
+      async (route) => {
+        await slow;
+        await route.continue().catch(() => {});
+      },
+    );
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await page.goBack({ waitUntil: "commit" });
+    const notice = unsavedNotice(page, CLASS_NAME);
+    await expect(notice).toBeVisible();
+    // Ainda carregando: a chamada está escondida (não desmontada), e a tela Chamada não chegou.
+    const rollHeading = page.locator("h1", { hasText: CLASS_NAME });
+    await expect(rollHeading).toHaveCount(1);
+    await expect(rollHeading).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toHaveCount(0);
+
+    // Antes: "1 marcação ainda não foi salva. Sair mesmo assim?", e "Cancelar" deixava a pessoa
+    // parada na tela que carregava.
+    await notice.getByRole("link", { name: /^Voltar para a chamada/ }).click();
+    await expect(page).toHaveURL(rollUrl);
+    await expect(row.getByText("Sem confirmação: Falta.")).toBeVisible();
+    expect(dialogs).toEqual([]);
+    release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("sessão que acabou no meio da chamada: a marcação diz o motivo, Entrar de novo leva ao login e de volta, e a marcação é salva (ux-UX3-05)", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row } = await firstRollRow(page);
+    const absent = row.getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    // A sessão cai (expirou, ou "Sair" em outro aparelho): os cookies somem desta aba.
+    await context.clearCookies();
+    await absent.click();
+    // Antes: "Não foi possível falar com o servidor", em dúvida, e "Tentar de novo" falhava igual;
+    // depois, "Sua sessão expirou. Entre novamente." sem nenhum caminho para entrar.
+    await expect(row.getByText("Não salvo: Falta.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Sua sessão terminou. Toque em Entrar de novo: a marcação fica guardada nesta aba até você voltar.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(NETWORK_MESSAGE)).toHaveCount(0);
+
+    // "Entrar de novo": navegação suave até o login, sem a pergunta de saída; a memória da aba fica.
+    const documents: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") documents.push(request.url());
+    });
+    await page.getByRole("link", { name: "Entrar de novo" }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Facademia-demo%2Fattendance%2F/);
+    expect(dialogs).toEqual([]);
+    await page.getByLabel("E-mail").fill(DEMO.instructor);
+    await page.getByLabel("Senha").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(rollUrl);
+    expect(documents, "a aba não recarregou (a memória da chamada ficou)").toEqual([]);
+
+    // De volta à chamada: a falha continua, agora dizendo que já dá para tentar de novo.
+    await expect(row.getByText("Não salvo: Falta.")).toBeVisible();
+    await expect(page.getByText("Você entrou de novo. Toque em Tentar de novo.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Entrar de novo" })).toHaveCount(0);
+    await row.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+    await expect(absent).toHaveAttribute("aria-pressed", "true");
+
+    // Sem sessão, fechar a chamada leva ao login (a ação exige a própria sessão; SEC2-02).
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Facademia-demo/);
+    await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
+  });
+
+  test("sem conexão, abrir uma aula mostra o erro no próprio formulário, com o que foi digitado, e a tela Chamada continua", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    // Uma turma só deste teste, com um horário hoje (arquivada no fim): o "Abrir chamada" da grade
+    // aparece em qualquer dia da semana e em qualquer execução (antes: no fim de semana, ou com os
+    // horários do dia já abertos, a conferência era pulada em silêncio; ux-E2E-02).
+    const owner = await supabaseAs(DEMO.owner);
+    const { data: academy } = await owner
+      .from("academies")
+      .select("id")
+      .eq("slug", "academia-demo")
+      .single();
+    const slotClass = `Grade E2E ${uniqueSuffix()}`;
+    const { data: slotClassId, error: saveError } = await owner.rpc("save_class", {
+      p_academy_id: academy!.id,
+      p_class_id: null as unknown as string,
+      p_name: slotClass,
+      p_audience: "all",
+      p_min_age: null as unknown as number,
+      p_max_age: null as unknown as number,
+      p_default_instructor_id: null as unknown as string,
+      p_capacity: null as unknown as number,
+      p_schedules: [
+        { weekday: weekdayOfIso(todayInAcademy()), starts_at: "23:30", duration_minutes: 30 },
+      ],
+    });
+    expect(saveError).toBeNull();
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const time = await freeStartTimeToday(page, CLASS_NAME);
+    const extra = card(page, "Aula extra");
+    const classSelect = extra.getByLabel("Turma");
+    await waitForHydration(classSelect);
+    await classSelect.selectOption({ label: CLASS_NAME });
+    await extra.getByLabel("Horário").fill(time);
+    await extra.getByLabel("Duração (minutos)").fill("45");
+
+    await context.setOffline(true);
+    await extra.getByRole("button", { name: "Abrir aula extra" }).click();
+    // Antes: a tela inteira virava "Algo deu errado", e o formulário voltava vazio.
+    await expect(extra.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
+    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(classSelect.locator("option:checked")).toHaveText(CLASS_NAME);
+    await expect(extra.getByLabel("Horário")).toHaveValue(time);
+    await expect(extra.getByLabel("Duração (minutos)")).toHaveValue("45");
+
+    // "Abrir chamada" do horário da grade de hoje: o erro fica logo abaixo do botão.
+    try {
+      const slotForm = slotCards(page, slotClass).locator("form");
+      const openSlot = slotForm.getByRole("button", { name: /^Abrir chamada/ });
+      await expect(openSlot).toHaveCount(1);
+      await openSlot.click();
+      await expect(slotForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+      await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
+    } finally {
+      await context.setOffline(false);
+      const archived = await owner.rpc("set_class_archived", {
+        p_class_id: slotClassId!,
+        p_archived: true,
+      });
+      expect(archived.error).toBeNull();
+    }
+  });
+
+  test("observação sem conexão: o erro fica no formulário, com o texto digitado, e a página não cai (ux-UX3-07, ux-E2E-03)", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/students?q=0001`);
+    const studentLink = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Matrícula 0001" })
+      .getByRole("link")
+      .first();
+    await studentLink.click();
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
+    const note = page.getByLabel("Nova observação");
+    await waitForHydration(note);
+    const typed = `Observação sem conexão (E2E ${uniqueSuffix()})`;
+    await note.fill(typed);
+
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Registrar observação" }).click();
+    // Antes: a página virava "Algo deu errado. Não foi possível concluir…", e "Tentar de novo"
+    // voltava com o campo vazio (a observação digitada se perdia).
+    const noteForm = page.locator("form").filter({ has: page.getByLabel("Nova observação") });
+    await expect(noteForm.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
+    await expect(page.getByLabel("Nova observação")).toHaveValue(typed);
+    await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Seções da academia" })).toBeVisible();
+    // Sem registrar de verdade: a observação de teste não fica na ficha do aluno do seed.
+    await context.setOffline(false);
+  });
+
+  test("Sair recarrega a página: não espera a gravação no ar, pergunta antes, e quem entra depois na mesma aba não vê nada", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.nth(1)).toBeVisible();
+    const absent = rows.first().getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+
+    // Uma falha na primeira linha e, na segunda, uma gravação que fica no ar (nunca responde).
+    const failing = await holdSaves(page, rollUrl);
+    failing.release("abort");
+    await absent.click();
+    await expect(rows.first().getByText("Sem confirmação: Falta.")).toBeVisible();
+    await page.unroute(rollUrl);
+    await holdSaves(page, rollUrl);
+    await rows.nth(1).getByRole("button", { name: "Justificada", exact: true }).click();
+    await expect(rows.nth(1).getByText("Salvando…")).toBeVisible();
+
+    // "Sair": o navegador pergunta (beforeunload: marcação a caminho e com falha); aceitando, a
+    // página recarrega em /login logo, sem esperar a gravação parada (security-SEC-S3-R1/R2).
+    await page.evaluate(() => {
+      (window as Window & { __beforeSignOut?: boolean }).__beforeSignOut = true;
+    });
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    const clickedAt = Date.now();
+    await page.getByRole("button", { name: "Sair" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    expect(Date.now() - clickedAt).toBeLessThan(10_000);
+    expect(dialogs).toContain("beforeunload");
+    expect(
+      await page.evaluate(() => (window as Window & { __beforeSignOut?: boolean }).__beforeSignOut),
+    ).toBeUndefined();
+    // Nenhum cookie de sessão fica no navegador, nem vazio (antes: "sb-…=; Path=/" como cookie de
+    // sessão, sem HttpOnly, até fechar o navegador; security-SEC3-AUTH-02).
+    expect((await page.context().cookies()).filter((c) => c.name.startsWith("sb-"))).toEqual([]);
+    // A sessão acabou de fato: a academia manda para o login.
+    const afterSignOut = await page.request.get(DEMO_BASE, { maxRedirects: 0 });
+    expect(afterSignOut.status()).toBe(307);
+    expect(afterSignOut.headers().location).toMatch(/\/login\?next=/);
+
+    // Outra pessoa da equipe entra na mesma aba, pela página de login em que o "Sair" parou.
+    await page.getByLabel("E-mail").fill(DEMO.owner);
+    await page.getByLabel("Senha").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(unsavedNotice(page, CLASS_NAME)).toHaveCount(0);
+    await expect(page.getByText(UNSAVED_MARK_TEXT)).toHaveCount(0);
+
+    // Na chamada, nada da sessão anterior: nem a falha, nem a gravação que ficou no ar.
+    await page.goto(rollUrl);
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByText(/^(Não salvo|Sem confirmação):/)).toHaveCount(0);
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+    await expect(rows.first().getByRole("button", { name: "Falta", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("gravação presa além do tempo-limite: a linha diz que as próximas esperam, nada fica travado sem motivo, e o resultado tardio salva tudo na ordem (ux-E2E-01, ux-UX3-01, ux-UX3-02, ux-UX3-04)", async ({
+    page,
+  }) => {
+    // Uma requisição presa de verdade (21 s, além do tempo-limite de 20 s da chamada).
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const rows = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+    await expect(rows.nth(1)).toBeVisible();
+    const total = await rows.count();
+    const absent = rows.first().getByRole("button", { name: "Falta", exact: true });
+    await waitForHydration(absent);
+
+    // Toda Server Action desta página (marcação, fechar, buscar, trocar professor) é um POST nela.
+    let posts = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(rollUrl, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts += 1;
+      await held;
+      return route.continue();
+    });
+
+    await absent.click();
+    await expect(rows.first().getByText("Salvando…")).toBeVisible();
+    // Passa do tempo-limite: falha sem confirmação, e a requisição continua no ar.
+    await expect(rows.first().getByText("Sem confirmação: Falta.")).toBeVisible({
+      timeout: 30_000,
+    });
+    // O motivo diz o que acontece com as próximas e com a página recarregada (antes: "Confira a
+    // conexão e tente de novo", com um "Tentar de novo" que só voltava a "Salvando…").
+    await expect(page.getByText(/O servidor ainda não respondeu\./)).toBeVisible();
+    await expect(rows.first().getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
+    await expect(page.getByText("1 marcação está sem confirmação.")).toBeVisible();
+
+    // Só a Falta presa no ar (nada mais a caminho): o que entraria na fila de Server Actions do
+    // Next atrás dela espera, com o motivo à vista (antes: "Confirmar e fechar" habilitado e depois
+    // "Fechando…" travado com a chamada inteira, "Buscando…" sem fim, "Cancelar aula" de volta aos
+    // 20 s).
+    await expect(page.getByRole("button", { name: "Cancelar aula" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    const waitText =
+      "1 marcação ainda espera a resposta do servidor. Dá para fechar a chamada quando ela terminar.";
+    await expect(page.getByText(waitText)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirmar e fechar" })).toBeDisabled();
+    await page.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Incluir avulso" })).toBeDisabled();
+    await expect(
+      page.getByText(
+        "1 marcação ainda espera a resposta do servidor. Dá para incluir avulso quando ela terminar.",
+      ),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Trocar professor" }).click();
+    await expect(page.getByRole("button", { name: "Salvar professor" })).toBeDisabled();
+    await expect(
+      page.getByText(
+        "1 marcação ainda espera a resposta do servidor. Dá para trocar o professor quando ela terminar.",
+      ),
+    ).toBeVisible();
+    await page
+      .locator("form")
+      .filter({ has: page.getByLabel("Professor da aula") })
+      .getByRole("button", { name: "Voltar", exact: true })
+      .click();
+
+    // A marcação seguinte espera "Na fila" (antes: "Salvando…" sem fim) e nem sai do navegador.
+    await rows.nth(1).getByRole("button", { name: "Presente", exact: true }).click();
+    await expect(rows.nth(1).getByText("Na fila")).toBeVisible();
+    await expect(rows.nth(1).getByText("Salvando…")).toHaveCount(0);
+    await page.getByRole("button", { name: "Marcar restantes como presentes" }).click();
+    // Sem o sinal verde de "Todos da lista têm marcação." com tudo parado na fila (ux-UX3-04). A
+    // Falta presa também ainda está sendo salva (pode chegar a qualquer momento).
+    await expect(page.getByText(`${total} marcações ainda estão sendo salvas.`)).toBeVisible();
+    await expect(page.getByText("Todos da lista têm marcação.")).toHaveCount(0);
+    expect(posts).toBe(1);
+
+    // A presa termina: o resultado tardio vale, e a fila esvazia sozinha, na ordem.
+    release();
+    await expect(rows.first().getByRole("button", { name: "Falta", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+    await expect(page.getByText("Na fila")).toHaveCount(0);
+    await expect(rollCount(page, "Faltas")).toHaveText("1");
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 1));
+    await expect(page.getByText("Todos da lista têm marcação.")).toBeVisible();
+    const owner = await supabaseAs(DEMO.owner);
+    const { data: marks } = await owner
+      .from("attendance")
+      .select("status")
+      .eq("session_id", sessionIdOf(rollUrl));
+    expect(marks?.filter((m) => m.status === "absent")).toHaveLength(1);
+    expect(marks?.filter((m) => m.status === "present")).toHaveLength(total - 1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("Sair sem rede no aparelho: avisa e fica na página, em vez da tela de erro do navegador (security-SEC3-AUTH-08)", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const signOut = page.getByRole("button", { name: "Sair" });
+    await waitForHydration(signOut);
+    await context.setOffline(true);
+    await signOut.click();
+    // Antes: chrome-error://chromewebdata/, e a sessão ficava no aparelho com a pessoa achando que
+    // tinha saído.
+    await expect(
+      page.getByRole("alert").filter({
+        hasText: "Sem conexão: não foi possível sair. Conecte-se e toque em Sair de novo.",
+      }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
+    await context.setOffline(false);
+    await signOut.click();
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("aula cancelada: motivo inteiro no card e na chamada, sem contagens", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const reason = `Feriado municipal: tatame fechado para reforma do piso (E2E ${uniqueSuffix()})`;
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { time } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+
+    const cancel = page.getByRole("button", { name: "Cancelar aula" });
+    await waitForHydration(cancel);
+    await cancel.click();
+    await page.getByLabel("Motivo do cancelamento").fill(reason);
+    await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
+    await expect(
+      page.getByText(
+        `Aula cancelada: ${reason}. A chamada fica só para consulta e não conta na frequência.`,
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Sem marcação", { exact: true })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+
+    // No card da tela Chamada, o motivo quebra linha em vez de ser cortado com reticências.
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const slot = slotCards(page, CLASS_NAME, `${time}–`);
+    const badge = slot.getByText(`Cancelada: ${reason}`);
+    await expect(badge).toBeVisible();
+    const clipped = await badge.evaluate(
+      (element) =>
+        element.scrollWidth > element.clientWidth + 1 ||
+        getComputedStyle(element).textOverflow === "ellipsis",
+    );
+    expect(clipped).toBe(false);
+    await expectNoHorizontalScroll(page);
+  });
+});

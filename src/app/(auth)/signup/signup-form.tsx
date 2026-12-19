@@ -4,10 +4,13 @@ import { useActionState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { signUpAction } from "@/features/auth/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 export function SignUpForm({ next }: { next: string }) {
-  const [state, action] = useActionState<ActionState, FormData>(signUpAction, initialActionState);
+  const [state, action] = useActionState<ActionState, FormData>(
+    settledAction(signUpAction, ["fullName", "email"]),
+    initialActionState,
+  );
 
   if (state.status === "success") return <FormMessage state={state} />;
 

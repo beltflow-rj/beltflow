@@ -5,13 +5,16 @@ import { useActionState, useState } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { createAcademyAction } from "@/features/platform/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { suggestSlug } from "@/lib/validations/schemas";
 
 type State = ActionState<{ inviteUrl: string; ownerEmail: string }>;
 
 export function CreateAcademyForm() {
-  const [state, action] = useActionState<State, FormData>(createAcademyAction, initialActionState);
+  const [state, action] = useActionState<State, FormData>(
+    settledAction(createAcademyAction, ["name", "slug", "ownerEmail"]),
+    initialActionState,
+  );
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const formKey = state.status === "success" ? state.data?.inviteUrl : "form";

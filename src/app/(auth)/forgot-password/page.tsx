@@ -6,11 +6,11 @@ import { useActionState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requestPasswordResetAction } from "@/features/auth/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 export default function ForgotPasswordPage() {
   const [state, action] = useActionState<ActionState, FormData>(
-    requestPasswordResetAction,
+    settledAction(requestPasswordResetAction, ["email"]),
     initialActionState,
   );
 

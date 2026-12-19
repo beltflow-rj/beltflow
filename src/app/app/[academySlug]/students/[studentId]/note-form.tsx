@@ -5,14 +5,17 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { addNoteAction } from "@/features/students/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 type Props = { slug: string; studentId: string };
 
-/** Nova observação privada. Depois do envio o React limpa o campo; em erro, o texto volta. */
+/**
+ * Nova observação privada. Depois do envio o React limpa o campo; em erro (também sem conexão), o
+ * texto volta e o erro fica no formulário.
+ */
 export function NoteForm({ slug, studentId }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    addNoteAction.bind(null, slug, studentId),
+    settledAction(addNoteAction.bind(null, slug, studentId), ["body"]),
     initialActionState,
   );
 

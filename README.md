@@ -2,7 +2,7 @@
 **Menos burocracia. Mais Jiu-Jitsu.**
 
 Plataforma SaaS multi-tenant (posicionamento OaaS) para academias de Jiu-Jitsu.
-Status: **Sprint 01 (Fundação)** concluída e integrada em `develop`. **Sprint 02 (alunos, responsáveis, professores e configurações)** implementada na branch `feature/sprint-02-students`, aguardando aprovação. Ainda não há turmas, presença, graduação ou financeiro.
+Status: **Sprint 01 (Fundação)** e **Sprint 02 (alunos, responsáveis, professores e configurações)** concluídas e integradas em `develop`. **Sprint 03 (turmas, horários, aulas e frequência)** concluída na branch `feature/sprint-03-classes`, aguardando a aprovação do fundador. Ainda não há graduação nem financeiro.
 
 ## Requisitos
 - Node.js 24 LTS (ver `.nvmrc`) e npm
@@ -25,8 +25,10 @@ npm run dev               # http://localhost:3000
 ## Qualidade
 ```bash
 npm run check      # lint, typecheck, testes unitários e build
-npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites, alunos e fotos
-npm run test:e2e   # Playwright: fluxos do piloto e da Sprint 02 por papel (desktop + celular)
+npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites, alunos, fotos, turmas e chamada
+npm run test:e2e   # Playwright: fluxos por papel, inclusive a chamada no celular (desktop + celular)
+node scripts/db-mirror-mutations.mjs   # prova que o teste db-mirror pega divergências SQL ↔ TypeScript
+node scripts/pgtap-sabotage.mjs        # prova que o pgTAP pega regras do banco quebradas (Supabase local)
 ```
 
 ## Documentação

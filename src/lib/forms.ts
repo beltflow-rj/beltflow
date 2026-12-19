@@ -1,4 +1,7 @@
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
+
+import { NETWORK_ERROR } from "@/lib/errors";
 
 export type ActionState<TData = undefined> = {
   status: "idle" | "success" | "error";
@@ -39,6 +42,43 @@ export function validationError<T>(
     fieldErrors,
     values: safeValues,
   };
+}
+
+/**
+ * Ação de formulário do navegador (useActionState) que nunca rejeita. Sem resposta do servidor
+ * (sem conexão, servidor fora), o useActionState relançaria o erro durante a renderização e a
+ * página viraria a tela de erro, levando junto o que estava nela (a chamada, por exemplo): aqui
+ * a falha vira o erro de conexão, com `values` para o formulário voltar preenchido. O redirect()
+ * e o notFound() do Next (sessão expirada, acesso removido) seguem para o Next tratar: o proxy
+ * deixa a chamada de Server Action chegar à ação sem sessão (src/lib/supabase/proxy.ts), e o
+ * requireUser/requireAcademy dela leva ao login.
+ */
+export async function settleFormAction<TData>(
+  run: () => Promise<ActionState<TData>>,
+  values?: Record<string, string>,
+): Promise<ActionState<TData>> {
+  try {
+    return await run();
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", message: NETWORK_ERROR, ...(values ? { values } : {}) };
+  }
+}
+
+/**
+ * A ação de um formulário (useActionState) por settleFormAction: sem resposta do servidor, o erro
+ * fica no próprio formulário (e não derruba a página), e os campos `fields` voltam preenchidos
+ * (`values`) com o que a pessoa digitou. Senha nunca entra em `fields`.
+ */
+export function settledAction<TData>(
+  action: (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>>,
+  fields: readonly string[] = [],
+): (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>> {
+  return (prev, formData) =>
+    settleFormAction(
+      () => action(prev, formData),
+      fields.length > 0 ? formValues(formData, [...fields]) : undefined,
+    );
 }
 
 /**

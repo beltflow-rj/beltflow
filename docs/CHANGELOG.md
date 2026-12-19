@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.4.0 — 2026-12-18 — Sprint 03: turmas, horários, aulas e frequência
+### Adicionado
+- **Chamada (`/attendance`):**
+  - as aulas do dia no fuso da academia, da grade e extras, cada uma com status e a ação certa (abrir, continuar, ver ou corrigir);
+  - "Chamadas em aberto" dos 7 dias anteriores, "Aula extra" e consulta dos últimos 30 dias.
+- **Chamada da aula, pensada para o celular:**
+  - Presente, Falta e Justificada com 56 px, gravando a cada toque, sem recarregar a página;
+  - "Marcar todos presentes" (ou "Marcar restantes", que nunca passa por cima de marcação não salva), contagens ao vivo, matrícula em cada linha, menor e experimental sinalizados, "Afastados" à parte e inclusão de avulso;
+  - fechar com confirmação (quem ficou sem marcação leva falta), cancelar com motivo e trocar o professor da aula;
+  - falha de gravação visível e recuperável: "Não salvo: Falta.", "Tentar de novo", "Tentar todas" e aviso no topo da academia se a falha acontecer depois de sair da chamada (também pelo voltar do navegador), com o link de volta;
+  - gravação sem resposta (conexão caída, 20 s sem resposta) deixa a linha em dúvida ("Sem confirmação: Falta.") até o banco confirmar, porque a marcação pode ter sido gravada; a fila espera a gravação presa, e uma marcação antiga nunca vence uma nova;
+  - formulários da chamada sem conexão mostram o erro e mantêm a chamada na tela; o foco vai para o próximo controle depois de "Tentar de novo", "Tentar todas" e "Marcar todos";
+  - janela de 48 h do professor, com aviso; dono e admin corrigem sem prazo;
+  - aviso de aula que ainda não começou ("Esta aula começa às 19:00.") e, ao fechar antes do fim, de aula que ainda não terminou, sem bloquear.
+- **Turmas:** lista e arquivadas; cadastro e edição com a grade semanal (React Hook Form); página da turma com matrículas, busca com aviso de faixa etária, grade e últimas aulas.
+- **Ficha do aluno:** seções "Turmas" (matricular e remover) e "Frequência" (percentual dos últimos 30 dias, contagens e últimas aulas para a equipe; só o percentual para o financeiro).
+- **Início e menu:** card "Chamadas de hoje", com os outros cards numa coluna ao lado no computador, e os itens "Chamada" e "Turmas".
+- **Banco:**
+  - 5 tabelas (`classes`, `class_schedules`, `class_enrollments`, `class_sessions` e `attendance`) com RLS, grants explícitos, FKs compostas e auditoria;
+  - 10 RPCs, com abertura de aula idempotente, registro único por aluno e aula e falta gravada ao fechar;
+  - migration `20261220000100`; seed com 3 turmas, grade, matrículas, 18 aulas e 161 presenças fictícias.
+- **Testes:** 1225 unitários (774 novos, inclusive um teste de modelo da chamada), 520 asserções pgTAP (330 novas) e 58 E2E (40 novos, desktop e celular; o do aviso de aula que ainda não começou só roda antes das 22:30).
+- **Scripts de verificação:** `scripts/db-mirror-mutations.mjs` (52 mutações, todas pegas) e `scripts/pgtap-sabotage.mjs` (12 sabotagens, todas pegas), também no CI. Os scripts das capturas das Sprints 02 e 03 também estão no repositório.
+- **Documentação:** relatório `docs/sprints/SPRINT_03.md` com capturas, contratos da sprint, revisão de UX, decisões de implementação e das revisões, DATABASE e SECURITY atualizados.
+
+### Segurança
+- Revisão adversarial do banco: 1 achado médio (o financeiro remontava a chamada pelo resumo) e 5 baixos ou informativos, todos corrigidos com teste.
+- Revisão de segurança do app: 3 achados baixos e 5 informativos, corrigidos ou aceitos e documentados; toda ação confere o id contra a academia da URL antes da RPC.
+- O financeiro recebe só o percentual de frequência também no banco (D-S3-10).
+- Revisão final em 4 lentes (chamada, segurança, páginas e testes): 23 achados, todos confirmados por verificadores independentes e corrigidos com teste. Entre eles: "Sair" é um POST nativo para `/auth/sign-out`, que confere a origem e recarrega a página (a marcação não salva de um usuário nunca passa para quem entra depois na mesma aba); só chaves de erro conhecidas chegam ao navegador; o id da matrícula não vai mais à ficha do aluno.
+- Segunda revisão das correções, em 3 lentes: 24 achados confirmados, 22 corrigidos com prova por mutação e 2 para decisão. "Sair" nunca falha aberto (com o servidor de autenticação fora, a sessão sai deste aparelho mesmo assim); cookies de sessão HttpOnly; o proxy não redireciona Server Actions e cada ação exige a própria sessão; a gravação da chamada recusa outra conta conectada na mesma aba.
+- Terceira revisão, com um teste de modelo de milhões de passos sobre a chamada: 30 achados confirmados, 20 corrigidos com prova por mutação. "Sair" encerra só a sessão deste aparelho (decisão do fundador), apaga os cookies de verdade e espera no máximo 3 s pelo servidor de autenticação; cookies de sessão Secure em HTTPS; a troca de senha exige sessão. Fica para decisão do fundador a defesa no banco contra a inversão de marcações.
+
+### Alterado
+- Menu, botões do cabeçalho e logotipo com 44 px de altura; página de não encontrado dentro da academia, com o menu.
+- `getAcademySettings` lança erro quando a leitura falha, em vez de usar o fuso de São Paulo em silêncio.
+- Erro inesperado numa página da academia troca só o conteúdo (cabeçalho, menu e aviso ficam), com "Tentar de novo".
+- Horários ("10:00–11:00") nunca quebram no travessão; textos de arquivar turma dizem que as aulas já abertas continuam na Chamada.
+- `SubmitButton` não destrava durante o envio quando recebe `disabled={false}`.
+- "Tentar de novo" (e "Tente de novo") com o mesmo ícone em todo o app; botão destrutivo com contraste de pelo menos 4,5:1 também no hover.
+- Recarregar ou fechar a aba pergunta antes em qualquer página quando há marcação de chamada não salva; o aviso do topo da academia mostra até 3 marcações por chamada.
+- Todo formulário do app, sem conexão, mostra o erro nele mesmo e guarda o que foi digitado (nunca a senha); as páginas de erro dizem o mesmo, com "Tentar de novo" e "Voltar ao início".
+- Gravação presa na chamada: a tela explica a espera, as marcações seguintes aparecem "Na fila", e fechar a chamada espera com o motivo.
+
 ## 0.3.0 — 2026-12-18 — Sprint 02: alunos, responsáveis, professores e configurações
 ### Adicionado
 - **Alunos:**

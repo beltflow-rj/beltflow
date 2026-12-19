@@ -44,6 +44,22 @@ Plano: `docs/sprints/SPRINT_02_PLAN.md`, seção 11.
 - **O que segue protegido:** observações (tabela separada com policy própria) e fotos (bucket com policy própria). Detalhes em `SECURITY.md`.
 - **Reavaliar** na Sprint 05 (financeiro), quando o papel ganhar telas próprias.
 
+## Decisões da Sprint 03 (aprovadas em 2026-12-18 — "como proposto")
+Plano: `docs/sprints/SPRINT_03_PLAN.md`, seção 11.
+
+| ID | Decisão | Alternativas | Motivo | Consequência |
+|---|---|---|---|---|
+| D-S3-1 | O professor continua vendo todos os alunos na lista geral; a chamada mostra só a turma | Só os alunos das turmas dele | O professor cobre colegas e recebe alunos novos no tatame | Mantém D-S2-1; reavaliar no piloto |
+| D-S3-2 | O professor matricula e desmatricula alunos na turma, assim como o dono e o admin | Só dono e admin | É o professor quem conhece a turma | Matriz em SQL e em `can.*`, com testes |
+| D-S3-3 | A falta justificada sai do denominador da frequência | Contar como falta | Não pesar contra o aluno | Frequência = presenças ÷ (aulas realizadas em que estava matriculado − justificadas) |
+| D-S3-4 | O professor corrige a chamada até 48 h depois da aula; depois disso, só dono ou admin, com auditoria | Sem limite, ou só no dia | Corrige esquecimentos sem deixar o registro aberto para sempre | Regra no banco, testada no pgTAP |
+| D-S3-5 | A aula é criada na hora, ao tocar em "Abrir chamada", e há "aula extra" manual | Rotina agendada que cria as aulas da grade | Sem rotina de servidor e sem aulas vazias | Abertura idempotente: tocar de novo devolve a mesma aula |
+| D-S3-6 | A faixa etária da turma só gera aviso na matrícula | Bloquear a matrícula | Academias pequenas misturam idades | Aviso na tela; o banco não bloqueia |
+| D-S3-7 | Sem check-in do próprio aluno (QR) nesta fase | Fazer agora | Fora do MVP (PRD) | Portal do aluno na Sprint 07 |
+| D-S3-8 | Capacidade da turma é um campo opcional, só informativo | Bloquear a lotação | O mestre ainda não disse como lida com lotação (D10) | Sem trava no banco |
+| D-S3-9 | Um professor responsável por aula, que pode ser trocado | Vários professores por aula | Simplicidade no MVP | Assistentes ficam para depois |
+| D-S3-10 | O financeiro vê só o percentual de frequência de cada aluno, sem o detalhe das presenças | Ver o detalhe | Minimização (LGPD) | O detalhe fica fora do alcance do financeiro no banco |
+
 ## Decisões técnicas (ADRs)
 ### ADR-0001 — Tenant explícito na URL (2026-12-18)
 - **Contexto:** usuário pode pertencer a várias academias. **Alternativas:** cookie de "academia ativa"; subdomínio.
@@ -148,3 +164,131 @@ A revisão em 4 lentes, com verificação adversarial, confirmou 1 achado médio
 | Página da lista além da última | Redireciona para a última página válida, sem erro |
 | Telefones sintéticos | DDD 20 (não atribuído no Brasil) no seed e nos testes |
 | Aceitos e documentados, sem mudança | Diferença entre "sem permissão" e "não encontrado" para UUID de outra academia (UUID v4 não é adivinhável); cascata de exclusão do aluno (só operadores; o fluxo de exclusão da LGPD vai tratar); `create_guardian` aberto ao professor, como no plano (decisão do fundador); dados pessoais em `audit_logs` (retenção a definir no fluxo de exclusão); nome do aluno na URL da busca |
+
+### Decisões de implementação da Sprint 03 — banco (2026-12-18, para confirmação do fundador)
+Tomadas durante a implementação do plano aprovado "como proposto", com o fundador ausente. Seguem o plano e as regras do `CLAUDE.md` e podem ser revistas.
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Turma ativa ou inativa | Sem coluna `active`: a turma arquivada (`archived_at`) é a turma inativa | Um estado só, sem dois campos que possam discordar |
+| Grade semanal | Salva junto com a turma (`save_class`), numa transação só. O horário que sai da grade é desativado, nunca apagado | As aulas guardam de qual horário vieram, e nunca fica uma grade pela metade |
+| Faltas | Ao fechar a chamada, o banco grava a falta de quem ficou sem marcação. Aluno trancado não leva falta | A frequência sai de linhas gravadas e auditáveis, não de uma conta sobre quem "deveria" estar |
+| Aluno avulso | O banco decide quem é avulso (sem matrícula cobrindo a data da aula). O avulso só pode ficar "presente" | O cliente não escolhe quem é avulso, e falta de quem não é da turma não faz sentido |
+| Cancelar aula | Só sem marcações, com motivo de 3 a 300 caracteres | Cancelar não pode apagar presenças já registradas |
+| Desmatricular | O último dia matriculado é hoje: o aluno ainda aparece na chamada de hoje | O dia de hoje fica coerente com quem estava na turma |
+| Professor da aula | Ao abrir a chamada, entra o professor padrão da turma, se ainda estiver ativo | Professor inativo não responde por aula nova; dá para trocar na própria chamada |
+| Arredondamento da frequência | Para o inteiro mais próximo (199 presenças e 1 falta dão 100%), calculado no banco (`private.attendance_rate`) | Regra comum. Se 100% deve significar "nenhuma falta", basta arredondar para baixo |
+
+### Decisões da revisão adversarial do banco da Sprint 03 (2026-12-18, para confirmação do fundador)
+A revisão encontrou 1 achado médio e 5 baixos ou informativos. Todos foram corrigidos, e cada correção tem teste pgTAP que falhava antes dela.
+
+| Tema | Decisão |
+|---|---|
+| Financeiro remontando a chamada pelo resumo (médio) | O financeiro só pede o resumo dos últimos 30 dias até hoje. Com o período livre, janelas de um dia (ou a diferença entre janelas que deslizam) remontavam a chamada dia a dia, o detalhe que a D-S3-10 esconde dele. Dono, admin e professor continuam escolhendo o período. Depois, na revisão do app, a RPC passou a devolver **só o percentual** ao financeiro (ver "Decisões das revisões do app da Sprint 03") |
+| Troca do fuso da academia | A aula da grade vale pelo horário e pela data local. Mudar o fuso não cria uma segunda aula para um horário já aberto |
+| Hora 24:00 | Recusada na grade e na aula extra. O tipo `time` aceita 24:00, que cairia no dia seguinte |
+| Datas fora do razoável | Aula só com data finita, de 2000-01-01 até hoje. O período do resumo também precisa de datas finitas |
+| Correção de quem saiu | Corrigir ou apagar uma marcação que já existe vale mesmo se o aluno saiu depois (cancelado, inativo ou arquivado). Marcação nova continua exigindo aluno elegível. Sem isso, uma falta errada ficaria presa na frequência |
+| Avulso com falta | Recusado também por um CHECK na tabela, além da função |
+| Aceito e documentado | Quem consulta o percentual de 30 dias todo dia ainda percebe as variações ao longo do tempo. É inerente a mostrar um percentual |
+
+### Decisões de implementação da Sprint 03 — app (2026-12-18, para confirmação do fundador)
+Tomadas durante a implementação das telas, com o fundador ausente. Seguem o plano aprovado, as regras do `CLAUDE.md` e a marca, e podem ser revistas.
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Envio das marcações | Cada toque aparece na hora e entra numa fila que manda uma requisição por vez. Toques que chegam durante um envio vão juntos no próximo (até 300). "Marcar todos presentes" é uma requisição só | O Next despacha uma Server Action por vez. Assim o último toque sempre vence e a tela não espera o servidor |
+| Falha de gravação | A linha volta ao que o banco tem e diz o que não foi salvo ("Não salvo: Falta."), com "Tentar de novo". Com várias falhas, um aviso só, com "Tentar todas". Um aluno que derruba o lote é isolado reenviando em metades | Conexão ruim no tatame é o maior risco do plano: nada pode se perder em silêncio |
+| Sair da chamada com marcação a caminho ou com falha | O estado de cada chamada e a fila de envio moram numa memória da aba, por aula, fora da tela (`roll-store.ts`): sair desmonta só a visualização e as gravações continuam. Um link para dentro da academia só pergunta com falha na tela; para fora dela (início geral, conta, plataforma, outra academia), pergunta também com gravação a caminho. Recarregar, fechar a aba e "Sair" pedem confirmação (`beforeunload`), em qualquer página da aba. O voltar do navegador (e o gesto do Android) não pode ser interrompido com segurança, então o que falhar depois aparece num aviso no topo da academia, só para quem vê o detalhe das presenças, com o aluno, a matrícula, a marcação e o link de volta para a chamada, onde a linha volta com "Tentar de novo" | O roteador do Next recarrega a página em entradas de histórico que ele não criou: interceptar o voltar quebraria a navegação |
+| Retrato da página × gravação | A ação devolve o instante do servidor depois de gravar, e a página, o instante em que foi montada. Ao juntar os dois, vale o mais novo | Um retrato feito antes de uma gravação, mas que chegava depois, desfazia a marcação salva (o E2E achou a corrida) |
+| Voltar e avançar do navegador | Quando a chamada sai de cena, a página de destino é atualizada (`router.refresh()`), depois de a fila esvaziar | Uma Server Action que não revalida mantém o cache de voltar/avançar do Next 16: sem isso, a tela mostrava contagens velhas. Um teste E2E falha sem a correção |
+| Professor da aula | "Professor: Nome", com "Trocar" ao lado, que abre a lista de professores ativos | Controle raro no tatame. O topo da chamada fica curto no celular, e o primeiro aluno aparece sem rolar |
+| Contagens da chamada | Blocos "Presentes", "Faltas", "Justificadas" e "Sem marcação"; a aula cancelada não mostra contagens | A marca não usa ponto médio como separador. Aula que não aconteceu não tem pendência |
+| Espaços da chamada no celular | Um pouco menores só no celular (16 para 12 px e 12 para 8 px), no computador nada muda | Com o aviso de aula que ainda não começou, o primeiro aluno continua visível sem rolar em 390×664 |
+| Chamadas em aberto | Só na tela de hoje, para quem faz chamada: as dos 7 dias anteriores, acima da lista do dia. Fora do prazo do professor: "Ver chamada" e "Peça ao dono ou a um administrador para fechar." | Pendência de outro dia não passa despercebida |
+| Aula fechada que ainda dá para corrigir | "Ver ou corrigir"; quando é só leitura, "Ver chamada" | "Ver" sugeria que não dava mais para corrigir |
+| Horário da grade em dias passados | Um horário só vira "Não aberta" a partir do dia em que entrou na grade, no fuso da academia. A aula que existe na data aparece sempre, e o dia vazio explica a regra | Uma turma criada hoje não pode pendurar "Não aberta" nos 30 dias anteriores |
+| Card "Chamadas de hoje" | Até 4 aulas: abertas primeiro, depois as em andamento e por vir, depois as passadas, mostradas na ordem do horário | À tarde, as aulas que importam ficavam escondidas atrás de "Ver todas" |
+| "N alunos" | Na Chamada, "16 alunos na chamada" (a lista do dia); em Turmas, as matrículas abertas | Cada tela diz o que o número conta |
+| Formulário da turma | React Hook Form, com a grade num field array, validado no navegador com o mesmo Zod do servidor. A grade vai só no envio, sem campo oculto | Um envio antes da hidratação não grava a grade antiga junto com os outros campos |
+| Arquivar e desarquivar turma | Só arquivar pede confirmação | Mesmo padrão do aluno (Sprint 02) |
+| Ficha do aluno | "Turmas" e "Frequência" logo depois de "Dados do aluno". "Remover" vale também para turma arquivada e para aluno inativo ou cancelado, como o banco permite; aluno arquivado fica sem ações de matrícula | Ordem pensada para o celular; regras do banco |
+| Aviso de faixa etária | "Fora da faixa etária da turma (6 a 11 anos)." igual em todas as telas, sem bloquear (D-S3-6) | Uma frase só para a mesma regra |
+| Remover da turma | "{Nome} sai da turma depois de hoje e ainda aparece na chamada de hoje." | Texto sem pronome de gênero |
+| Frequência | Calculada só no banco, para todos os papéis, com o arredondamento para o inteiro mais próximo | Uma regra só, e a D-S3-10 vale também no banco |
+
+### Decisões das revisões do app da Sprint 03 (2026-12-18, para confirmação do fundador)
+As revisões de segurança e de UX (detalhes em `SECURITY.md` e em `docs/sprints/sprint-03/ux-review.md`) pediram estas decisões. Foram tomadas pelo caminho mais seguro e reversível, com o fundador ausente.
+
+| Tema | Decisão |
+|---|---|
+| "Em licença" ou "Afastado" (UX-11) | **"Afastados"** em toda a chamada, como no resto do app desde a Sprint 02. **Confirmar.** A alternativa é trocar o rótulo do status para "Em licença" no app inteiro |
+| Abrir a chamada antes de a aula começar (UX-25) | **Sem bloqueio:** a chamada avisa "Esta aula começa às 19:00." e, ao fechar antes do fim, "Esta aula ainda não terminou: vai até 20:30.". **Confirmar.** As alternativas são bloquear a abertura até alguns minutos antes, o que muda a função do banco, ou pedir confirmação ao abrir antes da hora |
+| Contagens do financeiro | A RPC do resumo devolve **só o percentual** ao financeiro (as contagens vêm nulas), como diz a D-S3-10 aprovada. Antes, a tela mostrava só o percentual, mas a RPC entregava as contagens a quem a chamasse direto |
+| Página bloqueada com HTTP 200 (F6) | Aceito. Com o `loading.tsx`, o Next começa a resposta antes do `notFound()`; nenhum dado vai junto, e a página leva `noindex`. A página de não encontrado agora fica dentro da academia, com o menu |
+| Ação da chamada que lança exceção (F8) | A linha mostra a mensagem de conexão (sessão expirada ou acesso removido). Não vaza nada; fica como está |
+| Títulos das abas (UX-26) | Continuam genéricos ("Chamada da aula", "Turma") nesta sprint |
+| Configurações da academia (código da Sprint 02) | Se a leitura falha, `getAcademySettings` lança erro, em vez de usar São Paulo em silêncio; sem a linha de configurações, continua o padrão |
+
+### Decisões da revisão final do app da Sprint 03 (2026-12-18, para confirmação do fundador)
+A revisão final, em 4 lentes (chamada, segurança, páginas e testes), achou 23 problemas, todos confirmados por verificadores independentes e corrigidos com teste (detalhes em `docs/sprints/SPRINT_03.md`). Estas são as decisões que vieram com as correções.
+
+| Tema | Decisão |
+|---|---|
+| Falha sem resposta × recusa do banco | Só a recusa do banco (com a chave do erro) diz que nada foi gravado. Sem resposta (conexão caída, tempo esgotado), a linha fica **em dúvida**: a marcação pode estar no banco. A falha continua com "Tentar de novo", mesmo que a tela mostre a marcação pedida; tocar na marcação mostrada reenvia; "Remover avulso" de uma inclusão sem resposta vai ao banco. A dúvida acaba com uma gravação confirmada ou com um retrato da página feito depois da requisição sem resposta |
+| Tempo-limite da chamada | 20 s por requisição; depois disso, a linha mostra a falha em dúvida. A fila **espera** a requisição presa antes de mandar a próxima (revisto na segunda revisão; antes, a fila andava e uma marcação antiga podia chegar ao banco depois de uma nova) |
+| "Sair" | POST nativo para `/auth/sign-out` (Route Handler que confere a origem do pedido), e não Server Action: a página recarrega, a memória da chamada na aba é descartada e o logout não espera uma gravação travada. A memória da chamada também é por usuário: quem entra depois na mesma aba nunca vê as marcações de outro |
+| "Cancelar aula" com marcação não salva na tela | Continua oferecido. A falha some quando a aula aparece cancelada; se a marcação sem resposta chegou ao banco, o banco recusa o cancelamento com mensagem na tela. **Confirmar.** A alternativa é esconder "Cancelar aula" com falha na tela e criar "Descartar" na linha sem marcação |
+| "Marcar todos presentes" com falha na tela | Não passa por cima de marcação que não foi salva: o botão vira "Marcar restantes como presentes" e, no fim, "Falta só a marcação que não foi salva." |
+| Chamada vazia | "Matricular alunos na turma" só na aula de hoje, não cancelada, de turma não arquivada, para quem matricula. Lista vazia: "Nenhum aluno na lista: ninguém leva falta." |
+| Erro inesperado numa página da academia | A página de erro da academia troca só o conteúdo: cabeçalho, menu e o aviso de marcação não salva ficam, com "Tentar de novo". Nunca mostra detalhes técnicos |
+| Erros do banco no navegador | Só as chaves conhecidas (`RAISE EXCEPTION '<chave>'`) chegam ao navegador; a mensagem bruta de um erro do sistema fica no servidor |
+| Id da matrícula | Não vai mais à ficha do aluno: a turma identifica a matrícula aberta |
+| Botão de envio (`SubmitButton`) | As props de quem chama vêm antes das calculadas: um `disabled={false}` explícito não destrava o botão durante o envio |
+| Botões de 40 px da Sprint 02 | Ficam como estão nesta sprint ("Ver alunos", "Cadastrar aluno", "Ver equipe" e "Convidar" no início; o telefone e o voltar da ficha). O design system aceita 40 a 44 px; **sugestão:** padronizar tudo em 44 px numa próxima sprint |
+| Matrícula com data retroativa | Pergunta ao fundador, sem mudança nesta sprint: a matrícula sempre começa hoje, então a chamada de um dia anterior de uma turma recém-cadastrada fica vazia (só entra avulso, como "Presente"). Permitir data retroativa muda o banco e a tela de matrícula |
+
+### Decisões da segunda revisão do app da Sprint 03 (2026-12-18, para confirmação do fundador)
+Uma revisão independente das correções acima, em 3 lentes (chamada, segurança, UX e testes), achou 24 problemas, todos confirmados por verificadores independentes. 22 foram corrigidos com teste e prova por mutação; 2 pedem decisão do fundador.
+
+| Tema | Decisão |
+|---|---|
+| Gravação presa depois do tempo-limite | A fila espera a requisição presa antes de mandar a próxima: o navegador não tem como cancelar uma Server Action, e ela ainda pode gravar. Assim, uma marcação antiga da aba nunca chega ao banco depois de uma nova. Enquanto ela está viva, nada encerra a dúvida da linha. **Consequência:** se a conexão ficar presa por minutos, as marcações seguintes daquela chamada ficam "Salvando…" e "Fechar chamada" espera, até a requisição terminar ou a página ser recarregada (o navegador pergunta antes) |
+| Resultado tardio | Vale: sucesso vira "Salvo"; se a tela já tinha outra escolha confirmada, a linha avisa "Uma marcação antiga chegou ao banco depois desta." e oferece "Tentar de novo" com a escolha da tela |
+| Defesa no banco contra a inversão | **Fica para depois** (pede migration): um número de sequência da aba por aula e aluno, e o `record_attendance` ignora uma marcação mais velha que a última aplicada. Hoje a ordem é garantida pela fila da aba; a defesa no banco cobriria também uma requisição que o navegador abandonou ao recarregar |
+| Avulso removido | A remoção confirmada deixa uma "lápide": um retrato mais velho da página não traz o avulso de volta |
+| Sem resposta × recusa | "Sem confirmação: Falta." quando não houve resposta (pode ter sido gravada) e "Não salvo: Falta." quando o banco recusou. O botão marcado ganha borda tracejada enquanto não está confirmado, e a falha entra na descrição dos botões para leitor de tela |
+| Perguntas antes de sair | O `beforeunload` vale em qualquer página da aba (layout raiz). A pergunta antes de um link fica no aviso do topo da academia, com uma regra só: dentro da academia, só a falha da chamada na tela; para fora, também o que está a caminho; ir para a própria chamada nunca pergunta. Dois textos: dentro da academia, a falha fica no aviso; para fora, o aviso só aparece nas páginas da academia |
+| Aviso de marcação não salva | Compacto: até 3 marcações por chamada; com mais, as 2 primeiras e "E mais N marcações.", com "Voltar para a chamada" logo abaixo |
+| Grupo "Afastados" | Abre sozinho quando tem falha e mostra quantas marcações não foram salvas |
+| Erros dos formulários da chamada | Aparecem dentro do próprio formulário (fechar, cancelar, trocar professor); "Voltar" dispensa o erro; o foco vai para o campo ou para a mensagem. "Abrir chamada" e "Aula extra" sem conexão mostram o erro no formulário, sem derrubar a página |
+| "Tentar de novo" | O mesmo texto e o mesmo ícone (RotateCcw) no app inteiro, inclusive nas mensagens genéricas e de autenticação ("Tente de novo") |
+| Botão destrutivo | Fundo de 10% parado e 15% no hover, nos dois temas: o contraste do texto fica em pelo menos 4,5:1 |
+| Sessão que acaba no meio da chamada | O proxy não redireciona mais as Server Actions (o redirecionamento virava "sem conexão"); cada ação exige a própria sessão. A marcação sem sessão mostra "Sua sessão expirou. Entre novamente." na linha; fechar, cancelar e trocar o professor levam ao login |
+| Outra conta na mesma aba | A gravação leva o usuário que fez a chamada; com outra conta conectada, o servidor recusa ("Outra conta estava conectada neste aparelho quando a marcação foi enviada.") e nada é gravado |
+| Cookies de sessão | HttpOnly: o app não tem cliente Supabase no navegador, e um script na página não consegue copiar o token |
+| "Sair" com o servidor de autenticação fora | Encerra a sessão deste aparelho mesmo assim (escopo local de reserva) e apaga os cookies de sessão na resposta |
+| **Escopo do "Sair" (SEC2-05)** | **Decidido pelo fundador em 18/12/2026: só neste aparelho** (escopo local). Aplicado no código na terceira revisão (`dd9cd17`). O Supabase apaga a sessão local antes de chamar o servidor; a rota espera no máximo 3 s pelo servidor, que só revoga o token de renovação desta sessão, e a resposta apaga os cookies de qualquer jeito. "Sair" no tablet da academia não derruba mais o celular do professor. Um "Sair de todos os aparelhos" na página da conta fica como ideia para depois |
+| **Token depois do "Sair" (SEC2-04)** | **Confirmar.** O Supabase não revoga um token de acesso já emitido: uma cópia do cookie vale até 1 h depois do "Sair". Por ora: aceito e documentado, com os cookies HttpOnly. Ao criar o Supabase de produção, avaliar um prazo menor para o token (o custo é renovar com mais frequência) |
+
+### Decisões da terceira revisão do app da Sprint 03 (2026-12-18, para confirmação do fundador)
+A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobre a chamada) achou 30 problemas confirmados. 20 foram corrigidos com prova por mutação; o resto pede decisão ou ficou registrado.
+
+| Tema | Decisão |
+|---|---|
+| Gravação presa (UX3-01, ROLL3-06) | A fila continua esperando a requisição presa (decisão da segunda revisão), mas agora a tela explica: a linha presa diz que as próximas marcações esperam por ela, saem sozinhas quando a resposta chegar (pode levar minutos) e que recarregar perde as marcações na fila; as de trás mostram "Na fila"; "Tentar de novo" some enquanto ela está no ar; fechar, trocar o professor e incluir avulso esperam, com o motivo na tela |
+| Falha sem resposta | Nunca some só na tela: tocar na marcação mostrada reenvia, e um retrato da página não tira a falha de uma requisição ainda no ar |
+| Textos | "não foi salva" quando o banco recusou; "está sem confirmação" quando não houve resposta; "Entrar de novo" quando a sessão venceu ou outra conta entrou na aba |
+| Formulários sem conexão (todo o app) | Todo formulário guarda o que foi digitado (nunca a senha) e mostra o erro nele mesmo; as páginas de erro da raiz e da academia dizem o mesmo, com "Tentar de novo" e "Voltar ao início" |
+| Cookies de sessão | Secure quando o site está em HTTPS (produção); no local, como antes |
+| "Sair" sem rede | O app avisa que não conseguiu sair, em vez da página de erro do navegador |
+| **Defesa no banco contra a inversão de marcações (ROLL3-02, ROLL3-03, ROLL3-06, UX3-01)** | **Decidido pelo fundador em 18/12/2026: opção A, antes do piloto, numa etapa própria** (depois da Sprint 04). Contexto da recomendação: Os casos que sobraram são raros (resposta perdida com o servidor processando fora de ordem, ou outra conta na mesma aba), mas o resultado é uma marcação errada sem aviso. **Recomendação: opção A antes do piloto**, numa etapa própria: o `record_attendance` recebe um número de requisição por aba e aluno, ignora a marcação mais velha que a última aplicada e devolve esse número no retrato da página. Isso fecha os casos restantes, permite que a fila deixe de esperar a requisição presa e combina com guardar a fila no `sessionStorage` (recarregar não perderia nada). Pede migration e outra rodada de revisão. Opções B (regra só no navegador, mais estrita) e C (manter como está) descritas no relatório |
+| Prazo do token de acesso (SEC3-AUTH-09 = SEC2-04) | Continua pendente: decidir ao criar o Supabase de produção |
+| Fluxos de e-mail com PKCE (SEC3-AUTH-07) | Sem mudança: a correção depende de uma opção experimental do auth-js; reavaliar quando ela for estável |
+
+## Decisões do fundador de 2026-12-18 (retomada depois da pausa)
+| Assunto | Decisão |
+|---|---|
+| Sprint 03 | **Aprovada.** Push da `feature/sprint-03-classes` e PR para `develop` autorizados (merge só com nova autorização) |
+| Defesa no banco contra a inversão de marcações | **Opção A, antes do piloto**, numa etapa própria depois da Sprint 04 (ver a terceira revisão da Sprint 03, acima) |
+| Plano da Sprint 04 e D-S4-0 | **Plano aprovado; começar com o padrão IBJJF editável.** As regras de graduação do fundador, quando chegarem, prevalecem sobre o padrão |

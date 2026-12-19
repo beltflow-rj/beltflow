@@ -4,11 +4,11 @@ import { useActionState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { signInAction } from "@/features/auth/actions";
-import { type ActionState, initialActionState } from "@/lib/forms";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 export function LoginForm({ next, initialError }: { next: string; initialError?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(
-    signInAction,
+    settledAction(signInAction, ["email"]),
     initialError ? { status: "error", message: initialError } : initialActionState,
   );
 

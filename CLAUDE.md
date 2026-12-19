@@ -13,12 +13,23 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Atualize DECISIONS e CHANGELOG. Não declare conclusão sem evidências.
 - Explicações em português do Brasil; nomes de arquivos, funções, variáveis, tabelas e colunas em inglês.
 - Não faça push, merge ou deploy sem autorização expressa do fundador.
+- **Contas e nuvem:** a BeltFlow usa só contas e projetos próprios. Nunca use projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow é https://beltflow-theta.vercel.app/ (criada pelo fundador em 18/12/2026; publica o `main`); o Supabase da BeltFlow ainda não existe, então tudo roda no Supabase local (o fundador decidiu criá-lo só depois que tudo estiver redondo, de preferência uma semana antes do piloto). No GitHub, só a conta `vertionstack-art`.
+- **Todos os arquivos do projeto ficam no repositório:** contratos, relatórios, capturas e scripts de verificação que importam vão para o repositório (em geral `docs/`), nunca só em pastas temporárias.
 - **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
 ## Estado atual (atualize ao fim de cada sprint)
-- **Sprint concluída:** 01 — Fundação (2026-12-18). Relatório: `docs/sprints/SPRINT_01.md`.
-- **Sprint 02** (alunos, responsáveis, professores e configurações): **implementada e verificada localmente** em 18/12/2026 e em revisão no PR #4. As decisões da sprint ainda aguardam a confirmação do fundador. Relatório: `docs/sprints/SPRINT_02.md`. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10.
-- **Git:** PRs #1 (Sprint 01), #2 (identidade v3) e #3 (memória) mergeados em `develop` em 18/12/2026. `main` ainda só tem o kit de planejamento. A Sprint 02 está em `feature/sprint-02-students`, publicada, com o PR #4 aberto para `develop` em 18/12/2026 (push e PR autorizados pelo fundador). O CI do GitHub passou, e o merge depende de autorização expressa. O check da Vercel falha, provavelmente por falta de variáveis no projeto da Vercel (ver `docs/DEPLOYMENT.md`). `feature/brand-identity-v2` é histórico descartado (só local).
+- **Sprints concluídas:**
+  - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
+  - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
+- **Sprint 03** (turmas, horários, aulas e frequência) **aprovada pelo fundador em 18/12/2026**; **PR #5** aberto para `develop` (merge só com autorização). Relatório `docs/sprints/SPRINT_03.md`.
+- **Próximo:** proposta de design a partir das referências em `docs/design/referencias/` (protótipo, aprovação antes de mexer nas telas); depois a **Sprint 04** (graduação), com plano aprovado em `docs/sprints/SPRINT_04_PLAN.md` (padrão IBJJF editável). Defesa no banco contra a inversão de marcações: antes do piloto, etapa própria. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
+- **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
+- **Git:**
+  - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) aberto.
+  - `main` ainda só tem o kit de planejamento.
+  - Atualizações da memória feitas depois de um merge ficam na branch local `chore/project-memory-sync` até o próximo PR (hoje ela é a base da `feature/sprint-03-classes`).
+  - Vercel: o projeto da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Os PRs também mostravam um check "Vercel" falhando, de um projeto `vertion-stack/beltflow`: o fundador confere; o Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
+  - `feature/brand-identity-v2` é histórico descartado (só local).
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 
 ## Como retomar o projeto (nova sessão)

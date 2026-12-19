@@ -1,0 +1,106 @@
+"use client";
+
+import { CheckCheck, CircleAlert, Clock, LogIn, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import type { Ref } from "react";
+
+import { markAllDoneText } from "@/components/classes/roll-state";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/** O que failureSummary diz das falhas da chamada (roll-state.ts). */
+export type RollFailures = {
+  count: number;
+  retriable: number;
+  text: string;
+  sharedMessage: string | null;
+  signIn: boolean;
+};
+
+/**
+ * Aviso acima da lista quando alguma marcação falhou: quantas não foram salvas e quantas estão sem
+ * confirmação, o motivo (quando é o mesmo para todas), "Tentar todas" (só quando mais de uma pode
+ * ir de novo agora) e "Entrar de novo" quando a sessão acabou ou é de outra conta. O link é
+ * navegação suave (a memória da aba fica, e a marcação espera na chamada) e não passa pela
+ * pergunta de saída (data-leave-guard="skip", leave-guard.ts): a pessoa volta à chamada pelo
+ * "next" do login e toca em "Tentar de novo".
+ */
+export function RollFailureSummary({
+  failures,
+  canEdit,
+  disabled,
+  signInHref,
+  onRetryAll,
+}: {
+  failures: RollFailures;
+  canEdit: boolean;
+  disabled: boolean;
+  /** /login com o endereço da chamada no "next". */
+  signInHref: string;
+  onRetryAll: () => void;
+}) {
+  return (
+    <div className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3">
+      <p className="text-destructive flex min-w-0 flex-1 basis-60 items-start gap-1.5 text-sm">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="wrap-anywhere">
+          <span className="font-semibold">{failures.text}</span>
+          {failures.sharedMessage ? ` ${failures.sharedMessage}` : null}
+        </span>
+      </p>
+      {failures.signIn ? (
+        <Button asChild variant="outline" className="h-11 px-4">
+          <Link href={signInHref} data-leave-guard="skip">
+            <LogIn aria-hidden />
+            Entrar de novo
+          </Link>
+        </Button>
+      ) : null}
+      {canEdit && failures.retriable > 1 ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 px-4"
+          disabled={disabled}
+          onClick={onRetryAll}
+        >
+          <RotateCcw aria-hidden />
+          Tentar todas
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * No lugar de "Marcar todos presentes" quando não sobra ninguém sem marcação. Recebe o foco
+ * depois do toque no botão (tabIndex -1), que sai da tela. Com marcação que não foi salva, diz
+ * quantas faltam, com o ícone de alerta; com marcação ainda a caminho (ou na fila atrás de uma
+ * requisição sem resposta), quantas ainda estão sendo salvas, com o relógio. O sinal verde de
+ * sucesso só aparece com tudo salvo.
+ */
+export function MarkAllDone({
+  ref,
+  counts,
+}: {
+  ref?: Ref<HTMLParagraphElement>;
+  counts: { failed: number; waiting: number };
+}) {
+  const Icon = counts.failed > 0 ? CircleAlert : counts.waiting > 0 ? Clock : CheckCheck;
+  const tone =
+    counts.failed > 0
+      ? "text-destructive"
+      : counts.waiting > 0
+        ? "text-muted-foreground"
+        : "text-success";
+  return (
+    <p
+      ref={ref}
+      tabIndex={-1}
+      className="text-muted-foreground flex h-12 items-center gap-2 rounded-lg text-sm font-semibold"
+    >
+      <Icon className={cn("size-5 shrink-0", tone)} aria-hidden />
+      {markAllDoneText(counts)}
+    </p>
+  );
+}

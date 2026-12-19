@@ -1,5 +1,7 @@
 import { AppHeader, NavLink } from "@/components/app/app-header";
+import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { isPlatformAdmin } from "@/lib/auth/session";
+import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { can } from "@/lib/permissions/roles";
 
@@ -22,6 +24,8 @@ export default async function AcademyLayout({
             <NavLink href={base} exact>
               Início
             </NavLink>
+            <NavLink href={attendancePath(academy.slug)}>Chamada</NavLink>
+            <NavLink href={classesPath(academy.slug)}>Turmas</NavLink>
             <NavLink href={`${base}/students`}>Alunos</NavLink>
             <NavLink href={`${base}/instructors`}>Professores</NavLink>
             <NavLink href={`${base}/team`}>Equipe</NavLink>
@@ -33,6 +37,11 @@ export default async function AcademyLayout({
       />
       <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         <p className="text-muted-foreground text-sm">{academy.name}</p>
+        {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
+            página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
+        {can.seeAttendanceDetails(membership.role) ? (
+          <UnsavedRollsNotice slug={academy.slug} userId={user.id} />
+        ) : null}
         {children}
       </main>
     </>

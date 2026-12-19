@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * Link do menu da academia. Marca a seção atual com aria-current e com fundo e peso de
- * fonte (não só cor). `exact` serve para o "Início", que é o prefixo de todas as rotas.
+ * Link do menu da academia (44 px de altura: área de toque). Marca a seção atual com
+ * aria-current e com fundo e peso de fonte (não só cor). `exact` serve para o "Início", que é o
+ * prefixo de todas as rotas.
  */
 export function NavLink({
   href,
@@ -26,7 +27,7 @@ export function NavLink({
     <Button
       asChild
       variant="ghost"
-      className={cn("h-10", active && "bg-muted text-foreground font-semibold")}
+      className={cn("h-11", active && "bg-muted text-foreground font-semibold")}
     >
       <Link href={href} aria-current={active ? "page" : undefined}>
         {children}

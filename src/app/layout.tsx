@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 
+import { UnsavedRollsGuard } from "@/components/classes/unsaved-rolls-guard";
+
 import "./globals.css";
 
 // Família única da interface (identidade v3). O logotipo é lettering próprio, não fonte.
@@ -29,6 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Pular para o conteúdo
         </a>
+        {/* Marcação de chamada não salva: recarregar ou fechar a aba pergunta antes, em qualquer
+            página (a memória da chamada vale só para a aba). */}
+        <UnsavedRollsGuard />
         {children}
       </body>
     </html>
