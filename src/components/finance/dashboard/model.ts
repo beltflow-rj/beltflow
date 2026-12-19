@@ -117,7 +117,7 @@ export function financeCardView(s: FinanceCardInput): FinanceCardView {
         hint: `${s.invoicesCount} ${plural(s.invoicesCount, "mensalidade", "mensalidades")}, sem as canceladas`,
       },
       { key: "received", label: "Recebido", value: formatBRL(s.receivedCents) },
-      { key: "open", label: "Em aberto", value: formatBRL(s.openCents) },
+      { key: "open", label: "A receber", value: formatBRL(s.openCents) },
       {
         key: "overdue",
         label: "Vencido",

@@ -113,7 +113,7 @@ describe("card Mensalidades", () => {
     expect(view.lines.map((l) => [l.label, l.value])).toEqual([
       ["Previsto", "R$ 540,00"],
       ["Recebido", "R$ 180,00"],
-      ["Em aberto", "R$ 360,00"],
+      ["A receber", "R$ 360,00"],
       ["Vencido", "R$ 180,00"],
     ]);
     expect(view.lines[0]?.hint).toBe("3 mensalidades, sem as canceladas");

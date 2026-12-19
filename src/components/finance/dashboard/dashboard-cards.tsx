@@ -123,10 +123,16 @@ async function FinanceDashboardCard({ academyId, slug }: CardProps) {
             </div>
           </>
         )}
-        <div>
+        <div className="flex flex-wrap gap-2">
           <SourceLink href={href}>
             Ver mensalidades<span className="sr-only"> de {view.period}</span>
           </SourceLink>
+          {/* Atalho para quem cobra: a lista do mês já filtrada nas vencidas. */}
+          {result.value.overdueCount > 0 ? (
+            <SourceLink href={`${href}&status=overdue`}>
+              Ver vencidas<span className="sr-only"> de {view.period}</span>
+            </SourceLink>
+          ) : null}
         </div>
       </CardContent>
     </DashboardCardShell>
