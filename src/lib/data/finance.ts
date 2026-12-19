@@ -1,7 +1,7 @@
 import "server-only";
 
 import { todayIn } from "@/lib/classes/domain";
-import { STUDENT_SEARCH_LIMIT, studentSearchTerm } from "@/lib/classes/search";
+import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import {
@@ -537,16 +537,21 @@ export async function getStudentFinance(
   const { today, defaultDueDay } = settings;
 
   const [subs, invoices, pending] = await Promise.all([
-    supabase
-      .from("student_subscriptions")
-      .select(
-        "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, membership_plans!inner(name, amount_cents, archived_at)",
-      )
-      .eq("academy_id", academyId)
-      .eq("student_id", studentId)
-      .order("starts_on", { ascending: false })
-      .order("id")
-      .limit(PAGE_ROWS),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("student_subscriptions")
+          .select(
+            "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, membership_plans!inner(name, amount_cents, archived_at)",
+            { count: "exact" },
+          )
+          .eq("academy_id", academyId)
+          .eq("student_id", studentId)
+          .order("starts_on", { ascending: false })
+          .order("id")
+          .range(from, to),
+      STUDENT_ERROR,
+    ),
     supabase
       .from("invoices")
       .select(
@@ -557,17 +562,23 @@ export async function getStudentFinance(
       .order("competence", { ascending: false })
       .order("id")
       .limit(STUDENT_INVOICES_LIMIT),
-    supabase
-      .from("invoices")
-      .select("amount_cents, paid_cents, due_on")
-      .eq("academy_id", academyId)
-      .eq("student_id", studentId)
-      .in("status", ["open", "partial"])
-      .limit(PAGE_ROWS),
+    // Todas as páginas: os totais "A receber" e "Vencido" nunca saem cortados (revisão SEC, L1).
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("invoices")
+          .select("id, amount_cents, paid_cents, due_on", { count: "exact" })
+          .eq("academy_id", academyId)
+          .eq("student_id", studentId)
+          .in("status", ["open", "partial"])
+          .order("id")
+          .range(from, to),
+      STUDENT_ERROR,
+    ),
   ]);
-  if (subs.error || invoices.error || pending.error) throw new Error(STUDENT_ERROR);
+  if (invoices.error) throw new Error(STUDENT_ERROR);
 
-  const subscriptions = (subs.data ?? []).map((s) =>
+  const subscriptions = subs.map((s) =>
     mapSubscriptionRow(s as unknown as SubscriptionDbRow, defaultDueDay),
   );
   const current = subscriptions.find((s) => s.endsOn === null) ?? null;
@@ -595,7 +606,7 @@ export async function getStudentFinance(
 
   let pendingCents = 0;
   let overdueCents = 0;
-  for (const i of pending.data ?? []) {
+  for (const i of pending) {
     const left = Math.max(0, i.amount_cents - i.paid_cents);
     pendingCents += left;
     if (i.due_on < today) overdueCents += left;
@@ -737,59 +748,6 @@ export async function previewInvoiceGeneration(
     })),
   );
   return { ...preview, competence };
-}
-
-// ---------------------------------------------------------------- alunos sem plano
-
-export type StudentWithoutPlan = { id: string; fullName: string; registrationNumber: number };
-
-/**
- * Busca alunos não arquivados que podem receber plano (experimental, ativo ou trancado), por nome
- * ou matrícula, até STUDENT_SEARCH_LIMIT, marcando quem já tem plano aberto (`hasPlan`).
- */
-export async function searchStudentsForPlan(
-  academyId: string,
-  query: string,
-): Promise<(StudentWithoutPlan & { hasPlan: boolean })[]> {
-  const search = studentSearchTerm(query);
-  if (!search) return [];
-  const supabase = await createClient();
-  let q = supabase
-    .from("students")
-    .select("id, full_name, registration_number")
-    .eq("academy_id", academyId)
-    .is("archived_at", null)
-    .in("status", ["experimental", "active", "on_leave"]);
-  q =
-    search.registrationNumber !== null
-      ? q.or(
-          `search_name.ilike.%${search.term}%,registration_number.eq.${search.registrationNumber}`,
-        )
-      : q.ilike("search_name", `%${search.term}%`);
-  const { data, error } = await q
-    .order("full_name")
-    .order("registration_number")
-    .limit(STUDENT_SEARCH_LIMIT);
-  if (error) throw new Error("Falha ao buscar alunos.");
-  const students = data ?? [];
-  if (students.length === 0) return [];
-  const { data: open, error: openError } = await supabase
-    .from("student_subscriptions")
-    .select("student_id")
-    .eq("academy_id", academyId)
-    .is("ends_on", null)
-    .in(
-      "student_id",
-      students.map((s) => s.id),
-    );
-  if (openError) throw new Error("Falha ao buscar alunos.");
-  const withPlan = new Set((open ?? []).map((s) => s.student_id));
-  return students.map((s) => ({
-    id: s.id,
-    fullName: s.full_name,
-    registrationNumber: s.registration_number,
-    hasPlan: withPlan.has(s.id),
-  }));
 }
 
 // ---------------------------------------------------------------- escopo (Server Actions)
