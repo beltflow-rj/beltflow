@@ -320,7 +320,12 @@ export const attendanceEntrySchema = z
       studentId: uuid("Aluno inválido."),
       status: z.enum(ATTENDANCE_STATUSES, { error: "Marcação inválida." }).nullable(),
       tabId: uuid("Aba inválida.").optional(),
-      seq: z.number().int().min(1).max(ATTENDANCE_SEQ_MAX).optional(),
+      seq: z
+        .number({ error: ATTENDANCE_MESSAGE })
+        .int({ error: ATTENDANCE_MESSAGE })
+        .min(1, { error: ATTENDANCE_MESSAGE })
+        .max(ATTENDANCE_SEQ_MAX, { error: ATTENDANCE_MESSAGE })
+        .optional(),
     },
     { error: ATTENDANCE_MESSAGE },
   )

@@ -14,6 +14,9 @@ import { fromThisSite } from "@/lib/http/same-origin";
  * autoriza nada. Pedido de outro site (sem a conferência de origem das Server Actions) é recusado.
  * A resposta é sempre JSON e nunca vai para cache.
  */
+/** Maior corpo aceito, em bytes (300 marcações ocupam cerca de 60 KB). */
+export const MARKS_BODY_MAX_BYTES = 128 * 1024;
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ academySlug: string; sessionId: string }> },
@@ -23,9 +26,18 @@ export async function POST(
   if (!type.toLowerCase().startsWith("application/json")) {
     return reply({ ok: false, error: "Pedido inválido." }, 415);
   }
+  // Teto do corpo (SEC-AO-02): 300 marcações cabem em cerca de 60 KB. Confere o Content-Length
+  // declarado e, como ele pode faltar ou mentir, também o texto lido, antes de interpretar.
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > MARKS_BODY_MAX_BYTES) {
+    return reply({ ok: false, error: "Pedido grande demais." }, 413);
+  }
   let body: unknown;
   try {
-    body = await request.json();
+    const text = await request.text();
+    if (text.length > MARKS_BODY_MAX_BYTES)
+      return reply({ ok: false, error: "Pedido grande demais." }, 413);
+    body = JSON.parse(text);
   } catch {
     return reply({ ok: false, error: "Pedido inválido." }, 400);
   }

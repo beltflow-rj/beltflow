@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
 
-const { POST } = await import("@/app/app/[academySlug]/attendance/[sessionId]/marks/route");
+const { MARKS_BODY_MAX_BYTES, POST } =
+  await import("@/app/app/[academySlug]/attendance/[sessionId]/marks/route");
 
 const SESSION = "eeeeeeee-0000-4000-8000-000000000001";
 const URL_ = `http://localhost:3000/app/academia-demo/attendance/${SESSION}/marks`;
@@ -75,5 +76,18 @@ describe("POST .../attendance/[sessionId]/marks", () => {
       { params },
     );
     expect(mocks.record).toHaveBeenCalledWith("academia-demo", SESSION, undefined, undefined);
+  });
+
+  it("corpo acima do teto (SEC-AO-02): recusa sem interpretar nem gravar, com ou sem Content-Length", async () => {
+    const big = JSON.stringify({ ...body, pad: "x".repeat(MARKS_BODY_MAX_BYTES) });
+    const headers = { origin: "http://localhost:3000", "content-type": "application/json" };
+    const declared = await POST(
+      request({ ...headers, "content-length": String(big.length) }, big),
+      { params },
+    );
+    expect(declared.status).toBe(413);
+    const undeclared = await POST(request(headers, big), { params });
+    expect(undeclared.status).toBe(413);
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 });

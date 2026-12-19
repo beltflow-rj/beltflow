@@ -10,6 +10,25 @@ export const SIGN_OUT_OFFLINE =
   "Sem conexão: não foi possível sair. Conecte-se e toque em Sair de novo.";
 
 /**
+ * Apaga o que a chamada guardou nesta aba (id de aba e fila de marcações sem confirmação, com nomes
+ * de alunos avulsos): depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
+ * (SEC-AO-01). A fila que ficou sem confirmação já foi avisada antes de sair (unsaved-rolls-guard).
+ */
+export function clearRollStorage(storage: Storage | undefined = globalThis.sessionStorage) {
+  if (!storage) return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key?.startsWith("beltflow.roll-")) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // Armazenamento bloqueado (modo privado restrito): não há o que apagar.
+  }
+}
+
+/**
  * "Sair": POST nativo para o Route Handler (recarrega a página e descarta a memória da aba). Com o
  * aparelho sem rede (navigator.onLine false), o pedido não sairia do navegador, a tela de erro do
  * navegador apareceria e a sessão continuaria no aparelho, com a pessoa achando que saiu: aqui o
@@ -29,6 +48,7 @@ export function SignOutForm({ action }: { action: string }) {
           return;
         }
         setOffline(false);
+        clearRollStorage();
       }}
     >
       <Button type="submit" variant="outline" className="h-11">
