@@ -60,7 +60,10 @@ function Changes({ entry }: { entry: AuditEntry }) {
 
 function Entry({ entry }: { entry: AuditEntry }) {
   return (
-    <li className="grid grid-cols-[3.25rem_1fr] gap-x-3 border-b py-3 last:border-b-0 sm:grid-cols-[4rem_1fr]">
+    <li
+      data-entry-id={entry.id}
+      className="grid grid-cols-[3.25rem_1fr] gap-x-3 border-b py-3 last:border-b-0 sm:grid-cols-[4rem_1fr]"
+    >
       <time
         dateTime={entry.createdAt}
         className="text-muted-foreground pt-0.5 text-sm tabular-nums"

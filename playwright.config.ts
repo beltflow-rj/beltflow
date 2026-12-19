@@ -1,6 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E contra o Supabase LOCAL (npm run db:start). Nunca apontar para projetos remotos.
+// PLAYWRIGHT_BASE_URL troca a porta do app (ex.: http://localhost:3100, para não usar o servidor
+// de outra cópia de trabalho na 3000); sem ela, http://localhost:3000, como sempre.
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
@@ -9,14 +13,15 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
     trace: "retain-on-failure",
   },
   projects: [
     // A chamada, o financeiro e os certificados no celular só rodam no projeto "mobile" (os specs também se
-    // pulam fora dele). A graduação roda nos dois projetos (no "mobile", as telas em 375 px).
+    // pulam fora dele). A graduação roda nos dois projetos (no "mobile", as telas em 375 px). O
+    // histórico de alterações também: no "mobile", só o teste da folha de filtros.
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
@@ -26,12 +31,12 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation)\.spec\.ts/,
+        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit)\.spec\.ts/,
     },
   ],
   webServer: {
     command: "npm run build && npm run start",
-    url: "http://localhost:3000",
+    url: baseURL,
     reuseExistingServer: true,
     timeout: 240_000,
   },

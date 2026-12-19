@@ -59,7 +59,7 @@ export default async function AuditHistoryPage({ params, searchParams }: Props) 
         </p>
       </div>
 
-      <nav aria-label="Filtrar o histórico" className="grid gap-2">
+      <nav aria-label="Filtrar o histórico" className="grid min-w-0 gap-2">
         <AuditFiltersForm
           action={base}
           filters={filters}

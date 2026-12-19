@@ -112,12 +112,12 @@ export function AuditFiltersForm({ action, filters, actors, today, summary }: Pr
         </Button>
       </Form>
 
-      <div className="sm:hidden">
+      <div className="min-w-0 sm:hidden">
         <Button
           ref={opener}
           type="button"
           variant="outline"
-          className="h-11 w-full justify-start px-4"
+          className="h-11 w-full max-w-full min-w-0 justify-start px-4"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >

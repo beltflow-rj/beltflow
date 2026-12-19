@@ -16,7 +16,8 @@ test.describe("Fundação — fluxo completo do piloto", () => {
 
   test("open redirect é bloqueado no parâmetro next", async ({ page }) => {
     await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password, { next: "//evil.example.com" });
-    await expect(page).toHaveURL(/localhost:3000\/app/);
+    // Continua no próprio app (a origem do PLAYWRIGHT_BASE_URL), nunca no evil.example.com.
+    await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/app/);
   });
 
   test("Super Admin cria academia → dono se cadastra, confirma e-mail, aceita convite → convida professor → isolamento", async ({

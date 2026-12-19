@@ -62,10 +62,13 @@ describe("filtros do histórico (URL)", () => {
     [{ from: "2025-12-18", to: TODAY }, "367 dias"],
     [{ from: "2026-02-30" }, "data impossível"],
     [{ from: "ontem" }, "texto"],
-  ])("período inválido volta ao padrão: %j (%s)", (params) => {
-    const parsed = parseAuditFilters(params, TODAY);
-    expect(parsed).toMatchObject({ from: "2026-11-20", to: TODAY, rejected: true });
-  });
+  ] as [{ from: string; to?: string }, string][])(
+    "período inválido volta ao padrão: %j (%s)",
+    (params) => {
+      const parsed = parseAuditFilters(params, TODAY);
+      expect(parsed).toMatchObject({ from: "2026-11-20", to: TODAY, rejected: true });
+    },
+  );
 
   it("366 dias é o máximo", () => {
     expect(parseAuditFilters({ from: "2025-12-19", to: TODAY }, TODAY).rejected).toBe(false);

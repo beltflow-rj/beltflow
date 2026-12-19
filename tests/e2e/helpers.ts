@@ -66,7 +66,19 @@ export async function signUpAndConfirm(page: Page, fullName: string, email: stri
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page.getByRole("status")).toContainText("Enviamos um link de confirmação");
   const link = await getConfirmationLink(email);
-  await page.goto(link);
+  // O Supabase local manda de volta para o NEXT_PUBLIC_SITE_URL do build. A confirmação segue no
+  // app que está sendo testado (PLAYWRIGHT_BASE_URL), mesmo que ele esteja em outra porta.
+  const verify = await fetch(link, { redirect: "manual" });
+  const location = verify.headers.get("location");
+  if (!location) {
+    await page.goto(link);
+    return;
+  }
+  const target = new URL(location);
+  const app = new URL(page.url());
+  target.protocol = app.protocol;
+  target.host = app.host;
+  await page.goto(target.toString());
 }
 
 // ---------------------------------------------------------------------------------------------
