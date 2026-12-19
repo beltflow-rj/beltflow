@@ -1,7 +1,7 @@
 -- Isolamento entre academias: usuário de A não lê nem escreve dados de B,
 -- mesmo conhecendo os UUIDs.
 begin;
-select plan(16);
+select plan(17);
 
 -- Cenário (como superusuário)
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'owner.a@beltflow.test');
@@ -44,9 +44,16 @@ select is_empty(
   $$ select 1 from public.academy_invitations where academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' $$,
   'Dono de A não lê convites da Academia B'
 );
-select is_empty(
+-- Desde a 06b o audit_logs não se lê direto (só pela RPC audit_feed, pgTAP 28): permission denied.
+select throws_ok(
   $$ select 1 from public.audit_logs where academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' $$,
-  'Dono de A não lê auditoria da Academia B'
+  '42501', null,
+  'Dono de A não lê auditoria da Academia B (nem a própria: leitura direta recusada)'
+);
+select throws_ok(
+  $$ select * from public.audit_feed('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') $$,
+  'P0001', 'forbidden',
+  'Dono de A não lê o histórico da Academia B pela RPC'
 );
 select is_empty(
   $$ update public.academies set name = 'Invadida' where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' returning id $$,
@@ -82,8 +89,9 @@ select is_empty(
   'select 1 from public.academy_invitations',
   'Instrutor não lê convites (somente dono/admin)'
 );
-select is_empty(
+select throws_ok(
   'select 1 from public.audit_logs',
+  '42501', null,
   'Instrutor não lê auditoria'
 );
 select is_empty(
