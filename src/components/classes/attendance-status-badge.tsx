@@ -5,12 +5,13 @@ import { cn } from "@/lib/utils";
 
 /**
  * Ícone e cor de cada marcação. Os botões da chamada (Presente, Falta, Justificada) usam os
- * mesmos, para a marcação ter a mesma cara em toda a interface.
+ * mesmos, para a marcação ter a mesma cara em toda a interface. Design v2: Presente em verde, Falta
+ * em laranja (o tom escuro, que passa AA no branco) e Justificada em azul.
  */
 export const ATTENDANCE_STATUS_STYLE: Record<AttendanceStatus, { icon: LucideIcon; tone: string }> =
   {
     present: { icon: CircleCheck, tone: "text-success" },
-    absent: { icon: CircleX, tone: "text-destructive" },
+    absent: { icon: CircleX, tone: "text-action-ink" },
     excused: { icon: CircleMinus, tone: "text-info" },
   };
 

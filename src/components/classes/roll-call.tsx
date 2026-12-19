@@ -25,8 +25,10 @@ import {
 } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
+import { HighlightCard } from "@/components/app/highlight-card";
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
+import { rollHighlight } from "@/components/classes/roll-highlight";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
 import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
 import {
@@ -125,6 +127,11 @@ export type RollCallProps = {
   cancel: SessionFormAction<undefined>;
   /** Aviso de quem pode mexer (prazo do professor, chamada fechada): vai depois da lista. */
   notice?: ReactNode;
+  /**
+   * Dados da aula (turma, dia, status, professor), vindos da página. No celular ficam acima da
+   * lista; no computador largo, numa coluna à esquerda, com o cartão de destaque embaixo.
+   */
+  aside?: ReactNode;
 };
 
 /** Título de cada grupo da chamada: recebe o foco quando uma linha some com o foco nela. */
@@ -182,6 +189,7 @@ export function RollCall({
   close,
   cancel,
   notice,
+  aside,
 }: RollCallProps) {
   const router = useRouter();
   // Retrato do banco desta renderização (as listas chegam como objetos novos só quando o
@@ -436,6 +444,13 @@ export function RollCall({
   // No celular, com os botões de marcação, o título da lista fica só para leitor de tela: o
   // primeiro aluno e "Marcar todos presentes" aparecem sem rolar a página.
   const compactTitle = canEdit && mainRows.length > 0;
+  const highlight = rollHighlight({
+    counts,
+    status,
+    canEdit,
+    saving: sync.pending,
+    failed: sync.failed,
+  });
 
   const rowList = (rows: RollRow[]) =>
     rows.map((row) => (
@@ -453,145 +468,190 @@ export function RollCall({
       />
     ));
 
+  // Celular: dados da aula, a chamada e, no fim, o destaque (o topo da tela fica para os alunos).
+  // Computador largo: dados da aula e destaque à esquerda; a chamada à direita, nas duas linhas.
   return (
-    <div className="grid min-w-0 gap-4 sm:gap-6">
-      {/* Aula cancelada não aconteceu: sem contagens nem "Sem marcação", só a lista. */}
-      {cancelled ? null : <RollCountsBar counts={counts} />}
-
-      {failures ? (
-        <RollFailureSummary
-          failures={failures}
-          canEdit={canEdit}
-          disabled={locked}
-          signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
-          onRetryAll={retryAll}
-        />
+    <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+      {aside ? (
+        <div className="grid min-w-0 gap-3 sm:gap-4 lg:col-start-1 lg:row-start-1">{aside}</div>
       ) : null}
 
-      <section aria-labelledby="roll-main-title" className="grid min-w-0 gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2
-            id="roll-main-title"
-            tabIndex={-1}
-            className={cn("text-xl", compactTitle && "max-sm:sr-only")}
-          >
-            Alunos da turma{cancelled ? ` (${mainRows.length})` : null}
-          </h2>
-          {canEdit && mainRows.length > 0 ? (
-            // O lugar do botão fica reservado: quando não sobra ninguém sem marcação, entra um
-            // aviso da mesma altura, e a lista não sobe no meio dos toques.
-            unmarked.length > 0 ? (
-              <Button
-                type="button"
-                className="h-12 w-full px-4 sm:w-auto"
-                disabled={locked}
-                onClick={markAllPresent}
+      <div className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {/* Aula cancelada não aconteceu: sem contagens nem "Sem marcação", só a lista. */}
+        {cancelled ? null : <RollCountsBar counts={counts} />}
+
+        {failures ? (
+          <RollFailureSummary
+            failures={failures}
+            canEdit={canEdit}
+            disabled={locked}
+            signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
+            onRetryAll={retryAll}
+          />
+        ) : null}
+
+        <section aria-labelledby="roll-main-title" className="grid min-w-0 gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2
+              id="roll-main-title"
+              tabIndex={-1}
+              className={cn(
+                "text-xl font-extrabold tracking-[-0.02em]",
+                compactTitle && "max-sm:sr-only",
+              )}
+            >
+              Alunos da turma{cancelled ? ` (${mainRows.length})` : null}
+            </h2>
+            {canEdit && mainRows.length > 0 ? (
+              // O lugar do botão fica reservado: quando não sobra ninguém sem marcação, entra um
+              // aviso da mesma altura, e a lista não sobe no meio dos toques.
+              unmarked.length > 0 ? (
+                <Button
+                  type="button"
+                  className="h-12 w-full px-4 sm:w-auto"
+                  disabled={locked}
+                  onClick={markAllPresent}
+                >
+                  <CheckCheck aria-hidden />
+                  {someMainMarked(state)
+                    ? "Marcar restantes como presentes"
+                    : "Marcar todos presentes"}
+                </Button>
+              ) : (
+                <MarkAllDone ref={markAllDoneRef} counts={mainSaveCounts(state)} />
+              )
+            ) : null}
+          </div>
+          {mainRows.length === 0 ? (
+            <div className="bg-card shadow-card rounded-(--radius-card) p-6 text-center">
+              <p className="font-semibold">Nenhum aluno matriculado nesta turma na data da aula.</p>
+              {canEdit ? (
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Quem treinou sem matrícula entra como avulso, logo abaixo.
+                </p>
+              ) : null}
+              {enrollHref ? (
+                <Button asChild variant="outline" className="mt-4 h-11">
+                  <Link href={enrollHref}>Matricular alunos na turma</Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+              {rowList(mainRows)}
+            </ul>
+          )}
+        </section>
+
+        {onLeaveRows.length > 0 ? (
+          <OnLeaveGroup count={onLeaveRows.length} failed={onLeaveFailed}>
+            {rowList(onLeaveRows)}
+          </OnLeaveGroup>
+        ) : null}
+
+        {dropInRows.length > 0 || canEdit ? (
+          <section aria-labelledby="roll-dropins-title" className="grid min-w-0 gap-3">
+            <div>
+              <h2
+                id="roll-dropins-title"
+                tabIndex={-1}
+                className="text-xl font-extrabold tracking-[-0.02em]"
               >
-                <CheckCheck aria-hidden />
-                {someMainMarked(state)
-                  ? "Marcar restantes como presentes"
-                  : "Marcar todos presentes"}
-              </Button>
-            ) : (
-              <MarkAllDone ref={markAllDoneRef} counts={mainSaveCounts(state)} />
-            )
-          ) : null}
-        </div>
-        {mainRows.length === 0 ? (
-          <div className="bg-card rounded-xl border p-6 text-center">
-            <p className="font-semibold">Nenhum aluno matriculado nesta turma na data da aula.</p>
-            {canEdit ? (
+                Avulsos
+              </h2>
               <p className="text-muted-foreground mt-1 text-sm">
-                Quem treinou sem matrícula entra como avulso, logo abaixo.
+                Quem treinou sem matrícula na turma. Só entra como presente.
               </p>
+            </div>
+            {dropInRows.length > 0 ? (
+              <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+                {rowList(dropInRows)}
+              </ul>
             ) : null}
-            {enrollHref ? (
-              <Button asChild variant="outline" className="mt-4 h-11">
-                <Link href={enrollHref}>Matricular alunos na turma</Link>
-              </Button>
+            {canEdit ? (
+              <RollDropInSearch
+                slug={slug}
+                sessionId={sessionId}
+                exclude={new Set(Object.keys(state.rows))}
+                disabled={locked}
+                blockedReason={waitingOnHung ? hungWaitText(hung.length, "search") : null}
+                onAdd={addDropIn}
+              />
             ) : null}
-          </div>
-        ) : (
-          <ul className="bg-card min-w-0 divide-y rounded-xl border">{rowList(mainRows)}</ul>
-        )}
-      </section>
+          </section>
+        ) : null}
 
-      {onLeaveRows.length > 0 ? (
-        <OnLeaveGroup count={onLeaveRows.length} failed={onLeaveFailed}>
-          {rowList(onLeaveRows)}
-        </OnLeaveGroup>
-      ) : null}
+        {otherRows.length > 0 ? (
+          <section aria-labelledby="roll-others-title" className="grid min-w-0 gap-3">
+            <div>
+              <h2
+                id="roll-others-title"
+                tabIndex={-1}
+                className="text-xl font-extrabold tracking-[-0.02em]"
+              >
+                Saíram da lista ({otherRows.length})
+              </h2>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Foram marcados nesta aula e depois arquivados, inativados ou cancelados. A marcação
+                continua valendo na frequência.
+              </p>
+            </div>
+            <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+              {rowList(otherRows)}
+            </ul>
+          </section>
+        ) : null}
 
-      {dropInRows.length > 0 || canEdit ? (
-        <section aria-labelledby="roll-dropins-title" className="grid min-w-0 gap-3">
-          <div>
-            <h2 id="roll-dropins-title" tabIndex={-1} className="text-xl">
-              Avulsos
+        {notice}
+
+        {showFooter ? (
+          <section
+            aria-labelledby="roll-footer-title"
+            className="border-border/70 grid gap-4 border-t pt-6"
+          >
+            <h2 id="roll-footer-title" className="sr-only">
+              Fechar ou cancelar a aula
             </h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Quem treinou sem matrícula na turma. Só entra como presente.
-            </p>
-          </div>
-          {dropInRows.length > 0 ? (
-            <ul className="bg-card min-w-0 divide-y rounded-xl border">{rowList(dropInRows)}</ul>
-          ) : null}
-          {canEdit ? (
-            <RollDropInSearch
-              slug={slug}
-              sessionId={sessionId}
-              exclude={new Set(Object.keys(state.rows))}
-              disabled={locked}
-              blockedReason={waitingOnHung ? hungWaitText(hung.length, "search") : null}
-              onAdd={addDropIn}
-            />
-          ) : null}
-        </section>
-      ) : null}
+            <ResultMessage state={close.state} />
+            <ResultMessage state={cancel.state} />
+            {canClose ? (
+              <CloseRollControl
+                action={close.action}
+                state={close.state}
+                disabled={locked}
+                pendingSaves={sync.pending}
+                hungSaves={hung.length}
+                failureText={
+                  failures ? unsavedText(failures.count - sync.unsure, sync.unsure) : null
+                }
+                retriableSaves={failures?.retriable ?? 0}
+                listSize={mainRows.length}
+                unmarked={counts.unmarked}
+                hasOnLeave={onLeaveRows.length > 0}
+                endsAt={endsAt}
+                endTime={endTime}
+              />
+            ) : null}
+            {showCancel ? (
+              <CancelSessionControl action={cancel.action} state={cancel.state} disabled={locked} />
+            ) : null}
+          </section>
+        ) : null}
+      </div>
 
-      {otherRows.length > 0 ? (
-        <section aria-labelledby="roll-others-title" className="grid min-w-0 gap-3">
-          <div>
-            <h2 id="roll-others-title" tabIndex={-1} className="text-xl">
-              Saíram da lista ({otherRows.length})
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Foram marcados nesta aula e depois arquivados, inativados ou cancelados. A marcação
-              continua valendo na frequência.
-            </p>
-          </div>
-          <ul className="bg-card min-w-0 divide-y rounded-xl border">{rowList(otherRows)}</ul>
-        </section>
-      ) : null}
-
-      {notice}
-
-      {showFooter ? (
-        <section aria-labelledby="roll-footer-title" className="grid gap-4 border-t pt-6">
-          <h2 id="roll-footer-title" className="sr-only">
-            Fechar ou cancelar a aula
-          </h2>
-          <ResultMessage state={close.state} />
-          <ResultMessage state={cancel.state} />
-          {canClose ? (
-            <CloseRollControl
-              action={close.action}
-              state={close.state}
-              disabled={locked}
-              pendingSaves={sync.pending}
-              hungSaves={hung.length}
-              failureText={failures ? unsavedText(failures.count - sync.unsure, sync.unsure) : null}
-              retriableSaves={failures?.retriable ?? 0}
-              listSize={mainRows.length}
-              unmarked={counts.unmarked}
-              hasOnLeave={onLeaveRows.length > 0}
-              endsAt={endsAt}
-              endTime={endTime}
-            />
-          ) : null}
-          {showCancel ? (
-            <CancelSessionControl action={cancel.action} state={cancel.state} disabled={locked} />
-          ) : null}
-        </section>
+      {highlight ? (
+        <HighlightCard
+          eyebrow={highlight.eyebrow}
+          title={highlight.title}
+          description={highlight.description}
+          beltinho={{ pose: highlight.pose, decorative: true }}
+          className={cn(
+            "lg:col-start-1 lg:row-start-2 lg:self-start",
+            // Na coluna estreita do computador, o Beltinho e o título menores (o padrão do cartão
+            // é para a largura da página).
+            "lg:[&_[data-slot=beltinho]]:[--beltinho-size:8.5rem] lg:[&_h2]:text-[2rem]",
+          )}
+        />
       ) : null}
 
       <p role="status" className="sr-only">
@@ -624,11 +684,14 @@ function OnLeaveGroup({
     if (hasFailure && group && !group.open) group.open = true;
   }, [hasFailure]);
   return (
-    <details ref={ref} className="group bg-card min-w-0 rounded-xl border">
+    <details
+      ref={ref}
+      className="group bg-card shadow-card min-w-0 overflow-hidden rounded-(--radius-card)"
+    >
       {/* Sem o marcador padrão (some com display flex em alguns navegadores): a seta mostra que abre. */}
       <summary
         id="roll-onleave-title"
-        className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden"
+        className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold sm:px-5 [&::-webkit-details-marker]:hidden"
       >
         {/* No celular, a contagem de falhas desce para a linha de baixo; a seta fica à direita. */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -645,10 +708,10 @@ function OnLeaveGroup({
           aria-hidden
         />
       </summary>
-      <p className="text-muted-foreground border-t px-4 pt-3 text-sm">
+      <p className="text-muted-foreground border-border/70 border-t px-4 pt-3 text-sm sm:px-5">
         Aluno afastado não leva falta ao fechar a chamada.
       </p>
-      <ul className="divide-y">{children}</ul>
+      <ul className="divide-border/70 divide-y">{children}</ul>
     </details>
   );
 }
@@ -763,18 +826,19 @@ function CloseRollControl({
       <Button
         ref={triggerRef}
         type="button"
-        className="h-12 w-full px-4 sm:w-fit"
+        variant="action"
+        className="w-full sm:w-fit"
         disabled={disabled}
         onClick={open}
       >
-        <ClipboardCheck aria-hidden />
         Fechar chamada
+        <ClipboardCheck aria-hidden />
       </Button>
     );
   }
 
   return (
-    <form action={action} className="bg-card grid gap-4 rounded-xl border p-4">
+    <form action={action} className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5">
       {message}
       <div id={descriptionId} className="grid gap-1 text-sm">
         <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
@@ -876,7 +940,11 @@ function CancelSessionControl({
   }
 
   return (
-    <form action={action} noValidate className="bg-card grid gap-4 rounded-xl border p-4">
+    <form
+      action={action}
+      noValidate
+      className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5"
+    >
       {message}
       <p className="text-sm">
         Para quando a aula não aconteceu (feriado, chuva forte). Aula cancelada não conta na

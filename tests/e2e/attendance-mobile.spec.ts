@@ -362,7 +362,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const excused = rows.nth(1).getByRole("button", { name: "Justificada", exact: true });
     await excused.click();
     await expect(rows.nth(1).getByText("Salvando…")).toBeVisible();
-    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     expect(dialogs).toHaveLength(2);
     const saving = page
@@ -409,7 +409,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // chamada sai da tela, e a gravação continua no ar.
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
-    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toBeVisible();
     await expect(
       page
         .getByRole("status")
@@ -453,7 +453,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await row.getByRole("button", { name: "Tentar de novo" }).click();
     await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
     await expect(absent).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     await expect(slotCards(page, CLASS_NAME, `${time}–`)).toContainText(
       `Aberta: 1 de ${total} marcados`,
@@ -808,7 +808,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
       dialogs.push(dialog.message());
       void dialog.accept();
     });
-    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     expect(dialogs).toEqual([
       "1 marcação está sem confirmação. Ela vai ficar num aviso no topo das páginas da academia. Sair da chamada?",
@@ -920,7 +920,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const rollHeading = page.locator("h1", { hasText: CLASS_NAME });
     await expect(rollHeading).toHaveCount(1);
     await expect(rollHeading).toBeHidden();
-    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toHaveCount(0);
 
     // Antes: "1 marcação ainda não foi salva. Sair mesmo assim?", e "Cancelar" deixava a pessoa
     // parada na tela que carregava.
@@ -1037,7 +1037,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(extra.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
     await expect(focused(page)).toContainText(NETWORK_MESSAGE);
     await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toBeVisible();
     await expect(classSelect.locator("option:checked")).toHaveText(CLASS_NAME);
     await expect(extra.getByLabel("Horário")).toHaveValue(time);
     await expect(extra.getByLabel("Duração (minutos)")).toHaveValue("45");

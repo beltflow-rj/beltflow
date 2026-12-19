@@ -97,7 +97,7 @@ export default async function RollPage({
 
   const slug = academy.slug;
   const { session } = roll;
-  // Volta para o dia da aula na tela "Chamada" (ou para hoje, se a aula é de antes da janela).
+  // Volta para o dia da aula na tela Frequência (ou para hoje, se a aula é de antes da janela).
   const backHref = isAttendanceDateAllowed(session.sessionDate, roll.today)
     ? attendanceDayHref(slug, session.sessionDate, roll.today)
     : attendancePath(slug);
@@ -105,29 +105,16 @@ export default async function RollPage({
   // Celular primeiro: o cabeçalho é enxuto para "Marcar todos presentes" e o primeiro aluno
   // aparecerem sem rolar a tela (375 × 812 e 390 × 664), inclusive com o aviso "Esta aula começa
   // às 19:00." (espaços menores no celular; no computador, os de sempre).
-  return (
-    <div className="mt-2 grid min-w-0 gap-3 sm:gap-6">
-      {/* Links com 44 px de área de toque, mas a linha ocupa só a altura do texto (-my-2.5). */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
-        <Link
-          href={backHref}
-          className="text-primary -my-2.5 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          Chamada
-        </Link>
-        <Link
-          href={classPath(slug, roll.class.id)}
-          className="text-primary -my-2.5 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
-        >
-          Ver turma
-        </Link>
-      </div>
-
-      <header className="grid min-w-0 gap-2 sm:gap-3">
+  const aside = (
+    <>
+      {/* No computador, os dados da aula ficam num cartão à esquerda da lista; no celular, sem a
+          moldura, para "Marcar todos presentes" e o primeiro aluno aparecerem sem rolar. */}
+      <header className="lg:bg-card lg:shadow-card grid min-w-0 gap-2 sm:gap-3 lg:rounded-(--radius-card) lg:p-6">
         <div className="min-w-0">
-          <h1 className="text-2xl leading-tight break-words sm:text-3xl">{roll.class.name}</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">
+          <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.025em] break-words sm:text-[2rem] sm:leading-[1.1]">
+            {roll.class.name}
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm tabular-nums sm:mt-1.5">
             {formatDayHeading(session.sessionDate, roll.today)},{" "}
             <TimeRange start={session.startTime} end={session.endTime} />
           </p>
@@ -153,8 +140,31 @@ export default async function RollPage({
           canChange={roll.canChangeInstructor}
         />
       </header>
-
       <ReadOnlyNotice roll={roll} />
+    </>
+  );
+
+  // Celular primeiro: o cabeçalho é enxuto para "Marcar todos presentes" e o primeiro aluno
+  // aparecerem sem rolar a tela (375 × 812 e 390 × 664), inclusive com o aviso "Esta aula começa
+  // às 19:00." (espaços menores no celular; no computador, os de sempre).
+  return (
+    <div className="grid min-w-0 gap-3 sm:gap-6">
+      {/* Links com 44 px de área de toque, mas a linha ocupa só a altura do texto (-my-2.5). */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
+        <Link
+          href={backHref}
+          className="text-action-ink focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          Frequência
+        </Link>
+        <Link
+          href={classPath(slug, roll.class.id)}
+          className="text-action-ink focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 items-center rounded-full text-sm font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+        >
+          Ver turma
+        </Link>
+      </div>
 
       <RollWorkspace
         key={session.id}
@@ -185,6 +195,7 @@ export default async function RollPage({
             : null
         }
         notice={<EditNotice roll={roll} role={role} />}
+        aside={aside}
       />
     </div>
   );
