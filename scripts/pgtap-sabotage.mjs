@@ -17,7 +17,7 @@
 // papéis, RLS, idempotência, imutabilidade, modelo, Storage do logo e candidatos por aluno; e as
 // correções da revisão do banco (S70 em diante): lote só com as travadas, grau já emitido com a
 // marca desligada, reenvio do cancelado, número repetido, trava do modelo, TRUNCATE e autoemissão.
-// Sprint 06b (arquivos 02 e 28, S82 em diante): leitura direta do audit_logs, quem vê, isolamento,
+// Sprint 06b (arquivos 02 e 28, S82 a S106): leitura direta do audit_logs, quem vê, isolamento,
 // plataforma, mapa com negação por padrão, cursor, período, filtros, textos e índice.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
@@ -844,6 +844,28 @@ grant select on public.audit_logs to authenticated;`,
   ],
   ["S102 anônimo executa audit_feed", `grant execute on function ${FEED} to anon;`],
   ["S103 mapa legível pela API", "grant select on private.audit_field_map to authenticated;"],
+  [
+    "S104 nome de quem é de fora da academia aparece",
+    replaceInFunction(
+      "S104",
+      ACTOR_NAME,
+      "where m.academy_id = p_academy_id and m.user_id = p_actor_id)",
+      "where m.user_id = p_actor_id)",
+    ),
+  ],
+  [
+    "S105 enum desconhecido aparece cru",
+    replaceInFunction(
+      "S105",
+      "private.audit_format(jsonb, text, text, text)",
+      "'valor não reconhecido');",
+      "v_text);",
+    ),
+  ],
+  [
+    "S106 fim do período sem teto",
+    replaceInFunction("S106", FEED, "\n     or v_to > v_today + 1 then", " then"),
+  ],
 ];
 
 const GROUPS = [

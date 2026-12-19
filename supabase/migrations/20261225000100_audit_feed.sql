@@ -468,9 +468,9 @@ begin
     when 'bool' then return case when v_text::boolean then 'Sim' else 'Não' end;
     when 'enum' then
       return coalesce((select l.label from private.audit_value_labels l
-                       where l.domain = p_domain and l.value = v_text), v_text);
+                       where l.domain = p_domain and l.value = v_text), 'valor não reconhecido');
     when 'permissions' then
-      return coalesce((select string_agg(case x when 'graduation.approve' then 'Aprova graduações' else x end, ', ' order by x)
+      return coalesce((select string_agg(case x when 'graduation.approve' then 'Aprova graduações' else 'valor não reconhecido' end, ', ' order by x)
                        from jsonb_array_elements_text(case when jsonb_typeof(p_value) = 'array' then p_value else '[]'::jsonb end) as t (x)),
                       'nenhuma');
     else
@@ -686,7 +686,10 @@ end;
 $$;
 
 -- Quem fez: "Sistema" sem ator; "Conta removida" quando o perfil sumiu; "Equipe BeltFlow" quando
--- quem fez é da equipe da plataforma e não é da academia (o nome dela não aparece para o cliente).
+-- quem fez nunca teve vínculo com a academia (em qualquer situação). Hoje só a equipe da
+-- plataforma escreve numa academia sem ser dela; decidir pelo vínculo (e não por ser Super Admin
+-- AGORA) mantém o nome escondido mesmo depois que a pessoa sai da equipe BeltFlow (revisão de
+-- segurança da 06b, L1 e L2): o nome de quem é de fora nunca aparece para o cliente.
 create function private.audit_actor_name(p_academy_id uuid, p_actor_id uuid)
 returns text
 language sql stable security definer set search_path = ''
@@ -697,7 +700,7 @@ as $$
     when p_academy_id is not null
          and not exists (select 1 from public.academy_memberships m
                          where m.academy_id = p_academy_id and m.user_id = p_actor_id)
-         and exists (select 1 from public.platform_admins pa where pa.user_id = p_actor_id) then 'Equipe BeltFlow'
+      then 'Equipe BeltFlow'
     else coalesce((select nullif(btrim(p.full_name), '') from public.profiles p where p.id = p_actor_id),
                   'Pessoa sem nome')
   end;
@@ -751,7 +754,8 @@ begin
   v_today := (now() at time zone v_tz)::date;
   v_to := coalesce(p_to, v_today);
   v_from := coalesce(p_from, v_to - 29);
-  if not isfinite(v_from) or not isfinite(v_to) or v_from > v_to or v_to - v_from > 365 then
+  if not isfinite(v_from) or not isfinite(v_to) or v_from > v_to or v_to - v_from > 365
+     or v_to > v_today + 1 then
     raise exception 'invalid_period';
   end if;
 

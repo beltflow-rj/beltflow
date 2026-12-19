@@ -8,7 +8,7 @@
 -- e valores em pt-BR); filtros de período, pessoa e tipo; paginação estável com empate de
 -- created_at; cursor e tipo inválidos; índice novo. Nada depende do seed.
 begin;
-select plan(70);
+select plan(72);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'aud.dono.a@beltflow.test');
@@ -120,6 +120,9 @@ update public.academies set name = 'Academia Aud A Renomeada' where id = 'aaaaaa
 insert into public.audit_logs (academy_id, actor_id, action, entity, entity_id, old_data, new_data) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'deadbeef-0000-4000-8000-000000000001', 'update', 'classes',
    pg_temp.id('class')::text, '{"name": "Turma Auditada", "capacity": 20}', '{"name": "Turma Auditada", "capacity": 25}'),
+  -- Ator de fora da academia que já não é da equipe BeltFlow (o dono de B): nome escondido.
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', 'update', 'students',
+   pg_temp.id('ana')::text, '{"status": "active"}', '{"status": "STATUS-INVENTADO"}'),
   -- Tabela fora do mapa: nada do conteúdo aparece.
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'insert', 'tabela_sem_mapa', null, null,
    '{"segredo": "OBS-SECRETA-TABELA", "outro": "REF-SECRETA-TABELA"}'),
@@ -291,6 +294,10 @@ select is((select f.changes -> 0 from feed_a f where f.entity = 'class_schedules
   '{"field": "Dia da semana", "shown": true, "from": null, "to": "terça-feira"}'::jsonb, 'E12: dia da semana por extenso');
 select ok((select bool_and(f.day <= pg_temp.today()) and bool_or(f.day = pg_temp.today()) from feed_a f), 'E13: o dia de cada linha no fuso da academia');
 
+select is((select f.actor_name || '|' || (f.changes -> 0 ->> 'to') from feed_a f where f.changes::text like '%Situação%'
+           and f.actor_id = '22222222-2222-4222-8222-222222222222'),
+  'Equipe BeltFlow|valor não reconhecido', 'E14: ator sem vínculo com a academia nunca mostra o nome; valor de enum desconhecido não aparece');
+
 -- F. Filtros e período -------------------------------------------------------------------------
 select is((select count(*)::int from pg_temp.feed_all('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, null, '44444444-4444-4444-8444-444444444444') f
            where f.actor_id is distinct from '44444444-4444-4444-8444-444444444444'), 0, 'F1: filtro por pessoa traz só o que ela fez');
@@ -318,6 +325,8 @@ select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaa
   'P0001', 'invalid_period', 'F11: 367 dias é recusado');
 select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.today(), pg_temp.today() - 1) $$,
   'P0001', 'invalid_period', 'F12: início depois do fim é recusado');
+select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, '5874897-12-31'::date) $$,
+  'P0001', 'invalid_period', 'F13b: fim muito no futuro é recusado (sem erro bruto do banco)');
 select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'infinity'::date, null) $$,
   'P0001', 'invalid_period', 'F13: data infinita é recusada');
 select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, null, null, 'payments'' or ''1''=''1') $$,
@@ -329,8 +338,8 @@ select throws_ok($$ select * from public.audit_feed('aaaaaaaa-aaaa-4aaa-8aaa-aaa
 
 -- G. Pessoas do filtro -----------------------------------------------------------------------
 select is((select array_agg(a.actor_name order by a.actor_name) from public.audit_actors('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') a),
-  array['Admin Auditada', 'Conta removida', 'Equipe BeltFlow', 'Mestre Auditado'],
-  'G1: as pessoas do histórico de A (nada de B, ninguém sem ator, a Super Admin como "Equipe BeltFlow")');
+  array['Admin Auditada', 'Conta removida', 'Equipe BeltFlow', 'Equipe BeltFlow', 'Mestre Auditado'],
+  'G1: as pessoas do histórico de A (ninguém sem ator; quem é de fora, como a Super Admin, aparece como "Equipe BeltFlow")');
 
 -- H. Paginação estável ------------------------------------------------------------------------
 create temporary table page1 on commit drop as
