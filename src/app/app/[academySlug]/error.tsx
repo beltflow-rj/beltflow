@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 
-import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/app/page-error";
+import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/errors/error-text";
 import { Card } from "@/components/ui/card";
 import { RetryActions } from "@/components/errors/error-actions";
 import { ErrorScene } from "@/components/errors/error-scene";

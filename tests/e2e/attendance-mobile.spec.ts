@@ -39,7 +39,7 @@ const LEAVE_ACADEMY_QUESTION =
 /** Qualquer aviso de marcação não salva ou sem confirmação (linha do aviso do layout). */
 const UNSAVED_MARK_TEXT = /não foi salva\.|está sem confirmação\./;
 
-/** Título da página de erro (src/components/app/page-error.tsx). */
+/** Título da página de erro (src/components/errors/error-text.ts). */
 const PAGE_ERROR_TITLE = "Não foi possível carregar esta página";
 
 /** O elemento com o foco do teclado. */

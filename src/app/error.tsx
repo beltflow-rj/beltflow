@@ -1,6 +1,6 @@
 "use client";
 
-import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/app/page-error";
+import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/errors/error-text";
 import { Logo } from "@/components/brand/logo";
 import { RetryActions } from "@/components/errors/error-actions";
 import { ErrorScene } from "@/components/errors/error-scene";

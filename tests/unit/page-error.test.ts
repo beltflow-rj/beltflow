@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/app/page-error";
+import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/errors/error-text";
 
 import AcademyError from "../../src/app/app/[academySlug]/error";
 import ErrorPage from "../../src/app/error";
