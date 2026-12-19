@@ -31,7 +31,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | Tenant resolvido no servidor a partir da URL (`requireAcademy`); 404 sem vínculo | `src/lib/data/academies.ts` | E2E |
 | Proteção contra open redirect no parâmetro `next` | `safeNextPath` | unit + E2E |
 | Mensagens sem enumeração de contas (cadastro e recuperação de senha) | `src/features/auth/actions.ts` | revisão |
-| Erros do banco traduzidos; nunca exibidos brutos | `src/lib/errors.ts` | revisão |
+| Erros do banco traduzidos; nunca exibidos brutos. Só as chaves conhecidas chegam ao navegador (`dbErrorKey`, com `Object.hasOwn`) | `src/lib/errors.ts` | revisão; unit `classes-actions-scope` (Sprint 03) |
 | Senha ≥ 10 com letras e números; confirmação de e-mail; troca de senha exige sessão recente | Zod + `config.jsonc` | unit |
 | Cabeçalhos: X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS; `poweredByHeader` off | `next.config.ts` | revisão |
 | Página de convite com `referrer: no-referrer` | `src/app/invite/[token]` | revisão |
@@ -82,7 +82,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | Isolamento entre academias em turmas, grade, matrículas, aulas e presenças, por UUID conhecido, na leitura e nas 10 RPCs | policies + RPCs | `12_classes_isolation.sql` (sabotagem: `classes_select using (true)` falha em 2 arquivos) |
 | Vínculo impossível entre academias, mesmo por SQL direto: turma e professor, grade e turma, matrícula e aluno ou turma, aula e turma, horário ou professor, presença e aula ou aluno | FKs compostas `(academy_id, ...)` | `15_classes_constraints.sql` (10 violações, cada uma pelo nome da restrição) |
 | Matriz de papéis: dono e admin gerenciam turmas e grade; dono, admin e professor matriculam e fazem a chamada; o financeiro só consulta | `require_role` nas RPCs + `can.*` | `13_classes_roles.sql` (10 RPCs × 4 papéis), unit `classes-permissions` e `db-mirror` |
-| O financeiro não lê o detalhe das presenças (D-S3-10): não lê `attendance` e só pede o resumo dos últimos 30 dias até hoje | policy `attendance_select` + `student_attendance_summary` | `13_classes_roles.sql` (sabotagem: abrir a policy é pego) |
+| O financeiro não lê o detalhe das presenças (D-S3-10): não lê `attendance`, só pede o resumo dos últimos 30 dias até hoje e recebe **só o percentual** (as contagens vêm nulas para ele) | policy `attendance_select` + `student_attendance_summary` + `private.attendance_rate` | `13_classes_roles.sql`, `14_attendance_rules.sql` e `db-mirror` (sabotagens: abrir a policy e devolver as contagens ao financeiro são pegas) |
 | Janela de 48 h do professor depois do fim da aula; dono e admin sem janela | `private.session_window_open` (fora do alcance do `authenticated`), espelhada em `canEditSession` | `14_attendance_rules.sql` (no limite exato vale; 1 segundo depois, não), unit `classes-permissions` |
 | Um registro por aluno e aula; uma aula por turma e início, e por horário da grade e data local, inclusive com gravações simultâneas | chave primária, unicidades, `FOR UPDATE` e `on conflict` | `14` e `15`, mais um teste com duas conexões reais |
 | Sem chamada em aula cancelada ou futura; aula só de 2000-01-01 até hoje; hora 24:00 recusada | RPCs + CHECK `class_schedules_starts_before_midnight` | `14_attendance_rules.sql` |
@@ -90,6 +90,16 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | JSON das RPCs estrito: chave a mais, tipo errado ou aluno repetido são recusados | `save_class`, `record_attendance` | `14_attendance_rules.sql`, `db-mirror` |
 | Auditoria de todas as escritas, inclusive a correção depois de fechar a chamada (quem, quando, o antes e o depois) | triggers `audit_row` nas 5 tabelas | `15_classes_constraints.sql` |
 | "Hoje", datas e horas no fuso da academia | `private.today_in` e `private.academy_timezone` | `14_attendance_rules.sql` (São Paulo e Manaus) |
+| Toda ação de turma e de chamada confere o id vindo do cliente contra a academia da URL antes da RPC; caminhos e redirecionamentos usam o slug da academia, nunca o argumento cru | `src/features/classes/actions.ts`, `src/features/attendance/actions.ts` (`classExists`, `sessionExists`, `studentExists`) | unit `classes-actions-scope` (falha no código antigo) |
+| O mínimo vai para o navegador: a chamada não leva data de nascimento (só "menor" e a idade), nem o horário de cada marcação; a turma e a ficha do aluno não levam o id da matrícula; o financeiro não recebe contagens nem links de chamada | DAL (`src/lib/data/*`) e páginas | sondas do payload das páginas na revisão; unit `student-enrollments-dal`; E2E do financeiro |
+| Busca de alunos (matrícula e avulso) sem injeção de filtro no PostgREST: caracteres especiais saem antes do `.or()`, até 10 resultados | `src/lib/classes/search.ts` | unit `classes-search` e sondas com entradas hostis |
+| Uma seção da ficha do aluno que falha não derruba a página inteira | `src/lib/sections.ts` | unit `sections` |
+| A memória da chamada só existe no navegador (no servidor, escrever nela lança erro) e é por usuário: o aviso de marcação não salva aparece só na academia da URL, só para o usuário que abriu a chamada e só para quem vê o detalhe das presenças; quem entra depois na mesma aba começa do zero. Os únicos dados novos no navegador são instantes do servidor | `src/components/classes/roll-store.ts` (`leftRollsOf`), `unsaved-rolls-notice.tsx` | unit `attendance-roll-store`; E2E do aviso e do "Sair" |
+| "Sair" é um POST nativo para um Route Handler que confere a origem do pedido (403 para outro site): a página recarrega e descarta a memória da aba, e o logout não espera na fila de Server Actions. Encerra só a sessão deste aparelho (escopo local, decisão do fundador); espera no máximo 3 s pelo servidor de autenticação, e a resposta apaga os cookies de sessão com data no passado de qualquer jeito; o proxy não renova a sessão nessa rota; sem rede, o app avisa que não saiu | `src/app/auth/sign-out/route.ts`, `src/components/app/sign-out-form.tsx`, `src/lib/supabase/proxy.ts` | E2E "Sair recarrega a página" (o próximo usuário na mesma aba não vê nada do anterior); unit `auth-session-cookies` (/logout com 503, 500, 429 e sem rede) |
+| Cookies de sessão HttpOnly (o app não tem cliente Supabase no navegador) e Secure quando o site está em HTTPS | `src/lib/supabase/cookie-options.ts`, `server.ts`, `proxy.ts` | unit `auth-session-cookies` |
+| O proxy não redireciona Server Actions (POST com `next-action`): cada ação exige a própria sessão, e a gravação da chamada recusa outra conta conectada na mesma aba (`session_changed`) ou a falta de sessão (`not_authenticated`); o id do usuário vindo do cliente só serve para recusar | `src/lib/supabase/proxy.ts`, `src/features/attendance/actions.ts` | unit `auth-session-cookies` e `classes-actions-scope`; E2E "sessão que acabou no meio da chamada" |
+| Erro inesperado numa página da academia não mostra detalhe técnico, e uma ação de formulário sem resposta vira o erro de conexão sem derrubar a página | `src/app/app/[academySlug]/error.tsx`, `settleFormAction` em `src/lib/forms.ts` | unit `forms-settle`; E2E "sem conexão" |
+| Prova de que os testes pegam erros: 52 mutações de uma linha (SQL e TypeScript) contra o `db-mirror`, e 12 sabotagens do banco contra o pgTAP, em transação desfeita | `scripts/db-mirror-mutations.mjs`, `scripts/pgtap-sabotage.mjs` | 52 de 52 e 12 de 12 pegas (18/12/2026) |
 
 ## Revisão adversarial do banco da Sprint 03 (2026-12-18)
 - **Método:** um revisor tentou quebrar a migration com sondas reais no banco local, em transações descartadas, com cada papel e entre academias. Cada achado foi confirmado de novo antes da correção, e cada correção ganhou um teste pgTAP que falhava antes dela.
@@ -99,6 +109,57 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - **Firmes nos testes do revisor:** grants (nenhuma função executável por `anon` ou `PUBLIC`), isolamento com ids misturados entre academias, janela de 48 h em todas as RPCs da chamada, corrida real de duas conexões no `open_session`, `search_path` vazio em todas as funções e auditoria.
 
 **Risco aceito:** quem consulta o percentual de 30 dias todo dia percebe as variações ao longo do tempo. Isso é inerente a mostrar um percentual.
+
+## Revisão de segurança do app da Sprint 03 (2026-12-18)
+- **Método:** um revisor sondou o app e o banco locais com as contas sintéticas, por papel e entre academias: payload das páginas por papel, entradas hostis na busca, ids de outra academia nas ações, períodos do resumo de frequência, lotes da chamada com um aluno inelegível. Depois, um agente conferiu cada achado, corrigiu e escreveu um teste que falharia antes.
+- **Resultado:** nenhum achado alto ou médio; 3 baixos e 5 informativos. O revisor achou firmes: o tenant vindo de `requireAcademy`, o Zod em todo id, a matriz `can.*` igual à das RPCs, o financeiro sem consulta à tabela de presenças, a busca, a tradução dos erros, o fuso e a ausência de import de servidor no navegador.
+- **Corrigidos:**
+  - **F1 (baixo):** as ações de escrita mandavam o id do cliente direto à RPC, que autoriza pela academia do próprio registro. Um usuário de duas academias podia mexer na B por uma ação da A, e a diferença entre "sem permissão" e "não encontrado" chegava à tela. Agora toda ação confere o id contra a academia da URL antes da RPC e responde "Registro não encontrado." nos dois casos;
+  - **F2 (baixo):** um aluno que ficou inelegível derrubava o lote inteiro da chamada, com a mesma mensagem em todas as linhas. Agora o envio se divide em metades até isolar a linha do problema;
+  - **F3 (baixo):** uma falha ao carregar a frequência derrubava a ficha inteira do aluno. Agora cada seção carrega por conta própria, e `getAcademySettings` não cai mais em silêncio no fuso de São Paulo quando a leitura falha;
+  - **F4 (informativo):** a paginação supunha o limite de 1000 linhas do PostgREST; agora usa o total exato;
+  - **F5 (informativo):** campos sem uso iam para o navegador (o horário de cada marcação e o id da matrícula);
+  - **F7 (informativo):** revalidação e redirecionamento usavam o slug cru do argumento;
+  - **F8 (informativo):** a fila de envio da chamada ficava presa à instância da tela. Agora a tela de destino atualiza depois de a fila esvaziar, e a chamada não remonta ao fechar.
+- **No banco:** o financeiro, chamando a RPC direto com a própria sessão, lia as contagens de 30 dias (presenças, faltas e justificadas), mais do que a D-S3-10 aprovada ("só o percentual"). Corrigido na migration: `student_attendance_summary` devolve o percentual calculado no banco (`private.attendance_rate`) e as contagens nulas para o financeiro.
+- **Aceitos e documentados:**
+  - **F6:** a página bloqueada responde HTTP 200 com a página de não encontrado, porque o `loading.tsx` começa a enviar a resposta antes do `notFound()` (comportamento documentado do Next). Nenhum dado vai junto, e a página leva `noindex`;
+  - **F8, parte c:** se a ação da chamada lançar uma exceção (sessão expirada, acesso removido), a linha mostra a mensagem de conexão. Não vaza nada;
+  - **RPCs:** a diferença entre "sem permissão" e "não encontrado" para UUID de outra academia continua no banco (exige um UUID v4 vazado); o app já responde "não encontrado" nos dois casos.
+
+## Revisão de segurança final do app da Sprint 03 (2026-12-18)
+- **Método:** um revisor sondou a build de produção (porta própria) e o Supabase local com as contas sintéticas, usando a academia dos testes E2E como segunda academia. Ações chamadas direto com argumentos adulterados, por papel e entre academias; payload RSC de 25 páginas do financeiro; 24 entradas hostis nas buscas; procura de código de servidor no bundle do navegador. Um verificador independente reproduziu cada achado, e um corretor corrigiu com teste que falhava antes.
+- **Resultado:** nenhum achado alto ou médio; 3 baixos e 1 informativo, todos corrigidos.
+  - **SEC-S3-R1 (baixo):** a memória da chamada era da aba, não do usuário, e sobrevivia ao "Sair" (que navegava sem recarregar). Quem entrasse depois na mesma aba via o aviso de marcação não salva do colega e podia regravar as marcações com a própria conta. Corrigido: "Sair" é uma navegação de documento (POST para `/auth/sign-out`), e a memória guarda o usuário (o aviso filtra por academia e usuário; abrir a chamada com outro usuário descarta o estado e a fila antigos).
+  - **SEC-S3-R2 (baixo):** o "Sair" era uma Server Action e esperava na fila do Next atrás de uma gravação travada. Corrigido pelo mesmo Route Handler, fora da fila, e pelo tempo-limite de 20 s da chamada.
+  - **SEC-S3-R3 (baixo):** a ação da chamada devolvia ao navegador a mensagem bruta de qualquer erro do banco como código. Agora só sai uma chave conhecida. De passagem, um defeito antigo: `translateDbError` usava `in`, e a mensagem "constructor" devolvia uma função como texto de erro.
+  - **SEC-S3-R4 (informativo):** o id da matrícula ia para a ficha do aluno sem uso. Saiu.
+- **Firmes nas sondas:**
+  - o financeiro nunca recebe o detalhe das presenças: nenhuma contagem, marcação, avulso ou link de chamada nas 25 páginas; no banco, 0 linhas de `attendance` e de auditoria, e o resumo devolve só o percentual; as 8 RPCs de escrita recusam;
+  - ações com ids de outra academia, ou com papel sem permissão, são recusadas sem gravar nada;
+  - a busca não deixa injetar filtro no PostgREST;
+  - nenhum código de servidor no bundle do navegador;
+  - revalidação e redirecionamento usam sempre o slug da academia;
+  - não há janela entre a conferência de escopo e a RPC (o `academy_id` dos registros é imutável, e as RPCs conferem o papel de novo);
+  - depois do logout, o voltar do navegador busca a página de novo com a sessão nova;
+  - a memória da chamada não existe no servidor (nada compartilhado entre requisições).
+
+## Segunda revisão de segurança do app da Sprint 03 (2026-12-18)
+- **Método:** revisão independente das correções da revisão final, com sondas reais na build de produção e no Supabase local, e um verificador que reproduziu cada achado.
+- **Resultado:** 2 médios, 2 baixos e 1 informativo, todos confirmados.
+  - **SEC2-01 (médio, corrigido):** o "Sair" falhava aberto. Com o escopo global, o Supabase só apaga a sessão local depois que o /logout dá certo; com erro (5xx, 429, rede fora), a tela ia para o login e o navegador continuava autenticado. Agora a rota encerra a sessão local e apaga os cookies `sb-*` na resposta.
+  - **SEC2-02 (médio, corrigido):** com a sessão expirada no meio da chamada, o proxy redirecionava o POST da Server Action e a tela dizia "sem conexão". O proxy deixa a ação passar, e cada ação exige a própria sessão.
+  - **SEC2-03 (baixo, corrigido):** se a sessão caísse e outra pessoa entrasse na mesma aba sem recarregar, a fila da chamada podia gravar as marcações da primeira com a identidade da segunda. Agora a gravação leva o usuário que fez a chamada, e o servidor recusa outra conta.
+  - **SEC2-04 (baixo, decisão pendente):** o Supabase não revoga um token de acesso já emitido: uma cópia do cookie vale até 1 h depois do "Sair" (o proxy e o banco só conferem a assinatura e a validade). Mitigação aplicada: cookies HttpOnly. Opções em `docs/DECISIONS.md`.
+  - **SEC2-05 (informativo, decidido):** o "Sair" encerrava a sessão em todos os aparelhos do usuário (escopo global padrão). O fundador decidiu: só neste aparelho (escopo local, que apaga a sessão local antes de chamar o servidor).
+- A parte c do F8 da revisão anterior (sessão expirada mostrava a mensagem de conexão) foi superada pelo SEC2-02.
+
+## Terceira revisão de segurança do app da Sprint 03 (2026-12-18)
+- **Método:** sondas reais na build de produção e no Supabase local sobre as correções da segunda revisão (proxy, cookies, "Sair"), com um verificador independente para cada achado.
+- **Resultado:** 5 baixos e 4 informativos, todos confirmados.
+  - **Corrigidos:** o "Sair" ainda usava o escopo global (SEC3-AUTH-01; agora local, como o fundador decidiu); a resposta do "Sair" não expirava os cookies, porque o `Max-Age=0` se perdia na junção de cookies do Next (02; agora com data no passado); com o servidor de autenticação fora, o "Sair" levava cerca de 50 s (03; agora no máximo 3 s, e o proxy não renova a sessão nessa rota); cookies sem o atributo Secure (04; agora Secure em HTTPS); a troca de senha sem sessão mostrava um erro genérico (05; agora exige a sessão e leva ao login); X-Forwarded-Host com vários valores (06); "Sair" sem rede mostrava a página de erro do navegador (08).
+  - **Não corrigido:** cookies do código PKCE de fluxos de e-mail antigos ficam no navegador (07); a correção depende de uma opção experimental do auth-js.
+  - **Já conhecido:** um token de acesso copiado continua valendo (e gravando) até vencer, mesmo depois do "Sair" (09 = SEC2-04).
 
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
@@ -110,3 +171,5 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 - Exclusão definitiva de aluno a pedido do titular (LGPD): ainda não existe; a interface só arquiva. Precisa de fluxo próprio e auditado antes do piloto com dados reais.
 - Backups/PITR exigem plano pago do Supabase (D8).
 - Revisão humana de segurança antes do piloto real.
+- Um token de acesso já emitido vale até vencer (1 h), mesmo depois do "Sair", e também grava (SEC2-04 e SEC3-AUTH-09): decidir o prazo do token ao criar o Supabase de produção.
+- Chamada: sem a defesa no banco contra a inversão de marcações (decisão pendente em `docs/DECISIONS.md`), uma resposta perdida com o servidor processando fora de ordem, ou outra conta conectada na mesma aba sem recarregar, ainda pode deixar uma marcação errada sem aviso. São casos raros; recomendação: a defesa no banco antes do piloto.

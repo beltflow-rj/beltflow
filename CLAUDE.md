@@ -13,7 +13,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Atualize DECISIONS e CHANGELOG. Não declare conclusão sem evidências.
 - Explicações em português do Brasil; nomes de arquivos, funções, variáveis, tabelas e colunas em inglês.
 - Não faça push, merge ou deploy sem autorização expressa do fundador.
-- **Contas e nuvem:** a BeltFlow usa só contas e projetos próprios. Nunca use projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow é https://beltflow-theta.vercel.app/ (criada pelo fundador em 18/12/2026; publica o `main`); o Supabase da BeltFlow ainda não existe, então tudo roda no Supabase local. No GitHub, só a conta `vertionstack-art`.
+- **Contas e nuvem:** a BeltFlow usa só contas e projetos próprios. Nunca use projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow é https://beltflow-theta.vercel.app/ (criada pelo fundador em 18/12/2026; publica o `main`); o Supabase da BeltFlow ainda não existe, então tudo roda no Supabase local (o fundador decidiu criá-lo só depois que tudo estiver redondo, de preferência uma semana antes do piloto). No GitHub, só a conta `vertionstack-art`.
 - **Todos os arquivos do projeto ficam no repositório:** contratos, relatórios, capturas e scripts de verificação que importam vão para o repositório (em geral `docs/`), nunca só em pastas temporárias.
 - **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
@@ -21,7 +21,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Sprints concluídas:**
   - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
-- **Em andamento:** **Sprint 03** (turmas, horários, aulas e frequência), plano aprovado "como proposto" em 18/12/2026, na branch local `feature/sprint-03-classes`. Banco pronto e commitado; camada do app em construção. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
+- **Aguardando aprovação:** **Sprint 03** (turmas, horários, aulas e frequência), concluída localmente em 18/12/2026 na branch local `feature/sprint-03-classes`, com três rodadas de revisão e verificação completa (relatório `docs/sprints/SPRINT_03.md`). Proposta do plano da Sprint 04 (graduação) em `docs/sprints/SPRINT_04_PLAN.md`. Próximo pedido do fundador: proposta de design a partir das referências em `docs/design/referencias/`, para aprovação antes de mexer nas telas. Estado e próximos passos: `docs/PROJECT_MEMORY.md`, seções 0 e 10A.
 - **Pendências do fundador:** confirmar as decisões das Sprints 02 e 03 tomadas sem ele (`docs/DECISIONS.md`).
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026.

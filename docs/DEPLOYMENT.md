@@ -1,5 +1,5 @@
 # Configuração de GitHub, Supabase e Vercel
-Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Decisão do fundador: o Supabase na nuvem só será criado depois que tudo estiver redondo (de preferência uma semana antes do piloto, para testar e-mails, links de login, desempenho no celular e backup no ambiente real). Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
 1. Usar só a conta `vertionstack-art` (dona do repositório) nesta máquina. A conta `telesouttax`, também logada no GitHub CLI, é de outra empresa: não dar acesso a ela nem usá-la na BeltFlow.
@@ -18,6 +18,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
    `insert into public.platform_admins (user_id) select id from auth.users where email = '<seu-email>';`
 7. Rodar o Security Advisor do painel e anexar o resultado ao relatório da sprint.
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
+9. Authentication → Sessions (Sprint 03, decisão SEC2-04 em `docs/DECISIONS.md`): decidir o prazo do token de acesso (JWT expiry). O Supabase não revoga um token já emitido: uma cópia do cookie vale até o fim desse prazo, mesmo depois do "Sair" (o padrão é 1 h). Um prazo menor reduz essa janela, mas renova a sessão com mais frequência; os pedidos de renovação saem do servidor do app (Vercel), e o Supabase limita as renovações por IP. Os cookies de sessão do app já são HttpOnly.
 
 ## Vercel
 > **Situação em 18/12/2026, tarde:**
