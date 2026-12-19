@@ -65,11 +65,21 @@ const SPRINT_06A: Permission[] = [
 ];
 // Sprint 06b (histórico de alterações), testada abaixo e no db-mirror.
 const SPRINT_06B: Permission[] = ["seeAudit"];
+// Sprint 07a (portal), testadas em portal-permissions.test.ts e no db-mirror.
+const SPRINT_07A: Permission[] = ["managePortalAccess", "seePortalAccess", "verifyGuardianLink"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a e 06b", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b e 07a", () => {
     expect(Object.keys(can).sort()).toEqual(
-      [...SPRINT_02, ...SPRINT_03, ...SPRINT_04, ...SPRINT_05, ...SPRINT_06A, ...SPRINT_06B].sort(),
+      [
+        ...SPRINT_02,
+        ...SPRINT_03,
+        ...SPRINT_04,
+        ...SPRINT_05,
+        ...SPRINT_06A,
+        ...SPRINT_06B,
+        ...SPRINT_07A,
+      ].sort(),
     );
   });
 
