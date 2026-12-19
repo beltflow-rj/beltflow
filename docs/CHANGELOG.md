@@ -1,7 +1,8 @@
 # Changelog
 
-## Não lançado — Design v2: fundação
+## Não lançado — Design v2 (referências do fundador e o Beltinho)
 ### Alterado
+- **Todas as telas no v2** (Alunos, Turmas, Frequência e chamada, Graduações, Certificados, Financeiro e Planos, Configurações, Professores, Equipe, plataforma, conta, telas de entrada e páginas de erro): título grande com no máximo uma ação laranja, cartão de destaque com o Beltinho na pose do assunto, listas leves com avatar e faixa desenhada (ponteira e graus) igual em todo o app, botões em pílula, "Chamada em dia" em laranja. Relatório: `docs/sprints/DESIGN_V2_REPORT.md`.
 - **Moldura do app:** barra lateral branca com o logotipo, o cartão da academia, os grupos Academia, Ferramentas e Configurações e, no rodapé, a conta e o "Sair". Item ativo em pílula azul-marinho. No celular, cabeçalho compacto e o menu numa folha. Rótulos novos: "Visão geral", "Frequência", "Graduações"; "Certificados" entra no menu. As rotas não mudaram.
 - **Visão geral:** título grande, "Novo aluno" em laranja, cartão de destaque com a saudação, a data e a ação do momento (com o Beltinho), "Agenda de hoje" com o professor de cada aula, e os indicadores no novo cartão (ícone, rótulo e número grande), com os mesmos dados de antes.
 - **Tokens:** cartões de 24 px com sombra suave, laranja #E45735 na ação principal, tons suaves dos ícones.
