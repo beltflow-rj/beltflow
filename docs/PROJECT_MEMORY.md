@@ -2,13 +2,19 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, tarde. **O fundador autorizou os PRs:** PR #7 (defesa da chamada) e PR #8 (Sprint 05) abertos para `develop`, com CI verde. **Merge só com nova autorização**: primeiro o #7, depois o #8.
+> **Última atualização:** 19/12/2026, tarde. **PRs #7 (defesa da chamada, `d036d2e`) e #8 (Sprint 05, `ead98c6`) mergeados em `develop`** com autorização do fundador; CI do `develop` verde. **Sprint 06a (certificados) em andamento** na `feature/sprint-06a-certificates`, com 5 agentes em paralelo (design, PDF, banco, app, telas) seguindo `docs/sprints/sprint-06/CONTRACT_06A.md`.
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
+### Sprint 06a em andamento (19/12, tarde)
+- **Decisões do fundador (19/12):** dividir em 06a e 06b; certificado na troca de faixa e nos graus só se a academia pedir (ligado pela equipe BeltFlow); **vários modelos de certificado e o dono edita por dentro da BeltFlow** (D-S6-3, muda a decisão de 18/12 só para o certificado; interpretação do Claude em `DECISIONS.md`, para confirmar); histórico de alterações só para o dono.
+- **Contrato entre as frentes:** `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`): 3 modelos (`classic`, `modern`, `minimal`), `certificate_settings` versionada e editada pelo dono, logo no bucket `academy-assets` com políticas iguais às do `student-photos` (sem chave de serviço), migration `20261224000100_certificates.sql`, pgTAP 26, PDF gerado na hora.
+- **Frentes (agentes em segundo plano, cada uma com arquivos próprios):** DESIGN (maquetes em `docs/design/certificado/` com `LAYOUT_SPEC.md`), PDF (biblioteca, Manrope estática, `src/lib/certificates/*`), BANCO (única que roda `db:reset`/`test:db`), APP (permissões, DAL, actions, rotas de PDF), TELAS. O coordenador integra, roda `npm run check`, E2E, revisões e relatório.
+- **Falta do fundador na 06a:** aprovar as maquetes dos 3 modelos antes da versão final do PDF.
+
 ### Retomar daqui (atualizado em 19/12/2026, manhã)
-**Estado do Git (19/12, tarde)**
+**Estado do Git (19/12, tarde, antes dos merges; os PRs #7 e #8 já entraram)**
 - `develop` tem as Sprints 01 a 04. O check externo "Vercel" (`vertion-stack/beltflow`) falha também nos PRs #7 e #8 e segue com o fundador.
 - **PR #7** https://github.com/vertionstack-art/beltflow/pull/7 (`feature/attendance-ordering` → `develop`) e **PR #8** https://github.com/vertionstack-art/beltflow/pull/8 (`feature/sprint-05-finance` → `develop`), abertos em 19/12 com autorização do fundador. CI verde nos dois (lint, tipos, unitários, build, migrations e pgTAP). **Merge só com nova autorização, o #7 primeiro**; enquanto o #7 não entra, o diff do #8 mostra também os commits da defesa.
 - Os dois PRs nasceram com conflito no `docs/DECISIONS.md` (o merge do PR #6 confirmou a S4-SEC-01 e registrou a aprovação da Sprint 04 e do plano da Sprint 05). Resolvido sem reescrever histórico: merge do `develop` na defesa (`037bf43`) e da defesa na Sprint 05 (`84df243`). Só documentação mudou.
