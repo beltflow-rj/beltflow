@@ -2,7 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
-import { BeltInfo } from "@/components/graduation/belt-graphic";
+import { BeltInfo } from "@/components/students/belt-chip";
 import { studentPath } from "@/lib/classes/paths";
 import {
   type EligibilityRow,

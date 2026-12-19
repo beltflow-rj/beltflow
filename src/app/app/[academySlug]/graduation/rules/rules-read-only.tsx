@@ -1,6 +1,6 @@
 import { CircleCheck, CircleMinus } from "lucide-react";
 
-import { BeltInfo } from "@/components/graduation/belt-graphic";
+import { BeltInfo } from "@/components/students/belt-chip";
 import type { BeltLevel } from "@/lib/data/graduation";
 import type { BeltTrack } from "@/lib/graduation/official-rules";
 import {

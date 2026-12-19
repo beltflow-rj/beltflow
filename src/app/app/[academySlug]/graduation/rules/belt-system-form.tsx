@@ -6,7 +6,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { get, useFieldArray, useForm } from "react-hook-form";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
-import { BeltInfo } from "@/components/graduation/belt-graphic";
+import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { saveBeltSystemAction } from "@/features/graduation/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";

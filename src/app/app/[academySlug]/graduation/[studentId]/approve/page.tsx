@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BeltInfo } from "@/components/graduation/belt-graphic";
+import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { approveGraduationAction } from "@/features/graduation/actions";

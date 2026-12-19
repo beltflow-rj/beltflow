@@ -33,7 +33,7 @@ import {
   periodText,
   splitCandidates,
 } from "@/components/certificates/view";
-import { BeltInfo } from "@/components/graduation/belt-graphic";
+import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
