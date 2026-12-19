@@ -44,6 +44,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261225000100_audit_feed.sql",
   "supabase/migrations/20261226000100_portal.sql",
   "supabase/migrations/20261226000200_portal_today_pending.sql",
+  "supabase/migrations/20261226000300_portal_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -62,6 +63,8 @@ const MIGRATIONS = [
 // a mutar a versão em vigor, nela. P01 a P10: papéis das RPCs e da RLS dos convites (db-mirror)
 // e o mapa do histórico das colunas novas (audit-map). SQL07AT recria portal_overview,
 // portal_schedule e portal_contexts (o "hoje" e a linha pendente): P10 muta a versão em vigor, nela.
+// SQL07AR (correções das revisões da 07a) recria create_portal_invitation, revoke_portal_invitation
+// e verify_guardian_link: P01 a P03 mutam a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -79,6 +82,7 @@ const [
   SQL06B,
   SQL07A,
   SQL07AT,
+  SQL07AR,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -895,19 +899,19 @@ const MUTATIONS = [
   // Sprint 07a: portais (papéis no db-mirror; mapa do histórico no audit-map.test.ts).
   [
     "P01 create_portal_invitation aceita o professor",
-    SQL07A,
+    SQL07AR,
     "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
     "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
   ],
   [
     "P02 revoke_portal_invitation aceita o professor",
-    SQL07A,
+    SQL07AR,
     "perform private.require_role(v_inv.academy_id, array['owner', 'admin']::public.academy_role[]);",
     "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
   [
     "P03 verify_guardian_link aceita o professor",
-    SQL07A,
+    SQL07AR,
     "perform private.require_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
     "perform private.require_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],

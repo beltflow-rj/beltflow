@@ -877,7 +877,8 @@ grant select on public.audit_logs to authenticated;`,
 // no aceite, e-mail livre e não confirmado, ninguém confere o próprio vínculo, conferência, marca
 // de responsável legal, 18 anos, cancelado, arquivado, slug, grants e RLS dos convites, papéis,
 // triggers da conferência e dos convites, responsável que decide sobre o filho, token em hash,
-// validade, uso único, período da frequência, certificado cancelado, linha pendente e histórico.
+// validade, uso único, período da frequência, certificado cancelado, linha pendente e histórico;
+// e as correções das revisões (arquivo 30, S145 em diante).
 const CREATE_INV = "public.create_portal_invitation(uuid, text, uuid)";
 const ACCEPT_INV = "public.accept_portal_invitation(text, text)";
 const VERIFY = "public.verify_guardian_link(uuid, uuid)";
@@ -888,6 +889,11 @@ const OWN_STUDENT = "private.acts_on_own_student(uuid)";
 const CONTEXTS = "public.portal_contexts()";
 const P_ATTENDANCE = "public.portal_attendance(text, uuid, date, date)";
 const P_SNAPSHOT = "public.portal_certificate_snapshot(text, uuid)";
+const P_CERTS = "public.portal_certificates(text, uuid)";
+const REVOKE_INV = "public.revoke_portal_invitation(uuid)";
+const GUARDIAN_EMAIL = "private.guardians_email_changed()";
+const STUDENT_EMAIL = "private.students_email_changed()";
+const LOGO = "private.portal_can_read_certificate_logo(text)";
 
 const PORTAL = [
   [
@@ -995,17 +1001,99 @@ const PORTAL = [
   ["S141 conta em duas fichas de responsável", "drop index public.guardians_academy_profile_idx;"],
   [
     "S142 frequência sem o limite de 91 dias",
-    replaceInFunction("S142", P_ATTENDANCE, " or p_to - p_from > 90 then", " then"),
+    replaceInFunction("S142", P_ATTENDANCE, " or p_to - p_from > 90\n", "\n"),
   ],
   [
     "S143 PDF do certificado cancelado pelo portal",
-    replaceInFunction("S143", P_SNAPSHOT, "and c.academy_id = v_academy and c.revoked_at is null;", "and c.academy_id = v_academy;"),
+    replaceInFunction("S143", P_SNAPSHOT, "and c.academy_id = v_academy and c.revoked_at is null and g.voided_at is null;",
+      "and c.academy_id = v_academy and g.voided_at is null;"),
   ],
   [
     "S144 pessoa do portal vira Equipe BeltFlow",
     replaceInFunction("S144", ACTOR_NAME,
       "and exists (select 1 from public.portal_invitations pi\n                     where pi.academy_id = p_academy_id and pi.accepted_by = p_actor_id)\n      then case",
       "and false\n      then case"),
+  ],
+  // Correções das revisões (migration 20261226000300, arquivo 30): uma sabotagem por correção.
+  [
+    "S145 confere o próprio vínculo antes de ligar a conta (e-mail do cadastro)",
+    replaceInFunction("S145", VERIFY, "or (g.email is not null and g.email = private.current_user_email())", "or false"),
+  ],
+  [
+    "S146 aceite mantém a conferência feita pela própria conta",
+    replaceInFunction("S146", ACCEPT_INV, "and sg.verified_by = v_uid;", "and false;"),
+  ],
+  [
+    "S147 conferência feita pela própria conta dá visibilidade",
+    replaceInFunction("S147", CAN_SEE, "and sg.verified_by is distinct from g.profile_id", ""),
+  ],
+  [
+    "S148 quem criou o convite o aceita",
+    replaceInFunction("S148", ACCEPT_INV, "if v_inv.created_by = v_uid then raise exception 'portal_invitation_own'; end if;", ""),
+  ],
+  [
+    "S149 e-mail do responsável trocado mantém a conta ligada",
+    replaceInFunction("S149", GUARDIAN_EMAIL,
+      "update public.guardians g set profile_id = null where g.id = new.id and g.profile_id is not null;", ""),
+  ],
+  [
+    "S150 e-mail do aluno trocado mantém a conta ligada",
+    replaceInFunction("S150", STUDENT_EMAIL,
+      "update public.students s set profile_id = null where s.id = new.id and s.profile_id is not null;", ""),
+  ],
+  [
+    "S151 revogar o acesso mantém a conferência",
+    replaceInFunction("S151", REVOKE_ACCESS,
+      "where sg.guardian_id = p_target_id and sg.academy_id = p_academy_id and sg.verified_at is not null;", "where false;"),
+  ],
+  [
+    "S152 revogar convite revela o id de outra academia",
+    replaceInFunction("S152", REVOKE_INV, "if not found or not private.is_academy_member(v_inv.academy_id) then", "if not found then"),
+  ],
+  [
+    "S153 conferir vínculo revela o aluno de outra academia",
+    replaceInFunction("S153", VERIFY, "if not found or not private.is_academy_member(v_academy) then", "if not found then"),
+  ],
+  [
+    "S154 frequência aceita período antigo",
+    replaceInFunction("S154", P_ATTENDANCE, " or p_from < v_today - 91", ""),
+  ],
+  [
+    "S155 frequência aceita fim no futuro",
+    replaceInFunction("S155", P_ATTENDANCE, " or p_to > v_today + 1", ""),
+  ],
+  [
+    "S156 lista de certificados com graduação anulada",
+    replaceInFunction("S156", P_CERTS, "\n      and g.voided_at is null", ""),
+  ],
+  [
+    "S157 PDF do certificado de graduação anulada",
+    replaceInFunction("S157", P_SNAPSHOT, " and g.voided_at is null;", ";"),
+  ],
+  [
+    "S158 logo do certificado de graduação anulada",
+    replaceInFunction("S158", LOGO, "\n      and g.voided_at is null", ""),
+  ],
+  [
+    "S159 aluno sem conta ligada (só o e-mail) decide sobre si",
+    replaceInFunction("S159", OWN_STUDENT, "or (s.email is not null and s.email = private.current_user_email())", "or false"),
+  ],
+  [
+    "S160 professor pai sem conta ligada decide sobre o filho",
+    replaceInFunction("S160", OWN_STUDENT, "or (g.email is not null and g.email = private.current_user_email())", "or false"),
+  ],
+  [
+    "S161 convite sem a validade na resposta",
+    replaceInFunction("S161", CREATE_INV, "return query select v_id, v_token, v_expires;", "return query select v_id, v_token, null::timestamptz;"),
+  ],
+  ["S162 sem o índice da policy do logo", "drop index public.certificates_logo_path_idx;"],
+  [
+    "S163 e-mail e conta do aluno trocados juntos desligam a conta nova",
+    replaceInFunction("S163", STUDENT_EMAIL, "if new.profile_id is not distinct from old.profile_id then", "if true then"),
+  ],
+  [
+    "S164 e-mail e conta do responsável trocados juntos desligam a conta nova",
+    replaceInFunction("S164", GUARDIAN_EMAIL, "if new.profile_id is not distinct from old.profile_id then", "if true then"),
   ],
 ];
 
@@ -1062,7 +1150,7 @@ const GROUPS = [
   },
   {
     sprint: "07a",
-    files: ["18_graduation_rules", "26_certificates", "27_certificates_review", "29_portal"],
+    files: ["18_graduation_rules", "26_certificates", "27_certificates_review", "29_portal", "30_portal_review"],
     sabotages: PORTAL,
   },
 ];
