@@ -2434,6 +2434,19 @@ describe("regras das RPCs = regras do TypeScript", () => {
       body: column("body"),
     };
     expect(certificateSettingsSchema.safeParse(defaults).success).toBe(true);
+    // A academia nova (trigger, 20261224000400) grava o texto dela, que também passa no Zod.
+    const trigger = fn("private.init_certificate_settings");
+    const body = sqlString(
+      group(
+        find(
+          trigger,
+          new RegExp(String.raw`values\s*\(\s*new\.id\s*,\s*${SQL_STRING}`, "i"),
+          "o texto",
+        ),
+      ),
+    );
+    expect(body).toBe("Certificamos que {nome} recebeu a {faixa} em {data}, na {academia}.");
+    expect(certificateSettingsSchema.safeParse({ ...defaults, body }).success).toBe(true);
   });
 
   it("as 6 RPCs dos certificados têm execute só para authenticated", () => {

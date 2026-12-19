@@ -239,7 +239,7 @@ Todas as travas de linha são `FOR NO KEY UPDATE` (não conflitam com as FKs nem
 - Mensalidade cancelada por engano não é gerada de novo para a mesma assinatura e mês.
 
 ## Estado implementado (Sprint 06a — certificados, em andamento)
-Migrations `20261224000100_certificates.sql`, `20261224000200_certificate_candidates_student.sql` (filtro por aluno, pedido da frente TELAS) e `20261224000300_certificates_review_fixes.sql` (correções da revisão do banco; não destrutiva: recria funções e acrescenta dois triggers). Contrato: `docs/sprints/sprint-06/CONTRACT_06A.md`, seções 1 a 3. O PDF não é guardado: sai na hora do snapshot.
+Migrations `20261224000100_certificates.sql`, `20261224000200_certificate_candidates_student.sql` (filtro por aluno, pedido da frente TELAS) e `20261224000300_certificates_review_fixes.sql` (correções da revisão do banco; não destrutiva: recria funções e acrescenta dois triggers). `20261224000400_certificate_default_text.sql` (revisão de UX M7; não destrutiva) recria só `private.init_certificate_settings`: a versão 1 das academias novas sai com o texto "Certificamos que {nome} recebeu a {faixa} em {data}, na {academia}." (o padrão da coluna `body` continua o antigo e não é usado por outro caminho; academias existentes e certificados emitidos não mudam). Contrato: `docs/sprints/sprint-06/CONTRACT_06A.md`, seções 1 a 3. O PDF não é guardado: sai na hora do snapshot.
 
 ### Tabelas
 | Tabela | Campos principais | Acesso |

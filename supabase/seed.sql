@@ -490,7 +490,7 @@ declare
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
   perform public.save_certificate_settings(v_academy, 'modern', '#1E40AF', 'Certificado de Graduação',
-    'Certificamos que {nome} foi graduado(a) na {faixa} em {data}, na {academia}, em {cidade}.',
+    'Certificamos que {nome} recebeu a {faixa} em {data}, na {academia}.',
     'Linhagem Demo de Jiu-Jitsu (fictícia)',
     '[{"name": "Mestre Demo (teste)", "role": "Mestre responsável"}]'::jsonb, null);
 

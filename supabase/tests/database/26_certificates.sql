@@ -153,7 +153,7 @@ select results_eq(
   $$ select template_key, accent_color, title, body, extra_signatures, lineage_line, logo_path from public.certificate_settings
      where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and version = 1 $$,
   $$ values ('classic'::text, '#1D4ED8'::text, 'Certificado de Graduação'::text,
-             'Certificamos que {nome} foi graduado(a) na {faixa} em {data}, na {academia}.'::text, '[]'::jsonb, null::text, null::text) $$,
+             'Certificamos que {nome} recebeu a {faixa} em {data}, na {academia}.'::text, '[]'::jsonb, null::text, null::text) $$,
   'A13: academia nova nasce com a versão 1 do padrão (trigger)');
 select results_eq($$ select academy_id, version from public.certificate_settings
   where academy_id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') order by academy_id $$,
