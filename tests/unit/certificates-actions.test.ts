@@ -105,8 +105,39 @@ function form(values: Record<string, string | File>): FormData {
   return data;
 }
 
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d];
-const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1];
+// Cabeçalhos legíveis: assinatura + IHDR (PNG) e SOF0 (JPEG), com as dimensões.
+function pngHeader(width: number, height: number, interlace = 0): number[] {
+  const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  return [
+    ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    ...[0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52],
+    ...be32(width),
+    ...be32(height),
+    8,
+    6,
+    0,
+    0,
+    interlace,
+  ];
+}
+function jpegHeader(width: number, height: number): number[] {
+  return [
+    0xff,
+    0xd8,
+    0xff,
+    0xc0,
+    0,
+    0x11,
+    8,
+    height >> 8,
+    height & 255,
+    width >> 8,
+    width & 255,
+    3,
+  ];
+}
+const PNG = pngHeader(400, 200);
+const JPEG = jpegHeader(400, 200);
 const GIF = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0];
 const WEBP = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
 
@@ -492,6 +523,25 @@ describe("modelo do certificado e o logo", () => {
     expect(result.fieldErrors?.logo).toBeDefined();
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "PNG de 16000 × 16000 (cabe em 1 MB, mas vira gigabytes ao decodificar)",
+      pngHeader(16000, 16000),
+      "image/png",
+    ],
+    ["PNG entrelaçado", pngHeader(400, 200, 1), "image/png"],
+    ["JPEG de 3000 × 100", jpegHeader(3000, 100), "image/jpeg"],
+    [
+      "PNG sem IHDR legível",
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d],
+      "image/png",
+    ],
+  ])("%s é recusado antes do envio", async (_label, signature, type) => {
+    const result = await save({ logo: image(signature, type) });
+    expect(result.status).toBe("error");
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 
   it("acima de 1 MB é recusado; exatamente 1 MB passa", async () => {

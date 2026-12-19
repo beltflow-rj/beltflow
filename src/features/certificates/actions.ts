@@ -19,6 +19,11 @@ import {
   CERTIFICATE_SETTINGS_FIELDS,
   certificateSettingsSchema,
 } from "@/lib/certificates/settings-schema";
+import {
+  CERTIFICATE_LOGO_MAX_SIDE,
+  isSafeLogoImage,
+  readLogoImageInfo,
+} from "@/lib/certificates/logo-image";
 import { RENDER_VERSION } from "@/lib/certificates/types";
 import { studentPath, ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
@@ -175,6 +180,7 @@ type LogoChoice =
 const LOGO_MESSAGES = {
   tooLarge: `O logo pode ter até ${CERTIFICATE_LOGO_MAX_BYTES / (1024 * 1024)} MB.`,
   wrongType: "Use um logo PNG ou JPG.",
+  tooManyPixels: `O logo pode ter até ${CERTIFICATE_LOGO_MAX_SIDE} × ${CERTIFICATE_LOGO_MAX_SIDE} pixels, sem entrelaçamento. Reduza a imagem e envie de novo.`,
   uploadFailed: "Não foi possível enviar o logo. Tente de novo.",
 } as const;
 
@@ -205,6 +211,11 @@ async function chooseLogo(
     const type = CERTIFICATE_LOGO_TYPES.find((t) => t === detected);
     if (!type || (file.type !== "" && file.type !== type))
       return { ok: false, message: LOGO_MESSAGES.wrongType };
+    // Teto de pixels pelo cabeçalho: um PNG pequeno em bytes pode virar gigabytes ao ser
+    // decodificado na geração do PDF.
+    const info = readLogoImageInfo(bytes);
+    if (!info || info.type !== type) return { ok: false, message: LOGO_MESSAGES.wrongType };
+    if (!isSafeLogoImage(info)) return { ok: false, message: LOGO_MESSAGES.tooManyPixels };
     // Nome novo a cada envio (sem upsert): as versões antigas e os certificados já emitidos
     // continuam apontando para o arquivo delas.
     const path = `${academyId}/certificate-logo-${randomUUID()}.${LOGO_EXTENSIONS[type]}`;

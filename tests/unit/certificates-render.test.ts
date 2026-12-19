@@ -230,6 +230,24 @@ describe("renderCertificatesPdf: estrutura e texto", () => {
     );
     expect(junk).not.toMatch(/\/Subtype \/Image/);
   });
+
+  it("logo gigante em pixels ou entrelaçado sai fora do PDF, sem decodificar (decompression bomb)", async () => {
+    // Cabeçalho de um PNG de 16000 × 16000: o renderizador não pode tentar decodificá-lo.
+    const header = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0,
+      0x3e, 0x80, 0, 0, 0x3e, 0x80, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    const huge = latin1(await renderCertificatesPdf([item(BASE, { logo: header })]));
+    expect(huge).not.toMatch(/\/Subtype \/Image/);
+    const interlaced = new Uint8Array(
+      await sharp({ create: { width: 40, height: 20, channels: 4, background: "#C1121F" } })
+        .png({ progressive: true })
+        .toBuffer(),
+    );
+    expect(interlaced[28]).toBe(1);
+    const withInterlaced = latin1(await renderCertificatesPdf([item(BASE, { logo: interlaced })]));
+    expect(withInterlaced).not.toMatch(/\/Subtype \/Image/);
+  });
 });
 
 describe("renderCertificatesPdf: nomes e glifos", () => {

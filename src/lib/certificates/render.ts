@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import PDFDocument from "pdfkit";
 
+import { isSafeLogoImage, readLogoImageInfo } from "@/lib/certificates/logo-image";
 import { templateFor } from "@/lib/certificates/templates";
 import {
   CertificateGlyphError,
@@ -39,13 +40,18 @@ function drawRevokedStamp(page: Page): void {
   page.doc.restore();
 }
 
-/** Logo como data URI (o pdfkit embute uma vez só o mesmo texto). Só PNG e JPEG. */
+/**
+ * Logo como data URI (o pdfkit embute uma vez só o mesmo texto). Só PNG e JPEG legíveis, sem
+ * entrelaçamento e dentro do teto de pixels: o pdfkit decodifica a imagem inteira de forma
+ * síncrona, e um logo gravado direto no Storage não passou pela conferência do envio. Fora disso,
+ * o certificado sai sem logo (em vez de travar o servidor).
+ */
 function logoDataUri(logo: Uint8Array | null): string | null {
   if (!logo || logo.length < 8) return null;
-  const isPng = logo[0] === 0x89 && logo[1] === 0x50 && logo[2] === 0x4e && logo[3] === 0x47;
-  const isJpeg = logo[0] === 0xff && logo[1] === 0xd8 && logo[2] === 0xff;
-  if (!isPng && !isJpeg) return null;
-  return `data:image/${isPng ? "png" : "jpeg"};base64,${Buffer.from(logo).toString("base64")}`;
+  const info = readLogoImageInfo(logo);
+  if (!isSafeLogoImage(info)) return null;
+  const subtype = info.type === "image/png" ? "png" : "jpeg";
+  return `data:image/${subtype};base64,${Buffer.from(logo).toString("base64")}`;
 }
 
 /** Resumo estável dos itens: entra no /Info (Keywords) e, por ele, no /ID do arquivo. */
