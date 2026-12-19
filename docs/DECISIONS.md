@@ -292,3 +292,4 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | Sprint 03 | **Aprovada.** Push da `feature/sprint-03-classes` e PR para `develop` autorizados (merge só com nova autorização) |
 | Defesa no banco contra a inversão de marcações | **Opção A, antes do piloto**, numa etapa própria depois da Sprint 04 (ver a terceira revisão da Sprint 03, acima) |
 | Plano da Sprint 04 e D-S4-0 | **Plano aprovado; começar com o padrão IBJJF editável.** As regras de graduação do fundador, quando chegarem, prevalecem sobre o padrão |
+| Personalização de cada academia | **A BeltFlow faz a personalização, não a academia.** A academia manda o material (logo, fotos e o resto) e a nossa equipe aplica. Consequência a planejar quando a sprint chegar: um lugar no app para guardar e aplicar esse material, só com acesso da equipe BeltFlow (provavelmente no painel da plataforma, do Super Admin), sem tela de personalização para o dono da academia |
