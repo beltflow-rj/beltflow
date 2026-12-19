@@ -2,6 +2,7 @@
 
 import { SlidersHorizontal } from "lucide-react";
 import Form from "next/form";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { FinanceSheet } from "@/components/finance/invoices/finance-sheet";
@@ -9,7 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { AUDIT_KIND_LABELS, AUDIT_KINDS, type AuditFilters } from "@/lib/audit/domain";
+import {
+  AUDIT_KIND_LABELS,
+  AUDIT_KINDS,
+  type AuditFilters,
+  type AuditKind,
+} from "@/lib/audit/domain";
+import { cn } from "@/lib/utils";
 
 type Props = {
   /** Endereço da página (o formulário é um GET para ela). */
@@ -19,24 +26,34 @@ type Props = {
   today: string;
   /** Resumo dos filtros em uso, para o botão do celular. */
   summary: string;
+  /** O período é o padrão (não vai para a URL das pílulas). */
+  defaultPeriod: boolean;
 };
 
-/** Os campos do filtro. `prefix` separa os ids do formulário da tela e do da folha. */
-function Fields({
+/** A pílula: azul-marinho quando escolhida, branca com contorno fino quando não (como em Alunos). */
+const PILL =
+  "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3";
+const PILL_ON = "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]";
+const PILL_OFF = "bg-card ring-border hover:bg-muted text-foreground ring-1";
+
+const KIND_OPTIONS: { value: AuditKind | null; label: string }[] = [
+  { value: null, label: "Todos os tipos" },
+  ...AUDIT_KINDS.map((kind) => ({ value: kind, label: AUDIT_KIND_LABELS[kind] })),
+];
+
+/** Período e pessoa (os campos de texto e a lista). `prefix` separa os ids da tela e da folha. */
+function PeriodAndPerson({
   prefix,
   filters,
   actors,
   today,
   stacked,
-}: Omit<Props, "action" | "summary"> & {
-  prefix: string;
-  stacked: boolean;
-}) {
+}: Pick<Props, "filters" | "actors" | "today"> & { prefix: string; stacked: boolean }) {
   const field = "grid gap-1.5";
   const width = stacked ? "w-full" : "w-44";
   return (
     <>
-      <div className={field}>
+      <div className={cn(field, stacked ? "grid-cols-1" : null)}>
         <Label htmlFor={`${prefix}-from`}>De</Label>
         <Input
           id={`${prefix}-from`}
@@ -44,7 +61,7 @@ function Fields({
           type="date"
           defaultValue={filters.from}
           max={today}
-          className={`h-11 ${width}`}
+          className={cn("h-11 rounded-full px-4", width)}
         />
       </div>
       <div className={field}>
@@ -55,16 +72,16 @@ function Fields({
           type="date"
           defaultValue={filters.to}
           max={today}
-          className={`h-11 ${width}`}
+          className={cn("h-11 rounded-full px-4", width)}
         />
       </div>
-      <div className={field}>
+      <div className={cn(field, stacked ? null : "min-w-0")}>
         <Label htmlFor={`${prefix}-person`}>Pessoa</Label>
         <NativeSelect
           id={`${prefix}-person`}
           name="person"
           defaultValue={filters.actorId ?? ""}
-          className={stacked ? "" : "w-52"}
+          className={stacked ? "" : "w-56"}
         >
           <option value="">Todas as pessoas</option>
           {actors.map((actor) => (
@@ -74,50 +91,79 @@ function Fields({
           ))}
         </NativeSelect>
       </div>
-      <div className={field}>
-        <Label htmlFor={`${prefix}-kind`}>Tipo</Label>
-        <NativeSelect
-          id={`${prefix}-kind`}
-          name="kind"
-          defaultValue={filters.kind ?? ""}
-          className={stacked ? "" : "w-56"}
-        >
-          <option value="">Todos os tipos</option>
-          {AUDIT_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {AUDIT_KIND_LABELS[kind]}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
     </>
   );
 }
 
 /**
- * Filtros do histórico (período, pessoa e tipo), num formulário GET: o filtro fica na URL e a
- * página relê no servidor. Da tela média em diante, os campos ficam à vista; no celular, um botão
- * "Filtros" abre uma folha de baixo com os mesmos campos.
+ * Filtros do histórico (tipo, período e pessoa), todos na URL: a página relê no servidor.
+ * Telas médias em diante: o tipo em pílulas (um toque filtra) e, embaixo, o período e a pessoa
+ * com "Filtrar". Celular: um botão "Filtros: …" abre a folha de baixo com tudo, o tipo também em
+ * pílulas (rádios), e "Ver alterações".
  */
-export function AuditFiltersForm({ action, filters, actors, today, summary }: Props) {
+export function AuditFiltersForm({
+  action,
+  filters,
+  actors,
+  today,
+  summary,
+  defaultPeriod,
+}: Props) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
 
+  const kindHref = (kind: AuditKind | null) => {
+    const usp = new URLSearchParams();
+    if (!defaultPeriod) {
+      usp.set("from", filters.from);
+      usp.set("to", filters.to);
+    }
+    if (filters.actorId) usp.set("person", filters.actorId);
+    if (kind) usp.set("kind", kind);
+    const qs = usp.toString();
+    return qs ? `${action}?${qs}` : action;
+  };
+
   return (
     <>
-      <Form action={action} className="hidden flex-wrap items-end gap-3 sm:flex">
-        <Fields prefix="audit" filters={filters} actors={actors} today={today} stacked={false} />
-        <Button type="submit" variant="outline" className="h-11 px-4">
-          Filtrar
-        </Button>
-      </Form>
+      <div className="hidden min-w-0 gap-4 sm:grid">
+        <ul aria-label="Tipo de alteração" className="flex flex-wrap gap-2">
+          {KIND_OPTIONS.map((option) => {
+            const active = option.value === filters.kind;
+            return (
+              <li key={option.label}>
+                <Link
+                  href={kindHref(option.value)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(PILL, active ? PILL_ON : PILL_OFF)}
+                >
+                  {option.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <Form action={action} className="flex flex-wrap items-end gap-3">
+          {filters.kind ? <input type="hidden" name="kind" value={filters.kind} /> : null}
+          <PeriodAndPerson
+            prefix="audit"
+            filters={filters}
+            actors={actors}
+            today={today}
+            stacked={false}
+          />
+          <Button type="submit" variant="outline" className="bg-card h-11 rounded-full px-5">
+            Filtrar
+          </Button>
+        </Form>
+      </div>
 
       <div className="min-w-0 sm:hidden">
         <Button
           ref={opener}
           type="button"
           variant="outline"
-          className="h-11 w-full max-w-full min-w-0 justify-start px-4"
+          className="bg-card h-11 w-full max-w-full min-w-0 justify-start rounded-full px-4"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
@@ -131,11 +177,49 @@ export function AuditFiltersForm({ action, filters, actors, today, summary }: Pr
             opener.current?.focus();
           }}
           title="Filtrar o histórico"
-          description="Escolha o período (até 1 ano), a pessoa e o tipo de alteração."
+          description="Escolha o tipo de alteração, o período (até 1 ano) e a pessoa."
         >
-          <Form action={action} className="grid gap-4" onSubmit={() => setOpen(false)}>
-            <Fields prefix="audit-sheet" filters={filters} actors={actors} today={today} stacked />
-            <Button type="submit" className="h-11">
+          <Form action={action} className="grid gap-5" onSubmit={() => setOpen(false)}>
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-sm font-semibold">Tipo</legend>
+              <div className="flex flex-wrap gap-2">
+                {KIND_OPTIONS.map((option) => {
+                  const id = `audit-sheet-kind-${option.value ?? "all"}`;
+                  return (
+                    <span key={option.label} className="contents">
+                      <input
+                        id={id}
+                        type="radio"
+                        name="kind"
+                        value={option.value ?? ""}
+                        defaultChecked={option.value === filters.kind}
+                        className="peer sr-only"
+                      />
+                      <label
+                        htmlFor={id}
+                        className={cn(
+                          PILL,
+                          PILL_OFF,
+                          "peer-checked:bg-brand peer-checked:ring-brand peer-focus-visible:ring-ring/50 cursor-pointer peer-checked:text-white peer-focus-visible:ring-3",
+                        )}
+                      >
+                        {option.label}
+                      </label>
+                    </span>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="grid gap-4">
+              <PeriodAndPerson
+                prefix="audit-sheet"
+                filters={filters}
+                actors={actors}
+                today={today}
+                stacked
+              />
+            </div>
+            <Button type="submit" className="bg-brand h-11 rounded-full text-white">
               Ver alterações
             </Button>
           </Form>
