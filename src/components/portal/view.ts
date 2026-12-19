@@ -1,5 +1,10 @@
 import { addDaysIso, WEEKDAY_LABELS, WEEKDAY_SHORT_LABELS } from "@/lib/classes/domain";
-import { type InvoiceDisplayStatus, type InvoiceStatus, isOverdue } from "@/lib/finance/domain";
+import {
+  formatCompetence,
+  type InvoiceDisplayStatus,
+  type InvoiceStatus,
+  isOverdue,
+} from "@/lib/finance/domain";
 
 // Textos e caminhos do portal do aluno e do responsável (Sprint 07a), sem dependência de servidor.
 // Testado em tests/unit/portal-view.test.ts. Datas sempre AAAA-MM-DD na data local da academia
@@ -64,9 +69,14 @@ export function pickStudent<T extends { studentId: string }>(
 
 // ---------------------------------------------------------------- textos
 
-/** "Oss, Lucas!" com o primeiro nome (ignora o que não começa com letra, como "(fictício)"). */
+/** Primeiro nome (ignora o que não começa com letra, como "(fictício)"); sem nome, "". */
+export function firstName(fullName: string): string {
+  return fullName.split(/\s+/).find((w) => /^\p{L}/u.test(w)) ?? "";
+}
+
+/** "Oss, Lucas!" com o primeiro nome; sem nome, "Oss!". */
 export function portalGreeting(fullName: string): string {
-  const first = fullName.split(/\s+/).find((w) => /^\p{L}/u.test(w)) ?? "";
+  const first = firstName(fullName);
   return first ? `Oss, ${first}!` : "Oss!";
 }
 
@@ -173,4 +183,10 @@ export function groupScheduleByWeekday(
 export function formatClassCount(n: number): string {
   if (n === 0) return "Nenhuma aula";
   return n === 1 ? "1 aula" : `${n} aulas`;
+}
+
+/** "2026-12" (ou "2026-12-05") → "Dezembro de 2026": título do mês nas listas. */
+export function formatMonthHeading(yearMonth: string): string {
+  const text = formatCompetence(`${yearMonth.slice(0, 7)}-01`);
+  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
 }
