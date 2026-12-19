@@ -45,6 +45,10 @@ export function unknownBodyFields(body: string): string[] {
   return [...new Set(unknown)];
 }
 
+/** Logo: PNG ou JPEG até 1 MB (o tipo é conferido pelos bytes, não pelo que o navegador diz). */
+export const CERTIFICATE_LOGO_MAX_BYTES = 1024 * 1024;
+export const CERTIFICATE_LOGO_TYPES = ["image/png", "image/jpeg"] as const;
+
 /** Campos do formulário (FormData) do modelo do certificado. */
 export const CERTIFICATE_SETTINGS_FIELDS = [
   "templateKey",
