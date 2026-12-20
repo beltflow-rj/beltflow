@@ -67,8 +67,14 @@ export function ProofList({
 }) {
   const head = numeratorLabel.charAt(0).toLocaleUpperCase("pt-BR") + numeratorLabel.slice(1);
   const cash = MONEY[metric] ?? null;
+  // A data que acompanha o valor só ganha coluna quando diz algo além da data do registro (na
+  // inadimplência, o registro já é o vencimento).
+  const showRelated = !!cash && rows.some((r) => r.relatedOn && r.relatedOn !== r.occurredOn);
   const counted = rows.filter((r) => !r.observing);
   const observing = rows.length - counted.length;
+  // Em dinheiro, o valor já diz se entra na conta: a coluna de sim/não só fica para os "em
+  // observação".
+  const showYesNo = !cash || observing > 0;
   const numTotal = counted.reduce((sum, r) => sum + (r.numWeight ?? (r.inNumerator ? 1 : 0)), 0);
   const denTotal = counted.reduce((sum, r) => sum + (r.denWeight ?? 1), 0);
   const totalText = cash
@@ -110,10 +116,13 @@ export function ProofList({
               <p className="text-sm tabular-nums">
                 {cash.denLabel ? `${cash.denLabel}: ${money(row.denWeight)}. ` : null}
                 {cash.numLabel}: {money(row.numWeight)}
-                {row.relatedOn ? `. ${cash.dateLabel}: ${formatDateBR(row.relatedOn)}` : null}.
+                {showRelated && row.relatedOn
+                  ? `. ${cash.dateLabel}: ${formatDateBR(row.relatedOn)}`
+                  : null}
+                .
               </p>
             ) : null}
-            <InNumerator row={row} label={head} />
+            {showYesNo ? <InNumerator row={row} label={head} /> : null}
           </li>
         ))}
       </ul>
@@ -133,9 +142,11 @@ export function ProofList({
             </th>
             {cash ? (
               <>
-                <th scope="col" className="py-2 pr-4 font-semibold">
-                  {cash.dateLabel}
-                </th>
+                {showRelated ? (
+                  <th scope="col" className="py-2 pr-4 font-semibold">
+                    {cash.dateLabel}
+                  </th>
+                ) : null}
                 {cash.denLabel ? (
                   <th scope="col" className="py-2 pr-4 text-right font-semibold">
                     {cash.denLabel}
@@ -146,9 +157,11 @@ export function ProofList({
                 </th>
               </>
             ) : null}
-            <th scope="col" className="py-2 font-semibold">
-              {head}
-            </th>
+            {showYesNo ? (
+              <th scope="col" className="py-2 font-semibold">
+                {head}
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody className="divide-border/70 divide-y">
@@ -161,18 +174,22 @@ export function ProofList({
               </td>
               {cash ? (
                 <>
-                  <td className="text-muted-foreground py-3 pr-4 tabular-nums">
-                    {row.relatedOn ? formatDateBR(row.relatedOn) : "Sem data"}
-                  </td>
+                  {showRelated ? (
+                    <td className="text-muted-foreground py-3 pr-4 tabular-nums">
+                      {row.relatedOn ? formatDateBR(row.relatedOn) : "Sem data"}
+                    </td>
+                  ) : null}
                   {cash.denLabel ? (
                     <td className="py-3 pr-4 text-right tabular-nums">{money(row.denWeight)}</td>
                   ) : null}
                   <td className="py-3 pr-4 text-right tabular-nums">{money(row.numWeight)}</td>
                 </>
               ) : null}
-              <td className="py-3">
-                <InNumerator row={row} label={head} compact />
-              </td>
+              {showYesNo ? (
+                <td className="py-3">
+                  <InNumerator row={row} label={head} compact />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
@@ -183,12 +200,12 @@ export function ProofList({
             </th>
             {cash ? (
               <>
-                <td className="py-3 pr-4" />
+                {showRelated ? <td className="py-3 pr-4" /> : null}
                 {cash.denLabel ? (
                   <td className="py-3 pr-4 text-right tabular-nums">{money(denTotal)}</td>
                 ) : null}
                 <td className="py-3 pr-4 text-right tabular-nums">{money(numTotal)}</td>
-                <td className="py-3" />
+                {showYesNo ? <td className="py-3" /> : null}
               </>
             ) : (
               <td className="py-3 tabular-nums">{totalText}</td>

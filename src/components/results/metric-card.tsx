@@ -63,10 +63,12 @@ export function MetricCard({
   const detail = formatMetricDetail(result);
   const headingId = `metrica-${result.metric}`;
   const period = `${windowText(result.windowStart, result.windowEnd)}${inProgress ? " (mês em andamento)" : ""}. ${info.window}`;
-  const definitions = (
+  // No bloco que abre e fecha, o título "Como é calculado" já está no botão: o termo fica só para
+  // o leitor de tela.
+  const definitions = (inDetails: boolean) => (
     <dl className="grid gap-2 text-sm">
       <div className="grid gap-0.5">
-        <dt className="font-semibold">Como é calculado</dt>
+        <dt className={inDetails ? "sr-only" : "font-semibold"}>Como é calculado</dt>
         <dd className="text-muted-foreground text-pretty">{info.definition}</dd>
       </div>
       <div className="grid gap-0.5">
@@ -125,7 +127,7 @@ export function MetricCard({
         </dl>
       ) : null}
 
-      <div className="max-sm:hidden">{definitions}</div>
+      <div className="max-sm:hidden">{definitions(false)}</div>
       <details className="group sm:hidden">
         <summary className="focus-visible:ring-ring/50 -mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden">
           Como é calculado
@@ -134,7 +136,7 @@ export function MetricCard({
             aria-hidden
           />
         </summary>
-        <div className="pt-2">{definitions}</div>
+        <div className="pt-1">{definitions(true)}</div>
       </details>
 
       {info.causalNote ? (
