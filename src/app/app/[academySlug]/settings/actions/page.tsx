@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { AlertSettingsForm } from "@/components/actions/settings-form";
 import { TemplateForm, TemplateView } from "@/components/actions/template-form";
-import { THRESHOLDS } from "@/components/actions/view";
+import { THRESHOLDS, thresholdValueText } from "@/components/actions/view";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { saveAlertSettingsAction, saveMessageTemplateAction } from "@/features/actions/actions";
@@ -19,8 +19,8 @@ import { formatDateBR, todayIn } from "@/lib/students/domain";
 export const metadata: Metadata = { title: "Ações: prazos e mensagens" };
 
 /**
- * Configurações → Ações (Sprint 08a, D-S8-2 e D-S8-14): os sinais ligados e os prazos de cada um, o
- * início do piloto e os modelos de mensagem com prévia. Só o dono muda (save_alert_settings e
+ * Configurações → Ações (Sprint 08a, D-S8-2 e D-S8-14): os sinais ligados e os prazos de cada um,
+ * desde quando a academia usa o BeltFlow e os modelos de mensagem com prévia. Só o dono muda (save_alert_settings e
  * save_message_template); o admin vê tudo só para ler, sem campo nem botão que não funcionaria.
  */
 export default async function ActionSettingsPage({
@@ -65,7 +65,11 @@ export default async function ActionSettingsPage({
           id="sinais"
           title="Sinais e prazos"
           icon={<BellRing />}
-          description="Desligue o que não ajuda a sua academia. O app olha os dados ao abrir as Ações."
+          description={
+            edit
+              ? "Desligue o que não ajuda a sua academia. O app olha os dados ao abrir as Ações."
+              : "Os sinais ligados e o prazo de cada um. Só o dono muda."
+          }
           roomy
         >
           {edit ? (
@@ -88,9 +92,8 @@ export default async function ActionSettingsPage({
                     {THRESHOLDS[kind].length > 0 ? (
                       <p className="text-muted-foreground text-sm">
                         {THRESHOLDS[kind]
-                          .map((t) => `${t.label}: ${settings[t.name] as number} ${t.unit}`)
-                          .join(". ")
-                          .replace(/ %/g, "%")}
+                          .map((t) => thresholdValueText(t, settings[t.name] as number))
+                          .join(". ")}
                         .
                       </p>
                     ) : null}
@@ -98,7 +101,7 @@ export default async function ActionSettingsPage({
                 ))}
               </ul>
               <p className="text-sm">
-                <span className="font-semibold">Início do piloto:</span>{" "}
+                <span className="font-semibold">Desde quando a academia usa o BeltFlow:</span>{" "}
                 {settings.pilotStartedOn ? formatDateBR(settings.pilotStartedOn) : "não marcado"}.
               </p>
             </div>
@@ -110,7 +113,11 @@ export default async function ActionSettingsPage({
           title="Mensagens prontas"
           icon={<MessageCircle />}
           tone="green"
-          description="O texto abre pronto no WhatsApp do seu aparelho, para você revisar e enviar. Para aluno menor, vai ao responsável legal."
+          description={
+            edit
+              ? "O texto abre pronto no WhatsApp do seu aparelho, para você revisar e enviar. Para aluno menor, vai ao responsável legal."
+              : "O texto abre pronto no WhatsApp do aparelho, para revisar e enviar. Para aluno menor, vai ao responsável legal. Só o dono muda os textos."
+          }
           roomy
           contentClassName="grid gap-8"
         >

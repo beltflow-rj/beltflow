@@ -12,7 +12,7 @@ import {
 } from "@/lib/actions/domain";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
-import { THRESHOLDS, type ThresholdField } from "./view";
+import { thresholdLabel, THRESHOLDS, type ThresholdField } from "./view";
 
 const FIELDS = [
   "absenceShortDays",
@@ -28,8 +28,8 @@ const FIELDS = [
 
 /**
  * Configurações → Ações, a parte dos sinais (só o dono salva; save_alert_settings): cada sinal
- * ligado ou desligado, com o prazo dele, e a data de início do piloto (a linha de base dos
- * Resultados). Num erro, os valores digitados voltam.
+ * ligado ou desligado, com o prazo dele, e desde quando a academia usa o BeltFlow (a linha de base
+ * dos Resultados). Num erro, os valores digitados voltam.
  */
 export function AlertSettingsForm({
   action,
@@ -38,7 +38,7 @@ export function AlertSettingsForm({
 }: {
   action: FormAction;
   settings: AlertSettings;
-  /** Hoje no fuso da academia: o início do piloto não pode estar no futuro. */
+  /** Hoje no fuso da academia: o início do uso do BeltFlow não pode estar no futuro. */
   today: string;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
@@ -83,7 +83,7 @@ export function AlertSettingsForm({
                       key={t.name}
                       id={`field-${t.name}`}
                       name={t.name}
-                      label={`${t.label} (${t.unit})`}
+                      label={thresholdLabel(t)}
                       hint={`De ${t.min} a ${t.max}.`}
                       type="number"
                       inputMode="numeric"
@@ -108,7 +108,7 @@ export function AlertSettingsForm({
       <Field
         id="field-pilotStartedOn"
         name="pilotStartedOn"
-        label="Início do piloto (opcional)"
+        label="Desde quando a academia usa o BeltFlow (opcional)"
         hint="Os Resultados mostram os números de antes e de depois desta data."
         type="date"
         max={today}

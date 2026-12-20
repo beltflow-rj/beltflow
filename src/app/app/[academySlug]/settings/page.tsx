@@ -152,7 +152,7 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
               title="Ações: prazos e mensagens"
               text={
                 can.configureActions(role)
-                  ? "Quando cada aviso aparece, o início do piloto e o texto das mensagens."
+                  ? "Quando cada aviso aparece, desde quando a academia usa o BeltFlow e o texto das mensagens."
                   : "Veja os prazos dos avisos e as mensagens. Só o dono muda."
               }
             />
