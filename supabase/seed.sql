@@ -914,3 +914,106 @@ begin
   perform public.dismiss_alert(v_academy, v_alert, 'handled_elsewhere', null);
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 08b — campeonatos (dados 100% fictícios)
+-- Catálogo da BeltFlow (pela Super Admin, platform_save_championship): só eventos FICTÍCIOS, com
+-- organizador da lista e link num domínio de teste (beltflow.test), que não existe. Um já realizado
+-- (com resultados), dois próximos (um sem conferência há 45 dias: "Conferido em" em destaque), um
+-- da federação estadual (RJ) e um cancelado. Evento da academia (pelo dono): um festival interno
+-- daqui a 15 dias, com interessados. Atletas e resultados (pelo dono e pelo professor):
+--   Bia (adulta, demo.aluno@) ouro e Davi (14 anos, responsável conferido demo.responsavel@) prata
+--   no evento realizado; Lia (9 anos, turma Kids do Professor Demo) confirmada no próximo, inscrita
+--   pelo professor; Leo (responsável NÃO conferido) participou: o portal dele não mostra nada.
+-- Sem peso medido: só o nome da divisão ("Pena", "Leve", "Galo"...). Datas a partir de hoje no fuso
+-- da academia: o seed não envelhece.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_super uuid := 'a0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_instructor uuid := 'b0000000-0000-4000-8000-000000000003';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_bia uuid;
+  v_davi uuid := 'c7a00000-0000-4000-8000-000000000036';
+  v_lia uuid := 'c7a00000-0000-4000-8000-000000000035';
+  v_leo uuid := 'c7a00000-0000-4000-8000-000000000039';
+  v_past uuid;
+  v_next uuid;
+  v_stale uuid;
+  v_state uuid;
+  v_cancelled uuid;
+  v_local uuid;
+  v_entry uuid;
+begin
+  select s.id into v_bia from public.students s where s.academy_id = v_academy and s.registration_number = 32;
+
+  -- Catálogo (Super Admin).
+  perform set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated')::text, true);
+  v_past := public.platform_save_championship(null, jsonb_build_object(
+    'name', 'Copa Fictícia de Inverno (seed)', 'organizer', 'other', 'city', 'Rio de Janeiro', 'state', 'RJ',
+    'starts_on', (v_today - 20)::text, 'ends_on', (v_today - 19)::text,
+    'registration_deadline', (v_today - 30)::text,
+    'official_url', 'https://campeonatos.beltflow.test/copa-ficticia-de-inverno', 'status', 'finished',
+    'notes', 'Evento fictício do seed local.'));
+  v_next := public.platform_save_championship(null, jsonb_build_object(
+    'name', 'Aberto Fictício Nacional (seed)', 'organizer', 'cbjj', 'city', 'São Paulo', 'state', 'SP',
+    'starts_on', (v_today + 30)::text, 'ends_on', (v_today + 31)::text,
+    'registration_deadline', (v_today + 20)::text,
+    'official_url', 'https://campeonatos.beltflow.test/aberto-ficticio-nacional', 'status', 'registration_open'));
+  v_stale := public.platform_save_championship(null, jsonb_build_object(
+    'name', 'Pan Fictício das Américas (seed)', 'organizer', 'ibjjf', 'city', 'Curitiba', 'state', 'PR',
+    'starts_on', (v_today + 90)::text, 'ends_on', (v_today + 92)::text,
+    'official_url', 'https://campeonatos.beltflow.test/pan-ficticio', 'status', 'announced'));
+  v_state := public.platform_save_championship(null, jsonb_build_object(
+    'name', 'Estadual Fictício do Rio (seed)', 'organizer', 'state_federation', 'organizer_state', 'RJ',
+    'city', 'Niterói', 'state', 'RJ', 'starts_on', (v_today + 45)::text, 'ends_on', (v_today + 45)::text,
+    'official_url', 'https://campeonatos.beltflow.test/estadual-ficticio-rio', 'status', 'announced'));
+  v_cancelled := public.platform_save_championship(null, jsonb_build_object(
+    'name', 'Copa Fictícia Cancelada (seed)', 'organizer', 'ajp', 'city', 'Belo Horizonte', 'state', 'MG',
+    'starts_on', (v_today + 60)::text, 'ends_on', (v_today + 60)::text,
+    'official_url', 'https://campeonatos.beltflow.test/copa-ficticia-cancelada', 'status', 'cancelled'));
+  -- Sem conferência há 45 dias (a tela destaca "Conferido em").
+  update public.championships set checked_at = now() - interval '45 days' where id = v_stale;
+
+  -- Evento da academia e os atletas (dono).
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  v_local := public.save_academy_championship(v_academy, null, jsonb_build_object(
+    'name', 'Festival Interno da Academia Demo (seed)', 'organizer', 'other', 'city', 'Rio de Janeiro', 'state', 'RJ',
+    'starts_on', (v_today + 15)::text, 'ends_on', (v_today + 15)::text,
+    'official_url', 'https://academia-demo.beltflow.test/festival-interno', 'status', 'registration_open',
+    'notes', 'Festival fictício: só alunos da casa.'));
+
+  v_entry := public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_past, 'student_id', v_bia, 'belt', 'purple', 'age_division', 'adult',
+    'weight_division', 'Pena', 'is_open_class', false, 'status', 'confirmed'));
+  perform public.record_competition_result(v_academy, v_entry, 'gold', 'Resultado fictício do seed.');
+  v_entry := public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_past, 'student_id', v_bia, 'belt', 'purple', 'age_division', 'adult',
+    'weight_division', 'Absoluto', 'is_open_class', true, 'status', 'confirmed'));
+  perform public.record_competition_result(v_academy, v_entry, 'bronze', null);
+  v_entry := public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_past, 'student_id', v_davi, 'belt', 'green', 'age_division', 'juvenile',
+    'weight_division', 'Leve', 'is_open_class', false, 'status', 'confirmed'));
+  perform public.record_competition_result(v_academy, v_entry, 'silver', null);
+  v_entry := public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_past, 'student_id', v_leo, 'belt', 'white', 'age_division', 'kids',
+    'weight_division', 'Galo', 'is_open_class', false, 'status', 'confirmed'));
+  perform public.record_competition_result(v_academy, v_entry, 'participated', null);
+
+  perform public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_next, 'student_id', v_bia, 'belt', 'purple', 'age_division', 'adult',
+    'weight_division', 'Pena', 'is_open_class', false, 'status', 'registered'));
+  perform public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_local, 'student_id', v_davi, 'belt', 'green', 'age_division', 'juvenile',
+    'weight_division', 'Leve', 'is_open_class', false, 'status', 'interested'));
+
+  -- O professor inscreve a Lia (turma Kids, dele) no próximo evento.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_instructor, 'role', 'authenticated')::text, true);
+  perform public.save_competition_entry(v_academy, null, jsonb_build_object(
+    'championship_id', v_next, 'student_id', v_lia, 'belt', 'grey_white', 'age_division', 'kids',
+    'weight_division', 'Pluma', 'is_open_class', false, 'status', 'confirmed'));
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;
