@@ -1,5 +1,4 @@
-import { ArrowRight, CircleAlert, Clock3, ShieldOff, Users } from "lucide-react";
-import Link from "next/link";
+import { CircleAlert, Clock3, ShieldOff, Users } from "lucide-react";
 
 import {
   academySubscriptionPath,
@@ -11,6 +10,8 @@ import {
 } from "@/lib/billing/domain";
 import type { BillingBanner } from "@/lib/data/subscription";
 import { cn } from "@/lib/utils";
+
+import { BannerLink } from "./banner-link";
 
 /**
  * A frase de apoio de cada aviso (a primeira linha vem de bannerText, em domain.ts). Na suspensa e
@@ -104,13 +105,7 @@ export function BillingBannerStrip({
               </p>
             </div>
             {link ? (
-              <Link
-                href={`${academySubscriptionPath(slug)}${link.hash}`}
-                className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
-              >
-                {link.label}
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
+              <BannerLink path={academySubscriptionPath(slug)} hash={link.hash} label={link.label} />
             ) : null}
           </div>
         );
