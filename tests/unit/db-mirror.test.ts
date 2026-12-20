@@ -363,6 +363,9 @@ for (const [file, list] of statementsByFile) {
       policies.set(`${group(policyCreated, 2)}:${group(policyCreated, 1)}`, statement);
     else if (policyDropped)
       policies.delete(`${group(policyDropped, 2)}:${group(policyDropped, 1)}`);
+    // Só a volatilidade (Sprint 08a): não muda corpo, papéis nem grants que este teste compara.
+    else if (/^alter\s+function\s+[\w.]+\([^)]*\)\s+(volatile|stable|immutable)$/i.test(statement))
+      continue;
     else if (/^alter\s+(policy|type|function)\b/i.test(statement))
       throw new Error(`Este teste ainda não lê "${statement.slice(0, 60)}...": ajuste o leitor.`);
   }
