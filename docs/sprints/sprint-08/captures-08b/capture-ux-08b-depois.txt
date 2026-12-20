@@ -1,0 +1,53 @@
+--- Observações automáticas (depois) ---
+dono-desktop: topo do primeiro evento = 460 px
+dono-desktop-campeonatos-lista: alvos < 44px: nenhum
+dono-desktop: realizado, topo dos atletas = 284, da inscrição = 1350
+dono-desktop-evento-realizado: alvos < 44px: nenhum
+dono-desktop-evento-realizado: ações laranja visíveis = 0
+dono-desktop: seletor de alunos (42): Ana Almeida (fictício), Azul, matrícula 0020 | Bruno Nogueira (fictício), Amarela, matrícula 0003 | Bruno Nogueira (fictício), Preta, 3º grau, matrícula 0023 | Caio Dezoito (fictício), matrícula 0038
+dono-desktop: mensagem do aluno vazio = Escolha o aluno.
+dono-desktop-inscrever-aberta: ações laranja visíveis = 0
+dono-desktop: próximo, linhas com a nota "outra turma" = 0
+dono-desktop-evento-catalogo-proximo: ações laranja visíveis = 1
+dono-desktop: rótulos cortados no quadro = nenhum
+dono-desktop-resultados-prova-frequencia: alvos < 44px: nenhum
+dono-desktop: Novo interessado antes {"turma":"454c9f41-23bc-49fe-9bce-457f3bf8ab2f","periodo":"afternoon","origem":"instagram"} depois do erro {"turma":"454c9f41-23bc-49fe-9bce-457f3bf8ab2f","periodo":"afternoon","origem":"instagram"} (mantém)
+professor-desktop: topo do primeiro evento = 460 px
+professor-desktop-campeonatos-lista: alvos < 44px: nenhum
+professor-desktop: realizado, topo dos atletas = 284, da inscrição = 1046
+professor-desktop-evento-realizado: alvos < 44px: nenhum
+professor-desktop-evento-realizado: ações laranja visíveis = 0
+professor-desktop: seletor de alunos (8): Bruno Nogueira (fictício), Amarela, matrícula 0003 | Diego Lima (fictício), Amarela e branca, 3º grau, matrícula 0009 | Eduarda Gomes (fictício), Branca, 2º grau, matrícula 0012 | Gabriela Esteves (fictício), Branca, 3º grau, matrícula 0018
+professor-desktop: mensagem do aluno vazio = Escolha o aluno.
+professor-desktop-inscrever-aberta: ações laranja visíveis = 0
+professor-desktop: próximo, linhas com a nota "outra turma" = 1
+professor-desktop-evento-catalogo-proximo: ações laranja visíveis = 1
+professor-desktop: rótulos cortados no quadro = nenhum
+aluno-desktop: cartões de "Copa Fictícia de Inverno (seed)" no portal = 1
+aluno-desktop-portal-campeonatos: alvos < 44px: nenhum
+dono-mobile: topo do primeiro evento = 563 px
+dono-mobile-campeonatos-lista: alvos < 44px: nenhum
+dono-mobile: realizado, topo dos atletas = 849, da inscrição = 1875
+dono-mobile-evento-realizado: alvos < 44px: nenhum
+dono-mobile-evento-realizado: ações laranja visíveis = 0
+dono-mobile: seletor de alunos (42): Ana Almeida (fictício), Azul, matrícula 0020 | Bruno Nogueira (fictício), Amarela, matrícula 0003 | Bruno Nogueira (fictício), Preta, 3º grau, matrícula 0023 | Caio Dezoito (fictício), matrícula 0038
+dono-mobile: mensagem do aluno vazio = Escolha o aluno.
+dono-mobile-inscrever-aberta: ações laranja visíveis = 0
+dono-mobile: próximo, linhas com a nota "outra turma" = 0
+dono-mobile-evento-catalogo-proximo: ações laranja visíveis = 1
+dono-mobile: rótulos cortados no quadro = nenhum
+dono-mobile-resultados-prova-frequencia: alvos < 44px: nenhum
+dono-mobile: Novo interessado antes {"turma":"454c9f41-23bc-49fe-9bce-457f3bf8ab2f","periodo":"afternoon","origem":"instagram"} depois do erro {"turma":"454c9f41-23bc-49fe-9bce-457f3bf8ab2f","periodo":"afternoon","origem":"instagram"} (mantém)
+professor-mobile: topo do primeiro evento = 503 px
+professor-mobile-campeonatos-lista: alvos < 44px: nenhum
+professor-mobile: realizado, topo dos atletas = 849, da inscrição = 1651
+professor-mobile-evento-realizado: alvos < 44px: nenhum
+professor-mobile-evento-realizado: ações laranja visíveis = 0
+professor-mobile: seletor de alunos (8): Bruno Nogueira (fictício), Amarela, matrícula 0003 | Diego Lima (fictício), Amarela e branca, 3º grau, matrícula 0009 | Eduarda Gomes (fictício), Branca, 2º grau, matrícula 0012 | Gabriela Esteves (fictício), Branca, 3º grau, matrícula 0018
+professor-mobile: mensagem do aluno vazio = Escolha o aluno.
+professor-mobile-inscrever-aberta: ações laranja visíveis = 0
+professor-mobile: próximo, linhas com a nota "outra turma" = 1
+professor-mobile-evento-catalogo-proximo: ações laranja visíveis = 1
+professor-mobile: rótulos cortados no quadro = nenhum
+aluno-mobile: cartões de "Copa Fictícia de Inverno (seed)" no portal = 1
+aluno-mobile-portal-campeonatos: alvos < 44px: nenhum
