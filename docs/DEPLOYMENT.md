@@ -24,6 +24,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
     - `public.refresh_alerts_nightly()` uma vez por dia de madrugada (ex.: `0 6 * * *` em UTC = 3h em São Paulo): a rodada completa de todas as academias ativas, com "pronto para avaliação" (o cálculo caro da Sprint 04, que saiu do caminho das páginas). Sem ela, a conferência roda quando o dono ou um professor aprovador abre a página Ações, uma vez por dia;
     - `public.purge_old_alerts()` uma vez por dia (ex.: `30 6 * * *`): apaga os avisos fechados há mais de 13 meses, com o histórico (D-S8-13). Os Resultados de meses além da guarda avisam "Dados de avisos apagados após 13 meses".
     Uma academia que falha na rodada fica com `alert_settings.last_refresh_error_at`; vale olhar essa coluna depois das primeiras noites.
+12. Sprint 09a (assinaturas): na produção, depois de aplicar as migrations, toda academia que já existir entra como **"Piloto"** (sem fatura). Antes de cobrar de verdade: escrever as **instruções de pagamento** e o **contato de suporte** em `/platform/billing-settings` (conta própria da BeltFlow, D-S9-15), conferir os preços dos planos em `/platform/plans` e resolver a nota fiscal e o contrato com o contador (fora do app).
 
 ## Vercel
 > **Situação em 18/12/2026, tarde:**

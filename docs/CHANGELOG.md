@@ -1,5 +1,20 @@
 # Changelog
 
+## Não lançado — Sprint 09a: assinaturas da BeltFlow com cobrança manual
+### Adicionado
+- **Planos** Belt Start, Pro e Elite (R$ 79,90 / 149,90 / 299,90; 50 / 200 / 500 alunos ativos), versionados; a assinatura guarda o preço contratado.
+- **Situação da academia:** piloto, em teste (14 dias), em dia, atrasada (calculada, carência de 5 dias), suspensa e encerrada, com histórico imutável.
+- **Plataforma:** `/platform/academies` (receita mensal contratada, recebido no mês, em aberto, testes acabando, filtros e "Gerar faturas do mês" com prévia), `/platform/academies/<slug>/subscription` (plano, teste, desconto, vencimento, faturas, pagamentos parciais, suspender, reativar, encerrar), `/platform/plans` e `/platform/billing-settings`.
+- **Dono:** Configurações → Assinatura (plano, situação, uso do limite, faturas, em aberto e "Como pagar"); faixa de aviso no topo do app.
+- **Banco:** `platform_plans`, `platform_subscriptions`, `platform_invoices`, `platform_payments`, `platform_subscription_events`, `platform_settings`; migrations `20261230000100` a `000300`.
+### Mudado
+- **Academia suspensa ou encerrada fica somente leitura:** o banco recusa toda gravação (`academy_suspended`) e o app troca os botões que gravam pelo aviso. Os pedidos de titular da LGPD continuam.
+- `create_academy` cria a assinatura em teste; as academias que já existiam entram como piloto.
+### Segurança
+- Guarda de escrita em todas as portas, verificado por teste de catálogo; cobrança só pela plataforma; o dono lê só a própria assinatura; plataforma sem dado de aluno; nenhum gateway nem botão "Pagar".
+### Testes
+- pgTAP 39, 40 e 41, sabotagens S459 em diante, mutações M39 em diante, `supabase/tests/perf/platform_overview.mjs` e `billing_concurrency.mjs`, E2E `billing` e `billing-mobile`. Relatório: `docs/sprints/SPRINT_09A.md`.
+
 ## Não lançado — Sprint 08b: campeonatos
 ### Adicionado
 - **Campeonatos** (`/app/<slug>/championships`): catálogo BeltFlow e eventos da academia, filtros, aviso "Confira sempre no site oficial", "Conferido em", ficha do evento com link oficial, inscrição por categoria, resultados e **quadro de medalhas** por ano.

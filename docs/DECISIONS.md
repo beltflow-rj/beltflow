@@ -442,3 +442,27 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Contrato `docs
 |---|---|
 | Plano da Sprint 09 | **Aprovado** (`docs/sprints/SPRINT_09_PLAN.md`) |
 | D-S9-0 a D-S9-16 | Todas com a recomendação do plano: dividir em 09a (assinaturas com cobrança manual, agora) e 09b (gateway, depois do piloto); planos Belt Start, Pro e Elite a R$ 79,90 / 149,90 / 299,90 com 50 / 200 / 500 alunos ativos, listando só recursos que existem; teste de 14 dias, extensível pela plataforma até 30 dias por vez; sem multa e juros; carência de 5 dias até "Atrasada", ajustável por academia; academia suspensa fica somente leitura, nada apagado; suspensão sempre manual com motivo; passar do limite de alunos só gera aviso; nenhum recurso bloqueado por plano na 09a; condição de cliente fundador como desconto com data de fim; nenhum gateway por ora; só o dono vê a assinatura; faturas no fuso de São Paulo com vencimento no dia do início, limitado a 28; preço por resultado só como hipótese; editor avançado e avaliação técnica em sprints próprias; instruções de pagamento escritas pelo fundador na plataforma; seed com uma academia em cada situação e a Demo em "piloto" |
+
+## Sprint 09a — assinaturas (decisões tomadas sem o fundador, 20/12/2026, **para o fundador confirmar**)
+Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da rodada de correção em `docs/sprints/sprint-09/REVIEWS_09A.md` (última seção).
+| Tema | Decisão |
+|---|---|
+| Leitura na academia suspensa | Nova porta `private.require_read_role`, sem o guarda; 22 funções de leitura passaram para ela |
+| Aceitar convite da equipe | Recusado na academia suspensa (ela não ganha gente nova); o guarda só é checado depois de conferir o convite |
+| Foto e logo | O guarda vale também no Storage (enviar e apagar) |
+| Teste pago | Teste cujo prazo acabou conta como "Em dia" (entra na receita contratada); estender o teste só enquanto ele está no prazo, e as faturas que venciam no dia seguinte ao fim antigo acompanham |
+| Reativar | Volta para piloto, teste (se ainda no prazo) ou em dia, conforme estava antes da suspensão; academia suspensa antes da 09a volta para piloto |
+| Fatura zerada | Desconto de 100% gera fatura já paga |
+| Início da cobrança | `billing_starts_on`: só gera faturas a partir dele; o mês aceito vai do anterior ao atual até o seguinte |
+| Vencimento | Padrão no dia seguinte ao fim do teste (até 28); fatura gerada depois do dia de vencimento vence em hoje + 7 dias |
+| Fatura cancelada | Não trava o mês: dá para emitir de novo |
+| Plano | Só a versão atual pode ser escolhida; na 09a todos os planos incluem todos os recursos (a tela diz isso) e o Elite soma o suporte prioritário |
+| LGPD na suspensa | Os cinco pedidos de titular continuam funcionando; descartar spam não |
+| Autor apagado | Os registros imutáveis aceitam só o autor indo para nulo quando a conta é apagada (vale também para `lead_events` e `student_status_events`) |
+| Histórico do dono | Sem linha vazia nem linha dupla da suspensão; motivo da suspensão com o rótulo |
+| Relógio de teste | `private.platform_today()` aceita `beltflow.test_today` só em sessões `postgres`/`supabase_admin` (pgTAP e scripts); a API nunca usa |
+| Somente leitura no app | As ações de criar somem e os botões que gravam viram o aviso "Academia suspensa: nada pode ser salvo" (nada de botão desabilitado sem explicação) |
+| Gerar faturas | Prévia antes de gravar; "Gerar fatura" por academia só fora do piloto, da suspensa e da encerrada |
+| Permissão nova | `can.seeBillingBanner` (todos os papéis), espelho de `academy_billing_banner` |
+| Formulários | O app exige motivo de 3 a 300 caracteres, pagamento até hoje e desconto com fim no futuro |
+
