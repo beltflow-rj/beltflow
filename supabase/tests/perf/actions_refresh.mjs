@@ -5,10 +5,16 @@
 // aberto e vencidas), 500 interessados (50 novos há mais de 24 h), 1.500 alunos com faixa
 // confirmada (o cálculo da elegibilidade da Sprint 04 roda para eles) e graduações recentes sem
 // certificado. Medido como o dono, com a RLS ligada (role authenticated), no próprio banco
-// (clock_timestamp antes e depois), com p_force (sem a trava de 10 minutos): 7 rodadas, vale a
-// mediana. A primeira rodada abre os avisos (o pior caso, uma vez); as outras são o caso de todo
-// dia (nada muda: idempotente). Meta: mediana abaixo de 500 ms. Também confere, com duas sessões
-// ao mesmo tempo (A2), que a corrida não duplica aviso. Tudo desfeito no fim: a academia sintética
+// (clock_timestamp antes e depois), 7 rodadas de cada, vale a mediana. Desde a revisão da 08a
+// (BD-M1) a rodada da página é LEVE (sem a elegibilidade da Sprint 04, que vai para a rodada da
+// madrugada e para refresh_graduation_alerts, uma vez por dia). Meta (A9): as DUAS rodadas da
+// página (forçada pelo dono e a de todo dia, sem p_force) com mediana abaixo de 500 ms; qualquer
+// uma acima reprova. A primeira forçada abre os avisos (o pior caso, uma vez); as outras são o
+// caso de todo dia (nada muda: idempotente). A conferência de "pronto para avaliação", a lista e o
+// contador também são medidos (a lista da Visão geral, com p_limit = 1, também tem de ficar abaixo
+// da meta). Corridas: duas sessões ao mesmo tempo não duplicam aviso e a segunda vê a primeira e
+// sai sem rodar (BD-B11); e uma ação registrada enquanto a rodada fecha o aviso vira "done"
+// (BD-B7). Tudo desfeito no fim: a academia sintética
 // é apagada (as tabelas imutáveis exigem um DELETE do superusuário com os gatilhos desligados só
 // nesta transação de limpeza). Só no Supabase local da BeltFlow (contêiner supabase_db_beltflow).
 // Uso: node supabase/tests/perf/actions_refresh.mjs   (saída 1 se passar da meta ou duplicar)
@@ -230,13 +236,17 @@ declare
   v_t0 timestamptz;
   v_full numeric[] := '{}';
   v_day numeric[] := '{}';
+  v_grad numeric[] := '{}';
   v_n integer;
   v_changes integer[] := '{}';
   v_day_changes integer[] := '{}';
+  v_grad_changes integer[] := '{}';
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', '${OWNER}', 'role', 'authenticated')::text, true);
-  -- Primeira do dia (ou forçada pelo dono): com a elegibilidade. A 1ª rodada abre os avisos.
+  -- A rodada forçada pelo dono (no máximo uma por minuto: o relógio da trava volta 2 minutos antes
+  -- de cada uma). A 1ª abre os avisos.
   for r in 1..7 loop
+    update public.alert_settings set last_refreshed_at = now() - interval '2 minutes' where academy_id = '${ACADEMY}';
     execute 'set local role authenticated';
     v_t0 := clock_timestamp();
     v_n := public.refresh_academy_alerts('${ACADEMY}', true);
@@ -254,12 +264,26 @@ begin
     v_day_changes := v_day_changes || v_n;
     execute 'reset role';
   end loop;
+  -- A conferência de "pronto para avaliação" (uma vez por dia; fora do caminho das páginas).
+  for r in 1..7 loop
+    update public.alert_settings set graduation_refreshed_on = null where academy_id = '${ACADEMY}';
+    execute 'set local role authenticated';
+    v_t0 := clock_timestamp();
+    v_n := public.refresh_graduation_alerts('${ACADEMY}');
+    v_grad := v_grad || round(extract(epoch from clock_timestamp() - v_t0) * 1000, 1);
+    v_grad_changes := v_grad_changes || v_n;
+    execute 'reset role';
+  end loop;
   raise notice 'COMPLETA|%|%', array_to_string(v_full, ';'), array_to_string(v_changes, ';');
   raise notice 'DIARIA|%|%', array_to_string(v_day, ';'), array_to_string(v_day_changes, ';');
+  raise notice 'PRONTOS|%|%', array_to_string(v_grad, ';'), array_to_string(v_grad_changes, ';');
   execute 'set local role authenticated';
   v_t0 := clock_timestamp();
   select count(*) into v_n from public.list_alerts('${ACADEMY}');
   raise notice 'LISTA|%|%', v_n, round(extract(epoch from clock_timestamp() - v_t0) * 1000, 1);
+  v_t0 := clock_timestamp();
+  select count(*) into v_n from public.list_alerts('${ACADEMY}', null, null, false, 1);
+  raise notice 'URGENTE|%|%', v_n, round(extract(epoch from clock_timestamp() - v_t0) * 1000, 1);
   v_t0 := clock_timestamp();
   perform * from public.alert_counts('${ACADEMY}');
   raise notice 'CONTADOR|%', round(extract(epoch from clock_timestamp() - v_t0) * 1000, 1);
@@ -269,17 +293,44 @@ select 'AVISOS|' || string_agg(kind || '=' || n, ', ' order by kind) from (
   select a.kind, count(*) n from public.alerts a where a.academy_id = '${ACADEMY}' and a.status = 'open' group by a.kind) x;
 `;
 
-// A2: duas sessões ao mesmo tempo, depois de apagar os avisos (as duas querem abrir os mesmos).
+// A2 e BD-B11: duas sessões ao mesmo tempo, sem forçar, depois de apagar os avisos e voltar o
+// relógio da trava (as duas querem rodar). A que pega a trava primeiro abre tudo; a outra espera,
+// vê que a primeira terminou e sai sem rodar (devolve 0 e não regrava last_refreshed_at: o
+// instante gravado é o da vencedora).
 const race = `${asOwner}
-select 'CORRIDA|' || public.refresh_academy_alerts('${ACADEMY}', true);`;
+select 'CORRIDA|' || public.refresh_academy_alerts('${ACADEMY}') || '|' || now();`;
 const resetAlerts = String.raw`
 begin;
 set local session_replication_role = replica;
 delete from public.alert_events where academy_id = '${ACADEMY}';
 delete from public.alerts where academy_id = '${ACADEMY}';
+update public.alert_settings set last_refreshed_at = now() - interval '11 minutes', last_refresh_error_at = null
+where academy_id = '${ACADEMY}';
 commit;`;
 const duplicates = `select 'DUPLICADOS|' || (count(*) - count(distinct dedupe_key)) || '|' || count(*)
-from public.alerts where academy_id = '${ACADEMY}';`;
+from public.alerts where academy_id = '${ACADEMY}';
+select 'GRAVADO|' || last_refreshed_at from public.alert_settings where academy_id = '${ACADEMY}';`;
+
+// BD-B7: uma sessão registra a ação num aviso de mensalidade (e segura a transação 1,5 s); a outra,
+// logo depois, roda a atualização que fecha esse aviso (a fatura foi paga). O fechamento espera a
+// trava do aviso e vê a ação: "done", nunca "resolved".
+const pickInvoiceAlert = `select 'ALVO|' || a.id || '|' || a.subject_id from public.alerts a
+where a.academy_id = '${ACADEMY}' and a.kind = 'invoice_overdue' and a.status = 'open'
+order by a.opened_at, a.id limit 1;`;
+const payAndUnlock = (invoice) => String.raw`
+begin;
+set local session_replication_role = replica;
+update public.invoices set status = 'paid', paid_cents = amount_cents where id = '${invoice}';
+update public.alert_settings set last_refreshed_at = now() - interval '2 minutes' where academy_id = '${ACADEMY}';
+commit;`;
+const slowAction = (alert) => `${asOwner}
+begin;
+select 'ACAO|' || public.act_on_alert('${ACADEMY}', '${alert}', 'whatsapp', 'message_sent', null);
+select pg_sleep(1.5);
+commit;`;
+const closingRefresh = `select pg_sleep(0.3);
+${asOwner}
+select 'FECHOU|' || public.refresh_academy_alerts('${ACADEMY}', true);`;
 
 console.log(psql(cleanup).includes("LIMPO") ? "Limpeza inicial ok." : "Limpeza inicial falhou.");
 let failed = false;
@@ -305,16 +356,23 @@ try {
     };
     const full = parse("COMPLETA");
     const daily = parse("DIARIA");
-    console.log(`Primeira do dia / forçada (com a elegibilidade), ms: ${full.ms.join(", ")}`);
+    const ready = parse("PRONTOS");
+    console.log(`Forçada pelo dono (rodada da página, leve), ms: ${full.ms.join(", ")}`);
     console.log(`  mudanças por rodada: ${full.changes.join(", ")} (a 1ª abre; as outras 0)`);
     console.log(`  1ª rodada (abre tudo): ${full.ms[0]} ms; mediana das 7: ${median(full.ms)} ms`);
     console.log(`Dia a dia (sem p_force, depois dos 10 minutos), ms: ${daily.ms.join(", ")}`);
     console.log(
       `  mudanças por rodada: ${daily.changes.join(", ")}; mediana: ${median(daily.ms)} ms`,
     );
+    console.log(
+      `Pronto para avaliação (refresh_graduation_alerts, 1x/dia, fora das páginas), ms: ${ready.ms.join(", ")}; mediana: ${median(ready.ms)} ms`,
+    );
     const list = /LISTA\|(\d+)\|([\d.]+)/.exec(out);
+    const urgent = /URGENTE\|(\d+)\|([\d.]+)/.exec(out);
     const counter = /CONTADOR\|([\d.]+)/.exec(out);
-    console.log(`list_alerts: ${list[1]} avisos em ${list[2]} ms; alert_counts: ${counter[1]} ms`);
+    console.log(
+      `list_alerts: ${list[1]} avisos em ${list[2]} ms; o mais urgente (p_limit 1): ${urgent[2]} ms; alert_counts: ${counter[1]} ms`,
+    );
     console.log(
       (out.split(/\r?\n/).find((line) => line.startsWith("AVISOS|")) ?? "").replace(
         "AVISOS|",
@@ -322,26 +380,65 @@ try {
       ),
     );
     console.log(
-      `\nMeta (A9): mediana abaixo de ${TARGET_MS} ms. Dia a dia: ${median(daily.ms)} ms; primeira do dia: ${median(full.ms)} ms.`,
+      `\nMeta (A9): as duas rodadas da página com mediana abaixo de ${TARGET_MS} ms. Forçada: ${median(full.ms)} ms; dia a dia: ${median(daily.ms)} ms. Visão geral (lista com p_limit 1): ${urgent[2]} ms.`,
     );
-    if (!(median(daily.ms) > 0 && median(daily.ms) < TARGET_MS)) failed = true;
-    if (median(full.ms) >= TARGET_MS)
-      console.log("AVISO: a rodada com a elegibilidade (uma vez por dia) passa da meta.");
-    if ([...full.changes.slice(1), ...daily.changes].some((n) => n !== "0")) {
+    for (const [label, ms] of [
+      ["forçada", median(full.ms)],
+      ["dia a dia", median(daily.ms)],
+      ["lista da Visão geral", Number(urgent[2])],
+    ])
+      if (!(ms > 0 && ms < TARGET_MS)) {
+        console.error(`REPROVADA: rodada ${label} com ${ms} ms (meta ${TARGET_MS} ms).`);
+        failed = true;
+      }
+    if (
+      [...full.changes.slice(1), ...daily.changes, ...ready.changes.slice(1)].some((n) => n !== "0")
+    ) {
       console.error("A atualização não é idempotente: rodadas seguidas mudaram alguma coisa.");
       failed = true;
     }
 
     psql(resetAlerts);
     const results = await Promise.all([psqlAsync(race), psqlAsync(race)]);
-    const counts = results.map(
-      (text) => /CORRIDA\|(\d+)/.exec(text)?.[1] ?? `erro: ${text.trim()}`,
-    );
-    const dup = /DUPLICADOS\|(\d+)\|(\d+)/.exec(psql(duplicates));
+    const runs = results.map((text) => /CORRIDA\|(\d+)\|(.+)/.exec(text));
+    const counts = runs.map((m, i) => m?.[1] ?? `erro: ${results[i].trim()}`);
+    const after = psql(duplicates);
+    const dup = /DUPLICADOS\|(\d+)\|(\d+)/.exec(after);
+    const saved = /GRAVADO\|(.+)/.exec(after)?.[1]?.trim();
+    const winner = runs.find((m) => m && m[1] !== "0");
+    const loser = runs.find((m) => m && m[1] === "0");
     console.log(
-      `\nCorrida (A2): duas sessões ao mesmo tempo mudaram ${counts.join(" e ")}; ${dup[2]} avisos, ${dup[1]} duplicados.`,
+      `\nCorrida (A2, BD-B11): duas sessões ao mesmo tempo mudaram ${counts.join(" e ")}; ${dup[2]} avisos, ${dup[1]} duplicados.`,
     );
-    if (dup[1] !== "0" || counts.some((c) => !/^\d+$/.test(c))) failed = true;
+    const sawAndLeft =
+      Boolean(winner && loser) &&
+      saved !== undefined &&
+      new Date(saved).getTime() === new Date(winner[2].trim()).getTime();
+    console.log(
+      `  a segunda vê a primeira e sai: ${sawAndLeft ? "sim" : "NÃO"} (last_refreshed_at = o instante da que rodou: ${saved})`,
+    );
+    if (dup[1] !== "0" || counts.some((c) => !/^\d+$/.test(c)) || !sawAndLeft) failed = true;
+
+    // BD-B7: a ação registrada enquanto a rodada fecha o aviso.
+    const target = /ALVO\|([0-9a-f-]+)\|([0-9a-f-]+)/.exec(psql(pickInvoiceAlert));
+    if (!target) {
+      console.error("Sem aviso de mensalidade aberto para a corrida da ação.");
+      failed = true;
+    } else {
+      psql(payAndUnlock(target[2]));
+      const [acted, closed] = await Promise.all([
+        psqlAsync(slowAction(target[1])),
+        psqlAsync(closingRefresh),
+      ]);
+      const status = psql(
+        `select 'SITUACAO|' || status from public.alerts where id = '${target[1]}';`,
+      );
+      const final = /SITUACAO\|(\w+)/.exec(status)?.[1];
+      console.log(
+        `Corrida (BD-B7): ação gravada ${/ACAO\|/.test(acted) ? "sim" : "NÃO"}; a rodada fechou ${/FECHOU\|(\d+)/.exec(closed)?.[1] ?? "?"} aviso(s); situação final: ${final} (esperado: done).`,
+      );
+      if (final !== "done") failed = true;
+    }
   }
 } finally {
   // PERF_KEEP=1 deixa a academia sintética no banco local, para investigar (apague com um db:reset).
