@@ -55,7 +55,7 @@
 - **FIX-TELAS concluída (20/12):** itens 26–41 (alcance por papel, último contato, lista de prova com valores, menu "Mais", textos de aluno e responsável, 404 real em Resultados via `x-beltflow-pathname` no `proxy.ts`); 76 capturas `-depois`.
 - **Verificação final (20/12):** check verde (2844 unitários), pgTAP 2325 em 37 arquivos, 347 sabotagens, 200 mutações, `db lint` ok, perf ok, E2E 188 passaram e 15 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_08A.md`.**
 - **Pendência levada para a 08b:** `academy_results_rows` devolver o id do aluno (link da lista de prova para a ficha).
-- **08b:** contrato pronto em `docs/sprints/sprint-08/CONTRACT_08B.md`; branch `feature/sprint-08b-championships` sai da 08a quando ela fechar.
+- **08b (EM ANDAMENTO desde 20/12, manhã):** branch `feature/sprint-08b-championships` criada a partir da 08a (`e521503`); contrato `docs/sprints/sprint-08/CONTRACT_08B.md`. Três frentes em paralelo: BANCO (dona também de `roles.ts`, `errors.ts`, `db-mirror.test.ts` e tipos; migrations `20261229000100_championships.sql` e `000200_results_rows_student.sql`, pgTAP 36), APP (DAL, domínio, ações) e TELAS (telas, portal, ficha, E2E; espera o aviso do coordenador para rodar o E2E).
 - **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
 ### 0.5 Pendências do fundador (consolidado)
