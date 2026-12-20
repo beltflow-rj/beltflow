@@ -1,7 +1,9 @@
 import {
+  type ChampionshipPhase,
   championshipsPath,
   isBrazilUf,
   isOrganizer,
+  ORGANIZER_LABELS,
   type BrazilUf,
   type Organizer,
 } from "@/lib/championships/domain";
@@ -105,6 +107,11 @@ export function hasFilters(f: ChampionshipFilters): boolean {
   return Boolean(f.state || f.organizer || f.month || f.past);
 }
 
+/** Quantos filtros estão ativos (o "Filtrar (n)" do celular). */
+export function activeFilterCount(f: ChampionshipFilters): number {
+  return [f.state, f.organizer, f.month, f.past].filter(Boolean).length;
+}
+
 /** "1 evento", "3 eventos". */
 export function countEvents(n: number): string {
   return `${n} ${n === 1 ? "evento" : "eventos"}`;
@@ -129,4 +136,32 @@ export function placeText(
 /** Medalhas por extenso, para leitor de tela e cartão: "2 ouros". */
 export function countLabel(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Quem organiza, numa frase: "da IBJJF", "da federação estadual (SP)", "de outro organizador". */
+function organizerPhrase(organizer: Organizer, organizerState: string | null): string {
+  switch (organizer) {
+    case "other":
+      return "de outro organizador";
+    case "state_federation":
+      return organizerState ? `da federação estadual (${organizerState})` : "da federação estadual";
+    default:
+      return `da ${ORGANIZER_LABELS[organizer]}`;
+  }
+}
+
+/**
+ * O subtítulo da ficha do evento, em frase natural (UX-B5): "Evento da IBJJF.", "Evento da
+ * academia, acontecendo agora.", "Evento de outro organizador, que já aconteceu.".
+ */
+export function eventSubtitle(
+  c: { isAcademyEvent: boolean; organizer: Organizer; organizerState: string | null },
+  phase: ChampionshipPhase,
+): string {
+  const who = c.isAcademyEvent
+    ? "Evento da academia"
+    : `Evento ${organizerPhrase(c.organizer, c.organizerState)}`;
+  if (phase === "ongoing") return `${who}, acontecendo agora.`;
+  if (phase === "past") return `${who}, que já aconteceu.`;
+  return `${who}.`;
 }
