@@ -436,3 +436,9 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Contrato `docs
 | Evento arquivado | Continua no histórico, mas sem o link oficial (o domínio pode ter mudado de dono) |
 | Formulários da 07b | "Novo interessado" e "Agendar aula" passam a manter as escolhas depois de um erro |
 | Evento em andamento ou passado | Atletas e resultados primeiro; a inscrição fica recolhida |
+
+## Sprint 09 — plano aprovado (20/12/2026)
+| Tema | Decisão do fundador |
+|---|---|
+| Plano da Sprint 09 | **Aprovado** (`docs/sprints/SPRINT_09_PLAN.md`) |
+| D-S9-0 a D-S9-16 | Todas com a recomendação do plano: dividir em 09a (assinaturas com cobrança manual, agora) e 09b (gateway, depois do piloto); planos Belt Start, Pro e Elite a R$ 79,90 / 149,90 / 299,90 com 50 / 200 / 500 alunos ativos, listando só recursos que existem; teste de 14 dias, extensível pela plataforma até 30 dias por vez; sem multa e juros; carência de 5 dias até "Atrasada", ajustável por academia; academia suspensa fica somente leitura, nada apagado; suspensão sempre manual com motivo; passar do limite de alunos só gera aviso; nenhum recurso bloqueado por plano na 09a; condição de cliente fundador como desconto com data de fim; nenhum gateway por ora; só o dono vê a assinatura; faturas no fuso de São Paulo com vencimento no dia do início, limitado a 28; preço por resultado só como hipótese; editor avançado e avaliação técnica em sprints próprias; instruções de pagamento escritas pelo fundador na plataforma; seed com uma academia em cada situação e a Demo em "piloto" |

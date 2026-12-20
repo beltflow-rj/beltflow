@@ -1,6 +1,6 @@
 # Sprint 09 — Plano: assinaturas da BeltFlow (09a) e pagamento online (09b)
 
-**Status:** **esperando a aprovação do fundador.** Nada foi implementado: nenhuma migration, nenhum código, nenhuma conta criada, nenhuma chave pedida.
+**Status:** **aprovado pelo fundador em 20/12/2026**, com todas as recomendações da seção 13. A 09a está em andamento na `feature/sprint-09a-billing`; a 09b espera a D-S9-10 (gateway), depois do piloto.
 **Base proposta:** `develop` depois do merge da 08a e da 08b (hoje elas estão só locais). Branches: `feature/sprint-09a-billing` e, se aprovada, `feature/sprint-09b-online-payment`.
 **Aceite do roadmap (item 9):** "Evolução comercial: assinaturas, editor avançado, avaliação técnica, pagamentos e Super Admin conforme capacidade; não bloquear piloto por recursos avançados".
 - **PRD, módulo Super Admin:** "Academias, planos, assinaturas, trials, cupons, suporte, feature flags, logs, métricas, eventos, status". **Fora do MVP:** "cobrança automática".
