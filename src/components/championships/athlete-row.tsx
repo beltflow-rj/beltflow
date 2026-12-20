@@ -1,4 +1,4 @@
-import { ChevronDown, Pencil, Trash2, Trophy } from "lucide-react";
+import { ChevronDown, Lock, Pencil, Trash2, Trophy } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -92,7 +92,7 @@ export function AthleteRow({
         <div className="grid min-w-0 gap-1.5">
           <Link
             href={studentHref}
-            className="focus-visible:ring-ring/50 w-fit rounded-md text-[0.9375rem] font-bold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+            className="focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 w-fit items-center rounded-md text-[0.9375rem] font-bold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-3"
           >
             {entry.studentName}
           </Link>
@@ -109,6 +109,15 @@ export function AthleteRow({
           ) : null}
         </div>
       </div>
+
+      {manage && !controls ? (
+        // Quem marca atletas mas não pode mexer nesta inscrição (o professor, com aluno de turma de
+        // outro professor): a linha diz por que não há controles (UX-M3).
+        <p className="text-muted-foreground flex items-start gap-2 text-sm" data-entry-readonly>
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Aluno de outra turma: só a equipe dele muda.
+        </p>
+      ) : null}
 
       {controls ? (
         <div className="flex min-w-0 flex-wrap items-start gap-2">
