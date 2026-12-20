@@ -16,7 +16,7 @@
 //     message                  até 500, com o aviso "não escreva dados de saúde"
 //     consent                  "on" (caixa desmarcada por padrão; sem ela o navegador não envia)
 //     consent_version          SITE_CONSENT_VERSION de ./legal.ts
-//     website                  honeypot (fora da tela, aria-hidden, tabindex=-1); gente deixa vazio
+//     hp_field                 honeypot (fora da tela, aria-hidden, tabindex=-1); gente deixa vazio
 //     started_at               instante da montagem do formulário em ms desde 1970 (relógio do servidor)
 //     started_sig              assinatura do servidor do started_at (src/lib/public/form-stamp.ts)
 // - sem JavaScript: o navegador posta o formulário nativo e segue o redirecionamento da rota
@@ -52,6 +52,7 @@ import {
   MINOR_SELF_MESSAGE,
   PERIOD_LABELS,
   PREFERRED_PERIODS,
+  remainingErrors,
 } from "./lead-form-schema";
 import { SITE_CONSENT_TEXT, SITE_CONSENT_VERSION, SITE_HEALTH_WARNING } from "./legal";
 
@@ -116,6 +117,36 @@ export function LeadForm({
         ? formRef.current?.querySelector<HTMLInputElement>('input[name="for_minor"]')
         : document.getElementById(id(first));
     target?.focus();
+  }
+
+  /** Os valores atuais do formulário (texto), como no envio. */
+  function currentValues(): Record<string, string> {
+    const values: Record<string, string> = {};
+    if (!formRef.current) return values;
+    for (const [key, value] of new FormData(formRef.current)) {
+      if (typeof value === "string") values[key] = value;
+    }
+    return values;
+  }
+
+  /** Correção na hora: o erro de um campo some assim que o valor passa (nenhum erro novo aparece). */
+  function clearFixedErrors() {
+    if (Object.keys(errors).length === 0) return;
+    const next = remainingErrors(errors, currentValues());
+    if (Object.keys(next).length !== Object.keys(errors).length) setErrors(next);
+    else if (Object.entries(next).some(([field, text]) => errors[field as LeadFormField] !== text))
+      setErrors(next);
+  }
+
+  /** "Para meu filho ou filha" pelo botão do aviso do menor: marca a opção e leva ao nome da criança. */
+  function switchToChild() {
+    const radio = formRef.current?.querySelector<HTMLInputElement>(".lead-for-child");
+    if (!radio) return;
+    radio.checked = true;
+    setForMinor("child");
+    if (formError === "menor") setFormError(null);
+    // Depois da pintura: o campo do nome da criança aparece pelo CSS.
+    requestAnimationFrame(() => document.getElementById(id("participant_first_name"))?.focus());
   }
 
   function showFormError(code: LeadErrorCode) {
@@ -203,11 +234,18 @@ export function LeadForm({
       onSubmit={handleSubmit}
       onChange={(event) => {
         const target = event.target;
-        if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
-        if (target.name === "for_minor") setForMinor(target.value);
-        if (target.name === "participant_age") setAge(target.value);
-        if (target.name === "message") setMessageLength(target.value.length);
+        if (
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement
+        ) {
+          if (target.name === "for_minor") setForMinor(target.value);
+          if (target.name === "participant_age") setAge(target.value);
+          if (target.name === "message") setMessageLength(target.value.length);
+        }
+        clearFixedErrors();
       }}
+      onBlur={clearFixedErrors}
       aria-busy={sending || undefined}
       className="group/lead relative grid gap-6"
     >
@@ -376,13 +414,19 @@ export function LeadForm({
       </div>
       <div aria-live="polite">
         {minorSelf ? (
-          <p
-            id={id("minor-self")}
-            className="border-warning/40 bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-base"
-          >
+          <div className="border-warning/40 bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-base">
             <CircleAlert className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
-            {MINOR_SELF_MESSAGE}
-          </p>
+            <div className="grid gap-2">
+              <p id={id("minor-self")}>{MINOR_SELF_MESSAGE}</p>
+              <button
+                type="button"
+                onClick={switchToChild}
+                className="text-primary focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-lg font-semibold underline underline-offset-4 outline-none focus-visible:ring-3"
+              >
+                Trocar para “Para meu filho ou filha”
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
 
@@ -495,8 +539,8 @@ export function LeadForm({
       {/* Honeypot: fora da tela, fora do teclado e escondido de leitor de tela. Gente não preenche;
           robô que preenche recebe a mesma resposta de sucesso e nada é gravado. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-        <label htmlFor={id("website")}>Não preencha este campo</label>
-        <input id={id("website")} type="text" name="website" tabIndex={-1} autoComplete="off" />
+        <label htmlFor={id("hp_field")}>Não preencha este campo</label>
+        <input id={id("hp_field")} type="text" name="hp_field" tabIndex={-1} autoComplete="off" />
       </div>
 
       <div>

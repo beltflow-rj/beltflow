@@ -65,7 +65,8 @@ export function publicLeadSchema(consentVersion: string) {
       full_name: z
         .string({ error: "Escreva o seu nome." })
         .trim()
-        .min(LEAD_NAME_MIN, { error: "Escreva o seu nome." })
+        .min(1, { error: "Escreva o seu nome." })
+        .min(LEAD_NAME_MIN, { error: "Escreva o nome completo." })
         .max(LEAD_NAME_MAX, { error: `O nome pode ter até ${LEAD_NAME_MAX} letras.` }),
       phone: optionalText(40, "Confira o telefone, com o DDD.")
         .refine((v) => v === "" || isPlausiblePhone(v), { error: "Confira o telefone, com o DDD." })
@@ -104,7 +105,7 @@ export function publicLeadSchema(consentVersion: string) {
         error: "O aviso de privacidade mudou. Atualize a página e envie de novo.",
       }),
       // Honeypot e instante da montagem: a rota já os conferiu antes (looksAutomated).
-      website: z.string({ error: "Campo inválido." }).max(200).optional(),
+      hp_field: z.string({ error: "Campo inválido." }).max(200).optional(),
       started_at: z.string({ error: "Campo inválido." }).max(20).optional(),
       started_sig: z.string({ error: "Campo inválido." }).max(64).optional(),
     })
@@ -155,7 +156,7 @@ export function isMinorSelfSubmission(fields: Record<string, string>): boolean {
  * responde como sucesso e não grava.
  */
 export function looksAutomated(fields: Record<string, string>, now: number, secret: string): boolean {
-  if ((fields.website ?? "").trim() !== "") return true;
+  if ((fields.hp_field ?? "").trim() !== "") return true;
   return !stampIsHuman(fields.started_at, fields.started_sig, now, secret);
 }
 

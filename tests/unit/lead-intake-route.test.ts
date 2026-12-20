@@ -67,7 +67,7 @@ function fields(overrides: Record<string, string | undefined> = {}): Record<stri
     message: TYPED.message,
     consent: "on",
     consent_version: SITE_CONSENT_VERSION,
-    website: "",
+    hp_field: "",
     ...stamped(60_000),
     ...overrides,
   };
@@ -224,7 +224,7 @@ describe("POST /a/[slug]/interesse — caminho feliz", () => {
 
 describe("POST /a/[slug]/interesse — robôs (resposta igual à do sucesso, nada gravado)", () => {
   const cases: [string, Record<string, string | undefined>][] = [
-    ["honeypot preenchido", { website: "https://spam.example" }],
+    ["honeypot preenchido", { hp_field: "https://spam.example" }],
     ["enviado em menos de 3 s", stamped(1000)],
     ["sem o instante da montagem", { started_at: undefined }],
     ["instante no futuro", stamped(-60_000)],
@@ -265,7 +265,7 @@ describe("POST /a/[slug]/interesse — robôs (resposta igual à do sucesso, nad
 
   it("robô com dados inválidos também recebe o sucesso (não aprende o que falhou)", async () => {
     const bot = await POST(
-      jsonRequest(fields({ website: "x", full_name: "", consent: undefined })),
+      jsonRequest(fields({ hp_field: "x", full_name: "", consent: undefined })),
       params(),
     );
     expect(await bot.json()).toEqual({ ok: true });

@@ -8,6 +8,7 @@ import {
   LEAD_ERROR_MESSAGES,
   LEAD_FORM_FIELDS,
   leadErrorCode,
+  remainingErrors,
 } from "@/components/site/lead-form-schema";
 import {
   SITE_CONSENT_TEXT,
@@ -28,7 +29,7 @@ const valid = {
   message: "",
   consent: "on",
   consent_version: SITE_CONSENT_VERSION,
-  website: "",
+  hp_field: "",
   started_at: "1766140000000",
 };
 
@@ -46,7 +47,7 @@ describe("campos do formulário (contrato com a frente APP)", () => {
       "message",
       "consent",
       "consent_version",
-      "website",
+      "hp_field",
       "started_at",
       "started_sig",
     ]);
@@ -105,6 +106,41 @@ describe("checkLeadForm", () => {
     );
     expect(checkLeadForm({ ...valid, preferred_period: "madrugada" }).ok).toBe(false);
     expect(checkLeadForm({ ...valid, preferred_period: "evening" }).ok).toBe(true);
+  });
+
+  it("nome vazio e nome com uma letra têm mensagens próprias", () => {
+    const empty = checkLeadForm({ ...valid, full_name: " " });
+    const one = checkLeadForm({ ...valid, full_name: "M" });
+    expect(!empty.ok && empty.reason === "invalid" && empty.errors.full_name).toBe(
+      "Escreva o seu nome.",
+    );
+    expect(!one.ok && one.reason === "invalid" && one.errors.full_name).toBe(
+      "Escreva o nome completo.",
+    );
+  });
+
+  describe("correção na hora (remainingErrors)", () => {
+    it("o erro do campo corrigido some; os outros ficam", () => {
+      const errors = { full_name: "Escreva o seu nome.", participant_age: "Informe a idade." };
+      expect(remainingErrors(errors, { ...valid, participant_age: "" })).toEqual({
+        participant_age: expect.any(String),
+      });
+    });
+
+    it("o telefone vazio deixa de ser erro quando o e-mail é preenchido", () => {
+      const errors = { phone: "Deixe um telefone ou um e-mail para a academia falar com você." };
+      expect(remainingErrors(errors, { ...valid, phone: "", email: "" })).toEqual(errors);
+      expect(
+        remainingErrors(errors, { ...valid, phone: "", email: "maria@beltflow.test" }),
+      ).toEqual({});
+    });
+
+    it("nenhum erro novo aparece antes de enviar, e a mensagem acompanha o valor", () => {
+      expect(remainingErrors({}, { ...valid, full_name: "" })).toEqual({});
+      expect(
+        remainingErrors({ full_name: "Escreva o seu nome." }, { ...valid, full_name: "M" }),
+      ).toEqual({ full_name: "Escreva o nome completo." });
+    });
   });
 
   describe("menor de idade (S6)", () => {

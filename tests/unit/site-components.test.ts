@@ -50,7 +50,7 @@ describe("LeadForm (HTML do servidor, sem JavaScript)", () => {
       "message",
       "consent",
       "consent_version",
-      "website",
+      "hp_field",
       "started_at",
       "started_sig",
     ]) {
@@ -68,10 +68,10 @@ describe("LeadForm (HTML do servidor, sem JavaScript)", () => {
   });
 
   it("honeypot fora da tela, fora do teclado e escondido do leitor de tela", () => {
-    const honeypot = tagWithName(html, "website");
+    const honeypot = tagWithName(html, "hp_field");
     expect(honeypot).toContain('tabindex="-1"');
     expect(honeypot).toMatch(/autocomplete="off"/i);
-    const wrapper = /<div aria-hidden="true"[^>]*>(?:(?!<\/div>).)*name="website"/s.exec(html);
+    const wrapper = /<div aria-hidden="true"[^>]*>(?:(?!<\/div>).)*name="hp_field"/s.exec(html);
     expect(wrapper?.[0]).toMatch(/-left-\[9999px\]/);
   });
 

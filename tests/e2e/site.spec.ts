@@ -317,7 +317,7 @@ test.describe("Sprint 07b — site público da academia", () => {
           "preferred_period",
           "started_at",
           "started_sig",
-          "website",
+          "hp_field",
         ].sort(),
       );
 
@@ -355,6 +355,16 @@ test.describe("Sprint 07b — site público da academia", () => {
     await fillLeadForm(page, lead, { age: 15 });
     await expect(page.getByText(MINOR_SELF_TEXT)).toBeVisible();
     await expect(leadForm(page).getByRole("button", { name: "Enviar pedido" })).toBeDisabled();
+    // O aviso troca para "Para meu filho ou filha" num toque (nada é enviado).
+    await leadForm(page)
+      .getByRole("button", { name: "Trocar para “Para meu filho ou filha”" })
+      .click();
+    await expect(
+      leadForm(page).getByRole("radio", { name: "Para meu filho ou filha" }),
+    ).toBeChecked();
+    await expect(page.getByText(MINOR_SELF_TEXT)).toHaveCount(0);
+    await expect(leadForm(page).getByLabel("Primeiro nome da criança")).toBeFocused();
+    await expect(leadForm(page).getByRole("button", { name: "Enviar pedido" })).toBeEnabled();
 
     // Sem JavaScript: a rota recusa e a página volta com o aviso.
     const context = await freshContext(browser, testInfo, NO_JS);
@@ -376,6 +386,25 @@ test.describe("Sprint 07b — site público da academia", () => {
     expect(await leadsByContact(lead)).toHaveLength(0);
   });
 
+  test("Formulário: o erro do campo some assim que ele é corrigido", async ({ page }) => {
+    await page.goto(siteUrl());
+    const form = leadForm(page);
+    await submitLeadForm(page);
+    await expect(form.getByText("Escreva o seu nome.")).toBeVisible();
+    await expect(form.getByText("Diga para quem é a aula.")).toBeVisible();
+    // Uma letra: o erro continua, com a mensagem do caso.
+    await form.getByLabel("Seu nome").fill("M");
+    await expect(form.getByText("Escreva o nome completo.")).toBeVisible();
+    await expect(form.getByText("Escreva o seu nome.")).toHaveCount(0);
+    await form.getByLabel("Seu nome").fill("Maria Fictícia");
+    await expect(form.getByText("Escreva o nome completo.")).toHaveCount(0);
+    await expect(form.getByLabel("Seu nome")).not.toHaveAttribute("aria-invalid", "true");
+    // O outro erro só sai quando o campo dele é corrigido.
+    await expect(form.getByText("Diga para quem é a aula.")).toBeVisible();
+    await form.getByRole("radio", { name: "Para mim" }).check();
+    await expect(form.getByText("Diga para quem é a aula.")).toHaveCount(0);
+  });
+
   test("S5: honeypot preenchido e envio rápido respondem como sucesso e não gravam", async ({
     page,
   }) => {
@@ -384,7 +413,7 @@ test.describe("Sprint 07b — site público da academia", () => {
     await page.goto(siteUrl());
     await fillLeadForm(page, bot);
     await leadForm(page)
-      .locator('input[name="website"]')
+      .locator('input[name="hp_field"]')
       .evaluate((el: HTMLInputElement) => (el.value = "https://spam.example"));
     await waitMinFillTime(page);
     await submitLeadForm(page);

@@ -7,7 +7,7 @@ import { z } from "zod";
 
 /**
  * Nomes dos campos enviados (application/x-www-form-urlencoded), combinados com a frente APP.
- * `website` é o honeypot e `started_at` o instante (ms desde 1970) em que o formulário foi montado,
+ * `hp_field` é o honeypot (nome pouco comum: o preenchimento automático do navegador não o reconhece) e `started_at` o instante (ms desde 1970) em que o formulário foi montado,
  * com a assinatura do servidor em `started_sig`.
  */
 export const LEAD_FORM_FIELDS = [
@@ -22,7 +22,7 @@ export const LEAD_FORM_FIELDS = [
   "message",
   "consent",
   "consent_version",
-  "website",
+  "hp_field",
   "started_at",
   "started_sig",
 ] as const;
@@ -44,9 +44,15 @@ export const LEAD_ADULT_AGE = 18;
 export const LEAD_MESSAGE_MAX = 500;
 export const LEAD_EMAIL_MAX = 254;
 
-/** Mensagem para quem marca "para mim" com menos de 18 anos (nada é enviado). */
+/**
+ * Mensagem para quem marca "para mim" com menos de 18 anos (nada é enviado). Com JavaScript, a tela
+ * mostra junto o botão que troca para "Para meu filho ou filha".
+ */
 export const MINOR_SELF_MESSAGE =
-  "Para quem tem menos de 18 anos, peça para o seu responsável preencher.";
+  "Se a aula é para alguém com menos de 18 anos, quem preenche é o responsável: marque “Para meu filho ou filha”.";
+
+/** Nome com uma letra só (o vazio é "Escreva o seu nome."). */
+export const LEAD_NAME_SHORT_MESSAGE = "Escreva o nome completo.";
 
 const trimmed = z.string().trim();
 const optionalText = trimmed.optional().transform((value) => (value ? value : undefined));
@@ -105,7 +111,8 @@ function crossFieldIssues(data: {
 export const leadFormSchema = z
   .object({
     full_name: trimmed
-      .min(LEAD_NAME_MIN, "Escreva o seu nome.")
+      .min(1, "Escreva o seu nome.")
+      .min(LEAD_NAME_MIN, LEAD_NAME_SHORT_MESSAGE)
       .max(LEAD_NAME_MAX, `O nome pode ter até ${LEAD_NAME_MAX} letras.`),
     phone: optionalText.refine((value) => value === undefined || isPlausiblePhone(value), {
       message: "Confira o telefone, com o DDD.",
@@ -187,6 +194,25 @@ export function checkLeadForm(raw: Record<string, unknown>): LeadFormCheck {
     }
   }
   return { ok: false, reason: "invalid", errors };
+}
+
+/**
+ * Erros que continuam valendo depois de uma correção: um campo só sai da lista quando o valor atual
+ * passa (a correção apaga o erro na hora); nenhum erro novo aparece antes de enviar.
+ */
+export function remainingErrors(
+  current: LeadFormErrors,
+  raw: Record<string, unknown>,
+): LeadFormErrors {
+  const fields = Object.keys(current) as LeadFormField[];
+  if (fields.length === 0) return current;
+  const check = checkLeadForm(raw);
+  // "Para mim" com menos de 18: os erros de campo não mudam (o aviso aparece à parte).
+  if (!check.ok && check.reason === "minor_self") return current;
+  const now = check.ok ? {} : check.errors;
+  const next: LeadFormErrors = {};
+  for (const field of fields) if (now[field]) next[field] = now[field];
+  return next;
 }
 
 // ------------------------------------------------------------------ resposta da rota

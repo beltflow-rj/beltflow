@@ -53,7 +53,7 @@ export const siteSettingsUrl = (slug: string = SITE_SLUG) => `/app/${slug}/setti
 export const platformSiteUrl = (slug: string = SITE_SLUG) => `/platform/academies/${slug}/site`;
 
 export const MINOR_SELF_TEXT =
-  "Para quem tem menos de 18 anos, peça para o seu responsável preencher.";
+  "Se a aula é para alguém com menos de 18 anos, quem preenche é o responsável: marque “Para meu filho ou filha”.";
 export const RATE_LIMIT_TEXT =
   "Muitas tentativas agora. Tente de novo mais tarde ou chame a academia no WhatsApp.";
 
@@ -233,7 +233,8 @@ export async function postLead(
  */
 export function signedStamp(agoMs = 10_000): { started_at: string; started_sig: string } {
   const secret = envLocal("LEAD_IP_HMAC_SECRET");
-  if (!secret) throw new Error("Defina LEAD_IP_HMAC_SECRET no .env.local (o mesmo do servidor local).");
+  if (!secret)
+    throw new Error("Defina LEAD_IP_HMAC_SECRET no .env.local (o mesmo do servidor local).");
   const at = Date.now() - agoMs;
   return {
     started_at: String(at),
@@ -267,7 +268,7 @@ export function validFields(lead: LeadData, extra: Record<string, string> = {}) 
     message: "",
     consent: "on",
     consent_version: SITE_CONSENT_VERSION,
-    website: "",
+    hp_field: "",
     ...signedStamp(),
     ...extra,
   };
