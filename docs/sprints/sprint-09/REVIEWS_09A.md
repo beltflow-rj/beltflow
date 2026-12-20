@@ -245,3 +245,358 @@ nem para uma academia ler a cobrança de outra.
   300 (o Zod exige o mínimo do app). Alinhar o texto ou o banco.
 - `academy_billing_banner` mostra `trial_ending` com 0 dia enquanto o teste vencido ainda não tem
   fatura atrasada (a conta `trial_ends_on - hoje <= 7` inclui negativos). É texto, não acesso.
+
+## Banco (adversarial)
+
+Revisor: banco adversarial, em 20/12/2026. Li `CLAUDE.md`, o plano (B1 a B11), o contrato, a seção
+09a do `docs/DATABASE.md`, as duas migrations, os pgTAP `39` e `40` e a seção "Segurança" acima (não
+repito aqueles achados; confirmo ou refuto no fim). Usei o banco local (`supabase_db_beltflow`)
+**só dentro de transações com `ROLLBACK`**, sem `db reset`; conferi depois de cada rodada que nada
+ficou (contagem de faturas e pagamentos igual à do seed). Papéis simulados com
+`set local role authenticated` e `request.jwt.claims` (pessoa da plataforma do seed
+`a0000000-0000-4000-8000-000000000001`; donos do seed). Concorrência com **duas conexões psql de
+verdade**, a primeira em segundo plano com `pg_sleep`. Hoje do banco: 20/12/2026 em São Paulo.
+Nos SQL abaixo, `<plataforma>` é o `set local role authenticated` + claims da pessoa da plataforma.
+
+### Resumo
+
+| Id | Gravidade | Assunto |
+|---|---|---|
+| BD-M1 | Média | A conta de quem é da equipe BeltFlow não pode mais ser apagada (FK `on delete set null` contra os gatilhos de imutável) |
+| BD-M2 | Média | Teste pago antes de terminar (ou fatura zerada pelo desconto de 100%) fica `trial` para sempre: fora do MRR e com "faltam 0 dias" eterno |
+| BD-M3 | Média | Estender o teste depois de gerar a fatura não move o vencimento: a academia fica "Atrasada" no meio do teste estendido |
+| BD-M4 | Média | Fatura cancelada trava a competência: não há como emitir a fatura corrigida do mesmo mês |
+| BD-B1 | Baixa | Estouro de `integer` no desconto percentual derruba a geração do mês de todas as academias, o resumo e o detalhe |
+| BD-B2 | Baixa | Estouro de `integer` em `record_platform_payment` sai como erro bruto (`integer out of range`) |
+| BD-B3 | Baixa | `platform_refresh_invoice` grava UPDATE sem mudança: o dono vê "alterou uma fatura da BeltFlow" vazio no Histórico |
+| BD-B4 | Baixa | O Histórico do dono mostra o pagamento cancelado que `my_platform_invoices` esconde |
+| BD-B5 | Baixa (decisão) | A primeira fatura é cheia na competência em que o teste termina, e a seguinte vence dias depois |
+| BD-B6 | Baixa (decisão) | `set_academy_plan` aceita uma versão antiga (não atual) do catálogo |
+| BD-B7 | Baixa (decisão) | Pedidos de titular (LGPD) da equipe ficam bloqueados na suspensa, e a plataforma não tem caminho |
+
+Nenhum achado alto: não achei caminho para a academia suspensa gravar, para uma academia ler a
+cobrança de outra, nem para alterar evento, fatura ou pagamento fora das funções.
+
+### Achados
+
+#### BD-M1 (média): conta da equipe BeltFlow não pode ser apagada
+
+- **Onde:** `supabase/migrations/20261230000100_platform_billing.sql`, linhas 57
+  (`platform_plans.created_by`), 122 (`platform_invoices.created_by`), 148
+  (`platform_payments.recorded_by`) e 175 (`platform_subscription_events.actor_id`), todas
+  `references public.profiles (id) on delete set null`; e os gatilhos das linhas 214 a 218
+  (`forbid_change` em todo UPDATE do evento), 235 a 251 (pagamento: `recorded_by` não muda), 255 a
+  270 (fatura: `created_by` não muda) e 273 a 288 (plano: `created_by` não muda).
+- **Reprodução:**
+  ```sql
+  begin;
+  delete from auth.users where id = 'a0000000-0000-4000-8000-000000000001';
+  -- ERROR: immutable_record
+  -- CONTEXT: private.platform_invoices_guard() ... UPDATE ONLY "public"."platform_invoices" SET "created_by" = NULL
+  rollback;
+  -- Pessoa nova da plataforma que só criou uma versão de plano:
+  begin;  -- cria auth.users + platform_admins, <plataforma> dela, save_platform_plan('pro', ...)
+  delete from auth.users where id = '<a pessoa nova>';
+  -- ERROR: immutable_record  (private.platform_plans_guard: SET "created_by" = NULL)
+  rollback;
+  ```
+- **Efeito:** basta gerar uma fatura, registrar um pagamento, criar uma versão de plano ou gravar
+  qualquer evento para a conta da pessoa nunca mais poder ser apagada (o `profiles` cai em cascata a
+  partir do `auth.users`). Pessoas da equipe entram e saem; o pedido de exclusão de conta (LGPD) e a
+  limpeza de quem saiu falham com erro. O desenho da 06b já prevê "Conta removida" no Histórico, ou
+  seja, apagar conta é um caminho esperado.
+- **Nota:** o padrão já existia antes da 09a: apagar o `demo.dono@beltflow.test` falha em
+  `lead_events_guard` (`SET "actor_id" = NULL`), e `student_status_events` tem o mesmo desenho. A 09a
+  acrescenta quatro tabelas ao problema, todas tocadas por toda pessoa da plataforma.
+- **Correção sugerida:** nos quatro gatilhos, aceitar a mudança **só** da coluna de autor para
+  `NULL` (por exemplo, comparar `to_jsonb(new) - 'created_by'` com `to_jsonb(old) - 'created_by'` e
+  exigir `new.created_by is null`), trocando o `forbid_change` do UPDATE do evento por uma função
+  própria com a mesma regra para `actor_id`; o `TRUNCATE` e o `DELETE` continuam proibidos. Teste
+  pgTAP: apagar o `auth.users` de uma pessoa da plataforma com fatura, pagamento, plano e evento passa,
+  e os registros ficam com o autor nulo ("Sistema"/"Conta removida"). Registrar a pendência geral
+  (`lead_events`, `student_status_events`) no `docs/SECURITY.md`.
+
+#### BD-M2 (média): teste pago antes do fim, ou zerado pelo desconto, nunca vira "Em dia"
+
+- **Onde:** `20261230000100_platform_billing.sql`, linhas 875 a 880 (a passagem `trial` → `active`
+  só acontece dentro de `record_platform_payment`, e só se `trial_ends_on < hoje` **no momento do
+  pagamento**), 797 (fatura de valor zero nasce `paid`, sem pagamento, então nunca passa por ali) e
+  1293 a 1294 (`academy_billing_banner` mostra `trial_ending` para toda gravada `trial` com
+  `trial_ends_on - hoje <= 7`, inclusive negativo).
+- **Reprodução 1 (pagou antes de o teste acabar):**
+  ```sql
+  begin;  -- academia-teste-prazo: trial até 25/12/2026, due_day 11
+  <plataforma>
+  select public.generate_platform_invoices('2026-12-01', '<academia-teste-prazo>');   -- 1 (vence 26/12)
+  select public.record_platform_payment('<fatura de dezembro>', 7990, '2026-12-20', 'pix');
+  reset role;
+  select stored_status from public.platform_subscriptions where academy_id = '<academia-teste-prazo>';  -- trial
+  select private.platform_subscription_status('<academia-teste-prazo>', '2027-06-30');                 -- trial
+  <plataforma>
+  select mrr_cents, trial_count, active_count from public.platform_billing_summary('2027-01-10');
+  -- a academia conta como "trial" e os 7990 ficam fora do MRR
+  select public.extend_trial('<academia-teste-prazo>', 5, 'teste');  -- aceito, mesmo já pago
+  rollback;
+  ```
+- **Reprodução 2 (desconto de 100%):** academia sintética `trial` até 30/10/2026 com 100% até
+  30/11/2026; gerar outubro e novembro cria duas faturas de 0 já `paid`; hoje a gravada continua
+  `trial`, `academy_billing_banner` devolve `('trial_ending', 0)` ao dono e `my_platform_subscription`
+  devolve `effective_status = trial`, `trial_days_left = 0`.
+- **Efeito:** a academia que pagou em dia aparece para sempre como "Em teste" para a plataforma (lista,
+  filtro e contagem), fica fora do MRR/ARR, o dono vê "Em teste: faltam 0 dias" indefinidamente, e a
+  plataforma ainda consegue "estender o teste" de quem já pagou. Na reativação, a regra de
+  `reactivate_academy` também lê `trial`. O caso que o pgTAP cobre (D18/D19) só passa porque o relógio
+  real já está depois de 05/03/2026.
+- **Correção sugerida:** a passagem para `active` não deve depender da data do pagamento. Opções:
+  (a) em `record_platform_payment`, promover quando a fatura paga for de competência em que o teste
+  já terminou (`trial_ends_on < último dia da competência`), sem olhar o relógio; e na geração, fatura
+  zerada de academia em `trial` também promove (ou nasce `active`); ou (b) promover ao gerar a
+  primeira fatura depois do teste (o contrato começa ali) e deixar a cobrança cuidar do resto (vira
+  `past_due` se não pagar). Em qualquer caso, `extend_trial` deve recusar assinatura com fatura paga
+  depois do teste, e a faixa não deve mostrar `trial_ending` com teste terminado. Testes pgTAP para os
+  dois cenários acima.
+
+#### BD-M3 (média): estender o teste depois de gerar a fatura deixa a academia "Atrasada" dentro do teste
+
+- **Onde:** `20261230000100_platform_billing.sql`, linhas 653 a 672 (`extend_trial` só mexe em
+  `trial_ends_on`) e 255 a 270 (o vencimento da fatura não pode mudar).
+- **Reprodução:**
+  ```sql
+  begin;
+  <plataforma>
+  select public.generate_platform_invoices('2026-12-01', '<academia-teste-prazo>');  -- vence 26/12
+  select public.extend_trial('<academia-teste-prazo>', 10, 'Pediu mais tempo');      -- teste até 04/01/2027
+  reset role;
+  select private.platform_subscription_status('<academia-teste-prazo>', '2027-01-02');  -- past_due
+  rollback;
+  ```
+- **Efeito:** a academia em teste estendido vira "Atrasada" (faixa "Fatura vencida" para o dono,
+  filtro de atrasadas da plataforma, risco de suspensão por "falta de pagamento") e a fatura de
+  janeiro também é gerada (o teste termina em 04/01, antes do fim do mês): ela é cobrada por dezembro
+  e janeiro com o teste valendo até janeiro. Pelo BD-M4, cancelar a de dezembro também não resolve.
+- **Correção sugerida:** `extend_trial` recusa (`platform_trial_extension_invalid`) quando já existe
+  fatura não cancelada de competência >= mês do fim do teste atual; a tela orienta cancelar a fatura
+  antes (o que depende do BD-M4). Alternativa: estender cancela sozinho a primeira fatura em aberto e
+  sem pagamento, com evento e motivo.
+
+#### BD-M4 (média): fatura cancelada trava a competência para sempre
+
+- **Onde:** `20261230000100_platform_billing.sql`, linha 131 (`unique (academy_id, period)` vale
+  também para a cancelada) e 801 (`on conflict (academy_id, period) do nothing`).
+- **Reprodução:**
+  ```sql
+  begin;
+  <plataforma>
+  select public.generate_platform_invoices('2026-12-01', '<academia-teste-prazo>');   -- 1
+  select public.cancel_platform_invoice('<fatura de dezembro>', 'Valor errado');
+  select public.generate_platform_invoices('2026-12-01', '<academia-teste-prazo>');   -- 0
+  -- dezembro fica só com a cancelada
+  rollback;
+  ```
+- **Efeito:** o motivo típico de cancelar é "valor errado" (desconto combinado depois da geração,
+  plano trocado, teste estendido). Depois de cancelar, a competência não pode ser emitida de novo: ou a
+  BeltFlow cobra o valor errado, ou o mês fica de graça. O teste D24 cancela "Valor errado" e para
+  ali, sem tentar emitir a correta.
+- **Correção sugerida:** trocar a restrição por um índice único parcial
+  `(academy_id, period) where status <> 'cancelled'` e usar
+  `on conflict (academy_id, period) where status <> 'cancelled' do nothing` na geração (a FK composta
+  usa `platform_invoices_academy_id_key`, que não muda). A idempotência continua (duas sessões ainda
+  esbarram no índice). Teste: cancelar e gerar de novo cria uma fatura nova com o valor atual.
+
+#### BD-B1 (baixa): estouro de `integer` no desconto percentual derruba o lote
+
+- **Onde:** `20261230000100_platform_billing.sql`, linha 375:
+  `round(p_price * p_discount_percent / 100.0)`: `p_price * p_discount_percent` é `integer *
+  integer` e estoura antes da divisão. O CHECK aceita preço até 100.000.000 e percentual até 100.
+- **Reprodução:**
+  ```sql
+  select private.platform_discounted_cents(100000000, null, 22, '2030-01-01', '2027-01-01');  -- integer out of range
+  select private.platform_discounted_cents(21474837, null, 100, '2030-01-01', '2027-01-01');  -- integer out of range
+  begin;  -- plano Elite novo a 100.000.000, academia-vizinha nele com 50% até 30/06/2027
+  <plataforma>
+  select public.generate_platform_invoices('2027-01-01');     -- ERROR integer out of range (nenhuma academia recebe)
+  select * from public.platform_billing_summary();            -- ERROR
+  select * from public.platform_academy_subscription('<academia-vizinha>');  -- ERROR
+  rollback;
+  ```
+- **Efeito:** valores irreais (acima de R$ 214.748,37 com 100%), mas aceitos pelo banco; uma única
+  assinatura assim derruba "Gerar faturas do mês" de **todas** as academias, o topo da `/platform` e o
+  detalhe dela, com erro bruto.
+- **Correção sugerida:** `round(p_price::numeric * p_discount_percent / 100)::integer`, ou baixar os
+  tetos de preço para algo plausível (por exemplo 10.000.000). Teste pgTAP no limite.
+
+#### BD-B2 (baixa): estouro de `integer` no registro de pagamento
+
+- **Onde:** `20261230000100_platform_billing.sql`, linhas 855 (sem teto para `p_amount_cents`) e
+  866 (`v_paid + p_amount_cents` em `integer`).
+- **Reprodução:** com um pagamento parcial de 100 já registrado,
+  `select public.record_platform_payment('<fatura>', 2147483647, '2026-12-20', 'pix');` →
+  `ERROR: integer out of range` (sem o parcial, cai corretamente em `platform_payment_exceeds_balance`).
+- **Efeito:** só por chamada direta (o Zod limita no app), mas sai uma mensagem que não está em
+  `src/lib/errors.ts`.
+- **Correção sugerida:** `p_amount_cents > 100000000` → `platform_payment_invalid`, ou somar em
+  `bigint`.
+
+#### BD-B3 (baixa): "alterou uma fatura da BeltFlow" sem mudança no Histórico do dono
+
+- **Onde:** `20261230000100_platform_billing.sql`, linhas 501 a 510: `platform_refresh_invoice`
+  faz o UPDATE mesmo quando a situação não muda (segundo pagamento parcial; cancelar um de dois
+  pagamentos parciais), e o `audit_row` registra a linha.
+- **Reprodução (seed atual, sem gravar nada):** como `atrasada.dono@beltflow.test`,
+  `select actor_name, entity, action, title, changes from public.audit_feed('<academia-atrasada>', current_date - 365, current_date) where entity like 'platform_%';`
+  devolve duas linhas "Equipe BeltFlow · alterou uma fatura da BeltFlow · competência 11/2026" com
+  `changes = []`.
+- **Correção sugerida:** no UPDATE, acrescentar
+  `and i.status is distinct from (case ... end)` (ou calcular antes e só atualizar quando mudar).
+
+#### BD-B4 (baixa): o Histórico mostra ao dono o pagamento cancelado
+
+- **Onde:** `20261230000100_platform_billing.sql`, linha 1363 (`voided_at` com `show_value = true`)
+  e as linhas 1359 a 1366 em geral; compare com 1261 (`my_platform_invoices` só mostra os válidos) e o
+  teste H5 ("o pagamento cancelado não aparece para o dono").
+- **Reprodução:** a mesma consulta do BD-B3 mostra "criou um pagamento à BeltFlow · R$ 30,00" e
+  depois "alterou um pagamento à BeltFlow · Cancelado em 20/12/2026 14:51". O motivo continua
+  escondido (correto).
+- **Correção sugerida:** decidir uma regra só. Se o dono pode saber do cancelamento (é o dinheiro
+  dele), tirar a restrição do H5 e mostrar o pagamento cancelado como "cancelado" na tela; se não,
+  tirar `platform_payments` do Histórico do dono (ou deixar o `voided_at` sem valor).
+
+#### BD-B5 (baixa, decisão do fundador): primeira fatura cheia e a seguinte logo depois
+
+- **Onde:** `20261230000100_platform_billing.sql`, linhas 784 a 794.
+- **Reprodução:** academia sintética `trial` até 30/10/2026, `due_day` 16. Gerar outubro e novembro:
+  outubro 7990 vencendo 31/10 e novembro 7990 vencendo 16/11. O teste cobriu 30 dos 31 dias de
+  outubro, e a academia paga dois meses cheios em 16 dias.
+- **Correção sugerida:** é regra de negócio: ou a competência em que o teste termina não é cobrada (a
+  primeira fatura é a do mês seguinte, vencendo no dia seguinte ao fim do teste se cair nele), ou
+  proporcional aos dias, ou `due_day` passa a ser o dia seguinte ao fim do teste. Registrar em
+  `docs/DECISIONS.md`.
+
+#### BD-B6 (baixa, decisão): troca para uma versão antiga do plano
+
+- **Onde:** `20261230000100_platform_billing.sql`, linha 637 (`select ... where p.id = p_plan_id`,
+  sem `is_current`).
+- **Reprodução:** depois de `save_platform_plan('start', ... 8990 ...)`,
+  `set_academy_plan('<academia>', '<Start versão 1, não atual>', 'volta')` é aceito e a assinatura
+  fica com o preço antigo (7990).
+- **Correção sugerida:** aceitar só `is_current` (o natural para "mudar de plano"), ou documentar
+  que a plataforma pode recontratar uma versão antiga e mostrar isso no evento.
+
+#### BD-B7 (baixa, decisão): pedidos de titular bloqueados na suspensa
+
+- **Onde:** `20261230000200_academy_write_guard.sql`, linhas 24 a 31 (exceções) e o efeito do guarda
+  em `revoke_portal_access`, `revoke_portal_invitation`, `set_contact_opt_out`, `delete_lead`,
+  `discard_spam_leads` e `unlink_guardian`.
+- **Cenário:** academia suspensa por falta de pagamento recebe de um responsável "tirem meu acesso" ou
+  de um interessado "apaguem meus dados / parem de me mandar mensagem". A equipe recebe
+  `academy_suspended` e a plataforma não tem função para isso. Só o prazo automático
+  (`anonymize_stale_leads`) continua.
+- **Correção sugerida:** decidir se essas ações de titular entram na lista de exceções (passando pelo
+  papel, sem o guarda) ou se a plataforma ganha um caminho próprio. Hoje não há gravação indevida,
+  mas há direito de titular sem caminho enquanto durar a suspensão.
+
+### Lacunas de teste
+
+- **BD-T1 (catálogo B5 passa com função errada):** confirma e amplia o SEG-B4 com casos concretos.
+  Numa transação desfeita criei quatro funções `SECURITY DEFINER` e rodei a consulta do A3
+  (`40_academy_write_guard.sql`, linhas 44 a 67): **nenhuma foi acusada**: (1) grava em `students` e
+  só cita `private.require_role(` num comentário; (2) `public.create_academy(p uuid)`, uma
+  **sobrecarga** com o nome de uma exceção, que apaga `student_notes` sem guarda (a lista de exceções
+  é só por nome, linha 17); (3) chama `private.require_role(p_other, ...)` de **outra** academia e
+  grava na do parâmetro; (4) grava numa tabela do schema `private` (o detector só olha
+  `public|storage`). Sugestão: exceções por `regprocedure` (nome + argumentos), guarda antes da
+  primeira gravação e sobre o parâmetro da academia (heurística de texto), e `private` na detecção.
+- **BD-T2:** nenhum teste do teste pago antes do fim nem da fatura zerada em `trial` (BD-M2); o D19
+  depende do relógio real.
+- **BD-T3:** nenhum teste de `extend_trial` com fatura já gerada (BD-M3) nem de cancelar e emitir de
+  novo a mesma competência (BD-M4).
+- **BD-T4:** nenhum teste nos limites de `integer` (BD-B1, BD-B2).
+- **BD-T5:** a reativação só é testada a partir de `active` (E27/E28). Conferi à mão que piloto
+  suspenso volta `pilot` e teste suspenso no prazo volta `trial` (correto), mas falta o pgTAP.
+- **BD-T6:** a concorrência (duas sessões gerando o mesmo mês, dois pagamentos na mesma fatura) não
+  tem teste automatizado; um pgTAP não consegue (uma transação só). Sugestão: um script `node` com
+  duas conexões, no molde do `supabase/tests/perf/platform_overview.mjs`, tudo desfeito.
+- **BD-T7:** A2 do `39` só olha `anon`, `authenticated` e `public`; não pega o `TRUNCATE` do
+  `service_role` (ver a confirmação do SEG-B6 abaixo).
+- **BD-T8:** asserções frouxas: C1 (`>= 5`) inclui as academias do seed, que recebem fatura de
+  março/2026 antes de existirem (é o SEG-M1, e o teste não percebe); I9 só exige
+  `trials_ending_7d >= 1` e `mrr_cents > 0`, sem o valor esperado.
+- **BD-T9:** nenhum teste de apagar a conta de uma pessoa da plataforma (BD-M1).
+- **BD-T10:** nada confere que pagar ou cancelar pagamento não cria linha vazia no Histórico (BD-B3).
+- **BD-T11:** o B11 mede só a lista e o resumo. Medi o resto com os mesmos dados do script (1.000
+  academias, 24 meses de faturas, 20 mil alunos; transação desfeita): `generate_platform_invoices`
+  do mês seguinte para todas (914 faturas, com gatilhos de auditoria e eventos) **84 ms**;
+  `academy_billing_banner` do dono **0,6 a 2,3 ms**; `my_platform_invoices` (25 faturas) **1,3 ms**;
+  `my_platform_subscription` **1,5 ms**; `audit_feed` do dono **16 ms**; lista **13 a 14 ms**;
+  resumo **28 ms**. Vale acrescentar a geração e a faixa (chamada em toda página da academia) ao
+  script.
+
+### Confirmação dos achados de segurança
+
+- **SEG-M1: confirmado no banco.** `generate_platform_invoices('2020-01-01')` cria 2 faturas
+  (academia-atrasada e academia-vizinha, que começaram em 2026) e ambas viram `past_due` na hora;
+  `generate_platform_invoices(hoje + 390)` cria 4 faturas de janeiro/2028. Agravante: gerar fora de
+  ordem quebra a regra "a primeira depois do teste vence no dia seguinte ao fim", porque ela olha só
+  `period < v_period` (a academia-teste-prazo recebe a de 2028 como "primeira", vencendo em 01/01/2028,
+  e as de dezembro e janeiro, geradas depois, vencem no `due_day`).
+- **SEG-B1: confirmado** pela assinatura das funções (só o id da fatura ou do pagamento).
+- **SEG-B2: aceito** como risco residual (concordo com não travar a linha).
+- **SEG-B3: confirmado** pela leitura (sem evento de suspensão, `v_before` nulo leva a `active`).
+- **SEG-B4: confirmado e ampliado** no BD-T1.
+- **SEG-B6: refutado em parte.** No banco, o `service_role` tem só `REFERENCES, TRIGGER, TRUNCATE`
+  nas sete tabelas `platform_*` (`information_schema.role_table_grants`); `INSERT`, `UPDATE`,
+  `DELETE` e `SELECT` dão `permission denied` (testei inserir evento forjado e marcar fatura como
+  paga: recusados). O que sobra é o `TRUNCATE`: em `platform_subscriptions` e `platform_settings` ele
+  passa (testado, desfeito); em eventos, faturas e pagamentos o gatilho recusa. Mantenho a sugestão
+  só para o `TRUNCATE` (revogar do `service_role` ou pôr a trava nas outras três tabelas).
+- **"`trial_ending` com 0 dia"** (fora do escopo, acima): é pior do que texto passageiro; nos casos
+  do BD-M2 fica para sempre.
+
+### Conferido e correto
+
+- **Datas e fuso:** a cobrança usa só `private.platform_today()` (`now() at time zone
+  'America/Sao_Paulo'`); nenhum `current_date` nas duas migrations, então o fuso da sessão (UTC no
+  Supabase) não muda nada; o Brasil não tem horário de verão. Borda da carência: vencimento 20/03 com
+  5 dias é "em dia" em 25/03 e "atrasada" em 26/03 (`due_on + grace_days < hoje`, como o contrato).
+  `due_day` vai até 28, então `make_date` nunca falha em fevereiro nem em mês de 30 dias; teste que
+  termina no último dia do mês não entra naquele mês e a primeira fatura vence no dia 1 do seguinte;
+  `trial_ends_on + 1` nunca sai da competência (exige `trial_ends_on < último dia`). Academia criada
+  no dia 29, 30 ou 31 recebe `due_day` 28.
+- **Desconto:** "vigente na competência" é `discount_until >= 1º dia do mês` (desconto até 15/01 vale
+  janeiro inteiro: 7990 com 50% = 3995), como está documentado no `DATABASE.md`. 100% gera fatura 0 já
+  paga (ver BD-M2 para o efeito na situação). Desconto vencido não vale (o B do pgTAP confere).
+- **Concorrência (duas conexões reais):** sessão A gerou janeiro/2027 (4 faturas) e segurou a
+  transação 4 s; a B, chamando a mesma geração, **esperou** cerca de 3 s no índice único e, quando A
+  desfez, criou as 4, sem erro e sem duplicata. Dois pagamentos de 7990 na mesma fatura: o segundo
+  esperou a trava `for update` da fatura e só seguiu quando o primeiro terminou. Com o primeiro
+  confirmado, o segundo relê o saldo num comando novo (READ COMMITTED) e cai em
+  `platform_payment_exceeds_balance`; não confirmei esse ramo porque não posso deixar dado no banco. A
+  geração insere em ordem de `academy_id` (mesma ordem de travas em duas gerações simultâneas) e
+  nenhuma função trava assinatura antes de fatura: ordem única fatura → assinatura → academia, sem
+  impasse possível entre as funções da cobrança.
+- **Eventos imutáveis por qualquer papel:** `authenticated` não tem grant (UPDATE recusado com
+  `permission denied`, inclusive como pessoa da plataforma); `service_role` não tem UPDATE, DELETE nem
+  INSERT, e o TRUNCATE dele cai no gatilho (`immutable_record`); o superusuário cai nos gatilhos
+  (J5 a J7). Só o dono da tabela, desligando gatilho, mudaria: risco aceito em todo o projeto.
+- **Leitura nunca bloqueada:** varri `pg_proc` com o mesmo fecho transitivo do B5: nenhuma função
+  pública que **não** grava chama `require_role`, `require_approver` ou o guarda; nenhuma função
+  `private` que grava tem `execute` para `authenticated`; a única função pública com `EXECUTE`
+  dinâmico é `audit_feed`, que só lê. Funções que gravam com nome de leitura: só as três rodadas de
+  avisos (o app engole a recusa).
+- **Escrita direta:** todas as policies não `SELECT` do banco (`academies_update`, as quatro de
+  `student-photos`/`academy-assets` e as duas de `site-assets`, da plataforma) e `profiles_update_self`
+  (da própria conta): as de academia têm o guarda dentro do CASE, depois do papel.
+- **Reativação:** à mão, numa transação desfeita: piloto suspenso volta `pilot`; teste suspenso com o
+  prazo valendo volta `trial`; ativa volta `active`; `academies.status` acompanha nos três.
+- **Situação efetiva única:** lista, resumo e detalhe usam `private.platform_effective_status` com o
+  mesmo "menor vencimento em aberto"; o I3 confere linha a linha.
+- **Auditoria 06b:** no seed, o dono da academia-atrasada vê "Equipe BeltFlow" em faturas e
+  pagamentos, com a competência como assunto; o `audit_feed` de academia é só do dono (o admin não vê
+  a assinatura pelo Histórico); motivos, referência e observação continuam escondidos. A pessoa do
+  seed `superadmin@beltflow.test` não é membro de nenhuma academia, então o rótulo vale para todas.
+- **Somas e valores:** agregados em `bigint` (`open_cents`, MRR, recebido); centavos inteiros em toda
+  a cadeia (fora os dois estouros acima).
+- **Desempenho (EXPLAIN com 1.000 academias):** a lista lê `platform_invoices_open_idx` (2.917
+  faturas em aberto de 24 mil), um agregado por fatura pelo `platform_payments_invoice_idx` e um
+  `seq scan` em `students` (20 mil linhas, 15 mil ativas: correto para a proporção); execução 10,5 ms.
+  Folga grande até a meta de 300 ms.
