@@ -366,3 +366,13 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | O usuário logado não executa `public_site` | Só o anônimo; o site usa um cliente sem cookies, e a prévia da equipe lê pelas tabelas da academia |
 | Resultado do contato | Lista fechada: "Conversamos", "Não atendeu", "Deixei recado" |
 | Conteúdo extra no site | A revisão de UX sugeriu "aula experimental gratuita?", "o que levar", foto do tatame e filiação para dar credibilidade. **Não feito**: D-S7-14 deixou fotos e conteúdo extra para depois do piloto. **O fundador decide** se entra antes |
+
+### Sprint 07b — correções de UX (19/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Responsável na conversão de criança | Obrigatório. Aluno, responsável e vínculo legal nascem na mesma transação (`convert_lead_to_student`, migration `20261227000500`), com o contato do lead preenchido e editável; só depois o contato do lead é apagado. Criança "Ativa" exige responsável legal (senão nada é gravado). Em lead de adulto, os campos do responsável são ignorados |
+| Lead anonimizado pelo prazo de guarda | Sai das etapas em andamento (lista, contadores, aulas de hoje, Visão geral); continua contando em "Perdidos" e "Viraram alunos" |
+| Horários no site | Cada horário uma vez ("07:00 às 08:00") com o nome da turma; público e faixa etária numa linha discreta abaixo |
+| Contatos no topo do site | No celular, o cartão de contatos vem logo abaixo dos botões; a seção de contatos separada mais abaixo saiu |
+| "Registrar contato" no celular | O botão do cartão mostra "Registrar" para caber na linha em 375 px; o leitor de tela lê o nome completo |
+| Ação laranja da ficha | Segue a etapa: novo → "Abrir WhatsApp" (sem telefone, "Registrar contato"); contatado → "Agendar aula"; aula agendada → "Virou aluno"; perdido → nenhuma |

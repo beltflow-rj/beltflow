@@ -2,13 +2,13 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, noite — **07a CONCLUÍDA** localmente (relatório `docs/sprints/SPRINT_07A.md`); **07b em andamento** na `feature/sprint-07b-site-crm` (contrato `docs/sprints/sprint-07/CONTRACT_07B.md`). Tudo commitado localmente, sem push. Retomar pela seção 0.
+> **Última atualização:** 19/12/2026, noite — **07a e 07b CONCLUÍDAS** localmente (relatórios `docs/sprints/SPRINT_07A.md` e `docs/sprints/SPRINT_07B.md`). Tudo commitado localmente, sem push. Próximo: o fundador aprova e autoriza os PRs; a Sprint 08 só com plano aprovado. Retomar pela seção 0.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — PAUSA de 19/12/2026, fim da tarde
+## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
 
-> O fundador foi trabalhar (volta por volta das 22 h), pediu para **pausar tudo**, atualizar esta memória e depois vai limpar o chat. Nenhum agente está rodando. A árvore da pasta principal está limpa e o banco local está resetado com o seed.
+> 07a e 07b concluídas localmente enquanto o fundador estava fora. Nenhum agente está rodando. A árvore da pasta principal está limpa (fora `.impeccable/`, que não entra no git) e o banco local está resetado com o seed. Esperando o fundador aprovar e autorizar push e PRs.
 
 ### 0.1 Mapa das branches (tudo local, NADA com push desde o PR #8)
 | Branch | Onde | Base | Último commit | Situação |
@@ -18,8 +18,8 @@
 | `feature/sprint-06b-audit` | **worktree `C:\Users\lucas\beltflow-06b`** | 06a | `a083db3` | **06b concluída**, esperando o fundador |
 | `feature/design-v2` | pasta principal | 06a | `4e56f1c` | **Design v2 claro concluído**, esperando o fundador |
 | `feature/sprint-07a-portals` | pasta principal | design-v2 + merge local da 06b | `b5cc20c`+ | **07a concluída**, esperando o fundador |
-| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | 07a | — | **07b em andamento** (ver 0.4b) |
-- **Ordem sugerida dos PRs (só com autorização expressa):** 06a → 06b → design v2 → 07a. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
+| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | 07a | ver `git log` | **07b concluída**, esperando o fundador (ver 0.4b) |
+- **Ordem sugerida dos PRs (só com autorização expressa):** 06a → 06b → design v2 → 07a → 07b. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
 - Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
 - O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
 
@@ -40,15 +40,19 @@
 - Decisões para o fundador: `docs/DECISIONS.md`, seção "Sprint 07a" (+ e-mail mascarado na mensagem do convite; versão dos termos trocada; Beltinho 2x no Início).
 - Pendências: checklist da produção (confirmação obrigatória também da troca de e-mail; SMTP); textos jurídicos provisórios.
 
-### 0.4b Sprint 07b — Site da academia e CRM (EM ANDAMENTO)
-- Contrato `docs/sprints/sprint-07/CONTRACT_07B.md` (nomes, rotas, donos de arquivos); especificação no plano, seções 4, 5 (07b), 6, 7, 8 e 9 (S1–S10).
-- Mesmo método da 0.6: frentes BANCO, APP, TELAS-SITE, TELAS-CRM em paralelo; depois E2E, revisões (segurança com foco no anônimo e na chave de serviço, banco, UX) e correções.
-- **Feito (19/12, noite):** as 4 frentes concluídas e integradas. Migrations `20261227000100_crm_site.sql`, `000200` (policy de envio do `site-assets`) e `000300` (resultado do contato em lista fechada). Site `/a/<slug>` (+ `/privacidade`, `/obrigado`, 404 próprio, `no-store`, sem cookies), rota POST `/a/<slug>/interesse` (honeypot, 3 s, origem, 16 KB, Zod, HMAC do IP com `LEAD_IP_HMAC_SECRET`, IP da Vercel `x-vercel-forwarded-for`), `src/lib/public/lead-intake.ts` único com `SUPABASE_SECRET_KEY` (no `.env.local` a chave local), CRM `/app/<slug>/leads` (lista, novo, ficha, converter, quarentena), Configurações → Site, editor `/platform/academies/<slug>/site`, cartão "Interessados" na Visão geral, "Aparece no site" na turma. Números da integração: 2549 unitários, 1868 pgTAP (31: 202), 213 sabotagens (S165–S213), 169 mutações (L01–L18), S10 154 ms com 10 mil leads.
-- **Em seguida:** E2E (`site.spec.ts`, `leads.spec.ts`), revisões de segurança e de banco em paralelo; depois UX com capturas em `docs/sprints/sprint-07/captures-07b/`, correções, relatório `docs/sprints/SPRINT_07B.md`, documentos do G2 (SECURITY, ARCHITECTURE, DEPLOYMENT, PRD, DATA_INVENTORY, ADRs da chave de serviço e do cache do site, convenção do CLAUDE.md sobre `/a/*` e o grant do `public_site`).
+### 0.4b Sprint 07b — Site da academia e CRM (CONCLUÍDA localmente em 19/12, noite)
+- Relatório `docs/sprints/SPRINT_07B.md`; contrato `docs/sprints/sprint-07/CONTRACT_07B.md`; capturas `docs/sprints/sprint-07/captures-07b/` (sem sufixo = revisão; `-depois` = após as correções de UX).
+- Números finais: 2615 unitários, 1979 pgTAP em 34 arquivos (31: 202, 32: 68, 33: 43), 246 sabotagens (S165–S246 da 07b), 169 mutações (L01–L18 da 07b), S10 154 ms com 10 mil leads, E2E 171 + 16 pulados duas vezes no mesmo servidor.
+- Migrations `20261227000100` (CRM e site), `000200` (envio do `site-assets`), `000300` (resultado do contato em lista fechada), `000400` (correções das revisões: enchente tira o mais antigo da quarentena, spam fora da auditoria, /48 com 60 por dia, deduplicação só com contato + "para quem" + primeiro nome da criança, versões de consentimento conhecidas, caracteres invisíveis recusados, chaves de erro da conversão, perdido reaberto sem aula) e `000500` (conversão de criança cria aluno, responsável e vínculo legal na mesma transação).
+- App: site `/a/<slug>` sem cookies e `no-store` (só `public_site` para o `anon`); rota POST `/a/<slug>/interesse` (honeypot `hp_field`, tempo mínimo assinado, origem, 16 KB, Zod, HMAC do IP com `x-real-ip`/`x-forwarded-for` na Vercel; sem IP confiável em produção não grava); `src/lib/public/lead-intake.ts` é o único arquivo com `SUPABASE_SECRET_KEY`; CRM `/app/<slug>/leads` com ação laranja por etapa; Configurações → Site com prévia nos componentes do site; editor da plataforma; cartão "Interessados".
+- `.env.local` (não versionado) tem a chave `service_role` local, `LEAD_IP_HMAC_SECRET` e `LEAD_ALLOW_FIXED_IP=1`.
+- Decisões para o fundador: `docs/DECISIONS.md`, seções "Sprint 07b" (revisões e correções de UX) e ADRs 0010–0012.
+- Pendências antes de publicar site real: agendar `anonymize_stale_leads`, textos jurídicos, segredos na Vercel e checar o cabeçalho de IP no preview; Turnstile se houver enchente (D-S7-9); conteúdo extra do site (D-S7-14) com o fundador.
+- Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Aprovar 06a, 06b, design v2 e autorizar push e PRs (ordem 0.1).
-2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
+1. Aprovar 06a, 06b, design v2, 07a e 07b e autorizar push e PRs (ordem 0.1).
+2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
 5. Jurídico: `docs/legal/DATA_INVENTORY.md` para o amigo e o advogado; textos provisórios do portal.
@@ -63,7 +67,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e continue a Sprint 07b de onde parou (seção 0.4b). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). A Sprint 08 só começa com plano aprovado. Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
