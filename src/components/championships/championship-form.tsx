@@ -20,7 +20,7 @@ import {
 } from "@/lib/championships/domain";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
-import type { ChampionshipFormDefaults, FormAction } from "./types";
+import { type ChampionshipFormDefaults, type FormAction, formKey } from "./types";
 
 const FIELDS = [
   "name",
@@ -68,7 +68,7 @@ export function ChampionshipForm({
   const [organizer, setOrganizer] = useState(v("organizer"));
 
   return (
-    <form action={formAction} noValidate className="grid gap-5">
+    <form key={formKey(state)} action={formAction} noValidate className="grid gap-5">
       <FormMessage state={state} />
 
       <Field

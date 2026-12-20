@@ -15,7 +15,7 @@ import {
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { BELTS } from "@/lib/students/domain";
 
-import type { EntryRowData, FormAction, StudentOption } from "./types";
+import { type EntryRowData, type FormAction, type StudentOption, formKey } from "./types";
 
 const FIELDS = [
   "studentId",
@@ -66,7 +66,7 @@ export function EntryForm({
   }, [state, entry]);
 
   return (
-    <form ref={formRef} action={formAction} noValidate className="grid gap-4">
+    <form key={formKey(state)} ref={formRef} action={formAction} noValidate className="grid gap-4">
       <FormMessage state={state} />
 
       {entry ? (

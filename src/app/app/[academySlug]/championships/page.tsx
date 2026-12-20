@@ -128,6 +128,9 @@ export default async function ChampionshipsPage({
       </ChampionshipsDisclaimer>
 
       <ChampionshipFiltersForm
+        // A navegação no cliente (ex.: "Limpar filtros") não remonta o formulário: a chave faz os
+        // campos voltarem ao filtro da URL.
+        key={filtersHref(academy.slug, filters)}
         action={base}
         filters={filters}
         months={nextMonths(today)}

@@ -2,7 +2,7 @@
 
 import { Archive } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
@@ -26,17 +26,16 @@ export function ArchiveChampionshipControl({
   eventName: string;
 }) {
   const router = useRouter();
-  const [state, formAction] = useActionState<ActionState, FormData>(
-    settledAction(action),
-    initialActionState,
-  );
+  // A navegação sai da própria ação: depois de arquivar, a página revalida e pode tirar este
+  // controle da tela antes de um efeito rodar (o evento arquivado não mostra "Arquivar").
+  const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
+    const result = await settledAction(action)(prev, formData);
+    if (result.status === "success") router.push(doneHref);
+    return result;
+  }, initialActionState);
   const [confirming, setConfirming] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (state.status === "success") router.push(doneHref);
-  }, [state, router, doneHref]);
 
   if (!confirming) {
     return (

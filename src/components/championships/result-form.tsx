@@ -14,7 +14,7 @@ import {
 } from "@/lib/championships/domain";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
-import type { FormAction } from "./types";
+import { type FormAction, formKey } from "./types";
 
 /**
  * O resultado de uma inscrição: ouro, prata, bronze, participou, desclassificado ou não
@@ -41,7 +41,7 @@ export function ResultForm({
   const values = state.status === "error" ? state.values : undefined;
   const err = (k: string) => state.fieldErrors?.[k];
   return (
-    <form action={formAction} noValidate className="grid gap-3">
+    <form key={formKey(state)} action={formAction} noValidate className="grid gap-3">
       <FormMessage state={state} />
       <SelectField
         name="placement"
