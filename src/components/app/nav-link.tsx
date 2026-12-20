@@ -33,10 +33,16 @@ export function NavLink({
   const pathname = usePathname();
   const within = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   const active = exact ? pathname === href : within(href) && !except.some(within);
+  // Com contador, o nome acessível vem inteiro do aria-label ("Ações, 3 avisos em aberto"): o
+  // rótulo e o contador são itens do flex (viram blocos), e o navegador põe um espaço entre eles
+  // no nome calculado pelo conteúdo ("Ações , 3 ..."). O contador visível fica fora da árvore.
+  const accessibleName =
+    badge && typeof children === "string" ? `${children}, ${badge.label}` : undefined;
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
+      aria-label={accessibleName}
       className={cn(
         "focus-visible:ring-ring/50 relative flex min-h-11 items-center gap-3 rounded-2xl px-3.5 text-[0.9375rem] transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0",
         active
@@ -49,7 +55,7 @@ export function NavLink({
       {badge ? (
         <span className="bg-action-soft text-action-ink ml-auto grid min-w-6 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums">
           <span aria-hidden>{badge.text}</span>
-          <span className="sr-only">, {badge.label}</span>
+          {accessibleName ? null : <span className="sr-only">, {badge.label}</span>}
         </span>
       ) : null}
     </Link>
