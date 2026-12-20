@@ -25,7 +25,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
   - Defesa da chamada (PR #7, `d036d2e`) e 05 — Mensalidades e painel (PR #8, `ead98c6`), integradas em `develop` em 19/12/2026.
 - **Integradas em `develop` em 20/12/2026 (madrugada):** 06a — Certificados (PR #9), 06b — Histórico de alterações (PR #10), design v2 claro (PR #11), 07a — Portais (PR #12) e 07b — Site da academia e CRM (PR #13). Relatórios em `docs/sprints/`.
-- **Integradas em `develop` em 20/12/2026:** Sprint 08a — Ações e Resultados (PR #14, relatório `docs/sprints/SPRINT_08A.md`) e Sprint 08b — Campeonatos (PR #15, relatório `docs/sprints/SPRINT_08B.md`). **Próximo:** o plano da Sprint 09 (`docs/sprints/SPRINT_09_PLAN.md`) espera aprovação do fundador; não implementar antes.
+- **Integradas em `develop` em 20/12/2026:** Sprint 08a — Ações e Resultados (PR #14, relatório `docs/sprints/SPRINT_08A.md`) e Sprint 08b — Campeonatos (PR #15, relatório `docs/sprints/SPRINT_08B.md`). **Em andamento:** plano da Sprint 09 aprovado pelo fundador em 20/12/2026 com todas as recomendações; a **09a — Assinaturas com cobrança manual** está sendo feita na `feature/sprint-09a-billing` (contrato `docs/sprints/sprint-09/CONTRACT_09A.md`). A 09b (gateway) só depois do piloto.
 - **Histórico das integrações de 19/12 (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
   - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
   - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8). Relatório: `docs/sprints/SPRINT_05.md`.
