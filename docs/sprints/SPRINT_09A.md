@@ -1,7 +1,7 @@
 # Sprint 09a — Assinaturas da BeltFlow com cobrança manual: relatório
 
 **Data:** 20/12/2026. **Branch:** `feature/sprint-09a-billing`, a partir do `develop` (`513087d`).
-**Status:** concluída; **PR #17** aberto para `develop` em 20/12/2026 com a autorização do fundador. O merge espera a autorização dele. As decisões tomadas sem ele estão em `docs/DECISIONS.md` ("Sprint 09a — assinaturas") e esperam a confirmação.
+**Status:** concluída; **PR #17** mergeado em `develop` em 20/12/2026 com a autorização do fundador (merge `cab190b`; CI verde, só o check externo da Vercel falha). As decisões tomadas sem ele estão em `docs/DECISIONS.md` ("Sprint 09a — assinaturas") e esperam a confirmação.
 **Plano:** `docs/sprints/SPRINT_09_PLAN.md`, aprovado em 20/12/2026 com todas as recomendações da seção 13.
 **Contrato:** `docs/sprints/sprint-09/CONTRACT_09A.md`.
 **Revisões e decisões da rodada de correção:** `docs/sprints/sprint-09/REVIEWS_09A.md`.
@@ -77,6 +77,6 @@ Estão em `docs/DECISIONS.md` ("Sprint 09a — assinaturas"). As que mais pesam:
 - **Produção:** escrever as instruções de pagamento e o contato de suporte, e conferir os preços dos planos (`docs/DEPLOYMENT.md`, item 12).
 
 ## Próximos passos
-1. O fundador revisa a 09a, confirma as decisões e autoriza o PR para `develop`.
+1. O fundador confirma as decisões da 09a (o PR #17 já foi mergeado).
 2. A 09b (gateway) depois do piloto, com a decisão D-S9-10 e a conta da BeltFlow criada por ele.
 3. Editor avançado de certificados e avaliação técnica em sprints próprias (D-S9-14).
