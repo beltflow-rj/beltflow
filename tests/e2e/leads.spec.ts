@@ -107,6 +107,15 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: leadUrl(id) });
     await expect(page.getByRole("heading", { level: 1, name: lead.name })).toBeVisible();
     await expect(stagePill(page)).toHaveText("Novo");
+    // O telefone aparece formatado; a ação laranja do novo é abrir o WhatsApp; a chegada é o
+    // primeiro item da história.
+    await expect(page.getByText(lead.phone, { exact: true })).toBeVisible();
+    const header = page.locator('[data-slot="page-header"]');
+    await expect(header.getByRole("link", { name: /Abrir WhatsApp/ })).toHaveAttribute(
+      "href",
+      `https://wa.me/55${lead.phoneDigits}`,
+    );
+    await expect(page.getByText("Cadastrado na recepção")).toBeVisible();
 
     // Agendar a aula experimental para hoje.
     await page.getByLabel("Data da aula").fill(today);
@@ -148,6 +157,8 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     await page.getByRole("button", { name: "Reabrir" }).click();
     await expect(stagePill(page)).toHaveText("Contatado");
     await expect(page.getByText("Reaberto: contatado")).toBeVisible();
+    // Contatado: a ação laranja é agendar a aula; "Virou aluno" fica em contorno.
+    await expect(header.getByRole("link", { name: "Agendar aula" })).toBeVisible();
 
     // "Virou aluno": o cadastro já preenchido com o que o interessado deu.
     await page.getByRole("link", { name: "Virou aluno" }).click();
@@ -180,6 +191,52 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     // Final: nada de mudar etapa nem converter de novo.
     await expect(page.getByRole("link", { name: "Virou aluno" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Marcar como perdido" })).toHaveCount(0);
+  });
+
+  test("“Virou aluno” de criança cadastra o responsável com o contato do interessado", async ({
+    page,
+  }) => {
+    const lead = uniqueLead("Mae crianca");
+    const id = await createWalkInLead(lead, { age: 8, child: "Theo" });
+    trackLead(id);
+    const today = todayInAcademy();
+
+    await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: `${leadUrl(id)}/convert` });
+    // O responsável já vem preenchido com o contato do interessado; responsável legal marcado.
+    await expect(page.getByLabel("Nome completo do responsável")).toHaveValue(lead.name);
+    await expect(page.getByLabel("Telefone do responsável")).toHaveValue(lead.phone);
+    await expect(page.getByLabel("E-mail do responsável")).toHaveValue(lead.email);
+    await expect(page.getByRole("checkbox", { name: /É o responsável legal/ })).toBeChecked();
+    await expect(page.getByLabel("Nome completo", { exact: true })).toHaveValue("Theo");
+
+    await page.getByLabel("Nome completo", { exact: true }).fill(`Theo ${lead.name}`);
+    await page.getByLabel("Data de nascimento").fill(`${Number(today.slice(0, 4)) - 8}-03-10`);
+    await page.getByLabel("Parentesco").selectOption("mother");
+    await page.getByLabel("Status inicial").selectOption("active");
+    await page.getByLabel(/Confirmo que o aluno/).check();
+    const save = page.getByRole("button", { name: "Cadastrar aluno" });
+    await waitForHydration(save);
+    await save.click();
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
+    const studentId = /\/students\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+    studentsToArchive.push(studentId);
+
+    // O aluno nasce ativo, com o responsável legal; o lead fica sem contato.
+    const rows = psql(
+      `select s.status || '|' || g.full_name || '|' || g.phone || '|' || coalesce(g.email, '') || '|' ||
+              sg.relationship || '|' || sg.is_legal_guardian
+         from public.students s
+         join public.student_guardians sg on sg.student_id = s.id
+         join public.guardians g on g.id = sg.guardian_id
+        where s.id = '${studentId}'`,
+    );
+    expect(rows.trim()).toBe(`active|${lead.name}|${lead.phoneDigits}|${lead.email}|mother|t`);
+    expect(await leadById(id)).toMatchObject({
+      stage: "converted",
+      full_name: null,
+      phone: null,
+      email: null,
+    });
   });
 
   test("S7: o dono exclui os dados do interessado", async ({ page }) => {

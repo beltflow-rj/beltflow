@@ -57,6 +57,16 @@ export type LeadEventData = {
   trialClassName: string | null;
   actorName: string | null;
   createdAt: string;
+  /**
+   * Só no novo pedido pelo site (`site_request`, migration 000400): os campos NÃO pessoais do
+   * pedido repetido (para quem, idade, turma, período). Nulo nos outros eventos.
+   */
+  request: {
+    forMinor: boolean | null;
+    participantAge: number | null;
+    className: string | null;
+    preferredPeriod: PreferredPeriod | null;
+  } | null;
 };
 
 /** Uma turma para escolher na aula experimental. */

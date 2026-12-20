@@ -8,9 +8,12 @@ import {
   eventTitle,
   nextAction,
   oldestNewSupport,
+  originTitle,
   outcomeLabel,
   parseStageFilter,
   participantLine,
+  primaryLeadAction,
+  siteRequestLine,
   stageTargets,
   telHref,
   timeAgo,
@@ -171,5 +174,52 @@ describe("resultado do contato", () => {
     expect(outcomeLabel("no_answer")).toBe("Não atendeu");
     expect(outcomeLabel("retornar amanhã")).toBe("retornar amanhã");
     expect(outcomeLabel(null)).toBeNull();
+  });
+});
+
+describe("ação laranja da ficha (segue a etapa)", () => {
+  it("novo: WhatsApp com telefone, senão registrar contato; depois agendar e converter", () => {
+    expect(primaryLeadAction("new", true)).toBe("whatsapp");
+    expect(primaryLeadAction("new", false)).toBe("contact");
+    expect(primaryLeadAction("contacted", true)).toBe("schedule");
+    expect(primaryLeadAction("trial_scheduled", true)).toBe("convert");
+    expect(primaryLeadAction("lost", true)).toBeNull();
+    expect(primaryLeadAction("converted", true)).toBeNull();
+  });
+});
+
+describe("linha do tempo: chegada e novo pedido pelo site", () => {
+  it("o primeiro item diz como o interessado chegou", () => {
+    expect(originTitle("site")).toBe("Pedido pelo site");
+    expect(originTitle("walk_in")).toBe("Cadastrado na recepção");
+    expect(originTitle("instagram")).toBe("Cadastrado na recepção");
+  });
+
+  it("os campos não pessoais do novo pedido numa linha", () => {
+    expect(
+      siteRequestLine({
+        forMinor: true,
+        participantAge: 8,
+        className: "Kids",
+        preferredPeriod: "evening",
+      }),
+    ).toBe("Para filho ou filha, 8 anos. Turma de interesse: Kids. Período: noite.");
+    expect(
+      siteRequestLine({
+        forMinor: false,
+        participantAge: 30,
+        className: null,
+        preferredPeriod: null,
+      }),
+    ).toBe("Para a própria pessoa, 30 anos.");
+    expect(
+      siteRequestLine({
+        forMinor: null,
+        participantAge: null,
+        className: null,
+        preferredPeriod: null,
+      }),
+    ).toBeNull();
+    expect(siteRequestLine(null)).toBeNull();
   });
 });

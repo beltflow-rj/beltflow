@@ -72,6 +72,11 @@ type EventRow = {
   trial_class_id: string | null;
   created_at: string;
   profiles: { full_name: string | null } | null;
+  // Só no site_request (000400): os campos não pessoais do pedido repetido.
+  for_minor?: boolean | null;
+  participant_age?: number | null;
+  class_id?: string | null;
+  preferred_period?: string | null;
 };
 
 /** Nomes das turmas pelos ids (só desta academia; turma arquivada também, para o histórico). */
@@ -140,6 +145,15 @@ export function toLeadEvent(row: EventRow, names: ReadonlyMap<string, string>): 
     // Nulo: veio do site (sem pessoa da equipe). Conta apagada: "—".
     actorName: row.kind === "site_request" ? null : row.profiles?.full_name || "—",
     createdAt: row.created_at,
+    request:
+      row.kind === "site_request"
+        ? {
+            forMinor: row.for_minor ?? null,
+            participantAge: row.participant_age ?? null,
+            className: row.class_id ? (names.get(row.class_id) ?? null) : null,
+            preferredPeriod: (row.preferred_period ?? null) as PreferredPeriod | null,
+          }
+        : null,
   };
 }
 
@@ -170,10 +184,10 @@ export async function listLeads(
     .select(CARD_COLUMNS, { count: "exact" })
     .eq("academy_id", academyId)
     .eq("suspected_spam", false);
-  query =
-    options.stage && LEAD_STAGES.includes(options.stage)
-      ? query.eq("stage", options.stage)
-      : query.in("stage", [...OPEN_STAGES]);
+  const stage = options.stage && LEAD_STAGES.includes(options.stage) ? options.stage : null;
+  query = stage ? query.eq("stage", stage) : query.in("stage", [...OPEN_STAGES]);
+  // Anonimizado pelo prazo de guarda (sem nome nem contato, nada a fazer) sai do "em andamento".
+  if (!stage || OPEN_STAGES.includes(stage)) query = query.is("anonymized_at", null);
   const { data, error, count } = await query
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
@@ -188,17 +202,22 @@ export async function listLeads(
   };
 }
 
-/** Quantos interessados em cada etapa, fora da quarentena (as pílulas da lista). */
+/**
+ * Quantos interessados em cada etapa, fora da quarentena (as pílulas da lista). Nas etapas em
+ * andamento, o anonimizado pelo prazo de guarda não conta (é a mesma regra da lista).
+ */
 export async function countLeadsByStage(academyId: string): Promise<Record<LeadStage, number>> {
   const supabase = await createClient();
   const counts = await Promise.all(
     LEAD_STAGES.map(async (stage) => {
-      const { count, error } = await supabase
+      let query = supabase
         .from("leads")
         .select("id", { count: "exact", head: true })
         .eq("academy_id", academyId)
         .eq("suspected_spam", false)
         .eq("stage", stage);
+      if (OPEN_STAGES.includes(stage)) query = query.is("anonymized_at", null);
+      const { count, error } = await query;
       if (error) throw new Error(LEADS_ERROR);
       return [stage, count ?? 0] as const;
     }),
@@ -220,6 +239,7 @@ export async function listTrialsOn(academyId: string, day: string): Promise<Lead
     .eq("suspected_spam", false)
     .eq("stage", "trial_scheduled")
     .eq("trial_on", day)
+    .is("anonymized_at", null)
     .order("created_at", { ascending: true })
     .order("id")
     .limit(100);
@@ -266,7 +286,7 @@ export async function listLeadEvents(academyId: string, leadId: string): Promise
   const { data, error } = await supabase
     .from("lead_events")
     .select(
-      "id, kind, from_stage, to_stage, channel, outcome, note, trial_on, trial_class_id, created_at, profiles:actor_id(full_name)",
+      "id, kind, from_stage, to_stage, channel, outcome, note, trial_on, trial_class_id, for_minor, participant_age, class_id, preferred_period, created_at, profiles:actor_id(full_name)",
     )
     .eq("academy_id", academyId)
     .eq("lead_id", leadId)
@@ -277,7 +297,7 @@ export async function listLeadEvents(academyId: string, leadId: string): Promise
   const rows = (data ?? []) as unknown as EventRow[];
   const names = await classNames(
     academyId,
-    rows.map((r) => r.trial_class_id),
+    rows.flatMap((r) => [r.trial_class_id, r.class_id ?? null]),
   );
   return rows.map((row) => toLeadEvent(row, names));
 }
@@ -301,13 +321,15 @@ export async function getLeadsSummary(academyId: string): Promise<LeadsSummary> 
       .select("id", { count: "exact", head: true })
       .eq("academy_id", academyId)
       .eq("suspected_spam", false)
-      .eq("stage", "new"),
+      .eq("stage", "new")
+      .is("anonymized_at", null),
     supabase
       .from("leads")
       .select("created_at")
       .eq("academy_id", academyId)
       .eq("suspected_spam", false)
       .eq("stage", "new")
+      .is("anonymized_at", null)
       .order("created_at", { ascending: true })
       .order("id")
       .limit(1)

@@ -8,6 +8,7 @@ import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 import { ChoicePills } from "./choice-pills";
 import type { FormAction } from "./types";
@@ -77,7 +78,16 @@ function Fields({
  * "Registrar contato" direto do cartão da lista: um toque abre (WhatsApp já marcado) e outro
  * registra. Fecha sozinho quando dá certo e deixa a mensagem de sucesso à vista.
  */
-export function QuickContactForm({ action, who }: { action: FormAction; who: string }) {
+export function QuickContactForm({
+  action,
+  who,
+  compact = false,
+}: {
+  action: FormAction;
+  who: string;
+  /** Cartão da lista: no celular o botão mostra só "Registrar" (o nome acessível não muda). */
+  compact?: boolean;
+}) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, ["channel", "outcome"]),
     initialActionState,
@@ -103,14 +113,20 @@ export function QuickContactForm({ action, who }: { action: FormAction; who: str
           ref={triggerRef}
           type="button"
           variant="outline"
-          className="bg-card h-11 w-fit rounded-full px-4"
+          className={cn(
+            "bg-card h-11 w-fit rounded-full px-4",
+            compact && "max-sm:gap-1.5 max-sm:px-3",
+          )}
           onClick={() => {
             flushSync(() => setOpenedAt(state));
             submitRef.current?.focus();
           }}
         >
           <MessageSquarePlus aria-hidden />
-          Registrar contato<span className="sr-only"> com {who}</span>
+          <span>
+            Registrar<span className={compact ? "max-sm:sr-only" : undefined}> contato</span>
+            <span className="sr-only"> com {who}</span>
+          </span>
         </Button>
         {state.status === "success" ? <FormMessage state={state} /> : null}
       </div>

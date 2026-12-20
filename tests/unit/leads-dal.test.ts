@@ -71,6 +71,8 @@ describe("listLeads", () => {
     expect(has(query!, "eq", "suspected_spam", false)).toBe(true);
     expect(has(query!, "in", "stage", ["new", "contacted", "trial_scheduled"])).toBe(true);
     expect(has(query!, "range", 30, 59)).toBe(true);
+    // Anonimizado pelo prazo de guarda sai do "em andamento".
+    expect(has(query!, "is", "anonymized_at", null)).toBe(true);
     expect(result.pages).toBe(3);
     expect(result.items[0]).toMatchObject({ id: LEAD, trialClassName: "Adulto noite" });
     // O nome da turma também é lido só desta academia.
@@ -80,6 +82,11 @@ describe("listLeads", () => {
   it("com etapa: só ela", async () => {
     await dal.listLeads(ACADEMY, { stage: "lost" });
     expect(has(ops("leads")[0]!, "eq", "stage", "lost")).toBe(true);
+    // Perdido e aluno guardam o anonimizado (o histórico do funil).
+    expect(has(ops("leads")[0]!, "is", "anonymized_at", null)).toBe(false);
+    state.calls = [];
+    await dal.listLeads(ACADEMY, { stage: "contacted" });
+    expect(has(ops("leads")[0]!, "is", "anonymized_at", null)).toBe(true);
   });
 });
 
@@ -91,6 +98,10 @@ describe("contadores, aulas de hoje e quarentena", () => {
     for (const query of ops("leads")) {
       expect(has(query, "eq", "academy_id", ACADEMY)).toBe(true);
       expect(has(query, "eq", "suspected_spam", false)).toBe(true);
+      const open = ["new", "contacted", "trial_scheduled"].some((st) =>
+        has(query, "eq", "stage", st),
+      );
+      expect(has(query, "is", "anonymized_at", null)).toBe(open);
     }
   });
 
@@ -99,6 +110,7 @@ describe("contadores, aulas de hoje e quarentena", () => {
     const [query] = ops("leads");
     expect(has(query!, "eq", "stage", "trial_scheduled")).toBe(true);
     expect(has(query!, "eq", "trial_on", "2026-12-19")).toBe(true);
+    expect(has(query!, "is", "anonymized_at", null)).toBe(true);
     expect(has(query!, "eq", "suspected_spam", false)).toBe(true);
     state.calls = [];
     expect(await dal.listTrialsOn(ACADEMY, "hoje")).toEqual([]);
@@ -178,6 +190,20 @@ describe("ficha e linha do tempo", () => {
       profiles: null,
     };
     expect(dal.toLeadEvent(base, new Map()).actorName).toBeNull();
+    // O novo pedido pelo site leva os campos não pessoais (000400); os outros eventos, nada.
+    expect(
+      dal.toLeadEvent(
+        {
+          ...base,
+          for_minor: true,
+          participant_age: 8,
+          class_id: CLASS,
+          preferred_period: "morning",
+        },
+        new Map([[CLASS, "Kids"]]),
+      ).request,
+    ).toEqual({ forMinor: true, participantAge: 8, className: "Kids", preferredPeriod: "morning" });
+    expect(dal.toLeadEvent({ ...base, kind: "note" }, new Map()).request).toBeNull();
     expect(dal.toLeadEvent({ ...base, kind: "note" }, new Map()).actorName).toBe("—");
     expect(
       dal.toLeadEvent({ ...base, kind: "note", profiles: { full_name: "Dono" } }, new Map())

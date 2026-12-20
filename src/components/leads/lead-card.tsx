@@ -77,9 +77,10 @@ export function LeadCard({
       ) : null}
 
       {open && (lead.phone || contactAction) ? (
-        <div className="flex flex-wrap items-start gap-2">
-          <LeadContactLinks phone={lead.phone} who={name} />
-          {contactAction ? <QuickContactForm action={contactAction} who={name} /> : null}
+        // No celular, "Ligar", "WhatsApp" e "Registrar" cabem numa linha (formas curtas).
+        <div className="flex flex-wrap items-start gap-2 max-sm:gap-1.5">
+          <LeadContactLinks phone={lead.phone} who={name} compact />
+          {contactAction ? <QuickContactForm action={contactAction} who={name} compact /> : null}
         </div>
       ) : null}
     </li>

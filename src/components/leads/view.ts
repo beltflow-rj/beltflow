@@ -161,6 +161,29 @@ export function canConvert(stage: LeadStage): boolean {
   return isOpenStage(stage);
 }
 
+/** A ação principal (laranja) da ficha, que segue a etapa. */
+export type LeadPrimaryAction = "whatsapp" | "contact" | "schedule" | "convert";
+
+/**
+ * Novo: "Abrir WhatsApp" (com telefone que vira link) ou "Registrar contato"; contatado: "Agendar
+ * aula"; aula agendada: "Virou aluno"; perdido e aluno: nenhuma (o "Reabrir" fica em contorno).
+ */
+export function primaryLeadAction(
+  stage: LeadStage,
+  hasWhatsapp: boolean,
+): LeadPrimaryAction | null {
+  switch (stage) {
+    case "new":
+      return hasWhatsapp ? "whatsapp" : "contact";
+    case "contacted":
+      return "schedule";
+    case "trial_scheduled":
+      return "convert";
+    default:
+      return null;
+  }
+}
+
 /**
  * "Há quanto tempo" curto, para o cartão e a Visão geral. Datas futuras (relógio adiantado) contam
  * como "agora há pouco".
@@ -259,6 +282,41 @@ export function oldestNewSupport(
   return summary.newCount === 1
     ? `Chegou ${when} e ainda não teve contato.`
     : `O mais antigo chegou ${when} e ainda não teve contato.`;
+}
+
+/**
+ * Os campos não pessoais de um novo pedido pelo site, numa linha: "Para filho ou filha, 8 anos.
+ * Turma de interesse: Kids. Período: noite." Sem nada, nulo.
+ */
+export function siteRequestLine(
+  request: {
+    forMinor: boolean | null;
+    participantAge: number | null;
+    className: string | null;
+    preferredPeriod: PreferredPeriod | null;
+  } | null,
+): string | null {
+  if (!request) return null;
+  const parts: string[] = [];
+  const who =
+    request.forMinor === true
+      ? "Para filho ou filha"
+      : request.forMinor === false
+        ? "Para a própria pessoa"
+        : null;
+  const age = formatAge(request.participantAge);
+  if (who && age) parts.push(`${who}, ${age}.`);
+  else if (who) parts.push(`${who}.`);
+  else if (age) parts.push(`Idade: ${age}.`);
+  if (request.className) parts.push(`Turma de interesse: ${request.className}.`);
+  if (request.preferredPeriod)
+    parts.push(`Período: ${PERIOD_LABELS[request.preferredPeriod].toLocaleLowerCase("pt-BR")}.`);
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
+/** O primeiro item da linha do tempo: como o interessado chegou (só apresentação). */
+export function originTitle(source: LeadSource): string {
+  return source === "site" ? "Pedido pelo site" : "Cadastrado na recepção";
 }
 
 /** Texto do evento da linha do tempo (o "o quê"; quem e quando ficam ao lado). */

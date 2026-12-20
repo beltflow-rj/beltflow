@@ -133,9 +133,24 @@ export default async function LeadsPage({
       {seeSpam && spam.length > 0 ? (
         <div
           role="status"
-          className="bg-warning-soft/70 flex flex-wrap items-start justify-between gap-3 rounded-2xl p-4"
+          className="bg-warning-soft/70 flex flex-wrap items-start justify-between gap-3 rounded-2xl px-4 py-1 sm:p-4"
         >
-          <p className="flex items-start gap-2 text-sm">
+          {/* Celular: uma linha só, com o link. */}
+          <p className="flex min-h-11 items-center gap-2 text-sm sm:hidden">
+            <ShieldAlert className="text-warning size-5 shrink-0" aria-hidden />
+            <span>
+              <strong className="font-bold">
+                {spam.length === 1 ? "1 pedido" : `${spam.length} pedidos`} em quarentena.
+              </strong>{" "}
+              <Link
+                href={`${base}/quarantine`}
+                className="text-action-ink inline-flex min-h-11 items-center font-bold underline underline-offset-4"
+              >
+                Revisar<span className="sr-only"> a quarentena</span>
+              </Link>
+            </span>
+          </p>
+          <p className="flex items-start gap-2 text-sm max-sm:hidden">
             <ShieldAlert className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
             <span>
               <strong className="font-bold">O formulário do site recebeu envios demais.</strong>{" "}
@@ -146,7 +161,11 @@ export default async function LeadsPage({
               somem em 7 dias.
             </span>
           </p>
-          <Button asChild variant="outline" className="bg-card h-11 rounded-full px-4">
+          <Button
+            asChild
+            variant="outline"
+            className="bg-card h-11 rounded-full px-4 max-sm:hidden"
+          >
             <Link href={`${base}/quarantine`}>Revisar a quarentena</Link>
           </Button>
         </div>

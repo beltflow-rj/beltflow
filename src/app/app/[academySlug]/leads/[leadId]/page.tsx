@@ -4,6 +4,7 @@ import {
   CalendarPlus,
   Contact,
   History,
+  MessageCircle,
   MessageSquarePlus,
   ShieldAlert,
   Trash2,
@@ -16,6 +17,7 @@ import { notFound } from "next/navigation";
 
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
+import { Button } from "@/components/ui/button";
 import { ConfirmTwice } from "@/components/leads/confirm-twice";
 import { ContactForm } from "@/components/leads/contact-form";
 import { LeadContactLinks } from "@/components/leads/contact-links";
@@ -40,8 +42,10 @@ import {
   nextAction,
   participantLine,
   PERIOD_LABELS,
+  primaryLeadAction,
   stageTargets,
   timeAgo,
+  whatsappHref,
 } from "@/components/leads/view";
 import {
   addLeadEventAction,
@@ -54,7 +58,7 @@ import { listClassOptions } from "@/lib/data/classes";
 import { getLead, listLeadEvents } from "@/lib/data/leads";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
-import { formatDateBR, todayIn } from "@/lib/students/domain";
+import { formatDateBR, formatPhoneBR, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 export const metadata: Metadata = { title: "Interessado" };
@@ -101,6 +105,12 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
   const eventAction = addLeadEventAction.bind(null, slug, lead.id);
   const next = anonymized ? null : nextAction(lead, today);
   const who = participantLine(lead);
+  // Uma ação laranja, que segue a etapa; as outras em contorno.
+  const wa = whatsappHref(lead.phone);
+  const primary = manage && open ? primaryLeadAction(lead.stage, wa !== null) : null;
+  const convertHref = `${leadsPath(slug)}/${lead.id}/convert`;
+  const showConvert = manage && open && canConvert(lead.stage);
+  const outlineLink = "bg-card h-12 rounded-full px-5 text-base font-bold";
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -123,13 +133,40 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
           </span>
         }
         action={
-          manage && open && canConvert(lead.stage) ? (
-            <ActionLink
-              href={`${leadsPath(slug)}/${lead.id}/convert`}
-              icon={<UserCheck aria-hidden />}
-            >
-              Virou aluno
-            </ActionLink>
+          primary || showConvert ? (
+            <>
+              {primary === "whatsapp" && wa ? (
+                <Button asChild variant="action">
+                  <a href={wa} target="_blank" rel="noopener noreferrer">
+                    Abrir WhatsApp
+                    <span className="sr-only"> (abre em outra aba)</span>
+                    <MessageCircle aria-hidden />
+                  </a>
+                </Button>
+              ) : primary === "contact" ? (
+                <ActionLink href="#registrar-contato" icon={<MessageSquarePlus aria-hidden />}>
+                  Registrar contato
+                </ActionLink>
+              ) : primary === "schedule" ? (
+                <ActionLink href="#proximo-passo" icon={<CalendarPlus aria-hidden />}>
+                  Agendar aula
+                </ActionLink>
+              ) : null}
+              {showConvert ? (
+                primary === "convert" ? (
+                  <ActionLink href={convertHref} icon={<UserCheck aria-hidden />}>
+                    Virou aluno
+                  </ActionLink>
+                ) : (
+                  <Button asChild variant="outline" className={outlineLink}>
+                    <Link href={convertHref}>
+                      Virou aluno
+                      <UserCheck aria-hidden />
+                    </Link>
+                  </Button>
+                )
+              ) : null}
+            </>
           ) : null
         }
       />
@@ -166,7 +203,10 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
             <dl className="grid gap-3">
               {lead.phone ? (
                 <Row label="Telefone">
-                  <LeadContactLinks phone={lead.phone} />
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="font-semibold tabular-nums">{formatPhoneBR(lead.phone)}</span>
+                    <LeadContactLinks phone={lead.phone} />
+                  </span>
                 </Row>
               ) : null}
               {lead.email ? (
@@ -214,6 +254,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
 
           {manage && !anonymized && lead.stage !== "converted" ? (
             <SectionCard
+              id="proximo-passo"
               icon={<CalendarPlus />}
               tone="green"
               title="Próximo passo"
@@ -242,6 +283,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
 
           {manage && open ? (
             <SectionCard
+              id="registrar-contato"
               icon={<MessageSquarePlus />}
               title="Registrar contato"
               description="Ligou ou mandou mensagem? Registre aqui: o app não envia nada sozinho."
@@ -255,7 +297,11 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
           <SectionCard icon={<History />} tone="purple" title="Histórico">
             <div className="grid gap-6">
               {manage && !anonymized ? <LeadNoteForm action={eventAction} /> : null}
-              <LeadTimeline events={events} timeZone={settings.timezone} />
+              <LeadTimeline
+                events={events}
+                timeZone={settings.timezone}
+                origin={{ source: lead.source, createdAt: lead.createdAt }}
+              />
             </div>
           </SectionCard>
 

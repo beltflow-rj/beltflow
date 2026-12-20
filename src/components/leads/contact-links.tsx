@@ -18,28 +18,41 @@ export function LeadContactLinks({
   phone,
   who,
   className,
+  compact = false,
 }: {
   phone: string | null;
   who?: string;
   className?: string;
+  /**
+   * Cartão da lista: no celular, "Ligar" e "WhatsApp" mais estreitos, para caber na linha do
+   * "Registrar contato" (o nome acessível continua "Abrir WhatsApp").
+   */
+  compact?: boolean;
 }) {
   const tel = telHref(phone);
   const wa = whatsappHref(phone);
   if (!tel && !wa) return null;
   const suffix = who ? <span className="sr-only"> para {who}</span> : null;
+  const itemClass = cn(linkClass, compact && "max-sm:gap-1.5 max-sm:px-3");
   return (
-    <span className={cn("flex flex-wrap gap-2", className)}>
+    <span className={cn("flex flex-wrap gap-2", compact && "max-sm:gap-1.5", className)}>
       {tel ? (
-        <a href={tel} className={linkClass}>
+        <a href={tel} className={itemClass}>
           <Phone className="size-4" aria-hidden />
           Ligar
           {suffix}
         </a>
       ) : null}
       {wa ? (
-        <a href={wa} target="_blank" rel="noopener noreferrer" className={linkClass}>
+        <a href={wa} target="_blank" rel="noopener noreferrer" className={itemClass}>
           <MessageCircle className="size-4" aria-hidden />
-          Abrir WhatsApp
+          {compact ? (
+            <span>
+              <span className="max-sm:sr-only">Abrir </span>WhatsApp
+            </span>
+          ) : (
+            "Abrir WhatsApp"
+          )}
           {suffix}
           <span className="sr-only"> (abre em outra aba)</span>
         </a>

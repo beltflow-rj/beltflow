@@ -350,7 +350,7 @@ export async function leadEvents(leadId: string) {
 /** Cria um interessado pela recepção (create_lead, como a tela "Novo interessado"). */
 export async function createWalkInLead(
   lead: LeadData,
-  opts: { age?: number } = {},
+  opts: { age?: number; child?: string } = {},
 ): Promise<string> {
   const client = await owner();
   const { data, error } = await client.rpc("create_lead", {
@@ -359,8 +359,8 @@ export async function createWalkInLead(
     p_full_name: lead.name,
     p_phone: lead.phoneDigits,
     p_email: lead.email,
-    p_for_minor: false,
-    p_participant_first_name: null as unknown as string,
+    p_for_minor: Boolean(opts.child),
+    p_participant_first_name: (opts.child ?? null) as unknown as string,
     p_participant_age: opts.age ?? 30,
     p_class_id: null as unknown as string,
     p_preferred_period: null as unknown as string,
