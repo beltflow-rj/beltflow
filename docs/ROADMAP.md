@@ -18,7 +18,7 @@ Datas propostas a partir de 18/12/2026, condicionadas a testes e dedicação. N�
 4. Graduação (usa a frequência da Sprint 03). Aceite: adulto/infantil, graus, critérios, histórico, aprovação autorizada, sem promoção automática. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #6, CI verde; ver `docs/sprints/SPRINT_04.md`). Depois dela, a defesa no banco contra a inversão de marcações da chamada (`docs/sprints/ATTENDANCE_ORDERING_PLAN.md`, em andamento).
 5. Financeiro e dashboard. Aceite: valores corretos, pagamentos manuais, pendências e dados reais do banco. **✅ Concluída e integrada em `develop` em 19/12/2026** (PR #8, CI verde; ver `docs/sprints/SPRINT_05.md`). A defesa da chamada entrou antes, pelo PR #7.
 6. Certificados básicos e auditoria MVP. Aceite: PDF válido, acesso restrito, testes, build, revisão de segurança. Dividida em **06a (certificados)** e **06b (histórico de alterações)** pelo fundador em 19/12/2026. **06a e 06b concluídas localmente em 19/12/2026**, esperando o fundador (relatórios `docs/sprints/SPRINT_06A.md` e `SPRINT_06B.md`).
-7. Portais, site e CRM. Aceite: acesso próprio, vínculo responsável, página publicada, lead no funil. Dividida em **07a (portais)** e **07b (site e CRM)** pelo fundador em 19/12/2026. **07a concluída localmente em 19/12/2026**, esperando o fundador (relatório `docs/sprints/SPRINT_07A.md`). **07b concluída localmente em 19/12/2026**, esperando o fundador (relatório `docs/sprints/SPRINT_07B.md`).
+7. Portais, site e CRM. Aceite: acesso próprio, vínculo responsável, página publicada, lead no funil. Dividida em **07a (portais)** e **07b (site e CRM)** pelo fundador em 19/12/2026. **07a** (PR #12) e **07b** (PR #13) concluídas e integradas em `develop` em 20/12/2026 (relatórios `docs/sprints/SPRINT_07A.md` e `docs/sprints/SPRINT_07B.md`).
 8. Intelligence e campeonatos. Aceite: alertas deduplicados, métricas verificáveis, links oficiais.
 9. Evolução comercial: assinaturas, editor avançado, avaliação técnica, pagamentos e Super Admin conforme capacidade; não bloquear piloto por recursos avançados.
 
@@ -35,8 +35,8 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 03 Turmas e frequência | Concluída e integrada em `develop` (PR #5, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_03.md` |
 | 04 Graduação | Concluída e integrada em `develop` (PR #6, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_04.md` |
 | 05 Financeiro e painel | Concluída e integrada em `develop` (PR #8, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_05.md` |
-| 06a Certificados | Concluída localmente, esperando o fundador | 19/12/2026 | `docs/sprints/SPRINT_06A.md` |
-| 06b Histórico de alterações | Concluída localmente (worktree `beltflow-06b`), esperando o fundador | 19/12/2026 | `docs/sprints/SPRINT_06B.md` |
-| Design v2 claro | Concluído localmente, esperando o fundador | 19/12/2026 | `docs/sprints/DESIGN_V2_REPORT.md` |
-| 07a Portais do aluno e do responsável | Concluída localmente, esperando o fundador | 19/12/2026 | `docs/sprints/SPRINT_07A.md` |
-| 07b Site da academia e CRM | Concluída localmente, esperando o fundador | 19/12/2026 | `docs/sprints/SPRINT_07B.md` |
+| 06a Certificados | Concluída e integrada em `develop` (PR #9, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_06A.md` |
+| 06b Histórico de alterações | Concluída e integrada em `develop` (PR #10, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_06B.md` |
+| Design v2 claro | Concluído e integrado em `develop` (PR #11, CI verde) | 19/12/2026 | `docs/sprints/DESIGN_V2_REPORT.md` |
+| 07a Portais do aluno e do responsável | Concluída e integrada em `develop` (PR #12, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_07A.md` |
+| 07b Site da academia e CRM | Concluída e integrada em `develop` (PR #13, CI verde) | 19/12/2026 | `docs/sprints/SPRINT_07B.md` |

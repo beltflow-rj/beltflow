@@ -2,21 +2,20 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — **06a, 06b, design v2 e 07a integradas em `develop`** (PRs #9 a #12, autorizados pelo fundador). **PR #13 (07b) aberto contra `develop`**, CI verde, esperando o merge do fundador. A Sprint 08 só com plano aprovado. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — **Sprints 06a, 06b, design v2, 07a e 07b integradas em `develop`** (PRs #9 a #13, autorizados pelo fundador). Nenhum PR aberto. Próximo passo: plano da Sprint 08 para o fundador aprovar (não começar sem aprovação). Retomar pela seção 0.
 
 ---
 
 ## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
 
-> Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #12: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537`). O **PR #13 (07b) está aberto contra `develop`** (merge do `develop` na branch em `f071f5e`), com Auto-fix ligado. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
+> Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #13: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537` e o do #13). Nenhum PR aberto. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
 
-### 0.1 Mapa das branches (20/12: PRs #9 a #12 mergeados; #13 aberto)
+### 0.1 Mapa das branches (20/12: PRs #9 a #13 mergeados)
 | Branch | Onde | Base | Último commit | Situação |
 |---|---|---|---|---|
-| `develop` | remoto e local | — | `ba78537` (merge do PR #12) | Sprints 01 a 05, defesa da chamada, 06a, 06b, design v2 e 07a integradas (PRs #4 a #12) |
-| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | `develop` | ver `git log` | **PR #13 aberto**, CI verde, esperando o merge do fundador (ver 0.4b) |
-| `feature/sprint-06a-certificates`, `feature/sprint-06b-audit` (worktree `C:\Users\lucas\beltflow-06b`), `feature/design-v2`, `feature/sprint-07a-portals` | só local | — | — | Já integradas; apagadas no GitHub. Podem ser apagadas aqui (e a worktree removida) quando o fundador quiser |
-- **PRs:** #9 (06a), #10 (06b), #11 (design v2) e #12 (07a) mergeados em 20/12; #13 (07b) aberto. O #11 e o #12 receberam um merge do `develop` antes (conflito só no CHANGELOG e na página de Configurações, resolvido como na 07a). Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
+| `develop` | remoto e local | — | merge do PR #13 | Sprints 01 a 05, defesa da chamada, 06a, 06b, design v2, 07a e 07b integradas (PRs #4 a #13) |
+| `feature/sprint-06a-certificates`, `feature/sprint-06b-audit` (worktree `C:\Users\lucas\beltflow-06b`), `feature/design-v2`, `feature/sprint-07a-portals`, `feature/sprint-07b-site-crm` | só local | — | — | Já integradas; apagadas no GitHub. Podem ser apagadas aqui (e a worktree removida) quando o fundador quiser |
+- **PRs:** #9 (06a), #10 (06b), #11 (design v2), #12 (07a) e #13 (07b) mergeados em 20/12. O #11 e o #12 receberam um merge do `develop` antes (conflito só no CHANGELOG e na página de Configurações, resolvido como na 07a). Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
 - Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
 - O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
 
@@ -29,7 +28,7 @@
 - Peças em `brand/social/instagram/` (commit `1b8422d`, na branch da 07a): foto de perfil (3 opções; **recomendada a A**, busto do Beltinho no azul tatame), 3 carrosséis de 7 slides para fixar (apresentação; "a folha de chamada pode se aposentar"; "quem gradua é o mestre"), `LEGENDAS.md`, `PERFIL.md` (bio de 142 caracteres, nome "BeltFlow | Gestão de academia"), `CRITICA.md`, HTML-fonte e `scripts/render.mjs`. Nada publicado: o fundador posta.
 - **O fundador decide antes de postar:** a resposta para quem mandar "PILOTO" no direct; suavizar ou não "Pensada com a LGPD desde o primeiro dia" e "nada de CPF, RG ou dado de saúde" (revisão jurídica pendente; CPF pode voltar no financeiro); perfil sem link por enquanto.
 
-### 0.4 Sprint 07a — Portais do aluno e do responsável (CONCLUÍDA localmente em 19/12, noite)
+### 0.4 Sprint 07a — Portais do aluno e do responsável (CONCLUÍDA; integrada em `develop` pelo PR #12 em 20/12)
 - Relatório `docs/sprints/SPRINT_07A.md`; contrato `docs/sprints/sprint-07/CONTRACT_07A.md`; capturas `docs/sprints/sprint-07/captures/` (sem sufixo = revisão; `-depois` = após as correções).
 - Números finais: 2181 unitários, 1666 pgTAP (29 e 30), 164 sabotagens (S107–S164 da 07a), 151 mutações, E2E 147 + 15 pulados duas vezes no mesmo servidor.
 - Migrations `20261226000100`, `000200` e `000300` (correções das revisões: ninguém confere o próprio vínculo nem antes de ligar a conta; quem cria o convite não aceita (`portal_invitation_own`); trocar e-mail desliga a conta, exceto quando o mesmo UPDATE troca e-mail e conta juntos (seed); revogar apaga a conferência; `not_found` para quem é de fora; frequência só recente; certificados de graduação anulada fora; professor-pai pelo e-mail; `create_portal_invitation` devolve `expires_at`).
@@ -37,7 +36,7 @@
 - Decisões para o fundador: `docs/DECISIONS.md`, seção "Sprint 07a" (+ e-mail mascarado na mensagem do convite; versão dos termos trocada; Beltinho 2x no Início).
 - Pendências: checklist da produção (confirmação obrigatória também da troca de e-mail; SMTP); textos jurídicos provisórios.
 
-### 0.4b Sprint 07b — Site da academia e CRM (CONCLUÍDA localmente em 19/12, noite)
+### 0.4b Sprint 07b — Site da academia e CRM (CONCLUÍDA; integrada em `develop` pelo PR #13 em 20/12)
 - Relatório `docs/sprints/SPRINT_07B.md`; contrato `docs/sprints/sprint-07/CONTRACT_07B.md`; capturas `docs/sprints/sprint-07/captures-07b/` (sem sufixo = revisão; `-depois` = após as correções de UX).
 - Números finais: 2615 unitários, 1979 pgTAP em 34 arquivos (31: 202, 32: 68, 33: 43), 246 sabotagens (S165–S246 da 07b), 169 mutações (L01–L18 da 07b), S10 154 ms com 10 mil leads, E2E 171 + 16 pulados duas vezes no mesmo servidor.
 - Migrations `20261227000100` (CRM e site), `000200` (envio do `site-assets`), `000300` (resultado do contato em lista fechada), `000400` (correções das revisões: enchente tira o mais antigo da quarentena, spam fora da auditoria, /48 com 60 por dia, deduplicação só com contato + "para quem" + primeiro nome da criança, versões de consentimento conhecidas, caracteres invisíveis recusados, chaves de erro da conversão, perdido reaberto sem aula) e `000500` (conversão de criança cria aluno, responsável e vínculo legal na mesma transação).
@@ -48,7 +47,7 @@
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Mergear o PR #13 (07b) quando quiser (CI verde).
+1. Aprovar o plano da Sprint 08 quando o Claude apresentar.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -64,7 +63,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). A Sprint 08 só começa com plano aprovado. Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). Próximo: apresentar o plano da Sprint 08 e parar para aprovação. Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
