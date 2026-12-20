@@ -233,14 +233,16 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   championship_not_found: "Campeonato não encontrado. Ele pode ter sido arquivado.",
   championship_invalid:
     "Revise o campeonato: nome de 3 a 120 caracteres, cidade, UF, datas (o fim não antes do início) e organizador da lista.",
-  championship_not_editable: "Este campeonato é do calendário da BeltFlow e não pode ser alterado pela academia.",
+  championship_not_editable:
+    "Este campeonato é do calendário da BeltFlow e não pode ser alterado pela academia.",
   championship_invalid_url:
     "Informe o link oficial completo, começando com https:// (até 300 caracteres, sem espaços).",
   competition_entry_invalid:
     "Revise a inscrição: faixa, divisão de idade e o nome da divisão de peso (sem o peso em kg). Aluno arquivado ou evento cancelado não recebem inscrição.",
   competition_entry_duplicate: "Este aluno já está inscrito nesta categoria do campeonato.",
   competition_entry_has_result: "Esta inscrição já tem resultado. Apague o resultado antes.",
-  competition_result_too_early: "O resultado só pode ser registrado a partir do dia de início do campeonato.",
+  competition_result_too_early:
+    "O resultado só pode ser registrado a partir do dia de início do campeonato.",
   competition_result_invalid:
     "Não foi possível registrar o resultado. Confira a colocação; quem desistiu ou evento cancelado não recebem resultado.",
 };

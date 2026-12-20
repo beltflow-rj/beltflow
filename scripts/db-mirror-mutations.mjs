@@ -1361,7 +1361,7 @@ const MUTATIONS = [
   [
     "M14 chave de erro dos campeonatos sem tradução",
     ERRORS,
-    '  competition_result_too_early: "O resultado só pode ser registrado a partir do dia de início do campeonato.",\n',
+    '  competition_result_too_early:\n    "O resultado só pode ser registrado a partir do dia de início do campeonato.",\n',
     "",
   ],
   [

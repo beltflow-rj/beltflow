@@ -1611,7 +1611,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
 
     it("UFs de championships.state e organizer_state = states", () => {
       for (const name of ["championships_state", "championships_organizer_state"]) {
-        const list = group(find(checks.get("championships")?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name));
+        const list = group(
+          find(checks.get("championships")?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name),
+        );
         expect([...states], name).toEqual(quoted(list));
       }
     });
@@ -1627,7 +1629,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
         group(find(checks.get(table)?.get(constraint) ?? "", /in\s*\(([^)]*)\)/i, constraint)),
       );
       const labelled = [
-        ...allSql.matchAll(new RegExp(String.raw`\(\s*'${domain}'\s*,\s*'(\w+)'\s*,\s*'[^']+'\s*\)`, "g")),
+        ...allSql.matchAll(
+          new RegExp(String.raw`\(\s*'${domain}'\s*,\s*'(\w+)'\s*,\s*'[^']+'\s*\)`, "g"),
+        ),
       ].map((found) => group(found));
       expect(labelled.length, domain).toBeGreaterThan(0);
       expect([...labelled].sort(), domain).toEqual([...values].sort());

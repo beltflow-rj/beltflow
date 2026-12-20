@@ -2965,12 +2965,7 @@ alter table public.competition_entries add constraint competition_entries_weight
   ],
   [
     "S374 matrícula futura conta para o professor",
-    replaceInFunction(
-      "S374",
-      CHAMP_SCOPE,
-      "and e.starts_on <= private.today_in(p_academy_id)",
-      "",
-    ),
+    replaceInFunction("S374", CHAMP_SCOPE, "and e.starts_on <= private.today_in(p_academy_id)", ""),
   ],
   [
     "S375 matrícula encerrada conta para o professor",
@@ -3206,10 +3201,7 @@ create unique index competition_results_entry_sabotage on public.competition_res
       "if false and (",
     ),
   ],
-  [
-    "S403 catálogo sem histórico",
-    "drop trigger championships_audit on public.championships;",
-  ],
+  ["S403 catálogo sem histórico", "drop trigger championships_audit on public.championships;"],
   [
     "S404 inscrição lida pelo id sem a academia",
     replaceInFunction(

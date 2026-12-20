@@ -81,9 +81,15 @@ const SPRINT_08A: Permission[] = [
   "seeResults",
   "setContactOptOut",
 ];
+/** Sprint 08b (campeonatos): espelho conferido no db-mirror (RPCs e RLS de championships). */
+const SPRINT_08B: Permission[] = [
+  "seeChampionships",
+  "manageAcademyChampionships",
+  "manageCompetitionEntries",
+];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b e 08a", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a e 08b", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -95,8 +101,26 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_07A,
         ...SPRINT_07B,
         ...SPRINT_08A,
+        ...SPRINT_08B,
       ].sort(),
     );
+  });
+
+  it("campeonatos (08b): ver e atletas sem o financeiro; evento da academia só dono e admin", () => {
+    expect(ROLES.filter((role) => can.seeChampionships(role))).toEqual([
+      "owner",
+      "admin",
+      "instructor",
+    ]);
+    expect(ROLES.filter((role) => can.manageCompetitionEntries(role))).toEqual([
+      "owner",
+      "admin",
+      "instructor",
+    ]);
+    expect(ROLES.filter((role) => can.manageAcademyChampionships(role))).toEqual([
+      "owner",
+      "admin",
+    ]);
   });
 
   it("seeAudit: só o dono (D-S6-4)", () => {
