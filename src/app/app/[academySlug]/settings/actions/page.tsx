@@ -68,7 +68,7 @@ export default async function ActionSettingsPage({
           description={
             edit
               ? "Desligue o que não ajuda a sua academia. O app olha os dados ao abrir as Ações."
-              : "Os sinais ligados e o prazo de cada um. Só o dono muda."
+              : "Os sinais ligados e o prazo de cada um, como o dono deixou."
           }
           roomy
         >
@@ -116,7 +116,7 @@ export default async function ActionSettingsPage({
           description={
             edit
               ? "O texto abre pronto no WhatsApp do seu aparelho, para você revisar e enviar. Para aluno menor, vai ao responsável legal."
-              : "O texto abre pronto no WhatsApp do aparelho, para revisar e enviar. Para aluno menor, vai ao responsável legal. Só o dono muda os textos."
+              : "O texto abre pronto no WhatsApp do aparelho, para revisar e enviar. Para aluno menor, vai ao responsável legal. Os textos são do dono."
           }
           roomy
           contentClassName="grid gap-8"
@@ -140,7 +140,12 @@ export default async function ActionSettingsPage({
                     action={saveMessageTemplateAction.bind(null, academy.slug)}
                   />
                 ) : (
-                  <TemplateView kind={kind} body={template.body} academyName={academy.name} />
+                  <TemplateView
+                    kind={kind}
+                    body={template.body}
+                    isDefault={template.isDefault}
+                    academyName={academy.name}
+                  />
                 )}
               </section>
             );

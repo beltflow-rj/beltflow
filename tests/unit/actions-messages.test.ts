@@ -9,6 +9,7 @@ import {
 } from "@/lib/actions/domain";
 import {
   contactOffer,
+  DEFAULT_GUARDIAN_MESSAGE_TEMPLATES,
   DEFAULT_MESSAGE_TEMPLATES,
   fillTemplate,
   firstName,
@@ -68,26 +69,50 @@ function alert(kind: AlertKind, overrides: Partial<AlertItem> = {}): AlertItem {
 const templates = resolveTemplates([]);
 
 describe("textos padrão", () => {
-  it("um para cada modelo, dentro do limite, só com os campos permitidos", () => {
+  it("um para cada modelo e destino, dentro do limite, só com os campos permitidos", () => {
     for (const kind of TEMPLATE_KINDS) {
-      const body = DEFAULT_MESSAGE_TEMPLATES[kind];
-      expect(body.length).toBeLessThanOrEqual(TEMPLATE_BODY_MAX);
-      expect(unknownTemplateFields(kind, body)).toEqual([]);
-      expect(templateBodyProblem(kind, body)).toBeNull();
-      expect(body).toContain("{academia}");
-      expect(body).toContain("{nome}");
+      for (const body of [
+        DEFAULT_MESSAGE_TEMPLATES[kind],
+        DEFAULT_GUARDIAN_MESSAGE_TEMPLATES[kind],
+      ]) {
+        expect(body.length).toBeLessThanOrEqual(TEMPLATE_BODY_MAX);
+        expect(unknownTemplateFields(kind, body)).toEqual([]);
+        expect(templateBodyProblem(kind, body)).toBeNull();
+        expect(body).toContain("{academia}");
+        expect(body).toContain("{nome}");
+      }
+    }
+  });
+
+  it("aluno fala com o aluno; responsável ouve o nome do aluno (UX-8)", () => {
+    expect(DEFAULT_MESSAGE_TEMPLATES.absence_short).toMatch(/^Oi, \{nome\}! .*Sentimos sua falta/);
+    expect(DEFAULT_GUARDIAN_MESSAGE_TEMPLATES.absence_short).toMatch(
+      /^Oi, \{nome\}! .*Sentimos falta de \{aluno\} no treino/,
+    );
+    for (const kind of ["absence_short", "absence_long", "invoice_overdue"] as const) {
+      expect(DEFAULT_MESSAGE_TEMPLATES[kind]).not.toContain("{aluno}");
+      expect(DEFAULT_GUARDIAN_MESSAGE_TEMPLATES[kind]).toContain("{aluno}");
     }
   });
 
   it("nunca Pix, CPF, faixa ou saúde no texto", () => {
     for (const kind of TEMPLATE_KINDS)
-      expect(DEFAULT_MESSAGE_TEMPLATES[kind]).not.toMatch(
-        /pix|cpf|faixa|grau|sa[uú]de|les[aã]o|m[eé]dic|chave/i,
-      );
+      for (const body of [
+        DEFAULT_MESSAGE_TEMPLATES[kind],
+        DEFAULT_GUARDIAN_MESSAGE_TEMPLATES[kind],
+      ])
+        expect(body).not.toMatch(/pix|cpf|faixa|grau|sa[uú]de|les[aã]o|m[eé]dic|chave/i);
   });
 
-  it("os campos são só os cinco do contrato", () => {
-    expect([...MESSAGE_FIELDS]).toEqual(["nome", "academia", "dias", "valor", "vencimento"]);
+  it("os campos são só os seis (os cinco do contrato e o {aluno} da revisão)", () => {
+    expect([...MESSAGE_FIELDS]).toEqual([
+      "nome",
+      "aluno",
+      "academia",
+      "dias",
+      "valor",
+      "vencimento",
+    ]);
     for (const kind of TEMPLATE_KINDS)
       for (const field of TEMPLATE_FIELDS[kind]) expect(MESSAGE_FIELDS).toContain(field);
   });
@@ -152,7 +177,7 @@ describe("fillTemplate", () => {
       valorCents: 18000,
       vencimento: "2026-12-10",
     });
-    expect(text).toContain("Carla,");
+    expect(text).toContain("Carla!");
     expect(text).not.toContain("Mendes");
     expect(text).toContain("R$ 180,00");
     expect(text).toContain("10/12/2026");
@@ -186,6 +211,7 @@ describe("fillTemplate", () => {
   it("messageValuesFor usa o nome do assunto e os números do aviso", () => {
     expect(messageValuesFor(alert("invoice_overdue"), ACADEMY)).toEqual({
       nome: "Bruno Souza (fictício)",
+      aluno: "Bruno Souza (fictício)",
       academia: ACADEMY,
       dias: 8,
       valorCents: 18000,
@@ -244,8 +270,39 @@ describe("contactOffer (A7)", () => {
     expect(offer.target).toBe("guardian");
     expect(offer.name).toBe("Marta Lima (fictícia)");
     expect(offer.whatsappHref).toMatch(/^https:\/\/wa\.me\/5511977776666\?/);
-    // O texto fala do aluno, não do responsável.
-    expect(offer.message).toContain("Pedro");
+    // Fala com o responsável e do aluno (texto padrão do responsável, UX-8).
+    expect(offer.message).toMatch(/^Oi, Marta! /);
+    expect(offer.message).toContain("dias que Pedro não aparece");
+    // O modelo salvo pelo dono vale para os dois, com os dois campos.
+    const saved = resolveTemplates([
+      {
+        kind: "absence_long",
+        body: "Oi, {nome}! E {aluno}?",
+        version: 2,
+        isDefault: false,
+        updatedAt: null,
+      },
+    ]);
+    const custom = contactOffer(
+      alert("absence_long", {
+        subjectName: "Pedro Lima (fictício)",
+        contact: {
+          target: "guardian",
+          name: "Marta Lima (fictícia)",
+          phone: "11977776666",
+          whatsappAllowed: true,
+          blockedReason: null,
+        },
+      }),
+      saved,
+      ACADEMY,
+    );
+    expect(custom.message).toBe("Oi, Marta! E Pedro?");
+  });
+
+  it("adulto: o texto padrão fala com o próprio aluno", () => {
+    const offer = contactOffer(alert("absence_short"), templates, ACADEMY);
+    expect(offer.message).toMatch(/^Oi, Bruno! .*Sentimos sua falta no treino/);
   });
 
   it.each(["opt_out", "no_phone", "no_legal_guardian"] as const)(

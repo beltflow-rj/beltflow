@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ALERT_KIND_LABELS, TEMPLATE_BODY_MAX, type TemplateKind } from "@/lib/actions/domain";
 import {
+  DEFAULT_GUARDIAN_MESSAGE_TEMPLATES,
   DEFAULT_MESSAGE_TEMPLATES,
   fillTemplate,
   MESSAGE_FIELD_LABELS,
@@ -16,6 +17,53 @@ import {
   templateBodyProblem,
 } from "@/lib/actions/messages";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+
+/** Exemplo do responsável legal (fictício): a mensagem do aluno menor vai para ele. */
+const SAMPLE_GUARDIAN = { nome: "Carla", aluno: "Pedro" };
+
+/** O modelo tem texto para o responsável (os de aluno; o do interessado não)? */
+const hasGuardianVersion = (kind: TemplateKind) => TEMPLATE_FIELDS[kind].includes("aluno");
+
+/**
+ * As prévias com dados de exemplo: para o aluno e, nos modelos de aluno, para o responsável do
+ * menor. No texto padrão, cada destino tem o seu; o modelo do dono vale para os dois.
+ */
+function Previews({
+  kind,
+  body,
+  isDefault,
+  academyName,
+}: {
+  kind: TemplateKind;
+  /** O texto do dono, ou null para os textos padrão. */
+  body: string | null;
+  isDefault: boolean;
+  academyName: string;
+}) {
+  const sample = { ...SAMPLE_MESSAGE_VALUES, academia: academyName };
+  const student = body && !isDefault ? body : DEFAULT_MESSAGE_TEMPLATES[kind];
+  const guardian = body && !isDefault ? body : DEFAULT_GUARDIAN_MESSAGE_TEMPLATES[kind];
+  const bubble =
+    "bg-success-soft/60 rounded-2xl rounded-bl-md px-4 py-3 text-sm text-pretty break-words whitespace-pre-line";
+  return (
+    <div className="grid gap-3">
+      <figure className="grid gap-1.5">
+        <figcaption className="text-sm font-semibold">
+          {hasGuardianVersion(kind) ? "Prévia para o aluno" : "Prévia"}, com dados de exemplo
+        </figcaption>
+        <p className={bubble}>{fillTemplate(student, sample)}</p>
+      </figure>
+      {hasGuardianVersion(kind) ? (
+        <figure className="grid gap-1.5">
+          <figcaption className="text-sm font-semibold">
+            Prévia para o responsável de um aluno menor
+          </figcaption>
+          <p className={bubble}>{fillTemplate(guardian, { ...sample, ...SAMPLE_GUARDIAN })}</p>
+        </figure>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * Um modelo de mensagem (Configurações → Ações; só o dono salva, save_message_template): o texto,
@@ -50,10 +98,9 @@ export function TemplateForm({
   const id = useId();
   const problem = text.trim() === "" ? null : templateBodyProblem(kind, text);
   const errors = state.fieldErrors?.body ?? (problem ? [problem] : undefined);
-  const preview = fillTemplate(text.trim() === "" ? DEFAULT_MESSAGE_TEMPLATES[kind] : text, {
-    ...SAMPLE_MESSAGE_VALUES,
-    academia: academyName,
-  });
+  // No texto padrão sem mudança, salvar trocaria os dois textos padrão (aluno e responsável) por
+  // um só: nada a salvar.
+  const unchanged = isDefault && text === body;
   const fields = TEMPLATE_FIELDS[kind];
 
   return (
@@ -80,7 +127,11 @@ export function TemplateForm({
           />
           <p id={`${id}-hint`} className="text-muted-foreground text-xs">
             {text.length} de {TEMPLATE_BODY_MAX} caracteres.{" "}
-            {isDefault ? "Texto padrão do app." : `Versão ${version}.`}
+            {isDefault
+              ? hasGuardianVersion(kind)
+                ? "Texto padrão do app (para aluno menor, o app usa a versão para o responsável). O texto que você salvar vale para os dois."
+                : "Texto padrão do app."
+              : `Versão ${version}.`}
           </p>
           {errors?.length ? (
             <p id={`${id}-error`} className="text-destructive text-xs">
@@ -101,14 +152,18 @@ export function TemplateForm({
           </ul>
         </div>
 
-        <figure className="grid gap-1.5">
-          <figcaption className="text-sm font-semibold">Prévia, com dados de exemplo</figcaption>
-          <p className="bg-success-soft/60 rounded-2xl rounded-bl-md px-4 py-3 text-sm text-pretty break-words whitespace-pre-line">
-            {preview}
-          </p>
-        </figure>
+        <Previews
+          kind={kind}
+          body={unchanged || text.trim() === "" ? null : text}
+          isDefault={unchanged || text.trim() === ""}
+          academyName={academyName}
+        />
 
-        <SubmitButton pendingLabel="Salvando…" className="justify-self-start" disabled={!!problem}>
+        <SubmitButton
+          pendingLabel="Salvando…"
+          className="justify-self-start"
+          disabled={!!problem || unchanged}
+        >
           Salvar mensagem
         </SubmitButton>
       </form>
@@ -135,20 +190,13 @@ export function TemplateForm({
 export function TemplateView({
   kind,
   body,
+  isDefault,
   academyName,
 }: {
   kind: TemplateKind;
   body: string;
+  isDefault: boolean;
   academyName: string;
 }) {
-  return (
-    <figure className="grid gap-1.5">
-      <figcaption className="text-muted-foreground text-sm">
-        Prévia de “{ALERT_KIND_LABELS[kind]}”, com dados de exemplo
-      </figcaption>
-      <p className="bg-success-soft/60 rounded-2xl rounded-bl-md px-4 py-3 text-sm text-pretty break-words whitespace-pre-line">
-        {fillTemplate(body, { ...SAMPLE_MESSAGE_VALUES, academia: academyName })}
-      </p>
-    </figure>
-  );
+  return <Previews kind={kind} body={body} isDefault={isDefault} academyName={academyName} />;
 }

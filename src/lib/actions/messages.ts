@@ -18,17 +18,20 @@ import { formatDateBR } from "@/lib/students/domain";
 // aqui só se monta o texto e o link que abre o WhatsApp ou o telefone do PRÓPRIO aparelho; quem
 // aperta enviar é a pessoa. Os textos padrão são provisórios (revisão do advogado antes do piloto)
 // e o dono pode editar cada um (save_message_template).
-// Os campos aceitos são só {nome}, {academia}, {dias}, {valor} e {vencimento}: nunca CPF, Pix,
-// faixa, dado de saúde ou observação. {nome} é só o PRIMEIRO nome (minimização).
+// Os campos aceitos são só {nome}, {aluno}, {academia}, {dias}, {valor} e {vencimento}: nunca CPF,
+// Pix, faixa, dado de saúde ou observação. {nome} é o PRIMEIRO nome de quem recebe (o aluno, o
+// responsável legal do menor ou o interessado) e {aluno} o primeiro nome do aluno (revisão da 08a,
+// UX-8): os dois só o primeiro nome (minimização).
 // Aluno menor: o banco já devolve no `contact` o responsável legal (nome e telefone dele); sem
 // responsável legal com telefone, ou com "não quer mensagens", não há link (contactOffer).
 
-export const MESSAGE_FIELDS = ["nome", "academia", "dias", "valor", "vencimento"] as const;
+export const MESSAGE_FIELDS = ["nome", "aluno", "academia", "dias", "valor", "vencimento"] as const;
 export type MessageField = (typeof MESSAGE_FIELDS)[number];
 
 /** O que cada campo vira, para a ajuda do editor de modelos. */
 export const MESSAGE_FIELD_LABELS: Record<MessageField, string> = {
-  nome: "Primeiro nome do aluno ou do interessado",
+  nome: "Primeiro nome de quem recebe: o aluno, o responsável legal (aluno menor) ou o interessado",
+  aluno: "Primeiro nome do aluno (o mesmo de {nome} quando a mensagem vai para ele)",
   academia: "Nome da academia",
   dias: "Dias sem treino ou de atraso",
   valor: "Valor em aberto da mensalidade",
@@ -37,31 +40,61 @@ export const MESSAGE_FIELD_LABELS: Record<MessageField, string> = {
 
 /** Campos que fazem sentido em cada modelo (o editor recusa os outros). */
 export const TEMPLATE_FIELDS: Record<TemplateKind, readonly MessageField[]> = {
-  absence_short: ["nome", "academia", "dias"],
-  absence_long: ["nome", "academia", "dias"],
-  invoice_overdue: ["nome", "academia", "dias", "valor", "vencimento"],
+  absence_short: ["nome", "aluno", "academia", "dias"],
+  absence_long: ["nome", "aluno", "academia", "dias"],
+  invoice_overdue: ["nome", "aluno", "academia", "dias", "valor", "vencimento"],
   lead_unattended: ["nome", "academia"],
 };
 
 /**
- * Textos padrão PROVISÓRIOS (D-S8-14). Escritos para valer tanto para o aluno adulto quanto para o
- * responsável do menor: falam "de {nome}", sem supor quem lê. Sem Pix e sem dado financeiro além
- * do valor e do vencimento.
+ * Textos padrão PROVISÓRIOS (D-S8-14), escritos para o ALUNO (adulto) e para o interessado. Para o
+ * aluno menor, o app usa os de DEFAULT_GUARDIAN_MESSAGE_TEMPLATES (revisão da 08a, UX-8). Sem Pix e
+ * sem dado financeiro além do valor e do vencimento.
  */
 export const DEFAULT_MESSAGE_TEMPLATES: Record<TemplateKind, string> = {
   absence_short:
-    "Oi! Aqui é da {academia}. Sentimos falta de {nome} no treino: já são {dias} dias. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+    "Oi, {nome}! Aqui é da {academia}. Sentimos sua falta no treino: já são {dias} dias. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
   absence_long:
-    "Oi! Aqui é da {academia}. Faz {dias} dias que {nome} não aparece no tatame e queremos saber se está tudo bem. Podemos ajudar com horário ou com alguma dificuldade? É só responder.",
+    "Oi, {nome}! Aqui é da {academia}. Faz {dias} dias que você não aparece no tatame e queremos saber se está tudo bem. Podemos ajudar com horário ou com alguma dificuldade? É só responder.",
   invoice_overdue:
-    "Oi! Aqui é da {academia}. A mensalidade de {nome}, de {valor}, venceu em {vencimento}. Se já pagou, desconsidere esta mensagem. Qualquer dúvida, é só responder.",
+    "Oi, {nome}! Aqui é da {academia}. A sua mensalidade de {valor} venceu em {vencimento}. Se já pagou, desconsidere esta mensagem. Qualquer dúvida, é só responder.",
   lead_unattended:
     "Oi, {nome}! Aqui é da {academia}. Recebemos o seu interesse em treinar com a gente. Quer marcar uma aula experimental? É só responder com o melhor dia e horário.",
 };
 
-/** Valores de exemplo para a prévia do editor (fictícios). */
+/**
+ * Os mesmos textos padrão para o RESPONSÁVEL LEGAL do aluno menor: {nome} é o responsável e
+ * {aluno}, o aluno. Só valem enquanto o dono não salvou um modelo próprio (um por tipo, que usa os
+ * dois campos e vale para os dois casos).
+ */
+export const DEFAULT_GUARDIAN_MESSAGE_TEMPLATES: Record<TemplateKind, string> = {
+  absence_short:
+    "Oi, {nome}! Aqui é da {academia}. Sentimos falta de {aluno} no treino: já são {dias} dias. Está tudo bem? Se precisar de algo, é só responder esta mensagem.",
+  absence_long:
+    "Oi, {nome}! Aqui é da {academia}. Faz {dias} dias que {aluno} não aparece no tatame e queremos saber se está tudo bem. Podemos ajudar com horário ou com alguma dificuldade? É só responder.",
+  invoice_overdue:
+    "Oi, {nome}! Aqui é da {academia}. A mensalidade de {aluno}, de {valor}, venceu em {vencimento}. Se já pagou, desconsidere esta mensagem. Qualquer dúvida, é só responder.",
+  lead_unattended: DEFAULT_MESSAGE_TEMPLATES.lead_unattended,
+};
+
+/**
+ * O texto que vale para quem recebe: o modelo salvo pelo dono (o mesmo para aluno e responsável),
+ * ou o texto padrão do destino.
+ */
+export function templateBodyFor(
+  template: MessageTemplate,
+  target: "student" | "guardian" | null,
+): string {
+  if (!template.isDefault) return template.body;
+  return target === "guardian"
+    ? DEFAULT_GUARDIAN_MESSAGE_TEMPLATES[template.kind]
+    : DEFAULT_MESSAGE_TEMPLATES[template.kind];
+}
+
+/** Valores de exemplo para a prévia do editor (fictícios): a mensagem para o próprio aluno. */
 export const SAMPLE_MESSAGE_VALUES: MessageValues = {
   nome: "Bruno",
+  aluno: "Bruno",
   academia: "Academia Demo",
   dias: 8,
   valorCents: 18000,
@@ -153,7 +186,10 @@ export function templateKindFor(kind: AlertKind): TemplateKind | null {
 }
 
 export type MessageValues = {
+  /** Quem recebe (aluno, responsável legal ou interessado). */
   nome?: string | null;
+  /** O aluno do aviso. */
+  aluno?: string | null;
   academia?: string | null;
   dias?: number | null;
   valorCents?: number | null;
@@ -171,6 +207,8 @@ function fieldText(field: MessageField, values: MessageValues): string | null {
   switch (field) {
     case "nome":
       return firstName(values.nome) || null;
+    case "aluno":
+      return firstName(values.aluno) || null;
     case "academia": {
       const name = (values.academia ?? "").replace(UNSAFE_CHARS_GLOBAL, " ").trim();
       return name || null;
@@ -197,10 +235,15 @@ export function fillTemplate(body: string, values: MessageValues): string {
   });
 }
 
-/** Os valores do aviso para o modelo: o nome do assunto e os números do `details`. */
+/**
+ * Os valores do aviso para o modelo: {nome} é quem recebe (o responsável legal, quando o banco
+ * mandou o contato dele; senão o próprio assunto), {aluno} é o assunto, e os números do `details`.
+ */
 export function messageValuesFor(alert: AlertItem, academyName: string): MessageValues {
+  const toGuardian = alert.contact?.target === "guardian" && !!alert.contact.name;
   return {
-    nome: alert.subjectName,
+    nome: toGuardian ? alert.contact!.name : alert.subjectName,
+    aluno: alert.subjectName,
     academia: academyName,
     dias: alert.details.days,
     valorCents: alert.details.amountCents,
@@ -270,7 +313,10 @@ export function contactOffer(
       blockedText: CONTACT_BLOCKED_LABELS[blocked],
     };
   }
-  const message = fillTemplate(templates[kind].body, messageValuesFor(alert, academyName));
+  const message = fillTemplate(
+    templateBodyFor(templates[kind], contact.target),
+    messageValuesFor(alert, academyName),
+  );
   const wa = whatsappMessageHref(contact.phone, message);
   const tel = telHref(contact.phone);
   if (!wa && !tel) {
