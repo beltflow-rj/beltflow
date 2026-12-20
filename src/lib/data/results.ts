@@ -42,6 +42,8 @@ const proofRowSchema = z
     den_weight: nullableNumber,
     related_on: dbDate.nullish(),
     observing: z.boolean().nullish(),
+    // Sprint 08b (migration 20261229000200): o aluno do registro, para o nome virar link.
+    student_id: dbUuid.nullish(),
   })
   .transform((r) => ({
     rowType: r.row_type,
@@ -66,6 +68,8 @@ const proofRowSchema = z
      * enquanto (pesos zero). Só no reengajamento e no recebido após lembrete.
      */
     observing: r.observing === true,
+    /** O aluno do registro (presença, mensalidade, graduação…); null quando não há. */
+    studentId: r.student_id ?? null,
   }));
 
 /**

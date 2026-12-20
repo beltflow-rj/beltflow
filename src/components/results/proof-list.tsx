@@ -19,6 +19,11 @@ export type ProofRow = {
   relatedOn?: string | null;
   /** Ação com menos de 14 dias: ainda fora do denominador. */
   observing?: boolean;
+  /**
+   * O aluno do registro (Sprint 08b: academy_results_rows devolve student_id): presença,
+   * mensalidade e graduação levam à ficha dele. null: sem aluno (interessado não convertido).
+   */
+  studentId?: string | null;
 };
 
 /** Como cada indicador em dinheiro mostra o valor e a data que acompanha. */
@@ -29,7 +34,10 @@ const MONEY: Partial<
   paid_after_reminder: { dateLabel: "Pagamento", numLabel: "Pago", denLabel: null },
 };
 
-/** O nome leva à ficha quando o registro é de uma pessoa (ou ao aviso, que leva a ela). */
+/**
+ * O nome leva à ficha quando o registro é de uma pessoa (ou ao aviso, que leva a ela). Presença,
+ * mensalidade e graduação levam à ficha do aluno do registro (`studentId`, Sprint 08b).
+ */
 function rowHref(base: string, row: ProofRow): string | null {
   switch (row.rowType) {
     case "student":
@@ -39,7 +47,7 @@ function rowHref(base: string, row: ProofRow): string | null {
     case "alert":
       return `${base}/actions/${row.rowId}`;
     default:
-      return null;
+      return row.studentId ? `${base}/students/${row.studentId}` : null;
   }
 }
 
