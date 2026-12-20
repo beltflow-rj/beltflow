@@ -359,6 +359,24 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       expect(fieldMap.get(key)?.showValue, key).toBe(false);
   });
 
+  it("avisos fora do histórico; configurações, modelos e 'não quer mensagens' dentro (Sprint 08a)", () => {
+    // alerts e alert_events já são o registro (sinal, ação, responsável, data, situação, resultado
+    // e evidência): sem gatilho de auditoria e fora do mapa.
+    for (const table of ["alerts", "alert_events"]) {
+      expect(auditedTables, table).not.toContain(table);
+      expect(entities.has(table), table).toBe(false);
+    }
+    for (const table of ["alert_settings", "message_templates"]) {
+      expect(auditedTables, table).toContain(table);
+      expect(entities.get(table)?.kind, table).toBe("settings");
+    }
+    for (const key of ["students.contact_opt_out", "guardians.contact_opt_out"])
+      expect(fieldMap.get(key)?.format, key).toBe("bool");
+    // A atualização grava last_refreshed_at a cada 10 minutos: nunca mostrado.
+    expect(fieldMap.get("alert_settings.last_refreshed_at")?.showValue).toBe(false);
+    expect(fieldMap.get("alert_settings.last_refreshed_at")?.listed).toBe(false);
+  });
+
   it("leads e lead_events usam o gatilho mascarado, com as colunas pessoais (Sprint 07b)", () => {
     expect(maskedColumns.get("leads")?.slice().sort()).toEqual(
       ["email", "full_name", "message", "participant_first_name", "phone"].sort(),

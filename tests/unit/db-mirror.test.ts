@@ -51,6 +51,7 @@ import {
 } from "@/lib/graduation/official-rules";
 import {
   type AcademyRole,
+  alertKindsFor,
   allowedStatusTargets,
   can,
   canApproveGraduation,
@@ -100,6 +101,16 @@ import {
   studentSchema,
   timezones,
 } from "@/lib/validations/students";
+import {
+  ALERT_CHANNELS,
+  ALERT_EVENT_KINDS,
+  ALERT_KINDS,
+  ALERT_OUTCOMES,
+  ALERT_STATUSES,
+  ALERT_SUBJECT_TYPES,
+  DISMISS_REASONS,
+  TEMPLATE_KINDS,
+} from "@/lib/actions/domain";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -1296,6 +1307,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
     act_on_alert: "seeActions",
     snooze_alert: "seeActions",
     dismiss_alert: "seeActions",
+    // Um aviso (aberto ou fechado), para o cabeçalho do histórico: quem vê o aviso.
+    get_alert: "seeActions",
     // Prazos, sinais ligados e modelos de mensagem: só o dono.
     save_alert_settings: "configureActions",
     save_message_template: "configureActions",
@@ -1358,6 +1371,72 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const lists = policyRoles("public.portal_invitations", "portal_invitations_select");
     expect(lists.length).toBeGreaterThan(0);
     for (const roles of lists) expect(roles).toEqual(rolesFor("seePortalAccess"));
+  });
+
+  describe("avisos (Sprint 08a): private.alert_kinds_for = alertKindsFor e as listas fechadas", () => {
+    const KINDS_FOR =
+      /when\s+p_role\s*=\s*'(\w+)'(\s+and\s+p_is_approver)?\s+then\s+array\[([^\]]*)\]/gi;
+    const branches = () =>
+      findAll(fn("private.alert_kinds_for"), KINDS_FOR, "os ramos de private.alert_kinds_for").map(
+        (found) => ({
+          role: group(found, 1) as AcademyRole,
+          approverOnly: Boolean(found[2]),
+          kinds: quoted(group(found, 3)),
+        }),
+      );
+
+    it("cada papel, com e sem a marca de aprovador, vê os mesmos tipos nos dois lados", () => {
+      const list = branches();
+      for (const role of ROLES)
+        for (const approver of [false, true]) {
+          const branch =
+            list.find((b) => b.role === role && b.approverOnly && approver) ??
+            list.find((b) => b.role === role && !b.approverOnly);
+          expect(branch, `${role} sem ramo em private.alert_kinds_for`).toBeDefined();
+          expect(
+            [...alertKindsFor(role, approver)].sort(),
+            `${role}, aprovador: ${approver}`,
+          ).toEqual([...branch!.kinds].sort());
+        }
+    });
+
+    it("os tipos de cada papel são tipos do CHECK de alerts.kind", () => {
+      const kinds = quoted(
+        group(
+          find(checks.get("alerts")?.get("alerts_kind") ?? "", /in\s*\(([^)]*)\)/i, "alerts_kind"),
+        ),
+      );
+      expect([...ALERT_KINDS].sort()).toEqual([...kinds].sort());
+      for (const branch of branches())
+        for (const kind of branch.kinds) expect(kinds).toContain(kind);
+    });
+
+    it.each([
+      ["alerts", "alerts_status", ALERT_STATUSES],
+      ["alerts", "alerts_subject_type", ALERT_SUBJECT_TYPES],
+      ["alert_events", "alert_events_kind", ALERT_EVENT_KINDS],
+      ["alert_events", "alert_events_channel", ALERT_CHANNELS],
+      ["alert_events", "alert_events_outcome", ALERT_OUTCOMES],
+      ["message_templates", "message_templates_kind", TEMPLATE_KINDS],
+    ] as const)("%s.%s = lista do app", (table, name, app) => {
+      const values = quoted(
+        group(find(checks.get(table)?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name)),
+      );
+      expect([...app].sort()).toEqual([...values].sort());
+    });
+
+    it("motivos da dispensa: os de dismiss_alert = DISMISS_REASONS", () => {
+      const list = quoted(
+        group(
+          find(
+            fn("public.dismiss_alert"),
+            /p_reason\s+not\s+in\s*\(([^)]*)\)/i,
+            "a lista de motivos em dismiss_alert",
+          ),
+        ),
+      );
+      expect([...DISMISS_REASONS].sort()).toEqual([...list].sort());
+    });
   });
 
   it("RLS dos interessados = can.seeLeads: dono e admin (Sprint 07b, D-S7-11)", () => {
