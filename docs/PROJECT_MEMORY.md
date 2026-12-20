@@ -2,24 +2,21 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, noite — **07a e 07b CONCLUÍDAS** localmente (relatórios `docs/sprints/SPRINT_07A.md` e `docs/sprints/SPRINT_07B.md`). Push e PRs autorizados pelo fundador em 19/12 à noite: **PRs #9 (06a), #10 (06b), #11 (design v2), #12 (07a) e #13 (07b) abertos, encadeados**, esperando o merge dele. A Sprint 08 só com plano aprovado. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — **06a, 06b, design v2 e 07a integradas em `develop`** (PRs #9 a #12, autorizados pelo fundador). **PR #13 (07b) aberto contra `develop`**, CI verde, esperando o merge do fundador. A Sprint 08 só com plano aprovado. Retomar pela seção 0.
 
 ---
 
 ## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
 
-> 07a e 07b concluídas enquanto o fundador estava fora. Na volta, ele autorizou push e PRs: **#9 06a → `develop`; #10 06b → 06a; #11 design v2 → 06a; #12 07a → design v2; #13 07b → 07a**. Mergear nessa ordem, com **merge commit** e apagando a branch, para o GitHub passar o PR seguinte para `develop` sozinho. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). Nenhum agente rodando; banco local resetado com o seed.
+> Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #12: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537`). O **PR #13 (07b) está aberto contra `develop`** (merge do `develop` na branch em `f071f5e`), com Auto-fix ligado. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
 
-### 0.1 Mapa das branches (push feito em 19/12 à noite; PRs #9 a #13 abertos)
+### 0.1 Mapa das branches (20/12: PRs #9 a #12 mergeados; #13 aberto)
 | Branch | Onde | Base | Último commit | Situação |
 |---|---|---|---|---|
-| `develop` | remoto e local | — | `ead98c6` (merge do PR #8) | Sprints 01 a 05 e a defesa da chamada integradas (PRs #4 a #8), CI verde |
-| `feature/sprint-06a-certificates` | pasta principal | `develop` | `d0cc087` | **06a concluída**, esperando o fundador aprovar + autorizar push/PR |
-| `feature/sprint-06b-audit` | **worktree `C:\Users\lucas\beltflow-06b`** | 06a | `a083db3` | **06b concluída**, esperando o fundador |
-| `feature/design-v2` | pasta principal | 06a | `4e56f1c` | **Design v2 claro concluído**, esperando o fundador |
-| `feature/sprint-07a-portals` | pasta principal | design-v2 + merge local da 06b | `b5cc20c`+ | **07a concluída**, esperando o fundador |
-| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | 07a | ver `git log` | **07b concluída**, esperando o fundador (ver 0.4b) |
-- **PRs abertos em 19/12 (autorizados):** #9 06a, #10 06b, #11 design v2, #12 07a, #13 07b; merge nessa ordem. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
+| `develop` | remoto e local | — | `ba78537` (merge do PR #12) | Sprints 01 a 05, defesa da chamada, 06a, 06b, design v2 e 07a integradas (PRs #4 a #12) |
+| `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | `develop` | ver `git log` | **PR #13 aberto**, CI verde, esperando o merge do fundador (ver 0.4b) |
+| `feature/sprint-06a-certificates`, `feature/sprint-06b-audit` (worktree `C:\Users\lucas\beltflow-06b`), `feature/design-v2`, `feature/sprint-07a-portals` | só local | — | — | Já integradas; apagadas no GitHub. Podem ser apagadas aqui (e a worktree removida) quando o fundador quiser |
+- **PRs:** #9 (06a), #10 (06b), #11 (design v2) e #12 (07a) mergeados em 20/12; #13 (07b) aberto. O #11 e o #12 receberam um merge do `develop` antes (conflito só no CHANGELOG e na página de Configurações, resolvido como na 07a). Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
 - Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
 - O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
 
@@ -51,7 +48,7 @@
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Mergear os PRs #9 a #13 em ordem (merge commit, apagando a branch), depois de olhar a CI.
+1. Mergear o PR #13 (07b) quando quiser (CI verde).
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
