@@ -459,6 +459,32 @@ isOneToOne: false
       referencedColumns: ["academy_id","version"]
     }
                   ]
+                },"championships": {
+                  Row: {
+                    "academy_id": string | null,"archived_at": string | null,"checked_at": string,"city": string,"created_at": string,"created_by": string | null,"ends_on": string,"id": string,"name": string,"notes": string | null,"official_url": string,"organizer": string,"organizer_state": string | null,"registration_deadline": string | null,"starts_on": string,"state": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id"?: string | null,"archived_at"?: string | null,"checked_at"?: string,"city": string,"created_at"?: string,"created_by"?: string | null,"ends_on": string,"id"?: string,"name": string,"notes"?: string | null,"official_url": string,"organizer": string,"organizer_state"?: string | null,"registration_deadline"?: string | null,"starts_on": string,"state": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string | null,"archived_at"?: string | null,"checked_at"?: string,"city"?: string,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string,"id"?: string,"name"?: string,"notes"?: string | null,"official_url"?: string,"organizer"?: string,"organizer_state"?: string | null,"registration_deadline"?: string | null,"starts_on"?: string,"state"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "championships_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "championships_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"class_enrollments": {
                   Row: {
                     "academy_id": string,"class_id": string,"created_at": string,"ended_by": string | null,"ends_on": string | null,"enrolled_by": string | null,"id": string,"starts_on": string,"student_id": string
@@ -612,6 +638,70 @@ isOneToOne: false
     },{
       foreignKeyName: "classes_created_by_fkey"
       columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"competition_entries": {
+                  Row: {
+                    "academy_id": string,"age_division": string,"belt": Database["public"]['Enums']["belt_color"],"championship_id": string,"created_at": string,"created_by": string | null,"id": string,"is_open_class": boolean,"status": string,"student_id": string,"updated_at": string,"weight_division": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"age_division": string,"belt": Database["public"]['Enums']["belt_color"],"championship_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_open_class"?: boolean,"status"?: string,"student_id": string,"updated_at"?: string,"weight_division": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"age_division"?: string,"belt"?: Database["public"]['Enums']["belt_color"],"championship_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_open_class"?: boolean,"status"?: string,"student_id"?: string,"updated_at"?: string,"weight_division"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "competition_entries_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competition_entries_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "competition_entries_championship_id_fkey"
+      columns: ["championship_id"]
+isOneToOne: false
+      referencedRelation: "championships"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competition_entries_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"competition_results": {
+                  Row: {
+                    "academy_id": string,"entry_id": string,"id": string,"notes": string | null,"placement": string,"recorded_at": string,"recorded_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"entry_id": string,"id"?: string,"notes"?: string | null,"placement": string,"recorded_at"?: string,"recorded_by"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"entry_id"?: string,"id"?: string,"notes"?: string | null,"placement"?: string,"recorded_at"?: string,"recorded_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "competition_results_academy_id_entry_id_fkey"
+      columns: ["academy_id","entry_id"]
+isOneToOne: false
+      referencedRelation: "competition_entries"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "competition_results_recorded_by_fkey"
+      columns: ["recorded_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -1243,7 +1333,7 @@ isOneToOne: false
                            },
 "academy_results_rows":
 { Args: { "p_academy_id": string,"p_metric": string,"p_month": string }; Returns: {
-              "den_weight": number,"in_numerator": boolean,"label": string,"num_weight": number,"observing": boolean,"occurred_on": string,"related_on": string,"row_id": string,"row_type": string
+              "den_weight": number,"in_numerator": boolean,"label": string,"num_weight": number,"observing": boolean,"occurred_on": string,"related_on": string,"row_id": string,"row_type": string,"student_id": string
             }[]
                            },
 "accept_invitation":
@@ -1277,6 +1367,9 @@ isOneToOne: false
 "approve_graduation":
 { Args: { "p_degree": number,"p_graduated_on": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_official_exceptions": (string)[],"p_student_id": string }; Returns: string
                            },
+"archive_academy_championship":
+{ Args: { "p_academy_id": string,"p_championship_id": string }; Returns: undefined
+                           },
 "attendance_tab_clock":
 { Args: { "p_session_id": string,"p_tab_id": string }; Returns: {
               "seq": number,"student_id": string
@@ -1308,6 +1401,9 @@ isOneToOne: false
                            },
 "change_student_status":
 { Args: { "p_reason": string,"p_student_id": string,"p_to": Database["public"]['Enums']["student_status"] }; Returns: undefined
+                           },
+"clear_competition_result":
+{ Args: { "p_academy_id": string,"p_entry_id": string }; Returns: undefined
                            },
 "close_session":
 { Args: { "p_session_id": string }; Returns: number
@@ -1343,6 +1439,9 @@ isOneToOne: false
 "create_student":
 { Args: { "p_academy_id": string,"p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
                            },
+"delete_competition_entry":
+{ Args: { "p_academy_id": string,"p_entry_id": string }; Returns: undefined
+                           },
 "delete_lead":
 { Args: { "p_lead_id": string }; Returns: undefined
                            },
@@ -1369,6 +1468,11 @@ isOneToOne: false
 "get_alert":
 { Args: { "p_academy_id": string,"p_alert_id": string }; Returns: {
               "close_reason": string,"closed_at": string,"contact": Json,"details": Json,"evidence": Json,"fact_on": string,"id": string,"kind": string,"last_action": Json,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+            }[]
+                           },
+"get_championship":
+{ Args: { "p_academy_id": string,"p_championship_id": string }; Returns: {
+              "academy_id": string,"archived_at": string,"athletes_count": number,"checked_at": string,"city": string,"created_at": string,"ends_on": string,"id": string,"is_academy_event": boolean,"name": string,"notes": string,"official_url": string,"organizer": string,"organizer_state": string,"registration_deadline": string,"stale": boolean,"starts_on": string,"state": string,"status": string,"updated_at": string
             }[]
                            },
 "get_invitation_preview":
@@ -1403,11 +1507,32 @@ isOneToOne: false
               "contact": Json,"details": Json,"fact_on": string,"id": string,"kind": string,"last_action": Json,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
             }[]
                            },
+"list_championships":
+{ Args: { "p_academy_id": string,"p_from"?: string,"p_include_past"?: boolean,"p_organizer"?: string,"p_state"?: string }; Returns: {
+              "academy_id": string,"archived_at": string,"athletes_count": number,"checked_at": string,"city": string,"created_at": string,"ends_on": string,"id": string,"is_academy_event": boolean,"name": string,"notes": string,"official_url": string,"organizer": string,"organizer_state": string,"registration_deadline": string,"stale": boolean,"starts_on": string,"state": string,"status": string,"updated_at": string
+            }[]
+                           },
+"list_competition_entries":
+{ Args: { "p_academy_id": string,"p_championship_id": string }; Returns: {
+              "age_division": string,"belt": Database["public"]['Enums']["belt_color"],"can_manage": boolean,"championship_id": string,"created_at": string,"entry_id": string,"is_open_class": boolean,"placement": string,"recorded_at": string,"result_notes": string,"status": string,"student_id": string,"student_name": string,"updated_at": string,"weight_division": string
+            }[]
+                           },
+"medal_board":
+{ Args: { "p_academy_id": string,"p_year": number }; Returns: {
+              "bronze": number,"championship_id": string,"gold": number,"name": string,"participated": number,"silver": number,"starts_on": string
+            }[]
+                           },
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
                            },
+"platform_archive_championship":
+{ Args: { "p_championship_id": string }; Returns: undefined
+                           },
 "platform_save_academy_site":
 { Args: { "p_about": string,"p_address_line": string,"p_contact_email": string,"p_headline": string,"p_instagram": string,"p_logo_path": string,"p_privacy_text_version": string,"p_slug": string,"p_whatsapp": string }; Returns: string
+                           },
+"platform_save_championship":
+{ Args: { "p_championship_id": string,"p_payload": Json }; Returns: string
                            },
 "portal_attendance":
 { Args: { "p_academy_slug": string,"p_from": string,"p_student_id": string,"p_to": string }; Returns: {
@@ -1422,6 +1547,11 @@ isOneToOne: false
 "portal_certificates":
 { Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
               "belt": Database["public"]['Enums']["belt_color"],"certificate_id": string,"degree": number,"graduated_on": string,"is_kids_belt": boolean,"issued_on": string,"number": string
+            }[]
+                           },
+"portal_competitions":
+{ Args: { "p_slug": string,"p_student_id": string }; Returns: {
+              "age_division": string,"belt": Database["public"]['Enums']["belt_color"],"championship_id": string,"city": string,"ends_on": string,"is_open_class": boolean,"name": string,"official_url": string,"organizer": string,"placement": string,"starts_on": string,"state": string,"weight_division": string
             }[]
                            },
 "portal_contexts":
@@ -1458,6 +1588,9 @@ isOneToOne: false
 "record_attendance":
 { Args: { "p_entries": Json,"p_session_id": string }; Returns: number
                            },
+"record_competition_result":
+{ Args: { "p_academy_id": string,"p_entry_id": string,"p_notes"?: string,"p_placement": string }; Returns: undefined
+                           },
 "record_payment":
 { Args: { "p_amount_cents": number,"p_invoice_id": string,"p_method": Database["public"]['Enums']["payment_method"],"p_paid_on": string,"p_reference": string,"p_request_id"?: string }; Returns: string
                            },
@@ -1491,6 +1624,9 @@ isOneToOne: false
 "revoke_portal_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
+"save_academy_championship":
+{ Args: { "p_academy_id": string,"p_championship_id": string,"p_payload": Json }; Returns: string
+                           },
 "save_alert_settings":
 { Args: { "p_academy_id": string,"p_settings": Json }; Returns: undefined
                            },
@@ -1502,6 +1638,9 @@ isOneToOne: false
                            },
 "save_class":
 { Args: { "p_academy_id": string,"p_audience": Database["public"]['Enums']["class_audience"],"p_capacity": number,"p_class_id": string,"p_default_instructor_id": string,"p_max_age": number,"p_min_age": number,"p_name": string,"p_schedules": Json }; Returns: string
+                           },
+"save_competition_entry":
+{ Args: { "p_academy_id": string,"p_entry_id": string,"p_payload": Json }; Returns: string
                            },
 "save_instructor":
 { Args: { "p_academy_id": string,"p_active": boolean,"p_belt": Database["public"]['Enums']["belt_color"],"p_degree": number,"p_full_name": string,"p_instructor_id": string,"p_membership_id": string }; Returns: string
@@ -1553,6 +1692,11 @@ isOneToOne: false
 "student_belts":
 { Args: { "p_academy_id": string }; Returns: {
               "belt": Database["public"]['Enums']["belt_color"],"degree": number,"student_id": string,"track": Database["public"]['Enums']["belt_track"]
+            }[]
+                           },
+"student_competitions":
+{ Args: { "p_academy_id": string,"p_student_id": string }; Returns: {
+              "age_division": string,"belt": Database["public"]['Enums']["belt_color"],"can_manage": boolean,"championship_id": string,"championship_name": string,"championship_status": string,"city": string,"ends_on": string,"entry_id": string,"is_academy_event": boolean,"is_open_class": boolean,"official_url": string,"organizer": string,"placement": string,"recorded_at": string,"result_notes": string,"starts_on": string,"state": string,"status": string,"weight_division": string
             }[]
                            },
 "student_status_reasons":
