@@ -69,6 +69,8 @@ async function expectSite404(page: Page, path: string): Promise<string> {
   const text = await mainText(page);
   expect(text).not.toContain(SITE_NAME);
   expect(text).not.toContain(UNPUBLISHED_NAME);
+  // A única saída é a página da BeltFlow.
+  await expect(page.getByRole("link", { name: "Conheça a BeltFlow" })).toHaveAttribute("href", "/");
   return text;
 }
 

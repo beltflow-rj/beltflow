@@ -6,9 +6,10 @@ import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
 import {
+  academyInitials,
+  addressText,
   formatWhatsapp,
   instagramHref,
-  locationLine,
   type SiteView,
   whatsappHref,
 } from "./site-view";
@@ -21,10 +22,29 @@ export const SITE_CONTAINER = "mx-auto w-full max-w-5xl px-4 sm:px-6";
 
 /**
  * Logo da academia, do bucket público `site-assets` (PNG ou JPEG regravado no servidor; sem SVG).
- * Decorativo: o nome da academia está sempre ao lado.
+ * Sem logo, a marca é um círculo azul tatame com as iniciais da academia. Decorativo: o nome da
+ * academia está sempre ao lado.
  */
-export function AcademyLogo({ url, size = 64 }: { url: string | null; size?: number }) {
-  if (!url) return null;
+export function AcademyLogo({
+  url,
+  name,
+  size = 64,
+}: {
+  url: string | null;
+  name: string;
+  size?: number;
+}) {
+  if (!url) {
+    return (
+      <span
+        aria-hidden
+        className="bg-brand inline-flex shrink-0 items-center justify-center rounded-full font-extrabold tracking-[-0.02em] text-white select-none"
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
+      >
+        {academyInitials(name)}
+      </span>
+    );
+  }
   return (
     // O logo vem do Storage (URL completa, já conferida em site-json/site.ts); next/image pediria
     // domínio liberado no next.config só para isto.
@@ -51,7 +71,7 @@ export function SiteTopBar({ site }: { site: Pick<SiteView, "slug" | "academyNam
           href={`/a/${site.slug}`}
           className="focus-visible:ring-ring/50 -mx-2 inline-flex min-h-11 items-center gap-3 rounded-xl px-2 font-extrabold tracking-[-0.01em] outline-none focus-visible:ring-3"
         >
-          <AcademyLogo url={site.logoUrl} size={40} />
+          <AcademyLogo url={site.logoUrl} name={site.academyName} size={40} />
           <span className="text-lg leading-tight break-words">{site.academyName}</span>
         </Link>
       </div>
@@ -94,13 +114,13 @@ export function siteContactItems(
   >,
 ): ContactItem[] {
   const items: ContactItem[] = [];
-  const location = locationLine(site.city, site.state);
-  if (site.addressLine || location) {
+  const address = addressText(site.addressLine, site.city, site.state);
+  if (address) {
     items.push({
       key: "address",
       icon: <MapPin className="size-5" aria-hidden />,
       label: "Endereço",
-      value: [site.addressLine, location].filter(Boolean).join(", "),
+      value: address,
     });
   }
   const wa = whatsappHref(site.whatsapp);

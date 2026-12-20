@@ -87,23 +87,13 @@ export function SiteSchedule({ days }: { days: SiteScheduleDay[] }) {
               </h3>
               <ul className="divide-border/80 mt-3 grid divide-y">
                 {day.items.map((item) => (
-                  <li
-                    key={item.key}
-                    className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 py-3"
-                  >
+                  <li key={item.key} className="grid gap-0.5 py-3">
                     <span className="text-brand inline-flex items-center gap-1.5 font-bold tabular-nums">
-                      <Clock className="size-4 self-center" aria-hidden />
-                      {item.start}
+                      <Clock className="size-4 shrink-0" aria-hidden />
+                      {item.start} às {item.end}
                     </span>
-                    <span className="grid min-w-0">
-                      <span className="font-semibold break-words">{item.className}</span>
-                      <span className="text-muted-foreground text-sm">
-                        <span className="tabular-nums">
-                          {item.start} às {item.end}
-                        </span>
-                        . {item.audience}
-                      </span>
-                    </span>
+                    <span className="font-semibold break-words">{item.className}</span>
+                    <span className="text-muted-foreground text-sm">{item.audience}</span>
                   </li>
                 ))}
               </ul>

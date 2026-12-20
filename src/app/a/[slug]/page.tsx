@@ -62,51 +62,72 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
           aria-labelledby="academia"
           className="border-highlight-border from-highlight to-highlight-tint border-b bg-linear-to-br"
         >
-          <div className={cn(SITE_CONTAINER, "grid gap-6 py-10 sm:py-14")}>
-            <div className="flex items-center gap-4">
-              <AcademyLogo url={site.logoUrl} size={72} />
-              <div className="grid min-w-0 gap-1">
-                <h1
-                  id="academia"
-                  className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.025em] text-balance break-words sm:text-[2.75rem]"
+          <div
+            className={cn(
+              SITE_CONTAINER,
+              "grid gap-8 py-10 sm:py-14 lg:items-center lg:gap-12",
+              contacts.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]",
+            )}
+          >
+            <div className="grid gap-6">
+              <div className="flex items-center gap-4">
+                <AcademyLogo url={site.logoUrl} name={site.academyName} size={72} />
+                <div className="grid min-w-0 gap-1">
+                  <h1
+                    id="academia"
+                    className="text-[2rem] leading-[1.05] font-extrabold tracking-[-0.025em] text-balance break-words sm:text-[2.75rem]"
+                  >
+                    {site.academyName}
+                  </h1>
+                  {location ? (
+                    <p className="text-muted-foreground inline-flex items-center gap-1.5 text-base">
+                      <MapPin className="size-4" aria-hidden />
+                      {location}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {site.headline ? (
+                <p className="max-w-2xl text-xl leading-snug font-semibold text-pretty sm:text-2xl">
+                  {site.headline}
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <a
+                  href="#agendar"
+                  className={cn(buttonVariants({ variant: "action" }), "w-full sm:w-auto")}
                 >
-                  {site.academyName}
-                </h1>
-                {location ? (
-                  <p className="text-muted-foreground inline-flex items-center gap-1.5 text-base">
-                    <MapPin className="size-4" aria-hidden />
-                    {location}
-                  </p>
+                  Agendar aula experimental
+                </a>
+                {whatsapp ? (
+                  <a
+                    href={whatsapp}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(
+                      buttonVariants({ variant: "outline" }),
+                      "bg-card h-12 w-full px-5 text-base font-semibold sm:w-auto",
+                    )}
+                  >
+                    <MessageCircle className="size-5" aria-hidden />
+                    Chamar no WhatsApp
+                  </a>
                 ) : null}
               </div>
             </div>
-            {site.headline ? (
-              <p className="max-w-2xl text-xl leading-snug font-semibold text-pretty sm:text-2xl">
-                {site.headline}
-              </p>
-            ) : null}
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <a
-                href="#agendar"
-                className={cn(buttonVariants({ variant: "action" }), "w-full sm:w-auto")}
+            {/* No computador, os contatos ficam ao lado da chamada (o topo não fica com metade
+                vazia); no celular, logo abaixo dos botões. */}
+            {contacts.length > 0 ? (
+              <aside
+                aria-labelledby="contato"
+                className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5 sm:p-6"
               >
-                Agendar aula experimental
-              </a>
-              {whatsapp ? (
-                <a
-                  href={whatsapp}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    buttonVariants({ variant: "outline" }),
-                    "bg-card h-12 w-full px-5 text-base font-semibold sm:w-auto",
-                  )}
-                >
-                  <MessageCircle className="size-5" aria-hidden />
-                  Chamar no WhatsApp
-                </a>
-              ) : null}
-            </div>
+                <h2 id="contato" className="text-lg font-extrabold tracking-[-0.01em]">
+                  Onde estamos e contato
+                </h2>
+                <SiteContactList items={contacts} />
+              </aside>
+            ) : null}
           </div>
         </section>
 
@@ -132,17 +153,6 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
           </div>
           <SiteSchedule days={days} />
         </section>
-
-        {contacts.length > 0 ? (
-          <section aria-labelledby="contato" className={cn(SITE_CONTAINER, "grid gap-4")}>
-            <h2 id="contato" className="text-2xl font-extrabold tracking-[-0.02em]">
-              Onde estamos e contato
-            </h2>
-            <div className="bg-card shadow-card rounded-(--radius-card) p-5 sm:p-6">
-              <SiteContactList items={contacts} />
-            </div>
-          </section>
-        ) : null}
 
         <section
           id="agendar"

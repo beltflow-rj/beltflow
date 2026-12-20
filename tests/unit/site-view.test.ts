@@ -12,6 +12,8 @@ import {
   pickInitialDay,
   type SiteClass,
   whatsappHref,
+  academyInitials,
+  addressText,
 } from "@/components/site/site-view";
 
 const kids: SiteClass = {
@@ -71,6 +73,27 @@ describe("contatos do site", () => {
     expect(locationLine("Campinas", "SP")).toBe("Campinas/SP");
     expect(locationLine("Campinas", null)).toBe("Campinas");
     expect(locationLine(null, "SP")).toBeNull();
+  });
+});
+
+describe("endereço e iniciais", () => {
+  it("o endereço não repete a cidade que o texto já tem", () => {
+    expect(addressText("Rua X, 10, Centro, Rio de Janeiro - RJ", "Rio de Janeiro", "RJ")).toBe(
+      "Rua X, 10, Centro, Rio de Janeiro - RJ",
+    );
+    expect(addressText("Rua X, 10 - São Paulo", "Sao Paulo", "SP")).toBe("Rua X, 10 - São Paulo");
+    expect(addressText("Rua X, 10", "Campinas", "SP")).toBe("Rua X, 10, Campinas/SP");
+    expect(addressText(null, "Campinas", "SP")).toBe("Campinas/SP");
+    expect(addressText("Rua X, 10", null, null)).toBe("Rua X, 10");
+    expect(addressText(" ", null, null)).toBeNull();
+  });
+
+  it("iniciais da academia: duas palavras que contam", () => {
+    expect(academyInitials("Academia Demo")).toBe("AD");
+    expect(academyInitials("Escola de Jiu-Jitsu do Bairro")).toBe("EJ");
+    expect(academyInitials("gracie")).toBe("G");
+    expect(academyInitials("ícaro team")).toBe("ÍT");
+    expect(academyInitials("  ")).toBe("?");
   });
 });
 

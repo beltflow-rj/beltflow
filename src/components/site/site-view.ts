@@ -97,6 +97,47 @@ export function locationLine(city: string | null, state: string | null): string 
   return c || null;
 }
 
+/** Sem acento e em minúsculas, para comparar textos digitados de jeitos diferentes. */
+function plain(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+}
+
+/**
+ * O endereço como aparece no site: o texto da academia e, depois, "Cidade/UF", a não ser que o
+ * texto já tenha a cidade ("Rua X, 10, Centro, Rio de Janeiro - RJ" não repete "Rio de Janeiro/RJ").
+ */
+export function addressText(
+  addressLine: string | null,
+  city: string | null,
+  state: string | null,
+): string | null {
+  const address = addressLine?.trim() || null;
+  const location = locationLine(city, state);
+  if (!address) return location;
+  const c = city?.trim();
+  if (!location || (c && plain(address).includes(plain(c)))) return address;
+  return `${address}, ${location}`;
+}
+
+/** Palavras que não entram nas iniciais ("Academia de Jiu-Jitsu" → "AJ"). */
+const MINOR_WORDS = new Set(["de", "da", "do", "das", "dos", "e", "a", "o"]);
+
+/**
+ * Iniciais da academia para a marca no lugar do logo: as duas primeiras palavras que contam
+ * ("Academia Demo" → "AD", "Gracie" → "G"). Sem letras, "?".
+ */
+export function academyInitials(name: string): string {
+  const words = name
+    .split(/[\s\-–—/]+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter((word) => word && !MINOR_WORDS.has(word.toLocaleLowerCase("pt-BR")));
+  const initials = words
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toLocaleUpperCase("pt-BR"))
+    .join("");
+  return initials || "?";
+}
+
 // ------------------------------------------------------------------ horários
 
 /** Ordem da semana no site: de segunda a domingo. */

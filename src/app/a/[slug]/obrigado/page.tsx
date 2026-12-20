@@ -52,8 +52,8 @@ export default async function SiteThanksPage({ params }: PageProps<"/a/[slug]/ob
             Pedido enviado
           </h1>
           <p className="text-base leading-relaxed text-pretty">
-            A {site.academyName} recebeu o seu pedido de aula experimental e vai falar com você pelo
-            contato que você deixou para combinar o dia.
+            A {site.academyName} recebeu o seu pedido de aula experimental. A academia vai falar com
+            você pelo telefone ou e-mail que você deixou.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Link
