@@ -403,3 +403,9 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Detalhes em `d
 | Ação num aviso de interessado | Não move o interessado no CRM; a etapa continua sendo do CRM |
 | Notas dos avisos de interessado | Apagadas junto com "Excluir dados" e com a anonimização de 180 dias; o campo avisa para não escrever dados de saúde |
 | Pagamento no celular (F7 da Sprint 05) | Com a 08a, o destaque da Visão geral do financeiro mostra o aviso mais urgente; registrar um pagamento a partir da Visão geral passou de 4 para 5 toques (3 a partir do Financeiro). **O fundador decide** se aceita ou se o destaque mantém um atalho para as mensalidades |
+| Reabertura de fechamento desfeito | Pagamento estornado, certificado cancelado ou graduação anulada reabrem **o mesmo** aviso (é o mesmo fato); ausência e turma ganham episódio novo pela data na chave |
+| Dispensar com "outro" | Exige nota; quando o interessado é apagado ou anonimizado, a nota vira "Nota apagada com os dados do interessado." |
+| Ordem da lista | Por urgência, a mesma nas telas e no banco; para "pronto para avaliação" e turma, a data do fato é o dia em que o aviso abriu |
+| Funções de um aviso | Recebem a academia da URL (`get_alert`, `alert_history`, `act_on_alert`, `snooze_alert`, `dismiss_alert`); as versões antigas foram removidas |
+| Rodada forçada | No máximo uma por minuto; não calcula a elegibilidade (essa fica na rodada própria) |
+| Turma recuperada | Só fecha como recuperada com pelo menos 4 aulas no período e frequência no limite |
