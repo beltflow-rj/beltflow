@@ -45,7 +45,7 @@ async function expectSafeOfficialLink(page: Page, scope: ReturnType<Page["locato
 async function openDisclosure(row: ReturnType<Page["locator"]>, label: RegExp) {
   const summary = row.locator("summary").filter({ hasText: label });
   await summary.click();
-  await expect(row.locator("details[open]").filter({ has: summary })).toHaveCount(1);
+  await expect(summary.locator("xpath=..")).toHaveAttribute("open", "");
 }
 
 test.describe("Sprint 08b — Campeonatos", () => {
@@ -243,7 +243,7 @@ test.describe("Sprint 08b — Campeonatos", () => {
 
     await page.goto(CHAMPIONSHIPS_URL);
     await expect(eventCard(page, renamed)).toHaveCount(1);
-    await eventCard(page, renamed).getByRole("link", { name: renamed }).click();
+    await eventCard(page, renamed).getByRole("link", { name: renamed }).first().click();
     await waitForHydration(page.getByRole("button", { name: "Arquivar evento" }));
     await page.getByRole("button", { name: "Arquivar evento" }).click();
     await page.getByRole("button", { name: "Arquivar", exact: true }).click();
@@ -263,7 +263,9 @@ test.describe("Sprint 08b — Campeonatos", () => {
     const nextId = championshipIdByName(SEED_EVENTS.next);
     await page.goto(championshipUrl(nextId));
     await expect(page.getByRole("link", { name: "Editar evento" })).toHaveCount(0);
-    expect((await page.goto(`${championshipUrl(nextId)}/edit`))?.status()).toBe(404);
+    // (O layout não sabe se o evento é do catálogo: a página responde "não encontrada".)
+    await page.goto(`${championshipUrl(nextId)}/edit`);
+    await expectNotFound(page);
 
     await page.context().clearCookies();
     await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password, {
@@ -303,7 +305,7 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password, {
       next: PLATFORM_CHAMPIONSHIPS_URL,
     });
-    await page.getByRole("link", { name: new RegExp(`${name}: editar`) }).click();
+    await page.getByRole("link", { name: new RegExp(`${name}\\s*: editar`) }).click();
     await waitForHydration(page.getByRole("button", { name: "Arquivar evento" }));
     await page.getByRole("button", { name: "Arquivar evento" }).click();
     await page.getByRole("button", { name: "Arquivar", exact: true }).click();
