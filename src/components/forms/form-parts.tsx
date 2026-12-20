@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,15 +15,23 @@ import { cn } from "@/lib/utils";
  * Botão de envio do formulário, em pílula como os botões do design v2. `variant="action"` é a ação
  * principal laranja da tela (uma por tela, no máximo: o envio principal de uma página de cadastro ou
  * da aprovação); os salvar de dentro das telas ficam no azul-marinho padrão.
+ *
+ * Na academia suspensa ou encerrada (Sprint 09a, UX-A2) o botão dá lugar ao aviso de somente
+ * leitura, na hora e perto de onde a pessoa ia tocar; o banco recusa a gravação de qualquer jeito.
+ * `allowWhenReadOnly`: as poucas gravações que o banco ainda aceita na suspensa (os pedidos de
+ * titular da LGPD, BD-B7: tirar o acesso ao portal, não receber mensagens, apagar o interessado).
  */
 export function SubmitButton({
   children,
   pendingLabel = "Aguarde…",
   className,
   variant,
+  allowWhenReadOnly = false,
   ...props
-}: ComponentProps<typeof Button> & { pendingLabel?: string }) {
+}: ComponentProps<typeof Button> & { pendingLabel?: string; allowWhenReadOnly?: boolean }) {
   const { pending } = useFormStatus();
+  const readOnly = useAcademyReadOnly();
+  if (readOnly && !allowWhenReadOnly) return <ReadOnlyNotice />;
   // As props de quem chama vêm antes: um `disabled={false}` explícito não pode destravar o botão
   // durante o envio, e o botão é sempre de envio.
   return (

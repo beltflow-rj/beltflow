@@ -4,6 +4,7 @@ import { FilePlus2 } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
@@ -43,6 +44,8 @@ export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
     initialActionState,
   );
   const [confirming, setConfirming] = useState(false);
+  // Academia suspensa ou encerrada (09a): o aviso no lugar da ação laranja.
+  const readOnly = useAcademyReadOnly();
   const [seen, setSeen] = useState(state);
   const { message: errorMessage, dismiss } = useFormError(state);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -142,7 +145,9 @@ export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
             </Button>
           </div>
         </form>
-      ) : nothingToGenerate ? null : (
+      ) : nothingToGenerate ? null : readOnly ? (
+        <ReadOnlyNotice />
+      ) : (
         // A ação principal da tela (laranja): gerar as mensalidades do mês.
         <Button
           ref={triggerRef}

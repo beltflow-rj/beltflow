@@ -38,6 +38,7 @@ export function ConfirmTwice({
   pendingLabel,
   triggerClassName,
   destructiveTrigger = false,
+  allowWhenReadOnly = false,
 }: {
   action: FormAction;
   /** Conteúdo do botão que abre a confirmação (ícone e texto). */
@@ -47,6 +48,8 @@ export function ConfirmTwice({
   pendingLabel: string;
   triggerClassName?: string;
   destructiveTrigger?: boolean;
+  /** Pedido de titular (LGPD) que a academia suspensa ainda faz (09a, BD-B7). */
+  allowWhenReadOnly?: boolean;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action),
@@ -93,6 +96,7 @@ export function ConfirmTwice({
           variant="destructive"
           pendingLabel={pendingLabel}
           aria-describedby={descriptionId}
+          allowWhenReadOnly={allowWhenReadOnly}
         >
           {confirmLabel}
         </SubmitButton>

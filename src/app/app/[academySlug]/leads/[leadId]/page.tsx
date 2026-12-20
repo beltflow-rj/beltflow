@@ -348,6 +348,8 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
                 confirmLabel="Excluir de vez"
                 pendingLabel="Excluindo…"
                 destructiveTrigger
+                // Pedido do titular: vale também na academia suspensa (09a, BD-B7).
+                allowWhenReadOnly
                 description={
                   <>
                     Os dados de <strong className="font-bold">{name}</strong> e todo o histórico

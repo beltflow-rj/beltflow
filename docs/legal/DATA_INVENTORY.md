@@ -176,6 +176,14 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Inscrição: aluno, faixa e divisão de idade declaradas, nome da categoria de peso, absoluto, situação | `competition_entries` | Aluno | Organizar a participação | Dono, admin e professor (o professor só altera alunos das turmas dele) | Execução de contrato / legítimo interesse; para menor, ver seção 7 | Junto com o aluno | **Nenhum peso medido**: só o nome da categoria; números com kg, quilo ou lb são recusados |
 | Resultado (ouro, prata, bronze, participou, desclassificado, não compareceu) e nota | `competition_results` | Aluno | Histórico esportivo e quadro de medalhas | Equipe como acima; **portal**: o aluno adulto e o responsável legal conferido veem só os resultados e as inscrições confirmadas do próprio aluno, sem notas | Legítimo interesse | Junto com o aluno | A nota avisa para não escrever peso nem dado de saúde |
 
+### 4.10f Assinatura da academia com a BeltFlow (Sprint 09a)
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Plano, preço, desconto, situação, datas de teste e piloto, vencimento, carência, notas | `platform_subscriptions`, `platform_plans` | Academia (pessoa jurídica) | Contrato comercial com a BeltFlow | Equipe BeltFlow; o dono da academia | Execução de contrato | Enquanto houver contrato; fora da 09a a exportação e a remoção na saída | Notas curtas, sem dado de aluno |
+| Faturas e pagamentos (valor, competência, vencimento, forma, referência, cancelamentos) | `platform_invoices`, `platform_payments` | Academia | Cobrança e prova de pagamento | Equipe BeltFlow; o dono vê as da própria academia | Execução de contrato; obrigação legal (fiscal) | Nunca apagados (prazo fiscal a definir com o contador) | Nenhum dado de cartão; a referência é texto curto escrito pela equipe |
+| Eventos da assinatura (quem, quando, de quê para quê, motivo) | `platform_subscription_events` | Academia; o autor é pessoa da equipe BeltFlow | Registro imutável | Equipe BeltFlow; o dono vê pelo Histórico como "Equipe BeltFlow" | Legítimo interesse | Imutável; o autor vira nulo se a conta for apagada | — |
+| Instruções de pagamento e contato de suporte | `platform_settings` | BeltFlow | Dizer ao dono como pagar | Equipe BeltFlow; o dono e a equipe da academia suspensa veem o contato | — | Enquanto valer | Escritas pelo fundador quando a conta da BeltFlow existir |
+
 ### 4.11 Planejado, ainda não construído (futuro)
 
 | Item | Sprint | Dados pessoais novos | Ponto de atenção |

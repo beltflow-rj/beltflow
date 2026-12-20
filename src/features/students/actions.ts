@@ -8,6 +8,7 @@ import type { z } from "zod";
 
 import { requireAcademy } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
+import { storageUploadErrorMessage } from "@/lib/data/subscription";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
@@ -296,7 +297,15 @@ export async function uploadPhotoAction(
   const upload = await supabase.storage
     .from(PHOTO_BUCKET)
     .upload(path, jpeg, { contentType: "image/jpeg", upsert: false });
-  if (upload.error) return { status: "error", message: "Não foi possível enviar a foto." };
+  if (upload.error)
+    return {
+      status: "error",
+      message: await storageUploadErrorMessage(
+        academy.id,
+        upload.error,
+        "Não foi possível enviar a foto.",
+      ),
+    };
 
   // A RPC confere o caminho, o arquivo e a regra do menor, e devolve a foto anterior (lida sob
   // o lock da linha): é exatamente esse arquivo que sai do bucket.

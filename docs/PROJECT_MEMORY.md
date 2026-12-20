@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) integradas em `develop` (PRs #14 e #15)** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), plano da Sprint 09 esperando aprovação. Tudo local, sem push. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, tarde — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) integradas em `develop` (PRs #14 e #15)** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), **plano da Sprint 09 aprovado pelo fundador (todas as recomendações)**; a **09a (assinaturas com cobrança manual) está CONCLUÍDA localmente** na `feature/sprint-09a-billing` (relatório `docs/sprints/SPRINT_09A.md`, seção 0.4d), PR #17 aberto para `develop` em 20/12 com a autorização do fundador. Retomar pela seção 0.
 
 ---
 
@@ -58,8 +58,17 @@
 - **08b — Campeonatos (CONCLUÍDA localmente em 20/12; esperando o fundador):** branch `feature/sprint-08b-championships` (saiu da 08a `e521503`). Migrations `20261229000100` a `000300`, pgTAP 36 e 38, sabotagens S348–S458, mutações M01–M38, E2E `championships*.spec.ts`. Revisões em `docs/sprints/sprint-08/REVIEWS_08B.md` (segurança 1 médio; banco 4 médios; UX 1 alto, o formulário "Novo interessado" da 07b, corrigido). Verificação final: check verde (3068 unitários), pgTAP 2561 em 39 arquivos, 458 sabotagens, 238 mutações, `db lint` ok, E2E 198 passaram e 15 pulados duas vezes. **Relatório: `docs/sprints/SPRINT_08B.md`.** Capturas em `docs/sprints/sprint-08/captures-08b/`.
 - **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
+### 0.4d Sprint 09a — Assinaturas da BeltFlow com cobrança manual (CONCLUÍDA localmente em 20/12; esperando o fundador)
+- Plano `docs/sprints/SPRINT_09_PLAN.md` aprovado com todas as recomendações (D-S9-0 a D-S9-16). Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`. Branch `feature/sprint-09a-billing` (saiu do `develop` `513087d`), sem push.
+- **Banco:** migrations `20261230000100_platform_billing.sql`, `000200_academy_write_guard.sql` e `000300_billing_review_fixes.sql`. Tabelas `platform_*` (planos versionados, assinatura, faturas, pagamentos, eventos imutáveis, configuração). Guarda `private.require_writable_academy` (erro `academy_suspended`) em todas as portas de escrita e nas policies, inclusive Storage; leitura pela porta `private.require_read_role`; pedidos de titular LGPD por porta própria. `private.platform_today()` aceita `beltflow.test_today` só em sessão `postgres`. pgTAP 39, 40 (inclui o teste de catálogo B5) e 41.
+- **App e telas:** `src/lib/billing/domain.ts`, `src/lib/data/{platform-billing,subscription}.ts`, `src/features/billing/*`, `src/components/billing/*`, `src/components/app/academy-read-only.tsx`; rotas `/platform/academies`, `/platform/academies/<slug>/subscription`, `/platform/plans`, `/platform/billing-settings` e `/app/<slug>/settings/subscription`. As chamadas da cobrança usam `untyped` + Zod.
+- **Seed:** Demo em "Piloto"; academias sintéticas em cada situação (logins `teste.dono@`, `atrasada.dono@`, `suspensa.dono@`, `suspensa.professor@`, `limite.dono@beltflow.test`, senha `BeltFlow2026`).
+- **Revisões** em `docs/sprints/sprint-09/REVIEWS_09A.md` (segurança 1 médio; banco 4 médios; UX 3 altos), todas corrigidas na rodada FIX-BANCO e FIX-TELAS, com as decisões do coordenador no fim do arquivo e em `docs/DECISIONS.md` ("Sprint 09a — assinaturas"). 232 capturas em `docs/sprints/sprint-09/captures-09a/`.
+- **Verificação final:** check verde (3.332 unitários), pgTAP 2.935 em 42 arquivos, 540 sabotagens, 261 mutações, `db lint` ok, perf B11 ok, E2E 203 passaram e 17 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_09A.md`.**
+- **PR #17** aberto para `develop` em 20/12 (autorizado pelo fundador). **Próximo:** CI e o merge, quando o fundador autorizar. A 09b (gateway) só depois do piloto.
+
 ### 0.5 Pendências do fundador (consolidado)
-1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o **plano da Sprint 09** (`docs/sprints/SPRINT_09_PLAN.md`, escrito em 20/12, nada implementado; decisões D-S9-0, 1, 2, 5, 6, 7, 8, 11 e 14 antes de começar).
+1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). **Agora:** revisar a 09a (`docs/sprints/SPRINT_09A.md`), confirmar as decisões dela e autorizar o PR.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -75,7 +84,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; plano da Sprint 09 escrito em `docs/sprints/SPRINT_09_PLAN.md`, esperando aprovação; não implementar antes). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a está concluída na `feature/sprint-09a-billing`, sem push, seção 0.4d; esperando o fundador autorizar o PR). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -522,3 +531,4 @@
 - **18/12/2026, 23:00:** verificação completa final no `1c94885`, capturas refeitas com o navegador em português e relatório da Sprint 03 preenchido; a Sprint 03 está concluída localmente e para na aprovação do fundador. O fundador mandou 10 referências de design (guardadas em `docs/design/referencias/`, fora do Git) e pediu o app nesse estilo com as cores da BeltFlow, usando as skills; próximo passo combinado: mostrar a proposta antes de mexer nas telas.
 - **18/12/2026, 23:15:** pausa pedida pelo fundador para limpar o chat. Estado e próximos passos na seção 0, "Retomar daqui".
 - **19/12/2026:** fundação do design v2 feita na `feature/design-v2` (tokens, barra lateral, Visão geral, componentes reaproveitáveis, E2E atualizados, capturas). Sem push.
+- **20/12/2026 (tarde):** plano da Sprint 09 aprovado com todas as recomendações; **Sprint 09a concluída localmente** (assinaturas com cobrança manual, academia suspensa somente leitura), relatório `docs/sprints/SPRINT_09A.md`, esperando autorização para o PR. PR #16 (memória da Sprint 08) mergeado.

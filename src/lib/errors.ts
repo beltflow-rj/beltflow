@@ -248,6 +248,29 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "O resultado só pode ser registrado a partir do dia de início do campeonato.",
   competition_result_invalid:
     'Não foi possível registrar o resultado. Confira a colocação; só inscrição "Inscrito" ou "Confirmado" recebe resultado, e evento cancelado não recebe.',
+  // Sprint 09a — assinaturas da BeltFlow com cobrança manual (20261230000100_platform_billing.sql)
+  academy_suspended:
+    "A academia está suspensa: dá para ver tudo, mas nada pode ser alterado. Fale com a equipe BeltFlow.",
+  platform_plan_invalid:
+    "Revise o plano: nome de 2 a 40 caracteres, valor da assinatura maior que zero, limite de alunos maior que zero e só recursos da lista.",
+  platform_subscription_invalid:
+    "Revise a assinatura: vencimento de 1 a 28, carência de 0 a 30 dias e observações de até 300 caracteres, sem dado de aluno.",
+  platform_status_transition_invalid:
+    "Esta mudança de situação não é permitida agora. Atualize a página para ver a situação atual da assinatura.",
+  platform_reason_required: "Escreva o motivo (de 3 a 300 caracteres).",
+  platform_trial_extension_invalid:
+    "Só dá para estender a assinatura em teste, de 1 a 30 dias por vez.",
+  platform_discount_invalid:
+    "Revise o desconto: um valor fixo maior que zero ou um percentual de 1 a 100, nunca os dois, com a data de fim.",
+  platform_invoice_invalid:
+    "Não foi possível usar esta fatura: confira a competência e se ela não foi cancelada.",
+  platform_invoice_has_payments:
+    "Esta fatura tem pagamento registrado. Cancele o pagamento antes de cancelar a fatura.",
+  platform_payment_invalid:
+    "Revise o pagamento: valor maior que zero, data até hoje, forma da lista e referência de até 80 caracteres. Pagamento já cancelado não muda.",
+  platform_payment_exceeds_balance: "O valor passa do que falta pagar nesta fatura.",
+  platform_settings_invalid:
+    "Revise as configurações: instruções de até 1.000 caracteres, contato de até 200, dias de teste de 1 a 90 e carência de 0 a 30.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +44,7 @@ export function PageHeader({
 /**
  * Link com cara de ação principal (laranja, pílula, texto grande em negrito: o contraste do branco
  * sobre #E45735 só passa como texto grande, ver globals.css). O ícone vem à direita; o padrão é
- * o "+", de criar algo novo.
+ * o "+", de criar algo novo. Some na academia somente leitura (suspensa ou encerrada).
  */
 export function ActionLink({
   href,
@@ -56,12 +57,15 @@ export function ActionLink({
   icon?: ReactNode;
   className?: string;
 }) {
+  // Academia suspensa ou encerrada (09a, UX-A2): a ação de criar some da tela.
   return (
-    <Button asChild variant="action" className={className}>
-      <Link href={href}>
-        {children}
-        {icon}
-      </Link>
-    </Button>
+    <WritableOnly>
+      <Button asChild variant="action" className={className}>
+        <Link href={href}>
+          {children}
+          {icon}
+        </Link>
+      </Button>
+    </WritableOnly>
   );
 }

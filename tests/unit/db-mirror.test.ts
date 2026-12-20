@@ -114,6 +114,21 @@ import {
 } from "@/lib/actions/domain";
 import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
 import { CHAMPIONSHIP_UNSAFE_CHAR_RANGES, MEASURED_WEIGHT_UNITS } from "@/lib/championships/domain";
+import {
+  DISCOUNT_PERCENT_MAX,
+  DISCOUNT_PERCENT_MIN,
+  DUE_DAY_MAX,
+  DUE_DAY_MIN,
+  GRACE_DAYS_MAX,
+  GRACE_DAYS_MIN,
+  PLAN_CODES,
+  PLAN_FEATURES,
+  PLATFORM_INVOICE_STATUSES,
+  PLATFORM_PAYMENT_METHODS,
+  STORED_SUBSCRIPTION_STATUSES,
+  SUBSCRIPTION_EVENT_KINDS,
+  SUSPENSION_REASONS,
+} from "@/lib/billing/domain";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -713,6 +728,96 @@ describe("formulário do site = CHECKs dos interessados (Sprint 07b)", () => {
     );
     expect(Number(message)).toBe(LEAD_MESSAGE_MAX);
   });
+});
+
+describe("listas e limites da cobrança da BeltFlow = TypeScript (Sprint 09a)", () => {
+  /** Valores de `coluna in ('a', 'b')` num CHECK em vigor da tabela. */
+  function inList(table: string, column: string): string[] {
+    const found = find(
+      checkSql(table),
+      new RegExp(String.raw`\b${column}\s+in\s*\(([^)]*)\)`, "i"),
+      `o CHECK de ${table}.${column}`,
+    );
+    return quoted(group(found)).sort();
+  }
+
+  /** `coluna between X and Y` ou `coluna >= X and coluna <= Y`. */
+  function bounds(table: string, column: string): [number, number] {
+    const sql = checkSql(table);
+    const between = new RegExp(String.raw`\b${column}\s+between\s+(\d+)\s+and\s+(\d+)`, "i").exec(
+      sql,
+    );
+    if (between) return [Number(group(between, 1)), Number(group(between, 2))];
+    const range = find(
+      sql,
+      new RegExp(String.raw`\b${column}\s*>=\s*(\d+)\s+and\s+${column}\s*<=\s*(\d+)`, "i"),
+      `a faixa de ${table}.${column}`,
+    );
+    return [Number(group(range, 1)), Number(group(range, 2))];
+  }
+
+  const has = (table: string) => checks.has(table);
+
+  it.skipIf(!has("platform_subscriptions"))("situação gravada e faixas da assinatura", () => {
+    expect(inList("platform_subscriptions", "stored_status")).toEqual(
+      [...STORED_SUBSCRIPTION_STATUSES].sort(),
+    );
+    expect(bounds("platform_subscriptions", "due_day")).toEqual([DUE_DAY_MIN, DUE_DAY_MAX]);
+    expect(bounds("platform_subscriptions", "grace_days")).toEqual([
+      GRACE_DAYS_MIN,
+      GRACE_DAYS_MAX,
+    ]);
+    expect(bounds("platform_subscriptions", "discount_percent")).toEqual([
+      DISCOUNT_PERCENT_MIN,
+      DISCOUNT_PERCENT_MAX,
+    ]);
+  });
+
+  it.skipIf(!has("platform_plans"))("códigos dos planos", () => {
+    expect(inList("platform_plans", "code")).toEqual([...PLAN_CODES].sort());
+  });
+
+  it.skipIf(!has("platform_invoices"))("situações da fatura", () => {
+    expect(inList("platform_invoices", "status")).toEqual([...PLATFORM_INVOICE_STATUSES].sort());
+  });
+
+  it.skipIf(!has("platform_payments"))("formas de pagamento", () => {
+    expect(inList("platform_payments", "method")).toEqual([...PLATFORM_PAYMENT_METHODS].sort());
+  });
+
+  it.skipIf(!has("platform_subscription_events"))("tipos de evento", () => {
+    expect(inList("platform_subscription_events", "kind")).toEqual(
+      [...SUBSCRIPTION_EVENT_KINDS].sort(),
+    );
+  });
+
+  it.skipIf(!has("platform_plans"))(
+    "os recursos aceitos pelo banco, se ele fechar a lista, são os de PLAN_FEATURES",
+    () => {
+      const list = /features\s*<@\s*array\s*\[([^\]]*)\]/i.exec(checkSql("platform_plans"));
+      if (list) expect(quoted(group(list)).sort()).toEqual([...PLAN_FEATURES].sort());
+    },
+  );
+
+  it.skipIf(!functions.has("public.suspend_academy"))(
+    "motivos de suspensão do banco = SUSPENSION_REASONS",
+    () => {
+      const found = find(
+        fn("public.suspend_academy"),
+        /p_reason_code\s*=\s*any\s*\(\s*'\{([^}]*)\}'/i,
+        "a lista de motivos em suspend_academy",
+      );
+      expect(
+        group(found)
+          .split(",")
+          .map((v) => v.trim())
+          .sort(),
+      ).toEqual([...SUSPENSION_REASONS].sort());
+      expect(inList("platform_subscriptions", "suspended_reason")).toEqual(
+        [...SUSPENSION_REASONS].sort(),
+      );
+    },
+  );
 });
 
 describe("limites dos CHECKs = limites do Zod", () => {
@@ -1349,9 +1454,25 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // purge_old_alerts é só da chave de serviço (fora da matriz da academia).
   };
 
-  const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  // Sprint 09a (plano, seção 9; D-S9-11). Mesmo esquema da 08a: entram no mapa quando a migration
+  // da frente BANCO (20261230000100_platform_billing.sql) criar a RPC com require_role. A gestão da
+  // cobrança (platform_*, set_academy_plan, suspend_academy e afins) é só da equipe BeltFlow e fica
+  // FORA deste mapa (bloco "cobrança da BeltFlow" abaixo).
+  const SPRINT_09A_RPC_PERMISSION: Record<string, Permission> = {
+    // Assinatura e faturas da academia com a BeltFlow: só o dono (o financeiro não).
+    my_platform_subscription: "seeAcademySubscription",
+    my_platform_invoices: "seeAcademySubscription",
+    // Faixa de aviso: qualquer membro ativo; o banco escolhe os tipos por papel.
+    academy_billing_banner: "seeBillingBanner",
+  };
 
-  /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
+  // Sprint 09a: a porta de leitura private.require_read_role (a mesma checagem de papel, sem o guarda
+  // da academia suspensa) entra no mesmo espelho: a leitura também tem de bater com can.*.
+  // Correções da 09a (BD-B7): a porta dos pedidos de titular (private.require_privacy_role, papel sem o
+  // guarda) também entra no espelho.
+  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
+
+  /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {
     const calls = new Map<string, string[][]>();
     for (const [name, sql] of functions) {
@@ -1363,7 +1484,10 @@ describe("regras das RPCs = regras do TypeScript", () => {
   }
 
   const roleCalls = requireRoleCalls();
-  for (const [rpc, permission] of Object.entries(SPRINT_08A_RPC_PERMISSION))
+  for (const [rpc, permission] of Object.entries({
+    ...SPRINT_08A_RPC_PERMISSION,
+    ...SPRINT_09A_RPC_PERMISSION,
+  }))
     if (roleCalls.has(rpc)) RPC_PERMISSION[rpc] = permission;
   /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
   const sqlRoles = new Map([...roleCalls].map(([rpc, [first]]) => [rpc, first ?? []]));
@@ -1373,7 +1497,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const [name, sql] of functions) {
       if (!name.startsWith("public.")) continue;
       // Papéis numa variável ou expressão escapariam da comparação com can.*.
-      const calls = sql.match(/private\.require_role\(/gi) ?? [];
+      const calls = sql.match(/private\.require_(?:read_|privacy_)?role\(/gi) ?? [];
       const literal = [...sql.matchAll(REQUIRE_ROLE)];
       expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
     }
@@ -1533,7 +1657,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     ];
 
     it.each(OUTSIDE)("%s não chama require_role e fica fora do RPC_PERMISSION", (rpc) => {
-      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
     });
 
@@ -1554,6 +1678,73 @@ describe("regras das RPCs = regras do TypeScript", () => {
     });
   });
 
+  describe("cobrança da BeltFlow (Sprint 09a): a gestão é só da plataforma, fora da matriz", () => {
+    /** As funções de escrita e de leitura da plataforma (contrato da 09a, seção 1). */
+    const PLATFORM_BILLING_RPCS = [
+      "list_platform_plans",
+      "save_platform_plan",
+      "set_academy_plan",
+      "extend_trial",
+      "end_academy_pilot",
+      "set_subscription_discount",
+      "set_subscription_terms",
+      "generate_platform_invoices",
+      "cancel_platform_invoice",
+      "record_platform_payment",
+      "void_platform_payment",
+      "suspend_academy",
+      "reactivate_academy",
+      "cancel_academy_subscription",
+      "save_platform_settings",
+      "platform_academies_overview",
+      "platform_billing_summary",
+      "platform_academy_subscription",
+      "platform_academy_invoices",
+      "platform_academy_events",
+      "get_platform_settings",
+      "preview_platform_invoices",
+    ];
+    const created = PLATFORM_BILLING_RPCS.filter((rpc) => functions.has(`public.${rpc}`));
+
+    // Até a migration da 09a existir, não há o que comparar (a lista fica vazia).
+    it.each(created)("%s exige platform_admins e não usa a matriz da academia", (rpc) => {
+      const sql = fn(`public.${rpc}`);
+      expect(sql).toMatch(/private\.(is_platform_admin|require_platform_admin)\(\)/i);
+      expect(sql).not.toMatch(/private\.require_(read_)?role\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+    });
+
+    // As leituras do dono e a faixa passam pela porta de LEITURA (private.require_read_role, que a
+    // academia suspensa continua atravessando) ou, se um dia mudarem, pela require_role do mapa.
+    const READ_ROLE = /private\.require_read_role\([^,]+,\s*array\[([^\]]*)\]/gi;
+    const readCreated = Object.keys(SPRINT_09A_RPC_PERMISSION).filter((rpc) =>
+      functions.has(`public.${rpc}`),
+    );
+
+    it.each(readCreated)("%s usa os papéis de can.* (porta de leitura)", (rpc) => {
+      const permission = SPRINT_09A_RPC_PERMISSION[rpc] as Permission;
+      const sql = fn(`public.${rpc}`);
+      const calls = [...sql.matchAll(READ_ROLE)].map((call) => quoted(group(call)).sort());
+      const roles = calls[0] ?? sqlRoles.get(rpc)?.slice().sort();
+      expect(roles, `${rpc}: nenhuma porta de papel com array[...] literal`).toBeDefined();
+      for (const call of calls) expect(call, rpc).toEqual(rolesFor(permission));
+      expect(roles).toEqual(rolesFor(permission));
+      expect(sql).not.toMatch(/private\.require_writable_academy\(/i);
+    });
+
+    it.skipIf(!functions.has("public.platform_academies_overview"))(
+      "platform_academies_overview não devolve nome de aluno (B8)",
+      () => {
+        const sql = fn("public.platform_academies_overview");
+        const returns = group(
+          find(sql, /returns\s+table\s*\(([\s\S]*?)\)\s*language/i, "o returns table"),
+        );
+        expect(returns).not.toMatch(/full_name|student_name|birth|email|phone/i);
+        expect(returns).toMatch(/active_students/i);
+      },
+    );
+  });
+
   describe("campeonatos (Sprint 08b): RLS, catálogo da plataforma e portal fora da matriz", () => {
     it("RLS do evento da academia = can.seeChampionships: dono, admin e professor", () => {
       const lists = policyRoles("public.championships", "championships_select");
@@ -1572,14 +1763,14 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "%s é só da equipe BeltFlow (is_platform_admin, sem require_role)",
       (rpc) => {
         expect(fn(`public.${rpc}`)).toMatch(/private\.is_platform_admin\(\)/i);
-        expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+        expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
         expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
       },
     );
 
     it("portal_competitions: a conta do portal pelo slug (portal_resolve), sem require_role nem academy_id", () => {
       const sql = fn("public.portal_competitions");
-      expect(sql).not.toMatch(/private\.require_role\(/i);
+      expect(sql).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(sql).toMatch(/private\.portal_resolve\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain("portal_competitions");
       const signature = group(
@@ -1744,7 +1935,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const PORTAL_INVITE = ["get_portal_invitation_preview", "accept_portal_invitation"];
 
     it.each([...PORTAL_READ, ...PORTAL_INVITE])("%s não chama require_role", (rpc) => {
-      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
     });
 
@@ -2217,7 +2408,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const rpc of APPROVAL_RPCS) {
       const sql = fn(`public.${rpc}`);
       expect(sql, rpc).toMatch(/private\.require_approver\(\s*v_\w+\.academy_id\s*\)/i);
-      expect(sql, rpc).not.toMatch(/private\.require_role\(/i);
+      expect(sql, rpc).not.toMatch(/private\.require_(?:read_)?role\(/i);
     }
     const gate = [...fn("private.require_approver").matchAll(REQUIRE_ROLE)].map((call) =>
       quoted(group(call)).sort(),
@@ -2755,7 +2946,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
 
   it("set_degree_certificates: só o Super Admin, fora da matriz da academia", () => {
     const sql = fn("public.set_degree_certificates");
-    expect(sql).not.toMatch(/private\.require_role\(/i);
+    expect(sql).not.toMatch(/private\.require_(?:read_)?role\(/i);
     find(
       sql,
       /if\s+not\s+private\.is_platform_admin\(\)\s+then\s+raise\s+exception\s+'forbidden'/i,
@@ -3129,5 +3320,152 @@ describe("toda exceção do banco tem mensagem em português", () => {
     expect(translated(key), `"${key}" cai no erro genérico: traduza em src/lib/errors.ts.`).toBe(
       true,
     );
+  });
+});
+
+// Sprint 09a: guarda de escrita da academia suspensa (D-S9-5; contrato 09a, seção 1; B4 e B5).
+// Espelho estático do teste de catálogo do pgTAP (40_academy_write_guard.sql): lê o estado final
+// das funções e das policies nas migrations e confere que toda função pública que grava em tabela
+// passa pelo guarda (direto, por private.require_role ou por private.require_approver), salvo a
+// lista de exceções com o motivo; e que nenhuma leitura usa a porta de escrita por engano.
+describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
+  const WRITE = /(?:insert\s+into|update|delete\s+from)\s+(?:only\s+)?(?:public|storage)\.\w+/i;
+  /** Funções que gravam: direto, ou chamando outra que grava (fecho transitivo). */
+  const writers = new Set(
+    [...functions].filter(([, sql]) => WRITE.test(sql)).map(([name]) => name),
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, sql] of functions) {
+      if (writers.has(name)) continue;
+      const calls = [...sql.matchAll(/\b(public|private)\.(\w+)\s*\(/gi)].map(
+        (found) => `${group(found, 1).toLowerCase()}.${group(found, 2).toLowerCase()}`,
+      );
+      if (calls.some((called) => called !== name && writers.has(called))) {
+        writers.add(name);
+        grew = true;
+      }
+    }
+  }
+  const GATE = /private\.(?:require_role|require_approver|require_writable_academy)\s*\(/i;
+  // Exceções, cada uma com o motivo (as mesmas do pgTAP 40_academy_write_guard.sql).
+  const EXCEPTIONS: Record<string, string> = {
+    create_academy: "plataforma: cria a academia",
+    platform_save_academy_site: "plataforma: edita o site de qualquer academia",
+    platform_save_championship: "plataforma: catálogo da BeltFlow (sem academia)",
+    platform_archive_championship: "plataforma: catálogo da BeltFlow (sem academia)",
+    set_degree_certificates: "plataforma: marca da academia",
+    save_platform_plan: "plataforma: catálogo de planos",
+    set_academy_plan: "plataforma: grava na suspensa",
+    extend_trial: "plataforma: grava na suspensa",
+    end_academy_pilot: "plataforma: grava na suspensa",
+    set_subscription_discount: "plataforma: grava na suspensa",
+    set_subscription_terms: "plataforma: grava na suspensa",
+    generate_platform_invoices: "plataforma: grava na suspensa",
+    cancel_platform_invoice: "plataforma: grava na suspensa",
+    record_platform_payment: "plataforma: registra o pagamento da suspensa",
+    void_platform_payment: "plataforma: grava na suspensa",
+    suspend_academy: "plataforma: suspende",
+    reactivate_academy: "plataforma: reativa a suspensa",
+    cancel_academy_subscription: "plataforma: encerra",
+    save_platform_settings: "plataforma: configuração única",
+    accept_portal_invitation: "já recusa a academia suspensa (07a)",
+    submit_public_lead: "já recusa a academia suspensa (07b)",
+    refresh_alerts_nightly: "a rodada noturna só pega academias ativas (08a)",
+    anonymize_stale_leads: "prazo de guarda da LGPD (chave de serviço)",
+    purge_old_alerts: "prazo de guarda dos avisos (chave de serviço)",
+    // BD-B7: pedidos de titular (LGPD) continuam na suspensa, pela porta private.require_privacy_role.
+    delete_lead: "LGPD: o interessado pede para apagar os dados",
+    revoke_portal_access: "LGPD: tirar o acesso ao portal",
+    revoke_portal_invitation: "LGPD: cancelar o convite do portal",
+    set_contact_opt_out: "LGPD: não receber mensagens",
+    unlink_guardian: "LGPD: desfazer o vínculo do responsável",
+  };
+  const publicWriters = [...writers]
+    .filter((name) => name.startsWith("public."))
+    .map((name) => name.slice("public.".length));
+
+  it("o leitor achou as funções que gravam (o teste leu alguma coisa)", () => {
+    expect(publicWriters.length).toBeGreaterThan(80);
+    expect(publicWriters).toEqual(expect.arrayContaining(["record_attendance", "create_student"]));
+  });
+
+  it("toda função pública que grava passa pelo guarda, salvo as exceções explícitas", () => {
+    const missing = publicWriters.filter(
+      (rpc) => !(rpc in EXCEPTIONS) && !GATE.test(fn(`public.${rpc}`)),
+    );
+    expect(missing, `sem o guarda de escrita: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("toda exceção existe e grava (lista sem sobra)", () => {
+    for (const rpc of Object.keys(EXCEPTIONS)) expect(publicWriters, rpc).toContain(rpc);
+  });
+
+  it("só os cinco pedidos de titular usam a porta sem o guarda (BD-B7)", () => {
+    const privacy = [...functions]
+      .filter(
+        ([name, sql]) =>
+          name.startsWith("public.") && /private\.require_privacy_role\s*\(/i.test(sql),
+      )
+      .map(([name]) => name.slice("public.".length))
+      .sort();
+    expect(privacy).toEqual([
+      "delete_lead",
+      "revoke_portal_access",
+      "revoke_portal_invitation",
+      "set_contact_opt_out",
+      "unlink_guardian",
+    ]);
+    expect(fn("private.require_privacy_role")).toMatch(/raise\s+exception\s+'forbidden'/i);
+    expect(fn("private.require_privacy_role")).not.toMatch(/require_writable_academy/i);
+  });
+
+  it("private.require_role confere o papel e DEPOIS chama o guarda; require_approver usa require_role", () => {
+    const sql = fn("private.require_role");
+    const forbidden = sql.search(/raise\s+exception\s+'forbidden'/i);
+    const guard = sql.search(/private\.require_writable_academy\s*\(\s*p_academy_id\s*\)/i);
+    expect(forbidden, "require_role sem o forbidden").toBeGreaterThan(-1);
+    expect(guard, "require_role sem o guarda").toBeGreaterThan(forbidden);
+    expect(fn("private.require_approver")).toMatch(/private\.require_role\s*\(/i);
+  });
+
+  it("o guarda recusa a academia suspensa com academy_suspended", () => {
+    const sql = fn("private.require_writable_academy");
+    expect(sql).toMatch(/a\.status\s*=\s*'suspended'/i);
+    expect(sql).toMatch(/raise\s+exception\s+'academy_suspended'/i);
+  });
+
+  it("a porta de leitura não tem o guarda, e nenhuma função que grava usa a porta de leitura", () => {
+    expect(fn("private.require_read_role")).not.toMatch(/require_writable_academy/i);
+    const misuse = [...writers].filter((name) => /private\.require_read_role\s*\(/i.test(fn(name)));
+    expect(misuse, `gravam pela porta de leitura: ${misuse.join(", ")}`).toEqual([]);
+  });
+
+  it.each([
+    ["public.academies", "academies_update"],
+    ["storage.objects", "student_photos_insert"],
+    ["storage.objects", "student_photos_delete"],
+    ["storage.objects", "academy_assets_insert"],
+    ["storage.objects", "academy_assets_delete"],
+  ])("a policy de escrita direta %s:%s chama o guarda depois do papel", (table, name) => {
+    const sql = policy(table, name);
+    // Cada cláusula (USING e WITH CHECK) tem o seu guarda: uma só sem ele já deixa gravar.
+    const clauses = sql.match(/\b(?:using|with\s+check)\s*\(/gi) ?? [];
+    const guarded =
+      sql.match(
+        /case\s+when\s+private\.has_academy_role\([^;]*?\)\s+then\s+private\.require_writable_academy\(/gi,
+      ) ?? [];
+    expect(clauses.length, `${name}: sem USING nem WITH CHECK`).toBeGreaterThan(0);
+    expect(guarded.length, `${name}: cláusula sem o guarda`).toBe(clauses.length);
+  });
+
+  it("as tabelas da cobrança não têm grant direto nem policy (leitura e escrita só pelas funções)", () => {
+    expect(allSql).not.toMatch(
+      /grant\s+[^;]*\bon\s+(?:table\s+)?public\.platform_(?!admins)\w+[^;]*\bto\b/i,
+    );
+    const platformPolicies = [...policies.keys()].filter((key) =>
+      /^public\.platform_(?!admins)\w+:/.test(key),
+    );
+    expect(platformPolicies).toEqual([]);
   });
 });

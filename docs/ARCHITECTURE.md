@@ -69,6 +69,12 @@ Decisão sobre route groups: a área autenticada usa o segmento explícito `/app
 - **Mensagens:** nada sai do servidor. O app monta o link `wa.me` ou `tel:` (`src/lib/actions/messages.ts`) e só registra a ação quando a pessoa responde "Sim, mandei".
 - **404 antes do streaming:** o `proxy.ts` grava o caminho em `x-beltflow-pathname` (sempre sobrescrito) para o layout responder 404 em páginas que o papel não vê; cada página confere o papel de novo.
 
+## Assinaturas da BeltFlow (Sprint 09a)
+- **Duas cobranças separadas:** a Sprint 05 é a academia cobrando o aluno; a 09a é a BeltFlow cobrando a academia (tabelas `platform_*`). Cobrança **manual** (a equipe gera a fatura e registra o pagamento); nenhum gateway, nenhum cartão. O gateway fica para a 09b, depois do piloto.
+- **Situação efetiva calculada:** `private.platform_effective_status` deriva "Atrasada" das faturas vencidas além da carência; "Suspensa" e "Encerrada" são atos da plataforma, com motivo, e levam `academies.status` junto na mesma transação (`private.platform_set_status`).
+- **Somente leitura:** o banco recusa a escrita da academia suspensa (`academy_suspended`). No app, o layout passa `readOnly` às telas: as ações de criar somem e os botões que gravam viram o aviso (`src/components/app/academy-read-only.tsx`).
+- **Leitura:** `src/lib/data/platform-billing.ts` e `subscription.ts` validam o retorno das RPCs com Zod; o cliente vai sem tipo (`untyped`) nessas chamadas por causa dos auxiliares genéricos, com a validação no lugar.
+
 ## Chamada: gravação otimista com fila (Sprint 03)
 A chamada é a tela mais usada no tatame, com conexão ruim. O desenho:
 1. **Cada toque aparece na hora** (estado otimista) e entra numa fila de envio no navegador (`createRollSender`, em `src/components/classes/roll-state.ts`, sem React e testado à parte). A fila manda **uma requisição por vez**, como o Next faz com as Server Actions; o que chega durante um envio sai junto no próximo, até 300 marcações.

@@ -101,6 +101,7 @@ const actions = await import("@/features/certificates/actions");
 const { RENDER_VERSION } = await import("@/lib/certificates/types");
 const { CERTIFICATE_LOGO_MAX_BYTES } = await import("@/lib/certificates/settings-schema");
 const { GRADUATION_APPROVE } = await import("@/lib/permissions/roles");
+const { translateDbError } = await import("@/lib/errors");
 
 const idle = { status: "idle" as const };
 
@@ -576,11 +577,23 @@ describe("modelo do certificado e o logo", () => {
     expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_logo_path: CURRENT_LOGO });
   });
 
-  it("falha no envio: mensagem própria, sem RPC", async () => {
+  it("falha no envio: mensagem própria, sem gravar o modelo", async () => {
     mocks.upload.mockResolvedValueOnce({ data: null, error: { message: "denied" } });
     const result = await save({ logo: image(PNG, "image/png") });
     expect(result.message).toBe("Não foi possível enviar o logo. Tente de novo.");
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    // Só a leitura da faixa (a academia está suspensa?); nada que grave.
+    expect(mocks.rpc.mock.calls.map((c) => c[0])).toEqual(["academy_billing_banner"]);
+  });
+
+  it("academia suspensa: o envio recusado diz que a academia está suspensa (SEG-B5)", async () => {
+    mocks.upload.mockResolvedValueOnce({ data: null, error: { message: "denied" } });
+    mocks.rpc.mockImplementationOnce(async () => ({
+      data: [{ kind: "suspended", days_left: null }],
+      error: null,
+    }));
+    const result = await save({ logo: image(PNG, "image/png") });
+    expect(result.message).toBe(translateDbError({ message: "academy_suspended" }));
+    expect(mocks.rpc.mock.calls.map((c) => c[0])).toEqual(["academy_billing_banner"]);
   });
 
   it("a RPC recusa: o logo recém-enviado sai do bucket e o erro vem em português", async () => {

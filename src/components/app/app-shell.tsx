@@ -10,6 +10,13 @@ import type { CurrentUser } from "@/lib/auth/session";
 import { initials } from "@/lib/people";
 import { cn } from "@/lib/utils";
 
+/** Telas de cobrança da plataforma (Sprint 09a), com item próprio no menu do Super Admin. */
+export const PLATFORM_BILLING_PATHS = [
+  "/platform/academies",
+  "/platform/plans",
+  "/platform/billing-settings",
+] as const;
+
 /** Encerra a sessão (Route Handler): POST nativo, que recarrega a página (ver a rota). */
 export const SIGN_OUT_PATH = "/auth/sign-out";
 
@@ -167,7 +174,12 @@ function SidebarPanel({
           </span>
         </Link>
         {isPlatformAdmin ? (
-          <NavLink href="/platform" icon={<ShieldCheck aria-hidden />}>
+          <NavLink
+            href="/platform"
+            // As telas de cobrança da plataforma (09a) têm item próprio no grupo "Plataforma".
+            except={PLATFORM_BILLING_PATHS}
+            icon={<ShieldCheck aria-hidden />}
+          >
             Plataforma
           </NavLink>
         ) : null}

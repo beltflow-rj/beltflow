@@ -87,9 +87,11 @@ const SPRINT_08B: Permission[] = [
   "manageAcademyChampionships",
   "manageCompetitionEntries",
 ];
+/** Sprint 09a (assinatura com a BeltFlow): testadas em billing-domain.test.ts e no db-mirror. */
+const SPRINT_09A: Permission[] = ["seeAcademySubscription", "seeBillingBanner"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a e 08b", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b e 09a", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -102,6 +104,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_07B,
         ...SPRINT_08A,
         ...SPRINT_08B,
+        ...SPRINT_09A,
       ].sort(),
     );
   });

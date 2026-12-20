@@ -34,6 +34,7 @@ import {
   getCurrentCertificateSettings,
   graduationStudentId,
 } from "@/lib/data/certificates";
+import { storageUploadErrorMessage } from "@/lib/data/subscription";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { settingsPath } from "@/lib/finance/paths";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
@@ -235,7 +236,15 @@ async function chooseLogo(
     const upload = await supabase.storage
       .from(ACADEMY_ASSETS_BUCKET)
       .upload(path, bytes, { contentType: type, upsert: false });
-    if (upload.error) return { ok: false, message: LOGO_MESSAGES.uploadFailed };
+    if (upload.error)
+      return {
+        ok: false,
+        message: await storageUploadErrorMessage(
+          academyId,
+          upload.error,
+          LOGO_MESSAGES.uploadFailed,
+        ),
+      };
     return { ok: true, path, uploaded: true };
   }
   if (formData.get("removeLogo") === "on") return { ok: true, path: null, uploaded: false };

@@ -1,4 +1,4 @@
-import { Award, Building2, CirclePause, Trophy } from "lucide-react";
+import { Award, Building2, CirclePause, Landmark, Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { PLATFORM_ACADEMIES_PATH, platformSubscriptionPath } from "@/lib/billing/domain";
 import { PLATFORM_CHAMPIONSHIPS_PATH } from "@/lib/championships/domain";
 import { createClient } from "@/lib/supabase/server";
 
@@ -66,6 +67,13 @@ export default async function PlatformPage() {
           description="Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um convite."
           action={
             <>
+              {/* Assinaturas das academias (Sprint 09a): números, faturas e pagamentos. */}
+              <Button asChild variant="outline" className="bg-card h-12 rounded-full px-5">
+                <Link href={PLATFORM_ACADEMIES_PATH}>
+                  <Landmark aria-hidden />
+                  Assinaturas
+                </Link>
+              </Button>
               {/* Catálogo de campeonatos (Sprint 08b): só a equipe BeltFlow. */}
               <Button asChild variant="outline" className="bg-card h-12 rounded-full px-5">
                 <Link href={PLATFORM_CHAMPIONSHIPS_PATH}>
@@ -138,6 +146,7 @@ export default async function PlatformPage() {
                       <TableHead>Academia</TableHead>
                       <TableHead>Situação</TableHead>
                       <TableHead>Site</TableHead>
+                      <TableHead>Assinatura</TableHead>
                       <TableHead className="text-right">Criada em</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -171,6 +180,15 @@ export default async function PlatformPage() {
                             className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
                           >
                             Editar site<span className="sr-only"> de {a.name}</span>
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          {/* Plano, faturas e pagamentos da academia (Sprint 09a). */}
+                          <Link
+                            href={platformSubscriptionPath(a.slug)}
+                            className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+                          >
+                            Ver assinatura<span className="sr-only"> de {a.name}</span>
                           </Link>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
