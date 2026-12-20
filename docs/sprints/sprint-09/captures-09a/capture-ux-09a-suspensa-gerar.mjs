@@ -1,0 +1,12 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: "pt-BR" });
+const p = await c.newPage(); await p.goto("http://localhost:3000/login");
+await p.getByLabel("E-mail").fill("superadmin@beltflow.test"); await p.getByLabel("Senha").fill("BeltFlow2026");
+await p.getByRole("button", { name: "Entrar" }).click(); await p.waitForURL((u) => !u.pathname.startsWith("/login"));
+await p.goto("http://localhost:3000/platform/academies/academia-suspensa/subscription");
+await p.getByRole("button", { name: "Gerar fatura", exact: true }).click();
+const d = p.getByRole("dialog"); await d.waitFor(); await d.getByRole("button", { name: "Gerar faturas" }).click();
+await p.waitForTimeout(2000);
+console.log(await p.locator("[data-billing-feedback]").innerText().catch(() => "sem aviso"), await d.isVisible());
+await p.screenshot({ path: "docs/sprints/sprint-09/captures-09a/plataforma-desktop-21-suspensa-gerar-fatura.png" });
+await b.close();

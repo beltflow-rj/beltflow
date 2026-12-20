@@ -600,3 +600,208 @@ cobrança de outra, nem para alterar evento, fatura ou pagamento fora das funç�
   faturas em aberto de 24 mil), um agregado por fatura pelo `platform_payments_invoice_idx` e um
   `seq scan` em `students` (20 mil linhas, 15 mil ativas: correto para a proporção); execução 10,5 ms.
   Folga grande até a meta de 300 ms.
+
+## UX
+
+Revisor independente de UX, 20/12/2026, na `feature/sprint-09a-billing`, contra o app em produção
+local (`http://localhost:3000`) com o seed sintético. Capturas a 1440x900 e 375x812 em
+`docs/sprints/sprint-09/captures-09a/`, geradas por `capture-ux-09a.mjs` (fases `leitura`,
+`papeis`, `suspensa`, `fluxo` e `pagamentos`) e `capture-ux-09a-suspensa-gerar.mjs`. Prefixos: `plataforma-*`
+(Super Admin), `<academia>-<papel>-*` (faixa, menu, Configurações e Assinatura), `fluxo-*` e
+`pagamentos-*` (o fluxo completo, com o que o dono vê depois).
+
+### Dados sintéticos gravados nesta revisão
+O fluxo grava, como pedido. Ficou diferente do seed: **Academia Atrasada** com o Belt Start, 10% de
+desconto até 19/04/2027, vencimento dia 12, faturas novas de dezembro (paga, com um pagamento
+cancelado) e janeiro de 2027 (em aberto), um pagamento de R$ 79,90 que quitou a de novembro, uma
+suspensão e uma reativação; **Academia Vizinha** com a fatura de dezembro (gerada já vencida, ver
+UX-A1), hoje "Atrasada"; mais uma fatura de dezembro de outra academia cobrável; **Teste no Prazo** com
+7 dias a mais de teste. As instruções de pagamento foram salvas e depois apagadas. Encerrar piloto,
+encerrar contrato e nova versão de plano pararam na confirmação ou num erro, sem gravar. Um
+`db:reset` volta ao seed.
+
+### Resumo
+| Critério | Resultado |
+|---|---|
+| Uma ação laranja por tela | OK: "Gerar faturas do mês" em Assinaturas e "Salvar configurações" em Cobrança; nenhuma nas outras telas da 09a |
+| Alvos de 44 px | OK: nenhum alvo menor nas telas e folhas medidas (`main` e `[role=dialog]`) |
+| Rolagem lateral em 375 px | OK: nenhuma em todas as capturas |
+| Travessão como pontuação | OK: nenhum no texto das telas medidas |
+| Dinheiro e datas | OK: "R$ 1.629,96", "dezembro de 2026", "20/12/2026" |
+| Papéis | OK: admin, professor e financeiro recebem 404 em Configurações, Assinatura; faixa certa para cada papel e situação |
+| Erro da academia suspensa | Mensagem boa; o caminho até ela não (UX-A2) |
+| Botão inerte | "Gerar fatura" na academia suspensa (UX-M7) |
+
+### Achados
+
+#### UX-A1 (alta): "Gerar faturas do mês" cria faturas que já nascem vencidas
+- **Tela:** `/platform/academies` (folha "Gerar faturas do mês") e "Gerar fatura" da assinatura.
+- **Captura:** `fluxo-09-gerar-faturas-do-mes-feito.png` ("Em dia 0", "Atrasada 2" logo depois de
+  gerar), `pagamentos-01-folha-aberta.png` (dezembro gerada hoje, 20/12, com vencimento 12/12 e a
+  pílula "Vencida"), `fluxo-12-reativada-dono-inicio.png`.
+- **Problema:** o vencimento é o `due_day` da competência. Gerada no dia 20, a fatura de quem vence
+  no dia 5 ou 12 já nasce vencida e além da carência: a Academia Vizinha, em dia até ali, virou
+  "Atrasada" na hora e o dono passou a ver "Fatura vencida" de uma cobrança que nunca recebeu. A
+  folha não avisa. Num mês em que a equipe atrase a geração, toda a base vira inadimplente.
+- **Correção:** fatura gerada depois do dia de vencimento vence em hoje + N dias (ex.: a carência ou
+  7 dias), ou a folha lista antes quais academias terão fatura já vencida e pede confirmação. Teste
+  com relógio fixo para os dois casos.
+
+#### UX-A2 (alta): na academia suspensa, o app convida a gravar e só recusa no fim
+- **Tela:** app da academia suspensa (dono e professor): Visão geral, "Cadastrar aluno",
+  Configurações, "Nova turma".
+- **Captura:** `suspensa-dono-desktop-01-inicio-faixa.png` (o laranja "Novo aluno" continua),
+  `suspensa-professor-mobile-11-aluno-novo-recusado.png` (no celular, depois de preencher tudo e
+  tocar "Cadastrar aluno", a tela fica no botão e a mensagem aparece no topo do formulário, fora da
+  vista), `suspensa-dono-desktop-12-configuracoes-recusada.png` (no computador, a mensagem é clara).
+- **Problema:** a faixa diz "somente leitura", mas todas as ações de escrita continuam no lugar, com
+  o laranja da ação principal. A pessoa preenche um cadastro inteiro e perde o trabalho. No celular
+  parece que o botão não fez nada. A mensagem (`academy_suspended`) está boa.
+- **Correção:** com a academia suspensa ou encerrada (o layout já tem a faixa do banco), esconder as
+  ações principais de escrita ou trocá-las por um aviso curto ("Academia suspensa: cadastro
+  indisponível"), e nas páginas de formulário mostrar o aviso no lugar do envio. Em qualquer caso,
+  levar o foco e a rolagem para a mensagem de erro do formulário depois do envio.
+
+#### UX-A3 (alta): o dono da academia suspensa não tem caminho para pagar
+- **Tela:** faixa de aviso e Configurações, Assinatura do dono.
+- **Captura:** `suspensa-dono-desktop-01-inicio-faixa.png`, `suspensa-dono-desktop-04-assinatura-inteira.png`,
+  `atrasada-dono-desktop-04-assinatura-inteira.png`; com texto: `fluxo-17-dono-como-pagar-desktop.png`.
+- **Problema:** a faixa "suspensa" não tem "Ver assinatura" (só as do teste, da fatura vencida e do
+  limite têm), e manda "Fale com a equipe BeltFlow" sem dizer como. Na assinatura, com a
+  configuração vazia (estado atual, D-S9-15), "Como pagar" diz só "Fale com a equipe BeltFlow.", sem
+  contato. O dono suspenso, que é quem mais precisa pagar, fica sem saída. O motivo da suspensão
+  também não aparece para ele.
+- **Correção:** para o dono, a faixa suspensa e a encerrada levam a "Como pagar"; a faixa mostra o
+  contato de suporte quando houver. Pôr "Instruções de pagamento" e "Contato de suporte" no checklist
+  obrigatório antes do piloto (ou mostrar um contato padrão da BeltFlow quando o campo estiver vazio).
+  Mostrar ao dono o motivo da suspensão ("Falta de pagamento").
+
+#### UX-M1 (média): o histórico mostra código cru e entradas duplicadas
+- **Tela:** "Histórico da assinatura" da plataforma e "Histórico de alterações" do dono.
+- **Captura:** `plataforma-desktop-10-assinatura-suspensa.png` ("Motivo: non_payment: Sem resposta
+  aos contatos"), `fluxo-18-dono-historico-desktop.png`.
+- **Problema:** `suspend_academy` grava o motivo como `non_payment: nota` e a tela mostra o código. No
+  histórico do dono, cada suspensão ou reativação vira duas linhas ("alterou a academia: Situação
+  Ativa → Suspensa" e "alterou a assinatura: Suspensa → Em dia"), com vocabulário diferente ("Ativa"
+  e "Em dia") e "Motivo da suspensão: alterado", que não diz nada.
+- **Correção:** traduzir o código pelo `SUSPENSION_REASON_LABELS` (ou gravar o rótulo). No histórico
+  do dono, mostrar uma linha por mudança de situação, com os rótulos de `SUBSCRIPTION_STATUS_LABELS`,
+  e o motivo traduzido (o motivo da suspensão não é dado pessoal).
+
+#### UX-M2 (média): datas passadas aparecem como se fossem futuras
+- **Tela:** lista de `/platform/academies` e assinatura da Academia Teste Vencido.
+- **Captura:** `plataforma-desktop-02-academias-inteira.png` ("Próximo vencimento 30/11/2026" na
+  Atrasada e "10/11/2026" na Suspensa; "Em teste" com "Teste até 17/12/2026" na Teste Vencido),
+  `plataforma-desktop-10-assinatura-vencido.png`.
+- **Problema:** "Próximo vencimento" com data passada e "Em teste" com o teste já acabado confundem
+  quem cobra: não dá para saber de relance quem está devendo há quanto tempo.
+- **Correção:** "Venceu em 30/11 (há 20 dias)" em vez de "Próximo vencimento" quando passou;
+  "Teste terminou em 17/12; 1ª fatura vence 18/12" no lugar de "Teste até". Ordenar a lista com
+  atrasadas e suspensas primeiro (ou dar essa opção).
+
+#### UX-M3 (média): a fatura futura fica acima da vencida
+- **Tela:** "Faturas e pagamentos" da plataforma e "Faturas" do dono.
+- **Captura:** `pagamentos-02-acima-do-saldo.png` (janeiro de 2027, em aberto, com "Registrar
+  pagamento" acima de dezembro, vencida), `fluxo-17-dono-como-pagar-desktop.png`.
+- **Problema:** a ordem "da mais nova para a mais antiga" põe primeiro a fatura que ainda nem venceu;
+  o primeiro "Registrar pagamento" da tela é o da fatura errada. O dono não tem um resumo do que
+  deve: precisa ler cartão por cartão.
+- **Correção:** faturas vencidas e em aberto no topo (ou destacadas), e uma linha de resumo no alto
+  das duas telas: "Em aberto: R$ 71,91, fatura de dezembro, venceu em 12/12".
+
+#### UX-M4 (média): gerar faturas às cegas
+- **Tela:** folhas "Gerar faturas do mês" e "Gerar fatura".
+- **Captura:** `plataforma-desktop-04-folha-gerar-faturas-do-mes.png`, `fluxo-09-gerar-faturas-do-mes-feito.png`
+  ("3 faturas geradas."), `fluxo-08-gerar-fatura-de-novo.png`.
+- **Problema:** não há prévia de quais academias e valores serão cobrados, e o resultado não diz
+  quais foram. Gerando janeiro pela segunda vez, a resposta fala em "as deste mês", que não é o mês
+  escolhido.
+- **Correção:** prévia na folha ("Vai gerar 3 faturas: Academia X, R$ 63,92, vence 05/01...") e o
+  mesmo no aviso de sucesso; "as faturas de janeiro de 2027 já existiam".
+
+#### UX-M5 (média): "MRR" sem explicação
+- **Tela:** `/platform/academies`, primeiro número.
+- **Captura:** `plataforma-desktop-02-academias.png`.
+- **Problema:** "MRR contratado" é jargão; a frase de apoio explica o que entra na conta, mas não a
+  sigla. A equipe BeltFlow do piloto pode não ser de finanças.
+- **Correção:** "Receita mensal contratada" como título, com "(MRR)" na frase de apoio.
+
+#### UX-M6 (média): "O que o plano inclui" não bate com o que a academia usa
+- **Tela:** Configurações, Assinatura do dono (Start) e `/platform/plans`.
+- **Captura:** `prazo-dono-mobile-04-assinatura-inteira.png`, `plataforma-desktop-30-planos-inteira.png`.
+- **Problema:** o dono do Start vê seis itens, sem "Responsáveis", "Site", "Interessados",
+  "Resultados", "Ações do dia" e "Campeonatos", mas usa todos (D-S9-8: nada é bloqueado). Ele pode
+  achar que está usando o que não paga, ou que vai perder. O Elite só difere por "Suporte
+  prioritário", que não é um recurso do app. E a linha "Mensalidade R$ 79,90" (o preço da BeltFlow)
+  fica logo acima de "Mensalidades (cobrança manual)" (o módulo de cobrar alunos): duas coisas com o
+  mesmo nome, o que o contrato pede para não confundir.
+- **Correção:** enquanto nada for bloqueado, mostrar o limite de alunos como a diferença do plano e
+  "Todos os recursos do BeltFlow" (ou a lista completa para todos); levar a lista por plano ao
+  fundador junto da D-S9-1. Trocar "Mensalidade" por "Preço do plano".
+
+#### UX-M7 (média): "Gerar fatura" inerte na academia suspensa
+- **Tela:** assinatura da Academia Suspensa na plataforma.
+- **Captura:** `plataforma-desktop-21-suspensa-gerar-fatura.png`.
+- **Problema:** o botão aparece, mas a geração exclui academias suspensas; a resposta é "Nenhuma
+  fatura nova: as deste mês já existiam ou nenhuma academia cobra agora". É um botão que não faz
+  nada (regra do `CLAUDE.md`).
+- **Correção:** esconder "Gerar fatura" quando a situação não é cobrável (piloto, suspensa, teste no
+  prazo), ou explicar na folha por que não gera.
+
+#### UX-B1 (baixa): ações de risco misturadas com as de rotina
+- **Tela:** "Plano e situação" da plataforma.
+- **Captura:** `plataforma-desktop-10-assinatura-atrasada-inteira.png`, `fluxo-11-suspender-confirmacao.png`.
+- **Problema:** "Suspender" e "Encerrar contrato" ficam na mesma fileira de "Desconto"; a confirmação
+  usa o mesmo botão azul-marinho dos salvar comuns e não repete o motivo escolhido.
+- **Correção:** separar as duas num bloco "Situação da academia" (ou atrás de um "Mais ações"); botão
+  de confirmação no tom destrutivo; repetir motivo e observação no passo de confirmação.
+
+#### UX-B2 (baixa): registrar pagamento é um clique só
+- **Tela:** folha "Registrar pagamento".
+- **Captura:** `fluxo-16-celular-folha-pagamento.png`.
+- **Problema:** o valor vem com o saldo inteiro e a data de hoje, e não há confirmação: um envio sem
+  querer quita a fatura (aconteceu no script desta revisão). O título da folha não diz a academia.
+- **Correção:** manter o preenchimento (é útil), mas mostrar o nome da academia no texto da folha e
+  um resumo antes de gravar, ou o desfazer ("Cancelar pagamento") ao lado do aviso de sucesso.
+
+#### UX-B3 (baixa): validação do navegador em "Suspender"
+- **Tela:** folha "Suspender".
+- **Captura:** `plataforma-desktop-20-folha-suspender-enviada-vazia.png`.
+- **Problema:** com o motivo vazio aparece o balão nativo do navegador, enquanto as outras folhas usam
+  a mensagem do app (`noValidate`).
+- **Correção:** `noValidate` no formulário, com a mensagem do Zod como nas outras folhas.
+
+#### UX-B4 (baixa): no celular, a lista de academias começa longe
+- **Tela:** `/platform/academies` em 375 px.
+- **Captura:** `plataforma-mobile-02-academias-inteira.png`.
+- **Problema:** quatro cartões de número em coluna, seis pílulas e o formulário de filtro vêm antes da
+  primeira academia (mais de dois telas de rolagem). As pílulas por situação e o campo "Situação" do
+  filtro fazem a mesma coisa.
+- **Correção:** números em grade 2x2 e compactos no celular; manter só as pílulas de situação e deixar
+  no formulário só o plano.
+
+#### UX-B5 (baixa): detalhes de texto e de tela
+- A faixa do dono na própria página Assinatura mostra "Ver assinatura", que leva para a mesma página
+  (`prazo-dono-mobile-04-assinatura-inteira.png`): esconder o link ali.
+- "PAGAMENTOS" em caixa-alta espaçada dentro do cartão da fatura: a skill `beltflow-brand` pede evitar
+  rótulo assim; usar o título em caixa normal.
+- A assinatura encerrada ainda mostra "Vencimento" e "Carência" (`plataforma-desktop-10-assinatura-encerrada.png`):
+  esconder.
+- "0 de 50 alunos ativos" na linha "Alunos ativos" repete a palavra; "0 de 50" basta.
+- Eventos com o mesmo horário (os do seed) aparecem em ordem que não conta a história
+  (`plataforma-desktop-10-assinatura-atrasada-inteira.png`): desempatar pela ordem de gravação.
+- Não foi possível ver a faixa "Acima do limite do plano": nenhuma academia do seed passa do limite.
+  Sugestão: uma academia do seed acima do limite, para o E2E e a próxima revisão.
+
+### Conferido e bom
+- Folhas com título, descrição, foco preso, Esc e "Fechar"; ocupam a tela toda no celular; erro de
+  campo em português e perto do campo ("O valor passa do que falta pagar nesta fatura.",
+  `pagamentos-02-acima-do-saldo.png`).
+- Mudanças de situação e cancelamentos com motivo e passo de confirmação; aviso de sucesso no topo,
+  com foco (`fluxo-05-desconto-feito.png`, `pagamentos-05-cancelar-confirmacao.png`).
+- Pagamento cancelado continua riscado, com o motivo; a fatura volta a "Paga em parte" ou "Vencida"
+  (`pagamentos-05-cancelar-pagina.png`).
+- Faixa de aviso certa por papel: "Em teste: faltam 5 dias" e "Fatura vencida" só para o dono, com o
+  link; "Academia suspensa: somente leitura" para dono e professor; nenhuma para a Demo em piloto.
+- A recusa da gravação na suspensa usa o texto do contrato, sem erro bruto.
+- Sem botão "Pagar" e sem menção a gateway; "Como pagar" explica que o registro é manual.
