@@ -1,10 +1,10 @@
 import {
   Award,
+  BellRing,
   CalendarDays,
   GraduationCap,
   LayoutGrid,
   ListChecks,
-  ListTodo,
   ScrollText,
   Settings2,
   TrendingUp,
@@ -13,6 +13,9 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
@@ -25,6 +28,7 @@ import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
+import { PATHNAME_HEADER } from "@/lib/request-path";
 import { loadSection } from "@/lib/sections";
 
 /**
@@ -48,7 +52,7 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
               {
                 href: actionsPath(slug),
                 label: "Ações",
-                icon: <ListTodo aria-hidden />,
+                icon: <BellRing aria-hidden />,
                 badge: openAlerts === null ? null : navBadge(openAlerts),
               },
             ]
@@ -109,6 +113,14 @@ export default async function AcademyLayout({
   const { academySlug } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
   const role = membership.role;
+  // Resultados é só de dono e admin. O layout decide antes do streaming (o loading.tsx da
+  // academia faria o notFound() da página sair com status 200): quem não vê recebe 404. A página
+  // confere de novo.
+  const pathname = (await headers()).get(PATHNAME_HEADER) ?? "";
+  const results = resultsPath(academy.slug);
+  if ((pathname === results || pathname.startsWith(`${results}/`)) && !can.seeResults(role)) {
+    notFound();
+  }
   // O contador das Ações falha sozinho: sem ele, o item aparece sem número.
   const [admin, academies, counts] = await Promise.all([
     isPlatformAdmin(),

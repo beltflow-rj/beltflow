@@ -53,7 +53,7 @@ export function NavLink({
       {icon}
       <span className="min-w-0 truncate">{children}</span>
       {badge ? (
-        <span className="bg-action-soft text-action-ink ml-auto grid min-w-6 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums">
+        <span className="bg-muted text-foreground ring-border ml-auto grid min-w-6 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset">
           <span aria-hidden>{badge.text}</span>
           {accessibleName ? null : <span className="sr-only">, {badge.label}</span>}
         </span>
