@@ -14,3 +14,21 @@ Nada crítico nem alto. Isolamento entre academias, catálogo só da plataforma,
 | SEG-B6 | Baixo | A plataforma muda nome e data de evento que já tem resultados | Congelar `starts_on` (não pode ir para depois de um resultado lançado); o nome segue editável e auditado |
 
 Decisões da frente BANCO avaliadas: catálogo sem SELECT para contas do portal (correta), professor lê todas as inscrições e mexe só nas dele (aceitável), arquivado visível (correta, com o SEG-M1).
+
+## 2. Banco adversarial (revisão independente, transações com rollback, 20/12/2026)
+Isolamento por UUID conhecido sem falhas (portal, outra academia, plataforma). Desempenho bom: com 558 eventos e 24.851 inscrições, `list_championships` 6 ms, `medal_board` 4 ms, `student_competitions` 10 ms. Confirmou SEG-B5, SEG-B6 (também no evento da academia) e parte do SEG-B2 (largura total, "libras" e U+200B passam; NBSP já é recusado).
+
+| # | Nível | Achado | Correção decidida pelo coordenador |
+|---|---|---|---|
+| BD-M1 | Médio | Inscrição "única" quebra com maiúsculas ("Leve", "leve", "LEVE") e permite dois absolutos; o quadro infla | Único normalizado (minúsculas, espaços colapsados); no absoluto, único por evento, aluno e divisão de idade, ignorando a categoria de peso |
+| BD-M2 | Médio | Evento cancelado depois do resultado continua dando medalha e aparecendo no portal; o resultado não é mais corrigível; `record_competition_result` não trava o evento | **Recusar cancelar evento com resultado lançado** (limpe os resultados antes); `record_competition_result` e `save_competition_entry` travam o evento (`for share`); quadro e portal ignoram evento cancelado por garantia |
+| BD-M2b | Médio | Mudar `starts_on` para o futuro com resultado lançado (academia e plataforma) | Recusar quando houver resultado (`championship_not_editable`) |
+| BD-M3 | Médio | Histórico (06b) sem "sobre quem" nas três tabelas novas | `private.audit_subject`: inscrição e resultado → aluno; campeonato → nome |
+| BD-B1 | Baixo | Aluno cancelado ou inativo pode ser inscrito | Inscrição nova só para `experimental`, `active` e `on_leave` |
+| BD-B2 | Baixo | Aluno arquivado aceita resultado mas não deixa desistir | Sempre permitir mudar para `withdrew` e excluir; resultado continua permitido (histórico) |
+| BD-B3 | Baixo | Resultado em inscrição `interested` | Resultado só para `registered` ou `confirmed` |
+| BD-B4 | Baixo | Peso sem unidade ("-76", "76,5") passa | **Mantido**: pode ser o nome oficial da divisão; o que se proíbe é peso medido (com unidade). Para o fundador confirmar |
+| BD-B5 | Baixo | `registration_deadline` não é aplicado | **Mantido**: é informativo (o link oficial manda); documentar |
+| BD-B6 | Baixo | Faixa e divisão de idade declaradas não conferem com o aluno | **Mantido**: dado declarado, como no regulamento de cada evento |
+| BD-B7 | Baixo | `competition_results` sem índice com `academy_id`; `athletes_count` calculado para todo o catálogo antes de filtrar | Índice `(academy_id, entry_id)`; filtrar antes de contar |
+| BD-T1–T6 | Lacunas | Mutações que passariam: filtro de ano do `medal_board`, cancelado no `record_`, cancelado no portal, `count(distinct)`, arquivado no `clear_`, `audit_subject` | pgTAP e sabotagens novas para cada uma |
