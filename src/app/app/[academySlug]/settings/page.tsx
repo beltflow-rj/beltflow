@@ -5,6 +5,7 @@ import {
   Globe,
   GraduationCap,
   History,
+  Receipt,
   UserCog,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
 import { auditHistoryPath } from "@/components/audit/view";
 import { actionsSettingsPath } from "@/lib/actions/domain";
+import { academySubscriptionPath } from "@/lib/billing/domain";
 import { certificateSettingsPath } from "@/components/certificates/view";
 import { siteSettingsPath } from "@/components/site-settings/view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -170,6 +172,15 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 tone="purple"
                 title="Equipe"
                 text="Convites, papéis e quem aprova graduações."
+              />
+            ) : null}
+            {can.seeAcademySubscription(role) ? (
+              <ShortcutCard
+                href={academySubscriptionPath(academy.slug)}
+                icon={<Receipt />}
+                tone="orange"
+                title="Assinatura"
+                text="Plano da BeltFlow, situação, faturas e como pagar. Só você, o dono, vê."
               />
             ) : null}
             {can.seeAudit(role) ? (

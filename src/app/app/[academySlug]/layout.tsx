@@ -5,6 +5,7 @@ import {
   GraduationCap,
   LayoutGrid,
   ListChecks,
+  Receipt,
   ScrollText,
   Settings2,
   TrendingUp,
@@ -20,13 +21,16 @@ import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
+import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
+import { academySubscriptionPath } from "@/lib/billing/domain";
 import { championshipsPath } from "@/lib/championships/domain";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
+import { billingBanner } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
@@ -39,10 +43,12 @@ import { loadSection } from "@/lib/sections";
  * financeiro; Interessados e Configurações para dono e admin. Só entram telas que existem (nada inerte).
  * Ações (Sprint 08a) para todos, com o contador dos avisos abertos que o papel vê (D-S8-12, só no
  * app); Resultados para dono e admin. Campeonatos (Sprint 08b) para todos menos o financeiro.
+ * Assinatura (Sprint 09a, a conta da academia com a BeltFlow) só para o dono.
  */
 function academySections(slug: string, role: AcademyRole, openAlerts: number | null): NavSection[] {
   const base = `/app/${slug}`;
   const certificates = `${graduationPath(slug)}/certificates`;
+  const subscription = academySubscriptionPath(slug);
   return [
     {
       key: "academia",
@@ -104,7 +110,18 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
         { href: `${base}/instructors`, label: "Professores", icon: <GraduationCap aria-hidden /> },
         { href: `${base}/team`, label: "Equipe", icon: <UserCog aria-hidden /> },
         ...(can.editSettings(role)
-          ? [{ href: `${base}/settings`, label: "Configurações", icon: <Settings2 aria-hidden /> }]
+          ? [
+              {
+                href: `${base}/settings`,
+                label: "Configurações",
+                icon: <Settings2 aria-hidden />,
+                // Assinatura tem item próprio: só um item aceso por vez.
+                except: can.seeAcademySubscription(role) ? [subscription] : [],
+              },
+            ]
+          : []),
+        ...(can.seeAcademySubscription(role)
+          ? [{ href: subscription, label: "Assinatura", icon: <Receipt aria-hidden /> }]
           : []),
       ],
     },
@@ -142,13 +159,23 @@ export default async function AcademyLayout({
   ) {
     notFound();
   }
-  // O contador das Ações falha sozinho: sem ele, o item aparece sem número.
-  const [admin, academies, counts] = await Promise.all([
+  // Assinatura (09a): só o dono (a página confere de novo; o banco também).
+  const subscription = academySubscriptionPath(academy.slug);
+  if (
+    (pathname === subscription || pathname.startsWith(`${subscription}/`)) &&
+    !can.seeAcademySubscription(role)
+  ) {
+    notFound();
+  }
+  // O contador das Ações falha sozinho: sem ele, o item aparece sem número. A faixa da assinatura
+  // (09a) também: billingBanner nunca lança, e sem aviso não ocupa espaço.
+  const [admin, academies, counts, banners] = await Promise.all([
     isPlatformAdmin(),
     getMyAcademies(),
     can.seeActions(role)
       ? loadSection(refreshAlerts(academy.id).then(() => alertCounts(academy.id)))
       : null,
+    can.seeBillingBanner(role) ? billingBanner(academy.id) : [],
   ]);
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
@@ -162,11 +189,19 @@ export default async function AcademyLayout({
       roleLabel={ROLE_LABELS[membership.role]}
       isPlatformAdmin={admin}
       notice={
-        // Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
-        // página da academia. Só para quem vê o detalhe das presenças (D-S3-10).
-        can.seeAttendanceDetails(membership.role) ? (
-          <UnsavedRollsNotice slug={academy.slug} userId={user.id} />
-        ) : null
+        <>
+          {/* Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono. */}
+          <BillingBannerStrip
+            banners={banners}
+            slug={academy.slug}
+            canSeeSubscription={can.seeAcademySubscription(role)}
+          />
+          {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
+              página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
+          {can.seeAttendanceDetails(membership.role) ? (
+            <UnsavedRollsNotice slug={academy.slug} userId={user.id} />
+          ) : null}
+        </>
       }
     >
       {children}
