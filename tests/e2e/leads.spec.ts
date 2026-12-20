@@ -66,6 +66,33 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     for (const id of studentsToArchive.splice(0)) await archiveStudent(id);
   });
 
+  test("UX-A1: “Novo interessado” mantém Turma, Período e Como chegou depois de um erro", async ({
+    page,
+  }) => {
+    const leadName = uniqueLead("Seletores").name;
+    await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: `${leadsUrl()}/new` });
+    const name = page.getByLabel("Nome de quem procurou a academia");
+    await waitForHydration(name);
+    await name.fill(leadName);
+    await page.getByLabel("Turma de interesse (opcional)").selectOption({
+      label: "Adulto — Fundamentos",
+    });
+    await page.getByLabel("Período preferido (opcional)").selectOption({ label: "Noite" });
+    await page.getByLabel("Como chegou").selectOption({ label: "Instagram" });
+    // Sem telefone nem e-mail: o servidor recusa e devolve o formulário.
+    await page.getByRole("button", { name: "Cadastrar interessado" }).click();
+    await expect(formAlert(page)).toBeVisible();
+    // Os seletores voltam com o que foi escolhido (o formulário remonta com os valores).
+    await expect(
+      page.getByLabel("Turma de interesse (opcional)").locator("option:checked"),
+    ).toHaveText("Adulto — Fundamentos");
+    await expect(page.getByLabel("Período preferido (opcional)")).toHaveValue("evening");
+    await expect(page.getByLabel("Como chegou")).toHaveValue("instagram");
+    await expect(name).toHaveValue(leadName);
+    // Nada foi gravado.
+    expect(psql(`select count(*) from public.leads where full_name = '${leadName}'`)).toBe("0");
+  });
+
   test("S7: registrar contato direto da lista em dois toques", async ({ page }) => {
     const lead = uniqueLead("Contato lista");
     const id = await createWalkInLead(lead);
