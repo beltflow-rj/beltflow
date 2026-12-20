@@ -805,3 +805,34 @@ encerrar contrato e nova versão de plano pararam na confirmação ou num erro, 
   link; "Academia suspensa: somente leitura" para dono e professor; nenhuma para a Demo em piloto.
 - A recusa da gravação na suspensa usa o texto do contrato, sem erro bruto.
 - Sem botão "Pagar" e sem menção a gateway; "Como pagar" explica que o registro é manual.
+
+## Decisões do coordenador para a rodada de correções (20/12/2026)
+O fundador autorizou seguir o plano sem consulta; as decisões abaixo vão para `docs/DECISIONS.md` para ele confirmar.
+| Achado | Decisão |
+|---|---|
+| SEG-M1 | A assinatura ganha `billing_starts_on` (fim do teste + 1, ou a data em que vira `active`); só gera faturas de competências a partir dela. O banco aceita só do mês anterior ao atual até o seguinte, igual ao formulário |
+| UX-A1 | Fatura gerada depois do dia de vencimento vence em hoje + 7 dias (São Paulo), nunca já vencida |
+| BD-M1 | Os gatilhos de imutável permitem só a troca da coluna de autor para nulo quando a pessoa é apagada (vale também para `lead_events` e `student_status_events`) |
+| BD-M2 / UX-M2 | Teste cujo prazo acabou vira `active` na situação efetiva (e entra no MRR); "faltam N dias" só enquanto o prazo não acabou; estender teste só com o teste ainda no prazo |
+| BD-M3 | Estender o teste move o vencimento das faturas em aberto, sem pagamento, que venciam no dia seguinte ao fim antigo |
+| BD-M4 | Fatura cancelada não trava a competência: índice único só nas não canceladas |
+| BD-B1 / BD-B2 | Contas em `bigint` e limite explícito; valor fora do limite vira `platform_payment_invalid` |
+| BD-B3 / BD-B4 / UX-M1 | Histórico do dono sem linha vazia, sem código cru e sem linha dupla da mesma suspensão; o motivo aparece com o rótulo; o dono vê pagamento cancelado como "cancelado" nos dois lugares |
+| BD-B5 | O vencimento padrão passa a ser o dia seguinte ao fim do teste (limitado a 28), para os ciclos ficarem iguais |
+| BD-B6 | Só a versão atual do plano pode ser escolhida |
+| BD-B7 | Os pedidos de titular (LGPD) continuam funcionando com a academia suspensa: exceção explícita no guarda |
+| SEG-B1 | As ações conferem no servidor que a fatura ou o pagamento é da academia da URL |
+| SEG-B3 | Academia que já estava suspensa antes da 09a volta para `pilot` ao ser reativada |
+| SEG-B4 / BD-T1 | Teste de catálogo sem comentários, exceções por assinatura completa, guarda antes da primeira gravação, gravação no schema `private` e `EXECUTE` dinâmico sinalizados |
+| SEG-B5 | Envio de foto ou logo na academia suspensa mostra a mensagem de academia suspensa |
+| SEG-B6 | `TRUNCATE` bloqueado nas tabelas da cobrança, como nas outras tabelas protegidas |
+| SEG-B2 | Aceito e documentado |
+| UX-A2 | Academia suspensa: as ações principais de criar somem, e qualquer formulário que grava mostra na hora, perto do botão, que a academia está suspensa |
+| UX-A3 | A faixa de suspensa mostra o contato da BeltFlow e, para o dono, o link da assinatura; o dono vê o motivo da suspensão |
+| UX-M3 | Faturas em aberto primeiro (vencimento mais antigo no topo); o dono vê o total em aberto |
+| UX-M4 | "Gerar faturas" mostra antes as academias e os valores, e o resultado diz quais foram criadas |
+| UX-M5 | "Receita mensal contratada", com a explicação |
+| UX-M6 | Na 09a todos os planos incluem todos os recursos do app (D-S9-8); a tela diz isso e mostra o que muda: preço, limite e suporte prioritário no Elite. "Mensalidade" vira "Valor da assinatura" |
+| UX-M7 | "Gerar fatura" só aparece quando a academia pode ser cobrada |
+| UX-B | Ações de risco (suspender, encerrar contrato) numa área separada; registrar pagamento com confirmação; mensagens do app no lugar dos balões do navegador; lista primeiro no celular; uma academia do seed acima do limite |
+| Motivo | Banco e app exigem de 3 a 300 caracteres |
