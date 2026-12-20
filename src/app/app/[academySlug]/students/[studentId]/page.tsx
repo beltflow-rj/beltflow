@@ -11,6 +11,7 @@ import {
   NotebookPen,
   Pencil,
   TriangleAlert,
+  Trophy,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import type { ReactNode } from "react";
 import { AlertsPanel } from "@/components/actions/alerts-panel";
 import { alertCardItem } from "@/components/actions/card-item";
 import { OptOutSwitch } from "@/components/actions/opt-out-switch";
+import { StudentCompetitionsSection } from "@/components/championships/student-competitions";
 import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
@@ -33,7 +35,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { setContactOptOutAction } from "@/features/actions/actions";
 import { actionsPath } from "@/lib/actions/domain";
+import { championshipPath, championshipsPath } from "@/lib/championships/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
 import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import {
@@ -221,6 +225,7 @@ export default async function StudentPage({
     followedByGuardian,
     alerts,
     optOut,
+    competitions,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -271,6 +276,10 @@ export default async function StudentPage({
     can.setContactOptOut(role)
       ? getContactOptOut(academy.id, "student", id.data).catch(() => null)
       : Promise.resolve(null),
+    // Campeonatos (Sprint 08b): todos menos o financeiro; falha sozinho, como as outras seções.
+    can.seeChampionships(role)
+      ? loadSection(studentCompetitions(academy.id, id.data))
+      : emptySection(null),
   ]);
   if (!student) notFound();
 
@@ -664,6 +673,23 @@ export default async function StudentPage({
               )}
             </SectionCard>
           ) : null}
+
+          {competitions.ok && competitions.value === null ? null : (
+            <SectionCard id="campeonatos" title="Campeonatos" icon={<Trophy />} tone="amber">
+              {competitions.ok && competitions.value ? (
+                <StudentCompetitionsSection
+                  items={competitions.value}
+                  hrefFor={(championshipId) => championshipPath(academy.slug, championshipId)}
+                  listHref={championshipsPath(academy.slug)}
+                />
+              ) : (
+                <SectionUnavailable>
+                  Não foi possível carregar os campeonatos agora. Recarregue a página para tentar de
+                  novo.
+                </SectionUnavailable>
+              )}
+            </SectionCard>
+          )}
 
           {showFinance ? (
             <SectionCard id="mensalidades" title="Mensalidades" icon={<Wallet />} tone="orange">

@@ -9,7 +9,7 @@ import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 
 import { ChoicePills } from "./choice-pills";
 import type { ClassOption, FormAction } from "./types";
@@ -64,7 +64,9 @@ export function NewLeadForm({
   const err = (k: string) => state.fieldErrors?.[k];
 
   return (
-    <form action={formAction} noValidate className="grid gap-5">
+    // Depois de um erro, o formulário remonta com o que a pessoa escolheu (os seletores não voltam
+    // sozinhos para o valor devolvido).
+    <form key={formKey(state)} action={formAction} noValidate className="grid gap-5">
       <FormMessage state={state} />
 
       <Field

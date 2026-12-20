@@ -26,13 +26,14 @@ import {
 } from "@/components/portal/view";
 
 describe("portal: caminhos e abas", () => {
-  it("tem as seis abas na ordem da referência", () => {
+  it("tem as sete abas na ordem da referência (Campeonatos desde a 08b)", () => {
     expect(PORTAL_TABS.map((t) => t.label)).toEqual([
       "Início",
       "Graduação",
       "Frequência",
       "Mensalidades",
       "Certificados",
+      "Campeonatos",
       "Horários",
     ]);
   });

@@ -1,14 +1,23 @@
 import "server-only";
 
 import { notFound } from "next/navigation";
+import { z } from "zod";
 
+import { dbDate, parseRows, untyped } from "@/lib/actions/db";
 import type { PortalSession } from "@/lib/auth/portal";
 import type { CertificateSnapshot } from "@/lib/certificates/types";
+import {
+  AGE_DIVISIONS,
+  type AgeDivision,
+  isSafeOfficialUrl,
+  PLACEMENTS,
+  type Placement,
+} from "@/lib/championships/domain";
 import { addDaysIso } from "@/lib/classes/domain";
 import { ACADEMY_ASSETS_BUCKET, isCertificateLogoPath, toSnapshot } from "@/lib/data/certificates";
 import { isUuid } from "@/lib/data/classes";
 import { dbErrorKey } from "@/lib/errors";
-import { todayIn } from "@/lib/students/domain";
+import { BELT_LABELS, todayIn } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -498,4 +507,67 @@ export async function getPortalSchedule(
 /** Horários: só a grade (sem o hoje da academia). */
 export async function listPortalSchedule(target: PortalTarget): Promise<PortalScheduleSlot[]> {
   return (await getPortalSchedule(target)).slots;
+}
+
+// ------------------------------------------------------------------ Campeonatos (Sprint 08b)
+
+/**
+ * Um campeonato do aluno no portal (D-S8-10): só eventos com resultado ou inscrição confirmada.
+ * Lista fechada de campos: nada de nota interna, de quem lançou nem de outros alunos, e nenhum
+ * peso medido (a divisão de peso é só o nome da categoria).
+ */
+export type PortalCompetition = {
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  city: string | null;
+  state: string | null;
+  /** Só um link que passou em isSafeOfficialUrl; senão null. */
+  officialUrl: string | null;
+  belt: BeltColor;
+  ageDivision: AgeDivision;
+  weightDivision: string;
+  isOpenClass: boolean;
+  /** null: inscrição confirmada, ainda sem resultado. */
+  placement: Placement | null;
+};
+
+// A RPC ainda não está nos tipos gerados: cliente sem tipo (src/lib/actions/db.ts) e Zod no retorno.
+const portalCompetitionRowSchema = z
+  .object({
+    name: z.string().min(1),
+    starts_on: dbDate,
+    ends_on: dbDate.nullish(),
+    city: z.string().nullish(),
+    state: z.string().nullish(),
+    official_url: z.string().nullish(),
+    belt: z.custom<BeltColor>((v) => typeof v === "string" && Object.hasOwn(BELT_LABELS, v)),
+    age_division: z.enum(AGE_DIVISIONS),
+    weight_division: z.string().nullish(),
+    is_open_class: z.boolean().nullish(),
+    placement: z.enum(PLACEMENTS).nullish(),
+  })
+  .transform((r): PortalCompetition => ({
+    name: r.name,
+    startsOn: r.starts_on,
+    endsOn: r.ends_on ?? r.starts_on,
+    city: r.city || null,
+    state: r.state || null,
+    officialUrl: isSafeOfficialUrl(r.official_url) ? r.official_url : null,
+    belt: r.belt,
+    ageDivision: r.age_division,
+    weightDivision: r.weight_division ?? "",
+    isOpenClass: r.is_open_class === true,
+    placement: r.placement ?? null,
+  }));
+
+/** Campeonatos: os resultados e as inscrições confirmadas do aluno (portal_competitions). */
+export async function portalCompetitions(target: PortalTarget): Promise<PortalCompetition[]> {
+  const supabase = untyped(await createClient());
+  const { data, error } = await supabase.rpc("portal_competitions", {
+    p_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "os campeonatos");
+  return parseRows(portalCompetitionRowSchema, data, "Falha ao carregar os campeonatos.");
 }

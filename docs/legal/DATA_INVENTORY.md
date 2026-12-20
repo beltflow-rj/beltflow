@@ -168,6 +168,14 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Textos das mensagens | `message_templates` | — (sem dado pessoal; o nome entra só na hora, no aparelho) | Mensagem pronta | Dono edita; equipe usa | — | Até o dono mudar | **Nada é enviado pela BeltFlow**: o app abre o WhatsApp ou o telefone do aparelho com o texto. Menor recebe pelo responsável |
 | Indicadores e lista de prova (Resultados) | Calculados na hora (`academy_results`, `academy_results_rows`) | Agregado da academia | Mostrar resultado verificável à academia | Dono e admin | Legítimo interesse | Não guardados | Ainda **não** usados pela BeltFlow para fins próprios (ver seção 2, "Métricas de resultado") |
 
+### 4.10e Campeonatos (Sprint 08b)
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Catálogo de eventos da BeltFlow (nome, organizador, cidade, datas, link oficial) | `championships` com `academy_id` nulo | — (dado público de evento) | Calendário de competições | Equipe de qualquer academia (dono, admin, professor) e a plataforma; só a plataforma escreve | — | Arquivado, nunca apagado | Sem dado pessoal. O app nunca busca o link, só o abre |
+| Eventos próprios da academia | `championships` com `academy_id` | Academia | Calendário interno | Dono, admin e professor da academia | Legítimo interesse | Arquivado, nunca apagado | Nota livre até 300 |
+| Inscrição: aluno, faixa e divisão de idade declaradas, nome da categoria de peso, absoluto, situação | `competition_entries` | Aluno | Organizar a participação | Dono, admin e professor (o professor só altera alunos das turmas dele) | Execução de contrato / legítimo interesse; para menor, ver seção 7 | Junto com o aluno | **Nenhum peso medido**: só o nome da categoria; números com kg, quilo ou lb são recusados |
+| Resultado (ouro, prata, bronze, participou, desclassificado, não compareceu) e nota | `competition_results` | Aluno | Histórico esportivo e quadro de medalhas | Equipe como acima; **portal**: o aluno adulto e o responsável legal conferido veem só os resultados e as inscrições confirmadas do próprio aluno, sem notas | Legítimo interesse | Junto com o aluno | A nota avisa para não escrever peso nem dado de saúde |
+
 ### 4.11 Planejado, ainda não construído (futuro)
 
 | Item | Sprint | Dados pessoais novos | Ponto de atenção |

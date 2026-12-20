@@ -86,6 +86,7 @@ describe("getResultRows", () => {
           den_weight: "1",
           related_on: null,
           observing: false,
+          student_id: ACADEMY,
         },
         {
           row_type: "attendance",
@@ -112,9 +113,16 @@ describe("getResultRows", () => {
       denWeight: 1,
       relatedOn: null,
       observing: false,
+      // Sprint 08b: o aluno do registro (o nome vira link para a ficha).
+      studentId: ACADEMY,
     });
-    // Sem os campos novos (banco antigo): pesos nulos, fora de observação.
-    expect(rows[1]).toMatchObject({ inNumerator: false, numWeight: null, observing: false });
+    // Sem os campos novos (banco antigo): pesos nulos, fora de observação, sem aluno.
+    expect(rows[1]).toMatchObject({
+      inNumerator: false,
+      numWeight: null,
+      observing: false,
+      studentId: null,
+    });
   });
 
   it("valores em centavos, a data do vencimento ou do pagamento e a observação", async () => {

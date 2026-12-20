@@ -105,6 +105,11 @@ export const can = {
   configureActions: (r: AcademyRole) => r === "owner",
   seeResults: (r: AcademyRole) => MANAGERS.includes(r),
   setContactOptOut: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 08b (campeonatos): RPCs e RLS no bloco do fim do arquivo. O professor só mexe nos
+  // alunos das turmas dele (conferido no banco, private.competition_can_manage).
+  seeChampionships: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  manageAcademyChampionships: (r: AcademyRole) => MANAGERS.includes(r),
+  manageCompetitionEntries: (r: AcademyRole) => STAFF_WRITERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -346,3 +351,27 @@ export function alertKindsForMembership(
 ): AlertKind[] {
   return alertKindsFor(role, canApproveGraduation(role, permissions));
 }
+
+// ---------------------------------------------------------------------------
+// Sprint 08b — campeonatos. Espelho das RPCs e da RLS
+// (supabase/migrations/20261229000100_championships.sql; contrato em
+// docs/sprints/sprint-08/CONTRACT_08B.md; plano, seção 6):
+//   seeChampionships            list_championships, get_championship,
+//                               list_competition_entries, student_competitions,
+//                               medal_board; RLS de championships (evento da
+//                               academia)                                       dono, admin, professor
+//                                                                               (o financeiro não)
+//   manageAcademyChampionships  save_academy_championship,
+//                               archive_academy_championship                    dono, admin
+//   manageCompetitionEntries    save_competition_entry, delete_competition_entry,
+//                               record_competition_result,
+//                               clear_competition_result                        dono, admin, professor; o
+//                               professor só dos alunos com matrícula vigente numa turma ativa em que
+//                               ele é o professor padrão (private.competition_can_manage; a coluna
+//                               can_manage das listas diz quais)
+// O professor LÊ todas as inscrições da academia (tabela 6: "Ver campeonatos e resultados").
+// Fora da matriz da academia: o catálogo da BeltFlow é da equipe da plataforma
+// (platform_save_championship e platform_archive_championship, só platform_admins), e
+// portal_competitions é da conta do aluno adulto ou do responsável legal conferido
+// (private.portal_resolve). Nenhuma das três chama require_role.
+// ---------------------------------------------------------------------------

@@ -10,13 +10,17 @@ import {
 // (o banco já devolve assim); nada aqui decide acesso: quem decide é o banco
 // (private.portal_can_see_student), e a página responde 404 a qualquer recusa.
 
-/** Abas do portal, na ordem das pílulas do topo (ref-v2-04). `segment` vazio é o Início. */
+/**
+ * Abas do portal, na ordem das pílulas do topo (ref-v2-04). `segment` vazio é o Início. Campeonatos
+ * entrou na Sprint 08b (D-S8-10).
+ */
 export const PORTAL_TABS = [
   { segment: "", label: "Início" },
   { segment: "graduacao", label: "Graduação" },
   { segment: "frequencia", label: "Frequência" },
   { segment: "mensalidades", label: "Mensalidades" },
   { segment: "certificados", label: "Certificados" },
+  { segment: "campeonatos", label: "Campeonatos" },
   { segment: "horarios", label: "Horários" },
 ] as const;
 

@@ -24,16 +24,18 @@ export default defineConfig({
     // histórico de alterações também: no "mobile", só o teste da folha de filtros. O site público e
     // os Interessados (07b): site.spec e leads.spec no "desktop"; site-mobile.spec só no "mobile".
     // As Ações e os Resultados (08a): actions.spec no "desktop"; actions-mobile.spec só no "mobile".
+    // Os Campeonatos (08b): championships.spec no "desktop"; championships-mobile.spec só no "mobile".
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /(attendance|finance|certificates|portal|site|actions)-mobile\.spec\.ts/,
+      testIgnore:
+        /(attendance|finance|certificates|portal|site|actions|championships)-mobile\.spec\.ts/,
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile)\.spec\.ts/,
+        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile)\.spec\.ts/,
     },
   ],
   webServer: {

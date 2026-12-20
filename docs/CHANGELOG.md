@@ -1,5 +1,19 @@
 # Changelog
 
+## Não lançado — Sprint 08b: campeonatos
+### Adicionado
+- **Campeonatos** (`/app/<slug>/championships`): catálogo BeltFlow e eventos da academia, filtros, aviso "Confira sempre no site oficial", "Conferido em", ficha do evento com link oficial, inscrição por categoria, resultados e **quadro de medalhas** por ano.
+- **Plataforma:** catálogo em `/platform/championships` (só a equipe BeltFlow escreve).
+- **Ficha do aluno** e **portal** (aluno adulto e responsável conferido): histórico de campeonatos.
+- **Resultados (08a):** a lista de prova leva à ficha do aluno.
+- **Banco:** `championships`, `competition_entries`, `competition_results` e 15 funções. Migrations `20261229000100` a `000300`.
+### Corrigido
+- "Novo interessado" e "Agendar aula" (07b) mantêm as escolhas depois de um erro.
+### Segurança
+- Nada de peso medido (só o nome da categoria; kg, quilo e lb recusados com normalização NFKC); link oficial só `https://`, nunca buscado pelo servidor; evento arquivado sem link; financeiro e portal sem leitura direta do catálogo.
+### Testes
+- pgTAP 36 e 38, sabotagens S348 a S458, mutações M01 a M38, E2E `championships` e `championships-mobile`. Relatório: `docs/sprints/SPRINT_08B.md`.
+
 ## Não lançado — Sprint 08a: ações e resultados
 ### Adicionado
 - **Ações** (`/app/<slug>/actions`): avisos de aluno sem treinar (7 dias) e possível abandono (15), mensalidade vencida há 3 dias, interessado novo sem contato há 24 h, aluno que cumpre os critérios para avaliação, certificado pendente há 7 dias e turma abaixo de 50% em 4 semanas. Grupos por urgência, último contato no cartão, "Registrar contato", menu "Mais" (Ligar, Ver a ficha, Lembrar depois, Dispensar, Histórico) e página do aviso com histórico.

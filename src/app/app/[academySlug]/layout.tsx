@@ -8,6 +8,7 @@ import {
   ScrollText,
   Settings2,
   TrendingUp,
+  Trophy,
   UserCog,
   UserSearch,
   Users,
@@ -22,6 +23,7 @@ import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
+import { championshipsPath } from "@/lib/championships/domain";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
@@ -36,7 +38,7 @@ import { loadSection } from "@/lib/sections";
  * servidor: Graduações e Certificados para dono, admin e professor; Financeiro para dono, admin e
  * financeiro; Interessados e Configurações para dono e admin. Só entram telas que existem (nada inerte).
  * Ações (Sprint 08a) para todos, com o contador dos avisos abertos que o papel vê (D-S8-12, só no
- * app); Resultados para dono e admin.
+ * app); Resultados para dono e admin. Campeonatos (Sprint 08b) para todos menos o financeiro.
  */
 function academySections(slug: string, role: AcademyRole, openAlerts: number | null): NavSection[] {
   const base = `/app/${slug}`;
@@ -90,6 +92,9 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
         ...(can.seeResults(role)
           ? [{ href: resultsPath(slug), label: "Resultados", icon: <TrendingUp aria-hidden /> }]
           : []),
+        ...(can.seeChampionships(role)
+          ? [{ href: championshipsPath(slug), label: "Campeonatos", icon: <Trophy aria-hidden /> }]
+          : []),
       ],
     },
     {
@@ -119,6 +124,22 @@ export default async function AcademyLayout({
   const pathname = (await headers()).get(PATHNAME_HEADER) ?? "";
   const results = resultsPath(academy.slug);
   if ((pathname === results || pathname.startsWith(`${results}/`)) && !can.seeResults(role)) {
+    notFound();
+  }
+  // Campeonatos (08b): o financeiro não vê; mesma razão (404 de verdade, antes do streaming).
+  const championships = championshipsPath(academy.slug);
+  if (
+    (pathname === championships || pathname.startsWith(`${championships}/`)) &&
+    !can.seeChampionships(role)
+  ) {
+    notFound();
+  }
+  // Criar e editar evento da academia: só dono e admin (a página confere de novo).
+  if (
+    (pathname === `${championships}/new` ||
+      (pathname.startsWith(`${championships}/`) && pathname.endsWith("/edit"))) &&
+    !can.manageAcademyChampionships(role)
+  ) {
     notFound();
   }
   // O contador das Ações falha sozinho: sem ele, o item aparece sem número.

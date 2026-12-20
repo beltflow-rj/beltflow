@@ -89,3 +89,18 @@ export function settledAction<TData>(
 export function sqlNullable<T>(value: T | "" | null | undefined): T {
   return (value === "" || value === undefined ? null : value) as T;
 }
+
+/**
+ * Chave do `<form>` que muda a cada resposta com erro (`key={formKey(state)}`): o React 19 limpa o
+ * formulário depois da ação, e os seletores (`<select>`) não voltam sozinhos para o `defaultValue`
+ * novo. Remontar devolve o que a pessoa escolheu (os `values` da resposta).
+ */
+export function formKey(state: {
+  status: string;
+  values?: Record<string, string>;
+  message?: string;
+}): string {
+  return state.status === "error"
+    ? `error:${state.message ?? ""}:${JSON.stringify(state.values ?? null)}`
+    : state.status;
+}
