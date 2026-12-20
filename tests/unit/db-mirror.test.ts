@@ -1282,6 +1282,31 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // "o site e o formulário público não usam a matriz da academia").
   };
 
+  // Sprint 08a (plano, tabela 6; D-S8-3). Entram no mapa quando a migration da frente BANCO
+  // (20261228000100_actions.sql e 000200_results.sql) criar a RPC com require_role: até lá, o
+  // filtro abaixo deixa o mapa como estava. Uma RPC da 08a que chame require_role sem estar aqui
+  // derruba o teste "toda RPC que exige papel tem permissão correspondente".
+  const SPRINT_08A_RPC_PERMISSION: Record<string, Permission> = {
+    // Avisos: qualquer membro ativo; o banco filtra os tipos (private.alert_kinds_for =
+    // alertKindsFor) e, para o professor, os alunos das turmas dele.
+    refresh_academy_alerts: "seeActions",
+    list_alerts: "seeActions",
+    alert_counts: "seeActions",
+    alert_history: "seeActions",
+    act_on_alert: "seeActions",
+    snooze_alert: "seeActions",
+    dismiss_alert: "seeActions",
+    // Prazos, sinais ligados e modelos de mensagem: só o dono.
+    save_alert_settings: "configureActions",
+    save_message_template: "configureActions",
+    // "Não quer mensagens": dono e admin.
+    set_contact_opt_out: "setContactOptOut",
+    // Resultados e a lista de prova: dono e admin.
+    academy_results: "seeResults",
+    academy_results_rows: "seeResults",
+    // purge_old_alerts é só da chave de serviço (fora da matriz da academia).
+  };
+
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
@@ -1296,6 +1321,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
   }
 
   const roleCalls = requireRoleCalls();
+  for (const [rpc, permission] of Object.entries(SPRINT_08A_RPC_PERMISSION))
+    if (roleCalls.has(rpc)) RPC_PERMISSION[rpc] = permission;
   /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
   const sqlRoles = new Map([...roleCalls].map(([rpc, [first]]) => [rpc, first ?? []]));
   const rolesFor = (permission: Permission) => ROLES.filter((role) => can[permission](role)).sort();

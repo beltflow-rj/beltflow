@@ -1,0 +1,383 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Sprint 08a — o DAL das Ações (src/lib/data/actions.ts) com um cliente falso: os avisos só pelas
+// funções do banco (nenhum from("alerts")), a academia sempre a da URL, o formato validado com Zod
+// (formato estranho vira erro, nunca dado torto), a recusa do refresh engolida e o 404 do
+// histórico como null.
+
+const ACADEMY = "11111111-0000-4000-8000-000000000001";
+const ALERT = "aaaaaaaa-0000-4000-8000-000000000001";
+const ALERT_2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const STUDENT = "22222222-0000-4000-8000-000000000001";
+const INVOICE = "33333333-0000-4000-8000-000000000001";
+const LEAD = "77777777-0000-4000-8000-000000000001";
+
+type Result = { data: unknown; error: { message: string } | null };
+const state = vi.hoisted(() => ({
+  rpcCalls: [] as { name: string; args: unknown }[],
+  rpcResults: new Map<string, { data: unknown; error: { message: string } | null }>(),
+  rpcThrows: false,
+  fromCalls: [] as { table: string; ops: unknown[][] }[],
+  fromResults: new Map<string, { data: unknown; error: { message: string } | null }>(),
+}));
+
+function builder(table: string) {
+  const call = { table, ops: [] as unknown[][] };
+  state.fromCalls.push(call);
+  const proxy: Record<string, unknown> = {};
+  for (const op of ["select", "eq", "order", "limit", "maybeSingle"])
+    proxy[op] = (...args: unknown[]) => {
+      call.ops.push([op, ...args]);
+      return proxy;
+    };
+  proxy.then = (resolve: (v: Result) => void, reject: (e: unknown) => void) =>
+    Promise.resolve(state.fromResults.get(table) ?? { data: null, error: null }).then(
+      resolve,
+      reject,
+    );
+  return proxy;
+}
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    rpc: async (name: string, args: unknown) => {
+      state.rpcCalls.push({ name, args });
+      if (state.rpcThrows) throw new Error("network");
+      return state.rpcResults.get(name) ?? { data: [], error: null };
+    },
+    from: (table: string) => builder(table),
+  }),
+}));
+
+const dal = await import("@/lib/data/actions");
+const { DEFAULT_ALERT_SETTINGS } = await import("@/lib/actions/domain");
+const { DEFAULT_MESSAGE_TEMPLATES } = await import("@/lib/actions/messages");
+
+const absenceRow = {
+  id: ALERT,
+  kind: "absence_short",
+  status: "open",
+  subject_type: "student",
+  subject_id: STUDENT,
+  student_id: STUDENT,
+  subject_name: "Bruno Souza (fictício)",
+  opened_at: "2026-12-18T10:00:00+00:00",
+  snoozed_until: null,
+  details: { days: 8, last_present_on: "2026-12-10", extra: "ignorado" },
+  contact: {
+    target: "student",
+    name: "Bruno Souza (fictício)",
+    phone: "11988887777",
+    whatsapp_allowed: true,
+    blocked_reason: null,
+  },
+};
+const invoiceRow = {
+  ...absenceRow,
+  id: ALERT_2,
+  kind: "invoice_overdue",
+  subject_type: "invoice",
+  subject_id: INVOICE,
+  opened_at: "2026-12-17T10:00:00+00:00",
+  details: { days: 5, amount_cents: "18000", due_on: "2026-12-12" },
+};
+
+beforeEach(() => {
+  state.rpcCalls = [];
+  state.rpcResults = new Map();
+  state.rpcThrows = false;
+  state.fromCalls = [];
+  state.fromResults = new Map();
+});
+
+describe("listAlerts", () => {
+  it("chama list_alerts com a academia e os filtros; nunca lê a tabela alerts", async () => {
+    state.rpcResults.set("list_alerts", { data: [invoiceRow, absenceRow], error: null });
+    const items = await dal.listAlerts(ACADEMY, { kind: "absence_short", includeSnoozed: true });
+    expect(state.rpcCalls).toEqual([
+      {
+        name: "list_alerts",
+        args: {
+          p_academy_id: ACADEMY,
+          p_kind: "absence_short",
+          p_subject_id: null,
+          p_include_snoozed: true,
+        },
+      },
+    ]);
+    expect(state.fromCalls).toEqual([]);
+    // Ordem: por tipo (ausência antes de mensalidade), depois o mais antigo.
+    expect(items.map((a) => a.id)).toEqual([ALERT, ALERT_2]);
+    expect(items[0]).toMatchObject({
+      kind: "absence_short",
+      subjectType: "student",
+      studentId: STUDENT,
+      details: { days: 8, lastPresentOn: "2026-12-10", amountCents: null },
+      contact: { target: "student", whatsappAllowed: true, blockedReason: null },
+    });
+    // numeric em texto vira número; chave desconhecida do details some.
+    expect(items[1]!.details.amountCents).toBe(18000);
+    expect(items[0]!.details).not.toHaveProperty("extra");
+  });
+
+  it("padrão: só abertos, sem filtro", async () => {
+    await dal.listAlerts(ACADEMY);
+    expect(state.rpcCalls[0]!.args).toEqual({
+      p_academy_id: ACADEMY,
+      p_kind: null,
+      p_subject_id: null,
+      p_include_snoozed: false,
+    });
+  });
+
+  it("filtro ou academia inválida não vai ao banco", async () => {
+    expect(await dal.listAlerts("x")).toEqual([]);
+    expect(await dal.listAlerts(ACADEMY, { kind: "spam" as never })).toEqual([]);
+    expect(await dal.listAlerts(ACADEMY, { subjectId: "1 or 1=1" })).toEqual([]);
+    expect(state.rpcCalls).toEqual([]);
+  });
+
+  it("erro do banco ou formato estranho: erro genérico", async () => {
+    state.rpcResults.set("list_alerts", { data: null, error: { message: "forbidden" } });
+    await expect(dal.listAlerts(ACADEMY)).rejects.toThrow("Falha ao carregar as ações.");
+    state.rpcResults.set("list_alerts", { data: [{ ...absenceRow, kind: "spam" }], error: null });
+    await expect(dal.listAlerts(ACADEMY)).rejects.toThrow("Falha ao carregar as ações.");
+  });
+
+  it("contato sem whatsapp_allowed explícito não oferece mensagem", async () => {
+    state.rpcResults.set("list_alerts", {
+      data: [{ ...absenceRow, contact: { target: "student", phone: "11988887777" } }],
+      error: null,
+    });
+    const [item] = await dal.listAlerts(ACADEMY);
+    expect(item!.contact!.whatsappAllowed).toBe(false);
+  });
+
+  it("turma: frequência, aulas e janela do banco", async () => {
+    state.rpcResults.set("list_alerts", {
+      data: [
+        {
+          ...absenceRow,
+          kind: "class_low_attendance",
+          subject_type: "class",
+          student_id: null,
+          contact: null,
+          details: {
+            rate: "42.5",
+            sessions: 9,
+            window_start: "2026-11-23",
+            window_end: "2026-12-20",
+          },
+        },
+      ],
+      error: null,
+    });
+    const [item] = await dal.listAlerts(ACADEMY);
+    expect(item!.details).toMatchObject({
+      rate: 42.5,
+      sessions: 9,
+      windowStart: "2026-11-23",
+      windowEnd: "2026-12-20",
+    });
+  });
+
+  it("sem contato (sinal sem mensagem): null", async () => {
+    state.rpcResults.set("list_alerts", {
+      data: [{ ...absenceRow, kind: "certificate_pending", contact: null, details: null }],
+      error: null,
+    });
+    const [item] = await dal.listAlerts(ACADEMY);
+    expect(item!.contact).toBeNull();
+    expect(item!.details.days).toBeNull();
+  });
+});
+
+describe("refreshAlerts", () => {
+  it("devolve as mudanças; força só quando pedido", async () => {
+    state.rpcResults.set("refresh_academy_alerts", { data: 3, error: null });
+    expect(await dal.refreshAlerts(ACADEMY)).toBe(3);
+    expect(state.rpcCalls[0]).toEqual({
+      name: "refresh_academy_alerts",
+      args: { p_academy_id: ACADEMY, p_force: false },
+    });
+    await dal.refreshAlerts(ACADEMY, { force: true });
+    expect(state.rpcCalls[1]!.args).toEqual({ p_academy_id: ACADEMY, p_force: true });
+  });
+
+  it("recusa (intervalo, trava, papel) e falha de rede: engolidas, null", async () => {
+    state.rpcResults.set("refresh_academy_alerts", { data: null, error: { message: "forbidden" } });
+    expect(await dal.refreshAlerts(ACADEMY)).toBeNull();
+    state.rpcThrows = true;
+    expect(await dal.refreshAlerts(ACADEMY)).toBeNull();
+    expect(await dal.refreshAlerts("x")).toBeNull();
+  });
+});
+
+describe("alertCounts", () => {
+  it("todos os tipos, zero nos ausentes, com o total", async () => {
+    state.rpcResults.set("alert_counts", {
+      data: [
+        { kind: "absence_short", open_count: 2 },
+        { kind: "invoice_overdue", open_count: "3" },
+      ],
+      error: null,
+    });
+    const counts = await dal.alertCounts(ACADEMY);
+    expect(state.rpcCalls[0]).toEqual({ name: "alert_counts", args: { p_academy_id: ACADEMY } });
+    expect(counts.total).toBe(5);
+    expect(counts.byKind.absence_short).toBe(2);
+    expect(counts.byKind.invoice_overdue).toBe(3);
+    expect(counts.byKind.class_low_attendance).toBe(0);
+  });
+});
+
+describe("alertHistory", () => {
+  it("o histórico com quem fez; sistema = null", async () => {
+    state.rpcResults.set("alert_history", {
+      data: [
+        {
+          id: ALERT_2,
+          kind: "action",
+          channel: "whatsapp",
+          outcome: "left_message",
+          reason: null,
+          note: null,
+          snoozed_until: null,
+          actor_name: "Dono (fictício)",
+          created_at: "2026-12-19T10:00:00+00:00",
+          evidence: { type: "attendance", id: STUDENT },
+        },
+        {
+          id: ALERT,
+          kind: "opened",
+          channel: null,
+          outcome: null,
+          reason: null,
+          note: null,
+          snoozed_until: null,
+          actor_name: null,
+          created_at: "2026-12-18T10:00:00+00:00",
+        },
+      ],
+      error: null,
+    });
+    const history = await dal.alertHistory(ALERT);
+    expect(state.rpcCalls[0]).toEqual({ name: "alert_history", args: { p_alert_id: ALERT } });
+    expect(history).toHaveLength(2);
+    expect(history![0]).toMatchObject({
+      kind: "action",
+      channel: "whatsapp",
+      actorName: "Dono (fictício)",
+    });
+    expect(history![0]!.evidence).toEqual({ type: "attendance", id: STUDENT });
+    expect(history![1]!.actorName).toBeNull();
+    expect(history![1]!.evidence).toBeNull();
+  });
+
+  it("not_found (outra academia, papel sem acesso) e id inválido: null", async () => {
+    state.rpcResults.set("alert_history", { data: null, error: { message: "not_found" } });
+    expect(await dal.alertHistory(ALERT)).toBeNull();
+    expect(await dal.alertHistory("../x")).toBeNull();
+    state.rpcResults.set("alert_history", { data: null, error: { message: "boom" } });
+    await expect(dal.alertHistory(ALERT)).rejects.toThrow();
+  });
+});
+
+describe("fichas", () => {
+  it("studentAlerts: os do aluno e os ligados a ele (mensalidade), não os de outros", async () => {
+    const other = {
+      ...absenceRow,
+      id: "aaaaaaaa-0000-4000-8000-000000000009",
+      subject_id: LEAD,
+      student_id: null,
+      subject_type: "lead",
+      kind: "lead_unattended",
+    };
+    state.rpcResults.set("list_alerts", { data: [absenceRow, invoiceRow, other], error: null });
+    const items = await dal.studentAlerts(ACADEMY, STUDENT);
+    expect(state.rpcCalls[0]!.args).toMatchObject({ p_subject_id: STUDENT });
+    expect(items.map((a) => a.id).sort()).toEqual([ALERT, ALERT_2].sort());
+    expect(await dal.studentAlerts(ACADEMY, "x")).toEqual([]);
+  });
+
+  it("leadAlerts: só interessado sem atendimento daquele lead", async () => {
+    const leadRow = {
+      ...absenceRow,
+      kind: "lead_unattended",
+      subject_type: "lead",
+      subject_id: LEAD,
+      student_id: null,
+    };
+    state.rpcResults.set("list_alerts", { data: [leadRow], error: null });
+    const items = await dal.leadAlerts(ACADEMY, LEAD);
+    expect(state.rpcCalls[0]!.args).toMatchObject({
+      p_kind: "lead_unattended",
+      p_subject_id: LEAD,
+    });
+    expect(items).toHaveLength(1);
+  });
+
+  it("getAlert: só se estiver na lista do papel (inclusive silenciado)", async () => {
+    state.rpcResults.set("list_alerts", { data: [absenceRow], error: null });
+    expect((await dal.getAlert(ACADEMY, ALERT))?.id).toBe(ALERT);
+    expect(state.rpcCalls[0]!.args).toMatchObject({ p_include_snoozed: true });
+    expect(await dal.getAlert(ACADEMY, ALERT_2)).toBeNull();
+  });
+});
+
+describe("configuração", () => {
+  it("getAlertSettings: lê a linha da academia; sem linha, os padrões", async () => {
+    state.fromResults.set("alert_settings", {
+      data: {
+        absence_short_days: 5,
+        absence_long_days: 20,
+        invoice_overdue_days: 3,
+        lead_unattended_hours: 48,
+        certificate_pending_days: 7,
+        class_low_rate: 40,
+        class_low_weeks: 6,
+        enabled_kinds: ["invoice_overdue", "absence_short", "futuro"],
+        pilot_started_on: "2026-12-01",
+        last_refreshed_at: null,
+        updated_at: "2026-12-19T10:00:00+00:00",
+      },
+      error: null,
+    });
+    const settings = await dal.getAlertSettings(ACADEMY);
+    const [call] = state.fromCalls;
+    expect(call!.table).toBe("alert_settings");
+    expect(call!.ops).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(settings).toMatchObject({
+      absenceShortDays: 5,
+      leadUnattendedHours: 48,
+      enabledKinds: ["absence_short", "invoice_overdue"],
+      pilotStartedOn: "2026-12-01",
+    });
+    state.fromResults.set("alert_settings", { data: null, error: null });
+    expect(await dal.getAlertSettings(ACADEMY)).toEqual(DEFAULT_ALERT_SETTINGS);
+  });
+
+  it("getMessageTemplates: o salvo e o padrão", async () => {
+    state.fromResults.set("message_templates", {
+      data: [{ kind: "absence_short", body: "Oi {nome}", version: 2, updated_at: null }],
+      error: null,
+    });
+    const templates = await dal.getMessageTemplates(ACADEMY);
+    expect(state.fromCalls[0]!.ops).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(templates.absence_short).toMatchObject({
+      body: "Oi {nome}",
+      version: 2,
+      isDefault: false,
+    });
+    expect(templates.lead_unattended).toMatchObject({
+      body: DEFAULT_MESSAGE_TEMPLATES.lead_unattended,
+      isDefault: true,
+    });
+  });
+
+  it("erro do banco: erro genérico", async () => {
+    state.fromResults.set("alert_settings", { data: null, error: { message: "x" } });
+    await expect(dal.getAlertSettings(ACADEMY)).rejects.toThrow(/configuração/);
+  });
+});

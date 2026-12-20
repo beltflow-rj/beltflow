@@ -233,24 +233,33 @@ export type AlertContact = {
 };
 
 /**
- * Os números do aviso (details jsonb: sem dado pessoal). Todos opcionais: cada sinal usa os seus.
- * Chaves esperadas do banco: days, hours, amount_cents, due_on, last_attended_on, rate, weeks.
+ * Os números do aviso (details jsonb de list_alerts: sem dado pessoal). Todos opcionais: cada
+ * sinal usa os seus. Chaves do banco (private.alert_live_details e o refresh): days, hours,
+ * amount_cents, due_on, competence, last_present_on, graduated_on, rate, sessions, window_start,
+ * window_end.
  */
 export type AlertDetails = {
-  /** Dias sem treino, dias de atraso da fatura ou dias do certificado pendente. */
+  /** Dias sem treino, dias de atraso da fatura ou dias do certificado pendente (calculado hoje). */
   days: number | null;
-  /** Horas do interessado sem atendimento. */
+  /** Horas do interessado sem atendimento (calculado agora). */
   hours: number | null;
   /** Valor em aberto da fatura, em centavos. */
   amountCents: number | null;
   /** Vencimento da fatura (AAAA-MM-DD). */
   dueOn: string | null;
+  /** Mês de referência da fatura (AAAA-MM-DD, o primeiro dia). */
+  competence: string | null;
   /** Última presença do aluno (AAAA-MM-DD). */
-  lastAttendedOn: string | null;
+  lastPresentOn: string | null;
+  /** Data da graduação do certificado pendente (AAAA-MM-DD). */
+  graduatedOn: string | null;
   /** Frequência da turma, em percentual. */
   rate: number | null;
-  /** Semanas olhadas na frequência da turma. */
-  weeks: number | null;
+  /** Aulas olhadas na frequência da turma. */
+  sessions: number | null;
+  /** Janela olhada na frequência da turma (AAAA-MM-DD). */
+  windowStart: string | null;
+  windowEnd: string | null;
 };
 
 /** Um aviso da lista (list_alerts), no formato das telas. */
@@ -279,6 +288,11 @@ export type AlertHistoryEntry = {
   snoozedUntil: string | null;
   actorName: string | null;
   createdAt: string;
+  /**
+   * A prova do fechamento automático (ou da ação), como o banco guardou: o tipo do registro
+   * ("attendance", "payment", "certificate"...) e o id. Null nos eventos sem prova.
+   */
+  evidence: { type: string; id: string | null } | null;
 };
 
 /** Um modelo de mensagem (message_templates, ou o texto padrão do app). */

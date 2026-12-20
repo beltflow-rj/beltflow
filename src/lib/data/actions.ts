@@ -47,9 +47,13 @@ const detailsSchema = z
     hours: nullableNumber,
     amount_cents: nullableNumber,
     due_on: nullableDate,
-    last_attended_on: nullableDate,
+    competence: nullableDate,
+    last_present_on: nullableDate,
+    graduated_on: nullableDate,
     rate: nullableNumber,
-    weeks: nullableNumber,
+    sessions: nullableNumber,
+    window_start: nullableDate,
+    window_end: nullableDate,
   })
   .nullish()
   .transform((d): AlertDetails => ({
@@ -57,9 +61,13 @@ const detailsSchema = z
     hours: d?.hours ?? null,
     amountCents: d?.amount_cents ?? null,
     dueOn: d?.due_on ?? null,
-    lastAttendedOn: d?.last_attended_on ?? null,
+    competence: d?.competence ?? null,
+    lastPresentOn: d?.last_present_on ?? null,
+    graduatedOn: d?.graduated_on ?? null,
     rate: d?.rate ?? null,
-    weeks: d?.weeks ?? null,
+    sessions: d?.sessions ?? null,
+    windowStart: d?.window_start ?? null,
+    windowEnd: d?.window_end ?? null,
   }));
 
 const contactSchema = z
@@ -123,6 +131,11 @@ const historyRowSchema = z
     snoozed_until: nullableDate,
     actor_name: z.string().nullish(),
     created_at: dbTimestamp,
+    // A prova (fechamento automático): tipo e id. Formato estranho vira null, não derruba a página.
+    evidence: z
+      .looseObject({ type: z.string().min(1), id: z.unknown() })
+      .nullish()
+      .catch(null),
   })
   .transform((r): AlertHistoryEntry => ({
     id: r.id,
@@ -134,6 +147,9 @@ const historyRowSchema = z
     snoozedUntil: r.snoozed_until,
     actorName: r.actor_name ?? null,
     createdAt: r.created_at,
+    evidence: r.evidence
+      ? { type: r.evidence.type, id: r.evidence.id == null ? null : String(r.evidence.id) }
+      : null,
   }));
 
 const countRowSchema = z.object({ kind: z.enum(ALERT_KINDS), open_count: dbNumeric });
@@ -293,12 +309,12 @@ export async function getAlert(academyId: string, alertId: string): Promise<Aler
 
 /**
  * Os avisos abertos de um aluno, para o painel da ficha: os do próprio aluno (ausência) e os em
- * que ele é o aluno ligado (mensalidade, certificado, avaliação). O filtro é feito aqui, sobre a
- * lista do papel, para não depender de como o banco trata p_subject_id em avisos de fatura.
+ * que ele é o aluno ligado (mensalidade, certificado, avaliação).
  */
 export async function studentAlerts(academyId: string, studentId: string): Promise<AlertItem[]> {
   if (!isUuid(studentId)) return [];
-  const items = await listAlerts(academyId);
+  // O banco casa p_subject_id com o assunto OU com o aluno ligado; o filtro daqui é a segunda trava.
+  const items = await listAlerts(academyId, { subjectId: studentId });
   return items.filter(
     (a) => a.studentId === studentId || (a.subjectType === "student" && a.subjectId === studentId),
   );

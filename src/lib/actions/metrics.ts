@@ -182,7 +182,9 @@ export const RESULT_ROW_TYPE_LABELS: Record<string, string> = {
 };
 
 export function resultRowTypeLabel(rowType: string): string {
-  return RESULT_ROW_TYPE_LABELS[rowType] ?? "Registro";
+  return Object.hasOwn(RESULT_ROW_TYPE_LABELS, rowType)
+    ? (RESULT_ROW_TYPE_LABELS[rowType] ?? "Registro")
+    : "Registro";
 }
 
 const PERCENT = new Intl.NumberFormat("pt-BR", {
