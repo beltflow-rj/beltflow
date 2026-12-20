@@ -114,6 +114,21 @@ import {
 } from "@/lib/actions/domain";
 import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
 import { CHAMPIONSHIP_UNSAFE_CHAR_RANGES, MEASURED_WEIGHT_UNITS } from "@/lib/championships/domain";
+import {
+  DISCOUNT_PERCENT_MAX,
+  DISCOUNT_PERCENT_MIN,
+  DUE_DAY_MAX,
+  DUE_DAY_MIN,
+  GRACE_DAYS_MAX,
+  GRACE_DAYS_MIN,
+  PLAN_CODES,
+  PLAN_FEATURES,
+  PLATFORM_INVOICE_STATUSES,
+  PLATFORM_PAYMENT_METHODS,
+  STORED_SUBSCRIPTION_STATUSES,
+  SUBSCRIPTION_EVENT_KINDS,
+  SUSPENSION_REASONS,
+} from "@/lib/billing/domain";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -713,6 +728,96 @@ describe("formulário do site = CHECKs dos interessados (Sprint 07b)", () => {
     );
     expect(Number(message)).toBe(LEAD_MESSAGE_MAX);
   });
+});
+
+describe("listas e limites da cobrança da BeltFlow = TypeScript (Sprint 09a)", () => {
+  /** Valores de `coluna in ('a', 'b')` num CHECK em vigor da tabela. */
+  function inList(table: string, column: string): string[] {
+    const found = find(
+      checkSql(table),
+      new RegExp(String.raw`\b${column}\s+in\s*\(([^)]*)\)`, "i"),
+      `o CHECK de ${table}.${column}`,
+    );
+    return quoted(group(found)).sort();
+  }
+
+  /** `coluna between X and Y` ou `coluna >= X and coluna <= Y`. */
+  function bounds(table: string, column: string): [number, number] {
+    const sql = checkSql(table);
+    const between = new RegExp(String.raw`\b${column}\s+between\s+(\d+)\s+and\s+(\d+)`, "i").exec(
+      sql,
+    );
+    if (between) return [Number(group(between, 1)), Number(group(between, 2))];
+    const range = find(
+      sql,
+      new RegExp(String.raw`\b${column}\s*>=\s*(\d+)\s+and\s+${column}\s*<=\s*(\d+)`, "i"),
+      `a faixa de ${table}.${column}`,
+    );
+    return [Number(group(range, 1)), Number(group(range, 2))];
+  }
+
+  const has = (table: string) => checks.has(table);
+
+  it.skipIf(!has("platform_subscriptions"))("situação gravada e faixas da assinatura", () => {
+    expect(inList("platform_subscriptions", "stored_status")).toEqual(
+      [...STORED_SUBSCRIPTION_STATUSES].sort(),
+    );
+    expect(bounds("platform_subscriptions", "due_day")).toEqual([DUE_DAY_MIN, DUE_DAY_MAX]);
+    expect(bounds("platform_subscriptions", "grace_days")).toEqual([
+      GRACE_DAYS_MIN,
+      GRACE_DAYS_MAX,
+    ]);
+    expect(bounds("platform_subscriptions", "discount_percent")).toEqual([
+      DISCOUNT_PERCENT_MIN,
+      DISCOUNT_PERCENT_MAX,
+    ]);
+  });
+
+  it.skipIf(!has("platform_plans"))("códigos dos planos", () => {
+    expect(inList("platform_plans", "code")).toEqual([...PLAN_CODES].sort());
+  });
+
+  it.skipIf(!has("platform_invoices"))("situações da fatura", () => {
+    expect(inList("platform_invoices", "status")).toEqual([...PLATFORM_INVOICE_STATUSES].sort());
+  });
+
+  it.skipIf(!has("platform_payments"))("formas de pagamento", () => {
+    expect(inList("platform_payments", "method")).toEqual([...PLATFORM_PAYMENT_METHODS].sort());
+  });
+
+  it.skipIf(!has("platform_subscription_events"))("tipos de evento", () => {
+    expect(inList("platform_subscription_events", "kind")).toEqual(
+      [...SUBSCRIPTION_EVENT_KINDS].sort(),
+    );
+  });
+
+  it.skipIf(!has("platform_plans"))(
+    "os recursos aceitos pelo banco, se ele fechar a lista, são os de PLAN_FEATURES",
+    () => {
+      const list = /features\s*<@\s*array\s*\[([^\]]*)\]/i.exec(checkSql("platform_plans"));
+      if (list) expect(quoted(group(list)).sort()).toEqual([...PLAN_FEATURES].sort());
+    },
+  );
+
+  it.skipIf(!functions.has("public.suspend_academy"))(
+    "motivos de suspensão do banco = SUSPENSION_REASONS",
+    () => {
+      const found = find(
+        fn("public.suspend_academy"),
+        /p_reason_code\s*=\s*any\s*\(\s*'\{([^}]*)\}'/i,
+        "a lista de motivos em suspend_academy",
+      );
+      expect(
+        group(found)
+          .split(",")
+          .map((v) => v.trim())
+          .sort(),
+      ).toEqual([...SUSPENSION_REASONS].sort());
+      expect(inList("platform_subscriptions", "suspended_reason")).toEqual(
+        [...SUSPENSION_REASONS].sort(),
+      );
+    },
+  );
 });
 
 describe("limites dos CHECKs = limites do Zod", () => {
@@ -1349,6 +1454,18 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // purge_old_alerts é só da chave de serviço (fora da matriz da academia).
   };
 
+  // Sprint 09a (plano, seção 9; D-S9-11). Mesmo esquema da 08a: entram no mapa quando a migration
+  // da frente BANCO (20261230000100_platform_billing.sql) criar a RPC com require_role. A gestão da
+  // cobrança (platform_*, set_academy_plan, suspend_academy e afins) é só da equipe BeltFlow e fica
+  // FORA deste mapa (bloco "cobrança da BeltFlow" abaixo).
+  const SPRINT_09A_RPC_PERMISSION: Record<string, Permission> = {
+    // Assinatura e faturas da academia com a BeltFlow: só o dono (o financeiro não).
+    my_platform_subscription: "seeAcademySubscription",
+    my_platform_invoices: "seeAcademySubscription",
+    // Faixa de aviso: qualquer membro ativo; o banco escolhe os tipos por papel.
+    academy_billing_banner: "seeBillingBanner",
+  };
+
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
@@ -1363,7 +1480,10 @@ describe("regras das RPCs = regras do TypeScript", () => {
   }
 
   const roleCalls = requireRoleCalls();
-  for (const [rpc, permission] of Object.entries(SPRINT_08A_RPC_PERMISSION))
+  for (const [rpc, permission] of Object.entries({
+    ...SPRINT_08A_RPC_PERMISSION,
+    ...SPRINT_09A_RPC_PERMISSION,
+  }))
     if (roleCalls.has(rpc)) RPC_PERMISSION[rpc] = permission;
   /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
   const sqlRoles = new Map([...roleCalls].map(([rpc, [first]]) => [rpc, first ?? []]));
@@ -1552,6 +1672,72 @@ describe("regras das RPCs = regras do TypeScript", () => {
         expect(group(signature)).not.toMatch(/academy_id/i);
       }
     });
+  });
+
+  describe("cobrança da BeltFlow (Sprint 09a): a gestão é só da plataforma, fora da matriz", () => {
+    /** As funções de escrita e de leitura da plataforma (contrato da 09a, seção 1). */
+    const PLATFORM_BILLING_RPCS = [
+      "list_platform_plans",
+      "save_platform_plan",
+      "set_academy_plan",
+      "extend_trial",
+      "end_academy_pilot",
+      "set_subscription_discount",
+      "set_subscription_terms",
+      "generate_platform_invoices",
+      "cancel_platform_invoice",
+      "record_platform_payment",
+      "void_platform_payment",
+      "suspend_academy",
+      "reactivate_academy",
+      "cancel_academy_subscription",
+      "save_platform_settings",
+      "platform_academies_overview",
+      "platform_billing_summary",
+      "platform_academy_subscription",
+      "platform_academy_invoices",
+      "platform_academy_events",
+      "get_platform_settings",
+    ];
+    const created = PLATFORM_BILLING_RPCS.filter((rpc) => functions.has(`public.${rpc}`));
+
+    // Até a migration da 09a existir, não há o que comparar (a lista fica vazia).
+    it.each(created)("%s exige platform_admins e não usa a matriz da academia", (rpc) => {
+      const sql = fn(`public.${rpc}`);
+      expect(sql).toMatch(/private\.(is_platform_admin|require_platform_admin)\(\)/i);
+      expect(sql).not.toMatch(/private\.require_(read_)?role\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+    });
+
+    // As leituras do dono e a faixa passam pela porta de LEITURA (private.require_read_role, que a
+    // academia suspensa continua atravessando) ou, se um dia mudarem, pela require_role do mapa.
+    const READ_ROLE = /private\.require_read_role\([^,]+,\s*array\[([^\]]*)\]/gi;
+    const readCreated = Object.keys(SPRINT_09A_RPC_PERMISSION).filter((rpc) =>
+      functions.has(`public.${rpc}`),
+    );
+
+    it.each(readCreated)("%s usa os papéis de can.* (porta de leitura)", (rpc) => {
+      const permission = SPRINT_09A_RPC_PERMISSION[rpc] as Permission;
+      const sql = fn(`public.${rpc}`);
+      const calls = [...sql.matchAll(READ_ROLE)].map((call) => quoted(group(call)).sort());
+      const roles = calls[0] ?? sqlRoles.get(rpc)?.slice().sort();
+      expect(roles, `${rpc}: nenhuma porta de papel com array[...] literal`).toBeDefined();
+      for (const call of calls) expect(call, rpc).toEqual(rolesFor(permission));
+      expect(roles).toEqual(rolesFor(permission));
+      expect(sql).not.toMatch(/private\.require_writable_academy\(/i);
+    });
+
+    it.skipIf(!functions.has("public.platform_academies_overview"))(
+      "platform_academies_overview não devolve nome de aluno (B8)",
+      () => {
+        const sql = fn("public.platform_academies_overview");
+        const returns = group(
+          find(sql, /returns\s+table\s*\(([\s\S]*?)\)\s*language/i, "o returns table"),
+        );
+        expect(returns).not.toMatch(/full_name|student_name|birth|email|phone/i);
+        expect(returns).toMatch(/active_students/i);
+      },
+    );
   });
 
   describe("campeonatos (Sprint 08b): RLS, catálogo da plataforma e portal fora da matriz", () => {
