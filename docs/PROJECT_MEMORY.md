@@ -2,13 +2,24 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, tarde. **O fundador autorizou os PRs:** PR #7 (defesa da chamada) e PR #8 (Sprint 05) abertos para `develop`, com CI verde. **Merge só com nova autorização**: primeiro o #7, depois o #8.
+> **Última atualização:** 19/12/2026, noite. PRs #7 e #8 mergeados em `develop`. **Sprint 06a (certificados) concluída localmente** na `feature/sprint-06a-certificates`, esperando o fundador aprovar e autorizar push e PR. Depois, a 06b.
 
 ---
 
 ## 0. Onde paramos (leia primeiro)
+### Sprint 06a (certificados) — CONCLUÍDA LOCALMENTE em 19/12, esperando o fundador
+- **Branch:** `feature/sprint-06a-certificates` (pasta principal), sem push. Relatório **`docs/sprints/SPRINT_06A.md`**; contrato `docs/sprints/sprint-06/CONTRACT_06A.md` (manda sobre o `SPRINT_06_PLAN.md`); maquetes aprovadas em `docs/design/certificado/`; capturas em `docs/sprints/sprint-06/captures/`.
+- **Decisões do fundador (19/12):** 06a e 06b separadas; certificado na troca de faixa e nos graus só com a marca da academia (ligada pela equipe BeltFlow na `/platform`); vários modelos editados pelo dono (D-S6-3); histórico de alterações só para o dono (06b). 3 maquetes aprovadas "por enquanto": depois virão **modelos totalmente personalizáveis** (texto por texto, linha por linha, logo, estrutura) a partir de exemplos que ele vai mandar.
+- **Banco:** migrations `20261224000100` (certificados), `000200` (candidatos por aluno), `000300` (correções da revisão), `000400` (texto padrão), `000500` (cor padrão #1B3A6B). pgTAP 26 e 27; scripts de concorrência em `supabase/tests/concurrency/`. A regra de certificável fica só no SQL (`private.graduation_certifiable`).
+- **PDF:** pdfkit 0.21 + fontkit, Manrope estática em `brand/fonts/`, `src/lib/certificates/` (um arquivo por modelo em `templates/`, registro único, primitivas). Gerado na hora, bytes estáveis por `render_version`. Logo limitado a 2000×2000 px.
+- **Verificação final:** 1914 unitários, build, 1378 pgTAP, db lint limpo, 130 mutações, 81 sabotagens, audit 0, E2E 120 passaram e 1 pulado, duas rodadas no mesmo servidor.
+- **Para o fundador confirmar:** interpretação da D-S6-3; marca de graus vale na emissão; ninguém emite o próprio certificado; academia não pode mais ser apagada; paleta e cor padrão.
+- **Pendências:** limpeza de logos órfãos; fluxo de exclusão LGPD cobrindo `certificates.snapshot` e as cópias no `audit_logs`; tempo de geração na Vercel não medido.
+- **Próximo:** PR da 06a (com autorização) e depois a **06b** (histórico de alterações: `audit_feed`, leitura direta do `audit_logs` revogada, só o dono, mapa de campos com negação por padrão, < 300 ms com 100 mil linhas).
+- **Como os agentes trabalharam (repetir na 06b):** contrato com tabela de donos de arquivos; uma única frente usa o banco por vez (as outras esperam um arquivo-sinal); o coordenador integra, roda `npm run check` e o E2E duas vezes num servidor só (`npx next start -p 3000`), e depois revisões independentes (segurança, banco, UX) com rodadas de correção.
+
 ### Retomar daqui (atualizado em 19/12/2026, manhã)
-**Estado do Git (19/12, tarde)**
+**Estado do Git (19/12, tarde, antes dos merges; os PRs #7 e #8 já entraram)**
 - `develop` tem as Sprints 01 a 04. O check externo "Vercel" (`vertion-stack/beltflow`) falha também nos PRs #7 e #8 e segue com o fundador.
 - **PR #7** https://github.com/vertionstack-art/beltflow/pull/7 (`feature/attendance-ordering` → `develop`) e **PR #8** https://github.com/vertionstack-art/beltflow/pull/8 (`feature/sprint-05-finance` → `develop`), abertos em 19/12 com autorização do fundador. CI verde nos dois (lint, tipos, unitários, build, migrations e pgTAP). **Merge só com nova autorização, o #7 primeiro**; enquanto o #7 não entra, o diff do #8 mostra também os commits da defesa.
 - Os dois PRs nasceram com conflito no `docs/DECISIONS.md` (o merge do PR #6 confirmou a S4-SEC-01 e registrou a aprovação da Sprint 04 e do plano da Sprint 05). Resolvido sem reescrever histórico: merge do `develop` na defesa (`037bf43`) e da defesa na Sprint 05 (`84df243`). Só documentação mudou.

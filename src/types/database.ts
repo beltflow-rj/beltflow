@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "academies": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"name": string,"slug": string,"status": Database["public"]['Enums']["academy_status"],"updated_at": string
+                    "created_at": string,"created_by": string | null,"degree_certificates": boolean,"id": string,"name": string,"slug": string,"status": Database["public"]['Enums']["academy_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"slug": string,"status"?: Database["public"]['Enums']["academy_status"],"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"degree_certificates"?: boolean,"id"?: string,"name": string,"slug": string,"status"?: Database["public"]['Enums']["academy_status"],"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"slug"?: string,"status"?: Database["public"]['Enums']["academy_status"],"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"degree_certificates"?: boolean,"id"?: string,"name"?: string,"slug"?: string,"status"?: Database["public"]['Enums']["academy_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -269,6 +269,78 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"certificate_counters": {
+                  Row: {
+                    "academy_id": string,"last_number": number,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"last_number"?: number,"year": number
+                  }
+                  Update: {
+                    "academy_id"?: string,"last_number"?: number,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_counters_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"certificate_settings": {
+                  Row: {
+                    "academy_id": string,"accent_color": string,"body": string,"created_at": string,"created_by": string | null,"extra_signatures": NonNullable<Json>,"lineage_line": string | null,"logo_path": string | null,"template_key": string,"title": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"accent_color"?: string,"body"?: string,"created_at"?: string,"created_by"?: string | null,"extra_signatures"?: NonNullable<Json>,"lineage_line"?: string | null,"logo_path"?: string | null,"template_key"?: string,"title"?: string,"version"?: number
+                  }
+                  Update: {
+                    "academy_id"?: string,"accent_color"?: string,"body"?: string,"created_at"?: string,"created_by"?: string | null,"extra_signatures"?: NonNullable<Json>,"lineage_line"?: string | null,"logo_path"?: string | null,"template_key"?: string,"title"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_settings_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"certificates": {
+                  Row: {
+                    "academy_id": string,"graduation_id": string,"id": string,"issued_at": string,"issued_by": string,"number": string,"render_version": number,"request_id": string,"revocation_reason": string | null,"revoked_at": string | null,"revoked_by": string | null,"settings_version": number,"snapshot": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"graduation_id": string,"id"?: string,"issued_at"?: string,"issued_by": string,"number": string,"render_version": number,"request_id": string,"revocation_reason"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"settings_version": number,"snapshot": NonNullable<Json>
+                  }
+                  Update: {
+                    "academy_id"?: string,"graduation_id"?: string,"id"?: string,"issued_at"?: string,"issued_by"?: string,"number"?: string,"render_version"?: number,"request_id"?: string,"revocation_reason"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"settings_version"?: number,"snapshot"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificates_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "certificates_academy_id_graduation_id_fkey"
+      columns: ["academy_id","graduation_id"]
+isOneToOne: false
+      referencedRelation: "graduations"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "certificates_academy_id_settings_version_fkey"
+      columns: ["academy_id","settings_version"]
+isOneToOne: false
+      referencedRelation: "certificate_settings"
+      referencedColumns: ["academy_id","version"]
     }
                   ]
                 },"class_enrollments": {
@@ -890,6 +962,11 @@ isOneToOne: false
 "cancel_session":
 { Args: { "p_reason": string,"p_session_id": string }; Returns: undefined
                            },
+"certificate_candidates":
+{ Args: { "p_academy_id": string,"p_from": string,"p_student_id"?: string,"p_to": string }; Returns: {
+              "approver_name": string,"belt_color": Database["public"]['Enums']["belt_color"],"certifiable": boolean,"certificate_id": string,"certificate_number": string,"degree": number,"graduated_on": string,"graduation_id": string,"issued_by_name": string,"revoked": boolean,"revoked_by_name": string,"student_id": string,"student_name": string
+            }[]
+                           },
 "change_member_role":
 { Args: { "p_membership_id": string,"p_role": Database["public"]['Enums']["academy_role"] }; Returns: undefined
                            },
@@ -946,6 +1023,12 @@ isOneToOne: false
 "is_platform_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"issue_certificate":
+{ Args: { "p_graduation_id": string,"p_render_version": number,"p_request_id": string }; Returns: string
+                           },
+"issue_certificates_for_date":
+{ Args: { "p_academy_id": string,"p_date": string,"p_render_version": number }; Returns: number
+                           },
 "link_guardian":
 { Args: { "p_guardian_id": string,"p_is_legal": boolean,"p_relationship": Database["public"]['Enums']["guardian_relationship"],"p_student_id": string }; Returns: undefined
                            },
@@ -964,11 +1047,17 @@ isOneToOne: false
 "reverse_payment":
 { Args: { "p_payment_id": string,"p_reason": string }; Returns: undefined
                            },
+"revoke_certificate":
+{ Args: { "p_certificate_id": string,"p_reason": string }; Returns: undefined
+                           },
 "revoke_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
 "save_belt_system":
 { Args: { "p_levels": Json,"p_system_id": string }; Returns: undefined
+                           },
+"save_certificate_settings":
+{ Args: { "p_academy_id": string,"p_accent_color": string,"p_body": string,"p_extra_signatures": Json,"p_lineage_line": string,"p_logo_path": string,"p_template_key": string,"p_title": string }; Returns: number
                            },
 "save_class":
 { Args: { "p_academy_id": string,"p_audience": Database["public"]['Enums']["class_audience"],"p_capacity": number,"p_class_id": string,"p_default_instructor_id": string,"p_max_age": number,"p_min_age": number,"p_name": string,"p_schedules": Json }; Returns: string
@@ -981,6 +1070,9 @@ isOneToOne: false
                            },
 "set_class_archived":
 { Args: { "p_archived": boolean,"p_class_id": string }; Returns: undefined
+                           },
+"set_degree_certificates":
+{ Args: { "p_academy_id": string,"p_enabled": boolean }; Returns: undefined
                            },
 "set_graduation_approver":
 { Args: { "p_allowed": boolean,"p_membership_id": string }; Returns: undefined

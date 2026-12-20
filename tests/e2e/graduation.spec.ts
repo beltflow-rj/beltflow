@@ -831,7 +831,7 @@ test.describe("Sprint 04 — anulação e permissões de quem aprovou", () => {
     await loginAs(page, DEMO.owner);
     await page.goto(studentUrl(studentId));
     const voidButton = graduationSection(page).getByRole("button", {
-      name: `Anular: ${formatDateBR(today)}, Branca, 1º grau`,
+      name: `Anular graduação: ${formatDateBR(today)}, Branca, 1º grau`,
     });
     await waitForHydration(voidButton);
     if (isMobile) await expectTapTarget(voidButton);

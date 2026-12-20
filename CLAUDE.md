@@ -23,12 +23,13 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
   - 03 — Turmas, horários, aulas e frequência. Integrada em `develop` pelo PR #5 (merge `c49f0b6`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_03.md`.
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
-- **Concluídas, com PR aberto para `develop` e CI verde, esperando autorização de merge (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
+  - Defesa da chamada (PR #7, `d036d2e`) e 05 — Mensalidades e painel (PR #8, `ead98c6`), integradas em `develop` em 19/12/2026.
+- **Concluída localmente, esperando o fundador:** 06a — Certificados (`feature/sprint-06a-certificates`, sem push). Relatório: `docs/sprints/SPRINT_06A.md`; contrato: `docs/sprints/sprint-06/CONTRACT_06A.md`. Depois, 06b — Histórico de alterações.
+- **Histórico das integrações de 19/12 (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
   - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
-  - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8, em cima da defesa; é a branch da pasta principal). Relatório: `docs/sprints/SPRINT_05.md`.
-  - Ordem do merge, só com autorização: primeiro o #7, depois o #8.
-- **Design v2:** referências em `docs/design/referencias-v2/`, direção em `docs/design/DESIGN_V2.md` e o mascote **Beltinho** em `brand/mascot/beltinho/` (WebP em `public/brand/beltinho/`). Aplicar no app depois das confirmações do fundador.
-- **Pendências do fundador:** autorizar o merge dos PRs #7 e #8 (nessa ordem); confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início) e as 4 escolhas do design v2; mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
+  - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8). Relatório: `docs/sprints/SPRINT_05.md`.
+- **Design v2:** referências em `docs/design/referencias-v2/`, direção em `docs/design/DESIGN_V2.md` e o mascote **Beltinho** em `brand/mascot/beltinho/` (WebP em `public/brand/beltinho/`). As 4 escolhas foram confirmadas pelo fundador em 19/12/2026 (`docs/DECISIONS.md`); aplicação no app em andamento.
+- **Pendências do fundador:** aprovar a 06a e autorizar push e PR; confirmar as decisões da 06a (`docs/DECISIONS.md`); mandar os exemplos dos próximos modelos de certificado (totalmente personalizáveis); confirmar a interpretação da D-S6-3; confirmar as decisões novas (`docs/DECISIONS.md`: rota das marcações, mesmo `seq`, troca de plano no meio do mês, painel do início); mandar as regras de graduação; confirmar as decisões das Sprints 02 e 03 tomadas sem ele.
 - **Git:**
   - PRs #1 (Sprint 01), #2 (identidade v3), #3 (memória) e #4 (Sprint 02) mergeados em `develop` em 18/12/2026. PR #5 (Sprint 03) e PR #6 (Sprint 04) mergeados em `develop` em 19/12/2026 (CI verde). PRs #7 (defesa da chamada) e #8 (Sprint 05) abertos em 19/12/2026, CI verde, esperando merge.
   - `main` ainda só tem o kit de planejamento.

@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // PDF do certificado (Sprint 06a): o renderizador lê a Manrope estática de brand/fonts em tempo de
+  // execução (process.cwd()), o que o rastreamento do Next não enxerga. As chaves são caminhos de
+  // rota em picomatch (colchetes escapados); os valores, globs a partir da raiz do projeto.
+  outputFileTracingIncludes: {
+    "/app/\\[academySlug\\]/certificates/**": ["./brand/fonts/Manrope-*.ttf"],
+    "/app/\\[academySlug\\]/settings/certificate/preview": ["./brand/fonts/Manrope-*.ttf"],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

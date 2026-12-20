@@ -16,7 +16,7 @@ const L = GRADUATION_LIMITS;
 type Props = { slug: string; studentId: string; graduationId: string; label: string };
 
 /**
- * "Anular" a graduação mais recente (D-S4-12), em dois passos no próprio lugar: o botão abre o
+ * "Anular graduação": anula a graduação mais recente (D-S4-12), em dois passos no próprio lugar: o botão abre o
  * motivo (10 a 300 caracteres) e a confirmação. O histórico não apaga: a linha fica riscada, com o
  * motivo e quem anulou.
  */
@@ -51,11 +51,11 @@ export function VoidGraduation({ slug, studentId, graduationId, label }: Props) 
         type="button"
         variant="outline"
         className="h-11 w-fit px-4"
-        aria-label={`Anular: ${label}`}
+        aria-label={`Anular graduação: ${label}`}
         onClick={show}
       >
         <Undo2 aria-hidden />
-        Anular
+        Anular graduação
       </Button>
     );
   }

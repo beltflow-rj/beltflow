@@ -57,11 +57,17 @@ const EXPECTED: Partial<Record<Permission, AcademyRole[]>> = {
 const SPRINT_04 = Object.keys(EXPECTED) as Permission[];
 // Sprint 05 (financeiro), testadas em finance-domain.test.ts.
 const SPRINT_05: Permission[] = ["seeFinance", "manageFinance"];
+// Sprint 06a (certificados), testadas em certificates-actions-permissions.test.ts.
+const SPRINT_06A: Permission[] = [
+  "seeCertificates",
+  "seeCertificateSettings",
+  "editCertificateSettings",
+];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04 e 05", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05 e 06a", () => {
     expect(Object.keys(can).sort()).toEqual(
-      [...SPRINT_02, ...SPRINT_03, ...SPRINT_04, ...SPRINT_05].sort(),
+      [...SPRINT_02, ...SPRINT_03, ...SPRINT_04, ...SPRINT_05, ...SPRINT_06A].sort(),
     );
   });
 

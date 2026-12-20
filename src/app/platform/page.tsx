@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { AuthedShell } from "@/components/app/authed-shell";
+import { DegreeCertificatesToggle } from "@/components/certificates/degree-certificates-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -28,11 +29,12 @@ export default async function PlatformPage() {
   await requireUser("/platform");
   if (!(await isPlatformAdmin())) notFound();
 
-  // Somente metadados da academia (nome, slug, status). Dados privados não são expostos ao Super Admin.
+  // Somente metadados da academia (nome, slug, status e a opção de certificado nos graus). Dados
+  // privados não são expostos ao Super Admin.
   const supabase = await createClient();
   const { data: academies } = await supabase
     .from("academies")
-    .select("id, name, slug, status, created_at")
+    .select("id, name, slug, status, created_at, degree_certificates")
     .order("created_at", { ascending: false });
 
   return (
@@ -96,6 +98,37 @@ export default async function PlatformPage() {
           </CardContent>
         </Card>
       </div>
+
+      {academies?.length ? (
+        <Card className="mt-6 max-w-2xl">
+          <CardHeader>
+            <CardTitle>
+              <h2>Certificado nos graus</h2>
+            </CardTitle>
+            <CardDescription>
+              Toda troca de faixa gera certificado. Ligue aqui para a academia que também quer
+              certificado a cada grau.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {academies.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+                >
+                  <span className="min-w-0 font-medium wrap-anywhere">{a.name}</span>
+                  <DegreeCertificatesToggle
+                    academyId={a.id}
+                    academyName={a.name}
+                    enabled={a.degree_certificates}
+                  />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
     </AuthedShell>
   );
 }

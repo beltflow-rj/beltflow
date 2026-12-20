@@ -5,11 +5,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { toStudentCertificates } from "@/components/certificates/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAcademy } from "@/lib/data/academies";
+import {
+  listCertificatesForGraduations,
+  listStudentCertificateSteps,
+} from "@/lib/data/certificates";
 import { getStudentAttendance } from "@/lib/data/attendance";
 import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
@@ -254,6 +259,27 @@ export default async function StudentPage({
       ? latest.id
       : null;
 
+  // Certificados (Sprint 06a): os passos certificáveis do aluno e os certificados de cada um.
+  // Falham sozinhos (a seção Graduação continua, sem os controles de certificado). O financeiro não
+  // vê (nem recebe a seção Graduação).
+  const certificates =
+    graduation.ok && graduation.value && can.seeCertificates(role)
+      ? await loadSection(
+          listStudentCertificateSteps({ academy, membership, user }, student.id).then(
+            async (steps) => {
+              // Os certificados dos passos fora da lista de certificáveis (a graduação anulada
+              // cancela o certificado): continuam no histórico, riscados, com o motivo.
+              const stepIds = new Set(steps.map((s) => s.graduationId));
+              const others = await listCertificatesForGraduations(
+                { academy, membership, user },
+                graduation.value![1].map((g) => g.id).filter((gid) => !stepIds.has(gid)),
+              );
+              return toStudentCertificates(steps, [...others.values()].flat());
+            },
+          ),
+        )
+      : null;
+
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
   // Arquivado volta para a lista de arquivados, e o link diz isso.
@@ -454,6 +480,7 @@ export default async function StudentPage({
                     timeZone={timeZone}
                     canApprove={canApprove}
                     voidableId={voidableId}
+                    certificates={certificates?.ok ? certificates.value : null}
                   />
                 ) : (
                   <SectionUnavailable>

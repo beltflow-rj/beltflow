@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Certificado BeltFlow, modelo Clássico (classic)</title>
+<style>
+  @font-face {
+    font-family: "Manrope";
+    src: url("../../../brand/fonts/Manrope-Variable-latin.woff2") format("woff2");
+    font-weight: 200 800;
+  }
+  @page { size: A4 landscape; margin: 0; }
+  body { margin: 0; padding: 12mm; background: #E7EBF0; font-family: Manrope, sans-serif; color: #0E1726; }
+  h1 { font-size: 20pt; margin: 0 0 2mm; letter-spacing: -0.02em; }
+  p.lead { margin: 0 0 8mm; color: #4A5568; font-size: 11pt; }
+  figure { margin: 0 0 12mm; }
+  figcaption { font-size: 10pt; color: #4A5568; margin-bottom: 3mm; }
+  svg.cert { display: block; box-shadow: 0 1px 4px rgba(14, 23, 38, 0.18); font-kerning: none; font-variant-ligatures: none; }
+  @media print {
+    body { padding: 0; background: none; }
+    h1, p.lead, figcaption { display: none; }
+    figure { margin: 0; break-after: page; }
+    svg.cert { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<h1>Modelo Clássico (<code>classic</code>)</h1>
+<p class="lead">A4 deitado em escala real (297 × 210 mm). Cor de destaque da maquete: #1D4ED8. Medidas em <code>LAYOUT_SPEC.md</code>.</p>
+<div id="pages"></div>
+<script src="layouts.js"></script>
+<script src="certificate.js"></script>
+<script src="data.js"></script>
+<script>
+  (async () => {
+    await document.fonts.load('400 12px Manrope');
+    await document.fonts.load('600 12px Manrope');
+    await document.fonts.load('700 12px Manrope');
+    const root = document.getElementById("pages");
+    window.CERT_RESULTS = {};
+    for (const c of window.CERT_CASES) {
+      const fig = document.createElement("figure");
+      fig.id = c.id;
+      const cap = document.createElement("figcaption");
+      cap.textContent = c.caption;
+      fig.appendChild(cap);
+      root.appendChild(fig);
+      window.CERT_RESULTS[c.id] = window.renderCertificate(fig, "classic", { ...c.data, accent_color: "#1D4ED8" });
+    }
+    document.body.dataset.ready = "1";
+  })();
+</script>
+</body>
+</html>

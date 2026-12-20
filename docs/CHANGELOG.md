@@ -1,5 +1,17 @@
 # Changelog
 
+## Não lançado — Sprint 06a: certificados
+### Adicionado
+- **Certificado de graduação em PDF:** emitir, baixar e cancelar com motivo pela ficha do aluno. Na Graduação → Certificados, a emissão e a impressão em lote por data. O PDF é gerado na hora, a partir da cópia dos dados do dia, e sai em A4 deitado com fontes embutidas e texto pesquisável.
+- **3 modelos (Clássico, Moderno e Minimalista):** o dono escolhe e edita título, texto com campos e prévia ao vivo, linhagem, até 2 assinaturas extras, cor da paleta da marca e logo, com a prévia em PDF. O admin vê a prévia.
+- **Plataforma:** interruptor "Certificado também nos graus" por academia.
+- **Banco:** `certificate_settings` (versões), `certificate_counters`, `certificates` (imutável), `academies.degree_certificates`, 6 RPCs, a cascata no `void_graduation`, o bucket privado `academy-assets` e o seed sintético. Migrations `20261224000100` a `20261224000500`.
+### Segurança
+- O logo é limitado a 2000 × 2000 pixels e o PNG entrelaçado é recusado, no envio e antes de desenhar ("decompression bomb").
+- Revisão do banco: lote do dia sem certificado em graduação anulada, TRUNCATE bloqueado, ninguém emite o próprio certificado, número repetido com chave própria.
+### Testes
+- 1914 unitários, 1378 asserções pgTAP (arquivos 26 e 27), 130 mutações e 81 sabotagens, todas pegas, scripts de concorrência e E2E. Relatório: `docs/sprints/SPRINT_06A.md`.
+
 ## Não lançado — Sprint 05: mensalidades e painel da academia
 ### Adicionado
 - **Financeiro (`/finance`):** mês, resumo (previsto, recebido, a receber, vencido e inadimplência com a fórmula), filtros, busca por nome ou matrícula, lista com a situação em ícone e texto, registrar pagamento (inteiro ou parcial) numa folha no celular, cancelar com motivo e gerar as mensalidades do mês com a contagem antes.

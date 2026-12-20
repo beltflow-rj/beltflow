@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <!-- Logo fictício de academia, só para a maquete (no app o dono envia PNG ou JPG). -->
+  <path d="M60 6 L106 22 V58 C106 86 86 104 60 114 C34 104 14 86 14 58 V22 Z" fill="#0E1726"/>
+  <path d="M60 16 L96 28.5 V58 C96 80 80 95 60 103.5 C40 95 24 80 24 58 V28.5 Z" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+  <rect x="24" y="54" width="72" height="12" fill="#C1121F"/>
+  <rect x="70" y="54" width="14" height="12" fill="#111111"/>
+  <circle cx="60" cy="38" r="8" fill="#FFFFFF"/>
+  <path d="M44 86 L60 74 L76 86" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+</svg>
