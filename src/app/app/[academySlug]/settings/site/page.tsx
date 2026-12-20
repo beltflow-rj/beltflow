@@ -75,8 +75,8 @@ export default async function SiteSettingsPage({
         title="Site da academia"
         description={
           <>
-            Uma página pública com os horários e o pedido de aula experimental, no endereço{" "}
-            <span className="text-foreground font-mono text-sm break-all">{fullUrl}</span>.
+            Uma página pública com os horários e o pedido de aula experimental. O endereço para
+            divulgar está logo abaixo, em Situação.
           </>
         }
       />

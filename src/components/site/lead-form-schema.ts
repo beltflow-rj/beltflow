@@ -206,10 +206,12 @@ export function remainingErrors(
 ): LeadFormErrors {
   const fields = Object.keys(current) as LeadFormField[];
   if (fields.length === 0) return current;
-  const check = checkLeadForm(raw);
-  // "Para mim" com menos de 18: os erros de campo não mudam (o aviso aparece à parte).
-  if (!check.ok && check.reason === "minor_self") return current;
-  const now = check.ok ? {} : check.errors;
+  let check = checkLeadForm(raw);
+  // "Para mim" com menos de 18: a idade é um número válido (o aviso aparece à parte); os outros
+  // campos são conferidos como se a idade passasse.
+  if (!check.ok && check.reason === "minor_self")
+    check = checkLeadForm({ ...raw, participant_age: String(LEAD_ADULT_AGE) });
+  const now: LeadFormErrors = check.ok || check.reason !== "invalid" ? {} : check.errors;
   const next: LeadFormErrors = {};
   for (const field of fields) if (now[field]) next[field] = now[field];
   return next;

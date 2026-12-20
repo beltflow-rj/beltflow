@@ -421,7 +421,7 @@ export function LeadForm({
               <button
                 type="button"
                 onClick={switchToChild}
-                className="text-primary focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-lg font-semibold underline underline-offset-4 outline-none focus-visible:ring-3"
+                className="text-primary focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-lg text-left font-semibold underline underline-offset-4 outline-none focus-visible:ring-3"
               >
                 Trocar para “Para meu filho ou filha”
               </button>

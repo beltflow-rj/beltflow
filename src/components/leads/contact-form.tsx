@@ -115,7 +115,7 @@ export function QuickContactForm({
           variant="outline"
           className={cn(
             "bg-card h-11 w-fit rounded-full px-4",
-            compact && "max-sm:gap-1.5 max-sm:px-3",
+            compact && "max-sm:gap-1 max-sm:px-2.5 max-sm:text-[0.8125rem]",
           )}
           onClick={() => {
             flushSync(() => setOpenedAt(state));

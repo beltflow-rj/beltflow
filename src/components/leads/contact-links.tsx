@@ -33,7 +33,7 @@ export function LeadContactLinks({
   const wa = whatsappHref(phone);
   if (!tel && !wa) return null;
   const suffix = who ? <span className="sr-only"> para {who}</span> : null;
-  const itemClass = cn(linkClass, compact && "max-sm:gap-1.5 max-sm:px-3");
+  const itemClass = cn(linkClass, compact && "max-sm:gap-1 max-sm:px-2.5 max-sm:text-[0.8125rem]");
   return (
     <span className={cn("flex flex-wrap gap-2", compact && "max-sm:gap-1.5", className)}>
       {tel ? (

@@ -289,3 +289,18 @@ describe("textos provisórios (legal.ts)", () => {
     expect(text).toMatch(/na própria academia/);
   });
 });
+
+describe("correção na hora com “para mim” e menos de 18", () => {
+  it("a idade corrigida sai dos erros; o aviso do menor fica à parte", () => {
+    const errors = { participant_age: "Informe a idade, de 3 a 99 anos." };
+    expect(
+      remainingErrors(errors, {
+        full_name: "Maria Fictícia",
+        phone: "(11) 91234-5678",
+        for_minor: "self",
+        participant_age: "15",
+        consent: "on",
+      }),
+    ).toEqual({});
+  });
+});
