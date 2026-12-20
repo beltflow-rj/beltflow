@@ -16,19 +16,20 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 import { cn } from "@/lib/utils";
 
 import {
+  ALERT_CHANNEL_LABELS,
   ALERT_CHANNELS,
   ALERT_NOTE_MAX,
+  ALERT_OUTCOME_LABELS,
   ALERT_OUTCOMES,
-  type AlertLink,
-  CHANNEL_LABELS,
   DISMISS_REASON_LABELS,
   DISMISS_REASONS,
-  OUTCOME_LABELS,
-  type SnoozeOption,
-} from "./view";
+  WHATSAPP_SENT,
+} from "@/lib/actions/domain";
 
-const CHANNEL_OPTIONS = ALERT_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }));
-const OUTCOME_OPTIONS = ALERT_OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABELS[o] }));
+import type { AlertLink, SnoozeOption } from "./view";
+
+const CHANNEL_OPTIONS = ALERT_CHANNELS.map((c) => ({ value: c, label: ALERT_CHANNEL_LABELS[c] }));
+const OUTCOME_OPTIONS = ALERT_OUTCOMES.map((o) => ({ value: o, label: ALERT_OUTCOME_LABELS[o] }));
 const REASON_OPTIONS = DISMISS_REASONS.map((r) => ({ value: r, label: DISMISS_REASON_LABELS[r] }));
 
 const NO_HEALTH_DATA_HINT = "Não escreva dados de saúde.";
@@ -198,8 +199,8 @@ function SentQuestion({ who, act, onDone }: { who: string; act: FormAction; onDo
       aria-label={`Mensagem para ${who}`}
       className="bg-brand-soft/60 grid gap-3 rounded-2xl p-4"
     >
-      <input type="hidden" name="channel" value="whatsapp" />
-      <input type="hidden" name="outcome" value="left_message" />
+      <input type="hidden" name="channel" value={WHATSAPP_SENT.channel} />
+      <input type="hidden" name="outcome" value={WHATSAPP_SENT.outcome} />
       {state.status === "success" ? (
         <>
           <FormMessage state={state} />
@@ -328,7 +329,7 @@ function ChoicePill({
   );
 }
 
-/** "Lembrar depois": 3 ou 7 dias, ou uma data até 30 dias. Vai um campo só, `until` (AAAA-MM-DD). */
+/** "Lembrar depois": 3 ou 7 dias, ou uma data até 30 dias (snoozeAlertAction: `days` ou `until`). */
 function SnoozeForm({
   who,
   action,
@@ -343,14 +344,14 @@ function SnoozeForm({
   onCancel: () => void;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
-    settledAction(action, ["until"]),
+    settledAction(action, ["days", "until"]),
     initialActionState,
   );
   const [choice, setChoice] = useState<string>(options[0]?.value ?? "custom");
   const [date, setDate] = useState("");
   const ref = useFocusFirst<HTMLFormElement>();
   const id = useId();
-  const errors = state.fieldErrors?.until;
+  const errors = [...(state.fieldErrors?.days ?? []), ...(state.fieldErrors?.until ?? [])];
   return (
     <form
       ref={ref}
@@ -360,7 +361,12 @@ function SnoozeForm({
       className="bg-muted/50 grid gap-4 rounded-2xl p-4"
     >
       <FormMessage state={state} />
-      <input type="hidden" name="until" value={choice === "custom" ? date : choice} />
+      {/* Atalho: `days` (3 ou 7); data escolhida: `until` (AAAA-MM-DD). */}
+      {choice === "custom" ? (
+        <input type="hidden" name="until" value={date} />
+      ) : (
+        <input type="hidden" name="days" value={choice} />
+      )}
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-semibold">Lembrar quando</legend>
         <div className="flex flex-wrap gap-2">

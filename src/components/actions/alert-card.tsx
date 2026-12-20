@@ -2,42 +2,43 @@ import { CircleSlash, History, UserRound } from "lucide-react";
 import Link from "next/link";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { ALERT_KIND_LABELS, type AlertItem } from "@/lib/actions/domain";
+import type { ContactOffer } from "@/lib/actions/messages";
 import { formatDateBR } from "@/lib/students/domain";
 
 import { AlertActions, type AlertActionsProps } from "./alert-actions";
-import {
-  ALERT_KIND_LABELS,
-  type AlertView,
-  alertSummary,
-  blockedReasonText,
-  contactTargetText,
-  subjectLabel,
-} from "./view";
+import { alertSummary, contactTargetText, subjectLabel } from "./view";
 
 // Sem "use client": o cartão é do servidor; só as ações (AlertActions) rodam no navegador.
 
+/** O que o cartão recebe da página além do aviso: as ações já ligadas ao aviso. */
+export type AlertCardActions = Omit<AlertActionsProps, "who" | "whatsappHref" | "telHref">;
+
 /**
- * Cartão de um aviso (celular primeiro): quem, o tipo, a frase com os números, desde quando, para
- * quem vai a mensagem (ou por que não vai) e as ações. Embaixo, o histórico do aviso.
+ * Cartão de um aviso (celular primeiro): quem, a frase com os números, desde quando, para quem vai
+ * a mensagem (ou por que não vai) e as ações. Embaixo, o histórico do aviso. `offer` é o
+ * contactOffer da frente APP (o banco já escolheu aluno ou responsável legal e o consentimento).
  */
 export function AlertCard({
   alert,
+  offer,
   historyHref,
   openedText,
   showKind = false,
   actions,
 }: {
-  alert: AlertView;
+  alert: AlertItem;
+  offer: ContactOffer | null;
   historyHref: string;
   /** "Aberto há 3 dias" (a página calcula no fuso da academia). */
   openedText: string;
   /** Na ficha (avisos de tipos misturados), o tipo aparece em cima do nome. */
   showKind?: boolean;
-  actions: Omit<AlertActionsProps, "who">;
+  actions: AlertCardActions;
 }) {
   const who = subjectLabel(alert);
-  const target = contactTargetText(alert.contact);
-  const blocked = actions.contactKind ? blockedReasonText(alert.contact) : null;
+  const target = contactTargetText(offer);
+  const blocked = actions.contactKind ? (offer?.blockedText ?? null) : null;
   return (
     <li
       data-alert-id={alert.id}
@@ -75,7 +76,12 @@ export function AlertCard({
         </p>
       ) : null}
 
-      <AlertActions who={who} {...actions} />
+      <AlertActions
+        who={who}
+        whatsappHref={offer?.whatsappHref ?? null}
+        telHref={offer?.telHref ?? null}
+        {...actions}
+      />
 
       <Link
         href={historyHref}

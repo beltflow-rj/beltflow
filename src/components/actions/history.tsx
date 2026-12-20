@@ -11,25 +11,18 @@ import type { ReactNode } from "react";
 import { formatDateBR, formatDateTimeBR } from "@/lib/students/domain";
 
 import {
+  ALERT_CHANNEL_LABELS,
+  ALERT_OUTCOME_LABELS,
   type AlertEventKind,
-  CHANNEL_LABELS,
+  type AlertHistoryEntry,
   DISMISS_REASON_LABELS,
-  labelOf,
-  OUTCOME_LABELS,
-} from "./view";
+} from "@/lib/actions/domain";
 
-/** Um evento do histórico (as colunas de alert_history). */
-export type AlertHistoryEvent = {
-  id: string;
-  kind: AlertEventKind | string;
-  channel: string | null;
-  outcome: string | null;
-  reason: string | null;
-  note: string | null;
-  snoozedUntil: string | null;
-  actorName: string | null;
-  createdAt: string;
-};
+/** Um rótulo da lista, ou o valor como veio (gravado por outra via). */
+function labelOf(labels: Record<string, string>, value: string | null): string | null {
+  if (!value) return null;
+  return labels[value] ?? value;
+}
 
 const ICONS: Record<AlertEventKind, ReactNode> = {
   opened: <BellRing />,
@@ -41,13 +34,13 @@ const ICONS: Record<AlertEventKind, ReactNode> = {
 };
 
 /** A frase de cada evento, sem repetir o nome de quem fez (vai na linha de baixo). */
-export function eventText(event: AlertHistoryEvent): string {
+export function eventText(event: AlertHistoryEntry): string {
   switch (event.kind) {
     case "opened":
       return "Aviso aberto pelo app.";
     case "action": {
-      const channel = labelOf(CHANNEL_LABELS, event.channel);
-      const outcome = labelOf(OUTCOME_LABELS, event.outcome);
+      const channel = labelOf(ALERT_CHANNEL_LABELS, event.channel);
+      const outcome = labelOf(ALERT_OUTCOME_LABELS, event.outcome);
       return [channel ? `Contato por ${channel}` : "Contato registrado", outcome]
         .filter(Boolean)
         .join(": ")
@@ -78,7 +71,7 @@ export function AlertHistory({
   events,
   timeZone,
 }: {
-  events: readonly AlertHistoryEvent[];
+  events: readonly AlertHistoryEntry[];
   timeZone: string;
 }) {
   if (events.length === 0) {
@@ -90,7 +83,7 @@ export function AlertHistory({
         <li key={event.id} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3">
           <div className="flex flex-col items-center">
             <span className="bg-brand-soft text-brand grid size-9 shrink-0 place-items-center rounded-full [&_svg]:size-4">
-              {ICONS[event.kind as AlertEventKind] ?? <MessageSquare />}
+              {ICONS[event.kind] ?? <MessageSquare />}
             </span>
             {i < events.length - 1 ? <span className="bg-border w-px flex-1" aria-hidden /> : null}
           </div>

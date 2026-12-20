@@ -3,15 +3,19 @@ import Link from "next/link";
 
 import { SectionCard } from "@/components/app/section-card";
 
-import { AlertCard } from "./alert-card";
-import type { AlertActionsProps } from "./alert-actions";
-import { type AlertView, countAlerts } from "./view";
+import type { AlertItem } from "@/lib/actions/domain";
+import type { ContactOffer } from "@/lib/actions/messages";
 
+import { AlertCard, type AlertCardActions } from "./alert-card";
+import { countAlerts } from "./view";
+
+/** Um aviso pronto para o cartão (a página monta com cardItem, em ./card-item.ts). */
 export type AlertCardItem = {
-  alert: AlertView;
+  alert: AlertItem;
+  offer: ContactOffer | null;
   historyHref: string;
   openedText: string;
-  actions: Omit<AlertActionsProps, "who">;
+  actions: AlertCardActions;
 };
 
 /**
@@ -55,6 +59,7 @@ export function AlertsPanel({
             <AlertCard
               key={item.alert.id}
               alert={item.alert}
+              offer={item.offer}
               historyHref={item.historyHref}
               openedText={item.openedText}
               actions={item.actions}

@@ -17,6 +17,7 @@ export function NavLink({
   exact = false,
   except = [],
   icon,
+  badge,
   children,
 }: {
   href: string;
@@ -25,6 +26,8 @@ export function NavLink({
   except?: readonly string[];
   /** Ícone Lucide já renderizado (decorativo). */
   icon?: ReactNode;
+  /** Contador à direita ("5", "99+"), com o texto completo para o leitor de tela. */
+  badge?: { text: string; label: string } | null;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -43,6 +46,12 @@ export function NavLink({
     >
       {icon}
       <span className="min-w-0 truncate">{children}</span>
+      {badge ? (
+        <span className="bg-action-soft text-action-ink ml-auto grid min-w-6 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums">
+          <span aria-hidden>{badge.text}</span>
+          <span className="sr-only">, {badge.label}</span>
+        </span>
+      ) : null}
     </Link>
   );
 }

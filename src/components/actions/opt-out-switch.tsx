@@ -19,7 +19,7 @@ export function OptOutSwitch({
   who,
 }: {
   optedOut: boolean;
-  /** set_contact_opt_out com o valor contrário ao atual. */
+  /** setContactOptOutAction com o tipo e o id no bind. */
   action: FormAction;
   who: string;
 }) {
@@ -30,6 +30,8 @@ export function OptOutSwitch({
   const label = `Não quer mensagens: ${optedOut ? "ligado" : "desligado"}`;
   return (
     <form action={formAction} className="grid gap-2">
+      {/* O valor de destino: "on" liga; sem o campo, desliga (optOutSchema). */}
+      {optedOut ? null : <input type="hidden" name="value" value="on" />}
       <SubmitButton
         role="switch"
         aria-checked={optedOut}

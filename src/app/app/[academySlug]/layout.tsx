@@ -4,29 +4,37 @@ import {
   GraduationCap,
   LayoutGrid,
   ListChecks,
+  ListTodo,
   ScrollText,
   Settings2,
+  TrendingUp,
   UserCog,
   UserSearch,
   Users,
   Wallet,
 } from "lucide-react";
 
+import { navBadge } from "@/components/actions/view";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
+import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
+import { alertCounts } from "@/lib/data/actions";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 
 /**
  * Menu da academia por papel (design v2). As permissões são as do menu de antes, decididas aqui no
  * servidor: Graduações e Certificados para dono, admin e professor; Financeiro para dono, admin e
  * financeiro; Interessados e Configurações para dono e admin. Só entram telas que existem (nada inerte).
+ * Ações (Sprint 08a) para todos, com o contador dos avisos abertos que o papel vê (D-S8-12, só no
+ * app); Resultados para dono e admin.
  */
-function academySections(slug: string, role: AcademyRole): NavSection[] {
+function academySections(slug: string, role: AcademyRole, openAlerts: number | null): NavSection[] {
   const base = `/app/${slug}`;
   const certificates = `${graduationPath(slug)}/certificates`;
   return [
@@ -35,6 +43,16 @@ function academySections(slug: string, role: AcademyRole): NavSection[] {
       label: "Academia",
       items: [
         { href: base, label: "Visão geral", icon: <LayoutGrid aria-hidden />, exact: true },
+        ...(can.seeActions(role)
+          ? [
+              {
+                href: actionsPath(slug),
+                label: "Ações",
+                icon: <ListTodo aria-hidden />,
+                badge: openAlerts === null ? null : navBadge(openAlerts),
+              },
+            ]
+          : []),
         { href: `${base}/students`, label: "Alunos", icon: <Users aria-hidden /> },
         // CRM de interessados (Sprint 07b): dono e admin (D-S7-11).
         ...(can.seeLeads(role)
@@ -61,15 +79,14 @@ function academySections(slug: string, role: AcademyRole): NavSection[] {
     {
       key: "ferramentas",
       label: "Ferramentas",
-      items: can.seeCertificates(role)
-        ? [
-            {
-              href: certificates,
-              label: "Certificados",
-              icon: <ScrollText aria-hidden />,
-            },
-          ]
-        : [],
+      items: [
+        ...(can.seeCertificates(role)
+          ? [{ href: certificates, label: "Certificados", icon: <ScrollText aria-hidden /> }]
+          : []),
+        ...(can.seeResults(role)
+          ? [{ href: resultsPath(slug), label: "Resultados", icon: <TrendingUp aria-hidden /> }]
+          : []),
+      ],
     },
     {
       key: "configuracoes",
@@ -91,14 +108,20 @@ export default async function AcademyLayout({
 }: LayoutProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
-  const [admin, academies] = await Promise.all([isPlatformAdmin(), getMyAcademies()]);
+  const role = membership.role;
+  // O contador das Ações falha sozinho: sem ele, o item aparece sem número.
+  const [admin, academies, counts] = await Promise.all([
+    isPlatformAdmin(),
+    getMyAcademies(),
+    can.seeActions(role) ? loadSection(alertCounts(academy.id)) : null,
+  ]);
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
 
   return (
     <AppShell
       navLabel="Seções da academia"
-      sections={academySections(academy.slug, membership.role)}
+      sections={academySections(academy.slug, role, counts?.ok ? counts.value.total : null)}
       academy={{ name: academy.name, switchHref }}
       user={user}
       roleLabel={ROLE_LABELS[membership.role]}
