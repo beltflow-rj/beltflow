@@ -1,9 +1,10 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/app/page-header";
+import { SectionCard } from "@/components/app/section-card";
 import { updateGuardianAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getGuardian } from "@/lib/data/students";
@@ -36,44 +37,35 @@ export default async function EditGuardianPage({
   const returnTo = studentPath ?? `/app/${academy.slug}/students`;
 
   return (
-    <div className="mt-2 grid gap-6">
+    <div className="grid gap-6 lg:gap-8">
       <Link
         href={returnTo}
-        className="text-primary inline-flex min-h-10 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
+        className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
       >
         <ArrowLeft className="size-4" aria-hidden />
         {studentPath ? "Ficha do aluno" : "Alunos"}
       </Link>
 
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Editar responsável</h1>
-          <p className="text-muted-foreground mt-1 text-sm break-words">{guardian.fullName}</p>
-        </div>
-      </div>
+      <PageHeader title="Editar responsável" description={<>{guardian.fullName}</>} />
 
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg">Dados do responsável</h2>
-          </CardTitle>
-          <CardDescription>
-            Os dados valem para todos os alunos ligados a este responsável.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <GuardianForm
-            key={guardian.id}
-            action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
-            cancelHref={returnTo}
-            defaults={{
-              fullName: guardian.fullName,
-              phone: formatPhoneBR(guardian.phone),
-              email: guardian.email ?? "",
-            }}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        roomy
+        className="max-w-3xl"
+        icon={<UsersRound />}
+        title="Dados do responsável"
+        description="Os dados valem para todos os alunos ligados a este responsável."
+      >
+        <GuardianForm
+          key={guardian.id}
+          action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
+          cancelHref={returnTo}
+          defaults={{
+            fullName: guardian.fullName,
+            phone: formatPhoneBR(guardian.phone),
+            email: guardian.email ?? "",
+          }}
+        />
+      </SectionCard>
     </div>
   );
 }

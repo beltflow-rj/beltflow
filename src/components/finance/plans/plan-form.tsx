@@ -93,7 +93,7 @@ export function PlanForm({ mode, action, defaults, listHref }: Props) {
       />
 
       <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel="Salvando…">
+        <SubmitButton variant="action" pendingLabel="Salvando…">
           {mode === "create" ? "Criar plano" : "Salvar plano"}
         </SubmitButton>
         <Button asChild variant="ghost" className="h-11 px-4">

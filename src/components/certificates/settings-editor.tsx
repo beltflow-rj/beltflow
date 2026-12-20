@@ -190,7 +190,7 @@ export function CertificateSettingsEditor({
       aria-label="Modelo do certificado"
     >
       {message}
-      <div ref={successRef} tabIndex={-1} className="rounded-lg empty:hidden">
+      <div ref={successRef} tabIndex={-1} className="rounded-2xl empty:hidden">
         {state.status === "success" && !dirty ? <FormMessage state={state} /> : null}
       </div>
 
@@ -362,7 +362,7 @@ export function CertificateSettingsEditor({
           }}
         />
         {/* Prévia ao vivo, com um aluno fictício e a academia de verdade. */}
-        <p className="bg-muted rounded-lg p-3 text-sm wrap-anywhere">
+        <p className="bg-muted rounded-2xl p-4 text-sm wrap-anywhere">
           <span className="font-semibold">Fica assim:</span> {bodyPreview(body, previewAcademy)}
         </p>
         <div className="grid gap-2">
@@ -418,7 +418,7 @@ export function CertificateSettingsEditor({
             {signatures.map((s, i) => {
               const n = i + 1;
               return (
-                <li key={s.key} className="grid gap-3 rounded-lg border p-3">
+                <li key={s.key} className="grid gap-3 rounded-2xl border p-4">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold">Assinatura extra {n}</p>
                     <Button

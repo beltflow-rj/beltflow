@@ -1,9 +1,12 @@
-import { Search, TriangleAlert, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { BeltChip } from "@/components/students/belt-chip";
+import { StudentsEmptyState } from "@/components/students/empty-state";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +31,13 @@ export const metadata: Metadata = { title: "Alunos" };
 function one(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
+
+/**
+ * Colunas da lista (design v2). Celular: avatar, nome e seta na primeira linha; faixa e status na
+ * segunda. A partir de 768 px: avatar, nome, idade, faixa, status e seta, como tabela leve.
+ */
+const ROW_GRID =
+  "grid grid-cols-[2.75rem_minmax(0,1fr)_1.25rem] items-center gap-x-3 gap-y-2 md:grid-cols-[2.75rem_minmax(0,1fr)_4.5rem_minmax(0,13rem)_8rem_1.25rem] xl:grid-cols-[2.75rem_minmax(0,1fr)_5rem_minmax(0,16rem)_8.5rem_1.25rem] md:gap-x-4";
 
 /** Teto do ?page= da URL: números absurdos viram uma página alta e caem no redirecionamento. */
 const MAX_PAGE = 100_000;
@@ -77,66 +87,71 @@ export default async function StudentsPage({
   ];
 
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">{archived ? "Alunos arquivados" : "Alunos"}</h1>
-          <p className="text-muted-foreground mt-1 text-sm break-words">
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader
+        title={archived ? "Alunos arquivados" : "Alunos"}
+        description={
+          <>
             {result.total === 1 ? "1 aluno" : `${result.total} alunos`}
             {status ? ` com status ${STUDENT_STATUS_LABELS[status].toLowerCase()}` : ""}
             {q ? ` para "${q}"` : ""}
-          </p>
-        </div>
-        {can.editStudents(membership.role) ? (
-          <Button asChild className="h-11 px-4">
-            <Link href={`${base}/new`}>
-              <UserPlus aria-hidden />
-              Cadastrar aluno
-            </Link>
+          </>
+        }
+        action={
+          can.editStudents(membership.role) ? (
+            <ActionLink href={`${base}/new`}>Novo aluno</ActionLink>
+          ) : null
+        }
+      />
+
+      <div className="grid min-w-0 gap-4">
+        <form role="search" action={base} className="flex min-w-0 gap-2 sm:max-w-xl">
+          {status ? <input type="hidden" name="status" value={status} /> : null}
+          {archived ? <input type="hidden" name="archived" value="1" /> : null}
+          <label htmlFor="busca" className="sr-only">
+            Buscar por nome ou matrícula
+          </label>
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2"
+              aria-hidden
+            />
+            <Input
+              id="busca"
+              name="q"
+              defaultValue={q}
+              placeholder="Nome ou matrícula"
+              className="bg-card h-12 rounded-full pr-4 pl-11 text-base shadow-[0_1px_2px_rgb(14_23_38/0.04)] md:text-sm"
+              autoComplete="off"
+            />
+          </div>
+          <Button type="submit" variant="outline" className="bg-card h-12 rounded-full px-5">
+            Buscar
           </Button>
-        ) : null}
+        </form>
+
+        {/* Os filtros rolam dentro da própria faixa no celular: a página não rola na horizontal. */}
+        <nav aria-label="Filtrar por status" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {filters.map((f) => {
+            const active = f.value === status;
+            return (
+              <Link
+                key={f.label}
+                href={href({ status: f.value, page: undefined })}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
+                  active
+                    ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
+                    : "bg-card ring-border hover:bg-muted text-foreground ring-1",
+                )}
+              >
+                {f.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
-
-      <form role="search" action={base} className="flex gap-2">
-        {status ? <input type="hidden" name="status" value={status} /> : null}
-        {archived ? <input type="hidden" name="archived" value="1" /> : null}
-        <label htmlFor="busca" className="sr-only">
-          Buscar por nome ou matrícula
-        </label>
-        <Input
-          id="busca"
-          name="q"
-          defaultValue={q}
-          placeholder="Nome ou matrícula"
-          className="h-11"
-          autoComplete="off"
-        />
-        <Button type="submit" variant="outline" className="h-11 px-4">
-          <Search aria-hidden />
-          Buscar
-        </Button>
-      </form>
-
-      <nav aria-label="Filtrar por status" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {filters.map((f) => {
-          const active = f.value === status;
-          return (
-            <Link
-              key={f.label}
-              href={href({ status: f.value, page: undefined })}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "shrink-0 rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors",
-                active
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card hover:bg-muted",
-              )}
-            >
-              {f.label}
-            </Link>
-          );
-        })}
-      </nav>
 
       {!belts.ok && result.items.length > 0 ? (
         <p role="status" className="text-muted-foreground flex items-start gap-2 text-sm">
@@ -149,71 +164,114 @@ export default async function StudentsPage({
       ) : null}
 
       {result.items.length === 0 ? (
-        <div className="bg-card rounded-xl border p-8 text-center">
-          <p className="font-semibold">
-            {q || status
+        <StudentsEmptyState
+          title={
+            q || status
               ? "Nenhum aluno encontrado com esses filtros."
               : archived
                 ? "Nenhum aluno arquivado."
-                : "Nenhum aluno cadastrado ainda."}
-          </p>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {q || status
+                : "Nenhum aluno cadastrado ainda."
+          }
+          description={
+            q || status
               ? "Confira a busca ou mostre todos os alunos."
               : archived
                 ? "Quando um aluno for arquivado, ele aparece aqui."
                 : can.editStudents(membership.role)
                   ? "Cadastre o primeiro aluno para começar."
-                  : "Quando a equipe cadastrar alunos, eles aparecem aqui."}
-          </p>
-          {q || status ? (
-            <Button asChild variant="outline" className="mt-4 h-10">
-              <Link href={archived ? `${base}?archived=1` : base}>Mostrar todos</Link>
-            </Button>
-          ) : null}
-        </div>
+                  : "Quando a equipe cadastrar alunos, eles aparecem aqui."
+          }
+          action={
+            q || status ? (
+              <Button asChild variant="outline" className="h-11 rounded-full px-5">
+                <Link href={archived ? `${base}?archived=1` : base}>Mostrar todos</Link>
+              </Button>
+            ) : null
+          }
+        />
       ) : (
+        // Celular: um cartão por aluno. A partir de 768 px: uma tabela leve num cartão só, com o
+        // cabeçalho das colunas (só visual: cada linha já diz o que é cada coisa).
         // min-w-0: um nome comprido (truncate) não pode alargar a coluna da página no celular.
-        <ul className="bg-card min-w-0 divide-y rounded-xl border">
-          {result.items.map((s) => {
-            const age = ageOn(s.birthDate, today);
-            const shown = displayBelt(
-              belts.ok ? belts.value.get(s.id) : undefined,
-              s.declaredBelt,
-              s.declaredDegree,
-            );
-            return (
-              <li key={s.id}>
-                <Link
-                  href={`${base}/${s.id}`}
-                  className="hover:bg-muted/60 focus-visible:bg-muted/60 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5"
+        <div className="md:bg-card md:shadow-card md:ring-foreground/[0.06] min-w-0 md:overflow-hidden md:rounded-(--radius-card) md:ring-1">
+          <div
+            aria-hidden
+            className={cn(
+              ROW_GRID,
+              "text-muted-foreground border-border/70 hidden border-b px-6 py-3 text-[0.8125rem] font-semibold md:grid",
+            )}
+          >
+            <span className="col-span-2">Aluno</span>
+            <span>Idade</span>
+            <span>Faixa</span>
+            <span>Status</span>
+            <span />
+          </div>
+          <ul className="md:divide-border/70 grid gap-3 md:gap-0 md:divide-y">
+            {result.items.map((s) => {
+              const age = ageOn(s.birthDate, today);
+              const ageLabel = age === 1 ? "1 ano" : `${age} anos`;
+              const shown = displayBelt(
+                belts.ok ? belts.value.get(s.id) : undefined,
+                s.declaredBelt,
+                s.declaredDegree,
+              );
+              return (
+                <li
+                  key={s.id}
+                  className="bg-card shadow-card ring-foreground/[0.06] rounded-2xl ring-1 md:rounded-none md:bg-transparent md:shadow-none md:ring-0"
                 >
-                  <span className="min-w-0 flex-1 basis-48">
-                    <span className="block truncate font-semibold">{s.fullName}</span>
-                    <span className="text-muted-foreground block text-sm tabular-nums">
-                      Matrícula {formatRegistration(s.registrationNumber)},{" "}
-                      {age === 1 ? "1 ano" : `${age} anos`}
+                  <Link
+                    href={`${base}/${s.id}`}
+                    className={cn(
+                      ROW_GRID,
+                      "group/row hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-ring/50 rounded-2xl px-4 py-3.5 transition-colors duration-150 outline-none focus-visible:ring-3 md:rounded-none md:px-6",
+                    )}
+                  >
+                    <InitialsAvatar
+                      name={s.fullName}
+                      className="row-span-2 size-11 self-center md:row-span-1"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.9375rem] font-bold">
+                        {s.fullName}
+                      </span>
+                      <span className="text-muted-foreground block text-sm tabular-nums">
+                        Matrícula {formatRegistration(s.registrationNumber)}
+                        <span className="md:hidden">, {ageLabel}</span>
+                      </span>
                     </span>
-                  </span>
-                  <span className="flex basis-40 flex-wrap items-center gap-x-2 gap-y-1">
-                    <BeltChip belt={shown.belt} degree={shown.degree} />
-                    {shown.declared ? (
-                      <span className="text-muted-foreground text-xs">declarada</span>
-                    ) : null}
-                  </span>
-                  <StudentStatusBadge status={s.status} />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="hidden text-sm tabular-nums md:block">{ageLabel}</span>
+                    {/* Celular: faixa e status juntos, na segunda linha. Computador: cada um na sua coluna. */}
+                    <span className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 md:contents">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <BeltChip belt={shown.belt} degree={shown.degree} />
+                        {shown.declared ? (
+                          <span className="text-muted-foreground text-xs">declarada</span>
+                        ) : null}
+                      </span>
+                      <StudentStatusBadge status={s.status} className="justify-self-start" />
+                    </span>
+                    <ChevronRight
+                      className="text-muted-foreground col-start-3 row-start-1 size-5 self-center justify-self-end transition-transform duration-150 group-hover/row:translate-x-0.5 motion-reduce:transition-none md:col-start-auto md:row-start-auto"
+                      aria-hidden
+                    />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
       {result.pages > 1 ? (
         <nav aria-label="Paginação" className="flex items-center justify-between gap-3">
           {page > 1 ? (
-            <Button asChild variant="outline" className="h-10">
-              <Link href={href({ page: String(page - 1) })}>Anterior</Link>
+            <Button asChild variant="outline" className="bg-card h-11 rounded-full px-4">
+              <Link href={href({ page: String(page - 1) })}>
+                <ChevronLeft aria-hidden />
+                Anterior
+              </Link>
             </Button>
           ) : (
             <span />
@@ -222,8 +280,11 @@ export default async function StudentsPage({
             Página {page} de {result.pages}
           </span>
           {page < result.pages ? (
-            <Button asChild variant="outline" className="h-10">
-              <Link href={href({ page: String(page + 1) })}>Próxima</Link>
+            <Button asChild variant="outline" className="bg-card h-11 rounded-full px-4">
+              <Link href={href({ page: String(page + 1) })}>
+                Próxima
+                <ChevronRight aria-hidden />
+              </Link>
             </Button>
           ) : (
             <span />
@@ -233,9 +294,14 @@ export default async function StudentsPage({
 
       <p className="text-sm">
         <Link
-          className="text-primary underline-offset-4 hover:underline"
+          className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
           href={archived ? base : `${base}?archived=1`}
         >
+          {archived ? (
+            <ArrowLeft className="size-4" aria-hidden />
+          ) : (
+            <Archive className="size-4" aria-hidden />
+          )}
           {archived ? "Voltar para a lista principal" : "Ver alunos arquivados"}
         </Link>
       </p>

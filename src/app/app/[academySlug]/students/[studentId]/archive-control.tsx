@@ -28,7 +28,12 @@ export function ArchiveControl({ slug, studentId, archived }: Props) {
       {archived ? (
         <form action={formAction}>
           <input type="hidden" name="intent" value="unarchive" />
-          <SubmitButton variant="outline" pendingLabel="Desarquivando…" autoFocus={justChanged}>
+          <SubmitButton
+            variant="outline"
+            pendingLabel="Desarquivando…"
+            autoFocus={justChanged}
+            className="h-11 rounded-full px-4"
+          >
             <ArchiveRestore aria-hidden />
             Desarquivar aluno
           </SubmitButton>
@@ -40,7 +45,7 @@ export function ArchiveControl({ slug, studentId, archived }: Props) {
           description="O histórico fica guardado. Você pode desarquivar depois."
           action={formAction}
           fields={{ intent: "archive" }}
-          triggerClassName="h-11 px-4"
+          triggerClassName="h-11 rounded-full px-4"
           autoFocusTrigger={justChanged}
         >
           <Archive aria-hidden />

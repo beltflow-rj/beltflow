@@ -63,7 +63,7 @@ export function IssueCertificate({
         <form
           key={state.attempt}
           action={formAction}
-          className="grid gap-3 rounded-lg border p-3"
+          className="grid gap-3 rounded-2xl border p-4"
           aria-label={`Emitir certificado: ${label}`}
         >
           <input type="hidden" name="requestId" value={requestId} />

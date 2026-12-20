@@ -306,7 +306,7 @@ export function ApproveForm({
           ) : null}
         </SelectField>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <SelectField
             label="Grau"
             hint={
@@ -337,7 +337,7 @@ export function ApproveForm({
         </div>
 
         {chosenStep ? (
-          <div className="grid gap-2 rounded-lg border p-3 text-sm">
+          <div className="grid gap-2 rounded-2xl border p-4 text-sm">
             <p>
               <SituationBadge
                 situation={chosenStep.situation}
@@ -462,7 +462,7 @@ export function ApproveForm({
       <ApproverWarnings warnings={warnings} />
 
       {confirming ? (
-        <div className="grid gap-3 rounded-lg border p-4">
+        <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p id={sentenceId} className="font-semibold">
             {sentence}
           </p>
@@ -482,6 +482,7 @@ export function ApproveForm({
           <div className="flex flex-wrap gap-3">
             <SubmitButton
               ref={confirmRef}
+              variant="action"
               pendingLabel="Aprovando…"
               disabled={isPending}
               aria-describedby={[
@@ -521,7 +522,12 @@ export function ApproveForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton ref={submitRef} pendingLabel="Aprovando…" disabled={!option}>
+          <SubmitButton
+            ref={submitRef}
+            variant="action"
+            pendingLabel="Aprovando…"
+            disabled={!option}
+          >
             <BadgeCheck aria-hidden />
             Aprovar graduação
           </SubmitButton>

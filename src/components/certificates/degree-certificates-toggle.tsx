@@ -1,12 +1,11 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useActionState, useId } from "react";
 
 import { FormMessage } from "@/components/forms/form-parts";
+import { SwitchTrack } from "@/components/ui/switch-track";
 import { setDegreeCertificatesAction } from "@/features/certificates/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import { cn } from "@/lib/utils";
 
 /**
  * Interruptor "Certificado também nos graus" de uma academia (só a equipe BeltFlow, na
@@ -37,29 +36,11 @@ export function DegreeCertificatesToggle({
           aria-checked={enabled}
           aria-labelledby={labelId}
           disabled={pending}
-          className={cn(
-            "focus-visible:ring-ring/50 relative inline-flex h-11 w-16 shrink-0 items-center rounded-full outline-none focus-visible:ring-3 disabled:opacity-60",
-          )}
+          className="focus-visible:ring-ring/50 inline-flex h-11 shrink-0 items-center rounded-full px-1 outline-none focus-visible:ring-3 disabled:opacity-60"
         >
-          <span
-            className={cn(
-              "absolute inset-x-1 h-7 rounded-full border transition-colors",
-              // Desligado com borda visível (3:1 com o fundo), não só um cinza claro sobre branco.
-              enabled ? "bg-primary border-primary" : "bg-muted border-muted-foreground/60",
-            )}
-            aria-hidden
-          />
-          <span
-            className={cn(
-              "bg-background relative flex size-6 items-center justify-center rounded-full border shadow-sm transition-transform",
-              enabled ? "translate-x-8" : "border-foreground/40 translate-x-2",
-            )}
-            aria-hidden
-          >
-            {pending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-          </span>
+          <SwitchTrack on={enabled} pending={pending} />
         </button>
-        <span id={labelId} className="text-sm">
+        <span id={labelId} className="text-sm font-medium">
           <span className="sr-only">{academyName}: </span>
           Certificado também nos graus
           <span className="text-muted-foreground block text-xs">

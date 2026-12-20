@@ -14,6 +14,7 @@ import {
   supabaseAs,
   SUPER_ADMIN,
   todayInAcademy,
+  openAppMenu,
 } from "./helpers";
 
 // Executado no projeto "mobile" (Pixel 7): nenhuma página pode ter rolagem horizontal.
@@ -78,21 +79,29 @@ test("turmas e chamada cabem em 375 px, com os controles principais à vista", a
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, "demo.dono@beltflow.test", "BeltFlow2026");
 
-  // Início: o menu ganhou "Chamada" e "Turmas", e o card "Chamadas de hoje" leva à tela Chamada.
+  // Visão geral: o cabeçalho compacto (logotipo, conta e menu) e o card "Agenda de hoje", que leva à
+  // tela Chamada. O menu abre numa folha, com "Frequência", "Turmas" e o "Sair" (44 px).
   await page.goto(DEMO_BASE);
   await expectNoHorizontalOverflow(page);
-  const nav = page.getByRole("navigation", { name: "Seções da academia" });
-  for (const name of ["Chamada", "Turmas"]) {
+  await expectTapTarget(page.getByRole("link", { name: "BeltFlow, página inicial" }));
+  await expectTapTarget(page.getByRole("button", { name: "Abrir menu" }));
+  await expectTapTarget(page.locator('header a[href="/account"]'));
+  await expectWithinScreenWidth(
+    page,
+    card(page, "Agenda de hoje").getByRole("link", { name: /^Ver todas/ }),
+  );
+  const nav = await openAppMenu(page);
+  for (const name of ["Frequência", "Turmas"]) {
     await expectWithinScreenWidth(page, nav.getByRole("link", { name, exact: true }));
-    // Menu e cabeçalho com área de toque de 44 px.
+    // Menu com área de toque de 44 px.
     await expectTapTarget(nav.getByRole("link", { name, exact: true }));
   }
   await expectTapTarget(page.getByRole("button", { name: "Sair" }));
-  await expectTapTarget(page.getByRole("link", { name: "BeltFlow, página inicial" }));
-  await expectWithinScreenWidth(
-    page,
-    card(page, "Chamadas de hoje").getByRole("link", { name: /^Ver todas/ }),
-  );
+  await expectTapTarget(page.getByRole("button", { name: "Fechar menu" }));
+  // Esc fecha a folha e devolve o foco ao botão do menu.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Abrir menu" })).toBeFocused();
 
   // Tela Chamada: dia, navegação, a aula de hoje do Treino livre e a aula extra.
   await page.goto(`${DEMO_BASE}/attendance`);

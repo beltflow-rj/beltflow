@@ -1,9 +1,10 @@
 "use client";
 
-import { WifiOff } from "lucide-react";
+import { LogOut, WifiOff } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /** Texto quando o aparelho sabe que está sem rede: o pedido nem sairia, e a sessão ficaria. */
 export const SIGN_OUT_OFFLINE =
@@ -34,13 +35,22 @@ export function clearRollStorage(storage: Storage | undefined = globalThis.sessi
  * navegador apareceria e a sessão continuaria no aparelho, com a pessoa achando que saiu: aqui o
  * envio para e a mensagem diz o que fazer. Com rede (ou sem saber), segue o POST de sempre.
  */
-export function SignOutForm({ action }: { action: string }) {
+export function SignOutForm({
+  action,
+  className,
+  placement = "below",
+}: {
+  action: string;
+  className?: string;
+  /** Onde o aviso "sem conexão" aparece: abaixo do botão, ou acima (rodapé da barra lateral). */
+  placement?: "below" | "above";
+}) {
   const [offline, setOffline] = useState(false);
   return (
     <form
       method="post"
       action={action}
-      className="relative"
+      className={cn("relative", className)}
       onSubmit={(event) => {
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           event.preventDefault();
@@ -51,13 +61,21 @@ export function SignOutForm({ action }: { action: string }) {
         clearRollStorage();
       }}
     >
-      <Button type="submit" variant="outline" className="h-11">
+      <Button
+        type="submit"
+        variant="outline"
+        className="h-11 w-full justify-start gap-3 rounded-2xl px-3.5"
+      >
+        <LogOut className="size-5" aria-hidden />
         Sair
       </Button>
       {offline ? (
         <p
           role="alert"
-          className="bg-card text-destructive border-destructive/40 absolute top-full right-0 z-20 mt-2 flex w-64 items-start gap-1.5 rounded-lg border p-3 text-sm shadow-md"
+          className={cn(
+            "bg-card text-destructive border-destructive/40 absolute z-20 flex w-64 items-start gap-1.5 rounded-lg border p-3 text-sm shadow-md",
+            placement === "above" ? "bottom-full left-0 mb-2" : "top-full right-0 mt-2",
+          )}
         >
           <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
           {SIGN_OUT_OFFLINE}

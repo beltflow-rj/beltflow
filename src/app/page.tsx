@@ -10,14 +10,14 @@ export default async function HomePage() {
   const target = user ? "/app" : "/login";
 
   return (
-    <div className="relative flex flex-1 flex-col overflow-hidden bg-[#1b3a6b] text-white">
+    <div className="bg-background text-foreground relative flex flex-1 flex-col overflow-hidden">
       {/* Grafismo da marca: a linha de fluxo, contida na faixa inferior (decorativo). */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 overflow-hidden sm:h-72"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 overflow-hidden sm:h-72 dark:hidden"
       >
         <Image
-          src="/brand/beltflow-grafismo-azul.svg"
+          src="/brand/beltflow-grafismo-nevoa.svg"
           alt=""
           width={1600}
           height={900}
@@ -27,11 +27,11 @@ export default async function HomePage() {
         />
       </div>
       <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-6">
-        <Logo tone="white" height={30} />
+        <Logo height={30} />
         <Button
           asChild
           variant="ghost"
-          className="h-11 text-white hover:bg-white/10 hover:text-white"
+          className="text-brand hover:bg-brand-soft hover:text-brand h-11"
         >
           <Link href={target}>{user ? "Abrir o painel" : "Entrar"}</Link>
         </Button>
@@ -43,14 +43,14 @@ export default async function HomePage() {
         <h1 className="max-w-3xl text-5xl leading-[1.04] font-extrabold tracking-tight sm:text-7xl">
           Menos burocracia. Mais Jiu-Jitsu.
         </h1>
-        <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#d6e0f0]">
+        <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed">
           Alunos, presença, graduação e mensalidades da sua academia num lugar só. Em fase piloto,
           com acesso por convite.
         </p>
         <div className="mt-10 flex flex-wrap gap-3">
           <Button
             asChild
-            className="h-12 bg-white px-6 text-base font-bold text-[#1b3a6b] hover:bg-white/90"
+            className="bg-brand hover:bg-navy-deep dark:hover:bg-brand/85 h-12 px-6 text-base font-bold text-white dark:text-[#0b1424]"
           >
             <Link href={target}>{user ? "Abrir o painel" : "Entrar"}</Link>
           </Button>
@@ -58,7 +58,7 @@ export default async function HomePage() {
             <Button
               asChild
               variant="outline"
-              className="h-12 border-white/40 bg-transparent px-6 text-base text-white hover:bg-white/10 hover:text-white"
+              className="border-highlight-border text-brand hover:bg-brand-soft hover:text-brand h-12 bg-white px-6 text-base dark:bg-transparent"
             >
               <Link href="/signup">Criar conta</Link>
             </Button>

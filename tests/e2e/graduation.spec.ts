@@ -20,6 +20,7 @@ import {
   todayInAcademy,
   uniqueSuffix,
   waitForHydration,
+  openAppMenu,
 } from "./helpers";
 
 // Sprint 04 — graduação (plano, seção 8, lista do Playwright; critérios A1, A4, A5, A7, A8, A10).
@@ -341,7 +342,7 @@ test.describe("Sprint 04 — critérios numa academia criada pelo teste", () => 
     await loginAs(page, ownerEmail, PASSWORD);
     await atPhoneWidth(page, isMobile);
     await page.goto(graduationUrl(base));
-    await expect(page.getByRole("heading", { level: 1, name: "Graduação" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Graduações" })).toBeVisible();
     const notice = page.getByRole("status").filter({ hasText: NOT_REVIEWED_TEXT });
     await expect(notice).toBeVisible();
     await expect(studentCard(page, "Sem critério definido", studentName)).toBeVisible();
@@ -951,7 +952,7 @@ test.describe("Sprint 04 — quem não aprova", () => {
     await atPhoneWidth(page, isMobile);
     await page.goto(graduationUrl());
     const main = page.getByRole("main");
-    await expect(page.getByRole("heading", { level: 1, name: "Graduação" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Graduações" })).toBeVisible();
     await expect(
       listRegion(page, "Prontos para avaliação").getByRole("listitem").first(),
     ).toBeVisible();
@@ -999,7 +1000,10 @@ test.describe("Sprint 04 — quem não aprova", () => {
     // Início sem o card e menu sem o item.
     await page.goto(DEMO_BASE);
     await expect(card(page, "Graduação")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Graduação", exact: true })).toHaveCount(0);
+    // No celular, o menu fica numa folha: abre para conferir o item.
+    const menu = await openAppMenu(page);
+    await expect(menu.getByRole("link", { name: "Graduações", exact: true })).toHaveCount(0);
+    await expect(menu.getByRole("link", { name: "Certificados", exact: true })).toHaveCount(0);
 
     // Ficha: a faixa atual no cabeçalho, sem a seção Graduação.
     await page.goto(studentUrl(marco));

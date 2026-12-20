@@ -10,10 +10,16 @@ import { Label } from "@/components/ui/label";
 import type { ActionState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
+/**
+ * Botão de envio do formulário, em pílula como os botões do design v2. `variant="action"` é a ação
+ * principal laranja da tela (uma por tela, no máximo: o envio principal de uma página de cadastro ou
+ * da aprovação); os salvar de dentro das telas ficam no azul-marinho padrão.
+ */
 export function SubmitButton({
   children,
   pendingLabel = "Aguarde…",
   className,
+  variant,
   ...props
 }: ComponentProps<typeof Button> & { pendingLabel?: string }) {
   const { pending } = useFormStatus();
@@ -22,10 +28,12 @@ export function SubmitButton({
   return (
     <Button
       {...props}
+      variant={variant}
       type="submit"
       disabled={pending || props.disabled}
       aria-disabled={pending || props.disabled}
-      className={cn("h-11 px-4", className)}
+      // A variante laranja já traz a altura (48 px) e o respiro dela.
+      className={cn(variant === "action" ? null : "h-11 rounded-full px-5", className)}
     >
       {pending ? (
         <>

@@ -1,7 +1,8 @@
-import { TriangleAlert } from "lucide-react";
+import { Award, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { StatIcon } from "@/components/app/stat-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getEligibility } from "@/lib/data/graduation";
@@ -16,9 +17,12 @@ import { loadSection } from "@/lib/sections";
 function GraduationCardShell({ children }: { children: ReactNode }) {
   return (
     <Card className="min-w-0">
-      <CardHeader>
+      <CardHeader className="flex items-center gap-3">
+        <StatIcon tone="purple">
+          <Award />
+        </StatIcon>
         <CardTitle>
-          <h2 className="text-lg">Graduação</h2>
+          <h2 className="text-lg font-bold">Graduação</h2>
         </CardTitle>
       </CardHeader>
       {children}

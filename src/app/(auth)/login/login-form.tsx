@@ -34,7 +34,9 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
         required
         errors={state.fieldErrors?.password}
       />
-      <SubmitButton pendingLabel="Entrando…">Entrar</SubmitButton>
+      <SubmitButton variant="action" className="mt-1 h-12 w-full" pendingLabel="Entrando…">
+        Entrar
+      </SubmitButton>
     </form>
   );
 }

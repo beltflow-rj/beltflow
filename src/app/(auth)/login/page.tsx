@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeNextPath } from "@/lib/validations/schemas";
 
@@ -18,23 +19,20 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const errorKey = typeof params.error === "string" ? params.error : undefined;
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
+      <CardHeader className="gap-2">
         <CardTitle>
-          <h1 className="text-2xl">Entrar</h1>
+          <AuthTitle>Entrar</AuthTitle>
         </CardTitle>
-        <CardDescription>Acesse o painel da sua academia.</CardDescription>
+        <CardDescription className="text-base">Acesse o painel da sua academia.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <LoginForm next={next} initialError={errorKey ? ERRORS[errorKey] : undefined} />
-        <div className="flex flex-wrap justify-between gap-2 text-sm">
-          <Link className="text-primary underline-offset-4 hover:underline" href="/forgot-password">
+        <div className="flex flex-wrap justify-between gap-x-4 text-sm">
+          <Link className={authLinkClass} href="/forgot-password">
             Esqueci minha senha
           </Link>
-          <Link
-            className="text-primary underline-offset-4 hover:underline"
-            href={`/signup?next=${encodeURIComponent(next)}`}
-          >
+          <Link className={authLinkClass} href={`/signup?next=${encodeURIComponent(next)}`}>
             Criar conta
           </Link>
         </div>

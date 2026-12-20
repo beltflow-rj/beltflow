@@ -22,7 +22,7 @@ import { canApproveGraduation } from "@/lib/permissions/roles";
 import { STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { BackLink, Notice } from "../parts";
+import { Notice, StudentPageHeader } from "../parts";
 import { ConfirmBeltForm, type TrackLevels } from "./confirm-form";
 
 export const metadata: Metadata = { title: "Confirmar faixa atual" };
@@ -55,21 +55,17 @@ export default async function ConfirmBeltPage({
   const situation = rows[0]?.situation;
 
   const header = (
-    <>
-      <BackLink href={back}>Ficha do aluno</BackLink>
-      <div className="min-w-0">
-        <h1 className="text-3xl break-words">Confirmar faixa atual</h1>
-        <p className="mt-1 text-sm font-semibold break-words">{student.fullName}</p>
-        <p className="text-muted-foreground text-sm tabular-nums">
-          {studentMetaLine(student.registrationNumber, student.birthDate, today)}
-        </p>
-      </div>
-    </>
+    <StudentPageHeader
+      backHref={back}
+      title="Confirmar faixa atual"
+      name={student.fullName}
+      meta={studentMetaLine(student.registrationNumber, student.birthDate, today)}
+    />
   );
 
   if (situation === "not_graduable" || student.archived) {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice tone="warning">
           <p>
@@ -84,12 +80,12 @@ export default async function ConfirmBeltPage({
 
   if (situation !== "to_confirm") {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice>
           <p>{translateDbError({ message: "belt_already_confirmed" })}</p>
         </Notice>
-        <Button asChild className="h-11 w-fit px-4">
+        <Button asChild className="h-11 w-fit rounded-full px-5">
           <Link href={approveGraduationPath(academy.slug, student.id)}>
             <BadgeCheck aria-hidden />
             Aprovar graduação
@@ -101,13 +97,13 @@ export default async function ConfirmBeltPage({
 
   if (!profile || !profile.active || !profile.belt) {
     return (
-      <div className="mt-2 grid max-w-2xl gap-6">
+      <div className="grid max-w-2xl gap-6">
         {header}
         <Notice tone="warning">
           <p>{translateDbError({ message: "approver_profile_required" })}</p>
           <p>Peça ao dono para revisar a sua ficha em Professores.</p>
         </Notice>
-        <Button asChild variant="outline" className="h-11 w-fit px-4">
+        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
           <Link href={`/app/${academy.slug}/instructors`}>
             <Users aria-hidden />
             Professores
@@ -126,12 +122,14 @@ export default async function ConfirmBeltPage({
   }
 
   return (
-    <div className="mt-2 grid max-w-2xl gap-6">
+    <div className="grid max-w-2xl gap-6">
       {header}
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-lg">Ponto de partida do histórico</h2>
+            <h2 className="text-xl font-extrabold tracking-[-0.02em]">
+              Ponto de partida do histórico
+            </h2>
           </CardTitle>
           <CardDescription>
             Isto não é uma graduação: registra a faixa que o aluno já tem hoje, a partir da qual o

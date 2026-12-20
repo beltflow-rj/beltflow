@@ -14,6 +14,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { ClassArchiveControl } from "@/components/classes/class-archive-control";
 import {
   ageRangeWarning,
@@ -58,7 +59,7 @@ const ENROLL_ANCHOR = "matricular-aluno";
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <CardTitle>
-      <h2 className="text-lg">{children}</h2>
+      <h2 className="text-lg font-extrabold tracking-[-0.02em]">{children}</h2>
     </CardTitle>
   );
 }
@@ -66,7 +67,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 function Callout({ tone, children }: { tone: "info" | "warning"; children: ReactNode }) {
   const Icon = tone === "info" ? Info : TriangleAlert;
   return (
-    <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+    <div role="status" className="bg-muted flex items-start gap-2 rounded-2xl p-3.5 text-sm">
       <Icon
         className={cn("mt-0.5 size-4 shrink-0", tone === "info" ? "text-info" : "text-warning")}
         aria-hidden
@@ -131,10 +132,10 @@ export default async function ClassPage({
   const listHref = cls.archived ? `${classesPath(slug)}?archived=1` : classesPath(slug);
 
   return (
-    <div className="mt-2 grid gap-6">
+    <div className="grid gap-6 lg:gap-8">
       <Link
         href={listHref}
-        className="text-primary inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"
+        className="text-action-ink focus-visible:ring-ring/50 -mb-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3 lg:-mb-4"
       >
         <ArrowLeft className="size-4" aria-hidden />
         {cls.archived ? "Turmas arquivadas" : "Turmas"}
@@ -147,54 +148,50 @@ export default async function ClassPage({
         </Callout>
       ) : null}
 
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">{cls.name}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {formatClassAudience(cls.audience, cls.minAge, cls.maxAge)}
-          </p>
-          <ul className="mt-3 grid gap-1.5 text-sm">
-            <li className="flex items-start gap-2">
-              <CalendarDays className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 tabular-nums">
-                <ScheduleSummary schedules={cls.schedules} />
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <User className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 break-words">
-                {instructor ? `Professor padrão: ${instructor}` : "Sem professor padrão"}
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Users className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              <span className="tabular-nums">{formatEnrollmentCount(training, cls.capacity)}</span>
-            </li>
-          </ul>
-        </div>
-        {canManage || (canEnroll && cls.enrollments.length > 0) ? (
-          <div className="flex flex-wrap items-start gap-3">
-            {canEnroll && cls.enrollments.length > 0 ? (
-              <Button asChild className="h-11 px-4">
-                <a href={`#${ENROLL_ANCHOR}`}>
-                  <UserPlus aria-hidden />
-                  Matricular aluno
-                </a>
-              </Button>
-            ) : null}
-            {canManage && !cls.archived ? (
+      <div className="grid min-w-0 gap-4">
+        <PageHeader
+          title={cls.name}
+          description={formatClassAudience(cls.audience, cls.minAge, cls.maxAge)}
+          action={
+            canEnroll && cls.enrollments.length > 0 ? (
+              <ActionLink href={`#${ENROLL_ANCHOR}`} icon={<UserPlus aria-hidden />}>
+                Matricular aluno
+              </ActionLink>
+            ) : null
+          }
+        />
+        {/* Ações secundárias numa linha própria: no celular, quebram sem alargar a página. */}
+        {canManage ? (
+          <div className="flex min-w-0 flex-wrap items-start gap-3">
+            {cls.archived ? null : (
               <Button asChild variant="outline" className="h-11 px-4">
                 <Link href={editClassPath(slug, cls.id)}>
                   <Pencil aria-hidden />
                   Editar turma
                 </Link>
               </Button>
-            ) : null}
-            {canManage ? (
-              <ClassArchiveControl slug={slug} classId={cls.id} archived={cls.archived} />
-            ) : null}
+            )}
+            <ClassArchiveControl slug={slug} classId={cls.id} archived={cls.archived} />
           </div>
         ) : null}
+        <ul className="flex min-w-0 flex-wrap gap-2 text-sm">
+          <li className="bg-card shadow-card flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2">
+            <CalendarDays className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 tabular-nums">
+              <ScheduleSummary schedules={cls.schedules} />
+            </span>
+          </li>
+          <li className="bg-card shadow-card flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2">
+            <User className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">
+              {instructor ? `Professor padrão: ${instructor}` : "Sem professor padrão"}
+            </span>
+          </li>
+          <li className="bg-card shadow-card flex items-start gap-2 rounded-2xl px-3.5 py-2">
+            <Users className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="tabular-nums">{formatEnrollmentCount(training, cls.capacity)}</span>
+          </li>
+        </ul>
       </div>
 
       {/*
@@ -256,7 +253,9 @@ export default async function ClassPage({
                       key={s.id}
                       className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5 first:pt-0 last:pb-0"
                     >
-                      <span className="font-medium">{WEEKDAY_LABELS[s.weekday] ?? s.weekday}</span>
+                      <span className="font-semibold">
+                        {WEEKDAY_LABELS[s.weekday] ?? s.weekday}
+                      </span>
                       <span className="text-sm tabular-nums">
                         {formatTimeRange(s.startTime, s.endTime)}{" "}
                         <span className="text-muted-foreground">({s.durationMinutes} min)</span>
@@ -268,7 +267,7 @@ export default async function ClassPage({
               {canManage && !cls.archived ? (
                 <Link
                   href={editClassPath(slug, cls.id)}
-                  className="text-primary inline-flex min-h-11 w-fit items-center text-sm font-semibold underline underline-offset-4"
+                  className="text-action-ink inline-flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4"
                 >
                   Mudar a grade
                 </Link>
@@ -322,9 +321,9 @@ export default async function ClassPage({
               {can.takeAttendance(role) && !cls.archived ? (
                 <Link
                   href={attendancePath(slug)}
-                  className="text-primary inline-flex min-h-11 w-fit items-center text-sm font-semibold underline underline-offset-4"
+                  className="text-action-ink inline-flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4"
                 >
-                  Ir para a Chamada de hoje
+                  Ir para a Frequência de hoje
                 </Link>
               ) : null}
             </CardContent>

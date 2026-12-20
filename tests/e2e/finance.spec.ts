@@ -104,7 +104,7 @@ test.describe("Sprint 05 — papéis no financeiro (F4)", () => {
     }
     await loginAs(page, DEMO.instructor);
     await page.goto(DEMO_BASE);
-    await expect(nav(page).getByRole("link", { name: "Chamada" })).toBeVisible();
+    await expect(nav(page).getByRole("link", { name: "Frequência" })).toBeVisible();
     await expect(nav(page).getByRole("link", { name: "Financeiro" })).toHaveCount(0);
   });
 
@@ -128,7 +128,7 @@ test.describe("Sprint 05 — papéis no financeiro (F4)", () => {
     }
 
     await page.goto(DEMO_BASE);
-    await expect(page.getByRole("heading", { level: 2, name: "Chamadas de hoje" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Agenda de hoje" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Painel da academia" })).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText("R$");
 
@@ -1242,7 +1242,7 @@ test.describe("Sprint 05 — painel da academia (F6)", () => {
 
     await loginAs(page, DEMO.instructor);
     await page.goto(DEMO_BASE);
-    await expect(page.getByRole("heading", { level: 2, name: "Chamadas de hoje" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Agenda de hoje" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Painel da academia" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Mensalidades" })).toHaveCount(0);
   });

@@ -33,6 +33,8 @@ type Props = {
   enrollHref: string | null;
   /** Aviso de prazo ou de chamada fechada, mostrado depois da lista. */
   notice?: ReactNode;
+  /** Dados da aula (cabeçalho da página): acima da lista no celular, à esquerda no computador. */
+  aside?: ReactNode;
 };
 
 /**

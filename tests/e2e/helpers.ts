@@ -51,8 +51,31 @@ export function formAlert(page: Page) {
   return page.locator("form [role=alert]");
 }
 
+/**
+ * Abre o menu do app quando ele está recolhido (design v2: no celular e no tablet, a barra lateral
+ * fica numa folha atrás do botão "Abrir menu"; no computador, ela já está à vista). Devolve o menu.
+ */
+export async function openAppMenu(page: Page, name = "Seções da academia"): Promise<Locator> {
+  const nav = page.getByRole("navigation", { name });
+  const trigger = page.getByRole("button", { name: "Abrir menu" });
+  if (!(await nav.isVisible()) && (await trigger.isVisible())) {
+    await waitForHydration(trigger);
+    await trigger.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  }
+  await expect(nav).toBeVisible();
+  return nav;
+}
+
 export async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Sair" }).click();
+  const button = page.getByRole("button", { name: "Sair" });
+  const trigger = page.getByRole("button", { name: "Abrir menu" });
+  // No celular, o "Sair" fica no rodapé do menu (folha lateral).
+  if (!(await button.isVisible()) && (await trigger.isVisible())) {
+    await waitForHydration(trigger);
+    await trigger.click();
+  }
+  await button.click();
   await expect(page).toHaveURL(/\/login/);
 }
 

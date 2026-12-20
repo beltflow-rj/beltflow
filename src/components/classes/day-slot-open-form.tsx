@@ -3,6 +3,7 @@
 import { ClipboardList } from "lucide-react";
 import { useActionState, useEffect, useRef } from "react";
 
+import { HighlightArrow, highlightButtonClass } from "@/components/app/highlight-card";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { openSessionAction } from "@/features/attendance/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
@@ -21,6 +22,7 @@ export function DaySlotOpenForm({
   sessionDate,
   context,
   className,
+  tone = "default",
 }: {
   slug: string;
   classId: string;
@@ -29,6 +31,8 @@ export function DaySlotOpenForm({
   /** Complemento para leitor de tela: "Treino livre, 07:00–08:00". */
   context: string;
   className?: string;
+  /** "highlight": pílula branca com seta, para o cartão de destaque (fundo azul-marinho). */
+  tone?: "default" | "highlight";
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) => settleFormAction(() => openSessionAction(slug, prev, formData)),
@@ -45,13 +49,26 @@ export function DaySlotOpenForm({
       <input type="hidden" name="classId" value={classId} />
       <input type="hidden" name="scheduleId" value={scheduleId} />
       <input type="hidden" name="sessionDate" value={sessionDate} />
-      <SubmitButton pendingLabel="Abrindo…" className="w-full sm:w-fit">
-        <ClipboardList aria-hidden />
-        Abrir chamada
-        <span className="sr-only">: {context}</span>
-      </SubmitButton>
+      {tone === "highlight" ? (
+        <SubmitButton pendingLabel="Abrindo…" className={cn(highlightButtonClass, "w-fit")}>
+          Abrir chamada
+          <span className="sr-only">: {context}</span>
+          <HighlightArrow />
+        </SubmitButton>
+      ) : (
+        <SubmitButton pendingLabel="Abrindo…" className="w-full sm:w-fit">
+          <ClipboardList aria-hidden />
+          Abrir chamada
+          <span className="sr-only">: {context}</span>
+        </SubmitButton>
+      )}
       {state.status === "error" ? (
-        <div ref={messageRef} tabIndex={-1} className="rounded-lg">
+        // No cartão de destaque, a mensagem ganha fundo claro (o vermelho não lê no azul-marinho).
+        <div
+          ref={messageRef}
+          tabIndex={-1}
+          className={cn("rounded-lg", tone === "highlight" && "bg-card max-w-md")}
+        >
           <FormMessage state={state} />
         </div>
       ) : null}

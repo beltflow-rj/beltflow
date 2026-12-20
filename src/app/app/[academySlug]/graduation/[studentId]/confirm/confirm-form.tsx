@@ -270,7 +270,7 @@ export function ConfirmBeltForm({
           <option value="adults">{TRACK_LABELS.adults} (16 anos ou mais no ano)</option>
         </SelectField>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <SelectField
             label="Faixa"
             errors={err("levelId")}
@@ -302,7 +302,7 @@ export function ConfirmBeltForm({
           </Notice>
         ) : null}
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <Field
             label="Na faixa desde"
             type="date"
@@ -377,7 +377,7 @@ export function ConfirmBeltForm({
       <ApproverWarnings warnings={warnings} />
 
       {confirming && level && degree !== null ? (
-        <div className="grid gap-3 rounded-lg border p-4">
+        <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p id={sentenceId} className="font-semibold">
             {confirmSentence(studentName, level.belt, degree, getValues("beltSince"))}
           </p>
@@ -397,6 +397,7 @@ export function ConfirmBeltForm({
           <div className="flex flex-wrap gap-3">
             <SubmitButton
               ref={confirmRef}
+              variant="action"
               pendingLabel="Confirmando…"
               disabled={isPending}
               aria-describedby={[
@@ -436,7 +437,7 @@ export function ConfirmBeltForm({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          <SubmitButton ref={submitRef} pendingLabel="Confirmando…">
+          <SubmitButton ref={submitRef} variant="action" pendingLabel="Confirmando…">
             <BadgeCheck aria-hidden />
             Confirmar faixa atual
           </SubmitButton>

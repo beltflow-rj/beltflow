@@ -14,7 +14,9 @@ export function AcceptInvitationForm({ token }: { token: string }) {
   return (
     <form action={action} className="grid gap-3">
       <FormMessage state={state} />
-      <SubmitButton pendingLabel="Aceitando…">Aceitar convite</SubmitButton>
+      <SubmitButton variant="action" className="h-12 w-full" pendingLabel="Aceitando…">
+        Aceitar convite
+      </SubmitButton>
     </form>
   );
 }

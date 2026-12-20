@@ -1,12 +1,6 @@
-import { Logo } from "@/components/brand/logo";
+import { AuthFrame } from "@/components/auth/auth-frame";
 
+/** Telas de entrada (login, criar conta, esqueci a senha): o painel da marca e o formulário. */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-      <Logo className="mb-8" height={36} />
-      <main id="conteudo" className="w-full max-w-md">
-        {children}
-      </main>
-    </div>
-  );
+  return <AuthFrame>{children}</AuthFrame>;
 }

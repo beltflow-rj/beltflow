@@ -1,22 +1,30 @@
 "use client";
 
-import { PageError } from "@/components/app/page-error";
+import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/errors/error-text";
 import { Logo } from "@/components/brand/logo";
+import { RetryActions } from "@/components/errors/error-actions";
+import { ErrorScene } from "@/components/errors/error-scene";
 
 /**
  * Erro inesperado fora das páginas da academia (login, conta, plataforma): a página inteira troca
- * por este aviso, com o logotipo e as mesmas saídas da página de erro da academia ("Tentar de
- * novo" e "Voltar ao início"). Os formulários sem conexão não chegam aqui (settledAction).
+ * por este aviso, com o logotipo, o Beltinho triste e as mesmas saídas da página de erro da
+ * academia ("Tentar de novo" e "Voltar ao início"). Os formulários sem conexão não chegam aqui
+ * (settledAction).
  */
 export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
   return (
-    <main
-      id="conteudo"
-      role="alert"
-      className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center"
-    >
-      <Logo href="/app" height={28} />
-      <PageError retry={retry} home="/app" centered />
-    </main>
+    <div className="flex flex-1 flex-col px-4 py-6 sm:px-8 sm:py-8">
+      <Logo href="/app" height={30} />
+      <main id="conteudo" className="flex flex-1 items-center justify-center py-10">
+        <ErrorScene
+          role="alert"
+          pose="tristeza"
+          title={PAGE_ERROR_TITLE}
+          text={PAGE_ERROR_TEXT}
+          actions={<RetryActions retry={retry} home="/app" />}
+          className="max-w-3xl"
+        />
+      </main>
+    </div>
   );
 }

@@ -1,8 +1,12 @@
-import { CalendarDays, ClipboardList, Clock, Eye } from "lucide-react";
+import { CalendarDays, ClipboardList, Clock, Eye, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 
+import { Beltinho } from "@/components/app/beltinho";
+import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { TimeRange } from "@/components/classes/time-range";
@@ -11,7 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { todayIn } from "@/lib/classes/domain";
-import { formatDayHeading, formatTimeRange } from "@/lib/classes/format";
+import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, newClassPath, rollPath } from "@/lib/classes/paths";
 import { ATTENDANCE_LOOKBACK_DAYS } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
@@ -21,35 +25,18 @@ import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { cn } from "@/lib/utils";
 
-import { attendanceDayHref, attendanceDayView } from "./day-view";
+import { dayHighlight } from "./day-highlight";
+import { attendanceDayHref, attendanceDayView, weekStripDays } from "./day-view";
 import { ExtraSessionForm } from "./extra-session-form";
 
-export const metadata: Metadata = { title: "Chamada" };
+export const metadata: Metadata = { title: "Frequência" };
 
 /** Quantos dias para trás a seção "Chamadas em aberto" olha. */
 const OPEN_SESSIONS_DAYS = 7;
 
-function DayLink({
-  href,
-  current,
-  children,
-}: {
-  href: string;
-  current: boolean;
-  children: string;
-}) {
-  return (
-    <Button
-      asChild
-      variant={current ? "default" : "outline"}
-      className={cn("h-11 px-4", current && "font-semibold")}
-    >
-      <Link href={href} aria-current={current ? "page" : undefined}>
-        {children}
-      </Link>
-    </Button>
-  );
-}
+/** Âncoras da página: o formulário "Aula extra" (ação principal) e as chamadas em aberto. */
+const EXTRA_ANCHOR = "aula-extra";
+const OPEN_SESSIONS_ANCHOR = "chamadas-em-aberto";
 
 function OpenSessionRow({
   slug,
@@ -63,9 +50,9 @@ function OpenSessionRow({
   const day = formatDayHeading(item.sessionDate, today);
   const when = `${day}, ${formatTimeRange(item.startTime, item.endTime)}`;
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4 sm:px-6">
       <div className="min-w-0 flex-1 basis-56">
-        <p className="font-semibold wrap-anywhere">{item.className}</p>
+        <p className="font-bold wrap-anywhere">{item.className}</p>
         <p className="text-muted-foreground text-sm">
           {day}, <TimeRange start={item.startTime} end={item.endTime} />
         </p>
@@ -134,48 +121,93 @@ export default async function AttendancePage({
         ? "Nenhuma turma tem aula na grade neste dia da semana. Se houve treino fora da grade, abra uma aula extra."
         : "Nenhuma turma tem aula na grade neste dia da semana.";
 
-  return (
-    <div className="mt-2 grid gap-6">
-      <div className="min-w-0">
-        <h1 className="text-3xl break-words">Chamada</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {takesAttendance
-            ? "Abra a aula e marque quem treinou. Cada toque já fica salvo."
-            : "Aulas do dia e a situação de cada chamada. Só a equipe do tatame registra presença."}
-        </p>
-      </div>
+  const highlight = dayHighlight({
+    slots,
+    openSessions: openSessions.length,
+    isToday: view.date === today,
+    takesAttendance,
+    now: new Date(),
+  });
+  const highlightAction =
+    highlight?.action?.kind === "openSessions" ? (
+      <HighlightLink href={`#${OPEN_SESSIONS_ANCHOR}`}>Ver as chamadas</HighlightLink>
+    ) : highlight?.action?.kind === "continue" ? (
+      <HighlightLink href={rollPath(slug, highlight.action.sessionId)}>
+        Continuar chamada<span className="sr-only">: {highlight.action.context}</span>
+      </HighlightLink>
+    ) : null;
+  const extraSession = takesAttendance && classOptions.length > 0;
 
-      <nav aria-label="Escolher o dia" className="flex flex-wrap items-end gap-2">
-        <DayLink
-          href={attendanceDayHref(slug, view.yesterday, today)}
-          current={view.current === "yesterday"}
-        >
-          Ontem
-        </DayLink>
-        <DayLink href={attendanceDayHref(slug, today, today)} current={view.current === "today"}>
-          Hoje
-        </DayLink>
-        <Form action={attendancePath(slug)} className="flex items-end gap-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="attendance-day">Outro dia</Label>
-            <Input
-              key={view.date}
-              id="attendance-day"
-              name="date"
-              type="date"
-              min={view.bounds.min}
-              max={view.bounds.max}
-              defaultValue={view.date}
-              required
-              className="h-11 w-44"
+  return (
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader
+        title="Frequência"
+        description={
+          takesAttendance
+            ? "Abra a aula e marque quem treinou. Cada toque já fica salvo."
+            : "Aulas do dia e a situação de cada chamada. Só a equipe do tatame registra presença."
+        }
+        action={
+          extraSession ? (
+            <ActionLink href={`#${EXTRA_ANCHOR}`} icon={<Plus aria-hidden />}>
+              Nova aula extra
+            </ActionLink>
+          ) : null
+        }
+      />
+
+      {/* Celular: a faixa dos dias vem antes, fora do cartão (os 7 dias cabem com 44 px cada).
+          Computador largo: o dia à esquerda e o destaque à direita. */}
+      <div
+        className={cn(
+          "grid items-start gap-6",
+          highlight && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)]",
+        )}
+      >
+        <Card className="min-w-0 gap-5 max-sm:overflow-visible max-sm:bg-transparent max-sm:py-0 max-sm:shadow-none max-sm:ring-0 sm:px-6 xl:min-h-full">
+          <nav aria-label="Escolher o dia" className="grid min-w-0 gap-5">
+            <div className="flex items-center justify-between gap-3 max-sm:sr-only">
+              <p className="text-lg font-extrabold tracking-[-0.02em]">Últimos 7 dias</p>
+              <CalendarDays className="text-muted-foreground size-5" aria-hidden />
+            </div>
+            <AttendanceWeekStrip
+              days={weekStripDays(view)}
+              hrefFor={(date) => attendanceDayHref(slug, date, today)}
             />
-          </div>
-          <Button type="submit" variant="outline" className="h-11 px-4">
-            <CalendarDays aria-hidden />
-            Ver dia
-          </Button>
-        </Form>
-      </nav>
+            <Form action={attendancePath(slug)} className="flex flex-wrap items-end gap-2">
+              <div className="grid min-w-0 flex-1 basis-40 gap-1.5">
+                <Label htmlFor="attendance-day">Outro dia</Label>
+                <Input
+                  key={view.date}
+                  id="attendance-day"
+                  name="date"
+                  type="date"
+                  min={view.bounds.min}
+                  max={view.bounds.max}
+                  defaultValue={view.date}
+                  required
+                  className="h-11"
+                />
+              </div>
+              <Button type="submit" variant="outline" className="h-11 px-4">
+                <CalendarDays aria-hidden />
+                Ver dia
+              </Button>
+            </Form>
+          </nav>
+        </Card>
+
+        {highlight ? (
+          <HighlightCard
+            eyebrow={formatDateLong(view.date)}
+            title={highlight.title}
+            description={highlight.description}
+            action={highlightAction}
+            beltinho={{ pose: highlight.pose, decorative: true }}
+            className="xl:min-h-full"
+          />
+        ) : null}
+      </div>
 
       {view.rejected ? (
         <RollNotice tone="warning">
@@ -185,16 +217,20 @@ export default async function AttendancePage({
 
       {/* Pendências de dias anteriores vêm antes do dia: num dia cheio, ficariam escondidas no fim. */}
       {openSessions.length > 0 ? (
-        <section aria-labelledby="open-sessions-title" className="grid min-w-0 gap-3">
+        <section
+          id={OPEN_SESSIONS_ANCHOR}
+          aria-labelledby="open-sessions-title"
+          className="grid min-w-0 scroll-mt-6 gap-3"
+        >
           <div>
-            <h2 id="open-sessions-title" className="text-xl">
+            <h2 id="open-sessions-title" className="text-xl font-extrabold tracking-[-0.02em]">
               Chamadas em aberto
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
               Aulas dos últimos {OPEN_SESSIONS_DAYS} dias que ainda não foram fechadas.
             </p>
           </div>
-          <ul className="bg-card min-w-0 divide-y rounded-xl border">
+          <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y rounded-(--radius-card)">
             {openSessions.map((item) => (
               <OpenSessionRow key={item.sessionId} slug={slug} item={item} today={today} />
             ))}
@@ -203,17 +239,18 @@ export default async function AttendancePage({
       ) : null}
 
       <section aria-labelledby="day-title" className="grid min-w-0 gap-3">
-        <h2 id="day-title" className="text-xl">
+        <h2 id="day-title" className="text-xl font-extrabold tracking-[-0.02em]">
           {formatDayHeading(view.date, today)}
         </h2>
         {slots.length === 0 ? (
-          <div className="bg-card rounded-xl border p-8 text-center">
-            <p className="font-semibold">
+          <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
+            <Beltinho pose="duvida" decorative className="[--beltinho-size:7.5rem]" />
+            <p className="mt-2 font-bold">
               {emptyReason === "schedules_start_later" && !noClasses
                 ? "Nenhuma aula registrada neste dia."
                 : "Nenhuma aula neste dia."}
             </p>
-            <p className="text-muted-foreground mt-1 text-sm">{emptyText}</p>
+            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{emptyText}</p>
             {managesClasses ? (
               <Button asChild variant="outline" className="mt-4 h-11 px-4">
                 <Link href={noClasses ? newClassPath(slug) : classesPath(slug)}>
@@ -223,7 +260,7 @@ export default async function AttendancePage({
             ) : null}
           </div>
         ) : (
-          <ul className="grid min-w-0 gap-3 md:grid-cols-2">
+          <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {slots.map((slot) => (
               <DaySlotCard key={`${view.date}:${slot.key}`} slug={slug} slot={slot} />
             ))}
@@ -231,11 +268,11 @@ export default async function AttendancePage({
         )}
       </section>
 
-      {takesAttendance && classOptions.length > 0 ? (
-        <Card>
+      {extraSession ? (
+        <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">
           <CardHeader>
             <CardTitle>
-              <h2 className="text-lg">Aula extra</h2>
+              <h2 className="text-lg font-extrabold tracking-[-0.02em]">Aula extra</h2>
             </CardTitle>
             <CardDescription>
               Treino fora da grade (aulão, reposição): abra a chamada com turma, dia e horário.

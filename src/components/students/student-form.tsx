@@ -132,7 +132,7 @@ export function StudentForm({
         {...register("fullName")}
       />
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid items-start gap-5 sm:grid-cols-2">
         <Field
           label="Data de nascimento"
           type="date"
@@ -158,7 +158,10 @@ export function StudentForm({
       </div>
 
       {minor ? (
-        <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+        <div
+          role="status"
+          className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+        >
           <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             Menor de 18 anos. O contato principal será o do responsável, e o aluno só fica ativo
@@ -167,7 +170,7 @@ export function StudentForm({
         </div>
       ) : null}
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid items-start gap-5 sm:grid-cols-2">
         <PhoneField
           label={minor ? "Telefone do aluno (opcional)" : "Telefone (opcional)"}
           errors={err("phone")}
@@ -184,7 +187,10 @@ export function StudentForm({
       </div>
 
       {beltLock ? (
-        <div role="note" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+        <div
+          role="note"
+          className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+        >
           <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <p>{beltLock}</p>
           {/* Valores gravados, sem mudança (o banco recusaria qualquer mudança). */}
@@ -197,7 +203,7 @@ export function StudentForm({
           />
         </div>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid items-start gap-5 sm:grid-cols-2">
           <SelectField
             label="Faixa declarada"
             hint="A faixa que o aluno informa. Não substitui a graduação oficial."
@@ -245,8 +251,13 @@ export function StudentForm({
         </>
       ) : null}
 
-      <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel={pendingLabel} disabled={isPending}>
+      <div className="border-border/70 flex flex-wrap gap-3 border-t pt-6">
+        <SubmitButton
+          variant="action"
+          pendingLabel={pendingLabel}
+          disabled={isPending}
+          className="h-12 px-6"
+        >
           {isPending ? (
             <>
               <LoaderCircle className="animate-spin" aria-hidden />
@@ -260,7 +271,7 @@ export function StudentForm({
         </SubmitButton>
         <Link
           href={cancelHref}
-          className="text-primary inline-flex h-11 items-center px-2 text-sm font-semibold underline-offset-4 hover:underline"
+          className="hover:bg-muted focus-visible:ring-ring/50 inline-flex h-12 items-center rounded-full px-5 text-base font-bold outline-none focus-visible:ring-3"
         >
           Cancelar
         </Link>

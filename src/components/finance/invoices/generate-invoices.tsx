@@ -85,10 +85,16 @@ export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
   return (
     <section
       aria-labelledby="generate-title"
-      className={cn("bg-card grid rounded-xl border", compact ? "gap-1 px-4 py-3" : "gap-3 p-4")}
+      className={cn(
+        "bg-card shadow-card ring-foreground/[0.06] grid rounded-(--radius-card) ring-1",
+        compact ? "gap-1 px-5 py-4 sm:px-6" : "gap-4 p-5 sm:p-6",
+      )}
     >
       <div>
-        <h2 id="generate-title" className={compact ? "text-base" : "text-lg"}>
+        <h2
+          id="generate-title"
+          className={cn("font-extrabold tracking-[-0.01em]", compact ? "text-base" : "text-lg")}
+        >
           {label}
         </h2>
         {compact ? <p className="text-sm">Nada a gerar em {monthLabel} agora.</p> : null}
@@ -137,9 +143,16 @@ export function GenerateInvoices({ slug, month, monthLabel, preview }: Props) {
           </div>
         </form>
       ) : nothingToGenerate ? null : (
-        <Button ref={triggerRef} type="button" className="h-11 w-full px-4 sm:w-fit" onClick={open}>
-          <FilePlus2 aria-hidden />
+        // A ação principal da tela (laranja): gerar as mensalidades do mês.
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="action"
+          className="h-auto min-h-12 w-full py-2.5 whitespace-normal sm:w-fit"
+          onClick={open}
+        >
           {label}
+          <FilePlus2 aria-hidden />
         </Button>
       )}
     </section>

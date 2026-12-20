@@ -1,4 +1,9 @@
-import { addDaysIso, formatInTimeZone } from "@/lib/classes/domain";
+import {
+  addDaysIso,
+  formatInTimeZone,
+  WEEKDAY_SHORT_LABELS,
+  weekdayOf,
+} from "@/lib/classes/domain";
 import { formatDateLong } from "@/lib/classes/format";
 import { attendancePath } from "@/lib/classes/paths";
 import { attendanceDateBounds, resolveAttendanceDate } from "@/lib/classes/slots";
@@ -40,6 +45,38 @@ export function attendanceDayView(param: unknown, today: string): AttendanceDayV
 /** Endereço de um dia na tela "Chamada": hoje fica sem ?date= (o endereço do menu). */
 export function attendanceDayHref(slug: string, date: string, today: string): string {
   return attendancePath(slug, date === today ? undefined : date);
+}
+
+/** Um dia da faixa da semana na tela Frequência. */
+export type WeekStripDay = {
+  date: string;
+  /** "Hoje", "Ontem" ou o dia da semana curto ("Qua"). */
+  label: string;
+  /** Dia do mês ("16"). */
+  day: string;
+  /** Nome para leitor de tela quando o rótulo não é "Hoje" nem "Ontem": "quarta-feira, 16 de dezembro". */
+  longLabel: string | null;
+  current: boolean;
+};
+
+/**
+ * Os últimos 7 dias até hoje (do mais antigo ao de hoje), para a faixa da semana. Nunca dias
+ * futuros: a chamada só vale de hoje para trás (attendanceDateBounds). `current` marca o dia
+ * mostrado; um dia mais antigo que a faixa fica só no campo "Outro dia".
+ */
+export function weekStripDays(view: Pick<AttendanceDayView, "date" | "today">): WeekStripDay[] {
+  const yesterday = addDaysIso(view.today, -1);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = addDaysIso(view.today, index - 6);
+    const named = date === view.today ? "Hoje" : date === yesterday ? "Ontem" : null;
+    return {
+      date,
+      label: named ?? WEEKDAY_SHORT_LABELS[weekdayOf(date)],
+      day: String(Number(date.slice(8, 10))),
+      longLabel: named ? null : formatDateLong(date),
+      current: date === view.date,
+    };
+  });
 }
 
 /** "2026-12-18" → "Sexta-feira, 18 de dezembro" (data local da academia, sem fuso a aplicar). */

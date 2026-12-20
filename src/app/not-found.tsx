@@ -1,21 +1,21 @@
-import Link from "next/link";
-
 import { Logo } from "@/components/brand/logo";
+import { BackHomeAction } from "@/components/errors/error-actions";
+import { ErrorScene } from "@/components/errors/error-scene";
 
+/** Página não encontrada fora da academia: o logotipo, o Beltinho em dúvida e a volta ao painel. */
 export default function NotFound() {
   return (
-    <main
-      id="conteudo"
-      className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center"
-    >
+    <div className="flex flex-1 flex-col px-4 py-6 sm:px-8 sm:py-8">
       <Logo height={30} />
-      <h1 className="text-2xl font-bold">Página não encontrada</h1>
-      <p className="text-muted-foreground max-w-md">
-        A página não existe ou você não tem acesso a ela.
-      </p>
-      <Link className="text-primary underline-offset-4 hover:underline" href="/app">
-        Voltar ao painel
-      </Link>
-    </main>
+      <main id="conteudo" className="flex flex-1 items-center justify-center py-10">
+        <ErrorScene
+          pose="duvida"
+          title="Página não encontrada"
+          text="A página não existe ou você não tem acesso a ela."
+          actions={<BackHomeAction home="/app" label="Voltar ao painel" />}
+          className="max-w-3xl"
+        />
+      </main>
+    </div>
   );
 }

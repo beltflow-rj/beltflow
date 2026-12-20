@@ -3,8 +3,10 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
 
+// Design v2: todo botão é uma pílula (como o "Avaliar ↗" e o "Salvar chamada" das referências);
+// só os tamanhos pequenos (xs, sm) mantêm o canto arredondado curto.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -21,6 +23,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // Ação principal da tela (design v2): laranja BeltFlow em pílula. Branco sobre #E45735 dá
+        // 3,68:1, que só passa como texto grande (WCAG: 18,66 px em negrito), por isso o texto é de
+        // 19 px em negrito; o hover escurece para #C94A26 (4,68:1). Altura mínima de 48 px.
+        action:
+          "rounded-full bg-action text-[1.1875rem] leading-tight font-bold text-action-foreground shadow-[0_8px_20px_-10px_rgb(228_87_53/0.7)] transition-[background-color,transform] duration-150 ease-(--ease-brand) hover:bg-action-hover active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-action/40 [&_svg:not([class*='size-'])]:size-5",
       },
       size: {
         default:
@@ -36,6 +43,8 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
       },
     },
+    // A ação principal tem altura e respiro próprios em qualquer tamanho (vêm depois de `size`).
+    compoundVariants: [{ variant: "action", class: "h-12 gap-2 px-5" }],
     defaultVariants: {
       variant: "default",
       size: "default",

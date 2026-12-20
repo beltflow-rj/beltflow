@@ -49,7 +49,7 @@ export function InlineResult<T>({
   resultRef: RefObject<HTMLDivElement | null>;
 }) {
   return (
-    <div ref={resultRef} tabIndex={-1} className="rounded-lg empty:hidden">
+    <div ref={resultRef} tabIndex={-1} className="rounded-2xl empty:hidden">
       {result ? <FormMessage state={result} /> : null}
     </div>
   );

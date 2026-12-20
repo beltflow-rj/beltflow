@@ -53,7 +53,7 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     // 3. Dono cria conta, confirma e-mail e volta ao convite autenticado.
     await signUpAndConfirm(page, "Mestre Teste", ownerEmail, invitePath);
     await expect(page).toHaveURL(new RegExp(`${invitePath}$`));
-    await expect(page.getByText(academyName)).toBeVisible();
+    await expect(page.getByText(academyName).first()).toBeVisible();
     await page.getByRole("button", { name: "Aceitar convite" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/${slug}$`));
     await expect(page.getByText("Dono / Mestre")).toBeVisible();

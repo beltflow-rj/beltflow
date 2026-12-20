@@ -6,7 +6,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { get, useFieldArray, useForm } from "react-hook-form";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
-import { BeltChip } from "@/components/students/belt-chip";
+import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { saveBeltSystemAction } from "@/features/graduation/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -136,7 +136,7 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
       }}
     >
       {track === "kids" ? (
-        <div className="grid gap-3 rounded-lg border p-3">
+        <div className="bg-card grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p className="text-sm">
             A IBJJF sugere dois sistemas de graus para as faixas infantis. O botão preenche os
             campos de todas as faixas (a branca e a cinza e branca seguem o item 1.4); confira e
@@ -178,10 +178,10 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
           const first = field.position === 1;
           return (
             <li key={field.id} className="min-w-0">
-              <fieldset className="bg-card grid min-w-0 gap-4 rounded-xl border p-4">
+              <fieldset className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 gap-4 rounded-(--radius-card) p-5 ring-1 sm:p-6">
                 <legend className="sr-only">Faixa {index + 1}</legend>
-                <h3 className="text-base font-semibold">
-                  <BeltChip belt={field.belt} />
+                <h3 className="text-base font-bold">
+                  <BeltInfo belt={field.belt} />
                 </h3>
 
                 {rule ? <OfficialRuleList rule={rule} /> : null}

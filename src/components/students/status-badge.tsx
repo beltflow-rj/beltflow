@@ -1,14 +1,23 @@
-import { CircleCheck, CircleMinus, CirclePause, CircleX, Clock3 } from "lucide-react";
+import {
+  CircleCheck,
+  CircleMinus,
+  CirclePause,
+  CircleX,
+  Clock3,
+  type LucideIcon,
+} from "lucide-react";
 
+import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/students/domain";
-import { cn } from "@/lib/utils";
 
-const STYLE: Record<StudentStatus, { icon: typeof CircleCheck; className: string }> = {
-  active: { icon: CircleCheck, className: "text-success" },
-  experimental: { icon: Clock3, className: "text-info" },
-  on_leave: { icon: CirclePause, className: "text-warning" },
-  inactive: { icon: CircleMinus, className: "text-muted-foreground" },
-  cancelled: { icon: CircleX, className: "text-destructive" },
+// Design v2: a pílula de situação (StatusPill), com o ícone na cor do status e o texto na cor do
+// texto (o texto colorido sobre o fundo suave não passaria de 4,5:1 em todos os tons).
+const STYLE: Record<StudentStatus, { icon: LucideIcon; tone: StatusTone }> = {
+  active: { icon: CircleCheck, tone: "active" },
+  experimental: { icon: Clock3, tone: "info" },
+  on_leave: { icon: CirclePause, tone: "paused" },
+  inactive: { icon: CircleMinus, tone: "inactive" },
+  cancelled: { icon: CircleX, tone: "danger" },
 };
 
 /** Status do aluno: ícone + texto (nunca só cor). */
@@ -19,17 +28,10 @@ export function StudentStatusBadge({
   status: StudentStatus;
   className?: string;
 }) {
-  const { icon: Icon, className: tone } = STYLE[status];
+  const { icon, tone } = STYLE[status];
   return (
-    <span
-      className={cn(
-        "bg-muted inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-        tone,
-        className,
-      )}
-    >
-      <Icon className="size-3.5" aria-hidden />
-      <span className="text-foreground">{STUDENT_STATUS_LABELS[status]}</span>
-    </span>
+    <StatusPill tone={tone} icon={icon} className={className}>
+      {STUDENT_STATUS_LABELS[status]}
+    </StatusPill>
   );
 }

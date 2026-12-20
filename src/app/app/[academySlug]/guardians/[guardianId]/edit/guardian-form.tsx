@@ -39,7 +39,7 @@ export function GuardianForm({ action, defaults, cancelHref }: Props) {
         errors={state.fieldErrors?.fullName}
       />
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid items-start gap-5 sm:grid-cols-2">
         <PhoneField
           name="phone"
           label="Telefone"
@@ -59,11 +59,13 @@ export function GuardianForm({ action, defaults, cancelHref }: Props) {
 
       <p className="text-muted-foreground text-sm">Informe pelo menos telefone ou e-mail.</p>
 
-      <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel="Salvando…">Salvar responsável</SubmitButton>
+      <div className="border-border/70 flex flex-wrap gap-3 border-t pt-6">
+        <SubmitButton variant="action" pendingLabel="Salvando…" className="h-12 px-6">
+          Salvar responsável
+        </SubmitButton>
         <Link
           href={cancelHref}
-          className="text-primary inline-flex h-11 items-center px-2 text-sm font-semibold underline-offset-4 hover:underline"
+          className="hover:bg-muted focus-visible:ring-ring/50 inline-flex h-12 items-center rounded-full px-5 text-base font-bold outline-none focus-visible:ring-3"
         >
           Cancelar
         </Link>

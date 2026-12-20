@@ -33,11 +33,14 @@ import {
 import { formatRegistration } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
-/** Botão marcado: borda e fundo na cor do status, texto em negrito (nunca só a cor). */
+/**
+ * Botão marcado (design v2): fundo suave e borda na cor do status, texto na cor do status e em
+ * negrito (nunca só a cor). Presente em verde, Falta em laranja, Justificada em azul.
+ */
 const PRESSED: Record<AttendanceStatus, string> = {
-  present: "border-success bg-success/15 font-bold",
-  absent: "border-destructive bg-destructive/15 font-bold",
-  excused: "border-info bg-info/15 font-bold",
+  present: "border-success bg-success-soft text-success font-bold",
+  absent: "border-action-ink bg-action-soft text-action-ink font-bold",
+  excused: "border-info bg-info-soft text-info font-bold",
 };
 
 /**
@@ -48,9 +51,12 @@ export function rollControlId(studentId: string, control: AttendanceStatus | "re
   return `roll-${control}-${studentId}`;
 }
 
-/** Base dos botões grandes da chamada: pelo menos 56 px de altura, ícone em cima do texto. */
+/**
+ * Base dos botões grandes da chamada: no celular, 56 px de altura com o ícone em cima do texto; a
+ * partir de 640 px, ícone e texto lado a lado (48 px), como na referência da chamada.
+ */
 const TAP =
-  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-colors duration-120 ease-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-[background-color,border-color,color,transform] duration-120 ease-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 sm:min-h-12 sm:flex-row sm:gap-1.5 sm:px-2";
 
 /** Iniciais do primeiro e do último nome, ignorando o que não começa com letra ("(fictício)"). */
 function initials(name: string): string {
@@ -64,7 +70,7 @@ function RollAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+      className="bg-brand-soft text-brand flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold sm:size-11"
     >
       {initials(name)}
     </span>
@@ -106,15 +112,14 @@ function MarkButton({
       onClick={onClick}
       className={cn(
         TAP,
-        pressed ? PRESSED[status] : "border-border bg-card hover:bg-muted",
+        pressed
+          ? PRESSED[status]
+          : "bg-muted text-muted-foreground hover:text-foreground border-transparent hover:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_6%)]",
         unsaved && !pressed && "border-destructive border-dashed",
         pressed && unconfirmed && "border-dashed",
       )}
     >
-      <Icon
-        className={cn("size-5 shrink-0", pressed ? tone : "text-muted-foreground")}
-        aria-hidden
-      />
+      <Icon className={cn("size-5 shrink-0", pressed ? tone : "opacity-80")} aria-hidden />
       <span className="max-w-full break-words">{ATTENDANCE_STATUS_SHORT_LABELS[status]}</span>
     </button>
   );
@@ -237,12 +242,12 @@ export function RollRowItem({
   return (
     <li
       ref={itemRef}
-      className="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-x-4 sm:px-4"
+      className="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-x-4 sm:px-5 sm:py-3.5"
     >
       <div className="flex min-w-0 items-center gap-3">
         <RollAvatar name={row.fullName} />
         <div className="min-w-0 flex-1">
-          <p id={nameId} className="font-semibold wrap-anywhere">
+          <p id={nameId} className="text-[0.9375rem] font-bold wrap-anywhere">
             {row.fullName}
           </p>
           <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
@@ -267,7 +272,10 @@ export function RollRowItem({
               aria-describedby={markDescribedBy}
               disabled={disabled}
               onClick={() => onRemoveDropIn(row.studentId)}
-              className={cn(TAP, "border-border bg-card hover:bg-muted")}
+              className={cn(
+                TAP,
+                "bg-muted text-muted-foreground hover:text-foreground border-transparent",
+              )}
             >
               <UserMinus className="text-muted-foreground size-5 shrink-0" aria-hidden />
               <span className="max-w-full break-words">Remover avulso</span>

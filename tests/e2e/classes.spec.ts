@@ -434,16 +434,16 @@ test.describe("Sprint 03 — permissões de turmas", () => {
     // O card mostra até 4 aulas, abertas e por vir primeiro: qual aparece depende da hora e das
     // aulas do dia. O que vale para o financeiro: aulas sem nenhuma ação (o 07:00 do Treino livre
     // é conferido na tela Chamada, abaixo).
-    const todayCard = card(page, "Chamadas de hoje");
+    const todayCard = card(page, "Agenda de hoje");
     await expect(todayCard.getByRole("listitem").first()).toBeVisible();
     await expect(todayCard.getByRole("link", { name: /^Ver todas/ })).toBeVisible();
     await expect(todayCard.getByRole("button")).toHaveCount(0);
     await expect(todayCard.locator('a[href*="/attendance/"]')).toHaveCount(0);
 
     const nav = page.getByRole("navigation", { name: "Seções da academia" });
-    await nav.getByRole("link", { name: "Chamada", exact: true }).click();
+    await nav.getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
-    await expect(page.getByRole("heading", { level: 1, name: "Chamada" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toBeVisible();
     await expect(page.getByText(/Só a equipe do tatame registra presença\.$/)).toBeVisible();
     await expect(slotCards(page, "Treino livre", "07:00–08:00")).toBeVisible();
     await expectNoAttendanceActions(page);
@@ -473,7 +473,7 @@ test.describe("Sprint 03 — permissões de turmas", () => {
     // da academia: o menu continua e a volta é para o início dela (44 px).
     await page.goto(`${DEMO_BASE}/attendance/${sessionId}`);
     await expectNotFound(page);
-    await expect(nav.getByRole("link", { name: "Chamada", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Frequência", exact: true })).toBeVisible();
     const home = page.getByRole("main").getByRole("link", { name: "Voltar ao início" });
     await expect(home).toHaveAttribute("href", DEMO_BASE);
     await expectTapTarget(home);
@@ -514,7 +514,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await page.goto(DEMO_BASE);
     // O card do início leva à tela Chamada (qual aula aparece nele depende da hora e das aulas do
     // dia; o 07:00 do Treino livre é conferido na tela Chamada).
-    const todayCard = card(page, "Chamadas de hoje");
+    const todayCard = card(page, "Agenda de hoje");
     await todayCard.getByRole("link", { name: /^Ver todas/ }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
 
@@ -856,7 +856,7 @@ test.describe("Sprint 03 — chamada e frequência", () => {
     await expect(rows.first().getByText("Salvo", { exact: true })).toBeVisible();
 
     // Volta para a tela Chamada pelo link do topo (navegação dentro do app): contagem nova.
-    await page.getByRole("main").getByRole("link", { name: "Chamada", exact: true }).click();
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/attendance$`));
     const slot = slotCards(page, "Treino livre", `${time}–`);
     await expect(slot).toContainText(`Aberta: 1 de ${total} marcados`);
@@ -901,32 +901,30 @@ test.describe("Sprint 03 — turma Kids e início", () => {
     ).toBeVisible();
   });
 
-  test("início no computador: os cards ao lado das chamadas formam uma coluna, sem um card sozinho embaixo", async ({
+  test("visão geral no computador: destaque e agenda lado a lado; alunos e equipe numa coluna ao lado da graduação", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     // Com o painel da academia (Sprint 05), o dono, o admin e o financeiro trocam o card "Alunos
-    // ativos" pelo card "Alunos" do painel; o professor continua com o início de antes.
+    // ativos" pelo card "Alunos" do painel; o professor continua com os cards de antes.
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(DEMO_BASE);
-    const box = async (title: string) => {
-      const target =
-        title === "Chamadas de hoje"
-          ? card(page, title)
-          : page
-              .locator('[data-slot="card"]')
-              .filter({ has: page.getByText(title, { exact: true }) });
+    const box = async (target: Locator) => {
       await expect(target).toBeVisible();
       return (await target.boundingBox())!;
     };
-    const calls = await box("Chamadas de hoje");
-    const students = await box("Alunos ativos");
-    const team = await box("Equipe ativa");
-    // Alunos e equipe na coluna da direita, um embaixo do outro, ao lado das chamadas.
-    expect(students.x).toBeGreaterThan(calls.x + calls.width - 1);
+    const highlight = await box(page.locator('[data-slot="highlight-card"]'));
+    const agenda = await box(card(page, "Agenda de hoje"));
+    const graduation = await box(card(page, "Graduação"));
+    const students = await box(card(page, "Alunos ativos"));
+    const team = await box(card(page, "Equipe ativa"));
+    // Destaque e agenda na mesma linha, com a agenda à direita.
+    expect(agenda.x).toBeGreaterThan(highlight.x + highlight.width - 1);
+    expect(Math.abs(agenda.y - highlight.y)).toBeLessThan(2);
+    // Alunos e equipe na coluna da direita, um embaixo do outro, ao lado da graduação.
+    expect(students.x).toBeGreaterThan(graduation.x + graduation.width - 1);
     expect(team.x).toBe(students.x);
     expect(team.y).toBeGreaterThan(students.y);
-    expect(team.y).toBeLessThan(calls.y + calls.height);
   });
 });
 

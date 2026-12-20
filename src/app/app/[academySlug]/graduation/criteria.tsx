@@ -35,21 +35,29 @@ import { cn } from "@/lib/utils";
 // cada passo, as linhas dos critérios (cumprido, não cumprido ou não conta), reduções, avisos e os
 // selos. Sem estado nem hooks: servem ao servidor e ao cliente. Status sempre ícone + texto.
 
-const SITUATION_STYLE: Record<Situation, { icon: LucideIcon; tone: string }> = {
-  ready: { icon: CircleCheck, tone: "text-success" },
-  near: { icon: CircleDot, tone: "text-info" },
-  no_criterion: { icon: CircleDashed, tone: "text-warning" },
-  not_yet: { icon: CircleSlash, tone: "text-muted-foreground" },
-  registration_only: { icon: Info, tone: "text-info" },
-  to_confirm: { icon: CircleHelp, tone: "text-warning" },
-  not_graduable: { icon: CircleSlash, tone: "text-muted-foreground" },
+const SITUATION_STYLE: Record<Situation, { icon: LucideIcon; tone: string; pill: string }> = {
+  ready: { icon: CircleCheck, tone: "text-success", pill: "bg-success-soft" },
+  near: { icon: CircleDot, tone: "text-info", pill: "bg-info-soft" },
+  no_criterion: { icon: CircleDashed, tone: "text-warning", pill: "bg-warning-soft" },
+  not_yet: { icon: CircleSlash, tone: "text-muted-foreground", pill: "bg-muted" },
+  registration_only: { icon: Info, tone: "text-info", pill: "bg-info-soft" },
+  to_confirm: { icon: CircleHelp, tone: "text-warning", pill: "bg-warning-soft" },
+  not_graduable: { icon: CircleSlash, tone: "text-muted-foreground", pill: "bg-muted" },
 };
 
-/** Situação do passo, com ícone e texto (`suffix`: " nessa data", na aprovação). */
+/**
+ * Situação do passo, em pílula suave com ícone e texto (nunca só cor); `suffix`: " nessa data",
+ * na aprovação. O texto fica na cor do texto (contraste AA sobre qualquer fundo suave).
+ */
 export function SituationBadge({ situation, suffix }: { situation: Situation; suffix?: string }) {
-  const { icon: Icon, tone } = SITUATION_STYLE[situation];
+  const { icon: Icon, tone, pill } = SITUATION_STYLE[situation];
   return (
-    <span className="bg-muted inline-flex max-w-full items-start gap-1.5 rounded-2xl px-2.5 py-1 text-xs font-semibold">
+    <span
+      className={cn(
+        "inline-flex max-w-full items-start gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+        pill,
+      )}
+    >
       <Icon className={cn("mt-px size-3.5 shrink-0", tone)} aria-hidden />
       <span className="min-w-0">
         {SITUATION_LABELS[situation]}
@@ -118,7 +126,7 @@ export function StepDetails({
     return null;
   }
   return (
-    <ul className="grid gap-1.5 text-sm">
+    <ul className="text-foreground/85 grid gap-1.5 text-sm">
       {criteria.map((c, i) => (
         <CriterionLine key={`${c.key}-${i}`} criterion={c} />
       ))}
@@ -140,7 +148,7 @@ export function StepDetails({
               {" "}
               <Link
                 href={rulesHref}
-                className="text-primary inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+                className="text-action-ink inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
               >
                 Definir critérios
               </Link>

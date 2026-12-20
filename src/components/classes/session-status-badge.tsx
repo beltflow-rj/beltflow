@@ -19,6 +19,14 @@ export const SLOT_STATE_STYLE: Record<SlotState, { icon: LucideIcon; tone: strin
   cancelled: { icon: Ban, tone: "text-warning" },
 };
 
+/** Fundo suave do selo (design v2): a cor reforça o estado, que o ícone e o texto já dizem. */
+const SLOT_STATE_SURFACE: Record<SlotState, string> = {
+  not_open: "bg-muted",
+  open: "bg-info-soft",
+  closed: "bg-success-soft",
+  cancelled: "bg-warning-soft",
+};
+
 /**
  * Estado da aula: ícone + texto ("Não aberta", "Aberta", "Fechada", "Cancelada"), com um
  * complemento opcional depois de dois-pontos ("Aberta: 8 de 12 marcados", "Cancelada: chuva
@@ -40,7 +48,8 @@ export function SessionStatusBadge({
   return (
     <span
       className={cn(
-        "bg-muted inline-flex max-w-full items-start gap-1.5 rounded-2xl px-2.5 py-1 text-xs font-semibold",
+        "inline-flex max-w-full items-start gap-1.5 rounded-2xl px-2.5 py-1 text-xs font-semibold",
+        SLOT_STATE_SURFACE[status],
         tone,
         className,
       )}

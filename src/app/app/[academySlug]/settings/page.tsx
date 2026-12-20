@@ -1,22 +1,64 @@
-import { Award, History } from "lucide-react";
+import { ArrowUpRight, Award, GraduationCap, History, UserCog } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { PageHeader } from "@/components/app/page-header";
+import { StatIcon } from "@/components/app/stat-card";
 import { auditHistoryPath } from "@/components/audit/view";
 import { certificateSettingsPath } from "@/components/certificates/view";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateSettingsAction } from "@/features/academy/actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
-import { can } from "@/lib/permissions/roles";
+import { can, canManageTeam } from "@/lib/permissions/roles";
 import { formatPhoneBR } from "@/lib/students/domain";
 
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Configurações" };
 
+/** Atalho para outra tela de configuração: ícone, título, uma frase e a seta. Todo o cartão é o link. */
+function ShortcutCard({
+  href,
+  icon,
+  tone,
+  title,
+  text,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  tone: "navy" | "purple" | "orange";
+  title: string;
+  text: string;
+}) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className="group/shortcut focus-visible:ring-ring/50 block rounded-(--radius-card) outline-none focus-visible:ring-3"
+      >
+        <Card className="group-hover/shortcut:shadow-raised flex-row items-center gap-4 px-5 transition-shadow duration-150 ease-(--ease-brand) sm:px-6">
+          <StatIcon tone={tone}>{icon}</StatIcon>
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <h3 className="text-base font-bold">{title}</h3>
+            <p className="text-muted-foreground text-sm text-pretty">{text}</p>
+          </div>
+          <ArrowUpRight
+            aria-hidden
+            className="text-muted-foreground group-hover:text-foreground size-5 shrink-0 transition-transform duration-150 ease-(--ease-brand) group-hover/shortcut:translate-x-0.5 group-hover/shortcut:-translate-y-0.5"
+          />
+        </Card>
+      </Link>
+    </li>
+  );
+}
+
+/**
+ * Configurações da academia (design v2): o formulário dos dados e do fuso num cartão e, ao lado,
+ * os atalhos para o certificado, os professores e a equipe. Só dono e admin chegam aqui.
+ */
 export default async function SettingsPage({ params }: PageProps<"/app/[academySlug]/settings">) {
   const { academySlug } = await params;
   const { academy, membership } = await requireAcademy(academySlug);
@@ -24,82 +66,90 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
   if (!can.editSettings(membership.role)) notFound();
 
   const settings = await getAcademySettings(academy.id);
+  const role = membership.role;
+  const base = `/app/${academy.slug}`;
 
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl break-words">Configurações</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Dados da academia e fuso horário.</p>
-        </div>
+    <div className="grid gap-6 lg:gap-8">
+      <PageHeader title="Configurações" description="Dados da academia e fuso horário." />
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader className="grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4">
+            <InitialsAvatar
+              name={academy.name}
+              tone="brand"
+              className="row-span-2 size-14 text-lg"
+            />
+            <CardTitle>
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">Dados da academia</h2>
+            </CardTitle>
+            <CardDescription>O nome aparece para toda a equipe no painel.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SettingsForm
+              action={updateSettingsAction.bind(null, academy.slug)}
+              defaults={{
+                name: academy.name,
+                timezone: settings.timezone,
+                phone: formatPhoneBR(settings.phone),
+                city: settings.city ?? "",
+                state: settings.state ?? "",
+              }}
+            />
+          </CardContent>
+        </Card>
+
+        <section aria-labelledby="mais-ajustes" className="grid gap-4">
+          <h2 id="mais-ajustes" className="text-lg font-extrabold tracking-[-0.02em]">
+            Mais ajustes
+          </h2>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+            {can.seeCertificateSettings(role) ? (
+              <ShortcutCard
+                href={certificateSettingsPath(academy.slug)}
+                icon={<Award />}
+                tone="orange"
+                title={
+                  can.editCertificateSettings(role)
+                    ? "Editar certificado"
+                    : "Ver modelo do certificado"
+                }
+                text={
+                  can.editCertificateSettings(role)
+                    ? "Modelo, cor, texto, assinaturas e logo dos certificados."
+                    : "Veja a prévia do modelo dos certificados. Só o dono muda."
+                }
+              />
+            ) : null}
+            <ShortcutCard
+              href={`${base}/instructors`}
+              icon={<GraduationCap />}
+              tone="navy"
+              title="Professores"
+              text="Quem dá aula, com faixa e grau."
+            />
+            {canManageTeam(role) ? (
+              <ShortcutCard
+                href={`${base}/team`}
+                icon={<UserCog />}
+                tone="purple"
+                title="Equipe"
+                text="Convites, papéis e quem aprova graduações."
+              />
+            ) : null}
+            {can.seeAudit(role) ? (
+              <ShortcutCard
+                href={auditHistoryPath(academy.slug)}
+                icon={<History />}
+                tone="navy"
+                title="Histórico de alterações"
+                text="Ver histórico: quem mudou o quê na academia, e quando. Só você, o dono, vê."
+              />
+            ) : null}
+          </ul>
+        </section>
       </div>
-
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-lg">Dados da academia</h2>
-          </CardTitle>
-          <CardDescription>O nome aparece para toda a equipe no painel.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SettingsForm
-            action={updateSettingsAction.bind(null, academy.slug)}
-            defaults={{
-              name: academy.name,
-              timezone: settings.timezone,
-              phone: formatPhoneBR(settings.phone),
-              city: settings.city ?? "",
-              state: settings.state ?? "",
-            }}
-          />
-        </CardContent>
-      </Card>
-
-      {can.seeCertificateSettings(membership.role) ? (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg">Certificado de graduação</h2>
-            </CardTitle>
-            <CardDescription>
-              {can.editCertificateSettings(membership.role)
-                ? "Modelo, cor, texto, assinaturas e logo dos certificados."
-                : "Veja a prévia do modelo dos certificados. Só o dono muda."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" className="h-11 px-4">
-              <Link href={certificateSettingsPath(academy.slug)}>
-                <Award aria-hidden />
-                {can.editCertificateSettings(membership.role)
-                  ? "Editar certificado"
-                  : "Ver modelo do certificado"}
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {can.seeAudit(membership.role) ? (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg">Histórico de alterações</h2>
-            </CardTitle>
-            <CardDescription>
-              Quem mudou o quê na academia, e quando. Só você, o dono, vê.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" className="h-11 px-4">
-              <Link href={auditHistoryPath(academy.slug)}>
-                <History aria-hidden />
-                Ver histórico
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }
