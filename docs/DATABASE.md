@@ -42,7 +42,7 @@ Transferência de propriedade: fluxo dedicado futuro (não existe na Sprint 01).
 - A1: nomes de colunas em inglês (`amount_cents`, `reference_month`, `due_date` nas próximas sprints).
 - A3: aluno terá cadastro próprio (`students`) com `profile_id` opcional; o enum de papéis é só de equipe. Aluno/responsável entram nas Sprints 02/07.
 - A4/D6: ver tabela acima. A5: `platform_admins`. A6: auditoria por trigger desde já. A7: tabelas globais (`championships`, `platform_plans`) — leitura autenticada, escrita só Super Admin (quando criadas). A8: vínculo de responsável criado pela equipe e aceito por convite. A9: templates de faixas copiados para a academia (validar com o mestre). A10: D5.
-- Status `suspended` da academia ainda não bloqueia acesso (entra com a cobrança da plataforma, Sprint 09).
+- Status `suspended` da academia: desde a Sprint 09a é **somente leitura** (guarda de escrita `private.require_writable_academy`; ver a seção 09a). Ele acompanha a assinatura da BeltFlow (`suspended` ou `cancelled`).
 
 ### Configuração relevante (`supabase/config.jsonc`)
 `auto_expose_new_tables = false` (grants explícitos), confirmação de e-mail obrigatória, senha ≥ 10 com letras e dígitos, troca de senha exige sessão recente, redirects permitidos apenas para `/auth/confirm`. **Replicar no projeto remoto** (ver `DEPLOYMENT.md`).
@@ -577,6 +577,72 @@ Testes: `38_championships_review.sql` (94 asserções, uma ou mais por item, inc
 
 ### Seed (08b)
 Catálogo (pela Super Admin) só com eventos **fictícios** em `campeonatos.beltflow.test`: um realizado há 20 dias, dois próximos (um sem conferência há 45 dias), um estadual do RJ e um cancelado. Evento da Academia Demo: festival interno daqui a 15 dias. Resultados no realizado: Bia (`demo.aluno@`) ouro e bronze no absoluto, Davi (14 anos, `demo.responsavel@` conferido) prata, Leo (responsável não conferido) participou; Lia (turma Kids) confirmada no próximo, inscrita pelo professor; Bia inscrita (não confirmada) no próximo; Davi interessado no festival. Nenhum peso medido.
+
+## Sprint 09a — assinaturas da BeltFlow com cobrança manual (migrations `20261230000100_platform_billing.sql` e `20261230000200_academy_write_guard.sql`)
+Contrato: `docs/sprints/sprint-09/CONTRACT_09A.md` (seção 1); plano `docs/sprints/SPRINT_09_PLAN.md` (B1 a B11). **Não confundir:** a Sprint 05 é a academia cobrando o aluno; aqui é a **BeltFlow cobrando a academia** (prefixo `platform_`). Nenhuma tabela da Sprint 05 muda. Nenhum gateway, chave ou host de pagamento.
+
+### Tabelas novas (RLS ligada, **nenhum grant** nem policy: leitura e escrita só pelas funções)
+| Tabela | Colunas e regras |
+|---|---|
+| `platform_plans` | `code` (`start`, `pro`, `elite`), `name` (2 a 40), `version`, `price_cents` > 0, `student_limit` > 0, `features text[]` (lista fechada, só exibição: `students`, `attendance`, `graduation`, `finance`, `certificates`, `portal`, `site`, `crm`, `guardians`, `results`, `actions`, `championships`, `priority_support` = `PLAN_FEATURES`), `is_current`. Único (`code`, `version`); um `is_current` por código (índice parcial). A versão nunca muda (gatilho) nem sai. Catálogo inicial na migration: Belt Start 7990/50, Belt Pro 14990/200, Belt Elite 29990/500 (D-S9-1) |
+| `platform_subscriptions` | PK `academy_id`. `plan_id`, `stored_status` (`pilot`, `trial`, `active`, `suspended`, `cancelled`), `pilot_until`, `trial_ends_on` (obrigatório em `trial`), `started_on`, `due_day` 1–28, `price_cents` (cópia do plano), `discount_cents` **ou** `discount_percent` 1–100 com `discount_until` obrigatório, `grace_days` 0–30 (padrão 5), `suspended_reason` (`non_payment`, `academy_request`, `other`; só com `suspended`), `notes` (até 300), `updated_by/at`. Nunca apagada |
+| `platform_invoices` | `academy_id`, `period` (1º dia do mês, CHECK), `amount_cents` ≥ 0, `due_on`, `status` (`open`, `partial`, `paid`, `cancelled`), `cancel_reason` (só com `cancelled`). Único (`academy_id`, `period`). Academia, competência, valor e vencimento nunca mudam; cancelada não muda mais; nunca apagada (gatilhos) |
+| `platform_payments` | `academy_id` + `invoice_id` (FK composta: a fatura é da mesma academia), `amount_cents` > 0, `paid_on`, `method` (`pix`, `transfer`, `boleto`, `other`), `reference` (até 80), `voided_at` + `void_reason` (juntos). Só muda para ser cancelado, uma vez; nunca apagado |
+| `platform_subscription_events` | `kind` (`status_change`, `plan_change`, `trial_extended`, `discount_set`, `terms_changed`, `invoice_generated`, `invoice_cancelled`, `payment_recorded`, `payment_voided`), `from_value`, `to_value`, `reason`, `actor_id`. **Imutável**: sem UPDATE, DELETE nem TRUNCATE (nem para a plataforma nem para o superusuário) |
+| `platform_settings` | Linha única (`id boolean` = true): `payment_instructions` (até 1000, **nula**: o fundador escreve, D-S9-15), `support_contact` (até 200), `default_trial_days` (14; 1–90), `default_grace_days` (5; 0–30) |
+
+### Situação efetiva (uma regra só)
+`private.platform_effective_status(gravada, carência, menor vencimento em aberto, hoje)` e `private.platform_subscription_status(academia, p_today default null)` (hoje em `America/Sao_Paulo`, `private.platform_today()`): `past_due` quando a gravada é `trial` ou `active` e há fatura `open`/`partial` com `due_on + grace_days < hoje`; senão a gravada. "Atrasada" é calculada, nunca gravada: pagar volta para "em dia" na hora. A lista e os números da plataforma usam a mesma função (o pgTAP confere linha a linha).
+`academies.status` acompanha a gravada (`suspended` com `suspended` ou `cancelled`; `active` nos outros): a **única** função que muda a situação é `private.platform_set_status`, que atualiza as duas e grava o evento na mesma transação.
+
+### Guarda de escrita (D-S9-5: suspensa = somente leitura)
+- `private.require_writable_academy(academia) → boolean`: `academy_suspended` quando `academies.status = 'suspended'`.
+- `private.require_role` chama o guarda **depois** de conferir o papel (quem não é da academia continua vendo `forbidden`). `private.require_approver` passa pela `require_role`.
+- **Porta de leitura nova:** `private.require_read_role(academia, papéis)` = a checagem de papel sem o guarda. As 22 funções que só leem e usavam `require_role` foram recriadas com ela (corpos em vigor, troca única): `academy_attendance_rate`, `academy_results`, `academy_results_rows`, `alert_counts`, `alert_history`, `attendance_tab_clock`, `audit_actors`, `audit_feed`, `certificate_candidates`, `finance_summary`, `get_alert`, `get_championship`, `graduation_eligibility`, `list_alerts`, `list_championships`, `list_competition_candidates`, `list_competition_entries`, `medal_board`, `student_attendance_summary`, `student_belts`, `student_competitions`, `student_status_reasons`. O `db-mirror` trata as duas portas no espelho de papéis (`can.*`).
+- Guarda explícito nas portas sem `require_role`: `create_invitation`, `change_member_role`, `remove_member`, `revoke_invitation` (`actor_role`) e `accept_invitation` (decisão: a suspensa não ganha gente nova; o guarda vem depois de conferir convite e e-mail).
+- Policies de escrita direta: `academies_update` e Storage (`student_photos_insert/delete`, `academy_assets_insert/delete`) com `case when <papel> then private.require_writable_academy(...) else false end` (o CASE garante a ordem). `require_writable_academy` tem execute para `authenticated` (as policies rodam como quem chama).
+- `refresh_academy_alerts` passa a recusar a suspensa (o app já engole a falha e lê o que existe); a rodada noturna já só pegava academias ativas.
+- **Teste de catálogo (B5)**: `40_academy_write_guard.sql` percorre `pg_proc` (public e private, com o fecho transitivo "chama quem grava") e falha se uma função pública que grava não passar pelo guarda, se uma exceção não existir mais, se uma função que grava usar a porta de leitura ou se uma policy de escrita por papel não chamar o guarda. O `db-mirror` tem o mesmo espelho estático. Exceções: as funções da plataforma (`create_academy`, `platform_save_academy_site`, `platform_save_championship`, `platform_archive_championship`, `set_degree_certificates` e as 14 de escrita da cobrança), `accept_portal_invitation` e `submit_public_lead` (já recusam a suspensa), `refresh_alerts_nightly` (só ativas), `anonymize_stale_leads` e `purge_old_alerts` (prazos de guarda, chave de serviço).
+
+### Funções (`SECURITY DEFINER`, `search_path = ''`; execute só para `authenticated`)
+| Função | Quem | Faz |
+|---|---|---|
+| `save_platform_plan(p_code, p_payload jsonb) → uuid` | plataforma | Versão nova (`name`, `price_cents`, `student_limit`, `features`; números JSON inteiros); a anterior deixa de ser atual. Trava por código |
+| `set_academy_plan(academia, plano, motivo)` | plataforma | Troca o plano (qualquer versão) e copia o preço; não vale para a encerrada |
+| `extend_trial(academia, dias, motivo)` | plataforma | Só `trial` gravado; 1 a 30 dias somados a `trial_ends_on` |
+| `end_academy_pilot(academia, p_to, motivo)` | plataforma | `pilot` → `trial` (hoje + dias padrão) ou `active` |
+| `set_subscription_discount(academia, centavos, percentual, até, motivo)` | plataforma | Um dos dois ou nenhum; com desconto, `p_until` ≥ hoje |
+| `set_subscription_terms(academia, dia, carência, nota)` | plataforma | Dia 1–28, carência 0–30, nota até 300 |
+| `generate_platform_invoices(competência, academia default null) → int` | plataforma | Competência = mês da data. Gera para `active` (inclui atrasada) e `trial` que termina antes do último dia do mês; nunca `pilot`, `suspended`, `cancelled` nem teste que cobre o mês. Valor = preço − desconto vigente na competência (`discount_until` ≥ 1º dia), nunca negativo; **zero nasce paga**. Vencimento no `due_day`; a primeira depois do teste (sem fatura anterior) vence em `greatest(trial_ends_on + 1, 1º dia)`. `on conflict do nothing`; devolve quantas criou |
+| `cancel_platform_invoice(fatura, motivo)` | plataforma | Só sem pagamento válido |
+| `record_platform_payment(fatura, centavos, data, forma, referência) → uuid` | plataforma | Parcial → `partial`, soma ≥ valor → `paid`; recusa cancelada, saldo, data futura, forma fora da lista. Teste já terminado com a fatura paga passa a `active` (evento "Fatura paga depois do fim do teste") |
+| `void_platform_payment(pagamento, motivo)` | plataforma | Marca `voided_at` e recalcula a fatura |
+| `suspend_academy(academia, código, nota)` | plataforma | De `pilot`/`trial`/`active`; `other` exige nota; evento com `código: nota` |
+| `reactivate_academy(academia, motivo)` | plataforma | De `suspended`: volta a `pilot` se estava no piloto ao suspender; `trial` se o teste ainda não terminou; senão `active` |
+| `cancel_academy_subscription(academia, motivo)` | plataforma | Para `cancelled` (somente leitura), de qualquer situação menos a própria |
+| `save_platform_settings(p_payload jsonb)` | plataforma | Instruções, contato e dias padrão (número JSON inteiro) |
+| `list_platform_plans()`, `get_platform_settings()` | plataforma | Catálogo (atuais primeiro) e configuração |
+| `platform_academies_overview(p_status, p_plan_code)` | plataforma | `academy_id, name, slug, plan_code, plan_name, effective_status, trial_ends_on, pilot_until, next_due_on, open_cents bigint, active_students, student_limit`. **Só a contagem** de alunos ativos (B8) |
+| `platform_billing_summary(p_today)` | plataforma | `mrr_cents` (active e past_due, desconto vigente hoje), `received_this_month_cents`, `open_cents`, `pilot_count` … `cancelled_count`, `trials_ending_7d` |
+| `platform_academy_subscription(academia)` | plataforma | Assinatura com situação efetiva, plano, desconto, `current_price_cents` e uso do limite |
+| `platform_academy_invoices(academia)` | plataforma | Faturas com `paid_cents` e `payments jsonb` (inclusive os cancelados) |
+| `platform_academy_events(academia)` | plataforma | Eventos com `actor_name` (nome da pessoa da equipe) |
+| `my_platform_subscription(academia)` | **só o dono** (porta de leitura) | Plano, preço, `current_price_cents`, limite, `features`, `effective_status`, `trial_ends_on`, `trial_days_left`, `pilot_until`, `due_day`, `active_students`, desconto vigente, `payment_instructions`, `support_contact` |
+| `my_platform_invoices(academia)` | só o dono | Faturas com `paid_cents` e só os pagamentos válidos (valor, data, forma, referência); sem o motivo interno do cancelamento |
+| `academy_billing_banner(academia) → (kind, days_left)` | todo membro ativo | `suspended`/`cancelled` para todos; `past_due`, `trial_ending` (até 7 dias) e `over_limit` (não no piloto) só para o dono |
+`create_academy` recriada (mesma assinatura): a academia nasce em `trial` com os dias padrão e o Start atual. Backfill: as academias que já existiam ganham `pilot`, sem fatura.
+
+### Histórico (06b)
+`platform_plans`, `platform_subscriptions`, `platform_invoices`, `platform_payments` e `platform_settings` no mapa (tipo `settings`), coluna a coluna; observação, motivos, referência, instruções e contato nunca mostram o valor. O dono vê o ator da plataforma como "Equipe BeltFlow". Assunto: o nome do plano; na fatura e no pagamento, a competência. Rótulos: `platform_plan_code`, `platform_subscription_status`, `platform_invoice_status`, `platform_payment_method` (= `src/lib/billing/domain.ts`; o `audit-map.test.ts` compara).
+
+### Chaves de erro novas
+`academy_suspended`, `platform_plan_invalid`, `platform_subscription_invalid`, `platform_status_transition_invalid`, `platform_reason_required`, `platform_trial_extension_invalid`, `platform_discount_invalid`, `platform_invoice_invalid`, `platform_invoice_has_payments`, `platform_payment_invalid`, `platform_payment_exceeds_balance`, `platform_settings_invalid` (e `forbidden`, `not_found`, `not_authenticated`, `immutable_record`).
+
+### Testes
+pgTAP `39_platform_billing.sql` (172 asserções: estrutura e grants, situação com relógio fixo, faturas, pagamentos, transições, catálogo versionado, papéis, isolamento, lista sem dado de aluno, números, eventos imutáveis e "Equipe BeltFlow") e `40_academy_write_guard.sql` (57: catálogo B5 e um ou mais por módulo com a academia suspensa e encerrada, leitura liberada, reativação). Sabotagens S459 a S501 (grupo `09a`). Mutações M39 a M55 e 18 antigas reapontadas para a migration do guarda (a definição em vigor mudou). Desempenho B11: `node supabase/tests/perf/platform_overview.mjs`.
+
+### Seed (09a)
+Demo em `pilot` (Pro), Vizinha em dia (Start, 20% até daqui a 6 meses, três faturas pagas), "Teste no Prazo" (termina em 5 dias, `teste.dono@`), "Teste Vencido" (primeira fatura dentro da carência), "Atrasada" (paga em parte, um pagamento cancelado, uma fatura cancelada e uma paga, `atrasada.dono@`), "Suspensa" (falta de pagamento, `suspensa.dono@` e `suspensa.professor@`) e "Encerrada". Tudo fictício; instruções de pagamento vazias.
 
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
