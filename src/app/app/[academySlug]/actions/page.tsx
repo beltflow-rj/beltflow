@@ -24,7 +24,12 @@ import {
   isAlertKind,
 } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { getMessageTemplates, listAlerts, refreshAlerts } from "@/lib/data/actions";
+import {
+  getMessageTemplates,
+  listAlerts,
+  refreshAlerts,
+  refreshGraduationAlerts,
+} from "@/lib/data/actions";
 import { getAcademySettings } from "@/lib/data/students";
 import { alertKindsForMembership, can, canApproveGraduation } from "@/lib/permissions/roles";
 import { todayIn } from "@/lib/students/domain";
@@ -101,9 +106,10 @@ export default async function ActionsPage({
     snoozed: one(sp.show) === "snoozed",
   };
 
-  // Atualiza antes de ler (engole a recusa por intervalo); depois, uma leitura só, com os
-  // silenciados, para os contadores das pílulas.
-  await refreshAlerts(academy.id);
+  // Atualiza antes de ler (engole a recusa por intervalo; a rodada é a mesma do layout, uma por
+  // requisição). Só aqui roda a elegibilidade da graduação (cara; o banco decide quem e quando).
+  // Depois, uma leitura só, com os silenciados, para os contadores das pílulas.
+  await Promise.all([refreshAlerts(academy.id), refreshGraduationAlerts(academy.id)]);
   const [settings, all, templates] = await Promise.all([
     getAcademySettings(academy.id),
     listAlerts(academy.id, { includeSnoozed: true }),

@@ -204,14 +204,18 @@ export function alertLink(
 
 type Sortable = Pick<AlertItem, "id" | "kind" | "openedAt"> & {
   details?: Partial<AlertDetails> | null;
+  /** A data do fato que o banco calculou (list_alerts.fact_on), quando veio. */
+  factOn?: string | null;
 };
 
 /**
  * A data do fato que gerou o aviso (AAAA-MM-DD), quando o aviso tem uma: o vencimento da
  * mensalidade, a última presença, a data da graduação do certificado pendente, o começo da janela
- * da turma. Sem ela (pronto para avaliação, aluno sem presença), null.
+ * da turma. A do banco (fact_on) vale primeiro: a lista e a Visão geral seguem a mesma ordem. Sem
+ * ela (pronto para avaliação, aluno sem presença), null.
  */
 export function factDate(alert: Sortable): string | null {
+  if (alert.factOn) return alert.factOn;
   const d = alert.details ?? {};
   switch (alert.kind) {
     case "invoice_overdue":
@@ -233,7 +237,7 @@ export function factDate(alert: Sortable): string | null {
  * graduação). Interessado: quem pediu há mais horas. Sem o fato, quando abriu; empate, o id.
  */
 function compareByFact(a: Sortable, b: Sortable): number {
-  if (a.kind === "lead_unattended" && b.kind === "lead_unattended") {
+  if (a.kind === "lead_unattended" && b.kind === "lead_unattended" && !a.factOn && !b.factOn) {
     const ha = a.details?.hours ?? null;
     const hb = b.details?.hours ?? null;
     if (ha !== null && hb !== null && ha !== hb) return hb - ha;
@@ -326,6 +330,9 @@ export function factText(
       return d.dueOn ? null : `Na lista desde ${formatDateBR(openedOn)}`;
     case "absence_short":
     case "absence_long":
+      // A volta à ativa (depois de afastamento ou inativação) conta no lugar da última presença.
+      if (d.since && (!d.lastPresentOn || d.since > d.lastPresentOn))
+        return `De volta à ativa ${on(d.since)}`;
       return d.lastPresentOn
         ? `Última presença ${on(d.lastPresentOn)}`
         : "Nenhuma presença registrada";

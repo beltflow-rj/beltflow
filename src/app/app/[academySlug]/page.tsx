@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { mostUrgent } from "@/components/actions/view";
+import { GROUP_ORDER } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
@@ -27,7 +27,7 @@ import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
-import { listAlerts, refreshAlerts } from "@/lib/data/actions";
+import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import { type DaySlot, listDaySlots } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
@@ -78,8 +78,18 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   // Ações (Sprint 08a): a Visão geral também atualiza os avisos (no máximo a cada 10 minutos, o
   // banco decide; D-S8-1) e o destaque mostra o mais urgente. Falha sozinha: sem avisos, o
   // destaque segue com as aulas de hoje.
+  // Só o mais urgente: o primeiro tipo da ordem das Ações (GROUP_ORDER) com aviso aberto e, nele,
+  // o fato mais antigo (a ordem do banco dentro do tipo). Duas leituras pequenas, não a lista.
   const alerts = can.seeActions(role)
-    ? loadSection(refreshAlerts(academy.id).then(() => listAlerts(academy.id)))
+    ? loadSection(
+        refreshAlerts(academy.id)
+          .then(() => alertCounts(academy.id))
+          .then(async (counts) => {
+            const kind = GROUP_ORDER.find((k) => counts.byKind[k] > 0);
+            const [urgent] = kind ? await listAlerts(academy.id, { kind, limit: 1 }) : [];
+            return { urgent: urgent ?? null, total: counts.total };
+          }),
+      )
     : null;
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts] = await Promise.all([
     getTeam(academy.id),
@@ -106,9 +116,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       finance: financePath(slug),
       alert: (alertId) => alertPath(slug, alertId),
     },
-    alerts: openAlerts?.ok
-      ? { urgent: mostUrgent(openAlerts.value), total: openAlerts.value.length }
-      : null,
+    alerts: openAlerts?.ok ? openAlerts.value : null,
   });
   const highlightAction =
     highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (

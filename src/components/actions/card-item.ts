@@ -15,7 +15,14 @@ import { contactOffer } from "@/lib/actions/messages";
 import { todayIn } from "@/lib/students/domain";
 
 import type { AlertCardItem } from "./alerts-panel";
-import { alertLink, factText, isContactKind, snoozeOptions, snoozeRange } from "./view";
+import {
+  alertLink,
+  factText,
+  isContactKind,
+  lastContactText,
+  snoozeOptions,
+  snoozeRange,
+} from "./view";
 
 /**
  * Monta o cartão de um aviso no servidor: a oferta de contato (contactOffer, da frente APP), o
@@ -47,10 +54,13 @@ export function alertCardItem({
   const link = alertLink(slug, alert);
   const sameSubjectLink = link?.label === "Ver a ficha" || link?.label === "Ver o interessado";
   const hours = alert.details.hours;
+  // O pedido do interessado: a data do fato do banco ou, sem ela, as horas desde o pedido.
   const requestedOn =
-    alert.kind === "lead_unattended" && hours != null
-      ? todayIn(timeZone, new Date(Date.now() - hours * 3_600_000))
-      : null;
+    alert.kind !== "lead_unattended"
+      ? null
+      : (alert.factOn ??
+        (hours != null ? todayIn(timeZone, new Date(Date.now() - hours * 3_600_000)) : null));
+  const last = alert.lastAction ?? null;
   return {
     alert,
     offer: contactKind ? contactOffer(alert, templates, academyName) : null,
@@ -59,7 +69,9 @@ export function alertCardItem({
       today,
       requestedOn,
     }),
-    lastContactText: null,
+    lastContactText: last
+      ? lastContactText(last, todayIn(timeZone, new Date(last.at)), today)
+      : null,
     actions: {
       alertId: alert.id,
       historyHref: withHistory ? alertPath(slug, alert.id) : null,

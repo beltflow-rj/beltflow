@@ -59,6 +59,24 @@ export function evidenceText(evidence: AlertHistoryEntry["evidence"]): string {
   }
 }
 
+/** O motivo do fechamento automático em palavras (close_reason), quando diz mais que a prova. */
+const CLOSE_REASON_TEXT: Record<string, string> = {
+  attendance: "veio uma presença na chamada",
+  attendance_corrected: "a chamada foi corrigida",
+  student_status: "a situação do aluno mudou",
+  payment: "a mensalidade foi paga",
+  invoice_cancelled: "a mensalidade foi cancelada",
+  lead_stage: "o interessado foi atendido",
+  lead_removed: "o interessado saiu da lista",
+  graduated: "o aluno foi graduado",
+  not_eligible: "o aluno deixou de cumprir os critérios",
+  certificate_issued: "o certificado foi emitido",
+  graduation_voided: "a graduação foi anulada",
+  not_certifiable: "a graduação não pede certificado",
+  class_recovered: "a frequência da turma voltou ao limite",
+  class_archived: "a turma foi arquivada",
+};
+
 /** A frase de cada evento, sem repetir o nome de quem fez (vai na linha de baixo). */
 export function eventText(event: AlertHistoryEntry): string {
   switch (event.kind) {
@@ -66,6 +84,10 @@ export function eventText(event: AlertHistoryEntry): string {
       return "Aviso aberto pelo app.";
     case "action": {
       const channel = labelOf(ALERT_CHANNEL_LABELS, event.channel);
+      // "Sim, mandei" depois de abrir o WhatsApp (revisão da 08a, UX-12).
+      if ((event.outcome as string | null) === "message_sent") {
+        return channel ? `Mensagem enviada pelo ${channel}.` : "Mensagem enviada.";
+      }
       const outcome = labelOf(ALERT_OUTCOME_LABELS, event.outcome);
       return [channel ? `Contato por ${channel}` : "Contato registrado", outcome]
         .filter(Boolean)
@@ -80,8 +102,13 @@ export function eventText(event: AlertHistoryEntry): string {
       const reason = labelOf(DISMISS_REASON_LABELS, event.reason);
       return reason ? `Dispensado: ${reason}.` : "Dispensado.";
     }
-    case "auto_close":
-      return `Fechou sozinho: ${evidenceText(event.evidence)}.`;
+    case "auto_close": {
+      const reason =
+        event.closeReason && Object.hasOwn(CLOSE_REASON_TEXT, event.closeReason)
+          ? CLOSE_REASON_TEXT[event.closeReason]
+          : undefined;
+      return `Fechou sozinho: ${reason ?? evidenceText(event.evidence)}.`;
+    }
     case "reopen":
       return "Voltou para a lista.";
     default:

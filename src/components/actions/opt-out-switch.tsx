@@ -25,11 +25,14 @@ export function OptOutSwitch({
   who: string;
 }) {
   const [checked, setChecked] = useOptimistic(optedOut);
-  const settled = settledAction(action);
-  const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
-    setChecked(formData.get("value") === "on");
-    return settled(prev, formData);
-  }, initialActionState);
+  // A caixa muda na hora (otimista); a ação vai pelo settledAction (sem conexão, a ficha fica de pé).
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction((prev, formData) => {
+      setChecked(formData.get("value") === "on");
+      return action(prev, formData);
+    }),
+    initialActionState,
+  );
   const id = useId();
   return (
     <form action={formAction} className="grid gap-2">
