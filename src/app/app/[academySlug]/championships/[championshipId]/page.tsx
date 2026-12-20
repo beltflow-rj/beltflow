@@ -2,6 +2,7 @@ import {
   Archive,
   ArrowLeft,
   CalendarDays,
+  ChevronDown,
   Info,
   MapPin,
   Pencil,
@@ -24,7 +25,7 @@ import {
 } from "@/components/championships/notice";
 import { OfficialLink } from "@/components/championships/official-link";
 import { ChampionshipStatusPill, CheckedOn } from "@/components/championships/pills";
-import { countAthletes, placeText } from "@/components/championships/view";
+import { countAthletes, eventSubtitle, placeText } from "@/components/championships/view";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -40,7 +41,6 @@ import {
   championshipsPath,
   checkedAtLabel,
   formatChampionshipDates,
-  organizerLabel,
 } from "@/lib/championships/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { listCompetitionCandidates } from "@/lib/data/championship-candidates";
@@ -109,6 +109,54 @@ export default async function ChampionshipPage({
     : [];
   const canEnroll = manageEntries && c.status !== "cancelled" && candidates.ok;
 
+  const enrollHint =
+    role === "instructor"
+      ? "Os alunos das suas turmas. A inscrição no evento é feita no site oficial; aqui fica o registro da academia."
+      : "A inscrição no evento é feita no site oficial; aqui fica o registro da academia.";
+  const enrollBody =
+    options.length === 0 ? (
+      <p className="text-muted-foreground text-sm">
+        {role === "instructor"
+          ? "Nenhum aluno ativo nas suas turmas."
+          : "Nenhum aluno ativo para inscrever."}
+      </p>
+    ) : (
+      <EntryForm
+        action={saveCompetitionEntryAction.bind(null, academy.slug, c.id, null)}
+        students={options}
+        primary={!resultsOpen}
+        idPrefix="new-entry"
+      />
+    );
+  const enrollSection = !canEnroll ? null : resultsOpen ? (
+    <Card className="min-w-0 gap-0 px-5 sm:px-6">
+      <details id="inscrever" className="group/enroll min-w-0">
+        <summary className="bg-card ring-border hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 transition-colors duration-150 outline-none focus-visible:ring-3 [&_svg]:size-4 [&::-webkit-details-marker]:hidden">
+          <UserPlus aria-hidden />
+          Inscrever aluno
+          <ChevronDown
+            className="transition-transform duration-150 group-open/enroll:rotate-180 motion-reduce:transition-none"
+            aria-hidden
+          />
+        </summary>
+        <div className="grid gap-4 pt-4">
+          <p className="text-muted-foreground text-sm">{enrollHint}</p>
+          {enrollBody}
+        </div>
+      </details>
+    </Card>
+  ) : (
+    <SectionCard
+      id="inscrever"
+      title="Inscrever aluno"
+      icon={<UserPlus />}
+      tone="orange"
+      description={enrollHint}
+    >
+      {enrollBody}
+    </SectionCard>
+  );
+
   return (
     <div className="grid gap-6 lg:gap-8">
       <Link
@@ -119,17 +167,7 @@ export default async function ChampionshipPage({
         Campeonatos
       </Link>
 
-      <PageHeader
-        title={c.name}
-        description={
-          <>
-            {c.isAcademyEvent
-              ? `Evento da academia. ${organizerLabel(c.organizer, c.organizerState)}.`
-              : `${organizerLabel(c.organizer, c.organizerState)}.`}{" "}
-            {phase === "ongoing" ? "Acontecendo agora." : phase === "past" ? "Já realizado." : null}
-          </>
-        }
-      />
+      <PageHeader title={c.name} description={eventSubtitle(c, phase)} />
 
       {archived ? (
         <div
@@ -193,7 +231,8 @@ export default async function ChampionshipPage({
             ) : (
               <CheckedOn text="Sem data de conferência" stale />
             )}
-            {c.officialUrl ? (
+            {/* Arquivado: sem o link oficial (o banco já devolve nulo; a tela confere também). */}
+            {archived ? null : c.officialUrl ? (
               <OfficialLink url={c.officialUrl} eventName={c.name} variant="button" />
             ) : (
               <p className="text-muted-foreground text-sm">Sem link oficial cadastrado.</p>
@@ -217,35 +256,9 @@ export default async function ChampionshipPage({
         </Card>
 
         <div className="grid min-w-0 gap-6 lg:gap-8">
-          {canEnroll ? (
-            <SectionCard
-              id="inscrever"
-              title="Inscrever aluno"
-              icon={<UserPlus />}
-              tone="orange"
-              description={
-                role === "instructor"
-                  ? "Os alunos das suas turmas. A inscrição no evento é feita no site oficial; aqui fica o registro da academia."
-                  : "A inscrição no evento é feita no site oficial; aqui fica o registro da academia."
-              }
-            >
-              {options.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  {role === "instructor"
-                    ? "Nenhum aluno ativo nas suas turmas."
-                    : "Nenhum aluno ativo para inscrever."}
-                </p>
-              ) : (
-                <EntryForm
-                  action={saveCompetitionEntryAction.bind(null, academy.slug, c.id, null)}
-                  students={options}
-                  primary
-                  idPrefix="new-entry"
-                />
-              )}
-            </SectionCard>
-          ) : null}
-
+          {/* Antes do evento, a inscrição vem primeiro (é o que se faz). Depois do início, os
+              atletas e os resultados primeiro, e a inscrição fica recolhida e sem laranja (UX-M2). */}
+          {resultsOpen ? null : enrollSection}
           <section aria-labelledby="atletas" className="grid gap-3">
             <h2
               id="atletas"
@@ -318,6 +331,7 @@ export default async function ChampionshipPage({
               </ul>
             )}
           </section>
+          {resultsOpen ? enrollSection : null}
         </div>
       </div>
     </div>

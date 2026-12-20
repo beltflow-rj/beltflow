@@ -45,8 +45,17 @@ export const EMPTY_CHAMPIONSHIP_DEFAULTS: ChampionshipFormDefaults = {
   notes: "",
 };
 
-/** Um aluno para escolher na inscrição (só id, nome e a faixa atual, se houver). */
-export type StudentOption = { id: string; fullName: string; belt: BeltColor | null };
+/**
+ * Um aluno para escolher na inscrição: id, nome, a faixa atual (se houver) e, para separar nomes
+ * iguais no seletor (UX-M6), o grau e o número de matrícula.
+ */
+export type StudentOption = {
+  id: string;
+  fullName: string;
+  belt: BeltColor | null;
+  degree?: number | null;
+  registrationNumber?: number | null;
+};
 
 /** Os valores do formulário a partir de um evento salvo (o fim igual ao início fica em branco). */
 export function toChampionshipDefaults(c: {

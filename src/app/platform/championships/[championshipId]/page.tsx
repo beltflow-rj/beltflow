@@ -63,7 +63,10 @@ export default async function PlatformChampionshipPage({
           {c.checkedAt ? (
             <CheckedOn text={checkedAtLabel(c.checkedAt, "America/Sao_Paulo")} stale={c.stale} />
           ) : null}
-          {c.officialUrl ? <OfficialLink url={c.officialUrl} eventName={c.name} /> : null}
+          {/* Arquivado: sem o link oficial (SEG-M1). */}
+          {c.officialUrl && !c.archivedAt ? (
+            <OfficialLink url={c.officialUrl} eventName={c.name} />
+          ) : null}
         </div>
         {c.archivedAt ? null : (
           <>

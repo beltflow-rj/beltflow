@@ -96,7 +96,9 @@ export function ChampionshipCard({
         ) : (
           <CheckedOn text="Sem data de conferência" stale />
         )}
-        {c.officialUrl ? <OfficialLink url={c.officialUrl} eventName={c.name} /> : null}
+        {c.officialUrl && !c.archivedAt ? (
+          <OfficialLink url={c.officialUrl} eventName={c.name} />
+        ) : null}
       </div>
     </li>
   );

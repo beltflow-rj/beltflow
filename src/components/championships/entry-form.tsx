@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import { beltLabel } from "@/components/students/belt-chip";
 import {
   AGE_DIVISION_LABELS,
   AGE_DIVISION_NOTE,
@@ -13,9 +14,21 @@ import {
   WEIGHT_DIVISION_MAX,
 } from "@/lib/championships/domain";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import { BELTS } from "@/lib/students/domain";
+import { BELTS, formatRegistration } from "@/lib/students/domain";
 
 import { type EntryRowData, type FormAction, type StudentOption, formKey } from "./types";
+
+/**
+ * O texto da opção do aluno: o nome com a faixa e o número de matrícula ao lado, para separar nomes
+ * iguais (UX-M6). "Caio Souza, Azul, 2º grau, matrícula 0012".
+ */
+export function studentOptionLabel(s: StudentOption): string {
+  const parts = [s.fullName];
+  if (s.belt) parts.push(beltLabel(s.belt, s.degree));
+  if (s.registrationNumber != null)
+    parts.push(`matrícula ${formatRegistration(s.registrationNumber)}`);
+  return parts.join(", ");
+}
 
 const FIELDS = [
   "studentId",
@@ -90,7 +103,7 @@ export function EntryForm({
           </option>
           {(students ?? []).map((s) => (
             <option key={s.id} value={s.id}>
-              {s.fullName}
+              {studentOptionLabel(s)}
             </option>
           ))}
         </SelectField>
