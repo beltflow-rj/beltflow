@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
   revalidated: [] as string[],
+  lead: { forMinor: false } as { forMinor: boolean } | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -38,6 +39,9 @@ vi.mock("@/lib/data/academies", () => ({
     if (slug !== ACADEMY.slug) throw new Error("NEXT_NOT_FOUND");
     return { academy: ACADEMY, membership: { id: "m", role: mocks.role, permissions: [] } };
   },
+}));
+vi.mock("@/lib/data/leads", () => ({
+  getLead: async (academyId: string) => (academyId === ACADEMY.id ? mocks.lead : null),
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
@@ -81,6 +85,7 @@ const newLead = {
 
 beforeEach(() => {
   mocks.role = "owner";
+  mocks.lead = { forMinor: false };
   mocks.rpc.mockReset();
   mocks.rpcResult = { data: null, error: null };
   mocks.revalidated = [];
@@ -343,6 +348,83 @@ describe("convertLeadAction", () => {
       form({ ...student, enrolledOn: "2999-01-01" }),
     );
     expect(future.fieldErrors?.enrolledOn?.length).toBeGreaterThan(0);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  const guardian = {
+    guardianFullName: "Mãe do Aluno (fictício)",
+    guardianPhone: "(11) 97777-6666",
+    guardianEmail: "Mae@BeltFlow.test",
+    guardianRelationship: "mother",
+    guardianIsLegal: "on",
+  };
+  const child = { ...student, fullName: "Criança Nova (fictício)", birthDate: "2018-05-10" };
+
+  it("criança: o responsável vai junto na mesma RPC (000500)", async () => {
+    mocks.lead = { forMinor: true };
+    mocks.rpcResult = { data: STUDENT, error: null };
+    await expect(
+      actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form({ ...child, ...guardian })),
+    ).rejects.toThrow(`NEXT_REDIRECT /app/${ACADEMY.slug}/students/${STUDENT}`);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "convert_lead_to_student",
+      expect.objectContaining({
+        p_full_name: "Criança Nova (fictício)",
+        p_guardian_full_name: "Mãe do Aluno (fictício)",
+        p_guardian_phone: "11977776666",
+        p_guardian_email: "mae@beltflow.test",
+        p_guardian_relationship: "mother",
+        p_guardian_is_legal: true,
+      }),
+    );
+  });
+
+  it("criança sem o parentesco nem contato do responsável: não converte", async () => {
+    mocks.lead = { forMinor: true };
+    const state = await actions.convertLeadAction(
+      ACADEMY.slug,
+      LEAD,
+      idle,
+      form({ ...child, ...guardian, guardianRelationship: "" }),
+    );
+    expect(state.fieldErrors?.guardianRelationship?.length).toBeGreaterThan(0);
+    const noContact = await actions.convertLeadAction(
+      ACADEMY.slug,
+      LEAD,
+      idle,
+      form({ ...child, ...guardian, guardianPhone: "", guardianEmail: "" }),
+    );
+    expect(noContact.fieldErrors?.guardianPhone?.length).toBeGreaterThan(0);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("criança com responsável que não é o legal: vai com p_guardian_is_legal false", async () => {
+    mocks.lead = { forMinor: true };
+    mocks.rpcResult = { data: STUDENT, error: null };
+    const { guardianIsLegal: _legal, ...notLegal } = guardian;
+    await expect(
+      actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form({ ...child, ...notLegal })),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "convert_lead_to_student",
+      expect.objectContaining({ p_guardian_is_legal: false }),
+    );
+  });
+
+  it("adulto: campos de responsável enviados são ignorados", async () => {
+    mocks.lead = { forMinor: false };
+    mocks.rpcResult = { data: STUDENT, error: null };
+    await expect(
+      actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form({ ...student, ...guardian })),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    const args = mocks.rpc.mock.calls[0]![1] as Record<string, unknown>;
+    expect(Object.keys(args).some((k) => k.startsWith("p_guardian"))).toBe(false);
+  });
+
+  it("lead de outra academia (ou inexistente): não vai ao banco", async () => {
+    mocks.lead = null;
+    const state = await actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form(student));
+    expect(state.status).toBe("error");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

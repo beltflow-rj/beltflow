@@ -10,8 +10,16 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import { BELTS, DATA_NOTICE_TEXT, isMinor, maxDegree, type BeltColor } from "@/lib/students/domain";
 import {
+  BELTS,
+  DATA_NOTICE_TEXT,
+  isMinor,
+  maxDegree,
+  RELATIONSHIP_LABELS,
+  type BeltColor,
+} from "@/lib/students/domain";
+import {
+  conversionGuardianSchema,
   createStudentSchema,
   ENROLLED_IN_FUTURE_MESSAGE,
   MIN_BIRTH_DATE,
@@ -28,7 +36,15 @@ type Values = {
   declaredDegree: string;
   status: string;
   dataNotice: string | boolean;
+  guardianFullName: string;
+  guardianPhone: string;
+  guardianEmail: string;
+  guardianRelationship: string;
+  guardianIsLegal: string | boolean;
 };
+
+/** Responsável já preenchido ("Virou aluno" de criança): o contato do interessado. */
+export type GuardianDefaults = { fullName: string; phone: string; email: string };
 
 type Props = {
   mode: "create" | "edit";
@@ -43,6 +59,11 @@ type Props = {
   beltLock?: string;
   /** Aviso na data de nascimento (regra 12, aluno com histórico). */
   birthDateHint?: string;
+  /**
+   * "Virou aluno" de criança: mostra a seção "Responsável", já preenchida (editável), com o
+   * parentesco e "responsável legal" marcado. O aluno, o responsável e o vínculo nascem juntos.
+   */
+  guardian?: GuardianDefaults;
 };
 
 export function StudentForm({
@@ -53,6 +74,7 @@ export function StudentForm({
   cancelHref,
   beltLock,
   birthDateHint,
+  guardian,
 }: Props) {
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
@@ -61,7 +83,12 @@ export function StudentForm({
     initialActionState,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const schema = mode === "create" ? createStudentSchema : studentSchema;
+  const schema =
+    mode === "create"
+      ? guardian
+        ? createStudentSchema.and(conversionGuardianSchema)
+        : createStudentSchema
+      : studentSchema;
   const form = useForm<Values>({
     // O schema transforma telefone e grau; aqui ele só valida, o servidor revalida tudo.
     resolver: zodResolver(schema as never) as never,
@@ -76,6 +103,11 @@ export function StudentForm({
       declaredDegree: "",
       status: "experimental",
       dataNotice: false,
+      guardianFullName: guardian?.fullName ?? "",
+      guardianPhone: guardian?.phone ?? "",
+      guardianEmail: guardian?.email ?? "",
+      guardianRelationship: "",
+      guardianIsLegal: true,
       ...defaults,
     },
   });
@@ -106,11 +138,21 @@ export function StudentForm({
         if (isPending) return;
         void form.handleSubmit(() => {
           if (mode === "create" && minor && getValues("status") === "active") {
-            setError("status", {
-              message:
-                "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
-            });
-            return;
+            // Com o responsável junto, ativo só se ele for o responsável legal.
+            if (!guardian) {
+              setError("status", {
+                message:
+                  "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
+              });
+              return;
+            }
+            if (!getValues("guardianIsLegal")) {
+              setError("status", {
+                message:
+                  "Para entrar como Ativo, o responsável precisa ser o responsável legal. Marque a opção ou escolha Experimental.",
+              });
+              return;
+            }
           }
           // "Hoje" no fuso da academia (vem do servidor); a ação confere de novo.
           const enrolledOn = getValues("enrolledOn");
@@ -164,8 +206,9 @@ export function StudentForm({
         >
           <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            Menor de 18 anos. O contato principal será o do responsável, e o aluno só fica ativo
-            depois de ter um responsável legal vinculado.
+            {guardian
+              ? "Menor de 18 anos. O contato principal é o do responsável, cadastrado logo abaixo."
+              : "Menor de 18 anos. O contato principal será o do responsável, e o aluno só fica ativo depois de ter um responsável legal vinculado."}
           </p>
         </div>
       ) : null}
@@ -234,6 +277,55 @@ export function StudentForm({
           </SelectField>
         </div>
       )}
+
+      {guardian ? (
+        <fieldset className="border-border/70 grid gap-5 border-t pt-6">
+          <legend className="font-heading text-lg font-extrabold">Responsável</legend>
+          <p className="text-muted-foreground -mt-2 text-sm">
+            Já preenchido com o contato de quem pediu a aula. Confira e escolha o parentesco.
+          </p>
+          <Field
+            label="Nome completo do responsável"
+            autoComplete="off"
+            required
+            errors={err("guardianFullName")}
+            {...register("guardianFullName")}
+          />
+          <div className="grid items-start gap-5 sm:grid-cols-2">
+            <PhoneField
+              label="Telefone do responsável"
+              errors={err("guardianPhone")}
+              {...register("guardianPhone")}
+            />
+            <Field
+              label="E-mail do responsável"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              errors={err("guardianEmail")}
+              {...register("guardianEmail")}
+            />
+          </div>
+          <SelectField
+            label="Parentesco"
+            required
+            errors={err("guardianRelationship")}
+            {...register("guardianRelationship")}
+          >
+            <option value="">Escolha</option>
+            {Object.entries(RELATIONSHIP_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </SelectField>
+          <CheckboxField
+            label="É o responsável legal (pode autorizar e assinar pela criança)"
+            errors={err("guardianIsLegal")}
+            {...register("guardianIsLegal")}
+          />
+        </fieldset>
+      ) : null}
 
       {mode === "create" ? (
         <>

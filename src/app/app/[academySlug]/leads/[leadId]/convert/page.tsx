@@ -22,7 +22,8 @@ export const metadata: Metadata = { title: "Virou aluno" };
  * "Virou aluno" (plano 4.1): o cadastro de aluno de sempre, já preenchido com o que o interessado
  * deu. Ao salvar, convert_lead_to_student cria o aluno com as regras do create_student e liga o
  * interessado na mesma transação. Para menor, só o primeiro nome da criança vem preenchido, e a
- * tela lembra de cadastrar o responsável (o contato do interessado é dele, não da criança).
+ * seção "Responsável" vem com o nome, o telefone e o e-mail do interessado (o contato é dele, não
+ * da criança): o aluno, o responsável e o vínculo de responsável legal nascem juntos (000500).
  */
 export default async function ConvertLeadPage({
   params,
@@ -52,6 +53,13 @@ export default async function ConvertLeadPage({
         phone: lead.phone ? formatPhoneBR(lead.phone) : "",
         email: lead.email ?? "",
       };
+  const guardian = lead.forMinor
+    ? {
+        fullName: lead.fullName ?? "",
+        phone: lead.phone ? formatPhoneBR(lead.phone) : "",
+        email: lead.email ?? "",
+      }
+    : undefined;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -77,8 +85,8 @@ export default async function ConvertLeadPage({
           <p>
             A aula é para {lead.participantFirstName ? `${lead.participantFirstName}, ` : ""}
             filho ou filha de <strong className="font-bold">{name}</strong>. Complete o nome e a
-            data de nascimento da criança. Menor de idade entra como Experimental: depois de salvar,
-            cadastre {name} como responsável legal na ficha do aluno para poder ativar.
+            data de nascimento da criança e confira o responsável: ele é cadastrado junto, com o
+            contato que deixou.
           </p>
         </div>
       ) : null}
@@ -88,13 +96,18 @@ export default async function ConvertLeadPage({
         className="max-w-3xl"
         icon={<UserCheck />}
         title="Dados do aluno"
-        description="A matrícula é gerada automaticamente. Responsáveis e foto entram depois, na ficha."
+        description={
+          lead.forMinor
+            ? "A matrícula é gerada automaticamente. A foto entra depois, na ficha."
+            : "A matrícula é gerada automaticamente. Responsáveis e foto entram depois, na ficha."
+        }
       >
         <StudentForm
           mode="create"
           action={convertLeadAction.bind(null, academy.slug, lead.id)}
           today={today}
           defaults={defaults}
+          guardian={guardian}
           cancelHref={back}
         />
       </SectionCard>

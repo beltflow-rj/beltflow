@@ -181,6 +181,35 @@ export const guardianLinkSchema = z.object({
   isLegal: checkbox,
 });
 
+/**
+ * "Virou aluno" de criança (convert_lead_to_student, migration 000500): o responsável vem junto,
+ * já preenchido com o contato do interessado. Os nomes dos campos têm o prefixo "guardian" para
+ * conviverem com os do aluno no mesmo formulário.
+ */
+export const conversionGuardianSchema = z
+  .object({
+    guardianFullName: z
+      .string({ error: "Informe o nome do responsável." })
+      .trim()
+      .min(2, { error: "Informe o nome completo do responsável." })
+      .max(120, { error: "Nome muito longo." }),
+    guardianEmail: optionalEmail,
+    guardianPhone: optionalPhone,
+    guardianRelationship: z.enum(["mother", "father", "legal_guardian", "grandparent", "other"], {
+      error: "Escolha o parentesco.",
+    }),
+    // No cliente (React Hook Form) a caixa marcada por padrão chega como booleano; no servidor,
+    // como "on" ou ausente.
+    guardianIsLegal: z
+      .union([z.boolean(), z.enum(["on", ""])], { error: "Opção inválida." })
+      .optional()
+      .transform((v) => v === true || v === "on"),
+  })
+  .refine((d) => d.guardianEmail !== "" || d.guardianPhone !== "", {
+    path: ["guardianPhone"],
+    message: "Informe telefone ou e-mail do responsável.",
+  });
+
 export const timezones = [
   "America/Sao_Paulo",
   "America/Bahia",
