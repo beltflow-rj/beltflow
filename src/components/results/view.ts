@@ -4,7 +4,7 @@ import { formatDateBR } from "@/lib/students/domain";
 // Apresentação da página Resultados (Sprint 08a, plano 3.7): caminhos, navegação entre meses e a
 // linha de base do piloto. Os números, rótulos e definições vêm de src/lib/actions/metrics.ts
 // (frente APP); as contas são do banco (academy_results). Sem dependência de servidor: testado em
-// tests/unit/results-view.test.ts.
+// tests/unit/screens-actions.test.ts.
 
 export const resultsMonthPath = (slug: string, month?: string) =>
   `/app/${slug}/results${month ? `?month=${month.slice(0, 7)}` : ""}`;

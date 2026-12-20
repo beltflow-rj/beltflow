@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { homeGreeting, homeHighlight } from "@/app/app/[academySlug]/home-highlight";
+import type { AlertItem } from "@/lib/actions/domain";
 import type { DaySlot } from "@/lib/data/attendance";
 import type { AcademyRole } from "@/lib/permissions/roles";
 
@@ -10,6 +11,7 @@ const paths = {
   classes: "/app/a/classes",
   students: "/app/a/students",
   finance: "/app/a/finance",
+  alert: (id: string) => `/app/a/actions/${id}`,
 };
 
 const NOW = new Date("2026-12-19T15:00:00Z"); // 12:00 em São Paulo
@@ -41,8 +43,37 @@ function slot(
   };
 }
 
-const run = (role: AcademyRole, slots: DaySlot[], fullName = "Mestre Demo (teste)") =>
-  homeHighlight({ role, fullName, slots, now: NOW, paths });
+const run = (
+  role: AcademyRole,
+  slots: DaySlot[],
+  fullName = "Mestre Demo (teste)",
+  alerts: { urgent: AlertItem | null; total: number } | null = null,
+) => homeHighlight({ role, fullName, slots, now: NOW, paths, alerts });
+
+function alert(overrides: Partial<AlertItem> = {}): AlertItem {
+  return {
+    id: "alert-1",
+    kind: "absence_long",
+    status: "open",
+    subjectType: "student",
+    subjectId: "student-1",
+    studentId: "student-1",
+    subjectName: "Bruno Lima (fictício)",
+    openedAt: "2026-12-18T10:00:00Z",
+    snoozedUntil: null,
+    details: {
+      days: 16,
+      hours: null,
+      amountCents: null,
+      dueOn: null,
+      lastAttendedOn: null,
+      rate: null,
+      weeks: null,
+    },
+    contact: null,
+    ...overrides,
+  };
+}
 
 describe("homeGreeting", () => {
   it("chama de mestre o dono e o professor, pulando o título do próprio nome", () => {
@@ -116,5 +147,72 @@ describe("homeHighlight", () => {
     ]);
     expect(view.action).toEqual({ kind: "link", href: paths.finance, label: "Ver mensalidades" });
     expect(view.title).toBe("Oss, Demo!");
+  });
+
+  it("Ações (08a): o aviso mais urgente vem antes da próxima aula, com quantos faltam", () => {
+    const next = slot("Adulto", "2026-12-19T22:00:00Z", "19:00");
+    const view = run("owner", [next], undefined, { urgent: alert(), total: 3 });
+    expect(view.action).toEqual({
+      kind: "link",
+      href: "/app/a/actions/alert-1",
+      label: "Ver o aviso",
+    });
+    expect(view.description).toBe(
+      "Bruno Lima (fictício): Não treina há 16 dias. Pode estar deixando a academia. E mais 2 avisos nas Ações.",
+    );
+    expect(view.pose).toBe("guarda");
+  });
+
+  it("Ações (08a): uma chamada aberta ainda vem primeiro (trabalho começado)", () => {
+    const open = slot("Kids", "2026-12-19T13:00:00Z", "10:00", {
+      action: "continue",
+      session: { id: "s1", status: "open", cancelReason: null },
+    });
+    const view = run("instructor", [open], undefined, { urgent: alert(), total: 1 });
+    expect(view.action).toEqual({
+      kind: "link",
+      href: "/app/a/attendance/s1",
+      label: "Continuar chamada",
+    });
+  });
+
+  it("Ações (08a): o financeiro vê a mensalidade vencida no destaque, sem 'e mais'", () => {
+    const invoice = alert({
+      id: "alert-2",
+      kind: "invoice_overdue",
+      subjectType: "invoice",
+      subjectName: "Carla Souza (fictícia)",
+      details: {
+        days: 5,
+        hours: null,
+        amountCents: 18000,
+        dueOn: "2026-12-14",
+        lastAttendedOn: null,
+        rate: null,
+        weeks: null,
+      },
+    });
+    const view = run("financial", [], undefined, { urgent: invoice, total: 1 });
+    expect(view.description).toBe(
+      "Carla Souza (fictícia): A mensalidade de R$ 180,00 venceu em 14/12/2026.",
+    );
+    expect(view.action).toEqual({
+      kind: "link",
+      href: "/app/a/actions/alert-2",
+      label: "Ver o aviso",
+    });
+  });
+
+  it("Ações (08a): sem aviso (ou sem carregar), o destaque é o de antes", () => {
+    expect(run("financial", [], undefined, { urgent: null, total: 0 }).action).toEqual({
+      kind: "link",
+      href: paths.finance,
+      label: "Ver mensalidades",
+    });
+    expect(run("owner", [], undefined, null).action).toEqual({
+      kind: "link",
+      href: paths.classes,
+      label: "Ver turmas",
+    });
   });
 });

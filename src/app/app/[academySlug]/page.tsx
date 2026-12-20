@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { mostUrgent } from "@/components/actions/view";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
@@ -20,11 +21,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { alertPath } from "@/lib/actions/domain";
 import { todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
+import { listAlerts, refreshAlerts } from "@/lib/data/actions";
 import { type DaySlot, listDaySlots } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
@@ -72,12 +75,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const now = new Date();
   // Interessados (Sprint 07b): só quem vê o CRM (dono e admin, D-S7-11); falha sozinho.
   const seeLeads = can.seeLeads(role);
-  const [team, activeStudents, experimentalStudents, today, leads] = await Promise.all([
+  // Ações (Sprint 08a): a Visão geral também atualiza os avisos (no máximo a cada 10 minutos, o
+  // banco decide; D-S8-1) e o destaque mostra o mais urgente. Falha sozinha: sem avisos, o
+  // destaque segue com as aulas de hoje.
+  const alerts = can.seeActions(role)
+    ? loadSection(refreshAlerts(academy.id).then(() => listAlerts(academy.id)))
+    : null;
+  const [team, activeStudents, experimentalStudents, today, leads, openAlerts] = await Promise.all([
     getTeam(academy.id),
     dashboard ? 0 : countStudents(academy.id, "active"),
     dashboard ? 0 : countStudents(academy.id, "experimental"),
     todaySlots(academy.id, role, now),
     seeLeads ? loadSection(getLeadsSummary(academy.id)) : null,
+    alerts,
   ]);
   const studentsHref = `/app/${slug}/students`;
   const activeTeam = team.filter((m) => m.status === "active").length;
@@ -94,7 +104,11 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       classes: classesPath(slug),
       students: studentsHref,
       finance: financePath(slug),
+      alert: (alertId) => alertPath(slug, alertId),
     },
+    alerts: openAlerts?.ok
+      ? { urgent: mostUrgent(openAlerts.value), total: openAlerts.value.length }
+      : null,
   });
   const highlightAction =
     highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (

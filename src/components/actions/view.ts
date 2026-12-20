@@ -16,7 +16,7 @@ import { formatDateBR } from "@/lib/students/domain";
 // de cada tipo e as datas do "Lembrar depois". Só texto e regra de tela: quem abre, fecha e filtra
 // os avisos é o banco (refresh_academy_alerts e list_alerts); listas, rótulos e caminhos vêm de
 // src/lib/actions/domain.ts (frente APP). Sem dependência de servidor: testado em
-// tests/unit/actions-view.test.ts.
+// tests/unit/screens-actions.test.ts.
 
 /** Quantos avisos cada grupo mostra antes do "e mais N" (plano, seção 10). */
 export const GROUP_LIMIT = 20;
