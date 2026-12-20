@@ -20,6 +20,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { navBadge } from "@/components/actions/view";
+import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
@@ -177,6 +178,14 @@ export default async function AcademyLayout({
       : null,
     can.seeBillingBanner(role) ? billingBanner(academy.id) : [],
   ]);
+  // Somente leitura (09a, UX-A2): a academia suspensa ou encerrada esconde as ações de criar e troca
+  // o envio dos formulários por um aviso. Vem da mesma faixa do banco; o banco recusa de qualquer
+  // jeito (private.require_writable_academy).
+  const readOnly = banners.some((b) => b.kind === "cancelled")
+    ? "cancelled"
+    : banners.some((b) => b.kind === "suspended")
+      ? "suspended"
+      : null;
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
 
@@ -195,6 +204,9 @@ export default async function AcademyLayout({
             banners={banners}
             slug={academy.slug}
             canSeeSubscription={can.seeAcademySubscription(role)}
+            onSubscriptionPage={
+              pathname === subscription || pathname.startsWith(`${subscription}/`)
+            }
           />
           {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
               página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
@@ -204,7 +216,7 @@ export default async function AcademyLayout({
         </>
       }
     >
-      {children}
+      <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
     </AppShell>
   );
 }

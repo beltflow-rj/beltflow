@@ -25,6 +25,7 @@ import {
 } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { HighlightCard } from "@/components/app/highlight-card";
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
@@ -800,6 +801,8 @@ function CloseRollControl({
   const descriptionId = useId();
   const waiting = pendingSaves > 0 || hungSaves > 0;
   const { message, dismiss } = useFormError(state);
+  // Academia suspensa ou encerrada (09a): o aviso no lugar de "Fechar chamada".
+  const readOnly = useAcademyReadOnly();
 
   function open() {
     const beforeEnd = msUntil(endsAt) > 0;
@@ -819,6 +822,7 @@ function CloseRollControl({
     triggerRef.current?.focus();
   }
 
+  if (readOnly) return <ReadOnlyNotice />;
   if (!confirming) {
     return (
       <Button

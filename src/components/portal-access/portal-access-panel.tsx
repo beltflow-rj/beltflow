@@ -262,6 +262,7 @@ export function PortalAccessPanel({
                 question="Revogar o convite? O link deixa de funcionar na hora."
                 confirmLabel="Confirmar revogação"
                 pendingLabel="Revogando…"
+                allowWhenReadOnly
                 action={revokeInviteAction}
                 fields={{ invitationId: access.invitationId }}
               >
@@ -276,6 +277,7 @@ export function PortalAccessPanel({
                 question="Revogar o acesso? A pessoa deixa de ver o portal na hora. Para voltar, só com um convite novo."
                 confirmLabel="Confirmar revogação"
                 pendingLabel="Revogando…"
+                allowWhenReadOnly
                 action={revokeAccessAction}
               >
                 <UserX aria-hidden />

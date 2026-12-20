@@ -36,6 +36,7 @@ export function ConfirmAction({
   action,
   fields,
   tone = "destructive",
+  allowWhenReadOnly = false,
 }: {
   /** Conteúdo do botão inicial (ícone + texto). */
   children: ReactNode;
@@ -47,6 +48,8 @@ export function ConfirmAction({
   action: (formData: FormData) => void;
   fields?: Record<string, string>;
   tone?: "destructive" | "brand";
+  /** Pedido de titular (LGPD) que a academia suspensa ainda faz (09a, BD-B7). */
+  allowWhenReadOnly?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -105,6 +108,7 @@ export function ConfirmAction({
           )}
           pendingLabel={pendingLabel}
           aria-describedby={questionId}
+          allowWhenReadOnly={allowWhenReadOnly}
         >
           {confirmLabel}
         </SubmitButton>
