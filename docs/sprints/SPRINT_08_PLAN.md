@@ -1,6 +1,6 @@
 # Sprint 08 — Plano: ações da academia (08a) e campeonatos (08b)
 
-**Status:** proposta de 20/12/2026, **esperando a aprovação do fundador**. Nada foi implementado.
+**Status:** **aprovado pelo fundador em 20/12/2026, como está**: a divisão (08a primeiro) e todas as decisões da seção 11 com a recomendação.
 **Base:** `develop` em `fc6a1ac` (Sprints 01 a 07b integradas). Branches: `feature/sprint-08a-actions` e depois `feature/sprint-08b-championships`.
 **Aceite do roadmap:** "alertas deduplicados, métricas verificáveis, links oficiais".
 - **PRD:** Intelligence = "Alertas, ações e relatórios de impacto"; Championships = "Calendário por local/federação, links oficiais, equipes, categorias, resultados, medalhas".

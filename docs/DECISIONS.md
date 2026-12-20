@@ -376,3 +376,9 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | Contatos no topo do site | No celular, o cartão de contatos vem logo abaixo dos botões; a seção de contatos separada mais abaixo saiu |
 | "Registrar contato" no celular | O botão do cartão mostra "Registrar" para caber na linha em 375 px; o leitor de tela lê o nome completo |
 | Ação laranja da ficha | Segue a etapa: novo → "Abrir WhatsApp" (sem telefone, "Registrar contato"); contatado → "Agendar aula"; aula agendada → "Virou aluno"; perdido → nenhuma |
+
+## Sprint 08 — plano aprovado (20/12/2026)
+| Tema | Decisão do fundador |
+|---|---|
+| Plano da Sprint 08 | **Aprovado como está** (`docs/sprints/SPRINT_08_PLAN.md`): dividir em 08a (ações e resultados) e 08b (campeonatos), 08a primeiro |
+| D-S8-1 a D-S8-14 | Todas com a recomendação do plano: avisos ao abrir a página (no máximo a cada 10 min) e também de madrugada em produção; prazos 7 e 15 dias sem treino, vencida há 3 dias, interessado novo há 24 h, certificado pendente há 7 dias, turma abaixo de 50% em 4 semanas; quem vê qual aviso pela tabela 6; mensagem só abrindo o app do aparelho, com "Mandou?"; fechamento automático com evidência; indicadores da tabela 3.7; mural no portal e indicação pelo professor depois; catálogo de campeonatos da BeltFlow e eventos locais da academia; resultados no portal sem peso medido; inscrição e pagamento nunca no MVP; contador no menu; avisos fechados guardados 13 meses; textos provisórios editáveis pelo dono |
