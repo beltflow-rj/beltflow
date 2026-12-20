@@ -124,5 +124,7 @@ const results = [
 ];
 const after = await counts();
 const intact = before === after;
-console.log(`Contagens (faturas|pagamentos|eventos) antes ${before} e depois ${after}: ${intact ? "iguais" : "DIFERENTES"}.`);
+console.log(
+  `Contagens (faturas|pagamentos|eventos) antes ${before} e depois ${after}: ${intact ? "iguais" : "DIFERENTES"}.`,
+);
 if (results.some((ok) => !ok) || !intact) process.exitCode = 1;

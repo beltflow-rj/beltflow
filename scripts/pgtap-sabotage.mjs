@@ -27,8 +27,9 @@
 // correções das revisões (20261228000400).
 // Sprint 08b (arquivos 01, 29, 35, 36 e 38, S348 a S458): campeonatos e o aluno da lista de prova;
 // S409 em diante, as correções das revisões (20261229000300).
-// Sprint 09a (arquivos 39 e 40, S459 a S501): cobrança da BeltFlow (situação, faturas, pagamentos,
-// papéis, isolamento, registro) e o guarda de escrita da academia suspensa.
+// Sprint 09a (arquivos 39, 40 e 41, S459 a S540): cobrança da BeltFlow (situação, faturas, pagamentos,
+// papéis, isolamento, registro) e o guarda de escrita da academia suspensa; S502 em diante, as
+// correções das revisões (20261230000300).
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -3625,6 +3626,9 @@ create unique index competition_entries_unique_division on public.competition_en
 const SUB_STATUS = "private.platform_subscription_status(uuid, date)";
 const GENERATE = "public.generate_platform_invoices(date, uuid)";
 const RECORD = "public.record_platform_payment(uuid, integer, date, text, text)";
+// Correções das revisões (20261230000300): as regras da geração moram em platform_invoice_candidates.
+const EFFECTIVE = "private.platform_effective_status(text, date, integer, date, date)";
+const BILLING_CANDIDATES = "private.platform_invoice_candidates(date, uuid, date)";
 const BILLING = [
   [
     "S459 require_role sem o guarda da academia suspensa",
@@ -3717,7 +3721,7 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S469 atrasada sem a carência",
     replaceInFunction(
       "S469",
-      "private.platform_effective_status(text, integer, date, date)",
+      EFFECTIVE,
       "p_oldest_open_due + coalesce(p_grace_days, 0) < p_today",
       "p_oldest_open_due < p_today",
     ),
@@ -3726,7 +3730,7 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S470 piloto também fica atrasado",
     replaceInFunction(
       "S470",
-      "private.platform_effective_status(text, integer, date, date)",
+      EFFECTIVE,
       "p_stored = any ('{trial,active}'::text[])",
       "p_stored = any ('{trial,active,pilot}'::text[])",
     ),
@@ -3753,36 +3757,64 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     "S473 gerar fatura para o piloto",
     replaceInFunction(
       "S473",
-      GENERATE,
-      "(s.stored_status = 'active' or",
-      "(s.stored_status = any ('{active,pilot}'::text[]) or",
-    ),
+      BILLING_CANDIDATES,
+      "and (s.stored_status = 'active'",
+      "and (s.stored_status = any ('{active,pilot}'::text[])",
+    ) +
+      replaceInFunction(
+        "S473",
+        "private.platform_subscriptions_defaults()",
+        "new.stored_status <> 'pilot'",
+        "true",
+      ),
   ],
   [
     "S474 gerar fatura sem o desconto",
     replaceInFunction(
       "S474",
-      GENERATE,
-      "private.platform_discounted_cents(s.price_cents, s.discount_cents, s.discount_percent, s.discount_until, v_period)",
-      "s.price_cents",
+      BILLING_CANDIDATES,
+      "p_period) as amount,",
+      "p_period) * 0 + s.price_cents as amount,",
     ),
   ],
   [
     "S475 gerar de novo duplica (sem on conflict)",
-    replaceInFunction("S475", GENERATE, "on conflict (academy_id, period) do nothing", ""),
+    replaceInFunction(
+      "S475",
+      GENERATE,
+      "on conflict (academy_id, period) where status <> 'cancelled' do nothing",
+      "",
+    ) +
+      replaceInFunction(
+        "S475",
+        BILLING_CANDIDATES,
+        "where i.academy_id = s.academy_id and i.period = p_period and i.status <> 'cancelled')",
+        "where false)",
+      ),
   ],
   [
     "S476 primeira fatura depois do teste no dia de sempre",
     replaceInFunction(
       "S476",
-      GENERATE,
-      "then greatest(s.trial_ends_on + 1, v_period)",
-      "then make_date(extract(year from v_period)::integer, extract(month from v_period)::integer, s.due_day)",
+      BILLING_CANDIDATES,
+      "then s.trial_ends_on + 1",
+      "then make_date(extract(year from p_period)::integer, extract(month from p_period)::integer, s.due_day)",
     ),
   ],
   [
     "S477 teste que cobre o mês inteiro também é cobrado",
-    replaceInFunction("S477", GENERATE, "s.trial_ends_on < v_last", "true"),
+    replaceInFunction(
+      "S477",
+      BILLING_CANDIDATES,
+      "s.trial_ends_on < (p_period + interval '1 month' - interval '1 day')::date",
+      "true",
+    ) +
+      replaceInFunction(
+        "S477",
+        BILLING_CANDIDATES,
+        "and p_period >= date_trunc('month', s.billing_starts_on)::date",
+        "",
+      ),
   ],
   [
     "S478 pagamento acima do saldo",
@@ -3798,8 +3830,8 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     replaceInFunction(
       "S479",
       "private.platform_refresh_invoice(uuid)",
-      "when coalesce(p.paid, 0) >= i.amount_cents then 'paid'",
-      "when coalesce(p.paid, 0) > 0 then 'paid'",
+      "when v_paid >= v_invoice.amount_cents then 'paid'",
+      "when v_paid > 0 then 'paid'",
     ),
   ],
   [
@@ -3852,13 +3884,13 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     replaceInFunction(
       "S485",
       "private.platform_reason(text)",
-      "if v_reason is null or char_length(v_reason) > 300",
+      "if v_reason is null or char_length(v_reason) not between 3 and 300",
       "if char_length(v_reason) > 300",
     ),
   ],
   [
     "S486 evento da assinatura pode ser apagado",
-    "drop trigger platform_subscription_events_immutable on public.platform_subscription_events;",
+    "drop trigger platform_subscription_events_no_delete on public.platform_subscription_events;",
   ],
   [
     "S487 pagamento pode ser apagado",
@@ -3883,12 +3915,12 @@ create policy student_photos_insert on storage.objects for insert to authenticat
     ),
   ],
   [
-    "S490 dono vê o pagamento cancelado",
+    "S490 dono vê o motivo interno do pagamento cancelado",
     replaceInFunction(
       "S490",
       "public.my_platform_invoices(uuid)",
-      "from public.platform_payments p where p.invoice_id = i.id and p.voided_at is null), '[]'::jsonb)",
-      "from public.platform_payments p where p.invoice_id = i.id), '[]'::jsonb)",
+      "'voided_at', p.voided_at)",
+      "'voided_at', p.voided_at, 'void_reason', p.void_reason)",
     ),
   ],
   [
@@ -3966,6 +3998,336 @@ create policy student_photos_insert on storage.objects for insert to authenticat
       "case when p_to = any ('{suspended,cancelled}'::text[]) then 'suspended' else 'active' end",
       "'suspended'",
     ),
+  ],
+  // Correções das revisões (20261230000300_billing_review_fixes.sql; S502 em diante, arquivo 41).
+  [
+    "S502 gerar competência anterior ao início da cobrança (SEG-M1)",
+    replaceInFunction(
+      "S502",
+      BILLING_CANDIDATES,
+      "and p_period >= date_trunc('month', s.billing_starts_on)::date",
+      "",
+    ),
+  ],
+  [
+    "S503 evento da assinatura pode mudar",
+    "drop trigger platform_subscription_events_immutable on public.platform_subscription_events;",
+  ],
+  [
+    "S504 qualquer competência aceita (SEG-M1)",
+    replaceInFunction(
+      "S504",
+      "private.platform_check_period(date)",
+      "v_period < (v_month - interval '1 month')::date or v_period > (v_month + interval '1 month')::date",
+      "false",
+    ),
+  ],
+  [
+    "S505 fatura nasce vencida (UX-A1)",
+    replaceInFunction(
+      "S505",
+      BILLING_CANDIDATES,
+      "case when b.due < p_today then p_today + 7 else b.due end",
+      "b.due",
+    ),
+  ],
+  [
+    "S506 prévia com regra diferente da geração (UX-M4)",
+    replaceInFunction(
+      "S506",
+      "public.preview_platform_invoices(date, uuid)",
+      "join public.academies a on a.id = c.academy_id",
+      "join public.academies a on a.id = c.academy_id and c.amount_cents > 0",
+    ),
+  ],
+  [
+    "S507 conta da plataforma não pode ser apagada (fatura, BD-M1)",
+    replaceInFunction(
+      "S507",
+      "private.platform_invoices_guard()",
+      "if new.created_by is null and old.created_by is not null",
+      "if false",
+    ),
+  ],
+  [
+    "S508 conta da equipe não pode ser apagada (lead_events, BD-M1)",
+    replaceInFunction(
+      "S508",
+      "private.lead_events_guard()",
+      "if new.actor_id is null and old.actor_id is not null",
+      "if false",
+    ),
+  ],
+  [
+    "S509 conta da equipe não pode ser apagada (situação do aluno, BD-M1)",
+    replaceInFunction(
+      "S509",
+      "private.student_status_events_guard()",
+      "if new.changed_by is null and old.changed_by is not null",
+      "if false",
+    ),
+  ],
+  [
+    "S510 evento muda à vontade (autor, BD-M1)",
+    replaceInFunction(
+      "S510",
+      "private.platform_events_guard()",
+      "if new.actor_id is null and old.actor_id is not null",
+      "if true",
+    ),
+  ],
+  [
+    "S511 teste terminado continua em teste (BD-M2)",
+    replaceInFunction(
+      "S511",
+      EFFECTIVE,
+      "when p_stored = 'trial' and p_trial_ends_on < p_today then 'active'",
+      "when false then 'active'",
+    ),
+  ],
+  [
+    "S512 estender teste já terminado (BD-M2)",
+    replaceInFunction(
+      "S512",
+      "public.extend_trial(uuid, integer, text)",
+      "if v_sub.stored_status <> 'trial' or v_sub.trial_ends_on < private.platform_today() then",
+      "if v_sub.stored_status <> 'trial' then",
+    ),
+  ],
+  [
+    "S513 faixa do teste depois do fim (BD-M2)",
+    replaceInFunction(
+      "S513",
+      "public.academy_billing_banner(uuid)",
+      "v_sub.trial_ends_on >= v_today and v_sub.trial_ends_on - v_today <= 7",
+      "v_sub.trial_ends_on - v_today <= 7",
+    ),
+  ],
+  [
+    "S514 estender o teste sem mover o vencimento (BD-M3)",
+    replaceInFunction(
+      "S514",
+      "public.extend_trial(uuid, integer, text)",
+      "update public.platform_invoices i set due_on = v_new_end + 1",
+      "update public.platform_invoices i set due_on = i.due_on",
+    ),
+  ],
+  [
+    "S515 vencimento muda fora de extend_trial (BD-M3)",
+    replaceInFunction(
+      "S515",
+      "private.platform_invoices_guard()",
+      "if current_setting('beltflow.platform_due_move', true) = 'on' and old.status = 'open'",
+      "if old.status = 'open'",
+    ),
+  ],
+  [
+    "S516 fatura cancelada trava a competência (BD-M4)",
+    replaceInFunction(
+      "S516",
+      BILLING_CANDIDATES,
+      "and i.period = p_period and i.status <> 'cancelled')",
+      "and i.period = p_period)",
+    ),
+  ],
+  [
+    "S517 percentual estoura o integer (BD-B1)",
+    replaceInFunction(
+      "S517",
+      "private.platform_discounted_cents(integer, integer, integer, date, date)",
+      "p_price::numeric * p_discount_percent / 100",
+      "(p_price * p_discount_percent)::numeric / 100",
+    ),
+  ],
+  [
+    "S518 pagamento sem teto (BD-B2)",
+    replaceInFunction("S518", RECORD, "or p_amount_cents > 100000000", ""),
+  ],
+  [
+    "S519 fatura regravada sem mudança (BD-B3)",
+    replaceInFunction(
+      "S519",
+      "private.platform_refresh_invoice(uuid)",
+      "if v_status is distinct from v_invoice.status then",
+      "if true then",
+    ) +
+      replaceInFunction(
+        "S519",
+        "private.audit_ignored_update(text, jsonb, jsonb)",
+        " or p_table like 'platform\\_%')",
+        ")",
+      ),
+  ],
+  [
+    "S520 suspensão vira linha dupla no Histórico (UX-M1)",
+    replaceInFunction(
+      "S520",
+      "private.audit_ignored_update(text, jsonb, jsonb)",
+      "or (p_table = 'academies' and d.key = 'status')",
+      "",
+    ),
+  ],
+  [
+    "S521 código cru do motivo no evento (UX-M1)",
+    replaceInFunction(
+      "S521",
+      "public.suspend_academy(uuid, text, text)",
+      "private.platform_suspension_label(p_reason_code)",
+      "p_reason_code",
+    ),
+  ],
+  [
+    "S522 motivo da suspensão escondido no Histórico (UX-M1)",
+    "update private.audit_field_map set show_value = false where entity = 'platform_subscriptions' and column_name = 'suspended_reason';",
+  ],
+  [
+    "S523 dono não vê o pagamento cancelado (BD-B4)",
+    replaceInFunction(
+      "S523",
+      "public.my_platform_invoices(uuid)",
+      "from public.platform_payments p where p.invoice_id = i.id), '[]'::jsonb)",
+      "from public.platform_payments p where p.invoice_id = i.id and p.voided_at is null), '[]'::jsonb)",
+    ),
+  ],
+  [
+    "S524 vencimento padrão no dia da criação (BD-B5)",
+    replaceInFunction(
+      "S524",
+      "public.create_academy(text, text, text)",
+      "least(extract(day from v_trial_end + 1)::integer, 28)",
+      "least(extract(day from v_today)::integer, 28)",
+    ),
+  ],
+  [
+    "S525 versão antiga do plano aceita (BD-B6)",
+    replaceInFunction(
+      "S525",
+      "public.set_academy_plan(uuid, uuid, text)",
+      "where p.id = p_plan_id and p.is_current",
+      "where p.id = p_plan_id",
+    ),
+  ],
+  [
+    "S526 pedido de titular bloqueado na suspensa (BD-B7)",
+    replaceInFunction(
+      "S526",
+      "private.require_privacy_role(uuid, public.academy_role[])",
+      "  return v_role;",
+      "  perform private.require_writable_academy(p_academy_id);\n  return v_role;",
+    ),
+  ],
+  [
+    "S527 porta de titular sem checar o papel (BD-B7)",
+    replaceInFunction(
+      "S527",
+      "private.require_privacy_role(uuid, public.academy_role[])",
+      "then raise exception 'forbidden'; end if;",
+      "then null; end if;",
+    ),
+  ],
+  [
+    "S528 suspensa antiga volta cobrável (SEG-B3)",
+    replaceInFunction(
+      "S528",
+      "public.reactivate_academy(uuid, text)",
+      "when v_before is null or v_before = 'pilot' then 'pilot'",
+      "when v_before = 'pilot' then 'pilot'",
+    ),
+  ],
+  [
+    "S529 TRUNCATE nas assinaturas (SEG-B6)",
+    "drop trigger platform_subscriptions_no_truncate on public.platform_subscriptions;",
+  ],
+  [
+    "S530 TRUNCATE de volta ao service_role (SEG-B6)",
+    "grant truncate on public.platform_settings to service_role;",
+  ],
+  [
+    "S531 motivo de 1 caractere",
+    replaceInFunction(
+      "S531",
+      "private.platform_reason(text)",
+      "not between 3 and 300",
+      "not between 1 and 300",
+    ),
+  ],
+  [
+    "S532 faixa sem o contato de suporte (UX-A3)",
+    replaceInFunction(
+      "S532",
+      "public.academy_billing_banner(uuid)",
+      "select st.support_contact into v_contact",
+      "select null into v_contact",
+    ),
+  ],
+  [
+    "S533 em aberto do dono conta a cancelada (UX-M3)",
+    replaceInFunction(
+      "S533",
+      "public.my_platform_subscription(uuid)",
+      "where i.academy_id = p_academy_id and i.status = any ('{open,partial}'::text[]))",
+      "where i.academy_id = p_academy_id and i.status <> 'paid')",
+    ),
+  ],
+  [
+    "S534 faturas só por competência (UX-M3)",
+    replaceInFunction(
+      "S534",
+      "public.platform_academy_invoices(uuid)",
+      "order by (i.status = any ('{open,partial}'::text[])) desc,",
+      "order by i.period desc,",
+    ),
+  ],
+  [
+    "S535 conta apagada vira linha vazia no Histórico (BD-M1)",
+    replaceInFunction(
+      "S535",
+      "private.audit_ignored_update(text, jsonb, jsonb)",
+      "or ((d.key ~ '_by$' or d.key in ('actor_id', 'author_id')) and d.value = 'null'::jsonb)",
+      "",
+    ),
+  ],
+  [
+    "S536 catálogo B5: guarda só no comentário (BD-T1)",
+    `create function public.zz_sabotagem_comentario(p_academy_id uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  -- perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);
+  update public.students set full_name = full_name where academy_id = p_academy_id;
+end $f$;`,
+  ],
+  [
+    "S537 catálogo B5: sobrecarga com o nome de uma exceção (BD-T1)",
+    `create function public.create_academy(p_academy_id uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  delete from public.student_notes where academy_id = p_academy_id;
+end $f$;`,
+  ],
+  [
+    "S538 catálogo B5: grava antes do guarda (SEG-B4)",
+    `create function public.zz_sabotagem_ordem(p_academy_id uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  update public.students set full_name = full_name where academy_id = p_academy_id;
+  perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);
+end $f$;`,
+  ],
+  [
+    "S539 catálogo B5: grava no schema private (BD-T1)",
+    `create function public.zz_sabotagem_private(p_academy_id uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  delete from private.audit_value_labels where domain = p_academy_id::text;
+end $f$;`,
+  ],
+  [
+    "S540 catálogo B5: EXECUTE dinâmico (SEG-B4)",
+    `create function public.zz_sabotagem_execute(p_academy_id uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  execute format('update %I.students set full_name = full_name where academy_id = $1', 'public') using p_academy_id;
+end $f$;`,
   ],
 ];
 
@@ -4054,7 +4416,7 @@ const GROUPS = [
   },
   {
     sprint: "09a",
-    files: ["39_platform_billing", "40_academy_write_guard"],
+    files: ["39_platform_billing", "40_academy_write_guard", "41_billing_review"],
     sabotages: BILLING,
   },
 ];

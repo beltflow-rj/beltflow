@@ -57,6 +57,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261229000300_championships_review_fixes.sql",
   "supabase/migrations/20261230000100_platform_billing.sql",
   "supabase/migrations/20261230000200_academy_write_guard.sql",
+  "supabase/migrations/20261230000300_billing_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -128,6 +129,7 @@ const [
   SQL08C,
   SQL09A,
   GUARD,
+  SQL09R,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -950,9 +952,10 @@ const MUTATIONS = [
   ],
   [
     "P02 revoke_portal_invitation aceita o professor",
-    SQL07AR,
-    "perform private.require_role(v_inv.academy_id, array['owner', 'admin']::public.academy_role[]);",
-    "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+    // Em vigor desde 20261230000300 (BD-B7: porta dos pedidos de titular).
+    SQL09R,
+    "perform private.require_privacy_role(v_inv.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_privacy_role(v_inv.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
   [
     "P03 verify_guardian_link aceita o professor",
@@ -1029,9 +1032,10 @@ const MUTATIONS = [
   ],
   [
     "L05 delete_lead aceita o admin",
-    SQL08X,
-    "  perform private.require_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
-    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
+    // Em vigor desde 20261230000300 (BD-B7: porta dos pedidos de titular).
+    SQL09R,
+    "  perform private.require_privacy_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
+    "  perform private.require_privacy_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
   ],
   [
     "L06 release_spam_lead aceita o admin",
@@ -1169,9 +1173,10 @@ const MUTATIONS = [
   ],
   [
     "K11 set_contact_opt_out aceita o financeiro",
-    SQL08A,
-    "perform private.require_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
-    "perform private.require_role(v_academy, array['owner', 'admin', 'financial']::public.academy_role[]);",
+    // Em vigor desde 20261230000300 (BD-B7: porta dos pedidos de titular).
+    SQL09R,
+    "perform private.require_privacy_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_privacy_role(v_academy, array['owner', 'admin', 'financial']::public.academy_role[]);",
   ],
   [
     "K12 academy_results aceita o professor",
@@ -1562,13 +1567,15 @@ const MUTATIONS = [
   ],
   [
     "M48 assinatura lida pelo admin",
-    SQL09A,
+    // Em vigor desde 20261230000300 (recriada com suspended_reason e open_cents).
+    SQL09R,
     "  perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query\n  select pl.code",
     "  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query\n  select pl.code",
   ],
   [
     "M49 faixa de aviso sem o financeiro",
-    SQL09A,
+    // Em vigor desde 20261230000300 (recriada com support_contact).
+    SQL09R,
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_sub",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_sub",
   ],
@@ -1607,6 +1614,43 @@ const MUTATIONS = [
     SQL09A,
     "('platform_payment_method', 'transfer', 'Transferência'),",
     "('platform_payment_method', 'transfer', 'TED'),",
+  ],
+  // Correções das revisões da 09a (20261230000300_billing_review_fixes.sql).
+  [
+    "M56 desfazer o vínculo do responsável aceita o professor",
+    SQL09R,
+    "perform private.require_privacy_role(v_s.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_privacy_role(v_s.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "M57 função comum pela porta de titular (escapa do guarda)",
+    SQL05R,
+    "  v_plan public.membership_plans;\nbegin\n  perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+    "  v_plan public.membership_plans;\nbegin\n  perform private.require_privacy_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "M58 rótulo do motivo da suspensão diferente do app",
+    SQL09R,
+    "('platform_suspended_reason', 'non_payment', 'Falta de pagamento'),",
+    "('platform_suspended_reason', 'non_payment', 'Inadimplência'),",
+  ],
+  [
+    "M59 motivo da suspensão em texto cru no histórico",
+    SQL09R,
+    "('platform_subscriptions', 'suspended_reason', 'Motivo da suspensão', true, true, 'enum', 'platform_suspended_reason'),",
+    "('platform_subscriptions', 'suspended_reason', 'Motivo da suspensão', true, true, 'text', null),",
+  ],
+  [
+    "M60 prévia das faturas sem checar a plataforma",
+    SQL09R,
+    "  perform private.require_platform_admin();\n  v_period := private.platform_check_period(p_period);\n  return query",
+    "  v_period := private.platform_check_period(p_period);\n  return query",
+  ],
+  [
+    "M61 porta de titular com o guarda da suspensa",
+    SQL09R,
+    "  return v_role;\nend;\n$$;\n\n-- -----------------------------------------------------------------------------\n-- 6. Escrita da plataforma",
+    "  perform private.require_writable_academy(p_academy_id);\n  return v_role;\nend;\n$$;\n\n-- -----------------------------------------------------------------------------\n-- 6. Escrita da plataforma",
   ],
 ];
 

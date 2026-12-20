@@ -3403,7 +3403,10 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
 
   it("só os cinco pedidos de titular usam a porta sem o guarda (BD-B7)", () => {
     const privacy = [...functions]
-      .filter(([name, sql]) => name.startsWith("public.") && /private\.require_privacy_role\s*\(/i.test(sql))
+      .filter(
+        ([name, sql]) =>
+          name.startsWith("public.") && /private\.require_privacy_role\s*\(/i.test(sql),
+      )
       .map(([name]) => name.slice("public.".length))
       .sort();
     expect(privacy).toEqual([
