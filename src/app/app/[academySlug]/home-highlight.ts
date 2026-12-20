@@ -1,4 +1,4 @@
-import { alertSummary, countAlerts, subjectLabel } from "@/components/actions/view";
+import { alertSummary, alertTitle, countAlerts } from "@/components/actions/view";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { AlertItem } from "@/lib/actions/domain";
 import type { DaySlot } from "@/lib/data/attendance";
@@ -91,7 +91,7 @@ export function homeHighlight({
     const others = Math.max(0, (alerts?.total ?? 1) - 1);
     return {
       title,
-      description: `${subjectLabel(urgent)}: ${alertSummary(urgent)}${
+      description: `${alertTitle(urgent)}. ${alertSummary(urgent)}${
         others > 0 ? ` E mais ${countAlerts(others)} nas Ações.` : ""
       }`,
       action: { kind: "link", href: paths.alert(urgent.id), label: "Ver o aviso" },

@@ -162,7 +162,7 @@ describe("homeHighlight", () => {
       label: "Ver o aviso",
     });
     expect(view.description).toBe(
-      "Bruno Lima (fictício): Não treina há 16 dias. Pode estar deixando a academia. E mais 2 avisos nas Ações.",
+      "Possível abandono de Bruno. Não treina há 16 dias. Pode estar deixando a academia. E mais 2 avisos nas Ações.",
     );
     expect(view.pose).toBe("guarda");
   });
@@ -202,7 +202,7 @@ describe("homeHighlight", () => {
     });
     const view = run("financial", [], undefined, { urgent: invoice, total: 1 });
     expect(view.description).toBe(
-      "Carla Souza (fictícia): A mensalidade de R$ 180,00 venceu em 14/12/2026.",
+      "Mensalidade vencida de Carla. A mensalidade de R$ 180,00 venceu em 14/12/2026.",
     );
     expect(view.action).toEqual({
       kind: "link",
