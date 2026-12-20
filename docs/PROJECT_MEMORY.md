@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) concluída localmente** na `feature/sprint-08a-actions` (relatório `docs/sprints/SPRINT_08A.md`; seção 0.4c); 08b (campeonatos) em seguida. Tudo local, sem push. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) concluídas localmente** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), esperando o fundador aprovar e autorizar push e PRs. Tudo local, sem push. Retomar pela seção 0.
 
 ---
 
@@ -46,7 +46,7 @@
 - Pendências antes de publicar site real: agendar `anonymize_stale_leads`, textos jurídicos, segredos na Vercel e checar o cabeçalho de IP no preview; Turnstile se houver enchente (D-S7-9); conteúdo extra do site (D-S7-14) com o fundador.
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
-### 0.4c Sprint 08a — Ações e Resultados (CONCLUÍDA localmente em 20/12; esperando o fundador)
+### 0.4c Sprint 08 — 08a Ações e Resultados e 08b Campeonatos (as duas CONCLUÍDAS localmente em 20/12; esperando o fundador)
 - Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado como está** (D-S8-0 a D-S8-14 com a recomendação; registro em `docs/DECISIONS.md`). Contrato `docs/sprints/sprint-08/CONTRACT_08A.md`.
 - Branches locais: `feature/sprint-08-plan` (plano, saiu do `develop` `fc6a1ac`) → `feature/sprint-08a-actions` (pasta principal).
 - Frentes em paralelo (mesma pasta, arquivos separados): BANCO (migrations `20261228000100_actions.sql` e `000200_results.sql`, pgTAP 34 e 35, sabotagens do grupo `08a`, perf `actions_refresh.mjs`, tipos), APP (permissões, DAL, mensagens, métricas, Server Actions, erros), TELAS (Ações, Resultados, Configurações → Ações, menu, destaque da Visão geral, painéis nas fichas, E2E `actions*.spec.ts`). Só a BANCO usa o banco.
@@ -55,11 +55,11 @@
 - **FIX-TELAS concluída (20/12):** itens 26–41 (alcance por papel, último contato, lista de prova com valores, menu "Mais", textos de aluno e responsável, 404 real em Resultados via `x-beltflow-pathname` no `proxy.ts`); 76 capturas `-depois`.
 - **Verificação final (20/12):** check verde (2844 unitários), pgTAP 2325 em 37 arquivos, 347 sabotagens, 200 mutações, `db lint` ok, perf ok, E2E 188 passaram e 15 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_08A.md`.**
 - **Pendência levada para a 08b:** `academy_results_rows` devolver o id do aluno (link da lista de prova para a ficha).
-- **08b (EM ANDAMENTO desde 20/12, manhã):** branch `feature/sprint-08b-championships` criada a partir da 08a (`e521503`); contrato `docs/sprints/sprint-08/CONTRACT_08B.md`. Três frentes em paralelo: BANCO (dona também de `roles.ts`, `errors.ts`, `db-mirror.test.ts` e tipos; migrations `20261229000100_championships.sql` e `000200_results_rows_student.sql`, pgTAP 36), APP (DAL, domínio, ações) e TELAS (telas, portal, ficha, E2E; espera o aviso do coordenador para rodar o E2E).
+- **08b — Campeonatos (CONCLUÍDA localmente em 20/12; esperando o fundador):** branch `feature/sprint-08b-championships` (saiu da 08a `e521503`). Migrations `20261229000100` a `000300`, pgTAP 36 e 38, sabotagens S348–S458, mutações M01–M38, E2E `championships*.spec.ts`. Revisões em `docs/sprints/sprint-08/REVIEWS_08B.md` (segurança 1 médio; banco 4 médios; UX 1 alto, o formulário "Novo interessado" da 07b, corrigido). Verificação final: check verde (3068 unitários), pgTAP 2561 em 39 arquivos, 458 sabotagens, 238 mutações, `db lint` ok, E2E 198 passaram e 15 pulados duas vezes. **Relatório: `docs/sprints/SPRINT_08B.md`.** Capturas em `docs/sprints/sprint-08/captures-08b/`.
 - **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Nada bloqueando agora: o plano da Sprint 08 foi aprovado; ao fim da 08a, aprovar o relatório e autorizar push e PR.
+1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o plano da Sprint 09 quando ele for apresentado.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -75,7 +75,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a concluída, seção 0.4c; depois a 08b). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; próximo: plano da Sprint 09 para aprovação). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
