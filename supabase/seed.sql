@@ -801,7 +801,7 @@ end $$;
 -- semanas com frequência de 40% (turma com baixa frequência) e alunos novos cuja última presença
 -- foi há 9 dias (sem treinar), 18 dias (possível abandono), 8 dias (uma criança: a mensagem vai ao
 -- responsável legal) e 13 dias; um interessado novo há 30 horas; uma graduação de faixa aprovada há
--- 10 dias sem certificado (certificado pendente) pela aprovadora sintética. As mensalidades
+-- 10 dias sem certificado (certificado pendente) num aluno próprio pela aprovadora sintética. As mensalidades
 -- vencidas e os "pronto para avaliação" já vêm dos blocos anteriores.
 -- Depois a atualização pelo dono (forçada) e as situações de exemplo: um silenciado (3 dias), um
 -- feito (ação registrada e o interessado contatado: fecha com evidência), um dispensado
@@ -819,7 +819,6 @@ declare
   v_s uuid;
   v_g uuid;
   v_lead uuid;
-  v_step record;
   v_alert uuid;
   v_names text[] := array['Rafael Sumido (fictício)', 'Lívia Distante (fictício)', 'Tomás Ausente (fictício)', 'Igor Faltoso (fictício)'];
   v_ids uuid[] := '{}';
@@ -842,7 +841,6 @@ begin
     values (v_academy, case when i = 3 then v_class else v_adult end, v_s, v_today - 300, v_owner);
     v_ids := v_ids || v_s;
   end loop;
-  update public.academy_counters set next_registration = v_reg + 5 where academy_id = v_academy;
   -- A criança com responsável legal (com telefone).
   insert into public.guardians (academy_id, full_name, phone, created_by)
   values (v_academy, 'Responsável Ausente (fictício)', '20981000099', v_owner) returning id into v_g;
@@ -875,16 +873,27 @@ begin
   returning id into v_lead;
 
   -- Graduação de faixa aprovada há 10 dias, sem certificado (a aprovadora sintética decide; o
-  -- aviso só lembra de emitir).
+  -- aviso só lembra de emitir). Num aluno próprio deste bloco (Otávio), e não no primeiro "pronto"
+  -- da lista: a Bia (registro 32, roxa) e o Marco (registro 33, marrom) são a história do portal e
+  -- da graduação e não podem mudar de faixa aqui. Sem telefone e sem turma: não entra nos avisos
+  -- de ausência nem no aluno que os testes das Ações escolhem.
+  insert into public.students (academy_id, full_name, birth_date, phone, status, registration_number, enrolled_on,
+    declared_belt, declared_degree, data_notice_version, created_by)
+  values (v_academy, 'Otávio Faixa Nova (fictício)', date '1992-04-18', null, 'active', v_reg + 5, v_today - 1000,
+          'blue', 0, 'demo-v1', v_owner)
+  returning id into v_s;
+  insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_by, changed_at)
+  values (v_academy, v_s, null, 'active', 'Cadastro (seed)', v_owner, now() - interval '1000 days');
+  update public.academy_counters set next_registration = v_reg + 6 where academy_id = v_academy;
   perform set_config('request.jwt.claims', json_build_object('sub', v_approver, 'role', 'authenticated')::text, true);
-  select e.student_id, e.target_level_id, e.target_degree into v_step
-  from private.graduation_eligibility_rows(v_academy, null, v_today) e
-  where e.situation = 'ready' and e.step_kind = 'belt' and e.last_graduated_on <= v_today - 10
-  order by e.full_name limit 1;
-  if v_step.student_id is not null then
-    perform public.approve_graduation(v_step.student_id, v_step.target_level_id, v_step.target_degree, v_today - 10,
-                                      null, null, 'Justificativa fictícia de demonstração do seed.');
-  end if;
+  perform public.confirm_starting_belt(v_s,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'blue'),
+    0::smallint, v_today - 900, v_today - 900, null, null, null);
+  perform public.approve_graduation(v_s,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'purple'),
+    0::smallint, v_today - 10, null, null, 'Justificativa fictícia de demonstração do seed.');
 
   -- A atualização (como o dono, forçada) e as situações de exemplo.
   perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
