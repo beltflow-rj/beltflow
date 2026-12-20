@@ -54,6 +54,36 @@ function rowHref(base: string, row: ProofRow): string | null {
 const money = (cents: number | null | undefined) => formatBRL(Math.round(cents ?? 0));
 
 /**
+ * Como cada indicador diz se o registro entra na conta, em palavras do dia a dia (UX-B2): "Presente"
+ * e "Faltou" no lugar de "Presenças: sim" e "Presenças: não".
+ */
+const IN_NUMERATOR_TEXT: Record<ResultMetric, { yes: string; no: string }> = {
+  attendance_rate: { yes: "Presente", no: "Faltou" },
+  delinquency_rate: { yes: "Em aberto", no: "Em dia" },
+  lead_conversion: { yes: "Virou aluno", no: "Não virou aluno" },
+  retention: { yes: "Continuou ativo", no: "Não continuou" },
+  reengagement: { yes: "Voltou a treinar", no: "Não voltou" },
+  paid_after_reminder: { yes: "Pagou", no: "Não pagou" },
+  graduations: { yes: "Dentro dos critérios", no: "Fora dos critérios" },
+  new_enrollments: { yes: "Matrícula nova", no: "Não entra na conta" },
+};
+
+/**
+ * O rótulo do registro separado em nome e complemento: a presença vem como "Aluno — Turma" (do
+ * banco), e o link vai só no nome (UX-B2); a turma fica ao lado, como texto.
+ */
+export function splitRowLabel(row: Pick<ProofRow, "rowType" | "label">): {
+  name: string;
+  detail: string | null;
+} {
+  const text = row.label ?? "Nome indisponível";
+  if (row.rowType !== "attendance") return { name: text, detail: null };
+  const at = text.indexOf(" — ");
+  if (at <= 0) return { name: text, detail: null };
+  return { name: text.slice(0, at), detail: text.slice(at + 3).trim() || null };
+}
+
+/**
  * A lista de prova de um indicador (plano 3.7, A8): exatamente os registros do denominador, cada
  * um marcando se entra no numerador, e os "em observação" à parte. Nos indicadores em dinheiro, o
  * valor e o vencimento (ou o pagamento) de cada linha, com o total no rodapé: a soma é o número do
@@ -91,19 +121,26 @@ export function ProofList({
       : `${money(numTotal)} pagos`
     : `${numTotal} de ${denTotal}`;
 
+  const words = IN_NUMERATOR_TEXT[metric];
   const name = (row: ProofRow, className: string) => {
-    const text = row.label ?? "Nome indisponível";
+    const text = splitRowLabel(row).name;
     const href = rowHref(academyBase, row);
     return href ? (
       <Link
         href={href}
-        className={`${className} text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-md underline-offset-4 outline-none hover:underline focus-visible:ring-3`}
+        className={`${className} text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 min-w-11 items-center rounded-md underline-offset-4 outline-none hover:underline focus-visible:ring-3`}
       >
         {text}
       </Link>
     ) : (
       <span className={className}>{text}</span>
     );
+  };
+  /** "Presença ou falta na turma Competição, 02/12/2026". */
+  const typeLine = (row: ProofRow) => {
+    const detail = splitRowLabel(row).detail;
+    const type = resultRowTypeLabel(row.rowType);
+    return detail && row.rowType === "attendance" ? `${type} na turma ${detail}` : type;
   };
 
   return (
@@ -115,9 +152,9 @@ export function ProofList({
             key={`${row.rowType}:${row.rowId}`}
             className="bg-card ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 ring-1"
           >
-            {name(row, "text-[0.9375rem] font-bold break-words")}
+            <div>{name(row, "text-[0.9375rem] font-bold break-words")}</div>
             <p className="text-muted-foreground text-sm">
-              {resultRowTypeLabel(row.rowType)}
+              {typeLine(row)}
               {row.occurredOn ? `, ${formatDateBR(row.occurredOn)}` : ""}
             </p>
             {cash ? (
@@ -130,7 +167,7 @@ export function ProofList({
                 .
               </p>
             ) : null}
-            {showYesNo ? <InNumerator row={row} label={head} /> : null}
+            {showYesNo ? <InNumerator row={row} words={words} /> : null}
           </li>
         ))}
       </ul>
@@ -176,7 +213,7 @@ export function ProofList({
           {rows.map((row) => (
             <tr key={`${row.rowType}:${row.rowId}`}>
               <td className="py-1 pr-4 font-semibold break-words">{name(row, "")}</td>
-              <td className="text-muted-foreground py-3 pr-4">{resultRowTypeLabel(row.rowType)}</td>
+              <td className="text-muted-foreground py-3 pr-4">{typeLine(row)}</td>
               <td className="text-muted-foreground py-3 pr-4 tabular-nums">
                 {row.occurredOn ? formatDateBR(row.occurredOn) : "Sem data"}
               </td>
@@ -195,7 +232,7 @@ export function ProofList({
               ) : null}
               {showYesNo ? (
                 <td className="py-3">
-                  <InNumerator row={row} label={head} compact />
+                  <InNumerator row={row} words={words} />
                 </td>
               ) : null}
             </tr>
@@ -236,16 +273,8 @@ export function ProofList({
   );
 }
 
-/** "Sim"/"Não"/"Em observação" com ícone (não só cor). */
-function InNumerator({
-  row,
-  label,
-  compact = false,
-}: {
-  row: ProofRow;
-  label: string;
-  compact?: boolean;
-}) {
+/** "Presente"/"Faltou"/"Em observação" (as palavras do indicador), com ícone (não só cor). */
+function InNumerator({ row, words }: { row: ProofRow; words: { yes: string; no: string } }) {
   if (row.observing) {
     return (
       <span className="text-muted-foreground inline-flex items-center gap-1.5">
@@ -264,7 +293,7 @@ function InNumerator({
       }
     >
       {value ? <Check className="size-4" aria-hidden /> : <Minus className="size-4" aria-hidden />}
-      {compact ? (value ? "Sim" : "Não") : `${label}: ${value ? "sim" : "não"}`}
+      {value ? words.yes : words.no}
     </span>
   );
 }
