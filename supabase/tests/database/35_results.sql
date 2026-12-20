@@ -3,7 +3,7 @@
 -- montado à mão e o valor esperado de cada indicador escrito no teste. A lista de prova tem
 -- exatamente os registros do número. Papéis (dono e admin) e isolamento entre academias (A10).
 begin;
-select plan(46);
+select plan(53);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'res.dono.a@beltflow.test');
 select tests.create_user('44444444-4444-4444-8444-444444444444', 'res.admin.a@beltflow.test');
@@ -347,6 +347,43 @@ select is(private.student_status_at((select s from public.students s where s.id 
   'active'::public.student_status, 'R45: a mudança vale a partir do instante dela (antes, ainda ativo)');
 select is(private.student_status_at((select s from public.students s where s.id = pg_temp.id('s2')), '2026-03-15 10:00:01-03'),
   'inactive'::public.student_status, 'R46: um segundo depois, inativo');
+
+
+-- Sprint 08b (migration 20261229000200): cada linha da lista de prova traz o aluno (student_id) para
+-- ligar à ficha; nulo quando o registro não é de aluno (o interessado que não virou aluno). A conta
+-- direta nas tabelas é do superusuário; a RPC roda com a sessão do dono.
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+reset role;
+create function pg_temp.rows_of(p_metric text) returns setof record language sql as $$
+  select r.row_type, r.row_id, r.student_id from public.academy_results_rows('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-03-01', p_metric) r $$;
+select ok((select count(*) > 0 and bool_and(r.student_id = a.student_id)
+           from pg_temp.rows_of('attendance_rate') r (row_type text, row_id uuid, student_id uuid)
+           join public.attendance a on a.id = r.row_id), 'R47: frequência: o aluno da marcação');
+select ok((select count(*) > 0 and bool_and(r.student_id = i.student_id)
+           from pg_temp.rows_of('delinquency_rate') r (row_type text, row_id uuid, student_id uuid)
+           join public.invoices i on i.id = r.row_id), 'R48: inadimplência: o aluno da fatura');
+select results_eq($$ select r.row_id, r.student_id from pg_temp.rows_of('lead_conversion') r (row_type text, row_id uuid, student_id uuid)
+                     order by r.row_id $$,
+  $$ select l.id, l.converted_student_id from public.leads l
+     where l.id in (pg_temp.id('l1'), pg_temp.id('l2'), pg_temp.id('l3'), pg_temp.id('l4')) order by l.id $$,
+  'R49: conversão: o aluno em que o interessado se converteu; nulo para quem não converteu');
+select results_eq($$ select r.row_id, r.student_id from pg_temp.rows_of('lead_conversion') r (row_type text, row_id uuid, student_id uuid)
+                     order by r.row_id $$,
+  $$ values (pg_temp.id('l1'), pg_temp.id('s4')), (pg_temp.id('l2'), pg_temp.id('s5')), (pg_temp.id('l3'), null::uuid),
+            (pg_temp.id('l4'), null::uuid) $$,
+  'R50: os convertidos (no numerador ou não) apontam para o aluno; perdido e novo, nulo');
+select ok((select count(*) > 0 and bool_and(r.student_id = r.row_id)
+           from pg_temp.rows_of('retention') r (row_type text, row_id uuid, student_id uuid))
+          and (select count(*) > 0 and bool_and(r.student_id = r.row_id)
+               from pg_temp.rows_of('new_enrollments') r (row_type text, row_id uuid, student_id uuid)),
+  'R51: retenção e novas matrículas: o próprio aluno');
+select ok((select count(*) > 0 and bool_and(r.student_id = al.student_id)
+           from (select * from pg_temp.rows_of('reengagement') r (row_type text, row_id uuid, student_id uuid)
+                 union all select * from pg_temp.rows_of('paid_after_reminder') r (row_type text, row_id uuid, student_id uuid)) r
+           join public.alerts al on al.id = r.row_id), 'R52: reengajamento e recebido após lembrete: o aluno do aviso');
+select ok((select count(*) > 0 and bool_and(r.student_id = g.student_id)
+           from pg_temp.rows_of('graduations') r (row_type text, row_id uuid, student_id uuid)
+           join public.graduations g on g.id = r.row_id), 'R53: avaliações: o aluno graduado');
 
 select * from finish();
 rollback;
