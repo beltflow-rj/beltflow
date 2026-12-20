@@ -1,5 +1,6 @@
 import { Award, Building2, CirclePause } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
@@ -123,6 +124,7 @@ export default async function PlatformPage() {
                     <TableRow>
                       <TableHead>Academia</TableHead>
                       <TableHead>Situação</TableHead>
+                      <TableHead>Site</TableHead>
                       <TableHead className="text-right">Criada em</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -148,6 +150,15 @@ export default async function PlatformPage() {
                           ) : (
                             <StatusPill tone="danger">Suspensa</StatusPill>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          {/* Editor do conteúdo do site (D-S7-6): só a equipe BeltFlow. */}
+                          <Link
+                            href={`/platform/academies/${a.slug}/site`}
+                            className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+                          >
+                            Editar site<span className="sr-only"> de {a.name}</span>
+                          </Link>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {dateFormatter.format(new Date(a.created_at))}

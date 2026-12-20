@@ -11,7 +11,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 ## Supabase (projeto remoto)
 1. Criar, numa organização **própria da BeltFlow**, o projeto **`beltflow-dev`** na região **South America (São Paulo)**. Produção (`beltflow-prod`, plano Pro) só antes do piloto.
 2. Authentication → URL Configuration: Site URL = URL da Vercel; Redirect URLs = `https://<dominio>/auth/confirm**` (e a URL de preview, se usada).
-3. Authentication → Providers → Email: confirmação obrigatória; senha mínima 10 com letras e dígitos; "secure password change" ligado.
+3. Authentication → Providers → Email: confirmação obrigatória; senha mínima 10 com letras e dígitos; "secure password change" ligado; **"secure email change" (confirmar o e-mail novo) ligado** — o portal (07a) confia no e-mail confirmado da conta.
 4. Data API: a migration já revoga os privilégios padrão de tabelas futuras para `anon`/`authenticated` (deny-by-default). Se o painel oferecer a opção de não expor novas tabelas automaticamente, deixe-a desligada também.
 5. Aplicar migrations **somente com aprovação**: `npx supabase link --project-ref <ref>` → `npx supabase db push`. Nunca rodar o `seed.sql` em produção.
 6. Criar o primeiro Super Admin (uma vez, pelo SQL Editor, após cadastrar a conta e confirmar o e-mail):
@@ -19,6 +19,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 7. Rodar o Security Advisor do painel e anexar o resultado ao relatório da sprint.
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
 9. Authentication → Sessions (Sprint 03, decisão SEC2-04 em `docs/DECISIONS.md`): decidir o prazo do token de acesso (JWT expiry). O Supabase não revoga um token já emitido: uma cópia do cookie vale até o fim desse prazo, mesmo depois do "Sair" (o padrão é 1 h). Um prazo menor reduz essa janela, mas renova a sessão com mais frequência; os pedidos de renovação saem do servidor do app (Vercel), e o Supabase limita as renovações por IP. Os cookies de sessão do app já são HttpOnly.
+10. Sprint 07b: agendar `public.anonymize_stale_leads()` uma vez por dia (extensão `pg_cron`, conferir na documentação do Supabase) e a limpeza da quarentena; **antes de publicar qualquer site real**, porque o aviso de privacidade promete a anonimização em 180 dias.
 
 ## Vercel
 > **Situação em 18/12/2026, tarde:**
@@ -33,7 +34,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 >   5. no Supabase, colocar a URL da Vercel em Authentication → URL Configuration e aplicar as migrations (com autorização).
 
 1. Projeto próprio da BeltFlow na Vercel: **criado pelo fundador** (https://beltflow-theta.vercel.app/). Conferir framework Next.js e Node 24. Região de funções: `gru1` (São Paulo).
-2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Nenhuma chave secreta é necessária na Sprint 01.
+2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Desde a Sprint 07b, também (só no servidor, nunca `NEXT_PUBLIC_`): `SUPABASE_SECRET_KEY` (chave de serviço, usada só por `src/lib/public/lead-intake.ts`, ADR-0010) e `LEAD_IP_HMAC_SECRET` (segredo aleatório de 32+ caracteres para o HMAC do IP do formulário). O cabeçalho de IP usado é `x-vercel-forwarded-for` (conferido na documentação da Vercel).
 3. Preview nunca aponta para o banco de produção.
 4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).
 5. Domínio (Hostinger → DNS para a Vercel) depois da verificação de marca.

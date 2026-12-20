@@ -36,7 +36,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | Cabeçalhos: X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS; `poweredByHeader` off | `next.config.ts` | revisão |
 | Página de convite com `referrer: no-referrer` | `src/app/invite/[token]` | revisão |
 | CSRF em Server Actions | verificação de origem nativa do Next.js | — |
-| Nenhuma chave secreta usada pela aplicação | `.env.example` | revisão |
+| Nenhuma chave secreta usada pela aplicação (até a Sprint 07b; desde então só `src/lib/public/lead-intake.ts`, ADR-0010) | `.env.example`, teste estático `tests/unit/lead-intake-static.test.ts` | revisão |
 | Auditoria de memberships, convites, academias e Super Admin | triggers `audit_row` | consulta manual |
 
 **Prova de eficácia dos testes:** a policy de leitura de academias foi sabotada de propósito (`using (true)` + grant para `anon`); 6 asserções falharam em 3 arquivos (02_tenant_isolation, 03_roles, 01_rls_baseline). Restaurada, a suíte voltou a passar.
@@ -189,6 +189,18 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 
 ### Revisão de segurança da Sprint 06b (19/12/2026, revisor independente)
 Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe BeltFlow aparecia depois de sair do `platform_admins` (L1) e o de qualquer ator de fora da academia (L2), agora decididos pelo vínculo; valor de enum ou permissão desconhecido saía cru; uma data de fim muito no futuro dava erro bruto do banco (agora `invalid_period`). Conferido e seguro: vazamento de campo (tabela e coluna fora do mapa, só no antes, aluno apagado), assunto de outra academia, papéis, grants das funções privadas, injeção nos filtros e as guardas do app.
+
+## Controles implementados (Sprint 07a — portais do aluno e do responsável)
+- Duas portas: `/app` (equipe, `requireAcademy`) e `/portal` (aluno e responsável, `requirePortal`); o portal lê só por RPCs `portal_*` que conferem `private.portal_can_see_student` com o slug da URL; qualquer recusa vira 404.
+- Conta do portal lê zero linhas por SELECT direto e não executa RPC da equipe (pgTAP P5). Nenhum menor tem conta; o responsável precisa de vínculo legal conferido presencialmente; ninguém confere o próprio vínculo (nem antes de ligar a conta); quem cria o convite não o aceita; trocar o e-mail desliga a conta; revogar corta na hora.
+- Convite com token de 256 bits só em hash, uso único, 7 dias, preso ao e-mail confirmado; página do convite com `no-referrer`.
+- Produção: a garantia de "e-mail confirmado" exige confirmação obrigatória no cadastro **e na troca de e-mail** (ver `docs/DEPLOYMENT.md`).
+
+## Controles implementados (Sprint 07b — site e CRM)
+- O `anon` executa só `public_site` (lista fechada de campos, sem dado de aluno ou professor); `/a/*` sem cookies, sem `Set-Cookie` e `no-store` (ADR-0011).
+- Formulário público: rota do servidor com origem, só POST, 16 KB, Zod estrito, honeypot, tempo mínimo, limite por IP no banco (HMAC, /64 no IPv6), teto por academia com quarentena, deduplicação que não altera o lead existente e resposta idêntica; nunca registra corpo nem IP em log. `submit_public_lead` só pela chave de serviço isolada (ADR-0010).
+- Leads e histórico com auditoria mascarada (`private.audit_row_masked`): o `audit_logs` não guarda nome, contato, mensagem nem nota. Anonimização após 180 dias sem atividade (`anonymize_stale_leads`; agendamento com o Supabase de nuvem).
+- Logo do site: PNG/JPEG até 1 MB, tipo pelos bytes, sem SVG, regravado sem metadados; bucket público `site-assets` só para leitura dos arquivos (o `anon` não lista), escrita só pela equipe BeltFlow.
 
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.

@@ -7,6 +7,7 @@ import {
   ScrollText,
   Settings2,
   UserCog,
+  UserSearch,
   Users,
   Wallet,
 } from "lucide-react";
@@ -23,7 +24,7 @@ import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
 /**
  * Menu da academia por papel (design v2). As permissões são as do menu de antes, decididas aqui no
  * servidor: Graduações e Certificados para dono, admin e professor; Financeiro para dono, admin e
- * financeiro; Configurações para dono e admin. Só entram telas que existem (nada inerte).
+ * financeiro; Interessados e Configurações para dono e admin. Só entram telas que existem (nada inerte).
  */
 function academySections(slug: string, role: AcademyRole): NavSection[] {
   const base = `/app/${slug}`;
@@ -35,6 +36,10 @@ function academySections(slug: string, role: AcademyRole): NavSection[] {
       items: [
         { href: base, label: "Visão geral", icon: <LayoutGrid aria-hidden />, exact: true },
         { href: `${base}/students`, label: "Alunos", icon: <Users aria-hidden /> },
+        // CRM de interessados (Sprint 07b): dono e admin (D-S7-11).
+        ...(can.seeLeads(role)
+          ? [{ href: `${base}/leads`, label: "Interessados", icon: <UserSearch aria-hidden /> }]
+          : []),
         { href: classesPath(slug), label: "Turmas", icon: <CalendarDays aria-hidden /> },
         { href: attendancePath(slug), label: "Frequência", icon: <ListChecks aria-hidden /> },
         ...(can.seeGraduation(role)

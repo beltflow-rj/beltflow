@@ -1,4 +1,4 @@
-import { ArrowUpRight, Award, GraduationCap, History, UserCog } from "lucide-react";
+import { ArrowUpRight, Award, Globe, GraduationCap, History, UserCog } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
 import { auditHistoryPath } from "@/components/audit/view";
 import { certificateSettingsPath } from "@/components/certificates/view";
+import { siteSettingsPath } from "@/components/site-settings/view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateSettingsAction } from "@/features/academy/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -119,6 +120,19 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                   can.editCertificateSettings(role)
                     ? "Modelo, cor, texto, assinaturas e logo dos certificados."
                     : "Veja a prévia do modelo dos certificados. Só o dono muda."
+                }
+              />
+            ) : null}
+            {can.showOnSite(role) ? (
+              <ShortcutCard
+                href={siteSettingsPath(academy.slug)}
+                icon={<Globe />}
+                tone="navy"
+                title="Site da academia"
+                text={
+                  can.publishSite(role)
+                    ? "Prévia, publicar e tirar do ar, e quais turmas aparecem no site."
+                    : "Prévia do site e quais turmas aparecem nele."
                 }
               />
             ) : null}

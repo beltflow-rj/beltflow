@@ -50,12 +50,25 @@ function isRollMarks(request: NextRequest): boolean {
 const SIGN_OUT_PATH = "/auth/sign-out";
 
 /**
+ * Site público da academia (Sprint 07b, D-S7-7): `/a/<slug>` e as páginas dele (aviso de
+ * privacidade, confirmação e o POST do formulário). Ficam FORA da renovação de sessão: o proxy
+ * não cria cliente Supabase, não lê nem grava cookie, e a resposta nunca traz `Set-Cookie`, nem
+ * para quem da equipe está logado e abre o site. As páginas leem só pelo cliente sem cookies de
+ * src/lib/public/site.ts (sempre `anon`). `/about` ou `/a-b` não casam: vale `/a` inteiro ou
+ * seguido de "/".
+ */
+export function isPublicSitePath(pathname: string): boolean {
+  return pathname === "/a" || pathname.startsWith("/a/");
+}
+
+/**
  * Renova a sessão do Supabase a cada navegação e protege rotas autenticadas.
  * A autorização real (vínculo com a academia, papel) acontece no servidor e no RLS;
  * aqui só bloqueamos visitantes sem sessão de forma rápida.
  */
 export async function updateSession(request: NextRequest) {
   if (request.nextUrl.pathname === SIGN_OUT_PATH) return NextResponse.next({ request });
+  if (isPublicSitePath(request.nextUrl.pathname)) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(

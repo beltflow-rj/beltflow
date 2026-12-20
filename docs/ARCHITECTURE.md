@@ -56,7 +56,12 @@ Decisão sobre route groups: a área autenticada usa o segmento explícito `/app
 1. `proxy.ts` renova o cookie de sessão (`getClaims`) e redireciona anônimos para `/login?next=`.
 2. O layout `app/[academySlug]` chama `requireAcademy(slug)`: valida o slug, lê a membership ativa do usuário via RLS e devolve `{academy, membership, user}`; sem vínculo → 404.
 3. Server Actions repetem `requireAcademy` (nunca confiam no layout) e chamam RPCs; o banco revalida papel e escopo.
-4. Nenhuma página usa chave secreta; todas as consultas rodam com a identidade do usuário.
+4. Nenhuma página usa chave secreta; todas as consultas rodam com a identidade do usuário. A única exceção é a rota do formulário público (`/a/<slug>/interesse`), que chama só `submit_public_lead` pela chave de serviço isolada em `src/lib/public/lead-intake.ts` (ADR-0010).
+
+## Portas públicas e do portal (Sprint 07)
+- `/portal` e `/portal/<academia>/…`: aluno adulto e responsável conferido (`requirePortal` em `src/lib/auth/portal.ts`; leitura só por RPCs `portal_*`). `/invite/portal/<token>`: aceite do convite, fora do prefixo protegido.
+- `/a/<slug>` (+ `/privacidade`, `/obrigado`): site público sem sessão e sem cache (`src/lib/public/site.ts`, só `public_site`; ADR-0011). POST `/a/<slug>/interesse`: formulário de aula experimental.
+- `/app/<slug>/leads`: CRM de interessados (dono e admin); `/app/<slug>/settings/site`: publicar e turmas no site; `/platform/academies/<slug>/site`: editor do conteúdo pela equipe BeltFlow (ADR-0012).
 
 ## Chamada: gravação otimista com fila (Sprint 03)
 A chamada é a tela mais usada no tatame, com conexão ruim. O desenho:

@@ -45,6 +45,10 @@ const MIGRATIONS = [
   "supabase/migrations/20261226000100_portal.sql",
   "supabase/migrations/20261226000200_portal_today_pending.sql",
   "supabase/migrations/20261226000300_portal_review_fixes.sql",
+  "supabase/migrations/20261227000100_crm_site.sql",
+  "supabase/migrations/20261227000300_lead_outcome_list.sql",
+  "supabase/migrations/20261227000400_crm_site_review_fixes.sql",
+  "supabase/migrations/20261227000500_crm_conversion_guardian.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -65,6 +69,12 @@ const MIGRATIONS = [
 // portal_schedule e portal_contexts (o "hoje" e a linha pendente): P10 muta a versão em vigor, nela.
 // SQL07AR (correções das revisões da 07a) recria create_portal_invitation, revoke_portal_invitation
 // e verify_guardian_link: P01 a P03 mutam a versão em vigor, nela.
+// SQL07B (Sprint 07b) cria o CRM e o site: L01 a L13, papéis das RPCs e da RLS dos leads (db-mirror)
+// e o mapa do histórico com a máscara (audit-map). SQL07BO recria add_lead_event (resultado em
+// lista fechada) e troca o rótulo da origem "site": L14 muta a versão em vigor, nela. SQL07BR
+// (correções da revisão da 07b) recria update_lead_stage, add_lead_event e convert_lead_to_student:
+// L02 e L03 mutam a versão em vigor, nela. SQL07BG (correções de UX da 07b) recria
+// convert_lead_to_student com o responsável da criança: L04 muta a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -83,6 +93,10 @@ const [
   SQL07A,
   SQL07AT,
   SQL07AR,
+  SQL07B,
+  SQL07BO,
+  SQL07BR,
+  SQL07BG,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -956,6 +970,110 @@ const MUTATIONS = [
     SQL07AT,
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_role public.academy_role := private.require_role(v_academy, array['owner']::public.academy_role[]);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
+  ],
+  // Sprint 07b: CRM e site (papéis no db-mirror; mapa do histórico e máscara no audit-map.test.ts).
+  [
+    "L01 create_lead aceita o professor",
+    SQL07B,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_source is null",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_source is null",
+  ],
+  [
+    "L02 update_lead_stage aceita o professor",
+    SQL07BR,
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  v_from := v_lead.stage;",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  v_from := v_lead.stage;",
+  ],
+  [
+    "L03 add_lead_event aceita o financeiro",
+    SQL07BR,
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if p_kind is null",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if p_kind is null",
+  ],
+  [
+    "L04 convert_lead_to_student aceita o professor",
+    SQL07BG,
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
+  ],
+  [
+    "L05 delete_lead aceita o admin",
+    SQL07B,
+    "  perform private.require_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  delete from public.leads where id = v_lead.id;",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  delete from public.leads where id = v_lead.id;",
+  ],
+  [
+    "L06 release_spam_lead aceita o admin",
+    SQL07B,
+    "  perform private.require_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  if not v_lead.suspected_spam",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  if not v_lead.suspected_spam",
+  ],
+  [
+    "L07 discard_spam_leads aceita o admin",
+    SQL07B,
+    "  perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  delete from public.leads l where l.academy_id = p_academy_id and l.suspected_spam;",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  delete from public.leads l where l.academy_id = p_academy_id and l.suspected_spam;",
+  ],
+  [
+    "L08 set_class_show_on_site sem o admin",
+    SQL07B,
+    "perform private.require_role(v_class.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_role(v_class.academy_id, array['owner']::public.academy_role[]);",
+  ],
+  [
+    "L09 set_site_published aceita o admin",
+    SQL07B,
+    "  perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  if p_published is null",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_published is null",
+  ],
+  [
+    "L10 RLS dos leads com o professor",
+    SQL07B,
+    "create policy leads_select on public.leads for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin']::public.academy_role[]));",
+    "create policy leads_select on public.leads for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+  ],
+  [
+    "L11 RLS do histórico só do dono",
+    SQL07B,
+    "create policy lead_events_select on public.lead_events for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin']::public.academy_role[]));",
+    "create policy lead_events_select on public.lead_events for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner']::public.academy_role[]));",
+  ],
+  [
+    "L12 telefone do interessado liberado no mapa",
+    SQL07B,
+    "('leads', 'phone', 'Telefone', false,",
+    "('leads', 'phone', 'Telefone', true,",
+  ],
+  [
+    "L13 mensagem fora da máscara do gatilho",
+    SQL07B,
+    "private.audit_row_masked('full_name', 'phone', 'email', 'participant_first_name', 'message');",
+    "private.audit_row_masked('full_name', 'phone', 'email', 'participant_first_name');",
+  ],
+  [
+    "L14 rótulo da origem diferente do app",
+    SQL07BO,
+    "('lead_source', 'site', 'Site da academia')",
+    "('lead_source', 'site', 'Site')",
+  ],
+  [
+    "L15 nota do histórico liberada no mapa",
+    SQL07B,
+    "('lead_events', 'note', 'Nota', false,",
+    "('lead_events', 'note', 'Nota', true,",
+  ],
+  [
+    "L16 interessado fora do mapa",
+    SQL07B,
+    "  ('leads', 'students', 'Interessado', 'um interessado'),\n",
+    "",
+  ],
+  ["L17 etapa sem rótulo", SQL07B, "  ('lead_stage', 'lost', 'Perdido'),\n", ""],
+  [
+    "L18 coluna show_on_site sem decisão no mapa",
+    SQL07B,
+    "  ('classes', 'show_on_site', 'Aparece no site', true, true, 'bool', null),\n",
+    "",
   ],
 ];
 

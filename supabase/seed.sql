@@ -685,3 +685,112 @@ begin
   end loop;
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 07b — site da academia e CRM de interessados (dados 100% fictícios)
+-- Site PUBLICADO da Academia Demo (/a/academia-demo) com textos fictícios; três turmas no site
+-- (Adulto — Fundamentos, Kids — 6 a 11 anos e Treino livre) e uma fora ("Competição", sem grade,
+-- para não mexer nas aulas de hoje). Uma segunda academia, a Academia Vizinha
+-- (/a/academia-vizinha), com site NÃO publicado (o 404) e sem equipe.
+-- Interessados da Academia Demo em todas as etapas: novos (dois do site, um deles para um filho;
+-- um da recepção), contatado, aula experimental hoje e outra daqui a 3 dias, perdido (preço),
+-- convertido (ligado a um aluno experimental que já existe: o seed não cria aluno), um anonimizado
+-- (parado há 200 dias, pela anonymize_stale_leads) e um em quarentena. Telefones com DDD 20 (não
+-- atribuído no Brasil) e e-mails @beltflow.test. Pelas RPCs com o JWT do dono, como os pgTAP
+-- fazem; os pedidos do site, a quarentena e o convertido direto no banco.
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_other uuid := 'd0000000-0000-4000-8000-000000000002';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_kids uuid;
+  v_adult uuid;
+  v_lead uuid;
+  v_student uuid;
+begin
+  -- Site publicado da Academia Demo.
+  insert into public.academy_sites (academy_id, headline, about, address_line, whatsapp, instagram, contact_email,
+                                    privacy_text_version, published, published_at, published_by, updated_by)
+  values (v_academy, 'Jiu-jitsu para toda a família (fictício)',
+          'Texto fictício de demonstração: aulas para adultos e crianças, do primeiro treino à faixa preta, '
+          || 'num ambiente acolhedor. Venha fazer uma aula experimental.',
+          'Rua Fictícia, 100 — Centro, Rio de Janeiro (fictício)', '552030000000', 'academiademo.ficticio',
+          'contato.demo@beltflow.test', '2026-12-site-provisorio', true, now(), v_owner, 'a0000000-0000-4000-8000-000000000001');
+
+  update public.classes set show_on_site = true
+  where academy_id = v_academy and name in ('Adulto — Fundamentos', 'Kids — 6 a 11 anos', 'Treino livre');
+  insert into public.classes (academy_id, name, audience, min_age, max_age, capacity, created_by, show_on_site)
+  values (v_academy, 'Competição', 'adults', 16, null, 12, v_owner, false);
+
+  select c.id into v_kids from public.classes c where c.academy_id = v_academy and c.name = 'Kids — 6 a 11 anos';
+  select c.id into v_adult from public.classes c where c.academy_id = v_academy and c.name = 'Adulto — Fundamentos';
+
+  -- Segunda academia, site não publicado.
+  insert into public.academies (id, name, slug, created_by)
+  values (v_other, 'Academia Vizinha', 'academia-vizinha', 'a0000000-0000-4000-8000-000000000001');
+  update public.academy_settings set city = 'Niterói', state = 'RJ' where academy_id = v_other;
+  insert into public.academy_sites (academy_id, headline, about, privacy_text_version, published, updated_by)
+  values (v_other, 'Site em preparação (fictício)', 'Texto fictício: esta academia ainda não publicou o site.',
+          '2026-12-site-provisorio', false, 'a0000000-0000-4000-8000-000000000001');
+
+  -- Pedidos pelo site (a função da chave de serviço; aqui como postgres).
+  perform public.submit_public_lead('academia-demo',
+    jsonb_build_object('full_name', 'Carla Interessada (fictício)', 'phone', '20961000001', 'email', 'lead.carla@beltflow.test',
+                       'for_minor', false, 'participant_age', 29, 'class_id', v_adult, 'preferred_period', 'evening',
+                       'message', 'Mensagem fictícia: nunca treinei, posso começar?', 'consent_text_version', '2026-12-site-provisorio'),
+    encode(extensions.digest('seed-ip-1', 'sha256'), 'hex'));
+  perform public.submit_public_lead('academia-demo',
+    jsonb_build_object('full_name', 'Marcos Pai Interessado (fictício)', 'phone', '20961000002',
+                       'for_minor', true, 'participant_first_name', 'Theo', 'participant_age', 8, 'class_id', v_kids,
+                       'preferred_period', 'afternoon', 'consent_text_version', '2026-12-site-provisorio'),
+    encode(extensions.digest('seed-ip-2', 'sha256'), 'hex'));
+
+  -- Pela recepção e o funil (JWT do dono).
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  perform public.create_lead(v_academy, 'walk_in', 'Renata Recepção (fictício)', '20961000003', null, false, null, 35,
+                             null, 'morning', null);
+  v_lead := public.create_lead(v_academy, 'instagram', 'Paulo Contatado (fictício)', null, 'lead.paulo@beltflow.test',
+                               false, null, 22, v_adult, 'evening', null);
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
+  v_lead := public.create_lead(v_academy, 'referral', 'Sofia Mãe Experimental (fictício)', '20961000005', null, true, 'Lara', 7,
+                               v_kids, 'afternoon', null);
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'phone', 'reached', 'Nota fictícia: prefere terça.');
+  perform public.update_lead_stage(v_lead, 'trial_scheduled', v_today, v_kids, null);
+  v_lead := public.create_lead(v_academy, 'phone', 'Igor Agendado (fictício)', '20961000006', null, false, null, 41,
+                               v_adult, 'evening', null);
+  perform public.update_lead_stage(v_lead, 'trial_scheduled', v_today + 3, v_adult, null);
+  v_lead := public.create_lead(v_academy, 'other', 'Lúcia Perdida (fictício)', '20961000007', null, false, null, 50,
+                               null, null, null);
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
+  perform public.update_lead_stage(v_lead, 'lost', null, null, 'price');
+  perform set_config('request.jwt.claims', '', true);
+
+  -- Convertido: ligado a um aluno experimental que já existe (sem nome nem contato no lead).
+  select s.id into v_student from public.students s
+  where s.academy_id = v_academy and s.status = 'experimental' and s.archived_at is null
+  order by s.registration_number limit 1;
+  insert into public.leads (academy_id, source, stage, for_minor, participant_age, converted_student_id, created_by,
+                            created_at, last_activity_at)
+  values (v_academy, 'walk_in', 'converted', false, 30, v_student, v_owner, now() - interval '20 days', now() - interval '18 days')
+  returning id into v_lead;
+  insert into public.lead_events (academy_id, lead_id, kind, from_stage, to_stage, actor_id, created_at)
+  values (v_academy, v_lead, 'stage_change', 'new', 'converted', v_owner, now() - interval '18 days');
+
+  -- Parado há 200 dias: a anonymize_stale_leads limpa nome, contato e notas.
+  insert into public.leads (academy_id, full_name, phone, source, stage, for_minor, participant_age, created_by,
+                            created_at, last_activity_at)
+  values (v_academy, 'Antigo Interessado (fictício)', '20961000008', 'walk_in', 'contacted', false, 27, v_owner,
+          now() - interval '210 days', now() - interval '200 days')
+  returning id into v_lead;
+  insert into public.lead_events (academy_id, lead_id, kind, channel, outcome, note, actor_id, created_at)
+  values (v_academy, v_lead, 'contact_attempt', 'phone', 'no_answer', 'Nota fictícia antiga.', v_owner, now() - interval '200 days');
+  perform public.anonymize_stale_leads();
+
+  -- Em quarentena (o teto da academia foi passado).
+  insert into public.leads (academy_id, full_name, email, source, stage, for_minor, participant_age, message,
+                            consent_text_version, consent_at, suspected_spam)
+  values (v_academy, 'Envio Suspeito (fictício)', 'lead.suspeito@beltflow.test', 'site', 'new', false, 40,
+          'Mensagem fictícia de um envio em massa.', '2026-12-site-provisorio', now(), true);
+end $$;

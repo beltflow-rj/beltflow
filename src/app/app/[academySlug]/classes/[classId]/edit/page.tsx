@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarDays, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CalendarDays, Globe, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,11 +6,15 @@ import { notFound } from "next/navigation";
 import { SectionCard } from "@/components/app/section-card";
 import { PageHeader } from "@/components/app/page-header";
 import { ClassForm } from "@/components/classes/class-form";
+import { ShowOnSiteToggle } from "@/components/site-settings/show-on-site-toggle";
+import { siteSettingsPath } from "@/components/site-settings/view";
 import { saveClassAction } from "@/features/classes/actions";
+import { setClassShowOnSiteAction } from "@/features/site/actions";
 import { classFormDefaults } from "@/lib/classes/form-data";
 import { classPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { getClass, listInstructorOptions } from "@/lib/data/classes";
+import { getSiteSettings } from "@/lib/data/site";
 import { can } from "@/lib/permissions/roles";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -26,9 +30,12 @@ export default async function EditClassPage({
   const id = uuidSchema.safeParse(classId);
   if (!id.success) notFound();
 
-  const [cls, instructors] = await Promise.all([
+  // "Aparece no site" (Sprint 07b): dono e admin, os mesmos que editam a turma hoje.
+  const showOnSite = can.showOnSite(membership.role);
+  const [cls, instructors, site] = await Promise.all([
     getClass(academy.id, id.data, { role: membership.role }),
     listInstructorOptions(academy.id),
+    showOnSite ? getSiteSettings(academy.id) : null,
   ]);
   if (!cls) notFound();
 
@@ -80,6 +87,38 @@ export default async function EditClassPage({
           />
         </SectionCard>
       )}
+
+      {site && !cls.archived ? (
+        <SectionCard
+          className="max-w-3xl"
+          icon={<Globe />}
+          title="No site da academia"
+          description={
+            <>
+              Os horários da turma aparecem no site com o nome, o público e a faixa etária. Veja o
+              site em{" "}
+              <Link
+                href={siteSettingsPath(academy.slug)}
+                className="text-action-ink font-bold underline-offset-4 hover:underline"
+              >
+                Configurações, Site da academia
+              </Link>
+              .
+            </>
+          }
+        >
+          <ShowOnSiteToggle
+            action={setClassShowOnSiteAction.bind(
+              null,
+              academy.slug,
+              cls.id,
+              !site.classIdsOnSite.includes(cls.id),
+            )}
+            classLabel={cls.name}
+            enabled={site.classIdsOnSite.includes(cls.id)}
+          />
+        </SectionCard>
+      ) : null}
     </div>
   );
 }

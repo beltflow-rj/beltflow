@@ -1,0 +1,213 @@
+"use client";
+
+import { CalendarPlus, CircleMinus } from "lucide-react";
+import { type ReactNode, useActionState, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { SelectField } from "@/components/forms/select-field";
+import { TextareaField } from "@/components/forms/textarea-field";
+import { Button } from "@/components/ui/button";
+import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+
+import { ChoicePills } from "./choice-pills";
+import type { ClassOption, FormAction } from "./types";
+import {
+  LEAD_NOTE_MAX,
+  LOST_REASON_LABELS,
+  LOST_REASONS,
+  type LeadStage,
+  NO_HEALTH_DATA_HINT,
+} from "./view";
+
+/**
+ * Um botão que muda a etapa direto ("Marcar como contatado", "Reabrir"): a etapa de destino vai
+ * num campo oculto e a RPC confere se a transição vale.
+ */
+export function StageButton({
+  action,
+  to,
+  children,
+}: {
+  action: FormAction;
+  to: LeadStage;
+  children: ReactNode;
+}) {
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action),
+    initialActionState,
+  );
+  return (
+    <form action={formAction} className="grid gap-2">
+      <input type="hidden" name="stage" value={to} />
+      <SubmitButton variant="outline" className="bg-card w-fit" pendingLabel="Salvando…">
+        {children}
+      </SubmitButton>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/**
+ * Agendar (ou remarcar) a aula experimental: a data (a partir de hoje, no fuso da academia) e a
+ * turma. Vai para a etapa "Aula agendada".
+ */
+export function ScheduleTrialForm({
+  action,
+  classes,
+  today,
+  defaultDate,
+  defaultClassId,
+  rescheduling,
+}: {
+  action: FormAction;
+  classes: ClassOption[];
+  today: string;
+  defaultDate?: string | null;
+  defaultClassId?: string | null;
+  rescheduling: boolean;
+}) {
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action, ["trialOn", "trialClassId"]),
+    initialActionState,
+  );
+  const values = state.status === "error" ? state.values : undefined;
+  return (
+    <form action={formAction} noValidate className="grid gap-4">
+      <FormMessage state={state} />
+      <input type="hidden" name="stage" value="trial_scheduled" />
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field
+          name="trialOn"
+          label="Data da aula"
+          type="date"
+          min={today}
+          required
+          defaultValue={values?.trialOn ?? defaultDate ?? ""}
+          errors={state.fieldErrors?.trialOn}
+        />
+        <SelectField
+          name="trialClassId"
+          label="Turma"
+          required
+          defaultValue={values?.trialClassId ?? defaultClassId ?? ""}
+          errors={state.fieldErrors?.trialClassId}
+        >
+          <option value="" disabled>
+            Escolha a turma
+          </option>
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      {classes.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          Nenhuma turma ativa para escolher. Crie ou desarquive uma turma antes de agendar.
+        </p>
+      ) : null}
+      <SubmitButton
+        pendingLabel="Agendando…"
+        className="justify-self-start"
+        disabled={classes.length === 0}
+      >
+        <CalendarPlus aria-hidden />
+        {rescheduling ? "Remarcar aula" : "Agendar aula"}
+      </SubmitButton>
+    </form>
+  );
+}
+
+/**
+ * "Perdido": abre a lista fechada de motivos (preço, horário, distância, sem resposta, outro) e
+ * confirma. O motivo é obrigatório; o banco recusa sem ele.
+ */
+export function LostForm({ action }: { action: FormAction }) {
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action, ["lostReason"]),
+    initialActionState,
+  );
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLDivElement>(null);
+  const values = state.status === "error" ? state.values : undefined;
+
+  if (!open) {
+    return (
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="outline"
+        className="bg-card h-11 w-fit rounded-full px-4"
+        onClick={() => {
+          flushSync(() => setOpen(true));
+          firstRef.current?.querySelector("input")?.focus();
+        }}
+      >
+        <CircleMinus aria-hidden />
+        Marcar como perdido
+      </Button>
+    );
+  }
+
+  return (
+    <form action={formAction} noValidate className="bg-muted/50 grid gap-4 rounded-2xl p-4">
+      <FormMessage state={state} />
+      <input type="hidden" name="stage" value="lost" />
+      <div ref={firstRef}>
+        <ChoicePills
+          name="lostReason"
+          legend="Por que não seguiu?"
+          options={LOST_REASONS.map((r) => ({ value: r, label: LOST_REASON_LABELS[r] }))}
+          defaultValue={values?.lostReason as (typeof LOST_REASONS)[number] | undefined}
+          errors={state.fieldErrors?.lostReason}
+        />
+      </div>
+      <p className="text-muted-foreground text-xs">Dá para reabrir depois, se a pessoa voltar.</p>
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton pendingLabel="Salvando…">Marcar como perdido</SubmitButton>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 rounded-full"
+          onClick={() => {
+            flushSync(() => setOpen(false));
+            triggerRef.current?.focus();
+          }}
+        >
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Observação no histórico do interessado (nota curta, sem dado de saúde). */
+export function LeadNoteForm({ action }: { action: FormAction }) {
+  const [state, formAction] = useActionState<ActionState, FormData>(
+    settledAction(action, ["note"]),
+    initialActionState,
+  );
+  return (
+    <form action={formAction} noValidate className="grid gap-4">
+      <FormMessage state={state} />
+      <input type="hidden" name="kind" value="note" />
+      <TextareaField
+        id="lead-note"
+        name="note"
+        label="Nova observação"
+        hint={`Até ${LEAD_NOTE_MAX} caracteres. Fica no histórico. ${NO_HEALTH_DATA_HINT}`}
+        required
+        maxLength={LEAD_NOTE_MAX}
+        rows={3}
+        defaultValue={state.status === "error" ? (state.values?.note ?? "") : ""}
+        errors={state.fieldErrors?.note}
+      />
+      <SubmitButton pendingLabel="Registrando…" className="justify-self-start">
+        Registrar observação
+      </SubmitButton>
+    </form>
+  );
+}

@@ -338,3 +338,41 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | Frequência no portal | Só o período recente (até 91 dias antes do hoje da academia e até o dia seguinte, a folga do fuso), como diz a seção 3.4 do plano |
 | Aceite do convite leva sempre a `/portal` | O responsável cujo vínculo ainda não foi conferido via 404 logo depois de aceitar (achado do E2E); agora vê o aviso de espera. A conta sem nenhum acesso (ex.: aluno revogado) vê um aviso neutro, não o texto do responsável |
 | Beltinho duas vezes no Início do portal | Mantido como o plano pediu (Faixa e Guarda); o manual da marca pede uma vez por tela. **O fundador decide** |
+
+## Decisões técnicas da Sprint 07b (ADRs, 19/12/2026)
+### ADR-0010 — Chave de serviço isolada para o formulário público (D-S7-8)
+- **Contexto:** o formulário de aula experimental do site é anônimo. Se o `anon` gravasse direto, o limite por IP dependeria de cabeçalhos que quem chama a API controla.
+- **Decisão:** o formulário posta para uma rota do servidor (`/a/<slug>/interesse`), que aplica honeypot, tempo mínimo, origem, tamanho e Zod, calcula o HMAC do IP (`LEAD_IP_HMAC_SECRET`; IPv6 por /64; na Vercel, `x-vercel-forwarded-for`) e chama `submit_public_lead`. Essa função só pode ser executada pela `service_role`. A chave (`SUPABASE_SECRET_KEY`) aparece num único arquivo `server-only` (`src/lib/public/lead-intake.ts`), com cliente sem sessão, e só chama essa função. Um teste estático falha se outro arquivo citar a chave ou se o arquivo chamar outra coisa.
+- **Consequência:** a frase "nenhuma chave secreta usada" do SECURITY deixa de valer; se a chave vazar, ela ignora o RLS em tudo. Alternativa de menor privilégio (um papel do Postgres só com `execute` nessa função, por conexão direta) fica registrada para quando houver infraestrutura para outra conexão.
+
+### ADR-0011 — Site público sem sessão e sem cache compartilhado (D-S7-7, complemento da ADR-0003)
+- **Decisão:** `/a/*` usa um cliente Supabase sem cookies (sempre `anon`, inclusive para quem da equipe esteja logado), fica fora da renovação de sessão no proxy (nenhum `Set-Cookie`), é renderizado a cada pedido (`connection()`) e responde `Cache-Control: no-store` (`next.config.ts`). A leitura passa só por `public_site`, a única função que o `anon` executa.
+- **Consequência:** despublicar tira a página do ar na hora. Cada visita consulta o banco; se pesar, a única exceção possível é cache do próprio site, só com `public_site`, revalidado ao publicar.
+- **Armadilha:** toda migration nova que repetir `revoke execute on all functions in schema public from public, anon` devolve o `grant execute on function public.public_site(text) to anon`. O pgTAP positivo quebra se o grant sumir.
+
+### ADR-0012 — Porta da equipe BeltFlow no conteúdo do site (D-S7-6)
+- **Decisão:** o texto e o logo do site são editados pela equipe BeltFlow (`platform_admins`) por `platform_save_academy_site`, que toca só `academy_sites` e o logo daquela academia, auditada com o ator. O dono publica e despublica; dono e admin escolhem as turmas que aparecem.
+
+## Sprint 07b — site e CRM (revisões de 19/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Inundação do formulário | Acima de 200 pedidos em 24 h por academia, tudo vai para a quarentena, que guarda os **500 mais recentes** (o mais antigo sai; antes, o pedido novo era descartado em silêncio). Pedidos em quarentena não entram no histórico de alterações. **Risco real, corrigido no plano:** um atacante com muitos IPs ainda põe até ~200 pedidos falsos por dia na lista principal; os limites por IP (5 em 10 min, 20 por dia) e por bloco IPv6 /48 (60 por dia) seguram isso. Se acontecer no piloto, o próximo passo é o Turnstile (D-S7-9), com a sua decisão |
+| IP do visitante | Na Vercel, `x-real-ip` e depois o primeiro valor de `x-forwarded-for` (a Vercel sobrescreve); o `x-vercel-forwarded-for` não é lido. Fora da Vercel, em produção, o formulário **não grava** sem IP confiável (o IP fixo só vale em desenvolvimento ou com `LEAD_ALLOW_FIXED_IP=1`) |
+| Tempo mínimo assinado | O instante em que a página foi montada vem assinado pelo servidor (HMAC); envio sem assinatura válida, com menos de 3 s ou mais de 24 h é tratado como robô (resposta de sucesso, nada gravado) |
+| Pedido repetido em 24 h | Só junta ao lead existente quando o contato, "para quem" e o primeiro nome da criança batem; senão cria um lead novo (o pai que pede para si e depois para o filho). O evento guarda os campos não pessoais do pedido novo; no máximo 3 por lead em 24 h; lead em quarentena não junta |
+| Versão do aceite | O banco só aceita versões conhecidas do texto de consentimento (`private.site_consent_versions()`); um teste confere que a do app está na lista |
+| Caracteres invisíveis | Textos do lead e do site recusam caracteres de controle e de inversão de direção (mensagem, nota e "sobre" aceitam quebra de linha) |
+| Perdido reaberto | Volta para "Contatado" sem a aula antiga (data e turma limpas) |
+| O usuário logado não executa `public_site` | Só o anônimo; o site usa um cliente sem cookies, e a prévia da equipe lê pelas tabelas da academia |
+| Resultado do contato | Lista fechada: "Conversamos", "Não atendeu", "Deixei recado" |
+| Conteúdo extra no site | A revisão de UX sugeriu "aula experimental gratuita?", "o que levar", foto do tatame e filiação para dar credibilidade. **Não feito**: D-S7-14 deixou fotos e conteúdo extra para depois do piloto. **O fundador decide** se entra antes |
+
+### Sprint 07b — correções de UX (19/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Responsável na conversão de criança | Obrigatório. Aluno, responsável e vínculo legal nascem na mesma transação (`convert_lead_to_student`, migration `20261227000500`), com o contato do lead preenchido e editável; só depois o contato do lead é apagado. Criança "Ativa" exige responsável legal (senão nada é gravado). Em lead de adulto, os campos do responsável são ignorados |
+| Lead anonimizado pelo prazo de guarda | Sai das etapas em andamento (lista, contadores, aulas de hoje, Visão geral); continua contando em "Perdidos" e "Viraram alunos" |
+| Horários no site | Cada horário uma vez ("07:00 às 08:00") com o nome da turma; público e faixa etária numa linha discreta abaixo |
+| Contatos no topo do site | No celular, o cartão de contatos vem logo abaixo dos botões; a seção de contatos separada mais abaixo saiu |
+| "Registrar contato" no celular | O botão do cartão mostra "Registrar" para caber na linha em 375 px; o leitor de tela lê o nome completo |
+| Ação laranja da ficha | Segue a etapa: novo → "Abrir WhatsApp" (sem telefone, "Registrar contato"); contatado → "Agendar aula"; aula agendada → "Virou aluno"; perdido → nenhuma |

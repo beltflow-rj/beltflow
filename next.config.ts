@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
         source: "/invite/portal/:path*",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      // Site público da academia (Sprint 07b, D-S7-7): sem cache em lugar nenhum. As páginas já
+      // são dinâmicas (connection()); isto cobre também a rota do formulário e os redirecionamentos.
+      { source: "/a/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ];
   },
 };

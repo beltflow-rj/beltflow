@@ -23,11 +23,16 @@ select is(
   'anon não possui nenhum privilégio de coluna no schema public'
 );
 
-select is(
-  (select count(*)::int from information_schema.routine_privileges
-   where routine_schema in ('public', 'private') and grantee in ('anon', 'PUBLIC')),
-  0,
-  'Nenhuma função de public/private é executável por anon ou PUBLIC'
+-- Sprint 07b: a ÚNICA exceção é public.public_site(text), executável pelo anon (site público).
+-- Qualquer outra função liberada para anon ou PUBLIC quebra este teste; o positivo do
+-- public_site fica no 31_crm_site.sql.
+select results_eq(
+  $$ select format('%s.%s:%s', routine_schema, routine_name, grantee) collate "default"
+     from information_schema.routine_privileges
+     where routine_schema in ('public', 'private') and grantee in ('anon', 'PUBLIC')
+     order by 1 $$,
+  $$ values ('public.public_site:anon') $$,
+  'Nenhuma função de public/private é executável por anon ou PUBLIC, fora public.public_site pelo anon'
 );
 
 select is(

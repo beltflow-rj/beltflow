@@ -129,6 +129,44 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"academy_sites": {
+                  Row: {
+                    "about": string | null,"academy_id": string,"address_line": string | null,"contact_email": string | null,"created_at": string,"headline": string,"instagram": string | null,"logo_path": string | null,"privacy_text_version": string,"published": boolean,"published_at": string | null,"published_by": string | null,"unpublished_at": string | null,"unpublished_by": string | null,"updated_at": string,"updated_by": string | null,"whatsapp": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "about"?: string | null,"academy_id": string,"address_line"?: string | null,"contact_email"?: string | null,"created_at"?: string,"headline": string,"instagram"?: string | null,"logo_path"?: string | null,"privacy_text_version": string,"published"?: boolean,"published_at"?: string | null,"published_by"?: string | null,"unpublished_at"?: string | null,"unpublished_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp"?: string | null
+                  }
+                  Update: {
+                    "about"?: string | null,"academy_id"?: string,"address_line"?: string | null,"contact_email"?: string | null,"created_at"?: string,"headline"?: string,"instagram"?: string | null,"logo_path"?: string | null,"privacy_text_version"?: string,"published"?: boolean,"published_at"?: string | null,"published_by"?: string | null,"unpublished_at"?: string | null,"unpublished_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "academy_sites_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: true
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_sites_published_by_fkey"
+      columns: ["published_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_sites_unpublished_by_fkey"
+      columns: ["unpublished_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "academy_sites_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"attendance": {
                   Row: {
                     "academy_id": string,"drop_in": boolean,"id": string,"recorded_at": string,"recorded_by": string | null,"session_id": string,"status": Database["public"]['Enums']["attendance_status"],"student_id": string
@@ -471,14 +509,14 @@ isOneToOne: false
                   ]
                 },"classes": {
                   Row: {
-                    "academy_id": string,"archived_at": string | null,"audience": Database["public"]['Enums']["class_audience"],"capacity": number | null,"created_at": string,"created_by": string | null,"default_instructor_id": string | null,"id": string,"max_age": number | null,"min_age": number | null,"name": string,"updated_at": string
+                    "academy_id": string,"archived_at": string | null,"audience": Database["public"]['Enums']["class_audience"],"capacity": number | null,"created_at": string,"created_by": string | null,"default_instructor_id": string | null,"id": string,"max_age": number | null,"min_age": number | null,"name": string,"show_on_site": boolean,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"archived_at"?: string | null,"audience"?: Database["public"]['Enums']["class_audience"],"capacity"?: number | null,"created_at"?: string,"created_by"?: string | null,"default_instructor_id"?: string | null,"id"?: string,"max_age"?: number | null,"min_age"?: number | null,"name": string,"updated_at"?: string
+                    "academy_id": string,"archived_at"?: string | null,"audience"?: Database["public"]['Enums']["class_audience"],"capacity"?: number | null,"created_at"?: string,"created_by"?: string | null,"default_instructor_id"?: string | null,"id"?: string,"max_age"?: number | null,"min_age"?: number | null,"name": string,"show_on_site"?: boolean,"updated_at"?: string
                   }
                   Update: {
-                    "academy_id"?: string,"archived_at"?: string | null,"audience"?: Database["public"]['Enums']["class_audience"],"capacity"?: number | null,"created_at"?: string,"created_by"?: string | null,"default_instructor_id"?: string | null,"id"?: string,"max_age"?: number | null,"min_age"?: number | null,"name"?: string,"updated_at"?: string
+                    "academy_id"?: string,"archived_at"?: string | null,"audience"?: Database["public"]['Enums']["class_audience"],"capacity"?: number | null,"created_at"?: string,"created_by"?: string | null,"default_instructor_id"?: string | null,"id"?: string,"max_age"?: number | null,"min_age"?: number | null,"name"?: string,"show_on_site"?: boolean,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -641,6 +679,88 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"lead_events": {
+                  Row: {
+                    "academy_id": string,"actor_id": string | null,"channel": string | null,"class_id": string | null,"created_at": string,"for_minor": boolean | null,"from_stage": string | null,"id": string,"kind": string,"lead_id": string,"lost_reason": string | null,"note": string | null,"outcome": string | null,"participant_age": number | null,"preferred_period": string | null,"to_stage": string | null,"trial_class_id": string | null,"trial_on": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"actor_id"?: string | null,"channel"?: string | null,"class_id"?: string | null,"created_at"?: string,"for_minor"?: boolean | null,"from_stage"?: string | null,"id"?: string,"kind": string,"lead_id": string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"participant_age"?: number | null,"preferred_period"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"actor_id"?: string | null,"channel"?: string | null,"class_id"?: string | null,"created_at"?: string,"for_minor"?: boolean | null,"from_stage"?: string | null,"id"?: string,"kind"?: string,"lead_id"?: string,"lost_reason"?: string | null,"note"?: string | null,"outcome"?: string | null,"participant_age"?: number | null,"preferred_period"?: string | null,"to_stage"?: string | null,"trial_class_id"?: string | null,"trial_on"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lead_events_academy_id_lead_id_fkey"
+      columns: ["academy_id","lead_id"]
+isOneToOne: false
+      referencedRelation: "leads"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "lead_events_academy_id_trial_class_id_fkey"
+      columns: ["academy_id","trial_class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "lead_events_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "lead_events_class_fkey"
+      columns: ["academy_id","class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    }
+                  ]
+                },"leads": {
+                  Row: {
+                    "academy_id": string,"anonymized_at": string | null,"class_id": string | null,"consent_at": string | null,"consent_text_version": string | null,"converted_student_id": string | null,"created_at": string,"created_by": string | null,"email": string | null,"for_minor": boolean,"full_name": string | null,"id": string,"last_activity_at": string,"lost_reason": string | null,"message": string | null,"participant_age": number | null,"participant_first_name": string | null,"phone": string | null,"preferred_period": string | null,"source": string,"stage": string,"suspected_spam": boolean,"trial_class_id": string | null,"trial_on": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"anonymized_at"?: string | null,"class_id"?: string | null,"consent_at"?: string | null,"consent_text_version"?: string | null,"converted_student_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"for_minor"?: boolean,"full_name"?: string | null,"id"?: string,"last_activity_at"?: string,"lost_reason"?: string | null,"message"?: string | null,"participant_age"?: number | null,"participant_first_name"?: string | null,"phone"?: string | null,"preferred_period"?: string | null,"source": string,"stage"?: string,"suspected_spam"?: boolean,"trial_class_id"?: string | null,"trial_on"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"anonymized_at"?: string | null,"class_id"?: string | null,"consent_at"?: string | null,"consent_text_version"?: string | null,"converted_student_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"for_minor"?: boolean,"full_name"?: string | null,"id"?: string,"last_activity_at"?: string,"lost_reason"?: string | null,"message"?: string | null,"participant_age"?: number | null,"participant_first_name"?: string | null,"phone"?: string | null,"preferred_period"?: string | null,"source"?: string,"stage"?: string,"suspected_spam"?: boolean,"trial_class_id"?: string | null,"trial_on"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leads_academy_id_class_id_fkey"
+      columns: ["academy_id","class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "leads_academy_id_converted_student_id_fkey"
+      columns: ["academy_id","converted_student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "leads_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leads_academy_id_trial_class_id_fkey"
+      columns: ["academy_id","trial_class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "leads_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"membership_plans": {
                   Row: {
                     "academy_id": string,"amount_cents": number,"archived_at": string | null,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"name": string,"updated_at": string
@@ -773,6 +893,20 @@ isOneToOne: false
                   }
                   Update: {
                     "created_at"?: string,"full_name"?: string,"id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"public_rate_limits": {
+                  Row: {
+                    "bucket": string,"count": number,"key_hash": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bucket": string,"count"?: number,"key_hash": string,"window_start": string
+                  }
+                  Update: {
+                    "bucket"?: string,"count"?: number,"key_hash"?: string,"window_start"?: string
                   }
                   Relationships: [
                     
@@ -1004,8 +1138,14 @@ isOneToOne: false
 "accept_portal_invitation":
 { Args: { "p_terms_version": string,"p_token": string }; Returns: string
                            },
+"add_lead_event":
+{ Args: { "p_channel": string,"p_kind": string,"p_lead_id": string,"p_note": string,"p_outcome": string }; Returns: string
+                           },
 "add_student_note":
 { Args: { "p_body": string,"p_student_id": string }; Returns: string
+                           },
+"anonymize_stale_leads":
+{ Args: { "p_now"?: string }; Returns: number
                            },
 "approve_graduation":
 { Args: { "p_degree": number,"p_graduated_on": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_official_exceptions": (string)[],"p_student_id": string }; Returns: string
@@ -1048,6 +1188,9 @@ isOneToOne: false
 "confirm_starting_belt":
 { Args: { "p_belt_since": string,"p_degree": number,"p_degree_since": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_prior_kids_belt": Database["public"]['Enums']["belt_color"],"p_student_id": string }; Returns: string
                            },
+"convert_lead_to_student":
+{ Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_guardian_email"?: string,"p_guardian_full_name"?: string,"p_guardian_is_legal"?: boolean,"p_guardian_phone"?: string,"p_guardian_relationship"?: Database["public"]['Enums']["guardian_relationship"],"p_lead_id": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
+                           },
 "create_academy":
 { Args: { "p_name": string,"p_owner_email": string,"p_slug": string }; Returns: {
               "academy_id": string,"invitation_token": string
@@ -1062,6 +1205,9 @@ isOneToOne: false
 "create_invitation":
 { Args: { "p_academy_id": string,"p_email": string,"p_role": Database["public"]['Enums']["academy_role"] }; Returns: string
                            },
+"create_lead":
+{ Args: { "p_academy_id": string,"p_class_id": string,"p_email": string,"p_for_minor": boolean,"p_full_name": string,"p_message": string,"p_participant_age": number,"p_participant_first_name": string,"p_phone": string,"p_preferred_period": string,"p_source": string }; Returns: string
+                           },
 "create_portal_invitation":
 { Args: { "p_academy_id": string,"p_kind": string,"p_target_id": string }; Returns: {
               "expires_at": string,"invitation_id": string,"token": string
@@ -1069,6 +1215,12 @@ isOneToOne: false
                            },
 "create_student":
 { Args: { "p_academy_id": string,"p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
+                           },
+"delete_lead":
+{ Args: { "p_lead_id": string }; Returns: undefined
+                           },
+"discard_spam_leads":
+{ Args: { "p_academy_id": string }; Returns: number
                            },
 "end_subscription":
 { Args: { "p_ends_on": string,"p_subscription_id": string }; Returns: undefined
@@ -1114,6 +1266,9 @@ isOneToOne: false
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
                            },
+"platform_save_academy_site":
+{ Args: { "p_about": string,"p_address_line": string,"p_contact_email": string,"p_headline": string,"p_instagram": string,"p_logo_path": string,"p_privacy_text_version": string,"p_slug": string,"p_whatsapp": string }; Returns: string
+                           },
 "portal_attendance":
 { Args: { "p_academy_slug": string,"p_from": string,"p_student_id": string,"p_to": string }; Returns: {
               "class_name": string,"session_date": string,"starts_at": string,"status": Database["public"]['Enums']["attendance_status"]
@@ -1154,11 +1309,17 @@ isOneToOne: false
               "class_name": string,"duration_minutes": number,"starts_at": string,"today": string,"weekday": number
             }[]
                            },
+"public_site":
+{ Args: { "p_slug": string }; Returns: Json
+                           },
 "record_attendance":
 { Args: { "p_entries": Json,"p_session_id": string }; Returns: number
                            },
 "record_payment":
 { Args: { "p_amount_cents": number,"p_invoice_id": string,"p_method": Database["public"]['Enums']["payment_method"],"p_paid_on": string,"p_reference": string,"p_request_id"?: string }; Returns: string
+                           },
+"release_spam_lead":
+{ Args: { "p_lead_id": string }; Returns: undefined
                            },
 "remove_member":
 { Args: { "p_membership_id": string }; Returns: undefined
@@ -1196,6 +1357,9 @@ isOneToOne: false
 "set_class_archived":
 { Args: { "p_archived": boolean,"p_class_id": string }; Returns: undefined
                            },
+"set_class_show_on_site":
+{ Args: { "p_class_id": string,"p_show": boolean }; Returns: undefined
+                           },
 "set_degree_certificates":
 { Args: { "p_academy_id": string,"p_enabled": boolean }; Returns: undefined
                            },
@@ -1207,6 +1371,9 @@ isOneToOne: false
                            },
 "set_session_instructor":
 { Args: { "p_instructor_id": string,"p_session_id": string }; Returns: undefined
+                           },
+"set_site_published":
+{ Args: { "p_academy_id": string,"p_published": boolean }; Returns: undefined
                            },
 "set_student_archived":
 { Args: { "p_archived": boolean,"p_student_id": string }; Returns: undefined
@@ -1229,6 +1396,9 @@ isOneToOne: false
               "event_id": number,"reason": string
             }[]
                            },
+"submit_public_lead":
+{ Args: { "p_ip_hash": string,"p_ip_wide_hash"?: string,"p_payload": Json,"p_slug": string }; Returns: undefined
+                           },
 "subscribe_student":
 { Args: { "p_discount_kind": Database["public"]['Enums']["discount_kind"],"p_discount_value": number,"p_due_day": number,"p_notes": string,"p_plan_id": string,"p_starts_on": string,"p_student_id": string }; Returns: string
                            },
@@ -1246,6 +1416,9 @@ isOneToOne: false
                            },
 "update_guardian":
 { Args: { "p_email": string,"p_full_name": string,"p_guardian_id": string,"p_phone": string }; Returns: undefined
+                           },
+"update_lead_stage":
+{ Args: { "p_lead_id": string,"p_lost_reason": string,"p_stage": string,"p_trial_class_id": string,"p_trial_on": string }; Returns: undefined
                            },
 "update_student":
 { Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_phone": string,"p_student_id": string }; Returns: undefined

@@ -1,5 +1,17 @@
 # Changelog
 
+## Não lançado — Sprint 07b: site da academia e CRM de interessados
+### Adicionado
+- **Site da academia** (`/a/<slug>`): logo ou iniciais, chamada, "Agendar aula experimental", horários por dia, endereço e contatos, aviso de privacidade provisório, `/obrigado` e 404 próprio. Sem cookies, sem cache, renderizado a cada visita; o anônimo só executa `public_site`.
+- **Formulário de aula experimental:** rota do servidor (`/a/<slug>/interesse`) com origem, só POST, 16 KB, Zod estrito, honeypot, tempo mínimo assinado, limites por IP em HMAC (IPv6 por /64 e /48) e quarentena acima de 200 pedidos por dia; funciona sem JavaScript.
+- **CRM** (`/app/<slug>/leads`): etapas em pílulas, "Aulas experimentais de hoje", "Registrar contato" em 2 toques, "Ligar" e "Abrir WhatsApp", ficha com linha do tempo e ação laranja por etapa, "Virou aluno" (criança: aluno, responsável e vínculo na mesma transação), "Excluir dados" e quarentena (dono).
+- **Configurações → Site:** prévia com os componentes do site, link com "Copiar", publicar e despublicar, turmas no site. **Plataforma:** editor do texto e do logo pela equipe BeltFlow.
+- **Banco:** `leads`, `lead_events`, `academy_sites`, `public_rate_limits`, bucket `site-assets`, auditoria mascarada e anonimização em 180 dias. Migrations `20261227000100` a `000500`.
+### Segurança
+- A chave de serviço aparece num único arquivo (`src/lib/public/lead-intake.ts`, teste estático) e só chama `submit_public_lead`. Corpo e IP nunca vão para log; spam não entra na auditoria; textos recusam caracteres invisíveis.
+### Testes
+- pgTAP 31 a 33, sabotagens S165 a S246, mutações L01 a L18, E2E `site`, `leads` e `site-mobile`. Relatório: `docs/sprints/SPRINT_07B.md`.
+
 ## Não lançado — Sprint 07a: portais do aluno e do responsável
 ### Adicionado
 - **Portal** (`/portal`): o aluno adulto e o responsável legal conferido de um menor veem a faixa e o tempo nela, a frequência recente, as mensalidades (sem pagamento pelo app), os certificados em PDF e os horários. Pílulas no topo, seletor "Acompanhando:" para quem tem mais de um filho, Beltinho, mobile primeiro.
