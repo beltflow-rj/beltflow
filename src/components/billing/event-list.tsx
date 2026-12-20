@@ -1,11 +1,7 @@
 import {
   BILLING_TIME_ZONE,
-  formatBillingDate,
-  formatPeriod,
-  isPeriod,
-  isSubscriptionStatus,
+  describeEventValue,
   SUBSCRIPTION_EVENT_LABELS,
-  SUBSCRIPTION_STATUS_LABELS,
 } from "@/lib/billing/domain";
 import type { PlatformSubscriptionEvent } from "@/lib/data/platform-billing";
 
@@ -15,14 +11,17 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeZone: BILLING_TIME_ZONE,
 });
 
-/** O valor de antes ou de depois em texto de gente: situação, competência, data ou o texto do banco. */
-function readable(value: string | null, kind: PlatformSubscriptionEvent["kind"]): string | null {
-  if (value === null || value === "") return null;
-  if (isSubscriptionStatus(value)) return SUBSCRIPTION_STATUS_LABELS[value];
-  // Nas faturas, a data AAAA-MM-01 é a competência ("março de 2027").
-  if (kind.startsWith("invoice_") && isPeriod(value)) return formatPeriod(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatBillingDate(value);
-  return value;
+/** A frase depois do rótulo: "de X para Y", ": Y" ou, para pagamentos e faturas, "R$ 69,90 na fatura de janeiro de 2027". */
+function detail(e: PlatformSubscriptionEvent): string | null {
+  const from = describeEventValue(e.kind, e.fromValue);
+  const to = describeEventValue(e.kind, e.toValue);
+  if (e.kind === "payment_recorded" || e.kind === "payment_voided") {
+    return to && from ? `${to} na ${from}` : (to ?? from);
+  }
+  if (e.kind === "invoice_cancelled") return from;
+  if (e.kind === "invoice_generated") return to?.replace(/^fatura de /, "") ?? null;
+  if (from && to) return `de ${from} para ${to}`;
+  return to;
 }
 
 /**
@@ -36,8 +35,7 @@ export function EventList({ events }: { events: readonly PlatformSubscriptionEve
   return (
     <ol className="divide-border/70 grid divide-y" aria-label="Mudanças da assinatura">
       {events.map((e) => {
-        const from = readable(e.fromValue, e.kind);
-        const to = readable(e.toValue, e.kind);
+        const text = detail(e);
         return (
           <li
             key={e.id}
@@ -46,13 +44,7 @@ export function EventList({ events }: { events: readonly PlatformSubscriptionEve
           >
             <p className="text-sm font-bold">
               {SUBSCRIPTION_EVENT_LABELS[e.kind]}
-              {from && to ? (
-                <span className="font-semibold">
-                  : de {from} para {to}
-                </span>
-              ) : to ? (
-                <span className="font-semibold">: {to}</span>
-              ) : null}
+              {text ? <span className="font-semibold">: {text}</span> : null}
             </p>
             {e.reason ? (
               <p className="text-sm text-pretty break-words">Motivo: {e.reason}</p>

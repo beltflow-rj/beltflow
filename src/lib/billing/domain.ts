@@ -494,3 +494,28 @@ export function platformSubscriptionPath(slug: string): string {
 export function academySubscriptionPath(slug: string): string {
   return `/app/${slug}/settings/subscription`;
 }
+
+// ---------------------------------------------------------------------------- histórico
+/**
+ * Os valores de antes e depois de `platform_subscription_events` vêm do banco como texto curto
+ * ("2027-01", "6990", "Belt Start v1 (7990)", "500 centavos até 2027-03-01", "dia 5, carência 5").
+ * Esta função os transforma em texto de gente: competência por extenso, dinheiro em reais e
+ * datas no formato brasileiro. Nunca mostra centavos crus.
+ */
+export function describeEventValue(kind: SubscriptionEventKind, value: string | null): string | null {
+  if (value === null || value.trim() === "") return null;
+  const v = value.trim();
+  if (v === "cancelled" && kind === "invoice_cancelled") return "cancelada";
+  if (isSubscriptionStatus(v)) return SUBSCRIPTION_STATUS_LABELS[v];
+  const period = (ym: string) => formatPeriod(`${ym}-01`);
+  if (/^\d{4}-\d{2}$/.test(v)) return `fatura de ${period(v)}`;
+  if ((kind === "payment_recorded" || kind === "payment_voided") && /^\d+$/.test(v)) {
+    return formatBRL(Number(v));
+  }
+  return v
+    .replace(/(\d+) centavos/g, (_, c: string) => formatBRL(Number(c)))
+    .replace(/\((\d+)\)/g, (_, c: string) => `(${formatBRL(Number(c))})`)
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, d: string) => formatBillingDate(d))
+    .replace(/^(\d{4}-\d{2})\b/, (_, ym: string) => `fatura de ${period(ym)}`)
+    .replace(/^dia (\d+), carência (\d+)$/, "vencimento dia $1, carência de $2 dias");
+}

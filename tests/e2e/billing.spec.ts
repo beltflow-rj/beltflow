@@ -146,7 +146,9 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await expect(invoice.getByText("Paga", { exact: true })).toBeVisible();
     await expect(invoice.getByRole("button", { name: /^Registrar pagamento/ })).toHaveCount(0);
     await expect(historySection(page)).toContainText("Registrou pagamento");
-    await expect(historySection(page)).toContainText("Equipe BeltFlow");
+    // A plataforma vê quem da equipe fez; nada de centavos crus no histórico.
+    await expect(historySection(page)).toContainText("R$ 69,90 na fatura de");
+    await expect(historySection(page)).not.toContainText("6990");
 
     // Suspender pede motivo e confirmação.
     sheet = await openBillingSheet(page, "Suspender");

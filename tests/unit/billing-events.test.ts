@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+
+import { describeEventValue } from "@/lib/billing/domain";
+
+describe("histórico da assinatura: valores legíveis, nunca centavos crus", () => {
+  it("pagamento: valor em reais e competência por extenso", () => {
+    expect(describeEventValue("payment_recorded", "6990")).toBe("R$ 69,90");
+    expect(describeEventValue("payment_voided", "1000")).toBe("R$ 10,00");
+    expect(describeEventValue("payment_recorded", "2027-01")).toBe("fatura de janeiro de 2027");
+  });
+
+  it("fatura gerada: competência e valor", () => {
+    expect(describeEventValue("invoice_generated", "2027-01 (7990)")).toBe(
+      "fatura de janeiro de 2027 (R$ 79,90)",
+    );
+    expect(describeEventValue("invoice_cancelled", "cancelled")).toBe("cancelada");
+  });
+
+  it("plano, desconto, teste, prazos e situação", () => {
+    expect(describeEventValue("plan_change", "Belt Pro v2 (14990)")).toBe("Belt Pro v2 (R$ 149,90)");
+    expect(describeEventValue("discount_set", "500 centavos até 2027-03-01")).toBe(
+      "R$ 5,00 até 01/03/2027",
+    );
+    expect(describeEventValue("discount_set", "10% até 2027-03-01")).toBe("10% até 01/03/2027");
+    expect(describeEventValue("trial_extended", "2027-01-15")).toBe("15/01/2027");
+    expect(describeEventValue("terms_changed", "dia 5, carência 5")).toBe(
+      "vencimento dia 5, carência de 5 dias",
+    );
+    expect(describeEventValue("status_change", "suspended")).toBe("Suspensa");
+    expect(describeEventValue("status_change", null)).toBeNull();
+  });
+});
