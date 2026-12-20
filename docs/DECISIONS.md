@@ -409,3 +409,8 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Detalhes em `d
 | Funções de um aviso | Recebem a academia da URL (`get_alert`, `alert_history`, `act_on_alert`, `snooze_alert`, `dismiss_alert`); as versões antigas foram removidas |
 | Rodada forçada | No máximo uma por minuto; não calcula a elegibilidade (essa fica na rodada própria) |
 | Turma recuperada | Só fecha como recuperada com pelo menos 4 aulas no período e frequência no limite |
+| `{nome}` nos textos | Passa a ser quem recebe a mensagem (o responsável, quando o aluno é menor); `{aluno}` é sempre o aluno. Um modelo salvo antes com "falta de {nome}" passa a usar o nome do responsável |
+| Títulos sem gênero | "Mensalidade vencida de Isabela" e "cumpre os critérios para avaliação", porque o app não sabe o gênero |
+| 404 de verdade em Resultados | O `proxy.ts` grava o caminho pedido em `x-beltflow-pathname` (sempre sobrescrito, nunca vem do cliente) e o layout da academia responde 404 antes do streaming; a página continua conferindo o papel. Na navegação dentro do app, a tela de "não encontrado" ainda sai com 200 |
+| Alcance por papel | Sob o título das Ações, uma linha diz o que cada papel vê; a pílula "Meus avisos" virou "Todos" |
+| Ações do cartão | À mostra só o botão principal e "Registrar contato"; o resto (Ligar, Ver a ficha, Lembrar depois, Dispensar, Histórico) fica no menu "Mais" |

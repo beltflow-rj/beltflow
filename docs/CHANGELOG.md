@@ -1,5 +1,17 @@
 # Changelog
 
+## Não lançado — Sprint 08a: ações e resultados
+### Adicionado
+- **Ações** (`/app/<slug>/actions`): avisos de aluno sem treinar (7 dias) e possível abandono (15), mensalidade vencida há 3 dias, interessado novo sem contato há 24 h, aluno que cumpre os critérios para avaliação, certificado pendente há 7 dias e turma abaixo de 50% em 4 semanas. Grupos por urgência, último contato no cartão, "Registrar contato", menu "Mais" (Ligar, Ver a ficha, Lembrar depois, Dispensar, Histórico) e página do aviso com histórico.
+- **Mensagens** só pelo WhatsApp ou telefone do aparelho, com "Mandou a mensagem?" para registrar; menor recebe pelo responsável; "Não contatar pelo app" na ficha; textos do aluno e do responsável editáveis em Configurações → Ações.
+- **Resultados** (`/app/<slug>/results`): indicadores do mês contra "Antes do BeltFlow", "Como é calculado" e lista de prova com os registros e totais de cada número.
+- **Integrações:** destaque do aviso mais urgente na Visão geral, contador no menu, avisos na ficha do aluno e do interessado.
+- **Banco:** `alert_settings`, `alerts`, `alert_events`, `message_templates`, `contact_opt_out`; rodadas leve, de elegibilidade (diária) e noturna; `academy_results` e `academy_results_rows`; `purge_old_alerts` (13 meses). Migrations `20261228000100` a `000400`.
+### Segurança
+- Cada papel vê só os seus avisos (professor só de alunos com matrícula vigente nas turmas dele); as funções de um aviso recebem a academia da URL; notas de interessado somem com a exclusão e a anonimização; `alert_events` só aceita acréscimo.
+### Testes
+- pgTAP 34, 35 e 37, sabotagens S247 a S347, mutações K01 a K31, desempenho `supabase/tests/perf/actions_refresh.mjs`, E2E `actions` e `actions-mobile`. Relatório: `docs/sprints/SPRINT_08A.md`.
+
 ## Não lançado — Sprint 07b: site da academia e CRM de interessados
 ### Adicionado
 - **Site da academia** (`/a/<slug>`): logo ou iniciais, chamada, "Agendar aula experimental", horários por dia, endereço e contatos, aviso de privacidade provisório, `/obrigado` e 404 próprio. Sem cookies, sem cache, renderizado a cada visita; o anônimo só executa `public_site`.

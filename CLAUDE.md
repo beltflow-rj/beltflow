@@ -25,7 +25,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - 04 — Graduação. Integrada em `develop` pelo PR #6 (merge `e563f93`) em 19/12/2026. Relatório: `docs/sprints/SPRINT_04.md`.
   - Defesa da chamada (PR #7, `d036d2e`) e 05 — Mensalidades e painel (PR #8, `ead98c6`), integradas em `develop` em 19/12/2026.
 - **Integradas em `develop` em 20/12/2026 (madrugada):** 06a — Certificados (PR #9), 06b — Histórico de alterações (PR #10), design v2 claro (PR #11), 07a — Portais (PR #12) e 07b — Site da academia e CRM (PR #13). Relatórios em `docs/sprints/`.
-- **Em andamento:** Sprint 08a — Ações e Resultados (`feature/sprint-08a-actions`, pasta principal). Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado pelo fundador em 20/12/2026, como está**; contrato `docs/sprints/sprint-08/CONTRACT_08A.md`; estado em `docs/PROJECT_MEMORY.md`, seção 0.4c. Depois, a 08b (campeonatos).
+- **Concluída localmente, esperando o fundador:** Sprint 08a — Ações e Resultados (`feature/sprint-08a-actions`, sem push). Relatório `docs/sprints/SPRINT_08A.md`. Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado pelo fundador em 20/12/2026, como está**. **Em seguida:** 08b (campeonatos), contrato `docs/sprints/sprint-08/CONTRACT_08B.md`; estado em `docs/PROJECT_MEMORY.md`, seção 0.4c.
 - **Histórico das integrações de 19/12 (detalhes em `docs/PROJECT_MEMORY.md`, seção 0):**
   - defesa no banco contra a inversão de marcações da chamada (`feature/attendance-ordering`, PR #7). Relatório: `docs/sprints/ATTENDANCE_ORDERING.md`;
   - **Sprint 05** — mensalidades e painel (`feature/sprint-05-finance`, PR #8). Relatório: `docs/sprints/SPRINT_05.md`.

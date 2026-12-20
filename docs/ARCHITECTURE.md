@@ -63,6 +63,12 @@ Decisão sobre route groups: a área autenticada usa o segmento explícito `/app
 - `/a/<slug>` (+ `/privacidade`, `/obrigado`): site público sem sessão e sem cache (`src/lib/public/site.ts`, só `public_site`; ADR-0011). POST `/a/<slug>/interesse`: formulário de aula experimental.
 - `/app/<slug>/leads`: CRM de interessados (dono e admin); `/app/<slug>/settings/site`: publicar e turmas no site; `/platform/academies/<slug>/site`: editor do conteúdo pela equipe BeltFlow (ADR-0012).
 
+## Avisos e resultados (Sprint 08a)
+- **Quando os avisos nascem:** a página Ações e o layout da academia chamam uma rodada leve (`refreshAlerts`, uma por requisição; no banco, trava de 10 minutos por academia). O cálculo caro de "pronto para avaliação" roda em `refresh_graduation_alerts`, uma vez por dia (dono ou aprovador). Em produção, `refresh_alerts_nightly` e `purge_old_alerts` rodam pelo `pg_cron` (`docs/DEPLOYMENT.md`).
+- **Leitura:** `src/lib/data/actions.ts` e `results.ts` validam o retorno das RPCs com Zod; quem vê qual tipo de aviso está espelhado em `private.alert_kinds_for` e `can.alertKindsFor` (`roles.ts`).
+- **Mensagens:** nada sai do servidor. O app monta o link `wa.me` ou `tel:` (`src/lib/actions/messages.ts`) e só registra a ação quando a pessoa responde "Sim, mandei".
+- **404 antes do streaming:** o `proxy.ts` grava o caminho em `x-beltflow-pathname` (sempre sobrescrito) para o layout responder 404 em páginas que o papel não vê; cada página confere o papel de novo.
+
 ## Chamada: gravação otimista com fila (Sprint 03)
 A chamada é a tela mais usada no tatame, com conexão ruim. O desenho:
 1. **Cada toque aparece na hora** (estado otimista) e entra numa fila de envio no navegador (`createRollSender`, em `src/components/classes/roll-state.ts`, sem React e testado à parte). A fila manda **uma requisição por vez**, como o Next faz com as Server Actions; o que chega durante um envio sai junto no próximo, até 300 marcações.
