@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — **Sprints 06a, 06b, design v2, 07a e 07b integradas em `develop`** (PRs #9 a #13). **Plano da Sprint 08 escrito** (`docs/sprints/SPRINT_08_PLAN.md`, branch local `feature/sprint-08-plan`, sem push), esperando a aprovação do fundador e as respostas às decisões D-S8-0 a D-S8-14. Não começar a implementação antes. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) em andamento** na `feature/sprint-08a-actions` (contrato `docs/sprints/sprint-08/CONTRACT_08A.md`; estado na seção 0.4c). Tudo local, sem push. Retomar pela seção 0.
 
 ---
 
@@ -46,8 +46,14 @@
 - Pendências antes de publicar site real: agendar `anonymize_stale_leads`, textos jurídicos, segredos na Vercel e checar o cabeçalho de IP no preview; Turnstile se houver enchente (D-S7-9); conteúdo extra do site (D-S7-14) com o fundador.
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
+### 0.4c Sprint 08a — Ações e Resultados (EM ANDAMENTO desde 20/12, madrugada)
+- Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado como está** (D-S8-0 a D-S8-14 com a recomendação; registro em `docs/DECISIONS.md`). Contrato `docs/sprints/sprint-08/CONTRACT_08A.md`.
+- Branches locais: `feature/sprint-08-plan` (plano, saiu do `develop` `fc6a1ac`) → `feature/sprint-08a-actions` (pasta principal).
+- Frentes em paralelo (mesma pasta, arquivos separados): BANCO (migrations `20261228000100_actions.sql` e `000200_results.sql`, pgTAP 34 e 35, sabotagens do grupo `08a`, perf `actions_refresh.mjs`, tipos), APP (permissões, DAL, mensagens, métricas, Server Actions, erros), TELAS (Ações, Resultados, Configurações → Ações, menu, destaque da Visão geral, painéis nas fichas, E2E `actions*.spec.ts`). Só a BANCO usa o banco.
+- Depois: integração e verificação pelo coordenador, revisões (segurança, banco, UX com capturas em `docs/sprints/sprint-08/captures-08a/`), correções, relatório `docs/sprints/SPRINT_08A.md`. A 08b (campeonatos) vem depois.
+
 ### 0.5 Pendências do fundador (consolidado)
-1. Aprovar o plano da Sprint 08 (`docs/sprints/SPRINT_08_PLAN.md`) e responder às decisões da seção 11 marcadas "antes de começar" (D-S8-0 a D-S8-4, D-S8-7 e D-S8-9).
+1. Nada bloqueando agora: o plano da Sprint 08 foi aprovado; ao fim da 08a, aprovar o relatório e autorizar push e PR.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -63,7 +69,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). Próximo: o fundador aprova o plano da Sprint 08 (`docs/sprints/SPRINT_08_PLAN.md`); só então implementar, começando pela 08a se ele confirmar a D-S8-0. Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue a Sprint 08a de onde parou (seção 0.4c). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
