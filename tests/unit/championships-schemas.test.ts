@@ -164,6 +164,14 @@ describe("entrySchema", () => {
       expect.arrayContaining(["studentId", "belt", "ageDivision", "weightDivision", "status"]),
     );
   });
+
+  it("sem aluno escolhido: 'Escolha o aluno.' (UX-M1)", () => {
+    const r = entrySchema.safeParse({ ...entry, studentId: "" });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.find((i) => i.path[0] === "studentId")?.message).toBe(
+      "Escolha o aluno.",
+    );
+  });
 });
 
 describe("resultSchema", () => {

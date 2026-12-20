@@ -23,7 +23,6 @@ import {
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
 import { BELT_LABELS, type BeltColor } from "@/lib/students/domain";
-import { uuidSchema } from "@/lib/validations/schemas";
 
 // Validação das ações dos campeonatos (Sprint 08b), fora do arquivo "use server" para os testes e
 // para as telas. Os nomes dos campos são os dos formulários de src/components/championships/**.
@@ -181,7 +180,8 @@ const belt = z.custom<BeltColor>((v) => typeof v === "string" && Object.hasOwn(B
  * mesmos da inscrição (o banco recusa trocar).
  */
 export const entrySchema = z.object({
-  studentId: uuidSchema.transform((v) => v.toLowerCase()),
+  // Sem aluno escolhido, a mensagem diz o que fazer (e não "Identificador inválido.").
+  studentId: z.uuid({ error: "Escolha o aluno." }).transform((v) => v.toLowerCase()),
   belt,
   ageDivision: z.enum(AGE_DIVISIONS, { error: "Escolha a divisão de idade." }),
   weightDivision: singleLine(
