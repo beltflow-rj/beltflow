@@ -11,6 +11,15 @@
 ### Testes
 - Unitários novos de contraste do v2, saudação e cartão de destaque; E2E atualizados para o menu novo (119 passando e 1 pulado na suíte toda; o único que falhou foi corrigido e passou ao rodar de novo o arquivo dele).
 
+## Não lançado — Sprint 06b: histórico de alterações
+### Adicionado
+- **Histórico de alterações** (Configurações → Histórico de alterações, `/settings/history`), **só para o dono**: linha do tempo por dia com quem, quando, a ação ("registrou um pagamento", "anulou uma graduação") e o que mudou; filtros de período (padrão: 30 dias; até 1 ano), pessoa e tipo; "Carregar mais"; estado vazio; no celular, os filtros numa folha.
+- **Banco:** RPCs `audit_feed` e `audit_actors`, o mapa de campos com negação por padrão e o índice `(academy_id, actor_id, created_at desc)`. Migration `20261225000100`.
+### Segurança
+- O `audit_logs` deixou de ser lido direto pela API (antes, dono e admin liam as linhas inteiras, com observações, motivos e e-mails). Campos sensíveis aparecem só como "alterado". Quem é de fora da academia aparece como "Equipe BeltFlow".
+### Testes
+- pgTAP 28 (72 asserções), sabotagens S82 a S106, mutações A01 a A11, teste estático do mapa, script de desempenho (~9 ms com 100 mil linhas; meta 300 ms) e E2E `audit.spec.ts`. Relatório: `docs/sprints/SPRINT_06B.md`.
+
 ## Não lançado — Sprint 06a: certificados
 ### Adicionado
 - **Certificado de graduação em PDF:** emitir, baixar e cancelar com motivo pela ficha do aluno. Na Graduação → Certificados, a emissão e a impressão em lote por data. O PDF é gerado na hora, a partir da cópia dos dados do dia, e sai em A4 deitado com fontes embutidas e texto pesquisável.

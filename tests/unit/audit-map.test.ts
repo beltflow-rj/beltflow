@@ -1,0 +1,350 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { TEMPLATE_OPTIONS } from "@/components/certificates/view";
+import { AUDIT_KINDS } from "@/lib/audit/domain";
+import {
+  ATTENDANCE_STATUS_LABELS,
+  AUDIENCE_LABELS,
+  SESSION_STATUS_LABELS,
+} from "@/lib/classes/domain";
+import {
+  DISCOUNT_KIND_LABELS,
+  INVOICE_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/finance/domain";
+import { GRADUATION_KIND_LABELS, TRACK_LABELS } from "@/lib/graduation/student-view";
+import { ROLE_LABELS, STATUS_LABELS } from "@/lib/permissions/roles";
+import { BELT_LABELS, RELATIONSHIP_LABELS, STUDENT_STATUS_LABELS } from "@/lib/students/domain";
+
+// Teste estático do mapa do histórico de alterações (Sprint 06b; contrato 06b, regra 6), no estilo
+// do db-mirror: lê as migrations e confere que
+//   - toda tabela com o trigger private.audit_row() tem uma linha em private.audit_entities;
+//   - toda coluna dessas tabelas tem uma decisão explícita em private.audit_field_map (mostrar o
+//     valor ou não), e o mapa não tem coluna que não existe;
+//   - campo sensível (observação, motivo, justificativa, telefone, e-mail, endereço, documento,
+//     snapshot, token, saúde, nome de pessoa, foto, data de nascimento...) NUNCA mostra o valor;
+//   - todo valor de enum tem rótulo, e o rótulo é o mesmo do app.
+// A negação por padrão já protege no banco (coluna fora do mapa = "Outro campo", sem conteúdo):
+// este teste garante que ninguém esquece de decidir, e que a decisão sensível é sempre "não".
+
+const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
+const files = readdirSync(MIGRATIONS_DIR)
+  .filter((file) => file.endsWith(".sql"))
+  .sort();
+
+type Token = { kind: "string"; value: string } | { kind: "word"; value: string };
+
+/** SQL sem comentários, preservando o que está dentro de strings. */
+function stripComments(sql: string): string {
+  let out = "";
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'") {
+      const end = endOfString(sql, i);
+      out += sql.slice(i, end + 1);
+      i = end;
+    } else if (ch === "-" && sql[i + 1] === "-") {
+      while (i < sql.length && sql[i] !== "\n") i++;
+      out += "\n";
+    } else if (ch === "/" && sql[i + 1] === "*") {
+      i = sql.indexOf("*/", i + 2) + 1;
+    } else out += ch;
+  }
+  return out;
+}
+
+function endOfString(sql: string, start: number): number {
+  let i = start + 1;
+  while (i < sql.length) {
+    if (sql[i] === "'" && sql[i + 1] === "'") i += 2;
+    else if (sql[i] === "'") return i;
+    else i++;
+  }
+  throw new Error("string SQL sem fim");
+}
+
+const sql = files.map((file) => stripComments(readFileSync(join(MIGRATIONS_DIR, file), "utf8")));
+const allSql = sql.join("\n");
+
+/** As tuplas "(...)" de primeiro nível depois de `insert into <table> (...) values`. */
+function insertedTuples(table: string): Token[][] {
+  const tuples: Token[][] = [];
+  const pattern = new RegExp(
+    `insert\\s+into\\s+${table.replace(".", "\\.")}\\s*\\([^)]*\\)\\s*values`,
+    "gi",
+  );
+  for (const source of sql) {
+    for (const found of source.matchAll(pattern)) {
+      let i = (found.index ?? 0) + found[0].length;
+      let depth = 0;
+      let current: Token[] = [];
+      let word = "";
+      const flush = () => {
+        if (word.trim()) current.push({ kind: "word", value: word.trim().toLowerCase() });
+        word = "";
+      };
+      for (; i < source.length; i++) {
+        const ch = source[i]!;
+        if (ch === "'") {
+          const end = endOfString(source, i);
+          current.push({ kind: "string", value: source.slice(i + 1, end).replace(/''/g, "'") });
+          i = end;
+        } else if (ch === "(") {
+          depth++;
+          if (depth === 1) current = [];
+        } else if (ch === ")") {
+          flush();
+          depth--;
+          if (depth === 0) tuples.push(current);
+        } else if (ch === "," && depth === 1) flush();
+        else if (ch === ";" && depth === 0) break;
+        else if (depth >= 1) word += ch;
+      }
+    }
+  }
+  return tuples;
+}
+
+const str = (token: Token | undefined): string => {
+  if (token?.kind !== "string") throw new Error(`esperava uma string, achei ${token?.value}`);
+  return token.value;
+};
+const bool = (token: Token | undefined): boolean => {
+  if (token?.kind !== "word" || !["true", "false"].includes(token.value))
+    throw new Error(`esperava true/false, achei ${token?.value}`);
+  return token.value === "true";
+};
+
+// ------------------------------------------------------------------ o que as migrations dizem
+
+const auditedTables = [
+  ...allSql.matchAll(
+    /create\s+trigger\s+\w+\s+after\s+[\w\s]+?\s+on\s+public\.(\w+)\s+for\s+each\s+row\s+execute\s+function\s+private\.audit_row\(\)/gi,
+  ),
+].map((found) => found[1]!.toLowerCase());
+
+const entities = new Map(
+  insertedTuples("private.audit_entities").map((t) => [str(t[0]), { kind: str(t[1]) }]),
+);
+
+type FieldRow = {
+  label: string;
+  showValue: boolean;
+  listed: boolean;
+  format: string;
+  domain: string | null;
+};
+const fieldMap = new Map<string, FieldRow>();
+for (const t of insertedTuples("private.audit_field_map")) {
+  fieldMap.set(`${str(t[0])}.${str(t[1])}`, {
+    label: str(t[2]),
+    showValue: bool(t[3]),
+    listed: bool(t[4]),
+    format: str(t[5]),
+    domain: t[6]?.kind === "string" ? t[6].value : null,
+  });
+}
+
+const valueLabels = new Map<string, Map<string, string>>();
+for (const t of insertedTuples("private.audit_value_labels")) {
+  const domain = str(t[0]);
+  if (!valueLabels.has(domain)) valueLabels.set(domain, new Map());
+  valueLabels.get(domain)!.set(str(t[1]), str(t[2]));
+}
+
+/** Corpo "(...)" de primeiro nível a partir de `open`. */
+function balanced(source: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "'") i = endOfString(source, i);
+    else if (ch === "(") depth++;
+    else if (ch === ")" && --depth === 0) return source.slice(open + 1, i);
+  }
+  throw new Error("parênteses sem fim");
+}
+
+/** Itens de primeiro nível separados por vírgula. */
+function splitTopLevel(body: string): string[] {
+  const items: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === "'") i = endOfString(body, i);
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      items.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  items.push(body.slice(start));
+  return items.map((item) => item.trim()).filter(Boolean);
+}
+
+/** Colunas de cada tabela pública: create table, add column, drop column e rename column. */
+const columns = new Map<string, Set<string>>();
+for (const source of sql) {
+  for (const found of source.matchAll(
+    /create\s+table\s+(?:if\s+not\s+exists\s+)?public\.(\w+)\s*\(/gi,
+  )) {
+    const table = found[1]!.toLowerCase();
+    const body = balanced(source, (found.index ?? 0) + found[0].length - 1);
+    const names = splitTopLevel(body)
+      .filter((item) => !/^(constraint|primary|unique|foreign|check|exclude|like)\b/i.test(item))
+      .map((item) => item.split(/\s+/)[0]!.replace(/"/g, "").toLowerCase());
+    columns.set(table, new Set(names));
+  }
+  for (const found of source.matchAll(/alter\s+table\s+(?:only\s+)?public\.(\w+)\s+([^;]+);/gi)) {
+    const set = columns.get(found[1]!.toLowerCase());
+    if (!set) continue;
+    for (const action of splitTopLevel(found[2]!)) {
+      const add = /^add\s+column\s+(?:if\s+not\s+exists\s+)?(\w+)/i.exec(action);
+      if (add) set.add(add[1]!.toLowerCase());
+      const drop = /^drop\s+column\s+(?:if\s+exists\s+)?(\w+)/i.exec(action);
+      if (drop) set.delete(drop[1]!.toLowerCase());
+      const rename = /^rename\s+column\s+(\w+)\s+to\s+(\w+)/i.exec(action);
+      if (rename) {
+        set.delete(rename[1]!.toLowerCase());
+        set.add(rename[2]!.toLowerCase());
+      }
+    }
+  }
+}
+
+/** Valores de cada enum público (create type ... as enum e alter type ... add value). */
+const enums = new Map<string, string[]>();
+for (const found of allSql.matchAll(/create\s+type\s+public\.(\w+)\s+as\s+enum\s*\(([^)]*)\)/gi)) {
+  enums.set(
+    found[1]!,
+    [...found[2]!.matchAll(/'([^']*)'/g)].map((m) => m[1]!),
+  );
+}
+for (const found of allSql.matchAll(
+  /alter\s+type\s+public\.(\w+)\s+add\s+value\s+(?:if\s+not\s+exists\s+)?'([^']*)'/gi,
+)) {
+  enums.get(found[1]!)?.push(found[2]!);
+}
+
+// Nome de coluna que é sempre sensível: o valor NUNCA aparece no histórico.
+const SENSITIVE =
+  /(note|reason|justification|phone|email|address|document|cpf|rg$|snapshot|token|health|medical|allerg|birth|photo|full_name|search_name|reference|description|signature|logo|exception|profile_id|^user_id$|_by$)/;
+
+// ------------------------------------------------------------------ testes
+
+describe("mapa do histórico de alterações (private.audit_field_map)", () => {
+  it("as migrations têm o trigger audit_row, o mapa e os rótulos (o teste leu alguma coisa)", () => {
+    expect(auditedTables.length).toBeGreaterThanOrEqual(24);
+    expect(entities.size).toBeGreaterThanOrEqual(24);
+    expect(fieldMap.size).toBeGreaterThan(200);
+    expect(valueLabels.size).toBeGreaterThanOrEqual(15);
+  });
+
+  it("toda tabela com o trigger audit_row tem entrada em private.audit_entities", () => {
+    const missing = auditedTables.filter((table) => !entities.has(table));
+    expect(missing, `tabelas auditadas fora do mapa: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("o mapa não tem tabela que não é auditada", () => {
+    for (const entity of entities.keys()) expect(auditedTables, entity).toContain(entity);
+  });
+
+  it("os tipos do mapa são os tipos do filtro da tela", () => {
+    expect([...new Set([...entities.values()].map((e) => e.kind))].sort()).toEqual(
+      [...AUDIT_KINDS].sort(),
+    );
+  });
+
+  it("toda coluna de toda tabela auditada tem uma decisão no mapa", () => {
+    const missing: string[] = [];
+    for (const table of auditedTables) {
+      const tableColumns = columns.get(table);
+      expect(tableColumns, `colunas de ${table}`).toBeDefined();
+      for (const column of tableColumns!)
+        if (!fieldMap.has(`${table}.${column}`)) missing.push(`${table}.${column}`);
+    }
+    expect(missing, `colunas sem decisão no mapa: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("o mapa não tem coluna que não existe", () => {
+    for (const key of fieldMap.keys()) {
+      const [table, column] = key.split(".") as [string, string];
+      expect(columns.get(table)?.has(column), key).toBe(true);
+    }
+  });
+
+  it("campo sensível nunca mostra o valor", () => {
+    const leaking = [...fieldMap.entries()]
+      .filter(([key, row]) => SENSITIVE.test(key.split(".")[1]!) && row.showValue)
+      .map(([key]) => key);
+    expect(leaking, `campos sensíveis liberados: ${leaking.join(", ")}`).toEqual([]);
+    // Os do contrato, um por um.
+    for (const key of [
+      "graduations.notes",
+      "graduations.justification",
+      "graduations.void_reason",
+      "graduations.criteria_snapshot",
+      "certificates.snapshot",
+      "certificates.revocation_reason",
+      "payments.reversal_reason",
+      "payments.reference",
+      "invoices.cancel_reason",
+      "class_sessions.cancel_reason",
+      "student_subscriptions.notes",
+      "students.phone",
+      "students.email",
+      "students.birth_date",
+      "students.full_name",
+      "guardians.phone",
+      "guardians.email",
+      "guardians.full_name",
+      "academy_settings.phone",
+      "academy_invitations.email",
+      "academy_invitations.token_hash",
+    ])
+      expect(fieldMap.get(key)?.showValue, key).toBe(false);
+  });
+
+  it("formato de enum tem a lista de rótulos, e todo valor do enum tem rótulo", () => {
+    for (const [key, row] of fieldMap) {
+      if (row.format !== "enum") continue;
+      expect(row.domain, key).not.toBeNull();
+      const labels = valueLabels.get(row.domain!);
+      expect(labels, `${key}: rótulos de ${row.domain}`).toBeDefined();
+      for (const value of enums.get(row.domain!) ?? [])
+        expect(labels!.has(value), `${row.domain}.${value}`).toBe(true);
+    }
+  });
+
+  it("os rótulos dos enums são os mesmos do app", () => {
+    const app: Record<string, Record<string, string>> = {
+      academy_role: ROLE_LABELS,
+      membership_status: STATUS_LABELS,
+      student_status: STUDENT_STATUS_LABELS,
+      guardian_relationship: RELATIONSHIP_LABELS,
+      belt_color: BELT_LABELS,
+      class_audience: AUDIENCE_LABELS,
+      session_status: SESSION_STATUS_LABELS,
+      attendance_status: ATTENDANCE_STATUS_LABELS,
+      belt_track: TRACK_LABELS,
+      graduation_kind: GRADUATION_KIND_LABELS,
+      discount_kind: DISCOUNT_KIND_LABELS,
+      payment_method: PAYMENT_METHOD_LABELS,
+      certificate_template: Object.fromEntries(TEMPLATE_OPTIONS.map((t) => [t.key, t.label])),
+    };
+    for (const [domain, labels] of Object.entries(app)) {
+      const db = valueLabels.get(domain);
+      expect(db, domain).toBeDefined();
+      for (const [value, label] of db!) expect(label, `${domain}.${value}`).toBe(labels[value]);
+    }
+    // As situações da mensalidade: o app tem "Vencida" a mais (calculada, não é do banco).
+    for (const [value, label] of valueLabels.get("invoice_status")!)
+      expect(label, `invoice_status.${value}`).toBe(
+        INVOICE_STATUS_LABELS[value as keyof typeof INVOICE_STATUS_LABELS],
+      );
+  });
+});

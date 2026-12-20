@@ -11,7 +11,7 @@ Migration: `supabase/migrations/20261218000100_foundation.sql`. Seed sintético:
 | `academy_memberships` | `academy_id`, `user_id`, `role` (`owner`/`admin`/`instructor`/`financial`), `status` (`active`/`suspended`/`removed`), `permissions text[]` (lista fechada: `graduation.approve`), `invited_by` | SELECT pela equipe da academia (removidos só para owner/admin); escrita **somente via RPC** |
 | `academy_invitations` | `academy_id`, `email` (minúsculo), `role`, `token_hash` (SHA-256), `expires_at` (7 dias), `accepted_at/by`, `revoked_at` | SELECT por owner/admin, **sem** a coluna `token_hash`; escrita via RPC |
 | `platform_admins` | `user_id` | Nenhum acesso direto; concessão só por SQL administrativo (auditado) |
-| `audit_logs` | `academy_id`, `actor_id`, `action`, `entity`, `entity_id`, `old_data`, `new_data` (sem `token_hash`) | SELECT por owner/admin da academia; plataforma (academy_id nulo) por Super Admin; escrita só por trigger |
+| `audit_logs` | `academy_id`, `actor_id`, `action`, `entity`, `entity_id`, `old_data`, `new_data` (sem `token_hash`) | **Sem SELECT direto desde a Sprint 06b** (grant e policy removidos; RLS ligada sem policy). Leitura só pela RPC `audit_feed` (dono; Super Admin com academia nula). Escrita só por trigger |
 
 Restrições: uma membership por (academia, usuário); **um único owner ativo por academia** (índice parcial); um convite pendente por (academia, e-mail). `updated_at` por trigger. Perfil criado automaticamente no cadastro (`on_auth_user_created`).
 
@@ -290,6 +290,36 @@ Academia Demo: versão 2 do modelo (`modern`, linhagem e uma assinatura extra), 
 - Sem a trava do contador, um número repetido cairia no unique; a trava impede isso, e o script de concorrência confere. Se o contador for mexido à mão, a emissão recusa com `certificate_number_conflict` (nada é gravado) até alguém acertar o contador.
 - A anulação ao mesmo tempo que o lote não deixa certificado ativo em graduação anulada: o lote só percorre as graduações que travou (S70 e o script `certificate_review.mjs`). A janela antiga (uma graduação aprovada entre a trava e o laço) não se reproduz de fora de forma determinística; o que a cobre é a regra estrutural (pgTAP 27 A3 e db-mirror).
 - Toda academia nasce com a versão 1 do modelo, imutável e sem TRUNCATE: nenhuma academia pode ser apagada (DECISIONS, para o fundador confirmar).
+
+## Sprint 06b — histórico de alterações (migration `20261225000100_audit_feed.sql`)
+Contrato: `docs/sprints/sprint-06/CONTRACT_06B.md` (D-S6-4: só o dono vê; a leitura passa a ser só pela tela).
+
+### Mudança em tabela antiga
+- `audit_logs`: `revoke all` de `public`, `anon` e `authenticated` e `drop policy audit_logs_select`. A RLS continua ligada, sem policy: mesmo um grant devolvido por engano não mostra nenhuma linha (pgTAP 28, B3). Nada foi apagado nem reescrito.
+- Índice novo `audit_logs_academy_actor_idx (academy_id, actor_id, created_at desc)` (filtro por pessoa e lista de pessoas); o `(academy_id, created_at desc)` da fundação continua.
+
+### Mapa (schema `private`, sem grant para ninguém, RLS ligada)
+| Tabela | Campos | Regras |
+|---|---|---|
+| `private.audit_entities` | `entity` (PK), `kind` (`payments`, `graduation`, `attendance`, `students`, `team`, `settings`), `label`, `noun` | Uma linha por tabela com o trigger `audit_row` (24) |
+| `private.audit_field_map` | PK `(entity, column_name)`, `label`, `show_value`, `listed`, `format`, `value_domain`, `position` | **Negação por padrão:** coluna fora do mapa aparece só como "Outro campo", sem conteúdo; `show_value = false` mostra só "alterado"/"preenchido"/"apagado". Sensíveis sempre `false`: observações, justificativas, motivos, telefones, e-mails, nomes de pessoas, data de nascimento, foto, referência do pagamento, descrição do plano, `snapshot`, `criteria_snapshot`, assinaturas e logo. `listed = false` = ruído (ids, carimbos de quem e quando) |
+| `private.audit_value_labels` | PK `(domain, value)`, `label` | Rótulos pt-BR dos enums (os mesmos do app; valor sem rótulo vira "valor não reconhecido") |
+
+### Funções
+| Função | Quem | Regras |
+|---|---|---|
+| `audit_feed(academy, from, to, actor, kind, cursor)` | **dono** (`require_role` com `'owner'` literal); com academia nula, só a Super Admin, só as linhas sem academia | 50 por página, `created_at desc, id desc`, cursor `created_at|id` (formato fixo, senão `invalid_cursor`); período padrão os últimos 30 dias, no máximo 366 e fim até amanhã (`invalid_period`); `kind` fora da lista = `invalid_kind`. Consulta de texto fixo com `EXECUTE ... USING` (filtros só como parâmetros, plano feito com os valores). Devolve dia e hora no fuso da academia, quem, tipo, frase, assunto, mudanças (jsonb `{field, shown, from, to}`), cursor e `has_more` |
+| `audit_actors(academy)` | as mesmas | Pessoas distintas do histórico (salto pelo índice novo), com o nome da mesma regra |
+| `private.audit_actor_name` | interna | "Sistema" sem ator; "Conta removida" sem perfil; **"Equipe BeltFlow" para quem nunca teve vínculo com a academia** (o nome de quem é de fora nunca aparece); senão o nome do perfil |
+| `private.audit_action_text` | interna | Frase ("registrou um pagamento", "cancelou um certificado", "anulou uma graduação"); tabela fora do mapa = "criou/alterou/apagou um registro" |
+| `private.audit_subject` | interna | Sobre quem: o registro **atual** (aluno, turma, plano), sempre da mesma academia; se o registro sumir, o assunto some |
+| `private.audit_changes`, `private.audit_format` | internas | O resumo pelo mapa; dinheiro em R$, datas dd/mm/aaaa, hora no fuso da academia, texto cortado em 80 caracteres |
+
+### Testes
+pgTAP `28_audit_feed.sql` (72 asserções: SELECT direto recusado para dono e admin, grant sem policy não mostra nada, só o dono, isolamento, plataforma, nada sensível no texto com observação, justificativa, motivo, telefone, e-mail, referência, descrição, data de nascimento e nome antigo conhecidos, negação por padrão para coluna e tabela fora do mapa, "Sistema", "Conta removida" e "Equipe BeltFlow", filtros, período, paginação estável com 120 linhas no mesmo instante, cursor e tipo inválidos, índice). Os testes `02` e `17` deixaram de ler o `audit_logs` como dono (passam a esperar `permission denied` ou leem como `postgres`). Sabotagens S82 a S106 (grupo `06b`), mutações A01 a A11 e o teste estático `tests/unit/audit-map.test.ts` (toda tabela com `audit_row` e toda coluna dela no mapa; sensível nunca liberado; rótulos iguais aos do app). Desempenho: `node supabase/tests/perf/audit_feed.mjs` (100 mil linhas numa academia sintética, nos últimos 30 dias, transação desfeita): **~9 ms** de mediana no pior cenário (meta 300 ms).
+
+### Ao criar uma tabela auditada nova
+Inclua a tabela em `private.audit_entities` e **cada coluna** em `private.audit_field_map` (numa migration nova, com `insert`): o teste estático falha se faltar. Na dúvida, `show_value = false`.
 
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
