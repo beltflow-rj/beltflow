@@ -25,7 +25,8 @@
 // em diante, a conversão da criança com o responsável (correções de UX).
 // Sprint 08a (arquivos 01, 34, 35 e 37, S247 a S347): avisos e resultados; S301 em diante, as
 // correções das revisões (20261228000400).
-// Sprint 08b (arquivos 01, 29, 35 e 36, S348 a S408): campeonatos e o aluno da lista de prova.
+// Sprint 08b (arquivos 01, 29, 35, 36 e 38, S348 a S458): campeonatos e o aluno da lista de prova;
+// S409 em diante, as correções das revisões (20261229000300).
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -2765,13 +2766,19 @@ const ACTIONS = [
   ],
 ];
 
-// Sprint 08b (arquivos 01, 29, 35 e 36, S348 a S408): campeonatos. Grants e RLS (o catálogo fora da
+// Sprint 08b (arquivos 01, 29, 35, 36 e 38, S348 a S458): campeonatos. Grants e RLS (o catálogo fora da
 // conta do portal, invariante da 07a), papéis, catálogo × academia, a plataforma, o link oficial,
 // peso medido, inscrição única, o filtro do professor (a regra da 08a), resultados (início, desistente,
 // FK composta, um por inscrição), leitura com o relógio fixo, quadro de medalhas, portal, histórico e o
 // aluno da lista de prova dos Resultados (20261229000200).
 const CHAMP_SCOPE = "private.competition_can_manage(uuid, uuid)";
 const CHAMP_ROWS = "private.championship_rows(uuid, date, timestamptz)";
+const CHAMP_ATHLETES = "private.championship_athletes(uuid, uuid)";
+const CHAMP_TEXT = "private.championship_text_unsafe(text, boolean)";
+const MEASURED = "private.has_measured_weight(text)";
+const CHAMP_SAVE = "private.championship_save(uuid, uuid, jsonb)";
+const COMP_CANDIDATES = "public.list_competition_candidates(uuid, uuid)";
+const AUDIT_SUBJECT = "private.audit_subject(uuid, text, jsonb)";
 const SAVE_ENTRY = "public.save_competition_entry(uuid, uuid, jsonb)";
 const RECORD_RESULT = "public.record_competition_result(uuid, uuid, text, text)";
 const CHAMP_POLICY = (using) =>
@@ -2923,10 +2930,7 @@ const CHAMPIONSHIPS = [
 alter table public.competition_entries add constraint competition_entries_weight_division
   check (char_length(btrim(weight_division)) between 1 and 40);`,
   ],
-  [
-    "S369 inscrição repetida",
-    "alter table public.competition_entries drop constraint competition_entries_unique;",
-  ],
+  ["S369 inscrição repetida", "drop index public.competition_entries_unique_division;"],
   [
     "S370 gatilho aceita evento de outra academia",
     replaceInFunction(
@@ -2941,7 +2945,7 @@ alter table public.competition_entries add constraint competition_entries_weight
     replaceInFunction(
       "S371",
       SAVE_ENTRY,
-      "if v_championship.status = 'cancelled' then raise exception 'competition_entry_invalid'; end if;",
+      "if v_championship.status = 'cancelled' and not v_withdrawing then raise exception 'competition_entry_invalid'; end if;",
       "",
     ),
   ],
@@ -2950,7 +2954,7 @@ alter table public.competition_entries add constraint competition_entries_weight
     replaceInFunction(
       "S372",
       SAVE_ENTRY,
-      "if v_student.archived_at is not null then raise exception 'competition_entry_invalid'; end if;",
+      "if v_student.archived_at is not null and not v_withdrawing then raise exception 'competition_entry_invalid'; end if;",
       "",
     ),
   ],
@@ -3053,8 +3057,8 @@ alter table public.competition_entries add constraint competition_entries_weight
     replaceInFunction(
       "S383",
       RECORD_RESULT,
-      "if v_entry.status = 'withdrew' or v_championship.status = 'cancelled' then",
-      "if v_championship.status = 'cancelled' then",
+      "'{registered,confirmed}'::text[]",
+      "'{registered,confirmed,withdrew}'::text[]",
     ),
   ],
   [
@@ -3155,7 +3159,7 @@ create unique index competition_results_entry_sabotage on public.competition_res
   ],
   [
     "S396 atletas do evento contam quem desistiu",
-    replaceInFunction("S396", CHAMP_ROWS, "and e.status <> 'withdrew'", ""),
+    replaceInFunction("S396", CHAMP_ATHLETES, "and e.status <> 'withdrew'", ""),
   ],
   [
     "S397 portal sem conferir a conta (só o slug)",
@@ -3180,8 +3184,8 @@ create unique index competition_results_entry_sabotage on public.competition_res
     replaceInFunction(
       "S399",
       "public.portal_competitions(text, uuid)",
-      "c.status <> 'cancelled' and c.archived_at is null))",
-      "c.status <> 'cancelled'))",
+      "(e.status = 'confirmed' and c.archived_at is null))",
+      "(e.status = 'confirmed'))",
     ),
   ],
   [
@@ -3207,8 +3211,8 @@ create unique index competition_results_entry_sabotage on public.competition_res
     replaceInFunction(
       "S404",
       "private.competition_entry_row(uuid, uuid, boolean)",
-      "where e.id = p_entry_id and e.academy_id = p_academy_id;",
-      "where e.id = p_entry_id;",
+      " and e.academy_id = p_academy_id",
+      "",
     ),
   ],
   [
@@ -3237,6 +3241,380 @@ create unique index competition_results_entry_sabotage on public.competition_res
       "when 'invoice' then (select i.student_id",
       "when 'invoice' then (select i.subscription_id",
     ),
+  ],
+  [
+    "S409 inscrição sem not_found depois da trava (SEG-B1)",
+    replaceInFunction(
+      "S409",
+      "private.competition_entry_row(uuid, uuid, boolean)",
+      "for update;\n    if not found then raise exception 'not_found'; end if;",
+      "for update;",
+    ),
+  ],
+  [
+    "S410 financeiro conta como equipe do catálogo (SEG-B3)",
+    replaceInFunction(
+      "S410",
+      "private.is_team_member()",
+      "\n                   and m.role in ('owner', 'admin', 'instructor')",
+      "",
+    ),
+  ],
+  [
+    "S411 caracteres sem U+200B a U+200F (Cf)",
+    replaceInFunction("S411", CHAMP_TEXT, "\\u200b-\\u200f", ""),
+  ],
+  [
+    "S412 caracteres sem os dígitos de largura total",
+    replaceInFunction("S412", CHAMP_TEXT, "\\uff10-\\uff19", ""),
+  ],
+  [
+    "S413 quebra de linha no texto de uma linha",
+    replaceInFunction("S413", CHAMP_TEXT, "not coalesce(p_multiline, false) and", "false and"),
+  ],
+  [
+    "S414 caracteres sem a categoria Cf fora do BMP",
+    replaceInFunction("S414", CHAMP_TEXT, "\\U000e0001-\\U000e0001\\U000e0020-\\U000e007f", ""),
+  ],
+  [
+    "S415 peso medido sem a normalização NFKC",
+    replaceInFunction("S415", MEASURED, "normalize(p_text, NFKC)", "p_text"),
+  ],
+  ["S416 peso medido sem libra e pound", replaceInFunction("S416", MEASURED, "|libra|pound", "")],
+  [
+    "S417 CHECK do peso sem as funções novas",
+    `alter table public.competition_entries drop constraint competition_entries_weight_division;
+alter table public.competition_entries add constraint competition_entries_weight_division
+  check (char_length(btrim(weight_division)) between 1 and 40
+         and weight_division !~* '[0-9][[:space:].,]*(kg|quilo|kilo|lb)');`,
+  ],
+  [
+    "S418 nome do evento com a lista antiga (has_unsafe_text)",
+    replaceInFunction(
+      "S418",
+      "private.championship_from_payload(jsonb)",
+      "private.championship_text_unsafe(r.name, false)",
+      "private.has_unsafe_text(r.name, false)",
+    ),
+  ],
+  [
+    "S419 cidade do evento com a lista antiga",
+    replaceInFunction(
+      "S419",
+      "private.championship_from_payload(jsonb)",
+      "private.championship_text_unsafe(r.city, false)",
+      "private.has_unsafe_text(r.city, false)",
+    ),
+  ],
+  [
+    "S420 notas do evento sem conferir os caracteres",
+    replaceInFunction(
+      "S420",
+      "private.championship_from_payload(jsonb)",
+      "\n     or private.championship_text_unsafe(r.notes, true)",
+      "",
+    ),
+  ],
+  [
+    "S421 nota do resultado com a lista antiga",
+    replaceInFunction(
+      "S421",
+      RECORD_RESULT,
+      "private.championship_text_unsafe(v_notes, true)",
+      "private.has_unsafe_text(v_notes, true)",
+    ),
+  ],
+  [
+    "S422 candidatos sem o filtro do professor",
+    replaceInFunction(
+      "S422",
+      COMP_CANDIDATES,
+      "\n    and private.competition_can_manage(p_academy_id, s.id)",
+      "",
+    ),
+  ],
+  [
+    "S423 candidatos inativos e cancelados",
+    replaceInFunction(
+      "S423",
+      COMP_CANDIDATES,
+      "'{experimental,active,on_leave}'::text[]",
+      "'{experimental,active,on_leave,inactive,cancelled}'::text[]",
+    ),
+  ],
+  [
+    "S424 candidatos arquivados",
+    replaceInFunction("S424", COMP_CANDIDATES, " and s.archived_at is null", ""),
+  ],
+  [
+    "S425 candidatos para o financeiro",
+    replaceInFunction(
+      "S425",
+      COMP_CANDIDATES,
+      "array['owner', 'admin', 'instructor']::public.academy_role[]",
+      "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S426 candidatos em evento de outra academia",
+    replaceInFunction(
+      "S426",
+      COMP_CANDIDATES,
+      " and (c.academy_id is null or c.academy_id = p_academy_id)",
+      "",
+    ),
+  ],
+  [
+    "S427 candidatos em evento cancelado",
+    replaceInFunction(
+      "S427",
+      COMP_CANDIDATES,
+      " or v_championship.status = 'cancelled' then return;",
+      " then return;",
+    ),
+  ],
+  [
+    "S428 candidatos sem a faixa declarada",
+    replaceInFunction("S428", COMP_CANDIDATES, "coalesce(k.belt, s.declared_belt)", "k.belt"),
+  ],
+  [
+    "S429 inscrição nova de aluno inativo (BD-B1)",
+    replaceInFunction(
+      "S429",
+      SAVE_ENTRY,
+      "if p_entry_id is null and v_student.status::text <> all ('{experimental,active,on_leave}'::text[]) then",
+      "if false then",
+    ),
+  ],
+  [
+    "S430 aluno arquivado não desiste (BD-B2)",
+    replaceInFunction(
+      "S430",
+      SAVE_ENTRY,
+      "if v_student.archived_at is not null and not v_withdrawing then",
+      "if v_student.archived_at is not null then",
+    ),
+  ],
+  [
+    "S431 evento cancelado não deixa desistir (BD-B2)",
+    replaceInFunction(
+      "S431",
+      SAVE_ENTRY,
+      "if v_championship.status = 'cancelled' and not v_withdrawing then",
+      "if v_championship.status = 'cancelled' then",
+    ),
+  ],
+  [
+    "S432 categoria gravada sem colapsar os espaços",
+    replaceInFunction(
+      "S432",
+      SAVE_ENTRY,
+      "regexp_replace(nullif(btrim(p_payload ->> 'weight_division'), ''), '[[:space:]]+', ' ', 'g')",
+      "nullif(btrim(p_payload ->> 'weight_division'), '')",
+    ),
+  ],
+  [
+    "S433 inscrição única sem minúsculas (BD-M1)",
+    `drop index public.competition_entries_unique_division;
+create unique index competition_entries_unique_division on public.competition_entries
+  (championship_id, student_id, age_division, regexp_replace(weight_division, '[[:space:]]+', ' ', 'g')) where not is_open_class;`,
+  ],
+  [
+    "S434 inscrição única sem colapsar os espaços (BD-M1)",
+    `drop index public.competition_entries_unique_division;
+create unique index competition_entries_unique_division on public.competition_entries
+  (championship_id, student_id, age_division, lower(weight_division)) where not is_open_class;`,
+  ],
+  [
+    "S435 dois absolutos na mesma divisão (BD-M1)",
+    "drop index public.competition_entries_unique_open_class;",
+  ],
+  [
+    "S436 save_competition_entry sem travar o evento (BD-M2)",
+    replaceInFunction("S436", SAVE_ENTRY, "\n  for share;", ";"),
+  ],
+  [
+    "S437 record_competition_result sem travar o evento (BD-M2)",
+    replaceInFunction(
+      "S437",
+      RECORD_RESULT,
+      "where c.id = v_entry.championship_id for share;",
+      "where c.id = v_entry.championship_id;",
+    ),
+  ],
+  [
+    'S438 resultado em inscrição "interessado" (BD-B3)',
+    replaceInFunction(
+      "S438",
+      RECORD_RESULT,
+      "'{registered,confirmed}'::text[]",
+      "'{registered,confirmed,interested}'::text[]",
+    ),
+  ],
+  [
+    "S439 resultado em evento cancelado (BD-T2)",
+    replaceInFunction(
+      "S439",
+      RECORD_RESULT,
+      " or v_championship.status = 'cancelled' then",
+      " then",
+    ),
+  ],
+  [
+    "S440 cancela evento com resultado (BD-M2)",
+    replaceInFunction(
+      "S440",
+      CHAMP_SAVE,
+      "(r.status = 'cancelled'\n                      or",
+      "(false\n                      or",
+    ),
+  ],
+  [
+    "S441 adia o início com resultado (SEG-B6, BD-M2b)",
+    replaceInFunction(
+      "S441",
+      CHAMP_SAVE,
+      "\n                      or (r.starts_on <> v_old_starts and r.starts_on > private.today_in(res.academy_id))",
+      "",
+    ),
+  ],
+  [
+    "S442 início com resultado não vai até hoje (> vira >=)",
+    replaceInFunction(
+      "S442",
+      CHAMP_SAVE,
+      "r.starts_on > private.today_in(res.academy_id)",
+      "r.starts_on >= private.today_in(res.academy_id)",
+    ),
+  ],
+  [
+    "S443 excluir inscrição de evento arquivado (SEG-B5)",
+    replaceInFunction(
+      "S443",
+      "public.delete_competition_entry(uuid, uuid)",
+      "if exists (select 1 from public.championships c where c.id = v_entry.championship_id and c.archived_at is not null) then\n    raise exception 'championship_not_found';\n  end if;",
+      "",
+    ),
+  ],
+  [
+    "S444 apagar resultado de evento arquivado (BD-T5)",
+    replaceInFunction(
+      "S444",
+      "public.clear_competition_result(uuid, uuid)",
+      "if exists (select 1 from public.championships c where c.id = v_entry.championship_id and c.archived_at is not null) then\n    raise exception 'championship_not_found';\n  end if;",
+      "",
+    ),
+  ],
+  [
+    "S445 quadro de medalhas conta evento cancelado (BD-M2)",
+    replaceInFunction(
+      "S445",
+      "public.medal_board(uuid, integer)",
+      "\n    and c.status <> 'cancelled'",
+      "",
+    ),
+  ],
+  [
+    "S446 quadro de medalhas pega 31/12 do ano anterior (BD-T1)",
+    replaceInFunction(
+      "S446",
+      "public.medal_board(uuid, integer)",
+      "c.starts_on >= make_date(p_year, 1, 1)",
+      "c.starts_on >= make_date(p_year - 1, 12, 31)",
+    ),
+  ],
+  [
+    "S447 quadro de medalhas pega 1º/1 do ano seguinte (BD-T1)",
+    replaceInFunction(
+      "S447",
+      "public.medal_board(uuid, integer)",
+      "c.starts_on < make_date(p_year + 1, 1, 1)",
+      "c.starts_on <= make_date(p_year + 1, 1, 1)",
+    ),
+  ],
+  [
+    "S448 portal mostra evento cancelado (BD-T3)",
+    replaceInFunction(
+      "S448",
+      "public.portal_competitions(text, uuid)",
+      "\n    and c.status <> 'cancelled'",
+      "",
+    ),
+  ],
+  [
+    "S449 portal mostra o link do arquivado (SEG-M1)",
+    replaceInFunction(
+      "S449",
+      "public.portal_competitions(text, uuid)",
+      "case when c.archived_at is null then c.official_url end",
+      "c.official_url",
+    ),
+  ],
+  [
+    "S450 ficha do evento mostra o link do arquivado (SEG-M1)",
+    replaceInFunction(
+      "S450",
+      CHAMP_ROWS,
+      "case when c.archived_at is null then c.official_url end",
+      "c.official_url",
+    ),
+  ],
+  [
+    "S451 ficha do aluno mostra o link do arquivado (SEG-M1)",
+    replaceInFunction(
+      "S451",
+      "public.student_competitions(uuid, uuid)",
+      "case when c.archived_at is null then c.official_url end",
+      "c.official_url",
+    ),
+  ],
+  [
+    "S452 atletas contados por inscrição (BD-T4)",
+    replaceInFunction(
+      "S452",
+      CHAMP_ATHLETES,
+      "count(distinct e.student_id)",
+      "count(e.student_id)",
+    ),
+  ],
+  [
+    "S453 histórico sem o aluno da inscrição (BD-M3)",
+    replaceInFunction(
+      "S453",
+      AUDIT_SUBJECT,
+      "'graduations', 'competition_entries') then",
+      "'graduations') then",
+    ),
+  ],
+  [
+    "S454 histórico sem o aluno do resultado (BD-M3)",
+    replaceInFunction(
+      "S454",
+      AUDIT_SUBJECT,
+      "    when p_entity = 'competition_results' then\n      select e.student_id into v_student from public.competition_entries e\n      where e.id = (p_data ->> 'entry_id')::uuid and e.academy_id = p_academy_id;\n",
+      "",
+    ),
+  ],
+  [
+    "S455 histórico com o nome do evento de outra academia",
+    replaceInFunction(
+      "S455",
+      AUDIT_SUBJECT,
+      "return (select c.name from public.championships c\n              where c.id = (p_data ->> 'id')::uuid and c.academy_id = p_academy_id);",
+      "return (select c.name from public.championships c\n              where c.id = (p_data ->> 'id')::uuid);",
+    ),
+  ],
+  [
+    "S456 sem o índice dos resultados por academia (BD-B7)",
+    "drop index public.competition_results_academy_entry_idx;",
+  ],
+  [
+    "S457 lista de caracteres executável pela API",
+    "grant execute on function private.championship_text_unsafe(text, boolean) to authenticated;",
+  ],
+  [
+    "S458 candidatos para o anon",
+    "grant execute on function public.list_competition_candidates(uuid, uuid) to anon;",
   ],
 ];
 
@@ -3314,7 +3692,13 @@ const GROUPS = [
   },
   {
     sprint: "08b",
-    files: ["01_rls_baseline", "29_portal", "35_results", "36_championships"],
+    files: [
+      "01_rls_baseline",
+      "29_portal",
+      "35_results",
+      "36_championships",
+      "38_championships_review",
+    ],
     sabotages: CHAMPIONSHIPS,
   },
 ];
