@@ -1,7 +1,7 @@
 # Sprint 08b — Campeonatos: relatório
 
 **Data:** 20/12/2026. **Branch:** `feature/sprint-08b-championships`, a partir da `feature/sprint-08a-actions` concluída.
-**Status:** concluída localmente, **esperando o fundador**. Ele precisa aprovar a sprint, confirmar as decisões abaixo e autorizar o push e o PR (ordem: 08a → 08b). Ela foi feita durante a noite, com a autorização dele para seguir o plano sem consulta. Nada foi enviado ao GitHub.
+**Status:** integrada em `develop` em 20/12/2026 pelo PR #15 (merge `bf0622b`), com autorização do fundador. As decisões tomadas sem ele (`docs/DECISIONS.md`) ainda esperam a confirmação dele.
 **Plano:** `docs/sprints/SPRINT_08_PLAN.md`, aprovado em 20/12/2026 "como está".
 **Contrato:** `docs/sprints/sprint-08/CONTRACT_08B.md`.
 **Revisões e decisões:** `docs/sprints/sprint-08/REVIEWS_08B.md`.

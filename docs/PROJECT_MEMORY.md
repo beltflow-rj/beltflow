@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) concluídas localmente** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), esperando o fundador aprovar e autorizar push e PRs. Tudo local, sem push. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) integradas em `develop` (PRs #14 e #15)** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), plano da Sprint 09 esperando aprovação. Tudo local, sem push. Retomar pela seção 0.
 
 ---
 
@@ -46,7 +46,7 @@
 - Pendências antes de publicar site real: agendar `anonymize_stale_leads`, textos jurídicos, segredos na Vercel e checar o cabeçalho de IP no preview; Turnstile se houver enchente (D-S7-9); conteúdo extra do site (D-S7-14) com o fundador.
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
-### 0.4c Sprint 08 — 08a Ações e Resultados e 08b Campeonatos (as duas CONCLUÍDAS localmente em 20/12; esperando o fundador)
+### 0.4c Sprint 08 — 08a Ações e Resultados e 08b Campeonatos (as duas INTEGRADAS em `develop` em 20/12 pelos PRs #14 e #15)
 - Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado como está** (D-S8-0 a D-S8-14 com a recomendação; registro em `docs/DECISIONS.md`). Contrato `docs/sprints/sprint-08/CONTRACT_08A.md`.
 - Branches locais: `feature/sprint-08-plan` (plano, saiu do `develop` `fc6a1ac`) → `feature/sprint-08a-actions` (pasta principal).
 - Frentes em paralelo (mesma pasta, arquivos separados): BANCO (migrations `20261228000100_actions.sql` e `000200_results.sql`, pgTAP 34 e 35, sabotagens do grupo `08a`, perf `actions_refresh.mjs`, tipos), APP (permissões, DAL, mensagens, métricas, Server Actions, erros), TELAS (Ações, Resultados, Configurações → Ações, menu, destaque da Visão geral, painéis nas fichas, E2E `actions*.spec.ts`). Só a BANCO usa o banco.
@@ -59,7 +59,7 @@
 - **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito em 20/12: PR #14 (08a → develop) e PR #15 (08b, base na 08a) abertos**; falta o merge, com autorização. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o **plano da Sprint 09** (`docs/sprints/SPRINT_09_PLAN.md`, escrito em 20/12, nada implementado; decisões D-S9-0, 1, 2, 5, 6, 7, 8, 11 e 14 antes de começar).
+1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o **plano da Sprint 09** (`docs/sprints/SPRINT_09_PLAN.md`, escrito em 20/12, nada implementado; decisões D-S9-0, 1, 2, 5, 6, 7, 8, 11 e 14 antes de começar).
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).

@@ -1,7 +1,7 @@
 # Sprint 08a — Ações e Resultados: relatório
 
 **Data:** 20/12/2026. **Branch:** `feature/sprint-08a-actions`, a partir do `develop` (`fc6a1ac`) com o plano (`feature/sprint-08-plan`).
-**Status:** concluída localmente, **esperando o fundador**. Ele precisa aprovar a sprint, confirmar as decisões abaixo e autorizar o push e o PR. Feita durante a noite com a autorização dele para seguir o plano sem consulta; nada foi enviado ao GitHub.
+**Status:** integrada em `develop` em 20/12/2026 pelo PR #14 (merge `92aef2a`), com autorização do fundador. As decisões tomadas sem ele (`docs/DECISIONS.md`) ainda esperam a confirmação dele.
 **Plano:** `docs/sprints/SPRINT_08_PLAN.md`, aprovado em 20/12/2026 "como está" (D-S8-0 a D-S8-14 como recomendadas). **Contrato entre as frentes:** `docs/sprints/sprint-08/CONTRACT_08A.md`. **Revisões e lista de correção:** `docs/sprints/sprint-08/REVIEWS_08A.md`.
 
 ## Objetivo
