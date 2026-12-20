@@ -175,6 +175,7 @@ export default async function PlatformSubscriptionPage({
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="grid min-w-0 gap-6">
               <SectionCard
+                id="plano"
                 icon={<Landmark />}
                 title="Plano e situação"
                 action={<SubscriptionStatusPill status={s.effectiveStatus} />}
@@ -345,6 +346,7 @@ export default async function PlatformSubscriptionPage({
               </SectionCard>
 
               <SectionCard
+                id="faturas"
                 icon={<FileText />}
                 tone="green"
                 title="Faturas e pagamentos"
@@ -454,6 +456,7 @@ export default async function PlatformSubscriptionPage({
             </div>
 
             <SectionCard
+              id="historico"
               icon={<History />}
               tone="purple"
               title="Histórico da assinatura"
