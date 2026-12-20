@@ -1,4 +1,12 @@
-import { ArrowUpRight, Award, Globe, GraduationCap, History, UserCog } from "lucide-react";
+import {
+  ArrowUpRight,
+  Award,
+  BellRing,
+  Globe,
+  GraduationCap,
+  History,
+  UserCog,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +15,7 @@ import { InitialsAvatar } from "@/components/app/app-shell";
 import { PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
 import { auditHistoryPath } from "@/components/audit/view";
+import { actionsSettingsPath } from "@/lib/actions/domain";
 import { certificateSettingsPath } from "@/components/certificates/view";
 import { siteSettingsPath } from "@/components/site-settings/view";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -136,6 +145,17 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 }
               />
             ) : null}
+            <ShortcutCard
+              href={actionsSettingsPath(academy.slug)}
+              icon={<BellRing />}
+              tone="orange"
+              title="Ações: prazos e mensagens"
+              text={
+                can.configureActions(role)
+                  ? "Quando cada aviso aparece, desde quando a academia usa o BeltFlow e o texto das mensagens."
+                  : "Veja os prazos dos avisos e as mensagens. Só o dono muda."
+              }
+            />
             <ShortcutCard
               href={`${base}/instructors`}
               icon={<GraduationCap />}

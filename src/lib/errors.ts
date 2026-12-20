@@ -215,6 +215,20 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   site_invalid_email: "E-mail de contato inválido.",
   site_invalid_logo: "Não foi possível usar este logo. Envie o arquivo de novo.",
   site_invalid_privacy_version: "A versão do aviso de privacidade é inválida. Atualize a página.",
+  // Sprint 08a — ações da academia e resultados (20261228000100_actions.sql e 000200_results.sql)
+  alert_not_found: "Aviso não encontrado. Ele pode ter sido fechado ou não ser da sua área.",
+  alert_closed: "Este aviso já foi fechado. Atualize a página para ver a lista de agora.",
+  alert_invalid_action:
+    "Escolha o canal e o resultado do contato (a nota pode ter até 300 caracteres).",
+  alert_invalid_snooze: "Escolha uma data a partir de amanhã, até 30 dias.",
+  alert_invalid_reason:
+    'Escolha o motivo da dispensa. Em "Outro", escreva a nota (até 300 caracteres).',
+  alert_settings_invalid:
+    "Revise a configuração: dias de 1 a 90, horas de 1 a 168, percentual de 10 a 90, semanas de 2 a 12 e início do piloto até hoje.",
+  message_template_invalid:
+    "Revise o modelo: até 500 caracteres, sem caracteres especiais invisíveis.",
+  results_invalid_month: "Escolha um mês válido.",
+  results_invalid_metric: "Indicador desconhecido. Atualize a página.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

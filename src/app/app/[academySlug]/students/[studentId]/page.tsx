@@ -20,6 +20,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { AlertsPanel } from "@/components/actions/alerts-panel";
+import { alertCardItem } from "@/components/actions/card-item";
+import { OptOutSwitch } from "@/components/actions/opt-out-switch";
 import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
@@ -28,7 +31,11 @@ import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { setContactOptOutAction } from "@/features/actions/actions";
+import { actionsPath } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
+import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import {
   listCertificatesForGraduations,
   listStudentCertificateSteps,
@@ -212,6 +219,8 @@ export default async function StudentPage({
     finance,
     portalAccess,
     followedByGuardian,
+    alerts,
+    optOut,
   ] = await Promise.all([
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
@@ -252,6 +261,16 @@ export default async function StudentPage({
     can.seePortalAccess(role)
       ? loadSection(isFollowedByGuardian(academy.id, id.data))
       : emptySection(false),
+    // Ações (Sprint 08a): os avisos abertos dele que o papel vê, no topo da ficha; falham sozinhos.
+    can.seeActions(role)
+      ? loadSection(
+          Promise.all([studentAlerts(academy.id, id.data), getMessageTemplates(academy.id)]),
+        )
+      : emptySection(null),
+    // "Não quer mensagens": dono e admin. Sem leitura (coluna ausente, falha), sem a caixa.
+    can.setContactOptOut(role)
+      ? getContactOptOut(academy.id, "student", id.data).catch(() => null)
+      : Promise.resolve(null),
   ]);
   if (!student) notFound();
 
@@ -320,6 +339,9 @@ export default async function StudentPage({
   const managePortal = can.managePortalAccess(role);
   // Navegação "Nesta ficha": só as seções que o papel vê, na ordem da página.
   const sections = [
+    ...(alerts.ok && alerts.value && alerts.value[0].length > 0
+      ? [{ id: "avisos", label: "Avisos" }]
+      : []),
     { id: "dados", label: "Dados" },
     { id: "responsaveis", label: "Responsáveis" },
     ...(showPortal ? [{ id: "portal", label: "Portal" }] : []),
@@ -410,6 +432,25 @@ export default async function StudentPage({
         </nav>
       </Card>
 
+      {alerts.ok && alerts.value ? (
+        <AlertsPanel
+          actionsHref={actionsPath(academy.slug)}
+          items={alerts.value[0].map((alert) =>
+            alertCardItem({
+              slug: academy.slug,
+              alert,
+              templates: alerts.value![1],
+              academyName: academy.name,
+              today,
+              timeZone,
+              withLink: false,
+            }),
+          )}
+        />
+      ) : !alerts.ok ? (
+        <AlertsPanel actionsHref={actionsPath(academy.slug)} items={[]} failed />
+      ) : null}
+
       {/*
         Celular: uma coluna, na ordem dados, responsáveis, turmas, frequência, graduação,
         mensalidades, status, observações, histórico e ciência. Telas grandes: dados do aluno e o
@@ -460,6 +501,22 @@ export default async function StudentPage({
               <Callout tone="info">
                 Menor de 18 anos: o contato principal é o do responsável.
               </Callout>
+            ) : null}
+            {optOut !== null ? (
+              <div className="border-border/70 grid gap-2 border-t pt-5">
+                <h3 className="text-base font-bold">Mensagens da academia</h3>
+                <OptOutSwitch
+                  optedOut={optOut}
+                  who={student.fullName}
+                  action={setContactOptOutAction.bind(null, academy.slug, "student", student.id)}
+                />
+                {minor ? (
+                  <p className="text-muted-foreground text-sm">
+                    Para menor de 18 anos, as mensagens vão ao responsável legal: a caixa dele fica
+                    na ficha do responsável.
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             {canEdit ? (
               <div className="border-border/70 border-t pt-5">

@@ -794,3 +794,123 @@ begin
   values (v_academy, 'Envio Suspeito (fictício)', 'lead.suspeito@beltflow.test', 'site', 'new', false, 40,
           'Mensagem fictícia de um envio em massa.', '2026-12-site-provisorio', now(), true);
 end $$;
+
+-- =============================================================================
+-- Sprint 08a — ações da academia (dados 100% fictícios)
+-- Para a lista "Ações" ter de tudo: na turma "Competição" (sem grade), 6 aulas nas últimas 4
+-- semanas com frequência de 40% (turma com baixa frequência) e alunos novos cuja última presença
+-- foi há 9 dias (sem treinar), 18 dias (possível abandono), 8 dias (uma criança: a mensagem vai ao
+-- responsável legal) e 13 dias; um interessado novo há 30 horas; uma graduação de faixa aprovada há
+-- 10 dias sem certificado (certificado pendente) num aluno próprio pela aprovadora sintética. As mensalidades
+-- vencidas e os "pronto para avaliação" já vêm dos blocos anteriores.
+-- Depois a atualização pelo dono (forçada) e as situações de exemplo: um silenciado (3 dias), um
+-- feito (ação registrada e o interessado contatado: fecha com evidência), um dispensado
+-- ("já resolvido fora do app"). Telefones com DDD 20 (não atribuído no Brasil).
+-- =============================================================================
+do $$
+declare
+  v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_approver uuid := 'b0000000-0000-4000-8000-000000000005';
+  v_today date := private.today_in('d0000000-0000-4000-8000-000000000001');
+  v_class uuid;
+  v_adult uuid;
+  v_reg integer;
+  v_s uuid;
+  v_g uuid;
+  v_lead uuid;
+  v_alert uuid;
+  v_names text[] := array['Rafael Sumido (fictício)', 'Lívia Distante (fictício)', 'Tomás Ausente (fictício)', 'Igor Faltoso (fictício)'];
+  v_ids uuid[] := '{}';
+  d integer;
+begin
+  select c.id into v_class from public.classes c where c.academy_id = v_academy and c.name = 'Competição';
+  select c.id into v_adult from public.classes c where c.academy_id = v_academy and c.name = 'Adulto — Fundamentos';
+  select coalesce(max(s.registration_number), 0) into v_reg from public.students s where s.academy_id = v_academy;
+
+  for i in 1..4 loop
+    insert into public.students (academy_id, full_name, birth_date, phone, status, registration_number, enrolled_on,
+      data_notice_version, created_by)
+    values (v_academy, v_names[i],
+            case when i = 3 then (v_today - interval '10 years')::date else (v_today - interval '30 years' - (i || ' days')::interval)::date end,
+            case when i = 3 then null else '2097100000' || i end, 'active', v_reg + i, v_today - 300, 'demo-v1', v_owner)
+    returning id into v_s;
+    insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_by, changed_at)
+    values (v_academy, v_s, null, 'active', 'Cadastro (seed)', v_owner, now() - interval '300 days');
+    insert into public.class_enrollments (academy_id, class_id, student_id, starts_on, enrolled_by)
+    values (v_academy, case when i = 3 then v_class else v_adult end, v_s, v_today - 300, v_owner);
+    v_ids := v_ids || v_s;
+  end loop;
+  -- A criança com responsável legal (com telefone).
+  insert into public.guardians (academy_id, full_name, phone, created_by)
+  values (v_academy, 'Responsável Ausente (fictício)', '20981000099', v_owner) returning id into v_g;
+  insert into public.student_guardians (academy_id, student_id, guardian_id, relationship, is_legal_guardian, linked_by)
+  values (v_academy, v_ids[3], v_g, 'father', true, v_owner);
+
+  -- Aulas da Competição (fechadas) e as marcações: 4 presenças e 6 faltas (40%).
+  foreach d in array array[3, 6, 8, 9, 13, 18] loop
+    insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, opened_by,
+                                       closed_by, closed_at)
+    values (v_academy, v_class, v_today - d, ((v_today - d) + time '20:00') at time zone 'America/Sao_Paulo', 90, 'closed',
+            v_owner, v_owner, now() - (d || ' days')::interval)
+    returning id into v_s;
+    insert into public.attendance (academy_id, session_id, student_id, status, recorded_by)
+    select v_academy, v_s, x.student, x.status::public.attendance_status, v_owner
+    from (values
+      (v_ids[1], case d when 9 then 'present' when 3 then 'absent' end),
+      (v_ids[2], case d when 18 then 'present' when 3 then 'absent' when 6 then 'absent' end),
+      (v_ids[3], case d when 8 then 'present' when 6 then 'absent' end),
+      (v_ids[4], case d when 13 then 'present' when 3 then 'absent' when 6 then 'absent' end)
+    ) x (student, status)
+    where x.status is not null;
+  end loop;
+
+  -- Interessado novo há 30 horas.
+  insert into public.leads (academy_id, full_name, phone, for_minor, participant_age, source, stage, created_by, created_at,
+                            last_activity_at)
+  values (v_academy, 'Bruna Sem Retorno (fictício)', '20961000009', false, 26, 'walk_in', 'new', v_owner,
+          now() - interval '30 hours', now() - interval '30 hours')
+  returning id into v_lead;
+
+  -- Graduação de faixa aprovada há 10 dias, sem certificado (a aprovadora sintética decide; o
+  -- aviso só lembra de emitir). Num aluno próprio deste bloco (Otávio), e não no primeiro "pronto"
+  -- da lista: a Bia (registro 32, roxa) e o Marco (registro 33, marrom) são a história do portal e
+  -- da graduação e não podem mudar de faixa aqui. Sem telefone e sem turma: não entra nos avisos
+  -- de ausência nem no aluno que os testes das Ações escolhem.
+  insert into public.students (academy_id, full_name, birth_date, phone, status, registration_number, enrolled_on,
+    declared_belt, declared_degree, data_notice_version, created_by)
+  values (v_academy, 'Otávio Faixa Nova (fictício)', date '1992-04-18', null, 'active', v_reg + 5, v_today - 1000,
+          'blue', 0, 'demo-v1', v_owner)
+  returning id into v_s;
+  insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_by, changed_at)
+  values (v_academy, v_s, null, 'active', 'Cadastro (seed)', v_owner, now() - interval '1000 days');
+  update public.academy_counters set next_registration = v_reg + 6 where academy_id = v_academy;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_approver, 'role', 'authenticated')::text, true);
+  perform public.confirm_starting_belt(v_s,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'blue'),
+    0::smallint, v_today - 900, v_today - 900, null, null, null);
+  perform public.approve_graduation(v_s,
+    (select l.id from public.belt_levels l join public.belt_systems bs on bs.id = l.system_id
+      where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'purple'),
+    0::smallint, v_today - 10, null, null, 'Justificativa fictícia de demonstração do seed.');
+
+  -- A rodada completa (a da madrugada: com "pronto para avaliação") e as situações de exemplo.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  perform private.refresh_alerts_core(v_academy, v_today, now(), true);
+  -- Silenciado: o possível abandono da Lívia, por 3 dias.
+  select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.student_id = v_ids[2]
+    and a.kind = 'absence_long';
+  perform public.snooze_alert(v_academy, v_alert, v_today + 3);
+  -- Feito: contato registrado no aviso do interessado e no CRM; a atualização fecha com a evidência.
+  select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.subject_id = v_lead;
+  perform public.act_on_alert(v_academy, v_alert, 'whatsapp', 'reached', 'Mensagem fictícia: vem na quinta.');
+  perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
+  perform private.refresh_alerts_core(v_academy, v_today, now(), true);
+  update public.alert_settings set last_refreshed_at = now(), graduation_refreshed_on = v_today where academy_id = v_academy;
+  -- Dispensado: a mensalidade vencida mais antiga, já resolvida fora do app.
+  select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.kind = 'invoice_overdue'
+    and a.status = 'open' order by (a.details ->> 'due_on'), a.id limit 1;
+  perform public.dismiss_alert(v_academy, v_alert, 'handled_elsewhere', null);
+  perform set_config('request.jwt.claims', '', true);
+end $$;

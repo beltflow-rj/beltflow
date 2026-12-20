@@ -51,6 +51,7 @@ import {
 } from "@/lib/graduation/official-rules";
 import {
   type AcademyRole,
+  alertKindsFor,
   allowedStatusTargets,
   can,
   canApproveGraduation,
@@ -100,6 +101,18 @@ import {
   studentSchema,
   timezones,
 } from "@/lib/validations/students";
+import {
+  ALERT_CHANNELS,
+  ALERT_EVENT_KINDS,
+  ALERT_KINDS,
+  ALERT_OUTCOMES,
+  ALERT_STATUSES,
+  ALERT_SUBJECT_TYPES,
+  ALERT_URGENCY_ORDER,
+  DISMISS_REASONS,
+  TEMPLATE_KINDS,
+} from "@/lib/actions/domain";
+import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -352,6 +365,9 @@ for (const [file, list] of statementsByFile) {
       policies.set(`${group(policyCreated, 2)}:${group(policyCreated, 1)}`, statement);
     else if (policyDropped)
       policies.delete(`${group(policyDropped, 2)}:${group(policyDropped, 1)}`);
+    // Só a volatilidade (Sprint 08a): não muda corpo, papéis nem grants que este teste compara.
+    else if (/^alter\s+function\s+[\w.]+\([^)]*\)\s+(volatile|stable|immutable)$/i.test(statement))
+      continue;
     else if (/^alter\s+(policy|type|function)\b/i.test(statement))
       throw new Error(`Este teste ainda não lê "${statement.slice(0, 60)}...": ajuste o leitor.`);
   }
@@ -1282,6 +1298,36 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // "o site e o formulário público não usam a matriz da academia").
   };
 
+  // Sprint 08a (plano, tabela 6; D-S8-3). Entram no mapa quando a migration da frente BANCO
+  // (20261228000100_actions.sql e 000200_results.sql) criar a RPC com require_role: até lá, o
+  // filtro abaixo deixa o mapa como estava. Uma RPC da 08a que chame require_role sem estar aqui
+  // derruba o teste "toda RPC que exige papel tem permissão correspondente".
+  const SPRINT_08A_RPC_PERMISSION: Record<string, Permission> = {
+    // Avisos: qualquer membro ativo; o banco filtra os tipos (private.alert_kinds_for =
+    // alertKindsFor) e, para o professor, os alunos das turmas dele.
+    refresh_academy_alerts: "seeActions",
+    // Pronto para avaliação (revisão da 08a): qualquer membro chama; o banco só roda para quem vê
+    // o tipo (dono e professor aprovador, private.alert_kinds_for) e devolve 0 para os outros.
+    refresh_graduation_alerts: "seeActions",
+    list_alerts: "seeActions",
+    alert_counts: "seeActions",
+    alert_history: "seeActions",
+    act_on_alert: "seeActions",
+    snooze_alert: "seeActions",
+    dismiss_alert: "seeActions",
+    // Um aviso (aberto ou fechado), para o cabeçalho do histórico: quem vê o aviso.
+    get_alert: "seeActions",
+    // Prazos, sinais ligados e modelos de mensagem: só o dono.
+    save_alert_settings: "configureActions",
+    save_message_template: "configureActions",
+    // "Não quer mensagens": dono e admin.
+    set_contact_opt_out: "setContactOptOut",
+    // Resultados e a lista de prova: dono e admin.
+    academy_results: "seeResults",
+    academy_results_rows: "seeResults",
+    // purge_old_alerts é só da chave de serviço (fora da matriz da academia).
+  };
+
   const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
@@ -1296,6 +1342,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
   }
 
   const roleCalls = requireRoleCalls();
+  for (const [rpc, permission] of Object.entries(SPRINT_08A_RPC_PERMISSION))
+    if (roleCalls.has(rpc)) RPC_PERMISSION[rpc] = permission;
   /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
   const sqlRoles = new Map([...roleCalls].map(([rpc, [first]]) => [rpc, first ?? []]));
   const rolesFor = (permission: Permission) => ROLES.filter((role) => can[permission](role)).sort();
@@ -1331,6 +1379,117 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const lists = policyRoles("public.portal_invitations", "portal_invitations_select");
     expect(lists.length).toBeGreaterThan(0);
     for (const roles of lists) expect(roles).toEqual(rolesFor("seePortalAccess"));
+  });
+
+  describe("avisos (Sprint 08a): private.alert_kinds_for = alertKindsFor e as listas fechadas", () => {
+    const KINDS_FOR =
+      /when\s+p_role\s*=\s*'(\w+)'(\s+and\s+p_is_approver)?\s+then\s+array\[([^\]]*)\]/gi;
+    const branches = () =>
+      findAll(fn("private.alert_kinds_for"), KINDS_FOR, "os ramos de private.alert_kinds_for").map(
+        (found) => ({
+          role: group(found, 1) as AcademyRole,
+          approverOnly: Boolean(found[2]),
+          kinds: quoted(group(found, 3)),
+        }),
+      );
+
+    it("cada papel, com e sem a marca de aprovador, vê os mesmos tipos nos dois lados", () => {
+      const list = branches();
+      for (const role of ROLES)
+        for (const approver of [false, true]) {
+          const branch =
+            list.find((b) => b.role === role && b.approverOnly && approver) ??
+            list.find((b) => b.role === role && !b.approverOnly);
+          expect(branch, `${role} sem ramo em private.alert_kinds_for`).toBeDefined();
+          expect(
+            [...alertKindsFor(role, approver)].sort(),
+            `${role}, aprovador: ${approver}`,
+          ).toEqual([...branch!.kinds].sort());
+        }
+    });
+
+    it("os tipos de cada papel são tipos do CHECK de alerts.kind", () => {
+      const kinds = quoted(
+        group(
+          find(checks.get("alerts")?.get("alerts_kind") ?? "", /in\s*\(([^)]*)\)/i, "alerts_kind"),
+        ),
+      );
+      expect([...ALERT_KINDS].sort()).toEqual([...kinds].sort());
+      for (const branch of branches())
+        for (const kind of branch.kinds) expect(kinds).toContain(kind);
+    });
+
+    it.each([
+      ["alerts", "alerts_status", ALERT_STATUSES],
+      ["alerts", "alerts_subject_type", ALERT_SUBJECT_TYPES],
+      ["alert_events", "alert_events_kind", ALERT_EVENT_KINDS],
+      ["alert_events", "alert_events_channel", ALERT_CHANNELS],
+      ["alert_events", "alert_events_outcome", ALERT_OUTCOMES],
+      ["message_templates", "message_templates_kind", TEMPLATE_KINDS],
+    ] as const)("%s.%s = lista do app", (table, name, app) => {
+      const values = quoted(
+        group(find(checks.get(table)?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name)),
+      );
+      expect([...app].sort()).toEqual([...values].sort());
+    });
+
+    it("resultados aceitos por act_on_alert = ALERT_OUTCOMES (message_sent inclusive)", () => {
+      const list = quoted(
+        group(
+          find(
+            fn("public.act_on_alert"),
+            /p_outcome\s+not\s+in\s*\(([^)]*)\)/i,
+            "a lista de resultados em act_on_alert",
+          ),
+        ),
+      );
+      expect([...ALERT_OUTCOMES].sort()).toEqual([...list].sort());
+    });
+
+    it("ordem de urgência: private.alert_urgency_order = ALERT_URGENCY_ORDER (a mesma ordem)", () => {
+      const list = quoted(
+        group(find(fn("private.alert_urgency_order"), /array\[([^\]]*)\]/i, "a ordem de urgência")),
+      );
+      expect(list).toEqual([...ALERT_URGENCY_ORDER]);
+      expect([...list].sort()).toEqual([...ALERT_KINDS].sort());
+    });
+
+    it("caracteres recusados: private.alert_text_unsafe = UNSAFE_CHAR_RANGES (revisão da 08a, SEG-B4)", () => {
+      const body = find(
+        fn("private.alert_text_unsafe"),
+        /~\s*'\[([^\]]*)\]'/i,
+        "a classe de caracteres de private.alert_text_unsafe",
+      );
+      const code = (hex: string) => Number.parseInt(hex, 16);
+      const sqlRanges = [...group(body).matchAll(/\\u([0-9a-f]{4})(?:-\\u([0-9a-f]{4}))?/gi)].map(
+        (m) => [code(group(m, 1)), code(m[2] ?? group(m, 1))] as const,
+      );
+      // O NUL não existe em text no Postgres: a faixa do banco começa em U+0001.
+      const appRanges = UNSAFE_CHAR_RANGES.map(([from, to]) => [Math.max(from, 1), to] as const);
+      expect(sqlRanges).toEqual(appRanges);
+      // As funções dos avisos usam a lista única (não a do CRM, que aceita tab e \r).
+      for (const name of [
+        "public.act_on_alert",
+        "public.dismiss_alert",
+        "public.save_message_template",
+      ]) {
+        expect(fn(name), name).toMatch(/private\.alert_text_unsafe\(/);
+        expect(fn(name), name).not.toMatch(/private\.has_unsafe_text\(/);
+      }
+    });
+
+    it("motivos da dispensa: os de dismiss_alert = DISMISS_REASONS", () => {
+      const list = quoted(
+        group(
+          find(
+            fn("public.dismiss_alert"),
+            /p_reason\s+not\s+in\s*\(([^)]*)\)/i,
+            "a lista de motivos em dismiss_alert",
+          ),
+        ),
+      );
+      expect([...DISMISS_REASONS].sort()).toEqual([...list].sort());
+    });
   });
 
   it("RLS dos interessados = can.seeLeads: dono e admin (Sprint 07b, D-S7-11)", () => {

@@ -1,8 +1,9 @@
-import { ArrowLeft, Link2, UsersRound } from "lucide-react";
+import { ArrowLeft, Link2, MessageCircleOff, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { OptOutSwitch } from "@/components/actions/opt-out-switch";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { GuardianLinks } from "@/components/portal-access/guardian-links";
@@ -14,8 +15,10 @@ import {
   revokePortalInvitationAction,
   verifyGuardianLinkAction,
 } from "@/features/portal/actions";
+import { setContactOptOutAction } from "@/features/actions/actions";
 import { updateGuardianAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
+import { getContactOptOut } from "@/lib/data/contact-opt-out";
 import { getGuardianPortalAccess } from "@/lib/data/portal-access";
 import { getAcademySettings, getGuardian } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
@@ -41,11 +44,15 @@ export default async function EditGuardianPage({
 
   const role = membership.role;
   const showPortal = can.seePortalAccess(role);
-  const [guardian, settings, portal] = await Promise.all([
+  const [guardian, settings, portal, optOut] = await Promise.all([
     getGuardian(academy.id, id.data),
     getAcademySettings(academy.id),
     // Acesso ao portal e vínculos (Sprint 07a): falham sozinhos; o formulário continua.
     showPortal ? loadSection(getGuardianPortalAccess(academy.id, id.data)) : null,
+    // "Não quer mensagens" (Sprint 08a): dono e admin. Sem leitura, sem a caixa.
+    can.setContactOptOut(role)
+      ? getContactOptOut(academy.id, "guardian", id.data).catch(() => null)
+      : Promise.resolve(null),
   ]);
   if (!guardian) notFound();
   const managePortal = can.managePortalAccess(role);
@@ -88,73 +95,92 @@ export default async function EditGuardianPage({
           />
         </SectionCard>
 
-        {showPortal && portal ? (
+        {(showPortal && portal) || optOut !== null ? (
           <div className="grid min-w-0 gap-6 lg:gap-8">
-            <PortalAccessSection
-              academyName={academy.name}
-              kind="guardian"
-              access={portal.ok ? portal.value.access : null}
-              timeZone={settings.timezone}
-              block={portalInviteBlock({ kind: "guardian", email: guardian.email })}
-              editHref="#dados"
-              email={guardian.email}
-              footnote="No portal, o responsável vê só os alunos menores de 18 anos ligados a ele como responsável legal, com o vínculo conferido pela academia."
-              actions={
-                managePortal
-                  ? {
-                      invite: createPortalInvitationAction.bind(
-                        null,
-                        academy.slug,
-                        "guardian",
-                        guardian.id,
-                      ),
-                      revokeInvitation: revokePortalInvitationAction.bind(null, academy.slug),
-                      revokeAccess: revokePortalAccessAction.bind(
-                        null,
-                        academy.slug,
-                        "guardian",
-                        guardian.id,
-                      ),
-                    }
-                  : null
-              }
-            />
-
-            <SectionCard
-              id="vinculos"
-              title="Alunos e vínculos"
-              icon={<Link2 />}
-              tone="green"
-              description="A academia confere pessoalmente cada vínculo. Nenhum documento é guardado: só quem conferiu e quando."
-            >
-              {portal.ok ? (
-                <GuardianLinks
-                  slug={academy.slug}
-                  guardianEmail={guardian.email}
-                  guardianAccess={portal.value.access.state}
+            {optOut !== null ? (
+              <SectionCard
+                id="mensagens"
+                title="Mensagens da academia"
+                icon={<MessageCircleOff />}
+                tone="orange"
+                description="Para aluno menor, os avisos oferecem a mensagem ao responsável legal."
+              >
+                <OptOutSwitch
+                  optedOut={optOut}
+                  who={guardian.fullName}
+                  action={setContactOptOutAction.bind(null, academy.slug, "guardian", guardian.id)}
+                />
+              </SectionCard>
+            ) : null}
+            {showPortal && portal ? (
+              <>
+                <PortalAccessSection
+                  academyName={academy.name}
+                  kind="guardian"
+                  access={portal.ok ? portal.value.access : null}
                   timeZone={settings.timezone}
-                  links={portal.value.links.map((link) => ({
-                    studentId: link.studentId,
-                    studentName: link.studentName,
-                    relationshipLabel: RELATIONSHIP_LABELS[link.relationship],
-                    isLegal: link.isLegal,
-                    minor: link.minor,
-                    verifiedAt: link.verifiedAt,
-                    verifiedByName: link.verifiedByName,
-                  }))}
-                  verify={
-                    canVerify
-                      ? verifyGuardianLinkAction.bind(null, academy.slug, guardian.id)
+                  block={portalInviteBlock({ kind: "guardian", email: guardian.email })}
+                  editHref="#dados"
+                  email={guardian.email}
+                  footnote="No portal, o responsável vê só os alunos menores de 18 anos ligados a ele como responsável legal, com o vínculo conferido pela academia."
+                  actions={
+                    managePortal
+                      ? {
+                          invite: createPortalInvitationAction.bind(
+                            null,
+                            academy.slug,
+                            "guardian",
+                            guardian.id,
+                          ),
+                          revokeInvitation: revokePortalInvitationAction.bind(null, academy.slug),
+                          revokeAccess: revokePortalAccessAction.bind(
+                            null,
+                            academy.slug,
+                            "guardian",
+                            guardian.id,
+                          ),
+                        }
                       : null
                   }
                 />
-              ) : (
-                <p role="status" className="text-muted-foreground text-sm">
-                  Não foi possível carregar os vínculos agora. Recarregue a página para tentar de
-                  novo.
-                </p>
-              )}
-            </SectionCard>
+
+                <SectionCard
+                  id="vinculos"
+                  title="Alunos e vínculos"
+                  icon={<Link2 />}
+                  tone="green"
+                  description="A academia confere pessoalmente cada vínculo. Nenhum documento é guardado: só quem conferiu e quando."
+                >
+                  {portal.ok ? (
+                    <GuardianLinks
+                      slug={academy.slug}
+                      guardianEmail={guardian.email}
+                      guardianAccess={portal.value.access.state}
+                      timeZone={settings.timezone}
+                      links={portal.value.links.map((link) => ({
+                        studentId: link.studentId,
+                        studentName: link.studentName,
+                        relationshipLabel: RELATIONSHIP_LABELS[link.relationship],
+                        isLegal: link.isLegal,
+                        minor: link.minor,
+                        verifiedAt: link.verifiedAt,
+                        verifiedByName: link.verifiedByName,
+                      }))}
+                      verify={
+                        canVerify
+                          ? verifyGuardianLinkAction.bind(null, academy.slug, guardian.id)
+                          : null
+                      }
+                    />
+                  ) : (
+                    <p role="status" className="text-muted-foreground text-sm">
+                      Não foi possível carregar os vínculos agora. Recarregue a página para tentar
+                      de novo.
+                    </p>
+                  )}
+                </SectionCard>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -22,6 +22,8 @@ export type NavItem = {
   exact?: boolean;
   /** Sub-rotas com item próprio, que não acendem este (Certificados dentro de Graduações). */
   except?: string[];
+  /** Contador ao lado do rótulo ("5", "99+") e o texto dele para o leitor de tela. */
+  badge?: { text: string; label: string } | null;
 };
 
 /** Grupo do menu ("Academia", "Ferramentas", "Configurações"). Grupo vazio não aparece. */
@@ -140,6 +142,7 @@ function SidebarPanel({
                       exact={item.exact}
                       except={item.except}
                       icon={item.icon}
+                      badge={item.badge}
                     >
                       {item.label}
                     </NavLink>

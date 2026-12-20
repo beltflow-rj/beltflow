@@ -1,0 +1,262 @@
+import { Check, Clock, Minus } from "lucide-react";
+import Link from "next/link";
+
+import { type ResultMetric, resultRowTypeLabel } from "@/lib/actions/metrics";
+import { formatBRL } from "@/lib/finance/money";
+import { formatDateBR } from "@/lib/students/domain";
+
+/** Um registro da lista de prova (academy_results_rows, via getResultRows). */
+export type ProofRow = {
+  rowType: string;
+  rowId: string;
+  label: string | null;
+  occurredOn: string | null;
+  inNumerator: boolean;
+  /** Peso no numerador e no denominador: 1/0 nas contagens, centavos nos indicadores em dinheiro. */
+  numWeight?: number | null;
+  denWeight?: number | null;
+  /** Vencimento (inadimplência) ou pagamento (recebido após lembrete). */
+  relatedOn?: string | null;
+  /** Ação com menos de 14 dias: ainda fora do denominador. */
+  observing?: boolean;
+};
+
+/** Como cada indicador em dinheiro mostra o valor e a data que acompanha. */
+const MONEY: Partial<
+  Record<ResultMetric, { dateLabel: string; numLabel: string; denLabel: string | null }>
+> = {
+  delinquency_rate: { dateLabel: "Vencimento", numLabel: "Em aberto", denLabel: "Valor" },
+  paid_after_reminder: { dateLabel: "Pagamento", numLabel: "Pago", denLabel: null },
+};
+
+/** O nome leva à ficha quando o registro é de uma pessoa (ou ao aviso, que leva a ela). */
+function rowHref(base: string, row: ProofRow): string | null {
+  switch (row.rowType) {
+    case "student":
+      return `${base}/students/${row.rowId}`;
+    case "lead":
+      return `${base}/leads/${row.rowId}`;
+    case "alert":
+      return `${base}/actions/${row.rowId}`;
+    default:
+      return null;
+  }
+}
+
+const money = (cents: number | null | undefined) => formatBRL(Math.round(cents ?? 0));
+
+/**
+ * A lista de prova de um indicador (plano 3.7, A8): exatamente os registros do denominador, cada
+ * um marcando se entra no numerador, e os "em observação" à parte. Nos indicadores em dinheiro, o
+ * valor e o vencimento (ou o pagamento) de cada linha, com o total no rodapé: a soma é o número do
+ * cartão. Em lista (cartões) no celular e em tabela no computador, sem rolagem lateral. O nome vem
+ * do banco já cortado para o papel (dono e admin).
+ */
+export function ProofList({
+  rows,
+  metric,
+  numeratorLabel,
+  academyBase,
+}: {
+  rows: readonly ProofRow[];
+  metric: ResultMetric;
+  /** "Voltaram a treinar", "Viraram alunos": o que o numerador conta. */
+  numeratorLabel: string;
+  /** `/app/<slug>`, para os links das fichas. */
+  academyBase: string;
+}) {
+  const head = numeratorLabel.charAt(0).toLocaleUpperCase("pt-BR") + numeratorLabel.slice(1);
+  const cash = MONEY[metric] ?? null;
+  // A data que acompanha o valor só ganha coluna quando diz algo além da data do registro (na
+  // inadimplência, o registro já é o vencimento).
+  const showRelated = !!cash && rows.some((r) => r.relatedOn && r.relatedOn !== r.occurredOn);
+  const counted = rows.filter((r) => !r.observing);
+  const observing = rows.length - counted.length;
+  // Em dinheiro, o valor já diz se entra na conta: a coluna de sim/não só fica para os "em
+  // observação".
+  const showYesNo = !cash || observing > 0;
+  const numTotal = counted.reduce((sum, r) => sum + (r.numWeight ?? (r.inNumerator ? 1 : 0)), 0);
+  const denTotal = counted.reduce((sum, r) => sum + (r.denWeight ?? 1), 0);
+  const totalText = cash
+    ? cash.denLabel
+      ? `${money(numTotal)} em aberto de ${money(denTotal)}`
+      : `${money(numTotal)} pagos`
+    : `${numTotal} de ${denTotal}`;
+
+  const name = (row: ProofRow, className: string) => {
+    const text = row.label ?? "Nome indisponível";
+    const href = rowHref(academyBase, row);
+    return href ? (
+      <Link
+        href={href}
+        className={`${className} text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-md underline-offset-4 outline-none hover:underline focus-visible:ring-3`}
+      >
+        {text}
+      </Link>
+    ) : (
+      <span className={className}>{text}</span>
+    );
+  };
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      {/* Celular: cartões. */}
+      <ul className="grid gap-2 sm:hidden">
+        {rows.map((row) => (
+          <li
+            key={`${row.rowType}:${row.rowId}`}
+            className="bg-card ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 ring-1"
+          >
+            {name(row, "text-[0.9375rem] font-bold break-words")}
+            <p className="text-muted-foreground text-sm">
+              {resultRowTypeLabel(row.rowType)}
+              {row.occurredOn ? `, ${formatDateBR(row.occurredOn)}` : ""}
+            </p>
+            {cash ? (
+              <p className="text-sm tabular-nums">
+                {cash.denLabel ? `${cash.denLabel}: ${money(row.denWeight)}. ` : null}
+                {cash.numLabel}: {money(row.numWeight)}
+                {showRelated && row.relatedOn
+                  ? `. ${cash.dateLabel}: ${formatDateBR(row.relatedOn)}`
+                  : null}
+                .
+              </p>
+            ) : null}
+            {showYesNo ? <InNumerator row={row} label={head} /> : null}
+          </li>
+        ))}
+      </ul>
+
+      {/* Computador: tabela. */}
+      <table className="w-full text-sm max-sm:hidden">
+        <thead>
+          <tr className="text-muted-foreground border-border/70 border-b text-left">
+            <th scope="col" className="py-2 pr-4 font-semibold">
+              Registro
+            </th>
+            <th scope="col" className="py-2 pr-4 font-semibold">
+              Tipo
+            </th>
+            <th scope="col" className="py-2 pr-4 font-semibold">
+              Data
+            </th>
+            {cash ? (
+              <>
+                {showRelated ? (
+                  <th scope="col" className="py-2 pr-4 font-semibold">
+                    {cash.dateLabel}
+                  </th>
+                ) : null}
+                {cash.denLabel ? (
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                    {cash.denLabel}
+                  </th>
+                ) : null}
+                <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                  {cash.numLabel}
+                </th>
+              </>
+            ) : null}
+            {showYesNo ? (
+              <th scope="col" className="py-2 font-semibold">
+                {head}
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody className="divide-border/70 divide-y">
+          {rows.map((row) => (
+            <tr key={`${row.rowType}:${row.rowId}`}>
+              <td className="py-1 pr-4 font-semibold break-words">{name(row, "")}</td>
+              <td className="text-muted-foreground py-3 pr-4">{resultRowTypeLabel(row.rowType)}</td>
+              <td className="text-muted-foreground py-3 pr-4 tabular-nums">
+                {row.occurredOn ? formatDateBR(row.occurredOn) : "Sem data"}
+              </td>
+              {cash ? (
+                <>
+                  {showRelated ? (
+                    <td className="text-muted-foreground py-3 pr-4 tabular-nums">
+                      {row.relatedOn ? formatDateBR(row.relatedOn) : "Sem data"}
+                    </td>
+                  ) : null}
+                  {cash.denLabel ? (
+                    <td className="py-3 pr-4 text-right tabular-nums">{money(row.denWeight)}</td>
+                  ) : null}
+                  <td className="py-3 pr-4 text-right tabular-nums">{money(row.numWeight)}</td>
+                </>
+              ) : null}
+              {showYesNo ? (
+                <td className="py-3">
+                  <InNumerator row={row} label={head} compact />
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-border border-t-2 font-bold">
+            <th scope="row" colSpan={3} className="py-3 pr-4 text-left">
+              Total
+            </th>
+            {cash ? (
+              <>
+                {showRelated ? <td className="py-3 pr-4" /> : null}
+                {cash.denLabel ? (
+                  <td className="py-3 pr-4 text-right tabular-nums">{money(denTotal)}</td>
+                ) : null}
+                <td className="py-3 pr-4 text-right tabular-nums">{money(numTotal)}</td>
+                {showYesNo ? <td className="py-3" /> : null}
+              </>
+            ) : (
+              <td className="py-3 tabular-nums">{totalText}</td>
+            )}
+          </tr>
+        </tfoot>
+      </table>
+
+      <p className="bg-muted/60 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums sm:hidden">
+        Total: {totalText}.
+      </p>
+      {observing > 0 ? (
+        <p className="text-muted-foreground text-sm text-pretty">
+          {observing === 1
+            ? "1 registro em observação: a ação tem menos de 14 dias e ainda não entra na conta."
+            : `${observing} registros em observação: as ações têm menos de 14 dias e ainda não entram na conta.`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Sim"/"Não"/"Em observação" com ícone (não só cor). */
+function InNumerator({
+  row,
+  label,
+  compact = false,
+}: {
+  row: ProofRow;
+  label: string;
+  compact?: boolean;
+}) {
+  if (row.observing) {
+    return (
+      <span className="text-muted-foreground inline-flex items-center gap-1.5">
+        <Clock className="size-4" aria-hidden />
+        Em observação
+      </span>
+    );
+  }
+  const value = row.inNumerator;
+  return (
+    <span
+      className={
+        value
+          ? "text-success inline-flex items-center gap-1.5 font-semibold"
+          : "text-muted-foreground inline-flex items-center gap-1.5"
+      }
+    >
+      {value ? <Check className="size-4" aria-hidden /> : <Minus className="size-4" aria-hidden />}
+      {compact ? (value ? "Sim" : "Não") : `${label}: ${value ? "sim" : "não"}`}
+    </span>
+  );
+}

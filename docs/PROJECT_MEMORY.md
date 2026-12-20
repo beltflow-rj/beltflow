@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — **Sprints 06a, 06b, design v2, 07a e 07b integradas em `develop`** (PRs #9 a #13, autorizados pelo fundador). Nenhum PR aberto. Próximo passo: plano da Sprint 08 para o fundador aprovar (não começar sem aprovação). Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) concluída localmente** na `feature/sprint-08a-actions` (relatório `docs/sprints/SPRINT_08A.md`; seção 0.4c); 08b (campeonatos) em seguida. Tudo local, sem push. Retomar pela seção 0.
 
 ---
 
@@ -46,8 +46,20 @@
 - Pendências antes de publicar site real: agendar `anonymize_stale_leads`, textos jurídicos, segredos na Vercel e checar o cabeçalho de IP no preview; Turnstile se houver enchente (D-S7-9); conteúdo extra do site (D-S7-14) com o fundador.
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
+### 0.4c Sprint 08a — Ações e Resultados (CONCLUÍDA localmente em 20/12; esperando o fundador)
+- Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado como está** (D-S8-0 a D-S8-14 com a recomendação; registro em `docs/DECISIONS.md`). Contrato `docs/sprints/sprint-08/CONTRACT_08A.md`.
+- Branches locais: `feature/sprint-08-plan` (plano, saiu do `develop` `fc6a1ac`) → `feature/sprint-08a-actions` (pasta principal).
+- Frentes em paralelo (mesma pasta, arquivos separados): BANCO (migrations `20261228000100_actions.sql` e `000200_results.sql`, pgTAP 34 e 35, sabotagens do grupo `08a`, perf `actions_refresh.mjs`, tipos), APP (permissões, DAL, mensagens, métricas, Server Actions, erros), TELAS (Ações, Resultados, Configurações → Ações, menu, destaque da Visão geral, painéis nas fichas, E2E `actions*.spec.ts`). Só a BANCO usa o banco.
+- **Feito:** as três frentes integradas; E2E corrigido (187 passaram, 15 pulados, duas vezes); revisões de segurança (0 crítico/alto, 1 médio), banco (4 altos, 8 médios) e UX (136 capturas em `docs/sprints/sprint-08/captures-08a/`). Achados e a lista de correção em `docs/sprints/sprint-08/REVIEWS_08A.md`; decisões em `docs/DECISIONS.md`, seção "Sprint 08a — ações e resultados".
+- **FIX-BANCO concluída (20/12):** itens 1–25 na migration `20261228000400_actions_review_fixes.sql` (detalhes em `docs/DATABASE.md`, "Correções das revisões"): rodada leve na página + `refresh_graduation_alerts` (1x/dia, dono ou aprovador) + `refresh_alerts_nightly` (pg_cron, `docs/DEPLOYMENT.md` item 11); `list_alerts` numa consulta (visão `private.alert_list`, `p_limit`/`p_offset`, `fact_on`, `last_action`); RPCs de um aviso com `p_academy_id`; outcome `message_sent`; resultados com pesos, observação de 14 dias e `data_purged`. pgTAP 37 (112), sabotagens 347 (S301–S347 novas), mutações 200 (K21–K31), perf: página ~120 ms, lista da Visão geral ~60 ms, as duas corridas ok.
+- **FIX-TELAS concluída (20/12):** itens 26–41 (alcance por papel, último contato, lista de prova com valores, menu "Mais", textos de aluno e responsável, 404 real em Resultados via `x-beltflow-pathname` no `proxy.ts`); 76 capturas `-depois`.
+- **Verificação final (20/12):** check verde (2844 unitários), pgTAP 2325 em 37 arquivos, 347 sabotagens, 200 mutações, `db lint` ok, perf ok, E2E 188 passaram e 15 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_08A.md`.**
+- **Pendência levada para a 08b:** `academy_results_rows` devolver o id do aluno (link da lista de prova para a ficha).
+- **08b:** contrato pronto em `docs/sprints/sprint-08/CONTRACT_08B.md`; branch `feature/sprint-08b-championships` sai da 08a quando ela fechar.
+- **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
+
 ### 0.5 Pendências do fundador (consolidado)
-1. Aprovar o plano da Sprint 08 quando o Claude apresentar.
+1. Nada bloqueando agora: o plano da Sprint 08 foi aprovado; ao fim da 08a, aprovar o relatório e autorizar push e PR.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -58,12 +70,12 @@
 ### 0.6 Como trabalhar com agentes (método que funcionou em 19/12)
 - Um **contrato** por sprint com nomes fixados e **tabela de donos de arquivos**; cada agente só faz `git add <seus arquivos>`.
 - **Um só agente usa o banco por vez** (`db:reset`, `test:db`); os outros escrevem contra o contrato. Para trabalho paralelo com banco, usar **worktree** com `npm ci` próprio e `.env.local` copiado, e outra porta (ex.: 3100 com `PLAYWRIGHT_BASE_URL`).
-- O coordenador integra, roda `npm run check` e o E2E **duas vezes num servidor só** (`npx next build`, `npx next start -p 3000` em segundo plano, `npx playwright test` duas vezes). Nunca deixar outro processo subir servidor na porta 3000 durante o E2E.
+- O coordenador integra, roda `npm run check` e o E2E **duas vezes num servidor só** (`npx next build`, depois o servidor como processo próprio: PowerShell `Start-Process node -ArgumentList "node_modules/next/dist/bin/next","start","-p","3000" -WindowStyle Hidden`; via `cmd` ou tarefa de segundo plano do terminal ele cai no meio da suíte; depois `npx playwright test` duas vezes). Nunca deixar outro processo subir servidor na porta 3000 durante o E2E.
 - Depois: revisões independentes (segurança, banco adversarial, UX com capturas) em paralelo e uma rodada de correções; relatório com os números.
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). Próximo: apresentar o plano da Sprint 08 e parar para aprovação. Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a concluída, seção 0.4c; depois a 08b). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).

@@ -376,3 +376,41 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | Contatos no topo do site | No celular, o cartão de contatos vem logo abaixo dos botões; a seção de contatos separada mais abaixo saiu |
 | "Registrar contato" no celular | O botão do cartão mostra "Registrar" para caber na linha em 375 px; o leitor de tela lê o nome completo |
 | Ação laranja da ficha | Segue a etapa: novo → "Abrir WhatsApp" (sem telefone, "Registrar contato"); contatado → "Agendar aula"; aula agendada → "Virou aluno"; perdido → nenhuma |
+
+## Sprint 08 — plano aprovado (20/12/2026)
+| Tema | Decisão do fundador |
+|---|---|
+| Plano da Sprint 08 | **Aprovado como está** (`docs/sprints/SPRINT_08_PLAN.md`): dividir em 08a (ações e resultados) e 08b (campeonatos), 08a primeiro |
+| D-S8-1 a D-S8-14 | Todas com a recomendação do plano: avisos ao abrir a página (no máximo a cada 10 min) e também de madrugada em produção; prazos 7 e 15 dias sem treino, vencida há 3 dias, interessado novo há 24 h, certificado pendente há 7 dias, turma abaixo de 50% em 4 semanas; quem vê qual aviso pela tabela 6; mensagem só abrindo o app do aparelho, com "Mandou?"; fechamento automático com evidência; indicadores da tabela 3.7; mural no portal e indicação pelo professor depois; catálogo de campeonatos da BeltFlow e eventos locais da academia; resultados no portal sem peso medido; inscrição e pagamento nunca no MVP; contador no menu; avisos fechados guardados 13 meses; textos provisórios editáveis pelo dono |
+
+## Sprint 08a — ações e resultados (decisões tomadas sem o fundador, 20/12/2026, **para o fundador confirmar**)
+O fundador autorizou seguir o plano durante a noite sem consulta. Detalhes em `docs/sprints/sprint-08/REVIEWS_08A.md`.
+| Tema | Decisão |
+|---|---|
+| "Não quer mensagens" | Esconde o WhatsApp **e** o "Ligar"; o aviso sugere falar pessoalmente. Na tela vira "Não contatar pelo app (mensagem ou ligação)". Só a equipe (dono e admin) marca |
+| "Sim, mandei" | Depois de abrir o WhatsApp, só o "Sim" registra a ação, como "Mensagem enviada pelo WhatsApp" (resultado novo `message_sent`) |
+| Textos padrão das mensagens | Provisórios, só o primeiro nome, sem Pix, CPF, faixa ou dado de saúde; um texto para o aluno e outro para o responsável do menor |
+| Botão principal dos cartões de aviso | Azul-marinho, não laranja, para manter no máximo uma ação laranja por tela (o plano dizia laranja no cartão) |
+| Linha de base dos Resultados | O mês anterior ao início marcado pelo dono ("Desde quando a academia usa o BeltFlow"); a palavra "piloto" saiu da tela |
+| Elegibilidade nos avisos | A parte cara (o cálculo da Sprint 04) não roda na abertura de qualquer página: em produção, na rodada da madrugada; no local, uma vez por dia quando o dono ou um aprovador abre as Ações. Um aluno que fica pronto no meio do dia aparece no dia seguinte |
+| Certificado pendente | Só para graduações dos últimos 90 dias |
+| Um aviso por episódio de ausência | O leve vira "possível abandono" no mesmo aviso; dispensado ou silenciado também sobe e volta a aparecer |
+| Dias sem treino | Contam da última presença **ou** da última volta a ativo, o que for mais recente (a volta de afastamento não abre "possível abandono" na hora) |
+| Fechamentos | "Feito" quando houve ação e a condição acabou; "resolvido" sem ação; "expirado" quando o assunto deixou de existir (fatura cancelada, graduação anulada, interessado apagado, turma arquivada); o dispensado não reabre no mesmo fato (mensalidade, interessado) |
+| Novas matrículas | A volta de afastamento **não** conta; a volta de inativo ou cancelado conta (rematrícula) |
+| Retenção | Aluno arquivado sai na data do arquivamento |
+| Reengajamento e recebido após lembrete | Ações com menos de 14 dias ficam "em observação", fora do denominador |
+| Ação num aviso de interessado | Não move o interessado no CRM; a etapa continua sendo do CRM |
+| Notas dos avisos de interessado | Apagadas junto com "Excluir dados" e com a anonimização de 180 dias; o campo avisa para não escrever dados de saúde |
+| Pagamento no celular (F7 da Sprint 05) | Com a 08a, o destaque da Visão geral do financeiro mostra o aviso mais urgente; registrar um pagamento a partir da Visão geral passou de 4 para 5 toques (3 a partir do Financeiro). **O fundador decide** se aceita ou se o destaque mantém um atalho para as mensalidades |
+| Reabertura de fechamento desfeito | Pagamento estornado, certificado cancelado ou graduação anulada reabrem **o mesmo** aviso (é o mesmo fato); ausência e turma ganham episódio novo pela data na chave |
+| Dispensar com "outro" | Exige nota; quando o interessado é apagado ou anonimizado, a nota vira "Nota apagada com os dados do interessado." |
+| Ordem da lista | Por urgência, a mesma nas telas e no banco; para "pronto para avaliação" e turma, a data do fato é o dia em que o aviso abriu |
+| Funções de um aviso | Recebem a academia da URL (`get_alert`, `alert_history`, `act_on_alert`, `snooze_alert`, `dismiss_alert`); as versões antigas foram removidas |
+| Rodada forçada | No máximo uma por minuto; não calcula a elegibilidade (essa fica na rodada própria) |
+| Turma recuperada | Só fecha como recuperada com pelo menos 4 aulas no período e frequência no limite |
+| `{nome}` nos textos | Passa a ser quem recebe a mensagem (o responsável, quando o aluno é menor); `{aluno}` é sempre o aluno. Um modelo salvo antes com "falta de {nome}" passa a usar o nome do responsável |
+| Títulos sem gênero | "Mensalidade vencida de Isabela" e "cumpre os critérios para avaliação", porque o app não sabe o gênero |
+| 404 de verdade em Resultados | O `proxy.ts` grava o caminho pedido em `x-beltflow-pathname` (sempre sobrescrito, nunca vem do cliente) e o layout da academia responde 404 antes do streaming; a página continua conferindo o papel. Na navegação dentro do app, a tela de "não encontrado" ainda sai com 200 |
+| Alcance por papel | Sob o título das Ações, uma linha diz o que cada papel vê; a pílula "Meus avisos" virou "Todos" |
+| Ações do cartão | À mostra só o botão principal e "Registrar contato"; o resto (Ligar, Ver a ficha, Lembrar depois, Dispensar, Histórico) fica no menu "Mais" |

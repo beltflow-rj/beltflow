@@ -1,10 +1,13 @@
+import { alertSummary, alertTitle, countAlerts } from "@/components/actions/view";
 import type { BeltinhoPose } from "@/components/app/beltinho";
+import type { AlertItem } from "@/lib/actions/domain";
 import type { DaySlot } from "@/lib/data/attendance";
 import { greetingName } from "@/lib/people";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
 
 // Cartão de destaque da Visão geral (design v2): a saudação e a ação do momento, só com dados reais
-// (as aulas de hoje que o DAL já trouxe para o card "Agenda de hoje"). Sem dependência de servidor,
+// (as aulas de hoje que o DAL já trouxe para o card "Agenda de hoje" e, desde a Sprint 08a, o aviso
+// mais urgente das Ações, que o list_alerts já cortou para o papel). Sem dependência de servidor,
 // testado em tests/unit/home-highlight.test.ts. O papel só decide o que a tela oferece: cada ação
 // leva a uma página ou formulário que confere tudo de novo no servidor.
 
@@ -38,13 +41,19 @@ type Paths = {
   classes: string;
   students: string;
   finance: string;
+  /** Página de um aviso (Sprint 08a). */
+  alert: (alertId: string) => string;
 };
 
+/** O aviso mais urgente que o papel vê (mostUrgent) e quantos estão abertos. */
+export type HomeAlerts = { urgent: AlertItem | null; total: number };
+
 /**
- * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta (continuar),
+ * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta (continuar,
+ * é trabalho começado); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis;
  * depois a próxima aula de hoje (ou a que está acontecendo) para abrir; sem aula por vir, a
- * frequência do dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: o
- * cartão leva às mensalidades.
+ * frequência do dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem
+ * aviso, o cartão leva às mensalidades.
  */
 export function homeHighlight({
   role,
@@ -52,16 +61,45 @@ export function homeHighlight({
   slots,
   now,
   paths,
+  alerts = null,
 }: {
   role: AcademyRole;
   fullName: string;
   slots: readonly DaySlot[];
   now: Date;
   paths: Paths;
+  /** Os avisos abertos (null: não carregou, e o cartão segue sem eles). */
+  alerts?: HomeAlerts | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
+  const takesAttendance = can.takeAttendance(role);
 
-  if (!can.takeAttendance(role)) {
+  const open = takesAttendance
+    ? slots.find((slot) => slot.action === "continue" && slot.session)
+    : undefined;
+  if (open?.session) {
+    return {
+      title,
+      description: `A chamada de ${open.className} das ${open.startTime} está aberta.`,
+      action: { kind: "link", href: paths.roll(open.session.id), label: "Continuar chamada" },
+      pose: "guarda",
+    };
+  }
+
+  const urgent = alerts?.urgent;
+  if (urgent) {
+    const others = Math.max(0, (alerts?.total ?? 1) - 1);
+    return {
+      title,
+      description: `${alertTitle(urgent)}. ${alertSummary(urgent)}${
+        others > 0 ? ` E mais ${countAlerts(others)} nas Ações.` : ""
+      }`,
+      action: { kind: "link", href: paths.alert(urgent.id), label: "Ver o aviso" },
+      pose: "guarda",
+    };
+  }
+
+  if (!takesAttendance) {
     return {
       title,
       description: can.seeFinance(role)
@@ -71,16 +109,6 @@ export function homeHighlight({
         ? { kind: "link", href: paths.finance, label: "Ver mensalidades" }
         : { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "oss",
-    };
-  }
-
-  const open = slots.find((slot) => slot.action === "continue" && slot.session);
-  if (open?.session) {
-    return {
-      title,
-      description: `A chamada de ${open.className} das ${open.startTime} está aberta.`,
-      action: { kind: "link", href: paths.roll(open.session.id), label: "Continuar chamada" },
-      pose: "guarda",
     };
   }
 

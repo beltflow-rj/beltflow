@@ -74,9 +74,16 @@ const SPRINT_07B: Permission[] = [
   "showOnSite",
   "publishSite",
 ];
+/** Sprint 08a (ações e resultados): a matriz fica em tests/unit/actions-permissions.test.ts. */
+const SPRINT_08A: Permission[] = [
+  "seeActions",
+  "configureActions",
+  "seeResults",
+  "setContactOptOut",
+];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a e 07b", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b e 08a", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -87,6 +94,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_06B,
         ...SPRINT_07A,
         ...SPRINT_07B,
+        ...SPRINT_08A,
       ].sort(),
     );
   });

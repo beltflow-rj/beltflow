@@ -159,6 +159,15 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 
 **Auditoria do CRM:** `leads` e `lead_events` usam `private.audit_row_masked`: o `audit_logs` guarda os campos pessoais como "oculto"/"alterado", nunca o conteúdo.
 
+### 4.10d Ações e resultados (Sprint 08a)
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Avisos derivados (aluno sem treinar, mensalidade vencida, interessado novo, pronto para avaliação, certificado pendente, turma em queda): tipo, a quem se refere, datas e detalhes do fato | `alerts` | Aluno, responsável, interessado | Lembrar a equipe de agir (reter, cobrar, contatar, graduar) | Por papel: dono vê todos; admin todos menos "pronto para avaliação"; professor só ausência e certificado (e "pronto para avaliação" se aprova graduação) de alunos com matrícula vigente nas turmas dele; financeiro só mensalidade (`private.alert_kinds_for`) | Legítimo interesse da academia (art. 7º, IX), a confirmar | 13 meses depois de fechado (`purge_old_alerts`, agendar em produção) | **Derivado** de dados que já existem; nenhum dado novo é coletado. Nenhuma decisão automática: o app só sugere, a pessoa decide (graduação continua só por mestre autorizado) |
+| Histórico do aviso: ação, canal (WhatsApp, ligação, pessoalmente), resultado, nota livre (até 500), quem e quando | `alert_events` | Idem | Saber o que já foi feito e medir resultado | Quem vê o aviso | Legítimo interesse | Junto com o aviso; só acréscimo | A nota avisa "Não escreva dados de saúde". Notas de aviso de interessado são apagadas com "Excluir dados" e com a anonimização de 180 dias |
+| "Não contatar pelo app" | `students.contact_opt_out`, `guardians.contact_opt_out` | Aluno, responsável | Respeitar quem não quer mensagem nem ligação | Todos os membros leem; só dono e admin marcam | Atendimento a pedido do titular | Igual ao cadastro | Esconde WhatsApp e Ligar nos avisos |
+| Textos das mensagens | `message_templates` | — (sem dado pessoal; o nome entra só na hora, no aparelho) | Mensagem pronta | Dono edita; equipe usa | — | Até o dono mudar | **Nada é enviado pela BeltFlow**: o app abre o WhatsApp ou o telefone do aparelho com o texto. Menor recebe pelo responsável |
+| Indicadores e lista de prova (Resultados) | Calculados na hora (`academy_results`, `academy_results_rows`) | Agregado da academia | Mostrar resultado verificável à academia | Dono e admin | Legítimo interesse | Não guardados | Ainda **não** usados pela BeltFlow para fins próprios (ver seção 2, "Métricas de resultado") |
+
 ### 4.11 Planejado, ainda não construído (futuro)
 
 | Item | Sprint | Dados pessoais novos | Ponto de atenção |

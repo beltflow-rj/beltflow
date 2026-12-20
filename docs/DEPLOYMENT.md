@@ -20,6 +20,10 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 8. Antes do piloto: SMTP próprio (ex.: Resend), backups/PITR (Pro).
 9. Authentication → Sessions (Sprint 03, decisão SEC2-04 em `docs/DECISIONS.md`): decidir o prazo do token de acesso (JWT expiry). O Supabase não revoga um token já emitido: uma cópia do cookie vale até o fim desse prazo, mesmo depois do "Sair" (o padrão é 1 h). Um prazo menor reduz essa janela, mas renova a sessão com mais frequência; os pedidos de renovação saem do servidor do app (Vercel), e o Supabase limita as renovações por IP. Os cookies de sessão do app já são HttpOnly.
 10. Sprint 07b: agendar `public.anonymize_stale_leads()` uma vez por dia (extensão `pg_cron`, conferir na documentação do Supabase) e a limpeza da quarentena; **antes de publicar qualquer site real**, porque o aviso de privacidade promete a anonimização em 180 dias.
+11. Sprint 08a (Ações): agendar no `pg_cron` (como `postgres`, que pode executar as duas; conferir a sintaxe na documentação do Supabase) **antes do piloto**:
+    - `public.refresh_alerts_nightly()` uma vez por dia de madrugada (ex.: `0 6 * * *` em UTC = 3h em São Paulo): a rodada completa de todas as academias ativas, com "pronto para avaliação" (o cálculo caro da Sprint 04, que saiu do caminho das páginas). Sem ela, a conferência roda quando o dono ou um professor aprovador abre a página Ações, uma vez por dia;
+    - `public.purge_old_alerts()` uma vez por dia (ex.: `30 6 * * *`): apaga os avisos fechados há mais de 13 meses, com o histórico (D-S8-13). Os Resultados de meses além da guarda avisam "Dados de avisos apagados após 13 meses".
+    Uma academia que falha na rodada fica com `alert_settings.last_refresh_error_at`; vale olhar essa coluna depois das primeiras noites.
 
 ## Vercel
 > **Situação em 18/12/2026, tarde:**
