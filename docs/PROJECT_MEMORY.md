@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, madrugada — **Sprints 06a, 06b, design v2, 07a e 07b integradas em `develop`** (PRs #9 a #13, autorizados pelo fundador). Nenhum PR aberto. Próximo passo: plano da Sprint 08 para o fundador aprovar (não começar sem aprovação). Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, madrugada — **Sprints 06a, 06b, design v2, 07a e 07b integradas em `develop`** (PRs #9 a #13). **Plano da Sprint 08 escrito** (`docs/sprints/SPRINT_08_PLAN.md`, branch local `feature/sprint-08-plan`, sem push), esperando a aprovação do fundador e as respostas às decisões D-S8-0 a D-S8-14. Não começar a implementação antes. Retomar pela seção 0.
 
 ---
 
@@ -47,7 +47,7 @@
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Aprovar o plano da Sprint 08 quando o Claude apresentar.
+1. Aprovar o plano da Sprint 08 (`docs/sprints/SPRINT_08_PLAN.md`) e responder às decisões da seção 11 marcadas "antes de começar" (D-S8-0 a D-S8-4, D-S8-7 e D-S8-9).
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -63,7 +63,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). Próximo: apresentar o plano da Sprint 08 e parar para aprovação. Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). Próximo: o fundador aprova o plano da Sprint 08 (`docs/sprints/SPRINT_08_PLAN.md`); só então implementar, começando pela 08a se ele confirmar a D-S8-0. Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
