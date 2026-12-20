@@ -7,6 +7,7 @@ import {
   alertEventCount,
   alertStatus,
   alertUrl,
+  chooseFromMore,
   clickOpenWhatsApp,
   closeTestAlerts,
   holdRefresh,
@@ -65,8 +66,27 @@ test.describe("Sprint 08a — Ações", () => {
     const navInstructor = await openAppMenu(page);
     await expect(navInstructor.getByRole("link", { name: /^Ações/ })).toBeVisible();
     await expect(navInstructor.getByRole("link", { name: "Resultados" })).toHaveCount(0);
-    await page.goto(RESULTS_URL);
+    // Quem não vê os Resultados recebe 404 de verdade (o layout decide antes do streaming).
+    const response = await page.goto(RESULTS_URL);
+    expect(response?.status()).toBe(404);
     await expectNotFound(page);
+    expect((await page.goto(`${RESULTS_URL}/attendance_rate`))?.status()).toBe(404);
+  });
+
+  test("cada papel lê o que vê, e 'Todos' é a primeira pílula", async ({ page }) => {
+    await signIn(page, DEMO.financial, DEMO_PASSWORD, { next: ACTIONS_URL });
+    await expect(page.getByText("Você vê as mensalidades vencidas.")).toBeVisible();
+    const pills = page.getByRole("navigation", { name: "Filtrar avisos" }).getByRole("link");
+    await expect(pills.first()).toHaveAccessibleName(/^Todos/);
+    await expect(pills.first()).toHaveAttribute("aria-current", "page");
+
+    await page.context().clearCookies();
+    await signIn(page, DEMO.admin, DEMO_PASSWORD, { next: ACTIONS_URL });
+    await expect(
+      page.getByText(
+        "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).",
+      ),
+    ).toBeVisible();
   });
 
   test("A7: 'Abrir WhatsApp' só conta depois do 'Sim, mandei'", async ({ page }) => {
@@ -88,18 +108,30 @@ test.describe("Sprint 08a — Ações", () => {
     const firstName = student.fullName.split(/\s+/)[0]!;
     expect(decodeURIComponent(url)).toContain(firstName);
     await expect(card.getByText("Mandou a mensagem?")).toBeVisible();
-    await card.getByRole("button", { name: "Não mandei" }).click();
+    // A pergunta volta se a aba recarregar antes da resposta (sessionStorage).
+    await page.reload();
+    await expect(alertCard(page, id).getByText("Mandou a mensagem?")).toBeVisible();
+    await alertCard(page, id).getByRole("button", { name: "Não mandei" }).click();
     await expect(card.getByText("Mandou a mensagem?")).toHaveCount(0);
     expect(alertEventCount(id)).toBe(0);
+    await page.reload();
+    await expect(alertCard(page, id).getByText("Mandou a mensagem?")).toHaveCount(0);
 
-    // Abriu e mandou: uma ação, por WhatsApp.
-    await clickOpenWhatsApp(page, card);
-    await card.getByRole("button", { name: "Sim, mandei" }).click();
-    await expect(card.getByRole("status")).toBeVisible();
+    // Abriu e mandou: uma ação, por WhatsApp, com o resultado "Mensagem enviada".
+    await waitForHydration(alertCard(page, id).getByRole("link", { name: /Abrir WhatsApp/ }));
+    await clickOpenWhatsApp(page, alertCard(page, id));
+    await alertCard(page, id).getByRole("button", { name: "Sim, mandei" }).click();
+    await expect(alertCard(page, id).getByRole("status")).toBeVisible();
     await expect.poll(() => alertEventCount(id)).toBe(1);
-    expect(lastAction(id).channel).toBe("whatsapp");
+    expect(lastAction(id)).toMatchObject({ channel: "whatsapp", outcome: "message_sent" });
     // A ação não fecha o aviso: ele fecha sozinho quando o aluno treinar de novo.
     expect(alertStatus(id)).toBe("open");
+
+    // O cartão mostra o último contato, e o histórico diz o que aconteceu.
+    await page.reload();
+    await expect(alertCard(page, id)).toContainText(/Último contato: hoje, WhatsApp/);
+    await page.goto(alertUrl(id));
+    await expect(cardByTitle(page, "Histórico")).toContainText("Mensagem enviada pelo WhatsApp.");
   });
 
   test("A5: registrar contato com canal, resultado e nota, e ver no histórico", async ({
@@ -138,9 +170,9 @@ test.describe("Sprint 08a — Ações", () => {
 
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: ACTIONS_URL });
     const card = alertCard(page, id);
-    const snooze = card.getByRole("button", { name: /^Lembrar depois/ });
-    await waitForHydration(snooze);
-    await snooze.click();
+    // À mostra, só o botão principal e "Registrar contato"; o resto fica no "Mais".
+    await expect(card.getByRole("button", { name: /^Lembrar depois/ })).toHaveCount(0);
+    await chooseFromMore(page, card, "Lembrar depois");
     const form = card.getByRole("form", { name: `Lembrar depois: ${student.fullName}` });
     await form.getByRole("radio", { name: /^Em 3 dias/ }).check();
     await form.getByRole("button", { name: "Lembrar depois" }).click();
@@ -157,9 +189,7 @@ test.describe("Sprint 08a — Ações", () => {
 
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: ACTIONS_URL });
     const card = alertCard(page, id);
-    const dismiss = card.getByRole("button", { name: `Dispensar o aviso de ${student.fullName}` });
-    await waitForHydration(dismiss);
-    await dismiss.click();
+    await chooseFromMore(page, card, "Dispensar");
     const form = card.getByRole("form", { name: `Dispensar o aviso de ${student.fullName}` });
 
     // Sem motivo: não dispensa.
@@ -177,7 +207,9 @@ test.describe("Sprint 08a — Ações", () => {
     expect(alertStatus(id)).toBe("dismissed");
   });
 
-  test("A7: 'Não quer mensagens' na ficha tira o WhatsApp do aviso", async ({ page }) => {
+  test("A7: 'Não contatar pelo app' na ficha tira o WhatsApp e o 'Ligar' do aviso", async ({
+    page,
+  }) => {
     const student = seedStudent("adult");
     setOptOut("students", student.id, false);
     optOutsToRestore.push({ table: "students", id: student.id });
@@ -186,15 +218,19 @@ test.describe("Sprint 08a — Ações", () => {
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: `${DEMO_BASE}/students/${student.id}` });
     // O aviso aparece no topo da ficha.
     await expect(cardByTitle(page, "Avisos")).toContainText("Sem treinar");
-    const off = page.getByRole("switch", { name: /Não quer mensagens: desligado/ });
-    await waitForHydration(off);
-    await off.click();
-    await expect(page.getByRole("switch", { name: /Não quer mensagens: ligado/ })).toBeVisible();
+    const box = page.getByRole("checkbox", { name: /Não contatar pelo app/ });
+    await waitForHydration(box);
+    await expect(box).not.toBeChecked();
+    await box.check();
+    await expect(page.getByText("Fale pessoalmente.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("checkbox", { name: /Não contatar pelo app/ })).toBeChecked();
 
     await page.goto(ACTIONS_URL);
     const card = alertCard(page, id);
     await expect(card).toContainText("Pediu para não receber mensagens");
     await expect(card.getByRole("link", { name: /Abrir WhatsApp/ })).toHaveCount(0);
+    await expect(card.getByRole("link", { name: /^Ligar/ })).toHaveCount(0);
     // Registrar o contato pessoalmente continua possível.
     await expect(
       card.getByRole("button", { name: `Registrar contato com ${student.fullName}` }),
@@ -214,6 +250,11 @@ test.describe("Sprint 08a — Ações", () => {
       `A mensagem vai para ${guardian.fullName}, responsável legal.`,
     );
     await expect(card.getByRole("link", { name: /Abrir WhatsApp/ })).toBeVisible();
+    // O texto padrão fala com o responsável, sobre o aluno (UX-8).
+    const href = (await card.getByRole("link", { name: /Abrir WhatsApp/ }).getAttribute("href"))!;
+    const text = decodeURIComponent(new URL(href).searchParams.get("text") ?? "");
+    expect(text).toContain(`Oi, ${guardian.fullName.split(/\s+/)[0]}!`);
+    expect(text).toContain(`Sentimos falta de ${student.fullName.split(/\s+/)[0]} no treino`);
 
     // Responsável com "Não quer mensagens": sem WhatsApp, nem para o aluno.
     setOptOut("guardians", guardian.id, true);
@@ -235,7 +276,7 @@ test.describe("Sprint 08a — Ações", () => {
 
   test("Configurações → Ações: o dono muda o prazo; o admin só lê", async ({ page }) => {
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: ACTION_SETTINGS_URL });
-    const field = page.getByLabel("Dias sem treinar (dias)").first();
+    const field = page.getByLabel("Dias sem treinar", { exact: true }).first();
     await waitForHydration(field);
     const before = await field.inputValue();
     const next = before === "8" ? "7" : "8";
@@ -243,9 +284,9 @@ test.describe("Sprint 08a — Ações", () => {
     await page.getByRole("button", { name: "Salvar prazos" }).click();
     await expect(page.getByText("Configuração salva.")).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Dias sem treinar (dias)").first()).toHaveValue(next);
+    await expect(page.getByLabel("Dias sem treinar", { exact: true }).first()).toHaveValue(next);
     // Devolve o prazo de antes.
-    await page.getByLabel("Dias sem treinar (dias)").first().fill(before);
+    await page.getByLabel("Dias sem treinar", { exact: true }).first().fill(before);
     await page.getByRole("button", { name: "Salvar prazos" }).click();
     await expect(page.getByText("Configuração salva.")).toBeVisible();
 
@@ -285,6 +326,14 @@ test.describe("Sprint 08a — Resultados", () => {
     await expect(page.getByRole("region", { name: "Reengajamento" })).toContainText(
       "Observação, não causa",
     );
+    // Uma vez só por cartão (e nenhuma solta no pé da página).
+    await expect(page.locator("main").getByText(/^Observação, não causa/)).toHaveCount(2);
+    // O mês de hoje está em andamento.
+    await expect(
+      page.getByText("Mês em andamento: os números mudam até o último dia."),
+    ).toBeVisible();
+    // Nenhuma menção a "piloto".
+    await expect(page.locator("main")).not.toContainText(/piloto/i);
 
     await attendance.getByRole("link", { name: "Ver os registros de Frequência" }).click();
     await expect(page.getByRole("heading", { name: "Frequência", level: 1 })).toBeVisible();

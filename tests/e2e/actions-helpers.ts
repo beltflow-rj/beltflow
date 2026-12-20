@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { DEMO_ACADEMY_ID } from "./certificates-helpers";
-import { DEMO_BASE } from "./helpers";
+import { DEMO_BASE, waitForHydration } from "./helpers";
 import { psql } from "./site-helpers";
 
 // Sprint 08a — apoio dos specs das Ações (actions.spec.ts e actions-mobile.spec.ts).
@@ -172,4 +172,12 @@ export async function clickOpenWhatsApp(page: Page, card: Locator): Promise<stri
   const url = popup.url();
   await popup.close();
   return url;
+}
+
+/** Abre o menu "Mais" do cartão e escolhe uma opção (o menu fica num portal, fora do cartão). */
+export async function chooseFromMore(page: Page, card: Locator, option: string | RegExp) {
+  const more = card.getByRole("button", { name: /^Mais/ });
+  await waitForHydration(more);
+  await more.click();
+  await page.getByRole("menuitem", { name: option }).click();
 }
