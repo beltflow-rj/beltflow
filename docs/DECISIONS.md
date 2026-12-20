@@ -325,3 +325,16 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 | Ação do cartão de destaque | Só com dados reais: chamada aberta (continuar), próxima aula de hoje (abrir chamada), aulas já passadas (ver a frequência), sem aula (turmas ou alunos); o financeiro vai às mensalidades |
 | "Ações do dia" | Não criada: o DAL não tem ausentes nem experimentais por confirmar; a graduação já tem card próprio com números reais |
 | Tema escuro | Fica para depois; os tokens novos têm só valores mínimos no escuro |
+
+## Sprint 07a — portais (revisões de 19/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Ninguém confere o próprio vínculo, nem antes de ligar a conta | A revisão de segurança provou que um admin sozinho cadastrava a si mesmo como responsável de um menor, conferia o vínculo antes de aceitar o convite e continuava vendo o menor depois de sair da equipe. Agora: a conferência é recusada também quando o e-mail do cadastro do responsável é o e-mail de quem confere; o aceite apaga as conferências feitas pela própria conta; e o portal ignora uma conferência feita pela própria conta ligada. Migration `20261226000300` |
+| Quem criou o convite não pode aceitá-lo | Fecha o caminho "trocar o e-mail do aluno adulto pelo próprio, convidar e aceitar". Consequência: um dono que é também aluno ou pai precisa que outra pessoa da academia (admin) o convide. Erro `portal_invitation_own` |
+| Trocar o e-mail do cadastro desliga a conta | Vale para aluno e responsável: o acesso cai na hora e a pessoa do e-mail novo precisa de um convite novo (antes, a conta antiga voltava a ver o filho quando alguém conferia de novo). Exceção técnica: se o mesmo UPDATE troca e-mail e conta juntos (só o seed e a manutenção fazem isso), a conta nova fica |
+| Revogar o acesso do responsável apaga a conferência | Um convite novo para o mesmo cadastro exige conferir o vínculo de novo (aparelho perdido, disputa de guarda) |
+| Professor que é pai, sem conta no portal | Também não aprova graduação nem emite certificado do filho: o banco reconhece o responsável e o aluno pelo e-mail confirmado, além da conta ligada |
+| Respostas a quem é de outra academia | `verify_guardian_link` e `revoke_portal_invitation` respondem "não encontrado" a quem não é da academia do registro (não revelam se o id existe); quem é da academia sem o papel certo continua vendo "sem permissão" |
+| Frequência no portal | Só o período recente (até 91 dias antes do hoje da academia e até o dia seguinte, a folga do fuso), como diz a seção 3.4 do plano |
+| Aceite do convite leva sempre a `/portal` | O responsável cujo vínculo ainda não foi conferido via 404 logo depois de aceitar (achado do E2E); agora vê o aviso de espera. A conta sem nenhum acesso (ex.: aluno revogado) vê um aviso neutro, não o texto do responsável |
+| Beltinho duas vezes no Início do portal | Mantido como o plano pediu (Faixa e Guarda); o manual da marca pede uma vez por tela. **O fundador decide** |

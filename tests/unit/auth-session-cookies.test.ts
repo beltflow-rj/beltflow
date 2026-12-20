@@ -453,3 +453,39 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
     expect(http.SESSION_COOKIE_OPTIONS.secure).toBe(false);
   });
 });
+
+describe("Sair e entrar com outra conta (convite do portal)", () => {
+  function formRequest(next: string): NextRequest {
+    return new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}/auth/sign-out`, {
+      method: "POST",
+      headers: {
+        origin: env.NEXT_PUBLIC_SITE_URL,
+        host: "localhost:3000",
+        cookie: `${COOKIE}=${jar.cookies.get(COOKIE) ?? ""}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ next }).toString(),
+    });
+  }
+
+  it("o `next` deste site vai para o login", async () => {
+    stubNetwork(204);
+    const { POST } = await import("@/app/auth/sign-out/route");
+    const response = await POST(formRequest("/invite/portal/abc"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      `${env.NEXT_PUBLIC_SITE_URL}/login?next=${encodeURIComponent("/invite/portal/abc")}`,
+    );
+    expect(jar.cookies.has(COOKIE)).toBe(false);
+  });
+
+  it.each(["https://evil.test/x", "//evil.test", "/\\evil.test", ""])(
+    "`next` de fora (%s) é ignorado: login sem destino",
+    async (next) => {
+      stubNetwork(204);
+      const { POST } = await import("@/app/auth/sign-out/route");
+      const response = await POST(formRequest(next));
+      expect(response.headers.get("location")).toBe(`${env.NEXT_PUBLIC_SITE_URL}/login`);
+    },
+  );
+});

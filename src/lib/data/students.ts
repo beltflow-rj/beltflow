@@ -53,7 +53,17 @@ export type StudentListQuery = {
   status?: StudentStatus;
   page?: number;
   archived?: boolean;
+  /**
+   * Filtro "Acesso ao portal" (Sprint 07a): ativo é a conta ligada (students.profile_id);
+   * pendente e sem acesso dependem dos convites pendentes, que o DAL do portal entrega
+   * (`pendingIds`, ids de alunos desta academia; só uuids).
+   */
+  portal?: { state: "none" | "pending" | "active"; pendingIds: string[] };
 };
+
+/** Nenhum aluno tem este id: filtro vazio sem mandar `in.()` para o PostgREST. */
+const NO_STUDENT_ID = "00000000-0000-0000-0000-000000000000";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type StudentListPage = {
   items: StudentListItem[];
@@ -71,7 +81,7 @@ const LIST_COLUMNS =
 function filteredStudents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   academyId: string,
-  { q, status, archived = false }: StudentListQuery,
+  { q, status, archived = false, portal }: StudentListQuery,
   head: boolean,
 ) {
   let query = supabase
@@ -80,6 +90,17 @@ function filteredStudents(
     .eq("academy_id", academyId);
   query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (status) query = query.eq("status", status);
+  if (portal) {
+    const pending = portal.pendingIds.filter((id) => UUID_RE.test(id));
+    if (portal.state === "active") {
+      query = query.not("profile_id", "is", null);
+    } else if (portal.state === "pending") {
+      query = query.is("profile_id", null).in("id", pending.length ? pending : [NO_STUDENT_ID]);
+    } else {
+      query = query.is("profile_id", null);
+      if (pending.length) query = query.not("id", "in", `(${pending.join(",")})`);
+    }
+  }
   const term = q
     ? normalizeSearch(q)
         .replace(/[%_,()]/g, " ")

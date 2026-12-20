@@ -29,7 +29,7 @@ type ConfirmStepProps = {
 function CancelButton({ onClick }: { onClick: () => void }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="button" variant="ghost" className="h-10" disabled={pending} onClick={onClick}>
+    <Button type="button" variant="ghost" className="h-11" disabled={pending} onClick={onClick}>
       Cancelar
     </Button>
   );
@@ -72,7 +72,7 @@ export function ConfirmStep({
         ref={triggerRef}
         type="button"
         variant="outline"
-        className={cn("h-10", triggerClassName)}
+        className={cn("h-11", triggerClassName)}
         aria-label={triggerAriaLabel}
         autoFocus={autoFocusTrigger}
         onClick={open}
@@ -96,7 +96,7 @@ export function ConfirmStep({
         <SubmitButton
           ref={confirmRef}
           variant="destructive"
-          className="h-10"
+          className="h-11"
           pendingLabel={pendingLabel}
           aria-describedby={description ? descriptionId : undefined}
         >

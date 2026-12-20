@@ -42,6 +42,9 @@ const MIGRATIONS = [
   "supabase/migrations/20261224000200_certificate_candidates_student.sql",
   "supabase/migrations/20261224000300_certificates_review_fixes.sql",
   "supabase/migrations/20261225000100_audit_feed.sql",
+  "supabase/migrations/20261226000100_portal.sql",
+  "supabase/migrations/20261226000200_portal_today_pending.sql",
+  "supabase/migrations/20261226000300_portal_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -56,6 +59,12 @@ const MIGRATIONS = [
 // mutam a versão em vigor, nela.
 // SQL06B (Sprint 06b) cria audit_feed, audit_actors e o mapa do histórico: A01 a A11, pegas pelo
 // db-mirror (papéis) e pelo tests/unit/audit-map.test.ts (mapa, campos sensíveis e rótulos).
+// SQL07A (Sprint 07a) cria o portal e recria o lote do dia (pula o filho de quem chama): C03 passa
+// a mutar a versão em vigor, nela. P01 a P10: papéis das RPCs e da RLS dos convites (db-mirror)
+// e o mapa do histórico das colunas novas (audit-map). SQL07AT recria portal_overview,
+// portal_schedule e portal_contexts (o "hoje" e a linha pendente): P10 muta a versão em vigor, nela.
+// SQL07AR (correções das revisões da 07a) recria create_portal_invitation, revoke_portal_invitation
+// e verify_guardian_link: P01 a P03 mutam a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -71,6 +80,9 @@ const [
   _SQL06S,
   SQL06R,
   SQL06B,
+  SQL07A,
+  SQL07AT,
+  SQL07AR,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -490,7 +502,7 @@ const MUTATIONS = [
   ],
   [
     "C03 lote aceita o admin",
-    SQL06R,
+    SQL07A,
     "v_role := private.require_role(p_academy_id, array['owner', 'instructor']::public.academy_role[]);",
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
@@ -883,6 +895,67 @@ const MUTATIONS = [
     SQL06B,
     "('classes', 'settings', 'Turma', 'uma turma')",
     "('classes', 'turmas', 'Turma', 'uma turma')",
+  ],
+  // Sprint 07a: portais (papéis no db-mirror; mapa do histórico no audit-map.test.ts).
+  [
+    "P01 create_portal_invitation aceita o professor",
+    SQL07AR,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
+  ],
+  [
+    "P02 revoke_portal_invitation aceita o professor",
+    SQL07AR,
+    "perform private.require_role(v_inv.academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "P03 verify_guardian_link aceita o professor",
+    SQL07AR,
+    "perform private.require_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+  ],
+  [
+    "P04 RLS dos convites com o financeiro",
+    SQL07A,
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "P05 RLS dos convites sem o professor",
+    SQL07A,
+    "using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "using (private.has_academy_role(academy_id, array['owner', 'admin']::public.academy_role[]));",
+  ],
+  [
+    "P06 e-mail do convite liberado no mapa",
+    SQL07A,
+    "('portal_invitations', 'email', 'E-mail', false,",
+    "('portal_invitations', 'email', 'E-mail', true,",
+  ],
+  [
+    "P07 token do convite liberado no mapa",
+    SQL07A,
+    "('portal_invitations', 'token_hash', 'Código do convite', false,",
+    "('portal_invitations', 'token_hash', 'Código do convite', true,",
+  ],
+  [
+    "P08 quem conferiu o vínculo sem decisão no mapa",
+    SQL07A,
+    "  ('student_guardians', 'verified_by', 'Conferido por', false, false, 'text', null),\n",
+    "",
+  ],
+  [
+    "P09 convite do portal fora do mapa",
+    SQL07A,
+    "insert into private.audit_entities (entity, kind, label, noun) values\n  ('portal_invitations', 'students', 'Convite do portal', 'um convite do portal');\n",
+    "",
+  ],
+  [
+    "P10 portal_overview chama require_role (matriz da equipe)",
+    SQL07AT,
+    "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
+    "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_role public.academy_role := private.require_role(v_academy, array['owner']::public.academy_role[]);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
   ],
 ];
 

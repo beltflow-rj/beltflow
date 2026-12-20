@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { fromThisSite } from "@/lib/http/same-origin";
 import { SESSION_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/validations/schemas";
 
 /**
  * Quanto o "Sair" espera o servidor de autenticação revogar o token de renovação desta sessão.
@@ -11,6 +12,16 @@ import { createClient } from "@/lib/supabase/server";
  * no aparelho. Passado este tempo, a resposta sai do mesmo jeito e apaga os cookies.
  */
 const SIGN_OUT_SERVER_WAIT_MS = 3_000;
+
+/** O `next` do formulário, se for um caminho deste site; senão null (sem corpo, também null). */
+async function readNext(request: NextRequest): Promise<string | null> {
+  try {
+    const raw = (await request.formData()).get("next");
+    return typeof raw === "string" && raw ? safeNextPath(raw, "") || null : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * "Sair" (formulário do cabeçalho, POST nativo). É uma navegação de documento, e não uma Server
@@ -52,6 +63,10 @@ export async function POST(request: NextRequest) {
   const login = request.nextUrl.clone();
   login.pathname = "/login";
   login.search = "";
+  // "Sair e entrar com outra conta" (convite do portal): o login volta para o caminho pedido, se
+  // ele for deste site (safeNextPath); qualquer outro valor é ignorado.
+  const next = await readNext(request);
+  if (next) login.searchParams.set("next", next);
   const response = NextResponse.redirect(login, 303);
   // Expira com uma data no passado, e não com `maxAge: 0`: depois deste handler, o Next junta os
   // cookies da resposta com os que a biblioteca gravou (appendMutableCookies), relendo o

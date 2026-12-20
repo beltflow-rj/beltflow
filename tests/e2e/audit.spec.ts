@@ -68,21 +68,26 @@ test.describe("desktop", () => {
       await expect(page.locator("main")).not.toContainText(`Descrição secreta ${suffix}`);
 
       // Tipo "Pagamentos": o plano continua; "Alunos e responsáveis": some.
+      // O tipo fica em pílulas (links): um toque filtra.
       const filters = page.getByRole("navigation", { name: "Filtrar o histórico" });
       await waitForHydration(filters.getByRole("button", { name: "Filtrar" }));
-      await filters.getByLabel("Tipo").selectOption({ label: "Pagamentos" });
-      await filters.getByRole("button", { name: "Filtrar" }).click();
+      await filters.getByRole("link", { name: "Pagamentos", exact: true }).click();
       await expect(page).toHaveURL(/kind=payments/);
+      await expect(filters.getByRole("link", { name: "Pagamentos", exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
       await expect(rows(page).filter({ hasText: planName })).toHaveCount(1);
       await expect(filters).toContainText("Pagamentos");
 
-      await filters.getByLabel("Tipo").selectOption({ label: "Alunos e responsáveis" });
-      await filters.getByRole("button", { name: "Filtrar" }).click();
+      await filters.getByRole("link", { name: "Alunos e responsáveis", exact: true }).click();
       await expect(page).toHaveURL(/kind=students/);
       await expect(rows(page).filter({ hasText: planName })).toHaveCount(0);
 
       // Pessoa: só o que a professora do seed fez (o plano foi do dono).
-      await filters.getByLabel("Tipo").selectOption({ label: "Todos os tipos" });
+      await filters.getByRole("link", { name: "Todos os tipos", exact: true }).click();
+      await expect(page).not.toHaveURL(/kind=/);
+      await waitForHydration(filters.getByRole("button", { name: "Filtrar" }));
       await filters.getByLabel("Pessoa").selectOption({ label: "Professora Convidada (teste)" });
       await filters.getByRole("button", { name: "Filtrar" }).click();
       await expect(page).toHaveURL(/person=/);
@@ -262,7 +267,9 @@ test.describe("celular", () => {
     await open.click();
     const sheet = page.getByRole("dialog", { name: "Filtrar o histórico" });
     await expect(sheet).toBeVisible();
-    await sheet.getByLabel("Tipo").selectOption({ label: "Graduações e certificados" });
+    // O tipo, na folha, também é em pílulas (rádios com o rótulo como pílula).
+    await sheet.getByText("Graduações e certificados", { exact: true }).click();
+    await expect(sheet.getByRole("radio", { name: "Graduações e certificados" })).toBeChecked();
     await sheet.getByRole("button", { name: "Ver alterações" }).click();
     await expect(page).toHaveURL(/kind=graduation/);
     await expect(page.getByRole("button", { name: /Graduações e certificados/ })).toBeVisible();

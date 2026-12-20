@@ -130,6 +130,29 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   // Revisão do banco da 06a (20261224000300): número que já existe (o contador saiu do lugar).
   certificate_number_conflict:
     "O número do próximo certificado já está em uso. Nada foi emitido; avise o suporte da BeltFlow.",
+  // Sprint 07a — portal do aluno e do responsável (20261226000100_portal.sql)
+  portal_minor_no_account:
+    "Menores de 18 anos não têm conta no portal. Quem acompanha é o responsável legal, com o vínculo conferido pela academia.",
+  portal_invitation_invalid_kind: "Tipo de convite inválido. Atualize a página e tente de novo.",
+  portal_invitation_student_unavailable:
+    "Este aluno está cancelado ou arquivado e não pode ter acesso ao portal.",
+  portal_invitation_no_email:
+    "O cadastro não tem e-mail. Preencha o e-mail no cadastro antes de convidar para o portal.",
+  portal_invitation_already_linked: "Este cadastro já tem uma conta ligada ao portal.",
+  portal_invitation_pending:
+    "Já existe um convite do portal pendente para este cadastro. Revogue o atual para criar outro.",
+  portal_invitation_closed: "Este convite do portal já foi usado, revogado ou expirou.",
+  portal_invitation_invalid: "Convite do portal inválido.",
+  portal_invitation_email_mismatch:
+    "Este convite foi enviado para outro e-mail. Entre com a conta do e-mail que está no cadastro da academia.",
+  portal_invitation_account_linked:
+    "Esta conta já está ligada a outro cadastro nesta academia. Peça ajuda à academia.",
+  portal_invitation_terms_required:
+    "Para aceitar, leia e aceite os termos de uso e a política de privacidade.",
+  cannot_verify_own_link:
+    "Ninguém confere o próprio vínculo com um aluno. Outra pessoa da academia precisa fazer isso.",
+  portal_invitation_own:
+    "Quem criou o convite não pode aceitá-lo. Peça a outra pessoa da academia para convidar você.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/app/page-header";
 import { AuditFiltersForm } from "@/components/audit/audit-filters";
 import { AuditTimeline } from "@/components/audit/audit-timeline";
 import { auditHistoryPath, auditSummary } from "@/components/audit/view";
@@ -43,43 +44,45 @@ export default async function AuditHistoryPage({ params, searchParams }: Props) 
   const summary = auditSummary(filters, actors);
 
   return (
-    <div className="mt-2 grid gap-6">
-      <div className="min-w-0">
-        <Link
-          href={`/app/${academy.slug}/settings`}
-          className="text-primary -ml-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-semibold underline-offset-4 hover:underline"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          Configurações
-        </Link>
-        <h1 className="text-3xl break-words">Histórico de alterações</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Quem mudou o quê na academia, e quando. Observações, motivos, telefones e outros dados
-          pessoais aparecem só como alterados, sem o conteúdo.
-        </p>
-      </div>
+    <div className="grid gap-6 lg:gap-8">
+      <Link
+        href={`/app/${academy.slug}/settings`}
+        className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        Configurações
+      </Link>
 
-      <nav aria-label="Filtrar o histórico" className="grid min-w-0 gap-2">
+      <PageHeader
+        title="Histórico de alterações"
+        description="Quem mudou o quê na academia, e quando. Observações, motivos, telefones e outros dados pessoais aparecem só como alterados, sem o conteúdo."
+      />
+
+      <nav aria-label="Filtrar o histórico" className="grid min-w-0 gap-3">
         <AuditFiltersForm
           action={base}
           filters={filters}
           actors={actors}
           today={today}
           summary={summary}
+          defaultPeriod={parsed.isDefaultPeriod}
         />
         <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-sm">
           <span>{summary}</span>
           {filtered ? (
             <Link
               href={base}
-              className="text-primary inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+              className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
             >
               Limpar filtros
             </Link>
           ) : null}
         </p>
         {parsed.rejected ? (
-          <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
+          <div
+            role="status"
+            className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+          >
             <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
             <p>
               Filtro inválido. Escolha datas até hoje, com o início antes do fim e no máximo um ano

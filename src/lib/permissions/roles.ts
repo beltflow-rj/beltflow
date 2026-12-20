@@ -88,6 +88,10 @@ export const can = {
   editCertificateSettings: (r: AcademyRole) => r === "owner",
   // Sprint 06b (histórico de alterações): só o dono (D-S6-4). RPCs no bloco do fim do arquivo.
   seeAudit: (r: AcademyRole) => r === "owner",
+  // Sprint 07a (portal do aluno e do responsável): RPCs e RLS no bloco do fim do arquivo.
+  managePortalAccess: (r: AcademyRole) => MANAGERS.includes(r),
+  seePortalAccess: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  verifyGuardianLink: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -247,4 +251,20 @@ export function canRevokeCertificate(
 // O audit_logs não tem SELECT direto para ninguém da academia: a leitura é só pela RPC, que monta o
 // texto com o mapa de campos (negação por padrão). A Super Admin lê, pela mesma RPC com a academia
 // nula, só as linhas sem academia (fora da matriz da academia).
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 07a — portal do aluno e do responsável. Espelho das RPCs da equipe
+// (supabase/migrations/20261226000100_portal.sql; contrato em
+// docs/sprints/sprint-07/CONTRACT_07A.md; plano, seção 6):
+//   managePortalAccess   create_portal_invitation, revoke_portal_invitation,
+//                        revoke_portal_access                                 dono, admin (D-S7-4)
+//   seePortalAccess      situação do acesso na ficha e o filtro da lista        dono, admin, professor
+//   verifyGuardianLink   verify_guardian_link                                 dono, admin
+// O portal NÃO usa esta matriz: a conta do aluno ou do responsável não tem membership. A porta do
+// portal é requirePortal (src/lib/auth/portal.ts), e as RPCs portal_* e as do convite
+// (get_portal_invitation_preview, accept_portal_invitation) conferem a própria conta no banco
+// (private.portal_can_see_student, e-mail confirmado), sem private.require_role. Por isso elas
+// ficam fora do RPC_PERMISSION do db-mirror, que só cobre as RPCs que exigem papel da equipe; um
+// teste do db-mirror confere que nenhuma delas chama require_role.
 // ---------------------------------------------------------------------------

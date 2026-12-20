@@ -713,6 +713,56 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"portal_invitations": {
+                  Row: {
+                    "academy_id": string,"accepted_at": string | null,"accepted_by": string | null,"accepted_terms_version": string | null,"created_at": string,"created_by": string | null,"email": string,"expires_at": string,"guardian_id": string | null,"id": string,"kind": string,"revoked_at": string | null,"revoked_by": string | null,"student_id": string | null,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"accepted_at"?: string | null,"accepted_by"?: string | null,"accepted_terms_version"?: string | null,"created_at"?: string,"created_by"?: string | null,"email": string,"expires_at"?: string,"guardian_id"?: string | null,"id"?: string,"kind": string,"revoked_at"?: string | null,"revoked_by"?: string | null,"student_id"?: string | null,"token_hash": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"accepted_at"?: string | null,"accepted_by"?: string | null,"accepted_terms_version"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string,"expires_at"?: string,"guardian_id"?: string | null,"id"?: string,"kind"?: string,"revoked_at"?: string | null,"revoked_by"?: string | null,"student_id"?: string | null,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "portal_invitations_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "portal_invitations_academy_id_guardian_id_fkey"
+      columns: ["academy_id","guardian_id"]
+isOneToOne: false
+      referencedRelation: "guardians"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "portal_invitations_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "portal_invitations_accepted_by_fkey"
+      columns: ["accepted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "portal_invitations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "portal_invitations_revoked_by_fkey"
+      columns: ["revoked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"full_name": string,"id": string,"updated_at": string
@@ -729,14 +779,14 @@ isOneToOne: true
                   ]
                 },"student_guardians": {
                   Row: {
-                    "academy_id": string,"guardian_id": string,"is_legal_guardian": boolean,"linked_at": string,"linked_by": string | null,"relationship": Database["public"]['Enums']["guardian_relationship"],"student_id": string
+                    "academy_id": string,"guardian_id": string,"is_legal_guardian": boolean,"linked_at": string,"linked_by": string | null,"relationship": Database["public"]['Enums']["guardian_relationship"],"student_id": string,"verified_at": string | null,"verified_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"guardian_id": string,"is_legal_guardian"?: boolean,"linked_at"?: string,"linked_by"?: string | null,"relationship": Database["public"]['Enums']["guardian_relationship"],"student_id": string
+                    "academy_id": string,"guardian_id": string,"is_legal_guardian"?: boolean,"linked_at"?: string,"linked_by"?: string | null,"relationship": Database["public"]['Enums']["guardian_relationship"],"student_id": string,"verified_at"?: string | null,"verified_by"?: string | null
                   }
                   Update: {
-                    "academy_id"?: string,"guardian_id"?: string,"is_legal_guardian"?: boolean,"linked_at"?: string,"linked_by"?: string | null,"relationship"?: Database["public"]['Enums']["guardian_relationship"],"student_id"?: string
+                    "academy_id"?: string,"guardian_id"?: string,"is_legal_guardian"?: boolean,"linked_at"?: string,"linked_by"?: string | null,"relationship"?: Database["public"]['Enums']["guardian_relationship"],"student_id"?: string,"verified_at"?: string | null,"verified_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -754,6 +804,12 @@ isOneToOne: false
     },{
       foreignKeyName: "student_guardians_linked_by_fkey"
       columns: ["linked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_guardians_verified_by_fkey"
+      columns: ["verified_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -945,6 +1001,9 @@ isOneToOne: false
 "accept_invitation":
 { Args: { "p_token": string }; Returns: string
                            },
+"accept_portal_invitation":
+{ Args: { "p_terms_version": string,"p_token": string }; Returns: string
+                           },
 "add_student_note":
 { Args: { "p_body": string,"p_student_id": string }; Returns: string
                            },
@@ -1003,6 +1062,11 @@ isOneToOne: false
 "create_invitation":
 { Args: { "p_academy_id": string,"p_email": string,"p_role": Database["public"]['Enums']["academy_role"] }; Returns: string
                            },
+"create_portal_invitation":
+{ Args: { "p_academy_id": string,"p_kind": string,"p_target_id": string }; Returns: {
+              "expires_at": string,"invitation_id": string,"token": string
+            }[]
+                           },
 "create_student":
 { Args: { "p_academy_id": string,"p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
                            },
@@ -1025,6 +1089,11 @@ isOneToOne: false
               "academy_name": string,"email_hint": string,"role": Database["public"]['Enums']["academy_role"],"status": string
             }[]
                            },
+"get_portal_invitation_preview":
+{ Args: { "p_token": string }; Returns: {
+              "academy_name": string,"email_hint": string,"kind": string,"status": string
+            }[]
+                           },
 "graduation_eligibility":
 { Args: { "p_academy_id": string,"p_on": string,"p_student_id": string }; Returns: {
               "belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"birth_date": string,"criteria": Json,"declared_belt": Database["public"]['Enums']["belt_color"],"declared_degree": number,"degree": number,"full_name": string,"last_graduated_on": string,"reductions": Json,"situation": string,"status": Database["public"]['Enums']["student_status"],"step_kind": string,"student_id": string,"target_belt": Database["public"]['Enums']["belt_color"],"target_degree": number,"target_level_id": string,"track": Database["public"]['Enums']["belt_track"],"warnings": Json,"within_academy": boolean,"within_official": boolean,"year_age": number
@@ -1045,6 +1114,46 @@ isOneToOne: false
 "open_session":
 { Args: { "p_class_id": string,"p_duration_minutes": number,"p_schedule_id": string,"p_session_date": string,"p_start_time": string }; Returns: string
                            },
+"portal_attendance":
+{ Args: { "p_academy_slug": string,"p_from": string,"p_student_id": string,"p_to": string }; Returns: {
+              "class_name": string,"session_date": string,"starts_at": string,"status": Database["public"]['Enums']["attendance_status"]
+            }[]
+                           },
+"portal_certificate_snapshot":
+{ Args: { "p_academy_slug": string,"p_certificate_id": string }; Returns: {
+              "certificate_id": string,"number": string,"render_version": number,"snapshot": Json
+            }[]
+                           },
+"portal_certificates":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "belt": Database["public"]['Enums']["belt_color"],"certificate_id": string,"degree": number,"graduated_on": string,"is_kids_belt": boolean,"issued_on": string,"number": string
+            }[]
+                           },
+"portal_contexts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "academy_name": string,"academy_slug": string,"relation": string,"student_id": string,"student_name": string
+            }[]
+                           },
+"portal_graduations":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "approver_belt": Database["public"]['Enums']["belt_color"],"approver_degree": number,"approver_name": string,"belt": Database["public"]['Enums']["belt_color"],"degree": number,"graduated_on": string,"graduation_id": string,"kind": Database["public"]['Enums']["graduation_kind"],"track": Database["public"]['Enums']["belt_track"]
+            }[]
+                           },
+"portal_invoices":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "amount_cents": number,"competence": string,"due_on": string,"invoice_id": string,"overdue": boolean,"paid_cents": number,"payments": Json,"status": Database["public"]['Enums']["invoice_status"]
+            }[]
+                           },
+"portal_overview":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "absent_30d": number,"attendance_rate_30d": number,"attendance_rate_90d": number,"belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"degree": number,"full_name": string,"last_graduated_on": string,"next_class_duration_minutes": number,"next_class_name": string,"next_class_on": string,"next_class_starts_at": string,"next_invoice_amount_cents": number,"next_invoice_competence": string,"next_invoice_due_on": string,"next_invoice_id": string,"next_invoice_overdue": boolean,"next_invoice_paid_cents": number,"next_invoice_status": Database["public"]['Enums']["invoice_status"],"present_30d": number,"relation": string,"student_id": string,"today": string,"track": Database["public"]['Enums']["belt_track"],"weeks_streak": number
+            }[]
+                           },
+"portal_schedule":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "class_name": string,"duration_minutes": number,"starts_at": string,"today": string,"weekday": number
+            }[]
+                           },
 "record_attendance":
 { Args: { "p_entries": Json,"p_session_id": string }; Returns: number
                            },
@@ -1061,6 +1170,12 @@ isOneToOne: false
 { Args: { "p_certificate_id": string,"p_reason": string }; Returns: undefined
                            },
 "revoke_invitation":
+{ Args: { "p_invitation_id": string }; Returns: undefined
+                           },
+"revoke_portal_access":
+{ Args: { "p_academy_id": string,"p_kind": string,"p_target_id": string }; Returns: undefined
+                           },
+"revoke_portal_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
 "save_belt_system":
@@ -1134,6 +1249,9 @@ isOneToOne: false
                            },
 "update_student":
 { Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_phone": string,"p_student_id": string }; Returns: undefined
+                           },
+"verify_guardian_link":
+{ Args: { "p_guardian_id": string,"p_student_id": string }; Returns: undefined
                            },
 "void_graduation":
 { Args: { "p_graduation_id": string,"p_reason": string }; Returns: undefined

@@ -1,9 +1,13 @@
 "use client";
 
-import { CalendarDays, History } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { useState, useTransition } from "react";
 
+import { InitialsAvatar } from "@/components/app/app-shell";
+import { Beltinho } from "@/components/app/beltinho";
+import { StatIcon } from "@/components/app/stat-card";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { LoadMoreAuditResult } from "@/features/audit/actions";
 import {
   type AuditEntry,
@@ -42,7 +46,7 @@ function Changes({ entry }: { entry: AuditEntry }) {
       </ul>
       {hidden.length > 0 ? (
         <details className="mt-0.5">
-          <summary className="text-primary inline-flex min-h-11 cursor-pointer items-center font-semibold sm:min-h-0">
+          <summary className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 cursor-pointer items-center rounded-full font-bold outline-none focus-visible:ring-3">
             Mais {hidden.length} {hidden.length === 1 ? "campo" : "campos"}
           </summary>
           <ul className="grid gap-0.5">
@@ -62,27 +66,35 @@ function Entry({ entry }: { entry: AuditEntry }) {
   return (
     <li
       data-entry-id={entry.id}
-      className="grid grid-cols-[3.25rem_1fr] gap-x-3 border-b py-3 last:border-b-0 sm:grid-cols-[4rem_1fr]"
+      className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 px-4 py-4 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-6"
     >
-      <time
-        dateTime={entry.createdAt}
-        className="text-muted-foreground pt-0.5 text-sm tabular-nums"
-      >
-        {entry.time}
-      </time>
-      <div className="min-w-0">
-        <p className="wrap-anywhere">
-          <span className="font-semibold">{entry.actorName}</span> {entry.title}
+      <InitialsAvatar name={entry.actorName} className="size-10 sm:size-11" />
+      <div className="min-w-0 pt-0.5">
+        <p className="text-[0.9375rem] wrap-anywhere">
+          <span className="font-bold">{entry.actorName}</span> {entry.title}
           {entry.subject ? (
             <>
               {": "}
-              <span className="font-medium">{entry.subject}</span>
+              <span className="font-semibold">{entry.subject}</span>
             </>
           ) : null}
           .
         </p>
+        <time
+          dateTime={entry.createdAt}
+          className="text-muted-foreground mt-0.5 block text-sm tabular-nums sm:hidden"
+        >
+          {entry.time}
+        </time>
         <Changes entry={entry} />
       </div>
+      <time
+        dateTime={entry.createdAt}
+        aria-hidden
+        className="text-muted-foreground hidden pt-0.5 text-sm tabular-nums sm:block"
+      >
+        {entry.time}
+      </time>
     </li>
   );
 }
@@ -107,17 +119,17 @@ export function AuditTimeline({
 
   if (entries.length === 0) {
     return (
-      <div className="bg-card flex items-start gap-3 rounded-xl border p-4 text-sm">
-        <History className="text-muted-foreground mt-0.5 size-5 shrink-0" aria-hidden />
-        <div>
-          <p className="font-semibold">Nenhuma alteração encontrada.</p>
-          <p className="text-muted-foreground mt-1">
-            {filtered
-              ? "Nada com esses filtros. Tente outro período, outra pessoa ou outro tipo."
-              : "Quando alguém da equipe mudar algo na academia, a alteração aparece aqui."}
-          </p>
-        </div>
-      </div>
+      <Card className="items-center gap-0 px-6 py-8 text-center sm:py-10">
+        <Beltinho pose="duvida" size={136} decorative />
+        <h2 className="mt-2 text-xl font-extrabold tracking-[-0.02em]">
+          Nenhuma alteração encontrada.
+        </h2>
+        <p className="text-muted-foreground mt-2 max-w-[48ch] text-pretty">
+          {filtered
+            ? "Nada com esses filtros. Tente outro período, outra pessoa ou outro tipo."
+            : "Quando alguém da equipe mudar algo na academia, a alteração aparece aqui."}
+        </p>
+      </Card>
     );
   }
 
@@ -136,18 +148,24 @@ export function AuditTimeline({
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5 lg:gap-6">
       {groupAuditByDay(entries).map((group) => (
-        <section key={group.day} aria-labelledby={`dia-${group.day}`} className="grid gap-1">
-          <h2 id={`dia-${group.day}`} className="flex items-center gap-2 text-base font-semibold">
-            <CalendarDays className="text-muted-foreground size-4 shrink-0" aria-hidden />
-            <time dateTime={group.day}>{auditDayLabel(group.day, today)}</time>
-          </h2>
-          <ul className="bg-card rounded-xl border px-3 sm:px-4">
-            {group.entries.map((entry) => (
-              <Entry key={entry.id} entry={entry} />
-            ))}
-          </ul>
+        <section key={group.day} aria-labelledby={`dia-${group.day}`}>
+          <Card className="gap-0 py-0">
+            <div className="border-border/70 flex items-center gap-3 border-b px-4 py-3.5 sm:px-6">
+              <StatIcon tone="navy">
+                <CalendarDays />
+              </StatIcon>
+              <h2 id={`dia-${group.day}`} className="text-lg font-extrabold tracking-[-0.02em]">
+                <time dateTime={group.day}>{auditDayLabel(group.day, today)}</time>
+              </h2>
+            </div>
+            <ul className="divide-border/70 divide-y">
+              {group.entries.map((entry) => (
+                <Entry key={entry.id} entry={entry} />
+              ))}
+            </ul>
+          </Card>
         </section>
       ))}
 
@@ -156,7 +174,7 @@ export function AuditTimeline({
           <Button
             type="button"
             variant="outline"
-            className="h-11 px-4"
+            className="bg-card h-11 rounded-full px-5"
             disabled={pending}
             onClick={onLoadMore}
           >

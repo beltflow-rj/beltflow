@@ -1,10 +1,17 @@
 import { Archive, ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import {
+  parsePortalFilter,
+  PORTAL_FILTER_LABELS,
+  PORTAL_FILTERS,
+  type PortalFilter,
+} from "@/components/portal-access/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentsEmptyState } from "@/components/students/empty-state";
 import { StudentStatusBadge } from "@/components/students/status-badge";
@@ -12,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
+import { listPendingPortalStudentIds } from "@/lib/data/portal-access";
 import { getAcademySettings, listStudents } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
 import { can } from "@/lib/permissions/roles";
@@ -42,6 +50,32 @@ const ROW_GRID =
 /** Teto do ?page= da URL: números absurdos viram uma página alta e caem no redirecionamento. */
 const MAX_PAGE = 100_000;
 
+/** Pílula de filtro (status e acesso ao portal): azul-marinho quando escolhida. */
+function FilterPill({
+  href,
+  active,
+  children,
+}: {
+  href: string;
+  active: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
+        active
+          ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
+          : "bg-card ring-border hover:bg-muted text-foreground ring-1",
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export default async function StudentsPage({
   params,
   searchParams,
@@ -57,12 +91,21 @@ export default async function StudentsPage({
     ? (statusParam as StudentStatus)
     : undefined;
   const archived = one(sp.archived) === "1";
+  // Filtro "Acesso ao portal" (Sprint 07a): só para quem vê a situação (dono, admin, professor).
+  const seePortal = can.seePortalAccess(membership.role);
+  const portal = seePortal ? parsePortalFilter(sp.portal) : undefined;
   const page = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(one(sp.page) ?? "1", 10) || 1));
 
   const base = `/app/${academy.slug}/students`;
   const href = (next: Record<string, string | undefined>) => {
     const usp = new URLSearchParams();
-    const merged = { q: q || undefined, status, archived: archived ? "1" : undefined, ...next };
+    const merged = {
+      q: q || undefined,
+      status,
+      portal,
+      archived: archived ? "1" : undefined,
+      ...next,
+    };
     for (const [k, v] of Object.entries(merged)) if (v) usp.set(k, v);
     const s = usp.toString();
     return s ? `${base}?${s}` : base;
@@ -70,8 +113,17 @@ export default async function StudentsPage({
 
   // A faixa atual (student_belts, todos os papéis) falha sozinha: sem ela, a lista mostra a
   // faixa declarada, com o rótulo "declarada" e um aviso.
+  // Pendente e sem acesso dependem dos convites pendentes: só busca com o filtro em uso.
+  const pendingIds =
+    portal && portal !== "active" ? await listPendingPortalStudentIds(academy.id) : [];
   const [result, belts] = await Promise.all([
-    listStudents(academy.id, { q, status, page, archived }),
+    listStudents(academy.id, {
+      q,
+      status,
+      page,
+      archived,
+      portal: portal ? { state: portal, pendingIds } : undefined,
+    }),
     loadSection(getStudentBelts(academy.id)),
   ]);
   // Página além da última (link antigo, alunos arquivados nesse meio-tempo ou URL digitada):
@@ -80,6 +132,11 @@ export default async function StudentsPage({
     redirect(href({ page: result.pages > 1 ? String(result.pages) : undefined }));
   }
   const today = todayIn(settings.timezone);
+
+  const portalFilters: { label: string; value?: PortalFilter }[] = [
+    { label: "Todos" },
+    ...PORTAL_FILTERS.map((p) => ({ label: PORTAL_FILTER_LABELS[p], value: p })),
+  ];
 
   const filters: { label: string; value?: StudentStatus }[] = [
     { label: "Todos" },
@@ -94,6 +151,7 @@ export default async function StudentsPage({
           <>
             {result.total === 1 ? "1 aluno" : `${result.total} alunos`}
             {status ? ` com status ${STUDENT_STATUS_LABELS[status].toLowerCase()}` : ""}
+            {portal ? `, acesso ao portal: ${PORTAL_FILTER_LABELS[portal].toLowerCase()}` : ""}
             {q ? ` para "${q}"` : ""}
           </>
         }
@@ -107,6 +165,7 @@ export default async function StudentsPage({
       <div className="grid min-w-0 gap-4">
         <form role="search" action={base} className="flex min-w-0 gap-2 sm:max-w-xl">
           {status ? <input type="hidden" name="status" value={status} /> : null}
+          {portal ? <input type="hidden" name="portal" value={portal} /> : null}
           {archived ? <input type="hidden" name="archived" value="1" /> : null}
           <label htmlFor="busca" className="sr-only">
             Buscar por nome ou matrícula
@@ -132,25 +191,36 @@ export default async function StudentsPage({
 
         {/* Os filtros rolam dentro da própria faixa no celular: a página não rola na horizontal. */}
         <nav aria-label="Filtrar por status" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          {filters.map((f) => {
-            const active = f.value === status;
-            return (
-              <Link
+          {filters.map((f) => (
+            <FilterPill
+              key={f.label}
+              href={href({ status: f.value, page: undefined })}
+              active={f.value === status}
+            >
+              {f.label}
+            </FilterPill>
+          ))}
+        </nav>
+
+        {seePortal ? (
+          <nav
+            aria-label="Filtrar por acesso ao portal"
+            className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
+          >
+            <span className="text-muted-foreground shrink-0 pr-1 text-sm font-semibold">
+              Acesso ao portal
+            </span>
+            {portalFilters.map((f) => (
+              <FilterPill
                 key={f.label}
-                href={href({ status: f.value, page: undefined })}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
-                  active
-                    ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
-                    : "bg-card ring-border hover:bg-muted text-foreground ring-1",
-                )}
+                href={href({ portal: f.value, page: undefined })}
+                active={f.value === portal}
               >
                 {f.label}
-              </Link>
-            );
-          })}
-        </nav>
+              </FilterPill>
+            ))}
+          </nav>
+        ) : null}
       </div>
 
       {!belts.ok && result.items.length > 0 ? (
@@ -166,14 +236,14 @@ export default async function StudentsPage({
       {result.items.length === 0 ? (
         <StudentsEmptyState
           title={
-            q || status
+            q || status || portal
               ? "Nenhum aluno encontrado com esses filtros."
               : archived
                 ? "Nenhum aluno arquivado."
                 : "Nenhum aluno cadastrado ainda."
           }
           description={
-            q || status
+            q || status || portal
               ? "Confira a busca ou mostre todos os alunos."
               : archived
                 ? "Quando um aluno for arquivado, ele aparece aqui."
@@ -182,7 +252,7 @@ export default async function StudentsPage({
                   : "Quando a equipe cadastrar alunos, eles aparecem aqui."
           }
           action={
-            q || status ? (
+            q || status || portal ? (
               <Button asChild variant="outline" className="h-11 rounded-full px-5">
                 <Link href={archived ? `${base}?archived=1` : base}>Mostrar todos</Link>
               </Button>
