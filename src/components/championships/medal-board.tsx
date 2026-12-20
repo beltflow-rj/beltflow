@@ -14,18 +14,47 @@ const COLUMNS: { key: keyof MedalCounts; label: string; dot: string }[] = [
   { key: "participated", label: "Participou", dot: "bg-brand" },
 ];
 
-/** Os números do ano: medalhas por cor e participações (a soma das linhas do quadro). */
+/** As quatro contagens lado a lado, no celular (rótulo curto com o ponto da cor e o número). */
+function MedalCells({ counts, large = false }: { counts: MedalCounts; large?: boolean }) {
+  return (
+    <dl className="grid grid-cols-4 gap-2 text-center">
+      {COLUMNS.map((c) => (
+        <div key={c.key} className="bg-muted/40 grid gap-0.5 rounded-xl px-1 py-2">
+          <dt className="text-muted-foreground inline-flex items-center justify-center gap-1 text-[0.6875rem] font-semibold">
+            <span className={cn("size-2 shrink-0 rounded-full", c.dot)} aria-hidden />
+            {c.label}
+          </dt>
+          <dd
+            className={cn("font-extrabold tabular-nums", large ? "text-2xl leading-8" : "text-lg")}
+          >
+            {counts[c.key]}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Os números do ano: medalhas por cor e quem participou sem medalha (a soma das linhas do quadro),
+ * com os mesmos rótulos da tabela e da pílula do resultado ("Participou"). No celular, os quatro
+ * números ficam num cartão só, lado a lado, como nos cartões dos eventos: assim nenhum rótulo é
+ * cortado em 375 px.
+ */
 export function MedalTotals({ rows, year }: { rows: readonly MedalBoardRow[]; year: number }) {
   const total = medalTotals(rows);
   return (
-    <section
-      aria-label={`Totais de ${year}`}
-      className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
-    >
-      <StatCard title="Ouro" icon={<Medal />} tone="amber" value={total.gold} />
-      <StatCard title="Prata" icon={<Medal />} tone="navy" value={total.silver} />
-      <StatCard title="Bronze" icon={<Medal />} tone="orange" value={total.bronze} />
-      <StatCard title="Participações" icon={<Trophy />} tone="purple" value={total.participated} />
+    <section aria-label={`Totais de ${year}`} className="grid">
+      <div className="grid grid-cols-2 gap-3 max-sm:hidden sm:gap-4 lg:grid-cols-4">
+        <StatCard title="Ouro" icon={<Medal />} tone="amber" value={total.gold} />
+        <StatCard title="Prata" icon={<Medal />} tone="navy" value={total.silver} />
+        <StatCard title="Bronze" icon={<Medal />} tone="orange" value={total.bronze} />
+        <StatCard title="Participou" icon={<Trophy />} tone="purple" value={total.participated} />
+      </div>
+      <div className="bg-card shadow-card ring-foreground/[0.06] grid gap-3 rounded-2xl p-4 ring-1 sm:hidden">
+        <p className="text-[0.9375rem] font-bold">Total de {year}</p>
+        <MedalCells counts={total} large />
+      </div>
     </section>
   );
 }
@@ -117,17 +146,7 @@ export function MedalTable({
                 {formatChampionshipDates(r.startsOn, null)}
               </span>
             </div>
-            <dl className="grid grid-cols-4 gap-2 text-center">
-              {COLUMNS.map((c) => (
-                <div key={c.key} className="bg-muted/40 grid gap-0.5 rounded-xl px-1 py-2">
-                  <dt className="text-muted-foreground inline-flex items-center justify-center gap-1 text-[0.6875rem] font-semibold">
-                    <span className={cn("size-2 shrink-0 rounded-full", c.dot)} aria-hidden />
-                    {c.label}
-                  </dt>
-                  <dd className="text-lg font-extrabold tabular-nums">{r[c.key]}</dd>
-                </div>
-              ))}
-            </dl>
+            <MedalCells counts={r} />
           </li>
         ))}
       </ul>
