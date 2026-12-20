@@ -1,17 +1,18 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId, useOptimistic } from "react";
+import { useFormStatus } from "react-dom";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage } from "@/components/forms/form-parts";
 import type { FormAction } from "@/components/leads/types";
-import { SwitchTrack } from "@/components/ui/switch-track";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 /**
- * Interruptor "Não quer mensagens" (Sprint 08a) do aluno ou do responsável: só dono e admin veem.
- * Ligado, os avisos não oferecem WhatsApp para essa pessoa e sugerem falar pessoalmente. A ação já
- * vem com o valor de destino no bind; depois do envio a página é revalidada e o interruptor renasce
- * com o estado novo. Quem decide é a RPC set_contact_opt_out.
+ * Caixa "Não contatar pelo app (mensagem ou ligação)" (Sprint 08a) do aluno ou do responsável: só
+ * dono e admin veem. Marcada, os avisos não oferecem WhatsApp nem "Ligar" para essa pessoa e
+ * sugerem falar pessoalmente. Marcar ou desmarcar já salva (a caixa mostra o novo estado na hora e
+ * volta se o banco recusar); depois do envio a página é revalidada. Quem decide é a RPC
+ * set_contact_opt_out.
  */
 export function OptOutSwitch({
   optedOut,
@@ -23,32 +24,50 @@ export function OptOutSwitch({
   action: FormAction;
   who: string;
 }) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
-    settledAction(action),
-    initialActionState,
-  );
-  const label = `Não quer mensagens: ${optedOut ? "ligado" : "desligado"}`;
+  const [checked, setChecked] = useOptimistic(optedOut);
+  const settled = settledAction(action);
+  const [state, formAction] = useActionState<ActionState, FormData>(async (prev, formData) => {
+    setChecked(formData.get("value") === "on");
+    return settled(prev, formData);
+  }, initialActionState);
+  const id = useId();
   return (
     <form action={formAction} className="grid gap-2">
-      {/* O valor de destino: "on" liga; sem o campo, desliga (optOutSchema). */}
-      {optedOut ? null : <input type="hidden" name="value" value="on" />}
-      <SubmitButton
-        role="switch"
-        aria-checked={optedOut}
-        aria-label={`${label}. ${optedOut ? "Desligar" : "Ligar"} para ${who}`}
-        variant="ghost"
-        className="h-11 w-fit justify-start gap-3 px-2"
-        pendingLabel={optedOut ? "Desligando…" : "Ligando…"}
-      >
-        <SwitchTrack on={optedOut} />
-        {label}
-      </SubmitButton>
-      <p className="text-muted-foreground text-sm text-pretty">
-        {optedOut
-          ? "Os avisos não oferecem WhatsApp para esta pessoa. Fale pessoalmente."
-          : "Ligue quando a pessoa pedir para não receber mensagens da academia."}
+      <OptOutBox id={id} checked={checked} who={who} />
+      <p id={`${id}-hint`} className="text-muted-foreground text-sm text-pretty">
+        {checked
+          ? "Os avisos não oferecem mensagem nem ligação para esta pessoa. Fale pessoalmente."
+          : "Marque quando a pessoa pedir para não ser procurada pela academia por mensagem ou ligação."}
       </p>
       <FormMessage state={state} />
     </form>
+  );
+}
+
+/** A caixa em si: marcar envia o formulário ("on" marca; sem o campo, desmarca). */
+function OptOutBox({ id, checked, who }: { id: string; checked: boolean; who: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-[0.9375rem] font-semibold">
+      <input
+        type="checkbox"
+        name="value"
+        value="on"
+        checked={checked}
+        disabled={pending}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => e.currentTarget.form?.requestSubmit()}
+        className="accent-primary size-5 shrink-0 cursor-pointer"
+      />
+      <span>
+        Não contatar pelo app (mensagem ou ligação)
+        <span className="sr-only">: {who}</span>
+        {pending ? (
+          <span className="text-muted-foreground ml-2 text-sm font-normal" role="status">
+            Salvando…
+          </span>
+        ) : null}
+      </span>
+    </label>
   );
 }

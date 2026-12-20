@@ -267,7 +267,7 @@ export default async function StudentPage({
           Promise.all([studentAlerts(academy.id, id.data), getMessageTemplates(academy.id)]),
         )
       : emptySection(null),
-    // "Não quer mensagens": dono e admin. Sem leitura (coluna ausente, falha), sem interruptor.
+    // "Não quer mensagens": dono e admin. Sem leitura (coluna ausente, falha), sem a caixa.
     can.setContactOptOut(role)
       ? getContactOptOut(academy.id, "student", id.data).catch(() => null)
       : Promise.resolve(null),
@@ -512,8 +512,8 @@ export default async function StudentPage({
                 />
                 {minor ? (
                   <p className="text-muted-foreground text-sm">
-                    Para menor de 18 anos, as mensagens vão ao responsável legal: o interruptor dele
-                    fica na ficha do responsável.
+                    Para menor de 18 anos, as mensagens vão ao responsável legal: a caixa dele fica
+                    na ficha do responsável.
                   </p>
                 ) : null}
               </div>

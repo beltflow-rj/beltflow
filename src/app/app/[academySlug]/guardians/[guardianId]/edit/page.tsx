@@ -49,7 +49,7 @@ export default async function EditGuardianPage({
     getAcademySettings(academy.id),
     // Acesso ao portal e vínculos (Sprint 07a): falham sozinhos; o formulário continua.
     showPortal ? loadSection(getGuardianPortalAccess(academy.id, id.data)) : null,
-    // "Não quer mensagens" (Sprint 08a): dono e admin. Sem leitura, sem interruptor.
+    // "Não quer mensagens" (Sprint 08a): dono e admin. Sem leitura, sem a caixa.
     can.setContactOptOut(role)
       ? getContactOptOut(academy.id, "guardian", id.data).catch(() => null)
       : Promise.resolve(null),
