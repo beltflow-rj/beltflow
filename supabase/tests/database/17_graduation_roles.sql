@@ -268,12 +268,15 @@ select lives_ok($$ select public.set_graduation_approver('a1000000-0000-4000-800
   'set_graduation_approver: ligar de novo é idempotente');
 select is((select permissions from public.academy_memberships where id = 'a1000000-0000-4000-8000-000000000003'),
   array['graduation.approve']::text[], 'set_graduation_approver: a marca fica uma vez só no vínculo');
+-- O audit_logs não se lê direto desde a 06b (só pela RPC audit_feed): a conferência é como postgres.
+reset role;
 select results_eq(
   $$ select count(*)::int from public.audit_logs
      where entity = 'academy_memberships' and entity_id = 'a1000000-0000-4000-8000-000000000003' and action = 'update'
        and actor_id = '11111111-1111-4111-8111-111111111111'
        and new_data -> 'permissions' = '["graduation.approve"]'::jsonb and old_data -> 'permissions' = '[]'::jsonb $$,
   array[1], 'audit_logs: ligar a marca gera um registro (o segundo pedido não muda nada e não gera outro)');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select throws_ok($$ select public.set_graduation_approver('a1000000-0000-4000-8000-000000000004', true) $$,
   'P0001', 'approver_must_be_instructor', 'set_graduation_approver: admin não recebe a marca');
 select throws_ok($$ select public.set_graduation_approver('a1000000-0000-4000-8000-000000000006', true) $$,
@@ -308,6 +311,7 @@ reset role;
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select lives_ok($$ select public.set_graduation_approver('a1000000-0000-4000-8000-000000000003', false) $$,
   'set_graduation_approver: dono desliga a marca');
+reset role;
 select results_eq(
   $$ select count(*)::int from public.audit_logs
      where entity = 'academy_memberships' and entity_id = 'a1000000-0000-4000-8000-000000000003' and action = 'update'

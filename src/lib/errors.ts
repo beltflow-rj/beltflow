@@ -52,6 +52,9 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   reason_required: "Informe o motivo do cancelamento (de 3 a 300 caracteres).",
   invalid_attendance: "Não foi possível registrar: revise as marcações.",
   invalid_period: "Período inválido.",
+  // Sprint 06b — histórico de alterações
+  invalid_kind: "Tipo de alteração desconhecido.",
+  invalid_cursor: "Não foi possível carregar mais alterações. Atualize a página.",
   // Defesa contra a inversão de marcações (20261222000100): outra conta na mesma aba da chamada.
   session_changed:
     "Outra conta entrou neste aparelho, e a marcação não foi salva. Toque em Entrar de novo para voltar à sua conta.",

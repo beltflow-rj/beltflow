@@ -10,13 +10,15 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
 // papéis, RLS, idempotência, imutabilidade, modelo, Storage do logo e candidatos por aluno; e as
 // correções da revisão do banco (S70 em diante): lote só com as travadas, grau já emitido com a
 // marca desligada, reenvio do cancelado, número repetido, trava do modelo, TRUNCATE e autoemissão.
+// Sprint 06b (arquivos 02 e 28, S82 a S106): leitura direta do audit_logs, quem vê, isolamento,
+// plataforma, mapa com negação por padrão, cursor, período, filtros, textos e índice.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -712,6 +714,160 @@ alter table public.certificates add constraint certificates_graduation_id_fkey
   ],
 ];
 
+// Sprint 06b (arquivos 02 e 28): leitura direta do audit_logs, quem vê, isolamento, plataforma,
+// mapa com negação por padrão, cursor estável, período, filtros, textos e índice.
+const FEED = "public.audit_feed(uuid, date, date, uuid, text, text)";
+const ACTORS = "public.audit_actors(uuid)";
+const CHANGES = "private.audit_changes(text, text, jsonb, jsonb, text)";
+const ACTOR_NAME = "private.audit_actor_name(uuid, uuid)";
+const AUDIT = [
+  [
+    "S82 policy de volta: dono e admin leem o audit_logs",
+    `create policy audit_logs_select on public.audit_logs for select to authenticated using (true);
+grant select on public.audit_logs to authenticated;`,
+  ],
+  [
+    "S83 SELECT direto de volta (só o grant)",
+    "grant select on public.audit_logs to authenticated;",
+  ],
+  [
+    "S84 audit_feed aceita o admin",
+    replaceInFunction(
+      "S84",
+      FEED,
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S85 audit_actors aceita o admin",
+    replaceInFunction(
+      "S85",
+      ACTORS,
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S86 audit_feed sem o filtro da academia",
+    replaceInFunction("S86", FEED, "or a.academy_id = $1)", "or true)"),
+  ],
+  [
+    "S87 linhas da plataforma no histórico da academia",
+    replaceInFunction(
+      "S87",
+      FEED,
+      "(($1::uuid is null and a.academy_id is null) or a.academy_id = $1)",
+      "(a.academy_id is null or a.academy_id = $1)",
+    ),
+  ],
+  [
+    "S88 histórico da plataforma sem conferir a Super Admin",
+    replaceInFunction(
+      "S88",
+      FEED,
+      "if not private.is_platform_admin() then raise exception 'forbidden'; end if;\n    v_tz",
+      "v_tz",
+    ),
+  ],
+  [
+    "S89 observação liberada no mapa",
+    "update private.audit_field_map set show_value = true where column_name = 'notes';",
+  ],
+  [
+    "S90 telefone liberado no mapa",
+    "update private.audit_field_map set show_value = true where column_name = 'phone';",
+  ],
+  [
+    "S91 coluna fora do mapa mostra o conteúdo",
+    replaceInFunction(
+      "S91",
+      CHANGES,
+      "coalesce(m.show_value, false)",
+      "coalesce(m.show_value, true)",
+    ),
+  ],
+  [
+    "S92 cursor ignorado",
+    replaceInFunction(
+      "S92",
+      FEED,
+      "and ($6::timestamptz is null or (a.created_at, a.id) < ($6, $7))",
+      "",
+    ),
+  ],
+  [
+    "S93 cursor sem o desempate pelo id",
+    replaceInFunction("S93", FEED, "(a.created_at, a.id) < ($6, $7)", "a.created_at < $6"),
+  ],
+  [
+    "S94 período sem o limite de 366 dias",
+    replaceInFunction("S94", FEED, " or v_to - v_from > 365", ""),
+  ],
+  [
+    "S95 filtro por tipo ignorado",
+    replaceInFunction("S95", FEED, "and ($5::text[] is null or a.entity = any ($5))", ""),
+  ],
+  [
+    "S96 filtro por pessoa ignorado",
+    replaceInFunction("S96", FEED, "and ($4::uuid is null or a.actor_id = $4)", ""),
+  ],
+  [
+    "S97 tipo desconhecido aceito",
+    replaceInFunction("S97", FEED, "raise exception 'invalid_kind';", "null;"),
+  ],
+  [
+    "S98 conta removida vira Sistema",
+    replaceInFunction("S98", ACTOR_NAME, "then 'Conta removida'", "then 'Sistema'"),
+  ],
+  [
+    "S99 a pessoa da plataforma aparece com o nome",
+    replaceInFunction(
+      "S99",
+      ACTOR_NAME,
+      "then 'Equipe BeltFlow'",
+      "then (select p.full_name from public.profiles p where p.id = p_actor_id)",
+    ),
+  ],
+  [
+    "S100 sem o índice (academy_id, actor_id, created_at)",
+    "drop index public.audit_logs_academy_actor_idx;",
+  ],
+  [
+    "S101 pessoas do filtro de outra academia",
+    replaceInFunction(
+      "S101",
+      ACTORS,
+      "where a.academy_id = p_academy_id and a.actor_id > t.actor_id",
+      "where a.actor_id > t.actor_id",
+    ),
+  ],
+  ["S102 anônimo executa audit_feed", `grant execute on function ${FEED} to anon;`],
+  ["S103 mapa legível pela API", "grant select on private.audit_field_map to authenticated;"],
+  [
+    "S104 nome de quem é de fora da academia aparece",
+    replaceInFunction(
+      "S104",
+      ACTOR_NAME,
+      "where m.academy_id = p_academy_id and m.user_id = p_actor_id)",
+      "where m.user_id = p_actor_id)",
+    ),
+  ],
+  [
+    "S105 enum desconhecido aparece cru",
+    replaceInFunction(
+      "S105",
+      "private.audit_format(jsonb, text, text, text)",
+      "'valor não reconhecido');",
+      "v_text);",
+    ),
+  ],
+  [
+    "S106 fim do período sem teto",
+    replaceInFunction("S106", FEED, "\n     or v_to > v_today + 1 then", " then"),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -757,6 +913,11 @@ const GROUPS = [
     sprint: "06a",
     files: ["18_graduation_rules", "26_certificates", "27_certificates_review"],
     sabotages: CERTIFICATES,
+  },
+  {
+    sprint: "06b",
+    files: ["02_tenant_isolation", "28_audit_feed"],
+    sabotages: AUDIT,
   },
 ];
 
