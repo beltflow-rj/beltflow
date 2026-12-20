@@ -32,3 +32,21 @@ Isolamento por UUID conhecido sem falhas (portal, outra academia, plataforma). D
 | BD-B6 | Baixo | Faixa e divisão de idade declaradas não conferem com o aluno | **Mantido**: dado declarado, como no regulamento de cada evento |
 | BD-B7 | Baixo | `competition_results` sem índice com `academy_id`; `athletes_count` calculado para todo o catálogo antes de filtrar | Índice `(academy_id, entry_id)`; filtrar antes de contar |
 | BD-T1–T6 | Lacunas | Mutações que passariam: filtro de ano do `medal_board`, cancelado no `record_`, cancelado no portal, `count(distinct)`, arquivado no `clear_`, `audit_subject` | pgTAP e sabotagens novas para cada uma |
+
+## 3. UX (revisão independente com 202 capturas em `captures-08b/`, 20/12/2026)
+Sem rolagem lateral em 375 px, no máximo uma ação laranja por tela, 404 corretos por papel. Bons: aviso de conferência calmo, recusa de peso e de `http://` bem explicada, portal claro para um pai, formulários da 08b mantêm os valores depois de erro.
+
+| # | Nível | Achado | Correção decidida |
+|---|---|---|---|
+| UX-A1 | Alto | "Novo interessado" (07b) perde Turma, Período e Como chegou depois de um erro | Remontar o formulário com os valores devolvidos (`key={formKey(state)}`), como na 08b; E2E |
+| UX-M1 | Médio | Inscrição sem aluno mostra "Identificador inválido." | "Escolha o aluno." |
+| UX-M2 | Médio | Evento já começado: o laranja continua sendo "Inscrever aluno" e o formulário vem antes dos atletas | Depois do início, atletas e resultados primeiro; inscrição recolhida e sem laranja |
+| UX-M3 | Médio | Professor não entende por que alguns atletas não têm controles | Nota curta na linha: "Aluno de outra turma: só a equipe dele muda" |
+| UX-M4 | Médio | "Participações" cortado no quadro em 375 px; rótulo diferente de "Participou" | Um rótulo só, sem corte |
+| UX-M5 | Médio | No celular, o primeiro evento só aparece no fim da primeira tela | Filtros recolhidos em "Filtrar (n)" no celular |
+| UX-M6 | Médio | Nomes iguais no seletor de alunos | Faixa e número de matrícula ao lado do nome (com a lista de candidatos vinda do banco, SEG-B4) |
+| UX-B1 | Baixo | Alvos pequenos: nome do atleta (23 px) e links da lista de prova | 44 px |
+| UX-B2 | Baixo | Lista de prova: o link leva o nome da turma junto; "Presenças: sim" | Link só no nome; rótulo natural |
+| UX-B3 | Baixo | Portal: mesmo evento em dois cartões (peso e absoluto); "Kids" em inglês | Agrupar por evento; manter "Kids" (nome usado nas federações), revisto pelo fundador |
+| UX-B4 | Baixo | Ficha do aluno sem link para o evento | Link para a ficha do evento |
+| UX-B5 | Baixo | Subtítulo "Outro. Já realizado." seco | Frase natural |
