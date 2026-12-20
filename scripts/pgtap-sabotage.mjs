@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -23,6 +23,7 @@
 // deduplicação, funil, conversão, anonimização, auditoria mascarada, Storage do logo e isolamento;
 // S214 em diante, as correções da revisão (enchente, prefixo largo, consentimento, controle); S238
 // em diante, a conversão da criança com o responsável (correções de UX).
+// Sprint 08a (arquivos 01, 34 e 35, S247 a S300): avisos e resultados.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -193,7 +194,8 @@ const SPRINT_04 = [
     "S20 elegibilidade sem o filtro de academia",
     replaceInFunction(
       "S20",
-      "public.graduation_eligibility(uuid, uuid, date)",
+      // Desde a 08a o cálculo mora em private.graduation_eligibility_rows (o público é o invólucro).
+      "private.graduation_eligibility_rows(uuid, uuid, date)",
       "where s.academy_id = p_academy_id\n      and (case when p_student_id is null",
       "where true\n      and (case when p_student_id is null",
     ),
@@ -227,7 +229,7 @@ const SPRINT_04 = [
       ),
       replaceInFunction(
         "S23b",
-        "public.graduation_eligibility(uuid, uuid, date)",
+        "private.graduation_eligibility_rows(uuid, uuid, date)",
         "a.status = 'present'",
         "a.status in ('present', 'excused')",
       ),
@@ -1888,6 +1890,463 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
   ],
 ];
 
+// Sprint 08a (arquivos 01, 34 e 35, S247 a S300): avisos e resultados. Acessos, os sinais e as bordas
+// dos prazos, deduplicação e episódio, fechamento com evidência, silêncio, dispensa, papéis (tabela 6)
+// e o filtro do professor, contato (menor, "não quer mensagens"), trava de 10 minutos, configurações,
+// guarda de 13 meses e os 8 indicadores com a lista de prova.
+const CORE = "private.refresh_alerts_core(uuid, date, timestamptz, boolean)";
+const ACTIONS = [
+  ["S247 alerts com SELECT direto", "grant select on public.alerts to authenticated;"],
+  [
+    "S248 escrita direta no histórico do aviso",
+    "grant insert on public.alert_events to authenticated;",
+  ],
+  [
+    "S249 anon lista avisos",
+    "grant execute on function public.list_alerts(uuid, text, uuid, boolean) to anon;",
+  ],
+  [
+    "S250 experimental gera aviso de ausência",
+    replaceInFunction(
+      "S250",
+      CORE,
+      "where s.academy_id = p_academy_id and s.status = 'active' and s.archived_at is null",
+      "where s.academy_id = p_academy_id and s.status in ('active', 'experimental') and s.archived_at is null",
+    ),
+  ],
+  [
+    "S251 ausência conta aula cancelada",
+    replaceInFunction(
+      "S251",
+      CORE,
+      "and cs.status <> 'cancelled' and cs.session_date <= p_today",
+      "and cs.session_date <= p_today",
+    ),
+  ],
+  [
+    "S252 falta conta como presença",
+    replaceInFunction(
+      "S252",
+      CORE,
+      "where a.academy_id = p_academy_id and cs.academy_id = p_academy_id and a.status = 'present'",
+      "where a.academy_id = p_academy_id and cs.academy_id = p_academy_id and a.status in ('present', 'absent')",
+    ),
+  ],
+  [
+    "S253 aviso leve só depois do prazo (> no lugar de >=)",
+    replaceInFunction(
+      "S253",
+      CORE,
+      "and p_today - lp.last_on >= v_s.absence_short_days;",
+      "and p_today - lp.last_on > v_s.absence_short_days;",
+    ),
+  ],
+  [
+    "S254 possível abandono só depois do prazo",
+    replaceInFunction(
+      "S254",
+      CORE,
+      "select case when p_today - lp.last_on >= v_s.absence_long_days",
+      "select case when p_today - lp.last_on > v_s.absence_long_days",
+    ),
+  ],
+  [
+    "S255 o leve não vira possível abandono",
+    replaceInFunction(
+      "S255",
+      CORE,
+      "then 'absence_long' else a2.kind end as new_kind",
+      "then 'absence_short' else a2.kind end as new_kind",
+    ),
+  ],
+  [
+    "S256 chave da ausência sem o episódio",
+    replaceInFunction(
+      "S256",
+      CORE,
+      "select x.kind, 'absence:' || s.id || ':' || lp.last_on,",
+      "select x.kind, 'absence:' || s.id,",
+    ),
+  ],
+  [
+    "S257 abertura sem on conflict",
+    replaceInFunction("S257", CORE, "on conflict (academy_id, dedupe_key) do nothing", ""),
+  ],
+  [
+    "S258 fatura cancelada abre aviso",
+    replaceInFunction(
+      "S258",
+      CORE,
+      "where i.academy_id = p_academy_id and i.status in ('open', 'partial')",
+      "where i.academy_id = p_academy_id and i.status in ('open', 'partial', 'cancelled')",
+    ),
+  ],
+  [
+    "S259 lead em quarentena abre aviso",
+    replaceInFunction(
+      "S259",
+      CORE,
+      "where l.academy_id = p_academy_id and l.stage = 'new' and not l.suspected_spam",
+      "where l.academy_id = p_academy_id and l.stage = 'new'",
+    ),
+  ],
+  [
+    "S260 turma com menos de 4 aulas",
+    replaceInFunction("S260", CORE, "st.sessions >= 4", "st.sessions >= 3"),
+  ],
+  [
+    "S261 certificado pendente sem o prazo",
+    replaceInFunction(
+      "S261",
+      CORE,
+      "and g.graduated_on <= p_today - v_s.certificate_pending_days",
+      "and true",
+    ),
+  ],
+  [
+    "S262 certificado emitido não fecha o aviso",
+    replaceInFunction(
+      "S262",
+      CORE,
+      "and not exists (select 1 from public.certificates c where c.graduation_id = g.id and c.revoked_at is null)",
+      "and true",
+    ),
+  ],
+  [
+    "S263 fechamento com ação não vira done",
+    replaceInFunction(
+      "S263",
+      "private.close_alert(uuid, text, jsonb, boolean, timestamptz)",
+      "e.alert_id = a.id and e.kind = 'action') then 'done'",
+      "e.alert_id = a.id and false) then 'done'",
+    ),
+  ],
+  [
+    "S264 dispensado reabre",
+    replaceInFunction(
+      "S264",
+      CORE,
+      "and a.status in ('done', 'resolved', 'expired')",
+      "and a.status in ('done', 'resolved', 'expired', 'dismissed')",
+    ),
+  ],
+  [
+    "S265 silêncio não volta na data",
+    replaceInFunction(
+      "S265",
+      CORE,
+      "a.status = 'snoozed' and a.snoozed_until <= p_today",
+      "a.status = 'snoozed' and a.snoozed_until < p_today",
+    ),
+  ],
+  [
+    "S266 professor vê a ausência de todos",
+    replaceInFunction(
+      "S266",
+      "private.alert_in_scope(text, uuid, public.academy_role, text[], uuid, date)",
+      "(p_role <> 'instructor' or",
+      "(true or",
+    ),
+  ],
+  [
+    "S267 matrícula encerrada conta para o professor",
+    replaceInFunction(
+      "S267",
+      "private.alert_in_scope(text, uuid, public.academy_role, text[], uuid, date)",
+      "(e.ends_on is null or e.ends_on >= p_today)",
+      "true",
+    ),
+  ],
+  [
+    "S268 admin vê pronto para avaliação",
+    replaceInFunction(
+      "S268",
+      "private.alert_kinds_for(public.academy_role, boolean)",
+      "when p_role = 'admin' then array['absence_short',",
+      "when p_role = 'admin' then array['graduation_ready', 'absence_short',",
+    ),
+  ],
+  [
+    "S269 financeiro vê ausência",
+    replaceInFunction(
+      "S269",
+      "private.alert_kinds_for(public.academy_role, boolean)",
+      "when p_role = 'financial' then array['invoice_overdue']",
+      "when p_role = 'financial' then array['invoice_overdue', 'absence_short']",
+    ),
+  ],
+  [
+    "S270 professor sem a marca vê pronto para avaliação",
+    replaceInFunction(
+      "S270",
+      "private.alert_kinds_for(public.academy_role, boolean)",
+      "when p_role = 'instructor' then array['absence_short', 'absence_long', 'certificate_pending']",
+      "when p_role = 'instructor' then array['absence_short', 'absence_long', 'certificate_pending', 'graduation_ready']",
+    ),
+  ],
+  [
+    "S271 ação em aviso fechado",
+    replaceInFunction(
+      "S271",
+      "public.act_on_alert(uuid, text, text, text)",
+      "if v_alert.status not in ('open', 'snoozed') then raise exception 'alert_closed'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S272 ação sem conferir o escopo do papel",
+    replaceInFunction(
+      "S272",
+      "public.act_on_alert(uuid, text, text, text)",
+      "if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;",
+      "",
+    ),
+  ],
+  [
+    'S273 dispensa "outro" sem nota',
+    replaceInFunction(
+      "S273",
+      "public.dismiss_alert(uuid, text, text)",
+      "or (p_reason = 'other' and v_note is null)",
+      "",
+    ),
+  ],
+  [
+    "S274 silêncio de 31 dias",
+    replaceInFunction(
+      "S274",
+      "public.snooze_alert(uuid, date)",
+      "p_until > v_today + 30",
+      "p_until > v_today + 31",
+    ),
+  ],
+  [
+    "S275 aviso de outra academia não se esconde",
+    replaceInFunction(
+      "S275",
+      "private.alert_row(uuid, boolean)",
+      "if not found or not private.is_academy_member(v_alert.academy_id) then",
+      "if not found then",
+    ),
+  ],
+  [
+    "S276 prazo leve maior que o de abandono passa",
+    replaceInFunction(
+      "S276",
+      "public.save_alert_settings(uuid, jsonb)",
+      "     >= coalesce((v_new ->> 'absence_long_days')::integer, v_cur.absence_long_days) then",
+      "     >= 1000 then",
+    ),
+  ],
+  [
+    "S277 admin configura os avisos",
+    replaceInFunction(
+      "S277",
+      "public.save_alert_settings(uuid, jsonb)",
+      "array['owner']::public.academy_role[]",
+      "array['owner', 'admin']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S278 modelo não sobe a versão",
+    replaceInFunction(
+      "S278",
+      "public.save_message_template(uuid, text, text)",
+      "version = public.message_templates.version + 1",
+      "version = public.message_templates.version",
+    ),
+  ],
+  [
+    'S279 financeiro marca "não quer mensagens"',
+    replaceInFunction(
+      "S279",
+      "public.set_contact_opt_out(text, uuid, boolean)",
+      "array['owner', 'admin']::public.academy_role[]",
+      "array['owner', 'admin', 'financial']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S280 mensagem do menor vai a ele",
+    replaceInFunction(
+      "S280",
+      "private.alert_student_contact(uuid)",
+      "if not private.is_minor(v_s.birth_date, v_s.academy_id) then",
+      "if true then",
+    ),
+  ],
+  [
+    'S281 "não quer mensagens" ignorado',
+    // Sem quebra de linha nos trechos: a migration pode estar com CRLF na cópia de trabalho.
+    [
+      replaceInFunction(
+        "S281a",
+        "private.alert_student_contact(uuid)",
+        "'phone', case when not v_s.contact_opt_out then v_s.phone end,",
+        "'phone', v_s.phone,",
+      ),
+      replaceInFunction(
+        "S281b",
+        "private.alert_student_contact(uuid)",
+        "'whatsapp_allowed', not v_s.contact_opt_out and v_s.phone is not null,",
+        "'whatsapp_allowed', v_s.phone is not null,",
+      ),
+    ].join("\n"),
+  ],
+  [
+    "S282 responsável não legal recebe",
+    replaceInFunction(
+      "S282",
+      "private.alert_student_contact(uuid)",
+      "where sg.student_id = p_student_id and sg.is_legal_guardian",
+      "where sg.student_id = p_student_id",
+    ),
+  ],
+  [
+    "S283 limpeza sem os 13 meses",
+    replaceInFunction(
+      "S283",
+      "public.purge_old_alerts()",
+      "a.closed_at < now() - interval '13 months'",
+      "a.closed_at < now()",
+    ),
+  ],
+  ["S284 histórico do aviso mutável", "drop trigger alert_events_guard on public.alert_events;"],
+  [
+    "S285 sem a trava de 10 minutos",
+    replaceInFunction(
+      "S285",
+      "public.refresh_academy_alerts(uuid, boolean)",
+      "interval '10 minutes'",
+      "interval '0 minutes'",
+    ),
+  ],
+  [
+    "S286 qualquer papel força a atualização",
+    replaceInFunction(
+      "S286",
+      "public.refresh_academy_alerts(uuid, boolean)",
+      "if coalesce(p_force, false) and v_role <> 'owner' then raise exception 'forbidden'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S287 configuração sem filtro de academia",
+    "alter policy alert_settings_select on public.alert_settings using (true);",
+  ],
+  [
+    "S288 frequência dos resultados conta a justificada",
+    replaceInFunction(
+      "S288",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "and cs.session_date between p_month and v_end and a.status in ('present', 'absent');",
+      "and cs.session_date between p_month and v_end;",
+    ),
+  ],
+  [
+    "S289 inadimplência conta a fatura cancelada",
+    replaceInFunction(
+      "S289",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "i.competence = p_month and i.status <> 'cancelled'",
+      "i.competence = p_month",
+    ),
+  ],
+  [
+    "S290 conversão conta quem só virou experimental",
+    replaceInFunction(
+      "S290",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "where e.student_id = l.converted_student_id and e.to_status = 'active'",
+      "where e.student_id = l.converted_student_id",
+    ),
+  ],
+  [
+    "S291 situação num instante inclui a mudança daquele instante",
+    replaceInFunction(
+      "S291",
+      "private.student_status_at(public.students, timestamptz)",
+      "e.changed_at < p_at",
+      "e.changed_at <= p_at",
+    ),
+  ],
+  [
+    "S292 reengajamento em 3 dias",
+    replaceInFunction(
+      "S292",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "cs.session_date between f.acted_on and least(f.acted_on + 14, p_today)) as returned",
+      "cs.session_date between f.acted_on and least(f.acted_on + 3, p_today)) as returned",
+    ),
+  ],
+  [
+    "S293 recebido após lembrete conta o estorno",
+    replaceInFunction(
+      "S293",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "and p.reversed_at is null\n      and p.paid_on between f.acted_on",
+      "\n      and p.paid_on between f.acted_on",
+    ),
+  ],
+  [
+    "S294 avaliações contam a anulada",
+    replaceInFunction(
+      "S294",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "where g.academy_id = p_academy_id and g.voided_at is null and g.kind <> 'starting_point'",
+      "where g.academy_id = p_academy_id and g.kind <> 'starting_point'",
+    ),
+  ],
+  [
+    "S295 professor vê os resultados",
+    replaceInFunction(
+      "S295",
+      "public.academy_results(uuid, date)",
+      "array['owner', 'admin']::public.academy_role[]",
+      "array['owner', 'admin', 'instructor']::public.academy_role[]",
+    ),
+  ],
+  [
+    "S296 frequência dos resultados sem filtro de academia",
+    replaceInFunction(
+      "S296",
+      "private.results_rows(uuid, date, date, timestamptz)",
+      "where cs.academy_id = p_academy_id and a.academy_id = p_academy_id and cs.status <> 'cancelled'",
+      "where cs.status <> 'cancelled'",
+    ),
+  ],
+  [
+    "S297 resultados de mês futuro",
+    replaceInFunction(
+      "S297",
+      "private.results_check_month(uuid, date)",
+      "     or p_month > date_trunc('month', private.today_in(p_academy_id))::date then",
+      " then",
+    ),
+  ],
+  [
+    "S298 pronto para avaliação sem o cálculo da Sprint 04",
+    replaceInFunction("S298", CORE, "where e.situation = 'ready'", "where e.situation is not null"),
+  ],
+  [
+    "S299 get_alert sem conferir o escopo",
+    replaceInFunction(
+      "S299",
+      "public.get_alert(uuid)",
+      "if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;",
+      "",
+    ),
+  ],
+  [
+    "S300 alert_history sem conferir o escopo",
+    replaceInFunction(
+      "S300",
+      "public.alert_history(uuid)",
+      "if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;",
+      "",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -1954,6 +2413,11 @@ const GROUPS = [
     sprint: "07b",
     files: ["01_rls_baseline", "31_crm_site", "32_crm_site_review", "33_crm_conversion_guardian"],
     sabotages: CRM_SITE,
+  },
+  {
+    sprint: "08a",
+    files: ["01_rls_baseline", "34_actions", "35_results"],
+    sabotages: ACTIONS,
   },
 ];
 

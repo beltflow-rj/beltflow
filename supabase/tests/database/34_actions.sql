@@ -10,7 +10,7 @@
 -- H. Configurações e modelos. I. "Não quer mensagens". J. Guarda (13 meses). K. A10: isolamento.
 -- Cada academia, usuário, turma e aluno nasce aqui; nada depende do seed.
 begin;
-select plan(181);
+select plan(188);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'acoes.dono.a@beltflow.test');
@@ -333,7 +333,15 @@ select is((select count(*)::int from public.alerts where subject_id in (pg_temp.
            pg_temp.id('i_paid'), pg_temp.id('l_recent'), pg_temp.id('l_contacted'), pg_temp.id('l_spam'),
            pg_temp.id('t_boa'), pg_temp.id('t_poucas'), pg_temp.id('g_cert2'))), 0,
   'B13: fatura de 2 dias, cancelada e paga; lead recente, contatado e em quarentena; turma boa e de 3 aulas: nenhum aviso');
-select is(pg_temp.run('2026-06-15', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'B14: em B, um aviso (o aluno de B)');
+-- As bordas dos prazos, em B (última presença em 01/05): 6 dias nada; 7 leve; 14 leve; 15 possível abandono.
+select is(pg_temp.run('2026-05-07', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 0, 'B14: 6 dias sem treinar: nenhum aviso');
+select is(pg_temp.run('2026-05-08', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'B15: 7 dias: abre o aviso');
+select is((select kind from public.alerts where academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 'absence_short', 'B16: leve');
+select is(pg_temp.run('2026-05-15', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 0, 'B17: 14 dias: continua leve');
+select is(pg_temp.run('2026-05-16', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'B18: 15 dias: vira possível abandono');
+select is((select kind || ':' || (details ->> 'escalated_on') from public.alerts where academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  'absence_long:2026-05-16', 'B19: no mesmo aviso, com a data');
+select is(pg_temp.run('2026-06-15', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 0, 'B20: em B, depois, nada muda (um aviso só)');
 
 -- G. A2: idempotência e o índice único ------------------------------------------------------
 select is(pg_temp.run(), 0, 'G1: rodar de novo no mesmo dia não muda nada');
@@ -764,7 +772,13 @@ reset role;
 insert into vals select 'audit_before', count(*)::text from public.audit_logs where entity = 'alert_settings';
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select ok(public.refresh_academy_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true) >= 0, 'G4: o dono força a atualização');
+reset role;
+update public.alerts set status = 'snoozed', snoozed_until = pg_temp.v('today')::date where id = pg_temp.id('al_overdue');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select is(public.refresh_academy_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 0, 'G5: sem forçar, menos de 10 minutos depois: sai sem mudar nada');
+reset role;
+select is((pg_temp.a(pg_temp.id('al_overdue'))).status, 'snoozed', 'G5b: nem o silêncio vencido (a trava segurou a rodada)');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select ok((select last_refreshed_at = now() from public.alert_settings where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
   'G6: a atualização grava o instante (a trava de 10 minutos)');
 select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
