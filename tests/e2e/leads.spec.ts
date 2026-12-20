@@ -230,7 +230,7 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
          join public.guardians g on g.id = sg.guardian_id
         where s.id = '${studentId}'`,
     );
-    expect(rows.trim()).toBe(`active|${lead.name}|${lead.phoneDigits}|${lead.email}|mother|t`);
+    expect(rows.trim()).toBe(`active|${lead.name}|${lead.phoneDigits}|${lead.email}|mother|true`);
     expect(await leadById(id)).toMatchObject({
       stage: "converted",
       full_name: null,
