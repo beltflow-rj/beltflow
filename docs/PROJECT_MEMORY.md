@@ -50,7 +50,10 @@
 - Plano `docs/sprints/SPRINT_08_PLAN.md` **aprovado como está** (D-S8-0 a D-S8-14 com a recomendação; registro em `docs/DECISIONS.md`). Contrato `docs/sprints/sprint-08/CONTRACT_08A.md`.
 - Branches locais: `feature/sprint-08-plan` (plano, saiu do `develop` `fc6a1ac`) → `feature/sprint-08a-actions` (pasta principal).
 - Frentes em paralelo (mesma pasta, arquivos separados): BANCO (migrations `20261228000100_actions.sql` e `000200_results.sql`, pgTAP 34 e 35, sabotagens do grupo `08a`, perf `actions_refresh.mjs`, tipos), APP (permissões, DAL, mensagens, métricas, Server Actions, erros), TELAS (Ações, Resultados, Configurações → Ações, menu, destaque da Visão geral, painéis nas fichas, E2E `actions*.spec.ts`). Só a BANCO usa o banco.
-- Depois: integração e verificação pelo coordenador, revisões (segurança, banco, UX com capturas em `docs/sprints/sprint-08/captures-08a/`), correções, relatório `docs/sprints/SPRINT_08A.md`. A 08b (campeonatos) vem depois.
+- **Feito:** as três frentes integradas; E2E corrigido (187 passaram, 15 pulados, duas vezes); revisões de segurança (0 crítico/alto, 1 médio), banco (4 altos, 8 médios) e UX (136 capturas em `docs/sprints/sprint-08/captures-08a/`). Achados e a lista de correção em `docs/sprints/sprint-08/REVIEWS_08A.md`; decisões em `docs/DECISIONS.md`, seção "Sprint 08a — ações e resultados".
+- **Em andamento:** frentes FIX-BANCO (itens 1–25, migration `20261228000400_actions_review_fixes.sql`, pgTAP 37) e FIX-TELAS (itens 26–41, E2E e capturas `-depois`). Depois: verificação final, relatório `docs/sprints/SPRINT_08A.md`.
+- **08b:** contrato pronto em `docs/sprints/sprint-08/CONTRACT_08B.md`; branch `feature/sprint-08b-championships` sai da 08a quando ela fechar.
+- **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
 ### 0.5 Pendências do fundador (consolidado)
 1. Nada bloqueando agora: o plano da Sprint 08 foi aprovado; ao fim da 08a, aprovar o relatório e autorizar push e PR.
