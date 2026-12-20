@@ -352,3 +352,17 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 
 ### ADR-0012 — Porta da equipe BeltFlow no conteúdo do site (D-S7-6)
 - **Decisão:** o texto e o logo do site são editados pela equipe BeltFlow (`platform_admins`) por `platform_save_academy_site`, que toca só `academy_sites` e o logo daquela academia, auditada com o ator. O dono publica e despublica; dono e admin escolhem as turmas que aparecem.
+
+## Sprint 07b — site e CRM (revisões de 19/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Inundação do formulário | Acima de 200 pedidos em 24 h por academia, tudo vai para a quarentena, que guarda os **500 mais recentes** (o mais antigo sai; antes, o pedido novo era descartado em silêncio). Pedidos em quarentena não entram no histórico de alterações. **Risco real, corrigido no plano:** um atacante com muitos IPs ainda põe até ~200 pedidos falsos por dia na lista principal; os limites por IP (5 em 10 min, 20 por dia) e por bloco IPv6 /48 (60 por dia) seguram isso. Se acontecer no piloto, o próximo passo é o Turnstile (D-S7-9), com a sua decisão |
+| IP do visitante | Na Vercel, `x-real-ip` e depois o primeiro valor de `x-forwarded-for` (a Vercel sobrescreve); o `x-vercel-forwarded-for` não é lido. Fora da Vercel, em produção, o formulário **não grava** sem IP confiável (o IP fixo só vale em desenvolvimento ou com `LEAD_ALLOW_FIXED_IP=1`) |
+| Tempo mínimo assinado | O instante em que a página foi montada vem assinado pelo servidor (HMAC); envio sem assinatura válida, com menos de 3 s ou mais de 24 h é tratado como robô (resposta de sucesso, nada gravado) |
+| Pedido repetido em 24 h | Só junta ao lead existente quando o contato, "para quem" e o primeiro nome da criança batem; senão cria um lead novo (o pai que pede para si e depois para o filho). O evento guarda os campos não pessoais do pedido novo; no máximo 3 por lead em 24 h; lead em quarentena não junta |
+| Versão do aceite | O banco só aceita versões conhecidas do texto de consentimento (`private.site_consent_versions()`); um teste confere que a do app está na lista |
+| Caracteres invisíveis | Textos do lead e do site recusam caracteres de controle e de inversão de direção (mensagem, nota e "sobre" aceitam quebra de linha) |
+| Perdido reaberto | Volta para "Contatado" sem a aula antiga (data e turma limpas) |
+| O usuário logado não executa `public_site` | Só o anônimo; o site usa um cliente sem cookies, e a prévia da equipe lê pelas tabelas da academia |
+| Resultado do contato | Lista fechada: "Conversamos", "Não atendeu", "Deixei recado" |
+| Conteúdo extra no site | A revisão de UX sugeriu "aula experimental gratuita?", "o que levar", foto do tatame e filiação para dar credibilidade. **Não feito**: D-S7-14 deixou fotos e conteúdo extra para depois do piloto. **O fundador decide** se entra antes |
