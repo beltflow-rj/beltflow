@@ -8,7 +8,7 @@
 --   H. BD-B5/B6, motivo de 3 a 300  I. reativação (SEG-B3, BD-T5)  J. BD-B7 (LGPD na suspensa)
 --   K. SEG-B6/BD-T7 (TRUNCATE)  L. BD-M1/BD-T9 (conta apagada)  M. contrato com as telas.
 begin;
-select plan(141);
+select plan(142);
 select set_config('beltflow.test_today', '2027-01-10', true);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
@@ -121,6 +121,9 @@ create function pg_temp.mrr_of(p_ids uuid[]) returns bigint language sql stable 
   select coalesce(sum(private.platform_discounted_cents(s.price_cents, s.discount_cents, s.discount_percent, s.discount_until,
                                                         '2027-01-10')), 0)::bigint
   from public.platform_subscriptions s where s.academy_id = any (p_ids) $$;
+create function pg_temp.events_by_seq(p text) returns uuid[] language sql stable security definer as $$
+  select array_agg(e.id order by e.created_at desc, e.seq desc) from public.platform_subscription_events e
+  where e.academy_id = pg_temp.id(p) $$;
 create function pg_temp.candidates() returns bigint language sql stable security definer as $$
   select count(*) from private.platform_invoice_candidates('2027-01-01', null, '2027-01-10') $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
@@ -301,6 +304,8 @@ select results_eq($$ select reason from public.platform_academy_events(pg_temp.i
 select is((select count(*)::int from (select distinct created_at from public.platform_academy_events(pg_temp.id('O'))) d),
   (select count(*)::int from public.platform_academy_events(pg_temp.id('O'))),
   'G14 (UX-B5): eventos da mesma transação têm horários diferentes (ordem da gravação)');
+select is((select array_agg(e.id order by o) from public.platform_academy_events(pg_temp.id('O')) with ordinality e (id, kind, f, t, r, a, n, c, o)),
+  pg_temp.events_by_seq('O'), 'G14b (UX-B5): a lista desempata pela ordem de gravação (seq), da mais nova para a mais antiga');
 reset role;
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 create temporary table feed_o on commit drop as select * from public.audit_feed(pg_temp.id('O'));

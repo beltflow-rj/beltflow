@@ -27,6 +27,7 @@
 --   BD-B6   só a versão atual do plano pode ser escolhida.
 --   BD-B7   pedidos de titular (LGPD) continuam na academia suspensa: porta própria
 --           private.require_privacy_role (papel sem o guarda), exceção explícita no teste B5.
+--   UX-B5   eventos desempatados pela ordem de gravação (seq) em platform_academy_events.
 --   SEG-B3  academia suspensa antes da 09a volta para pilot ao ser reativada.
 --   SEG-B6  TRUNCATE bloqueado nas seis tabelas da cobrança (gatilho e sem grant ao service_role).
 --   Motivo  de 3 a 300 caracteres.
@@ -91,8 +92,11 @@ alter table public.platform_invoices drop constraint platform_invoices_academy_p
 create unique index platform_invoices_academy_period_idx on public.platform_invoices (academy_id, period)
   where status <> 'cancelled';
 
--- UX-B5: eventos da mesma transação ficam na ordem em que foram gravados.
+-- UX-B5: eventos com o mesmo horário ficam na ordem em que foram gravados (seq) e os da mesma
+-- transação ganham horários diferentes (clock_timestamp).
 alter table public.platform_subscription_events alter column created_at set default clock_timestamp();
+alter table public.platform_subscription_events add column seq bigint generated always as identity;
+create index platform_subscription_events_academy_seq_idx on public.platform_subscription_events (academy_id, created_at desc, seq desc);
 
 -- SEG-B6: TRUNCATE bloqueado nas seis tabelas (eventos, faturas e pagamentos já tinham a trava).
 create trigger platform_subscriptions_no_truncate before truncate on public.platform_subscriptions
@@ -759,7 +763,7 @@ begin
   if v_sub.stored_status <> 'suspended' then raise exception 'platform_status_transition_invalid'; end if;
   select e.from_value into v_before from public.platform_subscription_events e
   where e.academy_id = p_academy_id and e.kind = 'status_change' and e.to_value = 'suspended'
-  order by e.created_at desc, e.id desc limit 1;
+  order by e.created_at desc, e.seq desc limit 1;
   v_to := case
     when v_before is null or v_before = 'pilot' then 'pilot'
     when v_sub.trial_ends_on is not null and v_sub.trial_ends_on >= private.platform_today()
@@ -784,6 +788,27 @@ where s.stored_status = 'suspended'
 -- -----------------------------------------------------------------------------
 -- 7. Leitura
 -- -----------------------------------------------------------------------------
+-- UX-B5: eventos da academia, do mais novo para o mais antigo, desempatados pela ordem de gravação.
+create or replace function public.platform_academy_events(p_academy_id uuid)
+returns table (id uuid, kind text, from_value text, to_value text, reason text, actor_id uuid, actor_name text,
+               created_at timestamptz)
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform private.require_platform_admin();
+  if not exists (select 1 from public.academies a where a.id = p_academy_id) then raise exception 'not_found'; end if;
+  return query
+  select e.id, e.kind, e.from_value, e.to_value, e.reason, e.actor_id,
+         case when e.actor_id is null then 'Sistema'
+              else coalesce((select nullif(btrim(p.full_name), '') from public.profiles p where p.id = e.actor_id),
+                            'Equipe BeltFlow') end,
+         e.created_at
+  from public.platform_subscription_events e
+  where e.academy_id = p_academy_id
+  order by e.created_at desc, e.seq desc;
+end;
+$$;
+
 -- UX-M4: a prévia da geração (as mesmas regras, nada gravado). Só a plataforma.
 create function public.preview_platform_invoices(p_period date, p_academy_id uuid default null)
 returns table (academy_id uuid, name text, slug text, amount_cents integer, due_on date)
