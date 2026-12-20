@@ -109,9 +109,9 @@ describe("listAlerts", () => {
       },
     ]);
     expect(state.fromCalls).toEqual([]);
-    // Ordem: por tipo (ausência antes de mensalidade), depois o mais antigo.
-    expect(items.map((a) => a.id)).toEqual([ALERT, ALERT_2]);
-    expect(items[0]).toMatchObject({
+    // Ordem: por urgência (mensalidade antes de "sem treinar"), depois o fato mais antigo.
+    expect(items.map((a) => a.id)).toEqual([ALERT_2, ALERT]);
+    expect(items[1]).toMatchObject({
       kind: "absence_short",
       subjectType: "student",
       studentId: STUDENT,
@@ -119,8 +119,8 @@ describe("listAlerts", () => {
       contact: { target: "student", whatsappAllowed: true, blockedReason: null },
     });
     // numeric em texto vira número; chave desconhecida do details some.
-    expect(items[1]!.details.amountCents).toBe(18000);
-    expect(items[0]!.details).not.toHaveProperty("extra");
+    expect(items[0]!.details.amountCents).toBe(18000);
+    expect(items[1]!.details).not.toHaveProperty("extra");
   });
 
   it("padrão: só abertos, sem filtro", async () => {

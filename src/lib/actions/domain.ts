@@ -15,6 +15,21 @@ export const ALERT_KINDS = [
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
+/**
+ * A ordem de urgência (list_alerts ordena assim; a Visão geral mostra o primeiro): quem pode estar
+ * indo embora, dinheiro, quem chegou e espera resposta; depois o que pode esperar uns dias. Espelho
+ * do array de private.alert_urgency_order (tests/unit/db-mirror.test.ts compara).
+ */
+export const ALERT_URGENCY_ORDER = [
+  "absence_long",
+  "invoice_overdue",
+  "lead_unattended",
+  "absence_short",
+  "certificate_pending",
+  "graduation_ready",
+  "class_low_attendance",
+] as const satisfies readonly AlertKind[];
+
 export const ALERT_STATUSES = [
   "open",
   "snoozed",

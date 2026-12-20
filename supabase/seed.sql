@@ -895,21 +895,22 @@ begin
       where bs.academy_id = v_academy and bs.track = 'adults' and l.belt = 'purple'),
     0::smallint, v_today - 10, null, null, 'Justificativa fictícia de demonstração do seed.');
 
-  -- A atualização (como o dono, forçada) e as situações de exemplo.
+  -- A rodada completa (a da madrugada: com "pronto para avaliação") e as situações de exemplo.
   perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-  perform public.refresh_academy_alerts(v_academy, true);
+  perform private.refresh_alerts_core(v_academy, v_today, now(), true);
   -- Silenciado: o possível abandono da Lívia, por 3 dias.
   select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.student_id = v_ids[2]
     and a.kind = 'absence_long';
-  perform public.snooze_alert(v_alert, v_today + 3);
+  perform public.snooze_alert(v_academy, v_alert, v_today + 3);
   -- Feito: contato registrado no aviso do interessado e no CRM; a atualização fecha com a evidência.
   select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.subject_id = v_lead;
-  perform public.act_on_alert(v_alert, 'whatsapp', 'reached', 'Mensagem fictícia: vem na quinta.');
+  perform public.act_on_alert(v_academy, v_alert, 'whatsapp', 'reached', 'Mensagem fictícia: vem na quinta.');
   perform public.add_lead_event(v_lead, 'contact_attempt', 'whatsapp', 'reached', null);
-  perform public.refresh_academy_alerts(v_academy, true);
+  perform private.refresh_alerts_core(v_academy, v_today, now(), true);
+  update public.alert_settings set last_refreshed_at = now(), graduation_refreshed_on = v_today where academy_id = v_academy;
   -- Dispensado: a mensalidade vencida mais antiga, já resolvida fora do app.
   select a.id into v_alert from public.alerts a where a.academy_id = v_academy and a.kind = 'invoice_overdue'
     and a.status = 'open' order by (a.details ->> 'due_on'), a.id limit 1;
-  perform public.dismiss_alert(v_alert, 'handled_elsewhere', null);
+  perform public.dismiss_alert(v_academy, v_alert, 'handled_elsewhere', null);
   perform set_config('request.jwt.claims', '', true);
 end $$;

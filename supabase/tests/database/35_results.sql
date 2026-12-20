@@ -36,7 +36,8 @@ create function pg_temp.today() returns date language sql stable as $$ select va
 --   s3: experimental em fev, ativo em 05/03.      → fora da retenção; nova matrícula
 --   s4: experimental em 18/03, ativo em 20/03.    → nova matrícula (e o lead convertido conta)
 --   s5: experimental em 18/03, continua.          → o lead convertido NÃO conta
---   s6: afastado em 20/02, ativo de novo em 10/03 → fora da retenção; nova matrícula
+--   s6: afastado em 20/02, ativo de novo em 10/03 → fora da retenção; a volta de afastamento NÃO é
+--       matrícula nova (decisão do coordenador na revisão da 08a)
 --   s7: cadastro antigo, sem histórico, ativo.    → retenção pela situação atual
 insert into ids values ('s1', '5a000000-0000-4000-8000-000000000001'), ('s2', '5a000000-0000-4000-8000-000000000002'),
   ('s3', '5a000000-0000-4000-8000-000000000003'), ('s4', '5a000000-0000-4000-8000-000000000004'),
@@ -205,7 +206,7 @@ select results_eq($$ select metric collate "default", numerator, denominator, va
             ('reengagement', 1, 2, 50.0, '2026-03-01', '2026-03-31'),
             ('paid_after_reminder', 5000, 2, null, '2026-03-01', '2026-03-31'),
             ('graduations', 1, 2, 50.0, '2026-03-01', '2026-03-31'),
-            ('new_enrollments', 3, null, null, '2026-03-01', '2026-03-31') $$,
+            ('new_enrollments', 2, null, null, '2026-03-01', '2026-03-31') $$,
   'R1: os 8 indicadores de março, calculados à mão (numerador, denominador, percentual com 1 casa, janela)');
 
 -- A8: a lista de prova = exatamente os registros do número.
@@ -235,8 +236,8 @@ select results_eq($$ select * from pg_temp.proof('graduations') $$,
   $$ select * from (values (pg_temp.id('g_in'), true), (pg_temp.id('g_out'), false)) v order by 1 $$,
   'R8: avaliações: as aprovadas no mês (anulada, ponto de partida e fevereiro de fora)');
 select results_eq($$ select * from pg_temp.proof('new_enrollments') $$,
-  $$ select * from (values (pg_temp.id('s3'), true), (pg_temp.id('s4'), true), (pg_temp.id('s6'), true)) v order by 1 $$,
-  'R9: novas matrículas: quem passou a ativo em março');
+  $$ select * from (values (pg_temp.id('s3'), true), (pg_temp.id('s4'), true)) v order by 1 $$,
+  'R9: novas matrículas: quem passou a ativo em março (a volta de afastamento de s6 não conta)');
 select ok((select bool_and(r.numerator = (select count(*) filter (where p.in_numerator) from public.academy_results_rows(
              'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-03-01', r.metric) p)
            and coalesce(r.denominator, (select count(*) from public.academy_results_rows('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

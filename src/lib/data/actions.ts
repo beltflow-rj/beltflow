@@ -11,6 +11,7 @@ import {
   ALERT_OUTCOMES,
   ALERT_STATUSES,
   ALERT_SUBJECT_TYPES,
+  ALERT_URGENCY_ORDER,
   type AlertContact,
   type AlertDetails,
   type AlertHistoryEntry,
@@ -294,8 +295,8 @@ export type ListAlertsOptions = {
   /** Inclui os silenciados (padrão: só os abertos). */
   includeSnoozed?: boolean;
   /**
-   * Página da lista (p_limit, de 1 a 500, e p_offset), na ordem do banco: o tipo (ALERT_KINDS) e,
-   * nele, a data do fato mais antiga primeiro. A Visão geral pede `limit: 1` (o mais urgente) e o
+   * Página da lista (p_limit, de 1 a 500, e p_offset), na ordem do banco: a urgência
+   * (ALERT_URGENCY_ORDER) e, no tipo, a data do fato mais antiga primeiro. A Visão geral pede `limit: 1` (o mais urgente) e o
    * total vem de alertCounts.
    */
   limit?: number;
@@ -306,8 +307,8 @@ export type ListAlertsOptions = {
 export const ALERTS_PAGE_MAX = 500;
 
 /**
- * Os avisos que o papel vê (list_alerts), na ordem do banco: por tipo (ALERT_KINDS) e, dentro do
- * tipo, a data do fato mais antiga primeiro (revisão da 08a, UX-4). Filtro inválido (tipo, id ou
+ * Os avisos que o papel vê (list_alerts), na ordem do banco: por urgência (ALERT_URGENCY_ORDER) e,
+ * dentro do tipo, a data do fato mais antiga primeiro (revisão da 08a, UX-4). Filtro inválido (tipo, id ou
  * página fora do formato) não vai ao banco: lista vazia.
  */
 export async function listAlerts(
@@ -335,11 +336,11 @@ export async function listAlerts(
 }
 
 /**
- * Ordem da página (a mesma do banco): por tipo (ALERT_KINDS), depois a data do fato mais antiga, a
- * abertura e o id (exportada para o teste).
+ * Ordem da página (a mesma do banco): por urgência (ALERT_URGENCY_ORDER), depois a data do fato
+ * mais antiga, a abertura e o id (exportada para o teste).
  */
 export function sortAlerts(items: AlertItem[]): AlertItem[] {
-  const rank = (kind: AlertKind) => ALERT_KINDS.indexOf(kind);
+  const rank = (kind: AlertKind) => (ALERT_URGENCY_ORDER as readonly AlertKind[]).indexOf(kind);
   return [...items].sort(
     (a, b) =>
       rank(a.kind) - rank(b.kind) ||

@@ -108,9 +108,11 @@ import {
   ALERT_OUTCOMES,
   ALERT_STATUSES,
   ALERT_SUBJECT_TYPES,
+  ALERT_URGENCY_ORDER,
   DISMISS_REASONS,
   TEMPLATE_KINDS,
 } from "@/lib/actions/domain";
+import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -1304,6 +1306,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Avisos: qualquer membro ativo; o banco filtra os tipos (private.alert_kinds_for =
     // alertKindsFor) e, para o professor, os alunos das turmas dele.
     refresh_academy_alerts: "seeActions",
+    // Pronto para avaliação (revisão da 08a): qualquer membro chama; o banco só roda para quem vê
+    // o tipo (dono e professor aprovador, private.alert_kinds_for) e devolve 0 para os outros.
+    refresh_graduation_alerts: "seeActions",
     list_alerts: "seeActions",
     alert_counts: "seeActions",
     alert_history: "seeActions",
@@ -1426,6 +1431,51 @@ describe("regras das RPCs = regras do TypeScript", () => {
         group(find(checks.get(table)?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name)),
       );
       expect([...app].sort()).toEqual([...values].sort());
+    });
+
+    it("resultados aceitos por act_on_alert = ALERT_OUTCOMES (message_sent inclusive)", () => {
+      const list = quoted(
+        group(
+          find(
+            fn("public.act_on_alert"),
+            /p_outcome\s+not\s+in\s*\(([^)]*)\)/i,
+            "a lista de resultados em act_on_alert",
+          ),
+        ),
+      );
+      expect([...ALERT_OUTCOMES].sort()).toEqual([...list].sort());
+    });
+
+    it("ordem de urgência: private.alert_urgency_order = ALERT_URGENCY_ORDER (a mesma ordem)", () => {
+      const list = quoted(
+        group(find(fn("private.alert_urgency_order"), /array\[([^\]]*)\]/i, "a ordem de urgência")),
+      );
+      expect(list).toEqual([...ALERT_URGENCY_ORDER]);
+      expect([...list].sort()).toEqual([...ALERT_KINDS].sort());
+    });
+
+    it("caracteres recusados: private.alert_text_unsafe = UNSAFE_CHAR_RANGES (revisão da 08a, SEG-B4)", () => {
+      const body = find(
+        fn("private.alert_text_unsafe"),
+        /~\s*'\[([^\]]*)\]'/i,
+        "a classe de caracteres de private.alert_text_unsafe",
+      );
+      const code = (hex: string) => Number.parseInt(hex, 16);
+      const sqlRanges = [...group(body).matchAll(/\\u([0-9a-f]{4})(?:-\\u([0-9a-f]{4}))?/gi)].map(
+        (m) => [code(group(m, 1)), code(m[2] ?? group(m, 1))] as const,
+      );
+      // O NUL não existe em text no Postgres: a faixa do banco começa em U+0001.
+      const appRanges = UNSAFE_CHAR_RANGES.map(([from, to]) => [Math.max(from, 1), to] as const);
+      expect(sqlRanges).toEqual(appRanges);
+      // As funções dos avisos usam a lista única (não a do CRM, que aceita tab e \r).
+      for (const name of [
+        "public.act_on_alert",
+        "public.dismiss_alert",
+        "public.save_message_template",
+      ]) {
+        expect(fn(name), name).toMatch(/private\.alert_text_unsafe\(/);
+        expect(fn(name), name).not.toMatch(/private\.has_unsafe_text\(/);
+      }
     });
 
     it("motivos da dispensa: os de dismiss_alert = DISMISS_REASONS", () => {

@@ -296,7 +296,7 @@ select results_eq($$ select a.dedupe_key collate "default", a.kind collate "defa
        ('absence:' || pg_temp.id('s_optout') || ':2026-06-05', 'absence_short', 'open'),
        ('absence:' || pg_temp.id('s_short') || ':2026-06-07', 'absence_short', 'open'),
        ('certificate_pending:' || pg_temp.id('g_cert'), 'certificate_pending', 'open'),
-       ('class_low_attendance:' || pg_temp.id('t_fraca'), 'class_low_attendance', 'open'),
+       ('class_low_attendance:' || pg_temp.id('t_fraca') || ':2026-06-15', 'class_low_attendance', 'open'),
        ('graduation_ready:' || pg_temp.id('s_grad') || ':' || pg_temp.id('g_grad_start'), 'graduation_ready', 'open'),
        ('invoice_overdue:' || pg_temp.id('i_minor'), 'invoice_overdue', 'open'),
        ('invoice_overdue:' || pg_temp.id('i_overdue'), 'invoice_overdue', 'open'),
@@ -312,7 +312,7 @@ select is((pg_temp.alert('invoice_overdue:' || pg_temp.id('i_partial'))).details
   'B5: mensalidade parcial: o saldo em centavos, a competência e o vencimento');
 select is((pg_temp.alert('lead_unattended:' || pg_temp.id('l_old'))).details ->> 'source', 'walk_in',
   'B6: interessado novo há 28 h (o de 11 h, o contatado e o da quarentena não abrem)');
-select is((pg_temp.alert('class_low_attendance:' || pg_temp.id('t_fraca'))).details,
+select is((pg_temp.alert('class_low_attendance:' || pg_temp.id('t_fraca') || ':2026-06-15')).details,
   '{"rate": 25, "sessions": 4, "window_start": "2026-05-19", "window_end": "2026-06-15"}'::jsonb,
   'B7: turma fraca: 25% em 4 aulas nas últimas 4 semanas (a boa e a de 3 aulas não abrem)');
 select is((pg_temp.alert('certificate_pending:' || pg_temp.id('g_cert'))).details,
@@ -373,9 +373,9 @@ select results_eq($$ select kind collate "default", student_id from public.list_
   'C5: o professor vê a ausência só dos alunos da turma dele (o longo é de outra, com matrícula encerrada na dele) e o certificado');
 select results_eq($$ select kind collate "default", open_count from public.alert_counts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') $$,
   $$ values ('absence_short', 4), ('absence_long', 0), ('certificate_pending', 1) $$, 'C6: contador do professor com o mesmo filtro');
-select throws_ok(format('select * from public.get_alert(%L)', pg_temp.akey('absence_long', 's_long')), 'alert_not_found',
+select throws_ok(format('select * from public.get_alert(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_long', 's_long')), 'alert_not_found',
   'C7: o professor não abre o aviso do aluno de turma alheia');
-select throws_ok(format('select * from public.alert_history(%L)', pg_temp.akey('invoice_overdue', 'i_overdue')), 'alert_not_found',
+select throws_ok(format('select * from public.alert_history(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('invoice_overdue', 'i_overdue')), 'alert_not_found',
   'C8: nem o histórico da mensalidade');
 select tests.authenticate_as('33333333-3333-4333-8333-333333333333');
 select results_eq($$ select kind collate "default" from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') order by 1 $$,
@@ -384,7 +384,7 @@ select results_eq($$ select kind collate "default" from public.list_alerts('aaaa
 select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
 select results_eq($$ select subject_id from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') order by opened_at, subject_id $$,
   $$ select id from ids where name in ('i_overdue', 'i_partial', 'i_minor') order by id $$, 'C10: o financeiro vê só as mensalidades');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L)', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached'),
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached'),
   'alert_not_found', 'C11: o financeiro não age em aviso de ausência');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select is((select count(*)::int from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'invoice_overdue')), 3, 'C12: filtro por tipo');
@@ -422,29 +422,29 @@ select ok((select bool_and(contact is null) from public.list_alerts('aaaaaaaa-aa
   'D8: pronto para avaliação, certificado e turma não oferecem mensagem');
 
 -- E. A4 e A5: agir, silenciar, dispensar e o histórico ---------------------------------------
-insert into ids select 'ev_short', public.act_on_alert(pg_temp.akey('absence_short', 's_short'), 'whatsapp', 'reached',
+insert into ids select 'ev_short', public.act_on_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'whatsapp', 'reached',
   E'Conversamos.\nVolta na segunda.');
 select ok(pg_temp.id('ev_short') is not null, 'E1: o dono registra a ação (canal, resultado, nota com quebra de linha)');
 select is((pg_temp.a(pg_temp.akey('absence_short', 's_short'))).status, 'open',
   'E2: a ação não fecha o aviso (só a condição que acaba)');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L)', pg_temp.akey('absence_short', 's_short'), 'sms', 'reached'),
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'sms', 'reached'),
   'alert_invalid_action', 'E3: canal fora da lista');
-select throws_ok(format('select public.act_on_alert(%L, %L, null)', pg_temp.akey('absence_short', 's_short'), 'phone'),
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, null)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'phone'),
   'alert_invalid_action', 'E4: resultado obrigatório');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached',
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached',
   repeat('x', 301)), 'alert_invalid_action', 'E5: nota acima de 300');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached',
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_short'), 'phone', 'reached',
   E'nota\x01'), 'alert_invalid_action', 'E6: nota com caractere de controle');
-select throws_ok($$ select public.act_on_alert('00000000-0000-4000-8000-000000000000', 'phone', 'reached') $$,
+select throws_ok($$ select public.act_on_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '00000000-0000-4000-8000-000000000000', 'phone', 'reached') $$,
   'alert_not_found', 'E7: aviso inexistente');
 -- Silenciar.
-select throws_ok(format('select public.snooze_alert(%L, %L)', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')),
+select throws_ok(format('select public.snooze_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')),
   'alert_invalid_snooze', 'E8: silenciar até hoje não vale');
-select throws_ok(format('select public.snooze_alert(%L, %L)', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 31),
+select throws_ok(format('select public.snooze_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 31),
   'alert_invalid_snooze', 'E9: mais de 30 dias não vale');
-select throws_ok(format('select public.snooze_alert(%L, null)', pg_temp.akey('absence_short', 's_minor')),
+select throws_ok(format('select public.snooze_alert(%L, %L, null)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor')),
   'alert_invalid_snooze', 'E10: data obrigatória');
-select lives_ok(format('select public.snooze_alert(%L, %L)', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 30),
+select lives_ok(format('select public.snooze_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 30),
   'E11: silenciar por 30 dias');
 select is((select count(*)::int from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'absence_short')), 3,
   'E12: o silenciado some da lista');
@@ -458,40 +458,40 @@ select is(pg_temp.run(), 1, 'E14: na data do silêncio a atualização devolve o
 select is((select status from public.alerts where id = pg_temp.akey('absence_short', 's_minor')), 'open', 'E15: aberto de novo');
 -- Silenciado e depois ação: volta a aberto.
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
-select public.snooze_alert(pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 3);
-select public.act_on_alert(pg_temp.akey('absence_short', 's_minor'), 'phone', 'no_answer');
+select public.snooze_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor'), pg_temp.v('today')::date + 3);
+select public.act_on_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_minor'), 'phone', 'no_answer');
 select is((pg_temp.a(pg_temp.akey('absence_short', 's_minor'))).status, 'open',
   'E16: registrar ação num silenciado o devolve à lista');
 -- Dispensar.
-select throws_ok(format('select public.dismiss_alert(%L, %L)', pg_temp.akey('absence_short', 's_optout'), 'other'),
+select throws_ok(format('select public.dismiss_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_optout'), 'other'),
   'alert_invalid_reason', 'E17: "outro" exige nota');
-select throws_ok(format('select public.dismiss_alert(%L, %L)', pg_temp.akey('absence_short', 's_optout'), 'bogus'),
+select throws_ok(format('select public.dismiss_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_optout'), 'bogus'),
   'alert_invalid_reason', 'E18: motivo fora da lista');
-select throws_ok(format('select public.dismiss_alert(%L, null)', pg_temp.akey('absence_short', 's_optout')),
+select throws_ok(format('select public.dismiss_alert(%L, %L, null)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('absence_short', 's_optout')),
   'alert_invalid_reason', 'E19: motivo obrigatório');
 insert into ids select 'al_optout', pg_temp.akey('absence_short', 's_optout');
-select lives_ok(format('select public.dismiss_alert(%L, %L)', pg_temp.id('al_optout'), 'student_notified'), 'E20: dispensa com motivo');
+select lives_ok(format('select public.dismiss_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_optout'), 'student_notified'), 'E20: dispensa com motivo');
 select is((pg_temp.a(pg_temp.id('al_optout'))).status || ':' || (pg_temp.a(pg_temp.id('al_optout'))).close_reason, 'dismissed:student_notified',
   'E21: dispensado com o motivo');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L)', pg_temp.id('al_optout'), 'phone', 'reached'), 'alert_closed',
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_optout'), 'phone', 'reached'), 'alert_closed',
   'E22: aviso dispensado não recebe ação');
-select throws_ok(format('select public.snooze_alert(%L, %L)', pg_temp.id('al_optout'), pg_temp.v('today')::date + 2), 'alert_closed',
+select throws_ok(format('select public.snooze_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_optout'), pg_temp.v('today')::date + 2), 'alert_closed',
   'E23: nem silêncio');
 insert into ids select 'al_lead', pg_temp.akey('lead_unattended', 'l_old');
-select lives_ok(format('select public.dismiss_alert(%L, %L, %L)', pg_temp.id('al_lead'), 'other', 'Veio pessoalmente'),
+select lives_ok(format('select public.dismiss_alert(%L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_lead'), 'other', 'Veio pessoalmente'),
   'E24: "outro" com nota');
 reset role;
 select is(pg_temp.run(), 0, 'E25: o dispensado não volta no mesmo episódio');
 select is((select status from public.alerts where id = pg_temp.id('al_optout')), 'dismissed', 'E26: continua dispensado');
 -- Histórico (A5).
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
-select results_eq(format('select kind collate "default", channel collate "default", outcome collate "default", note, actor_name is not null from public.alert_history(%L)',
+select results_eq(format('select kind collate "default", channel collate "default", outcome collate "default", note, actor_name is not null from public.alert_history(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   pg_temp.akey('absence_short', 's_short')),
   $$ values ('opened', null, null, null, false), ('action', 'whatsapp', 'reached', E'Conversamos.\nVolta na segunda.', true) $$,
   'E27: histórico: abertura do sistema e a ação com canal, resultado, nota e quem fez');
-select results_eq(format('select kind collate "default", reason collate "default", note from public.alert_history(%L)', pg_temp.id('al_lead')),
+select results_eq(format('select kind collate "default", reason collate "default", note from public.alert_history(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_lead')),
   $$ values ('opened', null, null), ('dismiss', 'other', 'Veio pessoalmente') $$, 'E28: histórico da dispensa');
-select is((select kind || ':' || status || ':' || coalesce(close_reason, '-') from public.get_alert(pg_temp.id('al_optout'))),
+select is((select kind || ':' || status || ':' || coalesce(close_reason, '-') from public.get_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_optout'))),
   'absence_short:dismissed:student_notified', 'E29: get_alert abre o aviso fechado (cabeçalho do histórico)');
 
 -- F. A3: fechamento automático com evidência, reabertura e episódio novo ---------------------
@@ -505,7 +505,7 @@ update public.students set status = 'on_leave' where id = pg_temp.id('s_long');
 insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('s_long'), 'active', 'on_leave', 'Viagem');
 select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
-select public.act_on_alert(pg_temp.akey('invoice_overdue', 'i_overdue'), 'whatsapp', 'left_message');
+select public.act_on_alert('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.akey('invoice_overdue', 'i_overdue'), 'whatsapp', 'left_message');
 insert into ids select 'pay', public.record_payment(pg_temp.id('i_overdue'), 15000, '2026-06-15', 'pix', null,
   '9a300000-0000-4000-8000-000000000001');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -692,7 +692,8 @@ select lives_ok(format('select public.set_contact_opt_out(%L, %L, true)', 'guard
   'I1: o admin marca o responsável');
 select is((select contact_opt_out from public.guardians where id = pg_temp.id('g_legal')), true, 'I2: gravado');
 reset role;
-select is(private.alert_student_contact(pg_temp.id('s_minor')) ->> 'blocked_reason', 'opt_out',
+select is((select v.contact ->> 'blocked_reason' from private.alert_list v
+           where v.student_id = pg_temp.id('s_minor') and v.kind = 'invoice_overdue' limit 1), 'opt_out',
   'I3: o menor cujo responsável não quer mensagens fica sem WhatsApp');
 select tests.authenticate_as('44444444-4444-4444-8444-444444444444');
 select lives_ok(format('select public.set_contact_opt_out(%L, %L, false)', 'guardian', pg_temp.id('g_legal')), 'I4: e desmarca');
@@ -736,11 +737,11 @@ select throws_ok(format('update public.alert_events set note = %L where alert_id
 -- K. A10: isolamento entre academias por UUID conhecido ------------------------------------------
 insert into ids select 'al_b', a.id from public.alerts a where a.academy_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
-select throws_ok(format('select * from public.get_alert(%L)', pg_temp.id('al_b')), 'alert_not_found', 'K1: o dono de A não abre o aviso de B');
-select throws_ok(format('select * from public.alert_history(%L)', pg_temp.id('al_b')), 'alert_not_found', 'K2: nem o histórico');
-select throws_ok(format('select public.act_on_alert(%L, %L, %L)', pg_temp.id('al_b'), 'phone', 'reached'), 'alert_not_found', 'K3: nem age');
-select throws_ok(format('select public.snooze_alert(%L, %L)', pg_temp.id('al_b'), pg_temp.v('today')::date + 1), 'alert_not_found', 'K4: nem silencia');
-select throws_ok(format('select public.dismiss_alert(%L, %L)', pg_temp.id('al_b'), 'not_applicable'), 'alert_not_found', 'K5: nem dispensa');
+select throws_ok(format('select * from public.get_alert(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_b')), 'alert_not_found', 'K1: o dono de A não abre o aviso de B');
+select throws_ok(format('select * from public.alert_history(%L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_b')), 'alert_not_found', 'K2: nem o histórico');
+select throws_ok(format('select public.act_on_alert(%L, %L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_b'), 'phone', 'reached'), 'alert_not_found', 'K3: nem age');
+select throws_ok(format('select public.snooze_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_b'), pg_temp.v('today')::date + 1), 'alert_not_found', 'K4: nem silencia');
+select throws_ok(format('select public.dismiss_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_b'), 'not_applicable'), 'alert_not_found', 'K5: nem dispensa');
 select throws_ok($$ select * from public.list_alerts('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') $$, 'forbidden', 'K6: nem lista B');
 select throws_ok($$ select * from public.alert_counts('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') $$, 'forbidden', 'K7: nem conta B');
 select throws_ok($$ select public.save_alert_settings('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '{"class_low_rate": 40}') $$, 'forbidden',
@@ -752,7 +753,7 @@ select is((select count(*)::int from public.alert_settings where academy_id = 'b
 select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
 select is((select count(*)::int from public.list_alerts('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')), 1, 'K11: o dono de B vê só o de B');
 select is((select count(*)::int from public.alert_settings), 1, 'K12: e só a configuração de B');
-select throws_ok(format('select public.dismiss_alert(%L, %L)', pg_temp.id('al_class'), 'not_applicable'), 'alert_not_found',
+select throws_ok(format('select public.dismiss_alert(%L, %L, %L)', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_temp.id('al_class'), 'not_applicable'), 'alert_not_found',
   'K13: o dono de B não dispensa aviso de A');
 select throws_ok($$ select * from public.graduation_eligibility('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, null) $$, 'forbidden',
   'K14: a elegibilidade continua com o papel (o invólucro da 08a)');

@@ -195,14 +195,14 @@ isOneToOne: false
                   ]
                 },"alert_settings": {
                   Row: {
-                    "absence_long_days": number,"absence_short_days": number,"academy_id": string,"certificate_pending_days": number,"class_low_rate": number,"class_low_weeks": number,"enabled_kinds": (string)[],"invoice_overdue_days": number,"last_refreshed_at": string | null,"lead_unattended_hours": number,"pilot_started_on": string | null,"updated_at": string,"updated_by": string | null
+                    "absence_long_days": number,"absence_short_days": number,"academy_id": string,"certificate_pending_days": number,"class_low_rate": number,"class_low_weeks": number,"enabled_kinds": (string)[],"graduation_refreshed_on": string | null,"invoice_overdue_days": number,"last_refresh_error_at": string | null,"last_refreshed_at": string | null,"lead_unattended_hours": number,"pilot_started_on": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "absence_long_days"?: number,"absence_short_days"?: number,"academy_id": string,"certificate_pending_days"?: number,"class_low_rate"?: number,"class_low_weeks"?: number,"enabled_kinds"?: (string)[],"invoice_overdue_days"?: number,"last_refreshed_at"?: string | null,"lead_unattended_hours"?: number,"pilot_started_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "absence_long_days"?: number,"absence_short_days"?: number,"academy_id": string,"certificate_pending_days"?: number,"class_low_rate"?: number,"class_low_weeks"?: number,"enabled_kinds"?: (string)[],"graduation_refreshed_on"?: string | null,"invoice_overdue_days"?: number,"last_refresh_error_at"?: string | null,"last_refreshed_at"?: string | null,"lead_unattended_hours"?: number,"pilot_started_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "absence_long_days"?: number,"absence_short_days"?: number,"academy_id"?: string,"certificate_pending_days"?: number,"class_low_rate"?: number,"class_low_weeks"?: number,"enabled_kinds"?: (string)[],"invoice_overdue_days"?: number,"last_refreshed_at"?: string | null,"lead_unattended_hours"?: number,"pilot_started_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "absence_long_days"?: number,"absence_short_days"?: number,"academy_id"?: string,"certificate_pending_days"?: number,"class_low_rate"?: number,"class_low_weeks"?: number,"enabled_kinds"?: (string)[],"graduation_refreshed_on"?: string | null,"invoice_overdue_days"?: number,"last_refresh_error_at"?: string | null,"last_refreshed_at"?: string | null,"lead_unattended_hours"?: number,"pilot_started_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1238,12 +1238,12 @@ isOneToOne: false
                            },
 "academy_results":
 { Args: { "p_academy_id": string,"p_month": string }; Returns: {
-              "denominator": number,"metric": string,"numerator": number,"value": number,"window_end": string,"window_start": string
+              "data_purged": boolean,"denominator": number,"metric": string,"numerator": number,"value": number,"window_end": string,"window_start": string
             }[]
                            },
 "academy_results_rows":
 { Args: { "p_academy_id": string,"p_metric": string,"p_month": string }; Returns: {
-              "in_numerator": boolean,"label": string,"occurred_on": string,"row_id": string,"row_type": string
+              "den_weight": number,"in_numerator": boolean,"label": string,"num_weight": number,"observing": boolean,"occurred_on": string,"related_on": string,"row_id": string,"row_type": string
             }[]
                            },
 "accept_invitation":
@@ -1253,7 +1253,7 @@ isOneToOne: false
 { Args: { "p_terms_version": string,"p_token": string }; Returns: string
                            },
 "act_on_alert":
-{ Args: { "p_alert_id": string,"p_channel": string,"p_note"?: string,"p_outcome": string }; Returns: string
+{ Args: { "p_academy_id": string,"p_alert_id": string,"p_channel": string,"p_note"?: string,"p_outcome": string }; Returns: string
                            },
 "add_lead_event":
 { Args: { "p_channel": string,"p_kind": string,"p_lead_id": string,"p_note": string,"p_outcome": string }; Returns: string
@@ -1267,7 +1267,7 @@ isOneToOne: false
             }[]
                            },
 "alert_history":
-{ Args: { "p_alert_id": string }; Returns: {
+{ Args: { "p_academy_id": string,"p_alert_id": string }; Returns: {
               "actor_name": string,"channel": string,"created_at": string,"evidence": Json,"id": string,"kind": string,"note": string,"outcome": string,"reason": string,"snoozed_until": string
             }[]
                            },
@@ -1350,7 +1350,7 @@ isOneToOne: false
 { Args: { "p_academy_id": string }; Returns: number
                            },
 "dismiss_alert":
-{ Args: { "p_alert_id": string,"p_note"?: string,"p_reason": string }; Returns: undefined
+{ Args: { "p_academy_id": string,"p_alert_id": string,"p_note"?: string,"p_reason": string }; Returns: undefined
                            },
 "end_subscription":
 { Args: { "p_ends_on": string,"p_subscription_id": string }; Returns: undefined
@@ -1367,8 +1367,8 @@ isOneToOne: false
 { Args: { "p_academy_id": string,"p_competence": string }; Returns: number
                            },
 "get_alert":
-{ Args: { "p_alert_id": string }; Returns: {
-              "close_reason": string,"closed_at": string,"contact": Json,"details": Json,"evidence": Json,"id": string,"kind": string,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+{ Args: { "p_academy_id": string,"p_alert_id": string }; Returns: {
+              "close_reason": string,"closed_at": string,"contact": Json,"details": Json,"evidence": Json,"fact_on": string,"id": string,"kind": string,"last_action": Json,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
             }[]
                            },
 "get_invitation_preview":
@@ -1399,8 +1399,8 @@ isOneToOne: false
 { Args: { "p_guardian_id": string,"p_is_legal": boolean,"p_relationship": Database["public"]['Enums']["guardian_relationship"],"p_student_id": string }; Returns: undefined
                            },
 "list_alerts":
-{ Args: { "p_academy_id": string,"p_include_snoozed"?: boolean,"p_kind"?: string,"p_subject_id"?: string }; Returns: {
-              "contact": Json,"details": Json,"id": string,"kind": string,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
+{ Args: { "p_academy_id": string,"p_include_snoozed"?: boolean,"p_kind"?: string,"p_limit"?: number,"p_offset"?: number,"p_subject_id"?: string }; Returns: {
+              "contact": Json,"details": Json,"fact_on": string,"id": string,"kind": string,"last_action": Json,"opened_at": string,"snoozed_until": string,"status": string,"student_id": string,"subject_id": string,"subject_name": string,"subject_type": string
             }[]
                            },
 "open_session":
@@ -1463,6 +1463,12 @@ isOneToOne: false
                            },
 "refresh_academy_alerts":
 { Args: { "p_academy_id": string,"p_force"?: boolean }; Returns: number
+                           },
+"refresh_alerts_nightly":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"refresh_graduation_alerts":
+{ Args: { "p_academy_id": string }; Returns: number
                            },
 "release_spam_lead":
 { Args: { "p_lead_id": string }; Returns: undefined
@@ -1537,7 +1543,7 @@ isOneToOne: false
 { Args: { "p_path": string,"p_student_id": string }; Returns: string
                            },
 "snooze_alert":
-{ Args: { "p_alert_id": string,"p_until": string }; Returns: undefined
+{ Args: { "p_academy_id": string,"p_alert_id": string,"p_until": string }; Returns: undefined
                            },
 "student_attendance_summary":
 { Args: { "p_from": string,"p_student_id": string,"p_to": string }; Returns: {
