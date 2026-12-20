@@ -1,7 +1,7 @@
 # Sprint 09a — Assinaturas da BeltFlow com cobrança manual: relatório
 
 **Data:** 20/12/2026. **Branch:** `feature/sprint-09a-billing`, a partir do `develop` (`513087d`).
-**Status:** concluída na branch local, **sem push**. Espera a autorização do fundador para o PR. As decisões tomadas sem ele estão em `docs/DECISIONS.md` ("Sprint 09a — assinaturas") e esperam a confirmação.
+**Status:** concluída; **PR #17** aberto para `develop` em 20/12/2026 com a autorização do fundador. O merge espera a autorização dele. As decisões tomadas sem ele estão em `docs/DECISIONS.md` ("Sprint 09a — assinaturas") e esperam a confirmação.
 **Plano:** `docs/sprints/SPRINT_09_PLAN.md`, aprovado em 20/12/2026 com todas as recomendações da seção 13.
 **Contrato:** `docs/sprints/sprint-09/CONTRACT_09A.md`.
 **Revisões e decisões da rodada de correção:** `docs/sprints/sprint-09/REVIEWS_09A.md`.

@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 20/12/2026, tarde — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) integradas em `develop` (PRs #14 e #15)** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), **plano da Sprint 09 aprovado pelo fundador (todas as recomendações)**; a **09a (assinaturas com cobrança manual) está CONCLUÍDA localmente** na `feature/sprint-09a-billing` (relatório `docs/sprints/SPRINT_09A.md`, seção 0.4d), esperando o fundador autorizar o PR. Sem push. Retomar pela seção 0.
+> **Última atualização:** 20/12/2026, tarde — Sprints até a 07b integradas em `develop` (PRs #9 a #13). **Plano da Sprint 08 aprovado pelo fundador como está**; **08a (Ações e Resultados) e 08b (Campeonatos) integradas em `develop` (PRs #14 e #15)** (`feature/sprint-08a-actions` e `feature/sprint-08b-championships`, relatórios `SPRINT_08A.md` e `SPRINT_08B.md`; seção 0.4c), **plano da Sprint 09 aprovado pelo fundador (todas as recomendações)**; a **09a (assinaturas com cobrança manual) está CONCLUÍDA localmente** na `feature/sprint-09a-billing` (relatório `docs/sprints/SPRINT_09A.md`, seção 0.4d), PR #17 aberto para `develop` em 20/12 com a autorização do fundador. Retomar pela seção 0.
 
 ---
 
@@ -65,7 +65,7 @@
 - **Seed:** Demo em "Piloto"; academias sintéticas em cada situação (logins `teste.dono@`, `atrasada.dono@`, `suspensa.dono@`, `suspensa.professor@`, `limite.dono@beltflow.test`, senha `BeltFlow2026`).
 - **Revisões** em `docs/sprints/sprint-09/REVIEWS_09A.md` (segurança 1 médio; banco 4 médios; UX 3 altos), todas corrigidas na rodada FIX-BANCO e FIX-TELAS, com as decisões do coordenador no fim do arquivo e em `docs/DECISIONS.md` ("Sprint 09a — assinaturas"). 232 capturas em `docs/sprints/sprint-09/captures-09a/`.
 - **Verificação final:** check verde (3.332 unitários), pgTAP 2.935 em 42 arquivos, 540 sabotagens, 261 mutações, `db lint` ok, perf B11 ok, E2E 203 passaram e 17 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_09A.md`.**
-- **Próximo:** o fundador autoriza o PR da 09a. A 09b (gateway) só depois do piloto.
+- **PR #17** aberto para `develop` em 20/12 (autorizado pelo fundador). **Próximo:** CI e o merge, quando o fundador autorizar. A 09b (gateway) só depois do piloto.
 
 ### 0.5 Pendências do fundador (consolidado)
 1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). **Agora:** revisar a 09a (`docs/sprints/SPRINT_09A.md`), confirmar as decisões dela e autorizar o PR.
