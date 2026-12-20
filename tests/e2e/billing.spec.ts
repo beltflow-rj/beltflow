@@ -4,7 +4,9 @@ import {
   type BillingAcademy,
   billingBanner,
   billingFeedback,
+  confirmPayment,
   createBillingAcademy,
+  generateWithPreview,
   historySection,
   invoiceCard,
   nextMonth,
@@ -13,6 +15,7 @@ import {
   planSection,
   platformSubscriptionUrl,
   reactivateIfSuspended,
+  readOnlyNotice,
   subscriptionSettingsUrl,
   SUSPENDED_MESSAGE,
 } from "./billing-helpers";
@@ -21,13 +24,14 @@ import {
   DEMO_BASE,
   DEMO_PASSWORD,
   expectNotFound,
-  formAlert,
   openAppMenu,
   PASSWORD,
   SUPER_ADMIN,
+  supabaseAs,
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
+import { translateDbError } from "@/lib/errors";
 import { loginAs } from "./portal-helpers";
 
 // Sprint 09a — Assinaturas da BeltFlow pela tela (contrato 09a, seção 3). Roda no projeto
@@ -71,9 +75,11 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await page.waitForURL((url) => url.pathname === PLATFORM_ACADEMIES_URL);
     await expect(page.getByRole("heading", { name: "Assinaturas", level: 1 })).toBeVisible();
 
-    // Os números no topo: MRR contratado com o anualizado, recebido, em aberto e testes acabando.
+    // Os números no topo: receita mensal contratada (o MRR, explicado) com o anualizado, recebido,
+    // em aberto e testes acabando.
     const numbers = page.getByRole("region", { name: "Números da plataforma" });
-    await expect(numbers).toContainText("MRR contratado");
+    await expect(numbers).toContainText("Receita mensal contratada");
+    await expect(numbers).toContainText("O MRR");
     await expect(numbers).toContainText(/Anualizado: R\$/);
     await expect(numbers).toContainText("Recebido no mês");
     await expect(numbers).toContainText("Em aberto");
@@ -83,21 +89,28 @@ test.describe("Sprint 09a — Assinaturas", () => {
     const generateAll = page.getByRole("button", { name: "Gerar faturas do mês" });
     await expect(generateAll).toHaveAttribute("data-variant", "action");
     await expect(page.locator('main [data-variant="action"]')).toHaveCount(1);
+    // A folha mostra a prévia antes de gerar (UX-M4): aqui só a prévia, nada grava.
     const allSheet = await openBillingSheet(page, "Gerar faturas do mês");
-    await expect(allSheet.getByLabel("Mês de competência")).toBeVisible();
+    await allSheet.getByLabel("Mês de competência").fill(month);
+    await allSheet.getByRole("button", { name: "Ver prévia" }).click();
+    await expect(allSheet.locator("[data-invoice-preview]")).toBeVisible();
+    await expect(allSheet.locator(`[data-preview-slug="${academy.slug}"]`)).toHaveCount(1);
+    await allSheet.getByRole("button", { name: "Voltar" }).click();
+    await expect(allSheet.getByLabel("Mês de competência")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(allSheet).toBeHidden();
 
-    // Filtro por situação: a academia nova está "Em teste", sem nome de aluno (só a contagem).
+    // Filtro por situação pelas pílulas (o formulário só tem o plano, UX-B4): a academia nova está
+    // "Em teste", sem nome de aluno (só a contagem).
     const filters = page.getByRole("search", { name: "Filtrar academias" });
-    await filters.getByLabel("Situação").selectOption({ label: "Em teste" });
-    await filters.getByRole("button", { name: "Filtrar" }).click();
+    await expect(filters.getByLabel("Situação")).toHaveCount(0);
+    const byStatus = page.getByRole("navigation", { name: "Academias por situação" });
+    await byStatus.getByRole("link", { name: /^Em teste/ }).click();
     await page.waitForURL(/situacao=trial/);
     const item = page.locator(`li[data-academy-slug="${academy.slug}"]`);
     await expect(item).toContainText("Em teste");
     await expect(item).toContainText(/0 de \d+ alunos ativos/);
-    await filters.getByLabel("Situação").selectOption({ label: "Suspensa" });
-    await filters.getByRole("button", { name: "Filtrar" }).click();
+    await byStatus.getByRole("link", { name: /^Suspensa/ }).click();
     await page.waitForURL(/situacao=suspended/);
     await expect(item).toHaveCount(0);
 
@@ -106,42 +119,57 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await expect(page.getByRole("heading", { name: "Assinatura", level: 1 })).toBeVisible();
     await expect(planSection(page)).toContainText("Em teste");
 
-    // Gerar a fatura do mês seguinte só desta academia (o teste já termina antes dele).
+    // Gerar a fatura do mês seguinte só desta academia (o teste já termina antes dele): prévia com
+    // a academia, valor e vencimento; o aviso diz qual foi criada.
     let sheet = await openBillingSheet(page, "Gerar fatura");
-    await sheet.getByLabel("Mês de competência").fill(month);
-    await sheet.getByRole("button", { name: "Gerar faturas" }).click();
-    await expect(billingFeedback(page)).toHaveText("1 fatura gerada.");
+    await generateWithPreview(sheet, month, 1);
+    await expect(billingFeedback(page)).toContainText(/^1 fatura de .+ gerada: /);
+    await expect(billingFeedback(page)).toContainText(academy.name);
     const invoice = invoiceCard(page, month);
     await expect(invoice).toContainText("Em aberto");
+    // O resumo do que está em aberto fica no alto das faturas (UX-M3).
+    await expect(page.locator("#faturas [data-open-summary]")).toContainText("Em aberto: R$");
 
-    // Gerar de novo não duplica.
+    // Gerar de novo não duplica: a prévia já diz que não há nada a gerar.
     sheet = await openBillingSheet(page, "Gerar fatura");
-    await sheet.getByLabel("Mês de competência").fill(month);
-    await sheet.getByRole("button", { name: "Gerar faturas" }).click();
-    await expect(billingFeedback(page)).toContainText("Nenhuma fatura nova");
+    await generateWithPreview(sheet, month, 0);
+    await page.keyboard.press("Escape");
     await expect(invoiceCard(page, month)).toHaveCount(1);
 
-    // Pagamento parcial: a fatura fica "Paga em parte".
+    // Pagamento parcial, com a confirmação (UX-B2): a fatura fica "Paga em parte".
     sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
+    await expect(sheet).toContainText(academy.name);
     await sheet.getByLabel("Valor pago (R$)").fill("10,00");
     await sheet.getByLabel("Forma de pagamento").selectOption({ label: "Pix" });
     await sheet.getByLabel("Referência (opcional)").fill("E2E-PARCIAL");
-    await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+    await sheet.getByRole("button", { name: "Revisar pagamento" }).click();
+    await expect(sheet.locator("[data-confirm-step]")).toContainText("R$ 10,00");
+    await expect(sheet.locator("[data-confirm-step]")).toContainText("paga em parte");
+    // Voltar da confirmação não grava.
+    await sheet.getByRole("button", { name: "Voltar" }).click();
+    await expect(invoice).toContainText("Em aberto");
+    await confirmPayment(sheet, academy.name);
     await expect(billingFeedback(page)).toHaveText("Pagamento registrado.");
     await expect(invoice).toContainText("Paga em parte");
     await expect(invoice).toContainText("R$ 10,00");
 
-    // Valor acima do saldo é recusado no campo.
+    // Valor vazio: a mensagem do app no campo, sem balão do navegador e sem confirmação (UX-B3).
     sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
+    await sheet.getByLabel("Valor pago (R$)").fill("");
+    await sheet.getByRole("button", { name: "Revisar pagamento" }).click();
+    await expect(sheet.getByLabel("Valor pago (R$)")).toHaveAttribute("aria-invalid", "true");
+    await expect(sheet.locator("[data-confirm-step]")).toHaveCount(0);
+
+    // Valor acima do saldo é recusado pelo banco, no campo.
     await sheet.getByLabel("Valor pago (R$)").fill("99999,00");
-    await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+    await confirmPayment(sheet, academy.name);
     await expect(sheet.getByLabel("Valor pago (R$)")).toHaveAttribute("aria-invalid", "true");
     await page.keyboard.press("Escape");
 
     // O resto (o valor sugerido é o saldo): a fatura fica "Paga".
     sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
     await sheet.getByLabel("Forma de pagamento").selectOption({ label: "Transferência" });
-    await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+    await confirmPayment(sheet, academy.name);
     await expect(billingFeedback(page)).toHaveText("Pagamento registrado.");
     await expect(invoice.getByText("Paga", { exact: true })).toBeVisible();
     await expect(invoice.getByRole("button", { name: /^Registrar pagamento/ })).toHaveCount(0);
@@ -150,32 +178,72 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await expect(historySection(page)).toContainText("R$ 69,90 na fatura de");
     await expect(historySection(page)).not.toContainText("6990");
 
-    // Suspender pede motivo e confirmação.
+    // Suspender fica na área separada (UX-B1), pede motivo e confirmação, que repete o motivo.
+    await expect(
+      page.locator("[data-risk-actions]").getByRole("button", { name: "Suspender" }),
+    ).toBeVisible();
     sheet = await openBillingSheet(page, "Suspender");
     await sheet.getByLabel("Motivo da suspensão").selectOption({ label: "Falta de pagamento" });
+    await sheet.getByLabel("Observação").fill("Sem resposta aos contatos");
     await sheet.getByRole("button", { name: "Continuar" }).click();
     await expect(sheet.locator("[data-confirm-step]")).toContainText(academy.name);
+    await expect(sheet.locator("[data-confirm-step]")).toContainText("Falta de pagamento");
+    await expect(sheet.locator("[data-confirm-step]")).toContainText("Sem resposta aos contatos");
     await sheet.getByRole("button", { name: "Confirmar suspensão" }).click();
     await expect(billingFeedback(page)).toContainText("Academia suspensa");
     await expect(planSection(page)).toContainText("Suspensa");
     await expect(planSection(page)).toContainText("Falta de pagamento");
+    // O histórico mostra o motivo com o rótulo, nunca o código (UX-M1).
+    await expect(historySection(page)).toContainText(
+      "Falta de pagamento: Sem resposta aos contatos",
+    );
+    await expect(historySection(page)).not.toContainText("non_payment");
+    // Suspensa não gera fatura: o botão nem aparece (UX-M7).
+    await expect(page.getByRole("button", { name: "Gerar fatura" })).toHaveCount(0);
 
-    // Com a academia suspensa, a equipe vê a faixa e a gravação é recusada com a mensagem.
+    // Com a academia suspensa, a equipe vê a faixa; a ação de criar some e o formulário mostra na
+    // hora, no lugar do botão, que a academia está suspensa (UX-A2). Quem decide é o banco: a
+    // gravação pela API continua recusada com a mensagem.
     await loginAs(page, academy.adminEmail, PASSWORD);
     await page.goto(`/app/${academy.slug}`);
     await expect(billingBanner(page)).toContainText("Academia suspensa: somente leitura");
-    await expect(billingBanner(page).getByRole("link", { name: "Ver assinatura" })).toHaveCount(0);
+    await expect(billingBanner(page).getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Novo aluno/ })).toHaveCount(0);
+    await page.goto(`/app/${academy.slug}/students/new`);
+    await expect(readOnlyNotice(page)).toContainText("Academia suspensa");
+    await expect(page.getByRole("button", { name: "Cadastrar aluno" })).toHaveCount(0);
     await page.goto(`/app/${academy.slug}/settings`);
     await expect(billingBanner(page)).toBeVisible();
-    await page.getByLabel("Cidade (opcional)").fill("Cidade Suspensa");
-    await page.getByRole("button", { name: "Salvar configurações" }).click();
-    await expect(formAlert(page)).toHaveText(SUSPENDED_MESSAGE);
+    await expect(readOnlyNotice(page).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salvar configurações" })).toHaveCount(0);
+    // O banco continua sendo a garantia: a mesma gravação pela API é recusada, com a mensagem.
+    const adminApi = await supabaseAs(academy.adminEmail, PASSWORD);
+    const refused = await adminApi.rpc("update_academy_settings", {
+      p_academy_id: academy.academyId,
+      p_name: academy.name,
+      p_timezone: "America/Sao_Paulo",
+      p_phone: "",
+      p_city: "Cidade Suspensa",
+      p_state: "",
+    });
+    expect(translateDbError(refused.error)).toBe(SUSPENDED_MESSAGE);
 
-    // O dono lê a assinatura (leitura não é bloqueada).
+    // O dono lê a assinatura (leitura não é bloqueada), vê o motivo e o caminho para pagar
+    // (UX-A3): a faixa leva a "Como pagar" e, na própria assinatura, não repete o link (UX-B5).
     await loginAs(page, academy.ownerEmail, PASSWORD);
-    await page.goto(subscriptionSettingsUrl(academy.slug));
+    await page.goto(`/app/${academy.slug}`);
+    const howToPay = billingBanner(page).getByRole("link", { name: "Como pagar" });
+    await expect(howToPay).toHaveAttribute(
+      "href",
+      `${subscriptionSettingsUrl(academy.slug)}#como-pagar`,
+    );
+    await howToPay.click();
+    await page.waitForURL((url) => url.pathname === subscriptionSettingsUrl(academy.slug));
     await expect(page.getByRole("heading", { name: "Assinatura", level: 1 })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Suspensa");
+    await expect(page.getByRole("main")).toContainText("Motivo da suspensão");
+    await expect(page.getByRole("main")).toContainText("Falta de pagamento");
+    await expect(billingBanner(page).getByRole("link")).toHaveCount(0);
     await expect(invoiceCard(page, month)).toContainText("Paga");
 
     // Reativar também pede motivo e confirmação; a equipe volta a gravar.
@@ -211,11 +279,17 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await page.keyboard.press("Escape");
     await expect(planSection(page)).toContainText("Em teste");
 
+    // Motivo vazio: a mensagem do app perto do campo, sem balão do navegador (UX-B3).
     sheet = await openBillingSheet(page, "Suspender");
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await expect(sheet.getByLabel("Motivo da suspensão")).toHaveAttribute("aria-invalid", "true");
+    await expect(sheet.locator("[data-confirm-step]")).toHaveCount(0);
+
+    // "Outro" sem observação não chega à confirmação.
     await sheet.getByLabel("Motivo da suspensão").selectOption({ label: "Outro" });
     await sheet.getByRole("button", { name: "Continuar" }).click();
-    await sheet.getByRole("button", { name: "Confirmar suspensão" }).click();
     await expect(sheet.getByLabel("Observação")).toHaveAttribute("aria-invalid", "true");
+    await expect(sheet.locator("[data-confirm-step]")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(planSection(page)).toContainText("Em teste");
   });
@@ -233,7 +307,13 @@ test.describe("Sprint 09a — Assinaturas", () => {
     const main = page.getByRole("main");
     await expect(main).toContainText("Em teste");
     await expect(main).toContainText(/faltam \d+ dias|falta 1 dia/i);
-    await expect(main).toContainText(/0 de \d+ alunos ativos/);
+    await expect(main).toContainText(/Alunos ativos\s*0 de \d+/);
+    // Todos os planos incluem todos os recursos (UX-M6); o preço é o "Valor da assinatura".
+    await expect(main.locator("[data-plan-includes]")).toContainText(
+      "Todos os recursos do BeltFlow",
+    );
+    await expect(main).toContainText("Valor da assinatura");
+    await expect(main).not.toContainText("Mensalidade");
     await expect(main.locator("[data-payment-instructions]")).toBeVisible();
     // Sem botão "Pagar" (B10): o pagamento é registrado pela equipe BeltFlow.
     await expect(main.getByRole("button", { name: /pagar/i })).toHaveCount(0);
@@ -286,10 +366,15 @@ test.describe("Sprint 09a — Assinatura da Academia Demo (Piloto)", () => {
     for (const code of ["start", "pro", "elite"]) {
       await expect(page.locator(`li[data-plan-code="${code}"]`)).toHaveCount(1);
     }
-    // Recurso que ainda não existe no app não aparece como incluso.
+    // Recurso que ainda não existe no app não aparece como incluso; todos os planos incluem todos
+    // os recursos do app, e o Elite tem o suporte prioritário (UX-M6).
     await expect(page.getByRole("main")).not.toContainText(/domínio personalizado|automações/i);
+    await expect(page.locator('li[data-plan-code="start"]')).toContainText(
+      "Todos os recursos do BeltFlow",
+    );
+    await expect(page.locator('li[data-plan-code="elite"]')).toContainText("Suporte prioritário");
     const sheet = await openBillingSheet(page, /^Nova versão do /);
-    await expect(sheet.getByLabel("Mensalidade (R$)")).toBeVisible();
+    await expect(sheet.getByLabel("Valor da assinatura (R$)")).toBeVisible();
     await page.keyboard.press("Escape");
 
     await page.goto("/platform/billing-settings");

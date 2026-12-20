@@ -4,7 +4,9 @@ import {
   type BillingAcademy,
   billingBanner,
   billingFeedback,
+  confirmPayment,
   createBillingAcademy,
+  generateWithPreview,
   invoiceCard,
   nextMonth,
   openSheet,
@@ -12,6 +14,7 @@ import {
   planSection,
   platformSubscriptionUrl,
   reactivateIfSuspended,
+  readOnlyNotice,
   subscriptionSettingsUrl,
 } from "./billing-helpers";
 import {
@@ -68,21 +71,25 @@ test.describe("Sprint 09a — Assinaturas no celular", () => {
     const generateAll = page.getByRole("button", { name: "Gerar faturas do mês" });
     await expectWithinScreenWidth(page, generateAll);
     await expectTapTarget(generateAll);
+    // O formulário de filtro só tem o plano; a situação vem das pílulas (UX-B4).
     const filters = page.getByRole("search", { name: "Filtrar academias" });
-    for (const label of ["Situação", "Plano"]) {
-      const select = filters.getByLabel(label);
-      await expectWithinScreenWidth(page, select);
-      await expectTapTarget(select);
-    }
-    for (const link of await page
-      .getByRole("navigation", { name: "Academias por situação" })
-      .getByRole("link")
-      .all()) {
+    const planSelect = filters.getByLabel("Plano");
+    await expectWithinScreenWidth(page, planSelect);
+    await expectTapTarget(planSelect);
+    await expect(filters.getByLabel("Situação")).toHaveCount(0);
+    const byStatus = page.getByRole("navigation", { name: "Academias por situação" });
+    for (const link of await byStatus.getByRole("link").all()) {
       await expectTapTarget(link);
     }
 
-    await filters.getByLabel("Situação").selectOption({ label: "Em teste" });
-    await filters.getByRole("button", { name: "Filtrar" }).click();
+    // No celular a lista vem antes dos números (UX-B4).
+    const listTop = await page.getByRole("heading", { name: /^Academias/, level: 2 }).boundingBox();
+    const numbersTop = await page
+      .getByRole("region", { name: "Números da plataforma" })
+      .boundingBox();
+    expect(listTop && numbersTop && listTop.y < numbersTop.y).toBe(true);
+
+    await byStatus.getByRole("link", { name: /^Em teste/ }).click();
     await page.waitForURL(/situacao=trial/);
     const item = page.locator(`li[data-academy-slug="${academy.slug}"]`);
     await expectWithinScreenWidth(page, item);
@@ -95,9 +102,8 @@ test.describe("Sprint 09a — Assinaturas no celular", () => {
 
     let sheet = await openBillingSheet(page, "Gerar fatura");
     await expectWithinScreenWidth(page, sheet);
-    await sheet.getByLabel("Mês de competência").fill(nextMonth());
-    await sheet.getByRole("button", { name: "Gerar faturas" }).click();
-    await expect(billingFeedback(page)).toHaveText("1 fatura gerada.");
+    await generateWithPreview(sheet, nextMonth(), 1);
+    await expect(billingFeedback(page)).toContainText(/^1 fatura de .+ gerada: /);
     await expectNoHorizontalScroll(page);
 
     sheet = await openBillingSheet(page, /^Registrar pagamento da fatura de/);
@@ -108,7 +114,14 @@ test.describe("Sprint 09a — Assinaturas no celular", () => {
       await expectTapTarget(field);
     }
     await sheet.getByLabel("Valor pago (R$)").fill("5,00");
-    await sheet.getByRole("button", { name: "Registrar pagamento" }).click();
+    const review = sheet.getByRole("button", { name: "Revisar pagamento" });
+    await expectTapTarget(review);
+    await review.click();
+    const confirmPay = sheet.getByRole("button", { name: "Confirmar pagamento" });
+    await expectWithinScreenWidth(page, confirmPay);
+    await expectTapTarget(confirmPay);
+    await sheet.getByRole("button", { name: "Voltar" }).click();
+    await confirmPayment(sheet, academy.name);
     await expect(billingFeedback(page)).toHaveText("Pagamento registrado.");
     const invoice = invoiceCard(page, nextMonth());
     await expect(invoice).toContainText("Paga em parte");
@@ -129,12 +142,30 @@ test.describe("Sprint 09a — Assinaturas no celular", () => {
     await expect(planSection(page)).toContainText("Suspensa");
     await expectNoHorizontalScroll(page);
 
-    // A faixa da academia suspensa no celular, para a equipe.
+    // A faixa da academia suspensa no celular, para a equipe; o cadastro mostra na hora, perto
+    // de onde a pessoa tocaria, que a academia está suspensa (UX-A2).
     await loginAs(page, academy.adminEmail, PASSWORD);
     await page.goto(`/app/${academy.slug}`);
     const banner = billingBanner(page);
     await expect(banner).toContainText("Academia suspensa: somente leitura");
     await expectWithinScreenWidth(page, banner);
+    await expectNoHorizontalScroll(page);
+    await page.goto(`/app/${academy.slug}/students/new`);
+    const notice = readOnlyNotice(page);
+    await expect(notice).toContainText("Academia suspensa");
+    await expectWithinScreenWidth(page, notice);
+    await expect(page.getByRole("button", { name: "Cadastrar aluno" })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+
+    // O dono: a faixa leva a "Como pagar", com alvo de 44 px (UX-A3).
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(`/app/${academy.slug}`);
+    const howToPay = billingBanner(page).getByRole("link", { name: "Como pagar" });
+    await expectWithinScreenWidth(page, howToPay);
+    await expectTapTarget(howToPay);
+    await howToPay.click();
+    await page.waitForURL((url) => url.pathname === subscriptionSettingsUrl(academy.slug));
+    await expect(page.getByRole("main")).toContainText("Pedido da academia");
     await expectNoHorizontalScroll(page);
   });
 

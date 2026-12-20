@@ -139,3 +139,43 @@ export function historySection(page: Page): Locator {
 export function billingBanner(page: Page): Locator {
   return page.getByRole("complementary", { name: "Avisos da assinatura" });
 }
+
+/** O aviso de somente leitura no lugar do envio dos formulários (UX-A2). */
+export function readOnlyNotice(page: Page): Locator {
+  return page.locator("main [data-read-only-notice]");
+}
+
+/**
+ * "Gerar fatura(s)" pela folha já aberta (UX-M4): escolhe o mês, vê a prévia e confirma. Devolve a
+ * folha. `expectRows` é quantas faturas a prévia mostra (0: nada a gerar, sem botão de gerar).
+ */
+export async function generateWithPreview(
+  sheet: Locator,
+  month: string,
+  expectRows: number,
+): Promise<void> {
+  await sheet.getByLabel("Mês de competência").fill(month);
+  await sheet.getByRole("button", { name: "Ver prévia" }).click();
+  const preview = sheet.locator("[data-invoice-preview]");
+  await expect(preview).toBeVisible();
+  await expect(preview).toBeFocused();
+  if (expectRows === 0) {
+    await expect(preview).toContainText("Nenhuma fatura a gerar");
+    await expect(sheet.getByRole("button", { name: /^Gerar \d+ fatura/ })).toHaveCount(0);
+    return;
+  }
+  await expect(sheet.locator("[data-preview-slug]")).toHaveCount(expectRows);
+  await sheet
+    .getByRole("button", {
+      name: expectRows === 1 ? "Gerar 1 fatura" : `Gerar ${expectRows} faturas`,
+    })
+    .click();
+}
+
+/** "Registrar pagamento" pela folha já aberta (UX-B2): revisa, confere o resumo e confirma. */
+export async function confirmPayment(sheet: Locator, academyName: string): Promise<void> {
+  await sheet.getByRole("button", { name: "Revisar pagamento" }).click();
+  const step = sheet.locator("[data-confirm-step]");
+  await expect(step).toContainText(academyName);
+  await sheet.getByRole("button", { name: "Confirmar pagamento" }).click();
+}
