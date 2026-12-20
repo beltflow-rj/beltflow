@@ -17,7 +17,9 @@ describe("histórico da assinatura: valores legíveis, nunca centavos crus", () 
   });
 
   it("plano, desconto, teste, prazos e situação", () => {
-    expect(describeEventValue("plan_change", "Belt Pro v2 (14990)")).toBe("Belt Pro v2 (R$ 149,90)");
+    expect(describeEventValue("plan_change", "Belt Pro v2 (14990)")).toBe(
+      "Belt Pro v2 (R$ 149,90)",
+    );
     expect(describeEventValue("discount_set", "500 centavos até 2027-03-01")).toBe(
       "R$ 5,00 até 01/03/2027",
     );
