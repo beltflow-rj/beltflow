@@ -100,6 +100,12 @@ describe("alertSummary", () => {
     const text = alertSummary({ kind: "graduation_ready", details: NO_DETAILS });
     expect(text).toContain("mestre");
     expect(text).not.toMatch(/promovid|aprovad/i);
+    const adult = alertSummary({
+      kind: "graduation_ready",
+      details: { ...NO_DETAILS, adultTransition: true },
+    });
+    expect(adult).toContain("na passagem para o adulto");
+    expect(adult).toContain("mestre");
   });
 });
 

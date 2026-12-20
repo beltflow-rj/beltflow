@@ -85,7 +85,11 @@ export function alertSummary(alert: { kind: AlertKind; details: Partial<AlertDet
         : "Pediu aula e ninguém respondeu ainda.";
     }
     case "graduation_ready":
-      return "Cumpre os critérios de graduação. A avaliação é do mestre.";
+      // Na Graduação, quem está na passagem para o adulto fica numa linha à parte, não entre os
+      // prontos: as contagens não batem sem esta frase (revisão da 08a, UX-16).
+      return d.adultTransition
+        ? "Cumpre os critérios da passagem para o adulto. A avaliação é do mestre. Na Graduação, aparece em “na passagem para o adulto”, não entre os prontos."
+        : "Cumpre os critérios de graduação. A avaliação é do mestre.";
     case "certificate_pending":
       return days !== null
         ? `Graduou há ${plural(days, "dia", "dias")} e o certificado não foi emitido.`

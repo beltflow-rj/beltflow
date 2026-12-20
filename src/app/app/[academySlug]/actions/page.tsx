@@ -213,6 +213,11 @@ export default async function ActionsPage({
         groups.map((group) => {
           const id = `grupo-${group.kind}`;
           const total = shown.filter((a) => a.kind === group.kind).length;
+          // Prontos para avaliação: a Graduação conta à parte quem está na passagem para o adulto.
+          const adult =
+            group.kind === "graduation_ready"
+              ? shown.filter((a) => a.kind === group.kind && a.details.adultTransition).length
+              : 0;
           return (
             <section key={group.kind} aria-labelledby={id} className="grid gap-3">
               <h2
@@ -224,6 +229,13 @@ export default async function ActionsPage({
                   {total}
                 </span>
               </h2>
+              {adult > 0 ? (
+                <p className="text-muted-foreground -mt-1 text-sm text-pretty">
+                  {adult === 1
+                    ? "Inclui 1 aluno na passagem para o adulto: na Graduação, ele aparece em “na passagem para o adulto”, não entre os prontos."
+                    : `Inclui ${adult} alunos na passagem para o adulto: na Graduação, eles aparecem em “na passagem para o adulto”, não entre os prontos.`}
+                </p>
+              ) : null}
               <ul className="grid items-start gap-3 lg:grid-cols-2">
                 {group.items.map((alert) => (
                   <AlertCard key={alert.id} item={card(alert)} />
