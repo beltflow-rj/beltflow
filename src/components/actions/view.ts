@@ -1,7 +1,9 @@
 import {
+  ALERT_SETTINGS_LIMITS,
   type AlertDetails,
   type AlertItem,
   type AlertKind,
+  type AlertSettings,
   SNOOZE_MAX_DAYS,
   SNOOZE_PRESET_DAYS,
 } from "@/lib/actions/domain";
@@ -220,3 +222,35 @@ export function openedAgo(openedOn: string, today: string): string {
   const ms = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${openedOn}T00:00:00Z`);
   return `Aberto há ${plural(Math.round(ms / 86_400_000), "dia", "dias")}`;
 }
+
+// ------------------------------------------------------------------------- configuração
+
+/** Os prazos de cada sinal: o campo do formulário (alertSettingsSchema), a unidade e a faixa. */
+export type ThresholdField = {
+  name: keyof AlertSettings & string;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+};
+
+const { days, hours, rate, weeks } = ALERT_SETTINGS_LIMITS;
+
+export const THRESHOLDS: Record<AlertKind, readonly ThresholdField[]> = {
+  absence_short: [{ name: "absenceShortDays", label: "Dias sem treinar", unit: "dias", ...days }],
+  absence_long: [{ name: "absenceLongDays", label: "Dias sem treinar", unit: "dias", ...days }],
+  invoice_overdue: [
+    { name: "invoiceOverdueDays", label: "Dias depois do vencimento", unit: "dias", ...days },
+  ],
+  lead_unattended: [
+    { name: "leadUnattendedHours", label: "Horas sem contato", unit: "horas", ...hours },
+  ],
+  graduation_ready: [],
+  certificate_pending: [
+    { name: "certificatePendingDays", label: "Dias sem certificado", unit: "dias", ...days },
+  ],
+  class_low_attendance: [
+    { name: "classLowRate", label: "Frequência abaixo de", unit: "%", ...rate },
+    { name: "classLowWeeks", label: "Nas últimas", unit: "semanas", ...weeks },
+  ],
+};
