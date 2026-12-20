@@ -55,6 +55,8 @@ const MIGRATIONS = [
   "supabase/migrations/20261229000100_championships.sql",
   "supabase/migrations/20261229000200_results_rows_student.sql",
   "supabase/migrations/20261229000300_championships_review_fixes.sql",
+  "supabase/migrations/20261230000100_platform_billing.sql",
+  "supabase/migrations/20261230000200_academy_write_guard.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -105,7 +107,7 @@ const [
   SQLAO,
   SQL05,
   SQL05R,
-  SQL05A,
+  _SQL05A,
   SQL05P,
   SQL06,
   _SQL06S,
@@ -122,8 +124,10 @@ const [
   _SQL08R,
   SQL08X,
   SQL08B,
-  SQL08S,
+  _SQL08S,
   SQL08C,
+  SQL09A,
+  GUARD,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -146,9 +150,9 @@ const MUTATIONS = [
   ],
   [
     "S04 resumo sem o financeiro",
-    SQL,
-    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
-    "array['owner', 'admin', 'instructor']::public.academy_role[]",
+    GUARD,
+    "v_academy, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
+    "v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]",
   ],
   [
     "S05 financeiro lê attendance",
@@ -276,7 +280,7 @@ const MUTATIONS = [
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);",
   ],
-  ["S26 período máximo 366 vira 20", SQL, "p_to - p_from > 366", "p_to - p_from > 20"],
+  ["S26 período máximo 366 vira 20", GUARD, "r p_to - p_from > 366", "r p_to - p_from > 20"],
   [
     "S27 horário só em dezenas de minuto",
     SQL,
@@ -318,7 +322,7 @@ const MUTATIONS = [
   ],
   [
     "S37 contagens escondidas do professor, não do financeiro",
-    SQL,
+    GUARD,
     "  if v_role = 'financial' then\n    return query select null::integer",
     "  if v_role = 'instructor' then\n    return query select null::integer",
   ],
@@ -343,9 +347,9 @@ const MUTATIONS = [
   ],
   [
     "G04 financeiro vê a elegibilidade (versão em vigor: o invólucro da 08a)",
-    SQL08A,
-    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_student_id is not null",
-    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_student_id is not null",
+    GUARD,
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_student_id is not null",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_student_id is not null",
   ],
   [
     "G05 admin muda os critérios",
@@ -379,9 +383,9 @@ const MUTATIONS = [
   ],
   [
     "G10 financeiro sem a faixa atual",
-    SQL04,
-    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
-    "array['owner', 'admin', 'instructor']::public.academy_role[]",
+    GUARD,
+    "$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
+    "$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]",
   ],
   [
     "G11 financeiro lê o histórico",
@@ -597,9 +601,9 @@ const MUTATIONS = [
   ],
   [
     "C12 candidatos (versão em vigor) sem o professor",
-    SQL06R,
-    "array['owner', 'admin', 'instructor']::public.academy_role[]",
-    "array['owner', 'admin']::public.academy_role[]",
+    GUARD,
+    "n)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]",
+    "n)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]",
   ],
   [
     "C13 contador aberto à API",
@@ -614,10 +618,10 @@ const MUTATIONS = [
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));\ncreate policy academy_assets_insert",
   ],
   [
-    "C15 admin envia o logo",
-    SQL06,
-    "array['owner']::public.academy_role[]));\ncreate policy academy_assets_delete",
-    "array['owner', 'admin']::public.academy_role[]));\ncreate policy academy_assets_delete",
+    "C15 admin envia o logo (policy em vigor: a do guarda da 09a)",
+    GUARD,
+    "array['owner']::public.academy_role[])\n                       then private.require_writable_academy(private.photo_academy(name)) else false end);\n\ndrop policy academy_assets_delete",
+    "array['owner', 'admin']::public.academy_role[])\n                       then private.require_writable_academy(private.photo_academy(name)) else false end);\n\ndrop policy academy_assets_delete",
   ],
   [
     "C16 logo sobrescrito (policy de UPDATE)",
@@ -847,9 +851,9 @@ const MUTATIONS = [
   ],
   [
     "F03 resumo do mês sem o admin",
-    SQL05,
-    "perform private.require_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
-    "perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+    GUARD,
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
+    "perform private.require_read_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
   ],
   [
     "F04 RLS das mensalidades para o professor",
@@ -865,7 +869,7 @@ const MUTATIONS = [
   ],
   [
     "F06 frequência da academia sem o financeiro",
-    SQL05A,
+    GUARD,
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  v_to",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_to",
   ],
@@ -878,15 +882,15 @@ const MUTATIONS = [
   // Sprint 06b: histórico de alterações (papéis no db-mirror; mapa no audit-map.test.ts).
   [
     "A01 audit_feed aceita o admin",
-    SQL06B,
-    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n    v_tz",
-    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n    v_tz",
+    GUARD,
+    "perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);\n    v_tz",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n    v_tz",
   ],
   [
     "A02 audit_actors aceita o admin",
-    SQL06B,
-    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query",
-    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query",
+    GUARD,
+    "perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query",
   ],
   [
     "A03 can.seeAudit aceita o admin",
@@ -1135,9 +1139,9 @@ const MUTATIONS = [
   ],
   [
     "K06 list_alerts sem o financeiro",
-    SQL08X,
-    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
-    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
+    GUARD,
+    "  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
+    "  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
   ],
   [
     "K07 refresh_academy_alerts sem o professor",
@@ -1171,13 +1175,13 @@ const MUTATIONS = [
   ],
   [
     "K12 academy_results aceita o professor",
-    SQL08X,
+    GUARD,
     "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
   ],
   [
     "K13 academy_results_rows só do dono",
-    SQL08S,
+    GUARD,
     "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
     "array['owner']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
   ],
@@ -1288,7 +1292,7 @@ const MUTATIONS = [
   // Sprint 08b — campeonatos.
   [
     "M01 medal_board aceita o financeiro",
-    SQL08C,
+    GUARD,
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_year is null",
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_year is null",
   ],
@@ -1473,25 +1477,25 @@ const MUTATIONS = [
   ],
   [
     "M34 candidatos sem o filtro do professor",
-    SQL08C,
+    GUARD,
     "\n    and private.competition_can_manage(p_academy_id, s.id)",
     "",
   ],
   [
     "M35 candidatos com aluno inativo",
-    SQL08C,
+    GUARD,
     "s.status::text = any ('{experimental,active,on_leave}'::text[])",
     "s.status::text = any ('{experimental,active,on_leave,inactive}'::text[])",
   ],
   [
     "M36 candidatos com aluno arquivado",
-    SQL08C,
+    GUARD,
     "where s.academy_id = p_academy_id and s.archived_at is null",
     "where s.academy_id = p_academy_id",
   ],
   [
     "M37 candidatos para o financeiro",
-    SQL08C,
+    GUARD,
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_championship from public.championships c\n  where c.id = p_championship_id",
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_championship from public.championships c\n  where c.id = p_championship_id",
   ],
@@ -1500,6 +1504,109 @@ const MUTATIONS = [
     ERRORS,
     '  championship_has_results:\n    "Este campeonato já tem resultados lançados: ele não pode ser cancelado nem ter o início mudado para depois de hoje. Para isso, apague os resultados antes.",\n',
     "",
+  ],
+  // Sprint 09a: cobrança da BeltFlow e o guarda de escrita da academia suspensa.
+  [
+    "M39 require_role sem o guarda",
+    GUARD,
+    "  perform private.require_writable_academy(p_academy_id);\n  return v_role;",
+    "  return v_role;",
+  ],
+  [
+    "M40 guarda antes do papel (revela a suspensão a quem não é da academia)",
+    GUARD,
+    "  if v_role is null or not (v_role = any (p_roles)) then raise exception 'forbidden'; end if;\n  -- Sprint 09a: academia suspensa é somente leitura (as leituras usam private.require_read_role).\n  perform private.require_writable_academy(p_academy_id);",
+    "  perform private.require_writable_academy(p_academy_id);\n  if v_role is null or not (v_role = any (p_roles)) then raise exception 'forbidden'; end if;",
+  ],
+  [
+    "M41 guarda que não olha a situação",
+    SQL09A,
+    "if exists (select 1 from public.academies a where a.id = p_academy_id and a.status = 'suspended') then",
+    "if exists (select 1 from public.academies a where a.id = p_academy_id and a.status = 'active') then",
+  ],
+  [
+    "M42 aceitar convite de equipe sem o guarda",
+    GUARD,
+    "  perform private.require_writable_academy(v_inv.academy_id);\n\n  select * into v_existing",
+    "\n  select * into v_existing",
+  ],
+  [
+    "M43 convidar sem o guarda",
+    GUARD,
+    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  perform private.require_writable_academy(p_academy_id);",
+    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;",
+  ],
+  [
+    "M44 nome da academia sem o guarda (policy)",
+    GUARD,
+    "  using (case when private.has_academy_role(id, array['owner', 'admin']::public.academy_role[])\n              then private.require_writable_academy(id) else false end)",
+    "  using (private.has_academy_role(id, array['owner', 'admin']::public.academy_role[]))",
+  ],
+  [
+    "M45 foto do aluno sem o guarda (Storage)",
+    GUARD,
+    "              and case when private.has_academy_role(private.photo_academy(name), array['owner', 'admin', 'instructor']::public.academy_role[])\n                       then private.require_writable_academy(private.photo_academy(name)) else false end\n              and private.photo_student_exists(name));",
+    "              and private.has_academy_role(private.photo_academy(name), array['owner', 'admin', 'instructor']::public.academy_role[])\n              and private.photo_student_exists(name));",
+  ],
+  [
+    "M46 escrita pela porta de leitura (plano de mensalidade)",
+    SQL05R,
+    "  v_plan public.membership_plans;\nbegin\n  perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+    "  v_plan public.membership_plans;\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "M47 porta de leitura com o guarda",
+    SQL09A,
+    "  if v_role is null or not (v_role = any (p_roles)) then raise exception 'forbidden'; end if;\n  return v_role;\nend;\n$$;\n\n-- Porta da plataforma",
+    "  if v_role is null or not (v_role = any (p_roles)) then raise exception 'forbidden'; end if;\n  perform private.require_writable_academy(p_academy_id);\n  return v_role;\nend;\n$$;\n\n-- Porta da plataforma",
+  ],
+  [
+    "M48 assinatura lida pelo admin",
+    SQL09A,
+    "  perform private.require_read_role(p_academy_id, array['owner']::public.academy_role[]);\n  return query\n  select pl.code",
+    "  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  return query\n  select pl.code",
+  ],
+  [
+    "M49 faixa de aviso sem o financeiro",
+    SQL09A,
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_sub",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_sub",
+  ],
+  [
+    "M50 SELECT direto nas faturas da BeltFlow",
+    SQL09A,
+    "alter table public.platform_settings enable row level security;",
+    "alter table public.platform_settings enable row level security;\ngrant select on public.platform_invoices to authenticated;",
+  ],
+  [
+    "M51 rótulo da situação diferente do app",
+    SQL09A,
+    "('platform_subscription_status', 'active', 'Em dia'),",
+    "('platform_subscription_status', 'active', 'Ativa'),",
+  ],
+  [
+    "M52 situação nova no CHECK sem rótulo",
+    SQL09A,
+    "check (stored_status in ('pilot', 'trial', 'active', 'suspended', 'cancelled'))",
+    "check (stored_status in ('pilot', 'trial', 'active', 'suspended', 'cancelled', 'frozen'))",
+  ],
+  [
+    "M53 referência do pagamento à mostra no histórico",
+    SQL09A,
+    "('platform_payments', 'reference', 'Referência', false, true, 'text', null),",
+    "('platform_payments', 'reference', 'Referência', true, true, 'text', null),",
+  ],
+  [
+    "M54 coluna da assinatura fora do mapa do histórico",
+    SQL09A,
+    "  ('platform_subscriptions', 'grace_days', 'Carência (dias)', true, true, 'number', null),\n",
+    "",
+  ],
+  [
+    "M55 forma de pagamento com outro rótulo",
+    SQL09A,
+    "('platform_payment_method', 'transfer', 'Transferência'),",
+    "('platform_payment_method', 'transfer', 'TED'),",
   ],
 ];
 
