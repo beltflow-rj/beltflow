@@ -53,21 +53,6 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-// A matriz do contrato (seção 1): a de roles.ts vale quando existir (a frente BANCO a acrescenta);
-// enquanto não existe, a do contrato.
-vi.mock("@/lib/permissions/roles", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/permissions/roles")>();
-  return {
-    ...actual,
-    can: {
-      seeChampionships: (r: string) => r !== "financial",
-      manageAcademyChampionships: (r: string) => r === "owner" || r === "admin",
-      manageCompetitionEntries: (r: string) => r !== "financial",
-      ...actual.can,
-    },
-  };
-});
-
 const actions = await import("@/features/championships/actions");
 const { translateDbError } = await import("@/lib/errors");
 
