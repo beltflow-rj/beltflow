@@ -1296,6 +1296,24 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // submit_public_lead (chave de serviço), anonymize_stale_leads (sem grant para authenticated) e
     // platform_save_academy_site (só platform_admins, D-S7-6) ficam FORA deste mapa (bloco
     // "o site e o formulário público não usam a matriz da academia").
+    // Sprint 08b (plano, tabela 6). Ver campeonatos, inscrições, a ficha e o quadro de medalhas:
+    // dono, admin e professor (o financeiro não).
+    list_championships: "seeChampionships",
+    get_championship: "seeChampionships",
+    list_competition_entries: "seeChampionships",
+    student_competitions: "seeChampionships",
+    medal_board: "seeChampionships",
+    // Evento da academia: dono e admin.
+    save_academy_championship: "manageAcademyChampionships",
+    archive_academy_championship: "manageAcademyChampionships",
+    // Atletas e resultados: dono, admin e professor (o professor só dos alunos das turmas dele,
+    // conferido no banco por private.competition_can_manage).
+    save_competition_entry: "manageCompetitionEntries",
+    delete_competition_entry: "manageCompetitionEntries",
+    record_competition_result: "manageCompetitionEntries",
+    clear_competition_result: "manageCompetitionEntries",
+    // platform_save_championship e platform_archive_championship (só platform_admins) e
+    // portal_competitions (a conta do portal) ficam FORA deste mapa (bloco "campeonatos").
   };
 
   // Sprint 08a (plano, tabela 6; D-S8-3). Entram no mapa quando a migration da frente BANCO
@@ -1530,6 +1548,80 @@ describe("regras das RPCs = regras do TypeScript", () => {
         expect(group(signature)).toMatch(/p_slug\s+text/i);
         expect(group(signature)).not.toMatch(/academy_id/i);
       }
+    });
+  });
+
+  describe("campeonatos (Sprint 08b): RLS, catálogo da plataforma e portal fora da matriz", () => {
+    it("RLS do evento da academia = can.seeChampionships: dono, admin e professor", () => {
+      const lists = policyRoles("public.championships", "championships_select");
+      expect(lists.length).toBeGreaterThan(0);
+      for (const roles of lists) expect(roles).toEqual(rolesFor("seeChampionships"));
+    });
+
+    it("o catálogo (academy_id nulo) só é lido pela equipe de alguma academia e pela plataforma", () => {
+      const sql = policy("public.championships", "championships_select");
+      expect(sql).toMatch(
+        /academy_id\s+is\s+null\s+and\s+\(private\.is_team_member\(\)\s+or\s+private\.is_platform_admin\(\)\)/i,
+      );
+    });
+
+    it.each(["platform_save_championship", "platform_archive_championship"])(
+      "%s é só da equipe BeltFlow (is_platform_admin, sem require_role)",
+      (rpc) => {
+        expect(fn(`public.${rpc}`)).toMatch(/private\.is_platform_admin\(\)/i);
+        expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+        expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+      },
+    );
+
+    it("portal_competitions: a conta do portal pelo slug (portal_resolve), sem require_role nem academy_id", () => {
+      const sql = fn("public.portal_competitions");
+      expect(sql).not.toMatch(/private\.require_role\(/i);
+      expect(sql).toMatch(/private\.portal_resolve\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain("portal_competitions");
+      const signature = group(
+        find(sql, /function\s+public\.portal_competitions\s*\(([^)]*)\)/i, "a assinatura"),
+      );
+      expect(signature).toMatch(/p_slug\s+text/i);
+      expect(signature).not.toMatch(/academy_id/i);
+    });
+
+    it("o professor só mexe nos alunos das turmas dele nas quatro RPCs de escrita", () => {
+      for (const rpc of [
+        "save_competition_entry",
+        "delete_competition_entry",
+        "record_competition_result",
+        "clear_competition_result",
+      ])
+        expect(fn(`public.${rpc}`), rpc).toMatch(/private\.competition_can_manage\(/i);
+      // A mesma regra da 08a: matrícula já começada e aberta, turma ativa, ficha ativa.
+      const scope = fn("private.competition_can_manage");
+      for (const piece of [
+        /e\.starts_on\s*<=\s*private\.today_in\(/i,
+        /e\.ends_on\s+is\s+null\s+or\s+e\.ends_on\s*>=\s*private\.today_in\(/i,
+        /c\.archived_at\s+is\s+null/i,
+        /i\.active/i,
+        /m\.status\s*=\s*'active'/i,
+      ])
+        expect(scope).toMatch(piece);
+      expect(group(find(scope, /when\s+'instructor'\s+then\s+(\w+)/i, "o ramo do professor"))).toBe(
+        "exists",
+      );
+    });
+
+    it("UFs de championships.state e organizer_state = states", () => {
+      for (const name of ["championships_state", "championships_organizer_state"]) {
+        const list = group(find(checks.get("championships")?.get(name) ?? "", /in\s*\(([^)]*)\)/i, name));
+        expect([...states], name).toEqual(quoted(list));
+      }
+    });
+
+    it("o link oficial do CHECK e das RPCs é a mesma função (private.is_safe_official_url)", () => {
+      expect(checks.get("championships")?.get("championships_official_url")).toMatch(
+        /private\.is_safe_official_url\(\s*official_url\s*\)/i,
+      );
+      expect(fn("private.championship_from_payload")).toMatch(/private\.is_safe_official_url\(/i);
+      expect(fn("private.is_safe_official_url")).toMatch(/\^https:\/\//);
     });
   });
 
@@ -2914,6 +3006,16 @@ describe("toda exceção do banco tem mensagem em português", () => {
         "certificate_revoke_not_own",
         "invalid_certificate_input",
         "invalid_certificate_settings",
+        // Sprint 08b (seção 1 do contrato da 08b).
+        "championship_not_found",
+        "championship_invalid",
+        "championship_not_editable",
+        "championship_invalid_url",
+        "competition_entry_invalid",
+        "competition_entry_duplicate",
+        "competition_entry_has_result",
+        "competition_result_too_early",
+        "competition_result_invalid",
       ]),
     );
   });
