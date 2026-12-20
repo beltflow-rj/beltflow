@@ -444,7 +444,8 @@ select throws_ok($$ select public.convert_lead_to_student(pg_temp.id('site1'), '
 select throws_ok($$ select public.convert_lead_to_student(pg_temp.id('site1'), 'Convertido Sigilo', '1990-01-01', null, null,
   'active', null, null, null, ' ') $$, 'P0001', 'data_notice_required', 'E30 (S7): ciência do uso dos dados do create_student');
 select throws_ok($$ select public.convert_lead_to_student(pg_temp.id('minor'), 'Theo Sigilo', (current_date - interval '8 years')::date,
-  null, null, 'active', null, null, null, 'v1') $$, 'P0001', 'minor_requires_guardian', 'E31 (S7): menor ativo exige responsável');
+  null, null, 'active', null, null, null, 'v1', 'Mae Sigilo', null, '20961000002', 'mother', false) $$,
+  'P0001', 'minor_requires_guardian', 'E31 (S7): menor ativo exige responsável LEGAL (migration 000500)');
 select ok((select stage = 'contacted' and converted_student_id is null and full_name = 'Fulano Sigilo'
            from public.leads where id = pg_temp.id('site1')), 'E32 (S7): conversão recusada não mexe no lead');
 insert into ids select 'student1', public.convert_lead_to_student(pg_temp.id('site1'), 'Convertido Sigilo', '1990-01-01',

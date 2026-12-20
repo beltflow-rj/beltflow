@@ -196,6 +196,14 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   lead_not_in_quarantine: "Este pedido não está na quarentena.",
   lead_conversion_invalid_name: "Informe o nome completo do aluno (de 2 a 120 caracteres).",
   lead_conversion_invalid_email: "Confira o e-mail do aluno.",
+  lead_conversion_guardian_required:
+    "Para cadastrar uma criança, informe o nome e o parentesco do responsável.",
+  lead_conversion_invalid_guardian_name:
+    "Informe o nome completo do responsável (de 2 a 120 caracteres).",
+  lead_conversion_invalid_guardian_email: "Confira o e-mail do responsável.",
+  lead_conversion_invalid_guardian_phone:
+    "Informe o telefone do responsável com DDD (10 ou 11 dígitos).",
+  lead_conversion_guardian_contact_required: "Informe um telefone ou um e-mail do responsável.",
   site_invalid_input: "Dados inválidos. Atualize a página e tente de novo.",
   site_not_configured:
     "O site desta academia ainda não tem conteúdo. Peça à equipe BeltFlow para preparar o site antes de publicar.",

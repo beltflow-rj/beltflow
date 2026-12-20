@@ -19,9 +19,10 @@
 // marca desligada, reenvio do cancelado, número repetido, trava do modelo, TRUNCATE e autoemissão.
 // Sprint 06b (arquivos 02 e 28, S82 a S106): leitura direta do audit_logs, quem vê, isolamento,
 // plataforma, mapa com negação por padrão, cursor, período, filtros, textos e índice.
-// Sprint 07b (arquivos 01, 31 e 32, S165 a S237): site público, formulário, limites, quarentena,
+// Sprint 07b (arquivos 01, 31, 32 e 33, S165 a S246): site público, formulário, limites, quarentena,
 // deduplicação, funil, conversão, anonimização, auditoria mascarada, Storage do logo e isolamento;
-// S214 em diante, as correções da revisão (enchente, prefixo largo, consentimento, controle).
+// S214 em diante, as correções da revisão (enchente, prefixo largo, consentimento, controle); S238
+// em diante, a conversão da criança com o responsável (correções de UX).
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -1278,8 +1279,9 @@ const LEAD_FOR_UPDATE = "private.lead_for_update(uuid)";
 const LEAD_WORKABLE = "private.lead_require_workable(public.leads)";
 const LEAD_STAGE = "public.update_lead_stage(uuid, text, date, uuid, text)";
 const LEAD_EVENT = "public.add_lead_event(uuid, text, text, text, text)";
+// Desde a 000500 (correções de UX), com os 5 parâmetros do responsável.
 const LEAD_CONVERT =
-  "public.convert_lead_to_student(uuid, text, date, text, text, public.student_status, date, public.belt_color, smallint, text)";
+  "public.convert_lead_to_student(uuid, text, date, text, text, public.student_status, date, public.belt_color, smallint, text, text, text, text, public.guardian_relationship, boolean)";
 const LEAD_DELETE = "public.delete_lead(uuid)";
 const ANONYMIZE = "public.anonymize_stale_leads(timestamptz)";
 const PUBLISH = "public.set_site_published(uuid, boolean)";
@@ -1404,12 +1406,7 @@ const CRM_SITE = [
   ],
   [
     "S182 quarentena sem o teto de 500",
-    replaceInFunction(
-      "S182",
-      SUBMIT,
-      "offset 499);",
-      "offset 4999);",
-    ),
+    replaceInFunction("S182", SUBMIT, "offset 499);", "offset 4999);"),
   ],
   [
     "S183 quarentena velha não é apagada",
@@ -1756,12 +1753,7 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
   ],
   [
     "S229 filtro sem os caracteres de direção",
-    replaceInFunction(
-      "S229",
-      UNSAFE,
-      "[[:cntrl:]\\u202A-\\u202E\\u2066-\\u2069]",
-      "[[:cntrl:]]",
-    ),
+    replaceInFunction("S229", UNSAFE, "[[:cntrl:]\\u202A-\\u202E\\u2066-\\u2069]", "[[:cntrl:]]"),
   ],
   [
     "S230 campo de várias linhas recusa a quebra de linha",
@@ -1787,11 +1779,21 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
   ],
   [
     "S233 conversão sem conferir o nome",
-    replaceInFunction("S233", LEAD_CONVERT, "raise exception 'lead_conversion_invalid_name';", "null;"),
+    replaceInFunction(
+      "S233",
+      LEAD_CONVERT,
+      "raise exception 'lead_conversion_invalid_name';",
+      "null;",
+    ),
   ],
   [
     "S234 conversão sem conferir o e-mail",
-    replaceInFunction("S234", LEAD_CONVERT, "raise exception 'lead_conversion_invalid_email';", "null;"),
+    replaceInFunction(
+      "S234",
+      LEAD_CONVERT,
+      "raise exception 'lead_conversion_invalid_email';",
+      "null;",
+    ),
   ],
   [
     "S235 lost para contacted mantém a aula experimental",
@@ -1811,7 +1813,79 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
       "and false",
     ),
   ],
-  ["S237 authenticated executa submit_public_lead", `grant execute on function ${SUBMIT} to authenticated;`],
+  [
+    "S237 authenticated executa submit_public_lead",
+    `grant execute on function ${SUBMIT} to authenticated;`,
+  ],
+  // Correções de UX (migration 000500, pgTAP 33): "Virou aluno" de criança com o responsável.
+  [
+    "S238 criança converte sem responsável",
+    replaceInFunction(
+      "S238",
+      LEAD_CONVERT,
+      "raise exception 'lead_conversion_guardian_required';",
+      "null;",
+    ),
+  ],
+  [
+    "S239 conversão da criança não cria o responsável",
+    replaceInFunction(
+      "S239",
+      LEAD_CONVERT,
+      "perform public.create_and_link_guardian(v_student, v_g_name, v_g_email, v_g_phone,\n                                            p_guardian_relationship, coalesce(p_guardian_is_legal, true));",
+      "null;",
+    ),
+  ],
+  [
+    "S240 responsável não é legal por padrão",
+    replaceInFunction(
+      "S240",
+      LEAD_CONVERT,
+      "coalesce(p_guardian_is_legal, true)",
+      "coalesce(p_guardian_is_legal, false)",
+    ),
+  ],
+  [
+    "S241 criança ativa sem o caminho Experimental",
+    replaceInFunction("S241", LEAD_CONVERT, "v_initial := 'experimental';", "null;"),
+  ],
+  [
+    "S242 conversão aceita o professor",
+    replaceInFunction(
+      "S242",
+      LEAD_CONVERT,
+      "array['owner', 'admin']::public.academy_role[]",
+      "array['owner', 'admin', 'instructor']::public.academy_role[]",
+    ),
+  ],
+  ["S243 anon executa a conversão", `grant execute on function ${LEAD_CONVERT} to anon;`],
+  [
+    "S244 telefone do responsável sem conferir",
+    replaceInFunction(
+      "S244",
+      LEAD_CONVERT,
+      "if v_g_phone is not null and v_g_phone !~ '^[0-9]{10,13}$' then",
+      "if false then",
+    ),
+  ],
+  [
+    "S245 adulto ganha responsável",
+    replaceInFunction(
+      "S245",
+      LEAD_CONVERT,
+      "  if v_lead.for_minor then\n    perform public.create_and_link_guardian(",
+      "  if true then\n    perform public.create_and_link_guardian(",
+    ),
+  ],
+  [
+    "S246 vínculo sem responsável legal ativa a criança",
+    replaceInFunction(
+      "S246",
+      LEAD_CONVERT,
+      "perform public.change_student_status(v_student, p_status, 'Cadastro');",
+      "update public.students set status = p_status where id = v_student;",
+    ),
+  ],
 ];
 
 const GROUPS = [
@@ -1878,7 +1952,7 @@ const GROUPS = [
   },
   {
     sprint: "07b",
-    files: ["01_rls_baseline", "31_crm_site", "32_crm_site_review"],
+    files: ["01_rls_baseline", "31_crm_site", "32_crm_site_review", "33_crm_conversion_guardian"],
     sabotages: CRM_SITE,
   },
 ];

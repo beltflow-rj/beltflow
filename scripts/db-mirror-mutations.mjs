@@ -48,6 +48,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261227000100_crm_site.sql",
   "supabase/migrations/20261227000300_lead_outcome_list.sql",
   "supabase/migrations/20261227000400_crm_site_review_fixes.sql",
+  "supabase/migrations/20261227000500_crm_conversion_guardian.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -72,7 +73,8 @@ const MIGRATIONS = [
 // e o mapa do histórico com a máscara (audit-map). SQL07BO recria add_lead_event (resultado em
 // lista fechada) e troca o rótulo da origem "site": L14 muta a versão em vigor, nela. SQL07BR
 // (correções da revisão da 07b) recria update_lead_stage, add_lead_event e convert_lead_to_student:
-// L02 a L04 mutam a versão em vigor, nela.
+// L02 e L03 mutam a versão em vigor, nela. SQL07BG (correções de UX da 07b) recria
+// convert_lead_to_student com o responsável da criança: L04 muta a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -94,6 +96,7 @@ const [
   SQL07B,
   SQL07BO,
   SQL07BR,
+  SQL07BG,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -989,7 +992,7 @@ const MUTATIONS = [
   ],
   [
     "L04 convert_lead_to_student aceita o professor",
-    SQL07BR,
+    SQL07BG,
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
   ],

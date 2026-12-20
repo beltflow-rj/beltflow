@@ -1189,7 +1189,7 @@ isOneToOne: false
 { Args: { "p_belt_since": string,"p_degree": number,"p_degree_since": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_prior_kids_belt": Database["public"]['Enums']["belt_color"],"p_student_id": string }; Returns: string
                            },
 "convert_lead_to_student":
-{ Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_lead_id": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
+{ Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_guardian_email"?: string,"p_guardian_full_name"?: string,"p_guardian_is_legal"?: boolean,"p_guardian_phone"?: string,"p_guardian_relationship"?: Database["public"]['Enums']["guardian_relationship"],"p_lead_id": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
                            },
 "create_academy":
 { Args: { "p_name": string,"p_owner_email": string,"p_slug": string }; Returns: {
