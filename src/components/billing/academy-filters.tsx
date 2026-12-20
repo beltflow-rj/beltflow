@@ -7,14 +7,13 @@ import {
   PLAN_CODE_LABELS,
   PLAN_CODES,
   type PlanCode,
-  SUBSCRIPTION_STATUS_LABELS,
-  SUBSCRIPTION_STATUSES,
   type SubscriptionStatus,
 } from "@/lib/billing/domain";
 
 /**
- * Filtros da lista de assinaturas (situação e plano): formulário GET comum, que funciona sem
- * JavaScript e deixa a URL compartilhável. "Limpar filtros" só aparece com filtro ativo.
+ * Filtro da lista de assinaturas pelo plano: formulário GET comum, que funciona sem JavaScript e
+ * deixa a URL compartilhável. A situação vem das pílulas da página e segue junto (campo escondido).
+ * "Limpar filtros" só aparece com filtro ativo.
  */
 export function AcademyFiltersForm({
   action,
@@ -31,22 +30,10 @@ export function AcademyFiltersForm({
       action={action}
       role="search"
       aria-label="Filtrar academias"
-      className="bg-card shadow-card ring-foreground/[0.06] grid gap-3 rounded-2xl p-4 ring-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end sm:gap-4 sm:p-5"
+      className="bg-card shadow-card ring-foreground/[0.06] grid gap-3 rounded-2xl p-4 ring-1 sm:grid-cols-[minmax(0,20rem)_auto] sm:items-end sm:gap-4 sm:p-5"
     >
-      <SelectField
-        name="situacao"
-        id="filtro-situacao"
-        label="Situação"
-        defaultValue={status ?? ""}
-        className="min-w-0"
-      >
-        <option value="">Todas</option>
-        {SUBSCRIPTION_STATUSES.map((s) => (
-          <option key={s} value={s}>
-            {SUBSCRIPTION_STATUS_LABELS[s]}
-          </option>
-        ))}
-      </SelectField>
+      {/* A situação é escolhida pelas pílulas acima (UX-B4): aqui só vai junto no envio. */}
+      {status ? <input type="hidden" name="situacao" value={status} /> : null}
       <SelectField
         name="plano"
         id="filtro-plano"

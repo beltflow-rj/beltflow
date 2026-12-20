@@ -1,5 +1,6 @@
 import {
   BILLING_TIME_ZONE,
+  describeEventReason,
   describeEventValue,
   SUBSCRIPTION_EVENT_LABELS,
 } from "@/lib/billing/domain";
@@ -36,6 +37,8 @@ export function EventList({ events }: { events: readonly PlatformSubscriptionEve
     <ol className="divide-border/70 grid divide-y" aria-label="Mudanças da assinatura">
       {events.map((e) => {
         const text = detail(e);
+        // UX-M1: o código do motivo da suspensão vira o rótulo ("Falta de pagamento: …").
+        const reason = describeEventReason(e.reason);
         return (
           <li
             key={e.id}
@@ -46,9 +49,7 @@ export function EventList({ events }: { events: readonly PlatformSubscriptionEve
               {SUBSCRIPTION_EVENT_LABELS[e.kind]}
               {text ? <span className="font-semibold">: {text}</span> : null}
             </p>
-            {e.reason ? (
-              <p className="text-sm text-pretty break-words">Motivo: {e.reason}</p>
-            ) : null}
+            {reason ? <p className="text-sm text-pretty break-words">Motivo: {reason}</p> : null}
             <p className="text-muted-foreground text-xs">
               {e.actorName}, {dateTime.format(new Date(e.createdAt))}
             </p>

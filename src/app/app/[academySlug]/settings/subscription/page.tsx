@@ -12,13 +12,14 @@ import {
   billingToday,
   discountedPriceCents,
   discountLabel,
-  featuresForDisplay,
   formatBillingDate,
   formatBRL,
   hasDiscount,
   isOverStudentLimit,
-  PLAN_FEATURE_LABELS,
-  studentUsageLabel,
+  openInvoicesSentence,
+  openInvoicesSummary,
+  studentUsageShort,
+  SUSPENSION_REASON_LABELS,
   trialDaysLeftLabel,
 } from "@/lib/billing/domain";
 import { requireAcademy } from "@/lib/data/academies";
@@ -92,7 +93,8 @@ export default async function SubscriptionSettingsPage({
   }
 
   const s = subscription;
-  const features = featuresForDisplay(s.features);
+  const prioritySupport = s.features.includes("priority_support");
+  const openSentence = openInvoicesSentence(openInvoicesSummary(invoices), today);
   const over = isOverStudentLimit(s.activeStudents, s.studentLimit);
   const discounted = hasDiscount(s.discount);
 
@@ -111,7 +113,12 @@ export default async function SubscriptionSettingsPage({
           >
             <div className="grid gap-5">
               <dl>
-                <Row label="Mensalidade">{formatBRL(s.priceCents)} por mês</Row>
+                {s.effectiveStatus === "suspended" && s.suspendedReason ? (
+                  <Row label="Motivo da suspensão" tone="text-destructive">
+                    {SUSPENSION_REASON_LABELS[s.suspendedReason]}
+                  </Row>
+                ) : null}
+                <Row label="Valor da assinatura">{formatBRL(s.priceCents)} por mês</Row>
                 {discounted ? (
                   <>
                     <Row label="Desconto">{discountLabel(s.discount)}</Row>
@@ -134,7 +141,7 @@ export default async function SubscriptionSettingsPage({
                   </Row>
                 ) : null}
                 <Row label="Alunos ativos" tone={over ? "text-warning" : undefined}>
-                  {studentUsageLabel(s.activeStudents, s.studentLimit)}
+                  {studentUsageShort(s.activeStudents, s.studentLimit)}
                 </Row>
               </dl>
               {over ? (
@@ -149,19 +156,31 @@ export default async function SubscriptionSettingsPage({
                   </span>
                 </p>
               ) : null}
-              {features.length > 0 ? (
-                <div className="grid gap-2">
-                  <h3 className="text-sm font-bold">O que o plano inclui</h3>
-                  <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
-                    {features.map((f) => (
-                      <li key={f} className="flex items-start gap-2">
-                        <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
-                        {PLAN_FEATURE_LABELS[f]}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
+              {/* UX-M6 e D-S9-8: nenhum recurso é bloqueado por plano. O que muda entre eles é o
+                  valor, o limite de alunos ativos e, no Elite, o suporte prioritário. */}
+              <div className="grid gap-2" data-plan-includes>
+                <h3 className="text-sm font-bold">O que o plano inclui</h3>
+                <ul className="grid gap-1.5 text-sm">
+                  <li className="flex items-start gap-2">
+                    <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+                    Todos os recursos do BeltFlow, como em todos os planos
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+                    Até {s.studentLimit} {s.studentLimit === 1 ? "aluno ativo" : "alunos ativos"}
+                  </li>
+                  {prioritySupport ? (
+                    <li className="flex items-start gap-2">
+                      <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+                      Suporte prioritário
+                    </li>
+                  ) : null}
+                </ul>
+                <p className="text-muted-foreground text-xs text-pretty">
+                  Os planos mudam só no valor, no limite de alunos ativos e no suporte prioritário
+                  do Belt Elite.
+                </p>
+              </div>
             </div>
           </SectionCard>
 
@@ -169,8 +188,22 @@ export default async function SubscriptionSettingsPage({
             icon={<FileText />}
             tone="green"
             title="Faturas"
-            description="Da mais nova para a mais antiga. Valores em reais; vencimento no fuso de São Paulo."
+            description="As em aberto primeiro, pelo vencimento mais antigo; depois as outras, da mais nova para a mais antiga. Vencimento no fuso de São Paulo."
           >
+            {openSentence ? (
+              <p
+                data-open-summary
+                className="bg-warning-soft mb-4 rounded-2xl px-4 py-3 text-sm font-semibold text-pretty"
+              >
+                {openSentence}{" "}
+                <a
+                  href="#como-pagar"
+                  className="text-action-ink font-bold underline-offset-4 hover:underline"
+                >
+                  Como pagar
+                </a>
+              </p>
+            ) : null}
             {invoices.length === 0 ? (
               <p className="text-muted-foreground text-sm">
                 {s.effectiveStatus === "pilot"
@@ -200,7 +233,11 @@ export default async function SubscriptionSettingsPage({
                 {s.paymentInstructions}
               </p>
             ) : (
-              <p data-payment-instructions>Fale com a equipe BeltFlow.</p>
+              <p data-payment-instructions>
+                {s.supportContact
+                  ? "Fale com a equipe BeltFlow pelo contato abaixo."
+                  : "Fale com a equipe BeltFlow."}
+              </p>
             )}
             {s.supportContact ? (
               <p className="text-muted-foreground break-words">

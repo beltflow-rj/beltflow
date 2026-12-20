@@ -20,12 +20,17 @@ import { SubscriptionStatusPill } from "@/components/billing/pills";
 import { GenerateInvoicesForm } from "@/components/billing/sheet-forms";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { generatePlatformInvoicesAction } from "@/features/billing/actions";
+import {
+  generatePlatformInvoicesAction,
+  previewPlatformInvoicesAction,
+} from "@/features/billing/actions";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   addPeriods,
   annualizedCents,
+  billingToday,
   currentPeriod,
+  dueOnDisplay,
   formatBillingDate,
   formatBRL,
   isOverStudentLimit,
@@ -33,6 +38,7 @@ import {
   isSubscriptionStatus,
   PLATFORM_ACADEMIES_PATH,
   platformSubscriptionPath,
+  sortForCollection,
   studentUsageLabel,
   SUBSCRIPTION_STATUS_LABELS,
   SUBSCRIPTION_STATUSES,
@@ -58,8 +64,12 @@ function count(n: number, one: string, many: string): string {
 }
 
 /** Uma academia na lista: nome, situação, plano, uso do limite (só a contagem) e o que está em aberto. */
-function AcademyItem({ a }: { a: PlatformAcademyOverviewRow }) {
+function AcademyItem({ a, today }: { a: PlatformAcademyOverviewRow; today: string }) {
   const over = a.studentLimit !== null && isOverStudentLimit(a.activeStudents, a.studentLimit);
+  // UX-M2: vencimento que já passou aparece como passado, com há quantos dias.
+  const due = dueOnDisplay(a.nextDueOn, today);
+  // O teste que acabou chega como "Em dia" (BD-M2); a data mostra que ele terminou.
+  const trialEnded = a.trialEndsOn !== null && a.trialEndsOn < today;
   return (
     <li
       data-academy-slug={a.slug}
@@ -89,9 +99,14 @@ function AcademyItem({ a }: { a: PlatformAcademyOverviewRow }) {
           <dd className="text-foreground font-bold tabular-nums">{formatBRL(a.openCents)}</dd>
         </div>
         <div className="grid">
-          <dt>Próximo vencimento</dt>
-          <dd className="text-foreground font-bold tabular-nums">
-            {a.nextDueOn ? formatBillingDate(a.nextDueOn) : "Nenhum"}
+          <dt>{due.label}</dt>
+          <dd
+            className={cn(
+              "font-bold tabular-nums",
+              due.overdue ? "text-destructive" : "text-foreground",
+            )}
+          >
+            {due.value}
           </dd>
         </div>
         <div className="col-span-2 grid">
@@ -103,10 +118,14 @@ function AcademyItem({ a }: { a: PlatformAcademyOverviewRow }) {
             {over ? ", acima do limite" : ""}
           </dd>
         </div>
-        {a.effectiveStatus === "trial" && a.trialEndsOn ? (
+        {a.trialEndsOn && (a.effectiveStatus === "trial" || trialEnded) ? (
           <div className="col-span-2 grid">
             <dt className="sr-only">Fim do teste</dt>
-            <dd>Teste até {formatBillingDate(a.trialEndsOn)}</dd>
+            <dd>
+              {trialEnded
+                ? `Teste terminou em ${formatBillingDate(a.trialEndsOn)}`
+                : `Teste até ${formatBillingDate(a.trialEndsOn)}`}
+            </dd>
           </div>
         ) : null}
         {a.effectiveStatus === "pilot" && a.pilotUntil ? (
@@ -141,6 +160,9 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
     platformAcademiesOverview({ status, planCode: plan }),
   ]);
   const period = currentPeriod();
+  const today = billingToday();
+  // UX-M2: atrasadas e suspensas primeiro (quem cobra vê de cara quem deve).
+  const ordered = sortForCollection(academies);
   const filtered = status !== null || plan !== null;
   const h2 = "flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]";
 
@@ -168,9 +190,10 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                   variant="action"
                   triggerLabel="Gerar faturas do mês"
                   title="Gerar faturas do mês"
-                  description="Uma fatura por academia na competência escolhida, com o preço da assinatura menos o desconto vigente."
+                  description="Uma fatura por academia na competência escolhida, com o valor da assinatura menos o desconto vigente. Antes de gerar, você vê a lista."
                 >
                   <GenerateInvoicesForm
+                    previewAction={previewPlatformInvoicesAction.bind(null, null)}
                     action={generatePlatformInvoicesAction.bind(null, null)}
                     defaultMonth={period.slice(0, 7)}
                     maxMonth={addPeriods(period, 1).slice(0, 7)}
@@ -180,15 +203,15 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
             }
           />
 
-          <section aria-label="Números da plataforma" className="grid gap-4">
+          <section aria-label="Números da plataforma" className="grid gap-4 max-md:order-last">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard
-                title="MRR contratado"
+                title="Receita mensal contratada"
                 icon={<CircleDollarSign />}
                 tone="navy"
                 value={formatBRL(summary.mrrCents)}
                 support={`Anualizado: ${formatBRL(annualizedCents(summary.mrrCents))}`}
-                description="Assinaturas em dia e atrasadas, com o desconto vigente."
+                description="O MRR: soma do que as academias em dia e atrasadas pagam por mês, com o desconto vigente."
               />
               <StatCard
                 title="Recebido no mês"
@@ -212,36 +235,36 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                 support="terminam nos próximos 7 dias"
               />
             </div>
-            <nav aria-label="Academias por situação" className="min-w-0">
-              <ul className="flex flex-wrap gap-2">
-                {SUBSCRIPTION_STATUSES.map((s) => {
-                  const active = status === s;
-                  return (
-                    <li key={s}>
-                      <Link
-                        href={
-                          active
-                            ? PLATFORM_ACADEMIES_PATH
-                            : `${PLATFORM_ACADEMIES_PATH}?situacao=${s}${plan ? `&plano=${plan}` : ""}`
-                        }
-                        aria-current={active ? "true" : undefined}
-                        className={cn(
-                          "focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 outline-none focus-visible:ring-3",
-                          active
-                            ? "bg-sidebar-active text-sidebar-active-foreground ring-sidebar-active-border font-bold"
-                            : "bg-card ring-border hover:bg-muted",
-                        )}
-                      >
-                        {SUBSCRIPTION_STATUS_LABELS[s]}
-                        <span className="tabular-nums">{summary.countsByStatus[s]}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
           </section>
 
+          <nav aria-label="Academias por situação" className="min-w-0">
+            <ul className="flex flex-wrap gap-2">
+              {SUBSCRIPTION_STATUSES.map((s) => {
+                const active = status === s;
+                return (
+                  <li key={s}>
+                    <Link
+                      href={
+                        active
+                          ? `${PLATFORM_ACADEMIES_PATH}${plan ? `?plano=${plan}` : ""}`
+                          : `${PLATFORM_ACADEMIES_PATH}?situacao=${s}${plan ? `&plano=${plan}` : ""}`
+                      }
+                      aria-current={active ? "true" : undefined}
+                      className={cn(
+                        "focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 outline-none focus-visible:ring-3",
+                        active
+                          ? "bg-sidebar-active text-sidebar-active-foreground ring-sidebar-active-border font-bold"
+                          : "bg-card ring-border hover:bg-muted",
+                      )}
+                    >
+                      {SUBSCRIPTION_STATUS_LABELS[s]}
+                      <span className="tabular-nums">{summary.countsByStatus[s]}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
           <AcademyFiltersForm action={PLATFORM_ACADEMIES_PATH} status={status} plan={plan} />
 
           <section aria-labelledby="lista-academias" className="grid gap-3">
@@ -261,8 +284,8 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
               </Card>
             ) : (
               <ul className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">
-                {academies.map((a) => (
-                  <AcademyItem key={a.academyId} a={a} />
+                {ordered.map((a) => (
+                  <AcademyItem key={a.academyId} a={a} today={today} />
                 ))}
               </ul>
             )}

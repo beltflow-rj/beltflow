@@ -31,6 +31,7 @@ import {
   endAcademyPilotAction,
   extendTrialAction,
   generatePlatformInvoicesAction,
+  previewPlatformInvoicesAction,
   reactivateAcademyAction,
   recordPlatformPaymentAction,
   setAcademyPlanAction,
@@ -44,6 +45,7 @@ import {
   addPeriods,
   billingToday,
   canCancelPlatformInvoice,
+  canGeneratePlatformInvoice,
   canRecordPlatformPayment,
   currentPeriod,
   discountedPriceCents,
@@ -54,10 +56,12 @@ import {
   hasDiscount,
   invoiceBalanceCents,
   isOverStudentLimit,
+  openInvoicesSentence,
+  openInvoicesSummary,
   PLATFORM_ACADEMIES_PATH,
   PLATFORM_PAYMENT_METHOD_LABELS,
   platformSubscriptionPath,
-  studentUsageLabel,
+  studentUsageShort,
   subscriptionActionsFor,
   SUSPENSION_REASON_LABELS,
 } from "@/lib/billing/domain";
@@ -153,6 +157,10 @@ export default async function PlatformSubscriptionPage({
   const over = s.studentLimit !== null && isOverStudentLimit(s.activeStudents, s.studentLimit);
   const discounted = hasDiscount(s.discount);
   const name = academy.name;
+  const cancelled = s.effectiveStatus === "cancelled";
+  const openSentence = openInvoicesSentence(openInvoicesSummary(invoices), today);
+  // UX-B1: suspender e encerrar o contrato ficam numa área à parte, longe das mudanças de rotina.
+  const risky = actions.includes("suspend") || actions.includes("cancelContract");
 
   return (
     <AuthedShell nextPath={nextPath}>
@@ -200,7 +208,7 @@ export default async function PlatformSubscriptionPage({
                     ) : null}
                     <Row label="Alunos ativos" tone={over ? "text-warning" : undefined}>
                       {s.studentLimit !== null
-                        ? studentUsageLabel(s.activeStudents, s.studentLimit)
+                        ? studentUsageShort(s.activeStudents, s.studentLimit)
                         : `${s.activeStudents}`}
                       {over ? ", acima do limite (só aviso)" : ""}
                     </Row>
@@ -213,16 +221,25 @@ export default async function PlatformSubscriptionPage({
                     ) : null}
                     {s.trialEndsOn &&
                     (s.storedStatus === "trial" || s.effectiveStatus === "trial") ? (
-                      <Row label="Fim do teste">{formatBillingDate(s.trialEndsOn)}</Row>
+                      <Row label="Fim do teste">
+                        {s.trialEndsOn < today
+                          ? `Terminou em ${formatBillingDate(s.trialEndsOn)}`
+                          : formatBillingDate(s.trialEndsOn)}
+                      </Row>
                     ) : null}
                     {s.startedOn ? (
                       <Row label="Início">{formatBillingDate(s.startedOn)}</Row>
                     ) : null}
-                    <Row label="Vencimento">Todo dia {s.dueDay}</Row>
-                    <Row label="Carência">
-                      {s.graceDays === 1 ? "1 dia" : `${s.graceDays} dias`} antes de virar
-                      “Atrasada”
-                    </Row>
+                    {/* Encerrada não gera mais fatura (UX-B5): vencimento e carência saem. */}
+                    {!cancelled ? (
+                      <>
+                        <Row label="Vencimento">Todo dia {s.dueDay}</Row>
+                        <Row label="Carência">
+                          {s.graceDays === 1 ? "1 dia" : `${s.graceDays} dias`} antes de virar
+                          “Atrasada”
+                        </Row>
+                      </>
+                    ) : null}
                     {s.effectiveStatus === "suspended" && s.suspendedReason ? (
                       <Row label="Motivo da suspensão" tone="text-destructive">
                         {SUSPENSION_REASON_LABELS[s.suspendedReason]}
@@ -310,38 +327,58 @@ export default async function PlatformSubscriptionPage({
                           />
                         </BillingSheet>
                       ) : null}
-                      {actions.includes("suspend") ? (
-                        <BillingSheet
-                          variant="destructive"
-                          triggerLabel="Suspender"
-                          title="Suspender academia"
-                          description="A equipe da academia passa a só ver, sem gravar. Nada é apagado."
-                        >
-                          <SuspendForm
-                            action={suspendAcademyAction.bind(null, academy.slug)}
-                            academyName={name}
-                          />
-                        </BillingSheet>
-                      ) : null}
-                      {actions.includes("cancelContract") ? (
-                        <BillingSheet
-                          variant="destructive"
-                          triggerLabel="Encerrar contrato"
-                          title="Encerrar contrato"
-                          description="A academia fica somente leitura e a assinatura não muda mais."
-                        >
-                          <CancelContractForm
-                            action={cancelAcademySubscriptionAction.bind(null, academy.slug)}
-                            academyName={name}
-                          />
-                        </BillingSheet>
-                      ) : null}
                     </div>
                   ) : (
                     <p className="text-muted-foreground text-sm">
                       Contrato encerrado: a assinatura não muda mais.
                     </p>
                   )}
+
+                  {risky ? (
+                    <section
+                      aria-labelledby="situacao-academia"
+                      className="border-destructive/25 grid gap-3 rounded-2xl border border-dashed p-4"
+                      data-risk-actions
+                    >
+                      <div className="grid gap-0.5">
+                        <h3 id="situacao-academia" className="text-sm font-bold">
+                          Situação da academia
+                        </h3>
+                        <p className="text-muted-foreground text-sm text-pretty">
+                          Suspender deixa a academia só para leitura; encerrar o contrato é
+                          definitivo. As duas pedem motivo e confirmação.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {actions.includes("suspend") ? (
+                          <BillingSheet
+                            variant="destructive"
+                            triggerLabel="Suspender"
+                            title="Suspender academia"
+                            description="A equipe da academia passa a só ver, sem gravar. Nada é apagado."
+                          >
+                            <SuspendForm
+                              action={suspendAcademyAction.bind(null, academy.slug)}
+                              academyName={name}
+                            />
+                          </BillingSheet>
+                        ) : null}
+                        {actions.includes("cancelContract") ? (
+                          <BillingSheet
+                            variant="destructive"
+                            triggerLabel="Encerrar contrato"
+                            title="Encerrar contrato"
+                            description="A academia fica somente leitura e a assinatura não muda mais."
+                          >
+                            <CancelContractForm
+                              action={cancelAcademySubscriptionAction.bind(null, academy.slug)}
+                              academyName={name}
+                            />
+                          </BillingSheet>
+                        ) : null}
+                      </div>
+                    </section>
+                  ) : null}
                 </div>
               </SectionCard>
 
@@ -350,15 +387,17 @@ export default async function PlatformSubscriptionPage({
                 icon={<FileText />}
                 tone="green"
                 title="Faturas e pagamentos"
-                description="Da mais nova para a mais antiga. Pagamento cancelado continua na lista."
+                description="As em aberto primeiro, pelo vencimento mais antigo; depois as outras, da mais nova para a mais antiga. Pagamento cancelado continua na lista."
                 action={
-                  s.effectiveStatus !== "cancelled" ? (
+                  // UX-M7: só aparece quando a academia pode ser cobrada agora.
+                  canGeneratePlatformInvoice(s.effectiveStatus) ? (
                     <BillingSheet
                       triggerLabel="Gerar fatura"
                       title="Gerar fatura desta academia"
                       description={`Só para ${name}. Gerar de novo a mesma competência não duplica.`}
                     >
                       <GenerateInvoicesForm
+                        previewAction={previewPlatformInvoicesAction.bind(null, academy.slug)}
                         action={generatePlatformInvoicesAction.bind(null, academy.slug)}
                         defaultMonth={period.slice(0, 7)}
                         maxMonth={addPeriods(period, 1).slice(0, 7)}
@@ -367,6 +406,14 @@ export default async function PlatformSubscriptionPage({
                   ) : null
                 }
               >
+                {openSentence ? (
+                  <p
+                    data-open-summary
+                    className="bg-warning-soft mb-4 rounded-2xl px-4 py-3 text-sm font-semibold text-pretty"
+                  >
+                    {openSentence}
+                  </p>
+                ) : null}
                 {invoices.length === 0 ? (
                   <p className="text-muted-foreground text-sm">Nenhuma fatura ainda.</p>
                 ) : (
@@ -392,7 +439,7 @@ export default async function PlatformSubscriptionPage({
                                   triggerLabel="Registrar pagamento"
                                   triggerAccessibleLabel={`Registrar pagamento da fatura de ${periodLabel}`}
                                   title="Registrar pagamento"
-                                  description={`Fatura de ${periodLabel}, de ${formatBRL(inv.amountCents)}.`}
+                                  description={`${name}, fatura de ${periodLabel}, de ${formatBRL(inv.amountCents)}. Nada é gravado antes de você confirmar.`}
                                 >
                                   <PaymentForm
                                     action={recordPlatformPaymentAction.bind(
@@ -403,6 +450,8 @@ export default async function PlatformSubscriptionPage({
                                     idPrefix={`pay-${inv.id}`}
                                     balanceCents={balance}
                                     today={today}
+                                    periodLabel={periodLabel}
+                                    academyName={name}
                                   />
                                 </BillingSheet>
                               ) : null}

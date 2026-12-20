@@ -66,9 +66,7 @@ export function InvoiceCard({
       ) : null}
       {invoice.payments.length > 0 ? (
         <div className="grid gap-1.5">
-          <h4 className="text-muted-foreground text-xs font-bold tracking-[0.06em] uppercase">
-            Pagamentos
-          </h4>
+          <h4 className="text-muted-foreground text-sm font-bold">Pagamentos</h4>
           <ul className="divide-border/70 grid divide-y">
             {invoice.payments.map((p) => {
               const voided = p.voidedAt !== null;

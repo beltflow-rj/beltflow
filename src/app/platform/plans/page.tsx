@@ -58,18 +58,20 @@ function PlanCard({ plan }: { plan: PlatformPlan }) {
             por mês, {studentsLabel(plan.studentLimit)}
           </span>
         </p>
-        {features.length > 0 ? (
-          <ul className="grid gap-1.5 text-sm" aria-label={`Recursos do ${plan.name}`}>
-            {features.map((f) => (
-              <li key={f} className="flex items-start gap-2">
-                <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
-                {PLAN_FEATURE_LABELS[f]}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-sm">Nenhum recurso listado.</p>
-        )}
+        {/* UX-M6 e D-S9-8: todo plano inclui todos os recursos do app; muda o valor, o limite e
+            o suporte prioritário. */}
+        <ul className="grid gap-1.5 text-sm" aria-label={`O que o ${plan.name} inclui`}>
+          <li className="flex items-start gap-2">
+            <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+            Todos os recursos do BeltFlow
+          </li>
+          {features.includes("priority_support") ? (
+            <li className="flex items-start gap-2">
+              <Check className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+              {PLAN_FEATURE_LABELS.priority_support}
+            </li>
+          ) : null}
+        </ul>
         <div className="mt-auto pt-1">
           <BillingSheet
             triggerLabel="Nova versão"
@@ -114,7 +116,7 @@ export default async function PlatformPlansPage() {
         <div className="grid gap-6 lg:gap-8">
           <PageHeader
             title="Planos"
-            description="O catálogo da BeltFlow. Mudar preço, limite ou recursos cria uma versão nova; quem já assina continua com o preço que contratou."
+            description="O catálogo da BeltFlow. Todos os planos incluem todos os recursos do app; o que muda é o valor, o limite de alunos ativos e o suporte prioritário. Cada mudança cria uma versão nova, e quem já assina continua com o preço que contratou."
           />
 
           {current.length === 0 ? (
