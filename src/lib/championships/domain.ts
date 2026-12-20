@@ -89,6 +89,7 @@ export function isOrganizer(value: unknown): value is Organizer {
 // ---------------------------------------------------------------------------- limites (os do banco)
 export const CHAMPIONSHIP_NAME_MIN = 3;
 export const CHAMPIONSHIP_NAME_MAX = 120;
+export const CHAMPIONSHIP_CITY_MIN = 2;
 export const CHAMPIONSHIP_CITY_MAX = 80;
 export const CHAMPIONSHIP_NOTES_MAX = 300;
 export const OFFICIAL_URL_MAX = 300;
@@ -175,26 +176,28 @@ export const CHAMPIONSHIPS_DISCLAIMER =
   "Datas e regras podem mudar. Confira sempre no site oficial.";
 
 // ---------------------------------------------------------------------------- link oficial (C2)
-// O mesmo que o CHECK do banco (`^https://`, até 300, sem espaço nem caractere de controle) e um
-// pouco mais: o endereço tem que ser um URL https de verdade, com domínio e sem usuário e senha
-// embutidos (https://site-oficial@outro.site engana quem lê o link).
-const URL_FORBIDDEN_CHARS = /[\s\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+// Espelho de private.is_safe_official_url (o CHECK do banco): de 12 a 300 caracteres, `https://`
+// minúsculo, domínio com rótulos válidos e terminação de letras (nada de IP, localhost nem
+// usuário@ embutido: https://site-oficial@outro.site engana quem lê), porta opcional e um caminho
+// sem espaço, caractere de controle, aspas, < > \, espaço inquebrável nem caractere invisível.
+const OFFICIAL_URL_PATTERN = new RegExp(
+  "^https://[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*" +
+    "\\.[A-Za-z]{2,63}(:[0-9]{1,5})?" +
+    '([/?#][^\\s\\u0000-\\u001f\\u007f-\\u009f"<>\\\\\\u00a0\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*)?$',
+);
+export const OFFICIAL_URL_MIN = 12;
 
 export function isSafeOfficialUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
-  if (value.length === 0 || value.length > OFFICIAL_URL_MAX) return false;
-  if (!value.startsWith("https://")) return false;
-  if (URL_FORBIDDEN_CHARS.test(value)) return false;
-  let url: URL;
+  if (value.length < OFFICIAL_URL_MIN || value.length > OFFICIAL_URL_MAX) return false;
+  if (!OFFICIAL_URL_PATTERN.test(value)) return false;
+  // Segunda trava: o navegador entende o mesmo endereço.
   try {
-    url = new URL(value);
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
   } catch {
     return false;
   }
-  if (url.protocol !== "https:") return false;
-  if (url.username !== "" || url.password !== "") return false;
-  // Domínio com ponto (nada de https://localhost ou só um nome).
-  return url.hostname.includes(".") && !url.hostname.startsWith(".") && !url.hostname.endsWith(".");
 }
 
 /** O domínio do link, para mostrar ao lado do botão ("ibjjf.com"). null se o link não serve. */
@@ -204,8 +207,11 @@ export function officialUrlHost(value: string | null | undefined): string | null
 }
 
 // ---------------------------------------------------------------------------- peso (C3)
-/** Dígitos seguidos de "kg" (76kg, 76 KG, 76,5 kg, -76kg): peso medido, recusado. */
-const MEASURED_WEIGHT = /\d\s*(kg|㎏)/i;
+/**
+ * Dígitos seguidos de kg, quilo, kilo ou lb (76kg, 76 KG, 76,5 kg, 70.5 lb): peso medido, recusado.
+ * Espelho do CHECK competition_entries_weight_division (e o símbolo ㎏, a mais).
+ */
+const MEASURED_WEIGHT = /[0-9][\s.,]*(kg|㎏|quilo|kilo|lb)/i;
 
 /** O nome da categoria de peso traz um peso medido? (o banco recusa o mesmo). */
 export function hasMeasuredWeight(value: string): boolean {

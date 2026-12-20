@@ -5,6 +5,7 @@ import {
   AGE_DIVISIONS,
   BRAZIL_UFS,
   CHAMPIONSHIP_CITY_MAX,
+  CHAMPIONSHIP_CITY_MIN,
   CHAMPIONSHIP_NAME_MAX,
   CHAMPIONSHIP_NAME_MIN,
   CHAMPIONSHIP_NOTES_MAX,
@@ -111,7 +112,7 @@ export const championshipSchema = z
     ),
     organizer: z.enum(ORGANIZERS, { error: "Escolha o organizador." }),
     organizerState: raw,
-    city: singleLine(1, CHAMPIONSHIP_CITY_MAX, "Escreva a cidade."),
+    city: singleLine(CHAMPIONSHIP_CITY_MIN, CHAMPIONSHIP_CITY_MAX, "Escreva a cidade."),
     state: uf,
     startsOn: requiredDate("Escolha a data de início."),
     endsOn: optionalDate,
@@ -175,25 +176,22 @@ const belt = z.custom<BeltColor>((v) => typeof v === "string" && Object.hasOwn(B
 /**
  * Atleta no evento (save_competition_entry). O evento vem do bind da página; o aluno, do campo
  * `studentId` (o banco confere que é da academia, não arquivado e, para o professor, das turmas
- * dele). A divisão de peso é só o NOME da categoria (C3): peso medido é recusado.
+ * dele). A divisão de peso é só o NOME da categoria (C3), obrigatória também no absoluto (o banco
+ * exige de 1 a 40 caracteres): peso medido é recusado. Na edição, o aluno e o evento têm de ser os
+ * mesmos da inscrição (o banco recusa trocar).
  */
-export const entrySchema = z
-  .object({
-    studentId: uuidSchema.transform((v) => v.toLowerCase()),
-    belt,
-    ageDivision: z.enum(AGE_DIVISIONS, { error: "Escolha a divisão de idade." }),
-    weightDivision: singleLine(0, WEIGHT_DIVISION_MAX, "Escreva a categoria de peso.").refine(
-      (v) => !hasMeasuredWeight(v),
-      { error: MEASURED_WEIGHT_MESSAGE },
-    ),
-    isOpenClass: checkbox,
-    status: z.enum(ENTRY_STATUSES, { error: "Escolha a situação." }),
-  })
-  // Fora do absoluto, a categoria de peso é obrigatória.
-  .refine((v) => v.isOpenClass || v.weightDivision !== "", {
-    path: ["weightDivision"],
-    error: "Escreva a categoria de peso, como no regulamento.",
-  });
+export const entrySchema = z.object({
+  studentId: uuidSchema.transform((v) => v.toLowerCase()),
+  belt,
+  ageDivision: z.enum(AGE_DIVISIONS, { error: "Escolha a divisão de idade." }),
+  weightDivision: singleLine(
+    1,
+    WEIGHT_DIVISION_MAX,
+    'Escreva a categoria de peso, como no regulamento (no absoluto, "Absoluto" ou a categoria).',
+  ).refine((v) => !hasMeasuredWeight(v), { error: MEASURED_WEIGHT_MESSAGE }),
+  isOpenClass: checkbox,
+  status: z.enum(ENTRY_STATUSES, { error: "Escolha a situação." }),
+});
 export type EntryInput = z.output<typeof entrySchema>;
 
 /** O jsonb de save_competition_entry (sem academy_id). */

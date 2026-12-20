@@ -121,6 +121,7 @@ describe("listChampionships", () => {
       isAcademyEvent: false,
       athletesCount: 3,
       stale: false,
+      archivedAt: null,
     });
     expect(state.fromCalls).toEqual([]);
   });
@@ -192,6 +193,7 @@ describe("getChampionship", () => {
     expect(event?.isAcademyEvent).toBe(true);
     // Sem o `stale` do banco e sem conferência: aparece como velho (o que mais avisa).
     expect(event?.stale).toBe(true);
+    expect(event?.archivedAt).toBeNull();
     expect(state.rpcCalls[0]).toEqual({
       name: "get_championship",
       args: { p_academy_id: ACADEMY, p_championship_id: EVENT },
@@ -200,9 +202,9 @@ describe("getChampionship", () => {
 });
 
 describe("listCompetitionEntries", () => {
+  // As colunas de list_competition_entries (migration 20261229000100).
   const entryRow = {
-    id: ENTRY,
-    academy_id: ACADEMY,
+    entry_id: ENTRY,
     championship_id: EVENT,
     student_id: STUDENT,
     student_name: "Bruno Souza (fictício)",
@@ -214,6 +216,9 @@ describe("listCompetitionEntries", () => {
     placement: "gold",
     result_notes: "Final apertada",
     recorded_at: "2027-03-14T20:00:00+00:00",
+    can_manage: true,
+    created_at: "2027-03-01T10:00:00+00:00",
+    updated_at: "2027-03-01T10:00:00+00:00",
   };
 
   it("só pela função, com o resultado", async () => {
@@ -234,20 +239,21 @@ describe("listCompetitionEntries", () => {
         notes: "Final apertada",
         recordedAt: "2027-03-14T20:00:00+00:00",
       },
+      canManage: true,
     });
     expect(state.fromCalls).toEqual([]);
     expect(state.rpcCalls[0]?.args).toEqual({ p_academy_id: ACADEMY, p_championship_id: EVENT });
   });
 
-  it("sem resultado: result null; apelido entry_id aceito", async () => {
-    const { id: _id, ...rest } = entryRow;
+  it("sem resultado: result null; sem can_manage, não oferece", async () => {
     state.rpcResults.set("list_competition_entries", {
-      data: [{ ...rest, entry_id: ENTRY, placement: null }],
+      data: [{ ...entryRow, placement: null, result_notes: null, can_manage: null }],
       error: null,
     });
     const [entry] = await dal.listCompetitionEntries(ACADEMY, EVENT);
     expect(entry?.id).toBe(ENTRY);
     expect(entry?.result).toBeNull();
+    expect(entry?.canManage).toBe(false);
   });
 
   it("faixa ou divisão fora da lista derrubam a leitura (nunca dado torto)", async () => {
@@ -267,18 +273,23 @@ describe("studentCompetitions e medalBoard", () => {
           entry_id: ENTRY,
           championship_id: EVENT,
           championship_name: "Copa Fictícia",
+          organizer: "cbjj",
           starts_on: "2027-03-14",
           ends_on: null,
           city: "Campinas",
           state: "SP",
           official_url: "https://exemplo.com.br/copa",
+          championship_status: "finished",
           is_academy_event: false,
           belt: "blue",
           age_division: "adult",
-          weight_division: null,
+          weight_division: "Absoluto",
           is_open_class: true,
           status: "confirmed",
           placement: "silver",
+          result_notes: null,
+          recorded_at: "2027-03-14T20:00:00+00:00",
+          can_manage: false,
         },
       ],
       error: null,
@@ -287,10 +298,13 @@ describe("studentCompetitions e medalBoard", () => {
     expect(row).toMatchObject({
       entryId: ENTRY,
       championshipName: "Copa Fictícia",
+      organizer: "cbjj",
+      championshipStatus: "finished",
       endsOn: "2027-03-14",
-      weightDivision: "",
+      weightDivision: "Absoluto",
       isOpenClass: true,
       placement: "silver",
+      canManage: false,
     });
     expect(state.rpcCalls[0]?.args).toEqual({ p_academy_id: ACADEMY, p_student_id: STUDENT });
     expect(await dal.studentCompetitions(ACADEMY, "x")).toEqual([]);
@@ -375,7 +389,9 @@ describe("portalCompetitions (D-S8-10)", () => {
     state.rpcResults.set("portal_competitions", {
       data: [
         {
+          championship_id: EVENT,
           name: "Copa Fictícia",
+          organizer: "cbjj",
           starts_on: "2027-03-14",
           ends_on: "2027-03-15",
           city: "Campinas",

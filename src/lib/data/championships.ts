@@ -64,6 +64,8 @@ export type Championship = {
   athletesCount: number;
   /** Conferência há mais de 30 dias (do banco). */
   stale: boolean;
+  /** Só get_championship traz o arquivado (a ficha do aluno e o quadro apontam para ele). */
+  archivedAt: string | null;
 };
 
 export type CompetitionResult = {
@@ -83,12 +85,16 @@ export type CompetitionEntry = {
   isOpenClass: boolean;
   status: EntryStatus;
   result: CompetitionResult | null;
+  /** Quem chama pode mexer nesta inscrição (o professor, só nos alunos das turmas dele). */
+  canManage: boolean;
 };
 
 export type StudentCompetition = {
   entryId: string;
   championshipId: string;
   championshipName: string;
+  organizer: Organizer | null;
+  championshipStatus: ChampionshipStatus | null;
   startsOn: string;
   endsOn: string;
   city: string | null;
@@ -101,6 +107,8 @@ export type StudentCompetition = {
   isOpenClass: boolean;
   status: EntryStatus;
   placement: Placement | null;
+  resultNotes: string | null;
+  canManage: boolean;
 };
 
 export type MedalBoardRow = {
@@ -115,7 +123,6 @@ export type MedalBoardRow = {
 
 /** O evento do catálogo como o editor da plataforma vê (inclui os arquivados). */
 export type PlatformChampionship = Omit<Championship, "isAcademyEvent" | "athletesCount"> & {
-  archivedAt: string | null;
   updatedAt: string | null;
 };
 
@@ -158,6 +165,7 @@ const championshipRowSchema = z
     is_academy_event: z.boolean().nullish(),
     athletes_count: count,
     stale: z.boolean().nullish(),
+    archived_at: dbTimestamp.nullish(),
   })
   .transform((r): Championship => ({
     id: r.id,
@@ -177,6 +185,7 @@ const championshipRowSchema = z
     athletesCount: r.athletes_count,
     // Sem a marca do banco, vale a conta local (a opção que mais avisa).
     stale: r.stale ?? isCheckStale(r.checked_at ?? null),
+    archivedAt: r.archived_at ?? null,
   }));
 
 const platformRowSchema = z
@@ -204,9 +213,8 @@ const platformRowSchema = z
     updatedAt: r.updated_at ?? null,
   }));
 
-// Os nomes das colunas das inscrições seguem o contrato ("os campos da tabela", com o resultado e
-// o nome do aluno). `entry_id` e `student_full_name` também são aceitos, para não depender do
-// apelido escolhido na função.
+// As colunas de list_competition_entries (migration 20261229000100): entry_id, o nome do aluno, o
+// resultado (placement, result_notes, recorded_at) e can_manage. `id` também é aceito.
 const entryRowSchema = z
   .object({
     id: dbUuid.nullish(),
@@ -224,6 +232,7 @@ const entryRowSchema = z
     result_notes: text,
     notes: text,
     recorded_at: dbTimestamp.nullish(),
+    can_manage: z.boolean().nullish(),
   })
   .refine((r) => Boolean(r.id ?? r.entry_id))
   .transform((r): CompetitionEntry => ({
@@ -243,6 +252,8 @@ const entryRowSchema = z
           recordedAt: r.recorded_at ?? null,
         }
       : null,
+    // Sem a marca explícita, não oferece (a opção mais segura; o banco decide de novo).
+    canManage: r.can_manage === true,
   }));
 
 const studentCompetitionRowSchema = z
@@ -252,6 +263,8 @@ const studentCompetitionRowSchema = z
     championship_id: dbUuid,
     championship_name: z.string().nullish(),
     name: z.string().nullish(),
+    organizer: z.enum(ORGANIZERS).nullish(),
+    championship_status: z.enum(CHAMPIONSHIP_STATUSES).nullish(),
     starts_on: dbDate,
     ends_on: nullableDate,
     city: text,
@@ -264,12 +277,16 @@ const studentCompetitionRowSchema = z
     is_open_class: z.boolean().nullish(),
     status: z.enum(ENTRY_STATUSES),
     placement: z.enum(PLACEMENTS).nullish(),
+    result_notes: text,
+    can_manage: z.boolean().nullish(),
   })
   .refine((r) => Boolean(r.entry_id ?? r.id) && Boolean(r.championship_name ?? r.name))
   .transform((r): StudentCompetition => ({
     entryId: (r.entry_id ?? r.id) as string,
     championshipId: r.championship_id,
     championshipName: (r.championship_name ?? r.name) as string,
+    organizer: r.organizer ?? null,
+    championshipStatus: r.championship_status ?? null,
     startsOn: r.starts_on,
     endsOn: r.ends_on ?? r.starts_on,
     city: r.city,
@@ -282,6 +299,8 @@ const studentCompetitionRowSchema = z
     isOpenClass: r.is_open_class === true,
     status: r.status,
     placement: r.placement ?? null,
+    resultNotes: r.result_notes,
+    canManage: r.can_manage === true,
   }));
 
 const medalRowSchema = z
@@ -358,7 +377,10 @@ export async function listChampionships(
   return rows.filter((c) => c.startsOn <= to && c.endsOn >= from);
 }
 
-/** Um evento (get_championship). null: id inválido, de outra academia ou arquivado. */
+/**
+ * Um evento (get_championship), também o arquivado (archivedAt preenchido: a ficha do aluno e o
+ * quadro de medalhas apontam para ele). null: id inválido, de outra academia ou inexistente.
+ */
 export async function getChampionship(
   academyId: string,
   championshipId: string,

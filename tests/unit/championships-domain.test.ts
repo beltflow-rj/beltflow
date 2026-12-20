@@ -122,6 +122,12 @@ describe("isSafeOfficialUrl (C2)", () => {
     ["longo demais", `https://exemplo.com.br/${"a".repeat(300)}`],
     ["usuário embutido", "https://ibjjf.com@golpe.example"],
     ["sem domínio", "https://localhost/evento"],
+    ["IP", "https://192.168.0.1/evento"],
+    ["aspas no caminho", 'https://ibjjf.com/"x'],
+    ["< no caminho", "https://ibjjf.com/<script>"],
+    ["barra invertida", "https://ibjjf.com/a\\b"],
+    ["espaço inquebrável", "https://ibjjf.com/a\u00a0b"],
+    ["curto demais", "https://a.b"],
     ["vazio", ""],
     ["não texto", 42],
     ["nulo", null],
@@ -135,10 +141,18 @@ describe("isSafeOfficialUrl (C2)", () => {
 });
 
 describe("hasMeasuredWeight (C3)", () => {
-  it.each(["76kg", "76 kg", "76,5 KG", "-76kg", "Leve (até 76kg)", "Pena 64 Kg", "70㎏"])(
-    "recusa %s",
-    (v) => expect(hasMeasuredWeight(v)).toBe(true),
-  );
+  it.each([
+    "76kg",
+    "76 kg",
+    "76,5 KG",
+    "-76kg",
+    "Leve (até 76kg)",
+    "Pena 64 Kg",
+    "70㎏",
+    "76 quilos",
+    "170 lb",
+    "70.5kilo",
+  ])("recusa %s", (v) => expect(hasMeasuredWeight(v)).toBe(true));
   it.each(["Leve", "Médio", "Pesadíssimo", "Galo", "Super pesado", "Kg sem número", ""])(
     "aceita %s",
     (v) => expect(hasMeasuredWeight(v)).toBe(false),

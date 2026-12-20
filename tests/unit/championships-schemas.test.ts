@@ -141,13 +141,15 @@ describe("entrySchema", () => {
     expect(issues(entrySchema.safeParse({ ...entry, weightDivision }))).toContain("weightDivision"),
   );
 
-  it("sem categoria só no absoluto", () => {
+  it("a categoria é obrigatória, também no absoluto (o banco exige de 1 a 40)", () => {
     expect(issues(entrySchema.safeParse({ ...entry, weightDivision: "" }))).toContain(
       "weightDivision",
     );
-    const open = entrySchema.parse({ ...entry, weightDivision: "", isOpenClass: "on" });
+    expect(
+      issues(entrySchema.safeParse({ ...entry, weightDivision: "", isOpenClass: "on" })),
+    ).toContain("weightDivision");
+    const open = entrySchema.parse({ ...entry, weightDivision: "Absoluto", isOpenClass: "on" });
     expect(open.isOpenClass).toBe(true);
-    expect(open.weightDivision).toBe("");
   });
 
   it("faixa, divisão, situação e aluno fora do formato", () => {
