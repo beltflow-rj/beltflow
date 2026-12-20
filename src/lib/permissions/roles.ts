@@ -110,6 +110,9 @@ export const can = {
   seeChampionships: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   manageAcademyChampionships: (r: AcademyRole) => MANAGERS.includes(r),
   manageCompetitionEntries: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  // Sprint 09a (assinatura da academia com a BeltFlow): RPCs no bloco do fim do arquivo.
+  seeAcademySubscription: (r: AcademyRole) => r === "owner",
+  seeBillingBanner: (r: AcademyRole) => EVERY_ROLE.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -374,4 +377,19 @@ export function alertKindsForMembership(
 // (platform_save_championship e platform_archive_championship, só platform_admins), e
 // portal_competitions é da conta do aluno adulto ou do responsável legal conferido
 // (private.portal_resolve). Nenhuma das três chama require_role.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 09a — assinatura da academia com a BeltFlow (cobrança manual). Espelho das RPCs
+// (supabase/migrations/20261230000100_platform_billing.sql; contrato em
+// docs/sprints/sprint-09/CONTRACT_09A.md; plano, seção 9, D-S9-11):
+//   seeAcademySubscription  my_platform_subscription, my_platform_invoices          dono
+//   seeBillingBanner        academy_billing_banner                                  todos os papéis;
+//                           o banco só manda `suspended`/`cancelled` para a equipe, e
+//                           `trial_ending`, `past_due` e `over_limit` só para o dono
+// O financeiro cuida das mensalidades dos alunos (Sprint 05), não da conta da academia com a
+// BeltFlow: fica de fora. Fora da matriz da academia: toda a gestão da cobrança (planos, situação,
+// faturas, pagamentos, números e instruções) é da equipe BeltFlow (platform_*, set_academy_plan,
+// extend_trial, suspend_academy e afins, só platform_admins, sem require_role e sem o guarda de
+// escrita, porque a plataforma grava na academia suspensa).
 // ---------------------------------------------------------------------------
