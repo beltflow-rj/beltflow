@@ -11,7 +11,7 @@
 -- J. Resultados: pesos, observação de 14 dias, pagamento antes do lembrete, inadimplência na borda,
 -- retenção com arquivado, rematrícula e a guarda de 13 meses.
 begin;
-select plan(110);
+select plan(112);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'rev.dono.a@beltflow.test');
@@ -309,16 +309,20 @@ select is((select count(*)::int from public.alerts where subject_id = pg_temp.id
   'C3: frequência exatamente no limite (50%) não abre');
 
 -- D. As bordas dos prazos e o caminho sem a elegibilidade (BD-A4) -----------------------------
-select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('i_b3')), 1, 'D1: fatura vencida há exatamente 3 dias abre');
+select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('i_b3') and opened_at = '2026-06-15 12:00-03'), 1,
+  'D1: fatura vencida há exatamente 3 dias abre (em 15/06)');
 select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('i_b2') and opened_at = '2026-06-15 12:00-03'), 0,
   'D2: há 2 dias, não (em 15/06)');
-select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('l_24')), 1, 'D3: interessado novo há exatamente 24 h abre');
+select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('l_24') and opened_at = '2026-06-15 12:00-03'), 1,
+  'D3: interessado novo há exatamente 24 h abre (em 15/06)');
 select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('l_23')
            and opened_at = '2026-06-15 12:00-03'), 0, 'D4: 1 segundo a menos que 24 h, não (em 15/06)');
-select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c7')), 1, 'D5: certificado pendente há exatamente 7 dias abre');
+select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c7') and opened_at = '2026-06-15 12:00-03'), 1,
+  'D5: certificado pendente há exatamente 7 dias abre (em 15/06)');
 select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c6') and opened_at = '2026-06-15 12:00-03'), 0,
   'D6: há 6 dias, não (em 15/06)');
-select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c89')), 1, 'D7: graduação de 89 dias abre');
+select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c89') and opened_at = '2026-06-15 12:00-03'), 1,
+  'D7: graduação de 89 dias abre (em 15/06)');
 select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('g_c90') and opened_at = '2026-06-15 12:00-03'), 0,
   'D8: de 90 dias, não (a janela; em 15/06)');
 -- Pronto para avaliação gravado à mão (o passo atual de s_gnf); a rodada sem a elegibilidade não o fecha.
@@ -441,9 +445,18 @@ reset role;
 -- H. As rodadas -----------------------------------------------------------------------------
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select ok(public.refresh_academy_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true) >= 0, 'H1: o dono força a rodada');
+reset role;
+-- Um interessado novo há 30 h depois da primeira rodada forçada: a segunda, no mesmo minuto, não roda.
+insert into ids values ('l_force', '7a000000-0000-4000-8000-000000000009');
+insert into public.leads (id, academy_id, full_name, phone, for_minor, participant_age, source, stage, created_at, last_activity_at)
+values (pg_temp.id('l_force'), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Lead Forca Sigilo', '20961111118', false, 30, 'walk_in', 'new',
+        now() - interval '30 hours', now() - interval '30 hours');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select is(public.refresh_academy_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true), 0,
   'H2: forçar de novo no mesmo minuto não roda (p_force no máximo uma vez por minuto)');
 reset role;
+select is((select count(*)::int from public.alerts where subject_id = pg_temp.id('l_force')), 0,
+  'H2b: o interessado novo continua sem aviso até a próxima rodada permitida');
 -- A rodada da página não calcula "pronto para avaliação"; refresh_graduation_alerts sim, uma vez por dia.
 insert into ids values ('s_ready', '5a000000-0000-4000-8000-000000000040');
 insert into public.students (id, academy_id, full_name, birth_date, status, registration_number, data_notice_version)
@@ -468,7 +481,17 @@ select tests.authenticate_as('33333333-3333-4333-8333-333333333333');
 select ok(public.refresh_graduation_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') >= 1, 'H8: a aprovadora roda a conferência');
 select is((select count(*)::int from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'graduation_ready')
            where student_id = pg_temp.id('s_ready')), 1, 'H9: e o pronto para avaliação abre');
+reset role;
+-- Um "pronto" gravado à mão para quem não está pronto: a conferência do mesmo dia não roda (não o fecha).
+insert into public.alerts (id, academy_id, kind, subject_type, subject_id, student_id, dedupe_key, opened_at, details)
+select 'ac000000-0000-4000-8000-000000000003', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'graduation_ready', 'student', r.student_id,
+       r.student_id, 'graduation_ready:' || r.student_id || ':' || r.graduation_id, now(),
+       jsonb_build_object('rank_graduation_id', r.graduation_id, 'steps', '[]'::jsonb)
+from public.student_ranks r where r.student_id = pg_temp.id('c7');
+select tests.authenticate_as('33333333-3333-4333-8333-333333333333');
 select is(public.refresh_graduation_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 0, 'H10: no mesmo dia, não roda de novo');
+select is((select count(*)::int from public.list_alerts('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'graduation_ready')
+           where id = 'ac000000-0000-4000-8000-000000000003'), 1, 'H10b: e não mexe nos avisos (o gravado à mão continua aberto)');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select public.save_alert_settings('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '{"class_low_rate": 40}');
 reset role;

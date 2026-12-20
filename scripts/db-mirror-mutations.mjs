@@ -51,6 +51,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261227000500_crm_conversion_guardian.sql",
   "supabase/migrations/20261228000100_actions.sql",
   "supabase/migrations/20261228000200_results.sql",
+  "supabase/migrations/20261228000400_actions_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -79,7 +80,11 @@ const MIGRATIONS = [
 // convert_lead_to_student com o responsável da criança: L04 muta a versão em vigor, nela.
 // SQL08A (Sprint 08a) cria os avisos e SQL08R os resultados: K01 a K20, a matriz dos avisos
 // (private.alert_kinds_for = alertKindsFor), os papéis das RPCs, as listas fechadas e o mapa do
-// histórico das tabelas e colunas novas.
+// histórico das tabelas e colunas novas. SQL08X (correções das revisões da 08a) recria list_alerts,
+// refresh_academy_alerts, act_on_alert, dismiss_alert, save_alert_settings, save_message_template,
+// academy_results, academy_results_rows e delete_lead: K06 a K10, K12, K13, K15 e L05 mutam a versão
+// em vigor, nela. K21 a K31: ordem de urgência, lista única de caracteres, "mensagem enviada",
+// refresh_graduation_alerts e as colunas novas no mapa do histórico.
 const [
   SQL,
   SQL04,
@@ -103,7 +108,8 @@ const [
   SQL07BR,
   SQL07BG,
   SQL08A,
-  SQL08R,
+  _SQL08R,
+  SQL08X,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1005,9 +1011,9 @@ const MUTATIONS = [
   ],
   [
     "L05 delete_lead aceita o admin",
-    SQL07B,
-    "  perform private.require_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  delete from public.leads where id = v_lead.id;",
-    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  delete from public.leads where id = v_lead.id;",
+    SQL08X,
+    "  perform private.require_role(v_lead.academy_id, array['owner']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.purge_lead_alert_notes(array[v_lead.id]);",
   ],
   [
     "L06 release_spam_lead aceita o admin",
@@ -1115,31 +1121,31 @@ const MUTATIONS = [
   ],
   [
     "K06 list_alerts sem o financeiro",
-    SQL08A,
-    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_today := private.today_in(p_academy_id);\n  return query\n  select a.id, a.kind,",
-    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_today := private.today_in(p_academy_id);\n  return query\n  select a.id, a.kind,",
+    SQL08X,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_tz := private.academy_timezone(p_academy_id);",
   ],
   [
     "K07 refresh_academy_alerts sem o professor",
-    SQL08A,
+    SQL08X,
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
   ],
   [
     "K08 act_on_alert sem o financeiro",
-    SQL08A,
+    SQL08X,
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;\n  if v_alert.status not in ('open', 'snoozed') then raise exception 'alert_closed'; end if;\n  if p_channel",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;\n  if v_alert.status not in ('open', 'snoozed') then raise exception 'alert_closed'; end if;\n  if p_channel",
   ],
   [
     "K09 save_alert_settings aceita o admin",
-    SQL08A,
+    SQL08X,
     "array['owner']::public.academy_role[]);\n  if p_settings is null",
     "array['owner', 'admin']::public.academy_role[]);\n  if p_settings is null",
   ],
   [
     "K10 save_message_template aceita o admin",
-    SQL08A,
+    SQL08X,
     "array['owner']::public.academy_role[]);\n  if p_kind is null",
     "array['owner', 'admin']::public.academy_role[]);\n  if p_kind is null",
   ],
@@ -1151,13 +1157,13 @@ const MUTATIONS = [
   ],
   [
     "K12 academy_results aceita o professor",
-    SQL08R,
+    SQL08X,
     "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
   ],
   [
     "K13 academy_results_rows só do dono",
-    SQL08R,
+    SQL08X,
     "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
     "array['owner']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
   ],
@@ -1169,7 +1175,7 @@ const MUTATIONS = [
   ],
   [
     "K15 motivo da dispensa fora do app",
-    SQL08A,
+    SQL08X,
     "if p_reason is null or p_reason not in ('handled_elsewhere', 'student_notified', 'not_applicable', 'other')",
     "if p_reason is null or p_reason not in ('handled_elsewhere', 'student_notified', 'other')",
   ],
@@ -1196,6 +1202,67 @@ const MUTATIONS = [
     SQL08A,
     "  ('alert_settings', 'settings', 'Configurações de ações', 'as configurações de ações'),\n",
     "",
+  ],
+  [
+    "K21 ordem de urgência só no banco",
+    SQL08X,
+    "select array['absence_long', 'invoice_overdue',",
+    "select array['invoice_overdue', 'absence_long',",
+  ],
+  [
+    "K22 banco aceita o tab na nota",
+    SQL08X,
+    "'[\\u0001-\\u0009\\u000b-",
+    "'[\\u0001-\\u0008\\u000b-",
+  ],
+  ["K23 banco aceita o U+2028", SQL08X, "\\u2028-\\u2029", "\\u2029"],
+  [
+    'K24 act_on_alert sem "mensagem enviada"',
+    SQL08X,
+    "'left_message', 'message_sent')\n     or char_length",
+    "'left_message')\n     or char_length",
+  ],
+  [
+    'K25 CHECK do resultado sem "mensagem enviada"',
+    SQL08X,
+    "check (outcome is null or outcome in ('reached', 'no_answer', 'left_message', 'message_sent'));",
+    "check (outcome is null or outcome in ('reached', 'no_answer', 'left_message'));",
+  ],
+  [
+    "K26 refresh_graduation_alerts sem o financeiro",
+    SQL08X,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  if not coalesce",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  if not coalesce",
+  ],
+  [
+    "K27 dispensa com a lista de caracteres do CRM",
+    SQL08X,
+    "or char_length(v_note) > 300 or private.alert_text_unsafe(v_note) then\n    raise exception 'alert_invalid_reason';",
+    "or char_length(v_note) > 300 or private.has_unsafe_text(v_note, true) then\n    raise exception 'alert_invalid_reason';",
+  ],
+  [
+    "K28 falha da rodada fora do mapa do histórico",
+    SQL08X,
+    "  ('alert_settings', 'last_refresh_error_at', 'Última falha da atualização dos avisos', false, false, 'datetime', null),\n",
+    "",
+  ],
+  [
+    "K29 ordem de urgência só no app",
+    "src/lib/actions/domain.ts",
+    '  "absence_long",\n  "invoice_overdue",\n  "lead_unattended",\n  "absence_short",',
+    '  "invoice_overdue",\n  "absence_long",\n  "lead_unattended",\n  "absence_short",',
+  ],
+  [
+    "K30 app aceita o tab na nota",
+    "src/lib/actions/messages.ts",
+    "  [0x0000, 0x0009],",
+    "  [0x0000, 0x0008],",
+  ],
+  [
+    'K31 app sem "mensagem enviada"',
+    "src/lib/actions/domain.ts",
+    'export const ALERT_OUTCOMES = ["reached", "no_answer", "left_message", "message_sent"] as const;',
+    'export const ALERT_OUTCOMES = ["reached", "no_answer", "left_message"] as const;',
   ],
   [
     "K20 última atualização dos avisos no histórico",
