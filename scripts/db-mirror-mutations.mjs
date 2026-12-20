@@ -49,6 +49,8 @@ const MIGRATIONS = [
   "supabase/migrations/20261227000300_lead_outcome_list.sql",
   "supabase/migrations/20261227000400_crm_site_review_fixes.sql",
   "supabase/migrations/20261227000500_crm_conversion_guardian.sql",
+  "supabase/migrations/20261228000100_actions.sql",
+  "supabase/migrations/20261228000200_results.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -75,6 +77,9 @@ const MIGRATIONS = [
 // (correções da revisão da 07b) recria update_lead_stage, add_lead_event e convert_lead_to_student:
 // L02 e L03 mutam a versão em vigor, nela. SQL07BG (correções de UX da 07b) recria
 // convert_lead_to_student com o responsável da criança: L04 muta a versão em vigor, nela.
+// SQL08A (Sprint 08a) cria os avisos e SQL08R os resultados: K01 a K20, a matriz dos avisos
+// (private.alert_kinds_for = alertKindsFor), os papéis das RPCs, as listas fechadas e o mapa do
+// histórico das tabelas e colunas novas.
 const [
   SQL,
   SQL04,
@@ -97,6 +102,8 @@ const [
   SQL07BO,
   SQL07BR,
   SQL07BG,
+  SQL08A,
+  SQL08R,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -315,8 +322,8 @@ const MUTATIONS = [
     "('adults', 'black',         5, 19, null, 7, null),",
   ],
   [
-    "G04 financeiro vê a elegibilidade (versão em vigor)",
-    SQL04P,
+    "G04 financeiro vê a elegibilidade (versão em vigor: o invólucro da 08a)",
+    SQL08A,
     "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_student_id is not null",
     "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_student_id is not null",
   ],
@@ -1074,6 +1081,127 @@ const MUTATIONS = [
     SQL07B,
     "  ('classes', 'show_on_site', 'Aparece no site', true, true, 'bool', null),\n",
     "",
+  ],
+  // Sprint 08a: quem vê qual aviso (private.alert_kinds_for = alertKindsFor), papéis e listas.
+  [
+    "K01 admin vê pronto para avaliação",
+    SQL08A,
+    "when p_role = 'admin' then array['absence_short',",
+    "when p_role = 'admin' then array['graduation_ready', 'absence_short',",
+  ],
+  [
+    "K02 professor que aprova sem pronto para avaliação",
+    SQL08A,
+    "when p_role = 'instructor' and p_is_approver then array['absence_short', 'absence_long', 'graduation_ready', 'certificate_pending']",
+    "when p_role = 'instructor' and p_is_approver then array['absence_short', 'absence_long', 'certificate_pending']",
+  ],
+  [
+    "K03 financeiro vê ausência",
+    SQL08A,
+    "when p_role = 'financial' then array['invoice_overdue']",
+    "when p_role = 'financial' then array['invoice_overdue', 'absence_short']",
+  ],
+  [
+    "K04 dono sem turma com baixa frequência",
+    SQL08A,
+    "'graduation_ready', 'certificate_pending', 'class_low_attendance']::text[]\n    when p_role = 'admin'",
+    "'graduation_ready', 'certificate_pending']::text[]\n    when p_role = 'admin'",
+  ],
+  [
+    "K05 professor sem a marca vê pronto para avaliação",
+    SQL08A,
+    "when p_role = 'instructor' then array['absence_short', 'absence_long', 'certificate_pending']",
+    "when p_role = 'instructor' then array['absence_short', 'absence_long', 'certificate_pending', 'graduation_ready']",
+  ],
+  [
+    "K06 list_alerts sem o financeiro",
+    SQL08A,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_today := private.today_in(p_academy_id);\n  return query\n  select a.id, a.kind,",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  select * into v_viewer from private.alert_viewer(p_academy_id);\n  v_today := private.today_in(p_academy_id);\n  return query\n  select a.id, a.kind,",
+  ],
+  [
+    "K07 refresh_academy_alerts sem o professor",
+    SQL08A,
+    "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
+    "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "K08 act_on_alert sem o financeiro",
+    SQL08A,
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;\n  if v_alert.status not in ('open', 'snoozed') then raise exception 'alert_closed'; end if;\n  if p_channel",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if not private.alert_visible(v_alert) then raise exception 'alert_not_found'; end if;\n  if v_alert.status not in ('open', 'snoozed') then raise exception 'alert_closed'; end if;\n  if p_channel",
+  ],
+  [
+    "K09 save_alert_settings aceita o admin",
+    SQL08A,
+    "array['owner']::public.academy_role[]);\n  if p_settings is null",
+    "array['owner', 'admin']::public.academy_role[]);\n  if p_settings is null",
+  ],
+  [
+    "K10 save_message_template aceita o admin",
+    SQL08A,
+    "array['owner']::public.academy_role[]);\n  if p_kind is null",
+    "array['owner', 'admin']::public.academy_role[]);\n  if p_kind is null",
+  ],
+  [
+    "K11 set_contact_opt_out aceita o financeiro",
+    SQL08A,
+    "perform private.require_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
+    "perform private.require_role(v_academy, array['owner', 'admin', 'financial']::public.academy_role[]);",
+  ],
+  [
+    "K12 academy_results aceita o professor",
+    SQL08R,
+    "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  v_today",
+  ],
+  [
+    "K13 academy_results_rows só do dono",
+    SQL08R,
+    "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
+    "array['owner']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
+  ],
+  [
+    "K14 tipo de aviso fora do app",
+    SQL08A,
+    "    'graduation_ready', 'certificate_pending', 'class_low_attendance')),\n  constraint alerts_subject_type",
+    "    'graduation_ready', 'certificate_pending', 'class_low_attendance', 'birthday')),\n  constraint alerts_subject_type",
+  ],
+  [
+    "K15 motivo da dispensa fora do app",
+    SQL08A,
+    "if p_reason is null or p_reason not in ('handled_elsewhere', 'student_notified', 'not_applicable', 'other')",
+    "if p_reason is null or p_reason not in ('handled_elsewhere', 'student_notified', 'other')",
+  ],
+  [
+    "K16 canal novo só no banco",
+    SQL08A,
+    "constraint alert_events_channel check (channel is null or channel in ('whatsapp', 'phone', 'in_person', 'other')),",
+    "constraint alert_events_channel check (channel is null or channel in ('whatsapp', 'phone', 'in_person', 'sms', 'other')),",
+  ],
+  [
+    "K17 modelo de mensagem para tipo sem texto no app",
+    SQL08A,
+    "constraint message_templates_kind check (kind in ('absence_short', 'absence_long', 'invoice_overdue', 'lead_unattended')),",
+    "constraint message_templates_kind check (kind in ('absence_short', 'absence_long', 'invoice_overdue', 'lead_unattended', 'graduation_ready')),",
+  ],
+  [
+    'K18 "não quer mensagens" sem decisão no mapa',
+    SQL08A,
+    "  ('students', 'contact_opt_out', 'Não quer mensagens', true, true, 'bool', null),\n",
+    "",
+  ],
+  [
+    "K19 configurações de ações fora do mapa",
+    SQL08A,
+    "  ('alert_settings', 'settings', 'Configurações de ações', 'as configurações de ações'),\n",
+    "",
+  ],
+  [
+    "K20 última atualização dos avisos no histórico",
+    SQL08A,
+    "('alert_settings', 'last_refreshed_at', 'Última atualização dos avisos', false, false, 'datetime', null),",
+    "('alert_settings', 'last_refreshed_at', 'Última atualização dos avisos', true, true, 'datetime', null),",
   ],
 ];
 
