@@ -42,10 +42,12 @@ export const MESSAGE_TEMPLATE_FIELDS = ["kind", "body"] as const;
 export const OPT_OUT_FIELDS = ["value"] as const;
 
 // ---------------------------------------------------------------------------- peças
+// O formulário manda as quebras de linha como \r\n: viram \n antes da conferência (o \r solto
+// é recusado nos dois lados, como o tab; revisão da 08a, SEG-B4).
 const note = z
   .string()
   .optional()
-  .transform((v) => (v ?? "").trim())
+  .transform((v) => (v ?? "").replace(/\r\n/g, "\n").trim())
   .refine((v) => v.length <= ALERT_NOTE_MAX, { error: `Até ${ALERT_NOTE_MAX} caracteres.` })
   .refine((v) => !hasUnsafeChars(v), { error: "A nota tem um caractere que não pode ser usado." })
   .transform((v) => (v === "" ? null : v));

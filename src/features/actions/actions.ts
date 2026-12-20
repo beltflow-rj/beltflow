@@ -39,7 +39,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // formulário (um campo academy_id enviado é ignorado). Os ids (aviso, aluno, responsável) vêm do
 // bind da página e são validados aqui. A checagem do papel (can.*) só evita a ida ao banco e dá a
 // mensagem certa: a autorização final é das RPCs (papel, tipos de aviso do papel, alunos do
-// professor, academia do aviso). Os erros do banco saem só traduzidos.
+// professor, academia do aviso). As RPCs de um aviso recebem a academia da URL (revisão da 08a,
+// SEG-B1): aviso de outra academia dá alert_not_found. Os erros do banco saem só traduzidos.
 // Nada aqui envia mensagem: "Abrir WhatsApp" é um link do próprio aparelho, e só o "Sim, mandei"
 // chama actOnAlertAction (WHATSAPP_SENT em src/lib/actions/domain.ts).
 
@@ -80,6 +81,7 @@ export async function actOnAlertAction(
   if (!parsed.success) return validationError(parsed.error, values);
 
   const { error } = await rpc("act_on_alert", {
+    p_academy_id: academy.id,
     p_alert_id: id,
     p_channel: parsed.data.channel,
     p_outcome: parsed.data.outcome,
@@ -117,7 +119,11 @@ export async function snoozeAlertAction(
       values,
     };
 
-  const { error } = await rpc("snooze_alert", { p_alert_id: id, p_until: until });
+  const { error } = await rpc("snooze_alert", {
+    p_academy_id: academy.id,
+    p_alert_id: id,
+    p_until: until,
+  });
   if (error) return { status: "error", message: translateDbError(error), values };
 
   revalidateAlerts(academy.slug, id);
@@ -140,6 +146,7 @@ export async function dismissAlertAction(
   if (!parsed.success) return validationError(parsed.error, values);
 
   const { error } = await rpc("dismiss_alert", {
+    p_academy_id: academy.id,
     p_alert_id: id,
     p_reason: parsed.data.reason,
     p_note: parsed.data.note,

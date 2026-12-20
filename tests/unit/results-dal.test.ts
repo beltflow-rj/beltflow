@@ -82,6 +82,10 @@ describe("getResultRows", () => {
           label: "Adulto noite",
           occurred_on: "2026-12-03",
           in_numerator: true,
+          num_weight: 1,
+          den_weight: "1",
+          related_on: null,
+          observing: false,
         },
         {
           row_type: "attendance",
@@ -104,8 +108,46 @@ describe("getResultRows", () => {
       label: "Adulto noite",
       occurredOn: "2026-12-03",
       inNumerator: true,
+      numWeight: 1,
+      denWeight: 1,
+      relatedOn: null,
+      observing: false,
     });
-    expect(rows[1]!.inNumerator).toBe(false);
+    // Sem os campos novos (banco antigo): pesos nulos, fora de observação.
+    expect(rows[1]).toMatchObject({ inNumerator: false, numWeight: null, observing: false });
+  });
+
+  it("valores em centavos, a data do vencimento ou do pagamento e a observação", async () => {
+    state.results.set("academy_results_rows", {
+      data: [
+        {
+          row_type: "alert",
+          row_id: ROW,
+          label: "Aluno",
+          occurred_on: "2026-12-03",
+          in_numerator: false,
+          num_weight: 0,
+          den_weight: 0,
+          related_on: null,
+          observing: true,
+        },
+        {
+          row_type: "invoice",
+          row_id: ROW.replace("1", "2"),
+          label: "Aluna",
+          occurred_on: "2026-12-10",
+          in_numerator: true,
+          num_weight: "10000",
+          den_weight: "15000",
+          related_on: "2026-12-10",
+          observing: false,
+        },
+      ],
+      error: null,
+    });
+    const rows = await dal.getResultRows(ACADEMY, "2026-12", "paid_after_reminder");
+    expect(rows[0]).toMatchObject({ observing: true, numWeight: 0, denWeight: 0 });
+    expect(rows[1]).toMatchObject({ numWeight: 10000, denWeight: 15000, relatedOn: "2026-12-10" });
   });
 
   it("métrica desconhecida: vazio, sem banco", async () => {

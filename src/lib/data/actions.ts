@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 
 import { dbDate, dbNumeric, dbTimestamp, dbUuid, parseRows, untyped } from "@/lib/actions/db";
@@ -15,6 +16,7 @@ import {
   type AlertHistoryEntry,
   type AlertItem,
   type AlertKind,
+  type AlertLastAction,
   type AlertSettings,
   CONTACT_BLOCKED_REASONS,
   DEFAULT_ALERT_SETTINGS,
@@ -54,6 +56,12 @@ const detailsSchema = z
     sessions: nullableNumber,
     window_start: nullableDate,
     window_end: nullableDate,
+    since: nullableDate,
+    // Pronto para avaliação: os passos prontos (só o tipo do passo interessa aqui).
+    steps: z
+      .array(z.looseObject({ step_kind: z.string().nullish() }))
+      .nullish()
+      .catch(null),
   })
   .nullish()
   .transform((d): AlertDetails => ({
@@ -68,7 +76,25 @@ const detailsSchema = z
     sessions: d?.sessions ?? null,
     windowStart: d?.window_start ?? null,
     windowEnd: d?.window_end ?? null,
+    since: d?.since ?? null,
+    adultTransition: (d?.steps ?? []).some((s) => s.step_kind === "adult_transition"),
   }));
+
+/** O último contato (last_action jsonb). Formato estranho vira null, não derruba a lista. */
+const lastActionSchema = z
+  .object({
+    at: dbTimestamp,
+    channel: z.enum(ALERT_CHANNELS),
+    outcome: z.enum(ALERT_OUTCOMES),
+    actor_name: z.string().nullish(),
+  })
+  .nullish()
+  .catch(null)
+  .transform((a): AlertLastAction | null =>
+    a
+      ? { at: a.at, channel: a.channel, outcome: a.outcome, actorName: a.actor_name ?? null }
+      : null,
+  );
 
 const contactSchema = z
   .looseObject({
@@ -105,6 +131,8 @@ const alertRowSchema = z
     snoozed_until: nullableDate,
     details: detailsSchema,
     contact: contactSchema,
+    fact_on: nullableDate,
+    last_action: lastActionSchema,
   })
   .transform((r): AlertItem => ({
     id: r.id,
@@ -118,6 +146,8 @@ const alertRowSchema = z
     snoozedUntil: r.snoozed_until,
     details: r.details,
     contact: r.contact,
+    factOn: r.fact_on,
+    lastAction: r.last_action,
   }));
 
 const historyRowSchema = z
@@ -126,7 +156,9 @@ const historyRowSchema = z
     kind: z.enum(ALERT_EVENT_KINDS),
     channel: z.enum(ALERT_CHANNELS).nullish(),
     outcome: z.enum(ALERT_OUTCOMES).nullish(),
-    reason: z.enum(DISMISS_REASONS).nullish(),
+    // Dispensa: um dos DISMISS_REASONS; fechamento automático: o motivo do sistema (attendance,
+    // payment...). Texto aqui; o transform separa os dois.
+    reason: z.string().nullish(),
     note: z.string().nullish(),
     snoozed_until: nullableDate,
     actor_name: z.string().nullish(),
@@ -142,7 +174,8 @@ const historyRowSchema = z
     kind: r.kind,
     channel: r.channel ?? null,
     outcome: r.outcome ?? null,
-    reason: r.reason ?? null,
+    reason: isDismissReason(r.reason) && r.kind === "dismiss" ? r.reason : null,
+    closeReason: r.kind === "auto_close" ? (r.reason ?? null) : null,
     note: r.note ?? null,
     snoozedUntil: r.snoozed_until,
     actorName: r.actor_name ?? null,
@@ -151,6 +184,10 @@ const historyRowSchema = z
       ? { type: r.evidence.type, id: r.evidence.id == null ? null : String(r.evidence.id) }
       : null,
   }));
+
+function isDismissReason(value: unknown): value is (typeof DISMISS_REASONS)[number] {
+  return typeof value === "string" && (DISMISS_REASONS as readonly string[]).includes(value);
+}
 
 const countRowSchema = z.object({ kind: z.enum(ALERT_KINDS), open_count: dbNumeric });
 
@@ -202,24 +239,18 @@ const SETTINGS_COLUMNS =
   "absence_short_days, absence_long_days, invoice_overdue_days, lead_unattended_hours, certificate_pending_days, class_low_rate, class_low_weeks, enabled_kinds, pilot_started_on, last_refreshed_at, updated_at";
 
 // ---------------------------------------------------------------------------- leitura
-/**
- * Atualiza os avisos da academia (refresh_academy_alerts). Chamada ao abrir a página Ações e a
- * Visão geral (D-S8-1). O banco recusa sozinho se a última rodada tem menos de 10 minutos (ou se
- * outra aba está rodando agora): essa recusa, e qualquer falha, é engolida, porque a página lê o
- * que já existe. Devolve quantas mudanças fez, ou null quando não rodou. `force` (só o dono, o
- * banco confere) ignora o intervalo.
- */
-export async function refreshAlerts(
-  academyId: string,
-  options: { force?: boolean } = {},
-): Promise<number | null> {
-  if (!isUuid(academyId)) return null;
+/** Uma rodada por requisição (revisão da 08a, BD-M1): o layout e a página dividem a mesma. */
+const refreshOnce = cache(async (academyId: string, force: boolean): Promise<number | null> =>
+  callRefresh("refresh_academy_alerts", { p_academy_id: academyId, p_force: force }),
+);
+const graduationRefreshOnce = cache(async (academyId: string): Promise<number | null> =>
+  callRefresh("refresh_graduation_alerts", { p_academy_id: academyId }),
+);
+
+async function callRefresh(name: string, args: Record<string, unknown>): Promise<number | null> {
   try {
     const supabase = untyped(await createClient());
-    const { data, error } = await supabase.rpc("refresh_academy_alerts", {
-      p_academy_id: academyId,
-      p_force: options.force === true,
-    });
+    const { data, error } = await supabase.rpc(name, args);
     if (error) return null;
     const changes = dbNumeric.safeParse(data);
     return changes.success ? changes.data : null;
@@ -228,16 +259,56 @@ export async function refreshAlerts(
   }
 }
 
+/**
+ * Atualiza os avisos da academia (refresh_academy_alerts): a rodada leve, sem a elegibilidade da
+ * graduação (revisão da 08a, BD-M1). Chamada pelo layout (contador do menu), pela Visão geral e
+ * pela página Ações; na mesma requisição roda uma vez só (React cache). O banco sai sozinho se a
+ * última rodada tem menos de 10 minutos, se outra aba está rodando agora (a segunda vê a primeira
+ * e sai) ou se a última falhou há menos de 1 minuto: essa recusa, e qualquer falha, é engolida,
+ * porque a página lê o que já existe. Devolve quantas mudanças fez, ou null quando não rodou.
+ * `force` (só o dono, no máximo uma vez por minuto; o banco confere) ignora os 10 minutos.
+ */
+export async function refreshAlerts(
+  academyId: string,
+  options: { force?: boolean } = {},
+): Promise<number | null> {
+  if (!isUuid(academyId)) return null;
+  return refreshOnce(academyId, options.force === true);
+}
+
+/**
+ * "Pronto para avaliação" (refresh_graduation_alerts): o cálculo caro da elegibilidade da Sprint 04,
+ * fora do caminho das outras páginas (revisão da 08a, BD-M1). Em produção roda na rodada da
+ * madrugada (refresh_alerts_nightly, pg_cron); sem ela (no local), roda quando o dono ou um
+ * professor aprovador abre a página Ações, no máximo uma vez por dia (o banco decide; para os
+ * outros papéis devolve 0). Nunca na Visão geral nem no menu. Falha engolida, como refreshAlerts.
+ */
+export async function refreshGraduationAlerts(academyId: string): Promise<number | null> {
+  if (!isUuid(academyId)) return null;
+  return graduationRefreshOnce(academyId);
+}
+
 export type ListAlertsOptions = {
   kind?: AlertKind;
   subjectId?: string;
   /** Inclui os silenciados (padrão: só os abertos). */
   includeSnoozed?: boolean;
+  /**
+   * Página da lista (p_limit, de 1 a 500, e p_offset), na ordem do banco: o tipo (ALERT_KINDS) e,
+   * nele, a data do fato mais antiga primeiro. A Visão geral pede `limit: 1` (o mais urgente) e o
+   * total vem de alertCounts.
+   */
+  limit?: number;
+  offset?: number;
 };
 
+/** Maior página que o banco aceita (list_alerts corta acima disso). */
+export const ALERTS_PAGE_MAX = 500;
+
 /**
- * Os avisos que o papel vê (list_alerts), os mais antigos primeiro dentro de cada tipo (a ordem de
- * ALERT_KINDS). Filtro inválido (tipo ou id fora do formato) não vai ao banco: lista vazia.
+ * Os avisos que o papel vê (list_alerts), na ordem do banco: por tipo (ALERT_KINDS) e, dentro do
+ * tipo, a data do fato mais antiga primeiro (revisão da 08a, UX-4). Filtro inválido (tipo, id ou
+ * página fora do formato) não vai ao banco: lista vazia.
  */
 export async function listAlerts(
   academyId: string,
@@ -246,23 +317,33 @@ export async function listAlerts(
   if (!isUuid(academyId)) return [];
   if (options.kind !== undefined && !ALERT_KINDS.includes(options.kind)) return [];
   if (options.subjectId !== undefined && !isUuid(options.subjectId)) return [];
+  const { limit, offset } = options;
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > ALERTS_PAGE_MAX))
+    return [];
+  if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) return [];
   const supabase = untyped(await createClient());
   const { data, error } = await supabase.rpc("list_alerts", {
     p_academy_id: academyId,
     p_kind: options.kind ?? null,
     p_subject_id: options.subjectId ?? null,
     p_include_snoozed: options.includeSnoozed === true,
+    p_limit: limit ?? null,
+    p_offset: offset ?? 0,
   });
   if (error) throw new Error(ACTIONS_ERROR);
   return sortAlerts(parseRows(alertRowSchema, data, ACTIONS_ERROR));
 }
 
-/** Ordem da página: por tipo (ALERT_KINDS), depois o mais antigo primeiro (exportada para o teste). */
+/**
+ * Ordem da página (a mesma do banco): por tipo (ALERT_KINDS), depois a data do fato mais antiga, a
+ * abertura e o id (exportada para o teste).
+ */
 export function sortAlerts(items: AlertItem[]): AlertItem[] {
   const rank = (kind: AlertKind) => ALERT_KINDS.indexOf(kind);
   return [...items].sort(
     (a, b) =>
       rank(a.kind) - rank(b.kind) ||
+      (a.factOn ?? "").localeCompare(b.factOn ?? "") ||
       a.openedAt.localeCompare(b.openedAt) ||
       a.id.localeCompare(b.id),
   );
@@ -283,13 +364,20 @@ export async function alertCounts(academyId: string): Promise<AlertCounts> {
 }
 
 /**
- * O histórico do aviso (alert_history), na ordem do banco. null: id inválido, aviso de outra
- * academia ou que o papel não vê (o banco responde `not_found`, sem dizer qual).
+ * O histórico do aviso (alert_history), na ordem do banco. A academia é a da URL (revisão da 08a,
+ * SEG-B1): aviso de outra academia não existe para esta página. null: id inválido, aviso de outra
+ * academia ou que o papel não vê (o banco responde `alert_not_found`, sem dizer qual).
  */
-export async function alertHistory(alertId: string): Promise<AlertHistoryEntry[] | null> {
-  if (!isUuid(alertId)) return null;
+export async function alertHistory(
+  academyId: string,
+  alertId: string,
+): Promise<AlertHistoryEntry[] | null> {
+  if (!isUuid(academyId) || !isUuid(alertId)) return null;
   const supabase = untyped(await createClient());
-  const { data, error } = await supabase.rpc("alert_history", { p_alert_id: alertId });
+  const { data, error } = await supabase.rpc("alert_history", {
+    p_academy_id: academyId,
+    p_alert_id: alertId,
+  });
   if (error) {
     if (error.message === "not_found" || error.message === "alert_not_found") return null;
     throw new Error(ACTIONS_ERROR);
@@ -298,13 +386,22 @@ export async function alertHistory(alertId: string): Promise<AlertHistoryEntry[]
 }
 
 /**
- * Um aviso pelo id, entre os que o papel vê (inclusive silenciado), ou null. Para a página do
- * aviso; fechado não volta por aqui (list_alerts só traz os que pedem algo).
+ * Um aviso pelo id (get_alert, com a academia da URL), se o papel o vê e ele ainda pede algo
+ * (aberto ou silenciado); senão null. Para a página do aviso: o fechado mostra só o histórico.
  */
 export async function getAlert(academyId: string, alertId: string): Promise<AlertItem | null> {
-  if (!isUuid(alertId)) return null;
-  const items = await listAlerts(academyId, { includeSnoozed: true });
-  return items.find((a) => a.id === alertId) ?? null;
+  if (!isUuid(academyId) || !isUuid(alertId)) return null;
+  const supabase = untyped(await createClient());
+  const { data, error } = await supabase.rpc("get_alert", {
+    p_academy_id: academyId,
+    p_alert_id: alertId,
+  });
+  if (error) {
+    if (error.message === "not_found" || error.message === "alert_not_found") return null;
+    throw new Error(ACTIONS_ERROR);
+  }
+  const [item] = parseRows(alertRowSchema, data, ACTIONS_ERROR);
+  return item && (item.status === "open" || item.status === "snoozed") ? item : null;
 }
 
 /**

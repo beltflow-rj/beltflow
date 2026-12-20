@@ -28,6 +28,7 @@ const resultRowSchema = z.object({
   value: nullableNumber,
   window_start: dbDate,
   window_end: dbDate,
+  data_purged: z.boolean().nullish(),
 });
 
 const proofRowSchema = z
@@ -37,6 +38,10 @@ const proofRowSchema = z
     label: z.string().nullish(),
     occurred_on: dbDate.nullish(),
     in_numerator: z.boolean(),
+    num_weight: nullableNumber,
+    den_weight: nullableNumber,
+    related_on: dbDate.nullish(),
+    observing: z.boolean().nullish(),
   })
   .transform((r) => ({
     rowType: r.row_type,
@@ -44,17 +49,47 @@ const proofRowSchema = z
     label: r.label ?? null,
     occurredOn: r.occurred_on ?? null,
     inNumerator: r.in_numerator,
+    /**
+     * O peso no numerador e no denominador (revisão da 08a, UX-3): contagem (1 ou 0) ou centavos
+     * nos indicadores em dinheiro (inadimplência: saldo em aberto e valor da fatura; recebido após
+     * lembrete: o que foi pago na janela). A soma da coluna é o número do cartão.
+     */
+    numWeight: r.num_weight,
+    denWeight: r.den_weight,
+    /**
+     * A data que acompanha o valor: o vencimento (inadimplência) ou o último pagamento dentro da
+     * janela (recebido após lembrete); null nos outros.
+     */
+    relatedOn: r.related_on ?? null,
+    /**
+     * "Em observação" (revisão da 08a, BD-M8): ação com menos de 14 dias, fora do denominador por
+     * enquanto (pesos zero). Só no reengajamento e no recebido após lembrete.
+     */
+    observing: r.observing === true,
   }));
 
-/** Um registro da lista de prova: exatamente os do denominador, marcando os do numerador. */
+/**
+ * Um registro da lista de prova: exatamente os do denominador, marcando os do numerador, e os
+ * "em observação" (fora do denominador até completar a janela de 14 dias).
+ */
 export type ResultProofRow = z.output<typeof proofRowSchema>;
+
+/**
+ * Um indicador do mês com o aviso da guarda (revisão da 08a, BD-B10): `dataPurged` = os avisos
+ * desse mês já podem ter sido apagados (13 meses), em reengajamento e recebido após lembrete. A
+ * tela mostra "Dados de avisos apagados após 13 meses" no lugar do número.
+ */
+export type MetricResultWithPurge = MetricResult & { dataPurged: boolean };
 
 /**
  * Os indicadores do mês (`month`: "AAAA-MM" ou qualquer dia do mês), na ordem de RESULT_METRICS.
  * Métrica desconhecida que o banco mande (de uma versão futura) fica de fora. Mês inválido: lista
  * vazia sem ir ao banco.
  */
-export async function getResults(academyId: string, month: string): Promise<MetricResult[]> {
+export async function getResults(
+  academyId: string,
+  month: string,
+): Promise<MetricResultWithPurge[]> {
   const start = monthStart(month);
   if (!isUuid(academyId) || !start) return [];
   const supabase = untyped(await createClient());
@@ -64,7 +99,7 @@ export async function getResults(academyId: string, month: string): Promise<Metr
   });
   if (error) throw new Error(RESULTS_ERROR);
   const rows = parseRows(resultRowSchema, data, RESULTS_ERROR);
-  const byMetric = new Map<ResultMetric, MetricResult>();
+  const byMetric = new Map<ResultMetric, MetricResultWithPurge>();
   for (const row of rows) {
     if (!isResultMetric(row.metric)) continue;
     byMetric.set(row.metric, {
@@ -74,6 +109,7 @@ export async function getResults(academyId: string, month: string): Promise<Metr
       value: row.value,
       windowStart: row.window_start,
       windowEnd: row.window_end,
+      dataPurged: row.data_purged === true,
     });
   }
   return RESULT_METRICS.flatMap((m) => {

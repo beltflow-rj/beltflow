@@ -84,6 +84,7 @@ describe("actOnAlertAction", () => {
     );
     expect(result.status).toBe("success");
     expect(mocks.rpc).toHaveBeenCalledWith("act_on_alert", {
+      p_academy_id: ACADEMY.id,
       p_alert_id: ALERT,
       p_channel: "whatsapp",
       p_outcome: "left_message",
@@ -164,6 +165,7 @@ describe("snoozeAlertAction", () => {
     const result = await actions.snoozeAlertAction(ACADEMY.slug, ALERT, idle, form({ days: "3" }));
     expect(result.status).toBe("success");
     expect(mocks.rpc).toHaveBeenCalledWith("snooze_alert", {
+      p_academy_id: ACADEMY.id,
       p_alert_id: ALERT,
       p_until: "2026-12-23",
     });
@@ -193,6 +195,7 @@ describe("dismissAlertAction", () => {
       form({ reason: "handled_elsewhere" }),
     );
     expect(mocks.rpc).toHaveBeenCalledWith("dismiss_alert", {
+      p_academy_id: ACADEMY.id,
       p_alert_id: ALERT,
       p_reason: "handled_elsewhere",
       p_note: null,

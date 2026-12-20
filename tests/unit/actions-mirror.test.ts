@@ -25,6 +25,8 @@ import { RESULT_METRICS } from "@/lib/actions/metrics";
 const DIR = join(process.cwd(), "supabase", "migrations");
 const ACTIONS = join(DIR, "20261228000100_actions.sql");
 const RESULTS = join(DIR, "20261228000200_results.sql");
+// As correções das revisões (outcome "message_sent", entre outras) ficam numa migration nova.
+const REVIEW_FIXES = join(DIR, "20261228000400_actions_review_fixes.sql");
 
 function sql(file: string): string {
   return readFileSync(file, "utf8")
@@ -33,7 +35,10 @@ function sql(file: string): string {
 }
 
 describe.skipIf(!existsSync(ACTIONS))("listas da 08a = literais da migration das ações", () => {
-  const source = existsSync(ACTIONS) ? sql(ACTIONS) : "";
+  const source = [ACTIONS, REVIEW_FIXES]
+    .filter((file) => existsSync(file))
+    .map(sql)
+    .join("\n");
   it.each([
     ["alerts.kind", ALERT_KINDS],
     ["alerts.status", ALERT_STATUSES],

@@ -35,7 +35,7 @@ export default async function AlertPage({
   if (!id.success) notFound();
 
   const [history, alert, settings, templates] = await Promise.all([
-    alertHistory(id.data),
+    alertHistory(academy.id, id.data),
     getAlert(academy.id, id.data),
     getAcademySettings(academy.id),
     getMessageTemplates(academy.id),

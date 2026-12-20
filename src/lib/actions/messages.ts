@@ -69,12 +69,33 @@ export const SAMPLE_MESSAGE_VALUES: MessageValues = {
 };
 
 const FIELD_PATTERN = /\{([^{}\s]{1,40})\}/g;
-/** Caractere de controle, fora a quebra de linha (o banco recusa o mesmo). */
-const UNSAFE_CHARS =
-  /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+/**
+ * Os caracteres recusados nas notas e nos modelos (revisão da 08a, SEG-B4): os de controle (o tab e
+ * o \r inclusive; só a quebra de linha \n passa), os separadores de linha e parágrafo (U+2028 e
+ * U+2029) e os de direção invisível. UMA lista, a mesma do banco (private.alert_text_unsafe): o
+ * tests/unit/db-mirror.test.ts compara as duas. Faixas [início, fim] em código Unicode.
+ */
+export const UNSAFE_CHAR_RANGES: readonly (readonly [number, number])[] = [
+  [0x0000, 0x0009],
+  [0x000b, 0x001f],
+  [0x007f, 0x009f],
+  [0x2028, 0x2029],
+  [0x202a, 0x202e],
+  [0x2066, 0x2069],
+];
+
+const hex = (code: number) => `\\u${code.toString(16).padStart(4, "0")}`;
+const charClass = (ranges: readonly (readonly [number, number])[]) =>
+  ranges.map(([from, to]) => (from === to ? hex(from) : `${hex(from)}-${hex(to)}`)).join("");
+
+/** Caractere recusado (fora a quebra de linha): o banco recusa o mesmo. */
+const UNSAFE_CHARS = new RegExp(`[${charClass(UNSAFE_CHAR_RANGES)}]`);
 
 /** Para limpar nomes: os mesmos caracteres, inclusive a quebra de linha. */
-const UNSAFE_CHARS_GLOBAL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_CHARS_GLOBAL = new RegExp(
+  `[${charClass([...UNSAFE_CHAR_RANGES, [0x000a, 0x000a]])}]`,
+  "g",
+);
 
 /** Campos entre chaves que o modelo deste tipo não aceita (sem repetição, na ordem do texto). */
 export function unknownTemplateFields(kind: TemplateKind, body: string): string[] {
