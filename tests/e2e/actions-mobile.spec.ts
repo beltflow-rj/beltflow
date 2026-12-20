@@ -94,7 +94,8 @@ test.describe("Sprint 08a — Ações no celular", () => {
     await snooze.click();
     const form = card.getByRole("form", { name: `Lembrar depois: ${student.fullName}` });
     await form.getByRole("radio", { name: "Escolher a data" }).check();
-    await expectWithinScreenWidth(page, form.getByLabel("Data"));
+    // "Data" exato: o rádio "Escolher a data" também tem a palavra (o seletor era ambíguo).
+    await expectWithinScreenWidth(page, form.getByLabel("Data", { exact: true }));
     await expectNoHorizontalScroll(page);
     await form.getByRole("button", { name: "Cancelar" }).click();
 

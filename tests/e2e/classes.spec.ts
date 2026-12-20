@@ -913,6 +913,9 @@ test.describe("Sprint 03 — turma Kids e início", () => {
       await expect(target).toBeVisible();
       return (await target.boundingBox())!;
     };
+    // O card "Graduação" chega depois (Suspense): o esqueleto tem o mesmo título e é trocado pelo
+    // card de verdade. Medir antes da troca pega um elemento que some (caixa nula).
+    await expect(page.getByText("Carregando a graduação…")).toHaveCount(0);
     const highlight = await box(page.locator('[data-slot="highlight-card"]'));
     const agenda = await box(card(page, "Agenda de hoje"));
     const graduation = await box(card(page, "Graduação"));
