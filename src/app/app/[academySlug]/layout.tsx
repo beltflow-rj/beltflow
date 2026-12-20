@@ -21,7 +21,7 @@ import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
-import { alertCounts } from "@/lib/data/actions";
+import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
@@ -113,7 +113,9 @@ export default async function AcademyLayout({
   const [admin, academies, counts] = await Promise.all([
     isPlatformAdmin(),
     getMyAcademies(),
-    can.seeActions(role) ? loadSection(alertCounts(academy.id)) : null,
+    can.seeActions(role)
+      ? loadSection(refreshAlerts(academy.id).then(() => alertCounts(academy.id)))
+      : null,
   ]);
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
