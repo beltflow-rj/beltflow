@@ -414,3 +414,15 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Detalhes em `d
 | 404 de verdade em Resultados | O `proxy.ts` grava o caminho pedido em `x-beltflow-pathname` (sempre sobrescrito, nunca vem do cliente) e o layout da academia responde 404 antes do streaming; a página continua conferindo o papel. Na navegação dentro do app, a tela de "não encontrado" ainda sai com 200 |
 | Alcance por papel | Sob o título das Ações, uma linha diz o que cada papel vê; a pílula "Meus avisos" virou "Todos" |
 | Ações do cartão | À mostra só o botão principal e "Registrar contato"; o resto (Ligar, Ver a ficha, Lembrar depois, Dispensar, Histórico) fica no menu "Mais" |
+
+## Sprint 08b — campeonatos (decisões tomadas sem o fundador, 20/12/2026, **para o fundador confirmar**)
+O fundador autorizou seguir o plano durante a noite sem consulta. Contrato `docs/sprints/sprint-08/CONTRACT_08B.md`.
+| Tema | Decisão |
+|---|---|
+| Quem lê o catálogo direto | Só a equipe de alguma academia e a plataforma (o contrato dizia "authenticated"); aluno e responsável veem só pelo portal, para manter a regra da 07a de que a conta do portal não lê tabela nenhuma direto |
+| Professor e inscrições | Vê todas as inscrições e resultados da academia (tabela 6: "ver campeonatos e resultados"), mas só inscreve e registra resultado de alunos das turmas dele (`can_manage`) |
+| Evento arquivado | Nunca é apagado; sai da lista, mas continua na ficha, nas inscrições, no quadro de medalhas e no portal (quando tem resultado); não recebe inscrição nem resultado novo |
+| Categoria de peso | Obrigatória, só o nome ("Leve", "Absoluto"); números com kg, quilo ou lb são recusados |
+| Quadro de medalhas | Por ano de início do evento, só eventos com resultado; "Participou" conta só esse resultado |
+| Divisões de idade | Rótulos sem idade no nome ("Kids", "Infantil", "Juvenil", "Adulto", "Master 1" a "Master 7"), com a nota de que o regulamento de cada evento manda |
+| Link oficial | Só `https://` com domínio de verdade (sem IP nem localhost), até 300 caracteres; o app nunca busca o link, só o abre em aba nova |
