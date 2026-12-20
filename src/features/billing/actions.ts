@@ -40,13 +40,22 @@ import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   academySubscriptionPath,
   billingToday,
+  formatBillingDate,
+  formatBRL,
+  formatPeriod,
   isPlanCode,
   PLATFORM_ACADEMIES_PATH,
   PLATFORM_BILLING_SETTINGS_PATH,
   PLATFORM_PLANS_PATH,
   platformSubscriptionPath,
 } from "@/lib/billing/domain";
-import { type PlatformAcademyRef, resolvePlatformAcademy } from "@/lib/data/platform-billing";
+import {
+  type PlatformAcademyRef,
+  platformAcademyInvoices,
+  type PlatformInvoicePreview,
+  previewPlatformInvoices,
+  resolvePlatformAcademy,
+} from "@/lib/data/platform-billing";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
@@ -67,7 +76,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 //   endAcademyPilotAction(slug)                       END_PILOT_FIELDS
 //   setSubscriptionDiscountAction(slug)               DISCOUNT_FIELDS
 //   setSubscriptionTermsAction(slug)                  TERMS_FIELDS
-//   generatePlatformInvoicesAction(slug | null)       GENERATE_INVOICES_FIELDS; data.created
+//   previewPlatformInvoicesAction(slug | null)        GENERATE_INVOICES_FIELDS; data.rows (nada grava)
+//   generatePlatformInvoicesAction(slug | null)       GENERATE_INVOICES_FIELDS; data.created e data.rows
 //   cancelPlatformInvoiceAction(slug, invoiceId)      CANCEL_INVOICE_FIELDS
 //   recordPlatformPaymentAction(slug, invoiceId)      PAYMENT_FIELDS; data.paymentId
 //   voidPlatformPaymentAction(slug, paymentId)        VOID_PAYMENT_FIELDS
@@ -76,9 +86,20 @@ import { uuidSchema } from "@/lib/validations/schemas";
 //   cancelAcademySubscriptionAction(slug)             CANCEL_CONTRACT_FIELDS
 //   savePlatformSettingsAction()                      SETTINGS_FIELDS
 // O estado inicial é initialActionState (src/lib/forms.ts). Os tipos dos estados com dado são
-// GenerateInvoicesState e RecordPaymentState.
+// PreviewInvoicesState, GenerateInvoicesState e RecordPaymentState.
 
-export type GenerateInvoicesState = ActionState<{ created: number }>;
+export type PreviewInvoicesState = ActionState<{
+  /** AAAA-MM-01. */
+  period: string;
+  rows: PlatformInvoicePreview[];
+}>;
+export type GenerateInvoicesState = ActionState<{
+  created: number;
+  /** AAAA-MM-01. */
+  period: string;
+  /** As faturas da prévia feita junto com a geração (as que foram criadas agora). */
+  rows: PlatformInvoicePreview[];
+}>;
 export type RecordPaymentState = ActionState<{ paymentId: string }>;
 
 type Gate = { ok: true } | { ok: false; state: ActionState<never> };
@@ -101,6 +122,23 @@ async function academyGate(slug: string): Promise<AcademyGate> {
   if (!academy) return { ok: false, state: { status: "error", message: BILLING_NOT_FOUND } };
   return { ok: true, academy };
 }
+
+/**
+ * SEG-B1: a fatura (ou o pagamento) do bind é mesmo da academia da URL? Carrega as faturas DELA e
+ * confere; um id de outra academia vira "não encontrado", em vez de mexer na academia errada e
+ * mostrar o aviso de sucesso na tela da certa. O banco confere platform_admins de novo.
+ */
+async function invoiceBelongs(academyId: string, invoiceId: string): Promise<boolean> {
+  const invoices = await platformAcademyInvoices(academyId);
+  return invoices.some((inv) => inv.id === invoiceId);
+}
+
+async function paymentBelongs(academyId: string, paymentId: string): Promise<boolean> {
+  const invoices = await platformAcademyInvoices(academyId);
+  return invoices.some((inv) => inv.payments.some((p) => p.id === paymentId));
+}
+
+const NOT_THIS_ACADEMY: ActionState<never> = { status: "error", message: BILLING_NOT_FOUND };
 
 /** O id do bind da página, ou null. */
 function readId(value: unknown): string | null {
@@ -349,50 +387,109 @@ export async function cancelAcademySubscriptionAction(
 }
 
 // ---------------------------------------------------------------------------- faturas e pagamentos
+type GenerateGate =
+  { ok: true; academy: PlatformAcademyRef | null } | { ok: false; state: ActionState<never> };
+
+/** O portão de "Gerar faturas": `slug` null é a plataforma inteira; com slug, só aquela academia. */
+async function generateGate(slug: string | null): Promise<GenerateGate> {
+  if (slug === null) {
+    const gate = await platformGate(PLATFORM_ACADEMIES_PATH);
+    return gate.ok ? { ok: true, academy: null } : gate;
+  }
+  return academyGate(slug);
+}
+
+/** "Academia X (R$ 63,92, vence 05/01/2027)". */
+function previewLine(row: PlatformInvoicePreview): string {
+  return `${row.name} (${formatBRL(row.amountCents)}, vence ${formatBillingDate(row.dueOn)})`;
+}
+
+/**
+ * A prévia de "Gerar faturas" (preview_platform_invoices, UX-M4): quais academias, quanto e quando
+ * vence, sem gravar nada. `slug` null: todas as academias que cobram; com slug, só aquela.
+ */
+export async function previewPlatformInvoicesAction(
+  slug: string | null,
+  _prev: PreviewInvoicesState,
+  formData: FormData,
+): Promise<PreviewInvoicesState> {
+  const gate = await generateGate(slug);
+  if (!gate.ok) return gate.state;
+  const values = formValues(formData, [...GENERATE_INVOICES_FIELDS]);
+  const parsed = generateInvoicesSchema(billingToday()).safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+
+  let rows: PlatformInvoicePreview[];
+  try {
+    rows = await previewPlatformInvoices(parsed.data.period, gate.academy?.id ?? null);
+  } catch {
+    return { status: "error", message: translateDbError(null), values };
+  }
+  const month = formatPeriod(parsed.data.period);
+  return {
+    status: "success",
+    message:
+      rows.length === 0
+        ? `Nenhuma fatura a gerar em ${month}: as faturas desse mês já existem ou nenhuma academia cobra nele.`
+        : rows.length === 1
+          ? `Vai gerar 1 fatura de ${month}.`
+          : `Vai gerar ${rows.length} faturas de ${month}.`,
+    data: { period: parsed.data.period, rows },
+    values,
+  };
+}
+
 /**
  * Gerar as faturas da competência (generate_platform_invoices). `slug` null: todas as academias
  * que cobram (a ação laranja de /platform/academies); com slug, só aquela academia. Repetir não
- * duplica: o banco devolve quantas criou agora.
+ * duplica: o banco devolve quantas criou agora. A prévia é refeita logo antes, para o aviso dizer
+ * quais academias receberam fatura (UX-M4).
  */
 export async function generatePlatformInvoicesAction(
   slug: string | null,
   _prev: GenerateInvoicesState,
   formData: FormData,
 ): Promise<GenerateInvoicesState> {
-  let academy: PlatformAcademyRef | null = null;
-  if (slug === null) {
-    const gate = await platformGate(PLATFORM_ACADEMIES_PATH);
-    if (!gate.ok) return gate.state;
-  } else {
-    const gate = await academyGate(slug);
-    if (!gate.ok) return gate.state;
-    academy = gate.academy;
-  }
+  const gate = await generateGate(slug);
+  if (!gate.ok) return gate.state;
+  const academy = gate.academy;
   const values = formValues(formData, [...GENERATE_INVOICES_FIELDS]);
   const parsed = generateInvoicesSchema(billingToday()).safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
+  const period = parsed.data.period;
 
+  let rows: PlatformInvoicePreview[] = [];
+  try {
+    rows = await previewPlatformInvoices(period, academy?.id ?? null);
+  } catch {
+    // Sem a prévia, o aviso diz só quantas foram criadas.
+    rows = [];
+  }
   const { data, error } = await rpc("generate_platform_invoices", {
-    p_period: parsed.data.period,
+    p_period: period,
     p_academy_id: academy?.id ?? null,
   });
   if (error) return dbError(error, values);
   const created = typeof data === "number" && Number.isInteger(data) && data >= 0 ? data : 0;
+  // A lista só vale quando bate com o número criado (outra sessão pode ter gerado no meio).
+  const createdRows = created > 0 && rows.length === created ? rows : [];
 
   if (academy) revalidateAcademy(academy.slug);
   else {
     revalidatePath(PLATFORM_ACADEMIES_PATH, "layout");
     revalidatePath("/app/[academySlug]", "layout");
   }
+  const month = formatPeriod(period);
+  const list = createdRows.length > 0 ? `: ${createdRows.map(previewLine).join("; ")}.` : ".";
   return {
     status: "success",
     message:
       created === 0
-        ? "Nenhuma fatura nova: as deste mês já existiam ou nenhuma academia cobra agora."
+        ? `Nenhuma fatura nova: as faturas de ${month} já existiam ou nenhuma academia cobra nesse mês.`
         : created === 1
-          ? "1 fatura gerada."
-          : `${created} faturas geradas.`,
-    data: { created },
+          ? `1 fatura de ${month} gerada${list}`
+          : `${created} faturas de ${month} geradas${list}`,
+    data: { created, period, rows: createdRows },
   };
 }
 
@@ -410,6 +507,7 @@ export async function cancelPlatformInvoiceAction(
   const values = formValues(formData, [...CANCEL_INVOICE_FIELDS]);
   const parsed = reasonSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
+  if (!(await invoiceBelongs(gate.academy.id, id))) return NOT_THIS_ACADEMY;
 
   const { error } = await rpc("cancel_platform_invoice", {
     p_invoice_id: id,
@@ -435,6 +533,7 @@ export async function recordPlatformPaymentAction(
   const values = formValues(formData, [...PAYMENT_FIELDS]);
   const parsed = paymentSchema(billingToday()).safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
+  if (!(await invoiceBelongs(gate.academy.id, id))) return NOT_THIS_ACADEMY;
 
   const { data, error } = await rpc("record_platform_payment", {
     p_invoice_id: id,
@@ -477,6 +576,7 @@ export async function voidPlatformPaymentAction(
   const values = formValues(formData, [...VOID_PAYMENT_FIELDS]);
   const parsed = reasonSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
+  if (!(await paymentBelongs(gate.academy.id, id))) return NOT_THIS_ACADEMY;
 
   const { error } = await rpc("void_platform_payment", {
     p_payment_id: id,

@@ -315,6 +315,48 @@ describe("assinatura, faturas e eventos de uma academia (plataforma)", () => {
     ]);
   });
 
+  it("faturas na ordem do banco (em aberto primeiro, UX-M3): o app não reordena", async () => {
+    const older = { ...invoiceRow, id: PAYMENT, period: "2027-01-01", status: "open" };
+    state.rpcResults.set("platform_academy_invoices", { data: [older, invoiceRow], error: null });
+    const list = await platform.platformAcademyInvoices(ACADEMY);
+    expect(list.map((i) => i.period)).toEqual(["2027-01-01", "2027-03-01"]);
+  });
+
+  it("previewPlatformInvoices: competência e academia opcional, nada de aluno", async () => {
+    state.rpcResults.set("preview_platform_invoices", {
+      data: [
+        {
+          academy_id: ACADEMY,
+          name: "Academia Sintética",
+          slug: "academia-sintetica",
+          amount_cents: 6392,
+          due_on: "2027-01-05",
+        },
+      ],
+      error: null,
+    });
+    expect(await platform.previewPlatformInvoices("2027-01-01")).toEqual([
+      {
+        academyId: ACADEMY,
+        name: "Academia Sintética",
+        slug: "academia-sintetica",
+        amountCents: 6392,
+        dueOn: "2027-01-05",
+      },
+    ]);
+    expect(state.rpcCalls.at(-1)).toEqual({
+      name: "preview_platform_invoices",
+      args: { p_period: "2027-01-01", p_academy_id: null },
+    });
+    await platform.previewPlatformInvoices("2027-01-01", ACADEMY);
+    expect(state.rpcCalls.at(-1)?.args).toEqual({ p_period: "2027-01-01", p_academy_id: ACADEMY });
+    await expect(platform.previewPlatformInvoices("janeiro")).rejects.toThrow();
+    state.rpcResults.set("preview_platform_invoices", { data: null, error: { message: "boom" } });
+    await expect(platform.previewPlatformInvoices("2027-01-01")).rejects.toThrow(
+      "Falha ao calcular as faturas do mês.",
+    );
+  });
+
   it("pagamento com valor quebrado (não inteiro) derruba a lista", async () => {
     state.rpcResults.set("platform_academy_invoices", {
       data: [{ ...invoiceRow, payments: [{ ...invoiceRow.payments[0], amount_cents: 10.5 }] }],
@@ -445,7 +487,32 @@ describe("lado da academia (subscription.ts)", () => {
       trialDaysLeft: 5,
       activeStudents: 12,
       paymentInstructions: null,
+      suspendedReason: null,
+      openCents: null,
     });
+  });
+
+  it("motivo da suspensão só na suspensa; total em aberto do banco", async () => {
+    state.rpcResults.set("my_platform_subscription", {
+      data: [
+        {
+          ...mine,
+          effective_status: "suspended",
+          suspended_reason: "non_payment",
+          open_cents: 7191,
+        },
+      ],
+      error: null,
+    });
+    expect(await subscription.mySubscription(ACADEMY)).toMatchObject({
+      suspendedReason: "non_payment",
+      openCents: 7191,
+    });
+    state.rpcResults.set("my_platform_subscription", {
+      data: [{ ...mine, effective_status: "active", suspended_reason: "non_payment" }],
+      error: null,
+    });
+    expect((await subscription.mySubscription(ACADEMY))?.suspendedReason).toBeNull();
   });
 
   it("dias de teste só em trial", async () => {
@@ -493,9 +560,46 @@ describe("lado da academia (subscription.ts)", () => {
       error: null,
     });
     expect(await subscription.billingBanner(ACADEMY)).toEqual([
-      { kind: "trial_ending", daysLeft: 3 },
-      { kind: "over_limit", daysLeft: null },
+      { kind: "trial_ending", daysLeft: 3, supportContact: null },
+      { kind: "over_limit", daysLeft: null, supportContact: null },
     ]);
+  });
+
+  it("billingBanner traz o contato da BeltFlow (UX-A3)", async () => {
+    state.rpcResults.set("academy_billing_banner", {
+      data: [{ kind: "suspended", days_left: null, support_contact: "suporte@beltflow.test" }],
+      error: null,
+    });
+    expect(await subscription.billingBanner(ACADEMY)).toEqual([
+      { kind: "suspended", daysLeft: null, supportContact: "suporte@beltflow.test" },
+    ]);
+  });
+
+  it("isAcademyReadOnly: suspensa e encerrada são somente leitura; sem faixa, não", async () => {
+    state.rpcResults.set("academy_billing_banner", {
+      data: [{ kind: "cancelled", days_left: null }],
+      error: null,
+    });
+    expect(await subscription.isAcademyReadOnly(ACADEMY)).toBe(true);
+    state.rpcResults.set("academy_billing_banner", {
+      data: [{ kind: "past_due", days_left: null }],
+      error: null,
+    });
+    expect(await subscription.isAcademyReadOnly(ACADEMY)).toBe(false);
+  });
+
+  it("storageUploadErrorMessage: suspensa vira a mensagem combinada (SEG-B5)", async () => {
+    state.rpcResults.set("academy_billing_banner", {
+      data: [{ kind: "suspended", days_left: null }],
+      error: null,
+    });
+    expect(
+      await subscription.storageUploadErrorMessage(ACADEMY, { message: "denied" }, "Falhou."),
+    ).toMatch(/^A academia está suspensa/);
+    state.rpcResults.set("academy_billing_banner", { data: [], error: null });
+    expect(
+      await subscription.storageUploadErrorMessage(ACADEMY, { message: "denied" }, "Falhou."),
+    ).toBe("Falhou.");
   });
 
   it("billingBanner nunca lança (erro do banco ou da rede vira nenhum aviso)", async () => {

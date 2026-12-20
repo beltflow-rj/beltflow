@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bannerLink,
+  canGeneratePlatformInvoice,
+  describeEventReason,
+  dueOnDisplay,
+  openInvoicesSentence,
+  openInvoicesSummary,
+  sortForCollection,
+  studentUsageShort,
   annualizedCents,
   BANNER_KINDS,
   bannerLinksToSubscription,
@@ -213,12 +221,15 @@ describe("faixa de aviso", () => {
     expect(bannerText("over_limit")).toBe("Acima do limite do plano");
   });
 
-  it("só os avisos do dono levam à assinatura; a mais grave vem primeiro", () => {
-    expect(BANNER_KINDS.filter(bannerLinksToSubscription)).toEqual([
-      "past_due",
-      "trial_ending",
-      "over_limit",
-    ]);
+  it("toda faixa leva o dono à assinatura; suspensa, encerrada e vencida a 'Como pagar' (UX-A3)", () => {
+    expect(BANNER_KINDS.filter(bannerLinksToSubscription)).toEqual([...BANNER_KINDS]);
+    expect(bannerLink("suspended")).toEqual({ label: "Como pagar", hash: "#como-pagar" });
+    expect(bannerLink("cancelled")).toEqual({ label: "Como pagar", hash: "#como-pagar" });
+    expect(bannerLink("past_due")).toEqual({ label: "Como pagar", hash: "#como-pagar" });
+    expect(bannerLink("trial_ending")).toEqual({ label: "Ver assinatura", hash: "" });
+  });
+
+  it("a mais grave vem primeiro", () => {
     expect(
       sortBanners([{ kind: "over_limit" }, { kind: "suspended" }, { kind: "past_due" }]).map(
         (b) => b.kind,
@@ -270,5 +281,109 @@ describe("chaves de erro da 09a", () => {
     expect(translateDbError({ message: "academy_suspended" })).toBe(
       "A academia está suspensa: dá para ver tudo, mas nada pode ser alterado. Fale com a equipe BeltFlow.",
     );
+  });
+});
+
+describe("rodada de correções da 09a (telas)", () => {
+  it("UX-M1: o código do motivo da suspensão vira o rótulo", () => {
+    expect(describeEventReason("non_payment: Sem resposta aos contatos")).toBe(
+      "Falta de pagamento: Sem resposta aos contatos",
+    );
+    expect(describeEventReason("academy_request")).toBe("Pedido da academia");
+    expect(describeEventReason("other: Mudou de endereço")).toBe("Outro: Mudou de endereço");
+    expect(describeEventReason("Combinado por telefone")).toBe("Combinado por telefone");
+    expect(describeEventReason("  ")).toBeNull();
+    expect(describeEventReason(null)).toBeNull();
+  });
+
+  it("UX-M2: vencimento passado aparece como passado, com há quantos dias", () => {
+    expect(dueOnDisplay("2026-11-30", "2026-12-20")).toEqual({
+      label: "Vencimento em aberto",
+      value: "Venceu em 30/11/2026 (há 20 dias)",
+      overdue: true,
+    });
+    expect(dueOnDisplay("2026-12-19", "2026-12-20").value).toBe("Venceu em 19/12/2026 (há 1 dia)");
+    expect(dueOnDisplay("2026-12-20", "2026-12-20").value).toBe("Vence hoje");
+    expect(dueOnDisplay("2027-01-05", "2026-12-20")).toEqual({
+      label: "Próximo vencimento",
+      value: "05/01/2027",
+      overdue: false,
+    });
+    expect(dueOnDisplay(null, "2026-12-20").value).toBe("Nenhum");
+  });
+
+  it("UX-M2: atrasadas e suspensas primeiro; o resto na ordem do banco", () => {
+    const rows = (["active", "suspended", "trial", "past_due", "pilot"] as const).map((s, i) => ({
+      effectiveStatus: s,
+      i,
+    }));
+    expect(sortForCollection(rows).map((r) => r.effectiveStatus)).toEqual([
+      "past_due",
+      "suspended",
+      "active",
+      "trial",
+      "pilot",
+    ]);
+  });
+
+  it("UX-M3: resumo do que está em aberto, sem paga nem cancelada", () => {
+    const invoices = [
+      {
+        status: "open",
+        amountCents: 7990,
+        paidCents: 0,
+        period: "2027-01-01",
+        dueOn: "2027-01-12",
+      },
+      {
+        status: "partial",
+        amountCents: 7990,
+        paidCents: 799,
+        period: "2026-12-01",
+        dueOn: "2026-12-12",
+      },
+      {
+        status: "paid",
+        amountCents: 7990,
+        paidCents: 7990,
+        period: "2026-11-01",
+        dueOn: "2026-11-12",
+      },
+      {
+        status: "cancelled",
+        amountCents: 7990,
+        paidCents: 0,
+        period: "2026-10-01",
+        dueOn: "2026-10-12",
+      },
+    ] as const;
+    const summary = openInvoicesSummary(invoices);
+    expect(summary).toEqual({
+      totalCents: 7990 + 7191,
+      count: 2,
+      oldest: { period: "2026-12-01", dueOn: "2026-12-12" },
+    });
+    expect(openInvoicesSentence(summary, "2026-12-20")).toBe(
+      "Em aberto: R$ 151,81 em 2 faturas; a mais antiga venceu em 12/12/2026.",
+    );
+    expect(openInvoicesSentence(openInvoicesSummary([invoices[1]]), "2026-12-20")).toBe(
+      "Em aberto: R$ 71,91, fatura de dezembro de 2026, venceu em 12/12/2026.",
+    );
+    expect(openInvoicesSentence(openInvoicesSummary([invoices[0]]), "2026-12-20")).toBe(
+      "Em aberto: R$ 79,90, fatura de janeiro de 2027, vence em 12/01/2027.",
+    );
+    expect(openInvoicesSentence(openInvoicesSummary([invoices[2], invoices[3]]))).toBeNull();
+  });
+
+  it("UX-M7: piloto, suspensa e encerrada não têm Gerar fatura", () => {
+    expect(SUBSCRIPTION_STATUSES.filter(canGeneratePlatformInvoice)).toEqual([
+      "trial",
+      "active",
+      "past_due",
+    ]);
+  });
+
+  it("UX-B5: 'Alunos ativos' sem repetir a palavra", () => {
+    expect(studentUsageShort(0, 50)).toBe("0 de 50");
   });
 });

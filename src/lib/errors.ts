@@ -252,7 +252,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   academy_suspended:
     "A academia está suspensa: dá para ver tudo, mas nada pode ser alterado. Fale com a equipe BeltFlow.",
   platform_plan_invalid:
-    "Revise o plano: nome de 2 a 40 caracteres, mensalidade maior que zero, limite de alunos maior que zero e só recursos da lista.",
+    "Revise o plano: nome de 2 a 40 caracteres, valor da assinatura maior que zero, limite de alunos maior que zero e só recursos da lista.",
   platform_subscription_invalid:
     "Revise a assinatura: vencimento de 1 a 28, carência de 0 a 30 dias e observações de até 300 caracteres, sem dado de aluno.",
   platform_status_transition_invalid:

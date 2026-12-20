@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Sprint 09a — as Server Actions da cobrança da BeltFlow (src/features/billing/actions.ts):
 // - só a equipe BeltFlow (isPlatformAdmin aqui; platform_admins no banco): sem ela, nada vai ao banco;
 // - a academia vem SEMPRE do slug da URL, resolvido no servidor: academy_id no formulário é ignorado;
-// - os ids de fatura e de pagamento vêm do bind (id inválido nem vai ao banco);
+// - os ids de fatura e de pagamento vêm do bind (id inválido nem vai ao banco) e precisam ser da
+//   academia da URL (SEG-B1: carrega as faturas dela e confere);
+// - "Gerar faturas" tem a prévia (nada grava) e o aviso diz quais academias receberam fatura;
 // - dinheiro vai em centavos inteiros; os erros do banco saem traduzidos.
 
 const ACADEMY = {
@@ -23,6 +25,17 @@ const mocks = vi.hoisted(() => ({
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
   revalidated: [] as string[],
   resolved: [] as string[],
+  invoiceLoads: [] as string[],
+  invoices: [] as { id: string; payments: { id: string }[] }[],
+  preview: [] as {
+    academyId: string;
+    name: string;
+    slug: string;
+    amountCents: number;
+    dueOn: string;
+  }[],
+  previewCalls: [] as [string, string | null][],
+  previewFails: false,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -43,6 +56,15 @@ vi.mock("@/lib/data/platform-billing", () => ({
   resolvePlatformAcademy: async (slug: string) => {
     mocks.resolved.push(slug);
     return slug === ACADEMY.slug ? ACADEMY : null;
+  },
+  platformAcademyInvoices: async (academyId: string) => {
+    mocks.invoiceLoads.push(academyId);
+    return academyId === ACADEMY.id ? mocks.invoices : [];
+  },
+  previewPlatformInvoices: async (period: string, academyId: string | null) => {
+    mocks.previewCalls.push([period, academyId]);
+    if (mocks.previewFails) throw new Error("Falha ao calcular as faturas do mês.");
+    return mocks.preview;
   },
 }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -83,6 +105,11 @@ beforeEach(() => {
   mocks.rpcResult = { data: null, error: null };
   mocks.revalidated = [];
   mocks.resolved = [];
+  mocks.invoiceLoads = [];
+  mocks.invoices = [{ id: INVOICE, payments: [{ id: PAYMENT }] }];
+  mocks.preview = [];
+  mocks.previewCalls = [];
+  mocks.previewFails = false;
 });
 
 /** Cada ação de uma academia, com um formulário válido e a RPC + argumentos esperados. */
@@ -258,6 +285,55 @@ describe("validação antes do banco", () => {
   });
 });
 
+describe("fatura e pagamento da academia da URL (SEG-B1)", () => {
+  const OTHER_INVOICE = "66666666-0000-4000-8000-0000000000bb";
+  const OTHER_PAYMENT = "55555555-0000-4000-8000-0000000000bb";
+  const notFound = translateDbError({ message: "not_found" });
+
+  it("fatura de outra academia: não encontrada, nada grava", async () => {
+    const cancel = await actions.cancelPlatformInvoiceAction(
+      ACADEMY.slug,
+      OTHER_INVOICE,
+      idle,
+      form({ reason }),
+    );
+    const pay = await actions.recordPlatformPaymentAction(
+      ACADEMY.slug,
+      OTHER_INVOICE,
+      idle,
+      form({ amount: "10,00", paidOn: billingToday(), method: "pix" }),
+    );
+    expect(cancel).toEqual({ status: "error", message: notFound });
+    expect(pay).toEqual({ status: "error", message: notFound });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // As faturas consultadas são as da academia do slug, nunca a do formulário.
+    expect(new Set(mocks.invoiceLoads)).toEqual(new Set([ACADEMY.id]));
+  });
+
+  it("pagamento de outra academia: não encontrado, nada grava", async () => {
+    const state = await actions.voidPlatformPaymentAction(
+      ACADEMY.slug,
+      OTHER_PAYMENT,
+      idle,
+      form({ reason }),
+    );
+    expect(state).toEqual({ status: "error", message: notFound });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("o id da fatura não serve como id de pagamento (e vice-versa)", async () => {
+    expect(
+      (await actions.voidPlatformPaymentAction(ACADEMY.slug, INVOICE, idle, form({ reason })))
+        .status,
+    ).toBe("error");
+    expect(
+      (await actions.cancelPlatformInvoiceAction(ACADEMY.slug, PAYMENT, idle, form({ reason })))
+        .status,
+    ).toBe("error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("recordPlatformPaymentAction", () => {
   const payment = { amount: "30,00", method: "pix", reference: "" };
 
@@ -299,6 +375,59 @@ describe("recordPlatformPaymentAction", () => {
   });
 });
 
+const ROW = (n: number) => ({
+  academyId: `11111111-0000-4000-8000-00000000000${n}`,
+  name: `Academia ${n}`,
+  slug: `academia-${n}`,
+  amountCents: 6392,
+  dueOn: "2027-01-05",
+});
+
+describe("previewPlatformInvoicesAction (UX-M4)", () => {
+  const period = billingToday().slice(0, 7);
+
+  it("mostra quem seria cobrado, sem gravar nada", async () => {
+    mocks.preview = [ROW(1), ROW(2)];
+    const state = await actions.previewPlatformInvoicesAction(null, idle, form({ period }));
+    expect(state.status).toBe("success");
+    expect(state.data).toEqual({ period: `${period}-01`, rows: [ROW(1), ROW(2)] });
+    expect(state.message).toMatch(/^Vai gerar 2 faturas de /);
+    expect(mocks.previewCalls).toEqual([[`${period}-01`, null]]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expectNoFormAcademy();
+  });
+
+  it("uma academia: o id sai do slug", async () => {
+    await actions.previewPlatformInvoicesAction(ACADEMY.slug, idle, form({ period }));
+    expect(mocks.previewCalls).toEqual([[`${period}-01`, ACADEMY.id]]);
+  });
+
+  it("nada a gerar: diz o mês escolhido", async () => {
+    const state = await actions.previewPlatformInvoicesAction(null, idle, form({ period }));
+    expect(state.message).toMatch(/^Nenhuma fatura a gerar em /);
+  });
+
+  it("mês fora da faixa e quem não é da equipe não chegam à prévia", async () => {
+    const bad = await actions.previewPlatformInvoicesAction(
+      null,
+      idle,
+      form({ period: "2020-01" }),
+    );
+    expect(bad.fieldErrors?.period?.length).toBeGreaterThan(0);
+    mocks.platformAdmin = false;
+    const forbidden = await actions.previewPlatformInvoicesAction(null, idle, form({ period }));
+    expect(forbidden.status).toBe("error");
+    expect(mocks.previewCalls).toEqual([]);
+  });
+
+  it("falha da prévia vira erro genérico, sem detalhe do banco", async () => {
+    mocks.previewFails = true;
+    const state = await actions.previewPlatformInvoicesAction(null, idle, form({ period }));
+    expect(state.status).toBe("error");
+    expect(state.message).toBe(translateDbError(null));
+  });
+});
+
 describe("generatePlatformInvoicesAction", () => {
   const period = billingToday().slice(0, 7);
 
@@ -306,7 +435,7 @@ describe("generatePlatformInvoicesAction", () => {
     mocks.rpcResult = { data: 3, error: null };
     const state = await actions.generatePlatformInvoicesAction(null, idle, form({ period }));
     expect(state).toMatchObject({ status: "success", data: { created: 3 } });
-    expect(state.message).toBe("3 faturas geradas.");
+    expect(state.message).toMatch(/^3 faturas de .+ geradas\.$/);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("generate_platform_invoices", {
       p_period: `${period}-01`,
       p_academy_id: null,
@@ -322,7 +451,7 @@ describe("generatePlatformInvoicesAction", () => {
       idle,
       form({ period }),
     );
-    expect(state.message).toBe("1 fatura gerada.");
+    expect(state.message).toMatch(/^1 fatura de .+ gerada\.$/);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("generate_platform_invoices", {
       p_period: `${period}-01`,
       p_academy_id: ACADEMY.id,
@@ -332,8 +461,25 @@ describe("generatePlatformInvoicesAction", () => {
   it("repetir não duplica: zero criadas tem mensagem própria", async () => {
     mocks.rpcResult = { data: 0, error: null };
     const state = await actions.generatePlatformInvoicesAction(null, idle, form({ period }));
-    expect(state.data).toEqual({ created: 0 });
-    expect(state.message).toMatch(/Nenhuma fatura nova/);
+    expect(state.data).toEqual({ created: 0, period: `${period}-01`, rows: [] });
+    expect(state.message).toMatch(/^Nenhuma fatura nova: as faturas de .+ já existiam/);
+  });
+
+  it("o aviso diz quais academias receberam fatura (a prévia feita junto)", async () => {
+    mocks.preview = [ROW(1), ROW(2)];
+    mocks.rpcResult = { data: 2, error: null };
+    const state = await actions.generatePlatformInvoicesAction(null, idle, form({ period }));
+    expect(state.data?.rows).toEqual([ROW(1), ROW(2)]);
+    expect(state.message).toContain("Academia 1 (R$ 63,92, vence 05/01/2027)");
+    expect(state.message).toContain("Academia 2 (R$ 63,92, vence 05/01/2027)");
+  });
+
+  it("número diferente da prévia (outra sessão gerou no meio): só a contagem", async () => {
+    mocks.preview = [ROW(1), ROW(2)];
+    mocks.rpcResult = { data: 1, error: null };
+    const state = await actions.generatePlatformInvoicesAction(null, idle, form({ period }));
+    expect(state.data?.rows).toEqual([]);
+    expect(state.message).not.toContain("Academia 1");
   });
 
   it("sem ser da equipe BeltFlow, nada vai ao banco", async () => {

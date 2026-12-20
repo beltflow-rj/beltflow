@@ -47,6 +47,7 @@ import { slugSchema } from "@/lib/validations/schemas";
 //   platformAcademyEvents(academyId)          → PlatformSubscriptionEvent[]
 //   listPlatformPlans()                       → PlatformPlan[]  (versões atuais primeiro)
 //   getPlatformSettings()                     → PlatformBillingSettings
+//   previewPlatformInvoices(period, academyId?) → PlatformInvoicePreview[] (o que "Gerar" criaria)
 
 const OVERVIEW_ERROR = "Falha ao carregar as academias.";
 const SUMMARY_ERROR = "Falha ao carregar os números da plataforma.";
@@ -56,6 +57,7 @@ const EVENTS_ERROR = "Falha ao carregar o histórico da assinatura.";
 const PLANS_ERROR = "Falha ao carregar os planos.";
 const SETTINGS_ERROR = "Falha ao carregar as configurações da cobrança.";
 const ACADEMY_ERROR = "Falha ao carregar a academia.";
+const PREVIEW_ERROR = "Falha ao calcular as faturas do mês.";
 
 // ---------------------------------------------------------------------------- tipos exportados
 /** A academia que a rota da plataforma aponta (pelo slug). */
@@ -160,6 +162,16 @@ export type PlatformSubscriptionEvent = {
   /** Nome do ator montado no banco ("Equipe BeltFlow" quando for da plataforma). */
   actorName: string;
   createdAt: string;
+};
+
+/** Uma fatura que "Gerar faturas" criaria (preview_platform_invoices, UX-M4). */
+export type PlatformInvoicePreview = {
+  academyId: string;
+  name: string;
+  slug: string;
+  amountCents: number;
+  /** AAAA-MM-DD. */
+  dueOn: string;
 };
 
 export type PlatformBillingSettings = {
@@ -441,6 +453,22 @@ const settingsRowSchema = z
     updatedAt: r.updated_at ?? null,
   }));
 
+const previewRowSchema = z
+  .object({
+    academy_id: dbUuid,
+    name: z.string().min(1),
+    slug: z.string().min(1),
+    amount_cents: dbCount,
+    due_on: dbDate,
+  })
+  .transform((r): PlatformInvoicePreview => ({
+    academyId: r.academy_id,
+    name: r.name,
+    slug: r.slug,
+    amountCents: r.amount_cents,
+    dueOn: r.due_on,
+  }));
+
 /** Recusa nossa de "não existe". */
 function isNotFound(error: { message?: string } | null): boolean {
   return error?.message === "not_found";
@@ -518,7 +546,11 @@ export async function platformAcademySubscription(
   return row ?? null;
 }
 
-/** Faturas da academia com os pagamentos (platform_academy_invoices), mais nova primeiro. */
+/**
+ * Faturas da academia com os pagamentos (platform_academy_invoices), na ordem do banco: as em
+ * aberto primeiro, pelo vencimento mais antigo; depois as outras, da competência mais nova para a
+ * mais antiga (UX-M3).
+ */
 export async function platformAcademyInvoices(academyId: string): Promise<PlatformInvoice[]> {
   if (!isUuid(academyId)) return [];
   const { data, error } = await rpc("platform_academy_invoices", { p_academy_id: academyId });
@@ -526,9 +558,25 @@ export async function platformAcademyInvoices(academyId: string): Promise<Platfo
     if (isNotFound(error)) return [];
     throw new Error(INVOICES_ERROR);
   }
-  return parseRows(invoiceRowSchema, data, INVOICES_ERROR).sort((a, b) =>
-    b.period.localeCompare(a.period),
-  );
+  return parseRows(invoiceRowSchema, data, INVOICES_ERROR);
+}
+
+/**
+ * O que "Gerar faturas" criaria na competência (preview_platform_invoices), sem gravar nada (UX-M4):
+ * academia, valor e vencimento. `academyId` null: todas as academias que cobram.
+ */
+export async function previewPlatformInvoices(
+  period: string,
+  academyId: string | null = null,
+): Promise<PlatformInvoicePreview[]> {
+  if (!isCalendarDate(period)) throw new Error(PREVIEW_ERROR);
+  if (academyId !== null && !isUuid(academyId)) return [];
+  const { data, error } = await rpc("preview_platform_invoices", {
+    p_period: period,
+    p_academy_id: academyId,
+  });
+  if (error) throw new Error(PREVIEW_ERROR);
+  return parseRows(previewRowSchema, data, PREVIEW_ERROR);
 }
 
 /** Eventos da assinatura com o nome do ator (platform_academy_events), mais novo primeiro. */

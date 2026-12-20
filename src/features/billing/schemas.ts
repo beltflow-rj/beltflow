@@ -161,7 +161,7 @@ export const planSchema = z.object({
     PLAN_NAME_MAX,
     `Escreva o nome do plano (de ${PLAN_NAME_MIN} a ${PLAN_NAME_MAX} caracteres).`,
   ),
-  price: moneyField("Informe a mensalidade em reais, maior que zero (ex.: 79,90)."),
+  price: moneyField("Informe o valor da assinatura em reais, maior que zero (ex.: 79,90)."),
   studentLimit: intField(
     1,
     STUDENT_LIMIT_MAX,
@@ -284,6 +284,13 @@ export const suspendSchema = z
         code: "custom",
         path: ["note"],
         message: `Em "Outro", escreva o motivo (de ${REASON_MIN} a ${REASON_MAX} caracteres).`,
+      });
+    // A observação é opcional nos outros motivos, mas, escrita, segue a regra de todo motivo.
+    else if (v.note !== null && v.note.length < REASON_MIN)
+      ctx.addIssue({
+        code: "custom",
+        path: ["note"],
+        message: `A observação vai de ${REASON_MIN} a ${REASON_MAX} caracteres (ou fica em branco).`,
       });
   });
 export type SuspendInput = z.output<typeof suspendSchema>;

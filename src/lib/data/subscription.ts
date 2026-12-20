@@ -12,9 +12,12 @@ import {
   SUBSCRIPTION_STATUSES,
   type SubscriptionDiscount,
   type SubscriptionStatus,
+  SUSPENSION_REASONS,
+  type SuspensionReason,
 } from "@/lib/billing/domain";
 import { isUuid } from "@/lib/data/classes";
 import { dbCount, invoiceRowSchema, type PlatformInvoice } from "@/lib/data/platform-billing";
+import { translateDbError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 09a — o DAL da assinatura do lado da ACADEMIA (contrato, seção 2). A academia vem SEMPRE
@@ -59,12 +62,18 @@ export type MySubscription = {
   /** Texto da equipe BeltFlow; null: a tela diz "Fale com a equipe BeltFlow". */
   paymentInstructions: string | null;
   supportContact: string | null;
+  /** Por que a academia foi suspensa (só com a situação `suspended`; o dono vê o rótulo). */
+  suspendedReason: SuspensionReason | null;
+  /** Total em aberto das faturas (centavos, do banco); null se o banco não mandar. */
+  openCents: number | null;
 };
 
 export type BillingBanner = {
   kind: BannerKind;
   /** Só em `trial_ending`. */
   daysLeft: number | null;
+  /** O contato da equipe BeltFlow (platform_settings.support_contact), quando houver. */
+  supportContact: string | null;
 };
 
 const text = z
@@ -98,6 +107,11 @@ const mySubscriptionRowSchema = z
     discount_until: nullableDate,
     payment_instructions: text,
     support_contact: text,
+    suspended_reason: z
+      .string()
+      .nullish()
+      .transform((v) => SUSPENSION_REASONS.find((r) => r === v) ?? null),
+    open_cents: nullableInt,
   })
   .transform((r): MySubscription => ({
     planCode: isPlanCode(r.plan_code) ? r.plan_code : null,
@@ -118,16 +132,20 @@ const mySubscriptionRowSchema = z
     discount: { cents: r.discount_cents, percent: r.discount_percent, until: r.discount_until },
     paymentInstructions: r.payment_instructions,
     supportContact: r.support_contact,
+    suspendedReason: r.effective_status === "suspended" ? r.suspended_reason : null,
+    openCents: r.open_cents === null ? null : Math.max(0, r.open_cents),
   }));
 
 const bannerRowSchema = z
   .object({
     kind: z.enum(BANNER_KINDS),
     days_left: nullableInt,
+    support_contact: text,
   })
   .transform((r): BillingBanner => ({
     kind: r.kind,
     daysLeft: r.kind === "trial_ending" && r.days_left !== null ? Math.max(0, r.days_left) : null,
+    supportContact: r.support_contact,
   }));
 
 /** Recusas do banco que só querem dizer "não é para você" (papel que não é o dono, outra academia). */
@@ -152,7 +170,11 @@ export async function mySubscription(academyId: string): Promise<MySubscription 
   return row ?? null;
 }
 
-/** As faturas da academia com a BeltFlow, para o dono (my_platform_invoices), mais nova primeiro. */
+/**
+ * As faturas da academia com a BeltFlow, para o dono (my_platform_invoices), na ordem do banco: as
+ * em aberto primeiro, pelo vencimento mais antigo; depois as outras, da competência mais nova para
+ * a mais antiga (UX-M3).
+ */
 export async function myInvoices(academyId: string): Promise<PlatformInvoice[]> {
   if (!isUuid(academyId)) return [];
   const { data, error } = await rpc("my_platform_invoices", { p_academy_id: academyId });
@@ -160,9 +182,7 @@ export async function myInvoices(academyId: string): Promise<PlatformInvoice[]> 
     if (isRefusal(error)) return [];
     throw new Error(INVOICES_ERROR);
   }
-  return parseRows(invoiceRowSchema, data, INVOICES_ERROR).sort((a, b) =>
-    b.period.localeCompare(a.period),
-  );
+  return parseRows(invoiceRowSchema, data, INVOICES_ERROR);
 }
 
 /**
@@ -184,4 +204,30 @@ export async function billingBanner(academyId: string): Promise<BillingBanner[]>
   } catch {
     return [];
   }
+}
+
+/**
+ * A academia está somente leitura (suspensa ou com o contrato encerrado)? Lê a faixa do banco,
+ * que vale para toda a equipe. Serve às ações que gravam fora das funções do banco (o envio de foto
+ * e de logo ao Storage, SEG-B5): a recusa da policy viria sem a mensagem combinada. Nunca lança;
+ * na dúvida, devolve false e o banco decide.
+ */
+export async function isAcademyReadOnly(academyId: string): Promise<boolean> {
+  const banners = await billingBanner(academyId);
+  return banners.some((b) => b.kind === "suspended" || b.kind === "cancelled");
+}
+
+/**
+ * A mensagem de um envio ao Storage recusado (foto do aluno, logo do certificado). Na academia
+ * suspensa a policy recusa o envio, e a resposta do Storage não traz a nossa chave de erro: aqui
+ * ela vira a mensagem combinada (`academy_suspended`, SEG-B5). Nos outros casos, `fallback`.
+ */
+export async function storageUploadErrorMessage(
+  academyId: string,
+  error: { message?: string } | null,
+  fallback: string,
+): Promise<string> {
+  if (error?.message?.includes("academy_suspended") || (await isAcademyReadOnly(academyId)))
+    return translateDbError({ message: "academy_suspended" });
+  return fallback;
 }

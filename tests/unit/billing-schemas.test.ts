@@ -223,6 +223,14 @@ describe("suspender", () => {
     );
     expect(suspendSchema.safeParse({ reasonCode: "fraude", note: "x y z" }).success).toBe(false);
   });
+
+  it("a observação escrita segue o motivo de 3 a 300 caracteres, em qualquer motivo", () => {
+    expect(suspendSchema.safeParse({ reasonCode: "non_payment", note: "ok" }).success).toBe(false);
+    expect(suspendSchema.safeParse({ reasonCode: "non_payment", note: "abc" }).success).toBe(true);
+    expect(
+      suspendSchema.safeParse({ reasonCode: "academy_request", note: "x".repeat(301) }).success,
+    ).toBe(false);
+  });
 });
 
 describe("gerar faturas", () => {
