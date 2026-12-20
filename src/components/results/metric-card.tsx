@@ -50,7 +50,8 @@ export function MetricCard({
   rowsHref,
   inProgress = false,
 }: {
-  result: MetricResult;
+  /** `dataPurged`: os avisos do mês já passaram da guarda de 13 meses (getResults). */
+  result: MetricResult & { dataPurged?: boolean };
   /** O mês de hoje: a janela vai até hoje e o número ainda muda. */
   inProgress?: boolean;
   /** O mesmo indicador no mês da linha de base (mês anterior ao início do piloto). */
@@ -93,14 +94,20 @@ export function MetricCard({
       </div>
 
       <div className="grid gap-1">
-        {hasMetricValue(result) ? (
+        {result.dataPurged ? (
+          <p className="text-muted-foreground text-base leading-snug font-bold">
+            Dados de avisos apagados após 13 meses
+          </p>
+        ) : hasMetricValue(result) ? (
           <p className="text-[2rem] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
             {formatMetricValue(result)}
           </p>
         ) : (
           <p className="text-muted-foreground text-xl leading-tight font-extrabold">Sem dados</p>
         )}
-        {detail ? <p className="text-muted-foreground text-sm">{detail}</p> : null}
+        {detail && !result.dataPurged ? (
+          <p className="text-muted-foreground text-sm">{detail}</p>
+        ) : null}
       </div>
 
       {baseline ? (

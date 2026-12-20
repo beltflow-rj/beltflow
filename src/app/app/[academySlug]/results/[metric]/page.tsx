@@ -54,13 +54,17 @@ export default async function ResultRowsPage({
   ]);
   const result = results.find((r) => r.metric === metric) ?? null;
   const info = METRIC_INFO[metric];
-  const inNumerator = rows.filter((r) => r.inNumerator).length;
+  // "Em observação" (ação com menos de 14 dias) ainda não entra na conta: a contagem do topo bate
+  // com o denominador do cartão.
+  const counted = rows.filter((r) => !r.observing);
+  const inNumerator = counted.filter((r) => r.inNumerator).length;
   const back = resultsMonthPath(academy.slug, month);
   // "Dezembro de 2026: 79,0%, 132 presenças de 167 presenças e faltas." Sem número: uma frase,
   // sem traço solto nem ponto dobrado.
   const detail = result ? formatMetricDetail(result)?.replace(/\.$/, "") : null;
-  const summary =
-    result && hasMetricValue(result)
+  const summary = result?.dataPurged
+    ? `${monthTitle(month)}: dados de avisos apagados após 13 meses.`
+    : result && hasMetricValue(result)
       ? `${monthTitle(month)}: ${formatMetricValue(result)}${detail ? `, ${detail}` : ""}.`
       : `${monthTitle(month)}: nenhum registro no mês.`;
 
@@ -83,9 +87,11 @@ export default async function ResultRowsPage({
         title="Os registros"
         icon={<ListChecks />}
         description={
-          rows.length === 0
-            ? "Nenhum registro no mês."
-            : `${countRows(rows.length)}, ${inNumerator} em “${info.numeratorLabel}”.`
+          counted.length === 0
+            ? rows.length === 0
+              ? "Nenhum registro no mês."
+              : "Nenhum registro fechado no mês: todos ainda em observação."
+            : `${countRows(counted.length)}, ${inNumerator} em “${info.numeratorLabel}”.`
         }
         contentClassName="grid gap-4"
       >
@@ -107,7 +113,14 @@ export default async function ResultRowsPage({
         {info.causalNote ? (
           <p className="text-muted-foreground text-sm text-pretty">{info.causalNote}</p>
         ) : null}
-        {rows.length > 0 ? <ProofList rows={rows} numeratorLabel={info.numeratorLabel} /> : null}
+        {rows.length > 0 ? (
+          <ProofList
+            rows={rows}
+            metric={metric}
+            numeratorLabel={info.numeratorLabel}
+            academyBase={`/app/${academy.slug}`}
+          />
+        ) : null}
       </SectionCard>
     </div>
   );
