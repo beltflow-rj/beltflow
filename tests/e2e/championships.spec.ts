@@ -41,6 +41,17 @@ async function expectSafeOfficialLink(page: Page, scope: ReturnType<Page["locato
   await expect(link).toHaveAttribute("href", /^https:\/\//);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Topo (y) de um elemento na página. */
+async function topOf(locator: ReturnType<Page["locator"]>): Promise<number> {
+  const box = await locator.boundingBox();
+  expect(box, "o elemento não está na tela").not.toBeNull();
+  return box!.y;
+}
+
 /** Abre o <details> de um controle da linha do atleta ("Registrar resultado", "Editar inscrição"). */
 async function openDisclosure(row: ReturnType<Page["locator"]>, label: RegExp) {
   const summary = row.locator("summary").filter({ hasText: label });
@@ -135,6 +146,9 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: `${MEDALS_URL}?ano=${year}` });
     await expect(page.getByRole("heading", { name: "Quadro de medalhas", level: 1 })).toBeVisible();
     const goldBefore = await medalTotal(page, "Ouro");
+    // UX-M4: um rótulo só ("Participou") no total e na tabela.
+    expect(await medalTotal(page, "Participou")).toBeGreaterThanOrEqual(0);
+    await expect(page.getByRole("columnheader", { name: "Participou" })).toBeVisible();
 
     // Antes do evento, os resultados não entram.
     await page.goto(championshipUrl(nextId));
@@ -144,13 +158,36 @@ test.describe("Sprint 08b — Campeonatos", () => {
     ).toBeVisible();
     await expect(page.locator("summary").filter({ hasText: /Registrar resultado/ })).toHaveCount(0);
     await expectSafeOfficialLink(page, page.locator("main"));
+    // UX-M2: antes do evento, a inscrição vem antes dos atletas, com o envio laranja.
+    const upcomingEnroll = page.locator("section#inscrever");
+    await expect(upcomingEnroll).toBeVisible();
+    expect(await topOf(upcomingEnroll)).toBeLessThan(
+      await topOf(page.getByRole("heading", { name: /^Atletas da academia/ })),
+    );
 
-    // No realizado: inscrever o Caio numa categoria nova.
+    // No realizado: atletas e resultados primeiro, a inscrição recolhida depois (UX-M2).
     await page.goto(championshipUrl(pastId));
     await expect(page.getByRole("heading", { name: SEED_EVENTS.past, level: 1 })).toBeVisible();
-    const form = page.locator("#inscrever");
+    // UX-B5: o subtítulo é uma frase.
+    await expect(page.getByText("Evento de outro organizador, que já aconteceu.")).toBeVisible();
+    const enroll = page.locator("details#inscrever");
+    await expect(enroll).not.toHaveAttribute("open", "");
+    expect(await topOf(page.getByRole("heading", { name: /^Atletas da academia/ }))).toBeLessThan(
+      await topOf(enroll),
+    );
+    await enroll.locator("summary").click();
+    await expect(enroll).toHaveAttribute("open", "");
+    const form = enroll.locator("form");
     await waitForHydration(form.getByLabel("Aluno"));
-    await form.getByLabel("Aluno").selectOption({ label: caio.fullName });
+    // UX-M1: sem aluno, a mensagem diz o que fazer.
+    await form.getByRole("button", { name: "Inscrever aluno" }).click();
+    await expect(form.getByText("Escolha o aluno.")).toBeVisible();
+    await expect(form.getByText("Identificador inválido.")).toHaveCount(0);
+    // UX-M6: a opção traz a faixa e a matrícula ao lado do nome.
+    await expect(form.getByLabel("Aluno").locator(`option[value="${caio.id}"]`)).toHaveText(
+      new RegExp(`^${escapeRegExp(caio.fullName)}, .*matrícula \\d{4}$`),
+    );
+    await form.getByLabel("Aluno").selectOption(caio.id);
     await form.getByLabel("Faixa").selectOption({ label: "Azul" });
     await form.getByLabel("Divisão de idade").selectOption({ label: "Adulto" });
     // C3: peso medido é recusado; só o nome da categoria.
@@ -166,7 +203,7 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await expect(row).toContainText(`Adulto, ${category}`);
 
     // C3: a mesma categoria de novo é recusada (uma inscrição por evento, aluno e categoria).
-    await form.getByLabel("Aluno").selectOption({ label: caio.fullName });
+    await form.getByLabel("Aluno").selectOption(caio.id);
     await form.getByLabel("Faixa").selectOption({ label: "Azul" });
     await form.getByLabel("Divisão de idade").selectOption({ label: "Adulto" });
     await form.getByLabel("Categoria de peso").fill(category);
@@ -188,9 +225,13 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await page.goto(`${DEMO_BASE}/students/${caio.id}`);
     const section = page.locator("#campeonatos");
     await expect(section.getByRole("heading", { name: "Campeonatos" })).toBeVisible();
-    await expect(section).toContainText(SEED_EVENTS.past);
     await expect(section).toContainText(category);
     await expect(section.locator('[data-slot="placement-pill"]')).toContainText("Ouro");
+    // UX-B4: o nome do evento leva à ficha dele.
+    await expect(section.getByRole("link", { name: SEED_EVENTS.past })).toHaveAttribute(
+      "href",
+      championshipUrl(pastId),
+    );
 
     // Limpeza pela tela: apaga o resultado e remove a inscrição (só sem resultado).
     await page.goto(championshipUrl(pastId));
@@ -233,6 +274,7 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
     await expect(page.getByText(/Evento da academia\./)).toBeVisible();
     await expectSafeOfficialLink(page, page.locator("main"));
+    const eventPath = new URL(page.url()).pathname;
 
     await page.getByRole("link", { name: "Editar evento" }).click();
     await expect(page.getByRole("heading", { name: "Editar evento", level: 1 })).toBeVisible();
@@ -249,6 +291,12 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await page.getByRole("button", { name: "Arquivar", exact: true }).click();
     await page.waitForURL((url) => url.pathname === CHAMPIONSHIPS_URL);
     await expect(eventCard(page, renamed)).toHaveCount(0);
+
+    // SEG-M1: o arquivado continua legível, mas sem o link oficial.
+    await page.goto(eventPath);
+    await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeVisible();
+    await expect(page.getByText("Evento arquivado.")).toBeVisible();
+    await expect(page.locator("main a[data-official-link]")).toHaveCount(0);
   });
 
   test("C1: o catálogo só pela plataforma, visto por todas as academias", async ({ page }) => {
@@ -336,13 +384,28 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await expect(liaRow).toHaveCount(1);
     await expect(liaRow).toContainText("Confirmado");
     await expect(liaRow.locator("summary").filter({ hasText: /Editar inscrição/ })).toHaveCount(1);
-    // O seletor da inscrição só traz alunos das turmas dele.
+    // UX-M3: a linha que ele não pode mudar diz por quê; a que ele pode, não.
+    await expect(liaRow.locator("[data-entry-readonly]")).toHaveCount(0);
+    const rows = page.locator("li[data-entry-id]");
+    const total = await rows.count();
+    for (let i = 0; i < total; i++) {
+      const row = rows.nth(i);
+      const editable = await row
+        .locator("summary")
+        .filter({ hasText: /Editar inscrição/ })
+        .count();
+      await expect(row.locator("[data-entry-readonly]")).toHaveCount(editable ? 0 : 1);
+      if (!editable) {
+        await expect(row).toContainText("Aluno de outra turma: só a equipe dele muda.");
+      }
+    }
+    // O seletor da inscrição só traz alunos das turmas dele (com a faixa e a matrícula ao lado).
     const options = await page
       .locator("#inscrever")
       .getByLabel("Aluno")
       .locator("option")
       .allInnerTexts();
-    expect(options).toContain(lia);
+    expect(options.some((o) => o.startsWith(`${lia}, `))).toBe(true);
 
     await page.context().clearCookies();
     await signIn(page, DEMO.financial, DEMO_PASSWORD, { next: DEMO_BASE });
@@ -368,10 +431,13 @@ test.describe("Sprint 08b — Campeonatos", () => {
       .click();
     await page.waitForURL((url) => url.pathname === portalUrl(undefined, "campeonatos"));
     await expect(page.getByRole("heading", { name: "Campeonatos", level: 1 })).toBeVisible();
+    // UX-B3: as duas inscrições do mesmo evento (peso e absoluto) num cartão só.
     const cards = page.getByRole("heading", { name: SEED_EVENTS.past, level: 2 });
-    await expect(cards).toHaveCount(2);
-    await expect(page.getByText("Ouro", { exact: true })).toBeVisible();
-    await expect(page.getByText("Bronze", { exact: true })).toBeVisible();
+    await expect(cards).toHaveCount(1);
+    const card = page.locator('[data-slot="card"]').filter({ has: cards });
+    await expect(card.getByText("Ouro", { exact: true })).toBeVisible();
+    await expect(card.getByText("Bronze", { exact: true })).toBeVisible();
+    await expect(card.locator("a[data-official-link]")).toHaveCount(1);
     await expect(page.getByText(SEED_EVENTS.next)).toHaveCount(0);
     // Nada de nota interna da equipe.
     await expect(page.getByText("Resultado fictício do seed.")).toHaveCount(0);

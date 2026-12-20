@@ -46,7 +46,21 @@ test.describe("Sprint 08b — Campeonatos no celular", () => {
     await expectWithinScreenWidth(page, action);
     await expectTapTarget(action);
 
+    // UX-M5: os filtros ficam recolhidos em "Filtrar"; o primeiro evento aparece na primeira tela.
+    const firstCard = page
+      .getByRole("region", { name: /^Próximos/ })
+      .locator("li[data-championship-id]")
+      .first();
+    const firstBox = await firstCard.boundingBox();
+    expect(firstBox).not.toBeNull();
+    expect(firstBox!.y).toBeLessThan(812);
+    const toggle = page.locator("[data-filters-toggle] > summary");
+    await expect(toggle).toHaveText(/^Filtrar$/);
+    await expectTapTarget(toggle);
+    await expect(page.getByRole("search", { name: "Filtrar campeonatos" })).toHaveCount(0);
+    await toggle.click();
     const filters = page.getByRole("search", { name: "Filtrar campeonatos" });
+    await expect(filters).toBeVisible();
     for (const label of ["UF", "Organizador", "Mês"]) {
       const select = filters.getByLabel(label, { exact: true });
       await expectWithinScreenWidth(page, select);
@@ -62,11 +76,12 @@ test.describe("Sprint 08b — Campeonatos no celular", () => {
     await expectTapTarget(link);
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 
-    // "Passados" também em 375 px.
+    // "Passados" também em 375 px; o botão recolhido conta o filtro ativo.
     await filters.getByLabel("Mostrar os passados").check();
     await filters.getByRole("button", { name: "Filtrar" }).click();
     await page.waitForURL(/passados=1/);
     await expect(eventCard(page, SEED_EVENTS.past)).toHaveCount(1);
+    await expect(toggle).toHaveText(/^Filtrar \(1\)/);
     await expectNoHorizontalScroll(page);
   });
 
@@ -82,14 +97,22 @@ test.describe("Sprint 08b — Campeonatos no celular", () => {
     await expectWithinScreenWidth(page, official);
     await expectTapTarget(official);
 
-    // O formulário de inscrição cabe na tela; o envio principal (laranja) tem 48 px.
-    const enroll = page.locator("#inscrever");
+    // Evento já realizado: os atletas vêm antes da inscrição, que fica recolhida (UX-M2).
+    const enroll = page.locator("details#inscrever");
+    const athletes = page.getByRole("heading", { name: /^Atletas da academia/ });
+    const athletesBox = await athletes.boundingBox();
+    const enrollBox = await enroll.boundingBox();
+    expect(athletesBox!.y).toBeLessThan(enrollBox!.y);
+    const enrollToggle = enroll.locator("summary");
+    await expectTapTarget(enrollToggle);
+    await enrollToggle.click();
     await expectWithinScreenWidth(page, enroll.getByLabel("Aluno"));
-    await expectTapTarget(enroll.getByRole("button", { name: "Inscrever aluno" }));
+    await expectTapTarget(enroll.locator("form").getByRole("button", { name: "Inscrever aluno" }));
 
-    // A linha do Davi (prata): o controle do resultado abre no lugar, sem rolagem lateral.
+    // A linha do Davi (prata): o nome tem 44 px (UX-B1); o resultado abre no lugar.
     const row = athleteRow(page, davi);
     await expectWithinScreenWidth(page, row);
+    await expectTapTarget(row.getByRole("link", { name: davi, exact: true }));
     await expect(row.locator('[data-slot="placement-pill"]')).toContainText("Prata");
     const summary = row.locator("summary").filter({ hasText: /Mudar resultado/ });
     await expectTapTarget(summary);
@@ -101,6 +124,16 @@ test.describe("Sprint 08b — Campeonatos no celular", () => {
     await page.goto(`${MEDALS_URL}?ano=${pastEventYear()}`);
     await expect(page.getByRole("heading", { name: "Quadro de medalhas", level: 1 })).toBeVisible();
     await expectNoHorizontalScroll(page);
+    // UX-M4: os totais do ano num cartão só, com "Participou" inteiro.
+    const totals = page.getByRole("region", { name: /^Totais de / });
+    const participated = totals.getByText("Participou", { exact: true }).filter({ visible: true });
+    await expect(participated).toHaveCount(1);
+    await expectWithinScreenWidth(page, participated);
+    const label = await participated.evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+    }));
+    expect(label.scroll).toBeLessThanOrEqual(label.client);
     const eventLink = page.getByRole("link", { name: SEED_EVENTS.past }).filter({ visible: true });
     await expectWithinScreenWidth(page, eventLink.first());
     await expectTapTarget(eventLink.first());

@@ -89,7 +89,7 @@ export function studentName(id: string): string {
   return name;
 }
 
-/** Número de um total do quadro de medalhas ("Ouro", "Prata", "Bronze", "Participações"). */
+/** Número de um total do quadro de medalhas ("Ouro", "Prata", "Bronze", "Participou"). */
 export async function medalTotal(page: Page, label: string): Promise<number> {
   const totals = page.getByRole("region", { name: /^Totais de / });
   const cardEl = totals.locator('[data-slot="card"]').filter({
