@@ -426,3 +426,13 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Contrato `docs
 | Quadro de medalhas | Por ano de início do evento, só eventos com resultado; "Participou" conta só esse resultado |
 | Divisões de idade | Rótulos sem idade no nome ("Kids", "Infantil", "Juvenil", "Adulto", "Master 1" a "Master 7"), com a nota de que o regulamento de cada evento manda |
 | Link oficial | Só `https://` com domínio de verdade (sem IP nem localhost), até 300 caracteres; o app nunca busca o link, só o abre em aba nova |
+| Cancelar ou adiar evento com resultado | Recusado com a mensagem "apague os resultados antes" (chave `championship_has_results`); vale para a academia e para a plataforma |
+| Inscrição duplicada | A categoria compara sem maiúsculas e espaços repetidos; no absoluto, uma inscrição por evento, aluno e divisão de idade |
+| Quem pode ser inscrito | Aluno experimental, ativo ou afastado; "Desistiu" e excluir sempre aceitos (inclusive aluno arquivado e evento cancelado) |
+| Resultado | Só para inscrição "Inscrito" ou "Confirmado" |
+| Peso sem unidade ("-76", "76,5") | **Aceito** como nome oficial da categoria; só o peso com unidade (kg, quilo, lb, libra) é recusado. **O fundador confirma** |
+| Prazo de inscrição | Informativo, não bloqueia (o site oficial manda) |
+| Faixa e divisão de idade da inscrição | Declaradas, não conferidas com o cadastro do aluno |
+| Evento arquivado | Continua no histórico, mas sem o link oficial (o domínio pode ter mudado de dono) |
+| Formulários da 07b | "Novo interessado" e "Agendar aula" passam a manter as escolhas depois de um erro |
+| Evento em andamento ou passado | Atletas e resultados primeiro; a inscrição fica recolhida |
