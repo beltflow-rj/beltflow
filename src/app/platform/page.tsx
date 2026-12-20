@@ -1,4 +1,4 @@
-import { Award, Building2, CirclePause } from "lucide-react";
+import { Award, Building2, CirclePause, Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,6 +9,7 @@ import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
 import { DegreeCertificatesToggle } from "@/components/certificates/degree-certificates-toggle";
 import { StatusPill } from "@/components/app/status-pill";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -19,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { PLATFORM_CHAMPIONSHIPS_PATH } from "@/lib/championships/domain";
 import { createClient } from "@/lib/supabase/server";
 
 import { CreateAcademyForm } from "./create-academy-form";
@@ -62,7 +64,18 @@ export default async function PlatformPage() {
         <PageHeader
           title="Plataforma"
           description="Área do Super Admin. Durante o piloto, academias são criadas aqui e o dono recebe um convite."
-          action={<ActionLink href="#nova-academia">Nova academia</ActionLink>}
+          action={
+            <>
+              {/* Catálogo de campeonatos (Sprint 08b): só a equipe BeltFlow. */}
+              <Button asChild variant="outline" className="bg-card h-12 rounded-full px-5">
+                <Link href={PLATFORM_CHAMPIONSHIPS_PATH}>
+                  <Trophy aria-hidden />
+                  Catálogo de campeonatos
+                </Link>
+              </Button>
+              <ActionLink href="#nova-academia">Nova academia</ActionLink>
+            </>
+          }
         />
 
         {list.length > 0 ? (
