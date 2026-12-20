@@ -159,7 +159,7 @@ test.describe("Sprint 08b — Campeonatos", () => {
     await expect(page.locator("summary").filter({ hasText: /Registrar resultado/ })).toHaveCount(0);
     await expectSafeOfficialLink(page, page.locator("main"));
     // UX-M2: antes do evento, a inscrição vem antes dos atletas, com o envio laranja.
-    const upcomingEnroll = page.locator("section#inscrever");
+    const upcomingEnroll = page.locator("#inscrever:not(details)");
     await expect(upcomingEnroll).toBeVisible();
     expect(await topOf(upcomingEnroll)).toBeLessThan(
       await topOf(page.getByRole("heading", { name: /^Atletas da academia/ })),
