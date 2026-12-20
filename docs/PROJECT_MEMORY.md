@@ -59,7 +59,7 @@
 - **O fundador autorizou (20/12, madrugada) seguir o plano sem consulta enquanto dorme**; push, PR e merge ficaram para ele decidir de manhã.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o plano da Sprint 09 quando ele for apresentado.
+1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). Depois, aprovar o **plano da Sprint 09** (`docs/sprints/SPRINT_09_PLAN.md`, escrito em 20/12, nada implementado; decisões D-S9-0, 1, 2, 5, 6, 7, 8, 11 e 14 antes de começar).
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -75,7 +75,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; próximo: plano da Sprint 09 para aprovação). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; plano da Sprint 09 escrito em `docs/sprints/SPRINT_09_PLAN.md`, esperando aprovação; não implementar antes). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
