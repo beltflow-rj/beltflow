@@ -1466,9 +1466,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
     academy_billing_banner: "seeBillingBanner",
   };
 
-  const REQUIRE_ROLE = /private\.require_role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  // Sprint 09a: a porta de leitura private.require_read_role (a mesma checagem de papel, sem o guarda
+  // da academia suspensa) entra no mesmo espelho: a leitura também tem de bater com can.*.
+  const REQUIRE_ROLE = /private\.require_(?:read_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
-  /** Papéis de cada chamada de private.require_role, em cada função pública em vigor. */
+  /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {
     const calls = new Map<string, string[][]>();
     for (const [name, sql] of functions) {
@@ -1493,7 +1495,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const [name, sql] of functions) {
       if (!name.startsWith("public.")) continue;
       // Papéis numa variável ou expressão escapariam da comparação com can.*.
-      const calls = sql.match(/private\.require_role\(/gi) ?? [];
+      const calls = sql.match(/private\.require_(?:read_)?role\(/gi) ?? [];
       const literal = [...sql.matchAll(REQUIRE_ROLE)];
       expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
     }
@@ -1653,7 +1655,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     ];
 
     it.each(OUTSIDE)("%s não chama require_role e fica fora do RPC_PERMISSION", (rpc) => {
-      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
     });
 
@@ -1758,14 +1760,14 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "%s é só da equipe BeltFlow (is_platform_admin, sem require_role)",
       (rpc) => {
         expect(fn(`public.${rpc}`)).toMatch(/private\.is_platform_admin\(\)/i);
-        expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+        expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
         expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
       },
     );
 
     it("portal_competitions: a conta do portal pelo slug (portal_resolve), sem require_role nem academy_id", () => {
       const sql = fn("public.portal_competitions");
-      expect(sql).not.toMatch(/private\.require_role\(/i);
+      expect(sql).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(sql).toMatch(/private\.portal_resolve\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain("portal_competitions");
       const signature = group(
@@ -1930,7 +1932,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const PORTAL_INVITE = ["get_portal_invitation_preview", "accept_portal_invitation"];
 
     it.each([...PORTAL_READ, ...PORTAL_INVITE])("%s não chama require_role", (rpc) => {
-      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_role\(/i);
+      expect(fn(`public.${rpc}`)).not.toMatch(/private\.require_(?:read_)?role\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
     });
 
@@ -2403,7 +2405,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const rpc of APPROVAL_RPCS) {
       const sql = fn(`public.${rpc}`);
       expect(sql, rpc).toMatch(/private\.require_approver\(\s*v_\w+\.academy_id\s*\)/i);
-      expect(sql, rpc).not.toMatch(/private\.require_role\(/i);
+      expect(sql, rpc).not.toMatch(/private\.require_(?:read_)?role\(/i);
     }
     const gate = [...fn("private.require_approver").matchAll(REQUIRE_ROLE)].map((call) =>
       quoted(group(call)).sort(),
@@ -2941,7 +2943,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
 
   it("set_degree_certificates: só o Super Admin, fora da matriz da academia", () => {
     const sql = fn("public.set_degree_certificates");
-    expect(sql).not.toMatch(/private\.require_role\(/i);
+    expect(sql).not.toMatch(/private\.require_(?:read_)?role\(/i);
     find(
       sql,
       /if\s+not\s+private\.is_platform_admin\(\)\s+then\s+raise\s+exception\s+'forbidden'/i,
@@ -3315,5 +3317,122 @@ describe("toda exceção do banco tem mensagem em português", () => {
     expect(translated(key), `"${key}" cai no erro genérico: traduza em src/lib/errors.ts.`).toBe(
       true,
     );
+  });
+});
+
+// Sprint 09a: guarda de escrita da academia suspensa (D-S9-5; contrato 09a, seção 1; B4 e B5).
+// Espelho estático do teste de catálogo do pgTAP (40_academy_write_guard.sql): lê o estado final
+// das funções e das policies nas migrations e confere que toda função pública que grava em tabela
+// passa pelo guarda (direto, por private.require_role ou por private.require_approver), salvo a
+// lista de exceções com o motivo; e que nenhuma leitura usa a porta de escrita por engano.
+describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
+  const WRITE = /(?:insert\s+into|update|delete\s+from)\s+(?:only\s+)?(?:public|storage)\.\w+/i;
+  /** Funções que gravam: direto, ou chamando outra que grava (fecho transitivo). */
+  const writers = new Set(
+    [...functions].filter(([, sql]) => WRITE.test(sql)).map(([name]) => name),
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, sql] of functions) {
+      if (writers.has(name)) continue;
+      const calls = [...sql.matchAll(/\b(public|private)\.(\w+)\s*\(/gi)].map(
+        (found) => `${group(found, 1).toLowerCase()}.${group(found, 2).toLowerCase()}`,
+      );
+      if (calls.some((called) => called !== name && writers.has(called))) {
+        writers.add(name);
+        grew = true;
+      }
+    }
+  }
+  const GATE = /private\.(?:require_role|require_approver|require_writable_academy)\s*\(/i;
+  // Exceções, cada uma com o motivo (as mesmas do pgTAP 40_academy_write_guard.sql).
+  const EXCEPTIONS: Record<string, string> = {
+    create_academy: "plataforma: cria a academia",
+    platform_save_academy_site: "plataforma: edita o site de qualquer academia",
+    platform_save_championship: "plataforma: catálogo da BeltFlow (sem academia)",
+    platform_archive_championship: "plataforma: catálogo da BeltFlow (sem academia)",
+    set_degree_certificates: "plataforma: marca da academia",
+    save_platform_plan: "plataforma: catálogo de planos",
+    set_academy_plan: "plataforma: grava na suspensa",
+    extend_trial: "plataforma: grava na suspensa",
+    end_academy_pilot: "plataforma: grava na suspensa",
+    set_subscription_discount: "plataforma: grava na suspensa",
+    set_subscription_terms: "plataforma: grava na suspensa",
+    generate_platform_invoices: "plataforma: grava na suspensa",
+    cancel_platform_invoice: "plataforma: grava na suspensa",
+    record_platform_payment: "plataforma: registra o pagamento da suspensa",
+    void_platform_payment: "plataforma: grava na suspensa",
+    suspend_academy: "plataforma: suspende",
+    reactivate_academy: "plataforma: reativa a suspensa",
+    cancel_academy_subscription: "plataforma: encerra",
+    save_platform_settings: "plataforma: configuração única",
+    accept_portal_invitation: "já recusa a academia suspensa (07a)",
+    submit_public_lead: "já recusa a academia suspensa (07b)",
+    refresh_alerts_nightly: "a rodada noturna só pega academias ativas (08a)",
+    anonymize_stale_leads: "prazo de guarda da LGPD (chave de serviço)",
+    purge_old_alerts: "prazo de guarda dos avisos (chave de serviço)",
+  };
+  const publicWriters = [...writers]
+    .filter((name) => name.startsWith("public."))
+    .map((name) => name.slice("public.".length));
+
+  it("o leitor achou as funções que gravam (o teste leu alguma coisa)", () => {
+    expect(publicWriters.length).toBeGreaterThan(80);
+    expect(publicWriters).toEqual(expect.arrayContaining(["record_attendance", "create_student"]));
+  });
+
+  it("toda função pública que grava passa pelo guarda, salvo as exceções explícitas", () => {
+    const missing = publicWriters.filter(
+      (rpc) => !(rpc in EXCEPTIONS) && !GATE.test(fn(`public.${rpc}`)),
+    );
+    expect(missing, `sem o guarda de escrita: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("toda exceção existe e grava (lista sem sobra)", () => {
+    for (const rpc of Object.keys(EXCEPTIONS)) expect(publicWriters, rpc).toContain(rpc);
+  });
+
+  it("private.require_role confere o papel e DEPOIS chama o guarda; require_approver usa require_role", () => {
+    const sql = fn("private.require_role");
+    const forbidden = sql.search(/raise\s+exception\s+'forbidden'/i);
+    const guard = sql.search(/private\.require_writable_academy\s*\(\s*p_academy_id\s*\)/i);
+    expect(forbidden, "require_role sem o forbidden").toBeGreaterThan(-1);
+    expect(guard, "require_role sem o guarda").toBeGreaterThan(forbidden);
+    expect(fn("private.require_approver")).toMatch(/private\.require_role\s*\(/i);
+  });
+
+  it("o guarda recusa a academia suspensa com academy_suspended", () => {
+    const sql = fn("private.require_writable_academy");
+    expect(sql).toMatch(/a\.status\s*=\s*'suspended'/i);
+    expect(sql).toMatch(/raise\s+exception\s+'academy_suspended'/i);
+  });
+
+  it("a porta de leitura não tem o guarda, e nenhuma função que grava usa a porta de leitura", () => {
+    expect(fn("private.require_read_role")).not.toMatch(/require_writable_academy/i);
+    const misuse = [...writers].filter((name) => /private\.require_read_role\s*\(/i.test(fn(name)));
+    expect(misuse, `gravam pela porta de leitura: ${misuse.join(", ")}`).toEqual([]);
+  });
+
+  it.each([
+    ["public.academies", "academies_update"],
+    ["storage.objects", "student_photos_insert"],
+    ["storage.objects", "student_photos_delete"],
+    ["storage.objects", "academy_assets_insert"],
+    ["storage.objects", "academy_assets_delete"],
+  ])("a policy de escrita direta %s:%s chama o guarda depois do papel", (table, name) => {
+    const sql = policy(table, name);
+    expect(sql).toMatch(
+      /case\s+when\s+private\.has_academy_role\([^;]*?\)\s+then\s+private\.require_writable_academy\(/i,
+    );
+  });
+
+  it("as tabelas da cobrança não têm grant direto nem policy (leitura e escrita só pelas funções)", () => {
+    expect(allSql).not.toMatch(
+      /grant\s+[^;]*\bon\s+(?:table\s+)?public\.platform_(?!admins)\w+[^;]*\bto\b/i,
+    );
+    const platformPolicies = [...policies.keys()].filter((key) =>
+      /^public\.platform_(?!admins)\w+:/.test(key),
+    );
+    expect(platformPolicies).toEqual([]);
   });
 });
