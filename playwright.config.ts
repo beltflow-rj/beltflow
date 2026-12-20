@@ -23,16 +23,17 @@ export default defineConfig({
     // pulam fora dele). A graduação roda nos dois projetos (no "mobile", as telas em 375 px). O
     // histórico de alterações também: no "mobile", só o teste da folha de filtros. O site público e
     // os Interessados (07b): site.spec e leads.spec no "desktop"; site-mobile.spec só no "mobile".
+    // As Ações e os Resultados (08a): actions.spec no "desktop"; actions-mobile.spec só no "mobile".
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /(attendance|finance|certificates|portal|site)-mobile\.spec\.ts/,
+      testIgnore: /(attendance|finance|certificates|portal|site|actions)-mobile\.spec\.ts/,
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile)\.spec\.ts/,
+        /(responsive|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile)\.spec\.ts/,
     },
   ],
   webServer: {
