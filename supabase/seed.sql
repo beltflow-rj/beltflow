@@ -1017,3 +1017,135 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 09a — assinaturas da BeltFlow (cobrança da ACADEMIA, não do aluno). 100% fictício: nenhum
+-- preço real de cliente, nenhuma chave Pix (as instruções de pagamento ficam vazias, D-S9-15).
+-- Uma academia em cada situação, com datas relativas a hoje em São Paulo:
+--   Academia Demo            piloto (D-S9-16), sem fatura
+--   Academia Vizinha         em dia (Start, 20% de desconto de cliente fundador), três faturas pagas
+--   Academia Teste no Prazo  em teste, terminando em 5 dias (faixa "Em teste" para o dono)
+--   Academia Teste Vencido   teste terminado há 3 dias, primeira fatura em aberto (ainda na carência)
+--   Academia Atrasada        atrasada: fatura paga em parte, com um pagamento cancelado; uma fatura
+--                            cancelada e uma paga
+--   Academia Suspensa        suspensa por falta de pagamento (somente leitura), com dono e professor
+--   Academia Encerrada       contrato encerrado
+-- Logins novos (senha BeltFlow2026): teste.dono@, atrasada.dono@, suspensa.dono@ e
+-- suspensa.professor@beltflow.test. As mudanças de situação e os pagamentos passam pelas funções
+-- da plataforma, como a Super Admin (eventos e academies.status ficam coerentes).
+-- =============================================================================
+do $$
+declare
+  v_admin uuid := 'a0000000-0000-4000-8000-000000000001';
+  v_today date := private.platform_today();
+  v_month date := date_trunc('month', private.platform_today())::date;
+  v_start public.platform_plans;
+  v_pro public.platform_plans;
+  v_users jsonb := '[
+    ["b0000000-0000-4000-8000-000000000091","teste.dono@beltflow.test","Dono Teste no Prazo (teste)"],
+    ["b0000000-0000-4000-8000-000000000092","atrasada.dono@beltflow.test","Dono Atrasada (teste)"],
+    ["b0000000-0000-4000-8000-000000000093","suspensa.dono@beltflow.test","Dono Suspensa (teste)"],
+    ["b0000000-0000-4000-8000-000000000094","suspensa.professor@beltflow.test","Professor Suspensa (teste)"]
+  ]';
+  u jsonb;
+  v_demo uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_vizinha uuid := 'd0000000-0000-4000-8000-000000000002';
+  v_trial uuid := 'd0000000-0000-4000-8000-000000000093';
+  v_expired uuid := 'd0000000-0000-4000-8000-000000000094';
+  v_late uuid := 'd0000000-0000-4000-8000-000000000095';
+  v_suspended uuid := 'd0000000-0000-4000-8000-000000000096';
+  v_cancelled uuid := 'd0000000-0000-4000-8000-000000000097';
+  v_invoice uuid;
+  v_payment uuid;
+  i int;
+begin
+  -- As funções da plataforma conferem auth.uid(): o seed age como a Super Admin.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
+  select * into v_start from public.platform_plans p where p.code = 'start' and p.is_current;
+  select * into v_pro from public.platform_plans p where p.code = 'pro' and p.is_current;
+
+  for u in select * from jsonb_array_elements(v_users) loop
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', (u->>0)::uuid, 'authenticated', 'authenticated', u->>1,
+      extensions.crypt('BeltFlow2026', extensions.gen_salt('bf')), now(),
+      '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', u->>2), now(), now(), '', '', '', '');
+    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (gen_random_uuid(), (u->>0)::uuid, u->>0,
+      jsonb_build_object('sub', u->>0, 'email', u->>1, 'email_verified', true), 'email', now(), now(), now());
+  end loop;
+
+  insert into public.academies (id, name, slug, created_by) values
+    (v_trial, 'Academia Teste no Prazo', 'academia-teste-prazo', v_admin),
+    (v_expired, 'Academia Teste Vencido', 'academia-teste-vencido', v_admin),
+    (v_late, 'Academia Atrasada', 'academia-atrasada', v_admin),
+    (v_suspended, 'Academia Suspensa', 'academia-suspensa', v_admin),
+    (v_cancelled, 'Academia Encerrada', 'academia-encerrada', v_admin);
+  insert into public.academy_memberships (academy_id, user_id, role) values
+    (v_trial, 'b0000000-0000-4000-8000-000000000091', 'owner'),
+    (v_late, 'b0000000-0000-4000-8000-000000000092', 'owner'),
+    (v_suspended, 'b0000000-0000-4000-8000-000000000093', 'owner'),
+    (v_suspended, 'b0000000-0000-4000-8000-000000000094', 'instructor');
+
+  -- Assinaturas (o seed cria a academia direto no banco, sem create_academy).
+  insert into public.platform_subscriptions (academy_id, plan_id, stored_status, pilot_until, trial_ends_on, started_on,
+                                             due_day, price_cents, discount_cents, discount_percent, discount_until,
+                                             grace_days, notes, updated_by) values
+    (v_demo, v_pro.id, 'pilot', v_today + 90, null, v_today - 60, 10, v_pro.price_cents, null, null, null, 5,
+     'Piloto gratuito (fictício).', v_admin),
+    (v_vizinha, v_start.id, 'active', null, null, v_today - 120, 5, v_start.price_cents, null, 20, v_today + 180, 5,
+     'Cliente fundador: 20% até o fim do semestre (fictício).', v_admin),
+    (v_trial, v_start.id, 'trial', null, v_today + 5, v_today - 9, least(extract(day from v_today - 9)::int, 28),
+     v_start.price_cents, null, null, null, 5, null, v_admin),
+    (v_expired, v_start.id, 'trial', null, v_today - 3, v_today - 17, least(extract(day from v_today - 17)::int, 28),
+     v_start.price_cents, null, null, null, 5, null, v_admin),
+    (v_late, v_pro.id, 'active', null, null, v_today - 200, 10, v_pro.price_cents, 2000, null, v_today + 60, 5, null, v_admin),
+    (v_suspended, v_start.id, 'active', null, null, v_today - 150, 15, v_start.price_cents, null, null, null, 5, null, v_admin),
+    (v_cancelled, v_start.id, 'active', null, null, v_today - 300, 20, v_start.price_cents, null, null, null, 5, null, v_admin);
+  insert into public.platform_subscription_events (academy_id, kind, from_value, to_value, reason, actor_id)
+  select s.academy_id, 'status_change', null, s.stored_status, 'Assinatura sintética do seed', v_admin
+  from public.platform_subscriptions s
+  where s.academy_id in (v_demo, v_vizinha, v_trial, v_expired, v_late, v_suspended, v_cancelled);
+
+  -- Vizinha: as três últimas competências pagas por Pix (valor com o desconto de 20%).
+  for i in 1..3 loop
+    insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+    values (v_vizinha, (v_month - make_interval(months => i))::date,
+            private.platform_discounted_cents(v_start.price_cents, null, 20, v_today + 180, (v_month - make_interval(months => i))::date),
+            ((v_month - make_interval(months => i))::date + 4), v_admin)
+    returning id into v_invoice;
+    perform public.record_platform_payment(v_invoice, 6392, least((v_month - make_interval(months => i))::date + 3, v_today),
+                                           'pix', 'PIX-FICTICIO-' || i);
+  end loop;
+
+  -- Teste vencido: a primeira fatura vence no dia seguinte ao fim do teste (ainda na carência).
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+  values (v_expired, date_trunc('month', v_today - 2)::date, v_start.price_cents, v_today - 2, v_admin);
+
+  -- Atrasada: uma paga, uma cancelada e a do mês passado paga em parte (com um pagamento cancelado),
+  -- vencida há 20 dias (além da carência de 5).
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+  values (v_late, (v_month - interval '3 months')::date, 12990, (v_month - interval '3 months')::date + 9, v_admin)
+  returning id into v_invoice;
+  perform public.record_platform_payment(v_invoice, 12990, (v_month - interval '3 months')::date + 9, 'transfer', null);
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+  values (v_late, (v_month - interval '2 months')::date, 12990, (v_month - interval '2 months')::date + 9, v_admin)
+  returning id into v_invoice;
+  perform public.cancel_platform_invoice(v_invoice, 'Gerada com o valor errado (fictício).');
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+  values (v_late, date_trunc('month', v_today - 20)::date, 12990, v_today - 20, v_admin)
+  returning id into v_invoice;
+  perform public.record_platform_payment(v_invoice, 5000, v_today - 15, 'pix', 'PIX-PARCIAL-FICTICIO');
+  v_payment := public.record_platform_payment(v_invoice, 3000, v_today - 14, 'boleto', null);
+  perform public.void_platform_payment(v_payment, 'Lançado em duplicidade (fictício).');
+
+  -- Suspensa: fatura vencida há 40 dias e a suspensão por falta de pagamento.
+  insert into public.platform_invoices (academy_id, period, amount_cents, due_on, created_by)
+  values (v_suspended, date_trunc('month', v_today - 40)::date, v_start.price_cents, v_today - 40, v_admin);
+  perform public.suspend_academy(v_suspended, 'non_payment', 'Sem resposta aos contatos (fictício).');
+
+  -- Encerrada: contrato encerrado a pedido (somente leitura).
+  perform public.cancel_academy_subscription(v_cancelled, 'Academia encerrou as atividades (fictício).');
+
+  perform set_config('request.jwt.claims', '', true);
+end $$;
