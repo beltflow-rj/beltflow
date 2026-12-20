@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { BeltChip } from "@/components/students/belt-chip";
@@ -66,11 +67,13 @@ export function StudentCompetitionsSection({
         {sorted.map((item) => (
           <li key={item.entryId} className="grid min-w-0 gap-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              {/* O nome leva à ficha do evento, com cara de link (UX-B4). */}
               <Link
                 href={hrefFor(item.championshipId)}
-                className="focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-md font-bold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+                className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-1 rounded-md font-bold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-3"
               >
                 {item.championshipName}
+                <ChevronRight className="size-4 shrink-0" aria-hidden />
               </Link>
               <span className="text-muted-foreground text-sm tabular-nums">
                 {formatChampionshipDates(item.startsOn, item.endsOn)}

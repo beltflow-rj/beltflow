@@ -12,11 +12,52 @@ import { OfficialLink } from "./official-link";
 import { PlacementPill } from "./pills";
 import { placeText } from "./view";
 
+type PortalEvent = {
+  key: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  city: string | null;
+  state: string | null;
+  officialUrl: string | null;
+  entries: PortalCompetition[];
+};
+
+/**
+ * Junta as inscrições do mesmo evento (peso e absoluto, por exemplo) num cartão só (UX-B3). O
+ * portal não recebe o id do evento: o evento é o nome com as datas e o local.
+ */
+export function groupPortalCompetitions(items: readonly PortalCompetition[]): PortalEvent[] {
+  const groups = new Map<string, PortalEvent>();
+  for (const item of items) {
+    const key = JSON.stringify([item.name, item.startsOn, item.endsOn, item.city, item.state]);
+    const group = groups.get(key);
+    if (group) {
+      group.entries.push(item);
+      group.officialUrl ??= item.officialUrl;
+    } else {
+      groups.set(key, {
+        key,
+        name: item.name,
+        startsOn: item.startsOn,
+        endsOn: item.endsOn,
+        city: item.city,
+        state: item.state,
+        officialUrl: item.officialUrl,
+        entries: [item],
+      });
+    }
+  }
+  return [...groups.values()].sort(
+    (a, b) => b.startsOn.localeCompare(a.startsOn) || a.name.localeCompare(b.name, "pt-BR"),
+  );
+}
+
 /**
  * Campeonatos no portal (D-S8-10): só os eventos com resultado ou com a inscrição confirmada, do
- * mais recente ao mais antigo, com as datas, o local, a categoria (faixa, divisão e o nome da
- * categoria de peso, nunca o peso medido) e o resultado. O link oficial abre numa aba nova. Nada de
- * nota interna nem de outros alunos: o banco só devolve isto.
+ * mais recente ao mais antigo, um cartão por evento com as datas, o local e cada categoria (faixa,
+ * divisão e o nome da categoria de peso, nunca o peso medido) com o resultado. O link oficial abre
+ * numa aba nova. Nada de nota interna nem de outros alunos: o banco só devolve isto.
  */
 export function PortalCompetitions({ items }: { items: readonly PortalCompetition[] }) {
   if (items.length === 0) {
@@ -27,27 +68,25 @@ export function PortalCompetitions({ items }: { items: readonly PortalCompetitio
       />
     );
   }
-  const sorted = [...items].sort(
-    (a, b) => b.startsOn.localeCompare(a.startsOn) || a.name.localeCompare(b.name, "pt-BR"),
-  );
   return (
     <ul className="grid gap-4 md:grid-cols-2">
-      {sorted.map((item, index) => {
-        const place = placeText(item.city, item.state);
+      {groupPortalCompetitions(items).map((event) => {
+        const place = placeText(event.city, event.state);
+        const medal = event.entries.some((e) => e.placement);
         return (
-          <li key={`${item.name}-${item.startsOn}-${index}`} className="min-w-0">
+          <li key={event.key} className="min-w-0">
             <Card className="h-full gap-4 px-5 sm:px-6">
               <div className="flex min-w-0 items-start gap-3">
-                <StatIcon tone={item.placement ? "amber" : "navy"}>
+                <StatIcon tone={medal ? "amber" : "navy"}>
                   <Trophy />
                 </StatIcon>
                 <div className="grid min-w-0 gap-1 pt-0.5">
                   <h2 className="text-lg leading-tight font-extrabold tracking-[-0.01em] break-words">
-                    {item.name}
+                    {event.name}
                   </h2>
                   <p className="text-muted-foreground flex items-center gap-1.5 text-sm tabular-nums">
                     <CalendarDays className="size-4 shrink-0" aria-hidden />
-                    {formatChampionshipDates(item.startsOn, item.endsOn)}
+                    {formatChampionshipDates(event.startsOn, event.endsOn)}
                   </p>
                   {place ? (
                     <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
@@ -57,20 +96,31 @@ export function PortalCompetitions({ items }: { items: readonly PortalCompetitio
                   ) : null}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <BeltChip belt={item.belt} />
-                <span className="text-muted-foreground text-sm">{categoryText(item)}</span>
-              </div>
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                {item.placement ? (
-                  <PlacementPill placement={item.placement} />
-                ) : (
-                  <span className="text-sm font-semibold">Inscrição confirmada</span>
-                )}
-                {item.officialUrl ? (
-                  <OfficialLink url={item.officialUrl} eventName={item.name} />
-                ) : null}
-              </div>
+              <ul className="divide-border/70 grid divide-y">
+                {event.entries.map((item, index) => (
+                  <li
+                    key={`${categoryText(item)}-${index}`}
+                    className="grid min-w-0 gap-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <BeltChip belt={item.belt} />
+                      <span className="text-muted-foreground text-sm">{categoryText(item)}</span>
+                    </div>
+                    <div>
+                      {item.placement ? (
+                        <PlacementPill placement={item.placement} />
+                      ) : (
+                        <span className="text-sm font-semibold">Inscrição confirmada</span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {event.officialUrl ? (
+                <div className="mt-auto">
+                  <OfficialLink url={event.officialUrl} eventName={event.name} />
+                </div>
+              ) : null}
             </Card>
           </li>
         );
