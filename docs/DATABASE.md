@@ -418,7 +418,7 @@ pgTAP `31_crm_site.sql` (202 asserções): estrutura, grants e RLS (o anon execu
 ### Seed (07b)
 Site publicado da Academia Demo (`/a/academia-demo`), com as turmas Adulto — Fundamentos, Kids — 6 a 11 anos e Treino livre no site e a turma Competição (sem grade) fora; a Academia Vizinha (`/a/academia-vizinha`) com site não publicado e sem equipe; interessados em todas as etapas (dois do site, um para um filho; recepção; contatado; aula hoje e daqui a 3 dias; perdido; convertido ligado a um aluno experimental existente; um anonimizado; um em quarentena).
 
-## Sprint 08a — ações da academia e resultados (migrations `20261228000100_actions.sql` e `20261228000200_results.sql`)
+## Sprint 08a — ações da academia e resultados (migrations `20261228000100_actions.sql`, `20261228000200_results.sql` e `20261228000300_actions_refresh_array.sql`)
 Contrato: `docs/sprints/sprint-08/CONTRACT_08A.md`; plano: `docs/sprints/SPRINT_08_PLAN.md` (seções 3, 5, 6, 7 e 9). Não destrutivas. Tipo, situação, assunto, evento, canal, resultado e motivo são **texto com CHECK nomeado**. Nenhuma mensagem sai do banco nem do app (D-S8-4); nenhum aviso decide graduação.
 
 ### Tabelas novas e mudanças
@@ -442,6 +442,7 @@ Contrato: `docs/sprints/sprint-08/CONTRACT_08A.md`; plano: `docs/sprints/SPRINT_
 
 - Com ação registrada, o fechamento automático dá `done`; sem ação, `resolved`. O **dispensado não volta** no mesmo episódio; o fechado sozinho reabre quando a condição volta (`reopen`). Silêncio vencido volta para a lista (a lista já o mostra aberto no dia).
 - Sinal desligado não abre aviso novo; o aberto dele só fecha pela condição.
+- As condições do dia ficam numa lista em memória (`private.alert_condition[]`, migration 000300), sem tabela temporária (o `db lint` não enxerga tabela temporária). `get_alert` e `alert_history` são `VOLATILE` (chamam `private.alert_row`, que pode travar a linha).
 - A elegibilidade (o passo caro: o cálculo da Sprint 04 aluno por aluno) roda na **primeira atualização do dia**, quando o dono força ou depois de mudar as configurações (`save_alert_settings` zera `last_refreshed_at`); nas outras, o aviso aberto só fecha se o passo atual mudou. Em produção, a rodada da madrugada (`pg_cron`) cobre isso.
 - `public.graduation_eligibility` virou um invólucro de `private.graduation_eligibility_rows` (o mesmo cálculo, mesmo papel e mesmas recusas): a atualização roda com qualquer papel e sem sessão.
 

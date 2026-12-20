@@ -1894,6 +1894,7 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
 // dos prazos, deduplicação e episódio, fechamento com evidência, silêncio, dispensa, papéis (tabela 6)
 // e o filtro do professor, contato (menor, "não quer mensagens"), trava de 10 minutos, configurações,
 // guarda de 13 meses e os 8 indicadores com a lista de prova.
+// A versão em vigor do núcleo é a de 20261228000300 (lista em memória, mesmas regras).
 const CORE = "private.refresh_alerts_core(uuid, date, timestamptz, boolean)";
 const ACTIONS = [
   ["S247 alerts com SELECT direto", "grant select on public.alerts to authenticated;"],
@@ -1937,8 +1938,8 @@ const ACTIONS = [
     replaceInFunction(
       "S253",
       CORE,
-      "and p_today - lp.last_on >= v_s.absence_short_days;",
-      "and p_today - lp.last_on > v_s.absence_short_days;",
+      "and p_today - lp.last_on >= v_s.absence_short_days",
+      "and p_today - lp.last_on > v_s.absence_short_days",
     ),
   ],
   [
@@ -1964,8 +1965,8 @@ const ACTIONS = [
     replaceInFunction(
       "S256",
       CORE,
-      "select x.kind, 'absence:' || s.id || ':' || lp.last_on,",
-      "select x.kind, 'absence:' || s.id,",
+      "'absence:' || s.id || ':' || lp.last_on,",
+      "'absence:' || s.id,",
     ),
   ],
   [
