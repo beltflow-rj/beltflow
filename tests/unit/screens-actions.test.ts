@@ -2,16 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import {
   alertLink,
+  alertScopeText,
   alertSummary,
+  alertTitle,
   contactTargetText,
+  factText,
   groupAlerts,
   isContactKind,
+  lastContactText,
   mostUrgent,
   navBadge,
-  openedAgo,
   snoozeOptions,
   snoozeRange,
   subjectLabel,
+  thresholdLabel,
+  thresholdValueText,
+  THRESHOLDS,
 } from "@/components/actions/view";
 import {
   baselineFor,
@@ -113,6 +119,55 @@ describe("grupos e urgência", () => {
     expect(mostUrgent([])).toBeNull();
   });
 
+  it("dentro do grupo, o fato mais antigo primeiro (não quando o aviso abriu)", () => {
+    const due = (id: string, dueOn: string, openedAt: string) =>
+      alert("invoice_overdue", { id, openedAt, details: { ...NO_DETAILS, dueOn } });
+    const items = [
+      due("nova", "2026-12-10", "2026-12-01T00:00:00Z"),
+      due("velha", "2026-11-10", "2026-12-18T00:00:00Z"),
+    ];
+    expect(groupAlerts(items)[0]!.items.map((a) => a.id)).toEqual(["velha", "nova"]);
+    expect(mostUrgent(items)?.id).toBe("velha");
+    const lead = (id: string, hours: number) =>
+      alert("lead_unattended", { id, details: { ...NO_DETAILS, hours } });
+    expect(groupAlerts([lead("a", 30), lead("b", 90)])[0]!.items.map((a) => a.id)).toEqual([
+      "b",
+      "a",
+    ]);
+  });
+
+  it("título de ação para o destaque", () => {
+    expect(alertTitle(alert("invoice_overdue", { subjectName: "Isabela Castro (fictícia)" }))).toBe(
+      "Mensalidade vencida de Isabela",
+    );
+    expect(alertTitle(alert("graduation_ready"))).toBe("Ana cumpre os critérios para avaliação");
+    expect(alertTitle(alert("lead_unattended", { subjectName: null }))).toBe(
+      "Interessado sem atendimento",
+    );
+  });
+
+  it("cada papel lê o que vê nas Ações", () => {
+    expect(alertScopeText("financial", false)).toBe("Você vê as mensalidades vencidas.");
+    expect(alertScopeText("instructor", false)).toBe(
+      "Você vê as ausências dos alunos das suas turmas e os certificados pendentes.",
+    );
+    expect(alertScopeText("instructor", true)).toContain("quem está pronto para avaliação");
+    expect(alertScopeText("admin", false)).toBe(
+      "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).",
+    );
+  });
+
+  it("rótulos dos prazos sem a unidade repetida", () => {
+    const [days] = THRESHOLDS.absence_short;
+    const [rate, weeks] = THRESHOLDS.class_low_attendance;
+    expect(thresholdLabel(days!)).toBe("Dias sem treinar");
+    expect(thresholdLabel(rate!)).toBe("Frequência abaixo de (%)");
+    expect(thresholdLabel(weeks!)).toBe("Nas últimas (semanas)");
+    expect(thresholdValueText(days!, 7)).toBe("Dias sem treinar: 7");
+    expect(thresholdValueText(rate!, 50)).toBe("Frequência abaixo de: 50%");
+    expect(thresholdValueText(weeks!, 4)).toBe("Nas últimas: 4 semanas");
+  });
+
   it("contador do menu: nada no zero, 99+ depois de 99", () => {
     expect(navBadge(0)).toBeNull();
     expect(navBadge(1)).toEqual({ text: "1", label: "1 aviso em aberto" });
@@ -165,10 +220,53 @@ describe("datas", () => {
     expect(snoozeRange("2026-12-20")).toEqual({ min: "2026-12-21", max: "2027-01-19" });
   });
 
-  it("desde quando o aviso está aberto", () => {
-    expect(openedAgo("2026-12-20", "2026-12-20")).toBe("Aberto hoje");
-    expect(openedAgo("2026-12-19", "2026-12-20")).toBe("Aberto ontem");
-    expect(openedAgo("2026-12-10", "2026-12-20")).toBe("Aberto há 10 dias");
+  it("o cartão mostra a data do fato, não desde quando está aberto", () => {
+    const dates = { openedOn: "2026-12-20", today: "2026-12-20" };
+    expect(
+      factText(
+        alert("absence_long", { details: { ...NO_DETAILS, lastPresentOn: "2026-12-03" } }),
+        dates,
+      ),
+    ).toBe("Última presença em 03/12/2026");
+    expect(
+      factText(
+        alert("absence_short", { details: { ...NO_DETAILS, lastPresentOn: "2026-12-19" } }),
+        dates,
+      ),
+    ).toBe("Última presença ontem");
+    expect(factText(alert("absence_short"), dates)).toBe("Nenhuma presença registrada");
+    // A mensalidade já diz o vencimento na frase.
+    expect(
+      factText(
+        alert("invoice_overdue", { details: { ...NO_DETAILS, dueOn: "2026-12-10" } }),
+        dates,
+      ),
+    ).toBeNull();
+    expect(factText(alert("lead_unattended"), { ...dates, requestedOn: "2026-12-20" })).toBe(
+      "Pedido hoje",
+    );
+    expect(
+      factText(
+        alert("certificate_pending", { details: { ...NO_DETAILS, graduatedOn: "2026-12-01" } }),
+        dates,
+      ),
+    ).toBe("Graduou em 01/12/2026");
+    expect(factText(alert("graduation_ready"), { ...dates, openedOn: "2026-12-15" })).toBe(
+      "Na lista desde 15/12/2026",
+    );
+  });
+
+  it("último contato: quando, por onde e quem", () => {
+    expect(
+      lastContactText(
+        { at: "2026-12-20T12:00:00Z", channel: "whatsapp", actorName: "Mestre Demo" },
+        "2026-12-20",
+        "2026-12-20",
+      ),
+    ).toBe("Último contato: hoje, WhatsApp, Mestre Demo.");
+    expect(
+      lastContactText({ at: "x", channel: "phone", actorName: null }, "2026-12-01", "2026-12-20"),
+    ).toBe("Último contato: 01/12/2026, Telefone.");
   });
 });
 

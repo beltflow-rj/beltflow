@@ -13,14 +13,17 @@ import { countAlerts } from "./view";
 export type AlertCardItem = {
   alert: AlertItem;
   offer: ContactOffer | null;
-  historyHref: string;
-  openedText: string;
+  /** A data do fato ("Última presença em 03/12/2026"), ou null. */
+  factText: string | null;
+  /** "Último contato: hoje, WhatsApp, Mestre Demo.", ou null. */
+  lastContactText: string | null;
   actions: AlertCardActions;
 };
 
 /**
  * Avisos abertos na ficha do aluno ou do interessado (plano, seção 3.5), no topo da ficha. Sem
- * aviso aberto, o painel não aparece. Falha ao carregar: uma frase, e o resto da ficha segue.
+ * aviso aberto, o painel não aparece. Falha ao carregar: uma frase, e o resto da ficha segue. Na
+ * ficha, o nome e o avatar já estão no topo: o cartão mostra só o tipo do aviso.
  */
 export function AlertsPanel({
   items,
@@ -56,15 +59,7 @@ export function AlertsPanel({
       ) : (
         <ul className="grid gap-3">
           {items.map((item) => (
-            <AlertCard
-              key={item.alert.id}
-              alert={item.alert}
-              offer={item.offer}
-              historyHref={item.historyHref}
-              openedText={item.openedText}
-              actions={item.actions}
-              showKind
-            />
+            <AlertCard key={item.alert.id} item={item} inSubjectPage />
           ))}
         </ul>
       )}

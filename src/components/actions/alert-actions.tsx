@@ -1,8 +1,26 @@
 "use client";
 
-import { BellOff, CalendarClock, MessageCircle, MessageSquarePlus, Phone } from "lucide-react";
+import {
+  BellOff,
+  CalendarClock,
+  History,
+  MessageCircle,
+  MessageSquarePlus,
+  MoreHorizontal,
+  Phone,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useActionState, useEffect, useId, useRef, useState } from "react";
+import { DropdownMenu } from "radix-ui";
+import {
+  type ReactNode,
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
@@ -38,11 +56,54 @@ const pillLink =
   "focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors duration-150 outline-none focus-visible:ring-3 [&_svg]:size-4 [&_svg]:shrink-0";
 /** O botão principal do cartão: azul-marinho (o laranja fica para a ação principal da tela). */
 const primaryLink = cn(pillLink, "bg-primary text-primary-foreground hover:bg-(--navy-deep)");
-const outlineLink = cn(pillLink, "bg-card ring-border hover:bg-muted text-foreground ring-1");
+const menuItem =
+  "text-foreground data-[highlighted]:bg-muted flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm font-semibold outline-none select-none [&_svg]:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0";
 
 type Mode = "idle" | "sent" | "contact" | "snooze" | "dismiss";
 
+// ------------------------------------------------------------- "Mandou a mensagem?" pendente
+// Quem abriu o WhatsApp e não respondeu "Mandou a mensagem?" vê a pergunta de novo se a aba
+// recarregar (sessionStorage: só esta aba, some quando ela fecha). Nada vai ao servidor.
+
+const PENDING_PREFIX = "beltflow:whatsapp-pendente:";
+const pendingListeners = new Set<() => void>();
+
+function subscribePending(listener: () => void) {
+  pendingListeners.add(listener);
+  return () => {
+    pendingListeners.delete(listener);
+  };
+}
+
+function readPending(alertId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(PENDING_PREFIX + alertId) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writePending(alertId: string, pending: boolean) {
+  try {
+    if (pending) window.sessionStorage.setItem(PENDING_PREFIX + alertId, "1");
+    else window.sessionStorage.removeItem(PENDING_PREFIX + alertId);
+  } catch {
+    // Sem sessionStorage (modo restrito): a pergunta só não volta depois de recarregar.
+  }
+  for (const listener of pendingListeners) listener();
+}
+
+function usePendingWhatsapp(alertId: string): boolean {
+  return useSyncExternalStore(
+    subscribePending,
+    () => readPending(alertId),
+    () => false,
+  );
+}
+
 export type AlertActionsProps = {
+  /** O aviso (a pergunta "Mandou a mensagem?" fica guardada por ele). */
+  alertId: string;
   /** Nome de quem é o aviso: completa os nomes acessíveis ("Registrar contato com Bruno"). */
   who: string;
   /** Aviso de contato (mensagem e registro) ou de outra tela (só o link). */
@@ -53,33 +114,48 @@ export type AlertActionsProps = {
   telHref: string | null;
   /** O que resolve o aviso em outra tela ("Ver na Graduação"), ou a ficha. */
   link: AlertLink | null;
+  /** A página do aviso, com o histórico; nulo na própria página. */
+  historyHref: string | null;
   act: FormAction | null;
   snooze: FormAction | null;
   dismiss: FormAction | null;
   snoozeOptions: SnoozeOption[];
   snoozeRange: { min: string; max: string };
-  /** Na página do aviso: o registro de contato já aparece aberto, com a nota. */
-  expanded?: boolean;
 };
 
 /**
- * As ações de um aviso, no cartão da lista e na página do aviso. "Abrir WhatsApp" abre o
- * aplicativo do aparelho com a mensagem pronta (nada sai sozinho) e, na volta, pergunta "Mandou a
- * mensagem?": só o "Sim" registra a ação (plano, seção 3.3). "Registrar contato" guarda o canal,
- * o resultado e a nota; "Lembrar depois" silencia por 3 ou 7 dias ou até uma data; "Dispensar"
- * pede o motivo. Uma coisa aberta por vez, sempre com "Cancelar".
+ * As ações de um aviso, no cartão da lista, na ficha e na página do aviso. À mostra, só o botão
+ * principal ("Abrir WhatsApp", ou "Ligar" sem WhatsApp, ou o link que resolve o aviso) e
+ * "Registrar contato"; "Ligar", a ficha, "Lembrar depois", "Dispensar" e o histórico ficam no menu
+ * "Mais". "Abrir WhatsApp" abre o aplicativo do aparelho com a mensagem pronta (nada sai sozinho)
+ * e pergunta "Mandou a mensagem?": só o "Sim" registra a ação (plano, seção 3.3). Uma coisa aberta
+ * por vez, sempre com "Cancelar".
  */
 export function AlertActions(props: AlertActionsProps) {
-  const { who, contactKind, whatsappHref, telHref, link, act, snooze, dismiss } = props;
-  const [mode, setMode] = useState<Mode>(props.expanded && act ? "contact" : "idle");
+  const { alertId, who, contactKind, whatsappHref, telHref, link, historyHref } = props;
+  const { act, snooze, dismiss } = props;
+  const [mode, setMode] = useState<Mode>("idle");
+  const pending = usePendingWhatsapp(alertId);
   const idleFocus = useRef<HTMLDivElement>(null);
+  /** Uma opção do menu abriu um formulário: o foco vai para ele, não volta ao "Mais". */
+  const picked = useRef(false);
   const back = () => {
-    flushSync(() => setMode(props.expanded && act ? "contact" : "idle"));
+    flushSync(() => setMode("idle"));
     idleFocus.current?.querySelector<HTMLElement>("a, button")?.focus();
   };
 
-  if (mode === "sent" && act) {
-    return <SentQuestion who={who} act={act} onDone={back} />;
+  if (act && (mode === "sent" || (mode === "idle" && pending))) {
+    return (
+      <SentQuestion
+        who={who}
+        act={act}
+        onSent={() => writePending(alertId, false)}
+        onDone={() => {
+          writePending(alertId, false);
+          back();
+        }}
+      />
+    );
   }
   if (mode === "snooze" && snooze) {
     return (
@@ -96,29 +172,51 @@ export function AlertActions(props: AlertActionsProps) {
     return <DismissForm who={who} action={dismiss} onCancel={back} />;
   }
 
+  const whatsapp = contactKind && whatsappHref && act ? whatsappHref : null;
+  // Sem WhatsApp, o telefone vira o botão principal; com ele, "Ligar" fica no menu.
+  const callPrimary = contactKind && !whatsapp && telHref ? telHref : null;
+  const callInMenu = contactKind && whatsapp && telHref ? telHref : null;
+  const linkPrimary = !contactKind && link ? link : null;
+  const linkInMenu = contactKind && link ? link : null;
+  const hasMenu = !!(callInMenu || linkInMenu || historyHref || snooze || dismiss);
+
+  const choose = (next: Mode) => {
+    picked.current = true;
+    setMode(next);
+  };
+
   return (
     <div ref={idleFocus} className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {contactKind && whatsappHref && act ? (
+        {whatsapp ? (
           <a
-            href={whatsappHref}
+            href={whatsapp}
             target="_blank"
             rel="noopener noreferrer"
             className={primaryLink}
             // O app abre em outra aba ou no aplicativo; a pergunta fica esperando a volta.
-            onClick={() => setMode("sent")}
+            onClick={() => {
+              writePending(alertId, true);
+              setMode("sent");
+            }}
           >
             <MessageCircle aria-hidden />
             Abrir WhatsApp
             <span className="sr-only"> para {who} (abre em outra aba)</span>
           </a>
         ) : null}
-        {contactKind && telHref ? (
-          <a href={telHref} className={outlineLink}>
+        {callPrimary ? (
+          <a href={callPrimary} className={primaryLink}>
             <Phone aria-hidden />
             Ligar
             <span className="sr-only"> para {who}</span>
           </a>
+        ) : null}
+        {linkPrimary ? (
+          <Link href={linkPrimary.href} className={primaryLink}>
+            {linkPrimary.label}
+            <span className="sr-only">: {who}</span>
+          </Link>
         ) : null}
         {contactKind && act && mode !== "contact" ? (
           <Button
@@ -131,43 +229,75 @@ export function AlertActions(props: AlertActionsProps) {
             Registrar contato<span className="sr-only"> com {who}</span>
           </Button>
         ) : null}
-        {link ? (
-          <Link href={link.href} className={contactKind ? outlineLink : primaryLink}>
-            {link.label}
-            {contactKind ? null : <span className="sr-only">: {who}</span>}
-          </Link>
+        {hasMenu ? (
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground h-11 rounded-full px-3"
+              >
+                <MoreHorizontal aria-hidden />
+                Mais<span className="sr-only"> ações: {who}</span>
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="start"
+                sideOffset={6}
+                collisionPadding={12}
+                className="bg-card ring-foreground/[0.08] z-50 grid min-w-52 gap-0.5 rounded-2xl p-1.5 shadow-[0_16px_40px_-16px_rgb(16_24_40/0.35)] ring-1"
+                onCloseAutoFocus={(event) => {
+                  if (picked.current) {
+                    event.preventDefault();
+                    picked.current = false;
+                  }
+                }}
+              >
+                {callInMenu ? (
+                  <DropdownMenu.Item asChild className={menuItem}>
+                    <a href={callInMenu}>
+                      <Phone aria-hidden />
+                      Ligar
+                    </a>
+                  </DropdownMenu.Item>
+                ) : null}
+                {linkInMenu ? (
+                  <DropdownMenu.Item asChild className={menuItem}>
+                    <Link href={linkInMenu.href}>
+                      <UserRound aria-hidden />
+                      {linkInMenu.label}
+                    </Link>
+                  </DropdownMenu.Item>
+                ) : null}
+                {snooze ? (
+                  <DropdownMenu.Item className={menuItem} onSelect={() => choose("snooze")}>
+                    <CalendarClock aria-hidden />
+                    Lembrar depois
+                  </DropdownMenu.Item>
+                ) : null}
+                {dismiss ? (
+                  <DropdownMenu.Item className={menuItem} onSelect={() => choose("dismiss")}>
+                    <BellOff aria-hidden />
+                    Dispensar
+                  </DropdownMenu.Item>
+                ) : null}
+                {historyHref ? (
+                  <DropdownMenu.Item asChild className={menuItem}>
+                    <Link href={historyHref}>
+                      <History aria-hidden />
+                      Histórico
+                    </Link>
+                  </DropdownMenu.Item>
+                ) : null}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         ) : null}
       </div>
 
       {mode === "contact" && act ? (
-        <ContactForm who={who} action={act} withNote onCancel={props.expanded ? undefined : back} />
-      ) : null}
-
-      {snooze || dismiss ? (
-        <div className="flex flex-wrap gap-1">
-          {snooze ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-muted-foreground h-11 rounded-full px-3"
-              onClick={() => setMode("snooze")}
-            >
-              <CalendarClock aria-hidden />
-              Lembrar depois<span className="sr-only">: {who}</span>
-            </Button>
-          ) : null}
-          {dismiss ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-muted-foreground h-11 rounded-full px-3"
-              onClick={() => setMode("dismiss")}
-            >
-              <BellOff aria-hidden />
-              Dispensar<span className="sr-only"> o aviso de {who}</span>
-            </Button>
-          ) : null}
-        </div>
+        <ContactForm who={who} action={act} withNote onCancel={back} />
       ) : null}
     </div>
   );
@@ -183,15 +313,30 @@ function useFocusFirst<T extends HTMLElement>() {
 }
 
 /**
- * "Mandou a mensagem?" depois de abrir o WhatsApp. O "Sim" registra a ação (WhatsApp, "Deixei
- * recado": a mensagem foi enviada, não há resposta ainda); o "Não" volta sem registrar nada.
+ * "Mandou a mensagem?" depois de abrir o WhatsApp. O "Sim" registra a ação (WHATSAPP_SENT: a
+ * mensagem foi enviada pelo WhatsApp, não há resposta ainda); o "Não" volta sem registrar nada.
  */
-function SentQuestion({ who, act, onDone }: { who: string; act: FormAction; onDone: () => void }) {
+function SentQuestion({
+  who,
+  act,
+  onSent,
+  onDone,
+}: {
+  who: string;
+  act: FormAction;
+  /** O registro deu certo: a pergunta não volta mais depois de recarregar. */
+  onSent: () => void;
+  onDone: () => void;
+}) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(act),
     initialActionState,
   );
   const ref = useFocusFirst<HTMLFormElement>();
+  const succeeded = state.status === "success";
+  useEffect(() => {
+    if (succeeded) onSent();
+  }, [succeeded, onSent]);
   return (
     <form
       ref={ref}

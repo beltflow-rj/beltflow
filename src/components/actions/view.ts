@@ -1,4 +1,5 @@
 import {
+  ALERT_CHANNEL_LABELS,
   ALERT_SETTINGS_LIMITS,
   type AlertDetails,
   type AlertItem,
@@ -10,6 +11,7 @@ import {
 import type { ContactOffer } from "@/lib/actions/messages";
 import { addDaysIso } from "@/lib/classes/domain";
 import { formatBRL } from "@/lib/finance/money";
+import type { AcademyRole } from "@/lib/permissions/roles";
 import { formatDateBR } from "@/lib/students/domain";
 
 // Apresentação das Ações (Sprint 08a): título e ordem dos grupos, a frase de cada aviso, a ação
@@ -106,6 +108,51 @@ export function subjectLabel(alert: Pick<AlertItem, "subjectName" | "kind">): st
   return alert.kind === "class_low_attendance" ? "Turma" : "Nome indisponível";
 }
 
+/** O primeiro nome, para títulos curtos ("Mensalidade vencida de Isabela"). */
+function shortName(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
+/**
+ * O aviso como título de ação, para o destaque da Visão geral: "Mensalidade vencida de Isabela",
+ * "Bruno cumpre os critérios para avaliação". Turma: o nome inteiro; sem nome, o rótulo do tipo.
+ */
+export function alertTitle(alert: Pick<AlertItem, "subjectName" | "kind">): string {
+  if (!alert.subjectName) {
+    return alert.kind === "class_low_attendance"
+      ? "Turma com baixa frequência"
+      : `${ALERT_GROUP_TITLES[alert.kind]}`;
+  }
+  const first = shortName(alert.subjectName);
+  switch (alert.kind) {
+    case "absence_short":
+      return `${first} está sem treinar`;
+    case "absence_long":
+      return `Possível abandono de ${first}`;
+    case "invoice_overdue":
+      return `Mensalidade vencida de ${first}`;
+    case "lead_unattended":
+      return `${first} pediu aula e espera resposta`;
+    case "graduation_ready":
+      return `${first} cumpre os critérios para avaliação`;
+    case "certificate_pending":
+      return `Certificado pendente de ${first}`;
+    case "class_low_attendance":
+      return `Turma ${alert.subjectName} com baixa frequência`;
+  }
+}
+
+/** O tipo no singular, para o título sem nome. */
+const ALERT_GROUP_TITLES: Record<AlertKind, string> = {
+  absence_short: "Aluno sem treinar",
+  absence_long: "Possível abandono",
+  invoice_overdue: "Mensalidade vencida",
+  lead_unattended: "Interessado sem atendimento",
+  graduation_ready: "Aluno pronto para avaliação",
+  certificate_pending: "Certificado pendente",
+  class_low_attendance: "Turma com baixa frequência",
+};
+
 /** "A mensagem vai para Carla, responsável legal." quando o contato é do responsável. */
 export function contactTargetText(
   offer: Pick<ContactOffer, "target" | "name"> | null,
@@ -155,14 +202,55 @@ export function alertLink(
 
 // ----------------------------------------------------------------------- lista e grupos
 
-export type AlertGroup<T extends Pick<AlertItem, "id" | "kind" | "openedAt">> = {
+type Sortable = Pick<AlertItem, "id" | "kind" | "openedAt"> & {
+  details?: Partial<AlertDetails> | null;
+};
+
+/**
+ * A data do fato que gerou o aviso (AAAA-MM-DD), quando o aviso tem uma: o vencimento da
+ * mensalidade, a última presença, a data da graduação do certificado pendente, o começo da janela
+ * da turma. Sem ela (pronto para avaliação, aluno sem presença), null.
+ */
+export function factDate(alert: Sortable): string | null {
+  const d = alert.details ?? {};
+  switch (alert.kind) {
+    case "invoice_overdue":
+      return d.dueOn ?? null;
+    case "absence_short":
+    case "absence_long":
+      return d.lastPresentOn ?? null;
+    case "certificate_pending":
+      return d.graduatedOn ?? null;
+    case "class_low_attendance":
+      return d.windowStart ?? null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Ordem dentro do grupo: o fato mais antigo primeiro (vencimento, última presença, pedido, data da
+ * graduação). Interessado: quem pediu há mais horas. Sem o fato, quando abriu; empate, o id.
+ */
+function compareByFact(a: Sortable, b: Sortable): number {
+  if (a.kind === "lead_unattended" && b.kind === "lead_unattended") {
+    const ha = a.details?.hours ?? null;
+    const hb = b.details?.hours ?? null;
+    if (ha !== null && hb !== null && ha !== hb) return hb - ha;
+  }
+  const fa = factDate(a) ?? a.openedAt.slice(0, 10);
+  const fb = factDate(b) ?? b.openedAt.slice(0, 10);
+  return fa.localeCompare(fb) || a.openedAt.localeCompare(b.openedAt) || a.id.localeCompare(b.id);
+}
+
+export type AlertGroup<T extends Sortable> = {
   kind: AlertKind;
   items: T[];
   hidden: number;
 };
 
-/** Grupos na ordem de GROUP_ORDER, o mais antigo primeiro, até `limit` por grupo. */
-export function groupAlerts<T extends Pick<AlertItem, "id" | "kind" | "openedAt">>(
+/** Grupos na ordem de GROUP_ORDER, o fato mais antigo primeiro, até `limit` por grupo. */
+export function groupAlerts<T extends Sortable>(
   alerts: readonly T[],
   limit = GROUP_LIMIT,
 ): AlertGroup<T>[] {
@@ -173,17 +261,13 @@ export function groupAlerts<T extends Pick<AlertItem, "id" | "kind" | "openedAt"
     byKind.set(alert.kind, list);
   }
   return GROUP_ORDER.filter((kind) => byKind.has(kind)).map((kind) => {
-    const items = [...byKind.get(kind)!].sort(
-      (a, b) => a.openedAt.localeCompare(b.openedAt) || a.id.localeCompare(b.id),
-    );
+    const items = [...byKind.get(kind)!].sort(compareByFact);
     return { kind, items: items.slice(0, limit), hidden: Math.max(0, items.length - limit) };
   });
 }
 
-/** O aviso mais urgente: o grupo mais alto da ordem e, nele, o mais antigo. */
-export function mostUrgent<T extends Pick<AlertItem, "id" | "kind" | "openedAt">>(
-  alerts: readonly T[],
-): T | null {
+/** O aviso mais urgente: o grupo mais alto da ordem e, nele, o fato mais antigo. */
+export function mostUrgent<T extends Sortable>(alerts: readonly T[]): T | null {
   return groupAlerts(alerts, 1)[0]?.items[0] ?? null;
 }
 
@@ -215,12 +299,87 @@ export function snoozeRange(today: string): { min: string; max: string } {
   return { min: addDaysIso(today, 1), max: addDaysIso(today, SNOOZE_MAX_DAYS) };
 }
 
-/** "Aberto hoje", "Aberto ontem", "Aberto há 3 dias" (datas no fuso da academia). */
-export function openedAgo(openedOn: string, today: string): string {
-  if (openedOn >= today) return "Aberto hoje";
-  if (openedOn === addDaysIso(today, -1)) return "Aberto ontem";
-  const ms = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${openedOn}T00:00:00Z`);
-  return `Aberto há ${plural(Math.round(ms / 86_400_000), "dia", "dias")}`;
+/** "hoje", "ontem" ou "10/12/2026" (datas no fuso da academia). */
+export function dayWord(day: string, today: string): string {
+  if (day === today) return "hoje";
+  if (day === addDaysIso(today, -1)) return "ontem";
+  return `em ${formatDateBR(day)}`;
+}
+
+/**
+ * A linha da data do fato no cartão (no lugar de "Aberto hoje"): "Última presença em 03/12/2026",
+ * "Graduou em 01/12/2026". A mensalidade já diz o vencimento na frase do aviso: sem linha.
+ * `openedOn` e `requestedOn` vêm no fuso da academia (a página calcula).
+ */
+export function factText(
+  alert: Pick<AlertItem, "kind"> & { details?: Partial<AlertDetails> | null },
+  {
+    openedOn,
+    today,
+    requestedOn = null,
+  }: { openedOn: string; today: string; requestedOn?: string | null },
+): string | null {
+  const d = alert.details ?? {};
+  const on = (day: string) => dayWord(day, today);
+  switch (alert.kind) {
+    case "invoice_overdue":
+      return d.dueOn ? null : `Na lista desde ${formatDateBR(openedOn)}`;
+    case "absence_short":
+    case "absence_long":
+      return d.lastPresentOn
+        ? `Última presença ${on(d.lastPresentOn)}`
+        : "Nenhuma presença registrada";
+    case "lead_unattended":
+      return requestedOn ? `Pedido ${on(requestedOn)}` : null;
+    case "certificate_pending":
+      return d.graduatedOn ? `Graduou ${on(d.graduatedOn)}` : null;
+    case "class_low_attendance":
+      return d.windowStart && d.windowEnd
+        ? `Aulas de ${formatDateBR(d.windowStart)} a ${formatDateBR(d.windowEnd)}`
+        : null;
+    case "graduation_ready":
+      return `Na lista desde ${formatDateBR(openedOn)}`;
+  }
+}
+
+/** O último contato registrado no aviso (list_alerts, last_action). */
+export type LastContact = {
+  at: string;
+  channel: string | null;
+  actorName: string | null;
+};
+
+/**
+ * "Último contato: hoje, WhatsApp, Mestre Demo." `day` é a data do contato no fuso da academia.
+ */
+export function lastContactText(contact: LastContact, day: string, today: string): string {
+  const when = dayWord(day, today).replace(/^em /, "");
+  const channel =
+    contact.channel && Object.hasOwn(ALERT_CHANNEL_LABELS, contact.channel)
+      ? ALERT_CHANNEL_LABELS[contact.channel as keyof typeof ALERT_CHANNEL_LABELS]
+      : null;
+  return `Último contato: ${[when, channel, contact.actorName].filter(Boolean).join(", ")}.`;
+}
+
+/**
+ * O que cada papel vê nas Ações (tabela 6 do plano), em uma linha sob o título. Espelha
+ * alertKindsFor: o banco é quem filtra.
+ */
+export function alertScopeText(role: AcademyRole, isApprover: boolean): string {
+  switch (role) {
+    case "owner":
+      return "Você vê todos os avisos da academia.";
+    case "admin":
+      return "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).";
+    case "instructor":
+      return isApprover
+        ? "Você vê as ausências dos alunos das suas turmas, os certificados pendentes e quem está pronto para avaliação."
+        : "Você vê as ausências dos alunos das suas turmas e os certificados pendentes.";
+    case "financial":
+      return "Você vê as mensalidades vencidas.";
+    default:
+      return "Você vê os avisos do seu papel.";
+  }
 }
 
 // ------------------------------------------------------------------------- configuração
@@ -235,6 +394,24 @@ export type ThresholdField = {
 };
 
 const { days, hours, rate, weeks } = ALERT_SETTINGS_LIMITS;
+
+/** O rótulo traz a unidade? ("Dias sem treinar" já diz "dias"; "Nas últimas" não diz.) */
+const labelHasUnit = (t: Pick<ThresholdField, "label" | "unit">) =>
+  t.label.toLocaleLowerCase("pt-BR").includes(t.unit.toLocaleLowerCase("pt-BR"));
+
+/** Rótulo do campo, sem repetir a unidade: "Dias sem treinar", "Nas últimas (semanas)". */
+export function thresholdLabel(t: Pick<ThresholdField, "label" | "unit">): string {
+  return labelHasUnit(t) ? t.label : `${t.label} (${t.unit})`;
+}
+
+/** O prazo para leitura: "Dias sem treinar: 7", "Frequência abaixo de: 50%". */
+export function thresholdValueText(
+  t: Pick<ThresholdField, "label" | "unit">,
+  value: number,
+): string {
+  if (labelHasUnit(t)) return `${t.label}: ${value}`;
+  return t.unit === "%" ? `${t.label}: ${value}%` : `${t.label}: ${value} ${t.unit}`;
+}
 
 export const THRESHOLDS: Record<AlertKind, readonly ThresholdField[]> = {
   absence_short: [{ name: "absenceShortDays", label: "Dias sem treinar", unit: "dias", ...days }],

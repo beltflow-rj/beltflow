@@ -20,9 +20,9 @@ import { uuidSchema } from "@/lib/validations/schemas";
 export const metadata: Metadata = { title: "Histórico do aviso" };
 
 /**
- * Página do aviso (plano 3.5, A5): o aviso em aberto com as ações (o registro de contato já
- * aberto, com a nota) e o histórico completo: quem abriu, cada ação, silêncio e fechamento, com a
- * evidência. Aviso fechado: só o histórico. Aviso de outra academia ou que o papel não vê: 404,
+ * Página do aviso (plano 3.5, A5): o histórico completo (quem abriu, cada ação, silêncio e
+ * fechamento, com a evidência) e o aviso em aberto com as ações. No celular o histórico vem antes e
+ * o registro de contato fica recolhido; no computador, o aviso à esquerda e o histórico à direita. Aviso fechado: só o histórico. Aviso de outra academia ou que o papel não vê: 404,
  * sem dizer qual (alert_history responde `not_found`).
  */
 export default async function AlertPage({
@@ -52,6 +52,7 @@ export default async function AlertPage({
         academyName: academy.name,
         today,
         timeZone,
+        withHistory: false,
       })
     : null;
   const back = actionsPath(academy.slug);
@@ -78,27 +79,22 @@ export default async function AlertPage({
       />
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8">
-        {item ? (
-          <ul className="grid">
-            <AlertCard
-              alert={item.alert}
-              offer={item.offer}
-              historyHref="#historico"
-              openedText={item.openedText}
-              actions={{ ...item.actions, expanded: true }}
-            />
-          </ul>
-        ) : null}
-
+        {/* No celular, o histórico primeiro (a ordem do código é a da leitura). */}
         <SectionCard
           id="historico"
           title="Histórico"
           icon={<History />}
           description="Sinal, ação, quem fez, quando, resultado e como fechou."
-          className={item ? undefined : "lg:col-span-2"}
+          className={item ? "lg:col-start-2 lg:row-start-1" : "lg:col-span-2"}
         >
           <AlertHistory events={history} timeZone={timeZone} />
         </SectionCard>
+
+        {item ? (
+          <ul className="grid lg:col-start-1 lg:row-start-1">
+            <AlertCard item={item} />
+          </ul>
+        ) : null}
       </div>
     </div>
   );

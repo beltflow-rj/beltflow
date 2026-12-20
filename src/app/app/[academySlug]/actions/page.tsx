@@ -7,8 +7,10 @@ import type { ReactNode } from "react";
 import { AlertCard } from "@/components/actions/alert-card";
 import { alertCardItem } from "@/components/actions/card-item";
 import { ActionsEmptyState } from "@/components/actions/empty-state";
+import { FilterNav } from "@/components/actions/filter-nav";
 import {
   ALERT_GROUP_LABELS,
+  alertScopeText,
   countAlerts,
   GROUP_LIMIT,
   groupAlerts,
@@ -24,7 +26,7 @@ import {
 import { requireAcademy } from "@/lib/data/academies";
 import { getMessageTemplates, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import { getAcademySettings } from "@/lib/data/students";
-import { alertKindsForMembership, can } from "@/lib/permissions/roles";
+import { alertKindsForMembership, can, canApproveGraduation } from "@/lib/permissions/roles";
 import { todayIn } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
@@ -77,10 +79,11 @@ function FilterPill({
 }
 
 /**
- * Ações (Sprint 08a, plano 3.5): a lista do que fazer, agrupada por tipo, o mais antigo primeiro.
- * Ao abrir, o app atualiza os avisos da academia (no máximo a cada 10 minutos, o banco decide,
- * D-S8-1). Cada papel recebe só os avisos que vê (list_alerts, tabela 6); "Meus avisos" é essa
- * lista inteira, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte.
+ * Ações (Sprint 08a, plano 3.5): a lista do que fazer, agrupada por tipo, o fato mais antigo
+ * primeiro (vencimento, última presença, pedido, graduação). Ao abrir, o app atualiza os avisos da
+ * academia (o banco decide o intervalo, D-S8-1). Cada papel recebe só os avisos que vê
+ * (list_alerts, tabela 6), e uma linha sob o título diz o que ele vê; "Todos" é essa lista
+ * inteira, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte.
  */
 export default async function ActionsPage({
   params,
@@ -140,9 +143,14 @@ export default async function ActionsPage({
       <PageHeader
         title="Ações"
         description={
-          open.length === 0
-            ? "Nada pedindo ação agora."
-            : `${countAlerts(open.length)} pedindo ação. Os mais antigos primeiro.`
+          <>
+            {open.length === 0
+              ? "Nada pedindo ação agora."
+              : `${countAlerts(open.length)} pedindo ação. Os mais antigos primeiro.`}
+            <span className="mt-1 block text-sm">
+              {alertScopeText(role, canApproveGraduation(role, membership.permissions))}
+            </span>
+          </>
         }
         action={
           can.editSettings(role) ? (
@@ -156,9 +164,9 @@ export default async function ActionsPage({
         }
       />
 
-      <nav aria-label="Filtrar avisos" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <FilterNav label="Filtrar avisos">
         <FilterPill href={base} active={!filter.kind && !filter.snoozed} count={open.length}>
-          Meus avisos
+          Todos
         </FilterPill>
         {pillKinds.map((kind) => (
           <FilterPill
@@ -175,7 +183,7 @@ export default async function ActionsPage({
             Lembrar depois
           </FilterPill>
         ) : null}
-      </nav>
+      </FilterNav>
 
       {groups.length === 0 ? (
         filter.kind || filter.snoozed ? (
@@ -188,7 +196,7 @@ export default async function ActionsPage({
             description="Veja os outros avisos ou volte mais tarde."
             action={
               <Button asChild variant="outline" className="h-11 rounded-full px-5">
-                <Link href={base}>Ver meus avisos</Link>
+                <Link href={base}>Ver todos os avisos</Link>
               </Button>
             }
           />
@@ -210,20 +218,10 @@ export default async function ActionsPage({
                   {total}
                 </span>
               </h2>
-              <ul className="grid gap-3 lg:grid-cols-2">
-                {group.items.map((alert) => {
-                  const item = card(alert);
-                  return (
-                    <AlertCard
-                      key={alert.id}
-                      alert={item.alert}
-                      offer={item.offer}
-                      historyHref={item.historyHref}
-                      openedText={item.openedText}
-                      actions={item.actions}
-                    />
-                  );
-                })}
+              <ul className="grid items-start gap-3 lg:grid-cols-2">
+                {group.items.map((alert) => (
+                  <AlertCard key={alert.id} item={card(alert)} />
+                ))}
               </ul>
               {group.hidden > 0 ? (
                 <p className="text-muted-foreground text-sm">
