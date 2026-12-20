@@ -1468,7 +1468,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
 
   // Sprint 09a: a porta de leitura private.require_read_role (a mesma checagem de papel, sem o guarda
   // da academia suspensa) entra no mesmo espelho: a leitura também tem de bater com can.*.
-  const REQUIRE_ROLE = /private\.require_(?:read_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  // Correções da 09a (BD-B7): a porta dos pedidos de titular (private.require_privacy_role, papel sem o
+  // guarda) também entra no espelho.
+  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {
@@ -1495,7 +1497,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const [name, sql] of functions) {
       if (!name.startsWith("public.")) continue;
       // Papéis numa variável ou expressão escapariam da comparação com can.*.
-      const calls = sql.match(/private\.require_(?:read_)?role\(/gi) ?? [];
+      const calls = sql.match(/private\.require_(?:read_|privacy_)?role\(/gi) ?? [];
       const literal = [...sql.matchAll(REQUIRE_ROLE)];
       expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
     }
@@ -1700,6 +1702,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "platform_academy_invoices",
       "platform_academy_events",
       "get_platform_settings",
+      "preview_platform_invoices",
     ];
     const created = PLATFORM_BILLING_RPCS.filter((rpc) => functions.has(`public.${rpc}`));
 
@@ -3371,6 +3374,12 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     refresh_alerts_nightly: "a rodada noturna só pega academias ativas (08a)",
     anonymize_stale_leads: "prazo de guarda da LGPD (chave de serviço)",
     purge_old_alerts: "prazo de guarda dos avisos (chave de serviço)",
+    // BD-B7: pedidos de titular (LGPD) continuam na suspensa, pela porta private.require_privacy_role.
+    delete_lead: "LGPD: o interessado pede para apagar os dados",
+    revoke_portal_access: "LGPD: tirar o acesso ao portal",
+    revoke_portal_invitation: "LGPD: cancelar o convite do portal",
+    set_contact_opt_out: "LGPD: não receber mensagens",
+    unlink_guardian: "LGPD: desfazer o vínculo do responsável",
   };
   const publicWriters = [...writers]
     .filter((name) => name.startsWith("public."))
@@ -3390,6 +3399,22 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
 
   it("toda exceção existe e grava (lista sem sobra)", () => {
     for (const rpc of Object.keys(EXCEPTIONS)) expect(publicWriters, rpc).toContain(rpc);
+  });
+
+  it("só os cinco pedidos de titular usam a porta sem o guarda (BD-B7)", () => {
+    const privacy = [...functions]
+      .filter(([name, sql]) => name.startsWith("public.") && /private\.require_privacy_role\s*\(/i.test(sql))
+      .map(([name]) => name.slice("public.".length))
+      .sort();
+    expect(privacy).toEqual([
+      "delete_lead",
+      "revoke_portal_access",
+      "revoke_portal_invitation",
+      "set_contact_opt_out",
+      "unlink_guardian",
+    ]);
+    expect(fn("private.require_privacy_role")).toMatch(/raise\s+exception\s+'forbidden'/i);
+    expect(fn("private.require_privacy_role")).not.toMatch(/require_writable_academy/i);
   });
 
   it("private.require_role confere o papel e DEPOIS chama o guarda; require_approver usa require_role", () => {

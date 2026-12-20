@@ -10,6 +10,7 @@ import {
   PLATFORM_INVOICE_STATUS_LABELS,
   PLATFORM_PAYMENT_METHOD_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
+  SUSPENSION_REASON_LABELS,
 } from "@/lib/billing/domain";
 import {
   ATTENDANCE_STATUS_LABELS,
@@ -278,6 +279,10 @@ function checkValues(name: string): string[] {
 const SENSITIVE =
   /(note|reason|justification|phone|email|address|document|cpf|rg$|snapshot|token|health|medical|allerg|birth|photo|full_name|search_name|reference|description|signature|logo|exception|profile_id|^user_id$|_by$)/;
 
+// Motivo de lista fechada (código com rótulo, nunca texto livre nem dado pessoal): pode aparecer.
+// Correções da 09a (UX-M1): o dono vê "Motivo da suspensão: Falta de pagamento" no Histórico.
+const CLOSED_LIST_REASONS = new Set(["platform_subscriptions.suspended_reason"]);
+
 // ------------------------------------------------------------------ testes
 
 describe("mapa do histórico de alterações (private.audit_field_map)", () => {
@@ -323,7 +328,10 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
 
   it("campo sensível nunca mostra o valor", () => {
     const leaking = [...fieldMap.entries()]
-      .filter(([key, row]) => SENSITIVE.test(key.split(".")[1]!) && row.showValue)
+      .filter(
+        ([key, row]) =>
+          SENSITIVE.test(key.split(".")[1]!) && row.showValue && !CLOSED_LIST_REASONS.has(key),
+      )
       .map(([key]) => key);
     expect(leaking, `campos sensíveis liberados: ${leaking.join(", ")}`).toEqual([]);
     // Os do contrato, um por um.
@@ -467,7 +475,6 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
     expect(auditedTables).not.toContain("platform_subscription_events");
     for (const key of [
       "platform_subscriptions.notes",
-      "platform_subscriptions.suspended_reason",
       "platform_invoices.cancel_reason",
       "platform_payments.reference",
       "platform_payments.void_reason",
@@ -475,6 +482,21 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       "platform_settings.support_contact",
     ])
       expect(fieldMap.get(key)?.showValue, key).toBe(false);
+    // O motivo da suspensão aparece pelo rótulo do app (lista fechada), nunca o código cru.
+    const reason = fieldMap.get("platform_subscriptions.suspended_reason");
+    expect(reason).toMatchObject({
+      showValue: true,
+      format: "enum",
+      domain: "platform_suspended_reason",
+    });
+    const reasonLabels = valueLabels.get("platform_suspended_reason");
+    expect([...(reasonLabels?.keys() ?? [])].sort()).toEqual(
+      [...checkValues("platform_subscriptions_suspended_reason")].sort(),
+    );
+    for (const [value, label] of reasonLabels!)
+      expect(label, `platform_suspended_reason.${value}`).toBe(
+        SUSPENSION_REASON_LABELS[value as keyof typeof SUSPENSION_REASON_LABELS],
+      );
   });
 
   it("os rótulos dos enums são os mesmos do app", () => {
