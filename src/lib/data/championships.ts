@@ -455,6 +455,70 @@ export async function medalBoard(academyId: string, year: number): Promise<Medal
   return parseRows(medalRowSchema, data, MEDALS_ERROR);
 }
 
+// ---------------------------------------------------------------------------- candidatos
+/** Um aluno que quem chama pode inscrever no evento (o seletor de "Inscrever aluno"). */
+export type CompetitionCandidate = {
+  id: string;
+  fullName: string;
+  registrationNumber: number;
+  /** A faixa da graduação atual ou, sem ela, a declarada; null se não há nenhuma. */
+  belt: BeltColor | null;
+  degree: number | null;
+  isMinor: boolean;
+};
+
+const candidateRowSchema = z
+  .object({
+    student_id: dbUuid,
+    full_name: z.string().min(1),
+    registration_number: dbNumeric,
+    belt: beltSchema.nullish(),
+    degree: dbNumeric.nullish(),
+    is_minor: z.boolean().nullish(),
+  })
+  .refine((r) => Number.isInteger(r.registration_number) && r.registration_number > 0)
+  .transform((r): CompetitionCandidate => ({
+    id: r.student_id,
+    fullName: r.full_name,
+    registrationNumber: r.registration_number,
+    belt: r.belt ?? null,
+    degree: r.degree === null || r.degree === undefined ? null : Math.trunc(r.degree),
+    isMinor: r.is_minor === true,
+  }));
+
+const CANDIDATES_ERROR = "Falha ao carregar os alunos.";
+const CANDIDATES_PAGE = 1000;
+
+/**
+ * Os alunos que quem chama pode inscrever no evento (list_competition_candidates, revisão SEG-B4):
+ * a regra é a do banco (a mesma de save_competition_entry): da academia, não arquivados,
+ * experimentais, ativos ou afastados e, para o professor, só os das turmas dele. Por nome. Evento de
+ * outra academia ou id inválido: lista vazia; arquivado ou cancelado: o banco devolve vazio.
+ */
+export async function listCompetitionCandidates(
+  academyId: string,
+  championshipId: string,
+): Promise<CompetitionCandidate[]> {
+  if (!isUuid(academyId) || !isUuid(championshipId)) return [];
+  const supabase = untyped(await createClient());
+  const rows: CompetitionCandidate[] = [];
+  // A API devolve no máximo uma página por chamada: pede até vir uma página incompleta.
+  for (let from = 0; ; from += CANDIDATES_PAGE) {
+    const query = supabase.rpc("list_competition_candidates", {
+      p_academy_id: academyId,
+      p_championship_id: championshipId,
+    }) as unknown as { range(from: number, to: number): PromiseLike<DbResult> };
+    const { data, error } = await query.range(from, from + CANDIDATES_PAGE - 1);
+    if (error) {
+      if (isNotFound(error)) return [];
+      throw new Error(CANDIDATES_ERROR);
+    }
+    const page = parseRows(candidateRowSchema, data, CANDIDATES_ERROR);
+    rows.push(...page);
+    if (page.length < CANDIDATES_PAGE) return rows;
+  }
+}
+
 // ---------------------------------------------------------------------------- plataforma
 // O filtro `is` (academy_id nulo) não está no recorte do construtor de db.ts: um tipo local.
 type CatalogQuery = {

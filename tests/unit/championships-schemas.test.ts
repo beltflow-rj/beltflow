@@ -111,6 +111,21 @@ describe("championshipSchema", () => {
       "notes",
     );
   });
+
+  it("formatação invisível (Cf) e dígitos de largura total, como o banco (revisão SEG-B2)", () => {
+    expect(
+      issues(championshipSchema.safeParse({ ...event, name: "Copa\u200bFictícia" })),
+    ).toContain("name");
+    expect(issues(championshipSchema.safeParse({ ...event, city: "Nite\ufeffrói" }))).toContain(
+      "city",
+    );
+    expect(issues(championshipSchema.safeParse({ ...event, notes: "Pesagem às １０h" }))).toContain(
+      "notes",
+    );
+    expect(championshipSchema.parse({ ...event, notes: "Linha 1\nLinha 2" }).notes).toBe(
+      "Linha 1\nLinha 2",
+    );
+  });
 });
 
 describe("entrySchema", () => {
@@ -137,7 +152,15 @@ describe("entrySchema", () => {
     expect(Object.keys(payload)).not.toContain("academy_id");
   });
 
-  it.each(["76kg", "Leve 76 kg", "Médio (82,3 KG)"])("recusa o peso medido %s", (weightDivision) =>
+  it.each([
+    "76kg",
+    "Leve 76 kg",
+    "Médio (82,3 KG)",
+    "７６ｋｇ",
+    "154 libras",
+    "80 pounds",
+    "Leve\u200b",
+  ])("recusa o peso medido ou o caractere invisível %s", (weightDivision) =>
     expect(issues(entrySchema.safeParse({ ...entry, weightDivision }))).toContain("weightDivision"),
   );
 

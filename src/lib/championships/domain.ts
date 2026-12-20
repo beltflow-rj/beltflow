@@ -1,3 +1,4 @@
+import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
 import { formatInTimeZone } from "@/lib/classes/domain";
 
 // Sprint 08b — campeonatos (contrato docs/sprints/sprint-08/CONTRACT_08B.md, seções 1 e 2). As
@@ -206,16 +207,78 @@ export function officialUrlHost(value: string | null | undefined): string | null
   return new URL(value).hostname.replace(/^www\./, "");
 }
 
+// ---------------------------------------------------------------------------- caracteres (SEG-B2)
+/**
+ * A categoria Unicode Cf inteira (formatação: U+00AD, U+200B a U+200F, U+2060 a U+2064, U+FEFF, as
+ * de direção invisível, as marcas de idioma...), como o Unicode 17 a define. Faixas [início, fim].
+ * O tests/unit/championships-domain.test.ts confere que cobre todo /\p{Cf}/u do Node.
+ */
+export const FORMAT_CHAR_RANGES: readonly (readonly [number, number])[] = [
+  [0x00ad, 0x00ad],
+  [0x0600, 0x0605],
+  [0x061c, 0x061c],
+  [0x06dd, 0x06dd],
+  [0x070f, 0x070f],
+  [0x0890, 0x0891],
+  [0x08e2, 0x08e2],
+  [0x180e, 0x180e],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x2064],
+  [0x2066, 0x206f],
+  [0xfeff, 0xfeff],
+  [0xfff9, 0xfffb],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0001, 0xe0001],
+  [0xe0020, 0xe007f],
+];
+
+/** Os dígitos de largura total (０ a ９): parecem números e escapam das regras de peso e data. */
+export const FULLWIDTH_DIGIT_RANGE = [0xff10, 0xff19] as const;
+
+/**
+ * Os caracteres recusados em TODO texto dos campeonatos (nome, cidade, notas, categoria de peso):
+ * os das notas da 08a (UNSAFE_CHAR_RANGES: controle, U+2028/2029, direção invisível), a categoria
+ * Cf e os dígitos de largura total. A MESMA lista, na mesma ordem, de
+ * private.championship_text_unsafe (tests/unit/db-mirror.test.ts compara).
+ */
+export const CHAMPIONSHIP_UNSAFE_CHAR_RANGES: readonly (readonly [number, number])[] = [
+  ...UNSAFE_CHAR_RANGES,
+  ...FORMAT_CHAR_RANGES,
+  FULLWIDTH_DIGIT_RANGE,
+];
+
+const codePoint = (code: number) => `\\u{${code.toString(16)}}`;
+const CHAMPIONSHIP_UNSAFE_CHARS = new RegExp(
+  `[${CHAMPIONSHIP_UNSAFE_CHAR_RANGES.map(([from, to]) =>
+    from === to ? codePoint(from) : `${codePoint(from)}-${codePoint(to)}`,
+  ).join("")}]`,
+  "u",
+);
+
+/** O texto tem caractere recusado nos campeonatos (fora a quebra de linha)? O banco recusa o mesmo. */
+export function hasUnsafeChampionshipChars(text: string): boolean {
+  return CHAMPIONSHIP_UNSAFE_CHARS.test(text);
+}
+
 // ---------------------------------------------------------------------------- peso (C3)
 /**
- * Dígitos seguidos de kg, quilo, kilo ou lb (76kg, 76 KG, 76,5 kg, 70.5 lb): peso medido, recusado.
- * Espelho do CHECK competition_entries_weight_division (e o símbolo ㎏, a mais).
+ * As unidades de peso medido recusadas depois de um dígito ("76kg", "76 KG", "76,5 kg", "70.5 lbs",
+ * "154 libras", "80 pounds"). A MESMA lista de private.has_measured_weight (db-mirror compara).
  */
-const MEASURED_WEIGHT = /[0-9][\s.,]*(kg|㎏|quilo|kilo|lb)/i;
+export const MEASURED_WEIGHT_UNITS = ["kg", "quilo", "kilo", "lb", "libra", "pound"] as const;
+const MEASURED_WEIGHT = new RegExp(`[0-9][\\s.,]*(${MEASURED_WEIGHT_UNITS.join("|")})`, "i");
 
-/** O nome da categoria de peso traz um peso medido? (o banco recusa o mesmo). */
+/**
+ * O nome da categoria de peso traz um peso medido? Normaliza antes (NFKC, como o banco): largura
+ * total vira ASCII ("７６ｋｇ") e o símbolo ㎏ vira "kg". O banco recusa o mesmo.
+ */
 export function hasMeasuredWeight(value: string): boolean {
-  return MEASURED_WEIGHT.test(value);
+  return MEASURED_WEIGHT.test(value.normalize("NFKC"));
 }
 
 export const MEASURED_WEIGHT_MESSAGE =

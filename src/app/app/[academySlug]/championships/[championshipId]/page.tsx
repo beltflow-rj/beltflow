@@ -43,8 +43,11 @@ import {
   formatChampionshipDates,
 } from "@/lib/championships/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { listCompetitionCandidates } from "@/lib/data/championship-candidates";
-import { getChampionship, listCompetitionEntries } from "@/lib/data/championships";
+import {
+  getChampionship,
+  listCompetitionCandidates,
+  listCompetitionEntries,
+} from "@/lib/data/championships";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { emptySection, loadSection } from "@/lib/sections";
@@ -87,7 +90,7 @@ export default async function ChampionshipPage({
     getAcademySettings(academy.id),
     loadSection(listCompetitionEntries(academy.id, c.id)),
     manageEntries && c.status !== "cancelled"
-      ? loadSection(listCompetitionCandidates(academy.id, membership))
+      ? loadSection(listCompetitionCandidates(academy.id, c.id))
       : emptySection([]),
   ]);
   const timeZone = settings.timezone;

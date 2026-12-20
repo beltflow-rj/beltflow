@@ -113,6 +113,7 @@ import {
   TEMPLATE_KINDS,
 } from "@/lib/actions/domain";
 import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
+import { CHAMPIONSHIP_UNSAFE_CHAR_RANGES, MEASURED_WEIGHT_UNITS } from "@/lib/championships/domain";
 import { Constants } from "@/types/database";
 
 // Lê TODAS as migrations, em ordem, e reconstrói o estado final de cada função, policy e
@@ -1312,6 +1313,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
     delete_competition_entry: "manageCompetitionEntries",
     record_competition_result: "manageCompetitionEntries",
     clear_competition_result: "manageCompetitionEntries",
+    // Quem o seletor de "Inscrever aluno" mostra (revisão SEG-B4): quem inscreve.
+    list_competition_candidates: "manageCompetitionEntries",
     // platform_save_championship e platform_archive_championship (só platform_admins) e
     // portal_competitions (a conta do portal) ficam FORA deste mapa (bloco "campeonatos").
   };
@@ -1635,6 +1638,85 @@ describe("regras das RPCs = regras do TypeScript", () => {
       ].map((found) => group(found));
       expect(labelled.length, domain).toBeGreaterThan(0);
       expect([...labelled].sort(), domain).toEqual([...values].sort());
+    });
+
+    it("caracteres: private.championship_text_unsafe = CHAMPIONSHIP_UNSAFE_CHAR_RANGES (revisão SEG-B2)", () => {
+      const body = find(
+        fn("private.championship_text_unsafe"),
+        /~\s*'\[([^\]]*)\]'/i,
+        "a classe de caracteres de private.championship_text_unsafe",
+      );
+      const code = (hex: string) => Number.parseInt(hex, 16);
+      const one = String.raw`\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))`;
+      const sqlRanges = [...group(body).matchAll(new RegExp(`${one}(?:-${one})?`, "g"))].map(
+        (m) => {
+          const from = code(m[1] ?? group(m, 2));
+          const to = m[3] ?? m[4];
+          return [from, to === undefined ? from : code(to)] as const;
+        },
+      );
+      // O NUL não existe em text no Postgres: a faixa do banco começa em U+0001.
+      const appRanges = CHAMPIONSHIP_UNSAFE_CHAR_RANGES.map(
+        ([from, to]) => [Math.max(from, 1), to] as const,
+      );
+      expect(sqlRanges).toEqual(appRanges);
+    });
+
+    it("os textos dos campeonatos usam a lista única (não a do CRM nem a das notas da 08a)", () => {
+      for (const name of [
+        "private.championship_from_payload",
+        "public.save_competition_entry",
+        "public.record_competition_result",
+      ]) {
+        expect(fn(name), name).toMatch(/private\.championship_text_unsafe\(/);
+        expect(fn(name), name).not.toMatch(/private\.(has_unsafe_text|alert_text_unsafe)\(/);
+      }
+      expect(checks.get("competition_entries")?.get("competition_entries_weight_division")).toMatch(
+        /private\.championship_text_unsafe\(\s*weight_division\s*,\s*false\s*\)/i,
+      );
+    });
+
+    it("peso medido: private.has_measured_weight = MEASURED_WEIGHT_UNITS, com NFKC, no CHECK e na RPC", () => {
+      const sql = fn("private.has_measured_weight");
+      expect(sql).toMatch(/normalize\(\s*p_text\s*,\s*NFKC\s*\)/i);
+      const units = group(
+        find(sql, /\[0-9\]\[\[:space:\]\.,\]\*\(([^)]*)\)/, "as unidades do peso medido"),
+      );
+      expect(units.split("|")).toEqual([...MEASURED_WEIGHT_UNITS]);
+      expect(checks.get("competition_entries")?.get("competition_entries_weight_division")).toMatch(
+        /private\.has_measured_weight\(\s*weight_division\s*\)/i,
+      );
+      expect(fn("public.save_competition_entry")).toMatch(/private\.has_measured_weight\(/i);
+    });
+
+    it("o catálogo por SELECT direto só para dono, admin e professor (is_team_member = can.seeChampionships)", () => {
+      const roles = quoted(
+        group(
+          find(
+            fn("private.is_team_member"),
+            /m\.role\s+in\s*\(([^)]*)\)/i,
+            "os papéis de is_team_member",
+          ),
+        ),
+      ).sort();
+      expect(roles).toEqual(rolesFor("seeChampionships"));
+    });
+
+    it("candidatos: a regra de save_competition_entry (competition_can_manage e as mesmas situações do aluno)", () => {
+      const candidates = fn("public.list_competition_candidates");
+      expect(candidates).toMatch(/private\.competition_can_manage\(/i);
+      expect(candidates).toMatch(/s\.archived_at\s+is\s+null/i);
+      const statuses = (sql: string, what: string) =>
+        group(
+          find(sql, /status::text\s*(?:<>\s*all|=\s*any)\s*\(\s*'\{([^}]*)\}'::text\[\]\)/i, what),
+        )
+          .split(",")
+          .sort();
+      expect(statuses(candidates, "as situações dos candidatos")).toEqual(
+        statuses(fn("public.save_competition_entry"), "as situações da inscrição nova"),
+      );
+      for (const status of statuses(candidates, "as situações dos candidatos"))
+        expect(STUDENT_STATUSES as readonly string[]).toContain(status);
     });
 
     it("o link oficial do CHECK e das RPCs é a mesma função (private.is_safe_official_url)", () => {
@@ -3037,6 +3119,8 @@ describe("toda exceção do banco tem mensagem em português", () => {
         "competition_entry_has_result",
         "competition_result_too_early",
         "competition_result_invalid",
+        // Revisão da 08b (20261229000300).
+        "championship_has_results",
       ]),
     );
   });

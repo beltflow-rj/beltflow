@@ -12,7 +12,10 @@ import {
   ENTRY_STATUS_LABELS,
   ENTRY_STATUSES,
   formatChampionshipDates,
+  CHAMPIONSHIP_UNSAFE_CHAR_RANGES,
+  FORMAT_CHAR_RANGES,
   hasMeasuredWeight,
+  hasUnsafeChampionshipChars,
   isCheckStale,
   isSafeOfficialUrl,
   medalTotals,
@@ -152,11 +155,65 @@ describe("hasMeasuredWeight (C3)", () => {
     "76 quilos",
     "170 lb",
     "70.5kilo",
+    // Revisão SEG-B2: largura total (NFKC) e libras.
+    "７６ｋｇ",
+    "Leve ７６ kg",
+    "76ｋｇ",
+    "154 libras",
+    "70 lbs",
+    "80 Pounds",
+    "76\u00a0kg",
   ])("recusa %s", (v) => expect(hasMeasuredWeight(v)).toBe(true));
-  it.each(["Leve", "Médio", "Pesadíssimo", "Galo", "Super pesado", "Kg sem número", ""])(
-    "aceita %s",
-    (v) => expect(hasMeasuredWeight(v)).toBe(false),
-  );
+  it.each([
+    "Leve",
+    "Médio",
+    "Pesadíssimo",
+    "Galo",
+    "Super pesado",
+    "Kg sem número",
+    "",
+    "-76",
+    "76,5",
+  ])("aceita %s", (v) => expect(hasMeasuredWeight(v)).toBe(false));
+});
+
+describe("hasUnsafeChampionshipChars (revisão SEG-B2)", () => {
+  it("cobre toda a categoria Cf do Unicode do Node (\\p{Cf})", () => {
+    const inRanges = (code: number) =>
+      CHAMPIONSHIP_UNSAFE_CHAR_RANGES.some(([from, to]) => code >= from && code <= to);
+    const missing: string[] = [];
+    for (let code = 0; code <= 0x10ffff; code++)
+      if (/\p{Cf}/u.test(String.fromCodePoint(code)) && !inRanges(code))
+        missing.push(code.toString(16));
+    expect(missing).toEqual([]);
+    // E FORMAT_CHAR_RANGES só tem Cf (nada a mais, nada recusado por engano).
+    for (const [from, to] of FORMAT_CHAR_RANGES)
+      for (let code = from; code <= to; code++)
+        expect(/\p{Cf}/u.test(String.fromCodePoint(code)), code.toString(16)).toBe(true);
+  });
+
+  it.each([
+    ["espaço de largura zero", "Copa\u200bRio"],
+    ["BOM", "Niterói\ufeff"],
+    ["hífen invisível", "Meio\u00adPesado"],
+    ["joiner", "a\u200db"],
+    ["direção", "a\u202eb"],
+    ["dígito de largura total", "Pesagem às １０h"],
+    ["tab", "a\tb"],
+    ["U+2028", "a\u2028b"],
+    ["marca de idioma (fora do BMP)", "a\u{e0001}b"],
+  ])("recusa %s", (_, text) => expect(hasUnsafeChampionshipChars(text)).toBe(true));
+
+  it.each([
+    "Copa do Rio",
+    "Leve",
+    "Médio",
+    "Pesagem às 10h",
+    "a\nb",
+    "café ☕",
+    "Absoluto 🥋",
+    "a\u00a0b",
+  ])("aceita %j", (text) => expect(hasUnsafeChampionshipChars(text)).toBe(false));
 });
 
 describe("datas", () => {

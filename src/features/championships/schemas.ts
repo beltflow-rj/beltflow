@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { hasUnsafeChars } from "@/lib/actions/messages";
 import {
   AGE_DIVISIONS,
   BRAZIL_UFS,
@@ -12,6 +11,7 @@ import {
   CHAMPIONSHIP_STATUSES,
   ENTRY_STATUSES,
   hasMeasuredWeight,
+  hasUnsafeChampionshipChars,
   MEASURED_WEIGHT_MESSAGE,
   OFFICIAL_URL_MAX,
   ORGANIZERS,
@@ -63,12 +63,12 @@ const raw = z
   .optional()
   .transform((v) => (v ?? "").trim());
 
-/** Texto de uma linha: sem quebra de linha nem caractere de controle ou invisível. */
+/** Texto de uma linha: sem quebra de linha nem caractere de controle, de formatação (Cf) ou dígito de largura total. */
 function singleLine(min: number, max: number, requiredMessage: string) {
   return raw
     .refine((v) => v.length >= min, { error: requiredMessage })
     .refine((v) => v.length <= max, { error: `Até ${max} caracteres.` })
-    .refine((v) => !hasUnsafeChars(v) && !v.includes("\n"), {
+    .refine((v) => !hasUnsafeChampionshipChars(v) && !v.includes("\n"), {
       error: "O texto tem um caractere que não pode ser usado.",
     });
 }
@@ -80,7 +80,9 @@ function optionalNote(max: number) {
     .optional()
     .transform((v) => (v ?? "").replace(/\r\n/g, "\n").trim())
     .refine((v) => v.length <= max, { error: `Até ${max} caracteres.` })
-    .refine((v) => !hasUnsafeChars(v), { error: "A nota tem um caractere que não pode ser usado." })
+    .refine((v) => !hasUnsafeChampionshipChars(v), {
+      error: "A nota tem um caractere que não pode ser usado.",
+    })
     .transform((v) => (v === "" ? null : v));
 }
 

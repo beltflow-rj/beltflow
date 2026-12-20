@@ -16,6 +16,9 @@ const SLUG = "academia-a";
 type Result = { data: unknown; error: { message: string } | null };
 const state = vi.hoisted(() => ({
   rpcCalls: [] as { name: string; args: unknown }[],
+  rpcRanges: [] as [number, number][],
+  /** Páginas por função (list_competition_candidates): uma por chamada de range. */
+  rpcPages: new Map<string, Result[]>(),
   rpcResults: new Map<string, { data: unknown; error: { message: string } | null }>(),
   fromCalls: [] as { table: string; ops: unknown[][] }[],
   fromResult: { data: null as unknown, error: null as { message: string } | null },
@@ -43,9 +46,16 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    rpc: async (name: string, args: unknown) => {
+    rpc: (name: string, args: unknown) => {
       state.rpcCalls.push({ name, args });
-      return state.rpcResults.get(name) ?? { data: [], error: null };
+      const result = Promise.resolve(state.rpcResults.get(name) ?? { data: [], error: null });
+      return Object.assign(result, {
+        range: (from: number, to: number) => {
+          state.rpcRanges.push([from, to]);
+          const pages = state.rpcPages.get(name);
+          return pages ? Promise.resolve(pages.shift() ?? { data: [], error: null }) : result;
+        },
+      });
     },
     from: (table: string) => builder(table),
   }),
@@ -80,6 +90,8 @@ const eventRow = {
 
 beforeEach(() => {
   state.rpcCalls = [];
+  state.rpcRanges = [];
+  state.rpcPages.clear();
   state.rpcResults.clear();
   state.fromCalls = [];
   state.fromResult = { data: null, error: null };
@@ -370,6 +382,94 @@ describe("plataforma", () => {
     expect(await dal.getPlatformChampionship("x")).toBeNull();
     expect(state.fromCalls[0]?.ops).toContainEqual(["eq", "id", EVENT]);
     expect(state.fromCalls[0]?.ops).toContainEqual(["is", "academy_id", null]);
+  });
+});
+
+describe("listCompetitionCandidates (revisão SEG-B4)", () => {
+  const candidate = (n: number) => ({
+    student_id: `22222222-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    full_name: `Aluno ${n}`,
+    registration_number: n,
+    belt: n % 2 ? "blue" : null,
+    degree: n % 2 ? "2" : null,
+    is_minor: n === 1,
+  });
+
+  it("chama a função do banco com a academia e o evento, e mapeia", async () => {
+    state.rpcResults.set("list_competition_candidates", {
+      data: [candidate(1), candidate(2)],
+      error: null,
+    });
+    const rows = await dal.listCompetitionCandidates(ACADEMY, EVENT);
+    expect(state.rpcCalls).toEqual([
+      {
+        name: "list_competition_candidates",
+        args: { p_academy_id: ACADEMY, p_championship_id: EVENT },
+      },
+    ]);
+    expect(state.rpcRanges).toEqual([[0, 999]]);
+    expect(rows).toEqual([
+      {
+        id: candidate(1).student_id,
+        fullName: "Aluno 1",
+        registrationNumber: 1,
+        belt: "blue",
+        degree: 2,
+        isMinor: true,
+      },
+      {
+        id: candidate(2).student_id,
+        fullName: "Aluno 2",
+        registrationNumber: 2,
+        belt: null,
+        degree: null,
+        isMinor: false,
+      },
+    ]);
+    // Nada de consulta direta às tabelas (a regra é a do banco).
+    expect(state.fromCalls).toEqual([]);
+  });
+
+  it("pede a página seguinte enquanto a página vem cheia", async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => candidate(i + 1));
+    state.rpcPages.set("list_competition_candidates", [
+      { data: full, error: null },
+      { data: [candidate(1001)], error: null },
+    ]);
+    const rows = await dal.listCompetitionCandidates(ACADEMY, EVENT);
+    expect(rows).toHaveLength(1001);
+    expect(state.rpcRanges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+  });
+
+  it("id inválido nem vai ao banco; evento de outra academia é lista vazia", async () => {
+    expect(await dal.listCompetitionCandidates("x", EVENT)).toEqual([]);
+    expect(await dal.listCompetitionCandidates(ACADEMY, "x")).toEqual([]);
+    expect(state.rpcCalls).toEqual([]);
+    state.rpcResults.set("list_competition_candidates", {
+      data: null,
+      error: { message: "not_found" },
+    });
+    expect(await dal.listCompetitionCandidates(ACADEMY, EVENT)).toEqual([]);
+  });
+
+  it("recusa ou formato estranho vira erro genérico", async () => {
+    state.rpcResults.set("list_competition_candidates", {
+      data: null,
+      error: { message: "forbidden" },
+    });
+    await expect(dal.listCompetitionCandidates(ACADEMY, EVENT)).rejects.toThrow(
+      "Falha ao carregar os alunos.",
+    );
+    state.rpcResults.set("list_competition_candidates", {
+      data: [{ ...candidate(1), belt: "rainbow" }],
+      error: null,
+    });
+    await expect(dal.listCompetitionCandidates(ACADEMY, EVENT)).rejects.toThrow(
+      "Falha ao carregar os alunos.",
+    );
   });
 });
 
