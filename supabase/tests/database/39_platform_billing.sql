@@ -10,6 +10,9 @@
 -- K. create_academy e a coerência de academies.status.
 begin;
 select plan(172);
+-- Relógio fixo da cobrança (private.platform_today lê beltflow.test_today só na sessão postgres):
+-- 01/03/2026 até gerar março; 31/03/2026 a partir dos pagamentos (seção D).
+select set_config('beltflow.test_today', '2026-03-01', true);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'pb.dono.a@beltflow.test');
@@ -64,9 +67,8 @@ from (values
   ('S', 'start', 'active', null, null, '2026-01-01', 15, 7990),
   ('X', 'start', 'active', null, null, '2026-01-01', 15, 7990),
   ('Z', 'start', 'active', null, null, '2026-01-01', 15, 7990),
-  ('T3', 'start', 'trial', null, '2026-01-31', '2026-01-01', 15, 7990)
+  ('T3', 'start', 'trial', null, '2026-04-30', '2026-01-01', 15, 7990)
 ) v (n, code, st, pilot, trial, started, due, price);
-update public.platform_subscriptions set trial_ends_on = private.platform_today() + 5 where academy_id = pg_temp.id('T3');
 -- B: desconto que terminou antes da competência de março (não vale em março).
 update public.platform_subscriptions set discount_cents = 3000, discount_until = '2026-02-28' where academy_id = pg_temp.id('B');
 
@@ -146,12 +148,13 @@ select lives_ok($$ select public.set_subscription_discount(pg_temp.id('A'), null
   'B6: desconto de 25% na A');
 select lives_ok($$ select public.set_subscription_discount(pg_temp.id('Z'), null, 100, pg_temp.today() + 3650, 'Cortesia') $$,
   'B7: desconto de 100% na Z');
-select cmp_ok(public.generate_platform_invoices('2026-03-01'::date), '>=', 5, 'C1: gerar março devolve quantas criou (as 5 do teste e as do seed)');
+select is(public.generate_platform_invoices('2026-03-01'::date), 5,
+  'C1: gerar março devolve quantas criou (as 5 do teste; as do seed começam a cobrar depois de março, SEG-M1)');
 reset role;
 
 select is(pg_temp.st('S', '2026-03-20'), 'suspended', 'B8: suspensa = suspended');
 select is(pg_temp.st('X', '2026-03-20'), 'cancelled', 'B9: encerrada = cancelled');
-select is(pg_temp.st('T2', '2026-03-08'), 'trial', 'B10: teste vencido, primeira fatura dentro da carência = trial');
+select is(pg_temp.st('T2', '2026-03-08'), 'active', 'B10: teste vencido, primeira fatura dentro da carência = active (BD-M2: o prazo acabou)');
 select is(pg_temp.st('T2', '2026-03-12'), 'past_due', 'B11: teste vencido, fatura (06/03) além da carência de 5 dias = past_due');
 select is(pg_temp.st('L', '2026-03-25'), 'active', 'B12: vencimento 20/03 + 5 dias de carência: em 25/03 ainda em dia');
 select is(pg_temp.st('L', '2026-03-26'), 'past_due', 'B13: em 26/03 atrasada');
@@ -189,6 +192,7 @@ select throws_ok($$ delete from public.platform_invoices where id = pg_temp.inv(
 -- =========================================================================================
 -- D. Pagamentos (B3)
 -- =========================================================================================
+select set_config('beltflow.test_today', '2026-03-31', true);
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select lives_ok($$ select public.record_platform_payment(pg_temp.inv('L', '2026-03-01'), 3000, '2026-03-21', 'pix', 'E2E-FICTICIO-1') $$,
   'D1: pagamento parcial registrado');
@@ -317,7 +321,7 @@ select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select lives_ok($$ select public.set_academy_plan(pg_temp.id('A'), pg_temp.plan('start', 2), 'Reajuste anual') $$,
   'F9: a A passa para a versão nova');
 select is(public.generate_platform_invoices('2026-04-01'::date, pg_temp.id('A')), 1, 'F10: abril da A');
-select lives_ok($$ select public.record_platform_payment(pg_temp.inv('A', '2026-04-01'), 6742, '2026-04-12', 'pix') $$, 'F10b: e a A paga abril');
+select lives_ok($$ select public.record_platform_payment(pg_temp.inv('A', '2026-04-01'), 6742, '2026-03-31', 'pix') $$, 'F10b: e a A paga abril');
 reset role;
 select results_eq($$ select amount_cents, due_on from public.platform_invoices where id = pg_temp.inv('A', '2026-04-01') $$,
   $$ values (6742, '2026-04-12'::date) $$, 'F11: só a fatura gerada depois usa o preço novo (8990 − 25%) e o vencimento novo (dia 12)');
@@ -363,10 +367,14 @@ select throws_ok($$ select * from public.my_platform_subscription(pg_temp.id('A'
 select throws_ok($$ select * from public.my_platform_invoices(pg_temp.id('A')) $$, 'forbidden', 'H2: nem as faturas da A');
 select throws_ok($$ select * from public.academy_billing_banner(pg_temp.id('A')) $$, 'forbidden', 'H3: nem a faixa da A');
 select is((select count(*)::int from public.my_platform_invoices(pg_temp.id('B'))), 1, 'H4: as próprias, sim (a cancelada aparece)');
-select is((select payments from public.my_platform_invoices(pg_temp.id('B'))), '[]'::jsonb, 'H5: o pagamento cancelado não aparece para o dono');
+select ok((select jsonb_array_length(payments) = 1 and payments -> 0 ->> 'voided_at' is not null
+                  and not (payments -> 0 ? 'void_reason') and paid_cents = 0
+           from public.my_platform_invoices(pg_temp.id('B'))),
+  'H5: o pagamento cancelado aparece para o dono como cancelado, sem o motivo interno, e fora do pago (BD-B4)');
 reset role;
 
--- Faixa de aviso.
+-- Faixa de aviso (o teste da T3 termina em 5 dias, no relógio de agora).
+update public.platform_subscriptions set trial_ends_on = pg_temp.today() + 5 where academy_id = pg_temp.id('T3');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select results_eq($$ select kind, days_left from public.academy_billing_banner(pg_temp.id('T3')) $$,
   $$ values ('trial_ending'::text, 5) $$, 'H6: o dono vê "faltam 5 dias"');
@@ -452,9 +460,9 @@ select is((select count(*)::int from public.platform_subscription_events e where
            and e.reason is null), 0, 'J3: mudança de situação, plano, teste, desconto e cancelamentos têm motivo');
 select bag_eq($$ select from_value, to_value, reason from public.platform_subscription_events
                      where academy_id = pg_temp.id('S') and kind = 'status_change' $$,
-  $$ values ('active'::text, 'suspended'::text, 'non_payment'::text), ('suspended', 'active', 'Pagou'),
-            ('active', 'suspended', 'academy_request: Pediu uma pausa') $$,
-  'J4: de qual situação para qual, com o motivo');
+  $$ values ('active'::text, 'suspended'::text, 'Falta de pagamento'::text), ('suspended', 'active', 'Pagou'),
+            ('active', 'suspended', 'Pedido da academia: Pediu uma pausa') $$,
+  'J4: de qual situação para qual, com o motivo (o rótulo, nunca o código)');
 select throws_ok($$ update public.platform_subscription_events set reason = 'x' where academy_id = pg_temp.id('S') $$,
   'immutable_record', 'J5: evento não muda (nem para o superusuário)');
 select throws_ok($$ delete from public.platform_subscription_events where academy_id = pg_temp.id('S') $$,

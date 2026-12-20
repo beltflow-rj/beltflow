@@ -9,67 +9,93 @@
 --    academy_suspended; a leitura continua; quem não é da academia continua vendo forbidden.
 -- C. Reativar devolve a escrita. D. Encerrada também é somente leitura; a plataforma grava.
 begin;
-select plan(57);
+select plan(60);
 
 -- =========================================================================================
--- A. Teste de catálogo (B5)
+-- A. Teste de catálogo (B5), endurecido na rodada de correções (SEG-B4 / BD-T1): o corpo é lido
+--    SEM comentários; as exceções são por assinatura completa (uma sobrecarga com o mesmo nome não
+--    herda a exceção); o guarda tem de vir ANTES da primeira gravação (ou da primeira chamada a uma
+--    função que grava); gravação no schema private, MERGE e EXECUTE dinâmico contam como gravação.
 -- =========================================================================================
-create temporary table guard_exceptions (name text primary key, reason text not null) on commit drop;
+create temporary table guard_exceptions (fn regprocedure primary key, reason text not null) on commit drop;
 insert into guard_exceptions values
-  ('create_academy', 'plataforma: cria a academia (is_platform_admin)'),
-  ('platform_save_academy_site', 'plataforma: edita o site de qualquer academia, inclusive a suspensa'),
-  ('platform_save_championship', 'plataforma: catálogo da BeltFlow, sem academia'),
-  ('platform_archive_championship', 'plataforma: catálogo da BeltFlow, sem academia'),
-  ('set_degree_certificates', 'plataforma: marca "certificado nos graus" da academia'),
-  ('save_platform_plan', 'plataforma: catálogo de planos (09a)'),
-  ('set_academy_plan', 'plataforma: grava na assinatura da suspensa (09a)'),
-  ('extend_trial', 'plataforma: grava na assinatura (09a)'),
-  ('end_academy_pilot', 'plataforma: grava na assinatura (09a)'),
-  ('set_subscription_discount', 'plataforma: grava na assinatura da suspensa (09a)'),
-  ('set_subscription_terms', 'plataforma: grava na assinatura da suspensa (09a)'),
-  ('generate_platform_invoices', 'plataforma: faturas (09a; nunca gera para a suspensa)'),
-  ('cancel_platform_invoice', 'plataforma: faturas da suspensa (09a)'),
-  ('record_platform_payment', 'plataforma: registra o pagamento da suspensa (09a)'),
-  ('void_platform_payment', 'plataforma: cancela pagamento da suspensa (09a)'),
-  ('suspend_academy', 'plataforma: suspende (09a)'),
-  ('reactivate_academy', 'plataforma: reativa a suspensa (09a)'),
-  ('cancel_academy_subscription', 'plataforma: encerra o contrato (09a)'),
-  ('save_platform_settings', 'plataforma: configuração única da cobrança, sem academia (09a)'),
-  ('accept_portal_invitation', 'portal: já recusa a academia suspensa (07a)'),
-  ('submit_public_lead', 'site público: já recusa a academia suspensa (07b)'),
-  ('refresh_alerts_nightly', 'rodada noturna: só pega academias ativas (08a)'),
-  ('anonymize_stale_leads', 'prazo de guarda da LGPD (chave de serviço): vale também para a suspensa'),
-  ('purge_old_alerts', 'prazo de guarda dos avisos (chave de serviço): vale também para a suspensa');
+  ('public.create_academy(text, text, text)', 'plataforma: cria a academia (is_platform_admin)'),
+  ('public.platform_save_academy_site(text, text, text, text, text, text, text, text, text)',
+   'plataforma: edita o site de qualquer academia, inclusive a suspensa'),
+  ('public.platform_save_championship(uuid, jsonb)', 'plataforma: catálogo da BeltFlow, sem academia'),
+  ('public.platform_archive_championship(uuid)', 'plataforma: catálogo da BeltFlow, sem academia'),
+  ('public.set_degree_certificates(uuid, boolean)', 'plataforma: marca "certificado nos graus" da academia'),
+  ('public.save_platform_plan(text, jsonb)', 'plataforma: catálogo de planos (09a)'),
+  ('public.set_academy_plan(uuid, uuid, text)', 'plataforma: grava na assinatura da suspensa (09a)'),
+  ('public.extend_trial(uuid, integer, text)', 'plataforma: grava na assinatura (09a)'),
+  ('public.end_academy_pilot(uuid, text, text)', 'plataforma: grava na assinatura (09a)'),
+  ('public.set_subscription_discount(uuid, integer, integer, date, text)', 'plataforma: grava na assinatura da suspensa (09a)'),
+  ('public.set_subscription_terms(uuid, integer, integer, text)', 'plataforma: grava na assinatura da suspensa (09a)'),
+  ('public.generate_platform_invoices(date, uuid)', 'plataforma: faturas (09a; nunca gera para a suspensa)'),
+  ('public.cancel_platform_invoice(uuid, text)', 'plataforma: faturas da suspensa (09a)'),
+  ('public.record_platform_payment(uuid, integer, date, text, text)', 'plataforma: registra o pagamento da suspensa (09a)'),
+  ('public.void_platform_payment(uuid, text)', 'plataforma: cancela pagamento da suspensa (09a)'),
+  ('public.suspend_academy(uuid, text, text)', 'plataforma: suspende (09a)'),
+  ('public.reactivate_academy(uuid, text)', 'plataforma: reativa a suspensa (09a)'),
+  ('public.cancel_academy_subscription(uuid, text)', 'plataforma: encerra o contrato (09a)'),
+  ('public.save_platform_settings(jsonb)', 'plataforma: configuração única da cobrança, sem academia (09a)'),
+  ('public.accept_portal_invitation(text, text)', 'portal: já recusa a academia suspensa (07a)'),
+  ('public.submit_public_lead(text, jsonb, text, text)', 'site público: já recusa a academia suspensa (07b)'),
+  ('public.refresh_alerts_nightly()', 'rodada noturna: só pega academias ativas (08a)'),
+  ('public.anonymize_stale_leads(timestamp with time zone)', 'prazo de guarda da LGPD (chave de serviço): vale também para a suspensa'),
+  ('public.purge_old_alerts()', 'prazo de guarda dos avisos (chave de serviço): vale também para a suspensa'),
+  ('public.audit_feed(uuid, date, date, uuid, text, text)', 'EXECUTE dinâmico só de leitura (SELECT do histórico)'),
+  -- BD-B7: pedidos de titular (LGPD) continuam na suspensa, pela porta private.require_privacy_role.
+  ('public.delete_lead(uuid)', 'LGPD: o interessado pede para apagar os dados'),
+  ('public.revoke_portal_access(uuid, text, uuid)', 'LGPD: o titular pede para tirar o acesso ao portal'),
+  ('public.revoke_portal_invitation(uuid)', 'LGPD: o titular pede para cancelar o convite do portal'),
+  ('public.set_contact_opt_out(text, uuid, boolean)', 'LGPD: o titular pede para não receber mensagens'),
+  ('public.unlink_guardian(uuid, uuid)', 'LGPD: o responsável pede para desfazer o vínculo');
 
--- Funções que gravam (public e private), com o fecho transitivo: grava direto, ou chama outra que grava.
+-- Corpos sem comentários; grava = INSERT/UPDATE/DELETE/MERGE em public, storage ou private, ou
+-- EXECUTE dinâmico; fecho transitivo (chama outra função que grava).
 create temporary table writers on commit drop as
 with recursive fns as (
-  select p.oid, n.nspname as s, p.proname as name, p.prosrc as src, p.prosecdef as sd
+  select p.oid, n.nspname as s, p.proname as name, p.prosecdef as sd,
+         regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') as src
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private') and p.prokind = 'f'
 ), w (oid) as (
   select f.oid from fns f
-  where f.src ~* '(insert\s+into|update|delete\s+from)\s+(only\s+)?(public|storage)\.[a-z_]+'
+  where f.src ~* '(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?(public|storage|private)\.[a-z_]+'
+     or f.src ~* '\mexecute\M'
   union
   select f.oid from fns f join fns g on f.src ~ (g.s || '\.' || g.name || '\s*\(') and f.oid <> g.oid
   join w on w.oid = g.oid
 )
-select f.s, f.name, f.sd, f.src from fns f where f.oid in (select oid from w);
+select f.oid, f.s, f.name, f.sd, f.src from fns f where f.oid in (select oid from w);
+
+-- Posição do guarda e da primeira gravação (direta, EXECUTE ou chamada a outra função que grava).
+create temporary table writer_order on commit drop as
+select w.oid, w.s, w.name,
+       nullif(regexp_instr(w.src, 'private\.(require_role|require_approver|require_writable_academy)\s*\('), 0) as guard_at,
+       least(nullif(regexp_instr(w.src, '(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?(public|storage|private)\.[a-z_]+', 1, 1, 0, 'i'), 0),
+             nullif(regexp_instr(w.src, '\mexecute\M', 1, 1, 0, 'i'), 0),
+             (select min(nullif(regexp_instr(w.src, g.s || '\.' || g.name || '\s*\('), 0)) from writers g where g.oid <> w.oid))
+         as write_at
+from writers w;
 
 select cmp_ok((select count(*)::int from writers where s = 'public'), '>', 80,
   'A1: o catálogo achou as funções públicas que gravam (o teste leu alguma coisa)');
 select is((select count(*)::int from writers where s = 'public' and not sd), 0,
   'A2: toda função pública que grava é SECURITY DEFINER');
-select is((select array_agg(w.name order by w.name) from writers w
+select is((select array_agg(w.oid::regprocedure::text order by w.oid::regprocedure::text) from writers w
            where w.s = 'public'
              and w.src !~ 'private\.(require_role|require_approver|require_writable_academy)\s*\('
-             and w.name not in (select name from guard_exceptions)),
-  null::name[], 'A3 (B5): toda função pública que grava passa pelo guarda, salvo as exceções explícitas');
-select is((select array_agg(e.name order by e.name) from guard_exceptions e
-           where e.name not in (select w.name from writers w where w.s = 'public')),
-  null::text[], 'A4: toda exceção existe e grava (lista sem sobra)');
-select is((select array_agg(w.s || '.' || w.name order by 1) from writers w where w.src ~ 'private\.require_read_role\s*\('),
-  null::text[], 'A5: nenhuma função que grava usa a porta de leitura');
+             and w.oid not in (select fn::oid from guard_exceptions)),
+  null::text[], 'A3 (B5): toda função pública que grava passa pelo guarda (sem contar comentário), salvo as exceções por assinatura');
+select is((select array_agg(e.fn::text order by e.fn::text) from guard_exceptions e
+           where e.fn::oid not in (select w.oid from writers w where w.s = 'public')),
+  null::text[], 'A4: toda exceção existe (assinatura completa) e grava (lista sem sobra)');
+select is((select array_agg(w.s || '.' || w.name order by w.s, w.name) from writers w
+           where w.src ~ 'private\.require_read_role\s*\('
+             and w.oid <> 'public.audit_feed(uuid, date, date, uuid, text, text)'::regprocedure),
+  null::text[], 'A5: nenhuma função que grava usa a porta de leitura (audit_feed só entra pelo EXECUTE de leitura)');
 select ok((select p.prosrc ~ 'raise exception ''forbidden''.*private\.require_writable_academy\(p_academy_id\)'
            from pg_proc p where p.oid = 'private.require_role(uuid, public.academy_role[])'::regprocedure),
   'A6: private.require_role confere o papel e DEPOIS chama o guarda');
@@ -78,10 +104,25 @@ select ok((select p.prosrc ~ 'private\.require_role\(' from pg_proc p where p.oi
 select ok((select p.prosrc !~ 'require_writable_academy' from pg_proc p
            where p.oid = 'private.require_read_role(uuid, public.academy_role[])'::regprocedure),
   'A8: a porta de leitura não tem o guarda');
-select is((select array_agg(policyname::text order by policyname) from pg_policies
-           where cmd <> 'SELECT' and coalesce(qual, '') || coalesce(with_check, '') ~ 'has_academy_role'
-             and coalesce(qual, '') || coalesce(with_check, '') !~ 'require_writable_academy'),
-  null::text[], 'A9: toda policy de escrita direta por papel da academia chama o guarda');
+select is((select array_agg(schemaname || '.' || tablename || '.' || policyname order by tablename, policyname) from pg_policies
+           where schemaname in ('public', 'storage') and cmd <> 'SELECT'
+             and coalesce(qual, '') || coalesce(with_check, '') !~ 'require_writable_academy'
+             and coalesce(qual, '') || coalesce(with_check, '') !~ 'is_platform_admin'
+             and (schemaname, tablename, policyname) <> ('public', 'profiles', 'profiles_update_self')),
+  null::text[], 'A9: toda policy de escrita em public e storage chama o guarda (salvo as só da plataforma e a da própria conta)');
+select is((select array_agg(o.oid::regprocedure::text order by o.oid::regprocedure::text) from writer_order o
+           where o.s = 'public' and o.guard_at is not null and o.write_at is not null and o.write_at < o.guard_at
+             and o.oid not in (select fn::oid from guard_exceptions)),
+  null::text[], 'A10 (SEG-B4): o guarda vem antes da primeira gravação em toda função pública que grava');
+select is((select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public'
+             and regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') ~ 'private\.require_privacy_role\s*\('),
+  array['delete_lead', 'revoke_portal_access', 'revoke_portal_invitation', 'set_contact_opt_out', 'unlink_guardian'],
+  'A11 (BD-B7): só os cinco pedidos de titular usam a porta sem o guarda (e todos estão nas exceções)');
+select ok((select p.prosrc !~ 'require_writable_academy' and p.prosrc ~ 'raise exception ''forbidden'''
+           from pg_proc p where p.oid = 'private.require_privacy_role(uuid, public.academy_role[])'::regprocedure)
+          and exists (select 1 from writers w where w.oid = 'public.audit_feed(uuid, date, date, uuid, text, text)'::regprocedure),
+  'A12: a porta de titular confere o papel sem o guarda; EXECUTE dinâmico conta como gravação (audit_feed é exceção nomeada)');
 
 -- =========================================================================================
 -- Cenário (superusuário) -------------------------------------------------------------------
@@ -225,7 +266,8 @@ select results_eq($$ select kind from public.academy_billing_banner(pg_temp.id('
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select lives_ok($$ select public.set_subscription_terms(pg_temp.id('B'), 10, 5, 'Nota da plataforma') $$,
   'D4: a plataforma grava (a B)');
-select lives_ok($$ select public.generate_platform_invoices('2026-02-01'::date, pg_temp.id('A')) $$, 'D5: gerar para a encerrada não falha');
+select lives_ok($$ select public.generate_platform_invoices((now() at time zone 'America/Sao_Paulo')::date, pg_temp.id('A')) $$,
+  'D5: gerar para a encerrada não falha');
 reset role;
 select is((select count(*)::int from public.platform_invoices where academy_id = pg_temp.id('A')), 0, 'D6: e não gera fatura para ela');
 
