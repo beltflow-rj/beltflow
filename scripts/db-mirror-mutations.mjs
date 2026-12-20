@@ -47,6 +47,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261226000300_portal_review_fixes.sql",
   "supabase/migrations/20261227000100_crm_site.sql",
   "supabase/migrations/20261227000300_lead_outcome_list.sql",
+  "supabase/migrations/20261227000400_crm_site_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -69,7 +70,9 @@ const MIGRATIONS = [
 // e verify_guardian_link: P01 a P03 mutam a versão em vigor, nela.
 // SQL07B (Sprint 07b) cria o CRM e o site: L01 a L13, papéis das RPCs e da RLS dos leads (db-mirror)
 // e o mapa do histórico com a máscara (audit-map). SQL07BO recria add_lead_event (resultado em
-// lista fechada) e troca o rótulo da origem "site": L03 e L14 mutam a versão em vigor, nela.
+// lista fechada) e troca o rótulo da origem "site": L14 muta a versão em vigor, nela. SQL07BR
+// (correções da revisão da 07b) recria update_lead_stage, add_lead_event e convert_lead_to_student:
+// L02 a L04 mutam a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -90,6 +93,7 @@ const [
   SQL07AR,
   SQL07B,
   SQL07BO,
+  SQL07BR,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -973,19 +977,19 @@ const MUTATIONS = [
   ],
   [
     "L02 update_lead_stage aceita o professor",
-    SQL07B,
+    SQL07BR,
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  v_from := v_lead.stage;",
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  v_from := v_lead.stage;",
   ],
   [
     "L03 add_lead_event aceita o financeiro",
-    SQL07BO,
-    "array['owner', 'admin']::public.academy_role[]",
-    "array['owner', 'admin', 'financial']::public.academy_role[]",
+    SQL07BR,
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if p_kind is null",
+    "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if p_kind is null",
   ],
   [
     "L04 convert_lead_to_student aceita o professor",
-    SQL07B,
+    SQL07BR,
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
   ],
