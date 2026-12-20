@@ -4,6 +4,7 @@ import {
   Award,
   BadgeDollarSign,
   CalendarCheck,
+  ChevronDown,
   Info,
   RotateCcw,
   UserPlus,
@@ -23,7 +24,7 @@ import {
   type ResultMetric,
 } from "@/lib/actions/metrics";
 
-import { monthTitle, windowText } from "./view";
+import { hasMetricValue, monthTitle, windowText } from "./view";
 
 const ICONS: Record<ResultMetric, { icon: ReactNode; tone: StatTone }> = {
   attendance_rate: { icon: <CalendarCheck />, tone: "green" },
@@ -38,16 +39,20 @@ const ICONS: Record<ResultMetric, { icon: ReactNode; tone: StatTone }> = {
 
 /**
  * Um indicador da página Resultados (plano 3.7): o número, a linha com o denominador, e logo
- * embaixo a definição, a janela e a fonte, sempre à vista (um número sem definição não se confere).
- * Com a linha de base do piloto, o mesmo número do mês de antes ao lado. "Ver os registros" abre a
+ * embaixo a definição, a janela e a fonte. No computador ficam à vista; no celular, num bloco
+ * "Como é calculado" que abre e fecha (o cartão não vira uma página de texto). Com a linha de base,
+ * o mesmo número do mês de antes do BeltFlow ao lado. "Ver os registros" abre a
  * lista exata que forma o número. Nenhuma cor diz "melhorou": a comparação é só lado a lado.
  */
 export function MetricCard({
   result,
   baseline,
   rowsHref,
+  inProgress = false,
 }: {
   result: MetricResult;
+  /** O mês de hoje: a janela vai até hoje e o número ainda muda. */
+  inProgress?: boolean;
   /** O mesmo indicador no mês da linha de base (mês anterior ao início do piloto). */
   baseline?: { month: string; result: MetricResult | null } | null;
   rowsHref: string;
@@ -56,6 +61,23 @@ export function MetricCard({
   const { icon, tone } = ICONS[result.metric];
   const detail = formatMetricDetail(result);
   const headingId = `metrica-${result.metric}`;
+  const period = `${windowText(result.windowStart, result.windowEnd)}${inProgress ? " (mês em andamento)" : ""}. ${info.window}`;
+  const definitions = (
+    <dl className="grid gap-2 text-sm">
+      <div className="grid gap-0.5">
+        <dt className="font-semibold">Como é calculado</dt>
+        <dd className="text-muted-foreground text-pretty">{info.definition}</dd>
+      </div>
+      <div className="grid gap-0.5">
+        <dt className="font-semibold">Período</dt>
+        <dd className="text-muted-foreground">{period}</dd>
+      </div>
+      <div className="grid gap-0.5">
+        <dt className="font-semibold">Fonte</dt>
+        <dd className="text-muted-foreground">{info.source}</dd>
+      </div>
+    </dl>
+  );
   return (
     <Card
       role="region"
@@ -71,17 +93,23 @@ export function MetricCard({
       </div>
 
       <div className="grid gap-1">
-        <p className="text-[2rem] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
-          {formatMetricValue(result)}
-        </p>
+        {hasMetricValue(result) ? (
+          <p className="text-[2rem] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
+            {formatMetricValue(result)}
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-xl leading-tight font-extrabold">Sem dados</p>
+        )}
         {detail ? <p className="text-muted-foreground text-sm">{detail}</p> : null}
       </div>
 
       {baseline ? (
         <dl className="bg-muted/60 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-sm">
-          <dt className="text-muted-foreground">Antes do piloto</dt>
+          <dt className="text-muted-foreground">Antes do BeltFlow</dt>
           <dd className="font-bold tabular-nums">
-            {baseline.result ? formatMetricValue(baseline.result) : "—"}
+            {baseline.result && hasMetricValue(baseline.result)
+              ? formatMetricValue(baseline.result)
+              : "sem dados"}
             <span className="text-muted-foreground font-normal">
               {" "}
               ({monthTitle(baseline.month).toLocaleLowerCase("pt-BR")})
@@ -90,22 +118,17 @@ export function MetricCard({
         </dl>
       ) : null}
 
-      <dl className="grid gap-2 text-sm">
-        <div className="grid gap-0.5">
-          <dt className="font-semibold">Como é calculado</dt>
-          <dd className="text-muted-foreground text-pretty">{info.definition}</dd>
-        </div>
-        <div className="grid gap-0.5">
-          <dt className="font-semibold">Período</dt>
-          <dd className="text-muted-foreground">
-            {windowText(result.windowStart, result.windowEnd)}. {info.window}
-          </dd>
-        </div>
-        <div className="grid gap-0.5">
-          <dt className="font-semibold">Fonte</dt>
-          <dd className="text-muted-foreground">{info.source}</dd>
-        </div>
-      </dl>
+      <div className="max-sm:hidden">{definitions}</div>
+      <details className="group sm:hidden">
+        <summary className="focus-visible:ring-ring/50 -mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden">
+          Como é calculado
+          <ChevronDown
+            className="text-muted-foreground size-4 transition-transform duration-150 group-open:rotate-180"
+            aria-hidden
+          />
+        </summary>
+        <div className="pt-2">{definitions}</div>
+      </details>
 
       {info.causalNote ? (
         <p className="bg-info-soft/70 flex items-start gap-2 rounded-xl px-3 py-2 text-sm text-pretty">

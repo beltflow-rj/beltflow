@@ -8,6 +8,8 @@ import { SectionCard } from "@/components/app/section-card";
 import { ProofList } from "@/components/results/proof-list";
 import {
   countRows,
+  hasMetricValue,
+  monthOf,
   monthTitle,
   parseMonth,
   resultsMonthPath,
@@ -43,7 +45,9 @@ export default async function ResultRowsPage({
   if (!isResultMetric(metric)) notFound();
 
   const { timezone } = await getAcademySettings(academy.id);
-  const month = parseMonth(sp.month, todayIn(timezone));
+  const today = todayIn(timezone);
+  const month = parseMonth(sp.month, today);
+  const inProgress = month === monthOf(today);
   const [results, rows] = await Promise.all([
     getResults(academy.id, month),
     getResultRows(academy.id, month, metric),
@@ -52,6 +56,13 @@ export default async function ResultRowsPage({
   const info = METRIC_INFO[metric];
   const inNumerator = rows.filter((r) => r.inNumerator).length;
   const back = resultsMonthPath(academy.slug, month);
+  // "Dezembro de 2026: 79,0%, 132 presenças de 167 presenças e faltas." Sem número: uma frase,
+  // sem traço solto nem ponto dobrado.
+  const detail = result ? formatMetricDetail(result)?.replace(/\.$/, "") : null;
+  const summary =
+    result && hasMetricValue(result)
+      ? `${monthTitle(month)}: ${formatMetricValue(result)}${detail ? `, ${detail}` : ""}.`
+      : `${monthTitle(month)}: nenhum registro no mês.`;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -65,13 +76,7 @@ export default async function ResultRowsPage({
 
       <PageHeader
         title={info.label}
-        description={
-          result
-            ? `${monthTitle(month)}: ${formatMetricValue(result)}${
-                formatMetricDetail(result) ? `. ${formatMetricDetail(result)}` : ""
-              }.`
-            : monthTitle(month)
-        }
+        description={inProgress ? `${summary} Mês em andamento.` : summary}
       />
 
       <SectionCard
@@ -92,7 +97,9 @@ export default async function ResultRowsPage({
           <div className="grid gap-0.5">
             <dt className="font-semibold">Período</dt>
             <dd className="text-muted-foreground">
-              {result ? `${windowText(result.windowStart, result.windowEnd)}. ` : null}
+              {result
+                ? `${windowText(result.windowStart, result.windowEnd)}${inProgress ? " (mês em andamento)" : ""}. `
+                : null}
               {info.window}
             </dd>
           </div>

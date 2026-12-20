@@ -69,7 +69,7 @@ export function ProofList({
               <td className="py-3 pr-4 font-semibold break-words">{row.label ?? "Sem nome"}</td>
               <td className="text-muted-foreground py-3 pr-4">{resultRowTypeLabel(row.rowType)}</td>
               <td className="text-muted-foreground py-3 pr-4 tabular-nums">
-                {row.occurredOn ? formatDateBR(row.occurredOn) : "—"}
+                {row.occurredOn ? formatDateBR(row.occurredOn) : "Sem data"}
               </td>
               <td className="py-3">
                 <InNumerator value={row.inNumerator} label={head} compact />

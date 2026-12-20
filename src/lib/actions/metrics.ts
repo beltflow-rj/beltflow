@@ -60,7 +60,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "percent",
     definition:
       "Presenças divididas por presenças mais faltas, nas aulas não canceladas do mês (a regra da chamada).",
-    window: "O mês escolhido, do primeiro ao último dia, no fuso da academia.",
+    window: "Aulas do mês, no fuso da academia.",
     numeratorLabel: "presenças",
     denominatorLabel: "presenças e faltas",
     source: "Chamadas das aulas do mês.",
@@ -73,7 +73,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "percent",
     definition:
       "Valor vencido ainda em aberto dividido pelo valor que venceu no mês (a regra das mensalidades).",
-    window: "Mensalidades com vencimento no mês escolhido.",
+    window: "Mensalidades que vencem no mês.",
     numeratorLabel: "em aberto",
     denominatorLabel: "vencido no mês",
     source: "Mensalidades e pagamentos.",
@@ -86,7 +86,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "percent",
     definition:
       "Interessados que chegaram no mês e viraram alunos ativos, divididos pelos interessados que chegaram no mês.",
-    window: "Interessados que chegaram no mês escolhido (a coorte do mês).",
+    window: "Interessados que chegaram no mês.",
     numeratorLabel: "viraram alunos",
     denominatorLabel: "interessados do mês",
     source: "Interessados do CRM e cadastro de alunos.",
@@ -99,7 +99,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "percent",
     definition:
       "Alunos ativos no início do mês que continuavam ativos no fim, divididos pelos ativos no início.",
-    window: "Do primeiro ao último dia do mês escolhido.",
+    window: "Quem estava ativo no primeiro dia do mês, olhado de novo no último.",
     numeratorLabel: "continuaram ativos",
     denominatorLabel: "ativos no início",
     source: "Situação dos alunos e o histórico de mudanças.",
@@ -112,7 +112,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "percent",
     definition:
       "Avisos de ausência com ação registrada em que o aluno voltou a treinar em até 14 dias, divididos pelos avisos de ausência com ação.",
-    window: "Ações registradas no mês escolhido; a volta conta até 14 dias depois da ação.",
+    window: "Ações registradas no mês; a volta conta até 14 dias depois da ação.",
     numeratorLabel: "voltaram a treinar",
     denominatorLabel: "avisos com ação",
     source: "Avisos de ausência, ações registradas e chamadas.",
@@ -125,7 +125,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "cents",
     definition:
       "Soma paga, em até 14 dias depois do lembrete, das mensalidades com lembrete registrado.",
-    window: "Lembretes registrados no mês escolhido; o pagamento conta até 14 dias depois.",
+    window: "Lembretes registrados no mês; o pagamento conta até 14 dias depois.",
     numeratorLabel: "recebido",
     denominatorLabel: "mensalidades lembradas",
     source: "Avisos de mensalidade, ações registradas e pagamentos.",
@@ -138,7 +138,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     format: "split",
     definition:
       "Graduações aprovadas no mês, dentro e fora dos critérios da academia. As anuladas não contam.",
-    window: "Graduações com data no mês escolhido.",
+    window: "Graduações com data no mês.",
     numeratorLabel: "dentro dos critérios",
     denominatorLabel: "graduações aprovadas",
     source: "Histórico de graduações.",
@@ -150,7 +150,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     label: "Novas matrículas",
     format: "count",
     definition: "Alunos que passaram a ativos no mês.",
-    window: "Do primeiro ao último dia do mês escolhido.",
+    window: "Mudanças para ativo dentro do mês.",
     numeratorLabel: "novas matrículas",
     denominatorLabel: "",
     source: "Situação dos alunos e o histórico de mudanças.",

@@ -16,7 +16,6 @@ import {
   resultsMonthPath,
 } from "@/components/results/view";
 import { actionsSettingsPath } from "@/lib/actions/domain";
-import { CAUSAL_NOTE } from "@/lib/actions/metrics";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAlertSettings } from "@/lib/data/actions";
 import { getResults } from "@/lib/data/results";
@@ -29,8 +28,8 @@ export const metadata: Metadata = { title: "Resultados" };
 /**
  * Resultados (Sprint 08a, plano 3.7): os indicadores do OaaS mês a mês, só dono e admin. Cada
  * número vem de uma função SQL testada (academy_results) e mostra a definição, o período, o
- * denominador e a fonte; "Ver os registros" abre a lista exata que o forma. Com o início do piloto
- * marcado, o número do mês anterior ao piloto fica ao lado (a linha de base). Nada de comparar com
+ * denominador e a fonte; "Ver os registros" abre a lista exata que o forma. Com a data em que a
+ * academia começou a usar o BeltFlow, o número do mês anterior fica ao lado (a linha de base). Nada de comparar com
  * academias de fora, e nenhum número diz que a ação causou o resultado.
  */
 export default async function ResultsPage({
@@ -67,18 +66,24 @@ export default async function ResultsPage({
       />
 
       <MonthNav month={month} current={current} oldest={oldest} hrefFor={hrefFor} />
+      {month === current ? (
+        <p className="text-muted-foreground -mt-3 text-center text-sm lg:-mt-5">
+          Mês em andamento: os números mudam até o último dia.
+        </p>
+      ) : null}
 
       {baseline.kind === "none" ? (
         <p className="bg-info-soft/70 flex items-start gap-2 rounded-2xl px-4 py-3 text-sm text-pretty">
           <Flag className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Sem data de início do piloto, a página não mostra o antes e o depois.{" "}
+            Sem a data em que a academia começou a usar o BeltFlow, a página não mostra o antes e o
+            depois.{" "}
             {can.configureActions(role) ? (
               <Link
                 href={actionsSettingsPath(academy.slug)}
                 className="text-action-ink inline-flex min-h-11 items-center font-bold underline underline-offset-4"
               >
-                Marcar o início do piloto
+                Marcar a data
               </Link>
             ) : (
               "O dono marca em Configurações, Ações."
@@ -89,10 +94,11 @@ export default async function ResultsPage({
         <p className="bg-info-soft/70 flex items-start gap-2 rounded-2xl px-4 py-3 text-sm text-pretty">
           <Flag className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Piloto desde {monthTitle(baseline.pilotMonth).toLocaleLowerCase("pt-BR")}.{" "}
+            A academia usa o BeltFlow desde{" "}
+            {monthTitle(baseline.pilotMonth).toLocaleLowerCase("pt-BR")}.{" "}
             {baseline.kind === "compare"
-              ? `Ao lado de cada número, o mesmo número de ${monthTitle(baseline.baselineMonth).toLocaleLowerCase("pt-BR")}, antes do piloto.`
-              : "Este mês é de antes do piloto: faz parte da linha de base."}
+              ? `Ao lado de cada número está o de ${monthTitle(baseline.baselineMonth).toLocaleLowerCase("pt-BR")}, antes do BeltFlow.`
+              : "Este mês é de antes do BeltFlow: serve de comparação para os meses seguintes."}
           </span>
         </p>
       )}
@@ -109,6 +115,7 @@ export default async function ResultsPage({
                 key={result.metric}
                 result={result}
                 rowsHref={resultRowsPath(academy.slug, result.metric, month)}
+                inProgress={month === current}
                 baseline={
                   baseline.kind === "compare"
                     ? {
@@ -120,7 +127,6 @@ export default async function ResultsPage({
               />
             ))}
           </div>
-          <p className="text-muted-foreground text-sm text-pretty">{CAUSAL_NOTE}</p>
         </section>
       )}
     </div>

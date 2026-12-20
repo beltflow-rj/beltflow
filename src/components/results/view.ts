@@ -1,4 +1,10 @@
-import { formatMonthLabel, monthStart, type ResultMetric } from "@/lib/actions/metrics";
+import {
+  formatMetricValue,
+  formatMonthLabel,
+  type MetricResult,
+  monthStart,
+  type ResultMetric,
+} from "@/lib/actions/metrics";
 import { formatDateBR } from "@/lib/students/domain";
 
 // Apresentação da página Resultados (Sprint 08a, plano 3.7): caminhos, navegação entre meses e a
@@ -46,15 +52,15 @@ export function monthTitle(month: string): string {
 }
 
 export type Baseline =
-  /** Sem data de início do piloto: a página convida o dono a marcar. */
+  /** Sem a data de quando a academia começou a usar o BeltFlow: a página convida o dono a marcar. */
   | { kind: "none" }
-  /** O mês escolhido é antes do piloto: ele mesmo é parte da linha de base. */
+  /** O mês escolhido é antes do BeltFlow: ele mesmo é parte da linha de base. */
   | { kind: "before"; pilotMonth: string }
-  /** Mês do piloto ou depois: compara com o mês anterior ao início (a linha de base). */
+  /** Mês do início do uso ou depois: compara com o mês anterior ao início (a linha de base). */
   | { kind: "compare"; pilotMonth: string; baselineMonth: string };
 
 /**
- * A linha de base (plano 3.7): o mês anterior ao início do piloto, informado pelo dono. Os números
+ * A linha de base (plano 3.7): o mês anterior ao começo do uso do BeltFlow, informado pelo dono. Os números
  * de antes e de depois ficam lado a lado; nada de comparar com academias de fora.
  */
 export function baselineFor(pilotStartedOn: string | null, month: string): Baseline {
@@ -69,6 +75,11 @@ export function windowText(start: string, end: string): string {
   return start === end
     ? `Em ${formatDateBR(start)}`
     : `De ${formatDateBR(start)} a ${formatDateBR(end)}`;
+}
+
+/** O indicador tem número no mês? (Sem denominador, a tela diz "Sem dados", não um traço.) */
+export function hasMetricValue(result: MetricResult): boolean {
+  return formatMetricValue(result) !== "—";
 }
 
 /** "1 registro", "12 registros". */
