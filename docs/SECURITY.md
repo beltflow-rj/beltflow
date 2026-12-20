@@ -202,6 +202,15 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - Leads e histórico com auditoria mascarada (`private.audit_row_masked`): o `audit_logs` não guarda nome, contato, mensagem nem nota. Anonimização após 180 dias sem atividade (`anonymize_stale_leads`; agendamento com o Supabase de nuvem).
 - Logo do site: PNG/JPEG até 1 MB, tipo pelos bytes, sem SVG, regravado sem metadados; bucket público `site-assets` só para leitura dos arquivos (o `anon` não lista), escrita só pela equipe BeltFlow.
 
+## Controles implementados (Sprint 08a — ações e resultados)
+- `alerts` e `alert_events` sem SELECT direto: leitura só por `list_alerts`, `alert_counts`, `get_alert` e `alert_history`, com o filtro por papel (`private.alert_kinds_for` = `alertKindsFor`) e, para o professor, só alunos com matrícula **já começada** e aberta numa turma ativa dele. A visão `private.alert_list` não é lida pela API (sem grant).
+- **Academia da URL (revisão SEG-B1):** as RPCs de um aviso recebem `p_academy_id`; o aviso de outra academia dá `alert_not_found`, mesmo para quem é da equipe das duas. A academia é conferida antes do `FOR UPDATE` (ninguém trava linha de outra academia).
+- Histórico do aviso imutável (UPDATE, DELETE e TRUNCATE recusados), com duas exceções controladas: o `set null` do autor e a limpeza das notas do interessado apagado ou anonimizado (**SEG-M1**: `delete_lead` e `anonymize_stale_leads`; a tela avisa "Não escreva dados de saúde").
+- Notas e modelos de mensagem: uma lista só de caracteres recusados nos dois lados (controle, tab, `\r`, U+2028, U+2029 e direção invisível; **SEG-B4**).
+- Rodada: `p_force` só do dono e no máximo uma por minuto (**SEG-B3**); a elegibilidade fora do caminho das páginas; `refresh_alerts_nightly` e `purge_old_alerts` só pela chave de serviço (agendamento em `docs/DEPLOYMENT.md`).
+- Nenhuma mensagem sai do app (o botão abre o WhatsApp do aparelho); nenhum aviso decide graduação ("pronto para avaliação" é convite à revisão do mestre).
+- Resultados: só dono e admin; os números somam a mesma lista de prova (`private.results_rows`).
+
 ## Riscos e pendências de segurança
 - **Repositório público (D11):** nunca commitar segredos, dados reais ou e-mails reais. Tornar privado antes do piloto.
 - CSP (Content-Security-Policy) ainda não definida — fazer antes do piloto.
