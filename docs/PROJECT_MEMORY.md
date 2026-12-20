@@ -2,15 +2,15 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 19/12/2026, noite — **07a e 07b CONCLUÍDAS** localmente (relatórios `docs/sprints/SPRINT_07A.md` e `docs/sprints/SPRINT_07B.md`). Tudo commitado localmente, sem push. Próximo: o fundador aprova e autoriza os PRs; a Sprint 08 só com plano aprovado. Retomar pela seção 0.
+> **Última atualização:** 19/12/2026, noite — **07a e 07b CONCLUÍDAS** localmente (relatórios `docs/sprints/SPRINT_07A.md` e `docs/sprints/SPRINT_07B.md`). Push e PRs autorizados pelo fundador em 19/12 à noite: **PRs #9 (06a), #10 (06b), #11 (design v2), #12 (07a) e #13 (07b) abertos, encadeados**, esperando o merge dele. A Sprint 08 só com plano aprovado. Retomar pela seção 0.
 
 ---
 
 ## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
 
-> 07a e 07b concluídas localmente enquanto o fundador estava fora. Nenhum agente está rodando. A árvore da pasta principal está limpa (fora `.impeccable/`, que não entra no git) e o banco local está resetado com o seed. Esperando o fundador aprovar e autorizar push e PRs.
+> 07a e 07b concluídas enquanto o fundador estava fora. Na volta, ele autorizou push e PRs: **#9 06a → `develop`; #10 06b → 06a; #11 design v2 → 06a; #12 07a → design v2; #13 07b → 07a**. Mergear nessa ordem, com **merge commit** e apagando a branch, para o GitHub passar o PR seguinte para `develop` sozinho. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). Nenhum agente rodando; banco local resetado com o seed.
 
-### 0.1 Mapa das branches (tudo local, NADA com push desde o PR #8)
+### 0.1 Mapa das branches (push feito em 19/12 à noite; PRs #9 a #13 abertos)
 | Branch | Onde | Base | Último commit | Situação |
 |---|---|---|---|---|
 | `develop` | remoto e local | — | `ead98c6` (merge do PR #8) | Sprints 01 a 05 e a defesa da chamada integradas (PRs #4 a #8), CI verde |
@@ -19,7 +19,7 @@
 | `feature/design-v2` | pasta principal | 06a | `4e56f1c` | **Design v2 claro concluído**, esperando o fundador |
 | `feature/sprint-07a-portals` | pasta principal | design-v2 + merge local da 06b | `b5cc20c`+ | **07a concluída**, esperando o fundador |
 | `feature/sprint-07b-site-crm` | **pasta principal (branch atual)** | 07a | ver `git log` | **07b concluída**, esperando o fundador (ver 0.4b) |
-- **Ordem sugerida dos PRs (só com autorização expressa):** 06a → 06b → design v2 → 07a → 07b. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
+- **PRs abertos em 19/12 (autorizados):** #9 06a, #10 06b, #11 design v2, #12 07a, #13 07b; merge nessa ordem. Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
 - Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
 - O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
 
@@ -51,7 +51,7 @@
 - Teste intermitente antigo, fora da 07b: `responsive.spec.ts:231` falhou uma vez numa rodada intermediária.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. Aprovar 06a, 06b, design v2, 07a e 07b e autorizar push e PRs (ordem 0.1).
+1. Mergear os PRs #9 a #13 em ordem (merge commit, apagando a branch), depois de olhar a CI.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
