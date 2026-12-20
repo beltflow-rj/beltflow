@@ -1,3 +1,4 @@
+import { ALERT_KINDS, type AlertKind } from "@/lib/actions/domain";
 import { type SessionStatus, sessionWindowEndsAt } from "@/lib/classes/domain";
 import type { Database } from "@/types/database";
 
@@ -98,6 +99,12 @@ export const can = {
   deleteLead: (r: AcademyRole) => r === "owner",
   showOnSite: (r: AcademyRole) => MANAGERS.includes(r),
   publishSite: (r: AcademyRole) => r === "owner",
+  // Sprint 08a (ações e resultados): RPCs no bloco do fim do arquivo. Quais avisos cada papel vê
+  // é alertKindsFor (abaixo), espelho de private.alert_kinds_for.
+  seeActions: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  configureActions: (r: AcademyRole) => r === "owner",
+  seeResults: (r: AcademyRole) => MANAGERS.includes(r),
+  setContactOptOut: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -289,3 +296,53 @@ export function canRevokeCertificate(
 // platform_admins, D-S7-6); public_site é do anônimo (a única função do `anon`);
 // submit_public_lead é só da chave de serviço (src/lib/public/lead-intake.ts, D-S7-8).
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 08a — ações da academia e resultados. Espelho das RPCs
+// (supabase/migrations/20261228000100_actions.sql e 20261228000200_results.sql; contrato em
+// docs/sprints/sprint-08/CONTRACT_08A.md; plano, seção 6, D-S8-3):
+//   seeActions        refresh_academy_alerts, list_alerts, alert_counts,
+//                     alert_history, act_on_alert, snooze_alert, dismiss_alert   todos os papéis; cada
+//                     um só os avisos de alertKindsFor (e o professor só os
+//                     alunos das turmas dele, conferido no banco)
+//   configureActions  save_alert_settings, save_message_template; o p_force de
+//                     refresh_academy_alerts                                     dono
+//   seeResults        academy_results, academy_results_rows                      dono, admin
+//   setContactOptOut  set_contact_opt_out                                        dono, admin
+// alert_settings e message_templates têm SELECT para os membros (o admin só lê a configuração).
+// purge_old_alerts é só da chave de serviço, fora da matriz da academia.
+// ---------------------------------------------------------------------------
+
+/**
+ * Os tipos de aviso que o papel vê (tabela 6 do plano), na ordem de ALERT_KINDS. Espelho de
+ * private.alert_kinds_for(p_role, p_is_approver): o banco filtra list_alerts, alert_counts e as
+ * ações por esta lista; aqui só decide o que a interface oferece (filtros, configuração).
+ * `isApprover`: o vínculo aprova graduação (canApproveGraduation); só pesa para o professor.
+ */
+export function alertKindsFor(role: AcademyRole, isApprover: boolean): AlertKind[] {
+  const visible: Record<AcademyRole, readonly AlertKind[]> = {
+    owner: ALERT_KINDS,
+    admin: [
+      "absence_short",
+      "absence_long",
+      "invoice_overdue",
+      "lead_unattended",
+      "certificate_pending",
+      "class_low_attendance",
+    ],
+    instructor: isApprover
+      ? ["absence_short", "absence_long", "graduation_ready", "certificate_pending"]
+      : ["absence_short", "absence_long", "certificate_pending"],
+    financial: ["invoice_overdue"],
+  };
+  const kinds = visible[role] ?? [];
+  return ALERT_KINDS.filter((kind) => kinds.includes(kind));
+}
+
+/** alertKindsFor a partir do vínculo (papel e marcas): a marca "Aprova graduações" do professor. */
+export function alertKindsForMembership(
+  role: AcademyRole,
+  permissions: readonly string[],
+): AlertKind[] {
+  return alertKindsFor(role, canApproveGraduation(role, permissions));
+}
