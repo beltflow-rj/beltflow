@@ -3421,9 +3421,14 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     ["storage.objects", "academy_assets_delete"],
   ])("a policy de escrita direta %s:%s chama o guarda depois do papel", (table, name) => {
     const sql = policy(table, name);
-    expect(sql).toMatch(
-      /case\s+when\s+private\.has_academy_role\([^;]*?\)\s+then\s+private\.require_writable_academy\(/i,
-    );
+    // Cada cláusula (USING e WITH CHECK) tem o seu guarda: uma só sem ele já deixa gravar.
+    const clauses = sql.match(/\b(?:using|with\s+check)\s*\(/gi) ?? [];
+    const guarded =
+      sql.match(
+        /case\s+when\s+private\.has_academy_role\([^;]*?\)\s+then\s+private\.require_writable_academy\(/gi,
+      ) ?? [];
+    expect(clauses.length, `${name}: sem USING nem WITH CHECK`).toBeGreaterThan(0);
+    expect(guarded.length, `${name}: cláusula sem o guarda`).toBe(clauses.length);
   });
 
   it("as tabelas da cobrança não têm grant direto nem policy (leitura e escrita só pelas funções)", () => {

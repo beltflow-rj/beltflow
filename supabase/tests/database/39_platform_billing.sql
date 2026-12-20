@@ -155,7 +155,8 @@ select is(pg_temp.st('T2', '2026-03-08'), 'trial', 'B10: teste vencido, primeira
 select is(pg_temp.st('T2', '2026-03-12'), 'past_due', 'B11: teste vencido, fatura (06/03) além da carência de 5 dias = past_due');
 select is(pg_temp.st('L', '2026-03-25'), 'active', 'B12: vencimento 20/03 + 5 dias de carência: em 25/03 ainda em dia');
 select is(pg_temp.st('L', '2026-03-26'), 'past_due', 'B13: em 26/03 atrasada');
-select is(pg_temp.st('P', '2026-12-31'), 'pilot', 'B14: piloto nunca fica atrasado');
+insert into public.platform_invoices (academy_id, period, amount_cents, due_on) values (pg_temp.id('P'), '2026-02-01', 7990, '2026-02-01');
+select is(pg_temp.st('P', '2026-12-31'), 'pilot', 'B14: piloto nunca fica atrasado (nem com uma fatura antiga em aberto)');
 
 -- =========================================================================================
 -- C. Faturas (B2)
@@ -168,7 +169,7 @@ select results_eq($$ select i.academy_id, i.amount_cents, i.due_on, i.status fro
             (pg_temp.id('L'), 7990, '2026-03-20'::date, 'open'::text),
             (pg_temp.id('Z'), 0, '2026-03-15'::date, 'paid'::text) $$,
   'C2: só active e teste que termina no mês; valor com o desconto vigente (25% arredondado; o de B já venceu; 100% nasce paga); vencimento no dia escolhido; a primeira depois do teste no dia seguinte ao fim');
-select is((select count(*)::int from public.platform_invoices i where i.academy_id = any (array[pg_temp.id('P'), pg_temp.id('S'), pg_temp.id('X'), pg_temp.id('T1'), pg_temp.id('T3')])),
+select is((select count(*)::int from public.platform_invoices i where i.period = '2026-03-01' and i.academy_id = any (array[pg_temp.id('P'), pg_temp.id('S'), pg_temp.id('X'), pg_temp.id('T1'), pg_temp.id('T3')])),
   0, 'C3: nunca pilot, suspended, cancelled nem teste que cobre o mês inteiro');
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select is(public.generate_platform_invoices('2026-03-01'::date), 0, 'C4: gerar de novo não duplica (devolve 0)');
