@@ -1025,13 +1025,16 @@ end $$;
 --   Academia Demo            piloto (D-S9-16), sem fatura
 --   Academia Vizinha         em dia (Start, 20% de desconto de cliente fundador), três faturas pagas
 --   Academia Teste no Prazo  em teste, terminando em 5 dias (faixa "Em teste" para o dono)
---   Academia Teste Vencido   teste terminado há 3 dias, primeira fatura em aberto (ainda na carência)
+--   Academia Teste Vencido   teste terminado há 3 dias, primeira fatura em aberto (ainda na carência):
+--                            a situação efetiva já é "Em dia" (o prazo do teste acabou, BD-M2)
 --   Academia Atrasada        atrasada: fatura paga em parte, com um pagamento cancelado; uma fatura
 --                            cancelada e uma paga
 --   Academia Suspensa        suspensa por falta de pagamento (somente leitura), com dono e professor
 --   Academia Encerrada       contrato encerrado
--- Logins novos (senha BeltFlow2026): teste.dono@, atrasada.dono@, suspensa.dono@ e
--- suspensa.professor@beltflow.test. As mudanças de situação e os pagamentos passam pelas funções
+--   Academia Acima do Limite em dia no Belt Start (50 alunos) com 52 alunos ativos: faixa "Acima do
+--                            limite do plano" para o dono (nenhum aluno é desativado)
+-- Logins novos (senha BeltFlow2026): teste.dono@, atrasada.dono@, suspensa.dono@,
+-- suspensa.professor@ e limite.dono@beltflow.test. As mudanças de situação e os pagamentos passam pelas funções
 -- da plataforma, como a Super Admin (eventos e academies.status ficam coerentes).
 -- =============================================================================
 do $$
@@ -1045,7 +1048,8 @@ declare
     ["b0000000-0000-4000-8000-000000000091","teste.dono@beltflow.test","Dono Teste no Prazo (teste)"],
     ["b0000000-0000-4000-8000-000000000092","atrasada.dono@beltflow.test","Dono Atrasada (teste)"],
     ["b0000000-0000-4000-8000-000000000093","suspensa.dono@beltflow.test","Dono Suspensa (teste)"],
-    ["b0000000-0000-4000-8000-000000000094","suspensa.professor@beltflow.test","Professor Suspensa (teste)"]
+    ["b0000000-0000-4000-8000-000000000094","suspensa.professor@beltflow.test","Professor Suspensa (teste)"],
+    ["b0000000-0000-4000-8000-000000000095","limite.dono@beltflow.test","Dono Acima do Limite (teste)"]
   ]';
   u jsonb;
   v_demo uuid := 'd0000000-0000-4000-8000-000000000001';
@@ -1055,6 +1059,7 @@ declare
   v_late uuid := 'd0000000-0000-4000-8000-000000000095';
   v_suspended uuid := 'd0000000-0000-4000-8000-000000000096';
   v_cancelled uuid := 'd0000000-0000-4000-8000-000000000097';
+  v_over uuid := 'd0000000-0000-4000-8000-000000000098';
   v_invoice uuid;
   v_payment uuid;
   i int;
@@ -1080,12 +1085,14 @@ begin
     (v_expired, 'Academia Teste Vencido', 'academia-teste-vencido', v_admin),
     (v_late, 'Academia Atrasada', 'academia-atrasada', v_admin),
     (v_suspended, 'Academia Suspensa', 'academia-suspensa', v_admin),
-    (v_cancelled, 'Academia Encerrada', 'academia-encerrada', v_admin);
+    (v_cancelled, 'Academia Encerrada', 'academia-encerrada', v_admin),
+    (v_over, 'Academia Acima do Limite', 'academia-acima-limite', v_admin);
   insert into public.academy_memberships (academy_id, user_id, role) values
     (v_trial, 'b0000000-0000-4000-8000-000000000091', 'owner'),
     (v_late, 'b0000000-0000-4000-8000-000000000092', 'owner'),
     (v_suspended, 'b0000000-0000-4000-8000-000000000093', 'owner'),
-    (v_suspended, 'b0000000-0000-4000-8000-000000000094', 'instructor');
+    (v_suspended, 'b0000000-0000-4000-8000-000000000094', 'instructor'),
+    (v_over, 'b0000000-0000-4000-8000-000000000095', 'owner');
 
   -- Assinaturas (o seed cria a academia direto no banco, sem create_academy).
   insert into public.platform_subscriptions (academy_id, plan_id, stored_status, pilot_until, trial_ends_on, started_on,
@@ -1095,17 +1102,18 @@ begin
      'Piloto gratuito (fictício).', v_admin),
     (v_vizinha, v_start.id, 'active', null, null, v_today - 120, 5, v_start.price_cents, null, 20, v_today + 180, 5,
      'Cliente fundador: 20% até o fim do semestre (fictício).', v_admin),
-    (v_trial, v_start.id, 'trial', null, v_today + 5, v_today - 9, least(extract(day from v_today - 9)::int, 28),
+    (v_trial, v_start.id, 'trial', null, v_today + 5, v_today - 9, least(extract(day from v_today + 6)::int, 28),
      v_start.price_cents, null, null, null, 5, null, v_admin),
-    (v_expired, v_start.id, 'trial', null, v_today - 3, v_today - 17, least(extract(day from v_today - 17)::int, 28),
+    (v_expired, v_start.id, 'trial', null, v_today - 3, v_today - 17, least(extract(day from v_today - 2)::int, 28),
      v_start.price_cents, null, null, null, 5, null, v_admin),
     (v_late, v_pro.id, 'active', null, null, v_today - 200, 10, v_pro.price_cents, 2000, null, v_today + 60, 5, null, v_admin),
     (v_suspended, v_start.id, 'active', null, null, v_today - 150, 15, v_start.price_cents, null, null, null, 5, null, v_admin),
-    (v_cancelled, v_start.id, 'active', null, null, v_today - 300, 20, v_start.price_cents, null, null, null, 5, null, v_admin);
+    (v_cancelled, v_start.id, 'active', null, null, v_today - 300, 20, v_start.price_cents, null, null, null, 5, null, v_admin),
+    (v_over, v_start.id, 'active', null, null, v_today - 60, 8, v_start.price_cents, null, null, null, 5, null, v_admin);
   insert into public.platform_subscription_events (academy_id, kind, from_value, to_value, reason, actor_id)
   select s.academy_id, 'status_change', null, s.stored_status, 'Assinatura sintética do seed', v_admin
   from public.platform_subscriptions s
-  where s.academy_id in (v_demo, v_vizinha, v_trial, v_expired, v_late, v_suspended, v_cancelled);
+  where s.academy_id in (v_demo, v_vizinha, v_trial, v_expired, v_late, v_suspended, v_cancelled, v_over);
 
   -- Vizinha: as três últimas competências pagas por Pix (valor com o desconto de 20%).
   for i in 1..3 loop
@@ -1146,6 +1154,14 @@ begin
 
   -- Encerrada: contrato encerrado a pedido (somente leitura).
   perform public.cancel_academy_subscription(v_cancelled, 'Academia encerrou as atividades (fictício).');
+
+  -- Acima do limite: 52 alunos ativos no Belt Start (limite 50), todos adultos e fictícios.
+  insert into public.students (academy_id, full_name, birth_date, status, registration_number, enrolled_on,
+                               data_notice_version, created_by)
+  select v_over, 'Aluno Limite ' || lpad(n::text, 2, '0') || ' (fictício)', (v_today - interval '25 years' - (n || ' days')::interval)::date,
+         'active', n, v_today - 50, 'demo-v1', 'b0000000-0000-4000-8000-000000000095'
+  from generate_series(1, 52) n;
+  update public.academy_counters set next_registration = 53 where academy_id = v_over;
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
