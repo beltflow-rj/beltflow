@@ -77,17 +77,5 @@ export function toChampionshipDefaults(c: {
   };
 }
 
-/**
- * Chave do formulário que muda a cada resposta com erro: o React 19 limpa o formulário depois da
- * ação, e os seletores não voltam sozinhos para o `defaultValue` novo. Remontar devolve o que a
- * pessoa escolheu (os `values` da resposta).
- */
-export function formKey(state: {
-  status: string;
-  values?: Record<string, string>;
-  message?: string;
-}) {
-  return state.status === "error"
-    ? `error:${state.message ?? ""}:${JSON.stringify(state.values ?? null)}`
-    : state.status;
-}
+/** A chave que remonta o formulário depois de um erro (fica em src/lib/forms.ts). */
+export { formKey } from "@/lib/forms";

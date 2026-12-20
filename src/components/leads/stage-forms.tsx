@@ -8,7 +8,7 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 
 import { ChoicePills } from "./choice-pills";
 import type { ClassOption, FormAction } from "./types";
@@ -73,7 +73,8 @@ export function ScheduleTrialForm({
   );
   const values = state.status === "error" ? state.values : undefined;
   return (
-    <form action={formAction} noValidate className="grid gap-4">
+    // A turma escolhida volta depois de um erro (remonta com os valores devolvidos).
+    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
       <FormMessage state={state} />
       <input type="hidden" name="stage" value="trial_scheduled" />
       <div className="grid items-start gap-4 sm:grid-cols-2">
