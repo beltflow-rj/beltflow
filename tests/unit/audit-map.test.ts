@@ -6,6 +6,12 @@ import { describe, expect, it } from "vitest";
 import { TEMPLATE_OPTIONS } from "@/components/certificates/view";
 import { AUDIT_KINDS } from "@/lib/audit/domain";
 import {
+  PLAN_CODE_LABELS,
+  PLATFORM_INVOICE_STATUS_LABELS,
+  PLATFORM_PAYMENT_METHOD_LABELS,
+  SUBSCRIPTION_STATUS_LABELS,
+} from "@/lib/billing/domain";
+import {
   ATTENDANCE_STATUS_LABELS,
   AUDIENCE_LABELS,
   SESSION_STATUS_LABELS,
@@ -428,6 +434,47 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
         for (const [value, label] of labels!) expect(label, `${domain}.${value}`).toBe(app[value]);
       }
     }
+  });
+
+  it("cobrança da BeltFlow: todo valor do CHECK tem rótulo, e o rótulo é o mesmo do app (Sprint 09a)", () => {
+    const lists: [string, string, Record<string, string>][] = [
+      ["platform_plan_code", "platform_plans_code", PLAN_CODE_LABELS],
+      [
+        "platform_subscription_status",
+        "platform_subscriptions_stored_status",
+        SUBSCRIPTION_STATUS_LABELS,
+      ],
+      ["platform_invoice_status", "platform_invoices_status", PLATFORM_INVOICE_STATUS_LABELS],
+      ["platform_payment_method", "platform_payments_method", PLATFORM_PAYMENT_METHOD_LABELS],
+    ];
+    for (const [domain, constraint, app] of lists) {
+      const values = checkValues(constraint);
+      const labels = valueLabels.get(domain);
+      expect(labels, domain).toBeDefined();
+      expect([...labels!.keys()].sort(), domain).toEqual([...values].sort());
+      for (const [value, label] of labels!) expect(label, `${domain}.${value}`).toBe(app[value]);
+    }
+    // As cinco tabelas no mapa (assinatura, faturas e pagamentos com academia: o dono vê "Equipe
+    // BeltFlow"); o registro próprio (platform_subscription_events) fica fora, como os avisos.
+    for (const table of [
+      "platform_plans",
+      "platform_subscriptions",
+      "platform_invoices",
+      "platform_payments",
+      "platform_settings",
+    ])
+      expect(auditedTables, table).toContain(table);
+    expect(auditedTables).not.toContain("platform_subscription_events");
+    for (const key of [
+      "platform_subscriptions.notes",
+      "platform_subscriptions.suspended_reason",
+      "platform_invoices.cancel_reason",
+      "platform_payments.reference",
+      "platform_payments.void_reason",
+      "platform_settings.payment_instructions",
+      "platform_settings.support_contact",
+    ])
+      expect(fieldMap.get(key)?.showValue, key).toBe(false);
   });
 
   it("os rótulos dos enums são os mesmos do app", () => {
