@@ -8,6 +8,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { StatusPill } from "@/components/app/status-pill";
 import { PublishControl } from "@/components/site-settings/publish-control";
 import { ShowOnSiteToggle } from "@/components/site-settings/show-on-site-toggle";
+import { SiteLinkCopy } from "@/components/site-settings/site-link-copy";
 import { SitePreview } from "@/components/site-settings/site-preview";
 import {
   CONTENT_BY_BELTFLOW_TEXT,
@@ -24,6 +25,7 @@ import { requireAcademy } from "@/lib/data/academies";
 import { listClasses } from "@/lib/data/classes";
 import { getSiteSettings } from "@/lib/data/site";
 import { getAcademySettings } from "@/lib/data/students";
+import { siteUrl } from "@/lib/env";
 import { can } from "@/lib/permissions/roles";
 
 export const metadata: Metadata = { title: "Site da academia" };
@@ -57,7 +59,7 @@ export default async function SiteSettingsPage({
   const missing = siteChecklist(site, shown.length);
   const path = publicSitePath(slug);
   const fmt = dateTimeFormatter(settings.timezone);
-  const cityLine = [settings.city, settings.state].filter(Boolean).join(", ") || null;
+  const fullUrl = siteUrl(path);
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -74,7 +76,7 @@ export default async function SiteSettingsPage({
         description={
           <>
             Uma página pública com os horários e o pedido de aula experimental, no endereço{" "}
-            <span className="text-foreground font-mono text-sm break-all">{path}</span>.
+            <span className="text-foreground font-mono text-sm break-all">{fullUrl}</span>.
           </>
         }
       />
@@ -151,6 +153,8 @@ export default async function SiteSettingsPage({
                 ) : null}
               </div>
 
+              <SiteLinkCopy url={fullUrl} />
+
               <p className="text-muted-foreground text-sm">{CONTENT_BY_BELTFLOW_TEXT}</p>
             </div>
           </SectionCard>
@@ -180,7 +184,7 @@ export default async function SiteSettingsPage({
                       <span className="grid min-w-0 flex-1 basis-56">
                         <Link
                           href={classPath(slug, c.id)}
-                          className="font-bold break-words underline-offset-4 hover:underline"
+                          className="inline-flex min-h-11 w-fit items-center font-bold break-words underline-offset-4 hover:underline"
                         >
                           {c.name}
                         </Link>
@@ -210,9 +214,10 @@ export default async function SiteSettingsPage({
           description="O que o visitante vai ver, com os dados de agora. Mudou a grade, o site muda junto."
         >
           <SitePreview
-            data={{
+            site={{
               academyName: academy.name,
-              cityLine,
+              city: settings.city ?? null,
+              state: settings.state ?? null,
               headline: site?.headline ?? null,
               about: site?.about ?? null,
               addressLine: site?.addressLine ?? null,
@@ -220,13 +225,19 @@ export default async function SiteSettingsPage({
               instagram: site?.instagram ?? null,
               contactEmail: site?.contactEmail ?? null,
               logoUrl: site?.logoUrl ?? null,
+              classes: shown.map((c) => ({
+                id: c.id,
+                name: c.name,
+                audience: c.audience,
+                minAge: c.minAge,
+                maxAge: c.maxAge,
+                slots: c.schedules.map((sc) => ({
+                  weekday: sc.weekday,
+                  startsAt: sc.startTime,
+                  durationMinutes: sc.durationMinutes,
+                })),
+              })),
             }}
-            classes={shown.map((c) => ({
-              id: c.id,
-              name: c.name,
-              audience: formatClassAudience(c.audience, c.minAge, c.maxAge),
-              schedules: c.schedules,
-            }))}
           />
         </SectionCard>
       </div>

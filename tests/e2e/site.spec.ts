@@ -153,6 +153,12 @@ test.describe("Sprint 07b — site público da academia", () => {
       await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: siteSettingsUrl() });
       await expect(page.getByRole("heading", { level: 1, name: "Site da academia" })).toBeVisible();
       await expect(page.getByText("No ar", { exact: true })).toBeVisible();
+      // O endereço completo, para copiar; a prévia não tem um segundo botão laranja que funcione.
+      await expect(
+        page.locator("code").filter({ hasText: new RegExp(`${siteUrl()}$`) }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Copiar link" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Agendar aula experimental" })).toBeDisabled();
 
       const unpublish = page.getByRole("button", { name: "Tirar o site do ar" });
       await waitForHydration(unpublish);
