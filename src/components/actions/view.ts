@@ -90,8 +90,8 @@ export function alertSummary(alert: { kind: AlertKind; details: Partial<AlertDet
         : "Graduou e o certificado não foi emitido.";
     case "class_low_attendance": {
       const span =
-        d.weeks != null
-          ? `nas últimas ${plural(d.weeks, "semana", "semanas")}`
+        d.sessions != null
+          ? `nas últimas ${plural(d.sessions, "aula", "aulas")}`
           : "nas últimas semanas";
       return d.rate != null
         ? `Frequência de ${percent(d.rate)} ${span}.`

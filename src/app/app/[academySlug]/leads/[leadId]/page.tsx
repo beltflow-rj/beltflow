@@ -15,6 +15,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 
+import { AlertsPanel } from "@/components/actions/alerts-panel";
+import { alertCardItem } from "@/components/actions/card-item";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { Button } from "@/components/ui/button";
@@ -53,11 +55,14 @@ import {
   releaseSpamLeadAction,
   updateLeadStageAction,
 } from "@/features/leads/actions";
+import { actionsPath } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { getMessageTemplates, leadAlerts } from "@/lib/data/actions";
 import { listClassOptions } from "@/lib/data/classes";
 import { getLead, listLeadEvents } from "@/lib/data/leads";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { formatDateBR, formatPhoneBR, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -86,11 +91,15 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
   const id = uuidSchema.safeParse(leadId);
   if (!id.success) notFound();
 
-  const [lead, events, settings, classes] = await Promise.all([
+  const [lead, events, settings, classes, alerts] = await Promise.all([
     getLead(academy.id, id.data),
     listLeadEvents(academy.id, id.data),
     getAcademySettings(academy.id),
     listClassOptions(academy.id),
+    // Ações (Sprint 08a): "Interessado sem atendimento" dele, no topo da ficha; falha sozinho.
+    can.seeActions(role)
+      ? loadSection(Promise.all([leadAlerts(academy.id, id.data), getMessageTemplates(academy.id)]))
+      : null,
   ]);
   if (!lead) notFound();
 
@@ -195,6 +204,28 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
           180 dias sem atividade (prazo de guarda). Ficaram só a etapa, a origem, a idade e as
           datas, para os números do funil.
         </p>
+      ) : null}
+
+      {alerts ? (
+        <AlertsPanel
+          actionsHref={actionsPath(slug)}
+          failed={!alerts.ok}
+          items={
+            alerts.ok
+              ? alerts.value[0].map((alert) =>
+                  alertCardItem({
+                    slug,
+                    alert,
+                    templates: alerts.value[1],
+                    academyName: academy.name,
+                    today,
+                    timeZone: settings.timezone,
+                    withLink: false,
+                  }),
+                )
+              : []
+          }
+        />
       ) : null}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

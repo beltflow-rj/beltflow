@@ -33,6 +33,32 @@ const ICONS: Record<AlertEventKind, ReactNode> = {
   reopen: <RotateCcw />,
 };
 
+/** A prova do fechamento automático, em palavras (o tipo que o banco gravou). */
+export function evidenceText(evidence: AlertHistoryEntry["evidence"]): string {
+  switch (evidence?.type) {
+    case "attendance":
+      return "veio uma presença na chamada";
+    case "payment":
+      return "a mensalidade foi paga";
+    case "invoice":
+      return "a mensalidade mudou de situação";
+    case "certificate":
+      return "o certificado foi emitido";
+    case "graduation":
+      return "a graduação mudou";
+    case "lead":
+    case "lead_event":
+      return "o interessado saiu de novo";
+    case "student":
+    case "student_status":
+      return "a situação do aluno mudou";
+    case "class":
+      return "a frequência da turma voltou ao limite";
+    default:
+      return "a situação mudou";
+  }
+}
+
 /** A frase de cada evento, sem repetir o nome de quem fez (vai na linha de baixo). */
 export function eventText(event: AlertHistoryEntry): string {
   switch (event.kind) {
@@ -55,7 +81,7 @@ export function eventText(event: AlertHistoryEntry): string {
       return reason ? `Dispensado: ${reason}.` : "Dispensado.";
     }
     case "auto_close":
-      return "Fechou sozinho: a situação mudou.";
+      return `Fechou sozinho: ${evidenceText(event.evidence)}.`;
     case "reopen":
       return "Voltou para a lista.";
     default:

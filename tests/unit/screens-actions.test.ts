@@ -30,9 +30,13 @@ const NO_DETAILS: AlertDetails = {
   hours: null,
   amountCents: null,
   dueOn: null,
-  lastAttendedOn: null,
+  competence: null,
+  lastPresentOn: null,
+  graduatedOn: null,
   rate: null,
-  weeks: null,
+  sessions: null,
+  windowStart: null,
+  windowEnd: null,
 };
 
 function alert(kind: AlertKind, overrides: Partial<AlertItem> = {}): AlertItem {
@@ -72,9 +76,9 @@ describe("alertSummary", () => {
     expect(
       alertSummary({
         kind: "class_low_attendance",
-        details: { ...NO_DETAILS, rate: 42.5, weeks: 4 },
+        details: { ...NO_DETAILS, rate: 42.5, sessions: 8 },
       }),
-    ).toBe("Frequência de 42,5% nas últimas 4 semanas.");
+    ).toBe("Frequência de 42,5% nas últimas 8 aulas.");
   });
 
   it("sem os números, a frase continua verdadeira", () => {
