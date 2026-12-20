@@ -1616,6 +1616,23 @@ describe("regras das RPCs = regras do TypeScript", () => {
       }
     });
 
+    it.each([
+      ["championship_organizer", "championships", "championships_organizer"],
+      ["championship_status", "championships", "championships_status"],
+      ["competition_age_division", "competition_entries", "competition_entries_age_division"],
+      ["competition_entry_status", "competition_entries", "competition_entries_status"],
+      ["competition_placement", "competition_results", "competition_results_placement"],
+    ] as const)("rótulos do histórico de %s = valores do CHECK", (domain, table, constraint) => {
+      const values = quoted(
+        group(find(checks.get(table)?.get(constraint) ?? "", /in\s*\(([^)]*)\)/i, constraint)),
+      );
+      const labelled = [
+        ...allSql.matchAll(new RegExp(String.raw`\(\s*'${domain}'\s*,\s*'(\w+)'\s*,\s*'[^']+'\s*\)`, "g")),
+      ].map((found) => group(found));
+      expect(labelled.length, domain).toBeGreaterThan(0);
+      expect([...labelled].sort(), domain).toEqual([...values].sort());
+    });
+
     it("o link oficial do CHECK e das RPCs é a mesma função (private.is_safe_official_url)", () => {
       expect(checks.get("championships")?.get("championships_official_url")).toMatch(
         /private\.is_safe_official_url\(\s*official_url\s*\)/i,

@@ -11,7 +11,7 @@
 -- quadro de medalhas e ficha (C4). I. Isolamento por UUID conhecido (C5). J. Portal (C4).
 -- K. Histórico (06b).
 begin;
-select plan(133);
+select plan(135);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'camp.dono.a@beltflow.test');
@@ -245,6 +245,10 @@ select throws_ok(format('select * from public.list_championships(%L)', pg_temp.i
   'D1: o financeiro não lista campeonatos');
 select throws_ok(format('select * from public.medal_board(%L, 2026)', pg_temp.id('A')), 'forbidden',
   'D2: nem o quadro de medalhas');
+select throws_ok(format('select * from public.list_competition_entries(%L, %L)', pg_temp.id('A'), pg_temp.id('c_past')), 'forbidden',
+  'D2b: nem as inscrições de um evento');
+select throws_ok(format('select * from public.student_competitions(%L, %L)', pg_temp.id('A'), pg_temp.id('s_adult')), 'forbidden',
+  'D2c: nem os campeonatos de um aluno');
 select tests.authenticate_as('8d000000-0000-4000-8000-000000000001');
 select throws_ok(format('select * from public.list_championships(%L)', pg_temp.id('A')), 'forbidden',
   'D3: quem não é da equipe não lista');

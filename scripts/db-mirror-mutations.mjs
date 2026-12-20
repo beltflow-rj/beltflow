@@ -52,6 +52,8 @@ const MIGRATIONS = [
   "supabase/migrations/20261228000100_actions.sql",
   "supabase/migrations/20261228000200_results.sql",
   "supabase/migrations/20261228000400_actions_review_fixes.sql",
+  "supabase/migrations/20261229000100_championships.sql",
+  "supabase/migrations/20261229000200_results_rows_student.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -85,6 +87,10 @@ const MIGRATIONS = [
 // academy_results, academy_results_rows e delete_lead: K06 a K10, K12, K13, K15 e L05 mutam a versão
 // em vigor, nela. K21 a K31: ordem de urgência, lista única de caracteres, "mensagem enviada",
 // refresh_graduation_alerts e as colunas novas no mapa do histórico.
+// SQL08B (Sprint 08b) cria os campeonatos: M01 a M21, os papéis das RPCs e da RLS (catálogo fora da
+// conta do portal), a plataforma e o portal fora da matriz, o filtro do professor, as UFs, o link
+// oficial numa função só, as chaves de erro, a matriz do TypeScript e o mapa do histórico. SQL08S
+// recria academy_results_rows (com o aluno de cada linha): K13 muta a versão em vigor, nela.
 const [
   SQL,
   SQL04,
@@ -110,6 +116,8 @@ const [
   SQL08A,
   _SQL08R,
   SQL08X,
+  SQL08B,
+  SQL08S,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1163,7 +1171,7 @@ const MUTATIONS = [
   ],
   [
     "K13 academy_results_rows só do dono",
-    SQL08X,
+    SQL08S,
     "array['owner', 'admin']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
     "array['owner']::public.academy_role[]);\n  perform private.results_check_month(p_academy_id, p_month);\n  if p_metric",
   ],
@@ -1269,6 +1277,134 @@ const MUTATIONS = [
     SQL08A,
     "('alert_settings', 'last_refreshed_at', 'Última atualização dos avisos', false, false, 'datetime', null),",
     "('alert_settings', 'last_refreshed_at', 'Última atualização dos avisos', true, true, 'datetime', null),",
+  ],
+
+  // Sprint 08b — campeonatos.
+  [
+    "M01 medal_board aceita o financeiro",
+    SQL08B,
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_year is null",
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  if p_year is null",
+  ],
+  [
+    "M02 save_academy_championship aceita o professor",
+    SQL08B,
+    "array['owner', 'admin']::public.academy_role[]);\n  if p_championship_id is not null then",
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_championship_id is not null then",
+  ],
+  [
+    "M03 archive_academy_championship só do dono",
+    SQL08B,
+    "array['owner', 'admin']::public.academy_role[]);\n  select c.academy_id into v_owner",
+    "array['owner']::public.academy_role[]);\n  select c.academy_id into v_owner",
+  ],
+  [
+    "M04 save_competition_entry sem o professor",
+    SQL08B,
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_payload is null",
+    "array['owner', 'admin']::public.academy_role[]);\n  if p_payload is null",
+  ],
+  [
+    "M05 record_competition_result aceita o financeiro",
+    SQL08B,
+    "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_entry := private.competition_entry_row(p_academy_id, p_entry_id, false);\n  if not private.competition_can_manage(p_academy_id, v_entry.student_id) then raise exception 'forbidden'; end if;\n  v_entry := private.competition_entry_row(p_academy_id, p_entry_id, true);\n  select * into v_championship",
+    "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  v_entry := private.competition_entry_row(p_academy_id, p_entry_id, false);\n  if not private.competition_can_manage(p_academy_id, v_entry.student_id) then raise exception 'forbidden'; end if;\n  v_entry := private.competition_entry_row(p_academy_id, p_entry_id, true);\n  select * into v_championship",
+  ],
+  [
+    "M06 RLS do evento da academia com o financeiro",
+    SQL08B,
+    "private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+    "private.has_academy_role(academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]));",
+  ],
+  [
+    "M07 catálogo lido pela conta do portal",
+    SQL08B,
+    "(academy_id is null and (private.is_team_member() or private.is_platform_admin()))",
+    "(academy_id is null)",
+  ],
+  [
+    "M08 catálogo escrito sem conferir a plataforma",
+    SQL08B,
+    "if not private.is_platform_admin() then raise exception 'forbidden'; end if;\n  if p_championship_id is not null then",
+    "if p_championship_id is not null then",
+  ],
+  [
+    "M09 portal de campeonatos sem conferir a conta",
+    SQL08B,
+    "v_academy uuid := private.portal_resolve(p_slug, p_student_id);",
+    "v_academy uuid := (select a.id from public.academies a where a.slug = p_slug);",
+  ],
+  [
+    "M10 professor com matrícula futura",
+    SQL08B,
+    "        and e.starts_on <= private.today_in(p_academy_id)\n",
+    "",
+  ],
+  [
+    "M11 UF a mais no CHECK dos campeonatos",
+    SQL08B,
+    "constraint championships_state check (state in ('AC','AL',",
+    "constraint championships_state check (state in ('XX','AC','AL',",
+  ],
+  [
+    "M12 CHECK do link fora da função única",
+    SQL08B,
+    "constraint championships_official_url check (private.is_safe_official_url(official_url))",
+    "constraint championships_official_url check (official_url ~ '^https://')",
+  ],
+  [
+    "M13 RPC confere o link com outra regra",
+    SQL08B,
+    "if not coalesce(private.is_safe_official_url(r.official_url), false) then",
+    "if r.official_url !~ '^https://' then",
+  ],
+  [
+    "M14 chave de erro dos campeonatos sem tradução",
+    ERRORS,
+    '  competition_result_too_early: "O resultado só pode ser registrado a partir do dia de início do campeonato.",\n',
+    "",
+  ],
+  [
+    "M15 app mostra campeonatos ao financeiro",
+    ROLES,
+    "seeChampionships: (r: AcademyRole) => STAFF_WRITERS.includes(r),",
+    "seeChampionships: (r: AcademyRole) => EVERY_ROLE.includes(r),",
+  ],
+  [
+    "M16 app: evento da academia só do dono",
+    ROLES,
+    "manageAcademyChampionships: (r: AcademyRole) => MANAGERS.includes(r),",
+    'manageAcademyChampionships: (r: AcademyRole) => r === "owner",',
+  ],
+  [
+    "M17 app: professor sem atletas e resultados",
+    ROLES,
+    "manageCompetitionEntries: (r: AcademyRole) => STAFF_WRITERS.includes(r),",
+    "manageCompetitionEntries: (r: AcademyRole) => MANAGERS.includes(r),",
+  ],
+  [
+    "M18 campeonatos fora do mapa do histórico",
+    SQL08B,
+    "  ('championships', 'settings', 'Campeonato', 'um campeonato'),\n",
+    "",
+  ],
+  [
+    "M19 nota do resultado aparece no histórico",
+    SQL08B,
+    "('competition_results', 'notes', 'Observações', false, true, 'text', null);",
+    "('competition_results', 'notes', 'Observações', true, true, 'text', null);",
+  ],
+  [
+    "M20 divisão de peso sem decisão no mapa",
+    SQL08B,
+    "  ('competition_entries', 'weight_division', 'Divisão de peso', true, true, 'text', null),\n",
+    "",
+  ],
+  [
+    "M21 colocação sem rótulo no histórico",
+    SQL08B,
+    "  ('competition_placement', 'disqualified', 'Desclassificado'),\n",
+    "",
   ],
 ];
 
