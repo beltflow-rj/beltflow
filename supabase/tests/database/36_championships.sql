@@ -221,7 +221,7 @@ select is((select count(*)::int from public.championships c where c.id in (pg_te
   2, 'C7: o professor da A lê o catálogo e o evento da A (não o da B)');
 select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
 select is((select count(*)::int from public.championships c where c.id in (pg_temp.id('c_a'), pg_temp.id('c_next'))),
-  1, 'C8: o financeiro lê só o catálogo (não o evento da academia)');
+  0, 'C8: o financeiro não lê o catálogo nem o evento da academia (revisão SEG-B3: is_team_member só dono, admin e professor)');
 select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
 select is((select count(*)::int from public.championships c where c.id in (pg_temp.id('c_a'), pg_temp.id('c_b'), pg_temp.id('c_next'))),
   2, 'C9: o dono da B lê o catálogo e o evento da B, nunca o da A');

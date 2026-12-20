@@ -1512,6 +1512,11 @@ isOneToOne: false
               "academy_id": string,"archived_at": string,"athletes_count": number,"checked_at": string,"city": string,"created_at": string,"ends_on": string,"id": string,"is_academy_event": boolean,"name": string,"notes": string,"official_url": string,"organizer": string,"organizer_state": string,"registration_deadline": string,"stale": boolean,"starts_on": string,"state": string,"status": string,"updated_at": string
             }[]
                            },
+"list_competition_candidates":
+{ Args: { "p_academy_id": string,"p_championship_id": string }; Returns: {
+              "belt": Database["public"]['Enums']["belt_color"],"degree": number,"full_name": string,"is_minor": boolean,"registration_number": number,"student_id": string
+            }[]
+                           },
 "list_competition_entries":
 { Args: { "p_academy_id": string,"p_championship_id": string }; Returns: {
               "age_division": string,"belt": Database["public"]['Enums']["belt_color"],"can_manage": boolean,"championship_id": string,"created_at": string,"entry_id": string,"is_open_class": boolean,"placement": string,"recorded_at": string,"result_notes": string,"status": string,"student_id": string,"student_name": string,"updated_at": string,"weight_division": string
