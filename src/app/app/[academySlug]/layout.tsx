@@ -24,7 +24,7 @@ import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
-import { SupportSheet } from "@/components/support/support-sheet";
+import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
 import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
@@ -211,7 +211,7 @@ export default async function AcademyLayout({
   // "Trocar de academia" só quando há para onde trocar (com um vínculo, /app volta para cá).
   const switchHref = academies.length > 1 || admin ? "/app" : undefined;
 
-  return (
+  const shell = (
     <AppShell
       navLabel="Seções da academia"
       sections={academySections(academy.slug, role, counts?.ok ? counts.value.total : null)}
@@ -220,14 +220,9 @@ export default async function AcademyLayout({
       roleLabel={ROLE_LABELS[membership.role]}
       isPlatformAdmin={admin}
       footerExtra={
-        // Fale com a BeltFlow (10a): todos os papéis, também na academia suspensa.
-        supportMessages ? (
-          <SupportSheet
-            action={sendSupportMessageAction.bind(null, academy.slug)}
-            messages={supportMessages.ok ? supportMessages.value : null}
-            messagesFailed={!supportMessages.ok}
-          />
-        ) : null
+        // Fale com a BeltFlow (10a): todos os papéis, também na academia suspensa. O item abre a
+        // folha única do provider abaixo (a barra lateral e o menu do celular têm cada um o seu item).
+        supportMessages ? <SupportSheetTrigger /> : null
       }
       notice={
         <>
@@ -250,5 +245,18 @@ export default async function AcademyLayout({
     >
       <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
     </AppShell>
+  );
+  // A folha do Fale com a BeltFlow fica fora do menu, uma vez só: o item do menu, o aviso da
+  // academia suspensa e a tela de erro abrem a mesma folha (UX-B5).
+  return supportMessages ? (
+    <SupportSheetProvider
+      action={sendSupportMessageAction.bind(null, academy.slug)}
+      messages={supportMessages.ok ? supportMessages.value : null}
+      messagesFailed={!supportMessages.ok}
+    >
+      {shell}
+    </SupportSheetProvider>
+  ) : (
+    shell
   );
 }

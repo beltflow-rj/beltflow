@@ -28,6 +28,19 @@ export const SUPPORT_STATUS_LABELS: Record<SupportStatus, string> = {
   resolved: "Resolvida",
 };
 
+/**
+ * As mesmas situações vistas por quem mandou (UX-M7): "Nova" é a palavra de quem recebe; para quem
+ * escreveu, a mensagem foi enviada, lida pela BeltFlow ou resolvida.
+ */
+export const SUPPORT_SENDER_STATUS_LABELS: Record<SupportStatus, string> = {
+  new: "Enviada",
+  seen: "Lida pela BeltFlow",
+  resolved: "Resolvida",
+};
+
+/** Como a resposta chega (UX-M7; a plataforma vê o e-mail de acesso de quem mandou). */
+export const SUPPORT_REPLY_NOTICE = "A equipe BeltFlow responde pelo seu e-mail de acesso.";
+
 export const SUPPORT_BODY_MAX = 2000;
 export const SUPPORT_PAGE_PATH_MAX = 200;
 /** O aviso fixo do formulário (plano, seção 6). */

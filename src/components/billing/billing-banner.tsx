@@ -11,6 +11,8 @@ import {
 import type { BillingBanner } from "@/lib/data/subscription";
 import { cn } from "@/lib/utils";
 
+import { SupportOpenButton } from "@/components/support/support-sheet";
+
 import { BannerLink } from "./banner-link";
 
 /**
@@ -104,8 +106,16 @@ export function BillingBannerStrip({
                 </span>
               </p>
             </div>
+            {/* Suspensa e encerrada: o "Fale com a equipe BeltFlow" abre a folha (10a, UX-B5). */}
+            {banner.kind === "suspended" || banner.kind === "cancelled" ? (
+              <SupportOpenButton />
+            ) : null}
             {link ? (
-              <BannerLink path={academySubscriptionPath(slug)} hash={link.hash} label={link.label} />
+              <BannerLink
+                path={academySubscriptionPath(slug)}
+                hash={link.hash}
+                label={link.label}
+              />
             ) : null}
           </div>
         );

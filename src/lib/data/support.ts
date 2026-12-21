@@ -45,6 +45,8 @@ export type PlatformSupportMessage = SupportMessage & {
   academyName: string;
   academySlug: string;
   authorName: string;
+  /** O e-mail de acesso de quem mandou, para a equipe responder fora do app (UX-M7). */
+  authorEmail: string | null;
   statusChangedAt: string | null;
 };
 
@@ -63,6 +65,8 @@ const platformRowSchema = myRowSchema.extend({
   academy_slug: z.string(),
   author_name: z.string().nullable(),
   status_changed_at: dbTimestamp.nullable(),
+  // Última coluna (20261231000200_pilot_review_fixes.sql, UX-M7).
+  author_email: z.string().nullish(),
 });
 
 const byNewest = (a: { createdAt: string }, b: { createdAt: string }) =>
@@ -97,6 +101,7 @@ export async function platformSupportMessages(
       academyName: row.academy_name,
       academySlug: row.academy_slug,
       authorName: row.author_name || "Sem nome",
+      authorEmail: row.author_email || null,
       kind: row.kind,
       body: row.body,
       pagePath: row.page_path,

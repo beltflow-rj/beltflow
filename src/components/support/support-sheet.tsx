@@ -1,17 +1,22 @@
 "use client";
 
 import { CircleCheck, MessageCircleHeart, ShieldAlert } from "lucide-react";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useActionState,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { StatusPill } from "@/components/app/status-pill";
 import { SubmitButton, useFormError } from "@/components/forms/form-parts";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +25,8 @@ import {
   SUPPORT_KIND_LABELS,
   SUPPORT_KINDS,
   SUPPORT_PRIVACY_NOTICE,
-  SUPPORT_STATUS_LABELS,
+  SUPPORT_REPLY_NOTICE,
+  SUPPORT_SENDER_STATUS_LABELS,
   type SupportKind,
 } from "@/features/support/schemas";
 import type { SupportMessage } from "@/lib/data/support";
@@ -29,63 +35,153 @@ import { formatSupportDate, SUPPORT_STATUS_TONES } from "./labels";
 
 type SendAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
+/** O que um atalho pode deixar escrito ao abrir a folha (ex.: o código do erro). */
+export type SupportPrefill = { kind?: SupportKind; body?: string };
+
+type SupportSheetContextValue = { open: (prefill?: SupportPrefill) => void };
+
+const SupportSheetContext = createContext<SupportSheetContextValue | null>(null);
+
 /**
- * "Fale com a BeltFlow" (Sprint 10a, plano seção 6): item do menu do app, para todos os papéis, que
- * abre uma folha com o tipo (pílulas), o texto com contador, o aviso de não escrever dados de alunos
- * e o envio. Embaixo, "Suas mensagens", com a situação de cada uma. A página de origem vai sozinha:
- * o servidor lê o caminho da requisição (nunca o formulário). Funciona na academia suspensa
- * (`allowWhenReadOnly`): o banco aceita a mensagem também lá.
+ * Abre a folha "Fale com a BeltFlow" de qualquer lugar da academia (o aviso da academia suspensa, a
+ * tela de erro com o código). null fora da academia: quem usa não mostra o atalho.
  */
-export function SupportSheet({
+export function useSupportSheet(): SupportSheetContextValue | null {
+  return useContext(SupportSheetContext);
+}
+
+/**
+ * "Fale com a BeltFlow" (Sprint 10a, plano seção 6): a folha com o tipo (pílulas), o texto com
+ * contador, o aviso de não escrever dados de alunos e o envio. Embaixo, "Suas mensagens", com a
+ * situação de cada uma. A página de origem vai sozinha: o servidor lê o caminho da requisição (nunca
+ * o formulário). Funciona na academia suspensa (`allowWhenReadOnly`): o banco aceita a mensagem
+ * também lá.
+ *
+ * A folha existe uma vez só, no layout da academia (este provider), e é aberta pelo item do menu
+ * (SupportSheetTrigger, que aparece na barra lateral e no menu do celular) e pelos atalhos
+ * (SupportOpenButton, UX-B5). Ao fechar, o foco volta para quem abriu.
+ */
+export function SupportSheetProvider({
   action,
   messages,
   messagesFailed = false,
+  children,
 }: {
   action: SendAction;
   /** As mensagens da própria pessoa nesta academia (null: a lista não carregou). */
   messages: SupportMessage[] | null;
   messagesFailed?: boolean;
+  children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(false);
+  // Um atalho com texto pronto recria o formulário com ele; abrir pelo menu mantém o rascunho.
+  const [prefill, setPrefill] = useState<{ round: number; value: SupportPrefill }>({
+    round: 0,
+    value: {},
+  });
+  const opener = useRef<HTMLElement | null>(null);
+  const value = useMemo<SupportSheetContextValue>(
+    () => ({
+      open: (next) => {
+        opener.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (next) setPrefill((p) => ({ round: p.round + 1, value: next }));
+        setOpen(true);
+      },
+    }),
+    [],
+  );
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        data-support-trigger
-        className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 text-left text-[0.9375rem] font-medium transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0"
-      >
-        <MessageCircleHeart aria-hidden />
-        <span className="min-w-0 truncate">Fale com a BeltFlow</span>
-      </SheetTrigger>
-      <SheetContent
-        side="right"
-        closeLabel="Fechar"
-        className="bg-card w-[min(30rem,100vw)] overflow-y-auto max-sm:rounded-none"
-      >
-        <div className="grid content-start gap-6 px-5 pt-6 pb-8 sm:px-6">
-          <div className="grid gap-1.5 pr-12">
-            <SheetTitle className="text-xl font-extrabold tracking-[-0.02em] text-balance">
-              Fale com a BeltFlow
-            </SheetTitle>
-            <SheetDescription className="text-pretty">
-              Mande uma sugestão, conte um problema ou tire uma dúvida. A equipe BeltFlow lê todas.
-            </SheetDescription>
+    <SupportSheetContext.Provider value={value}>
+      {children}
+      <Sheet open={isOpen} onOpenChange={setOpen}>
+        <SheetContent
+          side="right"
+          closeLabel="Fechar"
+          className="bg-card w-[min(30rem,100vw)] overflow-y-auto max-sm:rounded-none"
+          onCloseAutoFocus={(event) => {
+            const target = opener.current;
+            if (target && target.isConnected) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
+          <div className="grid content-start gap-6 px-5 pt-6 pb-8 sm:px-6">
+            <div className="grid gap-1.5 pr-12">
+              <SheetTitle className="text-xl font-extrabold tracking-[-0.02em] text-balance">
+                Fale com a BeltFlow
+              </SheetTitle>
+              <SheetDescription className="text-pretty">
+                Mande uma sugestão, conte um problema ou tire uma dúvida. {SUPPORT_REPLY_NOTICE}
+              </SheetDescription>
+            </div>
+            <SupportForm key={prefill.round} action={action} prefill={prefill.value} />
+            <MyMessages messages={messages} failed={messagesFailed} />
           </div>
-          <SupportForm action={action} />
-          <MyMessages messages={messages} failed={messagesFailed} />
-        </div>
-      </SheetContent>
-    </Sheet>
+        </SheetContent>
+      </Sheet>
+    </SupportSheetContext.Provider>
   );
 }
 
-function SupportForm({ action }: { action: SendAction }) {
+/** O item "Fale com a BeltFlow" do menu (todos os papéis). */
+export function SupportSheetTrigger() {
+  const sheet = useSupportSheet();
+  if (!sheet) return null;
+  return (
+    <button
+      type="button"
+      data-support-trigger
+      aria-haspopup="dialog"
+      onClick={() => sheet.open()}
+      className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 text-left text-[0.9375rem] font-medium transition-colors duration-150 ease-(--ease-brand) outline-none focus-visible:ring-3 [&_svg]:size-5 [&_svg]:shrink-0"
+    >
+      <MessageCircleHeart aria-hidden />
+      <span className="min-w-0 truncate">Fale com a BeltFlow</span>
+    </button>
+  );
+}
+
+/**
+ * Atalho para a folha onde a pessoa precisa de ajuda (UX-B5): o aviso da academia suspensa, a
+ * importação recusada e a tela de erro (com o código já escrito). Fora da academia, nada.
+ */
+export function SupportOpenButton({
+  children = "Falar com a BeltFlow",
+  prefill,
+  className,
+}: {
+  children?: ReactNode;
+  prefill?: SupportPrefill;
+  className?: string;
+}) {
+  const sheet = useSupportSheet();
+  if (!sheet) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      aria-haspopup="dialog"
+      data-support-open
+      onClick={() => sheet.open(prefill)}
+      className={cn("bg-card h-11 rounded-full px-5", className)}
+    >
+      <MessageCircleHeart aria-hidden />
+      {children}
+    </Button>
+  );
+}
+
+function SupportForm({ action, prefill }: { action: SendAction; prefill: SupportPrefill }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, ["kind", "body"]),
     initialActionState,
   );
   // Tipo e texto controlados: depois de um erro, o que foi escrito continua no campo.
-  const [kind, setKind] = useState<SupportKind>("suggestion");
-  const [body, setBody] = useState("");
+  // Nenhum tipo vem marcado (UX-B6): quem não escolhe recebe o aviso "Escolha o tipo".
+  const [kind, setKind] = useState<SupportKind | null>(prefill.kind ?? null);
+  const [body, setBody] = useState(prefill.body ?? "");
   const sentRef = useRef<HTMLParagraphElement>(null);
   const { message } = useFormError(state);
   const id = useId();
@@ -230,7 +326,7 @@ function MyMessages({ messages, failed }: { messages: SupportMessage[] | null; f
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold">{SUPPORT_KIND_LABELS[m.kind]}</span>
                 <StatusPill tone={SUPPORT_STATUS_TONES[m.status]}>
-                  {SUPPORT_STATUS_LABELS[m.status]}
+                  {SUPPORT_SENDER_STATUS_LABELS[m.status]}
                 </StatusPill>
                 <span className="text-muted-foreground ml-auto text-xs">
                   {formatSupportDate(m.createdAt)}

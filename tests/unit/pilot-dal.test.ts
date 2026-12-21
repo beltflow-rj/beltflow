@@ -121,6 +121,8 @@ describe("mensagens", () => {
     const list = await support.platformSupportMessages("new");
     expect(mocks.calls).toEqual([["platform_support_messages", { p_status: "new" }]]);
     expect(list[0]?.authorName).toBe("Sem nome");
+    // Sem a coluna do e-mail (ou nula), a lista não quebra (UX-M7).
+    expect(list[0]?.authorEmail).toBeNull();
     expect(
       filterSupportMessages(list, {
         academy: "demo",
@@ -131,6 +133,25 @@ describe("mensagens", () => {
     ).toHaveLength(1);
     expect(filterSupportMessages(list, { from: "2026-12-21" })).toHaveLength(0);
     expect(filterSupportMessages(list, { kind: "question" })).toHaveLength(0);
+  });
+
+  it("platformSupportMessages traz o e-mail de acesso de quem mandou (UX-M7)", async () => {
+    mocks.result = {
+      data: [
+        {
+          ...row,
+          academy_id: ACADEMY,
+          academy_name: "Academia Demo",
+          academy_slug: "demo",
+          author_name: "Mestre",
+          status_changed_at: null,
+          author_email: "mestre@beltflow.test",
+        },
+      ],
+      error: null,
+    };
+    const list = await support.platformSupportMessages(null);
+    expect(list[0]?.authorEmail).toBe("mestre@beltflow.test");
   });
 
   it("sanitizePagePath: sem query, começa com /, até 200", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCheck, Eye } from "lucide-react";
-import { useActionState } from "react";
+import { type ReactNode, useActionState } from "react";
 
 import { SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SUPPORT_STATUS_FIELD, type SupportStatus } from "@/features/support/schemas";
@@ -17,11 +17,14 @@ export function SupportStatusForms({
   action,
   current,
   context,
+  reply,
 }: {
   action: StatusAction;
   current: SupportStatus;
   /** Para o nome acessível do botão ("da mensagem de Fulano, 20/12/2026"). */
   context: string;
+  /** "Responder por e-mail" (UX-M7), ao lado dos botões. */
+  reply?: ReactNode;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action),
@@ -31,7 +34,12 @@ export function SupportStatusForms({
   return (
     <div className="grid gap-2">
       {message}
+      {/* A mudança da pílula basta para quem vê; o leitor de tela ouve a confirmação (UX-B7). */}
+      <p role="status" className="sr-only">
+        {state.status === "success" ? state.message : ""}
+      </p>
       <div className="flex flex-wrap gap-2">
+        {reply}
         {current === "new" ? (
           <form action={formAction}>
             <input type="hidden" name={SUPPORT_STATUS_FIELD} value="seen" />

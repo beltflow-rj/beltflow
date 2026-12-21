@@ -1,3 +1,5 @@
+import { SupportOpenButton } from "@/components/support/support-sheet";
+
 /**
  * O código de referência de um erro (Sprint 10a): o `digest` que o Next põe nos erros que vêm do
  * servidor. Ele não revela detalhe técnico, e o mesmo código fica no log do servidor
@@ -30,7 +32,19 @@ export function ErrorCode({
         </code>
       </p>
       {inAcademy ? (
-        <p>Se o problema continuar, mande este código pelo Fale com a BeltFlow, no menu.</p>
+        <>
+          <p>Se o problema continuar, mande este código pelo Fale com a BeltFlow.</p>
+          {/* Abre a folha com o código já escrito (UX-B5); fora do provider, não aparece. */}
+          <SupportOpenButton
+            className="mt-2 w-fit"
+            prefill={{
+              kind: "problem",
+              body: `Código do erro: ${digest}\n\nO que eu estava fazendo: `,
+            }}
+          >
+            Mandar o código para a BeltFlow
+          </SupportOpenButton>
+        </>
       ) : (
         <p>Se o problema continuar, guarde este código para a equipe BeltFlow.</p>
       )}

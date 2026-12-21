@@ -66,5 +66,13 @@ export async function setSupportMessageStatusAction(
   const result = await setSupportMessageStatus(messageId.data.toLowerCase(), status.data);
   if (!result.ok) return { status: "error", message: result.message };
   revalidatePath("/platform", "layout");
-  return { status: "success" };
+  return {
+    status: "success",
+    message:
+      status.data === "resolved"
+        ? "Mensagem marcada como resolvida."
+        : status.data === "seen"
+          ? "Mensagem marcada como vista."
+          : "Mensagem marcada como nova.",
+  };
 }
