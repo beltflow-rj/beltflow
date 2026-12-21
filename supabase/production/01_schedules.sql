@@ -13,6 +13,17 @@
 --   - beltflow-purge-alerts: public.purge_old_alerts() — avisos fechados há mais de 13 meses (D-S8-13).
 -- =============================================================================
 
+-- Antes de tudo: as funções agendadas existem? Rodar antes das migrations criaria agendamentos que
+-- falhariam toda noite sem aviso; aqui o arquivo para com erro (revisão de segurança da 10b, B3).
+do $$
+begin
+  if to_regprocedure('public.anonymize_stale_leads(timestamptz)') is null
+     or to_regprocedure('public.refresh_alerts_nightly()') is null
+     or to_regprocedure('public.purge_old_alerts()') is null then
+    raise exception 'Aplique as migrations antes deste arquivo: falta uma das funções agendadas.';
+  end if;
+end $$;
+
 create extension if not exists pg_cron;
 
 select cron.unschedule(j.jobid)

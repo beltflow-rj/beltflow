@@ -9,7 +9,7 @@ export const CONTAINER = "supabase_db_beltflow";
  * carga da restauração usa `supabase_admin` (superusuário do container local), porque as tabelas do
  * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las.
  */
-export function psql(sql, { input, user = "postgres" } = {}) {
+export function psql(sql, { input, user = "postgres", quietErrors = false } = {}) {
   const args = [
     "exec",
     "-i",
@@ -23,8 +23,12 @@ export function psql(sql, { input, user = "postgres" } = {}) {
     "ON_ERROR_STOP=1",
     "-At",
   ];
+  // Carga de dados reais (backup da nuvem): o erro sai só com o código (SQLSTATE), sem DETAIL nem
+  // CONTEXT, que trariam a linha do aluno (revisão de segurança da 10b, M1).
+  if (quietErrors) args.push("-v", "VERBOSITY=sqlstate", "-v", "SHOW_CONTEXT=never");
   if (sql) args.push("-c", sql);
   return execFileSync("docker", args, {
+    ...(quietErrors ? { stdio: ["pipe", "pipe", "pipe"] } : {}),
     input,
     encoding: "utf8",
     maxBuffer: 1024 * 1024 * 512,

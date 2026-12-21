@@ -34,13 +34,18 @@ function isHttpsUrl(value) {
   }
 }
 
+/** URL de produção da BeltFlow na Vercel (CLAUDE.md). Uma URL de prévia não passa sem --preview. */
+export const PRODUCTION_SITE_URL = "https://beltflow-theta.vercel.app";
+
 /**
  * Confere as variáveis de ambiente da nuvem. Devolve [{ name, ok, why }], com `why` sem o valor.
+ * Com `projectRef` (o projeto ligado pelo `supabase link`), a URL do Supabase tem de ser a dele: as
+ * chaves de outro projeto (ex.: o beltflow-dev) não passam por chaves da produção. Com `siteUrl`, a
+ * URL do app tem de ser exatamente essa (a de produção, por padrão no preflight).
  * @param {Record<string, string | undefined>} env
- * @param {{ localSecretKeySha256?: string }} [expected]
+ * @param {{ projectRef?: string, siteUrl?: string, localSecretKeySha256?: string }} [expected]
  */
 export function checkCloudEnv(env, expected = {}) {
-  const localSecretKeySha256 = expected.localSecretKeySha256 ?? LOCAL_SECRET_KEY_SHA256;
   const localSecretKeySha256 = expected.localSecretKeySha256 ?? LOCAL_SECRET_KEY_SHA256;
   const results = [];
   const add = (name, ok, why) => results.push({ name, ok, why });
@@ -58,6 +63,13 @@ export function checkCloudEnv(env, expected = {}) {
       isHttpsUrl(value) && !value.endsWith("/"),
       "precisa ser https, fora do localhost e sem a barra no fim",
     );
+    if (expected.siteUrl) {
+      add(
+        "URL de produção",
+        value === expected.siteUrl,
+        "NEXT_PUBLIC_SITE_URL não é a URL de produção (para uma prévia, use --preview)",
+      );
+    }
   }
   if (has("NEXT_PUBLIC_SUPABASE_URL")) {
     let ok = false;
@@ -72,6 +84,14 @@ export function checkCloudEnv(env, expected = {}) {
       ok,
       "precisa ser https://<ref>.supabase.co do projeto na nuvem",
     );
+    if (ok && expected.projectRef) {
+      const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL.trim()).hostname.split(".")[0];
+      add(
+        "projeto ligado",
+        ref === expected.projectRef,
+        "a URL do Supabase é de outro projeto, não do ligado pelo supabase link",
+      );
+    }
   }
   if (has("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")) {
     const value = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.trim();
@@ -147,11 +167,20 @@ export function parseMigrationList(output) {
       // segue para a tabela
     }
   }
+  // Tabela: as colunas são achadas pelo cabeçalho (Local e Remote), nunca pela posição, para uma
+  // barra no começo da linha não trocar uma coluna pela outra (revisão de segurança da 10b, B1).
+  const rows = output
+    .split(/\r?\n/)
+    .filter((line) => line.includes("|"))
+    .map((line) => line.split("|").map((cell) => cell.replace(/`/g, "").trim()));
+  const header = rows.find((cells) => cells.some((c) => /^remote$/i.test(c)));
+  const localAt = header ? header.findIndex((c) => /^local$/i.test(c)) : -1;
+  const remoteAt = header ? header.findIndex((c) => /^remote$/i.test(c)) : -1;
+  if (localAt < 0 || remoteAt < 0) throw new Error("Lista de migrations ilegível.");
   const migrations = [];
-  for (const line of output.split(/\r?\n/)) {
-    if (!line.includes("|")) continue;
-    const cells = line.split("|").map((cell) => cell.replace(/`/g, "").trim());
-    const [local = "", remote = ""] = cells;
+  for (const cells of rows) {
+    const local = cells[localAt] ?? "";
+    const remote = cells[remoteAt] ?? "";
     if (/^\d{14}$/.test(local) || /^\d{14}$/.test(remote)) migrations.push({ local, remote });
   }
   if (migrations.length === 0) throw new Error("Lista de migrations ilegível.");

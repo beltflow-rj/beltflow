@@ -2,12 +2,13 @@
 // Sprint 10b (P5): cópia dos DADOS do banco da NUVEM (o projeto ligado com `supabase link`), no
 // mesmo formato do scripts/backup-local.mjs, para conferir que o backup se restaura de verdade.
 //
-// Uso:
-//   SUPABASE_DB_PASSWORD=<senha do banco> node scripts/backup-cloud.mjs [pasta]
+// Uso (no terminal do fundador; o CLI pede a senha do banco ali):
+//   node scripts/backup-cloud.mjs [pasta]
 //   node scripts/backup-cloud.mjs [pasta] --from-local   (ensaio contra o banco LOCAL, para os testes)
 //
-// A senha do banco vem só da variável de ambiente SUPABASE_DB_PASSWORD, que o CLI do Supabase lê
-// sozinho: nunca por argumento, nunca impressa. Sem a variável, o próprio CLI pede a senha.
+// A senha nunca passa por argumento nem é impressa: o CLI do Supabase pede no terminal (ou lê
+// SUPABASE_DB_PASSWORD, se existir; não a defina digitando no PowerShell, que guarda o histórico).
+// A pasta tem de ficar dentro de backups/ ou fora do repositório (o script recusa outra).
 // Sem pasta, grava em backups/cloud-<aaaa-mm-ddThh-mm-ss>/ (a pasta backups/ fica fora do Git:
 // os dados ali são REAIS e ficam só nesta máquina; nunca mande o arquivo a ninguém nem a uma IA).
 //
@@ -17,7 +18,7 @@
 //               tabela, tirada do próprio data.sql (no banco da nuvem não há acesso direto aqui).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { countCopyRows } from "./lib/dump-counts.mjs";
 import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
@@ -27,6 +28,13 @@ const args = process.argv.slice(2);
 const fromLocal = args.includes("--from-local");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const dir = resolve(args.find((a) => !a.startsWith("--")) ?? join("backups", `cloud-${stamp}`));
+// Dados reais só dentro de backups/ (fora do Git) ou fora do repositório (revisão da 10b, B6).
+const repoRoot = resolve(".");
+const insideRepo = dir === repoRoot || dir.startsWith(repoRoot + sep);
+if (insideRepo && !(dir + sep).startsWith(resolve("backups") + sep)) {
+  console.error("Grave o backup dentro de backups/ (fora do Git) ou fora do repositório.");
+  process.exit(2);
+}
 mkdirSync(dir, { recursive: true });
 
 // O CLI do Supabase do projeto, sem shell (nenhum argumento passa por interpretação).
@@ -43,7 +51,12 @@ supabase(["db", "dump", ...remote, "--data-only", "--use-copy", "-f", dataFile],
 
 const last = fromLocal
   ? lastMigration()
-  : (parseMigrationList(supabase(["migration", "list", "--remote"]))
+  : (parseMigrationList(
+      supabase(["migration", "list", "--remote", "--output-format", "json"], {
+        // A senha, se o CLI pedir de novo, é digitada no terminal (revisão da 10b, B7).
+        stdio: ["inherit", "pipe", "inherit"],
+      }),
+    )
       .migrations.map((m) => (m.remote ?? "").trim())
       .filter(Boolean)
       .sort()

@@ -81,8 +81,17 @@ for (const [name, { command }] of Object.entries(JOBS)) {
   check(ok, `${name}: o comando roda como postgres sem erro`);
 }
 
+// 2b. Antes das migrations (uma das funções faltando), o arquivo para com erro e não agenda nada.
+let refused = false;
+try {
+  inRollback(`drop function public.purge_old_alerts();\n${schedules}`, "select 1;");
+} catch {
+  refused = true;
+}
+check(refused, "sem uma das funções (antes das migrations), o arquivo para com erro");
+
 // 3. Primeiro Super Admin: e-mail confirmado vira admin; e-mail inexistente não grava nada.
-const withEmail = (email) => superAdmin.replace("TROQUE-PELO-SEU-EMAIL", email);
+const withEmail = (email) => superAdmin.replaceAll("TROQUE-PELO-SEU-EMAIL", email);
 const added = inRollback(
   withEmail("demo.dono@beltflow.test"),
   "select count(*) from public.platform_admins a join auth.users u on u.id = a.user_id where u.email = 'demo.dono@beltflow.test';",
@@ -94,6 +103,11 @@ const none = inRollback(
   "select count(*) from public.platform_admins;",
 );
 check(none === before, "e-mail que não existe não grava nada");
+const upper = inRollback(
+  withEmail("Demo.Dono@BeltFlow.test"),
+  "select count(*) from public.platform_admins a join auth.users u on u.id = a.user_id where u.email = 'demo.dono@beltflow.test';",
+);
+check(upper === "1", "o e-mail com maiúsculas também encontra a conta");
 check(superAdmin.includes("TROQUE-PELO-SEU-EMAIL"), "o arquivo não traz e-mail de verdade");
 
 // Nada ficou gravado.

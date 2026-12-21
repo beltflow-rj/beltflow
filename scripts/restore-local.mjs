@@ -60,10 +60,21 @@ const sql = readFileSync(dataFile, "utf8");
 // (inclusive os que bloqueiam TRUNCATE em registro imutável) nem as chaves estrangeiras disparam.
 const tables = [...new Set([...sql.matchAll(/^COPY ("[^"]+"\."[^"]+")/gm)].map((m) => m[1]))];
 const truncate = tables.length ? `truncate table ${tables.join(", ")};\n` : "";
-psql(null, {
-  user: "supabase_admin",
-  input: `begin;\nset session_replication_role = replica;\n${truncate}${sql}\nset session_replication_role = origin;\ncommit;\n`,
-});
+try {
+  psql(null, {
+    user: "supabase_admin",
+    quietErrors: true,
+    input: `begin;\nset session_replication_role = replica;\n${truncate}${sql}\nset session_replication_role = origin;\ncommit;\n`,
+  });
+} catch (error) {
+  // Nunca a mensagem inteira: com dados reais, ela traria a linha que falhou. Só o código do erro e
+  // a última tabela que o psql começou a carregar (revisão de segurança da 10b, M1).
+  const stderr = String(error?.stderr ?? "");
+  const code = /ERROR:\s+([0-9A-Z]{5})/.exec(stderr)?.[1] ?? "desconhecido";
+  console.error(`A carga falhou (código ${code}). Nada foi gravado: a transação foi desfeita.`);
+  console.error("Veja em docs/OPERATIONS.md o que fazer quando o esquema da nuvem é mais novo.");
+  process.exit(1);
+}
 
 say("Conferindo as contagens ...");
 const now = countRows();

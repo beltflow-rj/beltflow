@@ -44,7 +44,10 @@ async function get(pathname) {
   return { status: res.status, headers, body };
 }
 
-const ERROR_PAGE = /Internal Server Error|Application error: a server-side exception/i;
+// Inclui a página de erro do próprio app (src/app/error.tsx mostra o "Código do erro"), que pode
+// sair com 200 depois do streaming (revisão de segurança da 10b, B2).
+const ERROR_PAGE =
+  /Internal Server Error|Application error: a server-side exception|Código do erro/i;
 
 for (const pathname of ["/login", "/"]) {
   const res = await get(pathname);
@@ -81,6 +84,10 @@ if (site) {
     /no-store/.test(published.headers["cache-control"] ?? ""),
     `site ${site} sem cache (no-store)`,
   );
+  report(!ERROR_PAGE.test(published.body), `site ${site} sem página de erro`);
+  for (const { name, ok } of checkSecurityHeaders(published.headers, { https })) {
+    report(ok, `site ${site}: ${name}`);
+  }
 }
 
 console.log(`\n${problems === 0 ? "Produção conferida." : `${problems} problema(s).`}`);

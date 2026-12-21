@@ -10,6 +10,7 @@ import {
   LOCAL_SECRET_KEY_SHA256,
   migrationVersions,
   parseMigrationList,
+  PRODUCTION_SITE_URL,
 } from "../../scripts/lib/cloud-checks.mjs";
 
 // Sprint 10b (P3 e P4): as conferências do cloud-preflight e do smoke-cloud. Valores fictícios.
@@ -83,6 +84,25 @@ describe("checkCloudEnv", () => {
     ]);
   });
 
+  it("com o projeto ligado e a URL de produção, chaves de outro projeto e prévia falham (10b, M3)", () => {
+    const expected = { projectRef: "abcdefghijklmnopqrst", siteUrl: PRODUCTION_SITE_URL };
+    const fail = (env: Record<string, string>) =>
+      checkCloudEnv(env, expected)
+        .filter((r) => !r.ok)
+        .map((r) => r.name);
+    expect(fail({ ...GOOD, NEXT_PUBLIC_SITE_URL: PRODUCTION_SITE_URL })).toEqual([]);
+    expect(
+      fail({
+        ...GOOD,
+        NEXT_PUBLIC_SITE_URL: PRODUCTION_SITE_URL,
+        NEXT_PUBLIC_SUPABASE_URL: "https://zzzzzzzzzzzzzzzzzzzz.supabase.co",
+      }),
+    ).toEqual(["projeto ligado"]);
+    expect(
+      fail({ ...GOOD, NEXT_PUBLIC_SITE_URL: "https://beltflow-git-develop-x.vercel.app" }),
+    ).toEqual(["URL de produção"]);
+  });
+
   it("nenhum resultado traz o valor de uma variável", () => {
     const env = { ...GOOD, SUPABASE_SECRET_KEY: FAKE_LOCAL_KEY };
     const text = JSON.stringify(checkCloudEnv(env, { localSecretKeySha256 }));
@@ -116,6 +136,12 @@ describe("migrations", () => {
       { local: "20261231000400", remote: "" },
     ]);
     expect(() => parseMigrationList("nada aqui")).toThrow();
+    // Barra no começo da linha: as colunas vêm do cabeçalho, não da posição (10b, B1).
+    const leading = parseMigrationList(
+      "| Local | Remote | Time |\n|---|---|---|\n| 20261231000400 |  | 2026-12-31 |\n",
+    );
+    expect(leading.migrations).toEqual([{ local: "20261231000400", remote: "" }]);
+    expect(() => parseMigrationList("| 20261231000400 | 20261231000400 |")).toThrow();
   });
 
   it("banco igual ao repositório passa; faltando ou sobrando falha", () => {

@@ -21,6 +21,7 @@ import {
   checkMigrations,
   migrationVersions,
   parseMigrationList,
+  PRODUCTION_SITE_URL,
 } from "./lib/cloud-checks.mjs";
 
 const args = process.argv.slice(2);
@@ -31,6 +32,7 @@ const option = (name) => {
 const envFile = option("--env-file");
 const target = option("--target") ?? "remote";
 const skipMigrations = args.includes("--skip-migrations");
+const preview = args.includes("--preview");
 
 if (!envFile) {
   console.error("Informe o arquivo com as variáveis da nuvem: --env-file <arquivo>.");
@@ -64,27 +66,51 @@ const report = (ok, what, why = "") => {
 };
 
 console.log("Variáveis de ambiente");
-for (const { name, ok, why } of checkCloudEnv(readEnvFile(envFile))) report(ok, name, why);
+// O projeto ligado pelo `supabase link` (o CLI guarda o ref em supabase/.temp/project-ref). No alvo
+// remoto, a URL do Supabase das variáveis tem de ser a desse projeto, e a URL do app a de produção
+// (sem --preview): chaves do beltflow-dev não passam por chaves da produção (revisão da 10b, M3).
+let projectRef;
+if (target === "remote") {
+  try {
+    projectRef = readFileSync(path.join("supabase", ".temp", "project-ref"), "utf8").trim();
+  } catch {
+    report(false, "projeto ligado", "rode antes `npx supabase link --project-ref <ref>`");
+  }
+}
+const expected = {
+  ...(projectRef ? { projectRef } : {}),
+  ...(preview ? {} : { siteUrl: PRODUCTION_SITE_URL }),
+};
+for (const { name, ok, why } of checkCloudEnv(readEnvFile(envFile), expected)) {
+  report(ok, name, why);
+}
 
 if (!skipMigrations) {
   console.log("\nMigrations");
   const repo = migrationVersions(readdirSync(path.join(process.cwd(), "supabase", "migrations")));
   let listed;
   try {
-    // O CLI do Supabase do projeto (node_modules), sem shell: a saída sai em JSON quando não é
-    // um terminal; a tabela também é lida (parseMigrationList).
+    // O CLI do Supabase do projeto (node_modules), sem shell, com a saída em JSON (a tabela também
+    // é lida, pelo cabeçalho). Sem SUPABASE_DB_PASSWORD, o próprio CLI pede a senha no terminal.
     const cli = path.join(process.cwd(), "node_modules", "supabase", "dist", "supabase.js");
     const out = execFileSync(
       process.execPath,
-      [cli, "migration", "list", ...(target === "remote" ? ["--remote"] : [])],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      [
+        cli,
+        "migration",
+        "list",
+        ...(target === "remote" ? ["--remote"] : []),
+        "--output-format",
+        "json",
+      ],
+      { encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
     );
     listed = parseMigrationList(out);
   } catch {
     report(
       false,
       "supabase migration list",
-      "não consegui ler a lista (o projeto está ligado? a senha do banco está em SUPABASE_DB_PASSWORD?)",
+      "não consegui ler a lista (o projeto está ligado? a senha do banco está certa?)",
     );
   }
   if (listed) {

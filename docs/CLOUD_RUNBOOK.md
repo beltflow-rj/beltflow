@@ -8,7 +8,9 @@
 > - Cada publicação só acontece com o seu "pode".
 > - Os nomes de menus dos painéis mudam com o tempo. Se um caminho daqui não bater, procure pelo nome da opção e anote a correção neste arquivo.
 
-**Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts e confere.
+**Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não pedem senha e confere.
+
+**Senhas e dados reais (revisão de segurança da 10b):** os comandos que pedem a senha do banco (`supabase link`, `db push`, `cloud:backup`, `restore-local` com dados reais) rodam no **seu** terminal. O CLI pede a senha ali, e Claude só lê a saída. Nunca cole senha nem dado de aluno no chat.
 
 ## 0. Antes do dia (só você)
 
@@ -41,10 +43,10 @@ LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomByt
 
 | # | Quem | Passo | Conferência |
 |---|---|---|---|
-| 2.1 | Claude | `npx supabase link --project-ref <ref-do-beltflow-prod>` (pede a senha do banco: você digita no terminal) | "Finished supabase link" |
+| 2.1 | Você, no seu terminal | `npx supabase link --project-ref <ref-do-beltflow-prod>`. O CLI pede a senha do banco: digite ali, nunca no chat | "Finished supabase link"; Claude lê só essa saída |
 | 2.2 | Claude | `npm run cloud:preflight -- --env-file .env.cloud.local --skip-migrations` | Variáveis: todas "ok" |
-| 2.3 | Claude, com o seu "pode" | `npx supabase db push --remote --dry-run` e, depois de ver a lista, `npx supabase db push --remote`. **Nunca** o `seed.sql` | As 44 migrations aplicadas (ou mais, se houver novas) |
-| 2.4 | Claude | `npm run cloud:preflight -- --env-file .env.cloud.local` | Variáveis e migrations: "Pronto para publicar." |
+| 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI pede a senha no terminal). **Nunca** o `seed.sql` | As 44 migrations aplicadas (ou mais, se houver novas) |
+| 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file .env.cloud.local` (o CLI pede a senha do banco para ler as migrations) | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
 | 2.5 | Você | Painel → Database → Extensions: confirmar que dá para ligar `pg_cron`. Depois, no SQL Editor, colar e rodar `supabase/production/01_schedules.sql` | A última consulta lista os 3 agendamentos ativos, do `postgres` |
 | 2.6 | Você | Rodar o Security Advisor (painel → Advisors) | Copiar o resultado para o relatório. Esperado: só os avisos já conhecidos (`pg_net`) |
 
@@ -84,9 +86,9 @@ LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomByt
 | # | Quem | Passo | Esperado |
 |---|---|---|---|
 | 6.1 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app` | "Produção conferida." |
-| 6.2 | Você | Criar a sua conta no app, pelo cadastro, com o seu e-mail | O e-mail em português chega pelo domínio da BeltFlow; o link confirma e entra |
-| 6.3 | Você | No SQL Editor, rodar `supabase/production/02_first_super_admin.sql` com o seu e-mail no lugar indicado (não salvar o arquivo com ele) | A conferência lista o seu e-mail |
-| 6.4 | Você | "Esqueci a senha" na tela de entrada | O e-mail chega e a senha nova funciona |
+| 6.2 | Você | Criar a sua conta no app, pelo cadastro, com o seu e-mail. **Abra o link do e-mail em OUTRO aparelho** (cadastro no computador, link no celular) | O e-mail em português chega pelo domínio da BeltFlow; o link confirma nos dois casos. Se no outro aparelho der "link inválido", avise: o modelo troca para o link direto do app (`token_hash`), que a rota `/auth/confirm` já aceita |
+| 6.3 | Você | No SQL Editor, rodar `supabase/production/02_first_super_admin.sql` com o seu e-mail nos dois lugares indicados (não salvar o arquivo com ele) | A conferência lista o seu e-mail e o id; confira que é a sua conta antes de seguir |
+| 6.4 | Você | "Esqueci a senha" na tela de entrada; abra o link no celular | O e-mail chega e a senha nova funciona, também abrindo em outro aparelho (mesma observação do 6.2) |
 | 6.5 | Você e Claude | Plataforma → criar a academia do piloto; convidar o mestre como dono; ele aceita | O mestre entra na academia dele |
 | 6.6 | Você e Claude | Numa academia de teste: cadastrar um aluno fictício, aprovar uma graduação, gerar o certificado em PDF, publicar o site e importar uma planilha pequena fictícia | Tudo funciona; o site responde |
 | 6.7 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug-do-site-de-teste>` | Site 200 e sem cache |
@@ -94,9 +96,9 @@ LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomByt
 
 ## 7. Backup testado (D-10b-6)
 
-1. Você define a senha do banco só no terminal (`$env:SUPABASE_DB_PASSWORD = "<senha>"`). Eu rodo `npm run cloud:backup`.
-2. Eu rodo `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`, que confere as contagens.
-3. Anotar data, tempo e resultado em `docs/OPERATIONS.md`. Depois: `Remove-Item Env:SUPABASE_DB_PASSWORD` e `npm run db:reset`.
+1. **No seu terminal**, rode `npm run cloud:backup`. O CLI pede a senha do banco ali (não use `$env:SUPABASE_DB_PASSWORD = "..."`: o PowerShell guarda o que você digita no histórico).
+2. **No seu terminal também**, rode `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Ele apaga o banco local, carrega a cópia e confere as contagens. Se a carga falhar, aparece só o código do erro, nunca a linha do aluno. **Claude não roda a restauração dos dados reais**: só lê o resumo final ("Restaurado e conferido: N tabelas, M linhas").
+3. Anotar data, tempo e resultado em `docs/OPERATIONS.md`. Depois: `npm run db:reset` (volta ao seed fictício) e apagar a pasta `backups/cloud-<data>` quando não precisar mais.
 
 ## 8. Proteção das branches (você, no GitHub)
 
