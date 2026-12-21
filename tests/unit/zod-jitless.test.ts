@@ -8,16 +8,16 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
 describe("Zod sem eval no navegador", () => {
-  it("o componente liga o jitless no escopo do módulo e é de cliente", () => {
-    const source = read("src/components/zod-jitless.tsx");
-    expect(source.startsWith('"use client";')).toBe(true);
+  it("instrumentation-client liga o jitless no escopo do módulo, antes da hidratação", () => {
+    const source = read("src/instrumentation-client.ts");
     expect(source).toMatch(/^z\.config\(\{ jitless: true \}\);$/m);
+    // Só código síncrono no topo vale antes da hidratação (docs do Next).
+    expect(source).not.toMatch(/\bawait\b|import\(/);
   });
 
-  it("o layout raiz monta o componente (vale para app, portal, plataforma e site)", () => {
+  it("o componente antigo saiu do layout (a ordem de carga dos módulos não garantia nada)", () => {
     const layout = read("src/app/layout.tsx");
-    expect(layout).toContain('from "@/components/zod-jitless"');
-    expect(layout).toContain("<ZodJitless />");
+    expect(layout).not.toContain("ZodJitless");
   });
 
   it("a CSP de produção continua sem unsafe-eval", () => {

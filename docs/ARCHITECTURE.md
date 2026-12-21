@@ -75,6 +75,14 @@ Decisão sobre route groups: a área autenticada usa o segmento explícito `/app
 - **Somente leitura:** o banco recusa a escrita da academia suspensa (`academy_suspended`). No app, o layout passa `readOnly` às telas: as ações de criar somem e os botões que gravam viram o aviso (`src/components/app/academy-read-only.tsx`).
 - **Leitura:** `src/lib/data/platform-billing.ts` e `subscription.ts` validam o retorno das RPCs com Zod; o cliente vai sem tipo (`untyped`) nessas chamadas por causa dos auxiliares genéricos, com a validação no lugar.
 
+## Pronto para o piloto (Sprint 10a)
+- **Importar alunos:** o navegador manda o CSV; o servidor lê (`src/lib/import/csv.ts`, leitor próprio, até 1 MB, 1.000 linhas e 100 colunas), liga as colunas e normaliza (`src/lib/import/students.ts`), e o banco valida tudo de novo em `import_students`. A mesma função faz a prévia (`p_commit = false`, nada gravado) e a gravação (uma transação, trava por academia). O arquivo nunca é guardado.
+- **Exportar dados:** `export_academy_data` (só o dono, também na suspensa) devolve um JSON por assunto; o servidor monta os CSVs (`src/lib/export/csv.ts`, `;`, UTF-8 com BOM, proteção contra fórmula, tudo com vírgula entre aspas) e um ZIP próprio (`src/lib/export/zip.ts`, método STORE), entregue pela rota `POST /app/<slug>/settings/export/download` com `no-store`. Nenhuma biblioteca nova.
+- **Portas de papel:** `private.require_role` (grava, com o guarda da suspensa), `require_read_role` (lê), `require_privacy_role` (pedidos LGPD) e, na 10a, `require_unguarded_role` (exportar, mandar mensagem e dispensar os primeiros passos, que valem também na suspensa). O espelho de papéis (`tests/unit/db-mirror.test.ts`) compara as quatro com `can.*`.
+- **Limite de tentativas:** `private.consume_rate_limit` (janela fixa no banco, sem serviço externo).
+- **CSP:** nonce por requisição no `src/proxy.ts` (`src/lib/http/csp.ts`), `script-src 'self' 'nonce-…' 'strict-dynamic'`; por isso todo o app é dinâmico (`export const dynamic = "force-dynamic"` no layout raiz). O Zod roda em modo `jitless` no navegador (`src/instrumentation-client.ts`, que roda antes da hidratação) para o teste de eval dele não gerar violação. Os E2E falham em qualquer violação (`tests/e2e/fixtures.ts`).
+- **Erros:** `src/instrumentation.ts` (`onRequestError`) registra o código do erro (o `digest` do Next), o método, o caminho sem query e o tipo; as telas de erro mostram o mesmo código e abrem o "Fale com a BeltFlow".
+
 ## Chamada: gravação otimista com fila (Sprint 03)
 A chamada é a tela mais usada no tatame, com conexão ruim. O desenho:
 1. **Cada toque aparece na hora** (estado otimista) e entra numa fila de envio no navegador (`createRollSender`, em `src/components/classes/roll-state.ts`, sem React e testado à parte). A fila manda **uma requisição por vez**, como o Next faz com as Server Actions; o que chega durante um envio sai junto no próximo, até 300 marcações.
