@@ -388,6 +388,10 @@ export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
 /** As chaves que o banco põe no `duplicate` (repetida no arquivo ou já cadastrada, UX-M1). */
 export const DUPLICATE_IN_FILE = "import_duplicate_in_file";
 export const DUPLICATE_EXISTING = "import_duplicate_existing";
+/** Menor com responsável que não é legal (avô/avó, outro): entra inativo (D-S2-4, revisão da 10a). */
+export const GUARDIAN_NOT_LEGAL = "import_guardian_not_legal";
+/** Responsável já cadastrado na academia com o mesmo e-mail: é reaproveitado, sem mudar a ficha. */
+export const GUARDIAN_EXISTING = "import_guardian_existing";
 
 /**
  * Como a tela separa as linhas: o `duplicate` do banco vira "já cadastrado" ou "repetido na
@@ -467,8 +471,16 @@ export function importRowLabel(
 ): string {
   switch (importRowKind(result)) {
     case "create":
+      if (result.errorKey === GUARDIAN_EXISTING)
+        return done
+          ? "Criado, com o responsável que já estava cadastrado"
+          : "Será criado, com o responsável que já está cadastrado";
       return done ? "Criado" : "Será criado";
     case "create_inactive_minor":
+      if (result.errorKey === GUARDIAN_NOT_LEGAL)
+        return done
+          ? "Criado inativo (avô, avó ou outro parentesco não é responsável legal)"
+          : "Avô, avó ou outro parentesco não é responsável legal: entra inativo";
       return done
         ? "Criado inativo (menor sem responsável legal)"
         : "Menor sem responsável legal: entra inativo";

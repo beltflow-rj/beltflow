@@ -297,6 +297,11 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   // Outcome `duplicate`: a tela mostra "Repetido na planilha" ou "Já cadastrado" (UX-M1).
   import_duplicate_in_file: "Repetido na planilha (pulado).",
   import_duplicate_existing: "Já cadastrado na academia (pulado).",
+  import_row_invalid: "Linha ilegível. Confira se ela segue as colunas do modelo.",
+  import_guardian_not_legal:
+    "Avô, avó ou outro parentesco não é responsável legal: o menor entra inativo até ter um.",
+  import_guardian_existing:
+    "Responsável já cadastrado na academia: será vinculado, sem mudar a ficha.",
   // O tempo da exportação esgotou (código 57014 do Postgres), traduzido pela rota de download.
   export_too_large:
     "A academia tem dados demais para exportar de uma vez. Fale com a equipe BeltFlow para receber os dados por partes.",

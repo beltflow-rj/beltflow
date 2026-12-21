@@ -8,6 +8,8 @@ import {
   degreeWarning,
   DUPLICATE_EXISTING,
   DUPLICATE_IN_FILE,
+  GUARDIAN_EXISTING,
+  GUARDIAN_NOT_LEGAL,
   importRowDetails,
   importRowLabel,
   importRowMessages,
@@ -309,6 +311,22 @@ describe("repetidos (UX-M1)", () => {
     expect(importRowLabel(annotated[2]!, false, (n) => n + 1)).toBe(
       "Repetido na planilha, igual à linha 2 (pulado)",
     );
+  });
+
+  it("nas linhas que entram, a chave explica o responsável (não legal, já cadastrado)", () => {
+    expect(importRowLabel(result(1, "create_inactive_minor", GUARDIAN_NOT_LEGAL), false)).toBe(
+      "Avô, avó ou outro parentesco não é responsável legal: entra inativo",
+    );
+    expect(importRowLabel(result(1, "create_inactive_minor"), false)).toBe(
+      "Menor sem responsável legal: entra inativo",
+    );
+    expect(importRowLabel(result(1, "create", GUARDIAN_EXISTING), true)).toBe(
+      "Criado, com o responsável que já estava cadastrado",
+    );
+    expect(importCounts([result(1, "create", GUARDIAN_EXISTING)])).toMatchObject({
+      create: 1,
+      error: 0,
+    });
   });
 
   it("sem a chave, a repetição no arquivo é deduzida da ordem", () => {
