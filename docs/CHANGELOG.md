@@ -1,5 +1,24 @@
 # Changelog
 
+## Não lançado — Sprint 10a: pronto para o piloto
+### Adicionado
+- **Importar planilha de alunos** (`/app/<slug>/students/import`, dono e admin): modelo CSV, ligação de colunas, prévia linha por linha (faixa, grau, situação, responsável, repetidos, erros), gravação numa transação só e resultado em CSV. O arquivo não é guardado.
+- **Exportar os dados da academia** (`/app/<slug>/settings/export`, só o dono, também na suspensa): ZIP com os CSVs e o `LEIAME.txt`, valores em reais e datas `dd/mm/aaaa`, 3 por hora.
+- **Primeiros passos** no início para dono e admin de uma academia nova.
+- **Fale com a BeltFlow** no menu do app e **Plataforma → Mensagens** (`/platform/messages`).
+- **Código do erro** nas telas de erro e no log do servidor (`src/instrumentation.ts`).
+- **Operação:** `scripts/backup-local.mjs` e `scripts/restore-local.mjs`, `docs/OPERATIONS.md`, `docs/PILOT_TRAINING.md`.
+- **Banco:** `student_imports`, `data_exports`, `onboarding_dismissals`, `support_messages`, `private.action_rate_limits`; migrations `20261231000100` e `000200`; seed com a Academia Começo (`nova.dono@beltflow.test`).
+### Mudado
+- Todo o app é renderizado na hora (`force-dynamic`), por causa do nonce da CSP; o Zod roda sem eval no navegador (`src/instrumentation-client.ts`).
+- O limite de corpo das Server Actions passou de 1 MB para 3 MB (importação).
+- `create_invitation` e `create_portal_invitation` ganharam limite de 30 convites por hora por academia.
+### Segurança
+- **CSP** com nonce por requisição e `strict-dynamic`; o modo de relatório não vale na produção da Vercel.
+- **Limite de tentativas** no banco; leitor de CSV com teto de tamanho, linhas e colunas; CSV exportado protegido contra fórmula; exportação só pelo dono, por POST do próprio site, sem fotos, tokens nem IP.
+### Testes
+- pgTAP 42 a 45 (e o 40 com as exceções novas), sabotagens S541 em diante, mutações M62 em diante, `supabase/tests/perf/student_import.mjs` e `data_export.mjs`, E2E `pilot` e `pilot-mobile`, e o fixture que falha qualquer spec com violação de CSP. Relatório: `docs/sprints/SPRINT_10A.md`.
+
 ## Não lançado — Sprint 09a: assinaturas da BeltFlow com cobrança manual (integrada em `develop` pelo PR #17, 20/12/2026)
 ### Adicionado
 - **Planos** Belt Start, Pro e Elite (R$ 79,90 / 149,90 / 299,90; 50 / 200 / 500 alunos ativos), versionados; a assinatura guarda o preço contratado.

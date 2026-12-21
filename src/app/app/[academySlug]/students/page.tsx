@@ -1,9 +1,19 @@
-import { Archive, ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
+import { StudentsEmptyText } from "@/components/import/students-empty-text";
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import {
@@ -156,9 +166,22 @@ export default async function StudentsPage({
           </>
         }
         action={
-          can.editStudents(membership.role) ? (
-            <ActionLink href={`${base}/new`}>Novo aluno</ActionLink>
-          ) : null
+          <>
+            {/* Importar planilha (Sprint 10a): dono e admin; some na academia suspensa (09a). */}
+            {can.importStudents(membership.role) ? (
+              <WritableOnly>
+                <Button asChild variant="outline" className="bg-card h-12 rounded-full px-5">
+                  <Link href={`${base}/import`}>
+                    <FileUp aria-hidden />
+                    Importar planilha
+                  </Link>
+                </Button>
+              </WritableOnly>
+            ) : null}
+            {can.editStudents(membership.role) ? (
+              <ActionLink href={`${base}/new`}>Novo aluno</ActionLink>
+            ) : null}
+          </>
         }
       />
 
@@ -243,13 +266,15 @@ export default async function StudentsPage({
                 : "Nenhum aluno cadastrado ainda."
           }
           description={
-            q || status || portal
-              ? "Confira a busca ou mostre todos os alunos."
-              : archived
-                ? "Quando um aluno for arquivado, ele aparece aqui."
-                : can.editStudents(membership.role)
-                  ? "Cadastre o primeiro aluno para começar."
-                  : "Quando a equipe cadastrar alunos, eles aparecem aqui."
+            q || status || portal ? (
+              "Confira a busca ou mostre todos os alunos."
+            ) : archived ? (
+              "Quando um aluno for arquivado, ele aparece aqui."
+            ) : can.editStudents(membership.role) ? (
+              <StudentsEmptyText canImport={can.importStudents(membership.role)} />
+            ) : (
+              "Quando a equipe cadastrar alunos, eles aparecem aqui."
+            )
           }
           action={
             q || status || portal ? (

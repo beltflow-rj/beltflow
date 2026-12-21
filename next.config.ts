@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
-// Cabeçalhos de segurança aplicados a todas as rotas.
-// CSP completa fica para a sprint de endurecimento (ver docs/SECURITY.md).
+// Cabeçalhos de segurança aplicados a todas as rotas. A Content Security Policy (Sprint 10a) não fica
+// aqui: ela tem um nonce novo a cada requisição e é montada no proxy (src/proxy.ts e
+// src/lib/http/csp.ts, onde está o que ela permite e por quê).
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -15,8 +16,13 @@ const nextConfig: NextConfig = {
   // renderização dinâmica evita qualquer risco de cache compartilhado entre academias.
   cacheComponents: false,
   poweredByHeader: false,
-  // Corpo das Server Actions no padrão do Next (1 MB). A foto chega já reduzida pelo navegador
-  // e a ação aceita até PHOTO_MAX_BYTES (900 KB), abaixo desse limite com folga para o multipart.
+  // Corpo das Server Actions: 3 MB (o padrão do Next é 1 MB). A importação de alunos (Sprint 10a)
+  // manda a planilha de até 1 MB e, na confirmação, as até 1.000 linhas já normalizadas em JSON, que
+  // passam de 1 MB com o multipart. Cada ação confere o próprio teto: a foto continua até
+  // PHOTO_MAX_BYTES (900 KB), a planilha até CSV_MAX_BYTES (1 MB) e o JSON até IMPORT_JSON_MAX_CHARS.
+  experimental: {
+    serverActions: { bodySizeLimit: "3mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

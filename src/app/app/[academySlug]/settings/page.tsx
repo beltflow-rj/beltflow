@@ -2,6 +2,7 @@ import {
   ArrowUpRight,
   Award,
   BellRing,
+  FileArchive,
   Globe,
   GraduationCap,
   History,
@@ -181,6 +182,15 @@ export default async function SettingsPage({ params }: PageProps<"/app/[academyS
                 tone="orange"
                 title="Assinatura"
                 text="Plano da BeltFlow, situação, faturas e como pagar. Só você, o dono, vê."
+              />
+            ) : null}
+            {can.exportAcademyData(role) ? (
+              <ShortcutCard
+                href={`${base}/settings/export`}
+                icon={<FileArchive />}
+                tone="navy"
+                title="Exportar dados"
+                text="Baixe uma cópia dos dados da academia: alunos, presenças, graduações e mensalidades. Só você, o dono, pode."
               />
             ) : null}
             {can.seeAudit(role) ? (

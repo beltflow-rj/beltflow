@@ -466,3 +466,27 @@ Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da r
 | Permissão nova | `can.seeBillingBanner` (todos os papéis), espelho de `academy_billing_banner` |
 | Formulários | O app exige motivo de 3 a 300 caracteres, pagamento até hoje e desconto com fim no futuro |
 
+
+## Sprint 10 — plano aprovado (20/12/2026)
+Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/2026 com todas as recomendações** ("Aprovo com todas").
+| # | Decisão |
+|---|---|
+| D-S10-0 a D-S10-8 | Todas com a recomendação do plano: 10a agora no local e 10b (nuvem e `main`) com a data do piloto marcada; importação por CSV com modelo e ligação de colunas, sem `.xlsx`; menor sem responsável na planilha entra como inativo, com aviso na prévia; importar: dono e administrador; exportar: só o dono; a importação traz só cadastro e faixa atual; duplicado (mesmo nome e mesma data de nascimento) é pulado, nunca sobrescrito; fotos e PDFs fora da exportação; monitoramento só pelo log do servidor por ora; mensagens do "Fale com a BeltFlow" lidas só pela plataforma, sem e-mail |
+
+## Sprint 10a — pronto para o piloto (decisões tomadas sem o fundador, 21/12/2026, **para o fundador confirmar**)
+| Tema | Decisão |
+|---|---|
+| Responder o "Fale com a BeltFlow" | A equipe BeltFlow vê o **e-mail de acesso** de quem mandou e responde por e-mail, fora do app; a folha avisa isso. Não há resposta dentro do app na 10a (UX-M7) |
+| Responsável legal na planilha | Só "mãe", "pai" e "responsável legal" contam como responsável legal (parentesco vazio também, como diz o modelo). "Avô/avó" e "Outro" são vinculados sem a marca de legal e o menor entra **inativo** (D-S2-4); a prévia explica o motivo |
+| Responsável que já existe | Mesmo e-mail (sem maiúsculas) na academia: o responsável é reaproveitado, sem mudar a ficha dele; sem e-mail, a importação cria um novo |
+| Linha de exemplo do modelo | Reconhecida (todos os campos iguais aos do modelo) e ignorada, com aviso na prévia |
+| "Dados da academia preenchidos" (primeiros passos) | Telefone, cidade e UF nas configurações |
+| "Regra de graduação revisada" (primeiros passos) | Quando a regra de faixas foi salva pelo menos uma vez (`belt_systems.reviewed_at`) |
+| Valores e datas na exportação | Valores em reais (`150,00`, "Valor (R$)"), datas `dd/mm/aaaa`, data e hora no horário de Brasília; situação, faixa e parentesco saem com o código do sistema (o `LEIAME.txt` explica). Entram também os textos livres que são da própria academia (observação da graduação, referência do pagamento, mensagem do interessado) |
+| Tamanho da exportação | Aceito para o piloto: até cerca de 300 mil presenças a exportação sai em menos de 6 s; perto de 400 mil o banco corta pelo tempo (8 s) e a tela pede para falar com a BeltFlow. Exportar por partes fica para depois do piloto |
+| Limite de corpo das Server Actions | 3 MB para todas (o Next só tem o limite global), por causa da planilha de 1 MB mais a confirmação; cada ação continua com o próprio teto no esquema (SEG-B3) |
+| Limite de tentativas | Janela fixa por hora (SEG-B4): na virada da hora passam até o dobro; tentativa que falha no fim não conta |
+| Estilos na CSP | `style-src 'unsafe-inline'` (o React põe `style="…"` e o Radix insere `<style>` sem nonce); a proteção contra XSS fica no `script-src` com nonce e `strict-dynamic` |
+| Páginas dinâmicas | Todo o app passa a ser dinâmico (`force-dynamic` no layout raiz), porque a página pré-gerada no build sairia sem o nonce da CSP |
+| Zod no navegador | Modo `jitless` (sem eval), para a CSP não registrar violação |
+| Página "não encontrada" com HTTP 200 | Aceito: é o comportamento do Next com `loading.tsx` (a resposta começa antes do `notFound()`); a página leva `noindex`, e as travas por papel no layout dão 404 de verdade |

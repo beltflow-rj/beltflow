@@ -1,0 +1,63 @@
+// Auxiliares dos scripts de backup e restauração do banco LOCAL (container supabase_db_beltflow).
+import { execFileSync } from "node:child_process";
+
+export const CONTAINER = "supabase_db_beltflow";
+
+/**
+ * Roda SQL no banco local e devolve a saída sem alinhamento (`-At`). Por padrão como `postgres`; a
+ * carga da restauração usa `supabase_admin` (superusuário do container local), porque as tabelas do
+ * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las.
+ */
+export function psql(sql, { input, user = "postgres" } = {}) {
+  const args = [
+    "exec",
+    "-i",
+    CONTAINER,
+    "psql",
+    "-U",
+    user,
+    "-d",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-At",
+  ];
+  if (sql) args.push("-c", sql);
+  return execFileSync("docker", args, {
+    input,
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024 * 512,
+  });
+}
+
+/** Schemas cujas tabelas entram na conferência: dados da BeltFlow, contas e arquivos. */
+const SCHEMAS = ["public", "private", "auth", "storage"];
+
+/** Contagem de linhas de cada tabela, em "schema.tabela" → número. */
+export function countRows() {
+  const list = SCHEMAS.map((s) => `'${s}'`).join(", ");
+  const out = psql(`
+    select t.table_schema || '.' || t.table_name || '|' ||
+      (xpath('/row/c/text()', query_to_xml(
+        format('select count(*) as c from %I.%I', t.table_schema, t.table_name), false, true, '')))[1]::text
+    from information_schema.tables t
+    where t.table_type = 'BASE TABLE' and t.table_schema in (${list})
+    order by 1;`);
+  const counts = {};
+  for (const line of out.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [name, n] = line.split("|");
+    counts[name] = Number(n);
+  }
+  return counts;
+}
+
+/** Versão da última migration aplicada no banco local. */
+export function lastMigration() {
+  return psql("select max(version) from supabase_migrations.schema_migrations;").trim();
+}
+
+/** Mensagem de progresso na saída padrão (o lint do projeto só permite console.warn/error). */
+export function say(message) {
+  process.stdout.write(`${message}\n`);
+}

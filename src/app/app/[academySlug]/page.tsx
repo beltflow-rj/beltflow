@@ -11,6 +11,8 @@ import { DaySlotSummary } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards";
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
+import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
+import { OnboardingCard } from "@/components/onboarding/onboarding-card";
 import { hasDashboard } from "@/components/finance/dashboard/model";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +24,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { alertPath } from "@/lib/actions/domain";
+import { dismissOnboardingAction } from "@/features/onboarding/actions";
 import { todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
@@ -30,6 +33,7 @@ import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import { type DaySlot, listDaySlots } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
+import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { financePath } from "@/lib/finance/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
@@ -61,7 +65,8 @@ async function todaySlots(
 /**
  * Visão geral (design v2): cabeçalho com a ação principal, o cartão de destaque com a saudação e a
  * ação do momento, a agenda de hoje, o painel da academia (dono, admin e financeiro) e os cards de
- * graduação e equipe. Mesmos dados e permissões de antes: só a apresentação mudou.
+ * graduação e equipe. Mesmos dados e permissões de antes: só a apresentação mudou. Para dono e
+ * admin, os "Primeiros passos" (Sprint 10a) logo abaixo do cabeçalho, enquanto houver passo por fazer.
  */
 export default async function AcademyHomePage({ params }: PageProps<"/app/[academySlug]">) {
   const { academySlug } = await params;
@@ -91,15 +96,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           }),
       )
     : null;
-  const [team, activeStudents, experimentalStudents, today, leads, openAlerts] = await Promise.all([
-    getTeam(academy.id),
-    dashboard ? 0 : countStudents(academy.id, "active"),
-    dashboard ? 0 : countStudents(academy.id, "experimental"),
-    todaySlots(academy.id, role, now),
-    seeLeads ? loadSection(getLeadsSummary(academy.id)) : null,
-    alerts,
-  ]);
+  // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
+  const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
+    await Promise.all([
+      getTeam(academy.id),
+      dashboard ? 0 : countStudents(academy.id, "active"),
+      dashboard ? 0 : countStudents(academy.id, "experimental"),
+      todaySlots(academy.id, role, now),
+      seeLeads ? loadSection(getLeadsSummary(academy.id)) : null,
+      alerts,
+      can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
+    ]);
   const studentsHref = `/app/${slug}/students`;
+  const showOnboarding = onboarding !== null && onboardingVisible(onboarding);
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
 
@@ -148,6 +157,14 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           slug={slug}
           count={leads.value.spamCount}
           canReview={can.deleteLead(role)}
+        />
+      ) : null}
+
+      {showOnboarding ? (
+        <OnboardingCard
+          slug={slug}
+          onboarding={onboarding}
+          dismiss={<DismissOnboardingForm action={dismissOnboardingAction.bind(null, slug)} />}
         />
       ) : null}
 
@@ -269,7 +286,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             }
           />
 
-          {canManageTeam(role) && team.length === 1 ? (
+          {/* Com os "Primeiros passos" à vista, o convite à equipe já é um dos passos (UX-M8). */}
+          {canManageTeam(role) && team.length === 1 && !showOnboarding ? (
             <Card className="ring-action/30 px-5 sm:px-6">
               <h2 className="text-lg font-bold">Próximo passo: convide sua equipe</h2>
               <p className="text-muted-foreground text-sm">

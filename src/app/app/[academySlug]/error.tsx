@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { PAGE_ERROR_TEXT, PAGE_ERROR_TITLE } from "@/components/errors/error-text";
 import { Card } from "@/components/ui/card";
 import { RetryActions } from "@/components/errors/error-actions";
+import { ErrorCode } from "@/components/errors/error-code";
 import { ErrorScene } from "@/components/errors/error-scene";
 
 /**
@@ -13,7 +14,7 @@ import { ErrorScene } from "@/components/errors/error-scene";
  * salva. Os formulários sem conexão não chegam aqui (settledAction: o erro fica no formulário, com o
  * que foi digitado). "Voltar ao início" leva ao início da academia. Nunca mostra detalhes técnicos.
  */
-export default function AcademyError({ retry }: { error: unknown; retry: () => void }) {
+export default function AcademyError({ error, retry }: { error: unknown; retry: () => void }) {
   const params = useParams<{ academySlug?: string }>();
   const home = params?.academySlug ? `/app/${params.academySlug}` : "/app";
   return (
@@ -24,6 +25,7 @@ export default function AcademyError({ retry }: { error: unknown; retry: () => v
         title={PAGE_ERROR_TITLE}
         text={PAGE_ERROR_TEXT}
         actions={<RetryActions retry={retry} home={home} />}
+        footnote={<ErrorCode error={error} inAcademy />}
       />
     </Card>
   );

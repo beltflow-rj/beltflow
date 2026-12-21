@@ -1466,11 +1466,29 @@ describe("regras das RPCs = regras do TypeScript", () => {
     academy_billing_banner: "seeBillingBanner",
   };
 
+  // Sprint 10a (contrato 10a, seção 1.6; D-S10-3). Mesmo esquema: entram no mapa quando a migration
+  // da frente BANCO (20261231000100_pilot_readiness.sql e seguintes) criar a RPC com a porta de papel
+  // (require_role, require_read_role ou outra do REQUIRE_ROLE). platform_support_messages e
+  // set_support_message_status são só da equipe BeltFlow e ficam FORA deste mapa.
+  const SPRINT_10A_RPC_PERMISSION: Record<string, Permission> = {
+    // Importar alunos (prévia e gravação): dono e admin.
+    import_students: "importStudents",
+    // Exportar os dados da academia: só o dono (também na suspensa).
+    export_academy_data: "exportAcademyData",
+    // Fale com a BeltFlow: qualquer membro ativo manda e vê as próprias mensagens.
+    send_support_message: "sendSupportMessage",
+    my_support_messages: "sendSupportMessage",
+    // Primeiros passos: dono e admin.
+    academy_onboarding: "seeOnboarding",
+    dismiss_onboarding: "seeOnboarding",
+  };
+
   // Sprint 09a: a porta de leitura private.require_read_role (a mesma checagem de papel, sem o guarda
   // da academia suspensa) entra no mesmo espelho: a leitura também tem de bater com can.*.
   // Correções da 09a (BD-B7): a porta dos pedidos de titular (private.require_privacy_role, papel sem o
-  // guarda) também entra no espelho.
-  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  // guarda) também entra no espelho. Sprint 10a: a porta private.require_unguarded_role (exportar, dispensar
+  // os primeiros passos e mandar mensagem, que valem também na academia suspensa) também.
+  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_|unguarded_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {
@@ -1487,6 +1505,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
   for (const [rpc, permission] of Object.entries({
     ...SPRINT_08A_RPC_PERMISSION,
     ...SPRINT_09A_RPC_PERMISSION,
+    ...SPRINT_10A_RPC_PERMISSION,
   }))
     if (roleCalls.has(rpc)) RPC_PERMISSION[rpc] = permission;
   /** Papéis exigidos por RPC (o teste abaixo garante que todas as chamadas pedem os mesmos). */
@@ -1497,7 +1516,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const [name, sql] of functions) {
       if (!name.startsWith("public.")) continue;
       // Papéis numa variável ou expressão escapariam da comparação com can.*.
-      const calls = sql.match(/private\.require_(?:read_|privacy_)?role\(/gi) ?? [];
+      const calls = sql.match(/private\.require_(?:read_|privacy_|unguarded_)?role\(/gi) ?? [];
       const literal = [...sql.matchAll(REQUIRE_ROLE)];
       expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
     }
@@ -1743,6 +1762,26 @@ describe("regras das RPCs = regras do TypeScript", () => {
         expect(returns).toMatch(/active_students/i);
       },
     );
+  });
+
+  describe("pronto para o piloto (Sprint 10a): mensagens da plataforma fora da matriz", () => {
+    const PLATFORM_SUPPORT_RPCS = ["platform_support_messages", "set_support_message_status"];
+    const created = PLATFORM_SUPPORT_RPCS.filter((rpc) => functions.has(`public.${rpc}`));
+
+    // Até a migration da 10a existir, não há o que comparar (a lista fica vazia).
+    it.each(created)("%s exige platform_admins e não usa a matriz da academia", (rpc) => {
+      const sql = fn(`public.${rpc}`);
+      expect(sql).toMatch(/private\.(is_platform_admin|require_platform_admin)\(\)/i);
+      expect(sql).not.toMatch(/private\.require_(?:read_|privacy_|unguarded_)?role\(/i);
+      expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
+    });
+
+    it("as permissões da 10a seguem o contrato (D-S10-3)", () => {
+      expect(rolesFor("importStudents")).toEqual(["admin", "owner"]);
+      expect(rolesFor("exportAcademyData")).toEqual(["owner"]);
+      expect(rolesFor("sendSupportMessage")).toEqual(["admin", "financial", "instructor", "owner"]);
+      expect(rolesFor("seeOnboarding")).toEqual(["admin", "owner"]);
+    });
   });
 
   describe("campeonatos (Sprint 08b): RLS, catálogo da plataforma e portal fora da matriz", () => {
@@ -3381,6 +3420,16 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     set_contact_opt_out: "LGPD: não receber mensagens",
     unlink_guardian: "LGPD: desfazer o vínculo do responsável",
   };
+  // Sprint 10a (contrato 10a, seções 1.3 a 1.5): entram quando a migration da frente BANCO criar a
+  // função (até lá, a lista "sem sobra" continua valendo para as de antes).
+  const SPRINT_10A_EXCEPTIONS: Record<string, string> = {
+    export_academy_data: "o dado é da academia: o dono exporta também na suspensa (D-S10-3)",
+    send_support_message: "Fale com a BeltFlow funciona na suspensa (é como ela pede ajuda)",
+    dismiss_onboarding: "preferência pessoal de quem vê os primeiros passos",
+    set_support_message_status: "plataforma: situação da mensagem",
+  };
+  for (const [rpc, reason] of Object.entries(SPRINT_10A_EXCEPTIONS))
+    if (functions.has(`public.${rpc}`)) EXCEPTIONS[rpc] = reason;
   const publicWriters = [...writers]
     .filter((name) => name.startsWith("public."))
     .map((name) => name.slice("public.".length));

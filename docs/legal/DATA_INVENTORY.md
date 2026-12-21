@@ -184,6 +184,18 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Eventos da assinatura (quem, quando, de quê para quê, motivo) | `platform_subscription_events` | Academia; o autor é pessoa da equipe BeltFlow | Registro imutável | Equipe BeltFlow; o dono vê pelo Histórico como "Equipe BeltFlow" | Legítimo interesse | Imutável; o autor vira nulo se a conta for apagada | — |
 | Instruções de pagamento e contato de suporte | `platform_settings` | BeltFlow | Dizer ao dono como pagar | Equipe BeltFlow; o dono e a equipe da academia suspensa veem o contato | — | Enquanto valer | Escritas pelo fundador quando a conta da BeltFlow existir |
 
+### 4.10g Pronto para o piloto (Sprint 10a)
+| Dado | Onde fica | Titular | Finalidade | Quem acessa | Base legal (sugestão a validar) | Retenção hoje | Observações |
+|---|---|---|---|---|---|---|---|
+| Planilha de alunos enviada para importar | Só na memória do servidor durante a prévia e a gravação | Alunos e responsáveis | Cadastrar os alunos de uma vez | Dono e administrador | As mesmas do cadastro manual (execução de contrato; responsável pelo menor) | **Não é guardada**: só os alunos criados ficam, como no cadastro manual | A ciência dos dados é confirmada uma vez para a planilha e gravada por aluno, com a versão do texto |
+| Registro da importação (quem, quando, quantos criados, inativos, pulados e com erro) | `student_imports` | Pessoa da equipe que importou | Histórico de alterações | Dono e administrador | Legítimo interesse | Imutável | Só contagens; nenhum dado de aluno copiado |
+| Arquivo exportado (.zip com CSVs de alunos, responsáveis, turmas, presenças, graduações, mensalidades, certificados e interessados) | Não fica no servidor: é gerado na hora e baixado pelo dono | Alunos, responsáveis, interessados, equipe | Portabilidade e saída da academia (LGPD) | Só o dono | Direito do titular / execução de contrato | Fora da BeltFlow, sob a guarda da academia | Sem fotos, PDFs, tokens, IP nem dados de acesso; células protegidas contra fórmula |
+| Registro da exportação (quem e quando) | `data_exports` | Dono | Histórico e limite de 3 por hora | Dono | Legítimo interesse | Imutável | — |
+| Mensagens do "Fale com a BeltFlow" (tipo, texto, página de origem, situação) | `support_messages` | Pessoa da equipe da academia | Suporte e feedback do piloto | O autor vê as próprias; a equipe BeltFlow vê todas, com o **e-mail de acesso** do autor para responder | Legítimo interesse / execução de contrato | Sem prazo definido ainda (definir com o advogado) | A tela pede para não escrever dados de alunos; texto livre pode conter mesmo assim |
+| Primeiros passos dispensados | `onboarding_dismissals` | Pessoa da equipe | Preferência de tela | A própria pessoa | Legítimo interesse | Enquanto a conta existir | — |
+| Contadores do limite de tentativas | `private.action_rate_limits` | Academia ou pessoa (só o id) | Segurança | Ninguém pela API | Legítimo interesse | Só a janela atual | Sem IP |
+| Log de erros do servidor | Saída do servidor (Vercel na nuvem) | — | Achar a causa de um erro | Equipe BeltFlow | Legítimo interesse | Conforme o provedor | Só o código do erro, método, caminho sem query e tipo do erro; nenhum dado pessoal |
+
 ### 4.11 Planejado, ainda não construído (futuro)
 
 | Item | Sprint | Dados pessoais novos | Ponto de atenção |

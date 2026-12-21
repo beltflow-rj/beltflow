@@ -5,6 +5,12 @@ import { UnsavedRollsGuard } from "@/components/classes/unsaved-rolls-guard";
 
 import "./globals.css";
 
+// Sprint 10a: a CSP tem um nonce novo a cada requisição (src/proxy.ts), e o Next só o põe nos
+// scripts de uma página renderizada na hora. Uma página pré-gerada no build (/forgot-password, a
+// 404) sairia sem nonce, e o navegador bloquearia os scripts dela. Por isso todo o app é dinâmico
+// (docs do Next: content-security-policy.md, "Dynamic Rendering Requirement").
+export const dynamic = "force-dynamic";
+
 // Família única da interface (identidade v3). O logotipo é lettering próprio, não fonte.
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
 
