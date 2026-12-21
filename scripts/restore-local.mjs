@@ -64,6 +64,7 @@ const sql = readFileSync(dataFile, "utf8");
 const tables = [...new Set([...sql.matchAll(/^COPY ("[^"]+"\."[^"]+")/gm)].map((m) => m[1]))];
 const truncate = tables.length ? `truncate table ${tables.join(", ")};\n` : "";
 psql(null, {
+  user: "supabase_admin",
   input: `begin;\nset session_replication_role = replica;\n${truncate}${sql}\nset session_replication_role = origin;\ncommit;\n`,
 });
 

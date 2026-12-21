@@ -3,15 +3,19 @@ import { execFileSync } from "node:child_process";
 
 export const CONTAINER = "supabase_db_beltflow";
 
-/** Roda SQL no banco local como postgres e devolve a saída sem alinhamento (`-At`). */
-export function psql(sql, { input } = {}) {
+/**
+ * Roda SQL no banco local e devolve a saída sem alinhamento (`-At`). Por padrão como `postgres`; a
+ * carga da restauração usa `supabase_admin` (superusuário do container local), porque as tabelas do
+ * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las.
+ */
+export function psql(sql, { input, user = "postgres" } = {}) {
   const args = [
     "exec",
     "-i",
     CONTAINER,
     "psql",
     "-U",
-    "postgres",
+    user,
     "-d",
     "postgres",
     "-v",
