@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 21/12/2026, madrugada — Sprints 01 a 09a integradas em `develop` (último merge: PR #18, `f83c506`). **Sprint 10 (prontidão para o piloto) aprovada pelo fundador com todas as recomendações**; a **10a está CONCLUÍDA localmente** na `feature/sprint-10a-pilot-ready` (relatório `docs/sprints/SPRINT_10A.md`, seção 0.4e), sem push, esperando a autorização do fundador para o PR. A 10b (nuvem) só uma semana antes do piloto. Retomar pela seção 0.
+> **Última atualização:** 21/12/2026, madrugada — Sprints 01 a 09a integradas em `develop` (último merge: PR #18, `f83c506`). **Sprint 10 (prontidão para o piloto) aprovada pelo fundador com todas as recomendações**; a **10a está CONCLUÍDA localmente** na `feature/sprint-10a-pilot-ready` (relatório `docs/sprints/SPRINT_10A.md`, seção 0.4e), enviada e com o **PR #19** aberto para `develop` em 21/12/2026, esperando a autorização do fundador para o merge. A 10b (nuvem) só uma semana antes do piloto. Retomar pela seção 0.
 
 ---
 
@@ -68,7 +68,7 @@
 - **PR #17** mergeado em `develop` em 20/12 com a autorização do fundador (merge `cab190b`; CI verde, só o check externo da Vercel falha). A 09b (gateway) só depois do piloto. **Próximo:** o fundador confirma as decisões da 09a e diz o que vem agora.
 
 ### 0.4e Sprint 10a — Pronto para o piloto (CONCLUÍDA localmente em 21/12; esperando o fundador)
-- Plano `docs/sprints/SPRINT_10_PLAN.md` aprovado com todas as recomendações (D-S10-0 a D-S10-8). Contrato `docs/sprints/sprint-10/CONTRACT_10A.md`. Branch `feature/sprint-10a-pilot-ready` (saiu do `develop` `f83c506`), **sem push**.
+- Plano `docs/sprints/SPRINT_10_PLAN.md` aprovado com todas as recomendações (D-S10-0 a D-S10-8). Contrato `docs/sprints/sprint-10/CONTRACT_10A.md`. Branch `feature/sprint-10a-pilot-ready` (saiu do `develop` `f83c506`), enviada em 21/12/2026: **PR #19** para `develop`.
 - **Banco:** migrations `20261231000100_pilot_readiness.sql` e `000200_pilot_review_fixes.sql`. Tabelas `student_imports`, `data_exports`, `onboarding_dismissals`, `support_messages`, `private.action_rate_limits`. Funções `import_students` (prévia e gravação; trava por academia; normalização `private.squish_text`), `export_academy_data` (só o dono, também na suspensa), `academy_onboarding`/`dismiss_onboarding`, `send_support_message`/`my_support_messages`/`platform_support_messages` (com o e-mail do autor)/`set_support_message_status`, `private.consume_rate_limit`; porta nova `private.require_unguarded_role` (vale na suspensa). pgTAP 42 a 45.
 - **App e telas:** `src/lib/import/*` (CSV próprio), `src/lib/export/*` (CSV e ZIP próprios), rota `POST /app/<slug>/settings/export/download`, `/app/<slug>/students/import`, `/app/<slug>/settings/export`, `/platform/messages`, `src/components/{import,onboarding,support}`, código do erro nas telas de erro e `src/instrumentation.ts`. **CSP** com nonce (`src/lib/http/csp.ts`, `src/proxy.ts`), app todo `force-dynamic`, Zod `jitless` em `src/instrumentation-client.ts`. E2E com o fixture `tests/e2e/fixtures.ts` (todo spec importa `test` dele e falha em violação de CSP).
 - **Seed:** Academia Começo (`nova.dono@beltflow.test`, senha `BeltFlow2026`) sem nenhum passo feito; mensagens de exemplo na Demo.
@@ -94,7 +94,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; Sprint 10a concluída na `feature/sprint-10a-pilot-ready`, sem push, seção 0.4e; esperando o fundador autorizar o PR). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; Sprint 10a concluída na `feature/sprint-10a-pilot-ready`, PR #19 aberto, seção 0.4e; esperando o fundador autorizar o merge). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
