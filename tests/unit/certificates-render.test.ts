@@ -153,7 +153,8 @@ describe("renderCertificatesPdf: bytes estáveis", { timeout: 30_000 }, () => {
   });
 });
 
-describe("renderCertificatesPdf: estrutura e texto", () => {
+// Mesmo motivo dos "bytes estáveis": com a suíte toda em paralelo, um PDF passou de 5 s (Sprint 10c).
+describe("renderCertificatesPdf: estrutura e texto", { timeout: 30_000 }, () => {
   it("uma página A4 deitada por item, com a Manrope embutida e recortada", async () => {
     const items = TEMPLATE_KEYS.map((template_key) => item({ ...BASE, template_key }));
     const bytes = await renderCertificatesPdf(items);
