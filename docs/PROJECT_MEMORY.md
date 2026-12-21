@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 21/12/2026, tarde — Sprints 01 a 10a integradas em `develop` (último merge: PR #20, `cc2e131`). O fundador confirmou todas as decisões pendentes ("Confirmo todas", `docs/PENDING_DECISIONS.md`). A **Sprint 10c (ajustes antes do piloto)** foi aprovada com todas as recomendações e está **CONCLUÍDA localmente** na `feature/sprint-10c-pre-pilot` (relatório `docs/sprints/SPRINT_10C.md`, seção 0.4f), sem push, esperando a autorização do fundador para o PR. A 10b (nuvem) só uma semana antes do piloto. Retomar pela seção 0.
+> **Última atualização:** 21/12/2026, tarde — Sprints 01 a 10a integradas em `develop` (último merge: PR #20, `cc2e131`). O fundador confirmou todas as decisões pendentes ("Confirmo todas", `docs/PENDING_DECISIONS.md`). A **Sprint 10c (ajustes antes do piloto)** foi aprovada com todas as recomendações e está **CONCLUÍDA localmente** na `feature/sprint-10c-pre-pilot` (relatório `docs/sprints/SPRINT_10C.md`, seção 0.4f), com o **PR #21** aberto para `develop`, esperando a autorização do fundador para o merge. A 10b (nuvem) só uma semana antes do piloto. Retomar pela seção 0.
 
 ---
 
@@ -77,15 +77,15 @@
 - **Verificação final:** check verde (3.592 unitários), pgTAP 3.221 em 46 arquivos, 614 sabotagens, 279 mutações, `db lint` ok, perf ok, backup e restauração com as contagens iguais, E2E 213 passaram e 17 pulados, duas vezes. **Relatório: `docs/sprints/SPRINT_10A.md`.**
 - **Próximo:** feito (PR #19 mergeado; decisões confirmadas em 21/12).
 
-### 0.4f Sprint 10c — Ajustes antes do piloto (CONCLUÍDA localmente em 21/12; esperando o fundador)
-- **Origem:** recomendações A1, A5, A6 e A7 de `docs/PENDING_DECISIONS.md`, aceitas no "Confirmo todas". Plano `docs/sprints/SPRINT_10C_PLAN.md` aprovado com todas (D-10c-1 a D-10c-4). Branch `feature/sprint-10c-pre-pilot`, que saiu da `docs/post-10a-sync` (lista de decisões, confirmação e plano) e leva esses commits; **sem push**.
+### 0.4f Sprint 10c — Ajustes antes do piloto (CONCLUÍDA em 21/12; PR #21 aberto, esperando o merge)
+- **Origem:** recomendações A1, A5, A6 e A7 de `docs/PENDING_DECISIONS.md`, aceitas no "Confirmo todas". Plano `docs/sprints/SPRINT_10C_PLAN.md` aprovado com todas (D-10c-1 a D-10c-4). Branch `feature/sprint-10c-pre-pilot`, que saiu da `docs/post-10a-sync` (lista de decisões, confirmação e plano) e leva esses commits; enviada em 21/12: **PR #21** para `develop`.
 - **A1, matrícula retroativa:** dono e admin escolhem "A partir de" (até 30 dias, nunca antes de `students.enrolled_on`, sem sobrepor a matrícula anterior na turma); o professor matricula a partir de hoje. Migrations `20261231000300_enrollment_backdate.sql` e `000400_enrollment_backdate_review.sql` (trava `FOR UPDATE` contra corrida com "Remover da turma"). `can.backdateEnrollments`, `ENROLLMENT_BACKDATE_DAYS` e `enrollmentStartRange` em `src/lib/classes/domain.ts`, campo `src/components/classes/enroll-start-field.tsx`. Na busca da turma, a data vale para os próximos e a tela avisa, com "Voltar para hoje". Sem falta automática nas aulas fechadas.
 - **A5:** um Beltinho só no Início do portal (`src/components/portal/home.tsx`).
 - **A6:** "Ver mensalidades" ao lado do aviso no destaque do financeiro (`home-highlight.ts`, `secondary`); pagamento em 4 toques.
 - **A7:** `tests/e2e/tap-targets.spec.ts` mede todo controle de cada papel em 375 e 1280 px; `Button`, `Input`, `Select`, logotipo, aceite do site e quarentena com 44 px. Uma exceção: link dentro de frase na edição da turma.
 - **Revisões:** segurança (2 baixos, corrigidos) e UX (2 médios e baixos, corrigidos ou registrados), em `docs/sprints/SPRINT_10C.md`, seção 3; decisões novas em `docs/DECISIONS.md`, "Sprint 10c — ajustes antes do piloto".
 - **Verificação final:** check verde (3.608 unitários), pgTAP 3.253 em 48 arquivos, 624 sabotagens, 283 mutações, `db lint` ok, E2E 224 passaram e 17 pulados (a 1ª rodada achou uma corrida antiga no teste "Não contatar pelo app", corrigida no teste).
-- **Próximo:** o fundador autoriza o push e o PR para `develop`. Na 10b, aplicar as migrations antes do app.
+- **Próximo:** o fundador autoriza o merge do PR #21. Na 10b, aplicar as migrations antes do app.
 
 ### 0.5 Pendências do fundador (consolidado)
 **Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. **Respondida em 21/12/2026: "Confirmo todas"** (registro em `docs/DECISIONS.md`, "Confirmação geral do fundador"). A confirmação de decisões dos itens 1 e 2 abaixo fica resolvida. As recomendações A1, A5, A6 e A7 foram aceitas e viraram a **Sprint 10c (ajustes antes do piloto)**: plano em `docs/sprints/SPRINT_10C_PLAN.md`, com as decisões D-10c-1 a D-10c-4, esperando a aprovação do fundador. Branch prevista: `feature/sprint-10c-pre-pilot`.
@@ -106,7 +106,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c está concluída localmente na `feature/sprint-10c-pre-pilot`, seção 0.4f, esperando o PR; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c está no PR #21, seção 0.4f, esperando o merge; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
