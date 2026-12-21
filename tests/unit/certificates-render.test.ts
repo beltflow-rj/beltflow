@@ -109,7 +109,9 @@ const item = (snapshot: CertificateSnapshot, extra: Partial<CertificateRenderIte
 const A4_W = 841.89;
 const A4_H = 595.28;
 
-describe("renderCertificatesPdf: bytes estáveis", () => {
+// Gerar o PDF inteiro várias vezes leva alguns segundos; com a suíte toda rodando em paralelo, o
+// padrão de 5 s estourou (Sprint 10a). O prazo maior vale só para estes testes pesados.
+describe("renderCertificatesPdf: bytes estáveis", { timeout: 30_000 }, () => {
   it("o mesmo snapshot gera os mesmos bytes (sha256), nos 3 modelos", async () => {
     for (const template_key of TEMPLATE_KEYS) {
       const items = [item({ ...BASE, template_key })];
