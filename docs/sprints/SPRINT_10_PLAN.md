@@ -1,6 +1,6 @@
 # Sprint 10 — Plano: prontidão para o piloto
 
-**Status:** **proposta, esperando a aprovação do fundador.** Nada foi implementado.
+**Status:** **aprovado pelo fundador em 20/12/2026, com todas as recomendações da seção 9.** A 10a está em andamento na `feature/sprint-10a-pilot-ready`; a 10b fica para a semana antes do piloto.
 **Base:** `develop` em `f83c506` (Sprints 01 a 09a integradas). Branch proposta: `feature/sprint-10a-pilot-ready`.
 **Por que agora:** as 9 sprints do roteiro estão no `develop`. O que ficou de fora delas é a 09b (gateway), o editor avançado e a avaliação técnica, e os três ficam para depois do piloto (D-S9-10 e D-S9-14). O próximo marco do `docs/ROADMAP.md` é o **gate do piloto**: "autorização de dados, treinamento, backup, feedback e baseline". O `docs/PILOT.md` pede também "exportação/saída".
 

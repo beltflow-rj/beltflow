@@ -466,3 +466,9 @@ Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da r
 | Permissão nova | `can.seeBillingBanner` (todos os papéis), espelho de `academy_billing_banner` |
 | Formulários | O app exige motivo de 3 a 300 caracteres, pagamento até hoje e desconto com fim no futuro |
 
+
+## Sprint 10 — plano aprovado (20/12/2026)
+Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/2026 com todas as recomendações** ("Aprovo com todas").
+| # | Decisão |
+|---|---|
+| D-S10-0 a D-S10-8 | Todas com a recomendação do plano: 10a agora no local e 10b (nuvem e `main`) com a data do piloto marcada; importação por CSV com modelo e ligação de colunas, sem `.xlsx`; menor sem responsável na planilha entra como inativo, com aviso na prévia; importar: dono e administrador; exportar: só o dono; a importação traz só cadastro e faixa atual; duplicado (mesmo nome e mesma data de nascimento) é pulado, nunca sobrescrito; fotos e PDFs fora da exportação; monitoramento só pelo log do servidor por ora; mensagens do "Fale com a BeltFlow" lidas só pela plataforma, sem e-mail |
