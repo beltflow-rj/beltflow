@@ -15,6 +15,8 @@ export const PLATFORM_BILLING_PATHS = [
   "/platform/academies",
   "/platform/plans",
   "/platform/billing-settings",
+  // Mensagens do "Fale com a BeltFlow" (Sprint 10a).
+  "/platform/messages",
 ] as const;
 
 /** Encerra a sessão (Route Handler): POST nativo, que recarrega a página (ver a rota). */
@@ -51,6 +53,8 @@ type ShellProps = {
   /** Papel na academia ("Dono / Mestre"), embaixo do nome no rodapé. */
   roleLabel?: string;
   isPlatformAdmin: boolean;
+  /** Algo no rodapé da barra, acima da conta: o "Fale com a BeltFlow" da academia (Sprint 10a). */
+  footerExtra?: ReactNode;
 };
 
 /** Avatar redondo com as iniciais (o app usa foto enviada ou iniciais, nunca rosto gerado). */
@@ -122,6 +126,7 @@ function SidebarPanel({
   user,
   roleLabel,
   isPlatformAdmin,
+  footerExtra,
 }: ShellProps & { idPrefix: string }) {
   const visible = sections.filter((s) => s.items.length > 0);
   const name = user.fullName || user.email;
@@ -161,6 +166,7 @@ function SidebarPanel({
         })}
       </nav>
       <div className="border-border/80 mt-auto grid gap-2 border-t pt-4">
+        {footerExtra}
         <Link
           href="/account"
           className="hover:bg-muted focus-visible:ring-ring/50 flex min-h-14 items-center gap-3 rounded-2xl px-2 transition-colors duration-150 outline-none focus-visible:ring-3"

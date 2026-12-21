@@ -24,6 +24,8 @@ import { AcademyReadOnlyProvider } from "@/components/app/academy-read-only";
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { BillingBannerStrip } from "@/components/billing/billing-banner";
 import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
+import { SupportSheet } from "@/components/support/support-sheet";
+import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
@@ -32,6 +34,7 @@ import { attendancePath, classesPath } from "@/lib/classes/paths";
 import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
+import { mySupportMessages } from "@/lib/data/support";
 import { financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
@@ -168,15 +171,34 @@ export default async function AcademyLayout({
   ) {
     notFound();
   }
+  // Pronto para o piloto (10a): importar alunos é de dono e admin; exportar os dados, só do dono.
+  // Mesma razão (404 de verdade, antes do streaming); as páginas, a rota e o banco conferem de novo.
+  const studentImport = `/app/${academy.slug}/students/import`;
+  if (
+    (pathname === studentImport || pathname.startsWith(`${studentImport}/`)) &&
+    !can.importStudents(role)
+  ) {
+    notFound();
+  }
+  const dataExport = `/app/${academy.slug}/settings/export`;
+  if (
+    (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&
+    !can.exportAcademyData(role)
+  ) {
+    notFound();
+  }
   // O contador das Ações falha sozinho: sem ele, o item aparece sem número. A faixa da assinatura
   // (09a) também: billingBanner nunca lança, e sem aviso não ocupa espaço.
-  const [admin, academies, counts, banners] = await Promise.all([
+  // "Suas mensagens" do Fale com a BeltFlow (10a), para todos os papéis; falha sozinha (a folha diz
+  // que a lista não carregou e o envio continua funcionando).
+  const [admin, academies, counts, banners, supportMessages] = await Promise.all([
     isPlatformAdmin(),
     getMyAcademies(),
     can.seeActions(role)
       ? loadSection(refreshAlerts(academy.id).then(() => alertCounts(academy.id)))
       : null,
     can.seeBillingBanner(role) ? billingBanner(academy.id) : [],
+    can.sendSupportMessage(role) ? loadSection(mySupportMessages(academy.id)) : null,
   ]);
   // Somente leitura (09a, UX-A2): a academia suspensa ou encerrada esconde as ações de criar e troca
   // o envio dos formulários por um aviso. Vem da mesma faixa do banco; o banco recusa de qualquer
@@ -197,6 +219,16 @@ export default async function AcademyLayout({
       user={user}
       roleLabel={ROLE_LABELS[membership.role]}
       isPlatformAdmin={admin}
+      footerExtra={
+        // Fale com a BeltFlow (10a): todos os papéis, também na academia suspensa.
+        supportMessages ? (
+          <SupportSheet
+            action={sendSupportMessageAction.bind(null, academy.slug)}
+            messages={supportMessages.ok ? supportMessages.value : null}
+            messagesFailed={!supportMessages.ok}
+          />
+        ) : null
+      }
       notice={
         <>
           {/* Faixa da assinatura (09a): suspensa e encerrada para todos; o resto só para o dono. */}
