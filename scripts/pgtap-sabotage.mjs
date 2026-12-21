@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a|10a] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -30,6 +30,8 @@
 // Sprint 09a (arquivos 39, 40 e 41, S459 a S540): cobrança da BeltFlow (situação, faturas, pagamentos,
 // papéis, isolamento, registro) e o guarda de escrita da academia suspensa; S502 em diante, as
 // correções das revisões (20261230000300).
+// Sprint 10a (arquivos 40, 42, 43 e 44, S541 a S593): importar alunos, exportar os dados, primeiros
+// passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -4331,6 +4333,447 @@ end $f$;`,
   ],
 ];
 
+// Sprint 10a (arquivos 40, 42, 43 e 44, S541 em diante): importar alunos, exportar os dados,
+// primeiros passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite.
+const IMPORT_FN = "public.import_students(uuid, jsonb, text, boolean)";
+const EXPORT_FN = "public.export_academy_data(uuid)";
+const ONBOARDING_FN = "public.academy_onboarding(uuid)";
+const DISMISS_FN = "public.dismiss_onboarding(uuid)";
+const SEND_FN = "public.send_support_message(uuid, text, text, text)";
+const MINE_FN = "public.my_support_messages(uuid)";
+const PLATFORM_MSGS_FN = "public.platform_support_messages(text)";
+const STATUS_FN = "public.set_support_message_status(uuid, text)";
+const CONSUME_FN = "private.consume_rate_limit(text, uuid, integer, interval)";
+const SEND_GATE =
+  "  perform private.require_unguarded_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);";
+
+const PILOT = [
+  [
+    "S541 importar sem conferir o papel",
+    replaceInFunction(
+      "S541",
+      IMPORT_FN,
+      "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+      "  if v_notice",
+    ),
+  ],
+  [
+    "S542 o professor importa",
+    replaceInFunction(
+      "S542",
+      IMPORT_FN,
+      "private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+      "private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if v_notice",
+    ),
+  ],
+  [
+    "S543 a prévia grava",
+    replaceInFunction(
+      "S543",
+      IMPORT_FN,
+      "v_commit boolean := coalesce(p_commit, false);",
+      "v_commit boolean := true;",
+    ),
+  ],
+  [
+    "S544 importar sem achar duplicado",
+    replaceInFunction("S544", IMPORT_FN, "if v_seen ? v_key then", "if false then"),
+  ],
+  [
+    "S545 duplicado sem normalizar o nome",
+    replaceInFunction(
+      "S545",
+      IMPORT_FN,
+      "v_key := private.import_name_key(v_name) || '|'",
+      "v_key := v_name || '|'",
+    ),
+  ],
+  [
+    "S546 duplicado contra outra academia",
+    replaceInFunction(
+      "S546",
+      IMPORT_FN,
+      "from public.students s where s.academy_id = p_academy_id) k;",
+      "from public.students s) k;",
+    ),
+  ],
+  [
+    "S547 menor sem responsável entra ativo",
+    replaceInFunction("S547", IMPORT_FN, "v_status := 'inactive';", "v_status := v_status;"),
+  ],
+  [
+    "S548 importar sem o teto de 1.000 linhas",
+    replaceInFunction(
+      "S548",
+      IMPORT_FN,
+      "jsonb_array_length(p_rows) > 1000 then",
+      "jsonb_array_length(p_rows) > 5000 then",
+    ),
+  ],
+  [
+    "S549 gravar a importação sem o limite",
+    replaceInFunction(
+      "S549",
+      IMPORT_FN,
+      "perform private.consume_rate_limit('student_import', p_academy_id, 20, interval '1 hour');",
+      "null;",
+    ),
+  ],
+  [
+    "S550 student_imports sem os pulados",
+    replaceInFunction(
+      "S550",
+      IMPORT_FN,
+      "v_skipped, v_errors, v_notice);",
+      "0, v_errors, v_notice);",
+    ),
+  ],
+  [
+    "S551 importar sem avançar o contador da matrícula",
+    replaceInFunction(
+      "S551",
+      IMPORT_FN,
+      "set next_registration = v_number where",
+      "set next_registration = next_registration where",
+    ),
+  ],
+  [
+    "S552 responsável importado sem ser o legal",
+    replaceInFunction(
+      "S552",
+      IMPORT_FN,
+      "::public.guardian_relationship, true, v_actor);",
+      "::public.guardian_relationship, false, v_actor);",
+    ),
+  ],
+  [
+    "S553 responsável pela metade aceito",
+    replaceInFunction(
+      "S553",
+      IMPORT_FN,
+      "or (v_g_email is null and v_g_phone_raw is null)",
+      "or false",
+    ),
+  ],
+  [
+    "S554 importar sem a ciência dos dados",
+    replaceInFunction(
+      "S554",
+      IMPORT_FN,
+      "if v_notice !~ '^[a-z0-9][a-z0-9.-]{0,39}$' then raise exception 'data_notice_required'; end if;",
+      "if v_notice = '' then v_notice := 'v1'; end if;",
+    ),
+  ],
+  [
+    "S555 student_imports para toda a equipe (RLS)",
+    `drop policy student_imports_select on public.student_imports;
+create policy student_imports_select on public.student_imports for select to authenticated
+  using (private.is_academy_member(academy_id));`,
+  ],
+  [
+    "S556 INSERT direto em student_imports",
+    "grant insert on public.student_imports to authenticated;",
+  ],
+  [
+    "S557 student_imports alterável",
+    "drop trigger student_imports_immutable on public.student_imports;",
+  ],
+  [
+    "S558 exportar sem ser o dono",
+    replaceInFunction(
+      "S558",
+      EXPORT_FN,
+      "require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
+      "require_unguarded_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
+    ),
+  ],
+  [
+    "S559 exportar alunos de todas as academias",
+    replaceInFunction(
+      "S559",
+      EXPORT_FN,
+      "      where s.academy_id = p_academy_id),\n    'guardians'",
+      "      where true),\n    'guardians'",
+    ),
+  ],
+  [
+    "S560 exportar interessados de todas as academias",
+    replaceInFunction("S560", EXPORT_FN, "where ld.academy_id = p_academy_id)", "where true)"),
+  ],
+  [
+    "S561 exportar presenças de todas as academias",
+    [
+      // Os quatro filtros da academia nas presenças (o where e as três junções): tirar um só não
+      // vaza nada, por isso a sabotagem tira todos.
+      [
+        "      where a.academy_id = p_academy_id),\n    'graduations'",
+        "      where true),\n    'graduations'",
+      ],
+      ["se.id = a.session_id and se.academy_id = p_academy_id", "se.id = a.session_id"],
+      ["c.id = se.class_id and c.academy_id = p_academy_id", "c.id = se.class_id"],
+      ["s.id = a.student_id and s.academy_id = p_academy_id", "s.id = a.student_id"],
+    ]
+      .map(([from, to]) => replaceInFunction("S561", EXPORT_FN, from, to))
+      .join("\n"),
+  ],
+  [
+    "S562 exportar o caminho da foto",
+    replaceInFunction(
+      "S562",
+      EXPORT_FN,
+      "'archived_at', s.archived_at, 'created_at', s.created_at)",
+      "'archived_at', s.archived_at, 'photo_path', s.photo_path, 'created_at', s.created_at)",
+    ),
+  ],
+  [
+    "S563 exportar com o guarda (a suspensa não exporta)",
+    replaceInFunction(
+      "S563",
+      EXPORT_FN,
+      "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
+      "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);",
+    ),
+  ],
+  [
+    "S564 exportar sem o limite",
+    replaceInFunction(
+      "S564",
+      EXPORT_FN,
+      "perform private.consume_rate_limit('data_export', p_academy_id, 3, interval '1 hour');",
+      "null;",
+    ),
+  ],
+  [
+    "S565 exportar sem registrar",
+    replaceInFunction(
+      "S565",
+      EXPORT_FN,
+      "insert into public.data_exports (academy_id, exported_by) values (p_academy_id, (select auth.uid()));",
+      "null;",
+    ),
+  ],
+  [
+    "S566 data_exports para o admin (RLS)",
+    `drop policy data_exports_select on public.data_exports;
+create policy data_exports_select on public.data_exports for select to authenticated
+  using (private.has_academy_role(academy_id, array['owner', 'admin']::public.academy_role[]));`,
+  ],
+  [
+    "S567 dados da academia só com o telefone",
+    replaceInFunction(
+      "S567",
+      ONBOARDING_FN,
+      "and st.phone is not null and st.city is not null and st.state is not null",
+      "and st.phone is not null",
+    ),
+  ],
+  [
+    "S568 horário inativo conta na grade",
+    replaceInFunction(
+      "S568",
+      ONBOARDING_FN,
+      "and c.archived_at is null and cs.active",
+      "and c.archived_at is null",
+    ),
+  ],
+  [
+    "S569 pessoa removida conta na equipe",
+    replaceInFunction(
+      "S569",
+      ONBOARDING_FN,
+      "where m.academy_id = p_academy_id and m.status = 'active') >= 2",
+      "where m.academy_id = p_academy_id) >= 2",
+    ),
+  ],
+  [
+    "S570 critérios de graduação sempre revisados",
+    replaceInFunction("S570", ONBOARDING_FN, "bs.reviewed_at is not null", "true"),
+  ],
+  [
+    "S571 chamada de outra academia marca o passo",
+    replaceInFunction(
+      "S571",
+      ONBOARDING_FN,
+      "from public.attendance a where a.academy_id = p_academy_id",
+      "from public.attendance a where true",
+    ),
+  ],
+  [
+    "S572 o professor vê os primeiros passos",
+    replaceInFunction(
+      "S572",
+      ONBOARDING_FN,
+      "require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+      "require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);",
+    ),
+  ],
+  [
+    "S573 dispensa vale para a equipe toda",
+    replaceInFunction(
+      "S573",
+      ONBOARDING_FN,
+      "where d.academy_id = p_academy_id and d.user_id = (select auth.uid()));",
+      "where d.academy_id = p_academy_id);",
+    ),
+  ],
+  [
+    "S574 dispensar com o guarda (a suspensa não dispensa)",
+    replaceInFunction(
+      "S574",
+      DISMISS_FN,
+      "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+      "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+    ),
+  ],
+  [
+    "S575 mensagem de quem não é da academia",
+    replaceInFunction("S575", SEND_FN, SEND_GATE, "  perform 1;"),
+  ],
+  [
+    "S576 mensagem com o guarda (a suspensa não pede ajuda)",
+    replaceInFunction(
+      "S576",
+      SEND_FN,
+      SEND_GATE,
+      "  perform private.require_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
+    ),
+  ],
+  [
+    "S577 mensagem sem o teto de 2.000",
+    replaceInFunction("S577", SEND_FN, "char_length(v_body) > 2000", "char_length(v_body) > 5000"),
+  ],
+  [
+    "S578 mensagem sem o limite por pessoa",
+    replaceInFunction(
+      "S578",
+      SEND_FN,
+      "perform private.consume_rate_limit('support_message', (select auth.uid()), 10, interval '1 hour');",
+      "null;",
+    ),
+  ],
+  [
+    "S579 limite da mensagem por academia, não por pessoa",
+    replaceInFunction(
+      "S579",
+      SEND_FN,
+      "consume_rate_limit('support_message', (select auth.uid()), 10,",
+      "consume_rate_limit('support_message', p_academy_id, 10,",
+    ),
+  ],
+  [
+    "S580 cada um lê as mensagens da academia toda",
+    replaceInFunction(
+      "S580",
+      MINE_FN,
+      "where m.academy_id = p_academy_id and m.author_id = (select auth.uid())",
+      "where m.academy_id = p_academy_id",
+    ),
+  ],
+  [
+    "S581 lista da plataforma aberta",
+    replaceInFunction(
+      "S581",
+      PLATFORM_MSGS_FN,
+      "  perform private.require_platform_admin();\n  if p_status is not null",
+      "  if p_status is not null",
+    ),
+  ],
+  [
+    "S582 a academia muda a situação da mensagem",
+    replaceInFunction(
+      "S582",
+      STATUS_FN,
+      "  perform private.require_platform_admin();\n  if p_status is null",
+      "  if p_status is null",
+    ),
+  ],
+  [
+    "S583 situação sem quem mudou",
+    replaceInFunction(
+      "S583",
+      STATUS_FN,
+      "status_changed_by = (select auth.uid())",
+      "status_changed_by = null",
+    ),
+  ],
+  [
+    "S584 leitura direta das mensagens",
+    "grant select on public.support_messages to authenticated;",
+  ],
+  [
+    "S585 limite que nunca recusa",
+    replaceInFunction(
+      "S585",
+      CONSUME_FN,
+      "if v_count > p_max then raise exception 'rate_limited'; end if;",
+      "null;",
+    ),
+  ],
+  [
+    "S586 limite com uma tentativa a mais",
+    replaceInFunction("S586", CONSUME_FN, "if v_count > p_max then", "if v_count > p_max + 1 then"),
+  ],
+  [
+    "S587 limite sem limpar as janelas velhas",
+    replaceInFunction(
+      "S587",
+      CONSUME_FN,
+      "  delete from private.action_rate_limits r\n  where r.bucket = p_bucket and r.key = p_key and r.window_start < v_window;",
+      "  perform 1;",
+    ),
+  ],
+  [
+    "S588 limpeza apaga a janela de outras chaves",
+    replaceInFunction(
+      "S588",
+      CONSUME_FN,
+      "where r.bucket = p_bucket and r.key = p_key and r.window_start < v_window;",
+      "where r.window_start < v_window;",
+    ),
+  ],
+  [
+    "S589 a API chama o contador direto",
+    `grant usage on schema private to authenticated;
+grant execute on function ${CONSUME_FN} to authenticated;`,
+  ],
+  [
+    "S590 convite da equipe sem o limite",
+    replaceInFunction(
+      "S590",
+      "public.create_invitation(uuid, text, public.academy_role)",
+      "perform private.consume_rate_limit('invitation', p_academy_id, 30, interval '1 hour');\n  if exists",
+      "null;\n  if exists",
+    ),
+  ],
+  [
+    "S591 convite do portal sem o limite",
+    replaceInFunction(
+      "S591",
+      "public.create_portal_invitation(uuid, text, uuid)",
+      "perform private.consume_rate_limit('invitation', p_academy_id, 30, interval '1 hour');",
+      "null;",
+    ),
+  ],
+  [
+    "S592 convite: limite antes do guarda da suspensa",
+    replaceInFunction(
+      "S592",
+      "public.create_invitation(uuid, text, public.academy_role)",
+      "  perform private.require_writable_academy(p_academy_id);\n  -- Sprint 10a: limite de convites por academia.\n  perform private.consume_rate_limit('invitation', p_academy_id, 30, interval '1 hour');",
+      "  perform private.consume_rate_limit('invitation', p_academy_id, 30, interval '1 hour');\n  perform private.require_writable_academy(p_academy_id);",
+    ),
+  ],
+  [
+    "S593 porta sem o guarda usada por outra função",
+    replaceInFunction(
+      "S593",
+      "public.save_membership_plan(uuid, uuid, text, integer, text)",
+      "private.require_role(",
+      "private.require_unguarded_role(",
+    ),
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -4418,6 +4861,11 @@ const GROUPS = [
     sprint: "09a",
     files: ["39_platform_billing", "40_academy_write_guard", "41_billing_review"],
     sabotages: BILLING,
+  },
+  {
+    sprint: "10a",
+    files: ["40_academy_write_guard", "42_student_import", "43_data_export", "44_pilot_support"],
+    sabotages: PILOT,
   },
 ];
 
