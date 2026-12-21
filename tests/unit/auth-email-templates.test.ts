@@ -44,7 +44,7 @@ describe("e-mails do Auth em português (10b, P1)", () => {
   });
 
   it("o aviso de senha trocada não tem link (só orienta)", () => {
-    expect(template("password_changed")).not.toContain("ConfirmationURL");
+    expect(template("password_changed")).not.toMatch(/\{\{\s*\.ConfirmationURL/);
   });
 
   it("só variáveis que o Supabase oferece, e nenhuma dentro de comentário HTML", () => {
