@@ -30,8 +30,9 @@
 // Sprint 09a (arquivos 39, 40 e 41, S459 a S540): cobrança da BeltFlow (situação, faturas, pagamentos,
 // papéis, isolamento, registro) e o guarda de escrita da academia suspensa; S502 em diante, as
 // correções das revisões (20261230000300).
-// Sprint 10a (arquivos 40, 42, 43 e 44, S541 a S593): importar alunos, exportar os dados, primeiros
-// passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite.
+// Sprint 10a (arquivos 40, 42, 43, 44 e 45, S541 a S593): importar alunos, exportar os dados, primeiros
+// passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite; S594 em diante, as
+// correções das revisões (20261231000200).
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -4344,6 +4345,14 @@ const MINE_FN = "public.my_support_messages(uuid)";
 const PLATFORM_MSGS_FN = "public.platform_support_messages(text)";
 const STATUS_FN = "public.set_support_message_status(uuid, text)";
 const CONSUME_FN = "private.consume_rate_limit(text, uuid, integer, interval)";
+const SQUISH_FN = "private.squish_text(text)";
+// O bloco que lê quem já existe (S598 o leva para antes da trava).
+const SEEN_BLOCK =
+  "  -- Quem já existe na academia (inclusive arquivado): mesmo nome normalizado e mesma data de nascimento.\n" +
+  "  -- O valor diz de onde veio: 0 = já cadastrado; n > 0 = a linha n do próprio arquivo.\n" +
+  "  select coalesce(jsonb_object_agg(k.key, 0), '{}'::jsonb) into v_seen\n" +
+  "  from (select distinct private.squish_text(s.search_name) || '|' || s.birth_date::text as key\n" +
+  "        from public.students s where s.academy_id = p_academy_id) k;\n";
 const SEND_GATE =
   "  perform private.require_unguarded_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);";
 
@@ -4353,8 +4362,8 @@ const PILOT = [
     replaceInFunction(
       "S541",
       IMPORT_FN,
-      "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
-      "  if v_notice",
+      "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+      "  -- A ciência",
     ),
   ],
   [
@@ -4362,8 +4371,8 @@ const PILOT = [
     replaceInFunction(
       "S542",
       IMPORT_FN,
-      "private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
-      "private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if v_notice",
+      "private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+      "private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- A ciência",
     ),
   ],
   [
@@ -4442,8 +4451,8 @@ const PILOT = [
     replaceInFunction(
       "S552",
       IMPORT_FN,
-      "::public.guardian_relationship, true, v_actor);",
-      "::public.guardian_relationship, false, v_actor);",
+      "v_g_rel::public.guardian_relationship, v_g_legal, v_actor);",
+      "v_g_rel::public.guardian_relationship, false, v_actor);",
     ),
   ],
   [
@@ -4772,6 +4781,162 @@ grant execute on function ${CONSUME_FN} to authenticated;`,
       "private.require_unguarded_role(",
     ),
   ],
+  // Correções das revisões da 10a (20261231000200_pilot_review_fixes.sql, arquivo 45).
+  [
+    "S594 normalizar sem os caracteres de controle (BD-M1)",
+    replaceInFunction("S594", SQUISH_FN, "'[\\s\\u0001-\\u001f\\u007f-\\u009f", "'[\\s\\u007f-\\u009f"),
+  ],
+  [
+    "S595 aparar antes de normalizar o nome (BD-M1)",
+    replaceInFunction(
+      "S595",
+      IMPORT_FN,
+      "v_name := private.squish_text(v_row ->> 'full_name');",
+      "v_name := regexp_replace(btrim(coalesce(v_row ->> 'full_name', '')), '\\s+', ' ', 'g');",
+    ),
+  ],
+  [
+    "S596 chave de duplicado sem normalizar o espaço",
+    replaceInFunction(
+      "S596",
+      "private.import_name_key(text)",
+      "select private.squish_text(private.normalize_search(p_name));",
+      "select private.normalize_search(p_name);",
+    ),
+  ],
+  [
+    "S597 gravação sem a trava da academia (SEG-B1)",
+    replaceInFunction(
+      "S597",
+      IMPORT_FN,
+      "perform pg_advisory_xact_lock(hashtext('beltflow.import_students'), hashtext(p_academy_id::text));",
+      "null;",
+    ),
+  ],
+  [
+    "S598 ler quem já existe antes da trava (SEG-B1)",
+    [
+      replaceInFunction("S598", IMPORT_FN, SEEN_BLOCK, ""),
+      replaceInFunction(
+        "S598",
+        IMPORT_FN,
+        "  v_today := private.today_in(p_academy_id);\n",
+        `  v_today := private.today_in(p_academy_id);\n${SEEN_BLOCK}`,
+      ),
+    ].join("\n"),
+  ],
+  [
+    "S599 importar sem o teto do corpo (BD-B3)",
+    replaceInFunction("S599", IMPORT_FN, "if octet_length(p_rows::text) > 2097152 then", "if false then"),
+  ],
+  [
+    "S600 campos do aluno sem o teto bruto (BD-B3)",
+    replaceInFunction(
+      "S600",
+      IMPORT_FN,
+      "         or char_length(v_row ->> f.k) > f.max_len\n      order by f.pos limit 1;",
+      "      order by f.pos limit 1;",
+    ),
+  ],
+  [
+    "S601 campos do responsável sem o teto bruto (BD-B3)",
+    replaceInFunction(
+      "S601",
+      IMPORT_FN,
+      "where jsonb_typeof(v_row -> f.k) not in ('string', 'null') or char_length(v_row ->> f.k) > f.max_len) then",
+      "where jsonb_typeof(v_row -> f.k) not in ('string', 'null')) then",
+    ),
+  ],
+  [
+    "S602 linha que não é objeto vira nome inválido (BD-B4)",
+    replaceInFunction("S602", IMPORT_FN, "v_err := 'import_row_invalid';", "v_err := 'import_name_invalid';"),
+  ],
+  [
+    "S603 campo que não é texto aceito (BD-B4)",
+    replaceInFunction(
+      "S603",
+      IMPORT_FN,
+      "      where (jsonb_typeof(v_row -> f.k) not in ('string', 'null')\n             and not (f.k = 'degree' and jsonb_typeof(v_row -> f.k) = 'number'))\n         or char_length",
+      "      where char_length",
+    ),
+  ],
+  [
+    "S604 telefone com letra aceito (BD-B4)",
+    replaceInFunction(
+      "S604",
+      IMPORT_FN,
+      "(v_phone_raw ~ '[^0-9 ()+./-]' or v_phone !~",
+      "(v_phone !~",
+    ),
+  ],
+  [
+    "S605 qualquer parentesco vira responsável legal (SEG-B2)",
+    replaceInFunction(
+      "S605",
+      IMPORT_FN,
+      "v_g_legal := v_has_guardian and v_g_rel in ('mother', 'father', 'legal_guardian');",
+      "v_g_legal := v_has_guardian;",
+    ),
+  ],
+  [
+    "S606 responsável existente duplicado (BD-B6)",
+    replaceInFunction("S606", IMPORT_FN, "if v_g_found is null and v_g_email is not null then", "if false then"),
+  ],
+  [
+    "S607 responsável de outra academia reaproveitado (BD-B6)",
+    replaceInFunction(
+      "S607",
+      IMPORT_FN,
+      "where g.academy_id = p_academy_id and g.email = v_g_email",
+      "where g.email = v_g_email",
+    ),
+  ],
+  [
+    "S608 duplicado sem dizer de onde veio (UX-M1)",
+    replaceInFunction(
+      "S608",
+      IMPORT_FN,
+      "when (v_seen ->> v_key)::integer = 0 then 'import_duplicate_existing'",
+      "when true then 'import_duplicate_existing'",
+    ),
+  ],
+  [
+    "S609 repetido no arquivo marcado como já cadastrado (UX-M1)",
+    replaceInFunction(
+      "S609",
+      IMPORT_FN,
+      "v_seen := v_seen || jsonb_build_object(v_key, v_i);",
+      "v_seen := v_seen || jsonb_build_object(v_key, 0);",
+    ),
+  ],
+  [
+    "S610 mensagem aceita caminho protocol-relative (BD-B7)",
+    replaceInFunction(
+      "S610",
+      SEND_FN,
+      "v_path !~ '^/([^/\\\\?#[:space:]][^\\\\?#[:space:]]*)?$'",
+      "v_path !~ '^/[^?#[:space:]]*$'",
+    ),
+  ],
+  [
+    "S611 CHECK do caminho como era (BD-B7)",
+    `alter table public.support_messages drop constraint support_messages_page_path;
+alter table public.support_messages add constraint support_messages_page_path check (page_path is null
+  or (char_length(page_path) between 1 and 200 and page_path ~ '^/[^?#[:space:]]*$'));`,
+  ],
+  [
+    "S612 mensagem sem caractere visível aceita (BD-B7)",
+    replaceInFunction("S612", SEND_FN, " or private.squish_text(v_body) = ''", ""),
+  ],
+  [
+    "S613 plataforma sem o e-mail de quem mandou (UX-M7)",
+    replaceInFunction("S613", PLATFORM_MSGS_FN, "m.status_changed_at, u.email::text", "m.status_changed_at, null::text"),
+  ],
+  [
+    "S614 a API chama a normalização direto",
+    `grant usage on schema private to authenticated;
+grant execute on function ${SQUISH_FN} to authenticated;`,
+  ],
 ];
 
 const GROUPS = [
@@ -4864,7 +5029,13 @@ const GROUPS = [
   },
   {
     sprint: "10a",
-    files: ["40_academy_write_guard", "42_student_import", "43_data_export", "44_pilot_support"],
+    files: [
+      "40_academy_write_guard",
+      "42_student_import",
+      "43_data_export",
+      "44_pilot_support",
+      "45_pilot_review_fixes",
+    ],
     sabotages: PILOT,
   },
 ];
