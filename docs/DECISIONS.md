@@ -509,3 +509,16 @@ Plano em `docs/sprints/SPRINT_10C_PLAN.md`, **aprovado pelo fundador com todas a
 | D-10c-2 | Nas aulas já fechadas dentro do período, o aluno aparece "Sem marcação", sem falta automática |
 | D-10c-3 | 44 px em todo controle tocável do app, do portal, da plataforma e do site, no celular e no computador (exceção: link dentro de parágrafo, WCAG 2.5.8) |
 | D-10c-4 | Uma branch `feature/sprint-10c-pre-pilot`; a A7 numa frente de agente em paralelo; revisão de segurança na A1 e de UX na A6 e na A7 |
+
+## Sprint 10c — ajustes antes do piloto (decisões tomadas sem o fundador, 21/12/2026, **para o fundador confirmar**)
+Detalhes em `docs/sprints/SPRINT_10C.md`, seção 3.
+| Tema | Decisão |
+|---|---|
+| Data "A partir de" na busca da turma | Vale para todos os "Matricular" da lista até o dono mudar; a tela mostra "Os próximos alunos entram na turma a partir de…" com "Voltar para hoje". Na ficha do aluno, volta para hoje depois de cada matrícula |
+| Página aberta antes da meia-noite | Data não mudada (igual ao "hoje" da página) vale hoje de verdade, no fuso da academia |
+| Corrida com "Remover da turma" | O caminho retroativo trava as matrículas do aluno na turma antes de conferir a sobreposição (migration `20261231000400`) |
+| Mensagem de sucesso | "Matrícula feita a partir de dd/mm/aaaa." (sem gênero); sem data, continua "Aluno matriculado na turma." |
+| Atalho do financeiro | "Ver mensalidades" (o mesmo nome da ação sem aviso), sublinhado, abaixo ou ao lado da pílula "Ver o aviso" |
+| Botões compactos | Área de toque invisível de 44 px; precisam de 12 px de espaço lado a lado (8 px empilhados). Nenhuma tela usa esses tamanhos sem 44 px por cima |
+| Avulso depois da matrícula retroativa | Continua com o selo "Avulso" na chamada fechada até a próxima marcação; não entra em conta nenhuma |
+| Ordem de publicação (10b) | Aplicar as migrations antes de publicar o app |
