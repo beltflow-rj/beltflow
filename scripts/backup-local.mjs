@@ -23,7 +23,10 @@ mkdirSync(dir, { recursive: true });
 
 const dataFile = join(dir, "data.sql");
 say(`Copiando os dados para ${dataFile} ...`);
-execFileSync("npx", ["supabase", "db", "dump", "--data-only", "--use-copy", "-f", dataFile], {
+// No Windows o npx só roda pelo shell, que junta os argumentos sem aspas: o caminho vai entre aspas
+// para uma pasta com espaço no nome não mandar o arquivo para outro lugar (revisão da 10a, SEG-B6).
+const fileArg = process.platform === "win32" ? `"${dataFile}"` : dataFile;
+execFileSync("npx", ["supabase", "db", "dump", "--data-only", "--use-copy", "-f", fileArg], {
   stdio: "inherit",
   shell: process.platform === "win32",
 });

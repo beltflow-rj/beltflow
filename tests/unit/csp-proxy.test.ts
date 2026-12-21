@@ -75,6 +75,9 @@ describe("buildCsp", () => {
   it("modo só relatório pela variável CSP_MODE", () => {
     expect(cspHeaderName(undefined)).toBe("Content-Security-Policy");
     expect(cspHeaderName("report-only")).toBe("Content-Security-Policy-Report-Only");
+    // SEG-B5: na produção da Vercel o modo de relatório não vale.
+    expect(cspHeaderName("report-only", "production")).toBe("Content-Security-Policy");
+    expect(cspHeaderName("report-only", "preview")).toBe("Content-Security-Policy-Report-Only");
   });
 
   it("rotas de arquivo (PDF e ZIP) não recebem a política; páginas, sim", () => {

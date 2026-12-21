@@ -274,6 +274,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Revise as configurações: instruções de até 1.000 caracteres, contato de até 200, dias de teste de 1 a 90 e carência de 0 a 30.",
   // Sprint 10a — pronto para o piloto (20261231000100_pilot_readiness.sql e seguintes)
   import_empty: "A planilha não tem nenhum aluno. Confira o arquivo e envie de novo.",
+  import_too_many_columns:
+    "A planilha tem colunas demais (no máximo 100). Use o modelo ou apague as colunas que sobram.",
   import_too_many_rows:
     "A planilha passa de 1.000 alunos. Divida o arquivo em partes de até 1.000 linhas e importe uma de cada vez.",
   import_name_invalid: "Nome inválido: informe o nome completo, com até 120 caracteres.",

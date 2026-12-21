@@ -27,6 +27,12 @@ describe("escritor de CSV", () => {
     expect(csvCell("=a;b")).toBe('"\'=a;b"');
   });
 
+  it("vírgula e tab também vão entre aspas: o Excel em inglês não abre outra célula (SEG-M2)", () => {
+    expect(csvCell('Maria,=HYPERLINK("x")')).toBe('"Maria,=HYPERLINK(""x"")"');
+    expect(csvCell("a\t=1+1")).toBe('"a\t=1+1"');
+    expect(csvCell("Rua A, 10")).toBe('"Rua A, 10"');
+  });
+
   it("nulo vazio, booleano em português", () => {
     expect(csvLine([null, undefined, true, false, Number.NaN])).toBe(";;sim;não;");
   });

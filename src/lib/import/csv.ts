@@ -11,6 +11,12 @@
 export const CSV_MAX_BYTES = 1024 * 1024;
 /** Mais linhas de dados por arquivo (o banco recusa acima disso com a mesma chave). */
 export const CSV_MAX_ROWS = 1000;
+/**
+ * Mais colunas por linha. Conferido ANTES de alinhar as linhas ao cabeçalho: uma primeira linha com
+ * centenas de milhares de separadores faria cada uma das 1.000 linhas virar um array desse tamanho e
+ * derrubaria o servidor por falta de memória (revisão de segurança da 10a, SEG-M1).
+ */
+export const CSV_MAX_COLUMNS = 100;
 
 export type CsvSeparator = ";" | ",";
 
@@ -23,7 +29,11 @@ export type CsvTable = {
 };
 
 export type CsvErrorKey =
-  "import_empty" | "import_too_many_rows" | "import_file_too_large" | "import_file_unreadable";
+  | "import_empty"
+  | "import_too_many_rows"
+  | "import_too_many_columns"
+  | "import_file_too_large"
+  | "import_file_unreadable";
 
 /** Erro do leitor, com a chave em português em src/lib/errors.ts. */
 export class CsvError extends Error {
@@ -129,6 +139,7 @@ export function parseCsv(input: string): CsvTable {
   const [first, ...data] = records;
   if (!first || data.length === 0) throw new CsvError("import_empty");
   if (data.length > CSV_MAX_ROWS) throw new CsvError("import_too_many_rows");
+  if (first.length > CSV_MAX_COLUMNS) throw new CsvError("import_too_many_columns");
   const headers = first.map((cell) => cell.trim());
   const rows = data.map((record) =>
     headers.map((_, index) => (record[index] ?? "").replace(/^\s+|\s+$/g, "")),

@@ -95,8 +95,11 @@ export function buildCsp({ nonce, isDev, supabaseUrl }: CspOptions): string {
 /**
  * O cabeçalho da política: a de verdade, ou só o relatório quando CSP_MODE=report-only (para
  * investigar uma violação sem bloquear; os testes E2E falham em qualquer violação nos dois modos).
+ * Na produção da Vercel (VERCEL_ENV=production) o modo de relatório é ignorado: uma variável
+ * esquecida não pode deixar o site sem a política (revisão de segurança da 10a, SEG-B5).
  */
-export function cspHeaderName(mode: string | undefined): string {
+export function cspHeaderName(mode: string | undefined, deployEnv?: string): string {
+  if (deployEnv === "production") return CSP_HEADER;
   return mode === "report-only" ? CSP_REPORT_ONLY_HEADER : CSP_HEADER;
 }
 

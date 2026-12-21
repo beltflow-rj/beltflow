@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CSV_MAX_BYTES,
+  CSV_MAX_COLUMNS,
   CSV_MAX_ROWS,
   CsvError,
   decodeCsvBytes,
@@ -97,6 +98,16 @@ describe("parseCsv", () => {
     expect(keyOf(() => parseCsv(header + lines(CSV_MAX_ROWS + 1).join("\n")))).toBe(
       "import_too_many_rows",
     );
+  });
+
+  it("mais de 100 colunas: import_too_many_columns, antes de alinhar as linhas (SEG-M1)", () => {
+    const ok = `${Array.from({ length: CSV_MAX_COLUMNS }, (_, i) => `c${i}`).join(";")}\na\n`;
+    expect(parseCsv(ok).headers).toHaveLength(CSV_MAX_COLUMNS);
+    // O ataque da revisão: uma primeira linha com quase 1 MB de separadores e 1.000 linhas curtas.
+    const bomb = "x;".repeat(450_000) + "\n" + Array.from({ length: 1000 }, () => "a").join("\n");
+    const started = Date.now();
+    expect(keyOf(() => parseCsv(bomb))).toBe("import_too_many_columns");
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("mais de 1 MB: import_file_too_large", () => {

@@ -32,7 +32,7 @@ export async function proxy(request: NextRequest) {
 
   const response = await updateSession(request);
   if (!isFileRoute(request.nextUrl.pathname))
-    response.headers.set(cspHeaderName(process.env.CSP_MODE), csp);
+    response.headers.set(cspHeaderName(process.env.CSP_MODE, process.env.VERCEL_ENV), csp);
   return response;
 }
 
