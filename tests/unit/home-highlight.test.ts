@@ -209,6 +209,11 @@ describe("homeHighlight", () => {
       href: "/app/a/actions/alert-2",
       label: "Ver o aviso",
     });
+    // Sprint 10c (A6): as mensalidades a um toque, ao lado do aviso.
+    expect(view.secondary).toEqual({ href: paths.finance, label: "Mensalidades" });
+    // Dono e admin fazem a chamada: o destaque deles não ganha o atalho.
+    expect(run("owner", [], undefined, { urgent: invoice, total: 1 }).secondary).toBeUndefined();
+    expect(run("admin", [], undefined, { urgent: invoice, total: 1 }).secondary).toBeUndefined();
   });
 
   it("Ações (08a): sem aviso (ou sem carregar), o destaque é o de antes", () => {

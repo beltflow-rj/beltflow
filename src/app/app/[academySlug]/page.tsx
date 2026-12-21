@@ -138,7 +138,21 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         tone="highlight"
       />
     ) : highlight.action?.kind === "link" ? (
-      <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
+      highlight.secondary ? (
+        // Financeiro com aviso urgente (Sprint 10c, A6): o aviso na frente e as mensalidades a um
+        // toque, num link discreto (a tela continua com uma ação de destaque só).
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
+          <Link
+            href={highlight.secondary.href}
+            className="text-brand focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full px-2 text-base font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+          >
+            {highlight.secondary.label}
+          </Link>
+        </div>
+      ) : (
+        <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
+      )
     ) : null;
 
   return (

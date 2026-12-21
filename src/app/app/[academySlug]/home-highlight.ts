@@ -21,6 +21,11 @@ export type HomeHighlight = {
   title: string;
   description: string;
   action: HomeHighlightAction | null;
+  /**
+   * Atalho discreto ao lado da ação principal (nunca laranja). Hoje só para o financeiro com um
+   * aviso urgente: "Mensalidades", para registrar um pagamento em 4 toques (Sprint 10c, A6).
+   */
+  secondary?: { href: string; label: string };
   pose: BeltinhoPose;
 };
 
@@ -95,6 +100,10 @@ export function homeHighlight({
         others > 0 ? ` E mais ${countAlerts(others)} nas Ações.` : ""
       }`,
       action: { kind: "link", href: paths.alert(urgent.id), label: "Ver o aviso" },
+      // O financeiro não faz chamada: com o aviso na frente, as mensalidades ficam a um toque.
+      ...(!takesAttendance && can.seeFinance(role)
+        ? { secondary: { href: paths.finance, label: "Mensalidades" } }
+        : {}),
       pose: "guarda",
     };
   }
