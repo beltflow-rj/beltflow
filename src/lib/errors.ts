@@ -154,8 +154,9 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   portal_invitation_own:
     "Quem criou o convite não pode aceitá-lo. Peça a outra pessoa da academia para convidar você.",
   // Sprint 07b — CRM de interessados e site da academia (20261227000100_crm_site.sql)
-  rate_limited:
-    "Muitas tentativas agora. Tente de novo mais tarde ou chame a academia no WhatsApp.",
+  // Genérico desde a Sprint 10a (limite de importar, exportar, mensagens e convites). O site público
+  // tem o próprio texto (lead-form-schema.ts, código `limite`), que não passa por aqui.
+  rate_limited: "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo.",
   lead_invalid_name: "Informe o nome do interessado (de 2 a 120 caracteres).",
   lead_contact_required: "Informe um telefone ou um e-mail para contato.",
   lead_invalid_phone: "Informe o telefone com DDD (10 ou 11 dígitos).",
@@ -271,6 +272,23 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   platform_payment_exceeds_balance: "O valor passa do que falta pagar nesta fatura.",
   platform_settings_invalid:
     "Revise as configurações: instruções de até 1.000 caracteres, contato de até 200, dias de teste de 1 a 90 e carência de 0 a 30.",
+  // Sprint 10a — pronto para o piloto (20261231000100_pilot_readiness.sql e seguintes)
+  import_empty: "A planilha não tem nenhum aluno. Confira o arquivo e envie de novo.",
+  import_too_many_rows:
+    "A planilha passa de 1.000 alunos. Divida o arquivo em partes de até 1.000 linhas e importe uma de cada vez.",
+  import_name_invalid: "Nome inválido: informe o nome completo, com até 120 caracteres.",
+  import_birth_date_invalid:
+    "Data de nascimento inválida. Use o formato dd/mm/aaaa, de 1900 em diante.",
+  import_email_invalid: "E-mail inválido.",
+  import_status_invalid: "Situação desconhecida. Use Ativo ou Experimental.",
+  import_belt_invalid:
+    "Faixa desconhecida. Use o nome da faixa, como Branca, Azul ou Cinza e branca.",
+  import_degree_invalid: "Grau inválido para esta faixa (de 0 a 10, e só com a faixa preenchida).",
+  import_guardian_invalid:
+    "Dados do responsável incompletos: informe o nome e o parentesco (Mãe, Pai, Responsável legal, Avô ou avó, Outro).",
+  import_enrolled_on_invalid:
+    "Data de matrícula inválida. Use o formato dd/mm/aaaa, nem antes do nascimento nem no futuro.",
+  support_message_invalid: "Revise a mensagem: escolha o tipo e escreva de 1 a 2.000 caracteres.",
 };
 
 export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de novo.";

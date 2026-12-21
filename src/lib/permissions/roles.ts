@@ -113,6 +113,11 @@ export const can = {
   // Sprint 09a (assinatura da academia com a BeltFlow): RPCs no bloco do fim do arquivo.
   seeAcademySubscription: (r: AcademyRole) => r === "owner",
   seeBillingBanner: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  // Sprint 10a (pronto para o piloto): RPCs no bloco do fim do arquivo.
+  importStudents: (r: AcademyRole) => MANAGERS.includes(r),
+  exportAcademyData: (r: AcademyRole) => r === "owner",
+  sendSupportMessage: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  seeOnboarding: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -392,4 +397,19 @@ export function alertKindsForMembership(
 // faturas, pagamentos, números e instruções) é da equipe BeltFlow (platform_*, set_academy_plan,
 // extend_trial, suspend_academy e afins, só platform_admins, sem require_role e sem o guarda de
 // escrita, porque a plataforma grava na academia suspensa).
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 10a — pronto para o piloto. Espelho das RPCs
+// (supabase/migrations/20261231000100_pilot_readiness.sql e seguintes; contrato em
+// docs/sprints/sprint-10/CONTRACT_10A.md, seção 1; plano, seções 3 a 6, D-S10-3):
+//   importStudents      import_students (prévia e gravação)                    dono, admin; a
+//                       academia suspensa recusa as duas (guarda de escrita da 09a)
+//   exportAcademyData   export_academy_data                                    dono; funciona na
+//                       academia suspensa (o dado é dela)
+//   sendSupportMessage  send_support_message, my_support_messages              todos os papéis;
+//                       também na academia suspensa
+//   seeOnboarding       academy_onboarding, dismiss_onboarding                 dono, admin
+// Fora da matriz da academia: platform_support_messages e set_support_message_status são só da
+// equipe BeltFlow (platform_admins, sem require_role).
 // ---------------------------------------------------------------------------
