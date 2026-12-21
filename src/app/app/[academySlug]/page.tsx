@@ -108,6 +108,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
   const studentsHref = `/app/${slug}/students`;
+  const showOnboarding = onboarding !== null && onboardingVisible(onboarding);
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
 
@@ -159,7 +160,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         />
       ) : null}
 
-      {onboarding && onboardingVisible(onboarding) ? (
+      {showOnboarding ? (
         <OnboardingCard
           slug={slug}
           onboarding={onboarding}
@@ -285,7 +286,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             }
           />
 
-          {canManageTeam(role) && team.length === 1 ? (
+          {/* Com os "Primeiros passos" à vista, o convite à equipe já é um dos passos (UX-M8). */}
+          {canManageTeam(role) && team.length === 1 && !showOnboarding ? (
             <Card className="ring-action/30 px-5 sm:px-6">
               <h2 className="text-lg font-bold">Próximo passo: convide sua equipe</h2>
               <p className="text-muted-foreground text-sm">

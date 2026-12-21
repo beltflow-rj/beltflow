@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 /** A frase curta embaixo de cada passo por fazer. */
 const STEP_HINTS: Record<OnboardingStepKey, string> = {
-  academy_profile: "Telefone, cidade e fuso horário.",
+  academy_profile: "Telefone e cidade, para os alunos acharem a academia.",
   class_schedule: "A grade da semana, para abrir a chamada.",
   first_student: "Um por um, ou vários de uma vez pela planilha, na lista de alunos.",
   team_member: "Professores, administração e financeiro.",
