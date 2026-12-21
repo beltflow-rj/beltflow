@@ -70,19 +70,39 @@ test.describe("Sprint 10a — importar alunos", () => {
     await waitForHydration(submit);
     await submit.click();
     await expect(page.getByRole("alert").filter({ hasText: "avisou os alunos" })).toBeVisible();
+    // O arquivo escolhido continua lá depois do aviso (UX-A1).
+    await expect(page.locator("[data-import-file-name]")).toContainText("alunos.csv");
+
+    // O modelo enviado sem mudar: a linha de exemplo é ignorada e nada entra (UX-A2).
+    await uploadSpreadsheet(page, templateText, "modelo.csv");
+    const onlyExample = previewSection(page);
+    await expect(onlyExample.locator("[data-import-example-skipped]")).toContainText(
+      "A linha de exemplo do modelo (linha 2) foi ignorada.",
+    );
+    await expect(onlyExample.locator("[data-import-nothing]")).toBeVisible();
+    // A etapa 1 virou um resumo de uma linha; "Trocar a planilha" volta a ela.
+    await expect(page.locator("[data-import-file-summary]")).toContainText("modelo.csv");
+    await page.getByRole("button", { name: "Trocar a planilha" }).click();
 
     // A prévia: contagem, motivo de cada linha e nada gravado.
     await uploadSpreadsheet(page, csv);
     const preview = previewSection(page);
     await expect(preview).toBeVisible();
     await expect(preview.locator("[data-import-summary]")).toContainText(
-      "3 serão criados, 1 menor entra como inativo, 1 já existe e 1 com erro.",
+      "3 serão criados, 1 menor entra como inativo, 1 repetido na planilha e 1 com erro.",
     );
     await expect(preview.locator("[data-import-summary]")).toContainText("Nada foi gravado ainda");
-    await expect(importRow(preview, 1)).toContainText("Será criado");
-    await expect(importRow(preview, 3)).toContainText("menor sem responsável");
-    await expect(importRow(preview, 4)).toContainText("Data de nascimento inválida");
-    await expect(importRow(preview, 5)).toContainText("Já existe (pulado)");
+    // "Linha N" é a linha do Excel: o cabeçalho é a 1, o primeiro aluno, a 2 (UX-M2).
+    await expect(importRow(preview, 2)).toContainText("Será criado");
+    // A prévia mostra faixa, grau e situação (UX-A3) e o responsável do menor.
+    await expect(importRow(preview, 2)).toContainText("Azul, 2º grau");
+    await expect(importRow(preview, 3)).toContainText(`Responsável: ${names.guardian} (mãe)`);
+    await expect(importRow(preview, 4)).toContainText("Menor sem responsável legal: entra inativo");
+    await expect(importRow(preview, 5)).toContainText("Data de nascimento inválida");
+    // Repetido no próprio arquivo não é "já cadastrado" (UX-M1).
+    await expect(importRow(preview, 6)).toContainText(
+      "Repetido na planilha, igual à linha 2 (pulado)",
+    );
     // O filtro mostra só as linhas com erro.
     await preview.getByRole("button", { name: /^Com erro/ }).click();
     await expect(preview.locator("[data-import-row]")).toHaveCount(1);
@@ -103,7 +123,7 @@ test.describe("Sprint 10a — importar alunos", () => {
     await confirm.click();
     const result = page.locator("[data-import-result]");
     await expect(result.getByRole("heading", { name: "4 alunos importados" })).toBeVisible();
-    await expect(result).toContainText("1 já existia (pulado)");
+    await expect(result).toContainText("1 repetido na planilha");
 
     // "Baixar o resultado": CSV com o que aconteceu em cada linha.
     const resultDownload = page.waitForEvent("download");
@@ -111,7 +131,7 @@ test.describe("Sprint 10a — importar alunos", () => {
     const resultFile = await resultDownload;
     expect(resultFile.suggestedFilename()).toBe("resultado-importacao-alunos.csv");
     const resultText = (await downloadedText(resultFile)).toString("utf8");
-    expect(resultText).toContain("Criado como inativo (menor sem responsável)");
+    expect(resultText).toContain("Criado inativo (menor sem responsável legal)");
     expect(resultText).toContain("Não importado (erro)");
 
     // Os alunos estão na lista; o menor sem responsável entrou inativo.
@@ -131,7 +151,7 @@ test.describe("Sprint 10a — importar alunos", () => {
     await uploadSpreadsheet(page, csv);
     const again = previewSection(page);
     await expect(again.locator("[data-import-summary]")).toContainText(
-      "5 já existem e 1 com erro.",
+      "5 já cadastrados e 1 com erro.",
     );
     await expect(again.locator("[data-import-nothing]")).toBeVisible();
     await expect(again.getByRole("button", { name: /^Importar \d/ })).toHaveCount(0);
@@ -338,7 +358,8 @@ test.describe("Sprint 10a — Fale com a BeltFlow", () => {
     const mine = sheet.locator("[data-support-message]").filter({ hasText: body });
     await expect(mine).toBeVisible();
     await expect(mine).toContainText("Problema");
-    await expect(mine).toContainText("Nova");
+    // Para quem mandou, "Enviada" (UX-M7); a plataforma vê "Nova".
+    await expect(mine).toContainText("Enviada");
 
     await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
     await page.goto("/platform");
