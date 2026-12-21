@@ -5,7 +5,7 @@
 -- pessoa, também na suspensa.  C. Mensagens: quem manda, validação, quem lê, plataforma, situação,
 -- suspensa, RLS.  D. Limite genérico (private.consume_rate_limit).  E. Convites com o limite.
 begin;
-select plan(90);
+select plan(91);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'sup.dono.a@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'sup.admin.a@beltflow.test');
@@ -272,6 +272,13 @@ select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select throws_ok($$ select private.consume_rate_limit('invitation', pg_temp.id('A'), 1000, interval '1 hour') $$, '42501', null,
   'D11: a API não chama o contador direto');
 select throws_ok($$ select * from private.action_rate_limits $$, '42501', null, 'D12: a API não lê o contador');
+select is((select array_agg(t || ':' || r || ':' || p order by t, r, p)
+           from unnest(array['public.student_imports', 'public.data_exports', 'public.onboarding_dismissals',
+                             'public.support_messages', 'private.action_rate_limits']) t,
+                unnest(array['authenticated', 'anon']) r,
+                unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p
+           where has_table_privilege(r, t, p)), null::text[],
+  'D13: nenhuma tabela nova grava pela API (sem INSERT, UPDATE, DELETE nem TRUNCATE para authenticated e anon)');
 reset role;
 
 -- =========================================================================================
