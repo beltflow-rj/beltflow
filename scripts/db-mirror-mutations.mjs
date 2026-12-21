@@ -58,6 +58,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261230000100_platform_billing.sql",
   "supabase/migrations/20261230000200_academy_write_guard.sql",
   "supabase/migrations/20261230000300_billing_review_fixes.sql",
+  "supabase/migrations/20261231000100_pilot_readiness.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -99,6 +100,9 @@ const MIGRATIONS = [
 // record_competition_result, portal_competitions e championship_from_payload: M01, M04, M05, M09 e
 // M13 mutam a versão em vigor, nela. M22 a M38: a lista única de caracteres (Cf e largura total), as
 // unidades do peso medido com NFKC, o CHECK do peso, is_team_member, os candidatos e a chave nova.
+// SQL10A (Sprint 10a) cria a importação, a exportação, os primeiros passos e as mensagens: M62 a M72,
+// os papéis das RPCs novas, a plataforma fora da matriz, a porta de leitura, o guarda e o mapa do histórico.
+// P01 e M43 passam a mutar a versão em vigor de create_portal_invitation e create_invitation, nela.
 const [
   SQL,
   SQL04,
@@ -130,6 +134,7 @@ const [
   SQL09A,
   GUARD,
   SQL09R,
+  SQL10A,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -946,9 +951,10 @@ const MUTATIONS = [
   // Sprint 07a: portais (papéis no db-mirror; mapa do histórico no audit-map.test.ts).
   [
     "P01 create_portal_invitation aceita o professor",
-    SQL07AR,
-    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
-    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_kind is null or p_kind not in ('student', 'guardian') then raise exception 'portal_invitation_invalid_kind'; end if;\n\n  if p_kind = 'student' then\n    select * into v_student",
+    // A versão em vigor (com o limite de convites) é a da Sprint 10a.
+    SQL10A,
+    "  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- Sprint 10a: limite de convites por academia (o mesmo balde dos convites da equipe).",
+    "  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- Sprint 10a: limite de convites por academia (o mesmo balde dos convites da equipe).",
   ],
   [
     "P02 revoke_portal_invitation aceita o professor",
@@ -1537,9 +1543,10 @@ const MUTATIONS = [
   ],
   [
     "M43 convidar sem o guarda",
-    GUARD,
-    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  perform private.require_writable_academy(p_academy_id);",
-    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;",
+    // A versão em vigor (com o limite de convites) é a da Sprint 10a.
+    SQL10A,
+    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  perform private.require_writable_academy(p_academy_id);\n  -- Sprint 10a",
+    "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  -- Sprint 10a",
   ],
   [
     "M44 nome da academia sem o guarda (policy)",
@@ -1651,6 +1658,74 @@ const MUTATIONS = [
     SQL09R,
     "  return v_role;\nend;\n$$;\n\n-- -----------------------------------------------------------------------------\n-- 6. Escrita da plataforma",
     "  perform private.require_writable_academy(p_academy_id);\n  return v_role;\nend;\n$$;\n\n-- -----------------------------------------------------------------------------\n-- 6. Escrita da plataforma",
+  ],
+  // Sprint 10a (20261231000100_pilot_readiness.sql): papéis das RPCs novas (espelho de can.*), a
+  // plataforma fora da matriz, a porta de leitura usada para gravar, o guarda e o mapa do histórico.
+  [
+    "M62 o professor importa alunos",
+    SQL10A,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if v_notice",
+  ],
+  [
+    "M63 o professor vê os primeiros passos",
+    SQL10A,
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  v_dismissed",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_dismissed",
+  ],
+  [
+    "M64 o financeiro não lê as próprias mensagens",
+    SQL10A,
+    "  perform private.require_read_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  return query",
+    "  perform private.require_read_role(p_academy_id,\n    array['owner', 'admin', 'instructor']::public.academy_role[]);\n  return query",
+  ],
+  [
+    "M65 lista de mensagens da plataforma sem a plataforma",
+    SQL10A,
+    "  perform private.require_platform_admin();\n  if p_status is not null and",
+    "  if p_status is not null and",
+  ],
+  [
+    "M66 situação da mensagem pela matriz da academia",
+    SQL10A,
+    "  perform private.require_platform_admin();\n  if p_status is null or",
+    "  perform private.require_read_role(p_id, array['owner']::public.academy_role[]);\n  if p_status is null or",
+  ],
+  [
+    "M67 dispensar os passos pela porta de leitura",
+    SQL10A,
+    "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  insert into",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  insert into",
+  ],
+  [
+    "M68 importar sem o guarda da suspensa",
+    SQL10A,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+    "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+  ],
+  [
+    "M69 histórico mostra quem importou",
+    SQL10A,
+    "('student_imports', 'created_by', 'Importada por', false, false, 'text', null),",
+    "('student_imports', 'created_by', 'Importada por', true, true, 'text', null),",
+  ],
+  [
+    "M70 coluna da exportação sem decisão no mapa",
+    SQL10A,
+    "  ('data_exports', 'exported_by', 'Exportada por', false, false, 'text', null),\n  ('data_exports', 'exported_at', 'Exportada em', true, true, 'datetime', null);",
+    "  ('data_exports', 'exported_by', 'Exportada por', false, false, 'text', null);",
+  ],
+  [
+    "M71 exportação fora do mapa do histórico",
+    SQL10A,
+    "  ('student_imports', 'students', 'Importação de planilha', 'uma importação de planilha'),\n  ('data_exports', 'settings', 'Exportação dos dados', 'uma exportação dos dados da academia');",
+    "  ('student_imports', 'students', 'Importação de planilha', 'uma importação de planilha');",
+  ],
+  [
+    "M72 importação com um tipo fora do filtro",
+    SQL10A,
+    "('student_imports', 'students', 'Importação de planilha'",
+    "('student_imports', 'imports', 'Importação de planilha'",
   ],
 ];
 
