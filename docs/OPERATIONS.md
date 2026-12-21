@@ -10,7 +10,7 @@ Situação em 20/12/2026 (Sprint 10a): tudo roda no **Supabase local**. A nuvem 
 - **Restaurar:** `node scripts/restore-local.mjs backups/<data> --yes`. **Apaga o banco local.** O script:
   1. recusa se a última migration do repositório não for a do backup (o esquema vem das migrations, não do backup);
   2. roda `supabase db reset --no-seed`;
-  3. carrega os dados numa transação só, com `session_replication_role = replica`, para os gatilhos (inclusive os de registro imutável) não dispararem sobre dados que já foram gravados;
+  3. numa transação só, com `session_replication_role = replica` (os gatilhos, inclusive os de registro imutável, não disparam sobre dados que já foram gravados), esvazia as tabelas que o backup traz, porque as migrations já gravam dados de referência, e carrega os dados;
   4. compara a contagem de cada tabela com o `meta.json` e termina com erro se houver diferença.
 - **Não entram:** os arquivos do Storage (fotos dos alunos, logotipos). No local, eles ficam no volume do Docker. Na nuvem, o Supabase guarda os arquivos separado do banco (ver 10b).
 
@@ -39,9 +39,13 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 | Formulário do site público | Sprint 07b (`public_rate_limits`), por IP e por academia |
 | Login, cadastro e recuperação de senha | Limites do próprio Supabase Auth (conferir os números no painel na 10b) |
 
-## 4. Rotinas agendadas (nuvem, 10b)
+## 4. Tamanho da exportação
+- Medido no local (Sprint 10a): 50 mil presenças em cerca de 0,9 s; 300 mil em cerca de 5 s. Perto de 400 mil, o banco corta pelo tempo-limite do papel `authenticated` (8 s) e a tela mostra a mensagem de arquivo grande demais (`export_too_large`).
+- A academia do piloto fica muito abaixo disso. Se uma academia chegar perto, o caminho é exportar por partes (por assunto ou por período), a fazer depois do piloto.
+
+## 5. Rotinas agendadas (nuvem, 10b)
 Estão no `docs/DEPLOYMENT.md` (itens 10 e 11): anonimização dos interessados antigos, limpeza da quarentena, rodada noturna dos avisos e limpeza dos avisos antigos.
 
-## 5. Mensagens das academias
+## 6. Mensagens das academias
 - Chegam em **Plataforma → Mensagens**. Situação: "Nova", "Vista" ou "Resolvida".
 - A tela pede para não escrever dados de alunos. Se alguém escrever mesmo assim, responda pelo canal combinado com a academia e não copie o texto para fora da BeltFlow.

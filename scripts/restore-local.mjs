@@ -6,8 +6,9 @@
 // Passos (o caminho documentado pelo Supabase para dados com --data-only):
 //   1. confere que a última migration do repositório é a mesma do backup (esquema igual);
 //   2. `supabase db reset --no-seed`: APAGA o banco local e recria o esquema pelas migrations;
-//   3. carrega data.sql numa transação só, com `session_replication_role = replica` (os gatilhos,
-//      inclusive os de registros imutáveis, não disparam durante a carga: os dados já são os gravados);
+//   3. numa transação só, com `session_replication_role = replica` (os gatilhos, inclusive os de
+//      registros imutáveis, não disparam: os dados já são os gravados), esvazia as tabelas que o
+//      backup traz (as migrations gravam dados de referência) e carrega data.sql;
 //   4. conta as linhas de novo e compara com meta.json. Qualquer diferença termina com erro.
 //
 // Só para o banco local. Nunca aponte para a nuvem.
@@ -56,8 +57,14 @@ if (lastMigration() !== meta.last_migration) {
 
 say("Carregando os dados ...");
 const sql = readFileSync(dataFile, "utf8");
+// As migrations já gravam dados de referência (ex.: o mapa do histórico em private.audit_entities,
+// os planos da plataforma). O backup traz essas linhas também; por isso, na mesma transação,
+// as tabelas que o backup carrega são esvaziadas antes do COPY. Com `replica`, nem os gatilhos
+// (inclusive os que bloqueiam TRUNCATE em registro imutável) nem as chaves estrangeiras disparam.
+const tables = [...new Set([...sql.matchAll(/^COPY ("[^"]+"\."[^"]+")/gm)].map((m) => m[1]))];
+const truncate = tables.length ? `truncate table ${tables.join(", ")};\n` : "";
 psql(null, {
-  input: `begin;\nset session_replication_role = replica;\n${sql}\nset session_replication_role = origin;\ncommit;\n`,
+  input: `begin;\nset session_replication_role = replica;\n${truncate}${sql}\nset session_replication_role = origin;\ncommit;\n`,
 });
 
 say("Conferindo as contagens ...");
