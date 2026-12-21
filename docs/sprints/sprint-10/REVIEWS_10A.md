@@ -769,3 +769,40 @@ resumo do script), não 404; não muda nada para a pessoa, mas vale a revisão d
   pediu no UX-A2 dela).
 - **Coerência com a 09a**: mesmas folhas, pílulas, avisos de erro e sucesso, a faixa de aviso com "Como
   pagar"; nenhuma ação laranja a mais.
+
+## Decisões do coordenador para a rodada de correções
+Corrigidos antes desta rodada, pelo coordenador (commit `e8fccda`): **SEG-M1** (leitor recusa mais de 100 colunas antes de alinhar as linhas), **SEG-M2** (células com vírgula ou tab entre aspas), **SEG-B5** (modo de relatório da CSP ignorado na produção da Vercel; falta só o `docs/SECURITY.md`), **SEG-B6** (caminho do backup entre aspas no Windows).
+
+### FIX-BANCO (migration nova `20261231000200_pilot_review_fixes.sql`, testes e espelho)
+| Achado | Decisão |
+|---|---|
+| BD-M1 | Normalizar antes de aparar: todo espaço Unicode e caractere de controle vira espaço, junta, depois apara; o mesmo para o responsável. Prévia e gravação iguais; nenhum CHECK cru chega ao app (T1) |
+| SEG-B1 / BD-B1 | Trava explícita por academia na gravação (`pg_advisory_xact_lock`) antes de ler quem já existe; teste que prende a ordem (T2) |
+| BD-B3 / T10 | Teto do corpo: `p_rows` acima de 2 MB → `import_too_large`; campo acima do tamanho do contrato vira erro da linha antes de qualquer trabalho pesado |
+| BD-B4 / T3 | Tipos estritos: linha que não é objeto e campo que não é texto viram `error` da linha; telefone com letra → `import_phone_invalid` (não apagar em silêncio); a versão da ciência segue a regra do cadastro manual (não vazia, até 40) |
+| SEG-B2 / BD-B5 / T4 | **Só "mãe", "pai" e "responsável legal" contam como responsável legal.** "Avô/avó" e "Outro" são vinculados sem a marca de legal, e o menor entra inativo (`create_inactive_minor`), como na regra D-S2-4. A prévia explica o motivo |
+| BD-B6 / T5 | Responsável que já existe na academia com o mesmo e-mail (sem maiúsculas) é reaproveitado, não duplicado; sem e-mail, cria um novo |
+| UX-M1 | Linha repetida dentro do arquivo continua `duplicate`, mas com `error_key = 'import_duplicate_in_file'`; repetida no banco, `import_duplicate_existing` |
+| BD-B7 / T11 | `page_path` precisa começar com `/` seguido de algo que não seja `/`; corpo precisa ter algum caractere visível |
+| BD-B2 / T12 | **Aceito para o piloto** (a academia do piloto fica bem abaixo de 350 mil presenças). O tempo esgotado (57014) vira a chave `export_too_large` traduzida no app; o risco e o caminho (exportar por partes) ficam no relatório e no `docs/OPERATIONS.md` |
+| SEG-B4 | Aceito: janela fixa, documentado |
+| T6, T7, T8, T9 | Testes novos |
+| UX-M7 | A plataforma passa a ver o **e-mail de acesso** de quem mandou a mensagem, para responder fora do app; a folha diz "A equipe BeltFlow responde pelo seu e-mail de acesso". **Decisão tomada sem o fundador: confirmar** |
+
+### FIX-TELAS (app e telas)
+| Achado | Decisão |
+|---|---|
+| UX-A1 | Depois de conferir, a etapa 1 recolhe num resumo ("Planilha: alunos.csv · trocar arquivo") e a tela rola até a prévia; o arquivo não some sem explicação |
+| UX-A2 | A linha de exemplo do modelo é reconhecida (todos os campos iguais aos do modelo) e ignorada, com o aviso "A linha de exemplo do modelo foi ignorada" |
+| UX-A3 | A prévia mostra faixa e grau, situação e responsável (nome e parentesco) de cada linha; grau acima do que a faixa permite fica com aviso, se a regra existir no app (senão, só mostrar) |
+| UX-M1 | "Repetido na planilha" separado de "Já cadastrado" |
+| UX-M2 | "Linha N" com o número da linha no Excel (cabeçalho é a 1) |
+| UX-M3, UX-B9 | Resultado no topo, com foco e rolagem; etapas anteriores recolhidas |
+| UX-M4, UX-B8 | Botão com estado "Gerando o arquivo..." e bloqueado até o download começar; depois, a página mostra a última exportação sem recarregar; o aviso de limite diz a partir de quando dá para tentar de novo e some depois de ler |
+| UX-M5 | No CSV: valores em reais (`150,00`, coluna "Valor (R$)"), datas `dd/mm/aaaa`, "interessados" no lugar de "CRM"; o `LEIAME.txt` explica |
+| UX-M6 | No celular, o cartão "Baixar os dados" vem antes das listas |
+| UX-M7 | Texto da folha e o e-mail na tela da plataforma |
+| UX-M8 | Com "Primeiros passos" visível, o cartão antigo "Próximo passo: convide sua equipe" não aparece |
+| UX-B1 a B7 | Corrigir como a revisão sugere: etapas sem cara de botão; orientação para `.xlsx` ("No Excel: Arquivo, Salvar como, CSV"); todos os erros da linha de uma vez e "Falta a data de nascimento"; lista vazia fala da planilha e não convida na suspensa; avisos da suspensa e da tela de erro abrem a folha; tipo da mensagem sem marcação prévia; pílula "Todas", filtros recolhidos no celular e a situação da academia na lista da plataforma |
+| Nota da UX | Páginas "não encontrada" devolvendo HTTP 200: conferir e corrigir se for nosso (`notFound()` dentro de layout com streaming) |
+| SEG-B3 | Aceito e documentado: o limite de corpo é global no Next; as ações de login e cadastro já têm teto próprio nos esquemas |
