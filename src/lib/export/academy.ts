@@ -1,0 +1,318 @@
+import { toCsv } from "@/lib/export/csv";
+import { createZip, type ZipEntry } from "@/lib/export/zip";
+
+// Sprint 10a — do jsonb de public.export_academy_data para o ZIP (plano, seção 4; contrato 10a,
+// seções 1.3 e 2). Um CSV por assunto (cabeçalhos em português, `;`, UTF-8 com BOM, células
+// protegidas contra fórmula em src/lib/export/csv.ts) e um LEIAME.txt que explica cada arquivo.
+//
+// O banco escolhe as colunas (nomes em inglês e estáveis) e já deixa de fora fotos, caminhos de
+// Storage, tokens, dados de autenticação e o IP/HMAC dos interessados. Aqui há uma segunda trava:
+// qualquer coluna com nome de dado proibido (FORBIDDEN_COLUMN) é descartada antes do CSV, mesmo que o
+// banco a mande por engano. Coluna que o dicionário não conhece sai com o nome em inglês (nada some
+// em silêncio), e o teste da exportação acusa a falta da tradução.
+
+export const EXPORT_SUBJECTS = [
+  "students",
+  "guardians",
+  "student_guardians",
+  "classes",
+  "attendance",
+  "graduations",
+  "invoices",
+  "payments",
+  "certificates",
+  "leads",
+] as const;
+export type ExportSubject = (typeof EXPORT_SUBJECTS)[number];
+
+/** O arquivo de cada assunto e o que o LEIAME diz dele. */
+export const EXPORT_FILES: Record<ExportSubject, { file: string; description: string }> = {
+  students: { file: "alunos.csv", description: "Alunos: cadastro, situação, matrícula e faixa." },
+  guardians: { file: "responsaveis.csv", description: "Responsáveis: nome e contato." },
+  student_guardians: {
+    file: "vinculos-responsaveis.csv",
+    description: "Quem é responsável por qual aluno, com o parentesco.",
+  },
+  classes: { file: "turmas.csv", description: "Turmas e os horários da grade." },
+  attendance: { file: "presencas.csv", description: "Presenças de cada aluno em cada aula." },
+  graduations: {
+    file: "graduacoes.csv",
+    description: "Histórico de faixas e graus (inclusive os anulados, marcados).",
+  },
+  invoices: {
+    file: "mensalidades.csv",
+    description: "Mensalidades dos alunos (valores em centavos).",
+  },
+  payments: {
+    file: "pagamentos.csv",
+    description: "Pagamentos registrados (valores em centavos).",
+  },
+  certificates: {
+    file: "certificados.csv",
+    description: "Lista dos certificados emitidos (número, aluno, data e tipo; sem os PDFs).",
+  },
+  leads: { file: "interessados.csv", description: "Interessados do CRM e a etapa de cada um." },
+};
+
+export const EXPORT_README_FILE = "LEIAME.txt";
+
+/**
+ * Colunas que NUNCA saem no arquivo (segunda trava, além do banco): fotos e caminhos de Storage,
+ * tokens, senhas e dados de autenticação, IP e HMAC do formulário público.
+ */
+export const FORBIDDEN_COLUMN =
+  /(^|_)(photo|foto|avatar|logo|token|password|senha|secret|hmac|hash|ip|ip_address|user_agent|storage|path|auth|cookie)(_|$)/i;
+
+/** Cabeçalhos em português das colunas que o banco manda (nomes estáveis, contrato 1.3). */
+export const EXPORT_COLUMN_LABELS: Record<string, string> = {
+  id: "Identificador",
+  student_id: "Identificador do aluno",
+  guardian_id: "Identificador do responsável",
+  class_id: "Identificador da turma",
+  session_id: "Identificador da aula",
+  invoice_id: "Identificador da mensalidade",
+  lead_id: "Identificador do interessado",
+  registration_number: "Matrícula",
+  full_name: "Nome completo",
+  student_name: "Aluno",
+  guardian_name: "Responsável",
+  class_name: "Turma",
+  name: "Nome",
+  birth_date: "Data de nascimento",
+  email: "E-mail",
+  phone: "Telefone",
+  status: "Situação",
+  enrolled_on: "Data de matrícula",
+  archived: "Arquivado",
+  archived_at: "Arquivado em",
+  declared_belt: "Faixa declarada",
+  declared_degree: "Grau declarado",
+  belt: "Faixa",
+  degree: "Grau",
+  current_belt: "Faixa atual",
+  current_degree: "Grau atual",
+  relationship: "Parentesco",
+  is_legal_guardian: "Responsável legal",
+  audience: "Público",
+  weekday: "Dia da semana",
+  start_time: "Início",
+  duration_minutes: "Duração (minutos)",
+  schedules: "Horários",
+  instructor_name: "Professor",
+  capacity: "Vagas",
+  date: "Data",
+  session_date: "Data da aula",
+  starts_at: "Começa em",
+  attendance_status: "Presença",
+  graduated_on: "Data da graduação",
+  kind: "Tipo",
+  from_belt: "Faixa anterior",
+  from_degree: "Grau anterior",
+  to_belt: "Faixa nova",
+  to_degree: "Grau novo",
+  approved_by_name: "Aprovado por",
+  voided: "Anulada",
+  voided_at: "Anulada em",
+  period: "Competência",
+  due_on: "Vencimento",
+  amount_cents: "Valor (centavos)",
+  paid_cents: "Pago (centavos)",
+  discount_cents: "Desconto (centavos)",
+  plan_name: "Plano",
+  paid_on: "Data do pagamento",
+  method: "Forma de pagamento",
+  reversed: "Estornado",
+  reversed_at: "Estornado em",
+  number: "Número",
+  issued_on: "Data de emissão",
+  issued_at: "Emitido em",
+  revoked: "Cancelado",
+  revoked_at: "Cancelado em",
+  stage: "Etapa",
+  source: "Origem",
+  age: "Idade",
+  preferred_period: "Período preferido",
+  message: "Mensagem",
+  notes: "Observações",
+  lost_reason: "Motivo da perda",
+  converted_student_id: "Aluno criado",
+  created_at: "Criado em",
+  updated_at: "Atualizado em",
+};
+
+/** Ordem preferida das colunas (as que vierem; as outras vão depois, na ordem em que chegaram). */
+const PREFERRED_ORDER = Object.keys(EXPORT_COLUMN_LABELS);
+
+export class ExportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ExportError";
+  }
+}
+
+type Row = Record<string, unknown>;
+
+function isRow(value: unknown): value is Row {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** O valor da célula: texto, número, sim/não; objeto ou lista (os horários da turma) vira texto. */
+function cellValue(value: unknown): string | number | boolean | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return value;
+  if (Array.isArray(value)) return value.map((item) => describe(item)).join(" | ");
+  return describe(value);
+}
+
+function describe(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (!isRow(value)) return String(value);
+  return Object.entries(value)
+    .filter(([key]) => !FORBIDDEN_COLUMN.test(key))
+    .map(([key, v]) => `${EXPORT_COLUMN_LABELS[key] ?? key}: ${v === null ? "" : String(v)}`)
+    .join(", ");
+}
+
+/** As colunas de um assunto: as permitidas, na ordem preferida e depois a de chegada. */
+export function exportColumns(rows: readonly Row[]): string[] {
+  const seen: string[] = [];
+  for (const row of rows)
+    for (const key of Object.keys(row))
+      if (!seen.includes(key) && !FORBIDDEN_COLUMN.test(key)) seen.push(key);
+  const known = PREFERRED_ORDER.filter((key) => seen.includes(key));
+  return [...known, ...seen.filter((key) => !known.includes(key))];
+}
+
+/** O CSV de um assunto (só o cabeçalho quando não há linhas). */
+export function subjectCsv(rows: readonly Row[]): string {
+  const columns = exportColumns(rows);
+  return toCsv(
+    columns.map((key) => EXPORT_COLUMN_LABELS[key] ?? key),
+    rows.map((row) => columns.map((key) => cellValue(row[key]))),
+  );
+}
+
+/** As linhas de cada assunto do jsonb (assunto ausente = sem linhas; formato errado = erro). */
+export function exportRows(data: unknown): Record<ExportSubject, Row[]> {
+  if (!isRow(data)) throw new ExportError("Formato inesperado da exportação.");
+  const out = {} as Record<ExportSubject, Row[]>;
+  for (const subject of EXPORT_SUBJECTS) {
+    const value = data[subject];
+    if (value === undefined || value === null) out[subject] = [];
+    else if (Array.isArray(value) && value.every(isRow)) out[subject] = value;
+    else throw new ExportError(`Formato inesperado da exportação: ${subject}.`);
+  }
+  return out;
+}
+
+/** AAAA-MM-DD no horário de Brasília. */
+export function exportDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function exportMoment(date: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+/** `beltflow-<slug>-<aaaa-mm-dd>.zip` (o slug já passou pelo slugSchema). */
+export function exportFileName(slug: string, exportedAt: Date): string {
+  return `beltflow-${slug}-${exportDay(exportedAt)}.zip`;
+}
+
+export type ExportMeta = { academyName: string; slug: string; exportedAt: Date };
+
+/** O LEIAME.txt (CRLF, UTF-8 com BOM, para abrir certo no Bloco de Notas). */
+export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, number>): string {
+  const lines = [
+    "Exportação dos dados da academia na BeltFlow",
+    "",
+    `Academia: ${meta.academyName}`,
+    `Data da exportação: ${exportMoment(meta.exportedAt)} (horário de Brasília)`,
+    "",
+    "Arquivos:",
+    ...EXPORT_SUBJECTS.map(
+      (subject) =>
+        `- ${EXPORT_FILES[subject].file}: ${EXPORT_FILES[subject].description} (${counts[subject]} ${counts[subject] === 1 ? "linha" : "linhas"})`,
+    ),
+    "",
+    "Como abrir: os arquivos são CSV separados por ponto e vírgula, em UTF-8. O Excel e o Google",
+    "Planilhas abrem direto. Datas no formato aaaa-mm-dd e valores em centavos (1990 = R$ 19,90).",
+    "",
+    "Segurança: uma célula que começaria com =, +, - ou @ ganhou um apóstrofo (') na frente, para",
+    "a planilha não tratar o texto como fórmula.",
+    "",
+    "O que não vem neste arquivo: fotos dos alunos, PDFs dos certificados, senhas e dados de acesso,",
+    "o histórico técnico de alterações e qualquer dado de outra academia.",
+    "",
+    "Guarde este arquivo em lugar seguro: ele tem dados pessoais de alunos e responsáveis.",
+  ];
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+export type AcademyExport = { fileName: string; zip: Uint8Array; files: string[] };
+
+/** O ZIP inteiro a partir do retorno de export_academy_data. */
+export function buildAcademyExport(data: unknown, meta: ExportMeta): AcademyExport {
+  const rows = exportRows(data);
+  const counts = Object.fromEntries(
+    EXPORT_SUBJECTS.map((subject) => [subject, rows[subject].length]),
+  ) as Record<ExportSubject, number>;
+  const entries: ZipEntry[] = [
+    { name: EXPORT_README_FILE, data: exportReadme(meta, counts), modifiedAt: meta.exportedAt },
+    ...EXPORT_SUBJECTS.map((subject) => ({
+      name: EXPORT_FILES[subject].file,
+      data: subjectCsv(rows[subject]),
+      modifiedAt: meta.exportedAt,
+    })),
+  ];
+  return {
+    fileName: exportFileName(meta.slug, meta.exportedAt),
+    zip: createZip(entries),
+    files: entries.map((entry) => entry.name),
+  };
+}
+
+// ---------------------------------------------------------------------------- erros da rota
+/**
+ * Chaves que a rota de download põe em `?erro=` (a página de exportação mostra a mensagem). Só
+ * estas: qualquer outra coisa na URL vira a mensagem genérica, e nada do erro bruto chega à tela.
+ */
+export const EXPORT_ERROR_MESSAGES = {
+  forbidden: "Só o dono da academia pode exportar os dados.",
+  rate_limited:
+    "Muitas exportações em pouco tempo (até 3 por hora). Espere um pouco e tente de novo.",
+  not_authenticated: "Sua sessão expirou. Entre de novo.",
+  export_failed: "Não foi possível gerar o arquivo agora. Tente de novo em alguns minutos.",
+} as const;
+export type ExportErrorKey = keyof typeof EXPORT_ERROR_MESSAGES;
+
+export function isExportErrorKey(value: unknown): value is ExportErrorKey {
+  return typeof value === "string" && Object.hasOwn(EXPORT_ERROR_MESSAGES, value);
+}
+
+/** A mensagem do `?erro=` da página de exportação (desconhecido vira export_failed). */
+export function exportErrorMessage(value: unknown): string {
+  return isExportErrorKey(value)
+    ? EXPORT_ERROR_MESSAGES[value]
+    : EXPORT_ERROR_MESSAGES.export_failed;
+}
+
+/** A página de exportação (para onde a rota volta). */
+export function exportPagePath(slug: string): string {
+  return `/app/${slug}/settings/export`;
+}
+
+/** O caminho da rota de download (o `action` do formulário POST). */
+export function exportDownloadPath(slug: string): string {
+  return `/app/${slug}/settings/export/download`;
+}
