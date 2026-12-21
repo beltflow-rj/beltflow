@@ -1035,7 +1035,9 @@ test.describe("Sprint 10c — matrícula com data retroativa (A1)", () => {
       await search.fill("Henrique Duarte");
       const adult = enroll.getByRole("listitem").filter({ hasText: "Matrícula 0001" });
       await adult.getByRole("button", { name: /^Matricular / }).click();
-      await expect(enroll.getByRole("status")).toContainText("Aluno matriculado na turma.");
+      await expect(enroll.getByRole("status")).toContainText(
+        `Aluno matriculado na turma a partir de ${formatDateBR(weekAgo)}.`,
+      );
       await expect(
         card(page, "Alunos matriculados")
           .getByRole("listitem")

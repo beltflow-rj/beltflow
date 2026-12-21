@@ -247,7 +247,12 @@ export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: P
               <form action={formAction}>
                 <input type="hidden" name="classId" value={classId} />
                 <input type="hidden" name="studentId" value={s.id} />
-                {startRange ? <input type="hidden" name="startsOn" value={startsOn} /> : null}
+                {startRange ? (
+                  <>
+                    <input type="hidden" name="startsOn" value={startsOn} />
+                    <input type="hidden" name="startsOnToday" value={startRange.max} />
+                  </>
+                ) : null}
                 {/* O aviso de faixa etária é lido junto com o botão (só aviso: matricular continua liberado). */}
                 <SubmitButton
                   variant="outline"

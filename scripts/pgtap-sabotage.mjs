@@ -5015,6 +5015,15 @@ const BACKDATE = [
     "S623 professor perde a matrícula de hoje",
     replaceInFunction("S623", ENROLL_FN, "if v_start <> v_today then", "if true then"),
   ],
+  [
+    "S624 sem a trava das matrículas no caminho retroativo",
+    replaceInFunction(
+      "S624",
+      ENROLL_FN,
+      "and e.student_id = v_student.id\n      for update;",
+      "and e.student_id = v_student.id;",
+    ),
+  ],
 ];
 
 const GROUPS = [
@@ -5118,7 +5127,7 @@ const GROUPS = [
   },
   {
     sprint: "10c",
-    files: ["13_classes_roles", "46_enrollment_backdate"],
+    files: ["13_classes_roles", "46_enrollment_backdate", "47_enrollment_backdate_review"],
     sabotages: BACKDATE,
   },
 ];

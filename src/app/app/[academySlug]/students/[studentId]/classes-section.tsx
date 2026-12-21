@@ -236,6 +236,9 @@ export function ClassesSection({
                 onPick={() => setMissingClass(false)}
               />
               {startRange ? (
+                <input type="hidden" name="startsOnToday" value={startRange.max} />
+              ) : null}
+              {startRange ? (
                 <EnrollStartField
                   key={`start:${enrollState.attempt}`}
                   name="startsOn"
