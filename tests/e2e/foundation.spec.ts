@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { formAlert, signIn, signOut, signUpAndConfirm, SUPER_ADMIN, uniqueSuffix } from "./helpers";
 
