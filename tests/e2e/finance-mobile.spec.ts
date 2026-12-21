@@ -53,23 +53,17 @@ test.describe("Sprint 05 — financeiro no celular (F7)", () => {
 
     await loginAs(page, DEMO.financial);
     await page.goto(DEMO_BASE);
-    // 1. Menu → Financeiro (2 toques). Desde a Sprint 08a o cartão de destaque da Visão geral
-    //    mostra o aviso mais urgente das Ações quando há algum (plano 08, 3.5), e o seed tem
-    //    mensalidades vencidas: o "Ver mensalidades" do destaque só aparece sem aviso. No celular, o
-    //    menu fica atrás do botão "Abrir menu".
-    await expect(
-      page.locator('[data-slot="highlight-card"]').getByRole("link", { name: "Ver o aviso" }),
-    ).toBeVisible();
-    const trigger = page.getByRole("button", { name: "Abrir menu" });
-    await waitForHydration(trigger);
-    await expectTapTarget(trigger);
-    await trigger.click();
-    taps++;
-    const menu = page
-      .getByRole("navigation", { name: "Seções da academia" })
-      .getByRole("link", { name: "Financeiro", exact: true });
-    await expectTapTarget(menu);
-    await menu.click();
+    // 1. "Mensalidades" no destaque (1 toque). Desde a Sprint 08a o cartão de destaque da Visão geral
+    //    mostra o aviso mais urgente das Ações quando há algum (o seed tem mensalidades vencidas);
+    //    desde a Sprint 10c (A6) o destaque do financeiro guarda, ao lado do aviso, o atalho
+    //    "Mensalidades", que não é laranja.
+    const highlight = page.locator('[data-slot="highlight-card"]');
+    await expect(highlight.getByRole("link", { name: "Ver o aviso" })).toBeVisible();
+    const shortcut = highlight.getByRole("link", { name: "Mensalidades", exact: true });
+    await waitForHydration(shortcut);
+    await expectWithinScreenWidth(page, shortcut);
+    await expectTapTarget(shortcut);
+    await shortcut.click();
     taps++;
     await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeVisible();
     await expectNoHorizontalScroll(page);
@@ -109,8 +103,8 @@ test.describe("Sprint 05 — financeiro no celular (F7)", () => {
     await expect(dialog).toBeHidden();
     await expect(row.getByRole("status")).toHaveText("Pagamento registrado.");
     await expect(row).toContainText("Paga");
-    // 5 toques desde a Visão geral (eram 4 antes do destaque das Ações; 3 a partir do Financeiro).
-    expect(taps).toBeLessThanOrEqual(5);
+    // 4 toques desde a Visão geral, de novo (Sprint 10c, A6; na 08a tinham virado 5).
+    expect(taps).toBeLessThanOrEqual(4);
     const invoice = await invoiceOf(owner, student.id, currentCompetence());
     expect([invoice.status, invoice.paid_cents]).toEqual(["paid", invoice.amount_cents]);
   });
