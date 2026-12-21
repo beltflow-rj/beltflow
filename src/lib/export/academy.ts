@@ -63,7 +63,12 @@ export const EXPORT_README_FILE = "LEIAME.txt";
 export const FORBIDDEN_COLUMN =
   /(^|_)(photo|foto|avatar|logo|token|password|senha|secret|hmac|hash|ip|ip_address|user_agent|storage|path|auth|cookie)(_|$)/i;
 
-/** Cabeçalhos em português das colunas que o banco manda (nomes estáveis, contrato 1.3). */
+/**
+ * Cabeçalhos em português das colunas que o banco manda (nomes estáveis, contrato 1.3; as colunas de
+ * public.export_academy_data em 20261231000100_pilot_readiness.sql). A ORDEM das colunas é a do
+ * banco; aqui só o nome. Valores de lista (situação, faixa, parentesco, forma de pagamento) saem com
+ * o código do sistema (ex.: active, blue), estável para quem for importar em outro lugar.
+ */
 export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   id: "Identificador",
   student_id: "Identificador do aluno",
@@ -71,11 +76,9 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   class_id: "Identificador da turma",
   session_id: "Identificador da aula",
   invoice_id: "Identificador da mensalidade",
-  lead_id: "Identificador do interessado",
   registration_number: "Matrícula",
   full_name: "Nome completo",
   student_name: "Aluno",
-  guardian_name: "Responsável",
   class_name: "Turma",
   name: "Nome",
   birth_date: "Data de nascimento",
@@ -83,65 +86,74 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   phone: "Telefone",
   status: "Situação",
   enrolled_on: "Data de matrícula",
-  archived: "Arquivado",
-  archived_at: "Arquivado em",
   declared_belt: "Faixa declarada",
   declared_degree: "Grau declarado",
-  belt: "Faixa",
-  degree: "Grau",
   current_belt: "Faixa atual",
   current_degree: "Grau atual",
+  contact_opt_out: "Não quer mensagens",
+  data_notice_version: "Versão do aviso de dados",
+  data_notice_confirmed_at: "Ciência dos dados em",
+  archived_at: "Arquivado em",
+  created_at: "Criado em",
   relationship: "Parentesco",
   is_legal_guardian: "Responsável legal",
+  linked_at: "Vinculado em",
+  verified_at: "Vínculo conferido em",
   audience: "Público",
-  weekday: "Dia da semana",
-  start_time: "Início",
-  duration_minutes: "Duração (minutos)",
-  schedules: "Horários",
-  instructor_name: "Professor",
+  min_age: "Idade mínima",
+  max_age: "Idade máxima",
   capacity: "Vagas",
-  date: "Data",
+  default_instructor: "Professor",
+  schedules: "Horários",
+  weekday: "Dia da semana",
+  starts_at: "Início",
+  duration_minutes: "Duração (minutos)",
+  active: "Ativo",
   session_date: "Data da aula",
-  starts_at: "Começa em",
-  attendance_status: "Presença",
-  graduated_on: "Data da graduação",
+  session_status: "Situação da aula",
+  drop_in: "Avulso",
+  recorded_at: "Registrado em",
   kind: "Tipo",
-  from_belt: "Faixa anterior",
-  from_degree: "Grau anterior",
-  to_belt: "Faixa nova",
-  to_degree: "Grau novo",
-  approved_by_name: "Aprovado por",
-  voided: "Anulada",
+  track: "Trilha",
+  belt: "Faixa",
+  degree: "Grau",
+  graduated_on: "Data da graduação",
+  belt_since: "Na faixa desde",
+  approver_name: "Aprovado por",
+  notes: "Observações",
   voided_at: "Anulada em",
-  period: "Competência",
+  plan_name: "Plano",
+  competence: "Competência",
   due_on: "Vencimento",
+  base_amount_cents: "Valor do plano (centavos)",
+  discount_cents: "Desconto (centavos)",
   amount_cents: "Valor (centavos)",
   paid_cents: "Pago (centavos)",
-  discount_cents: "Desconto (centavos)",
-  plan_name: "Plano",
+  cancel_reason: "Motivo do cancelamento",
+  cancelled_at: "Cancelada em",
   paid_on: "Data do pagamento",
   method: "Forma de pagamento",
-  reversed: "Estornado",
+  reference: "Referência",
   reversed_at: "Estornado em",
+  reversal_reason: "Motivo do estorno",
   number: "Número",
   issued_on: "Data de emissão",
-  issued_at: "Emitido em",
-  revoked: "Cancelado",
   revoked_at: "Cancelado em",
-  stage: "Etapa",
-  source: "Origem",
-  age: "Idade",
+  for_minor: "Para menor de idade",
+  participant_first_name: "Primeiro nome de quem vai treinar",
+  participant_age: "Idade de quem vai treinar",
   preferred_period: "Período preferido",
   message: "Mensagem",
-  notes: "Observações",
+  source: "Origem",
+  stage: "Etapa",
+  trial_on: "Data da aula experimental",
   lost_reason: "Motivo da perda",
+  consent_text_version: "Versão do aviso de privacidade",
+  consent_at: "Consentimento em",
+  suspected_spam: "Suspeita de spam",
   converted_student_id: "Aluno criado",
-  created_at: "Criado em",
-  updated_at: "Atualizado em",
+  anonymized_at: "Anonimizado em",
 };
-
-/** Ordem preferida das colunas (as que vierem; as outras vão depois, na ordem em que chegaram). */
-const PREFERRED_ORDER = Object.keys(EXPORT_COLUMN_LABELS);
 
 export class ExportError extends Error {
   constructor(message: string) {
@@ -170,18 +182,20 @@ function describe(value: unknown): string {
   if (!isRow(value)) return String(value);
   return Object.entries(value)
     .filter(([key]) => !FORBIDDEN_COLUMN.test(key))
-    .map(([key, v]) => `${EXPORT_COLUMN_LABELS[key] ?? key}: ${v === null ? "" : String(v)}`)
+    .map(
+      ([key, v]) =>
+        `${EXPORT_COLUMN_LABELS[key] ?? key}: ${v === null ? "" : typeof v === "boolean" ? (v ? "sim" : "não") : String(v)}`,
+    )
     .join(", ");
 }
 
-/** As colunas de um assunto: as permitidas, na ordem preferida e depois a de chegada. */
+/** As colunas de um assunto: as permitidas, na ordem em que o banco mandou. */
 export function exportColumns(rows: readonly Row[]): string[] {
   const seen: string[] = [];
   for (const row of rows)
     for (const key of Object.keys(row))
       if (!seen.includes(key) && !FORBIDDEN_COLUMN.test(key)) seen.push(key);
-  const known = PREFERRED_ORDER.filter((key) => seen.includes(key));
-  return [...known, ...seen.filter((key) => !known.includes(key))];
+  return seen;
 }
 
 /** O CSV de um assunto (só o cabeçalho quando não há linhas). */
@@ -247,6 +261,8 @@ export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, num
     "",
     "Como abrir: os arquivos são CSV separados por ponto e vírgula, em UTF-8. O Excel e o Google",
     "Planilhas abrem direto. Datas no formato aaaa-mm-dd e valores em centavos (1990 = R$ 19,90).",
+    "Situação, faixa, parentesco e forma de pagamento aparecem com o código do sistema",
+    "(ex.: active = ativo, blue = azul), o mesmo em todas as exportações.",
     "",
     "Segurança: uma célula que começaria com =, +, - ou @ ganhou um apóstrofo (') na frente, para",
     "a planilha não tratar o texto como fórmula.",

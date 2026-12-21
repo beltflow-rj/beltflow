@@ -285,9 +285,13 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Faixa desconhecida. Use o nome da faixa, como Branca, Azul ou Cinza e branca.",
   import_degree_invalid: "Grau inválido para esta faixa (de 0 a 10, e só com a faixa preenchida).",
   import_guardian_invalid:
-    "Dados do responsável incompletos: informe o nome e o parentesco (Mãe, Pai, Responsável legal, Avô ou avó, Outro).",
+    "Dados do responsável incompletos ou inválidos: informe o nome, um telefone com DDD ou um e-mail válido, e o parentesco da lista (Mãe, Pai, Responsável legal, Avó ou avô, Outro).",
+  import_phone_invalid: "Telefone inválido: informe com DDD (10 ou 11 dígitos).",
   import_enrolled_on_invalid:
     "Data de matrícula inválida. Use o formato dd/mm/aaaa, nem antes do nascimento nem no futuro.",
+  // Parâmetro errado na chamada interna do limite (erro de programação, não da pessoa).
+  invalid_rate_limit:
+    "Não foi possível conferir o limite de tentativas. Tente de novo em alguns minutos.",
   support_message_invalid: "Revise a mensagem: escolha o tipo e escreva de 1 a 2.000 caracteres.",
 };
 

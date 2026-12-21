@@ -31,9 +31,11 @@ describe("chaves de erro da Sprint 07b", () => {
     expect(dbErrorKey({ message: key })).toBe(key);
   });
 
-  it("o limite de tentativas usa a frase do plano", () => {
+  // Sprint 10a: no app, a frase virou genérica (vale para importar, exportar, mensagens e convites).
+  // O formulário do site público tem o próprio texto, com o WhatsApp (lead-form-schema.ts, `limite`).
+  it("o limite de tentativas usa a frase genérica do app (contrato 10a)", () => {
     expect(translateDbError({ message: "rate_limited" })).toBe(
-      "Muitas tentativas agora. Tente de novo mais tarde ou chame a academia no WhatsApp.",
+      "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo.",
     );
   });
 

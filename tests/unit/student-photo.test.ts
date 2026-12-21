@@ -116,8 +116,12 @@ describe("reencodePhoto: o que vai para o bucket é sempre um JPEG gerado no ser
 });
 
 describe("limite de tamanho da foto (D3)", () => {
-  it("Server Actions no limite padrão do Next (1 MB): sem bodySizeLimit no next.config", () => {
-    expect(nextConfig.experimental?.serverActions?.bodySizeLimit).toBeUndefined();
+  // Sprint 10a: o corpo das Server Actions subiu para 3 MB por causa da importação de alunos
+  // (planilha de 1 MB e a confirmação com as linhas em JSON). A foto continua limitada pela própria
+  // ação (PHOTO_MAX_BYTES), conferido abaixo e em uploadPhotoAction.
+  it("Server Actions com 3 MB no next.config (importação da 10a); a foto tem o teto próprio", () => {
+    expect(nextConfig.experimental?.serverActions?.bodySizeLimit).toBe("3mb");
+    expect(PHOTO_MAX_BYTES).toBeLessThan(1024 * 1024);
   });
 
   it("a foto máxima cabe em 1 MB com folga para o multipart (10 a 20 KB, pela documentação)", () => {
