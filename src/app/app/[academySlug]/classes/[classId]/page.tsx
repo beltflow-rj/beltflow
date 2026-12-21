@@ -30,7 +30,7 @@ import { SessionStatusBadge } from "@/components/classes/session-status-badge";
 import { ScheduleSummary, TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { WEEKDAY_LABELS } from "@/lib/classes/domain";
+import { enrollmentStartRange, WEEKDAY_LABELS } from "@/lib/classes/domain";
 import {
   ARCHIVED_CLASS_TEXT,
   formatClassAudience,
@@ -120,6 +120,8 @@ export default async function ClassPage({
   const canManage = can.manageClasses(role);
   // Turma arquivada é só consulta: sem matrícula nova nem remoção (só dono e admin desarquivam).
   const canEnroll = can.manageEnrollments(role) && !cls.archived;
+  // Sprint 10c (D-10c-1): dono e admin escolhem "A partir de", até 30 dias para trás.
+  const startRange = can.backdateEnrollments(role) ? enrollmentStartRange(cls.today) : null;
   const seeDetails = can.seeAttendanceDetails(role);
   const ageWarning = ageRangeWarning(cls.minAge, cls.maxAge);
   const eligible: readonly StudentStatus[] = ELIGIBLE_STUDENT_STATUSES;
@@ -225,11 +227,18 @@ export default async function ClassPage({
               <CardHeader>
                 <SectionTitle>Matricular aluno</SectionTitle>
                 <CardDescription>
-                  A matrícula vale a partir de hoje e o aluno já entra na chamada.
+                  {startRange
+                    ? "A matrícula vale a partir da data escolhida e o aluno já entra nas chamadas desde ela."
+                    : "A matrícula vale a partir de hoje e o aluno já entra na chamada."}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <EnrollSearch slug={slug} classId={cls.id} ageWarning={ageWarning} />
+                <EnrollSearch
+                  slug={slug}
+                  classId={cls.id}
+                  ageWarning={ageWarning}
+                  startRange={startRange}
+                />
               </CardContent>
             </Card>
           ) : null}

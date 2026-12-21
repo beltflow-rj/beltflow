@@ -36,6 +36,7 @@ import { Card } from "@/components/ui/card";
 import { setContactOptOutAction } from "@/features/actions/actions";
 import { actionsPath } from "@/lib/actions/domain";
 import { championshipPath, championshipsPath } from "@/lib/championships/domain";
+import { enrollmentStartRange } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentCompetitions } from "@/lib/data/championships";
 import { getMessageTemplates, studentAlerts } from "@/lib/data/actions";
@@ -620,6 +621,11 @@ export default async function StudentPage({
                 options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}
                 canEnroll={canEnrollNow}
                 canUnenroll={enrollment.canUnenroll}
+                startRange={
+                  can.backdateEnrollments(role)
+                    ? enrollmentStartRange(today, student.enrolledOn)
+                    : null
+                }
                 blockedReason={
                   enrollment.canEnroll && !enrollOptions.ok
                     ? "Não foi possível carregar as turmas para matricular. Recarregue a página para tentar de novo."

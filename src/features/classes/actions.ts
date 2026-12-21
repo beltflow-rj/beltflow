@@ -22,7 +22,7 @@ import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
-import { classSchema, enrollmentSchema } from "@/lib/validations/classes";
+import { classSchema, enrollmentSchema, enrollStudentSchema } from "@/lib/validations/classes";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 // Turmas, grade e matrículas na turma. Regra de todas as ações: o slug vem da URL e a academia é
@@ -157,8 +157,9 @@ function revalidateEnrollmentViews(slug: string, classId: string, studentId: str
 }
 
 /**
- * Matricula o aluno na turma a partir de hoje (enroll_student). Campos do FormData: classId e
- * studentId (a página da turma manda o aluno escolhido; a ficha do aluno, a turma escolhida).
+ * Matricula o aluno na turma (enroll_student). Campos do FormData: classId, studentId (a página da
+ * turma manda o aluno escolhido; a ficha do aluno, a turma escolhida) e startsOn, opcional: vazio
+ * vale hoje; data anterior só para dono e admin, até 30 dias (Sprint 10c, D-10c-1).
  * A faixa etária só gera aviso na tela (D-S3-6).
  */
 export async function enrollStudentAction(
@@ -168,8 +169,8 @@ export async function enrollStudentAction(
 ): Promise<ActionState> {
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageEnrollments(membership.role)) return { status: "error", message: FORBIDDEN };
-  const values = formValues(formData, ["classId", "studentId"]);
-  const parsed = enrollmentSchema.safeParse(values);
+  const values = formValues(formData, ["classId", "studentId", "startsOn"]);
+  const parsed = enrollStudentSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
   const outOfScope = await inScope(
     classExists(academy.id, parsed.data.classId),
@@ -178,9 +179,19 @@ export async function enrollStudentAction(
   if (outOfScope) return { status: "error", message: outOfScope, values };
 
   const supabase = await createClient();
+  const startsOn = parsed.data.startsOn || undefined;
+  // Quem não pode usar data retroativa nem manda a data: a RPC recusaria (o papel é conferido lá).
+  if (startsOn && !can.backdateEnrollments(membership.role)) {
+    return {
+      status: "error",
+      message: translateDbError({ message: "enrollment_backdate_forbidden" }),
+      values,
+    };
+  }
   const { error } = await supabase.rpc("enroll_student", {
     p_class_id: parsed.data.classId,
     p_student_id: parsed.data.studentId,
+    ...(startsOn ? { p_starts_on: startsOn } : {}),
   });
   if (error?.message === "already_enrolled" || error?.code === "23505") {
     return { status: "error", message: translateDbError({ message: "already_enrolled" }), values };

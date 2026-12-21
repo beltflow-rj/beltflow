@@ -4,6 +4,7 @@ import { Archive, TriangleAlert, UserMinus, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useActionState, useState } from "react";
 
+import { EnrollStartField } from "@/components/classes/enroll-start-field";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { unenrollDescription } from "@/components/classes/class-view";
@@ -39,6 +40,8 @@ type Props = {
   canUnenroll: boolean;
   /** Por que não há "Matricular em turma" para quem matricula (ver enrollmentControls). */
   blockedReason: string | null;
+  /** "A partir de" (Sprint 10c): só para dono e admin. Sem ele, a matrícula vale a partir de hoje. */
+  startRange?: { min: string; max: string } | null;
 };
 
 const MISSING_CLASS = "Escolha a turma.";
@@ -111,6 +114,7 @@ export function ClassesSection({
   canEnroll,
   canUnenroll,
   blockedReason,
+  startRange = null,
 }: Props) {
   // Os dois estados ficam aqui (e não em cada item) para a mensagem continuar na tela quando a
   // turma sai da lista (remoção) ou quando a última opção do seletor some (matrícula).
@@ -124,7 +128,7 @@ export function ClassesSection({
     async (prev, formData) => ({
       ...(await settleFormAction(
         () => enrollStudentAction(slug, prev, formData),
-        formValues(formData, ["classId"]),
+        formValues(formData, ["classId", "startsOn"]),
       )),
       attempt: prev.attempt + 1,
     }),
@@ -231,6 +235,19 @@ export function ClassesSection({
                 errors={pickerErrors}
                 onPick={() => setMissingClass(false)}
               />
+              {startRange ? (
+                <EnrollStartField
+                  key={`start:${enrollState.attempt}`}
+                  name="startsOn"
+                  min={startRange.min}
+                  max={startRange.max}
+                  defaultValue={
+                    enrollState.status === "error" && enrollState.values?.startsOn
+                      ? enrollState.values.startsOn
+                      : startRange.max
+                  }
+                />
+              ) : null}
               <SubmitButton pendingLabel="Matriculando…" className="justify-self-start">
                 <UserPlus aria-hidden />
                 Matricular

@@ -66,6 +66,9 @@ export const can = {
   // Sprint 03 (turmas e chamada): RPCs de cada permissão no bloco do fim do arquivo.
   manageClasses: (r: AcademyRole) => MANAGERS.includes(r),
   manageEnrollments: (r: AcademyRole) => STAFF_WRITERS.includes(r),
+  // Sprint 10c (D-10c-1): matrícula com data anterior a hoje, até 30 dias. O professor matricula a
+  // partir de hoje (manageEnrollments).
+  backdateEnrollments: (r: AcademyRole) => MANAGERS.includes(r),
   takeAttendance: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeAttendanceDetails: (r: AcademyRole) => STAFF_WRITERS.includes(r),
   seeAttendanceRate: (r: AcademyRole) => EVERY_ROLE.includes(r),
@@ -137,6 +140,7 @@ export function allowedStatusTargets(role: AcademyRole, from: StudentStatus): St
 // (supabase/migrations/20261220000100_classes_attendance.sql):
 //   manageClasses         save_class, set_class_archived              dono, admin
 //   manageEnrollments     enroll_student, unenroll_student            dono, admin, professor (D-S3-2)
+//   backdateEnrollments   enroll_student com p_starts_on antes de hoje  dono, admin (D-10c-1)
 //   takeAttendance        open_session, record_attendance,
 //                         close_session, cancel_session,
 //                         set_session_instructor                      dono, admin, professor

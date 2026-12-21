@@ -248,6 +248,18 @@ export const enrollmentSchema = z.object({
   studentId: uuid("Aluno inválido."),
 });
 
+/**
+ * Matricular (enroll_student). "A partir de" é opcional: vazio vale hoje. Data anterior a hoje só
+ * para dono e admin, até ENROLLMENT_BACKDATE_DAYS dias (Sprint 10c, D-10c-1). Quem confere o
+ * prazo, o papel, a matrícula do aluno na academia e a sobreposição é a RPC (o schema não sabe que
+ * dia é hoje no fuso da academia).
+ */
+export const enrollStudentSchema = enrollmentSchema.extend({
+  startsOn: z
+    .union([z.string().refine(isCalendarDate, { error: "Data inválida." }), z.literal("")])
+    .optional(),
+});
+
 // ---------------------------------------------------------------- aulas
 
 /**
