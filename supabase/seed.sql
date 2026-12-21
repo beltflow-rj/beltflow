@@ -1165,3 +1165,56 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- =============================================================================
+-- Sprint 10a — pronto para o piloto (dados 100% fictícios)
+--   Academia Começo (/app/academia-comeco), em teste, com o dono nova.dono@beltflow.test (senha
+--   BeltFlow2026) e NENHUM dos primeiros passos feito: sem telefone, cidade e UF, sem turma, sem
+--   aluno, sem outra pessoa na equipe, critérios de graduação sem revisão e sem chamada.
+--   Academia Demo com os seis passos feitos: o que faltava eram os critérios de graduação revisados
+--   (belt_systems.reviewed_at, que save_belt_system grava); o seed marca a revisão pelo dono.
+--   Duas mensagens de exemplo para a BeltFlow na Academia Demo: uma nova (do admin) e uma resolvida
+--   (do professor, resolvida pela Super Admin). Sem dado de aluno no texto.
+-- =============================================================================
+do $$
+declare
+  v_admin uuid := 'a0000000-0000-4000-8000-000000000001';
+  v_owner uuid := 'b0000000-0000-4000-8000-0000000000a1';
+  v_demo uuid := 'd0000000-0000-4000-8000-000000000001';
+  v_comeco uuid := 'd0000000-0000-4000-8000-0000000000a1';
+  v_today date := private.platform_today();
+  v_start public.platform_plans;
+begin
+  select * into v_start from public.platform_plans p where p.code = 'start' and p.is_current;
+
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_owner, 'authenticated', 'authenticated', 'nova.dono@beltflow.test',
+    extensions.crypt('BeltFlow2026', extensions.gen_salt('bf')), now(),
+    '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', 'Dona Começo (teste)'), now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_owner, v_owner::text,
+    jsonb_build_object('sub', v_owner, 'email', 'nova.dono@beltflow.test', 'email_verified', true), 'email', now(), now(), now());
+
+  insert into public.academies (id, name, slug, created_by) values (v_comeco, 'Academia Começo', 'academia-comeco', v_admin);
+  insert into public.academy_memberships (academy_id, user_id, role) values (v_comeco, v_owner, 'owner');
+  insert into public.platform_subscriptions (academy_id, plan_id, stored_status, trial_ends_on, started_on, due_day,
+                                             price_cents, grace_days, updated_by)
+  values (v_comeco, v_start.id, 'trial', v_today + 14, v_today, least(extract(day from v_today + 15)::int, 28),
+          v_start.price_cents, 5, v_admin);
+  insert into public.platform_subscription_events (academy_id, kind, from_value, to_value, reason, actor_id)
+  values (v_comeco, 'status_change', null, 'trial', 'Assinatura sintética do seed', v_admin);
+
+  -- Demo: os critérios de graduação revisados pelo dono (o passo "Regras de graduação").
+  update public.belt_systems set reviewed_by = 'b0000000-0000-4000-8000-000000000001', reviewed_at = now() - interval '20 days'
+  where academy_id = v_demo;
+
+  insert into public.support_messages (academy_id, author_id, kind, body, page_path, status, created_at,
+                                       status_changed_at, status_changed_by) values
+    (v_demo, 'b0000000-0000-4000-8000-000000000002', 'suggestion',
+     'Seria ótimo poder filtrar a lista de alunos pela turma. (mensagem de exemplo)',
+     '/app/academia-demo/students', 'new', now() - interval '2 hours', null, null),
+    (v_demo, 'b0000000-0000-4000-8000-000000000003', 'question',
+     'Como faço para corrigir uma presença marcada errada ontem? (mensagem de exemplo)',
+     '/app/academia-demo/classes', 'resolved', now() - interval '3 days', now() - interval '2 days', v_admin);
+end $$;
