@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado — Sprint 09a: assinaturas da BeltFlow com cobrança manual
+## Não lançado — Sprint 09a: assinaturas da BeltFlow com cobrança manual (integrada em `develop` pelo PR #17, 20/12/2026)
 ### Adicionado
 - **Planos** Belt Start, Pro e Elite (R$ 79,90 / 149,90 / 299,90; 50 / 200 / 500 alunos ativos), versionados; a assinatura guarda o preço contratado.
 - **Situação da academia:** piloto, em teste (14 dias), em dia, atrasada (calculada, carência de 5 dias), suspensa e encerrada, com histórico imutável.
