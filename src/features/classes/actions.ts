@@ -209,7 +209,7 @@ export async function enrollStudentAction(
   return {
     status: "success",
     message: startsOn
-      ? `Aluno matriculado na turma a partir de ${formatDateBR(startsOn)}.`
+      ? `Matrícula feita a partir de ${formatDateBR(startsOn)}.`
       : "Aluno matriculado na turma.",
   };
 }

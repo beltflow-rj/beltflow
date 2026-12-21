@@ -1023,21 +1023,27 @@ test.describe("Sprint 10c — matrícula com data retroativa (A1)", () => {
       await signIn(page, DEMO.owner, DEMO_PASSWORD);
       await page.goto(`${DEMO_BASE}/classes/${classId}`);
       const enroll = card(page, "Matricular aluno");
-      await expect(enroll).toContainText("A matrícula vale a partir da data escolhida");
+      await expect(enroll).toContainText("A matrícula vale a partir da data escolhida.");
       const start = enroll.getByLabel("A partir de");
       await waitForHydration(start);
       await expect(start).toHaveValue(today);
       await expect(start).toHaveAttribute("min", addDaysIso(today, -30));
       await expect(start).toHaveAttribute("max", today);
       await start.fill(weekAgo);
+      // A data vale para os próximos "Matricular" da lista: a tela diz isso e oferece voltar.
+      await expect(
+        enroll.getByText(
+          `Os próximos alunos entram na turma a partir de ${formatDateBR(weekAgo)}.`,
+        ),
+      ).toBeVisible();
 
       const search = enroll.getByLabel("Buscar aluno");
       await search.fill("Henrique Duarte");
       const adult = enroll.getByRole("listitem").filter({ hasText: "Matrícula 0001" });
       await adult.getByRole("button", { name: /^Matricular / }).click();
-      await expect(enroll.getByRole("status")).toContainText(
-        `Aluno matriculado na turma a partir de ${formatDateBR(weekAgo)}.`,
-      );
+      await expect(
+        enroll.getByText(`Matrícula feita a partir de ${formatDateBR(weekAgo)}.`),
+      ).toBeVisible();
       await expect(
         card(page, "Alunos matriculados")
           .getByRole("listitem")

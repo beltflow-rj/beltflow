@@ -11,6 +11,9 @@ import { Slot } from "radix-ui";
 // invisível de 44 px, centrado no botão (TOUCH e TOUCH_ICON): o toque perto do botão conta como
 // toque nele, e o desenho compacto continua igual. Os ícones ganham 44 × 44. Quem põe min-h-11 ou
 // h-11/h-12 por cima já tem a caixa inteira de 44 px, e o ::after só repete a mesma altura.
+// Cuidado (revisão de UX da 10c): a área invisível passa da borda do desenho; dois botões
+// compactos lado a lado precisam de pelo menos 12 px de espaço (empilhados, 8 px), senão um toque
+// perto da borda vai para o vizinho. Hoje nenhuma tela usa esses tamanhos sem h-11 por cima.
 const TOUCH =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2";
 const TOUCH_ICON =

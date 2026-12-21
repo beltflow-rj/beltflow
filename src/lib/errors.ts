@@ -43,7 +43,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Só o dono ou um administrador pode matricular com data anterior a hoje.",
   enrollment_start_out_of_range: "Escolha uma data de hoje até 30 dias atrás.",
   enrollment_before_student:
-    "A data é anterior à matrícula do aluno na academia. Escolha uma data a partir dela.",
+    "A data é anterior à matrícula desse aluno na academia (está na ficha dele). Escolha uma data a partir dela.",
   enrollment_overlaps_previous:
     "O aluno já estava nesta turma nessa data. Escolha um dia depois do fim da matrícula anterior.",
   invalid_session: "Informe a data, o horário e a duração da aula.",

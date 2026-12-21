@@ -145,7 +145,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
           <Link
             href={highlight.secondary.href}
-            className="text-brand focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full px-2 text-base font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+            className="text-brand decoration-brand/40 hover:decoration-brand focus-visible:ring-ring/50 -ml-2 inline-flex min-h-11 items-center rounded-full px-2 text-base font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
           >
             {highlight.secondary.label}
           </Link>

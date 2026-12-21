@@ -183,6 +183,7 @@ export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: P
           max={startRange.max}
           value={startsOn}
           onChange={setStartsOn}
+          appliesToList
         />
       ) : null}
 

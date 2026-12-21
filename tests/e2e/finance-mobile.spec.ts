@@ -53,13 +53,13 @@ test.describe("Sprint 05 — financeiro no celular (F7)", () => {
 
     await loginAs(page, DEMO.financial);
     await page.goto(DEMO_BASE);
-    // 1. "Mensalidades" no destaque (1 toque). Desde a Sprint 08a o cartão de destaque da Visão geral
+    // 1. "Ver mensalidades" no destaque (1 toque). Desde a Sprint 08a o cartão de destaque da Visão geral
     //    mostra o aviso mais urgente das Ações quando há algum (o seed tem mensalidades vencidas);
     //    desde a Sprint 10c (A6) o destaque do financeiro guarda, ao lado do aviso, o atalho
-    //    "Mensalidades", que não é laranja.
+    //    "Ver mensalidades", que não é laranja.
     const highlight = page.locator('[data-slot="highlight-card"]');
     await expect(highlight.getByRole("link", { name: "Ver o aviso" })).toBeVisible();
-    const shortcut = highlight.getByRole("link", { name: "Mensalidades", exact: true });
+    const shortcut = highlight.getByRole("link", { name: "Ver mensalidades", exact: true });
     await waitForHydration(shortcut);
     await expectWithinScreenWidth(page, shortcut);
     await expectTapTarget(shortcut);

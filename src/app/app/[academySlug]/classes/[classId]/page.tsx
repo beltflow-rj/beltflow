@@ -228,7 +228,7 @@ export default async function ClassPage({
                 <SectionTitle>Matricular aluno</SectionTitle>
                 <CardDescription>
                   {startRange
-                    ? "A matrícula vale a partir da data escolhida e o aluno já entra nas chamadas desde ela."
+                    ? "A matrícula vale a partir da data escolhida."
                     : "A matrícula vale a partir de hoje e o aluno já entra na chamada."}
                 </CardDescription>
               </CardHeader>
