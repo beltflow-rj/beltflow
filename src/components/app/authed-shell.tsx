@@ -1,23 +1,39 @@
-import { Building2, Landmark, Layers, ReceiptText, UserRound } from "lucide-react";
+import { Building2, Inbox, Landmark, Layers, ReceiptText, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppShell, type NavSection } from "@/components/app/app-shell";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { platformNewSupportCount } from "@/lib/data/support";
 
 /**
  * Grupo "Plataforma" do menu (Sprint 09a), só para o Super Admin: as assinaturas das academias, o
- * catálogo de planos e as instruções de cobrança. A "Plataforma" do rodapé continua sendo a página
- * inicial da equipe BeltFlow (criar academia, certificado nos graus).
+ * catálogo de planos e as instruções de cobrança, e as Mensagens do "Fale com a BeltFlow" (Sprint
+ * 10a), com o número de novas. A "Plataforma" do rodapé continua sendo a página inicial da equipe
+ * BeltFlow (criar academia, certificado nos graus).
  */
-export const PLATFORM_BILLING_NAV: NavSection = {
-  key: "plataforma",
-  label: "Plataforma",
-  items: [
-    { href: "/platform/academies", label: "Assinaturas", icon: <Landmark aria-hidden /> },
-    { href: "/platform/plans", label: "Planos", icon: <Layers aria-hidden /> },
-    { href: "/platform/billing-settings", label: "Cobrança", icon: <ReceiptText aria-hidden /> },
-  ],
-};
+export function platformNav(newMessages: number): NavSection {
+  return {
+    key: "plataforma",
+    label: "Plataforma",
+    items: [
+      { href: "/platform/academies", label: "Assinaturas", icon: <Landmark aria-hidden /> },
+      { href: "/platform/plans", label: "Planos", icon: <Layers aria-hidden /> },
+      { href: "/platform/billing-settings", label: "Cobrança", icon: <ReceiptText aria-hidden /> },
+      {
+        href: "/platform/messages",
+        label: "Mensagens",
+        icon: <Inbox aria-hidden />,
+        badge:
+          newMessages > 0
+            ? {
+                text: newMessages > 99 ? "99+" : String(newMessages),
+                label: newMessages === 1 ? "1 nova" : `${newMessages} novas`,
+              }
+            : null,
+      },
+    ],
+  };
+}
 
 /**
  * Moldura das páginas autenticadas fora de uma academia (lista, conta, plataforma), com a mesma
@@ -33,6 +49,8 @@ export async function AuthedShell({
 }) {
   const user = await requireUser(nextPath);
   const admin = await isPlatformAdmin();
+  // O número de mensagens novas nunca derruba a página (0 quando não carrega).
+  const newMessages = admin ? await platformNewSupportCount() : 0;
   return (
     <AppShell
       navLabel="Menu principal"
@@ -55,7 +73,7 @@ export async function AuthedShell({
             },
           ],
         },
-        ...(admin ? [PLATFORM_BILLING_NAV] : []),
+        ...(admin ? [platformNav(newMessages)] : []),
       ]}
       user={user}
       isPlatformAdmin={admin}
