@@ -1887,7 +1887,7 @@ isOneToOne: false
                            },
 "platform_support_messages":
 { Args: { "p_status"?: string }; Returns: {
-              "academy_id": string,"academy_name": string,"academy_slug": string,"author_name": string,"body": string,"created_at": string,"id": string,"kind": string,"page_path": string,"status": string,"status_changed_at": string
+              "academy_id": string,"academy_name": string,"academy_slug": string,"author_email": string,"author_name": string,"body": string,"created_at": string,"id": string,"kind": string,"page_path": string,"status": string,"status_changed_at": string
             }[]
                            },
 "portal_attendance":
