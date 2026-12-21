@@ -12,6 +12,7 @@ import {
   AUDIENCE_LABELS,
   CLASS_AUDIENCES,
   CORRECTION_WINDOW_HOURS,
+  ENROLLMENT_BACKDATE_DAYS,
   isWeekday,
   lastNDaysRange,
   SESSION_STATUS_LABELS,
@@ -1297,6 +1298,24 @@ describe("regras das RPCs = regras do TypeScript", () => {
     }
   });
 
+  it("enroll_student: a data retroativa usa os papéis e o prazo de can.backdateEnrollments (10c)", () => {
+    const sql = fn("public.enroll_student");
+    const roles = group(
+      find(
+        sql,
+        /if v_role not in \(([^)]*)\) then raise exception 'enrollment_backdate_forbidden'/i,
+        "a trava de papel da data retroativa",
+      ),
+    )
+      .split(",")
+      .map((r) => r.trim().replace(/'/g, ""));
+    expect(roles.sort()).toEqual(ROLES.filter((r) => can.backdateEnrollments(r)).sort());
+    const days = Number(
+      group(find(sql, /v_start < v_today - (\d+)/i, "o prazo da data retroativa")),
+    );
+    expect(days).toBe(ENROLLMENT_BACKDATE_DAYS);
+  });
+
   it("private.is_minor usa a mesma idade de isMinor", () => {
     const years = Number(
       group(
@@ -1488,7 +1507,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
   // Correções da 09a (BD-B7): a porta dos pedidos de titular (private.require_privacy_role, papel sem o
   // guarda) também entra no espelho. Sprint 10a: a porta private.require_unguarded_role (exportar, dispensar
   // os primeiros passos e mandar mensagem, que valem também na academia suspensa) também.
-  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_|unguarded_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  const REQUIRE_ROLE =
+    /private\.require_(?:read_|privacy_|unguarded_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {

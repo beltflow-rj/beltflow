@@ -490,3 +490,35 @@ Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/202
 | Páginas dinâmicas | Todo o app passa a ser dinâmico (`force-dynamic` no layout raiz), porque a página pré-gerada no build sairia sem o nonce da CSP |
 | Zod no navegador | Modo `jitless` (sem eval), para a CSP não registrar violação |
 | Página "não encontrada" com HTTP 200 | Aceito: é o comportamento do Next com `loading.tsx` (a resposta começa antes do `notFound()`); a página leva `noindex`, e as travas por papel no layout dão 404 de verdade |
+
+## Confirmação geral do fundador (21/12/2026)
+O fundador leu a lista única `docs/PENDING_DECISIONS.md` e respondeu **"Confirmo todas"**, sem pedir mudança em nenhum número.
+| Bloco | Resultado |
+|---|---|
+| B, itens 1 a 32 | **Confirmados como estão.** Isso cobre as decisões das Sprints 02 a 10a, a defesa da chamada, o inventário de dados e o design v2 marcadas acima como "para o fundador confirmar", inclusive a interpretação da D-S6-3 |
+| C, confirmar em bloco | **Confirmadas** todas as decisões técnicas e de segurança das Sprints 02, 03, 07a, 07b, 08a, 08b, 09a e 10a e do design v2 |
+| A2, A3, A4 | **Confirmadas as recomendações:** o prazo do token fica para a 10b (15 a 30 minutos no Supabase de produção); conteúdo extra do site depois do piloto; Turnstile só se aparecer spam no piloto |
+| A1, A5, A6, A7 | **Recomendações aceitas**, e cada uma muda o app: matrícula retroativa até 30 dias (dono e admin), um Beltinho só no Início do portal, atalho "Mensalidades" no destaque do financeiro e botões de 44 px. Entram numa rodada pequena antes do piloto, com plano próprio para aprovar |
+| D, fora do código | Continuam com o fundador |
+
+## Sprint 10c — plano aprovado (21/12/2026)
+Plano em `docs/sprints/SPRINT_10C_PLAN.md`, **aprovado pelo fundador com todas as recomendações** ("Aprovo com todas").
+| # | Decisão |
+|---|---|
+| D-10c-1 | Matrícula retroativa até 30 dias, só dono e admin, nunca antes da matrícula do aluno na academia nem sobrepondo a matrícula anterior na mesma turma |
+| D-10c-2 | Nas aulas já fechadas dentro do período, o aluno aparece "Sem marcação", sem falta automática |
+| D-10c-3 | 44 px em todo controle tocável do app, do portal, da plataforma e do site, no celular e no computador (exceção: link dentro de parágrafo, WCAG 2.5.8) |
+| D-10c-4 | Uma branch `feature/sprint-10c-pre-pilot`; a A7 numa frente de agente em paralelo; revisão de segurança na A1 e de UX na A6 e na A7 |
+
+## Sprint 10c — ajustes antes do piloto (decisões tomadas sem o fundador, 21/12/2026, **para o fundador confirmar**)
+Detalhes em `docs/sprints/SPRINT_10C.md`, seção 3.
+| Tema | Decisão |
+|---|---|
+| Data "A partir de" na busca da turma | Vale para todos os "Matricular" da lista até o dono mudar; a tela mostra "Os próximos alunos entram na turma a partir de…" com "Voltar para hoje". Na ficha do aluno, volta para hoje depois de cada matrícula |
+| Página aberta antes da meia-noite | Data não mudada (igual ao "hoje" da página) vale hoje de verdade, no fuso da academia |
+| Corrida com "Remover da turma" | O caminho retroativo trava as matrículas do aluno na turma antes de conferir a sobreposição (migration `20261231000400`) |
+| Mensagem de sucesso | "Matrícula feita a partir de dd/mm/aaaa." (sem gênero); sem data, continua "Aluno matriculado na turma." |
+| Atalho do financeiro | "Ver mensalidades" (o mesmo nome da ação sem aviso), sublinhado, abaixo ou ao lado da pílula "Ver o aviso" |
+| Botões compactos | Área de toque invisível de 44 px; precisam de 12 px de espaço lado a lado (8 px empilhados). Nenhuma tela usa esses tamanhos sem 44 px por cima |
+| Avulso depois da matrícula retroativa | Continua com o selo "Avulso" na chamada fechada até a próxima marcação; não entra em conta nenhuma |
+| Ordem de publicação (10b) | Aplicar as migrations antes de publicar o app |

@@ -4784,7 +4784,12 @@ grant execute on function ${CONSUME_FN} to authenticated;`,
   // Correções das revisões da 10a (20261231000200_pilot_review_fixes.sql, arquivo 45).
   [
     "S594 normalizar sem os caracteres de controle (BD-M1)",
-    replaceInFunction("S594", SQUISH_FN, "'[\\s\\u0001-\\u001f\\u007f-\\u009f", "'[\\s\\u007f-\\u009f"),
+    replaceInFunction(
+      "S594",
+      SQUISH_FN,
+      "'[\\s\\u0001-\\u001f\\u007f-\\u009f",
+      "'[\\s\\u007f-\\u009f",
+    ),
   ],
   [
     "S595 aparar antes de normalizar o nome (BD-M1)",
@@ -4827,7 +4832,12 @@ grant execute on function ${CONSUME_FN} to authenticated;`,
   ],
   [
     "S599 importar sem o teto do corpo (BD-B3)",
-    replaceInFunction("S599", IMPORT_FN, "if octet_length(p_rows::text) > 2097152 then", "if false then"),
+    replaceInFunction(
+      "S599",
+      IMPORT_FN,
+      "if octet_length(p_rows::text) > 2097152 then",
+      "if false then",
+    ),
   ],
   [
     "S600 campos do aluno sem o teto bruto (BD-B3)",
@@ -4849,7 +4859,12 @@ grant execute on function ${CONSUME_FN} to authenticated;`,
   ],
   [
     "S602 linha que não é objeto vira nome inválido (BD-B4)",
-    replaceInFunction("S602", IMPORT_FN, "v_err := 'import_row_invalid';", "v_err := 'import_name_invalid';"),
+    replaceInFunction(
+      "S602",
+      IMPORT_FN,
+      "v_err := 'import_row_invalid';",
+      "v_err := 'import_name_invalid';",
+    ),
   ],
   [
     "S603 campo que não é texto aceito (BD-B4)",
@@ -4880,7 +4895,12 @@ grant execute on function ${CONSUME_FN} to authenticated;`,
   ],
   [
     "S606 responsável existente duplicado (BD-B6)",
-    replaceInFunction("S606", IMPORT_FN, "if v_g_found is null and v_g_email is not null then", "if false then"),
+    replaceInFunction(
+      "S606",
+      IMPORT_FN,
+      "if v_g_found is null and v_g_email is not null then",
+      "if false then",
+    ),
   ],
   [
     "S607 responsável de outra academia reaproveitado (BD-B6)",
@@ -4930,12 +4950,79 @@ alter table public.support_messages add constraint support_messages_page_path ch
   ],
   [
     "S613 plataforma sem o e-mail de quem mandou (UX-M7)",
-    replaceInFunction("S613", PLATFORM_MSGS_FN, "m.status_changed_at, u.email::text", "m.status_changed_at, null::text"),
+    replaceInFunction(
+      "S613",
+      PLATFORM_MSGS_FN,
+      "m.status_changed_at, u.email::text",
+      "m.status_changed_at, null::text",
+    ),
   ],
   [
     "S614 a API chama a normalização direto",
     `grant usage on schema private to authenticated;
 grant execute on function ${SQUISH_FN} to authenticated;`,
+  ],
+];
+
+// Sprint 10c (A1, D-10c-1 e D-10c-2): matrícula com data retroativa.
+const ENROLL_FN = "public.enroll_student(uuid, uuid, date)";
+const BACKDATE = [
+  [
+    "S615 professor matricula com data retroativa",
+    replaceInFunction(
+      "S615",
+      ENROLL_FN,
+      "if v_role not in ('owner', 'admin') then raise",
+      "if false then raise",
+    ),
+  ],
+  [
+    "S616 data retroativa sem o limite de 30 dias",
+    replaceInFunction("S616", ENROLL_FN, " or v_start < v_today - 30", ""),
+  ],
+  [
+    "S617 data de início no futuro aceita",
+    replaceInFunction("S617", ENROLL_FN, "if v_start > v_today or", "if false or"),
+  ],
+  [
+    "S618 limite de 31 dias em vez de 30",
+    replaceInFunction("S618", ENROLL_FN, "v_today - 30", "v_today - 31"),
+  ],
+  [
+    "S619 início antes da matrícula do aluno na academia",
+    replaceInFunction(
+      "S619",
+      ENROLL_FN,
+      "if v_start < v_student.enrolled_on then",
+      "if false then",
+    ),
+  ],
+  [
+    "S620 início sobrepondo a matrícula anterior na turma",
+    replaceInFunction("S620", ENROLL_FN, "and e.ends_on >= v_start", "and false"),
+  ],
+  [
+    "S621 a data escolhida é ignorada (sempre hoje)",
+    replaceInFunction(
+      "S621",
+      ENROLL_FN,
+      "v_student.id, v_start, (select auth.uid())",
+      "v_student.id, v_today, (select auth.uid())",
+    ),
+  ],
+  ["S622 anon executa enroll_student", `grant execute on function ${ENROLL_FN} to anon;`],
+  [
+    "S623 professor perde a matrícula de hoje",
+    replaceInFunction("S623", ENROLL_FN, "if v_start <> v_today then", "if true then"),
+  ],
+  [
+    "S624 sem a trava das matrículas no caminho retroativo",
+    replaceInFunction(
+      "S624",
+      ENROLL_FN,
+      "and e.student_id = v_student.id\n      for update;",
+      "and e.student_id = v_student.id;",
+    ),
   ],
 ];
 
@@ -5037,6 +5124,11 @@ const GROUPS = [
       "45_pilot_review_fixes",
     ],
     sabotages: PILOT,
+  },
+  {
+    sprint: "10c",
+    files: ["13_classes_roles", "46_enrollment_backdate", "47_enrollment_backdate_review"],
+    sabotages: BACKDATE,
   },
 ];
 

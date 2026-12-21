@@ -94,6 +94,10 @@ test.describe("P1 — o aluno vê só os próprios dados", () => {
     await expect(page.getByRole("heading", { name: "Mensalidade", exact: true })).toBeVisible();
     await expect(page.getByText("O pagamento é feito direto com a academia.")).toBeVisible();
     await expect(page.getByRole("button", { name: /pagar/i })).toHaveCount(0);
+    // Um Beltinho só no Início (Sprint 10c, A5): o da Faixa, no destaque; o cartão da mensalidade
+    // em aberto não traz mais o Beltinho em Guarda.
+    await expect(page.locator('[data-slot="beltinho"]')).toHaveCount(1);
+    await expect(page.locator('img[src*="beltinho-guarda"]')).toHaveCount(0);
     // Uma conta só de aluno: sem seletor de filhos.
     await expect(page.getByRole("navigation", { name: "Escolher aluno" })).toHaveCount(0);
     // Nada de outros alunos.

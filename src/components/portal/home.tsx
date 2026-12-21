@@ -1,14 +1,13 @@
 import { CalendarClock, CircleCheck, Flame, ListChecks, Wallet } from "lucide-react";
 import Link from "next/link";
 
-import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { StatCard, StatIcon } from "@/components/app/stat-card";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
 import type { PortalOverview } from "@/lib/data/portal";
-import { formatCompetence, isPending } from "@/lib/finance/domain";
+import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
@@ -178,8 +177,9 @@ export function PortalHome({
 }
 
 /**
- * A mensalidade em aberto mais próxima. Em aberto: o Beltinho em Guarda e o lembrete de que o
- * pagamento é feito na academia. Não há botão de pagar: não existe pagamento pelo app.
+ * A mensalidade em aberto mais próxima, com o lembrete de que o pagamento é feito na academia. Não
+ * há botão de pagar: não existe pagamento pelo app. Sem Beltinho aqui (Sprint 10c, A5): o Início do
+ * portal mostra um só, o da Faixa no destaque, como pede o manual da marca.
  */
 function NextInvoiceCard({
   invoice,
@@ -190,7 +190,6 @@ function NextInvoiceCard({
   href: string;
   className?: string;
 }) {
-  const pending = invoice ? isPending(invoice.status) : false;
   const remaining = invoice ? Math.max(invoice.amountCents - invoice.paidCents, 0) : 0;
   const status = invoice ? invoiceDisplayStatus(invoice.status, invoice.overdue) : null;
   return (
@@ -205,13 +204,6 @@ function NextInvoiceCard({
             {invoice ? formatCompetence(invoice.competence) : "A mais próxima em aberto"}
           </p>
         </div>
-        {pending ? (
-          <Beltinho
-            pose="guarda"
-            decorative
-            className="-my-3 -mr-2 [--beltinho-size:5.5rem] sm:[--beltinho-size:6rem]"
-          />
-        ) : null}
       </div>
       {invoice ? (
         <>

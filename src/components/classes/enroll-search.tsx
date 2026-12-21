@@ -12,6 +12,7 @@ import {
   useTransition,
 } from "react";
 
+import { EnrollStartField } from "@/components/classes/enroll-start-field";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,11 @@ type Props = {
   classId: string;
   /** Aviso de faixa etária da turma (ageRangeWarning) ou null quando a turma não tem faixa. */
   ageWarning: string | null;
+  /**
+   * "A partir de" (Sprint 10c): só para dono e admin, com o intervalo aceito. Sem ele (professor),
+   * a matrícula vale a partir de hoje, como antes.
+   */
+  startRange?: { min: string; max: string } | null;
 };
 
 /**
@@ -44,7 +50,7 @@ type Props = {
  * treinar e ainda não estão na turma, e matricula com um toque. Fora da faixa etária só aparece o
  * aviso; a matrícula continua permitida (D-S3-6). O servidor confere tudo de novo.
  */
-export function EnrollSearch({ slug, classId, ageWarning }: Props) {
+export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: Props) {
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,6 +58,8 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
   // Número da última busca pedida: resposta de uma busca antiga é descartada.
   const latest = useRef(0);
   const [query, setQuery] = useState("");
+  // Data escolhida em "A partir de": vale para cada "Matricular" da lista (hoje, por padrão).
+  const [startsOn, setStartsOn] = useState(startRange?.max ?? "");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const [isSearching, startSearch] = useTransition();
   // A busca mais nova, para a matrícula decidir o que sobra dela quando termina.
@@ -169,6 +177,16 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
         </p>
       </form>
 
+      {startRange ? (
+        <EnrollStartField
+          min={startRange.min}
+          max={startRange.max}
+          value={startsOn}
+          onChange={setStartsOn}
+          appliesToList
+        />
+      ) : null}
+
       <FormMessage state={state} />
 
       <div aria-live="polite" className="text-sm empty:hidden">
@@ -230,6 +248,12 @@ export function EnrollSearch({ slug, classId, ageWarning }: Props) {
               <form action={formAction}>
                 <input type="hidden" name="classId" value={classId} />
                 <input type="hidden" name="studentId" value={s.id} />
+                {startRange ? (
+                  <>
+                    <input type="hidden" name="startsOn" value={startsOn} />
+                    <input type="hidden" name="startsOnToday" value={startRange.max} />
+                  </>
+                ) : null}
                 {/* O aviso de faixa etária é lido junto com o botão (só aviso: matricular continua liberado). */}
                 <SubmitButton
                   variant="outline"

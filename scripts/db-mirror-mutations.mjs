@@ -60,6 +60,8 @@ const MIGRATIONS = [
   "supabase/migrations/20261230000300_billing_review_fixes.sql",
   "supabase/migrations/20261231000100_pilot_readiness.sql",
   "supabase/migrations/20261231000200_pilot_review_fixes.sql",
+  "supabase/migrations/20261231000300_enrollment_backdate.sql",
+  "supabase/migrations/20261231000400_enrollment_backdate_review.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -106,6 +108,8 @@ const MIGRATIONS = [
 // P01 e M43 passam a mutar a versão em vigor de create_portal_invitation e create_invitation, nela.
 // SQL10F (correções das revisões da 10a) recria import_students, send_support_message e
 // platform_support_messages: M62, M65 e M68 mutam a versão em vigor, nela; M74 a M79 são novas.
+// SQL10C (Sprint 10c) recria enroll_student com a data retroativa; SQL10CR (revisão de segurança)
+// recria de novo com a trava: M80 e M81 mutam a versão em vigor, nela. M82 e M83: o app.
 const [
   SQL,
   SQL04,
@@ -139,6 +143,8 @@ const [
   SQL09R,
   SQL10A,
   SQL10F,
+  _SQL10C,
+  SQL10CR,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -269,7 +275,8 @@ const MUTATIONS = [
   ],
   [
     "S22 matrícula aceita inativo",
-    SQL,
+    // enroll_student em vigor é a da Sprint 10c (revisão): a mutação vale nela.
+    SQL10CR,
     "v_student.status not in ('experimental', 'active', 'on_leave')",
     "v_student.status not in ('experimental', 'active', 'on_leave', 'inactive')",
   ],
@@ -1776,6 +1783,26 @@ const MUTATIONS = [
     SQL10F,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  -- A ciência",
+  ],
+  // Sprint 10c (D-10c-1): a data retroativa da matrícula, no banco e no app.
+  [
+    "M80 o professor usa a data retroativa",
+    SQL10CR,
+    "if v_role not in ('owner', 'admin') then raise",
+    "if v_role not in ('owner', 'admin', 'instructor') then raise",
+  ],
+  ["M81 prazo de 29 dias no banco", SQL10CR, "v_start < v_today - 30", "v_start < v_today - 29"],
+  [
+    "M82 o app oferece a data retroativa ao professor",
+    ROLES,
+    "backdateEnrollments: (r: AcademyRole) => MANAGERS.includes(r),",
+    "backdateEnrollments: (r: AcademyRole) => STAFF_WRITERS.includes(r),",
+  ],
+  [
+    "M83 prazo de 31 dias na tela",
+    DOMAIN,
+    "export const ENROLLMENT_BACKDATE_DAYS = 30;",
+    "export const ENROLLMENT_BACKDATE_DAYS = 31;",
   ],
 ];
 

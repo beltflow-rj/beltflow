@@ -76,7 +76,7 @@ export default async function LeadsQuarantinePage({
                 >
                   <Link
                     href={leadPath(slug, lead.id)}
-                    className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-3"
+                    className="focus-visible:ring-ring/50 flex min-h-11 min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-3"
                   >
                     <InitialsAvatar name={name} className="size-10" />
                     <span className="grid min-w-0">

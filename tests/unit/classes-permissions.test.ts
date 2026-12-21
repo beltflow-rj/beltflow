@@ -32,6 +32,8 @@ const EXPECTED = {
   manageClasses: ["owner", "admin"],
   // "Matricular e desmatricular aluno na turma" (D-S3-2): enroll_student, unenroll_student.
   manageEnrollments: ["owner", "admin", "instructor"],
+  // Sprint 10c (D-10c-1): "A partir de" com data anterior a hoje, até 30 dias.
+  backdateEnrollments: ["owner", "admin"],
   // "Abrir chamada, registrar presença e fechar" e "Cancelar sessão": open_session,
   // record_attendance, close_session, cancel_session, set_session_instructor.
   takeAttendance: ["owner", "admin", "instructor"],

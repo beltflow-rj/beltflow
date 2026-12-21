@@ -96,9 +96,11 @@ const SPRINT_10A: Permission[] = [
   "sendSupportMessage",
   "seeOnboarding",
 ];
+/** Sprint 10c (D-10c-1): matrícula retroativa, testada em classes-permissions.test.ts e no db-mirror. */
+const SPRINT_10C: Permission[] = ["backdateEnrollments"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a e 10a", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a e 10c", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -113,6 +115,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_08B,
         ...SPRINT_09A,
         ...SPRINT_10A,
+        ...SPRINT_10C,
       ].sort(),
     );
   });

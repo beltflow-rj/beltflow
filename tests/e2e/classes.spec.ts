@@ -992,3 +992,88 @@ async function expectReadOnlyRoll(page: Page) {
     await expect(page.getByRole("button", { name })).toHaveCount(0);
   }
 }
+
+test.describe("Sprint 10c — matrícula com data retroativa (A1)", () => {
+  test("dono matricula 7 dias para trás e o aluno aparece na aula fechada, sem marcação; o professor não vê a data", async ({
+    page,
+  }) => {
+    const owner = await supabaseAs(DEMO.owner);
+    const today = todayInAcademy();
+    const weekAgo = addDaysIso(today, -7);
+    const created = await owner.rpc("save_class", {
+      p_academy_id: (
+        await owner.from("academies").select("id").eq("slug", "academia-demo").single()
+      ).data!.id,
+      p_class_id: null as unknown as string,
+      p_name: `Retroativa E2E ${uniqueSuffix()}`,
+      p_audience: "all",
+      p_min_age: null as unknown as number,
+      p_max_age: null as unknown as number,
+      p_default_instructor_id: null as unknown as string,
+      p_capacity: null as unknown as number,
+      p_schedules: [],
+    });
+    expect(created.error).toBeNull();
+    const classId = created.data!;
+    const past = await owner.rpc("open_session", extraSessionArgs(classId, weekAgo, "07:00", 60));
+    expect(past.error).toBeNull();
+    expect((await owner.rpc("close_session", { p_session_id: past.data! })).error).toBeNull();
+
+    try {
+      await signIn(page, DEMO.owner, DEMO_PASSWORD);
+      await page.goto(`${DEMO_BASE}/classes/${classId}`);
+      const enroll = card(page, "Matricular aluno");
+      await expect(enroll).toContainText("A matrícula vale a partir da data escolhida.");
+      const start = enroll.getByLabel("A partir de");
+      await waitForHydration(start);
+      await expect(start).toHaveValue(today);
+      await expect(start).toHaveAttribute("min", addDaysIso(today, -30));
+      await expect(start).toHaveAttribute("max", today);
+      await start.fill(weekAgo);
+      // A data vale para os próximos "Matricular" da lista: a tela diz isso e oferece voltar.
+      await expect(
+        enroll.getByText(
+          `Os próximos alunos entram na turma a partir de ${formatDateBR(weekAgo)}.`,
+        ),
+      ).toBeVisible();
+
+      const search = enroll.getByLabel("Buscar aluno");
+      await search.fill("Henrique Duarte");
+      const adult = enroll.getByRole("listitem").filter({ hasText: "Matrícula 0001" });
+      await adult.getByRole("button", { name: /^Matricular / }).click();
+      await expect(
+        enroll.getByText(`Matrícula feita a partir de ${formatDateBR(weekAgo)}.`),
+      ).toBeVisible();
+      await expect(
+        card(page, "Alunos matriculados")
+          .getByRole("listitem")
+          .filter({ hasText: "Matrícula 0001" }),
+      ).toContainText(`desde ${formatDateBR(weekAgo)}`);
+
+      // D-10c-2: a aula de 7 dias atrás, fechada antes, mostra o aluno sem falta automática.
+      await page.goto(`${DEMO_BASE}/attendance/${past.data}`);
+      await expect(page.getByText("Henrique Duarte").first()).toBeVisible();
+      const marks = await owner
+        .from("attendance")
+        .select("student_id")
+        .eq("session_id", past.data!);
+      expect(marks.error).toBeNull();
+      expect(marks.data).toEqual([]);
+
+      // O professor matricula a partir de hoje: sem o campo "A partir de".
+      await signOut(page);
+      await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+      await page.goto(`${DEMO_BASE}/classes/${classId}`);
+      await expect(card(page, "Matricular aluno")).toContainText(
+        "A matrícula vale a partir de hoje",
+      );
+      await expect(card(page, "Matricular aluno").getByLabel("A partir de")).toHaveCount(0);
+    } finally {
+      const archived = await owner.rpc("set_class_archived", {
+        p_class_id: classId,
+        p_archived: true,
+      });
+      expect(archived.error).toBeNull();
+    }
+  });
+});

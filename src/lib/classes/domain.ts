@@ -284,3 +284,27 @@ export function formatAgeRange(minAge: number | null, maxAge: number | null): st
   if (maxAge !== null) return `Até ${years(maxAge)}`;
   return null;
 }
+
+/**
+ * Matrícula na turma com data retroativa (Sprint 10c, D-10c-1): dono e admin escolhem o início
+ * até este número de dias antes de hoje, no fuso da academia. O banco confere o mesmo prazo.
+ */
+export const ENROLLMENT_BACKDATE_DAYS = 30;
+
+/**
+ * Intervalo do campo "A partir de": de hoje menos ENROLLMENT_BACKDATE_DAYS até hoje, nunca antes
+ * da matrícula do aluno na academia (quando a tela sabe qual é o aluno).
+ */
+export function enrollmentStartRange(
+  today: string,
+  studentEnrolledOn?: string | null,
+): { min: string; max: string } {
+  const earliest = addDaysIso(today, -ENROLLMENT_BACKDATE_DAYS);
+  const min =
+    studentEnrolledOn && studentEnrolledOn > earliest
+      ? studentEnrolledOn > today
+        ? today
+        : studentEnrolledOn
+      : earliest;
+  return { min, max: today };
+}

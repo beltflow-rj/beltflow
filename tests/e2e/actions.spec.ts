@@ -223,6 +223,9 @@ test.describe("Sprint 08a — Ações", () => {
     await expect(box).not.toBeChecked();
     await box.check();
     await expect(page.getByText("Fale pessoalmente.")).toBeVisible();
+    // A caixa muda na hora (otimista): espera o servidor confirmar antes de recarregar (sem isso, o
+    // recarregar às vezes chegava antes da gravação; achado na verificação da 10c).
+    await expect(page.getByText("Marcado: não quer receber mensagens.")).toBeVisible();
     await page.reload();
     await expect(page.getByRole("checkbox", { name: /Não contatar pelo app/ })).toBeChecked();
 
