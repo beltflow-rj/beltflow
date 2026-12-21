@@ -13,6 +13,7 @@ import {
   exportErrorMessage,
   ExportError,
   exportFileName,
+  exportValue,
   FORBIDDEN_COLUMN,
   subjectCsv,
 } from "@/lib/export/academy";
@@ -58,6 +59,21 @@ function fileText(zip: Uint8Array, name: string): string {
   }
   throw new Error(`sem ${name}`);
 }
+
+describe("valores para o Excel (UX-M5)", () => {
+  it("centavos em reais, datas em dd/mm/aaaa, data e hora em Brasília, competência mm/aaaa", () => {
+    expect(exportValue("amount_cents", 15000)).toBe("150,00");
+    expect(exportValue("paid_cents", "1990")).toBe("19,90");
+    expect(exportValue("discount_cents", 5)).toBe("0,05");
+    expect(exportValue("birth_date", "2010-01-02")).toBe("02/01/2010");
+    expect(exportValue("recorded_at", "2026-12-20T17:05:00+00:00")).toBe("20/12/2026 14:05");
+    expect(exportValue("competence", "2026-12-01")).toBe("12/2026");
+    expect(exportValue("starts_at", "19:00:00")).toBe("19:00:00");
+    expect(exportValue("full_name", "Ana")).toBe("Ana");
+    expect(EXPORT_COLUMN_LABELS.amount_cents).toBe("Valor (R$)");
+    expect(EXPORT_FILES.leads.description).not.toMatch(/CRM/);
+  });
+});
 
 describe("colunas proibidas", () => {
   it.each([
@@ -129,11 +145,11 @@ describe("buildAcademyExport", () => {
         "\uFEFFIdentificador;Nome completo;Data de nascimento;Situação;Arquivado em\r\n",
       ),
     ).toBe(true);
-    expect(students).toContain("s1;'=Aluno Sintético;2010-01-02;active;");
+    expect(students).toContain("s1;'=Aluno Sintético;02/01/2010;active;");
     expect(students).not.toContain("foto.jpg");
     const leads = fileText(built.zip, "interessados.csv");
     expect(leads).not.toContain("abc");
-    expect(fileText(built.zip, "mensalidades.csv")).toContain("i1;19990;Aluno");
+    expect(fileText(built.zip, "mensalidades.csv")).toContain('i1;"199,90";Aluno');
     expect(fileText(built.zip, "presencas.csv")).toBe("\uFEFF\r\n");
     const readme = fileText(built.zip, EXPORT_README_FILE);
     expect(readme).toContain("Academia: Academia Sintética");
@@ -154,7 +170,11 @@ describe("buildAcademyExport", () => {
     expect(exportFileName("demo", new Date("2026-12-20T15:00:00Z"))).toBe(
       "beltflow-demo-2026-12-20.zip",
     );
-    expect(exportErrorMessage("rate_limited")).toMatch(/3 por hora/);
+    // A janela do limite é a hora cheia: 01h40 em Brasília (04h40Z) volta às 02:00 (UX-B8).
+    expect(exportErrorMessage("rate_limited", new Date("2026-12-21T04:40:00Z"))).toBe(
+      "Você já pediu 3 exportações nesta hora, o limite. Tente de novo a partir das 02:00.",
+    );
+    expect(exportErrorMessage("export_too_large")).toMatch(/dados demais/);
     expect(exportErrorMessage("<script>")).toBe(exportErrorMessage("export_failed"));
     expect(exportErrorMessage("constructor")).toBe(exportErrorMessage("export_failed"));
   });

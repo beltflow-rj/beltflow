@@ -2,7 +2,7 @@ import { toCsv } from "@/lib/export/csv";
 import { createZip, type ZipEntry } from "@/lib/export/zip";
 
 // Sprint 10a — do jsonb de public.export_academy_data para o ZIP (plano, seção 4; contrato 10a,
-// seções 1.3 e 2). Um CSV por assunto (cabeçalhos em português, `;`, UTF-8 com BOM, células
+// seções 1.3 e 2). Datas em dd/mm/aaaa e valores em reais (revisão de UX, UX-M5). Um CSV por assunto (cabeçalhos em português, `;`, UTF-8 com BOM, células
 // protegidas contra fórmula em src/lib/export/csv.ts) e um LEIAME.txt que explica cada arquivo.
 //
 // O banco escolhe as colunas (nomes em inglês e estáveis) e já deixa de fora fotos, caminhos de
@@ -41,17 +41,17 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
   },
   invoices: {
     file: "mensalidades.csv",
-    description: "Mensalidades dos alunos (valores em centavos).",
+    description: "Mensalidades dos alunos, com os valores em reais.",
   },
   payments: {
     file: "pagamentos.csv",
-    description: "Pagamentos registrados (valores em centavos).",
+    description: "Pagamentos registrados, com os valores em reais.",
   },
   certificates: {
     file: "certificados.csv",
     description: "Lista dos certificados emitidos (número, aluno, data e tipo; sem os PDFs).",
   },
-  leads: { file: "interessados.csv", description: "Interessados do CRM e a etapa de cada um." },
+  leads: { file: "interessados.csv", description: "Interessados e a etapa de cada um." },
 };
 
 export const EXPORT_README_FILE = "LEIAME.txt";
@@ -66,7 +66,7 @@ export const FORBIDDEN_COLUMN =
 /**
  * Cabeçalhos em português das colunas que o banco manda (nomes estáveis, contrato 1.3; as colunas de
  * public.export_academy_data em 20261231000100_pilot_readiness.sql). A ORDEM das colunas é a do
- * banco; aqui só o nome. Valores de lista (situação, faixa, parentesco, forma de pagamento) saem com
+ * banco; aqui só o nome (os centavos saem em reais, UX-M5). Valores de lista (situação, faixa, parentesco, forma de pagamento) saem com
  * o código do sistema (ex.: active, blue), estável para quem for importar em outro lugar.
  */
 export const EXPORT_COLUMN_LABELS: Record<string, string> = {
@@ -125,10 +125,10 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   plan_name: "Plano",
   competence: "Competência",
   due_on: "Vencimento",
-  base_amount_cents: "Valor do plano (centavos)",
-  discount_cents: "Desconto (centavos)",
-  amount_cents: "Valor (centavos)",
-  paid_cents: "Pago (centavos)",
+  base_amount_cents: "Valor do plano (R$)",
+  discount_cents: "Desconto (R$)",
+  amount_cents: "Valor (R$)",
+  paid_cents: "Pago (R$)",
   cancel_reason: "Motivo do cancelamento",
   cancelled_at: "Cancelada em",
   paid_on: "Data do pagamento",
@@ -168,8 +168,52 @@ function isRow(value: unknown): value is Row {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+const ISO_MONTH = /^(\d{4})-(\d{2})(?:-\d{2})?$/;
+
+const SAO_PAULO_MOMENT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** 15000 → "150,00" (sem separador de milhar: o Excel em português lê como número). */
+export function centsToReais(cents: number): string {
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(Math.trunc(cents));
+  return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, "0")}`;
+}
+
+/**
+ * O valor como o mestre lê no Excel (UX-M5): datas em dd/mm/aaaa, data e hora em dd/mm/aaaa hh:mm
+ * no horário de Brasília, a competência em mm/aaaa e os centavos em reais ("150,00").
+ */
+export function exportValue(key: string, value: unknown): unknown {
+  if (/_cents$/.test(key)) {
+    const cents = typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : value;
+    return typeof cents === "number" && Number.isFinite(cents) ? centsToReais(cents) : value;
+  }
+  if (typeof value !== "string") return value;
+  if (key === "competence") {
+    const month = ISO_MONTH.exec(value);
+    if (month) return `${month[2]}/${month[1]}`;
+  }
+  const day = ISO_DAY.exec(value);
+  if (day) return `${day[3]}/${day[2]}/${day[1]}`;
+  if (ISO_MOMENT.test(value)) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return SAO_PAULO_MOMENT.format(date).replace(",", "");
+  }
+  return value;
+}
+
 /** O valor da célula: texto, número, sim/não; objeto ou lista (os horários da turma) vira texto. */
-function cellValue(value: unknown): string | number | boolean | null {
+function cellValue(key: string, raw: unknown): string | number | boolean | null {
+  const value = exportValue(key, raw);
   if (value === null || value === undefined) return null;
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
     return value;
@@ -182,10 +226,10 @@ function describe(value: unknown): string {
   if (!isRow(value)) return String(value);
   return Object.entries(value)
     .filter(([key]) => !FORBIDDEN_COLUMN.test(key))
-    .map(
-      ([key, v]) =>
-        `${EXPORT_COLUMN_LABELS[key] ?? key}: ${v === null ? "" : typeof v === "boolean" ? (v ? "sim" : "não") : String(v)}`,
-    )
+    .map(([key, raw]) => {
+      const v = exportValue(key, raw);
+      return `${EXPORT_COLUMN_LABELS[key] ?? key}: ${v === null || v === undefined ? "" : typeof v === "boolean" ? (v ? "sim" : "não") : String(v)}`;
+    })
     .join(", ");
 }
 
@@ -203,7 +247,7 @@ export function subjectCsv(rows: readonly Row[]): string {
   const columns = exportColumns(rows);
   return toCsv(
     columns.map((key) => EXPORT_COLUMN_LABELS[key] ?? key),
-    rows.map((row) => columns.map((key) => cellValue(row[key]))),
+    rows.map((row) => columns.map((key) => cellValue(key, row[key]))),
   );
 }
 
@@ -260,7 +304,8 @@ export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, num
     ),
     "",
     "Como abrir: os arquivos são CSV separados por ponto e vírgula, em UTF-8. O Excel e o Google",
-    "Planilhas abrem direto. Datas no formato aaaa-mm-dd e valores em centavos (1990 = R$ 19,90).",
+    "Planilhas abrem direto. Datas em dd/mm/aaaa, data e hora em dd/mm/aaaa hh:mm (horário de",
+    "Brasília), a competência das mensalidades em mm/aaaa e os valores em reais (19,90 = R$ 19,90).",
     "Situação, faixa, parentesco e forma de pagamento aparecem com o código do sistema",
     "(ex.: active = ativo, blue = azul), o mesmo em todas as exportações.",
     "",
@@ -305,10 +350,13 @@ export function buildAcademyExport(data: unknown, meta: ExportMeta): AcademyExpo
  */
 export const EXPORT_ERROR_MESSAGES = {
   forbidden: "Só o dono da academia pode exportar os dados.",
-  rate_limited:
-    "Muitas exportações em pouco tempo (até 3 por hora). Espere um pouco e tente de novo.",
+  rate_limited: "Você já pediu 3 exportações nesta hora, o limite. Tente de novo na próxima hora.",
   not_authenticated: "Sua sessão expirou. Entre de novo.",
   export_failed: "Não foi possível gerar o arquivo agora. Tente de novo em alguns minutos.",
+  // O tempo da consulta esgotou (57014): a academia passou do tamanho que a exportação aguenta
+  // de uma vez (aceito para o piloto, BD-B2; o caminho é exportar por partes).
+  export_too_large:
+    "A academia tem dados demais para exportar de uma vez. Fale com a equipe BeltFlow para receber os dados por partes.",
 } as const;
 export type ExportErrorKey = keyof typeof EXPORT_ERROR_MESSAGES;
 
@@ -316,12 +364,33 @@ export function isExportErrorKey(value: unknown): value is ExportErrorKey {
   return typeof value === "string" && Object.hasOwn(EXPORT_ERROR_MESSAGES, value);
 }
 
-/** A mensagem do `?erro=` da página de exportação (desconhecido vira export_failed). */
-export function exportErrorMessage(value: unknown): string {
+/**
+ * Quando o limite de exportações volta (UX-B8): a janela do banco é fixa, de hora em hora cheia
+ * (private.rate_limit_window), então a próxima hora cheia, no horário de Brasília ("03:00").
+ */
+export function exportRetryTime(now: Date): string {
+  const next = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(next);
+}
+
+/**
+ * A mensagem do `?erro=` da página de exportação (desconhecido vira export_failed). No limite, com a
+ * hora em que dá para tentar de novo.
+ */
+export function exportErrorMessage(value: unknown, now: Date = new Date()): string {
+  if (value === "rate_limited")
+    return `Você já pediu 3 exportações nesta hora, o limite. Tente de novo a partir das ${exportRetryTime(now)}.`;
   return isExportErrorKey(value)
     ? EXPORT_ERROR_MESSAGES[value]
     : EXPORT_ERROR_MESSAGES.export_failed;
 }
+
+/** O cabeçalho que a página manda quando baixa por `fetch`: os erros da rota voltam em JSON. */
+export const EXPORT_FETCH_HEADER = "x-beltflow-export";
 
 /** A página de exportação (para onde a rota volta). */
 export function exportPagePath(slug: string): string {

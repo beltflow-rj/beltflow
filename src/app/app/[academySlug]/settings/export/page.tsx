@@ -1,19 +1,10 @@
-import {
-  ArrowLeft,
-  CircleAlert,
-  Download,
-  FileArchive,
-  History,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Download, FileArchive, ShieldCheck, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
-import { Button } from "@/components/ui/button";
 import { requireAcademy } from "@/lib/data/academies";
 import { lastDataExport } from "@/lib/data/data-export-history";
 import {
@@ -25,6 +16,8 @@ import {
 } from "@/lib/export/academy";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
+
+import { ExportDownload } from "./export-download";
 
 export const metadata: Metadata = { title: "Exportar dados" };
 
@@ -91,22 +84,11 @@ export default async function ExportSettingsPage({
         description="Uma cópia dos dados da academia num arquivo .zip, com uma planilha (CSV) por assunto. Só você, o dono, pode baixar."
       />
 
-      {errorText ? (
-        <p
-          role="alert"
-          data-export-error
-          className="border-destructive/40 text-destructive bg-card flex items-start gap-2 rounded-2xl border p-3 pl-4 text-sm font-semibold"
-        >
-          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 text-pretty">{errorText}</span>
-        </p>
-      ) : null}
-
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SectionCard
           icon={<FileArchive />}
           title="O que vem no arquivo"
-          description="Datas no formato AAAA-MM-DD e valores em centavos, para abrir no Excel ou no Google Planilhas."
+          description="Valores em reais e datas em dd/mm/aaaa, prontos para abrir no Excel ou no Google Planilhas."
         >
           <div className="grid gap-6 sm:grid-cols-2">
             <ul className="grid content-start gap-2.5 text-sm" data-export-included>
@@ -145,44 +127,29 @@ export default async function ExportSettingsPage({
           </div>
         </SectionCard>
 
+        {/* No celular, o cartão de baixar vem antes das listas (UX-M6). */}
         <SectionCard
           icon={<Download />}
           tone="orange"
           title="Baixar"
           description="O arquivo é gerado na hora e não fica guardado na BeltFlow. Até 3 exportações por hora."
+          className="order-first xl:order-none"
         >
-          <div className="grid gap-5">
-            <div className="flex items-start gap-2.5 text-sm" data-last-export>
-              <History className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              {last.ok ? (
-                last.value ? (
-                  <p className="text-pretty">
-                    Última exportação em{" "}
-                    <span className="font-semibold">{formatExportDate(last.value.exportedAt)}</span>
-                    , por <span className="font-semibold">{last.value.exportedByName}</span>.
-                  </p>
-                ) : (
-                  <p className="text-muted-foreground">Os dados ainda não foram exportados.</p>
-                )
-              ) : (
-                <p className="text-muted-foreground">
-                  Não foi possível carregar a última exportação agora.
-                </p>
-              )}
-            </div>
-            <p className="text-muted-foreground text-xs text-pretty">
-              O arquivo tem dados pessoais de alunos e responsáveis. Guarde em lugar seguro e não
-              mande por grupos de mensagem.
-            </p>
-            {/* POST nativo: o navegador baixa o .zip e fica nesta página. Funciona na academia
-                suspensa (nada é gravado na academia, só o registro da exportação). */}
-            <form method="post" action={exportDownloadPath(academy.slug)}>
-              <Button type="submit" variant="action" className="w-full sm:w-fit">
-                Baixar os dados
-                <Download aria-hidden />
-              </Button>
-            </form>
-          </div>
+          <ExportDownload
+            action={exportDownloadPath(academy.slug)}
+            initialError={errorText}
+            last={
+              !last.ok
+                ? { kind: "failed" }
+                : last.value
+                  ? {
+                      kind: "done",
+                      when: formatExportDate(last.value.exportedAt),
+                      by: last.value.exportedByName,
+                    }
+                  : { kind: "none" }
+            }
+          />
         </SectionCard>
       </div>
     </div>

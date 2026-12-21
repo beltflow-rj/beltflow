@@ -12,7 +12,10 @@ const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Academia", 
 const mocks = vi.hoisted(() => ({
   role: "owner" as string,
   rpcCalls: [] as [string, unknown][],
-  rpcResult: { data: null as unknown, error: null as { message: string } | null },
+  rpcResult: {
+    data: null as unknown,
+    error: null as { message: string; code?: string } | null,
+  },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -103,6 +106,28 @@ describe("POST /app/<slug>/settings/export/download", () => {
     const odd = await route.POST(post(), params);
     expect(odd.headers.get("location")).toMatch(/\?erro=export_failed$/);
     spy.mockRestore();
+  });
+
+  it("tempo esgotado da consulta (57014): ?erro=export_too_large (BD-B2)", async () => {
+    mocks.rpcResult = {
+      data: null,
+      error: { message: "canceling statement due to statement timeout", code: "57014" },
+    };
+    const response = await route.POST(post(), params);
+    expect(response.headers.get("location")).toMatch(/\?erro=export_too_large$/);
+  });
+
+  it("baixando por fetch (UX-M4): o erro volta em JSON, com a mensagem em português", async () => {
+    mocks.rpcResult = { data: null, error: { message: "rate_limited" } };
+    const response = await route.POST(
+      post({ origin: "http://localhost:3000", "x-beltflow-export": "fetch" }),
+      params,
+    );
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { error: string; message: string };
+    expect(body.error).toBe("rate_limited");
+    expect(body.message).toMatch(/^Você já pediu 3 exportações nesta hora/);
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("GET só leva à página de exportação", async () => {

@@ -5,7 +5,9 @@ import { requireAcademy } from "@/lib/data/academies";
 import { dbErrorKey } from "@/lib/errors";
 import {
   buildAcademyExport,
+  EXPORT_FETCH_HEADER,
   type ExportErrorKey,
+  exportErrorMessage,
   exportPagePath,
   isExportErrorKey,
 } from "@/lib/export/academy";
@@ -21,12 +23,32 @@ import { createClient } from "@/lib/supabase/server";
  * nunca do corpo. O ZIP é montado na memória e entregue direto, sem ficar guardado, com `no-store`.
  * Qualquer erro volta para a página de exportação com `?erro=<chave>` (lista fechada em
  * EXPORT_ERROR_MESSAGES); o erro bruto nunca sai daqui. Funciona na academia suspensa (D-S10-3).
+ *
+ * Rodada de correções (UX-M4): a página baixa por `fetch`, com o cabeçalho EXPORT_FETCH_HEADER, para
+ * mostrar "Gerando o arquivo…" e depois a última exportação sem recarregar. Nesse caso o erro volta
+ * como JSON (`{ error, message }`, a mensagem já em português) em vez do redirecionamento; sem
+ * JavaScript, o formulário POST comum continua funcionando como antes. O tempo esgotado da consulta
+ * (57014, BD-B2) vira `export_too_large`.
  */
 export const runtime = "nodejs";
 
 type Params = { params: Promise<{ academySlug: string }> };
 
+const ERROR_STATUS: Record<ExportErrorKey, number> = {
+  forbidden: 403,
+  rate_limited: 429,
+  not_authenticated: 401,
+  export_failed: 500,
+  export_too_large: 503,
+};
+
 function backToPage(request: NextRequest, slug: string, error: ExportErrorKey) {
+  if (request.headers.get(EXPORT_FETCH_HEADER) === "fetch") {
+    return NextResponse.json(
+      { error, message: exportErrorMessage(error) },
+      { status: ERROR_STATUS[error], headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const url = new URL(exportPagePath(slug), request.nextUrl.origin);
   url.searchParams.set("erro", error);
   return NextResponse.redirect(url, { status: 303, headers: { "Cache-Control": "no-store" } });
@@ -44,6 +66,9 @@ export async function POST(request: NextRequest, { params }: Params) {
     p_academy_id: ctx.academy.id,
   });
   if (error) {
+    // Tempo esgotado da consulta (statement_timeout): a academia grande demais para uma vez só.
+    if ((error as { code?: string }).code === "57014")
+      return backToPage(request, slug, "export_too_large");
     const key = dbErrorKey(error);
     return backToPage(request, slug, isExportErrorKey(key) ? key : "export_failed");
   }
