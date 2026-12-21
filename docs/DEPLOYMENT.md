@@ -1,4 +1,6 @@
 # Configuração de GitHub, Supabase e Vercel
+
+> **Sprint 10b (21/12/2026):** o roteiro completo do dia da subida, na ordem e com quem faz cada passo, está em `docs/CLOUD_RUNBOOK.md`. Este arquivo continua como a referência dos itens soltos; quando os dois divergirem, vale o roteiro.
 Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Decisão do fundador: o Supabase na nuvem só será criado depois que tudo estiver redondo (de preferência uma semana antes do piloto, para testar e-mails, links de login, desempenho no celular e backup no ambiente real). Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`vertionstack-art/beltflow`)
