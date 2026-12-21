@@ -522,3 +522,15 @@ Detalhes em `docs/sprints/SPRINT_10C.md`, seção 3.
 | Botões compactos | Área de toque invisível de 44 px; precisam de 12 px de espaço lado a lado (8 px empilhados). Nenhuma tela usa esses tamanhos sem 44 px por cima |
 | Avulso depois da matrícula retroativa | Continua com o selo "Avulso" na chamada fechada até a próxima marcação; não entra em conta nenhuma |
 | Ordem de publicação (10b) | Aplicar as migrations antes de publicar o app |
+
+## Sprint 10b — plano aprovado (21/12/2026)
+Plano em `docs/sprints/SPRINT_10B_PLAN.md`, **aprovado pelo fundador com todas as recomendações** ("Aprovo com todas").
+| # | Decisão |
+|---|---|
+| D-10b-1 | Dois projetos no Supabase: `beltflow-prod` (plano pago, backup diário) e `beltflow-dev` (gratuito, prévias da Vercel); preços conferidos no dia |
+| D-10b-2 | E-mail pelo Resend com domínio próprio verificado (é preciso um domínio antes do piloto) |
+| D-10b-3 | Prazo do token de acesso: 30 minutos |
+| D-10b-4 | Monitoramento no piloto: logs da Vercel e o código do erro da 10a, sem conta nova; reavaliar depois do primeiro mês |
+| D-10b-5 | PR `develop` → `main`, com proteção nas duas branches; o `main` é só o que está em produção |
+| D-10b-6 | Dados reais só depois do `smoke-cloud` verde, do backup testado e do repositório privado, pela importação da 10a |
+| D-10b-7 | A 10b-1 (preparação no repositório) agora |

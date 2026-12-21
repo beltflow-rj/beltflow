@@ -1,6 +1,6 @@
 # Sprint 10b — Subir para a nuvem (plano para aprovação)
 
-> **Status:** proposto em 21/12/2026. **Ainda não aprovado.**
+> **Status:** **aprovado pelo fundador em 21/12/2026 com todas as recomendações** ("Aprovo com todas": D-10b-1 a D-10b-7). A 10b-1 está em andamento na `feature/sprint-10b-cloud-prep`; a 10b-2 fica para o dia marcado.
 >
 > **Base:** a 10b já estava prevista no plano aprovado da Sprint 10 (`docs/sprints/SPRINT_10_PLAN.md`, D-S10-0): uma semana antes do piloto, com você. Este plano detalha o que preparo antes da data e o que acontece no dia.
 >
