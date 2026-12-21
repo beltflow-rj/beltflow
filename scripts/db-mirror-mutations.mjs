@@ -275,7 +275,8 @@ const MUTATIONS = [
   ],
   [
     "S22 matrícula aceita inativo",
-    SQL,
+    // enroll_student em vigor é a da Sprint 10c (revisão): a mutação vale nela.
+    SQL10CR,
     "v_student.status not in ('experimental', 'active', 'on_leave')",
     "v_student.status not in ('experimental', 'active', 'on_leave', 'inactive')",
   ],
