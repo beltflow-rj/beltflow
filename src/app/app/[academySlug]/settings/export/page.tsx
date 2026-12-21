@@ -16,24 +16,17 @@ import { SectionCard } from "@/components/app/section-card";
 import { Button } from "@/components/ui/button";
 import { requireAcademy } from "@/lib/data/academies";
 import { lastDataExport } from "@/lib/data/data-export-history";
-import { translateDbError } from "@/lib/errors";
+import {
+  EXPORT_FILES,
+  EXPORT_README_FILE,
+  EXPORT_SUBJECTS,
+  exportDownloadPath,
+  exportErrorMessage,
+} from "@/lib/export/academy";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 
 export const metadata: Metadata = { title: "Exportar dados" };
-
-/** Os arquivos do .zip, na ordem do LEIAME.txt (src/lib/export/academy.ts). */
-const INCLUDED = [
-  "Alunos, com matrícula, faixa e grau atuais",
-  "Responsáveis e os vínculos com os alunos",
-  "Turmas e horários",
-  "Presenças",
-  "Graduações (histórico de faixas e graus)",
-  "Mensalidades e pagamentos",
-  "Certificados emitidos (a lista, sem os PDFs)",
-  "Interessados do CRM",
-  "LEIAME.txt, que explica cada arquivo",
-];
 
 const EXCLUDED = [
   "Fotos dos alunos e os PDFs dos certificados",
@@ -80,7 +73,8 @@ export default async function ExportSettingsPage({
 
   const last = await loadSection(lastDataExport(academy.id));
   const rawError = Array.isArray(sp.erro) ? sp.erro[0] : sp.erro;
-  const errorText = rawError ? translateDbError({ message: rawError.slice(0, 80) }) : null;
+  // Só a lista fechada de chaves da rota; qualquer outra coisa vira a mensagem genérica.
+  const errorText = rawError ? exportErrorMessage(rawError) : null;
   const base = `/app/${academy.slug}/settings`;
 
   return (
@@ -115,13 +109,27 @@ export default async function ExportSettingsPage({
           description="Datas no formato AAAA-MM-DD e valores em centavos, para abrir no Excel ou no Google Planilhas."
         >
           <div className="grid gap-6 sm:grid-cols-2">
-            <ul className="grid content-start gap-2 text-sm" data-export-included>
-              {INCLUDED.map((item) => (
-                <li key={item} className="flex items-start gap-2">
+            <ul className="grid content-start gap-2.5 text-sm" data-export-included>
+              {EXPORT_SUBJECTS.map((subject) => (
+                <li key={subject} className="flex items-start gap-2">
                   <ShieldCheck className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span className="text-pretty">{item}</span>
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="text-pretty">{EXPORT_FILES[subject].description}</span>
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {EXPORT_FILES[subject].file}
+                    </span>
+                  </span>
                 </li>
               ))}
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+                <span className="grid min-w-0 gap-0.5">
+                  <span className="text-pretty">O que é cada arquivo e a data da exportação.</span>
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {EXPORT_README_FILE}
+                  </span>
+                </span>
+              </li>
             </ul>
             <div className="grid content-start gap-2">
               <h3 className="text-sm font-bold">O que não vem</h3>
@@ -168,7 +176,7 @@ export default async function ExportSettingsPage({
             </p>
             {/* POST nativo: o navegador baixa o .zip e fica nesta página. Funciona na academia
                 suspensa (nada é gravado na academia, só o registro da exportação). */}
-            <form method="post" action={`${base}/export/download`}>
+            <form method="post" action={exportDownloadPath(academy.slug)}>
               <Button type="submit" variant="action" className="w-full sm:w-fit">
                 Baixar os dados
                 <Download aria-hidden />
