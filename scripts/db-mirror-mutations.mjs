@@ -1727,6 +1727,14 @@ const MUTATIONS = [
     "('student_imports', 'students', 'Importação de planilha'",
     "('student_imports', 'imports', 'Importação de planilha'",
   ],
+  // Coordenador da 10a: o espelho passou a ler a porta private.require_unguarded_role; abrir a
+  // exportação ao admin tem de ser pego pela comparação com can.exportAcademyData.
+  [
+    "M73 o admin exporta os dados da academia",
+    SQL10A,
+    "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
+    "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+  ],
 ];
 
 function sandbox() {

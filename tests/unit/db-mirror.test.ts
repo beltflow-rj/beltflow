@@ -1486,8 +1486,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
   // Sprint 09a: a porta de leitura private.require_read_role (a mesma checagem de papel, sem o guarda
   // da academia suspensa) entra no mesmo espelho: a leitura também tem de bater com can.*.
   // Correções da 09a (BD-B7): a porta dos pedidos de titular (private.require_privacy_role, papel sem o
-  // guarda) também entra no espelho.
-  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
+  // guarda) também entra no espelho. Sprint 10a: a porta private.require_unguarded_role (exportar, dispensar
+  // os primeiros passos e mandar mensagem, que valem também na academia suspensa) também.
+  const REQUIRE_ROLE = /private\.require_(?:read_|privacy_|unguarded_)?role\([^,]+,\s*array\[([^\]]*)\]/gi;
 
   /** Papéis de cada chamada de private.require_role ou require_read_role, em cada função pública em vigor. */
   function requireRoleCalls(): Map<string, string[][]> {
@@ -1515,7 +1516,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     for (const [name, sql] of functions) {
       if (!name.startsWith("public.")) continue;
       // Papéis numa variável ou expressão escapariam da comparação com can.*.
-      const calls = sql.match(/private\.require_(?:read_|privacy_)?role\(/gi) ?? [];
+      const calls = sql.match(/private\.require_(?:read_|privacy_|unguarded_)?role\(/gi) ?? [];
       const literal = [...sql.matchAll(REQUIRE_ROLE)];
       expect(literal.length, `${name}: require_role sem array['...'] literal`).toBe(calls.length);
     }
@@ -1771,7 +1772,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     it.each(created)("%s exige platform_admins e não usa a matriz da academia", (rpc) => {
       const sql = fn(`public.${rpc}`);
       expect(sql).toMatch(/private\.(is_platform_admin|require_platform_admin)\(\)/i);
-      expect(sql).not.toMatch(/private\.require_(?:read_|privacy_)?role\(/i);
+      expect(sql).not.toMatch(/private\.require_(?:read_|privacy_|unguarded_)?role\(/i);
       expect(Object.keys(RPC_PERMISSION)).not.toContain(rpc);
     });
 
