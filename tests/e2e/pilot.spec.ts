@@ -92,7 +92,9 @@ test.describe("Sprint 10a — importar alunos", () => {
     // Nada foi gravado: o aluno ainda não está na lista.
     const studentsPage = await page.context().newPage();
     await studentsPage.goto(`/app/${academy.slug}/students?q=${encodeURIComponent(names.adult)}`);
-    await expect(studentsPage.getByText(names.adult)).toHaveCount(0);
+    // O título repete a busca ("0 alunos para ..."): conta o link do aluno, não o texto solto.
+    await expect(studentsPage.getByText(`0 alunos para "${names.adult}"`)).toBeVisible();
+    await expect(studentsPage.getByRole("link", { name: new RegExp(names.adult) })).toHaveCount(0);
     await studentsPage.close();
 
     // Uma ação laranja só: "Importar 4 alunos".

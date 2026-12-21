@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 
 import { UnsavedRollsGuard } from "@/components/classes/unsaved-rolls-guard";
+import { ZodJitless } from "@/components/zod-jitless";
 
 import "./globals.css";
 
@@ -40,6 +41,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Marcação de chamada não salva: recarregar ou fechar a aba pergunta antes, em qualquer
             página (a memória da chamada vale só para a aba). */}
         <UnsavedRollsGuard />
+        {/* Validação do Zod sem eval no navegador (CSP sem unsafe-eval). */}
+        <ZodJitless />
         {children}
       </body>
     </html>
