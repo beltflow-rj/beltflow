@@ -7,6 +7,12 @@
 // dono, com a RLS ligada (role authenticated), no próprio banco (clock_timestamp antes e depois), 5
 // rodadas; vale a mediana. Cada rodada numa subtransação desfeita (o registro em data_exports e o
 // limite de 3 por hora voltam a zero). Meta: abaixo de 5 s no local.
+// Fronteira (T12 da revisão do banco, BD-B2, aceito para o piloto): depois da medida, a mesma academia
+// cresce para 150 mil, 250 mil, 300 mil e 400 mil presenças, e cada tamanho é exportado uma vez com o
+// statement_timeout de 8 s do papel authenticated. Informativo: o script mostra o tempo (ou o tempo
+// esgotado, 57014, que o app traduz como export_too_large) e não reprova por isso. O tempo mostrado no
+// esgotado é o que o banco levou até parar de verdade (o cancelamento só é visto entre um passo e outro
+// da montagem do JSON, então passa dos 8 s).
 // Tudo numa transação só, desfeita no fim (rollback): nada fica gravado. Só no Supabase local da
 // BeltFlow (contêiner supabase_db_beltflow), nunca num projeto remoto.
 // Uso: node supabase/tests/perf/data_export.mjs   (saída 1 se passar da meta)
@@ -134,6 +140,58 @@ from perf_times group by name;
 select 'COUNT|' || name || '|' || n from perf_counts order by name;
 reset role;
 select 'EXPORTS|' || count(*) from public.data_exports where academy_id = '${ACADEMY}';
+
+-- Fronteira: mais aulas nas mesmas turmas (100 alunos por turma), até 150, 300 e 400 mil presenças.
+create function pg_temp.grow(p_sessions int) returns void language plpgsql as $g$
+declare v_have int := (select count(*) from public.class_sessions where academy_id = '${ACADEMY}') / 5;
+begin
+  set local session_replication_role = replica;
+  insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes, status)
+  select gen_random_uuid(), c.academy_id, c.id, current_date - d, (current_date - d) + time '19:00', 60, 'closed'
+  from public.classes c cross join generate_series(v_have + 1, p_sessions) d where c.academy_id = '${ACADEMY}';
+  insert into public.attendance (academy_id, session_id, student_id, status)
+  select se.academy_id, se.id, s.id, 'present'
+  from public.class_sessions se
+  join public.classes c on c.id = se.class_id
+  join public.students s on s.academy_id = se.academy_id
+   and 1 + (s.registration_number - 1) / 100 = (case when c.name like 'Turma Perf %' then substr(c.name, 12)::int end)
+  where se.academy_id = '${ACADEMY}' and se.session_date < current_date - v_have;
+  set local session_replication_role = origin;
+end $g$;
+create temporary table perf_bound (attendance int, ms numeric, outcome text, bytes bigint) on commit drop;
+grant all on perf_bound to authenticated;
+create function pg_temp.measure() returns void language plpgsql as $m$
+declare t timestamptz; v jsonb; v_n int; v_ms numeric; v_outcome text; v_bytes bigint;
+begin
+  select count(*) into v_n from public.attendance where academy_id = '${ACADEMY}';
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', '${OWNER}', 'role', 'authenticated')::text, true);
+  t := clock_timestamp();
+  begin
+    v := public.export_academy_data('${ACADEMY}');
+    v_ms := extract(epoch from clock_timestamp() - t) * 1000;
+    v_outcome := 'ok';
+    v_bytes := octet_length(v::text);
+    raise exception 'perf_rollback';
+  exception
+    when raise_exception then
+      if sqlerrm <> 'perf_rollback' then raise; end if;
+    when query_canceled then
+      v_ms := extract(epoch from clock_timestamp() - t) * 1000;
+      v_outcome := 'timeout';
+  end;
+  perform set_config('role', 'postgres', true);
+  insert into perf_bound values (v_n, v_ms, v_outcome, v_bytes);
+end $m$;
+select pg_temp.grow(300); analyze public.class_sessions, public.attendance;
+set local statement_timeout = '8s'; select pg_temp.measure(); set local statement_timeout = 0;
+select pg_temp.grow(500); analyze public.class_sessions, public.attendance;
+set local statement_timeout = '8s'; select pg_temp.measure(); set local statement_timeout = 0;
+select pg_temp.grow(600); analyze public.class_sessions, public.attendance;
+set local statement_timeout = '8s'; select pg_temp.measure(); set local statement_timeout = 0;
+select pg_temp.grow(800); analyze public.class_sessions, public.attendance;
+set local statement_timeout = '8s'; select pg_temp.measure(); set local statement_timeout = 0;
+select 'BOUND|' || attendance || '|' || round(ms, 0) || '|' || outcome || '|' || coalesce(bytes, 0) from perf_bound order by attendance;
 rollback;
 `;
 
@@ -188,6 +246,16 @@ if (!time) {
   if (!ok) failed = true;
   console.log(
     `${name.padEnd(8)} mediana ${median} ms (máx. ${max} ms)  meta < ${TARGET_MS} ms  ${ok ? "OK" : "ACIMA DA META"}`,
+  );
+}
+for (const line of lines.filter((l) => l.startsWith("BOUND|"))) {
+  const [, attendance, ms, outcome, bytes] = line.split("|");
+  console.log(
+    `Fronteira: ${Number(attendance).toLocaleString("pt-BR")} presenças  ${ms} ms  ${
+      outcome === "ok"
+        ? `OK (${(Number(bytes) / 1024 / 1024).toFixed(0)} MB)`
+        : "TEMPO ESGOTADO (57014 → export_too_large)"
+    }`,
   );
 }
 console.log(`Exportação dos dados: ${failed ? "REPROVADO" : "Aprovado"}.`);
