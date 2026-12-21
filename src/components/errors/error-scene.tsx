@@ -14,6 +14,7 @@ export function ErrorScene({
   title,
   text,
   actions,
+  footnote,
   role,
   className,
 }: {
@@ -21,6 +22,8 @@ export function ErrorScene({
   title: ReactNode;
   text: ReactNode;
   actions: ReactNode;
+  /** Texto pequeno embaixo das saídas (o código do erro, Sprint 10a). */
+  footnote?: ReactNode;
   /** "alert" quando a cena substitui uma página que falhou. */
   role?: "alert";
   className?: string;
@@ -45,6 +48,7 @@ export function ErrorScene({
         </h1>
         <p className="text-muted-foreground max-w-md text-base text-pretty">{text}</p>
         <div className="mt-3 flex flex-wrap justify-center gap-3 sm:justify-start">{actions}</div>
+        {footnote ? <div className="mt-2">{footnote}</div> : null}
       </div>
     </div>
   );
