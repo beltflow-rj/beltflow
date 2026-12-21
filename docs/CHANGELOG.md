@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado — Sprint 10c: ajustes antes do piloto
+### Adicionado
+- **Matrícula com data retroativa** (A1): dono e admin escolhem "A partir de" ao matricular na turma (página da turma e ficha do aluno), até 30 dias para trás, para lançar aulas que já aconteceram. O professor continua matriculando a partir de hoje. Nas chamadas já fechadas do período, o aluno aparece sem marcação; nenhuma falta é gravada sozinha.
+- **Atalho "Mensalidades"** (A6) no destaque da Visão geral do financeiro, ao lado do aviso urgente: registrar um pagamento volta a 4 toques.
+### Mudado
+- **Um Beltinho só** no Início do portal (A5): sai o Beltinho em Guarda do cartão da mensalidade.
+- `enroll_student` ganhou o argumento opcional `p_starts_on` (migration `20261231000300_enrollment_backdate.sql`); a chamada de dois argumentos continua igual.
+### Testes
+- pgTAP 46, sabotagens S615 a S623, mutações M80 a M83, unitário `enrollment-backdate`, E2E da matrícula retroativa, do Beltinho do portal e dos 4 toques do financeiro.
+
 ## Não lançado — Sprint 10a: pronto para o piloto
 ### Adicionado
 - **Importar planilha de alunos** (`/app/<slug>/students/import`, dono e admin): modelo CSV, ligação de colunas, prévia linha por linha (faixa, grau, situação, responsável, repetidos, erros), gravação numa transação só e resultado em CSV. O arquivo não é guardado.
