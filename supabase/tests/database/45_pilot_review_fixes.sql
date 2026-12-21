@@ -14,7 +14,7 @@
 -- M7  a plataforma vê o e-mail de acesso de quem mandou (UX-M7); as funções da academia, não.
 -- T12 (desempenho da exportação perto do statement_timeout) fica em supabase/tests/perf/data_export.mjs.
 begin;
-select plan(63);
+select plan(65);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'fix.dono.a@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'fix.admin.a@beltflow.test');
@@ -82,19 +82,20 @@ insert into sheet_t1 values (jsonb_build_array(
                              'guardian_full_name', E'\nMãe\u00a0Tab\n', 'guardian_phone', E'\t(21) 3000-0010\u00a0'),
   /* 7 */ jsonb_build_object('full_name', 'Criança Curta', 'birth_date', pg_temp.kid(8),
                              'guardian_full_name', E'\u001cb\u001c', 'guardian_phone', '2130000011'),
-  /* 8 */ jsonb_build_object('full_name', E'\u001c\u001c', 'birth_date', '1990-01-08')
+  /* 8 */ jsonb_build_object('full_name', E'\u001c\u001c', 'birth_date', '1990-01-08'),
+  /* 9 */ jsonb_build_object('full_name', E'\u0007Bel\u0002Controle\u0001', 'birth_date', '1990-01-09')
 ));
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into res select 't1p', * from public.import_students(pg_temp.id('A'), (select rows from sheet_t1), 'v2', false);
 select is(pg_temp.got('t1p'), array['create', 'error:import_name_invalid', 'create', 'duplicate:import_duplicate_existing', 'create',
-                                    'create', 'error:import_guardian_invalid', 'error:import_name_invalid'],
-  'T1.1: prévia: o que sobra depois de normalizar é o que vale (tab, NBSP, U+001C, U+0085, largura zero)');
+                                    'create', 'error:import_guardian_invalid', 'error:import_name_invalid', 'create'],
+  'T1.1: prévia: o que sobra depois de normalizar é o que vale (tab, NBSP, U+001C, U+0085, U+0001 a U+0007, largura zero)');
 select lives_ok($$ insert into res select 't1c', * from public.import_students(pg_temp.id('A'), (select rows from sheet_t1), 'v2', true) $$,
   'T1.2: a gravação não aborta com o CHECK cru (23514)');
 select is(pg_temp.got('t1c'), pg_temp.got('t1p'), 'T1.3: a gravação devolve exatamente a prévia');
 reset role;
 select is((select array_agg(s.full_name order by r.row_number) from res r join public.students s on s.id = r.student_id where r.name = 't1c'),
-  array['Ana Ponta', 'Bia Nbsp', 'ZeroLargura', 'Criança Tab'], 'T1.4: os nomes gravados já vêm normalizados e aparados');
+  array['Ana Ponta', 'Bia Nbsp', 'ZeroLargura', 'Criança Tab', 'Bel Controle'], 'T1.4: os nomes gravados já vêm normalizados e aparados');
 select row_eq($$ select g.full_name, g.phone from public.guardians g join public.student_guardians sg on sg.guardian_id = g.id
                 join res r on r.student_id = sg.student_id where r.name = 't1c' and r.row_number = 6 $$,
   row('Mãe Tab'::text, '2130000010'::text), 'T1.5: o responsável também (nome e telefone)');
@@ -344,6 +345,17 @@ select is((select array_agg(outcome || ':' || error_key order by row_number) fro
 select is((select outcome from public.import_students(pg_temp.id('A'), jsonb_build_array(
              jsonb_build_object('full_name', '  ' || repeat('a', 120) || '  ', 'birth_date', '1990-01-01')), 'v2', false)),
   'create', 'T10.5: 120 caracteres com espaço nas pontas ainda passam');
+select is((select array_agg(outcome || coalesce(':' || error_key, '') order by row_number) from public.import_students(pg_temp.id('A'), jsonb_build_array(
+             jsonb_build_object('full_name', repeat(' ', 100) || 'Ana Acolchoada' || repeat(' ', 100), 'birth_date', '1990-01-01'),
+             jsonb_build_object('full_name', 'Criança Acolchoada', 'birth_date', pg_temp.kid(9),
+                                'guardian_full_name', repeat(' ', 100) || 'Mãe Acolchoada' || repeat(' ', 100), 'guardian_phone', '2130000032')),
+             'v2', false)),
+  array['error:import_name_invalid', 'error:import_guardian_invalid'],
+  'T10.6: o teto vale para o campo bruto (mais de 200 antes de normalizar é erro, mesmo que sobrem 14)');
+select is((select array_agg(outcome order by row_number) from public.import_students(pg_temp.id('A'), jsonb_build_array(
+             jsonb_build_object('full_name', repeat(' ', 90) || 'Ana Acolchoada' || repeat(' ', 90), 'birth_date', '1990-01-01')),
+             'v2', false)),
+  array['create'], 'T10.7: com 194 caracteres brutos, o nome normalizado passa');
 reset role;
 
 -- =========================================================================================
