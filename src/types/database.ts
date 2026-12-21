@@ -1737,7 +1737,7 @@ isOneToOne: false
 { Args: { "p_ends_on": string,"p_subscription_id": string }; Returns: undefined
                            },
 "enroll_student":
-{ Args: { "p_class_id": string,"p_student_id": string }; Returns: string
+{ Args: { "p_class_id": string,"p_starts_on"?: string,"p_student_id": string }; Returns: string
                            },
 "export_academy_data":
 { Args: { "p_academy_id": string }; Returns: Json

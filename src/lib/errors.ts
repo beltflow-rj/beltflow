@@ -39,6 +39,13 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Este aluno não pode entrar na turma nem na chamada (arquivado, inativo ou cancelado).",
   already_enrolled: "O aluno já está matriculado nesta turma.",
   not_enrolled: "O aluno não está matriculado nesta turma.",
+  enrollment_backdate_forbidden:
+    "Só o dono ou um administrador pode matricular com data anterior a hoje.",
+  enrollment_start_out_of_range: "Escolha uma data de hoje até 30 dias atrás.",
+  enrollment_before_student:
+    "A data é anterior à matrícula do aluno na academia. Escolha uma data a partir dela.",
+  enrollment_overlaps_previous:
+    "O aluno já estava nesta turma nessa data. Escolha um dia depois do fim da matrícula anterior.",
   invalid_session: "Informe a data, o horário e a duração da aula.",
   session_in_future: "Ainda não é possível fazer a chamada de uma aula futura.",
   schedule_inactive: "Este horário não está mais na grade da turma.",
