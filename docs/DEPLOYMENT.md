@@ -26,6 +26,8 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
     Uma academia que falha na rodada fica com `alert_settings.last_refresh_error_at`; vale olhar essa coluna depois das primeiras noites.
 12. Sprint 09a (assinaturas): na produção, depois de aplicar as migrations, toda academia que já existir entra como **"Piloto"** (sem fatura). Antes de cobrar de verdade: escrever as **instruções de pagamento** e o **contato de suporte** em `/platform/billing-settings` (conta própria da BeltFlow, D-S9-15), conferir os preços dos planos em `/platform/plans` e resolver a nota fiscal e o contrato com o contador (fora do app).
 
+13. Sprint 10a (pronto para o piloto): depois de subir, conferir na produção que a CSP está ativa (cabeçalho `Content-Security-Policy` com `nonce`, nunca o `-Report-Only`; a variável `CSP_MODE` não deve existir na produção) e abrir um PDF de certificado, o site público e uma importação de teste. Fazer uma restauração de verdade do backup num projeto de teste e anotar o resultado em `docs/OPERATIONS.md`. Conferir os limites do Supabase Auth (login, cadastro, recuperação de senha) no painel. O limite de corpo das Server Actions é 3 MB (`next.config.ts`), por causa da importação.
+
 ## Vercel
 > **Situação em 18/12/2026, tarde:**
 > - **O fundador criou o projeto da BeltFlow na Vercel: https://beltflow-theta.vercel.app/**
