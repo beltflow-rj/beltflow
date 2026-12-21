@@ -78,6 +78,8 @@
 - **Próximo:** o fundador revisa a 10a, confirma as decisões e autoriza o push e o PR para `develop`. A 10b quando a data do piloto estiver marcada.
 
 ### 0.5 Pendências do fundador (consolidado)
+**Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. O fundador responde só os números que quer mudar; o resto fica confirmado. Ao receber a resposta, registre em `docs/DECISIONS.md` e na lista.
+
 1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). A 09a foi integrada pelo PR #17 (`cab190b`). O plano da Sprint 10 foi aprovado em 20/12 com todas as recomendações. A 10a foi integrada pelo PR #19 (`3f64143`) em 21/12. **Agora:** confirmar as decisões da 09a e da 10a (`docs/DECISIONS.md`) e marcar a 10b (nuvem) para uma semana antes do piloto.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
