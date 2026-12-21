@@ -9,7 +9,7 @@
 --    academy_suspended; a leitura continua; quem não é da academia continua vendo forbidden.
 -- C. Reativar devolve a escrita. D. Encerrada também é somente leitura; a plataforma grava.
 begin;
-select plan(60);
+select plan(63);
 
 -- =========================================================================================
 -- A. Teste de catálogo (B5), endurecido na rodada de correções (SEG-B4 / BD-T1): o corpo é lido
@@ -50,7 +50,13 @@ insert into guard_exceptions values
   ('public.revoke_portal_access(uuid, text, uuid)', 'LGPD: o titular pede para tirar o acesso ao portal'),
   ('public.revoke_portal_invitation(uuid)', 'LGPD: o titular pede para cancelar o convite do portal'),
   ('public.set_contact_opt_out(text, uuid, boolean)', 'LGPD: o titular pede para não receber mensagens'),
-  ('public.unlink_guardian(uuid, uuid)', 'LGPD: o responsável pede para desfazer o vínculo');
+  ('public.unlink_guardian(uuid, uuid)', 'LGPD: o responsável pede para desfazer o vínculo'),
+  -- Sprint 10a: as três gravações pela porta private.require_unguarded_role (papel sem o guarda) e a
+  -- situação da mensagem, que é da plataforma.
+  ('public.export_academy_data(uuid)', 'D-S10-3: o dono exporta os dados também na suspensa (o dado é da academia)'),
+  ('public.dismiss_onboarding(uuid)', 'preferência pessoal (esconder os primeiros passos), não é dado da academia'),
+  ('public.send_support_message(uuid, text, text, text)', 'pedir ajuda à BeltFlow vale justamente na suspensa'),
+  ('public.set_support_message_status(uuid, text)', 'plataforma: marca a mensagem como vista ou resolvida');
 
 -- Corpos sem comentários; grava = INSERT/UPDATE/DELETE/MERGE em public, storage ou private, ou
 -- EXECUTE dinâmico; fecho transitivo (chama outra função que grava).
@@ -123,6 +129,20 @@ select ok((select p.prosrc !~ 'require_writable_academy' and p.prosrc ~ 'raise e
            from pg_proc p where p.oid = 'private.require_privacy_role(uuid, public.academy_role[])'::regprocedure)
           and exists (select 1 from writers w where w.oid = 'public.audit_feed(uuid, date, date, uuid, text, text)'::regprocedure),
   'A12: a porta de titular confere o papel sem o guarda; EXECUTE dinâmico conta como gravação (audit_feed é exceção nomeada)');
+
+select is((select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public'
+             and regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') ~ 'private\.require_unguarded_role\s*\('),
+  array['dismiss_onboarding(uuid)', 'export_academy_data(uuid)', 'send_support_message(uuid,text,text,text)'],
+  'A13 (10a): só exportar, dispensar os primeiros passos e mandar mensagem usam a porta sem o guarda (e estão nas exceções)');
+select ok((select p.prosrc !~ 'require_writable_academy' and p.prosrc ~ 'raise exception ''forbidden'''
+           from pg_proc p where p.oid = 'private.require_unguarded_role(uuid, public.academy_role[])'::regprocedure),
+  'A14 (10a): a porta sem o guarda confere o papel (forbidden) e não chama o guarda');
+select is((select array_agg(o.oid::regprocedure::text order by o.oid::regprocedure::text) from writer_order o
+           where o.name in ('import_students', 'create_invitation', 'create_portal_invitation')
+             and (o.guard_at is null or o.write_at < o.guard_at)),
+  null::text[], 'A15 (10a): importar e convidar passam pelo guarda antes do limite de tentativas (que grava)');
 
 -- =========================================================================================
 -- Cenário (superusuário) -------------------------------------------------------------------
