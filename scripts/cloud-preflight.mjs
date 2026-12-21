@@ -2,13 +2,13 @@
 // Sprint 10b (P3): conferência ANTES de publicar o app na nuvem (docs/CLOUD_RUNBOOK.md).
 // Nunca imprime o valor de nenhuma variável: só o nome e se passou.
 //
-//   node scripts/cloud-preflight.mjs --env-file <arquivo> [--target linked|local] [--skip-migrations]
+//   node scripts/cloud-preflight.mjs --env-file <arquivo> [--target remote|local] [--skip-migrations]
 //
 // 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as cinco obrigatórias existem e têm o
 //    formato da nuvem (https, chaves sb_publishable_/sb_secret_ que não são as do local, segredo do
 //    HMAC com 32+ caracteres); CSP_MODE e LEAD_ALLOW_FIXED_IP não existem; nenhum segredo com
 //    NEXT_PUBLIC_. O arquivo é o .env que você preencheu com as chaves da nuvem (fora do Git).
-// 2. Migrations: `supabase migration list` do projeto ligado (--target linked, o padrão; precisa do
+// 2. Migrations: `supabase migration list` do projeto ligado (--target remote, o padrão; precisa do
 //    `supabase link` e da senha do banco em SUPABASE_DB_PASSWORD) ou do local (--target local). Todas
 //    as do repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As
 //    migrations vão ANTES do app (achado da revisão de segurança da Sprint 10c).
@@ -29,15 +29,15 @@ const option = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const envFile = option("--env-file");
-const target = option("--target") ?? "linked";
+const target = option("--target") ?? "remote";
 const skipMigrations = args.includes("--skip-migrations");
 
 if (!envFile) {
   console.error("Informe o arquivo com as variáveis da nuvem: --env-file <arquivo>.");
   process.exit(2);
 }
-if (!["linked", "local"].includes(target)) {
-  console.error("--target precisa ser linked ou local.");
+if (!["remote", "local"].includes(target)) {
+  console.error("--target precisa ser remote ou local.");
   process.exit(2);
 }
 
@@ -76,7 +76,7 @@ if (!skipMigrations) {
     const cli = path.join(process.cwd(), "node_modules", "supabase", "dist", "supabase.js");
     const out = execFileSync(
       process.execPath,
-      [cli, "migration", "list", ...(target === "linked" ? ["--linked"] : [])],
+      [cli, "migration", "list", ...(target === "remote" ? ["--remote"] : [])],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
     listed = parseMigrationList(out);

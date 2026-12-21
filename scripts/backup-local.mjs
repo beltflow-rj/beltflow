@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { countRows, lastMigration, say } from "./lib/local-db.mjs";
+import { countRows, lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const dir = resolve(process.argv[2] ?? join("backups", stamp));
@@ -23,13 +23,13 @@ mkdirSync(dir, { recursive: true });
 
 const dataFile = join(dir, "data.sql");
 say(`Copiando os dados para ${dataFile} ...`);
-// No Windows o npx só roda pelo shell, que junta os argumentos sem aspas: o caminho vai entre aspas
-// para uma pasta com espaço no nome não mandar o arquivo para outro lugar (revisão da 10a, SEG-B6).
-const fileArg = process.platform === "win32" ? `"${dataFile}"` : dataFile;
-execFileSync("npx", ["supabase", "db", "dump", "--data-only", "--use-copy", "-f", fileArg], {
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+// O CLI do Supabase do projeto, chamado pelo node, sem shell: nenhum argumento passa por
+// interpretação, e um caminho com espaço vai inteiro (revisão da 10a, SEG-B6; Sprint 10b).
+execFileSync(
+  process.execPath,
+  [supabaseCli(), "db", "dump", "--data-only", "--use-copy", "-f", dataFile],
+  { stdio: "inherit" },
+);
 
 const meta = {
   created_at: new Date().toISOString(),

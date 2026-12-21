@@ -1,5 +1,6 @@
 // Auxiliares dos scripts de backup e restauração do banco LOCAL (container supabase_db_beltflow).
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 export const CONTAINER = "supabase_db_beltflow";
 
@@ -60,4 +61,9 @@ export function lastMigration() {
 /** Mensagem de progresso na saída padrão (o lint do projeto só permite console.warn/error). */
 export function say(message) {
   process.stdout.write(`${message}\n`);
+}
+
+/** Caminho do CLI do Supabase instalado no projeto, para chamar pelo node, sem shell (Sprint 10b). */
+export function supabaseCli() {
+  return join(process.cwd(), "node_modules", "supabase", "dist", "supabase.js");
 }

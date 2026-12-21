@@ -20,6 +20,7 @@
     "db:verify-production": "node scripts/verify-production-sql.mjs",
     "cloud:preflight": "node scripts/cloud-preflight.mjs",
     "cloud:smoke": "node scripts/smoke-cloud.mjs",
+    "cloud:backup": "node scripts/backup-cloud.mjs",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

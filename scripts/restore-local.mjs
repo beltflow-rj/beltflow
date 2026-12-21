@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { countRows, lastMigration, psql, say } from "./lib/local-db.mjs";
+import { countRows, lastMigration, psql, say, supabaseCli } from "./lib/local-db.mjs";
 
 const dir = process.argv[2] && !process.argv[2].startsWith("--") ? resolve(process.argv[2]) : null;
 if (!dir || !process.argv.includes("--yes")) {
@@ -46,10 +46,7 @@ if (repoLast !== meta.last_migration) {
 }
 
 say("Recriando o banco local sem o seed ...");
-execFileSync("npx", ["supabase", "db", "reset", "--no-seed"], {
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+execFileSync(process.execPath, [supabaseCli(), "db", "reset", "--no-seed"], { stdio: "inherit" });
 if (lastMigration() !== meta.last_migration) {
   console.error("O reset não chegou à migration do backup. Nada foi carregado.");
   process.exit(1);
@@ -71,7 +68,12 @@ psql(null, {
 say("Conferindo as contagens ...");
 const now = countRows();
 const diffs = [];
+// Tabelas de versão dos próprios serviços do Supabase: o `db dump --data-only` não as copia, e o
+// reset as recria. O backup da nuvem (scripts/backup-cloud.mjs) conta pelas linhas do dump, então
+// elas só entram na conferência quando o backup as traz.
+const SUPABASE_SYSTEM = new Set(["auth.schema_migrations", "storage.migrations"]);
 for (const name of new Set([...Object.keys(meta.counts), ...Object.keys(now)])) {
+  if (SUPABASE_SYSTEM.has(name) && !(name in meta.counts)) continue;
   if ((meta.counts[name] ?? 0) !== (now[name] ?? 0)) {
     diffs.push(
       `${name}: backup ${meta.counts[name] ?? "ausente"}, agora ${now[name] ?? "ausente"}`,

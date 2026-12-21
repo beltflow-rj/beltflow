@@ -15,9 +15,15 @@ Situação em 20/12/2026 (Sprint 10a): tudo roda no **Supabase local**. A nuvem 
 - **Não entram:** os arquivos do Storage (fotos dos alunos, logotipos). No local, eles ficam no volume do Docker. Na nuvem, o Supabase guarda os arquivos separado do banco (ver 10b).
 
 ### Nuvem (10b)
-- Pelo que se sabe hoje (conferir na documentação oficial do Supabase na 10b), o plano Pro faz backup diário e a recuperação para um ponto no tempo (PITR) é um adicional pago. A decisão fica para a 10b, com o fundador.
-- Antes do piloto: fazer uma restauração de verdade num projeto de teste e anotar aqui a data, quanto tempo levou e o resultado.
-- Os arquivos do Storage não entram no backup do banco. Precisa de uma cópia periódica própria, a definir na 10b.
+- **Backup do próprio Supabase:** o plano pago faz backup diário (D-10b-1). A recuperação para um ponto no tempo (PITR) é um adicional; fica para depois do piloto, se o fundador decidir. Conferir no painel do projeto que o backup diário aparece.
+- **Cópia própria, com conferência** (`npm run cloud:backup`, script `scripts/backup-cloud.mjs`, Sprint 10b):
+  1. com o projeto ligado (`npx supabase link --project-ref <ref>`), rodar com a senha do banco só na variável de ambiente: no PowerShell, `$env:SUPABASE_DB_PASSWORD = "<senha>"; npm run cloud:backup`, e depois `Remove-Item Env:SUPABASE_DB_PASSWORD`;
+  2. o script grava `backups/cloud-<data>/data.sql` e `meta.json`, com a última migration do banco e a contagem de linhas tirada do próprio dump. A pasta `backups/` fica fora do Git: **os dados são reais**. Não mande o arquivo a ninguém nem a nenhuma IA, e apague as cópias antigas;
+  3. para provar que a cópia se restaura: `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Isso apaga o banco LOCAL, recria o esquema pelas migrations, carrega a cópia e compara as contagens. As duas tabelas de versão do Auth e do Storage, que o dump não copia, são recriadas pelo reset e ficam fora da comparação;
+  4. anotar aqui a data, quanto tempo levou e o resultado. Depois, `npm run db:reset` para voltar ao seed fictício.
+- **Ensaio sem nuvem** (testado em 21/12/2026): `node scripts/backup-cloud.mjs backups/ensaio --from-local` seguido do `restore-local` deu 97 tabelas e 3.143 linhas iguais. Também passou com espaço no nome da pasta.
+- **Se o esquema do Auth da nuvem for mais novo que o do Supabase local** e a carga falhar numa tabela `auth.*`, atualize o CLI do Supabase (`npm i -D supabase@latest`, `npm run db:start`) e tente de novo. Se ainda falhar, restaure no projeto `beltflow-dev` da nuvem.
+- **Os arquivos do Storage** (fotos, logos, PDFs de certificado) não entram no backup do banco. No piloto, o volume é pequeno: baixar pelo painel (Storage) uma vez por mês e guardar junto com a cópia. Rotina automática depois do piloto.
 
 ## 2. Achar um erro pelo código
 - Quando uma página da academia quebra, a tela de erro mostra um **código do erro**: o `digest` que o Next gera, sem nenhum detalhe técnico.
@@ -44,7 +50,7 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 - A academia do piloto fica muito abaixo disso. Se uma academia chegar perto, o caminho é exportar por partes (por assunto ou por período), a fazer depois do piloto.
 
 ## 5. Rotinas agendadas (nuvem, 10b)
-Estão no `docs/DEPLOYMENT.md` (itens 10 e 11): anonimização dos interessados antigos, limpeza da quarentena, rodada noturna dos avisos e limpeza dos avisos antigos.
+Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma vez pelo SQL Editor depois das migrations: anonimização dos interessados antigos e limpeza da quarentena (02:00 de Brasília), rodada noturna dos avisos (03:00) e limpeza dos avisos antigos (03:30). `npm run db:verify-production` confere o arquivo no banco local. Na primeira semana, conferir no painel (Integrations → Cron) que as três rodaram e olhar `alert_settings.last_refresh_error_at`.
 
 ## 6. Mensagens das academias
 - Chegam em **Plataforma → Mensagens**. Situação: "Nova", "Vista" ou "Resolvida".
