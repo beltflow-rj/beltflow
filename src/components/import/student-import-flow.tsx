@@ -9,7 +9,7 @@ import {
   ListChecks,
   RotateCcw,
 } from "lucide-react";
-import { type ReactNode, useActionState, useId, useMemo, useState } from "react";
+import { type ReactNode, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
@@ -626,8 +626,20 @@ function Result({
   studentsHref: string;
   onRestart: () => void;
 }): ReactNode {
+  // O resultado recebe o foco e vem para a tela (no celular ele fica abaixo da etapa 1).
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
   return (
-    <div className="grid gap-6" data-import-result>
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="region"
+      aria-label="Resultado da importação"
+      className="grid scroll-mt-6 gap-6 outline-none"
+      data-import-result
+    >
       <HighlightCard
         eyebrow="Importação concluída"
         title={
