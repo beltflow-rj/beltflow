@@ -1,6 +1,6 @@
 # Sprint 10c — Ajustes antes do piloto (relatório)
 
-> **Status:** concluída localmente em 21/12/2026 na `feature/sprint-10c-pre-pilot`, sem push, esperando a autorização do fundador para o PR. A branch também leva os commits de documentação da `docs/post-10a-sync` (lista única de decisões, confirmação geral e o plano da 10c).
+> **Status:** concluída e integrada em `develop` pelo PR #21 (merge `6436067`) em 21/12/2026. A branch também leva os commits de documentação da `docs/post-10a-sync` (lista única de decisões, confirmação geral e o plano da 10c).
 >
 > **Plano:** `docs/sprints/SPRINT_10C_PLAN.md`, aprovado pelo fundador em 21/12/2026 com todas as recomendações (D-10c-1 a D-10c-4).
 >
