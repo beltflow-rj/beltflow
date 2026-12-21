@@ -90,7 +90,7 @@ export function countsSentence(counts: ImportCounts, done: boolean): string {
   if (counts.duplicate > 0)
     parts.push(
       done
-        ? `${n(counts.duplicate)} já ${counts.duplicate === 1 ? "existia" : "existiam"} (pulados)`
+        ? `${n(counts.duplicate)} já ${counts.duplicate === 1 ? "existia (pulado)" : "existiam (pulados)"}`
         : `${n(counts.duplicate)} já ${counts.duplicate === 1 ? "existe" : "existem"}`,
     );
   if (counts.error > 0) parts.push(`${n(counts.error)} com erro`);
