@@ -490,3 +490,13 @@ Plano em `docs/sprints/SPRINT_10_PLAN.md`, **aprovado pelo fundador em 20/12/202
 | Páginas dinâmicas | Todo o app passa a ser dinâmico (`force-dynamic` no layout raiz), porque a página pré-gerada no build sairia sem o nonce da CSP |
 | Zod no navegador | Modo `jitless` (sem eval), para a CSP não registrar violação |
 | Página "não encontrada" com HTTP 200 | Aceito: é o comportamento do Next com `loading.tsx` (a resposta começa antes do `notFound()`); a página leva `noindex`, e as travas por papel no layout dão 404 de verdade |
+
+## Confirmação geral do fundador (21/12/2026)
+O fundador leu a lista única `docs/PENDING_DECISIONS.md` e respondeu **"Confirmo todas"**, sem pedir mudança em nenhum número.
+| Bloco | Resultado |
+|---|---|
+| B, itens 1 a 32 | **Confirmados como estão.** Isso cobre as decisões das Sprints 02 a 10a, a defesa da chamada, o inventário de dados e o design v2 marcadas acima como "para o fundador confirmar", inclusive a interpretação da D-S6-3 |
+| C, confirmar em bloco | **Confirmadas** todas as decisões técnicas e de segurança das Sprints 02, 03, 07a, 07b, 08a, 08b, 09a e 10a e do design v2 |
+| A2, A3, A4 | **Confirmadas as recomendações:** o prazo do token fica para a 10b (15 a 30 minutos no Supabase de produção); conteúdo extra do site depois do piloto; Turnstile só se aparecer spam no piloto |
+| A1, A5, A6, A7 | **Recomendações aceitas**, e cada uma muda o app: matrícula retroativa até 30 dias (dono e admin), um Beltinho só no Início do portal, atalho "Mensalidades" no destaque do financeiro e botões de 44 px. Entram numa rodada pequena antes do piloto, com plano próprio para aprovar |
+| D, fora do código | Continuam com o fundador |
