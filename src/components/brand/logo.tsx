@@ -29,7 +29,9 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={cn("inline-flex shrink-0 items-center", className)}
+      // min-h-11: a área de toque do link tem 44 px de altura em qualquer tamanho do desenho
+      // (Sprint 10c, A7); o logotipo continua com a altura pedida, centralizado.
+      className={cn("inline-flex min-h-11 shrink-0 items-center", className)}
       aria-label="BeltFlow, página inicial"
     >
       {tone === "white" ? (

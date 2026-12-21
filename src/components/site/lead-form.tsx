@@ -516,7 +516,9 @@ export function LeadForm({
             aria-describedby={errorId("consent")}
             className="accent-primary mt-0.5 size-6 shrink-0"
           />
-          <label htmlFor={id("consent")} className="text-base">
+          {/* min-h-11: o texto ocupa uma linha só no computador, e a área de toque do aceite
+              continua com 44 px (Sprint 10c, A7). */}
+          <label htmlFor={id("consent")} className="min-h-11 flex-1 text-base">
             {SITE_CONSENT_TEXT}
           </label>
         </div>
