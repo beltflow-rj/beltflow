@@ -68,7 +68,7 @@
 - **PR #17** mergeado em `develop` em 20/12 com a autorização do fundador (merge `cab190b`; CI verde, só o check externo da Vercel falha). A 09b (gateway) só depois do piloto. **Próximo:** o fundador confirma as decisões da 09a e diz o que vem agora.
 
 ### 0.5 Pendências do fundador (consolidado)
-1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). A 09a foi integrada pelo PR #17 (`cab190b`). **Agora:** confirmar as decisões da 09a (`docs/DECISIONS.md`).
+1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). A 09a foi integrada pelo PR #17 (`cab190b`). **Agora:** confirmar as decisões da 09a (`docs/DECISIONS.md`) e **aprovar o plano da Sprint 10 — prontidão para o piloto** (`docs/sprints/SPRINT_10_PLAN.md`, decisões D-S10-0 a D-S10-8): 10a (importar alunos por CSV, exportar os dados, primeiros passos, "Fale com a BeltFlow", CSP, limite de tentativas, backup testado) agora no local; 10b (Supabase na nuvem, Vercel, `main`) uma semana antes do piloto, com ele.
 2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
 3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
 4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
@@ -84,7 +84,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; esperando o fundador dizer o próximo passo). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; plano da Sprint 10 em `docs/sprints/SPRINT_10_PLAN.md`, esperando a aprovação do fundador). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -532,4 +532,5 @@
 - **18/12/2026, 23:15:** pausa pedida pelo fundador para limpar o chat. Estado e próximos passos na seção 0, "Retomar daqui".
 - **19/12/2026:** fundação do design v2 feita na `feature/design-v2` (tokens, barra lateral, Visão geral, componentes reaproveitáveis, E2E atualizados, capturas). Sem push.
 - **20/12/2026 (tarde):** plano da Sprint 09 aprovado com todas as recomendações; **Sprint 09a concluída localmente** (assinaturas com cobrança manual, academia suspensa somente leitura), relatório `docs/sprints/SPRINT_09A.md`, esperando autorização para o PR. PR #16 (memória da Sprint 08) mergeado.
-- **20/12/2026 (fim da tarde):** PR #17 (Sprint 09a) aberto, com Auto-fix, e mergeado em `develop` com a autorização do fundador (merge `cab190b`).
+- **20/12/2026 (fim da tarde):** PR #17 (Sprint 09a) aberto, com Auto-fix, e mergeado em `develop` com a autorização do fundador (merge `cab190b`); PR #18 (memória) mergeado (`f83c506`).
+- **20/12/2026 (noite):** "continue o trabalho": as 9 sprints do roteiro estão no `develop`; plano da **Sprint 10 — prontidão para o piloto** escrito em `docs/sprints/SPRINT_10_PLAN.md` (10a local agora, 10b nuvem antes do piloto), esperando aprovação. Nada implementado.
