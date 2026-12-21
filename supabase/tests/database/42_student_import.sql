@@ -98,14 +98,14 @@ insert into res select * from public.import_students(pg_temp.id('A'), (select ro
 select is((select array_agg(row_number order by row_number) from res), (select array_agg(g) from generate_series(1, 23) g),
   'A1: uma linha de resultado por linha do arquivo, na ordem, começando em 1');
 select is((select array_agg(outcome || coalesce(':' || error_key, '') order by row_number) from res), array[
-  'create', 'duplicate', 'duplicate', 'create_inactive_minor', 'create', 'create',
+  'create', 'duplicate:import_duplicate_existing', 'duplicate:import_duplicate_in_file', 'create_inactive_minor', 'create', 'create',
   'error:import_name_invalid', 'error:import_name_invalid', 'error:import_birth_date_invalid',
   'error:import_birth_date_invalid', 'error:birth_date_in_future', 'error:import_email_invalid',
   'error:import_phone_invalid', 'error:import_status_invalid', 'error:import_belt_invalid',
   'error:import_degree_invalid', 'error:import_degree_invalid', 'error:import_guardian_invalid',
   'error:import_guardian_invalid', 'error:import_enrolled_on_invalid', 'error:import_enrolled_on_invalid',
-  'create', 'error:import_name_invalid'],
-  'A2: criar, duplicado (na academia, sem acento, maiúsculas nem espaços; e repetido no arquivo), menor sem responsável e cada erro');
+  'create', 'error:import_row_invalid'],
+  'A2: criar, duplicado (na academia, sem acento, maiúsculas nem espaços; e repetido no arquivo, cada um com a sua chave), menor sem responsável e cada erro');
 select is((select count(*) from res where student_id is not null), 0::bigint, 'A3: a prévia não devolve aluno');
 reset role;
 select is((select count(*) from public.students where academy_id = pg_temp.id('A')), (select n from counts where name = 'students'),
@@ -127,7 +127,7 @@ select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into res select * from public.import_students(pg_temp.id('A'), (select rows from sheet), 'v2', true);
 reset role;
 select is((select array_agg(outcome || coalesce(':' || error_key, '') order by row_number) from res where row_number <= 6),
-  array['create', 'duplicate', 'duplicate', 'create_inactive_minor', 'create', 'create'],
+  array['create', 'duplicate:import_duplicate_existing', 'duplicate:import_duplicate_in_file', 'create_inactive_minor', 'create', 'create'],
   'B1: a gravação devolve o mesmo resultado da prévia');
 select is((select count(*) from res where outcome in ('create', 'create_inactive_minor') and student_id is not null), 5::bigint,
   'B2: cada linha criada devolve o student_id');
