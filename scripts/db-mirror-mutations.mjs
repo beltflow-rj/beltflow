@@ -59,6 +59,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261230000200_academy_write_guard.sql",
   "supabase/migrations/20261230000300_billing_review_fixes.sql",
   "supabase/migrations/20261231000100_pilot_readiness.sql",
+  "supabase/migrations/20261231000200_pilot_review_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -103,6 +104,8 @@ const MIGRATIONS = [
 // SQL10A (Sprint 10a) cria a importação, a exportação, os primeiros passos e as mensagens: M62 a M72,
 // os papéis das RPCs novas, a plataforma fora da matriz, a porta de leitura, o guarda e o mapa do histórico.
 // P01 e M43 passam a mutar a versão em vigor de create_portal_invitation e create_invitation, nela.
+// SQL10F (correções das revisões da 10a) recria import_students, send_support_message e
+// platform_support_messages: M62, M65 e M68 mutam a versão em vigor, nela; M74 a M79 são novas.
 const [
   SQL,
   SQL04,
@@ -135,6 +138,7 @@ const [
   GUARD,
   SQL09R,
   SQL10A,
+  SQL10F,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1663,9 +1667,9 @@ const MUTATIONS = [
   // plataforma fora da matriz, a porta de leitura usada para gravar, o guarda e o mapa do histórico.
   [
     "M62 o professor importa alunos",
-    SQL10A,
-    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
-    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if v_notice",
+    SQL10F,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+    "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- A ciência",
   ],
   [
     "M63 o professor vê os primeiros passos",
@@ -1681,7 +1685,7 @@ const MUTATIONS = [
   ],
   [
     "M65 lista de mensagens da plataforma sem a plataforma",
-    SQL10A,
+    SQL10F,
     "  perform private.require_platform_admin();\n  if p_status is not null and",
     "  if p_status is not null and",
   ],
@@ -1699,9 +1703,9 @@ const MUTATIONS = [
   ],
   [
     "M68 importar sem o guarda da suspensa",
-    SQL10A,
-    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
-    "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if v_notice",
+    SQL10F,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+    "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
   ],
   [
     "M69 histórico mostra quem importou",
@@ -1734,6 +1738,44 @@ const MUTATIONS = [
     SQL10A,
     "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+  ],
+  // Correções das revisões da 10a (20261231000200_pilot_review_fixes.sql): a versão em vigor de
+  // import_students, send_support_message e platform_support_messages.
+  [
+    "M74 o financeiro não manda mensagem (versão em vigor)",
+    SQL10F,
+    "  perform private.require_unguarded_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  -- BD-B7",
+    "  perform private.require_unguarded_role(p_academy_id,\n    array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- BD-B7",
+  ],
+  [
+    "M75 mensagem pela porta de leitura (versão em vigor)",
+    SQL10F,
+    "  perform private.require_unguarded_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  -- BD-B7",
+    "  perform private.require_read_role(p_academy_id,\n    array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  -- BD-B7",
+  ],
+  [
+    "M76 lista da plataforma pela matriz da academia",
+    SQL10F,
+    "  perform private.require_platform_admin();\n  if p_status is not null and",
+    "  perform private.require_read_role(null, array['owner']::public.academy_role[]);\n  if p_status is not null and",
+  ],
+  [
+    "M77 importar pela porta de leitura",
+    SQL10F,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+    "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+  ],
+  [
+    "M78 chave nova da importação sem tradução",
+    SQL10F,
+    "then raise exception 'import_too_large'; end if;",
+    "then raise exception 'import_body_too_big'; end if;",
+  ],
+  [
+    "M79 o admin importa sem poder (só o dono)",
+    SQL10F,
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
+    "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  -- A ciência",
   ],
 ];
 
