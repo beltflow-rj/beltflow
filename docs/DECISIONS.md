@@ -500,3 +500,12 @@ O fundador leu a lista única `docs/PENDING_DECISIONS.md` e respondeu **"Confirm
 | A2, A3, A4 | **Confirmadas as recomendações:** o prazo do token fica para a 10b (15 a 30 minutos no Supabase de produção); conteúdo extra do site depois do piloto; Turnstile só se aparecer spam no piloto |
 | A1, A5, A6, A7 | **Recomendações aceitas**, e cada uma muda o app: matrícula retroativa até 30 dias (dono e admin), um Beltinho só no Início do portal, atalho "Mensalidades" no destaque do financeiro e botões de 44 px. Entram numa rodada pequena antes do piloto, com plano próprio para aprovar |
 | D, fora do código | Continuam com o fundador |
+
+## Sprint 10c — plano aprovado (21/12/2026)
+Plano em `docs/sprints/SPRINT_10C_PLAN.md`, **aprovado pelo fundador com todas as recomendações** ("Aprovo com todas").
+| # | Decisão |
+|---|---|
+| D-10c-1 | Matrícula retroativa até 30 dias, só dono e admin, nunca antes da matrícula do aluno na academia nem sobrepondo a matrícula anterior na mesma turma |
+| D-10c-2 | Nas aulas já fechadas dentro do período, o aluno aparece "Sem marcação", sem falta automática |
+| D-10c-3 | 44 px em todo controle tocável do app, do portal, da plataforma e do site, no celular e no computador (exceção: link dentro de parágrafo, WCAG 2.5.8) |
+| D-10c-4 | Uma branch `feature/sprint-10c-pre-pilot`; a A7 numa frente de agente em paralelo; revisão de segurança na A1 e de UX na A6 e na A7 |

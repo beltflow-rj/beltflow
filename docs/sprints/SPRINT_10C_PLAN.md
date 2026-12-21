@@ -1,6 +1,6 @@
 # Sprint 10c — Ajustes antes do piloto (plano para aprovação)
 
-> **Status:** proposto em 21/12/2026. **Ainda não aprovado.**
+> **Status:** **aprovado pelo fundador em 21/12/2026 com todas as recomendações** ("Aprovo com todas": D-10c-1 a D-10c-4).
 >
 > **Origem:** em 21/12/2026 você aceitou quatro recomendações da lista `docs/PENDING_DECISIONS.md` (A1, A5, A6 e A7). As quatro mudam o app, e por isso viraram esta rodada.
 >
