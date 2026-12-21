@@ -1,8 +1,11 @@
+import { translateDbError } from "@/lib/errors";
 import { toCsv } from "@/lib/export/csv";
 import type { CsvTable } from "@/lib/import/csv";
 import {
+  BELT_LABELS,
   BELTS,
   type BeltColor,
+  formatDateBR,
   type GuardianRelationship,
   onlyDigits,
   RELATIONSHIP_LABELS,
@@ -304,68 +307,8 @@ export function buildImportRows(
   });
 }
 
-// ---------------------------------------------------------------------------- resultado
-/** O que o banco diz de cada linha (contrato 10a, seção 1.2). */
-export const IMPORT_OUTCOMES = ["create", "create_inactive_minor", "duplicate", "error"] as const;
-export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
-
-/** Na prévia (nada gravado). */
-export const IMPORT_OUTCOME_LABELS: Record<ImportOutcome, string> = {
-  create: "Será criado",
-  create_inactive_minor: "Será criado como inativo (menor sem responsável)",
-  duplicate: "Já existe (pulado)",
-  error: "Com erro",
-};
-
-/** Depois de gravar. */
-export const IMPORT_OUTCOME_DONE_LABELS: Record<ImportOutcome, string> = {
-  create: "Criado",
-  create_inactive_minor: "Criado como inativo (menor sem responsável)",
-  duplicate: "Já existia (pulado)",
-  error: "Não importado (erro)",
-};
-
-export type ImportPreviewRow = {
-  /** Começa em 1: a ordem das linhas de dados da planilha (sem o cabeçalho e as linhas vazias). */
-  rowNumber: number;
-  outcome: ImportOutcome;
-  errorKey: string | null;
-  /** O erro em português (já traduzido no servidor), ou null. */
-  errorMessage: string | null;
-  /** Só depois de gravar, nas linhas criadas. */
-  studentId: string | null;
-};
-
-export type ImportCounts = {
-  create: number;
-  createInactiveMinor: number;
-  duplicate: number;
-  error: number;
-  /** create + createInactiveMinor: quantos alunos entram (o número do botão). */
-  toCreate: number;
-  total: number;
-};
-
-export function importCounts(rows: readonly Pick<ImportPreviewRow, "outcome">[]): ImportCounts {
-  const counts = { create: 0, createInactiveMinor: 0, duplicate: 0, error: 0 };
-  for (const row of rows) {
-    if (row.outcome === "create") counts.create += 1;
-    else if (row.outcome === "create_inactive_minor") counts.createInactiveMinor += 1;
-    else if (row.outcome === "duplicate") counts.duplicate += 1;
-    else counts.error += 1;
-  }
-  return {
-    ...counts,
-    toCreate: counts.create + counts.createInactiveMinor,
-    total: rows.length,
-  };
-}
-
-// ---------------------------------------------------------------------------- arquivos
-export const IMPORT_TEMPLATE_FILENAME = "modelo-importacao-alunos.csv";
-export const IMPORT_TEMPLATE_MIME = "text/csv;charset=utf-8";
-
-/** Uma linha de exemplo, sintética (nenhum dado real). */
+// ---------------------------------------------------------------------------- linha de exemplo
+/** A linha de exemplo do modelo, sintética (nenhum dado real). */
 const TEMPLATE_EXAMPLE: Record<ImportFieldKey, string> = {
   full_name: "Aluno Exemplo da Silva",
   birth_date: "15/03/2014",
@@ -381,7 +324,381 @@ const TEMPLATE_EXAMPLE: Record<ImportFieldKey, string> = {
   guardian_relationship: "Mãe",
 };
 
-/** O modelo para baixar: `;`, UTF-8 com BOM, CRLF, os rótulos em português e uma linha de exemplo. */
+/** A linha de exemplo já normalizada, para comparar com as linhas da planilha. */
+const TEMPLATE_EXAMPLE_ROW: ImportRow = (() => {
+  const row: ImportRow = {};
+  for (const key of IMPORT_FIELD_KEYS) {
+    const raw = TEMPLATE_EXAMPLE[key];
+    if (raw === "") continue;
+    const value = NORMALIZERS[key](raw);
+    if (value !== null && value !== "") row[key] = value;
+  }
+  return row;
+})();
+
+/**
+ * É a linha de exemplo do modelo (UX-A2)? Todos os campos ligados iguais aos do exemplo, depois da
+ * normalização. Uma linha com qualquer campo diferente (outro nome, outra data) é um aluno.
+ */
+export function isTemplateExampleRow(row: ImportRow, mapping: ColumnMapping): boolean {
+  if (mapping.full_name === null || mapping.birth_date === null) return false;
+  return IMPORT_FIELD_KEYS.every(
+    (key) => mapping[key] === null || row[key] === TEMPLATE_EXAMPLE_ROW[key],
+  );
+}
+
+export type PreparedImport = {
+  /** As linhas que vão para o banco (sem a linha de exemplo do modelo). */
+  rows: ImportRow[];
+  /** A linha da planilha de cada uma (lines[i] é a de rows[i]). */
+  lines: number[];
+  /** A linha da planilha onde estava o exemplo do modelo, que foi ignorado; null se não havia. */
+  exampleLine: number | null;
+};
+
+/**
+ * As linhas prontas para o banco, com a linha da planilha de cada uma e sem a linha de exemplo do
+ * modelo. `table.lines` ausente (planilha antiga na memória da tela): a linha 1 é o cabeçalho.
+ */
+export function prepareImportRows(
+  table: Pick<CsvTable, "rows"> & { lines?: readonly number[] },
+  mapping: ColumnMapping,
+): PreparedImport {
+  const all = buildImportRows(table, mapping);
+  const rows: ImportRow[] = [];
+  const lines: number[] = [];
+  let exampleLine: number | null = null;
+  all.forEach((row, index) => {
+    const line = table.lines?.[index] ?? index + 2;
+    if (exampleLine === null && isTemplateExampleRow(row, mapping)) {
+      exampleLine = line;
+      return;
+    }
+    rows.push(row);
+    lines.push(line);
+  });
+  return { rows, lines, exampleLine };
+}
+
+// ---------------------------------------------------------------------------- resultado
+/** O que o banco diz de cada linha (contrato 10a, seção 1.2). */
+export const IMPORT_OUTCOMES = ["create", "create_inactive_minor", "duplicate", "error"] as const;
+export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
+
+/** As chaves que o banco põe no `duplicate` (repetida no arquivo ou já cadastrada, UX-M1). */
+export const DUPLICATE_IN_FILE = "import_duplicate_in_file";
+export const DUPLICATE_EXISTING = "import_duplicate_existing";
+
+/**
+ * Como a tela separa as linhas: o `duplicate` do banco vira "já cadastrado" ou "repetido na
+ * planilha" (UX-M1).
+ */
+export const IMPORT_ROW_KINDS = [
+  "create",
+  "create_inactive_minor",
+  "duplicate_existing",
+  "duplicate_in_file",
+  "error",
+] as const;
+export type ImportRowKind = (typeof IMPORT_ROW_KINDS)[number];
+
+export type ImportPreviewRow = {
+  /** Começa em 1, na ordem das linhas mandadas ao banco (rows[rowNumber - 1]). */
+  rowNumber: number;
+  outcome: ImportOutcome;
+  /** O erro (outcome `error`) ou o tipo da repetição (outcome `duplicate`), quando o banco diz. */
+  errorKey: string | null;
+  /** O erro em português (já traduzido no servidor), ou null. */
+  errorMessage: string | null;
+  /** Só depois de gravar, nas linhas criadas. */
+  studentId: string | null;
+  /** Repetida no próprio arquivo: o rowNumber da primeira linha igual. */
+  duplicateOf?: number | null;
+};
+
+const studentKey = (row: ImportRow) =>
+  `${normalizeLabel(typeof row.full_name === "string" ? row.full_name : "")}|${typeof row.birth_date === "string" ? row.birth_date : ""}`;
+
+/**
+ * Marca as repetições dentro do próprio arquivo (UX-M1): para cada `duplicate`, o rowNumber da
+ * primeira linha com o mesmo nome (sem acento, maiúsculas nem espaços extras) e a mesma data. O
+ * banco já diz se a repetição é no arquivo (import_duplicate_in_file) ou na academia; sem a chave,
+ * a repetição no arquivo é deduzida daqui.
+ */
+export function annotateDuplicates(
+  rows: readonly ImportRow[],
+  results: readonly ImportPreviewRow[],
+): ImportPreviewRow[] {
+  const first = new Map<string, number>();
+  rows.forEach((row, index) => {
+    const key = studentKey(row);
+    if (!first.has(key)) first.set(key, index + 1);
+  });
+  return results.map((result) => {
+    if (result.outcome !== "duplicate") return { ...result, duplicateOf: null };
+    const row = rows[result.rowNumber - 1];
+    const earlier = row ? first.get(studentKey(row)) : undefined;
+    const inFile =
+      result.errorKey === DUPLICATE_IN_FILE ||
+      (result.errorKey !== DUPLICATE_EXISTING &&
+        earlier !== undefined &&
+        earlier < result.rowNumber);
+    return {
+      ...result,
+      errorKey: inFile ? DUPLICATE_IN_FILE : DUPLICATE_EXISTING,
+      duplicateOf: inFile && earlier !== undefined && earlier < result.rowNumber ? earlier : null,
+    };
+  });
+}
+
+export function importRowKind(
+  result: Pick<ImportPreviewRow, "outcome" | "errorKey">,
+): ImportRowKind {
+  if (result.outcome === "duplicate")
+    return result.errorKey === DUPLICATE_IN_FILE ? "duplicate_in_file" : "duplicate_existing";
+  return result.outcome;
+}
+
+/** O texto curto de cada linha, na prévia e depois de gravar. */
+export function importRowLabel(
+  result: Pick<ImportPreviewRow, "outcome" | "errorKey" | "duplicateOf">,
+  done: boolean,
+  lineOf: (rowNumber: number) => number = (n) => n + 1,
+): string {
+  switch (importRowKind(result)) {
+    case "create":
+      return done ? "Criado" : "Será criado";
+    case "create_inactive_minor":
+      return done
+        ? "Criado inativo (menor sem responsável legal)"
+        : "Menor sem responsável legal: entra inativo";
+    case "duplicate_in_file":
+      return result.duplicateOf
+        ? `Repetido na planilha, igual à linha ${lineOf(result.duplicateOf)} (pulado)`
+        : "Repetido na planilha (pulado)";
+    case "duplicate_existing":
+      return "Já cadastrado (pulado)";
+    case "error":
+      return done ? "Não importado (erro)" : "Com erro";
+  }
+}
+
+export type ImportCounts = {
+  create: number;
+  createInactiveMinor: number;
+  /** Já cadastrados + repetidos na planilha. */
+  duplicate: number;
+  duplicateExisting: number;
+  duplicateInFile: number;
+  error: number;
+  /** create + createInactiveMinor: quantos alunos entram (o número do botão). */
+  toCreate: number;
+  total: number;
+};
+
+export function importCounts(
+  rows: readonly Pick<ImportPreviewRow, "outcome" | "errorKey">[],
+): ImportCounts {
+  const counts = {
+    create: 0,
+    createInactiveMinor: 0,
+    duplicateExisting: 0,
+    duplicateInFile: 0,
+    error: 0,
+  };
+  for (const row of rows) {
+    const kind = importRowKind(row);
+    if (kind === "create") counts.create += 1;
+    else if (kind === "create_inactive_minor") counts.createInactiveMinor += 1;
+    else if (kind === "duplicate_existing") counts.duplicateExisting += 1;
+    else if (kind === "duplicate_in_file") counts.duplicateInFile += 1;
+    else counts.error += 1;
+  }
+  return {
+    ...counts,
+    duplicate: counts.duplicateExisting + counts.duplicateInFile,
+    toCreate: counts.create + counts.createInactiveMinor,
+    total: rows.length,
+  };
+}
+
+// ---------------------------------------------------------------------------- problemas da linha
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
+const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));
+
+type RowProblem = { key: string; message: string };
+
+const text = (value: string | number | undefined) =>
+  value === undefined ? "" : String(value).trim();
+
+/**
+ * Tudo o que dá para ver de errado numa linha sem o banco (UX-B3): o banco devolve um erro por
+ * linha, e o mestre corrige um, envia de novo e só então vê o próximo. Aqui saem todos de uma vez.
+ * O banco continua sendo quem decide: estas mensagens só completam a dele.
+ */
+export function importRowProblems(row: ImportRow): RowProblem[] {
+  const problems: RowProblem[] = [];
+  const name = text(row.full_name);
+  if (name === "") problems.push({ key: "import_name_invalid", message: "Falta o nome completo." });
+  else if (name.length > 120)
+    problems.push({
+      key: "import_name_invalid",
+      message: translateDbError({ message: "import_name_invalid" }),
+    });
+  const birth = text(row.birth_date);
+  if (birth === "")
+    problems.push({ key: "import_birth_date_invalid", message: "Falta a data de nascimento." });
+  else if (!ISO_DAY.test(birth))
+    problems.push({
+      key: "import_birth_date_invalid",
+      message: translateDbError({ message: "import_birth_date_invalid" }),
+    });
+  const email = text(row.email);
+  if (email !== "" && !EMAIL.test(email))
+    problems.push({ key: "import_email_invalid", message: "E-mail do aluno inválido." });
+  const phone = text(row.phone);
+  if (phone !== "" && !/^\d{10,11}$/.test(phone))
+    problems.push({
+      key: "import_phone_invalid",
+      message: translateDbError({ message: "import_phone_invalid" }),
+    });
+  const enrolled = text(row.enrolled_on);
+  if (enrolled !== "" && !ISO_DAY.test(enrolled))
+    problems.push({
+      key: "import_enrolled_on_invalid",
+      message: translateDbError({ message: "import_enrolled_on_invalid" }),
+    });
+  const status = text(row.status);
+  if (status !== "" && status !== "active" && status !== "experimental")
+    problems.push({
+      key: "import_status_invalid",
+      message: translateDbError({ message: "import_status_invalid" }),
+    });
+  const belt = text(row.belt);
+  if (belt !== "" && !BELT_CODES.has(belt))
+    problems.push({
+      key: "import_belt_invalid",
+      message: translateDbError({ message: "import_belt_invalid" }),
+    });
+  if (row.degree !== undefined) {
+    const degree = row.degree;
+    if (typeof degree !== "number" || !Number.isInteger(degree) || degree < 0 || degree > 10)
+      problems.push({
+        key: "import_degree_invalid",
+        message: "Grau inválido: use um número de 0 a 10.",
+      });
+    else if (belt === "")
+      problems.push({
+        key: "import_degree_invalid",
+        message: "O grau precisa da faixa preenchida.",
+      });
+  }
+  const relationship = text(row.guardian_relationship);
+  if (relationship !== "" && !RELATIONSHIP_CODES.has(relationship))
+    problems.push({
+      key: "import_guardian_invalid",
+      message: "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+    });
+  const guardianEmail = text(row.guardian_email);
+  if (guardianEmail !== "" && !EMAIL.test(guardianEmail))
+    problems.push({ key: "import_guardian_invalid", message: "E-mail do responsável inválido." });
+  const guardianPhone = text(row.guardian_phone);
+  if (guardianPhone !== "" && !/^\d{10,11}$/.test(guardianPhone))
+    problems.push({
+      key: "import_guardian_invalid",
+      message: "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
+    });
+  return problems;
+}
+
+/**
+ * As mensagens de erro de uma linha: a do banco primeiro (com "Falta..." quando o campo veio vazio)
+ * e depois os outros problemas que a linha tem, sem repetir o mesmo assunto.
+ */
+export function importRowMessages(
+  row: ImportRow,
+  result: Pick<ImportPreviewRow, "outcome" | "errorKey" | "errorMessage">,
+): string[] {
+  if (result.outcome !== "error") return [];
+  const problems = importRowProblems(row);
+  const own = problems.find((p) => p.key === result.errorKey);
+  const missing =
+    own && own.message.startsWith("Falta") ? own.message : (result.errorMessage ?? null);
+  const messages = missing ? [missing] : [];
+  for (const problem of problems)
+    if (problem.key !== result.errorKey && !messages.includes(problem.message))
+      messages.push(problem.message);
+  return messages;
+}
+
+// ---------------------------------------------------------------------------- o que a prévia mostra
+export type ImportRowDetails = {
+  belt: BeltColor | null;
+  degree: number | null;
+  /** "Ativo" ou "Experimental" (vazio é ativo). */
+  statusLabel: string;
+  /** "Carla Lopes (mãe)", ou null quando a linha não tem responsável. */
+  guardian: string | null;
+  /** O responsável veio, mas o parentesco não conta como responsável legal (avô/avó, outro). */
+  guardianNotLegal: boolean;
+};
+
+/** Só mãe, pai e responsável legal contam como responsável legal (decisão da rodada de correções). */
+export const LEGAL_RELATIONSHIPS: readonly string[] = ["mother", "father", "legal_guardian"];
+
+/** Faixa, grau, situação e responsável de uma linha, para a prévia (UX-A3). */
+export function importRowDetails(row: ImportRow): ImportRowDetails {
+  const belt =
+    typeof row.belt === "string" && BELT_CODES.has(row.belt) ? (row.belt as BeltColor) : null;
+  const degree = typeof row.degree === "number" && Number.isInteger(row.degree) ? row.degree : null;
+  const status = text(row.status);
+  const statusLabel =
+    status === "" || status === "active"
+      ? "Ativo"
+      : status === "experimental"
+        ? "Experimental"
+        : status;
+  const guardianName = text(row.guardian_full_name);
+  const relationship = text(row.guardian_relationship) || "legal_guardian";
+  const relationshipLabel = RELATIONSHIP_CODES.has(relationship)
+    ? RELATIONSHIP_LABELS[relationship as GuardianRelationship].toLowerCase()
+    : relationship;
+  return {
+    belt,
+    degree,
+    statusLabel,
+    guardian: guardianName ? `${guardianName} (${relationshipLabel})` : null,
+    guardianNotLegal: guardianName !== "" && !LEGAL_RELATIONSHIPS.includes(relationship),
+  };
+}
+
+/** O grau máximo de cada faixa na regra da academia (o maior entre as trilhas). */
+export type BeltMaxDegrees = Partial<Record<BeltColor, number>>;
+
+/**
+ * O aviso (sem bloquear) quando o grau passa do máximo da faixa na regra da academia (UX-A3):
+ * "Marrom vai até o 4º grau na sua regra. Confira." Sem regra para a faixa, nada.
+ */
+export function degreeWarning(row: ImportRow, maxDegrees: BeltMaxDegrees): string | null {
+  const { belt, degree } = importRowDetails(row);
+  if (belt === null || degree === null) return null;
+  const max = maxDegrees[belt];
+  if (max === undefined || degree <= max) return null;
+  return max === 0
+    ? `${BELT_LABELS[belt]} não tem grau na sua regra. Confira.`
+    : `${BELT_LABELS[belt]} vai até o ${max}º grau na sua regra. Confira.`;
+}
+
+// ---------------------------------------------------------------------------- arquivos
+export const IMPORT_TEMPLATE_FILENAME = "modelo-importacao-alunos.csv";
+export const IMPORT_TEMPLATE_MIME = "text/csv;charset=utf-8";
+
+/**
+ * O modelo para baixar: `;`, UTF-8 com BOM, CRLF, os rótulos em português e uma linha de exemplo.
+ * A linha de exemplo é reconhecida e ignorada na importação (isTemplateExampleRow, UX-A2).
+ */
 export function importTemplateCsv(): string {
   return toCsv(
     IMPORT_FIELDS.map((field) => field.label),
@@ -392,25 +709,28 @@ export function importTemplateCsv(): string {
 export const IMPORT_RESULT_FILENAME = "resultado-importacao-alunos.csv";
 
 /**
- * O resultado para "Baixar o resultado": a linha da planilha, o nome, a data de nascimento, o que
- * aconteceu e o motivo do erro. `done`: depois de gravar (os rótulos no passado).
+ * O resultado para "Baixar o resultado": a linha da planilha (como no Excel), o nome, a data de
+ * nascimento, o que aconteceu e os motivos do erro. `done`: depois de gravar (os rótulos no
+ * passado). `lines[i]`: a linha da planilha de rows[i] (sem ela, a linha 1 é o cabeçalho).
  */
 export function importResultCsv(
   rows: readonly ImportRow[],
   preview: readonly ImportPreviewRow[],
   done: boolean,
+  lines: readonly number[] = [],
 ): string {
-  const labels = done ? IMPORT_OUTCOME_DONE_LABELS : IMPORT_OUTCOME_LABELS;
+  const lineOf = (rowNumber: number) => lines[rowNumber - 1] ?? rowNumber + 1;
   return toCsv(
     ["Linha", "Nome completo", "Data de nascimento", "Resultado", "Motivo"],
     preview.map((result) => {
       const row = rows[result.rowNumber - 1] ?? {};
+      const birth = typeof row.birth_date === "string" ? row.birth_date : "";
       return [
-        result.rowNumber,
+        lineOf(result.rowNumber),
         typeof row.full_name === "string" ? row.full_name : "",
-        typeof row.birth_date === "string" ? row.birth_date : "",
-        labels[result.outcome],
-        result.errorMessage ?? "",
+        ISO_DAY.test(birth) ? formatDateBR(birth) : birth,
+        importRowLabel(result, done, lineOf),
+        importRowMessages(row, result).join(" "),
       ];
     }),
   );

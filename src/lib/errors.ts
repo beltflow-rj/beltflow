@@ -291,6 +291,15 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   import_phone_invalid: "Telefone inválido: informe com DDD (10 ou 11 dígitos).",
   import_enrolled_on_invalid:
     "Data de matrícula inválida. Use o formato dd/mm/aaaa, nem antes do nascimento nem no futuro.",
+  // Rodada de correções da 10a (20261231000200_pilot_review_fixes.sql).
+  import_too_large:
+    "A planilha é grande demais para importar de uma vez. Divida o arquivo em partes menores e importe uma de cada vez.",
+  // Outcome `duplicate`: a tela mostra "Repetido na planilha" ou "Já cadastrado" (UX-M1).
+  import_duplicate_in_file: "Repetido na planilha (pulado).",
+  import_duplicate_existing: "Já cadastrado na academia (pulado).",
+  // O tempo da exportação esgotou (código 57014 do Postgres), traduzido pela rota de download.
+  export_too_large:
+    "A academia tem dados demais para exportar de uma vez. Fale com a equipe BeltFlow para receber os dados por partes.",
   // Parâmetro errado na chamada interna do limite (erro de programação, não da pessoa).
   invalid_rate_limit:
     "Não foi possível conferir o limite de tentativas. Tente de novo em alguns minutos.",

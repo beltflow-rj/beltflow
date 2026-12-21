@@ -26,6 +26,11 @@ export type CsvTable = {
   headers: string[];
   /** As linhas de dados, cada uma com o mesmo número de colunas do cabeçalho. */
   rows: string[][];
+  /**
+   * A linha de cada registro de dados na planilha, como o Excel numera (o cabeçalho costuma ser a
+   * 1, e as linhas vazias contam): o mestre acha "Linha 4" na linha 4 do Excel (UX-M2).
+   */
+  lines: number[];
 };
 
 export type CsvErrorKey =
@@ -135,8 +140,13 @@ export function parseCsv(input: string): CsvTable {
     throw new CsvError("import_file_too_large");
   const text = stripBom(input);
   const separator = detectSeparator(text);
-  const records = parseCsvRecords(text, separator).filter((record) => !isBlank(record));
-  const [first, ...data] = records;
+  // Cada registro guarda a sua linha na planilha (a contagem inclui as linhas vazias).
+  const records = parseCsvRecords(text, separator)
+    .map((record, index) => ({ record, line: index + 1 }))
+    .filter(({ record }) => !isBlank(record));
+  const [head, ...rest] = records;
+  const first = head?.record;
+  const data = rest.map(({ record }) => record);
   if (!first || data.length === 0) throw new CsvError("import_empty");
   if (data.length > CSV_MAX_ROWS) throw new CsvError("import_too_many_rows");
   if (first.length > CSV_MAX_COLUMNS) throw new CsvError("import_too_many_columns");
@@ -144,7 +154,7 @@ export function parseCsv(input: string): CsvTable {
   const rows = data.map((record) =>
     headers.map((_, index) => (record[index] ?? "").replace(/^\s+|\s+$/g, "")),
   );
-  return { separator, headers, rows };
+  return { separator, headers, rows, lines: rest.map(({ line }) => line) };
 }
 
 /**

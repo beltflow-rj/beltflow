@@ -45,6 +45,8 @@ export const IMPORT_FILE_TOO_LARGE =
   "O arquivo passa de 1 MB. Divida a planilha em partes menores e importe uma de cada vez.";
 export const IMPORT_FILE_UNREADABLE =
   "Não foi possível ler o arquivo. Salve a planilha em CSV (UTF-8) e envie de novo.";
+export const IMPORT_FILE_AND_NOTICE_REQUIRED =
+  "Escolha o arquivo da planilha (.csv) e confirme que a academia avisou os alunos e responsáveis sobre o uso dos dados.";
 export const IMPORT_NOTICE_REQUIRED =
   "Confirme que a academia avisou os alunos e responsáveis sobre o uso dos dados.";
 export const IMPORT_INVALID = "A planilha mudou ou expirou. Envie o arquivo de novo.";
@@ -80,10 +82,16 @@ export { CSV_MAX_BYTES as IMPORT_FILE_MAX_BYTES, CSV_MAX_ROWS as IMPORT_MAX_ROWS
 const cell = z.string().max(2000);
 
 /** A planilha que volta do navegador para religar as colunas. */
-export const importTableSchema = z.object({
-  headers: z.array(z.string().max(200)).min(1).max(100),
-  rows: z.array(z.array(cell).max(100)).min(1).max(CSV_MAX_ROWS),
-});
+export const importTableSchema = z
+  .object({
+    headers: z.array(z.string().max(200)).min(1).max(100),
+    rows: z.array(z.array(cell).max(100)).min(1).max(CSV_MAX_ROWS),
+    /** A linha da planilha de cada registro (como o Excel numera); opcional. */
+    lines: z.array(z.number().int().positive().max(1_000_000)).max(CSV_MAX_ROWS).optional(),
+  })
+  .refine((t) => t.lines === undefined || t.lines.length === t.rows.length, {
+    message: "lines",
+  });
 export type ImportTable = z.infer<typeof importTableSchema>;
 
 const rowValue = z.union([z.string().max(2000), z.number().finite()]);

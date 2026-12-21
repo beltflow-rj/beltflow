@@ -57,8 +57,11 @@ async function callImport(
       .map((row) => ({
         rowNumber: row.row_number,
         outcome: row.outcome,
+        // No `duplicate`, a chave diz se a repetição é no arquivo ou na academia (UX-M1).
         errorKey:
-          row.outcome === "error" ? (dbErrorKey({ message: row.error_key ?? "" }) ?? null) : null,
+          row.outcome === "error" || row.outcome === "duplicate"
+            ? (dbErrorKey({ message: row.error_key ?? "" }) ?? null)
+            : null,
         errorMessage:
           row.outcome === "error" ? translateDbError({ message: row.error_key ?? "" }) : null,
         studentId: row.student_id,

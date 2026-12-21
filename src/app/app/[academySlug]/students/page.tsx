@@ -13,6 +13,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
+import { StudentsEmptyText } from "@/components/import/students-empty-text";
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import {
@@ -265,13 +266,15 @@ export default async function StudentsPage({
                 : "Nenhum aluno cadastrado ainda."
           }
           description={
-            q || status || portal
-              ? "Confira a busca ou mostre todos os alunos."
-              : archived
-                ? "Quando um aluno for arquivado, ele aparece aqui."
-                : can.editStudents(membership.role)
-                  ? "Cadastre o primeiro aluno para começar."
-                  : "Quando a equipe cadastrar alunos, eles aparecem aqui."
+            q || status || portal ? (
+              "Confira a busca ou mostre todos os alunos."
+            ) : archived ? (
+              "Quando um aluno for arquivado, ele aparece aqui."
+            ) : can.editStudents(membership.role) ? (
+              <StudentsEmptyText canImport={can.importStudents(membership.role)} />
+            ) : (
+              "Quando a equipe cadastrar alunos, eles aparecem aqui."
+            )
           }
           action={
             q || status || portal ? (

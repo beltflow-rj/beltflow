@@ -2,8 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { parseCsv } from "@/lib/import/csv";
 import {
+  annotateDuplicates,
   autoMapColumns,
   buildImportRows,
+  degreeWarning,
+  DUPLICATE_EXISTING,
+  DUPLICATE_IN_FILE,
+  importRowDetails,
+  importRowLabel,
+  importRowMessages,
+  type ImportPreviewRow,
+  isTemplateExampleRow,
+  prepareImportRows,
   duplicatedColumns,
   emptyMapping,
   IMPORT_FIELDS,
@@ -199,6 +209,8 @@ describe("modelo e resultado", () => {
       create: 1,
       createInactiveMinor: 1,
       duplicate: 1,
+      duplicateExisting: 1,
+      duplicateInFile: 0,
       error: 1,
       toCreate: 2,
       total: 4,
@@ -213,7 +225,159 @@ describe("modelo e resultado", () => {
       preview,
       true,
     );
-    expect(csv).toContain("3;'=HYPERLINK(1);;Já existia (pulado);");
-    expect(csv).toContain("4;Dan;;Não importado (erro);Faixa desconhecida.");
+    // Sem as linhas da planilha, a linha 1 é o cabeçalho: o 1º aluno está na linha 2 (UX-M2).
+    expect(csv).toContain("4;'=HYPERLINK(1);;Já cadastrado (pulado);");
+    expect(csv).toContain("5;Dan;;Não importado (erro);Faixa desconhecida.");
+  });
+});
+
+// Rodada de correções da 10a (revisão de UX): linha de exemplo, linha do Excel, repetidos, prévia.
+const result = (
+  rowNumber: number,
+  outcome: ImportPreviewRow["outcome"],
+  errorKey: string | null = null,
+): ImportPreviewRow => ({
+  rowNumber,
+  outcome,
+  errorKey,
+  errorMessage: null,
+  studentId: null,
+});
+
+describe("linha de exemplo do modelo (UX-A2)", () => {
+  it("o modelo baixado e enviado sem mudar dá 0 alunos", () => {
+    const table = parseCsv(importTemplateCsv());
+    const mapping = autoMapColumns(table.headers);
+    const prepared = prepareImportRows(table, mapping);
+    expect(prepared.rows).toEqual([]);
+    expect(prepared.exampleLine).toBe(2);
+  });
+
+  it("os alunos escritos embaixo do exemplo entram, com a linha do Excel", () => {
+    const csv =
+      importTemplateCsv() +
+      "Ana Souza;15/03/2014;;;;;;;;;;\r\n\r\nBia Lima;01/02/2000;;;;;;;;;;\r\n";
+    const table = parseCsv(csv);
+    const prepared = prepareImportRows(table, autoMapColumns(table.headers));
+    expect(prepared.rows.map((r) => r.full_name)).toEqual(["Ana Souza", "Bia Lima"]);
+    // Cabeçalho na 1, exemplo na 2, Ana na 3, linha vazia na 4, Bia na 5.
+    expect(prepared.lines).toEqual([3, 5]);
+    expect(prepared.exampleLine).toBe(2);
+  });
+
+  it("uma linha com qualquer campo diferente do exemplo é um aluno", () => {
+    const mapping = autoMapColumns(["Nome completo", "Data de nascimento"]);
+    expect(
+      isTemplateExampleRow(
+        { full_name: "Aluno Exemplo da Silva", birth_date: "2014-03-15" },
+        mapping,
+      ),
+    ).toBe(true);
+    expect(
+      isTemplateExampleRow(
+        { full_name: "Aluno Exemplo da Silva", birth_date: "2014-03-16" },
+        mapping,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("parseCsv: a linha de cada registro na planilha (UX-M2)", () => {
+  it("conta o cabeçalho e as linhas vazias; uma célula com quebra de linha é uma linha só", () => {
+    const table = parseCsv('Nome;Data\n\nAna;"a\nb"\nBia;x\n');
+    expect(table.lines).toEqual([3, 4]);
+  });
+});
+
+describe("repetidos (UX-M1)", () => {
+  const rows = [
+    { full_name: "Rafael Teixeira", birth_date: "2010-01-01" },
+    { full_name: "Carla", birth_date: "2011-01-01" },
+    { full_name: "rafael  teixeira", birth_date: "2010-01-01" },
+  ];
+
+  it("a chave do banco separa repetido na planilha de já cadastrado", () => {
+    const annotated = annotateDuplicates(rows, [
+      result(1, "create"),
+      result(2, "duplicate", DUPLICATE_EXISTING),
+      result(3, "duplicate", DUPLICATE_IN_FILE),
+    ]);
+    expect(annotated[1]?.duplicateOf).toBeNull();
+    expect(annotated[2]?.duplicateOf).toBe(1);
+    expect(importCounts(annotated)).toMatchObject({ duplicateExisting: 1, duplicateInFile: 1 });
+    expect(importRowLabel(annotated[1]!, false)).toBe("Já cadastrado (pulado)");
+    expect(importRowLabel(annotated[2]!, false, (n) => n + 1)).toBe(
+      "Repetido na planilha, igual à linha 2 (pulado)",
+    );
+  });
+
+  it("sem a chave, a repetição no arquivo é deduzida da ordem", () => {
+    const annotated = annotateDuplicates(rows, [
+      result(1, "duplicate"),
+      result(2, "create"),
+      result(3, "duplicate"),
+    ]);
+    expect(annotated[0]?.errorKey).toBe(DUPLICATE_EXISTING);
+    expect(annotated[2]?.errorKey).toBe(DUPLICATE_IN_FILE);
+  });
+});
+
+describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () => {
+  it("mostra o responsável com o parentesco e avisa quando ele não é responsável legal", () => {
+    expect(
+      importRowDetails({
+        full_name: "Ana",
+        belt: "grey_white",
+        degree: 1,
+        guardian_full_name: "Carla Lopes",
+        guardian_relationship: "mother",
+      }),
+    ).toEqual({
+      belt: "grey_white",
+      degree: 1,
+      statusLabel: "Ativo",
+      guardian: "Carla Lopes (mãe)",
+      guardianNotLegal: false,
+    });
+    const grand = importRowDetails({
+      guardian_full_name: "Zé",
+      guardian_relationship: "grandparent",
+    });
+    expect(grand.guardianNotLegal).toBe(true);
+    expect(
+      importRowDetails({ guardian_full_name: "Zé", guardian_relationship: "other" })
+        .guardianNotLegal,
+    ).toBe(true);
+    expect(importRowDetails({ status: "experimental" }).statusLabel).toBe("Experimental");
+  });
+
+  it("menor sem responsável legal: o rótulo da prévia", () => {
+    expect(importRowLabel(result(1, "create_inactive_minor"), false)).toBe(
+      "Menor sem responsável legal: entra inativo",
+    );
+  });
+
+  it("grau acima do máximo da faixa na regra da academia vira aviso; sem regra, nada", () => {
+    expect(degreeWarning({ belt: "brown", degree: 9 }, { brown: 4 })).toBe(
+      "Marrom vai até o 4º grau na sua regra. Confira.",
+    );
+    expect(degreeWarning({ belt: "brown", degree: 4 }, { brown: 4 })).toBeNull();
+    expect(degreeWarning({ belt: "brown", degree: 9 }, {})).toBeNull();
+  });
+
+  it("todos os erros da linha de uma vez, com 'Falta a data de nascimento'", () => {
+    const messages = importRowMessages(
+      { full_name: "Ana", email: "sem-arroba", belt: "Laranja escura" },
+      { outcome: "error", errorKey: "import_birth_date_invalid", errorMessage: "Data inválida." },
+    );
+    expect(messages[0]).toBe("Falta a data de nascimento.");
+    expect(messages).toContain("E-mail do aluno inválido.");
+    expect(messages.some((m) => m.startsWith("Faixa desconhecida"))).toBe(true);
+    expect(
+      importRowMessages(
+        { full_name: "Ana" },
+        { outcome: "create", errorKey: null, errorMessage: null },
+      ),
+    ).toEqual([]);
   });
 });
