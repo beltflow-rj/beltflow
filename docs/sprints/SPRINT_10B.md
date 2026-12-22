@@ -57,6 +57,7 @@ Rodada final, depois da última mudança (21/12/2026):
 ## 4. Achados no caminho
 
 - **Exportação PNG do logotipo quebrada:** `brand/exports/png/beltflow-logo-azul-2400w.png` está quase vazio (só uns 6 mil pixels cinza de 1,36 milhão). O PNG do e-mail foi gerado a partir do SVG oficial (`public/brand/beltflow-logo-azul.svg`). Vale conferir e refazer as exportações PNG com `brand/scripts/build_v3.py`. Não mexi nos arquivos da marca.
+- **Push barrado pelo GitHub:** a chave secreta padrão do Supabase local, que é pública, estava escrita em `scripts/lib/cloud-checks.mjs`. O preflight agora compara o SHA-256 dela, e os commits, que ainda eram só locais, foram refeitos sem a chave.
 - **CLI do Supabase 3.7:** o alvo remoto agora é `--remote`, não `--linked`. O preflight e o backup já usam `--remote`.
 - **Tabelas de versão do Auth e do Storage** ficam fora do dump: a restauração as ignora quando o backup não as traz.
 
@@ -65,4 +66,4 @@ Rodada final, depois da última mudança (21/12/2026):
 - **Domínio e e-mail** (D-10b-2): é o item com mais tempo de espera. Sem domínio verificado, não há e-mail de cadastro.
 - **Esquema do Auth da nuvem mais novo que o local:** pode impedir a restauração de teste no local. O caminho alternativo está no `OPERATIONS.md`.
 - **Nomes dos menus dos painéis** (Supabase, Vercel, GitHub) mudam: o roteiro pede para anotar as correções no próprio arquivo.
-- **Próximo:** o PR desta parte, com a autorização do fundador. Depois, o dia da subida (parte 2), com a data marcada.
+- **Próximo:** o merge do PR #23, com a autorização do fundador. Depois, o dia da subida (parte 2), com a data marcada.
