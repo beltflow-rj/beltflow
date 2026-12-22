@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 
+import { useRefresh } from "@/components/finance/use-request-id";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -20,6 +21,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { requestSpent } from "@/lib/finance/form-data";
+import type { ActionState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 // Folhas da assinatura (Sprint 09a). Cada mudança abre uma folha lateral (Radix Dialog: foco
@@ -70,11 +73,23 @@ export function BillingFeedbackProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const SheetDoneContext = createContext<(message?: string) => void>(() => {});
+type SheetApi = {
+  /**
+   * O formulário conta à folha a resposta de cada envio. Sucesso: ela fecha e a mensagem aparece no
+   * topo. Erro: fica aberta, e a página se atualiza quando ela fechar (o envio pode ter sido gravado).
+   */
+  settled: (result: ActionState<unknown>, successMessage: string) => void;
+  /**
+   * Id do envio de um pagamento. Mora aqui porque o formulário desmonta quando a folha fecha: abrir de
+   * novo depois de uma resposta perdida leva o mesmo id. Só troca depois de requestSpent.
+   */
+  requestId: string;
+};
+const SheetContext = createContext<SheetApi>({ settled: () => {}, requestId: "" });
 
-/** Para o formulário de dentro da folha: fecha a folha e mostra a confirmação no topo. */
-export function useSheetDone(): (message?: string) => void {
-  return useContext(SheetDoneContext);
+/** Para o formulário de dentro da folha. */
+export function useSheet(): SheetApi {
+  return useContext(SheetContext);
 }
 
 /**
@@ -104,15 +119,39 @@ export function BillingSheet({
 }) {
   const [open, setOpen] = useState(false);
   const { notify } = useContext(FeedbackContext);
-  const done = useCallback(
-    (message?: string) => {
-      setOpen(false);
-      if (message) notify(message);
-    },
-    [notify],
-  );
+  const refresh = useRefresh();
+  const [requestId, setRequestId] = useState("");
+  // O que as respostas deixaram para a próxima abertura (id novo) e para o fechamento (atualizar).
+  const pending = useRef({ open: false, spent: true, stale: false });
+
+  function change(next: boolean) {
+    const p = pending.current;
+    p.open = next;
+    if (next && p.spent) {
+      p.spent = false;
+      setRequestId(crypto.randomUUID());
+    }
+    if (!next && p.stale) {
+      p.stale = false;
+      refresh();
+    }
+    setOpen(next);
+  }
+
+  function settled(result: ActionState<unknown>, successMessage: string) {
+    const p = pending.current;
+    if (requestSpent(result)) p.spent = true;
+    if (result.status === "success") {
+      // A ação já atualizou a página.
+      p.stale = false;
+      change(false);
+      notify(result.message || successMessage);
+    } else if (p.open) p.stale = true;
+    else refresh(); // a folha fechou antes de a resposta chegar
+  }
+
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={change}>
       <SheetTrigger asChild>
         <Button
           type="button"
@@ -144,7 +183,7 @@ export function BillingSheet({
               <SheetDescription className="sr-only">{title}</SheetDescription>
             )}
           </div>
-          <SheetDoneContext.Provider value={done}>{children}</SheetDoneContext.Provider>
+          <SheetContext.Provider value={{ settled, requestId }}>{children}</SheetContext.Provider>
         </div>
       </SheetContent>
     </Sheet>

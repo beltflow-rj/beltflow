@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => ({
   portalMember: true,
   snapshot: null as CertificateSnapshot | null,
   logo: null as Uint8Array | null,
+  logoDown: false,
   snapshotCalls: [] as [string, string][],
 }));
 
@@ -56,6 +57,9 @@ vi.mock("next/navigation", () => ({
   },
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`);
+  },
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && error.message.startsWith("NEXT_")) throw error;
   },
 }));
 vi.mock("@/lib/auth/portal", () => ({
@@ -76,7 +80,10 @@ vi.mock("@/lib/data/portal", () => ({
       ? { id, number: mocks.snapshot.number, renderVersion: 1, snapshot: mocks.snapshot }
       : null;
   },
-  getPortalCertificateLogo: async (path: string | null) => (path ? mocks.logo : null),
+  getPortalCertificateLogo: async (path: string | null) => {
+    if (mocks.logoDown) throw new Error("Falha ao ler o logo da academia.");
+    return path ? mocks.logo : null;
+  },
 }));
 // A rota da equipe, para comparar os bytes: o mesmo snapshot e o mesmo logo.
 vi.mock("@/lib/data/academies", () => ({
@@ -121,6 +128,7 @@ beforeEach(async () => {
   mocks.portalMember = true;
   mocks.snapshot = SNAPSHOT;
   mocks.snapshotCalls = [];
+  mocks.logoDown = false;
   mocks.logo = new Uint8Array(
     await sharp({ create: { width: 60, height: 24, channels: 4, background: "#1D4ED8" } })
       .png()
@@ -164,6 +172,18 @@ describe("PDF do certificado pelo portal (P7)", () => {
   it("cancelado, de outro aluno ou de outra academia (snapshot ausente): 404", async () => {
     mocks.snapshot = null;
     await expect(openPortal()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("Storage fora do ar: 503 com a página de aviso, nunca um PDF sem logo", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.logoDown = true;
+    const response = await openPortal();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toContain("Não foi possível gerar o PDF agora.");
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("id desconhecido: 404", async () => {

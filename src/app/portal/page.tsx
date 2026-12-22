@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { NoPortalAccessNotice, PendingLinkNotice } from "@/components/portal/portal-empty";
 import { PortalShell } from "@/components/portal/portal-shell";
@@ -75,6 +76,7 @@ export default async function PortalIndexPage({ searchParams }: PageProps<"/port
                         </span>
                       </span>
                       <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                      <LinkPending />
                     </Link>
                   </li>
                 ))}

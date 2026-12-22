@@ -63,12 +63,15 @@ export function AthleteRow({
   entry,
   studentHref,
   resultsOpen,
+  linked = true,
   manage,
 }: {
   entry: EntryRowData;
   studentHref: string;
   /** O evento já começou (o resultado pode entrar). */
   resultsOpen: boolean;
+  /** Professor sem ficha ligada ao acesso: não muda ninguém, nem os alunos dele. */
+  linked?: boolean;
   manage: {
     save: FormAction;
     remove: FormAction;
@@ -115,7 +118,9 @@ export function AthleteRow({
         // outro professor): a linha diz por que não há controles (UX-M3).
         <p className="text-muted-foreground flex items-start gap-2 text-sm" data-entry-readonly>
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Aluno de outra turma: só a equipe dele muda.
+          {linked
+            ? "Aluno de outra turma: só a equipe dele muda."
+            : "Você ainda não muda esta inscrição: falta ligar o seu cadastro de professor ao seu acesso."}
         </p>
       ) : null}
 

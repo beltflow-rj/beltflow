@@ -13,13 +13,12 @@ import { buttonVariants } from "@/components/ui/button";
 // src/app/globals.css, no tema claro.
 
 const css = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
-const lightBlock = css.slice(
-  css.indexOf(":root {"),
-  css.indexOf("@media (prefers-color-scheme: dark) {"),
-);
+const darkStart = css.indexOf("@media (prefers-color-scheme: dark) {");
+const lightBlock = css.slice(css.indexOf(":root {"), darkStart);
+const darkBlock = css.slice(darkStart, css.indexOf("@layer base", darkStart));
 
-function token(name: string): string {
-  const value = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(lightBlock)?.[1];
+function token(name: string, block = lightBlock): string {
+  const value = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1];
   if (!value) throw new Error(`--${name} não encontrado`);
   return value;
 }
@@ -92,6 +91,30 @@ describe("design v2: contraste dos tokens novos (tema claro)", () => {
   it("o verde de presença e pago passa no branco e no fundo suave", () => {
     for (const surface of [token("card"), token("success-soft")]) {
       expect(contrast(token("success"), surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+// O tema escuro de verdade fica para depois (docs/DECISIONS.md), mas o app segue o aparelho: o que
+// existe tem de dar para ler. Medido nas telas em 22/12/2026 com o axe-core: branco sobre o azul
+// claro dava 2,13:1, e as medalhas, 1,05:1.
+describe("tema escuro: o mínimo para nada sumir", () => {
+  const dark = (name: string) => token(name, darkBlock);
+
+  it("o texto sobre o azul da marca usa a tinta do tema", () => {
+    expect(contrast(dark("primary-foreground"), dark("brand"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token("primary-foreground"), token("brand"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("a medalha tem fundo escuro no tema escuro", () => {
+    const pills = readFileSync(
+      path.join(process.cwd(), "src/components/championships/pills.tsx"),
+      "utf8",
+    );
+    const backgrounds = [...pills.matchAll(/dark:bg-\[(#[0-9A-F]{6})\]/gi)].map((m) => m[1]!);
+    expect(backgrounds).toHaveLength(3);
+    for (const background of backgrounds) {
+      expect(contrast(dark("foreground"), background)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

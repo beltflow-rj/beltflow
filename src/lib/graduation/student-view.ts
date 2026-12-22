@@ -55,6 +55,14 @@ export function sealsSentence(seals: { official: boolean; academy: boolean }): s
 export const JUSTIFICATION_NEEDED_MESSAGE =
   "Escreva a justificativa (de 10 a 500 caracteres). Ela fica no histórico, junto com o selo.";
 
+/**
+ * O outro lado: num registro sem selo, o banco descarta a justificativa (approve_graduation e
+ * confirm_starting_belt gravam nulo). Vai na dica do campo e na confirmação sempre que a tela não
+ * sabe que o selo sai, com o campo que fica guardado de qualquer jeito.
+ */
+export const JUSTIFICATION_NOT_KEPT =
+  "A justificativa só fica no histórico se o registro sair com selo. Para guardar um comentário, use Observação.";
+
 /** Data (no fuso da academia) de um instante timestamptz: "19/12/2026". */
 export function instantDateBR(iso: string, timeZone: string): string {
   return formatDateBR(todayIn(timeZone, new Date(iso)));
@@ -102,6 +110,23 @@ export function latestActiveGraduation<T extends Pick<GraduationRecord, "voidedA
   history: readonly T[],
 ): T | null {
   return history.find((g) => g.voidedAt === null) ?? null;
+}
+
+/**
+ * A faixa que o aluno tinha quando o registro foi aprovado (exceptionLabel precisa dela): a do
+ * registro que valia naquela hora, como em refresh_student_rank. Nem sempre é a linha de baixo: um
+ * registro anulado depois ainda valia no dia, e um passo refeito com outra data muda de lugar na
+ * lista. Null quando não havia faixa confirmada. `history` na ordem de getStudentGraduations.
+ */
+export function beltBefore(
+  record: Pick<GraduationRecord, "approvedAt">,
+  history: readonly Pick<GraduationRecord, "belt" | "approvedAt" | "voidedAt">[],
+): BeltColor | null {
+  const at = Date.parse(record.approvedAt);
+  const before = history.find(
+    (g) => Date.parse(g.approvedAt) < at && (g.voidedAt === null || Date.parse(g.voidedAt) > at),
+  );
+  return before?.belt ?? null;
 }
 
 /** Meses completos entre duas datas AAAA-MM-DD (como age() do Postgres). */

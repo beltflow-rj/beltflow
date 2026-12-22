@@ -261,7 +261,7 @@ describe("resposta da rota", () => {
 
 describe("textos provisórios (legal.ts)", () => {
   it("versões fixadas no contrato", () => {
-    expect(SITE_PRIVACY_VERSION).toBe("2026-12-site-provisorio");
+    expect(SITE_PRIVACY_VERSION).toBe("2026-12-site-provisorio-2");
     expect(SITE_CONSENT_VERSION).toBe(SITE_PRIVACY_VERSION);
     expect(SITE_CONSENT_TEXT).toBe(
       "Li o aviso de privacidade e aceito ser contatado pela academia sobre a aula experimental.",

@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
-import { StatusPill } from "@/components/app/status-pill";
+import { PublishedText, SiteStatePill } from "@/components/site-settings/on-air";
 import { PublishControl } from "@/components/site-settings/publish-control";
 import { ShowOnSiteToggle } from "@/components/site-settings/show-on-site-toggle";
 import { SiteLinkCopy } from "@/components/site-settings/site-link-copy";
@@ -14,7 +15,6 @@ import {
   CONTENT_BY_BELTFLOW_TEXT,
   PUBLIC_CLASS_NAME_WARNING,
   publicSitePath,
-  SITE_STATE_LABELS,
   siteChecklist,
   siteState,
 } from "@/components/site-settings/view";
@@ -83,21 +83,10 @@ export default async function SiteSettingsPage({
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-6">
-          <SectionCard
-            icon={<Globe />}
-            title="Situação"
-            action={
-              <StatusPill tone={published ? "active" : "inactive"}>
-                {SITE_STATE_LABELS[state]}
-              </StatusPill>
-            }
-          >
+          <SectionCard icon={<Globe />} title="Situação" action={<SiteStatePill state={state} />}>
             <div className="grid gap-4">
               {published && site?.publishedAt ? (
-                <p className="text-sm">
-                  No ar desde {fmt.format(new Date(site.publishedAt))}. Quem abrir o endereço vê a
-                  página e pode pedir uma aula experimental.
-                </p>
+                <PublishedText since={fmt.format(new Date(site.publishedAt))} />
               ) : state === "unpublished" && site?.unpublishedAt ? (
                 <p className="text-sm">
                   Fora do ar desde {fmt.format(new Date(site.unpublishedAt))}: o endereço mostra
@@ -140,16 +129,18 @@ export default async function SiteSettingsPage({
                   </p>
                 )}
                 {published ? (
-                  <a
-                    href={path}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bg-card ring-border hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ring-1 outline-none focus-visible:ring-3"
-                  >
-                    Abrir o site
-                    <ArrowUpRight className="size-4" aria-hidden />
-                    <span className="sr-only"> (abre em outra aba)</span>
-                  </a>
+                  <WritableOnly>
+                    <a
+                      href={path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-card ring-border hover:bg-muted focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ring-1 outline-none focus-visible:ring-3"
+                    >
+                      Abrir o site
+                      <ArrowUpRight className="size-4" aria-hidden />
+                      <span className="sr-only"> (abre em outra aba)</span>
+                    </a>
+                  </WritableOnly>
                 ) : null}
               </div>
 

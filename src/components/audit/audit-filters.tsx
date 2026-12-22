@@ -3,9 +3,10 @@
 import { SlidersHorizontal } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { FinanceSheet } from "@/components/finance/invoices/finance-sheet";
+import { FormPending, LinkPending, PendingLine } from "@/components/app/link-pending";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +34,7 @@ type Props = {
 /** A pílula: azul-marinho quando escolhida, branca com contorno fino quando não (como em Alunos). */
 const PILL =
   "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3";
-const PILL_ON = "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]";
+const PILL_ON = "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]";
 const PILL_OFF = "bg-card ring-border hover:bg-muted text-foreground ring-1";
 
 const KIND_OPTIONS: { value: AuditKind | null; label: string }[] = [
@@ -111,6 +112,8 @@ export function AuditFiltersForm({
 }: Props) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  // No celular o formulário mora na folha, que fecha ao enviar: a espera aparece fora dela.
+  const [waiting, startWaiting] = useTransition();
 
   const kindHref = (kind: AuditKind | null) => {
     const usp = new URLSearchParams();
@@ -138,6 +141,7 @@ export function AuditFiltersForm({
                   className={cn(PILL, active ? PILL_ON : PILL_OFF)}
                 >
                   {option.label}
+                  <LinkPending />
                 </Link>
               </li>
             );
@@ -155,6 +159,7 @@ export function AuditFiltersForm({
           <Button type="submit" variant="outline" className="bg-card h-11 rounded-full px-5">
             Filtrar
           </Button>
+          <FormPending />
         </Form>
       </div>
 
@@ -170,6 +175,7 @@ export function AuditFiltersForm({
           <SlidersHorizontal aria-hidden />
           <span className="min-w-0 truncate">Filtros: {summary}</span>
         </Button>
+        {waiting ? <PendingLine /> : null}
         <FinanceSheet
           open={open}
           onClose={() => {
@@ -179,7 +185,14 @@ export function AuditFiltersForm({
           title="Filtrar o histórico"
           description="Escolha o tipo de alteração, o período (até 1 ano) e a pessoa."
         >
-          <Form action={action} className="grid gap-5" onSubmit={() => setOpen(false)}>
+          <Form
+            action={action}
+            className="grid gap-5"
+            onSubmit={() => {
+              setOpen(false);
+              startWaiting(() => {});
+            }}
+          >
             <fieldset className="grid gap-2">
               <legend className="mb-2 text-sm font-semibold">Tipo</legend>
               <div className="flex flex-wrap gap-2">
@@ -200,7 +213,7 @@ export function AuditFiltersForm({
                         className={cn(
                           PILL,
                           PILL_OFF,
-                          "peer-checked:bg-brand peer-checked:ring-brand peer-focus-visible:ring-ring/50 cursor-pointer peer-checked:text-white peer-focus-visible:ring-3",
+                          "peer-checked:bg-brand peer-checked:hover:bg-brand peer-checked:ring-brand peer-focus-visible:ring-ring/50 peer-checked:text-primary-foreground cursor-pointer peer-focus-visible:ring-3",
                         )}
                       >
                         {option.label}
@@ -219,7 +232,7 @@ export function AuditFiltersForm({
                 stacked
               />
             </div>
-            <Button type="submit" className="bg-brand h-11 rounded-full text-white">
+            <Button type="submit" className="bg-brand text-primary-foreground h-11 rounded-full">
               Ver alterações
             </Button>
           </Form>

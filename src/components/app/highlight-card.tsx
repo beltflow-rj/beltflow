@@ -52,7 +52,7 @@ const SIZE = {
  * A seta vai dentro de um círculo próprio (ver HighlightArrow).
  */
 export const highlightButtonClass =
-  "group/highlight-action h-12 gap-3 rounded-full border-0 bg-brand pr-1.5 pl-5 text-base font-bold text-white shadow-[0_10px_22px_-14px_rgb(15_37_72/0.7)] transition-[transform,background-color] duration-150 ease-(--ease-brand) hover:bg-navy-deep active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-ring/50 disabled:opacity-80 dark:text-primary-foreground dark:hover:bg-brand/85";
+  "group/highlight-action h-12 gap-3 rounded-full border-0 bg-brand pr-1.5 pl-5 text-base font-bold text-primary-foreground shadow-[0_10px_22px_-14px_rgb(15_37_72/0.7)] transition-[transform,background-color] duration-150 ease-(--ease-brand) hover:bg-navy-deep active:scale-[0.97] active:not-aria-[haspopup]:translate-y-0 focus-visible:ring-ring/50 disabled:opacity-80 dark:hover:bg-brand/85";
 
 /** Seta do botão do cartão de destaque, num círculo mais claro que anda um pouco no hover. */
 export function HighlightArrow() {
@@ -200,7 +200,9 @@ export function HighlightCard({
             pose={beltinho.pose}
             alt={beltinho.alt}
             decorative={beltinho.decorative}
-            priority
+            // O destaque estreito da chamada fica, no celular, depois da lista inteira de alunos: com
+            // preload, a imagem dele disputaria a rede com a lista.
+            priority={size !== "compact" && mobileBeltinho !== "hidden"}
             className={cn(
               "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 motion-safe:ease-(--ease-brand)",
               sz.beltinho,

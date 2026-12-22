@@ -46,10 +46,28 @@ export function MedalTotals({ rows, year }: { rows: readonly MedalBoardRow[]; ye
   return (
     <section aria-label={`Totais de ${year}`} className="grid">
       <div className="grid grid-cols-2 gap-3 max-sm:hidden sm:gap-4 lg:grid-cols-4">
-        <StatCard title="Ouro" icon={<Medal />} tone="amber" value={total.gold} />
-        <StatCard title="Prata" icon={<Medal />} tone="navy" value={total.silver} />
-        <StatCard title="Bronze" icon={<Medal />} tone="orange" value={total.bronze} />
-        <StatCard title="Participou" icon={<Trophy />} tone="purple" value={total.participated} />
+        <StatCard headingLevel={2} title="Ouro" icon={<Medal />} tone="amber" value={total.gold} />
+        <StatCard
+          headingLevel={2}
+          title="Prata"
+          icon={<Medal />}
+          tone="navy"
+          value={total.silver}
+        />
+        <StatCard
+          headingLevel={2}
+          title="Bronze"
+          icon={<Medal />}
+          tone="orange"
+          value={total.bronze}
+        />
+        <StatCard
+          headingLevel={2}
+          title="Participou"
+          icon={<Trophy />}
+          tone="purple"
+          value={total.participated}
+        />
       </div>
       <div className="bg-card shadow-card ring-foreground/[0.06] grid gap-3 rounded-2xl p-4 ring-1 sm:hidden">
         <p className="text-[0.9375rem] font-bold">Total de {year}</p>

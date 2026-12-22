@@ -8,7 +8,7 @@ import { type ActionState, initialActionState, settledAction } from "@/lib/forms
 
 export function LoginForm({ next, initialError }: { next: string; initialError?: string }) {
   const [state, action] = useActionState<ActionState, FormData>(
-    settledAction(signInAction, ["email"]),
+    settledAction(signInAction, ["email"], { saves: false }),
     initialError ? { status: "error", message: initialError } : initialActionState,
   );
 

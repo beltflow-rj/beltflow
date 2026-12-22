@@ -60,7 +60,7 @@ describe("frequência (D-S3-3)", () => {
     });
     expect(empty.value).toBeNull();
     expect(empty.period).toBe("Últimos 30 dias, de 20/11/2026 a 19/12/2026");
-    expect(empty.text).toMatch(/Nenhuma presença ou falta/);
+    expect(empty.text).toBe("Nenhuma presença ou falta em chamada fechada neste período.");
     const full = attendanceCardView({
       from: "2026-11-20",
       to: "2026-12-19",
@@ -70,7 +70,7 @@ describe("frequência (D-S3-3)", () => {
     });
     expect(full.value).toBe("50%");
     expect(full.text).toBe(
-      "1 presença e 1 falta nas aulas não canceladas. Falta justificada não conta.",
+      "1 presença e 1 falta nas chamadas fechadas. Falta justificada não conta.",
     );
     const financial = attendanceCardView({
       from: "2026-11-20",
@@ -80,7 +80,9 @@ describe("frequência (D-S3-3)", () => {
       rate: 75,
     });
     expect(financial.value).toBe("75%");
-    expect(financial.text).not.toMatch(/\d+ presen/);
+    expect(financial.text).toBe(
+      "Presenças ÷ (presenças + faltas) nas chamadas fechadas. Falta justificada não conta.",
+    );
   });
 });
 
@@ -103,6 +105,7 @@ describe("card Mensalidades", () => {
     openCents: 36000,
     overdueCents: 18000,
     invoicesCount: 3,
+    cancelledCount: 0,
     overdueCount: 1,
     delinquencyRate: 50,
   };
@@ -134,6 +137,11 @@ describe("card Mensalidades", () => {
     });
     expect(view.empty).toBe(true);
     expect(view.emptyText).toBe("Nenhuma mensalidade gerada para dezembro de 2026.");
+  });
+  it("todas canceladas: não diz que nenhuma foi gerada", () => {
+    const view = financeCardView({ ...base, invoicesCount: 0, cancelledCount: 3 });
+    expect(view.empty).toBe(true);
+    expect(view.emptyText).toBe("As mensalidades de dezembro de 2026 foram canceladas.");
   });
   it("nada venceu ainda: sem percentual inventado", () => {
     const view = financeCardView({

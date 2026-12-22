@@ -2,6 +2,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { LinkPending } from "@/components/app/link-pending";
 
 import { LeadContactLinks } from "./contact-links";
 import { QuickContactForm } from "./contact-form";
@@ -61,6 +62,7 @@ export function LeadCard({
           className="text-muted-foreground size-5 justify-self-end transition-transform duration-150 group-hover/lead:translate-x-0.5 motion-reduce:transition-none"
           aria-hidden
         />
+        <LinkPending />
       </Link>
 
       {next ? (

@@ -6,7 +6,7 @@
 //
 // Roda numa cópia temporária (src, migrations, o teste e a configuração do Vitest, com um link
 // para o node_modules): os arquivos do repositório nunca são alterados, e dá para rodar com outro
-// trabalho em andamento. Não usa banco. Uso: node scripts/db-mirror-mutations.mjs
+// trabalho em andamento. Não usa banco. Uso: node scripts/db-mirror-mutations.mjs [--shard=1/6]
 // As migrations medidas ficam na lista MIGRATIONS (uma por sprint); cada mutação diz o arquivo.
 // Saída 1 se alguma mutação escapar ou sumir.
 import { spawnSync } from "node:child_process";
@@ -62,6 +62,12 @@ const MIGRATIONS = [
   "supabase/migrations/20261231000200_pilot_review_fixes.sql",
   "supabase/migrations/20261231000300_enrollment_backdate.sql",
   "supabase/migrations/20261231000400_enrollment_backdate_review.sql",
+  "supabase/migrations/20270101000400_enrollment_dates.sql",
+  "supabase/migrations/20270101000500_attendance_truth.sql",
+  "supabase/migrations/20270101000700_invoice_due_dates.sql",
+  "supabase/migrations/20270101000800_access_and_invites.sql",
+  "supabase/migrations/20270101000910_privacy.sql",
+  "supabase/migrations/20270101000920_graduation_rules.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -105,11 +111,16 @@ const MIGRATIONS = [
 // unidades do peso medido com NFKC, o CHECK do peso, is_team_member, os candidatos e a chave nova.
 // SQL10A (Sprint 10a) cria a importação, a exportação, os primeiros passos e as mensagens: M62 a M72,
 // os papéis das RPCs novas, a plataforma fora da matriz, a porta de leitura, o guarda e o mapa do histórico.
-// P01 e M43 passam a mutar a versão em vigor de create_portal_invitation e create_invitation, nela.
+// P01 passa a mutar a versão em vigor de create_portal_invitation, nela.
 // SQL10F (correções das revisões da 10a) recria import_students, send_support_message e
 // platform_support_messages: M62, M65 e M68 mutam a versão em vigor, nela; M74 a M79 são novas.
 // SQL10C (Sprint 10c) recria enroll_student com a data retroativa; SQL10CR (revisão de segurança)
 // recria de novo com a trava: M80 e M81 mutam a versão em vigor, nela. M82 e M83: o app.
+// SQLACC (revisão antes do piloto) recria accept_invitation, create_invitation e verify_guardian_link:
+// M42, M43 e P03 mutam a versão em vigor, nela. SQLROLL recria
+// portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQLENR
+// recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
+// guardas dos registros e a conversão (G20, C12, L04); SQLGRAD, step_criteria (G32).
 const [
   SQL,
   SQL04,
@@ -120,18 +131,18 @@ const [
   SQL05,
   SQL05R,
   _SQL05A,
-  SQL05P,
+  _SQL05P,
   SQL06,
   _SQL06S,
   SQL06R,
   SQL06B,
   SQL07A,
-  SQL07AT,
-  SQL07AR,
+  _SQL07AT,
+  _SQL07AR,
   SQL07B,
   SQL07BO,
   SQL07BR,
-  SQL07BG,
+  _SQL07BG,
   SQL08A,
   _SQL08R,
   SQL08X,
@@ -145,6 +156,12 @@ const [
   SQL10F,
   _SQL10C,
   SQL10CR,
+  SQLENR,
+  SQLROLL,
+  SQLINV,
+  SQLACC,
+  SQLPRIV,
+  SQLGRAD,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -167,7 +184,7 @@ const MUTATIONS = [
   ],
   [
     "S04 resumo sem o financeiro",
-    GUARD,
+    SQLROLL,
     "v_academy, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]",
     "v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]",
   ],
@@ -298,7 +315,7 @@ const MUTATIONS = [
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);",
   ],
-  ["S26 período máximo 366 vira 20", GUARD, "r p_to - p_from > 366", "r p_to - p_from > 20"],
+  ["S26 período máximo 366 vira 20", SQLROLL, "r p_to - p_from > 366", "r p_to - p_from > 20"],
   [
     "S27 horário só em dezenas de minuto",
     SQL,
@@ -340,7 +357,7 @@ const MUTATIONS = [
   ],
   [
     "S37 contagens escondidas do professor, não do financeiro",
-    GUARD,
+    SQLROLL,
     "  if v_role = 'financial' then\n    return query select null::integer",
     "  if v_role = 'instructor' then\n    return query select null::integer",
   ],
@@ -461,9 +478,9 @@ const MUTATIONS = [
   ],
   [
     "G20 guard volta a ter pg_trigger_depth",
-    SQL04,
-    "  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
-    "  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+    SQLPRIV,
+    "  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
+    "  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
   ],
   [
     "G21 justificativa (CHECK) 10 vira 5",
@@ -528,7 +545,7 @@ const MUTATIONS = [
   ],
   [
     "G32 step_criteria lê outra versão do template",
-    SQL04T,
+    SQLGRAD,
     "where r.template_version = 'ibjjf-3.3-2026-06' and r.track = v_cur_track",
     "where r.template_version = 'ibjjf-3.3-2026-07' and r.track = v_cur_track",
   ],
@@ -619,9 +636,9 @@ const MUTATIONS = [
   ],
   [
     "C12 candidatos (versão em vigor) sem o professor",
-    GUARD,
-    "n)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]",
-    "n)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]",
+    SQLPRIV,
+    "certifiable boolean)\nlanguage plpgsql stable security definer set search_path = ''\nas $$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]",
+    "certifiable boolean)\nlanguage plpgsql stable security definer set search_path = ''\nas $$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]",
   ],
   [
     "C13 contador aberto à API",
@@ -857,15 +874,15 @@ const MUTATIONS = [
   // Sprint 05: papéis das RPCs (versão em vigor) e RLS das quatro tabelas.
   [
     "F01 registrar pagamento aceita o admin",
-    SQL05P,
+    SQLINV,
     "perform private.require_role(v_inv.academy_id, array['owner', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
     "perform private.require_role(v_inv.academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);\n  -- Trava a mensalidade",
   ],
   [
     "F02 gerar mensalidades aceita o professor",
-    SQL05R,
-    "perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);\n  if p_competence",
-    "perform private.require_role(p_academy_id, array['owner', 'instructor', 'financial']::public.academy_role[]);\n  if p_competence",
+    SQLINV,
+    "perform private.require_role(p_academy_id, array['owner', 'financial']::public.academy_role[]);\n  v_today",
+    "perform private.require_role(p_academy_id, array['owner', 'instructor', 'financial']::public.academy_role[]);\n  v_today",
   ],
   [
     "F03 resumo do mês sem o admin",
@@ -887,7 +904,7 @@ const MUTATIONS = [
   ],
   [
     "F06 frequência da academia sem o financeiro",
-    GUARD,
+    SQLROLL,
     "array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);\n  v_to",
     "array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_to",
   ],
@@ -976,7 +993,7 @@ const MUTATIONS = [
   ],
   [
     "P03 verify_guardian_link aceita o professor",
-    SQL07AR,
+    SQLACC,
     "perform private.require_role(v_academy, array['owner', 'admin']::public.academy_role[]);",
     "perform private.require_role(v_academy, array['owner', 'admin', 'instructor']::public.academy_role[]);",
   ],
@@ -1018,7 +1035,7 @@ const MUTATIONS = [
   ],
   [
     "P10 portal_overview chama require_role (matriz da equipe)",
-    SQL07AT,
+    SQLROLL,
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
     "  v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);\n  v_role public.academy_role := private.require_role(v_academy, array['owner']::public.academy_role[]);\n  v_today date := private.today_in(v_academy);\n  v_now timestamp",
   ],
@@ -1043,7 +1060,7 @@ const MUTATIONS = [
   ],
   [
     "L04 convert_lead_to_student aceita o professor",
-    SQL07BG,
+    SQLPRIV,
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
     "  perform private.require_role(v_lead.academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  perform private.lead_require_workable(v_lead);\n  if v_lead.stage = 'lost'",
   ],
@@ -1548,14 +1565,13 @@ const MUTATIONS = [
   ],
   [
     "M42 aceitar convite de equipe sem o guarda",
-    GUARD,
+    SQLACC,
     "  perform private.require_writable_academy(v_inv.academy_id);\n\n  select * into v_existing",
     "\n  select * into v_existing",
   ],
   [
     "M43 convidar sem o guarda",
-    // A versão em vigor (com o limite de convites) é a da Sprint 10a.
-    SQL10A,
+    SQLACC,
     "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  perform private.require_writable_academy(p_academy_id);\n  -- Sprint 10a",
     "  if v_actor is null or not private.can_manage_role(v_actor, p_role) then raise exception 'forbidden'; end if;\n  -- Sprint 10a",
   ],
@@ -1674,7 +1690,7 @@ const MUTATIONS = [
   // plataforma fora da matriz, a porta de leitura usada para gravar, o guarda e o mapa do histórico.
   [
     "M62 o professor importa alunos",
-    SQL10F,
+    SQLENR,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- A ciência",
   ],
@@ -1710,7 +1726,7 @@ const MUTATIONS = [
   ],
   [
     "M68 importar sem o guarda da suspensa",
-    SQL10F,
+    SQLENR,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
   ],
@@ -1768,19 +1784,19 @@ const MUTATIONS = [
   ],
   [
     "M77 importar pela porta de leitura",
-    SQL10F,
+    SQLENR,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
   ],
   [
     "M78 chave nova da importação sem tradução",
-    SQL10F,
+    SQLENR,
     "then raise exception 'import_too_large'; end if;",
     "then raise exception 'import_body_too_big'; end if;",
   ],
   [
     "M79 o admin importa sem poder (só o dono)",
-    SQL10F,
+    SQLENR,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  -- A ciência",
   ],
@@ -1856,6 +1872,12 @@ for (const file of MIGRATIONS)
     process.exit(1);
   }
 
+// --shard=2/6 roda só a segunda de seis partes: cada processo tem a sua cópia.
+const shard = process.argv.find((a) => a.startsWith("--shard="))?.match(/^--shard=(\d+)\/(\d+)$/);
+const SELECTED = shard
+  ? MUTATIONS.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1)
+  : MUTATIONS;
+
 const dir = sandbox();
 let problems = 0;
 try {
@@ -1864,7 +1886,7 @@ try {
     console.error(`O db-mirror já falha sem mutação (${baseline.failed}): corrija antes de medir.`);
     process.exitCode = 1;
   } else {
-    for (const [name, file, find, replace] of MUTATIONS) {
+    for (const [name, file, find, replace] of SELECTED) {
       const target = path.join(dir, file);
       const pristine = readFileSync(target, "utf8");
       const eol = pristine.includes("\r\n") ? "\r\n" : "\n";
@@ -1887,7 +1909,7 @@ try {
       const detail = caught ? `${failed} teste(s): ${names.slice(0, 2).join(" | ")}` : "";
       console.log(`${name.padEnd(52)} ${caught ? "PEGA" : "ESCAPOU"} ${detail}`.slice(0, 220));
     }
-    console.log(`\n${MUTATIONS.length} mutações; ${problems} escaparam ou sumiram.`);
+    console.log(`\n${SELECTED.length} mutações; ${problems} escaparam ou sumiram.`);
     if (problems > 0) process.exitCode = 1;
   }
 } finally {

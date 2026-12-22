@@ -18,9 +18,9 @@
 //                                            'unsafe-inline' e quebraria o layout. CSS não executa
 //                                            script: a proteção contra XSS é o script-src.
 //   img-src 'self' blob: data: <Supabase>    o logo, os ícones e as imagens do próprio site; a prévia
-//                                            do logo do certificado (blob:/data:); as fotos dos alunos
-//                                            (URL assinada) e o logo do site público (bucket público),
-//                                            que vêm do Storage do Supabase (a origem de
+//                                            do logo do certificado (blob:/data:); as fotos dos alunos,
+//                                            por rota do próprio app; e o logo do site público
+//                                            (bucket público), que vem do Storage do Supabase (a origem de
 //                                            NEXT_PUBLIC_SUPABASE_URL, a local em desenvolvimento).
 //   font-src 'self'                          a Manrope vem do próprio site (next/font hospeda).
 //   connect-src 'self'                       o navegador só fala com o próprio app (Server Actions, a

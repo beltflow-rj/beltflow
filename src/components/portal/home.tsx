@@ -2,6 +2,7 @@ import { CalendarClock, CircleCheck, Flame, ListChecks, Wallet } from "lucide-re
 import Link from "next/link";
 
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import { LinkPending } from "@/components/app/link-pending";
 import { StatCard, StatIcon } from "@/components/app/stat-card";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
@@ -121,11 +122,12 @@ export function PortalHome({
           support={
             total30
               ? `${overview.attendance.present30d} ${overview.attendance.present30d === 1 ? "presença" : "presenças"} em ${formatClassCount(total30).toLocaleLowerCase("pt-BR")}`
-              : "Nenhuma aula marcada nos últimos 30 dias."
+              : "Nenhuma presença nem falta nos últimos 30 dias."
           }
           actions={
             <Link href={link("frequencia")} className={portalCardLinkClass}>
               Ver frequência
+              <LinkPending />
             </Link>
           }
         />
@@ -153,6 +155,7 @@ export function PortalHome({
           actions={
             <Link href={link("horarios")} className={portalCardLinkClass}>
               Ver horários
+              <LinkPending />
             </Link>
           }
         />
@@ -236,6 +239,7 @@ function NextInvoiceCard({
       <div className="mt-auto pt-1">
         <Link href={href} className={portalCardLinkClass}>
           Ver mensalidades
+          <LinkPending />
         </Link>
       </div>
     </Card>

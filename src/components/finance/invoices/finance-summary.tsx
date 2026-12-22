@@ -34,6 +34,13 @@ export function summaryHighlight(s: FinanceSummary): {
       overdue: false,
     };
   }
+  if (s.invoicesCount === 0) {
+    return {
+      pose: "duvida",
+      text: "As mensalidades deste mês foram canceladas.",
+      overdue: false,
+    };
+  }
   return { pose: "oss", text: "Todas as mensalidades do mês estão pagas.", overdue: false };
 }
 

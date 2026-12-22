@@ -9,7 +9,7 @@
 // interessado"). Linguagem simples, frases curtas, sem jargão.
 
 /** Versão do aviso de privacidade do site. */
-export const SITE_PRIVACY_VERSION = "2026-12-site-provisorio";
+export const SITE_PRIVACY_VERSION = "2026-12-site-provisorio-2";
 
 /** Versão do texto do consentimento do formulário (gravada no lead como consent_text_version). */
 export const SITE_CONSENT_VERSION = SITE_PRIVACY_VERSION;
@@ -66,7 +66,7 @@ export function sitePrivacyNotice(contacts: SiteContacts): PrivacySection[] {
     {
       title: "Por quanto tempo",
       paragraphs: [
-        `Se você não virar aluno, o pedido fica guardado enquanto a academia conversa com você. Depois de ${SITE_LEAD_RETENTION_DAYS} dias sem nenhuma atividade, o seu nome, os seus contatos, o primeiro nome da criança e a mensagem são apagados. Fica só o que não identifica ninguém (a idade, a data e a etapa), para a academia contar quantos pedidos recebeu.`,
+        `Se você não virar aluno, o pedido fica guardado enquanto a academia conversa com você. Depois de ${SITE_LEAD_RETENTION_DAYS} dias sem nenhuma atividade, o seu nome, os seus contatos, o primeiro nome da criança, a mensagem e as anotações da academia são apagados. Fica só o que não identifica ninguém, para a academia contar quantos pedidos recebeu: a idade, a turma e o período escolhidos, as datas, a etapa, o motivo de não ter seguido e a versão deste aviso.`,
         "Se você virar aluno, os dados passam para o cadastro de aluno da academia.",
       ],
     },
@@ -76,6 +76,7 @@ export function sitePrivacyNotice(contacts: SiteContacts): PrivacySection[] {
         hasContacts
           ? `Para ver, corrigir ou apagar os seus dados, fale com a ${name} pelos contatos abaixo. O dono da academia consegue apagar o seu pedido na hora.`
           : `Para ver, corrigir ou apagar os seus dados, fale com a ${name} na própria academia. O dono da academia consegue apagar o seu pedido na hora.`,
+        "Os dados apagados continuam nas cópias de segurança do sistema até elas vencerem. Essas cópias só servem para recuperar o sistema depois de uma falha.",
         "Você também pode procurar a Autoridade Nacional de Proteção de Dados (ANPD).",
       ],
     },

@@ -53,7 +53,7 @@ export function RulesTabs({
               className={cn(
                 "focus-visible:ring-ring/50 min-h-11 shrink-0 rounded-full border px-5 py-2 text-sm font-semibold transition-colors outline-none focus-visible:ring-3",
                 selected
-                  ? "bg-brand border-brand text-white"
+                  ? "bg-brand border-brand text-primary-foreground"
                   : "bg-card border-border hover:bg-muted",
               )}
             >

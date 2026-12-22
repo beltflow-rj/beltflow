@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
+import { ConfirmAction } from "@/components/portal-access/confirm-action";
 import {
   PLACEMENT_LABELS,
   PLACEMENTS,
@@ -77,7 +78,7 @@ export function ResultForm({
   );
 }
 
-/** Apagar o resultado (volta a inscrição para "sem resultado"). */
+/** Apagar o resultado (volta a inscrição para "sem resultado"), em dois passos: a observação some junto. */
 export function ClearResultForm({
   action,
   athleteName,
@@ -90,18 +91,19 @@ export function ClearResultForm({
     initialActionState,
   );
   return (
-    <form action={formAction} className="grid gap-2">
+    <div className="grid gap-2">
       <FormMessage state={state} />
       <div>
-        <SubmitButton
-          variant="ghost"
+        <ConfirmAction
+          question={`Apagar o resultado de ${athleteName}? A observação some junto.`}
+          confirmLabel="Confirmar e apagar"
           pendingLabel="Apagando…"
-          className="text-muted-foreground h-11 rounded-full px-4"
+          action={formAction}
         >
           <Eraser aria-hidden />
           Apagar resultado<span className="sr-only"> de {athleteName}</span>
-        </SubmitButton>
+        </ConfirmAction>
       </div>
-    </form>
+    </div>
   );
 }

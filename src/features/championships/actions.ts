@@ -17,7 +17,7 @@ import {
   resultSchema,
 } from "@/features/championships/schemas";
 import { untyped } from "@/lib/actions/db";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   championshipMedalsPath,
   championshipPath,
@@ -37,7 +37,7 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // campo academy_id enviado é ignorado). Os ids do evento e da inscrição vêm do bind da página e
 // são validados aqui. A checagem do papel (can.*) só evita a ida ao banco e dá a mensagem certa:
 // quem autoriza são as RPCs (papel, alunos das turmas do professor, evento visível para a
-// academia, catálogo só pela plataforma). As do catálogo BeltFlow conferem isPlatformAdmin aqui e
+// academia, catálogo só pela plataforma). As do catálogo BeltFlow conferem checkPlatformAdmin aqui e
 // platform_admins no banco. Os erros do banco saem só traduzidos. Nada aqui busca o site oficial
 // do evento (C2): o link só é conferido no formato.
 
@@ -164,7 +164,7 @@ export async function platformSaveChampionshipAction(
 ): Promise<ActionState> {
   const id = readOptionalId(championshipId);
   await requireUser(id ? platformChampionshipPath(id) : PLATFORM_CHAMPIONSHIPS_PATH);
-  if (!(await isPlatformAdmin())) return { status: "error", message: CHAMPIONSHIPS_FORBIDDEN };
+  if (!(await checkPlatformAdmin())) return { status: "error", message: CHAMPIONSHIPS_FORBIDDEN };
   if (id === undefined) return { status: "error", message: CHAMPIONSHIPS_INVALID };
   const values = formValues(formData, [...CHAMPIONSHIP_FIELDS]);
   const parsed = championshipSchema.safeParse(values);
@@ -189,7 +189,7 @@ export async function platformArchiveChampionshipAction(
   _formData: FormData,
 ): Promise<ActionState> {
   await requireUser(PLATFORM_CHAMPIONSHIPS_PATH);
-  if (!(await isPlatformAdmin())) return { status: "error", message: CHAMPIONSHIPS_FORBIDDEN };
+  if (!(await checkPlatformAdmin())) return { status: "error", message: CHAMPIONSHIPS_FORBIDDEN };
   const id = readId(championshipId);
   if (!id) return { status: "error", message: CHAMPIONSHIPS_INVALID };
 

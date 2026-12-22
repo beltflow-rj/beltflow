@@ -338,6 +338,8 @@ export async function getApproverProfile(
 export type MemberGraduationInfo = {
   /** Tem a marca "Aprova graduações" (graduation.approve). */
   approves: boolean;
+  /** Ficha de professor ativa ligada ao vínculo, com ou sem faixa. */
+  hasProfile: boolean;
   /** Ficha de professor ativa com faixa: sem ela, a marca não basta (approver_profile_required). */
   hasBeltProfile: boolean;
 };
@@ -356,14 +358,15 @@ export async function getTeamGraduationInfo(
       .not("membership_id", "is", null),
   ]);
   if (members.error || instructors.error) throw new Error("Falha ao carregar a equipe.");
-  const withBelt = new Set(
-    (instructors.data ?? []).filter((i) => i.active && i.belt !== null).map((i) => i.membership_id),
-  );
+  const active = (instructors.data ?? []).filter((i) => i.active);
+  const withProfile = new Set(active.map((i) => i.membership_id));
+  const withBelt = new Set(active.filter((i) => i.belt !== null).map((i) => i.membership_id));
   return new Map(
     (members.data ?? []).map((m) => [
       m.id,
       {
         approves: m.permissions.includes("graduation.approve"),
+        hasProfile: withProfile.has(m.id),
         hasBeltProfile: withBelt.has(m.id),
       },
     ]),

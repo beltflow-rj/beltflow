@@ -40,4 +40,15 @@ describe("páginas de erro", () => {
     expect(html).toContain("<img");
     expect(html).not.toContain("detalhe interno");
   });
+
+  it("o código do erro: a academia manda pelo suporte, a raiz pede para guardar", () => {
+    const error = Object.assign(new Error("detalhe interno"), { digest: "1234567890" });
+    const academy = renderToStaticMarkup(createElement(AcademyError, { error, retry }));
+    expect(academy).toContain("1234567890");
+    expect(academy).toContain("mande este código pelo Fale com a BeltFlow");
+    const root = renderToStaticMarkup(createElement(ErrorPage, { error, retry }));
+    expect(root).toContain("1234567890");
+    expect(root).toContain("guarde este código para a equipe BeltFlow");
+    expect(root).not.toContain("Fale com a BeltFlow");
+  });
 });

@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { notFound, redirect } from "next/navigation";
 import { describe, expect, it } from "vitest";
 
-import { NETWORK_ERROR } from "@/lib/errors";
-import { type ActionState, settledAction, settleFormAction } from "@/lib/forms";
+import { APP_UPDATED_ERROR, NETWORK_ERROR, UNANSWERED_ERROR } from "@/lib/errors";
+import { type ActionState, failedReadMessage, settledAction, settleFormAction } from "@/lib/forms";
 
 // Ações de formulário do navegador (useActionState) que nunca rejeitam (roll-R3): sem resposta do
 // servidor, o useActionState relançaria o erro na renderização, e a página da chamada inteira
@@ -35,13 +36,62 @@ describe("settleFormAction", () => {
     const offline = () => Promise.reject(new TypeError("Failed to fetch"));
     await expect(settleFormAction(offline, { reason: "Chuva forte" })).resolves.toEqual({
       status: "error",
-      message: NETWORK_ERROR,
+      message: UNANSWERED_ERROR,
+      unanswered: true,
       values: { reason: "Chuva forte" },
     });
     await expect(settleFormAction(offline)).resolves.toEqual({
       status: "error",
-      message: NETWORK_ERROR,
+      message: UNANSWERED_ERROR,
+      unanswered: true,
     });
+  });
+
+  it("ação que não grava (entrar, prévia): sem resposta, o texto é o de conexão, sem falar em salvar", async () => {
+    const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+    await expect(
+      settleFormAction(offline, { email: "a@exemplo.test" }, { saves: false }),
+    ).resolves.toEqual({
+      status: "error",
+      message: NETWORK_ERROR,
+      values: { email: "a@exemplo.test" },
+    });
+    const form = new FormData();
+    form.set("email", "a@exemplo.test");
+    const signIn = settledAction<undefined>(offline, ["email"], { saves: false });
+    await expect(signIn({ status: "idle" }, form)).resolves.toMatchObject({
+      message: NETWORK_ERROR,
+      values: { email: "a@exemplo.test" },
+    });
+    expect(NETWORK_ERROR).not.toMatch(/salv/);
+  });
+
+  it("sem resposta, a frase não manda só repetir: o envio pode ter sido gravado", () => {
+    expect(UNANSWERED_ERROR).toContain("veja se já foi salvo antes de tentar de novo");
+  });
+
+  it("aba aberta antes de uma publicação: manda recarregar, com o que foi digitado, e sem dúvida", async () => {
+    // O servidor novo não conhece a ação antiga: repetir falha sempre, e nada foi gravado.
+    const outdated = () =>
+      Promise.reject(
+        new UnrecognizedActionError('Server Action "abc" was not found on the server.'),
+      );
+    await expect(settleFormAction(outdated, { amount: "50,00" })).resolves.toEqual({
+      status: "error",
+      message: APP_UPDATED_ERROR,
+      values: { amount: "50,00" },
+    });
+    expect(APP_UPDATED_ERROR).toContain("Recarregue a página");
+  });
+
+  it("resposta do servidor, certa ou recusada, nunca sai marcada como sem resposta", async () => {
+    const refused: ActionState = {
+      status: "error",
+      message: "Você não tem permissão para esta ação.",
+    };
+    const state = await settleFormAction(async () => refused, { reason: "x" });
+    expect(state).toBe(refused);
+    expect(state.unanswered).toBeUndefined();
   });
 
   it("redirect e notFound do Next seguem para o Next (sessão expirada, acesso removido)", async () => {
@@ -49,6 +99,28 @@ describe("settleFormAction", () => {
     await expect(settleFormAction(() => Promise.reject(toLogin))).rejects.toBe(toLogin);
     const missing = thrownBy(() => notFound());
     await expect(settleFormAction(() => Promise.reject(missing))).rejects.toBe(missing);
+  });
+});
+
+describe("failedReadMessage: busca e Carregar mais que não voltaram", () => {
+  it("sem rede, a frase é a de conexão, ou a da própria tela", () => {
+    const offline = new TypeError("Failed to fetch");
+    expect(failedReadMessage(offline)).toBe(NETWORK_ERROR);
+    expect(failedReadMessage(offline, "Não foi possível buscar alunos.")).toBe(
+      "Não foi possível buscar alunos.",
+    );
+  });
+
+  it("aba aberta antes de uma publicação: manda recarregar, mesmo com frase própria", () => {
+    const outdated = new UnrecognizedActionError("Server Action was not found on the server.");
+    expect(failedReadMessage(outdated, "Não foi possível buscar alunos.")).toBe(APP_UPDATED_ERROR);
+  });
+
+  it("redirect e notFound do Next seguem para o Next", () => {
+    const toLogin = thrownBy(() => redirect("/login"));
+    expect(() => failedReadMessage(toLogin)).toThrow();
+    const missing = thrownBy(() => notFound());
+    expect(() => failedReadMessage(missing)).toThrow();
   });
 });
 
@@ -63,7 +135,8 @@ describe("settledAction: todo formulário do app fica de pé sem conexão (ux-UX
     form.set("password", "nunca-volta");
     await expect(offline({ status: "idle" }, form)).resolves.toEqual({
       status: "error",
-      message: NETWORK_ERROR,
+      message: UNANSWERED_ERROR,
+      unanswered: true,
       values: { body: "Observação digitada sem conexão (fictício)" },
     });
     const ok = settledAction<undefined>(async () => ({ status: "success", message: "Feito." }));

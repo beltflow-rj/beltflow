@@ -47,7 +47,9 @@ export function AttendanceSection({
             <span className="text-3xl font-bold tabular-nums">{rate}%</span>
             <span className="text-muted-foreground">{ATTENDANCE_PERIOD_LABEL}</span>
           </p>
-          <p className="text-muted-foreground text-sm">Falta justificada não pesa na frequência.</p>
+          <p className="text-muted-foreground text-sm">
+            Falta justificada não pesa na frequência. Só contam as aulas com a chamada fechada.
+          </p>
         </div>
       ) : (
         <p className="font-semibold">{attendanceEmptyText(counts)}</p>

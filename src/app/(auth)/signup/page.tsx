@@ -20,8 +20,8 @@ export default async function SignUpPage({ searchParams }: PageProps<"/signup">)
           <AuthTitle>Criar conta</AuthTitle>
         </CardTitle>
         <CardDescription className="text-base text-pretty">
-          Durante o piloto, o acesso a uma academia acontece por convite. Use o mesmo e-mail que
-          recebeu o convite.
+          Durante o piloto, o acesso a uma academia acontece por convite. Use o e-mail para o qual o
+          convite foi feito.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">

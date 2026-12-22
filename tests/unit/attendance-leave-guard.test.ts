@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { leaveQuestion } from "@/components/classes/leave-guard";
+import { leaveQuestion, signOutQuestion } from "@/components/classes/leave-guard";
 import { initRollState, type RollGroupsInput } from "@/components/classes/roll-state";
 import {
   createRollStore,
@@ -39,6 +39,35 @@ const roll = (over: Partial<UnsavedRoll>): UnsavedRoll => ({
   failed: 0,
   unsure: 0,
   ...over,
+});
+
+describe('signOutQuestion: a pergunta do "Sair"', () => {
+  it("sem nada a perder, não pergunta", () => {
+    expect(signOutQuestion([])).toBe("");
+    expect(signOutQuestion([roll({ pending: 0 })])).toBe("");
+  });
+
+  it("uma marcação: a caminho, sem resposta ou recusada", () => {
+    const unconfirmed =
+      "1 marcação está sem confirmação. Se você sair, ela não será enviada de novo. Sair mesmo assim?";
+    expect(signOutQuestion([roll({ pending: 1 })])).toBe(unconfirmed);
+    expect(signOutQuestion([roll({ failed: 1, unsure: 1 })])).toBe(unconfirmed);
+    expect(signOutQuestion([roll({ failed: 1 })])).toBe(
+      "1 marcação não foi salva. Se você sair, ela não será enviada de novo. Sair mesmo assim?",
+    );
+  });
+
+  it("soma todas as chamadas da aba, na tela ou fora dela, de qualquer academia", () => {
+    expect(
+      signOutQuestion([
+        roll({ pending: 2 }),
+        roll({ onScreen: false, failed: 3, unsure: 1 }),
+        roll({ onScreen: false, failed: 1, label: label({ slug: "outra-academia" }) }),
+      ]),
+    ).toBe(
+      "3 marcações não foram salvas e 3 estão sem confirmação. Se você sair, elas não serão enviadas de novo. Sair mesmo assim?",
+    );
+  });
 });
 
 describe("leaveQuestion: a pergunta antes de um link", () => {

@@ -10,6 +10,25 @@ import { cn } from "@/lib/utils";
 // o resto da página fica inerte para leitor de tela, e o foco volta ao botão que abriu. A entrada
 // desliza 220 ms com a curva da marca; prefers-reduced-motion zera a duração (globals.css).
 
+/** O CloseWatcher do navegador (Chrome e Edge), que os tipos do TypeScript instalado não trazem. */
+type CloseWatcherLike = EventTarget & { destroy: () => void };
+type CloseWatcherWindow = Window & { CloseWatcher?: new () => CloseWatcherLike };
+
+/**
+ * No Android, o gesto (ou o botão) de voltar fecha a folha aberta em vez de trocar a página por
+ * baixo dela. O Esc continua com o Radix, que trata a tecla antes. O iPhone não tem CloseWatcher:
+ * lá, quem mora no layout fecha a folha quando o endereço muda.
+ */
+function useCloseOnBack(close: React.RefObject<HTMLButtonElement | null>) {
+  React.useEffect(() => {
+    const Watcher = (window as CloseWatcherWindow).CloseWatcher;
+    if (!Watcher) return;
+    const watcher = new Watcher();
+    watcher.addEventListener("close", () => close.current?.click());
+    return () => watcher.destroy();
+  }, [close]);
+}
+
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
@@ -49,6 +68,7 @@ function SheetContent({
   /** Nome acessível do botão de fechar (o X do canto). */
   closeLabel?: string;
 }) {
+  const closeRef = React.useRef<HTMLButtonElement>(null);
   return (
     <SheetPrimitive.Portal>
       <SheetOverlay />
@@ -64,7 +84,9 @@ function SheetContent({
         {...props}
       >
         {children}
+        <CloseOnBack target={closeRef} />
         <SheetPrimitive.Close
+          ref={closeRef}
           className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-3 right-3 grid size-11 place-items-center rounded-full transition-colors duration-150"
           aria-label={closeLabel}
         >
@@ -73,6 +95,12 @@ function SheetContent({
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
   );
+}
+
+/** Vive dentro do conteúdo, que só existe com a folha aberta: o vigia nasce e morre com ela. */
+function CloseOnBack({ target }: { target: React.RefObject<HTMLButtonElement | null> }) {
+  useCloseOnBack(target);
+  return null;
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {

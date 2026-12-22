@@ -86,7 +86,7 @@ export default async function FinancePlansPage({
           <Unavailable>Não foi possível carregar os planos agora. Tente de novo.</Unavailable>
         ) : plans.value.active.length === 0 ? (
           <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) px-6 py-10 text-center ring-1">
-            <Beltinho pose="duvida" decorative className="[--beltinho-size:7rem]" />
+            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
             <p className="mt-2 font-bold">Nenhum plano ativo.</p>
             <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">
               {canManage

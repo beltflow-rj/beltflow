@@ -37,7 +37,7 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u", email: "", fullName: "" }),
-  isPlatformAdmin: async () => mocks.platformAdmin,
+  checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // - a academia vem SEMPRE da URL (requireAcademy): academy_id no formulário é ignorado;
 // - o evento e a inscrição vêm do bind da página (id inválido nem vai ao banco);
 // - o papel é conferido antes da RPC (só para a mensagem; o banco decide);
-// - o catálogo BeltFlow só pela plataforma (isPlatformAdmin aqui, platform_admins no banco);
+// - o catálogo BeltFlow só pela plataforma (checkPlatformAdmin aqui, platform_admins no banco);
 // - os erros do banco saem traduzidos.
 
 const ACADEMY = {
@@ -43,7 +43,7 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u", email: "", fullName: "" }),
-  isPlatformAdmin: async () => mocks.platformAdmin,
+  checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({

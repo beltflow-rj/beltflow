@@ -161,11 +161,13 @@ describe("textos da seção Frequência", () => {
     expect(ATTENDANCE_PERIOD_LABEL).toBe("nos últimos 30 dias");
   });
 
-  it("sem percentual: sem aulas, inclusive para o financeiro (sem contagens)", () => {
+  it("sem percentual: sem presença nem falta, inclusive para o financeiro (sem contagens)", () => {
     expect(attendanceEmptyText({ present: 0, absent: 0, excused: 0 })).toBe(
-      "Sem aulas registradas nos últimos 30 dias.",
+      "Nenhuma presença ou falta em chamada fechada nos últimos 30 dias.",
     );
-    expect(attendanceEmptyText(null)).toBe("Sem aulas registradas nos últimos 30 dias.");
+    expect(attendanceEmptyText(null)).toBe(
+      "Nenhuma presença ou falta em chamada fechada nos últimos 30 dias.",
+    );
   });
 
   it("só falta justificada: a frase não contradiz as contagens mostradas", () => {

@@ -63,10 +63,13 @@ export function Beltinho({
   decorative = false,
   alt,
   priority = false,
+  small = false,
   className,
 }: {
   pose: BeltinhoPose;
   size?: number;
+  /** Sem `size`, quando a caixa nunca passa de 11rem: baixa o arquivo de 320 px, não o de 640. */
+  small?: boolean;
   decorative?: boolean;
   alt?: string;
   priority?: boolean;
@@ -74,7 +77,8 @@ export function Beltinho({
 }) {
   // Arquivo pela densidade: até 160 px de desenho, o de 320 px cobre telas 2x; sem tamanho fixo,
   // o de 640 px.
-  const art = size === undefined ? 512 : Math.round(size * (1 - 2 * BELTINHO_CLEAR_SPACE));
+  const box = size ?? (small ? 160 : undefined);
+  const art = box === undefined ? 512 : Math.round(box * (1 - 2 * BELTINHO_CLEAR_SPACE));
   const file = art <= 160 ? 320 : 640;
   return (
     <span

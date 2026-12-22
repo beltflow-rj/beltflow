@@ -10,7 +10,7 @@ import {
   supportMessageSchema,
   supportStatusSchema,
 } from "@/features/support/schemas";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import { sendSupportMessage, setSupportMessageStatus } from "@/lib/data/support";
 import { translateDbError } from "@/lib/errors";
@@ -57,7 +57,7 @@ export async function setSupportMessageStatusAction(
   formData: FormData,
 ): Promise<ActionState> {
   await requireUser("/platform/messages");
-  if (!(await isPlatformAdmin()))
+  if (!(await checkPlatformAdmin()))
     return { status: "error", message: translateDbError({ message: "forbidden" }) };
   const messageId = uuidSchema.safeParse(id);
   const status = supportStatusSchema.safeParse(formData.get(SUPPORT_STATUS_FIELD));

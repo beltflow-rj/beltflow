@@ -41,6 +41,26 @@ describe("destaque do resumo do mês", () => {
     expect(h.pose).toBe("oss");
     expect(h.text).toBe("Todas as mensalidades do mês estão pagas.");
   });
+  it("todas canceladas: diz isso, sem comemorar", () => {
+    const h = summaryHighlight({
+      ...base,
+      expectedCents: 0,
+      receivedCents: 0,
+      openCents: 0,
+      overdueCents: 0,
+      invoicesCount: 0,
+      paidCount: 0,
+      openCount: 0,
+      overdueCount: 0,
+      cancelledCount: 3,
+      delinquencyRate: null,
+    });
+    expect(h).toEqual({
+      pose: "duvida",
+      text: "As mensalidades deste mês foram canceladas.",
+      overdue: false,
+    });
+  });
 });
 
 describe("trechos do anel", () => {

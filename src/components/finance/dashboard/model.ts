@@ -76,6 +76,7 @@ export type FinanceCardInput = {
   openCents: number;
   overdueCents: number;
   invoicesCount: number;
+  cancelledCount: number;
   overdueCount: number;
   delinquencyRate: number | null;
 };
@@ -108,7 +109,10 @@ export function financeCardView(s: FinanceCardInput): FinanceCardView {
   return {
     period,
     empty: s.invoicesCount === 0,
-    emptyText: `Nenhuma mensalidade gerada para ${period}.`,
+    emptyText:
+      s.cancelledCount > 0
+        ? `As mensalidades de ${period} foram canceladas.`
+        : `Nenhuma mensalidade gerada para ${period}.`,
     lines: [
       {
         key: "expected",
@@ -166,16 +170,15 @@ export type AttendanceCardInput = {
   rate: number | null;
 };
 
-/** Textos do card "Frequência" (aulas não canceladas do período; o percentual vem do banco). */
+/** Textos do card "Frequência" (chamadas fechadas do período; o percentual vem do banco). */
 export function attendanceCardView(s: AttendanceCardInput) {
   const counts =
     s.present === null || s.absent === null
-      ? "Presenças ÷ (presenças + faltas) nas aulas não canceladas. Falta justificada não conta."
-      : `${s.present} ${plural(s.present, "presença", "presenças")} e ${s.absent} ${plural(s.absent, "falta", "faltas")} nas aulas não canceladas. Falta justificada não conta.`;
+      ? "Presenças ÷ (presenças + faltas) nas chamadas fechadas. Falta justificada não conta."
+      : `${s.present} ${plural(s.present, "presença", "presenças")} e ${s.absent} ${plural(s.absent, "falta", "faltas")} nas chamadas fechadas. Falta justificada não conta.`;
   return {
     period: `Últimos 30 dias, ${formatPeriod(s.from, s.to)}`,
     value: s.rate === null ? null : formatPercent(s.rate),
-    text:
-      s.rate === null ? "Nenhuma presença ou falta registrada na chamada neste período." : counts,
+    text: s.rate === null ? "Nenhuma presença ou falta em chamada fechada neste período." : counts,
   };
 }

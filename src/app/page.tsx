@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export default async function HomePage() {
-  const user = await getCurrentUser();
+  // Serviço de login fora do ar: a página inicial abre do mesmo jeito, com o botão de entrar.
+  const user = await getCurrentUser().catch(() => null);
   const target = user ? "/app" : "/login";
 
   return (
@@ -50,7 +51,7 @@ export default async function HomePage() {
         <div className="mt-10 flex flex-wrap gap-3">
           <Button
             asChild
-            className="bg-brand hover:bg-navy-deep dark:hover:bg-brand/85 h-12 px-6 text-base font-bold text-white dark:text-[#0b1424]"
+            className="bg-brand hover:bg-navy-deep dark:hover:bg-brand/85 text-primary-foreground h-12 px-6 text-base font-bold"
           >
             <Link href={target}>{user ? "Abrir o painel" : "Entrar"}</Link>
           </Button>

@@ -225,7 +225,7 @@ export default async function GraduationPage({
                   className={cn(
                     "focus-visible:ring-ring/50 flex min-h-11 shrink-0 items-center rounded-full border px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-3",
                     active
-                      ? "bg-brand border-brand text-white"
+                      ? "bg-brand border-brand text-primary-foreground"
                       : "bg-card border-border hover:bg-muted",
                   )}
                 >

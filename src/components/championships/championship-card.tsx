@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronRight, MapPin, Users } from "lucide-react";
 import Link from "next/link";
 
+import { LinkPending } from "@/components/app/link-pending";
 import {
   checkedAtLabel,
   formatChampionshipDates,
@@ -54,6 +55,7 @@ export function ChampionshipCard({
           className="text-muted-foreground mt-1 size-5 justify-self-end transition-transform duration-150 group-hover/event:translate-x-0.5 motion-reduce:transition-none"
           aria-hidden
         />
+        <LinkPending />
       </Link>
 
       <ul className="text-muted-foreground grid gap-1.5 text-sm">

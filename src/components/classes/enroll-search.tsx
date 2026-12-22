@@ -20,7 +20,12 @@ import { Label } from "@/components/ui/label";
 import { enrollStudentAction, searchEnrollmentCandidatesAction } from "@/features/classes/actions";
 import type { EnrollmentCandidate } from "@/lib/classes/results";
 import { SEARCH_QUERY_MAX, STUDENT_SEARCH_LIMIT, studentSearchTerm } from "@/lib/classes/search";
-import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
+import {
+  type ActionState,
+  failedReadMessage,
+  initialActionState,
+  settleFormAction,
+} from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
 
 /** Espera depois da última tecla antes de buscar. */
@@ -117,8 +122,12 @@ export function EnrollSearch({ slug, classId, ageWarning, startRange = null }: P
         next = result.ok
           ? { status: "done", query: value, students: result.students }
           : { status: "error", query: value, message: result.error };
-      } catch {
-        next = { status: "error", query: value, message: SEARCH_FAILED };
+      } catch (error) {
+        next = {
+          status: "error",
+          query: value,
+          message: failedReadMessage(error, SEARCH_FAILED),
+        };
       }
       if (ticket !== latest.current) return;
       startSearch(() => setSearch(next));

@@ -114,15 +114,15 @@ export function noEnrollOptionsText(enrollments: readonly { classArchived: boole
 export const ATTENDANCE_PERIOD_LABEL = `nos últimos ${ATTENDANCE_RATE_DAYS} dias`;
 
 /**
- * Texto da frequência quando não há percentual (nenhuma presença nem falta no período). Quem vê
- * as contagens e tem só faltas justificadas lê isso, e não "sem aulas", para a frase não
- * contradizer os números logo abaixo. O financeiro (counts null) vê só a frase geral (D-S3-10).
+ * Texto da frequência quando não há percentual (nenhuma presença nem falta no período). Só conta a
+ * chamada fechada, e a frase diz isso: o aluno pode ter marcação numa chamada ainda aberta. Quem vê
+ * as contagens e tem só faltas justificadas lê isso, e não a frase geral. O financeiro (counts null) vê só a frase geral (D-S3-10).
  */
 export function attendanceEmptyText(counts: AttendanceCounts | null): string {
   if (counts && counts.present + counts.absent === 0 && counts.excused > 0) {
     return `Só falta justificada ${ATTENDANCE_PERIOD_LABEL}.`;
   }
-  return `Sem aulas registradas ${ATTENDANCE_PERIOD_LABEL}.`;
+  return `Nenhuma presença ou falta em chamada fechada ${ATTENDANCE_PERIOD_LABEL}.`;
 }
 
 /** Há alguma marcação no período? Sem nenhuma, as contagens (todas zero) não aparecem. */

@@ -18,6 +18,7 @@ import {
   isOverStudentLimit,
   openInvoicesSentence,
   openInvoicesSummary,
+  ownerPilotText,
   studentUsageShort,
   SUSPENSION_REASON_LABELS,
   trialDaysLeftLabel,
@@ -95,7 +96,7 @@ export default async function SubscriptionSettingsPage({
   const s = subscription;
   const prioritySupport = s.features.includes("priority_support");
   const openSentence = openInvoicesSentence(openInvoicesSummary(invoices), today);
-  const over = isOverStudentLimit(s.activeStudents, s.studentLimit);
+  const over = isOverStudentLimit(s.activeStudents, s.studentLimit, s.effectiveStatus);
   const discounted = hasDiscount(s.discount);
 
   return (
@@ -134,14 +135,11 @@ export default async function SubscriptionSettingsPage({
                   </Row>
                 ) : null}
                 {s.effectiveStatus === "pilot" ? (
-                  <Row label="Piloto">
-                    {s.pilotUntil
-                      ? `Sem cobrança até ${formatBillingDate(s.pilotUntil)}`
-                      : "Sem cobrança durante o piloto"}
-                  </Row>
+                  <Row label="Piloto">{ownerPilotText(s.pilotUntil, today)}</Row>
                 ) : null}
                 <Row label="Alunos ativos" tone={over ? "text-warning" : undefined}>
                   {studentUsageShort(s.activeStudents, s.studentLimit)}
+                  {s.effectiveStatus === "pilot" ? ", sem limite no piloto" : ""}
                 </Row>
               </dl>
               {over ? (
