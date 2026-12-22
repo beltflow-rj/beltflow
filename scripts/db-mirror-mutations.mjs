@@ -68,6 +68,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101000800_access_and_invites.sql",
   "supabase/migrations/20270101000910_privacy.sql",
   "supabase/migrations/20270101000920_graduation_rules.sql",
+  "supabase/migrations/20270101001100_import_classes_plans.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -118,7 +119,7 @@ const MIGRATIONS = [
 // recria de novo com a trava: M80 e M81 mutam a versão em vigor, nela. M82 e M83: o app.
 // SQLACC (revisão antes do piloto) recria accept_invitation, create_invitation e verify_guardian_link:
 // M42, M43 e P03 mutam a versão em vigor, nela. SQLROLL recria
-// portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQLENR
+// portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQL10DI
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
 // guardas dos registros e a conversão (G20, C12, L04); SQLGRAD, step_criteria (G32).
 const [
@@ -156,12 +157,13 @@ const [
   SQL10F,
   _SQL10C,
   SQL10CR,
-  SQLENR,
+  _SQLENR,
   SQLROLL,
   SQLINV,
   SQLACC,
   SQLPRIV,
   SQLGRAD,
+  SQL10DI,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1690,7 +1692,7 @@ const MUTATIONS = [
   // plataforma fora da matriz, a porta de leitura usada para gravar, o guarda e o mapa do histórico.
   [
     "M62 o professor importa alunos",
-    SQLENR,
+    SQL10DI,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  -- A ciência",
   ],
@@ -1726,7 +1728,7 @@ const MUTATIONS = [
   ],
   [
     "M68 importar sem o guarda da suspensa",
-    SQLENR,
+    SQL10DI,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
   ],
@@ -1784,19 +1786,19 @@ const MUTATIONS = [
   ],
   [
     "M77 importar pela porta de leitura",
-    SQLENR,
+    SQL10DI,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
   ],
   [
     "M78 chave nova da importação sem tradução",
-    SQLENR,
+    SQL10DI,
     "then raise exception 'import_too_large'; end if;",
     "then raise exception 'import_body_too_big'; end if;",
   ],
   [
     "M79 o admin importa sem poder (só o dono)",
-    SQLENR,
+    SQL10DI,
     "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  -- A ciência",
     "perform private.require_role(p_academy_id, array['owner']::public.academy_role[]);\n  -- A ciência",
   ],

@@ -4324,7 +4324,7 @@ end $f$;`,
 
 // Sprint 10a (arquivos 40, 42, 43 e 44, S541 em diante): importar alunos, exportar os dados,
 // primeiros passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite.
-const IMPORT_FN = "public.import_students(uuid, jsonb, text, boolean)";
+const IMPORT_FN = "public.import_students(uuid, jsonb, text, boolean, date)";
 const EXPORT_FN = "public.export_academy_data(uuid)";
 const ONBOARDING_FN = "public.academy_onboarding(uuid)";
 const DISMISS_FN = "public.dismiss_onboarding(uuid)";
@@ -5166,6 +5166,9 @@ for (const file of readdirSync(MODULES)
   .filter((name) => name.endsWith(".mjs"))
   .sort()) {
   const { sprint, files, sabotages } = await import(pathToFileURL(path.join(MODULES, file)).href);
+  // db-clones roda cada grupo numa cópia com o nome dele: dois iguais se atropelam.
+  if (GROUPS.some((group) => group.sprint === sprint))
+    throw new Error(`Dois grupos de sabotagem com o nome "${sprint}": ${file}.`);
   GROUPS.push({ sprint, files, sabotages });
 }
 

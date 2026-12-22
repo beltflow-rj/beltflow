@@ -5,7 +5,7 @@ import { replaceInFunction } from "../lib/sabotage.mjs";
 export const sprint = "revisao-matricula";
 export const files = ["51_enrollment_dates"];
 const ROWS = "private.results_rows(uuid, date, date, timestamptz)";
-const IMPORT = "public.import_students(uuid, jsonb, text, boolean)";
+const IMPORT = "public.import_students(uuid, jsonb, text, boolean, date)";
 const EVENT_DAY = "else (e.changed_at at time zone v_tz)::date end as became_on";
 const FUTURE = "or v_enrolled > v_today)";
 export const sabotages = [

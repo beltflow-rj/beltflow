@@ -271,6 +271,8 @@ test("horários não quebram no travessão em nenhuma largura de celular, de 320
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(`${DEMO_BASE}/classes`);
+    // O Safari dá a página por aberta ainda no "Carregando…".
+    await expect(page.getByRole("main").getByText("Carregando…")).toHaveCount(0);
     expect(await expectTimeRangesOnOneLineAt(page, page.getByRole("main"))).toBeGreaterThan(0);
     for (const width of [320, 430]) {
       await page.setViewportSize({ width, height: 812 });

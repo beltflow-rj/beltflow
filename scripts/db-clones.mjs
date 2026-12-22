@@ -70,7 +70,7 @@ const clone = (database) =>
 function makeTemplate() {
   const dump = "/tmp/bf_template.dump";
   admin(`drop database if exists ${TEMPLATE} with (force)`);
-  admin(`create database ${TEMPLATE} template template0`);
+  admin(`create database ${TEMPLATE} template template0 owner postgres`);
   // --exit-on-error: sem ele, uma opção errada deixa o molde vazio e tudo "passa".
   docker([
     "bash",

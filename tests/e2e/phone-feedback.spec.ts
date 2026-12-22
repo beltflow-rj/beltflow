@@ -193,6 +193,8 @@ test.describe("folhas e âncoras no celular", () => {
     await page.goto(`${DEMO_BASE}/students`);
     const trigger = page.getByRole("button", { name: "Abrir menu" });
     await waitForHydration(trigger);
+    // Sem a lista na tela ("Carregando…"), não há o que rolar.
+    await expect(page.getByRole("main").getByText("Carregando…")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 900));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(900);
     const menu = page.getByRole("dialog", { name: "Menu" });
@@ -200,7 +202,10 @@ test.describe("folhas e âncoras no celular", () => {
       () => page.keyboard.press("Escape"),
       () => menu.getByRole("button", { name: "Fechar menu" }).click(),
     ]) {
-      await trigger.click();
+      // Toque nas coordenadas: o click() do Playwright rola a página antes de tocar no botão fixo
+      // do cabeçalho no motor do Safari (900 vira 845), e a medida seria dele, não do app.
+      const box = (await trigger.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect(menu).toBeVisible();
       await close();
       await expect(menu).toBeHidden();
