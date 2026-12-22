@@ -19,7 +19,9 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez. Ele não autorizou nada além do PR #29.
+**Antes de trocar de branch:** esta versão da memória está na `docs/memory-refresh` (só documentos, sai do `develop` em `8e0d7c9`). Se ela ainda não estiver no `develop`, peça o "pode" para enviar, ou crie a branch nova a partir dela.
+
+**Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
 **Se ele pedir "siga o trabalho" sem dizer o quê:** a 10b-2 não começa sem ele. Dá para adiantar as pendências pequenas da seção 11, uma de cada vez, em commits locais.
 
@@ -224,7 +226,7 @@
 
 ## 4. Estado do Git e do GitHub
 - **Hoje:** o mapa das branches está na seção 0.1. Nenhum PR de código fica aberto depois do #29.
-- **PRs mergeados em `develop`:** #1 Sprint 01; #2 identidade v3; #3 memória; #4 Sprint 02; #5 Sprint 03; #6 Sprint 04; #7 defesa da chamada; #8 Sprint 05; #9 06a; #10 06b; #11 design v2; #12 07a; #13 07b; #14 08a; #15 08b; #17 09a; #19 10a; #21 10c; #23 10b-1; #25 imagens da marca; #27 revisão antes do piloto e 10d (`223a87f`); #29 mensagem da planilha que passa do limite de tempo. Os pares #16, #18, #20, #22, #24, #26 e #28 são só memória.
+- **PRs mergeados em `develop`:** #1 Sprint 01; #2 identidade v3; #3 memória; #4 Sprint 02; #5 Sprint 03; #6 Sprint 04; #7 defesa da chamada; #8 Sprint 05; #9 06a; #10 06b; #11 design v2; #12 07a; #13 07b; #14 08a; #15 08b; #17 09a; #19 10a; #21 10c; #23 10b-1; #25 imagens da marca; #27 revisão antes do piloto e 10d (`223a87f`); #29 mensagem da planilha que passa do limite de tempo (`8e0d7c9`). Os pares #16, #18, #20, #22, #24, #26 e #28 são só memória.
 - **Commits de cada sprint:** no `git log` e nos relatórios de `docs/sprints/`.
 - **CI** (`.github/workflows/ci.yml`): `app` (procura de segredos, lint, tipos, unitários, mutações do espelho e build) e `database` (migrations, pgTAP, lista do Security Advisor, sabotagens e lint do banco).
 - **Antes de todo push:** `node scripts/scan-secrets.mjs`. O repositório é público.
@@ -593,5 +595,5 @@
 - **22/12/2026 (manhã):** PR #26 mergeado (`c6e9d0f`). Revisão antes do piloto e Sprint 10d em andamento; o limite de uso parou os agentes às 06:28. A pedido do fundador, a frente `alunos` foi fechada, tudo foi salvo em commits locais e a retomada ficou anotada, antes de limpar o chat.
 - **22/12/2026 (tarde):** revisão antes do piloto e Sprint 10d concluídas no computador e juntadas na `feature/sprint-10d-batch-enrollment`. Todas as frentes com revisor separado; verificação completa verde. Nada enviado: espera o "pode" para um PR só.
 - **22/12/2026 (tarde):** "Criar PR" e "Pode mergear o #27": PR #27 aberto para `develop`, com Auto-fix, e mergeado (`223a87f`). CI verde nos dois jobs; o do banco leva agora cerca de 31 minutos, por causa das 1.036 sabotagens uma a uma. O fundador ainda precisa confirmar R1 a R19 e D-10d-1 a D-10d-9 e responder P1 a P7.
-- **22/12/2026 (tarde):** a importação cortada pelo limite de 8 s do banco agora diz que nada foi gravado e pede para dividir o arquivo em partes (`IMPORT_TIMEOUT`, `src/lib/data/student-import.ts`). Provado no banco local com o limite reduzido. Branch `fix/import-timeout-message`, enviada em PR próprio para `develop`. PR #28 (memória) mergeado (`593385d`).
+- **22/12/2026 (tarde):** a importação cortada pelo limite de 8 s do banco agora diz que nada foi gravado e pede para dividir o arquivo em partes (`IMPORT_TIMEOUT`, `src/lib/data/student-import.ts`). Provado no banco local com o limite reduzido. Branch `fix/import-timeout-message`, integrada em `develop` pelo PR #29 (`8e0d7c9`). PR #28 (memória) mergeado (`593385d`).
 - **22/12/2026 (tarde):** "vamos dar um pause": este arquivo foi revisto por inteiro (estado de hoje na seção 0, Git, ambiente, funcionalidades e pendências), porque várias seções ainda descreviam a semana da Sprint 03.
