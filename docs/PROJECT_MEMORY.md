@@ -96,7 +96,7 @@
   - `docs/CLOUD_RUNBOOK.md` (o dia, passo a passo, com quem faz) e `docs/sprints/sprint-10/PR_MAIN.md`.
 - **Revisão de segurança:** 3 médios (erro da restauração com dado real, senha no chat, preflight com chaves de outro projeto) e 7 baixos, todos corrigidos.
 - **Verificação:** check 3.629, pgTAP 3.253, SQL de produção ok, smoke ok, ensaio de backup e restauração ok, E2E 224 passaram e 17 pulados.
-- **PNGs da marca (22/12/2026, branch `fix/brand-png-exports`):** as 24 exportações de `brand/exports/png/`, os 2 ícones do manifest, o `apple-icon.png` e o `favicon.ico` tinham o desenho de imagem quebrada do navegador. Refeitos dos SVGs oficiais com `npm run brand:png` (sharp, sem navegador); `tests/unit/brand-exports.test.ts` compara cada um com o SVG. O CLI do Supabase 3.7 usa `--remote` (não `--linked`).
+- **PNGs da marca (22/12/2026, branch `fix/brand-png-exports`, PR #25):** as 24 exportações de `brand/exports/png/`, os 2 ícones do manifest, o `apple-icon.png` e o `favicon.ico` tinham o desenho de imagem quebrada do navegador. Refeitos dos SVGs oficiais com `npm run brand:png` (sharp, sem navegador); `tests/unit/brand-exports.test.ts` compara cada um com o SVG. O CLI do Supabase 3.7 usa `--remote` (não `--linked`).
 - **Chave barrada no push:** a proteção do GitHub recusou o primeiro envio, porque a chave secreta padrão do Supabase local (pública) estava escrita em `scripts/lib/cloud-checks.mjs`. Agora o repositório guarda só o SHA-256 dela (`LOCAL_SECRET_KEY_SHA256`), e os commits locais foram refeitos sem a chave. Nunca escreva uma `sb_secret_` real por extenso, nem a do local. A cópia de antes está só no computador do fundador, na branch `backup/10b1-before-key-removal`: nunca enviar.
 - **Próximo:** marcar a data da 10b-2. Para ela, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
 
@@ -577,4 +577,4 @@
 - **21/12/2026 (noite):** plano da 10b aprovado com todas as recomendações; **10b-1 concluída localmente** (e-mails em português, SQL de produção, preflight, smoke, backup da nuvem, roteiro do dia), revisão de segurança corrigida, relatório `docs/sprints/SPRINT_10B.md`; esperando autorização para o PR.
 - **21/12/2026 (noite):** "Pode abrir o PR": PR #23 (10b-1) aberto para `develop`, depois de tirar do histórico local a chave padrão do Supabase local; CI verde.
 - **21/12/2026 (noite):** "Pode mergear o #23": PR #23 mergeado em `develop` (`b48a4c4`). O próximo passo do projeto é a 10b-2, com o fundador.
-- **22/12/2026:** PR #24 (memória da 10b-1) mergeado (`fb10a78`). "Pode refazer": PNGs da marca, favicon e ícones do app refeitos dos SVGs, na `fix/brand-png-exports`, em commit local, sem push.
+- **22/12/2026:** PR #24 (memória da 10b-1) mergeado (`fb10a78`). "Pode refazer": PNGs da marca, favicon e ícones do app refeitos dos SVGs, na `fix/brand-png-exports`; PR #25 aberto para `develop`.
