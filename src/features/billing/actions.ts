@@ -19,7 +19,10 @@ import {
   GENERATE_INVOICES_FIELDS,
   generateInvoicesSchema,
   PAYMENT_FIELDS,
+  PAYMENT_REQUEST_ID_FIELD,
   paymentSchema,
+  PILOT_FIELDS,
+  pilotSchema,
   PLAN_FEATURES_FIELD,
   PLAN_FIELDS,
   planPayload,
@@ -33,10 +36,11 @@ import {
   suspendSchema,
   TERMS_FIELDS,
   termsSchema,
+  TRIAL_END_FIELD,
   VOID_PAYMENT_FIELDS,
 } from "@/features/billing/schemas";
 import { untyped } from "@/lib/actions/db";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   academySubscriptionPath,
   billingToday,
@@ -52,17 +56,19 @@ import {
 import {
   type PlatformAcademyRef,
   platformAcademyInvoices,
+  platformAcademySubscription,
   type PlatformInvoicePreview,
   previewPlatformInvoices,
   resolvePlatformAcademy,
 } from "@/lib/data/platform-billing";
 import { translateDbError } from "@/lib/errors";
+import { PAYMENT_ALREADY_RECORDED, type PaymentResult } from "@/lib/finance/form-data";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 // Sprint 09a — ações da cobrança da BeltFlow (contrato, seção 2). TODAS são da equipe BeltFlow:
-// conferem isPlatformAdmin() aqui (só para a mensagem e para não ir ao banco à toa) e as funções do
+// conferem checkPlatformAdmin() aqui (só para a mensagem e para não ir ao banco à toa) e as funções do
 // banco conferem platform_admins de novo. Regra de todas: o academy_id NUNCA vem do formulário. Nas
 // telas de uma academia (/platform/academies/<slug>/subscription) o slug vem da URL pelo bind e é
 // resolvido aqui no servidor (resolvePlatformAcademy); um campo academy_id enviado é ignorado. Os
@@ -72,14 +78,17 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // API para a frente TELAS (todas no formato de useActionState: (prev, formData) depois do bind):
 //   savePlatformPlanAction(code)                      campos PLAN_FIELDS + "features" (várias)
 //   setAcademyPlanAction(slug)                        CHANGE_PLAN_FIELDS
-//   extendTrialAction(slug)                           EXTEND_TRIAL_FIELDS
+//   extendTrialAction(slug)                           EXTEND_TRIAL_FIELDS + TRIAL_END_FIELD (escondido)
+//   startAcademyPilotAction(slug)                     PILOT_FIELDS
+//   changePilotDateAction(slug)                       PILOT_FIELDS
 //   endAcademyPilotAction(slug)                       END_PILOT_FIELDS
 //   setSubscriptionDiscountAction(slug)               DISCOUNT_FIELDS
 //   setSubscriptionTermsAction(slug)                  TERMS_FIELDS
 //   previewPlatformInvoicesAction(slug | null)        GENERATE_INVOICES_FIELDS; data.rows (nada grava)
 //   generatePlatformInvoicesAction(slug | null)       GENERATE_INVOICES_FIELDS; data.created e data.rows
 //   cancelPlatformInvoiceAction(slug, invoiceId)      CANCEL_INVOICE_FIELDS
-//   recordPlatformPaymentAction(slug, invoiceId)      PAYMENT_FIELDS; data.paymentId
+//   recordPlatformPaymentAction(slug, invoiceId)      PAYMENT_FIELDS + PAYMENT_REQUEST_ID_FIELD
+//                                                     (escondido); data.paymentId
 //   voidPlatformPaymentAction(slug, paymentId)        VOID_PAYMENT_FIELDS
 //   suspendAcademyAction(slug)                        SUSPEND_FIELDS
 //   reactivateAcademyAction(slug)                     REACTIVATE_FIELDS
@@ -100,7 +109,7 @@ export type GenerateInvoicesState = ActionState<{
   /** As faturas da prévia feita junto com a geração (as que foram criadas agora). */
   rows: PlatformInvoicePreview[];
 }>;
-export type RecordPaymentState = ActionState<{ paymentId: string }>;
+export type RecordPaymentState = ActionState<PaymentResult>;
 
 type Gate = { ok: true } | { ok: false; state: ActionState<never> };
 type AcademyGate =
@@ -109,7 +118,7 @@ type AcademyGate =
 /** Sessão + equipe BeltFlow. `nextPath`: para onde o login volta. */
 async function platformGate(nextPath: string): Promise<Gate> {
   await requireUser(nextPath);
-  if (!(await isPlatformAdmin()))
+  if (!(await checkPlatformAdmin()))
     return { ok: false, state: { status: "error", message: BILLING_FORBIDDEN } };
   return { ok: true };
 }
@@ -128,9 +137,9 @@ async function academyGate(slug: string): Promise<AcademyGate> {
  * confere; um id de outra academia vira "não encontrado", em vez de mexer na academia errada e
  * mostrar o aviso de sucesso na tela da certa. O banco confere platform_admins de novo.
  */
-async function invoiceBelongs(academyId: string, invoiceId: string): Promise<boolean> {
+async function academyInvoice(academyId: string, invoiceId: string) {
   const invoices = await platformAcademyInvoices(academyId);
-  return invoices.some((inv) => inv.id === invoiceId);
+  return invoices.find((inv) => inv.id === invoiceId) ?? null;
 }
 
 async function paymentBelongs(academyId: string, paymentId: string): Promise<boolean> {
@@ -233,6 +242,16 @@ export async function extendTrialAction(
   const parsed = extendTrialSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
 
+  // extend_trial soma os dias ao fim atual: reenviar depois de uma resposta perdida somaria duas vezes.
+  // Sem fim do teste, quem recusa é o banco.
+  const trialEndsOn = (await platformAcademySubscription(gate.academy.id))?.trialEndsOn;
+  if (trialEndsOn && trialEndsOn !== formData.get(TRIAL_END_FIELD))
+    return {
+      status: "error",
+      message: `O fim do teste mudou depois que esta tela abriu: agora é ${formatBillingDate(trialEndsOn)}. Nada mudou neste envio. Atualize a página antes de estender de novo.`,
+      values,
+    };
+
   const { error } = await rpc("extend_trial", {
     p_academy_id: gate.academy.id,
     p_days: parsed.data.days,
@@ -242,6 +261,85 @@ export async function extendTrialAction(
 
   revalidateAcademy(gate.academy.slug);
   return { status: "success", message: "Teste estendido." };
+}
+
+/**
+ * Pôr em piloto (start_academy_pilot): de `trial` ou `active`, sem fatura. Sem data vale. A situação
+ * é conferida antes: em `pilot` a mesma função só troca a data, e uma tela velha apagaria a que outra
+ * pessoa combinou. Já em piloto até a data pedida, é o reenvio de uma resposta perdida.
+ */
+export async function startAcademyPilotAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const values = formValues(formData, [...PILOT_FIELDS]);
+  const parsed = pilotSchema(billingToday()).safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const { until, reason } = parsed.data;
+
+  const current = await platformAcademySubscription(gate.academy.id);
+  const inPilot = current?.storedStatus === "pilot";
+  if (inPilot && current.pilotUntil !== until)
+    return dbError({ message: "platform_status_transition_invalid" }, values);
+
+  if (!inPilot) {
+    const { error } = await rpc("start_academy_pilot", {
+      p_academy_id: gate.academy.id,
+      p_until: until,
+      p_reason: reason,
+    });
+    if (error) return dbError(error, values);
+  }
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: until
+      ? `Academia em piloto até ${formatBillingDate(until)}.`
+      : "Academia em piloto, sem data de fim.",
+  };
+}
+
+/**
+ * Mudar a data do piloto (start_academy_pilot, que em `pilot` só troca a data). A situação é
+ * conferida antes: a mesma função põe em piloto, e uma tela velha não pode trazer de volta a
+ * academia que já saiu dele.
+ */
+export async function changePilotDateAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await academyGate(slug);
+  if (!gate.ok) return gate.state;
+  const values = formValues(formData, [...PILOT_FIELDS]);
+  const parsed = pilotSchema(billingToday()).safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const { until, reason } = parsed.data;
+
+  const current = await platformAcademySubscription(gate.academy.id);
+  if (current?.storedStatus !== "pilot")
+    return dbError({ message: "platform_status_transition_invalid" }, values);
+  if (current.pilotUntil === until) {
+    revalidateAcademy(gate.academy.slug);
+    return { status: "success", message: "O fim do piloto já era esse. Nada mudou." };
+  }
+
+  const { error } = await rpc("start_academy_pilot", {
+    p_academy_id: gate.academy.id,
+    p_until: until,
+    p_reason: reason,
+  });
+  if (error) return dbError(error, values);
+
+  revalidateAcademy(gate.academy.slug);
+  return {
+    status: "success",
+    message: until ? `Piloto até ${formatBillingDate(until)}.` : "Piloto sem data de fim.",
+  };
 }
 
 /** Encerrar o piloto (end_academy_pilot): para `trial` (dias padrão) ou `active`. */
@@ -507,7 +605,7 @@ export async function cancelPlatformInvoiceAction(
   const values = formValues(formData, [...CANCEL_INVOICE_FIELDS]);
   const parsed = reasonSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
-  if (!(await invoiceBelongs(gate.academy.id, id))) return NOT_THIS_ACADEMY;
+  if (!(await academyInvoice(gate.academy.id, id))) return NOT_THIS_ACADEMY;
 
   const { error } = await rpc("cancel_platform_invoice", {
     p_invoice_id: id,
@@ -519,7 +617,11 @@ export async function cancelPlatformInvoiceAction(
   return { status: "success", message: "Fatura cancelada." };
 }
 
-/** Registrar pagamento (record_platform_payment): parcial vira "Paga em parte"; o total, "Paga". */
+/**
+ * Registrar pagamento (record_platform_payment): parcial vira "Paga em parte"; o total, "Paga". O id
+ * do envio (campo escondido, opcional) segura o reenvio: o banco devolve o pagamento já gravado ou,
+ * se alguém o cancelou nesse meio-tempo, recusa (payment_request_mismatch).
+ */
 export async function recordPlatformPaymentAction(
   slug: string,
   invoiceId: string,
@@ -533,7 +635,12 @@ export async function recordPlatformPaymentAction(
   const values = formValues(formData, [...PAYMENT_FIELDS]);
   const parsed = paymentSchema(billingToday()).safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
-  if (!(await invoiceBelongs(gate.academy.id, id))) return NOT_THIS_ACADEMY;
+  // Um id de envio malformado é recusado, não ignorado: sem ele, o reenvio gravaria em dobro.
+  const sentRequestId = formData.get(PAYMENT_REQUEST_ID_FIELD);
+  const requestId = sentRequestId ? readId(sentRequestId) : null;
+  if (sentRequestId && !requestId) return { status: "error", message: BILLING_INVALID, values };
+  const invoice = await academyInvoice(gate.academy.id, id);
+  if (!invoice) return NOT_THIS_ACADEMY;
 
   const { data, error } = await rpc("record_platform_payment", {
     p_invoice_id: id,
@@ -541,6 +648,7 @@ export async function recordPlatformPaymentAction(
     p_paid_on: parsed.data.paidOn,
     p_method: parsed.data.method,
     p_reference: parsed.data.reference,
+    p_request_id: requestId,
   });
   if (error) {
     if (error.message === "platform_payment_exceeds_balance")
@@ -550,14 +658,18 @@ export async function recordPlatformPaymentAction(
         fieldErrors: { amount: [translateDbError(error)] },
         values,
       };
+    if (error.message === "payment_request_mismatch")
+      return { ...dbError(error, values), data: { requestRefused: true } };
     return dbError(error, values);
   }
   const paymentId = readId(data);
+  // A função devolve o pagamento de um envio anterior: dizer "registrado" faria parecer que entrou outro.
+  const replayed = invoice.payments.some((p) => p.id === paymentId);
 
   revalidateAcademy(gate.academy.slug);
   return {
     status: "success",
-    message: "Pagamento registrado.",
+    message: replayed ? PAYMENT_ALREADY_RECORDED : "Pagamento registrado.",
     ...(paymentId ? { data: { paymentId } } : {}),
   };
 }

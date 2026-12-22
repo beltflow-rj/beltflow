@@ -12,7 +12,10 @@ import {
   GENERATE_INVOICES_FIELDS,
   generateInvoicesSchema,
   PAYMENT_FIELDS,
+  PAYMENT_REQUEST_ID_FIELD,
   paymentSchema,
+  PILOT_FIELDS,
+  pilotSchema,
   PLAN_FIELDS,
   planPayload,
   planSchema,
@@ -25,6 +28,7 @@ import {
   TERMS_FIELDS,
   termsSchema,
 } from "@/features/billing/schemas";
+import { translateDbError } from "@/lib/errors";
 
 // Sprint 09a — os esquemas das ações da cobrança (src/features/billing/schemas.ts): centavos
 // inteiros, motivo obrigatório, teste de 1 a 30 dias, desconto um OU outro, e nenhum campo de
@@ -39,11 +43,12 @@ describe("nenhum formulário tem academy_id", () => {
     ["plano", PLAN_FIELDS],
     ["mudar plano", CHANGE_PLAN_FIELDS],
     ["estender teste", EXTEND_TRIAL_FIELDS],
+    ["pôr em piloto e mudar a data", PILOT_FIELDS],
     ["encerrar piloto", END_PILOT_FIELDS],
     ["desconto", DISCOUNT_FIELDS],
     ["vencimento", TERMS_FIELDS],
     ["gerar faturas", GENERATE_INVOICES_FIELDS],
-    ["pagamento", PAYMENT_FIELDS],
+    ["pagamento", [...PAYMENT_FIELDS, PAYMENT_REQUEST_ID_FIELD]],
     ["suspender", SUSPEND_FIELDS],
     ["configurações", SETTINGS_FIELDS],
   ] as const)("%s", (_name, fields) => {
@@ -103,6 +108,7 @@ describe("motivo obrigatório", () => {
     expect(changePlanSchema.safeParse({ planId: PLAN_ID, reason: value }).success).toBe(false);
     expect(extendTrialSchema.safeParse({ days: "7", reason: value }).success).toBe(false);
     expect(endPilotSchema.safeParse({ to: "trial", reason: value }).success).toBe(false);
+    expect(pilotSchema(TODAY).safeParse({ until: "", reason: value }).success).toBe(false);
   });
 
   it("até 300 caracteres e sem caractere invisível", () => {
@@ -123,6 +129,26 @@ describe("estender teste: de 1 a 30 dias", () => {
   ])("%s dias → %s", (days, ok) => {
     expect(extendTrialSchema.safeParse({ days, reason }).success).toBe(ok);
   });
+});
+
+describe("pôr em piloto e mudar a data", () => {
+  const schema = pilotSchema(TODAY);
+
+  it("sem data vira null; de hoje a um ano à frente vale", () => {
+    expect(schema.parse({ until: "", reason })).toEqual({ until: null, reason });
+    for (const until of ["2027-03-20", "2027-04-10", "2028-03-20"])
+      expect(schema.parse({ until, reason }).until).toBe(until);
+  });
+
+  it.each(["2027-03-19", "2028-03-21", "2027-04-31", "2027-4-10", "10/04/2027", "infinity"])(
+    "recusa %j com a mensagem do banco",
+    (until) => {
+      const parsed = schema.safeParse({ until, reason });
+      expect(parsed.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
+        [["until"], translateDbError({ message: "platform_pilot_until_invalid" })],
+      ]);
+    },
+  );
 });
 
 describe("encerrar piloto", () => {

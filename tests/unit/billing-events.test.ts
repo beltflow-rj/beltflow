@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeEventValue } from "@/lib/billing/domain";
+import { describeEventReason, describeEventValue } from "@/lib/billing/domain";
 
 describe("histórico da assinatura: valores legíveis, nunca centavos crus", () => {
   it("pagamento: valor em reais e competência por extenso", () => {
@@ -30,5 +30,18 @@ describe("histórico da assinatura: valores legíveis, nunca centavos crus", () 
     );
     expect(describeEventValue("status_change", "suspended")).toBe("Suspensa");
     expect(describeEventValue("status_change", null)).toBeNull();
+  });
+
+  it("data do piloto (start_academy_pilot): a data por extenso, ou sem data", () => {
+    expect(describeEventValue("status_change", "Piloto até 2027-03-01")).toBe(
+      "Piloto até 01/03/2027",
+    );
+    expect(describeEventValue("status_change", "Piloto sem data")).toBe("Piloto sem data");
+    expect(describeEventValue("status_change", "pilot")).toBe("Piloto");
+  });
+
+  it("fatura cancelada pela extensão do teste: o motivo aparece como o banco escreveu", () => {
+    const text = "Teste estendido até 04/02/2027: Pediu mais tempo para testar.";
+    expect(describeEventReason(text)).toBe(text);
   });
 });

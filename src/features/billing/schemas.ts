@@ -18,6 +18,7 @@ import {
   PAYMENT_REFERENCE_MAX,
   periodOf,
   PILOT_END_TARGETS,
+  pilotUntilMax,
   PLAN_FEATURES,
   PLAN_NAME_MAX,
   PLAN_NAME_MIN,
@@ -56,6 +57,10 @@ export const PLAN_FIELDS = ["name", "price", "studentLimit"] as const;
 export const PLAN_FEATURES_FIELD = "features";
 export const CHANGE_PLAN_FIELDS = ["planId", "reason"] as const;
 export const EXTEND_TRIAL_FIELDS = ["days", "reason"] as const;
+/** Campo escondido de estender o teste: o fim que a tela mostrava (AAAA-MM-DD). */
+export const TRIAL_END_FIELD = "trialEndsOn";
+/** Pôr em piloto e mudar a data do piloto: os mesmos campos (`until` vazio: sem data). */
+export const PILOT_FIELDS = ["until", "reason"] as const;
 export const END_PILOT_FIELDS = ["to", "reason"] as const;
 export const DISCOUNT_FIELDS = [
   "discountKind",
@@ -67,6 +72,11 @@ export const TERMS_FIELDS = ["dueDay", "graceDays", "notes"] as const;
 export const GENERATE_INVOICES_FIELDS = ["period"] as const;
 export const CANCEL_INVOICE_FIELDS = ["reason"] as const;
 export const PAYMENT_FIELDS = ["amount", "paidOn", "method", "reference"] as const;
+/**
+ * Campo escondido do pagamento: o id do envio. Fechar e abrir a folha mantém o mesmo até o pagamento
+ * ser gravado ou o id ser recusado: o reenvio devolve o pagamento já gravado, em vez de gravar outro.
+ */
+export const PAYMENT_REQUEST_ID_FIELD = "requestId";
 export const VOID_PAYMENT_FIELDS = ["reason"] as const;
 export const SUSPEND_FIELDS = ["reasonCode", "note"] as const;
 export const REACTIVATE_FIELDS = ["reason"] as const;
@@ -199,6 +209,23 @@ export const extendTrialSchema = z.object({
   reason: reasonField,
 });
 export type ExtendTrialInput = z.output<typeof extendTrialSchema>;
+
+/**
+ * Pôr em piloto e mudar a data do piloto (start_academy_pilot). O fim é opcional (vazio vira null,
+ * sem data); com data, vai de hoje a um ano à frente (`today`, São Paulo).
+ */
+export function pilotSchema(today: string) {
+  const latest = pilotUntilMax(today);
+  return z.object({
+    until: raw
+      .refine((v) => v === "" || (isCalendarDate(v) && v >= today && v <= latest), {
+        error: translateDbError({ message: "platform_pilot_until_invalid" }),
+      })
+      .transform((v) => (v === "" ? null : v)),
+    reason: reasonField,
+  });
+}
+export type PilotInput = z.output<ReturnType<typeof pilotSchema>>;
 
 export const endPilotSchema = z.object({
   to: z.enum(PILOT_END_TARGETS, { error: "Escolha a nova situação." }),
