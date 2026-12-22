@@ -66,4 +66,5 @@ Rodada final, depois da última mudança (21/12/2026):
 - **Domínio e e-mail** (D-10b-2): é o item com mais tempo de espera. Sem domínio verificado, não há e-mail de cadastro.
 - **Esquema do Auth da nuvem mais novo que o local:** pode impedir a restauração de teste no local. O caminho alternativo está no `OPERATIONS.md`.
 - **Nomes dos menus dos painéis** (Supabase, Vercel, GitHub) mudam: o roteiro pede para anotar as correções no próprio arquivo.
-- **Próximo:** o merge do PR #23, com a autorização do fundador. Depois, o dia da subida (parte 2), com a data marcada.
+- **Integrada em `develop`** pelo PR #23 (merge `b48a4c4`) em 21/12/2026, com o CI verde.
+- **Próximo:** o dia da subida (parte 2), com a data marcada.

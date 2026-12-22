@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 21/12/2026, noite — Sprints 01 a 10a e 10c integradas em `develop` (último merge: PR #22, `0af9c76`). O fundador confirmou todas as decisões pendentes. Plano da **Sprint 10b (subir para a nuvem)** aprovado com todas as recomendações; a **10b-1 (preparação no repositório) está no PR #23**, aberto para `develop` (`feature/sprint-10b-cloud-prep`, relatório `docs/sprints/SPRINT_10B.md`, seção 0.4g), esperando o CI e a autorização do merge. A **10b-2 (o dia da subida)** segue o `docs/CLOUD_RUNBOOK.md`, com o fundador, na data marcada. Retomar pela seção 0.
+> **Última atualização:** 21/12/2026, noite — Sprints 01 a 10a, 10c e 10b-1 integradas em `develop` (último merge: PR #23, `b48a4c4`). O fundador confirmou todas as decisões pendentes. Plano da **Sprint 10b (subir para a nuvem)** aprovado com todas as recomendações; a **10b-1 (preparação no repositório) foi integrada em `develop`** pelo PR #23 (relatório `docs/sprints/SPRINT_10B.md`, seção 0.4g). A **10b-2 (o dia da subida)** segue o `docs/CLOUD_RUNBOOK.md`, com o fundador, na data marcada. Retomar pela seção 0.
 
 ---
 
@@ -87,9 +87,9 @@
 - **Verificação final:** check verde (3.608 unitários), pgTAP 3.253 em 48 arquivos, 624 sabotagens, 283 mutações, `db lint` ok, E2E 224 passaram e 17 pulados (a 1ª rodada achou uma corrida antiga no teste "Não contatar pelo app", corrigida no teste).
 - **Próximo:** feito (PR #21 mergeado, `6436067`). Na 10b, aplicar as migrations antes do app.
 
-### 0.4g Sprint 10b — Subir para a nuvem (10b-1 no PR #23, aberto em 21/12; 10b-2 com o fundador)
+### 0.4g Sprint 10b — Subir para a nuvem (10b-1 INTEGRADA em `develop` em 21/12, PR #23; 10b-2 com o fundador)
 - Plano `docs/sprints/SPRINT_10B_PLAN.md` aprovado com todas (D-10b-1 a D-10b-7): dois projetos Supabase (`beltflow-prod` pago, `beltflow-dev` grátis para prévias), Resend com domínio próprio, token de 30 min, logs da Vercel, PR `develop` → `main` com proteção, dados reais só depois do smoke, do backup e do repositório privado.
-- **10b-1 entregue** na `feature/sprint-10b-cloud-prep` (saiu da `docs/sprint-10b-plan`, que tem o plano), no **PR #23** (https://github.com/vertionstack-art/beltflow/pull/23), aberto em 21/12 com autorização do fundador:
+- **10b-1 entregue** na `feature/sprint-10b-cloud-prep` (saiu da `docs/sprint-10b-plan`, que tem o plano), no **PR #23** (https://github.com/vertionstack-art/beltflow/pull/23), mergeado em `develop` em 21/12 (`b48a4c4`, CI verde; só o check Vercel externo falha):
   - e-mails do Auth em português (`supabase/templates/`, `config.jsonc`, logo `public/brand/beltflow-logo-azul-email.png` gerado do SVG oficial);
   - `supabase/production/01_schedules.sql` e `02_first_super_admin.sql`, conferidos por `npm run db:verify-production`;
   - `npm run cloud:preflight` (variáveis, projeto ligado, URL de produção, migrations), `npm run cloud:smoke` (URL publicada), `npm run cloud:backup` (cópia da nuvem; restauração no local com `restore-local`), lógica em `scripts/lib/cloud-checks.mjs` e `dump-counts.mjs`;
@@ -98,7 +98,7 @@
 - **Verificação:** check 3.629, pgTAP 3.253, SQL de produção ok, smoke ok, ensaio de backup e restauração ok, E2E 224 passaram e 17 pulados.
 - **Atenção:** a exportação `brand/exports/png/beltflow-logo-azul-2400w.png` está quase vazia; refazer com `brand/scripts/build_v3.py`. O CLI do Supabase 3.7 usa `--remote` (não `--linked`).
 - **Chave barrada no push:** a proteção do GitHub recusou o primeiro envio, porque a chave secreta padrão do Supabase local (pública) estava escrita em `scripts/lib/cloud-checks.mjs`. Agora o repositório guarda só o SHA-256 dela (`LOCAL_SECRET_KEY_SHA256`), e os commits locais foram refeitos sem a chave. Nunca escreva uma `sb_secret_` real por extenso, nem a do local. A cópia de antes está só no computador do fundador, na branch `backup/10b1-before-key-removal`: nunca enviar.
-- **Próximo:** o fundador autoriza o merge do PR #23. Para a 10b-2, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
+- **Próximo:** marcar a data da 10b-2. Para ela, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
 
 ### 0.5 Pendências do fundador (consolidado)
 **Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. **Respondida em 21/12/2026: "Confirmo todas"** (registro em `docs/DECISIONS.md`, "Confirmação geral do fundador"). A confirmação de decisões dos itens 1 e 2 abaixo fica resolvida. As recomendações A1, A5, A6 e A7 foram aceitas e viraram a **Sprint 10c (ajustes antes do piloto)**: plano em `docs/sprints/SPRINT_10C_PLAN.md`, com as decisões D-10c-1 a D-10c-4, esperando a aprovação do fundador. Branch prevista: `feature/sprint-10c-pre-pilot`.
@@ -119,7 +119,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c foi integrada pelo PR #21, seção 0.4f; a 10b-1 está concluída na `feature/sprint-10b-cloud-prep`, seção 0.4g, e a 10b-2 segue o `docs/CLOUD_RUNBOOK.md`; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c foi integrada pelo PR #21, seção 0.4f; a 10b-1 foi integrada pelo PR #23, seção 0.4g, e a 10b-2 segue o `docs/CLOUD_RUNBOOK.md`; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -575,4 +575,5 @@
 - **21/12/2026 (noite):** PR #21 (Sprint 10c) aberto, com Auto-fix, e mergeado em `develop` com a autorização do fundador (merge `6436067`; CI verde, só o check Vercel externo falha).
 - **21/12/2026 (noite):** PR #22 (memória da 10c) mergeado (`0af9c76`). "Preparar a 10b": plano em `docs/sprints/SPRINT_10B_PLAN.md`, com 10b-1 (e-mails do Auth em português, SQL de produção com o `pg_cron`, `cloud-preflight`, `smoke-cloud`, backup da nuvem, `CLOUD_RUNBOOK.md` e o PR `develop` → `main` preparado) e 10b-2 (o dia da subida), mais as decisões D-10b-1 a D-10b-7; esperando aprovação. Branch `docs/sprint-10b-plan`, sem push.
 - **21/12/2026 (noite):** plano da 10b aprovado com todas as recomendações; **10b-1 concluída localmente** (e-mails em português, SQL de produção, preflight, smoke, backup da nuvem, roteiro do dia), revisão de segurança corrigida, relatório `docs/sprints/SPRINT_10B.md`; esperando autorização para o PR.
-- **21/12/2026 (noite):** "Pode abrir o PR": PR #23 (10b-1) aberto para `develop`, depois de tirar do histórico local a chave padrão do Supabase local; esperando o CI e a autorização do merge.
+- **21/12/2026 (noite):** "Pode abrir o PR": PR #23 (10b-1) aberto para `develop`, depois de tirar do histórico local a chave padrão do Supabase local; CI verde.
+- **21/12/2026 (noite):** "Pode mergear o #23": PR #23 mergeado em `develop` (`b48a4c4`). O próximo passo do projeto é a 10b-2, com o fundador.
