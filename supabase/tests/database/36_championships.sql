@@ -138,7 +138,7 @@ select ok(not has_table_privilege('authenticated', 'public.championships', 'INSE
           and not has_table_privilege('authenticated', 'public.championships', 'UPDATE')
           and not has_table_privilege('authenticated', 'public.championships', 'DELETE'),
   'A4: championships sem INSERT, UPDATE nem DELETE direto');
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('list_championships', 'get_championship', 'save_academy_championship',
              'archive_academy_championship', 'platform_save_championship', 'platform_archive_championship',

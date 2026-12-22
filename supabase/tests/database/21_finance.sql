@@ -86,9 +86,11 @@ select is((select amount_cents from public.invoices where student_id = pg_temp.i
   'C3: 50% de R$ 9,99: o desconto arredonda meio para cima (499,5 → 500) e o valor fica R$ 4,99');
 select is((select discount_cents from public.invoices where student_id = pg_temp.id('pct')), 500, 'C4: desconto de 500 centavos');
 select is((select amount_cents from public.invoices where student_id = pg_temp.id('cheio')), 18000, 'C5: mês cheio para quem entrou antes (D-S5-1)');
+-- No próprio último dia ela venceria hoje, então vale hoje + 7 (20270101000700; o arquivo 54 confere a regra).
 select is((select due_on from public.invoices where student_id = pg_temp.id('dia31')),
-  least(pg_temp.d('month') + 30, (pg_temp.d('month') + interval '1 month - 1 day')::date),
-  'C6: dia 31 vira o último dia do mês quando o mês não tem 31');
+  case when m.last_day = pg_temp.d('today') then m.last_day + 7 else m.last_day end,
+  'C6: dia 31 vira o último dia do mês quando o mês não tem 31')
+from (select (pg_temp.d('month') + interval '1 month - 1 day')::date as last_day) m;
 select is((select count(*)::integer from public.invoices where student_id = pg_temp.id('troca')), 1,
   'C7: quem trocou de plano no mês tem uma mensalidade só (a do plano novo)');
 select throws_ok($$ select public.generate_invoices('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (pg_temp.d('month') + interval '2 months')::date) $$,

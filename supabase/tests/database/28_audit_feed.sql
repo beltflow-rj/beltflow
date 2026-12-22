@@ -154,7 +154,7 @@ select ok(not has_table_privilege('authenticated', 'public.audit_logs', 'select'
 select is((select indexdef from pg_indexes where schemaname = 'public' and indexname = 'audit_logs_academy_actor_idx'),
   'CREATE INDEX audit_logs_academy_actor_idx ON public.audit_logs USING btree (academy_id, actor_id, created_at DESC)',
   'A4: índice (academy_id, actor_id, created_at desc)');
-select ok((select bool_and(p.prosecdef and p.proconfig = array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig = array['search_path=""'], false))
            from pg_proc p where p.oid in ('public.audit_feed(uuid, date, date, uuid, text, text)'::regprocedure,
              'public.audit_actors(uuid)'::regprocedure, 'private.audit_changes(text, text, jsonb, jsonb, text)'::regprocedure,
              'private.audit_action_text(text, text, jsonb, jsonb)'::regprocedure,
