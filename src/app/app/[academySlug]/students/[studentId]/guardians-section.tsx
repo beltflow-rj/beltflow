@@ -16,14 +16,11 @@ import {
 } from "@/features/students/actions";
 import type { StudentDetail } from "@/lib/data/students";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import {
-  type GuardianOption,
-  type GuardianRelationship,
-  RELATIONSHIP_LABELS,
-} from "@/lib/students/domain";
+import { type GuardianOption, RELATIONSHIP_LABELS } from "@/lib/students/domain";
 
 import { ConfirmStep } from "./confirm-step";
 import { EmailLink, PhoneLink } from "./contact-links";
+import { LEGAL_GUARDIAN_LABEL, RelationshipOptions, RelationshipStep } from "./relationship-step";
 
 type LinkedGuardian = StudentDetail["guardians"][number];
 
@@ -39,34 +36,14 @@ type Props = {
   canEdit: boolean;
   canLink: boolean;
   /**
-   * Aluno menor e ativo: o banco recusa desvincular o último responsável legal
-   * (unlink_guardian, minor_requires_guardian). A tela não oferece esse botão e explica o motivo.
+   * Aluno menor e ativo: o banco recusa desvincular o último responsável legal ou tirar a marca dele
+   * (unlink_guardian e update_guardian_link, minor_requires_guardian). A tela não oferece nenhum dos
+   * dois e explica o motivo.
    */
   requiresLegalGuardian: boolean;
   /** Caminho da ficha: a edição do responsável volta para cá. */
   returnTo: string;
 };
-
-const RELATIONSHIPS = Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[];
-
-/**
- * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). A caixa
- * começa desmarcada: é uma afirmação que a equipe faz de propósito, não um padrão.
- */
-const LEGAL_GUARDIAN_LABEL = "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
-
-function RelationshipOptions() {
-  return (
-    <>
-      <option value="">Escolha o parentesco</option>
-      {RELATIONSHIPS.map((r) => (
-        <option key={r} value={r}>
-          {RELATIONSHIP_LABELS[r]}
-        </option>
-      ))}
-    </>
-  );
-}
 
 export function GuardiansSection({
   slug,
@@ -164,8 +141,8 @@ export function GuardiansSection({
                     ) : null}
                     {canLink && lastLegal ? (
                       <p className="text-muted-foreground text-sm">
-                        Único responsável legal de um aluno menor e ativo. Para desvincular, vincule
-                        outro responsável legal antes.
+                        Único responsável legal de um aluno menor e ativo. Para desvincular ou tirar
+                        essa marca, vincule outro responsável legal antes.
                       </p>
                     ) : null}
                   </div>
@@ -192,11 +169,23 @@ export function GuardiansSection({
                         action={unlinkAction}
                         fields={{ guardianId: g.id }}
                         onSubmit={() => setLast("unlink")}
+                        // Pedido de titular: o banco aceita na academia suspensa (09a, BD-B7).
+                        allowWhenReadOnly
                       >
                         <Unlink aria-hidden />
                         Desvincular
                       </ConfirmStep>
                     ) : null}
+                  </div>
+                ) : null}
+                {canLink ? (
+                  <div className="min-w-0 sm:col-span-2">
+                    <RelationshipStep
+                      slug={slug}
+                      studentId={studentId}
+                      guardian={g}
+                      keepLegal={lastLegal}
+                    />
                   </div>
                 ) : null}
               </li>

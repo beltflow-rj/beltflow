@@ -2,6 +2,7 @@
 
 import { useActionState, useId } from "react";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { FormMessage } from "@/components/forms/form-parts";
 import type { FormAction } from "@/components/leads/types";
 import { SwitchTrack } from "@/components/ui/switch-track";
@@ -12,7 +13,8 @@ import { PUBLIC_CLASS_NAME_WARNING } from "./view";
 /**
  * Interruptor "Aparece no site" de uma turma (dono e admin). O valor novo vai no bind da ação
  * (`action` já com o `!enabled`); o banco (set_class_show_on_site) confere o papel. Desligada, a
- * frase lembra que o nome da turma fica público ao ligar.
+ * frase lembra que o nome da turma fica público ao ligar. Na academia suspensa ou encerrada, a
+ * situação vira texto e o aviso de somente leitura fica no lugar do interruptor.
  */
 export function ShowOnSiteToggle({
   action,
@@ -33,6 +35,23 @@ export function ShowOnSiteToggle({
   );
   const labelId = useId();
   const warningId = useId();
+  const readOnly = useAcademyReadOnly();
+
+  if (readOnly) {
+    return (
+      <div className="grid gap-2">
+        <p className="text-sm font-medium">
+          <span className="sr-only">{classLabel}: </span>
+          Aparece no site
+          {/* Sem "os horários estão no site": o site sai do ar com a academia suspensa. */}
+          <span className="text-muted-foreground block text-xs">
+            {enabled ? "Ligado" : "Desligado"}
+          </span>
+        </p>
+        <ReadOnlyNotice />
+      </div>
+    );
+  }
 
   return (
     <form action={formAction} className="grid gap-1">

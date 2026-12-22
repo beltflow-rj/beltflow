@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState, startTransition } from "react";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { Field, FormMessage, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
@@ -88,7 +89,8 @@ function bodyPreview(body: string, academy: BodyPreviewAcademy): string {
  * Editor do modelo do certificado (só o dono). Cada gravação cria uma versão nova; os
  * certificados já emitidos não mudam (guardam o modelo da emissão). Todos os campos são
  * controlados e o envio não limpa o formulário: depois de um erro, o que a pessoa escolheu, até o
- * logo, continua na tela.
+ * logo, continua na tela. Na academia suspensa ou encerrada, o aviso de somente leitura fica no
+ * lugar de "Salvar modelo"; a prévia em PDF continua.
  */
 export function CertificateSettingsEditor({
   slug,
@@ -103,6 +105,7 @@ export function CertificateSettingsEditor({
     saveCertificateSettingsAction.bind(null, slug),
     [],
   );
+  const readOnly = useAcademyReadOnly();
   const formRef = useRef<HTMLFormElement>(null);
   const { message } = useFormError(state, () => {
     const field = Object.keys(state.fieldErrors ?? {})[0];
@@ -506,22 +509,26 @@ export function CertificateSettingsEditor({
       />
 
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-        <Button type="submit" disabled={pending} aria-disabled={pending} className="h-11 px-4">
-          {pending ? (
-            <>
-              <LoaderCircle className="animate-spin" aria-hidden />
-              Salvando…
-            </>
-          ) : (
-            <>
-              <Save aria-hidden />
-              Salvar modelo
-            </>
-          )}
-        </Button>
+        {readOnly ? (
+          <ReadOnlyNotice />
+        ) : (
+          <Button type="submit" disabled={pending} aria-disabled={pending} className="h-11 px-4">
+            {pending ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden />
+                Salvando…
+              </>
+            ) : (
+              <>
+                <Save aria-hidden />
+                Salvar modelo
+              </>
+            )}
+          </Button>
+        )}
         <PreviewLink slug={slug} version={defaults.version} />
       </div>
-      {dirty ? (
+      {dirty && !readOnly ? (
         <p className="text-muted-foreground -mt-3 text-sm">
           A prévia mostra o modelo salvo. Salve para ver as mudanças.
         </p>

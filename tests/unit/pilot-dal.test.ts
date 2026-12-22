@@ -50,6 +50,9 @@ describe("academyOnboarding", () => {
     expect(result?.total).toBe(6);
     expect(onboarding.onboardingVisible(result ?? null)).toBe(true);
     expect(onboarding.onboardingStepHref("demo", "class_schedule")).toBe("/app/demo/classes/new");
+    // Os dois caminhos do primeiro aluno: o cadastro e a planilha.
+    expect(onboarding.onboardingStepHref("demo", "first_student")).toBe("/app/demo/students/new");
+    expect(onboarding.onboardingImportHref("demo")).toBe("/app/demo/students/import");
   });
 
   it("dispensado, tudo feito, erro ou formato inesperado: o cartão some", async () => {
@@ -152,6 +155,43 @@ describe("mensagens", () => {
     };
     const list = await support.platformSupportMessages(null);
     expect(list[0]?.authorEmail).toBe("mestre@beltflow.test");
+  });
+
+  it("mensagem sem a página de origem não derruba a lista: vale como /", async () => {
+    // O banco grava page_path nulo quando a mensagem chega sem o caminho (send_support_message).
+    const noPath = { ...row, id: row.id.replace("4444", "6666"), page_path: null };
+    mocks.result = { data: [noPath, row], error: null };
+    const mine = await support.mySupportMessages(ACADEMY);
+    expect(mine.map((m) => m.pagePath)).toEqual(["/", "/app/demo"]);
+
+    const academy = {
+      academy_id: ACADEMY,
+      academy_name: "Academia Demo",
+      academy_slug: "demo",
+      author_name: "Mestre",
+      status_changed_at: null,
+      author_email: null,
+    };
+    mocks.result = {
+      data: [
+        { ...noPath, ...academy },
+        { ...row, ...academy },
+      ],
+      error: null,
+    };
+    const inbox = await support.platformSupportMessages();
+    expect(inbox.map((m) => m.pagePath)).toEqual(["/", "/app/demo"]);
+    // A caixa da BeltFlow, o contador do menu e o filtro "Página" seguem funcionando.
+    expect(await support.platformNewSupportCount()).toBe(2);
+    expect(filterSupportMessages(inbox, { page: "/" })).toHaveLength(2);
+    expect(filterSupportMessages(inbox, { page: "/app" })).toHaveLength(1);
+  });
+
+  it("page_path de outro tipo continua recusado (só o nulo é aceito)", async () => {
+    mocks.result = { data: [{ ...row, page_path: 7 }], error: null };
+    await expect(support.mySupportMessages(ACADEMY)).rejects.toThrow(
+      "Falha ao carregar as suas mensagens.",
+    );
   });
 
   it("sanitizePagePath: sem query, começa com /, até 200", () => {

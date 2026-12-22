@@ -31,12 +31,31 @@ export function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** Data e hora no formato do MS-DOS (hora local do Date; resolução de 2 s; de 1980 em diante). */
-export function dosDateTime(date: Date): { time: number; date: number } {
-  const year = Math.max(1980, date.getFullYear());
+/** O fuso das horas do ZIP quando quem chama não diz outro: o horário de Brasília. */
+export const ZIP_TIME_ZONE = "America/Sao_Paulo";
+
+/**
+ * Data e hora no formato do MS-DOS (resolução de 2 s; de 1980 em diante), no fuso pedido. O formato
+ * não guarda o fuso: quem abre o ZIP lê a hora como a do próprio relógio. Por isso ela nunca vem do
+ * fuso do processo: na Vercel ele é UTC, e os arquivos sairiam 3 horas à frente do LEIAME.
+ */
+export function dosDateTime(date: Date, timeZone: string): { time: number; date: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23", // meia-noite é 0, nunca 24
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  const year = Math.max(1980, part("year"));
   return {
-    time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2),
-    date: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
+    time: (part("hour") << 11) | (part("minute") << 5) | Math.floor(part("second") / 2),
+    date: ((year - 1980) << 9) | (part("month") << 5) | part("day"),
   };
 }
 
@@ -55,8 +74,11 @@ function safeName(name: string): string {
   return name;
 }
 
-/** Monta o ZIP inteiro em memória. */
-export function createZip(entries: readonly ZipEntry[]): Uint8Array {
+/** Monta o ZIP inteiro em memória, com a hora dos arquivos no fuso `timeZone` (dosDateTime). */
+export function createZip(
+  entries: readonly ZipEntry[],
+  timeZone: string = ZIP_TIME_ZONE,
+): Uint8Array {
   const encoder = new TextEncoder();
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
@@ -71,7 +93,7 @@ export function createZip(entries: readonly ZipEntry[]): Uint8Array {
     const data = typeof entry.data === "string" ? encoder.encode(entry.data) : entry.data;
     if (data.length >= MAX_32 || offset >= MAX_32) throw new ZipError("ZIP grande demais.");
     const crc = crc32(data);
-    const { time, date } = dosDateTime(entry.modifiedAt ?? new Date());
+    const { time, date } = dosDateTime(entry.modifiedAt ?? new Date(), timeZone);
 
     const local = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(local.buffer);

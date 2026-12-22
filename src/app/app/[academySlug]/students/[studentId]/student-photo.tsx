@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { FormMessage } from "@/components/forms/form-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -92,6 +93,8 @@ export function StudentPhotoForm({
   const [clientError, setClientError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Na academia suspensa o banco recusa a foto: o aviso entra no lugar do botão.
+  const readOnly = useAcademyReadOnly();
   const busy = preparing || uploading;
   // Nome do arquivo escolhido, guardado com o resultado de envio da hora da escolha:
   // quando um envio termina com sucesso, o resultado muda e o nome some sozinho.
@@ -230,25 +233,29 @@ export function StudentPhotoForm({
         ) : null}
       </form>
       <div className="flex flex-wrap items-start gap-2">
-        <Button
-          type="submit"
-          form="student-photo-form"
-          className="h-11 px-4"
-          disabled={busy}
-          aria-disabled={busy}
-        >
-          {busy ? (
-            <>
-              <LoaderCircle className="animate-spin" aria-hidden />
-              {uploading ? "Enviando…" : "Preparando foto…"}
-            </>
-          ) : (
-            <>
-              <ImageUp aria-hidden />
-              Enviar foto
-            </>
-          )}
-        </Button>
+        {readOnly ? (
+          <ReadOnlyNotice />
+        ) : (
+          <Button
+            type="submit"
+            form="student-photo-form"
+            className="h-11 px-4"
+            disabled={busy}
+            aria-disabled={busy}
+          >
+            {busy ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden />
+                {uploading ? "Enviando…" : "Preparando foto…"}
+              </>
+            ) : (
+              <>
+                <ImageUp aria-hidden />
+                Enviar foto
+              </>
+            )}
+          </Button>
+        )}
         {removeControl}
       </div>
     </div>
