@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { clearRollStorage } from "@/components/app/sign-out-form";
 import {
   HUNG_ERROR,
   initRollState,
@@ -24,6 +25,7 @@ import {
   rollLabelText,
   savingParts,
   stillSavingText,
+  storedMarksText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
 import type { RollStorage } from "@/components/classes/roll-tab";
@@ -513,9 +515,22 @@ describe("roll-store: textos do aviso", () => {
     expect(unsavedMarkText({ ...mark, status: null })).toBe(
       "Remoção do avulso Ana Almeida (fictício), matrícula 0004, não foi salva.",
     );
+    // "Desfazer marcações" em quem é da turma: o aluno não é avulso.
+    expect(unsavedMarkText({ ...mark, status: null, undo: true })).toBe(
+      "Remoção da marcação de Ana Almeida (fictício), matrícula 0004, não foi salva.",
+    );
     // Sem resposta do banco: pode estar salva.
     expect(unsavedMarkText({ ...mark, status: "absent", unsure: true })).toBe(
       "Falta de Ana Almeida (fictício), matrícula 0004, está sem confirmação.",
+    );
+  });
+
+  it("depois de recarregar: quantas marcações e o que fazer agora", () => {
+    expect(storedMarksText(1)).toBe(
+      "1 marcação está sem confirmação. Volte para a chamada para enviá-la de novo.",
+    );
+    expect(storedMarksText(2)).toBe(
+      "2 marcações estão sem confirmação. Volte para a chamada para enviá-las de novo.",
     );
   });
 
@@ -912,6 +927,17 @@ describe("roll-store: o aviso de cada página (tests-T5)", () => {
     expect(leftRollsOf(mine, { slug: "academia-demo", userId: USER_A })).toBe(mine);
   });
 
+  it("na página da própria chamada, a fila guardada não aparece no aviso (ela sai de novo ali)", () => {
+    const { href } = label(SESSION);
+    const scope = { slug: "academia-demo", userId: USER_A };
+    const stored = [{ ...left(SESSION, "academia-demo", USER_A), saving: 0, stored: 2 }];
+    expect(leftRollsOf(stored, { ...scope, pathname: href })).toEqual([]);
+    expect(leftRollsOf(stored, { ...scope, pathname: "/app/academia-demo" })).toBe(stored);
+    // A que saiu da tela nesta página continua no aviso até a chamada abrir, como antes.
+    const memory = [left(SESSION, "academia-demo", USER_A)];
+    expect(leftRollsOf(memory, { ...scope, pathname: href })).toBe(memory);
+  });
+
   it("pela memória da aba: chamadas de duas academias, cada uma no aviso da sua", async () => {
     const store = createRollStore();
     const server = fakeServer();
@@ -1213,6 +1239,156 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
   });
 });
 
+describe("roll-store: a página recarregou longe da chamada (sair sem sinal derruba a memória da aba)", () => {
+  it("o aviso diz de qual chamada são as marcações guardadas, e a chamada as envia ao abrir", async () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send); // ninguém responde
+    tap(before, ana, "absent");
+    tap(before, bia, "excused");
+    before.close(SESSION);
+
+    // Sem conexão, o Next troca o link por uma navegação que recarrega a aba. Antes: o aviso sumia.
+    const after = page(storage);
+    const stored = {
+      sessionId: SESSION,
+      label: label(SESSION),
+      saving: 0,
+      failed: [],
+      stored: 2,
+    };
+    expect(after.getLeftRolls()).toEqual([stored]);
+    expect(after.getLeftRolls()).toBe(after.getLeftRolls()); // o mesmo array enquanto nada muda
+    // Recarregar, fechar e sair da academia por um link continuam perguntando.
+    expect(after.hasUnsaved()).toBe(true);
+    expect(after.unsavedRolls()).toEqual([
+      { label: label(SESSION), onScreen: false, pending: 0, failed: 2, unsure: 2 },
+    ]);
+
+    const server = fakeServer();
+    openRoll(after, server.send);
+    expect(after.getLeftRolls()).toEqual([]);
+    await tick();
+    server.calls[0]!.respond({ ok: true, saved: 2, at: T0 + 1 });
+    await tick();
+    after.close(SESSION);
+    expect(after.getLeftRolls()).toEqual([]);
+    expect(after.hasUnsaved()).toBe(false);
+    expect(page(storage).getLeftRolls()).toEqual([]);
+  });
+
+  it("outra chamada na tela: a memória e a fila guardada aparecem juntas, uma vez cada", () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send);
+    tap(before, ana, "absent");
+
+    const after = page(storage);
+    openRoll(after, fakeServer().send, { sessionId: OTHER });
+    tap(after, bia, "present", OTHER);
+    after.close(OTHER);
+    expect(after.getLeftRolls().map(({ sessionId, saving, stored }) => [sessionId, saving, stored]))
+      // A da memória diz o que está a caminho; a guardada, quantas são.
+      .toEqual([
+        [OTHER, 1, undefined],
+        [SESSION, 0, 1],
+      ]);
+  });
+
+  it("a fila guardada não leva o nome de quem é da turma, só o da pessoa avulsa (para a linha voltar)", () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    openRoll(store, fakeServer().send);
+    tap(store, ana, "absent");
+    const raw = storage.getItem(queueKeys(storage)[0]!)!;
+    expect(raw).not.toContain("Ana Almeida");
+    expect(JSON.parse(raw)).toMatchObject({
+      label: { slug: "academia-demo", title: "Treino livre, 18/12" },
+    });
+  });
+
+  it("vencida, sem rótulo (versão anterior) ou de outra conta: o aviso da página não a mostra", () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send);
+    tap(before, ana, "absent");
+    const later = page(storage, () => T0 + 12 * 60 * 60 * 1000 + 1);
+    expect(later.getLeftRolls()).toEqual([]);
+    expect(later.hasUnsaved()).toBe(false);
+    const left = page(storage).getLeftRolls();
+    expect(leftRollsOf(left, { slug: "academia-demo", userId: USER_B })).toEqual([]);
+    expect(leftRollsOf(left, { slug: "outra-academia", userId: USER_A })).toEqual([]);
+
+    const key = queueKeys(storage)[0]!;
+    const { label: _label, ...old } = JSON.parse(storage.getItem(key)!);
+    storage.setItem(key, JSON.stringify(old));
+    expect(page(storage).getLeftRolls()).toEqual([]);
+  });
+
+  it("aula cancelada no retrato: as marcações guardadas saem da aba, sem envio e sem aviso", async () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send);
+    tap(before, ana, "absent");
+
+    const after = page(storage);
+    const server = fakeServer();
+    const initial = initRollState(groups, { renderedAt: T0, cancelled: true });
+    const opening = { label: label(SESSION), initial, groups, renderedAt: T0, send: server.send };
+    after.open(SESSION, { ...opening, cancelled: true });
+    await tick();
+    expect(server.calls).toEqual([]);
+    expect(queueKeys(storage)).toEqual([]);
+    after.close(SESSION);
+    expect(after.getLeftRolls()).toEqual([]);
+
+    // A aula é reaberta e a página recarrega: nada de antes do cancelamento é gravado.
+    const reopened = page(storage);
+    openRoll(reopened, server.send, { renderedAt: T0 + 60_000 });
+    await tick();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("a aula aparece cancelada com marcação esperando na fila: ela não sai mais", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "present"); // no ar
+    tap(store, bia, "present"); // espera a de cima terminar
+    store.dispatch(SESSION, {
+      type: "rebase",
+      groups,
+      renderedAt: T0 + 60_000,
+      cancelled: true,
+    });
+    expect(queueKeys(storage)).toEqual([]);
+    server.calls[0]!.respond({ ok: false, error: "Aula cancelada.", code: "session_cancelled" });
+    await tick();
+    // Senão, com a aula reaberta por outra pessoa no meio, a marcação de antes seria gravada.
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it("retrato novo que já traz a marcação sem confirmação: ela sai da aba", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "absent");
+    server.calls[0]!.drop(); // foi gravada, e só a resposta se perdeu
+    await tick();
+    expect(queueKeys(storage)).toHaveLength(1);
+    const fresh = {
+      ...groups,
+      main: [{ ...ana, mark: { status: "absent" as const, dropIn: false } }, bia, caio],
+    };
+    store.dispatch(SESSION, { type: "rebase", groups: fresh, renderedAt: T0 + 60_000 });
+    expect(rowOf(store, ana)).toMatchObject({ saved: "absent", sync: "idle", failure: null });
+    expect(queueKeys(storage)).toEqual([]);
+    expect(page(storage).getLeftRolls()).toEqual([]);
+  });
+});
+
 describe("roll-store: outra conta na mesma aba (O4)", () => {
   it("a fila guardada de quem saiu nunca sai com a conta que entrou, e cada conta tem o seu id de aba", async () => {
     const storage = new MemoryStorage();
@@ -1241,5 +1417,38 @@ describe("roll-store: outra conta na mesma aba (O4)", () => {
     openRoll(third, back.send, { userId: USER_A });
     await tick();
     expect(back.calls).toEqual([]);
+  });
+});
+
+describe("Sair com marcação a caminho (discardAll)", () => {
+  it("a resposta que chega depois não guarda a fila de novo, e o que não saiu não sai", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const { calls, send } = fakeServer();
+    openRoll(store, send);
+    tap(store, ana, "present");
+    await tick();
+    tap(store, bia, "absent");
+    expect(calls).toHaveLength(1);
+    expect(queueKeys(storage)).toHaveLength(1);
+
+    store.discardAll();
+    clearRollStorage(storage as unknown as Storage);
+    calls[0]!.respond(saved);
+    await tick();
+    expect([...storage.map.keys()]).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("se a saída não acontecer, abrir a chamada volta a guardar", async () => {
+    const storage = new MemoryStorage();
+    const store = page(storage);
+    const { send } = fakeServer();
+    openRoll(store, send);
+    store.discardAll();
+    clearRollStorage(storage as unknown as Storage);
+    openRoll(store, send);
+    tap(store, ana, "present");
+    expect(queueKeys(storage)).toHaveLength(1);
   });
 });

@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ClassForm } from "@/components/classes/class-form";
 import {
   currentServerErrors,
   DEFAULT_DURATION_MINUTES,
@@ -13,9 +16,23 @@ import {
   serializeScheduleRows,
   WEEKDAY_OPTIONS,
 } from "@/components/classes/class-schedule-rows";
+import { classFormDefaults, classVersion } from "@/lib/classes/form-data";
 import { formatScheduleSummary } from "@/lib/classes/format";
 import type { ActionState } from "@/lib/forms";
 import { classSchema } from "@/lib/validations/classes";
+
+// Sem navegador, a página não se refaz embaixo do formulário: `kept.version` faz o papel do estado
+// que o React guardou quando ele abriu.
+const kept = vi.hoisted(() => ({ version: null as string | null }));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  const isVersion = (value: unknown) => typeof value === "string" && value.startsWith("[");
+  return {
+    ...react,
+    useState: (initial?: unknown) =>
+      react.useState(kept.version !== null && isVersion(initial) ? kept.version : initial),
+  };
+});
 
 const row = (weekday: string, startsAt: string, durationMinutes = "60"): ScheduleRow => ({
   weekday,
@@ -36,6 +53,52 @@ function formValues(rows: ScheduleRow[], over: Record<string, string> = {}) {
     ...over,
   };
 }
+
+describe("ClassForm: a turma que a tela mostrou vai junto na edição", () => {
+  const cls = {
+    name: 'Adulto "noite"',
+    audience: "adults" as const,
+    minAge: null,
+    maxAge: null,
+    capacity: null,
+    defaultInstructor: null,
+    schedules: [{ weekday: 1, startTime: "19:00", durationMinutes: 60 }],
+  };
+  const render = (props: { mode: "create" | "edit"; version?: string }) =>
+    renderToStaticMarkup(
+      createElement(ClassForm, {
+        action: async (prev: ActionState) => prev,
+        defaults: classFormDefaults(cls).values,
+        instructors: [],
+        instructorsHref: "/instructors",
+        cancelHref: "/classes",
+        ...props,
+      }),
+    );
+
+  const seen = (html: string) =>
+    /<input type="hidden" name="seenVersion" value="([^"]*)"/
+      .exec(html)?.[1]
+      ?.replaceAll("&quot;", '"');
+
+  afterEach(() => {
+    kept.version = null;
+  });
+
+  it("num campo oculto, para saveClassAction recusar a tela velha", () => {
+    expect(seen(render({ mode: "edit", version: classVersion(cls) }))).toBe(classVersion(cls));
+  });
+
+  it("a página refeita com a turma já mudada não troca a versão: os campos são os da abertura", () => {
+    kept.version = classVersion(cls);
+    const changed = classVersion({ ...cls, capacity: 20 });
+    expect(seen(render({ mode: "edit", version: changed }))).toBe(classVersion(cls));
+  });
+
+  it("a turma nova não manda nada", () => {
+    expect(render({ mode: "create" })).not.toContain("seenVersion");
+  });
+});
 
 describe("WEEKDAY_OPTIONS", () => {
   it("segunda primeiro e domingo por último, com os valores do banco (0 = domingo)", () => {

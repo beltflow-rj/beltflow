@@ -312,7 +312,7 @@ export function RollRowItem({
           >
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="wrap-anywhere">
-              <span className="font-semibold">{failureTitle(failure)}</span>
+              <span className="font-semibold">{failureTitle(failure, row.group)}</span>
               {showFailureReason ? ` ${failure.message}` : null}
             </span>
           </p>

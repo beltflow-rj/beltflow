@@ -44,14 +44,14 @@ export async function inScope(check: Promise<boolean>): Promise<string | null> {
 
 /**
  * Grava marcações de uma aula (record_attendance), um aluno ou vários (até 300) por vez. status
- * null apaga a marcação (use só para "Remover avulso"). Cada marcação pode levar o id da aba e o
- * seq dela (os dois juntos): o banco ignora a marcação mais velha da mesma aba que chegar depois,
- * e recusa (`session_changed`) a de um id de aba já usado por outra conta nesta aula. NÃO revalida
- * nada: a tela mantém o próprio estado (otimista) sem recarregar. `saved` = linhas que mudaram de
- * fato (a marcação ignorada não conta); `at`, o instante do servidor depois da gravação (a chamada
- * o compara com o instante do retrato da página). Na falha da RPC, `code` traz a chave do erro, só
- * quando é uma das nossas (dbErrorKey): a RPC recusou, e nada foi gravado. Com a aula conferida
- * nesta academia, "not_found" é de um aluno, e a chamada isola o aluno que falhou
+ * null apaga a marcação ("Remover avulso", "Desfazer marcações"). Cada marcação pode levar o id da
+ * aba e o seq dela (os dois juntos): o banco ignora a marcação mais velha da mesma aba que chegar
+ * depois, e recusa (`session_changed`) a de um id de aba já usado por outra conta nesta aula. NÃO
+ * revalida nada: a tela mantém o próprio estado (otimista) sem recarregar. `saved` = linhas que
+ * mudaram de fato (a marcação ignorada não conta); `at`, o instante do servidor depois da gravação
+ * (a chamada o compara com o instante do retrato da página). Na falha da RPC, `code` traz a chave
+ * do erro, só quando é uma das nossas (dbErrorKey): a RPC recusou, e nada foi gravado. Com a aula
+ * conferida nesta academia, "not_found" é de um aluno, e a chamada isola o aluno que falhou
  * (ATTENDANCE_ENTRY_ERROR_CODES). Sem `code` (aula de outra academia, erro do sistema), a falha
  * vale para o envio inteiro, e a chamada trata a marcação como talvez gravada.
  *

@@ -10,6 +10,7 @@ import {
   type SessionStatus,
   todayIn,
 } from "@/lib/classes/domain";
+import type { ClassFormSource } from "@/lib/classes/form-data";
 import type { EnrollmentCandidate } from "@/lib/classes/results";
 import { STUDENT_SEARCH_LIMIT, studentSearchTerm } from "@/lib/classes/search";
 import type { SlotInstructor } from "@/lib/classes/slots";
@@ -431,6 +432,41 @@ export async function listInstructorOptions(academyId: string): Promise<Instruct
     .sort((a, b) => byPtName(a.fullName, b.fullName));
 }
 
+/** A turma com a grade ativa. A página e a conferência da tela velha leem igual. */
+async function fetchClassRow(supabase: SupabaseServerClient, academyId: string, classId: string) {
+  const { data, error } = await supabase
+    .from("classes")
+    .select(CLASS_COLUMNS)
+    .eq("academy_id", academyId)
+    .eq("id", classId)
+    .eq("class_schedules.active", true)
+    .maybeSingle();
+  if (error) throw new Error(CLASS_ERROR);
+  return data;
+}
+
+/**
+ * Só o que o formulário de edição grava da turma, para saveClassAction conferir se a tela de quem
+ * está salvando ainda vale (classVersion). null quando a turma não existe nesta academia.
+ */
+export async function getClassFormSource(
+  academyId: string,
+  classId: string,
+): Promise<ClassFormSource | null> {
+  if (!isUuid(classId)) return null;
+  const c = await fetchClassRow(await createClient(), academyId, classId);
+  if (!c) return null;
+  return {
+    name: c.name,
+    audience: c.audience,
+    minAge: c.min_age,
+    maxAge: c.max_age,
+    capacity: c.capacity,
+    defaultInstructor: toInstructor(c.instructors),
+    schedules: toSchedules(c.class_schedules),
+  };
+}
+
 /**
  * Turma com a grade ativa, as matrículas abertas e as últimas aulas. As contagens de presença
  * das aulas só vêm para quem vê o detalhe (can.seeAttendanceDetails); para o financeiro a
@@ -443,14 +479,7 @@ export async function getClass(
 ): Promise<ClassDetail | null> {
   if (!isUuid(classId)) return null;
   const supabase = await createClient();
-  const { data: c, error } = await supabase
-    .from("classes")
-    .select(CLASS_COLUMNS)
-    .eq("academy_id", academyId)
-    .eq("id", classId)
-    .eq("class_schedules.active", true)
-    .maybeSingle();
-  if (error) throw new Error(CLASS_ERROR);
+  const c = await fetchClassRow(supabase, academyId, classId);
   if (!c) return null;
 
   const [enrollments, sessions, { timezone }] = await Promise.all([

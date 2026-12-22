@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
@@ -75,6 +76,7 @@ function OpenSessionRow({
             <span className="sr-only">
               : {item.className}, {when}
             </span>
+            <LinkPending />
           </Link>
         </Button>
       )}
@@ -144,7 +146,7 @@ export default async function AttendancePage({
         title="Frequência"
         description={
           takesAttendance
-            ? "Abra a aula e marque quem treinou. Cada toque já fica salvo."
+            ? "Abra a aula, marque quem treinou e feche a chamada no fim. Cada toque já fica salvo."
             : "Aulas do dia e a situação de cada chamada. Só a equipe do tatame registra presença."
         }
         action={
@@ -175,6 +177,7 @@ export default async function AttendancePage({
               hrefFor={(date) => attendanceDayHref(slug, date, today)}
             />
             <Form action={attendancePath(slug)} className="flex flex-wrap items-end gap-2">
+              <FormPending />
               <div className="grid min-w-0 flex-1 basis-40 gap-1.5">
                 <Label htmlFor="attendance-day">Outro dia</Label>
                 <Input
@@ -244,7 +247,7 @@ export default async function AttendancePage({
         </h2>
         {slots.length === 0 ? (
           <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
-            <Beltinho pose="duvida" decorative className="[--beltinho-size:7.5rem]" />
+            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
             <p className="mt-2 font-bold">
               {emptyReason === "schedules_start_later" && !noClasses
                 ? "Nenhuma aula registrada neste dia."

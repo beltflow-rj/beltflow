@@ -10,6 +10,7 @@ import {
   type RollState,
   rollSync,
   type SendTiming,
+  unsavedText,
 } from "@/components/classes/roll-state";
 import {
   browserStorage,
@@ -20,12 +21,14 @@ import {
   purgeOtherUsers,
   readTab,
   type RollStorage,
+  savedQueues,
   saveQueue,
   type TabRecord,
   writeTab,
 } from "@/components/classes/roll-tab";
 import type { AttendanceStatus } from "@/lib/classes/domain";
 import { formatTimeRange } from "@/lib/classes/format";
+import { rollPath } from "@/lib/classes/paths";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { formatRegistration } from "@/lib/students/domain";
 
@@ -43,20 +46,23 @@ import { formatRegistration } from "@/lib/students/domain";
 // - a aba guarda o estado de uma chamada mesmo depois de tudo salvo: uma gravação confirmada
 //   depois do retrato que a página trouxe (cache de voltar/avançar, ou a página feita enquanto a
 //   gravação chegava ao banco) continua valendo quando a pessoa volta.
-// Cada marcação vai com o id da aba e um seq que só cresce (roll-tab.ts): o banco ignora a
-// marcação mais velha da mesma aba que chegar depois, então a fila não espera a requisição presa.
-// As marcações sem confirmação (a caminho, presas ou sem resposta) ficam também no sessionStorage
-// da aba: recarregar a página na mesma aba recomeça o envio delas (com o mesmo seq) quando a
-// chamada abre de novo. As recusas do banco e o resto do estado são da memória da página: recarregar ou fechar perde isso, e por isso o
-// navegador pergunta antes, em qualquer página (beforeunload: unsaved-rolls-guard.tsx, no layout
-// raiz). Um link para fora da academia também pergunta (unsaved-rolls-notice.tsx): lá o aviso não
-// aparece. "Sair" recarrega a página (POST /auth/sign-out), então a memória não passa para quem
-// entra depois na mesma aba; e cada chamada guarda o usuário que a fez: o aviso só mostra as do
-// usuário da página, abrir a chamada como outro usuário descarta o que estava guardado (inclusive
-// a fila, na memória e no sessionStorage), o id de aba é outro para cada usuário, e o servidor
-// recusa a marcação enviada com a sessão de outro usuário (recordAttendance) ou com o id de aba de
-// outra conta (record_attendance). Só o navegador escreve aqui (efeitos e eventos); no servidor o
-// módulo existe, mas nunca guarda nada (seria compartilhado entre requisições).
+// Cada marcação vai com o id da aba e um seq que só cresce (roll-tab.ts): o banco ignora a marcação
+// mais velha da mesma aba que chegar depois, então a fila não espera a requisição presa. As
+// marcações sem confirmação (a caminho, presas ou sem resposta) ficam também no sessionStorage da
+// aba: recarregar a página na mesma aba recomeça o envio delas (com o mesmo seq) quando a chamada
+// abre de novo, e até lá o aviso do layout diz de qual chamada elas são (sem conexão, o próprio
+// Next troca o link por uma navegação que recarrega a aba). Com a aula cancelada, elas saem da
+// fila: o banco não as aceita, e a aula pode ser reaberta. As recusas do banco e o resto do estado
+// são da memória da página: recarregar ou fechar perde isso, e por isso o navegador pergunta antes,
+// em qualquer página (beforeunload: unsaved-rolls-guard.tsx, no layout raiz). Um link para fora da
+// academia também pergunta (unsaved-rolls-notice.tsx): lá o aviso não aparece. "Sair" recarrega a
+// página (POST /auth/sign-out), então a memória não passa para quem entra depois na mesma aba; e
+// cada chamada guarda o usuário que a fez: o aviso só mostra as do usuário da página, abrir a
+// chamada como outro usuário descarta o que estava guardado (inclusive a fila, na memória e no
+// sessionStorage), o id de aba é outro para cada usuário, e o servidor recusa a marcação enviada
+// com a sessão de outro usuário (recordAttendance) ou com o id de aba de outra conta
+// (record_attendance). Só o navegador escreve aqui (efeitos e eventos); no servidor o módulo
+// existe, mas nunca guarda nada (seria compartilhado entre requisições).
 
 /** O que o aviso fora da chamada precisa saber dela. */
 export type RollLabel = {
@@ -94,10 +100,12 @@ export type UnsavedMark = {
   studentId: string;
   fullName: string;
   registrationNumber: number;
-  /** A marcação que não foi salva; null é "Remover avulso". */
+  /** A marcação que não foi salva; null é "Remover avulso" ou, com `undo`, "Desfazer marcações". */
   status: AttendanceStatus | null;
   /** Sem resposta do banco: pode ter sido gravada ("sem confirmação", e não "não foi salva"). */
   unsure: boolean;
+  /** Marcação desfeita de quem é da turma (sem isto, `status` null é a remoção de um avulso). */
+  undo?: true;
 };
 
 /** Chamada que saiu da tela com gravação a caminho ou que falhou. */
@@ -108,6 +116,11 @@ export type LeftRoll = {
   saving: number;
   /** Marcações que não foram salvas, na ordem da chamada. */
   failed: UnsavedMark[];
+  /**
+   * A página recarregou, e a chamada ainda não abriu de novo: quantas marcações sem confirmação
+   * ficaram guardadas na aba (só a contagem; elas saem de novo quando a chamada abrir).
+   */
+  stored?: number;
 };
 
 /** Marcação como vai ao servidor: com o id da aba e o seq dela. */
@@ -131,24 +144,28 @@ export type RollStore = {
    * null (a página mostra o próprio retrato até a chamada abrir).
    */
   getState(sessionId: string): RollState | null;
-  /** Chamadas fora da tela com gravação a caminho ou falha. Mesmo array enquanto nada muda. */
+  /**
+   * Chamadas fora da tela com gravação a caminho ou falha, também as que a página perdeu ao
+   * recarregar (`stored`). Mesmo array enquanto nada muda.
+   */
   getLeftRolls(): readonly LeftRoll[];
   /**
-   * Alguma chamada da aba (na tela ou fora dela, de qualquer academia) tem gravação a caminho ou
-   * falha: recarregar ou fechar a aba perderia isso.
+   * Alguma chamada da aba (na tela ou fora dela, de qualquer academia) tem gravação a caminho,
+   * falha ou marcação guardada: recarregar ou fechar a aba perderia isso.
    */
   hasUnsaved(): boolean;
-  /** Chamadas da aba com gravação a caminho ou falha, na tela ou fora dela. */
+  /** Chamadas da aba com gravação a caminho, falha ou marcação guardada, na tela ou fora dela. */
   unsavedRolls(): UnsavedRoll[];
   /**
    * A chamada da aula montou. Na primeira visita, o estado começa em `initial` (o mesmo objeto que
-   * a tela já mostra). Numa visita seguinte do mesmo usuário, o estado guardado se reconstrói
-   * sobre `groups`, o retrato da página que montou, feito no instante `renderedAt` do servidor
+   * a tela já mostra). Numa visita seguinte do mesmo usuário, o estado guardado se reconstrói sobre
+   * `groups`, o retrato da página que montou, feito no instante `renderedAt` do servidor
    * ("restore"; `cancelled`: a aula está cancelada nele), e a fila é a mesma (`send` fica de fora:
    * as respostas antigas ainda chegam). Guardado por outro usuário: descartado, com a fila, e a
    * chamada começa em `initial`. Sem nada na memória (primeira visita, ou a página recarregou), as
-   * marcações a caminho guardadas na aba por este usuário saem de novo, com o mesmo seq. `tabClock`
-   * (opcional) lê o relógio da aba no banco, e o seq das marcações novas fica acima dele.
+   * marcações a caminho guardadas na aba por este usuário saem de novo, com o mesmo seq (menos na
+   * aula cancelada, que não aceita marcação: a fila é descartada). `tabClock` (opcional) lê o
+   * relógio da aba no banco, e o seq das marcações novas fica acima dele.
    */
   open(
     sessionId: string,
@@ -175,6 +192,13 @@ export type RollStore = {
   send(sessionId: string, entries: readonly OutboxEntry[]): void;
   /** Termina quando a fila da aula esvazia (na hora, se não há nada nela). */
   idle(sessionId: string): Promise<void>;
+  /**
+   * "Sair" confirmado: o que ainda não saiu não sai mais, e nada volta a ser guardado na aba (a
+   * resposta de uma marcação no ar regravaria a fila, com o nome dos avulsos, depois de apagada).
+   * Quem apaga o que já está guardado é o "Sair" (clearRollStorage). Se a saída não acontecer,
+   * abrir uma chamada volta a guardar.
+   */
+  discardAll(): void;
 };
 
 type Session = {
@@ -211,6 +235,7 @@ function leftRoll(sessionId: string, session: Session): LeftRoll {
       registrationNumber: row.registrationNumber,
       status: row.failure?.status ?? null,
       unsure: row.failure?.unsure ?? false,
+      ...(row.failure?.status === null && row.group !== "dropIns" ? { undo: true as const } : {}),
     })),
   };
 }
@@ -253,11 +278,15 @@ export function createRollStore(
   const now = options.now ?? Date.now;
   let lastRequest = 0;
   let leftRolls: readonly LeftRoll[] = NO_LEFT_ROLLS;
-  let leftStale = false;
+  // A primeira leitura olha também o que a página anterior desta aba deixou guardado.
+  let leftStale = true;
 
   let resolvedStorage: RollStorage | null | undefined;
+  /** A pessoa saiu (discardAll): a aba não lê nem guarda mais nada. */
+  let discarded = false;
   /** O armazenamento da aba, procurado uma vez só (no navegador, no primeiro uso). */
   function storage(): RollStorage | null {
+    if (discarded) return null;
     if (resolvedStorage === undefined) resolvedStorage = options.storage?.() ?? null;
     return resolvedStorage;
   }
@@ -274,8 +303,34 @@ export function createRollStore(
     const next = rollReducer(session.state, event);
     if (next === session.state) return;
     session.state = next;
+    if (event.type === "rebase") settleQueue(sessionId, session);
     emit(!session.mounted);
   }
+
+  /** Chamadas fora da tela que o aviso mostra: as da memória e as filas de antes de recarregar. */
+  function getLeftRolls(): readonly LeftRoll[] {
+    if (!leftStale) return leftRolls;
+    const left = [...sessions]
+      .filter(([, session]) => !session.mounted && hasUnsaved(session.state))
+      .map(([sessionId, session]) => leftRoll(sessionId, session));
+    for (const { userId, sessionId, label, marks } of savedQueues(storage(), now())) {
+      // Com a chamada na memória, é ela que sabe o que falta.
+      if (sessions.has(sessionId)) continue;
+      const href = rollPath(label.slug, sessionId);
+      left.push({
+        sessionId,
+        label: { userId, href, ...label },
+        saving: 0,
+        failed: [],
+        stored: marks,
+      });
+    }
+    leftRolls = left.length > 0 ? left : NO_LEFT_ROLLS;
+    leftStale = false;
+    return leftRolls;
+  }
+
+  const storedRolls = () => getLeftRolls().filter((roll) => roll.stored !== undefined);
 
   /** A aba do usuário: a guardada (sobrevive a recarregar), ou uma nova. */
   function tabOf(userId: string): TabRecord {
@@ -305,7 +360,25 @@ export function createRollStore(
   }
 
   function persist(sessionId: string, session: Session) {
-    saveQueue(storage(), session.label.userId, sessionId, [...session.pending.values()], now());
+    const { userId, slug, title, startTime, endTime } = session.label;
+    const label = { slug, title, startTime, endTime };
+    saveQueue(storage(), userId, sessionId, [...session.pending.values()], now(), label);
+  }
+
+  /**
+   * Retrato novo do banco: o que ele resolveu (o banco já tem a marcação, ou o aluno saiu da
+   * chamada) sai da fila guardada, para não voltar como "sem confirmação" depois de recarregar. Com
+   * a aula cancelada sai tudo, também o que ainda não foi enviado: senão, com a aula reaberta, uma
+   * marcação de antes do cancelamento seria gravada sozinha. A requisição que já saiu não tem
+   * volta: a resposta dela diz o que aconteceu.
+   */
+  function settleQueue(sessionId: string, session: Session) {
+    if (session.state.cancelled) session.sender.clear();
+    for (const studentId of [...session.pending.keys()]) {
+      const sync = session.state.rows[studentId]?.sync;
+      if (sync !== "pending" && sync !== "failed") session.pending.delete(studentId);
+    }
+    persist(sessionId, session);
   }
 
   /** Põe na fila (com o seq de cada marcação) e guarda o que está a caminho. */
@@ -385,37 +458,33 @@ export function createRollStore(
       return session && (session.mounted || hasUnsaved(session.state)) ? session.state : null;
     },
 
-    getLeftRolls() {
-      if (leftStale) {
-        const left = [...sessions]
-          .filter(([, session]) => !session.mounted && hasUnsaved(session.state))
-          .map(([sessionId, session]) => leftRoll(sessionId, session));
-        leftRolls = left.length > 0 ? left : NO_LEFT_ROLLS;
-        leftStale = false;
-      }
-      return leftRolls;
-    },
+    getLeftRolls,
 
     hasUnsaved() {
       for (const session of sessions.values()) {
         if (hasUnsaved(session.state)) return true;
       }
-      return false;
+      return storedRolls().length > 0;
     },
 
     unsavedRolls() {
-      return [...sessions.values()].flatMap((session) => {
+      const inMemory = [...sessions.values()].flatMap((session) => {
         const { pending, failed, unsure } = rollSync(session.state);
         return pending + failed > 0
           ? [{ label: session.label, onScreen: session.mounted, pending, failed, unsure }]
           : [];
       });
+      const stored = storedRolls().map(({ label, stored: marks = 0 }) => {
+        return { label, onScreen: false, pending: 0, failed: marks, unsure: marks };
+      });
+      return [...inMemory, ...stored];
     },
 
     open(sessionId, { label, initial, groups, renderedAt, cancelled, send, tabClock }) {
       if (options.browserOnly && typeof window === "undefined") {
         throw new Error("A chamada só guarda estado no navegador.");
       }
+      discarded = false;
       // O que outra conta deixou nesta aba (id de aba, filas guardadas) nunca sai com esta.
       purgeOtherUsers(storage(), label.userId);
       for (const userId of tabs.keys()) if (userId !== label.userId) tabs.delete(userId);
@@ -476,8 +545,10 @@ export function createRollStore(
         };
         session = created;
         sessions.set(sessionId, created);
-        resume(sessionId, created);
+        // Aula cancelada: o que ficou guardado não vale mais (settleQueue apaga).
+        if (!cancelled) resume(sessionId, created);
       }
+      settleQueue(sessionId, session);
       if (tabClock) {
         const { tabId } = session;
         const userId = label.userId;
@@ -513,6 +584,15 @@ export function createRollStore(
     idle(sessionId) {
       return sessions.get(sessionId)?.sender.idle() ?? Promise.resolve();
     },
+
+    discardAll() {
+      discarded = true;
+      for (const session of sessions.values()) {
+        session.sender.clear();
+        session.pending.clear();
+      }
+      emit(true);
+    },
   };
 }
 
@@ -526,14 +606,18 @@ export function noLeftRolls(): readonly LeftRoll[] {
 
 /**
  * As chamadas fora da tela que o aviso de uma página mostra: só as da academia da URL e do usuário
- * da página (o mesmo array quando nada fica de fora).
+ * da página (o mesmo array quando nada fica de fora). Na página da própria chamada, a fila guardada
+ * está saindo de novo: não há o que avisar.
  */
 export function leftRollsOf(
   rolls: readonly LeftRoll[],
-  scope: { slug: string; userId: string },
+  scope: { slug: string; userId: string; pathname?: string | null },
 ): readonly LeftRoll[] {
   const mine = rolls.filter(
-    (roll) => roll.label.slug === scope.slug && roll.label.userId === scope.userId,
+    ({ label, stored }) =>
+      label.slug === scope.slug &&
+      label.userId === scope.userId &&
+      !(stored !== undefined && label.href === scope.pathname),
   );
   return mine.length === rolls.length ? rolls : mine;
 }
@@ -556,8 +640,18 @@ export function unsavedMarkText(mark: UnsavedMark): string {
     case "excused":
       return `Falta justificada de ${who}, ${end}`;
     case null:
-      return `Remoção do avulso ${who}, ${end}`;
+      return mark.undo
+        ? `Remoção da marcação de ${who}, ${end}`
+        : `Remoção do avulso ${who}, ${end}`;
   }
+}
+
+/**
+ * Depois de a página recarregar, o que ficou guardado na aba: "2 marcações estão sem confirmação.
+ * Volte para a chamada para enviá-las de novo." (a chamada as envia sozinha ao abrir).
+ */
+export function storedMarksText(marks: number): string {
+  return `${unsavedText(0, marks)} Volte para a chamada para ${marks === 1 ? "enviá-la" : "enviá-las"} de novo.`;
 }
 
 /**

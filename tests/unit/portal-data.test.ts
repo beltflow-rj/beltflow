@@ -139,6 +139,8 @@ describe("P6: chaves exatas de cada página do portal", () => {
           present_30d: 8,
           absent_30d: 2,
           attendance_rate_30d: 80,
+          present_90d: 15,
+          absent_90d: 5,
           attendance_rate_90d: 75,
           weeks_streak: 3,
           next_class_name: "Adulto",
@@ -175,6 +177,8 @@ describe("P6: chaves exatas de cada página do portal", () => {
         "attendance.present30d",
         "attendance.absent30d",
         "attendance.rate30d",
+        "attendance.present90d",
+        "attendance.absent90d",
         "attendance.rate90d",
         "weeksStreak",
         "nextClass",
@@ -197,6 +201,7 @@ describe("P6: chaves exatas de cada página do portal", () => {
       degree: 2,
       since: "2026-01-10",
     });
+    expect(overview.attendance).toMatchObject({ present90d: 15, absent90d: 5, rate90d: 75 });
     expect(overview.nextInvoice?.overdue).toBe(true);
     expectNoForbidden(overview);
   });
@@ -487,7 +492,17 @@ describe("snapshot e logo do certificado (rota do PDF)", () => {
   });
 
   it("logo recusado pela policy: o certificado sai sem logo", async () => {
-    mocks.download.mockResolvedValue({ data: null, error: { message: "Object not found" } });
+    mocks.download.mockResolvedValue({
+      data: null,
+      error: { message: "Object not found", status: 400, statusCode: "404" },
+    });
     expect(await data.getPortalCertificateLogo(LOGO)).toBeNull();
+  });
+
+  it("Storage fora do ar: falha, e não um certificado sem logo", async () => {
+    mocks.download.mockResolvedValue({ data: null, error: { message: "fetch failed" } });
+    await expect(data.getPortalCertificateLogo(LOGO)).rejects.toThrow(
+      "Falha ao ler o logo da academia.",
+    );
   });
 });

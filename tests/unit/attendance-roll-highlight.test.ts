@@ -38,7 +38,8 @@ describe("rollHighlight", () => {
     expect(rollHighlight({ ...base, counts: counts(5, 0, 0, 0), status: "open" })).toMatchObject({
       eyebrow: "Chamada em dia",
       title: "5 de 5 presentes",
-      description: "Nenhuma falta registrada. Agora é só fechar a chamada.",
+      description:
+        "Nenhuma falta registrada. Agora é só fechar a chamada, para a aula contar na frequência.",
       pose: "oss",
       tone: "orange",
     });
@@ -51,5 +52,18 @@ describe("rollHighlight", () => {
     expect(rollHighlight({ ...base, counts: counts(2, 1, 0, 3), status: "open" })?.title).toBe(
       "3 de 6 marcados",
     );
+  });
+
+  it("aberta: diz que falta fechar e o que acontece com quem ficou sem marcação", () => {
+    const open = { ...base, counts: counts(1, 0, 0, 3), status: "open" as const };
+    // Antes: "Cada toque já fica salvo.", e a pessoa guardava o celular sem fechar a chamada.
+    expect(rollHighlight(open)?.description).toBe(
+      "Cada toque em Presente, Falta ou Justificada já fica salvo. No fim da aula, feche a chamada: quem ficou sem marcação leva falta.",
+    );
+    // Quem só consulta (ou o professor fora do prazo) não fecha: a tela não pede.
+    for (const unmarked of [0, 3]) {
+      const view = rollHighlight({ ...open, canEdit: false, counts: counts(1, 0, 0, unmarked) });
+      expect(view?.description).not.toMatch(/fech/);
+    }
   });
 });

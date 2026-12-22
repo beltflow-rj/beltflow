@@ -13,8 +13,9 @@ import {
 export const metadata: Metadata = { title: "Frequência" };
 
 /**
- * Frequência: o percentual de 30 e de 90 dias (calculados no banco, no fuso da academia) e as aulas
- * dos últimos 90 dias. Sem quem marcou, sem outros alunos.
+ * Frequência: o percentual e a contagem de 30 e de 90 dias (calculados no banco, no fuso da academia,
+ * só com aula de chamada fechada) e as aulas dos últimos 90 dias. A contagem não sai da lista: ela
+ * mostra também a aula ainda aberta. Sem quem marcou, sem outros alunos.
  */
 export default async function PortalAttendancePage({
   params,
@@ -26,13 +27,14 @@ export default async function PortalAttendancePage({
   // O período de 90 dias sai do "hoje" da academia (portal_overview), não de um fuso padrão.
   const overview = await getPortalOverview(portal);
   const entries = await listPortalAttendance(portal, portalAttendanceRangeFor(overview.today));
-  const present90 = entries.filter((e) => e.status === "present").length;
-  const absent90 = entries.filter((e) => e.status === "absent").length;
   return (
     <>
       <PortalPageTitle
         title="Frequência"
-        description="A sua presença nos treinos dos últimos 90 dias."
+        description="A sua presença nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada."
+        guardianDescription={(name) =>
+          `A presença de ${name} nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada.`
+        }
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}
       />
@@ -44,8 +46,8 @@ export default async function PortalAttendancePage({
         }}
         last90={{
           rate: overview.attendance.rate90d,
-          present: present90,
-          total: present90 + absent90,
+          present: overview.attendance.present90d,
+          total: overview.attendance.present90d + overview.attendance.absent90d,
         }}
         entries={entries}
       />

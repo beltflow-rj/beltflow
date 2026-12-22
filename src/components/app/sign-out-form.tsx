@@ -3,6 +3,8 @@
 import { LogOut, WifiOff } from "lucide-react";
 import { useState } from "react";
 
+import { confirmSignOut, signOutQuestion } from "@/components/classes/leave-guard";
+import { rollStore } from "@/components/classes/roll-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +15,7 @@ export const SIGN_OUT_OFFLINE =
 /**
  * Apaga o que a chamada guardou nesta aba (id de aba e fila de marcações sem confirmação, com nomes
  * de alunos avulsos): depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
- * (SEC-AO-01). A fila que ficou sem confirmação já foi avisada antes de sair (unsaved-rolls-guard).
+ * (SEC-AO-01). Só depois de a pessoa confirmar a saída: recusando, a fila continua e é enviada.
  */
 export function clearRollStorage(storage: Storage | undefined = globalThis.sessionStorage) {
   if (!storage) return;
@@ -33,7 +35,9 @@ export function clearRollStorage(storage: Storage | undefined = globalThis.sessi
  * "Sair": POST nativo para o Route Handler (recarrega a página e descarta a memória da aba). Com o
  * aparelho sem rede (navigator.onLine false), o pedido não sairia do navegador, a tela de erro do
  * navegador apareceria e a sessão continuaria no aparelho, com a pessoa achando que saiu: aqui o
- * envio para e a mensagem diz o que fazer. Com rede (ou sem saber), segue o POST de sempre.
+ * envio para e a mensagem diz o que fazer. Com rede (ou sem saber), segue o POST de sempre. Com
+ * marcação de chamada sem salvar, pergunta antes: a pergunta do navegador não aparece no iPhone, e
+ * viria tarde, com a fila já apagada.
  */
 export function SignOutForm({
   action,
@@ -63,6 +67,14 @@ export function SignOutForm({
           return;
         }
         setOffline(false);
+        const question = signOutQuestion(rollStore.unsavedRolls());
+        if (question && !window.confirm(question)) {
+          event.preventDefault();
+          return;
+        }
+        confirmSignOut();
+        // Antes de apagar: a resposta de uma marcação no ar não pode guardar a fila de novo.
+        rollStore.discardAll();
         clearRollStorage();
       }}
     >

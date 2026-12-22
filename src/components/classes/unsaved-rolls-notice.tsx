@@ -2,6 +2,7 @@
 
 import { CircleAlert, ClipboardList, LoaderCircle } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { leaveQuestion, leavingTo } from "@/components/classes/leave-guard";
@@ -16,6 +17,7 @@ import {
   rollStore,
   savingParts,
   stillSavingText,
+  storedMarksText,
   unsavedMarkText,
 } from "@/components/classes/roll-store";
 import { TimeRange } from "@/components/classes/time-range";
@@ -26,14 +28,16 @@ import { Button } from "@/components/ui/button";
  * usuário da página, que saíram da tela (link, voltar do navegador, gesto de voltar) com gravação
  * a caminho ou que falhou (roll-store.ts). Uma falha nomeia o aluno, a matrícula e a marcação (até
  * 3 por chamada; com mais, as 2 primeiras e quantas faltam), e leva de volta à chamada, onde a
- * linha mostra a falha e "Tentar de novo". Sem nada a mostrar, não ocupa espaço.
+ * linha mostra a falha e "Tentar de novo". Se a página recarregou no meio (sem conexão, o Next
+ * troca o link por uma navegação que recarrega a aba), o aviso conta as marcações que ficaram
+ * guardadas, e a chamada as envia de novo ao abrir. Sem nada a mostrar, não ocupa espaço.
  * Também pergunta antes de um link (leave-guard.ts): da chamada na tela com falha, e de qualquer
  * página da academia para fora dela, onde este aviso não aparece. Recarregar ou fechar a aba
  * pergunta em qualquer página (UnsavedRollsGuard, no layout raiz).
  */
 export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: string }) {
   const left = useSyncExternalStore(rollStore.subscribe, rollStore.getLeftRolls, noLeftRolls);
-  const rolls = leftRollsOf(left, { slug, userId });
+  const rolls = leftRollsOf(left, { slug, userId, pathname: usePathname() });
 
   useEffect(() => {
     // Captura na janela: roda antes do <Link> do Next, que navegaria sem perguntar. A pergunta lê
@@ -55,7 +59,7 @@ export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: str
   return (
     <div className="mt-2 mb-4 grid gap-3">
       {rolls.map((roll) =>
-        roll.failed.length > 0 ? (
+        roll.failed.length > 0 || roll.stored ? (
           <FailedRoll key={roll.sessionId} roll={roll} />
         ) : (
           <SavingRoll key={roll.sessionId} roll={roll} />
@@ -74,7 +78,10 @@ function RollName({ label }: { label: RollLabel }) {
   );
 }
 
-/** Chamada com marcação que não foi salva: o que falhou e "Voltar para a chamada". */
+/**
+ * Chamada com marcação que não foi salva: o que falhou (ou, depois de recarregar, quantas ficaram
+ * sem confirmação) e "Voltar para a chamada".
+ */
 export function FailedRoll({ roll }: { roll: LeftRoll }) {
   const { label } = roll;
   const { listed, more } = noticeMarks(roll.failed);
@@ -86,13 +93,16 @@ export function FailedRoll({ roll }: { roll: LeftRoll }) {
           <p className="text-destructive font-semibold wrap-anywhere">
             Chamada de <RollName label={label} />
           </p>
-          <ul className="grid gap-1">
-            {listed.map((mark) => (
-              <li key={mark.studentId} className="wrap-anywhere">
-                {unsavedMarkText(mark)}
-              </li>
-            ))}
-          </ul>
+          {roll.stored ? <p>{storedMarksText(roll.stored)}</p> : null}
+          {listed.length > 0 ? (
+            <ul className="grid gap-1">
+              {listed.map((mark) => (
+                <li key={mark.studentId} className="wrap-anywhere">
+                  {unsavedMarkText(mark)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {more > 0 ? <p>{moreMarksText(more)}</p> : null}
           {roll.saving > 0 ? (
             <p className="text-muted-foreground">{stillSavingText(roll.saving)}</p>

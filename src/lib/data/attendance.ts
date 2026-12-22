@@ -20,10 +20,13 @@ import {
 import type { DropInCandidate } from "@/lib/classes/results";
 import {
   buildRoll,
+  inMainRoll,
   type RollCounts,
   type RollReadOnlyReason,
   type RollStudent,
   rollPermissions,
+  type StatusChange,
+  statusOn,
 } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import {
@@ -48,7 +51,7 @@ import {
 import { getAcademySettings } from "@/lib/data/students";
 import { fetchAllRows } from "@/lib/paging";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
-import { isMinor } from "@/lib/students/domain";
+import { isMinor, type StudentStatus } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
 // DAL das aulas (class_sessions), da chamada (attendance) e da frequência (Sprint 03). Regras:
@@ -71,7 +74,7 @@ export const STUDENT_RECENT_ATTENDANCE = 10;
 
 /** Aula do dia na tela "Chamada" e no card "Chamadas de hoje" do início. */
 export type DaySlot = MergedSlot & {
-  /** Lista principal da chamada naquela data: matriculados não arquivados, experimental ou ativo. */
+  /** Lista principal da chamada daquela aula (inMainRoll): quem leva falta ao fechar. */
   enrolledCount: number;
   /**
    * Contagens da aula, só para quem vê o detalhe das presenças e só com aula aberta; senão null.
@@ -154,15 +157,17 @@ export type SessionRoll = {
   canEdit: boolean;
   /** "Fechar chamada": editável e ainda aberta. */
   canClose: boolean;
-  /** "Cancelar aula": editável, aberta e sem NENHUMA marcação (no carregamento). */
+  /** "Cancelar aula": editável e aberta. Com marcação na tela, ela diz por que não dá. */
   canCancel: boolean;
+  /** "Reabrir aula": cancelada, com os papéis e o prazo do cancelamento. */
+  canReopen: boolean;
   /** Trocar o professor da aula. */
   canChangeInstructor: boolean;
   /** Por que está só leitura: "cancelled", "correction_window_expired" ou "forbidden"; null se editável. */
   readOnlyReason: RollReadOnlyReason | null;
-  /** Lista principal: experimental e ativo, matriculados na data, não arquivados. */
+  /** Lista principal (inMainRoll): quem leva falta ao fechar. */
   main: RollStudent[];
-  /** Grupo "Afastados" (on_leave). Nunca levam falta ao fechar. */
+  /** Grupo "Afastados": hoje ou na hora da aula. Nunca levam falta ao fechar. */
   onLeave: RollStudent[];
   /** Presenças avulsas. */
   dropIns: RollStudent[];
@@ -187,11 +192,20 @@ export type StudentAttendanceItem = {
 export type StudentAttendance = {
   /** Período da frequência: os últimos 30 dias até hoje, inclusive. */
   range: { from: string; to: string };
-  /** Frequência em % inteiro (presenças ÷ (presenças + faltas)); null sem presença nem falta. */
+  /**
+   * Frequência em % inteiro (presenças ÷ (presenças + faltas)), só das aulas com a chamada
+   * fechada; null sem presença nem falta nelas.
+   */
   rate: number | null;
-  /** Presenças, faltas e justificadas no período: só para quem vê o detalhe; null para o financeiro. */
+  /**
+   * Presenças, faltas e justificadas no período, das mesmas aulas: só para quem vê o detalhe; null
+   * para o financeiro.
+   */
   counts: AttendanceCounts | null;
-  /** Últimas STUDENT_RECENT_ATTENDANCE marcações (qualquer data): null para o financeiro. */
+  /**
+   * Últimas STUDENT_RECENT_ATTENDANCE marcações (qualquer data, também de chamada ainda aberta):
+   * null para o financeiro.
+   */
   recent: StudentAttendanceItem[] | null;
 };
 
@@ -200,20 +214,23 @@ export type StudentAttendance = {
 const SESSION_COLUMNS =
   "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
 
-/** Alunos da lista principal de cada turma na data (matrícula cobrindo a data). */
+/**
+ * Alunos de cada turma que podem estar na lista principal na data (matrícula cobrindo a data e
+ * treinando hoje), com a situação de hoje. Falta a situação na hora de cada aula (inMainRoll).
+ */
 async function rollMembersOn(
   supabase: SupabaseServerClient,
   academyId: string,
   classIds: readonly string[],
   isoDate: string,
-): Promise<Map<string, Set<string>>> {
-  const members = new Map<string, Set<string>>();
+): Promise<Map<string, Map<string, StudentStatus>>> {
+  const members = new Map<string, Map<string, StudentStatus>>();
   if (classIds.length === 0) return members;
   const rows = await fetchAllRows(
     (from, to) =>
       supabase
         .from("class_enrollments")
-        .select("id, class_id, student_id, students!inner(id)", { count: "exact" })
+        .select("id, class_id, student_id, students!inner(id, status)", { count: "exact" })
         .eq("academy_id", academyId)
         .in("class_id", [...classIds])
         .lte("starts_on", isoDate)
@@ -224,13 +241,45 @@ async function rollMembersOn(
         .range(from, to),
     SLOTS_ERROR,
   );
-  // Set: rematricular no mesmo dia pode sobrepor matrículas do mesmo aluno.
+  // Map: rematricular no mesmo dia pode sobrepor matrículas do mesmo aluno.
   for (const row of rows) {
-    const set = members.get(row.class_id) ?? new Set<string>();
-    set.add(row.student_id);
-    members.set(row.class_id, set);
+    const byStudent = members.get(row.class_id) ?? new Map<string, StudentStatus>();
+    byStudent.set(row.student_id, row.students.status);
+    members.set(row.class_id, byStudent);
   }
   return members;
+}
+
+/**
+ * Mudanças de situação dos alunos da academia a partir de `since`, por aluno, da mais antiga para
+ * a mais nova: é o que statusOn precisa para as aulas que começaram dali em diante.
+ */
+async function statusChangesSince(
+  supabase: SupabaseServerClient,
+  academyId: string,
+  since: string,
+  errorMessage: string,
+): Promise<Map<string, StatusChange[]>> {
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("student_status_events")
+        // Sem "reason": ninguém tem SELECT nessa coluna.
+        .select("id, student_id, from_status, changed_at", { count: "exact" })
+        .eq("academy_id", academyId)
+        .gte("changed_at", since)
+        .order("changed_at")
+        .order("id")
+        .range(from, to),
+    errorMessage,
+  );
+  const changes = new Map<string, StatusChange[]>();
+  for (const row of rows) {
+    const list = changes.get(row.student_id) ?? [];
+    list.push({ from: row.from_status, changedAt: row.changed_at });
+    changes.set(row.student_id, list);
+  }
+  return changes;
 }
 
 /**
@@ -313,8 +362,10 @@ export async function listDaySlots(
 
   const withCounts = can.seeAttendanceDetails(opts.role);
   const sessionIds = merged.flatMap((s) => (s.session ? [s.session.id] : []));
-  const [members, marks] = await Promise.all([
+  const firstStart = new Date(Math.min(...merged.map((s) => Date.parse(s.startsAt)))).toISOString();
+  const [members, changes, marks] = await Promise.all([
     rollMembersOn(supabase, academyId, [...new Set(merged.map((s) => s.classId))], isoDate),
+    statusChangesSince(supabase, academyId, firstStart, SLOTS_ERROR),
     withCounts
       ? attendanceCountsBySession(supabase, academyId, sessionIds, SLOTS_ERROR)
       : Promise.resolve(null),
@@ -322,7 +373,10 @@ export async function listDaySlots(
   const today = todayIn(timeZone, now);
 
   const slots = merged.map((slot) => {
-    const roll = members.get(slot.classId) ?? new Set<string>();
+    const roll = new Set<string>();
+    for (const [id, status] of members.get(slot.classId) ?? []) {
+      if (inMainRoll(status, statusOn(status, changes.get(id), slot.startsAt))) roll.add(id);
+    }
     const sessionMarks = slot.session ? marks?.get(slot.session.id) : undefined;
     return {
       ...slot,
@@ -450,7 +504,7 @@ export async function getSessionRoll(
   if (error) throw new Error(ROLL_ERROR);
   if (!s) return null;
 
-  const [enrolled, marks, instructorOptions, { timezone }] = await Promise.all([
+  const [enrolled, marks, changes, instructorOptions, { timezone }] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
@@ -477,13 +531,17 @@ export async function getSessionRoll(
           .range(from, to),
       ROLL_ERROR,
     ),
+    statusChangesSince(supabase, academyId, s.starts_at, ROLL_ERROR),
     listInstructorOptions(academyId),
     getAcademySettings(academyId),
   ]);
 
   const roll = buildRoll({
     sessionDate: s.session_date,
-    enrolled: enrolled.map((e) => toRollStudentInput(e.students)),
+    enrolled: enrolled.map((e) => ({
+      ...toRollStudentInput(e.students),
+      statusOnClass: statusOn(e.students.status, changes.get(e.students.id), s.starts_at),
+    })),
     marks: marks.map((m) => ({
       student: toRollStudentInput(m.students),
       status: m.status,
@@ -495,7 +553,7 @@ export async function getSessionRoll(
     durationMinutes: s.duration_minutes,
     status: s.status,
   };
-  const permissions = rollPermissions(opts.role, session, roll.counts.marked, now);
+  const permissions = rollPermissions(opts.role, session, now);
   const startTime = formatTimeInZone(s.starts_at, timezone);
 
   return {

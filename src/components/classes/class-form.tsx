@@ -3,7 +3,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LoaderCircle, Plus, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, startTransition, useActionState, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { get, useFieldArray, useForm, useWatch } from "react-hook-form";
 
@@ -12,7 +19,11 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { AUDIENCE_LABELS, CLASS_AUDIENCES } from "@/lib/classes/domain";
-import { type ClassFormValues, INACTIVE_DEFAULT_INSTRUCTOR_HINT } from "@/lib/classes/form-data";
+import {
+  CLASS_VERSION_FIELD,
+  type ClassFormValues,
+  INACTIVE_DEFAULT_INSTRUCTOR_HINT,
+} from "@/lib/classes/form-data";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { CLASS_LIMITS, classSchema } from "@/lib/validations/classes";
 
@@ -33,6 +44,8 @@ type Props = {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   /** Valores iniciais (classFormDefaults na edição). */
   defaults: ClassFormValues;
+  /** Na edição, a turma de onde saíram os `defaults` (classVersion). */
+  version?: string;
   /** Professores ATIVOS (listInstructorOptions). */
   instructors: readonly { id: string; fullName: string }[];
   /** O professor padrão gravado ficou inativo: o select começa vazio e o aviso aparece. */
@@ -62,6 +75,7 @@ export function ClassForm({
   mode,
   action,
   defaults,
+  version,
   instructors,
   inactiveDefaultInstructor = false,
   instructorsHref,
@@ -70,9 +84,13 @@ export function ClassForm({
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
-    settledAction(action),
+    // O nome volta em cada falha: sem um `values` novo, o segundo erro igual não rolava até a mensagem.
+    settledAction(action, ["name"]),
     initialActionState,
   );
+  // A versão de quando o formulário abriu. A página pode se refazer embaixo dele ("Aparece no
+  // site") e trazer a turma já mudada por outra pessoa, mas os campos continuam os da abertura.
+  const [seenVersion] = useState(version);
   const formRef = useRef<HTMLFormElement>(null);
   const addRowRef = useRef<HTMLButtonElement>(null);
   const form = useForm<ClassFormValues>({
@@ -168,6 +186,9 @@ export function ClassForm({
       }}
     >
       <FormMessage state={state} />
+      {seenVersion === undefined ? null : (
+        <input type="hidden" name={CLASS_VERSION_FIELD} value={seenVersion} />
+      )}
 
       <Field
         label="Nome da turma"
@@ -281,7 +302,7 @@ export function ClassForm({
       <fieldset className="grid gap-3">
         <legend className="text-base font-semibold">Grade semanal</legend>
         <p className="text-muted-foreground -mt-1 text-sm">
-          Cada horário vira uma aula na tela Chamada, no horário local da academia.
+          Cada horário vira uma aula na tela Frequência, no horário local da academia.
           {mode === "edit" ? " Mudar a grade não altera as aulas que já aconteceram." : null}
         </p>
 

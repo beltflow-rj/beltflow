@@ -4,7 +4,8 @@ import { isMinor, type StudentStatus } from "@/lib/students/domain";
 
 // Lista da chamada de uma aula: quem estava matriculado na data, quem foi marcado e o que cada
 // papel pode fazer. Sem dependência de servidor (testado em tests/unit/classes-roll.test.ts).
-// O banco é a autoridade: estas regras espelham record_attendance, close_session e cancel_session.
+// O banco é a autoridade: estas regras espelham record_attendance, close_session, cancel_session e
+// reopen_session.
 
 /** Aluno como a chamada precisa (a data de nascimento fica no servidor: só vai o "Menor"). */
 export type RollStudentInput = {
@@ -14,6 +15,12 @@ export type RollStudentInput = {
   birthDate: string;
   status: StudentStatus;
   archived: boolean;
+};
+
+/** Aluno matriculado na data, com a situação dele na hora da aula (statusOn). */
+export type RollEnrolledInput = RollStudentInput & {
+  /** Ausente: a mesma de hoje. */
+  statusOnClass?: StudentStatus;
 };
 
 /** Linha de attendance com o aluno. */
@@ -50,16 +57,19 @@ export type RollCounts = {
   excused: number;
   /** Total de marcações gravadas na aula (qualquer aluno). */
   marked: number;
-  /** Tamanho da lista principal (experimental e ativo): quem leva falta ao fechar. */
+  /** Tamanho da lista principal (inMainRoll): quem leva falta ao fechar. */
   rollSize: number;
   /** Alunos da lista principal sem marcação ("Sem marcação"). */
   unmarked: number;
 };
 
 export type RollGroups = {
-  /** Matriculados na data, não arquivados, experimental ou ativo. */
+  /** Matriculados na data, não arquivados, experimental ou ativo, hoje e na hora da aula. */
   main: RollStudent[];
-  /** Matriculados na data, não arquivados, afastados (on_leave): grupo "Afastados", recolhido. */
+  /**
+   * Grupo "Afastados", recolhido: matriculados na data, não arquivados, afastados (on_leave) hoje,
+   * ou que treinam hoje mas não treinavam na hora da aula. Nunca levam falta ao fechar.
+   */
   onLeave: RollStudent[];
   /** Presenças avulsas (sem matrícula na turma na data). Só "Presente" ou "Remover avulso". */
   dropIns: RollStudent[];
@@ -73,6 +83,35 @@ export type RollGroups = {
 };
 
 const ROLL_STATUSES: readonly StudentStatus[] = ["experimental", "active"];
+
+/** Mudança de situação de um aluno (student_status_events). `from` nulo: é o cadastro dele. */
+export type StatusChange = { from: StudentStatus | null; changedAt: string };
+
+/**
+ * Situação do aluno no instante `at`, espelho de
+ * `coalesce(private.student_status_at(aluno, at), situação de hoje)`. `changes` são as mudanças do
+ * aluno, da mais antiga para a mais nova. Bastam as que vieram a partir de `at`: a primeira delas
+ * diz qual era a situação até ali. Sem nenhuma, ou quando a primeira é o próprio cadastro, vale a
+ * de hoje.
+ */
+export function statusOn(
+  status: StudentStatus,
+  changes: readonly StatusChange[] | undefined,
+  at: string,
+): StudentStatus {
+  const instant = new Date(at).getTime();
+  const next = changes?.find((change) => new Date(change.changedAt).getTime() >= instant);
+  return next?.from ?? status;
+}
+
+/**
+ * O aluno está na lista principal, a de quem leva falta ao fechar (close_session)? Só quem treina
+ * hoje (quem saiu depois da aula não leva falta) E treinava na hora da aula (quem voltou depois
+ * dela também não).
+ */
+export function inMainRoll(status: StudentStatus, statusOnClass: StudentStatus): boolean {
+  return ROLL_STATUSES.includes(status) && ROLL_STATUSES.includes(statusOnClass);
+}
 
 const byName = (a: RollStudent, b: RollStudent) =>
   a.fullName.localeCompare(b.fullName, "pt-BR", { sensitivity: "base" }) ||
@@ -103,7 +142,7 @@ function toRollStudent(
  */
 export function buildRoll(input: {
   sessionDate: string;
-  enrolled: readonly RollStudentInput[];
+  enrolled: readonly RollEnrolledInput[];
   marks: readonly RollMarkInput[];
 }): RollGroups {
   const { sessionDate } = input;
@@ -117,9 +156,10 @@ export function buildRoll(input: {
   const placed = new Set<string>();
   for (const student of input.enrolled) {
     if (placed.has(student.id) || student.archived) continue;
-    const group = ROLL_STATUSES.includes(student.status)
+    const trainsToday = ROLL_STATUSES.includes(student.status);
+    const group = inMainRoll(student.status, student.statusOnClass ?? student.status)
       ? main
-      : student.status === "on_leave"
+      : trainsToday || student.status === "on_leave"
         ? onLeave
         : null;
     if (!group) continue;
@@ -184,22 +224,26 @@ export type RollPermissions = {
   canEdit: boolean;
   /** "Fechar chamada" (close_session): editável e ainda aberta. */
   canClose: boolean;
-  /** "Cancelar aula" (cancel_session): editável, aberta e SEM nenhuma marcação. */
+  /**
+   * "Cancelar aula" (cancel_session): editável e aberta. O banco ainda exige que não haja nenhuma
+   * marcação; quem confere isso é a tela, pelo que está nela agora: apagar a última marcação traz
+   * o botão de volta sem recarregar.
+   */
   canCancel: boolean;
+  /** "Reabrir aula" (reopen_session): cancelada, com os papéis e o prazo do cancelamento. */
+  canReopen: boolean;
   /** Trocar o professor (set_session_instructor): mesma regra de canEdit. */
   canChangeInstructor: boolean;
   readOnlyReason: RollReadOnlyReason | null;
 };
 
 /**
- * O que o papel pode fazer na chamada agora. Espelho das RPCs: aula cancelada não aceita nada;
- * o professor só mexe até 48 h depois do fim da aula (aberta ou fechada); dono e admin sempre.
- * `markCount` é o total de marcações gravadas (cancelar exige zero).
+ * O que o papel pode fazer na chamada agora. Espelho das RPCs: aula cancelada só aceita ser
+ * reaberta; o professor só mexe até 48 h depois do fim da aula; dono e admin sempre.
  */
 export function rollPermissions(
   role: AcademyRole,
   session: { startsAt: string | Date; durationMinutes: number; status: SessionStatus },
-  markCount: number,
   now: Date = new Date(),
 ): RollPermissions {
   const canEdit = canEditSession(role, session, now);
@@ -213,7 +257,9 @@ export function rollPermissions(
   return {
     canEdit,
     canClose: canEdit && session.status === "open",
-    canCancel: canEdit && session.status === "open" && markCount === 0,
+    canCancel: canEdit && session.status === "open",
+    canReopen:
+      session.status === "cancelled" && canEditSession(role, { ...session, status: "open" }, now),
     canChangeInstructor: canEdit,
     readOnlyReason,
   };

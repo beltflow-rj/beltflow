@@ -14,7 +14,7 @@ import {
   type Placement,
 } from "@/lib/championships/domain";
 import { addDaysIso } from "@/lib/classes/domain";
-import { ACADEMY_ASSETS_BUCKET, isCertificateLogoPath, toSnapshot } from "@/lib/data/certificates";
+import { isCertificateLogoPath, readCertificateLogo, toSnapshot } from "@/lib/data/certificates";
 import { isUuid } from "@/lib/data/classes";
 import { dbErrorKey } from "@/lib/errors";
 import { BELT_LABELS, todayIn } from "@/lib/students/domain";
@@ -67,6 +67,9 @@ export type PortalOverview = {
     absent30d: number;
     /** Percentual (0 a 100) dos últimos 30 dias; null sem aula marcada no período. */
     rate30d: number | null;
+    /** 90 dias, com a mesma regra do percentual (só aula com a chamada fechada). */
+    present90d: number;
+    absent90d: number;
     rate90d: number | null;
   };
   /** Semanas seguidas com treino, calculadas dos dados reais; 0 = nenhuma (a tela não mostra). */
@@ -99,6 +102,8 @@ type OverviewRow = {
   present_30d: number | null;
   absent_30d: number | null;
   attendance_rate_30d: number | null;
+  present_90d: number | null;
+  absent_90d: number | null;
   attendance_rate_90d: number | null;
   weeks_streak: number | null;
   next_class_name: string | null;
@@ -126,6 +131,8 @@ export function mapOverview(r: OverviewRow): PortalOverview {
       present30d: r.present_30d ?? 0,
       absent30d: r.absent_30d ?? 0,
       rate30d: r.attendance_rate_30d,
+      present90d: r.present_90d ?? 0,
+      absent90d: r.absent_90d ?? 0,
       rate90d: r.attendance_rate_90d,
     },
     weeksStreak: r.weeks_streak ?? 0,
@@ -444,23 +451,17 @@ export async function getPortalCertificateSnapshot(
   };
 }
 
-/** Teto do logo lido do Storage (o mesmo da rota da equipe). */
-const LOGO_READ_MAX_BYTES = 2 * 1024 * 1024;
-
 /**
  * Bytes do logo gravado no snapshot, lidos do bucket privado com a sessão da conta do portal. A
  * policy academy_assets_portal_select (20261226000100_portal.sql, seção 9) deixa a conta ler SÓ o
  * logo do snapshot de um certificado ativo de um aluno que ela vê. Caminho fora do formato, arquivo
  * ausente ou recusado: o certificado sai sem logo (como na rota da equipe), nunca com outro.
+ * Storage fora do ar lança, e a rota responde 503.
  */
 export async function getPortalCertificateLogo(path: string | null): Promise<Uint8Array | null> {
   if (!path) return null;
   const academyId = path.split("/", 1)[0] ?? "";
-  if (!isCertificateLogoPath(academyId, path)) return null;
-  const supabase = await createClient();
-  const { data, error } = await supabase.storage.from(ACADEMY_ASSETS_BUCKET).download(path);
-  if (error || !data || data.size > LOGO_READ_MAX_BYTES) return null;
-  return new Uint8Array(await data.arrayBuffer());
+  return isCertificateLogoPath(academyId, path) ? readCertificateLogo(path) : null;
 }
 
 // ------------------------------------------------------------------ Horários

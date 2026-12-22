@@ -10,7 +10,8 @@ import { ATTENDANCE_STATUSES, type AttendanceStatus } from "@/lib/classes/domain
 //   a MESMA marcação ("Tentar de novo", reenvio depois de recarregar) leva o mesmo. O banco ignora,
 //   por aula, aluno e aba, a marcação com seq menor ou igual ao último aplicado;
 // - fila guardada: as marcações ainda a caminho de cada chamada, para recomeçar o envio depois de
-//   recarregar a página. Só a conta que as fez as manda.
+//   recarregar a página. Só a conta que as fez as manda. O rótulo da aula vai junto (turma, dia e
+//   horário, sem nome de aluno), para o aviso do topo dizer de qual chamada elas são.
 // Com o sessionStorage fora do ar (modo privado antigo, cota cheia), tudo continua na memória da
 // página: a ordem dentro da página vale, só não sobrevive a recarregar.
 
@@ -34,6 +35,12 @@ export type PersistedMark = {
   /** Avulso incluído agora: o retrato depois de recarregar ainda não o traz, e a linha é refeita. */
   dropIn?: { fullName: string; registrationNumber: number; minor: boolean };
 };
+
+/** A chamada de uma fila guardada, como o aviso a nomeia depois de a página recarregar. */
+export type QueueLabel = { slug: string; title: string; startTime: string; endTime: string };
+
+/** Fila guardada na aba: de quem, de qual chamada e quantas marcações sem confirmação. */
+export type SavedQueue = { userId: string; sessionId: string; label: QueueLabel; marks: number };
 
 const TAB_PREFIX = "beltflow.roll-tab.v1.";
 const QUEUE_PREFIX = "beltflow.roll-queue.v1.";
@@ -88,6 +95,21 @@ function remove(storage: RollStorage | null, key: string): void {
   }
 }
 
+/** As chaves guardadas na aba (vazio sem acesso ao armazenamento). */
+function storedKeys(storage: RollStorage | null): string[] {
+  const keys: string[] = [];
+  if (!storage) return keys;
+  try {
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key) keys.push(key);
+    }
+  } catch {
+    return [];
+  }
+  return keys;
+}
+
 function isSeq(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
@@ -138,17 +160,18 @@ function queueKey(userId: string, sessionId: string): string {
   return `${QUEUE_PREFIX}${userId}.${sessionId}`;
 }
 
-/** Guarda as marcações a caminho da chamada (vazia: apaga). */
+/** Guarda as marcações a caminho da chamada, com o rótulo dela (vazia: apaga). */
 export function saveQueue(
   storage: RollStorage | null,
   userId: string,
   sessionId: string,
   marks: readonly PersistedMark[],
   now: number,
+  label?: QueueLabel,
 ): void {
   const key = queueKey(userId, sessionId);
   if (marks.length === 0) remove(storage, key);
-  else write(storage, key, { savedAt: now, marks });
+  else write(storage, key, { savedAt: now, label, marks });
 }
 
 function parseMark(value: unknown): PersistedMark | null {
@@ -176,6 +199,36 @@ function parseMark(value: unknown): PersistedMark | null {
   return mark;
 }
 
+function parseLabel(value: unknown): QueueLabel | null {
+  if (!value || typeof value !== "object") return null;
+  const { slug, title, startTime, endTime } = value as Record<string, unknown>;
+  return typeof slug === "string" &&
+    typeof title === "string" &&
+    typeof startTime === "string" &&
+    typeof endTime === "string"
+    ? { slug, title, startTime, endTime }
+    : null;
+}
+
+/** A fila como foi guardada; null: vencida (QUEUE_MAX_AGE_MS) ou com defeito. */
+function parseQueue(
+  value: object,
+  now: number,
+): { marks: PersistedMark[]; label: QueueLabel | null } | null {
+  const { savedAt, marks, label } = value as Record<string, unknown>;
+  if (typeof savedAt !== "number" || !Array.isArray(marks) || now - savedAt > QUEUE_MAX_AGE_MS) {
+    return null;
+  }
+  const byStudent = new Map<string, PersistedMark>();
+  for (const raw of marks) {
+    const mark = parseMark(raw);
+    if (!mark) continue;
+    const seen = byStudent.get(mark.studentId);
+    if (!seen || seen.seq < mark.seq) byStudent.set(mark.studentId, mark);
+  }
+  return { marks: [...byStudent.values()], label: parseLabel(label) };
+}
+
 /**
  * As marcações guardadas da chamada, do usuário. Vencida (QUEUE_MAX_AGE_MS) ou com defeito: nada (e
  * apaga). Um aluno aparece uma vez só (vale o maior seq).
@@ -189,19 +242,26 @@ export function loadQueue(
   const key = queueKey(userId, sessionId);
   const value = read(storage, key);
   if (!value || typeof value !== "object") return [];
-  const { savedAt, marks } = value as { savedAt?: unknown; marks?: unknown };
-  if (typeof savedAt !== "number" || !Array.isArray(marks) || now - savedAt > QUEUE_MAX_AGE_MS) {
-    remove(storage, key);
-    return [];
-  }
-  const byStudent = new Map<string, PersistedMark>();
-  for (const raw of marks) {
-    const mark = parseMark(raw);
-    if (!mark) continue;
-    const seen = byStudent.get(mark.studentId);
-    if (!seen || seen.seq < mark.seq) byStudent.set(mark.studentId, mark);
-  }
-  return [...byStudent.values()];
+  const queue = parseQueue(value, now);
+  if (!queue) remove(storage, key);
+  return queue?.marks ?? [];
+}
+
+/**
+ * As filas guardadas nesta aba que ainda valem, de qualquer conta, para o aviso contar o que ficou
+ * sem confirmação quando a página recarregou. Só lê: a vencida sai quando a chamada dela abre
+ * (loadQueue). Fica de fora a que não diz de qual chamada é (guardada por uma versão anterior).
+ */
+export function savedQueues(storage: RollStorage | null, now: number): SavedQueue[] {
+  return storedKeys(storage).flatMap((key) => {
+    if (!key.startsWith(QUEUE_PREFIX)) return [];
+    const [userId = "", sessionId = ""] = key.slice(QUEUE_PREFIX.length).split(".");
+    const value = read(storage, key);
+    if (!UUID.test(sessionId) || !value || typeof value !== "object") return [];
+    const queue = parseQueue(value, now);
+    if (!queue?.label || queue.marks.length === 0) return [];
+    return [{ userId, sessionId, label: queue.label, marks: queue.marks.length }];
+  });
 }
 
 /**
@@ -209,17 +269,7 @@ export function loadQueue(
  * sai com a sessão de quem entrou depois na mesma aba.
  */
 export function purgeOtherUsers(storage: RollStorage | null, userId: string): void {
-  if (!storage) return;
-  const keys: string[] = [];
-  try {
-    for (let i = 0; i < storage.length; i += 1) {
-      const key = storage.key(i);
-      if (key) keys.push(key);
-    }
-  } catch {
-    return;
-  }
-  for (const key of keys) {
+  for (const key of storedKeys(storage)) {
     const owner = key.startsWith(TAB_PREFIX)
       ? key.slice(TAB_PREFIX.length)
       : key.startsWith(QUEUE_PREFIX)

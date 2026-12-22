@@ -5,6 +5,8 @@ import {
   classErrorKey,
   classFormDefaults,
   classValidationError,
+  classVersion,
+  submittedClassVersion,
 } from "@/lib/classes/form-data";
 import { classSchema } from "@/lib/validations/classes";
 
@@ -77,20 +79,64 @@ describe("classValidationError", () => {
   });
 });
 
-describe("classFormDefaults", () => {
-  const source = {
-    name: "Kids — 6 a 11 anos",
-    audience: "kids" as const,
-    minAge: 6,
-    maxAge: 11,
-    capacity: null,
-    defaultInstructor: { id: INSTRUCTOR, active: true },
-    schedules: [
-      { weekday: 2, startTime: "17:30", durationMinutes: 60 },
-      { weekday: 4, startTime: "17:30", durationMinutes: 60 },
-    ],
-  };
+const source = {
+  name: "Kids — 6 a 11 anos",
+  audience: "kids" as const,
+  minAge: 6,
+  maxAge: 11,
+  capacity: null,
+  defaultInstructor: { id: INSTRUCTOR, active: true },
+  schedules: [
+    { weekday: 2, startTime: "17:30", durationMinutes: 60 },
+    { weekday: 4, startTime: "17:30", durationMinutes: 60 },
+  ],
+};
 
+describe("classVersion: a turma mudou depois que a tela abriu?", () => {
+  it("cada coisa que save_class regrava muda o texto", () => {
+    const [tuesday, thursday] = source.schedules;
+    const changed: Partial<Parameters<typeof classVersion>[0]>[] = [
+      { name: "Kids" },
+      { audience: "all" },
+      { minAge: 5 },
+      { minAge: null },
+      { maxAge: 12 },
+      { capacity: 11 },
+      { defaultInstructor: null },
+      { defaultInstructor: { id: INSTRUCTOR.replace(/1$/, "2"), active: true } },
+      // O horário que outra pessoa incluiu, tirou, mudou de hora ou de duração.
+      { schedules: [...source.schedules, { weekday: 6, startTime: "10:00", durationMinutes: 60 }] },
+      { schedules: [tuesday!] },
+      { schedules: [tuesday!, { ...thursday!, startTime: "18:00" }] },
+      { schedules: [tuesday!, { ...thursday!, durationMinutes: 90 }] },
+      { schedules: [] },
+    ];
+    const versions = changed.map((over) => classVersion({ ...source, ...over }));
+    expect(new Set([classVersion(source), ...versions]).size).toBe(changed.length + 1);
+  });
+
+  it("não muda com a ordem da grade, nem com o professor que ficou inativo", () => {
+    expect(classVersion({ ...source, schedules: source.schedules.toReversed() })).toBe(
+      classVersion(source),
+    );
+    expect(classVersion({ ...source, defaultInstructor: { id: INSTRUCTOR, active: false } })).toBe(
+      classVersion(source),
+    );
+  });
+
+  it("o formulário salvo sem mudança dá o mesmo texto da turma lida", () => {
+    for (const cls of [
+      source,
+      { ...source, defaultInstructor: null, minAge: null, capacity: 20 },
+    ]) {
+      const { values: v } = classFormDefaults(cls);
+      const sent = classSchema.parse({ ...v, schedules: JSON.stringify(v.schedules) });
+      expect(submittedClassVersion(sent)).toBe(classVersion(cls));
+    }
+  });
+});
+
+describe("classFormDefaults", () => {
   it("vira texto para os inputs, e a grade no formato do schema", () => {
     const { values: v, inactiveDefaultInstructor } = classFormDefaults(source);
     expect(inactiveDefaultInstructor).toBe(false);

@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { searchDropInCandidatesAction } from "@/features/attendance/actions";
 import type { DropInCandidate } from "@/lib/classes/results";
 import { SEARCH_QUERY_MAX, studentSearchTerm } from "@/lib/classes/search";
+import { failedReadMessage } from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +25,8 @@ type SearchState =
   | { status: "done"; students: DropInCandidate[] }
   | { status: "error"; message: string };
 
-function statusText(search: SearchState, visible: number): string {
+/** O que a busca diz embaixo do campo (`visible`: resultados que ainda não estão na chamada). */
+export function searchStatusText(search: SearchState, visible: number): string {
   switch (search.status) {
     case "idle":
       return "";
@@ -37,7 +39,7 @@ function statusText(search: SearchState, visible: number): string {
         return visible === 1 ? "1 aluno encontrado." : `${visible} alunos encontrados.`;
       return search.students.length > 0
         ? "Os alunos encontrados já estão na chamada."
-        : "Nenhum aluno encontrado.";
+        : "Nenhum aluno encontrado fora da lista. Veja se ele já está na turma ou em Afastados. Aluno inativo não aparece aqui: o dono ou um administrador pode ativar na ficha dele.";
   }
 }
 
@@ -118,8 +120,8 @@ export function RollDropInSearch({
         next = result.ok
           ? { status: "done", students: result.students }
           : { status: "error", message: result.error };
-      } catch {
-        next = { status: "error", message: SEARCH_FAILED };
+      } catch (error) {
+        next = { status: "error", message: failedReadMessage(error, SEARCH_FAILED) };
       }
       // Uma busca mais nova já saiu: esta resposta não vale mais.
       if (sequence.current === current) setSearch(next);
@@ -137,7 +139,7 @@ export function RollDropInSearch({
     search.status === "done" && !blocked ? search.students.filter((s) => !exclude.has(s.id)) : [];
   // Bloqueada, a busca não mostra "Buscando…" de um pedido que espera na fila do Next: o motivo
   // aparece no lugar da dica do campo.
-  const status = blocked ? "" : statusText(search, visible.length);
+  const status = blocked ? "" : searchStatusText(search, visible.length);
 
   return (
     <div className="grid gap-3">

@@ -22,8 +22,9 @@ export type HomeHighlight = {
   description: string;
   action: HomeHighlightAction | null;
   /**
-   * Atalho discreto ao lado da ação principal (nunca laranja). Hoje só para o financeiro com um
-   * aviso urgente: "Ver mensalidades", para registrar um pagamento em 4 toques (Sprint 10c, A6).
+   * Atalho discreto ao lado da ação principal (nunca laranja): "Ver mensalidades" para o financeiro
+   * com um aviso urgente, para registrar um pagamento em 4 toques (Sprint 10c, A6); e o aviso mais
+   * urgente, quando as chamadas de outros dias tomam a frente dele.
    */
   secondary?: { href: string; label: string };
   pose: BeltinhoPose;
@@ -53,12 +54,21 @@ type Paths = {
 /** O aviso mais urgente que o papel vê (mostUrgent) e quantos estão abertos. */
 export type HomeAlerts = { urgent: AlertItem | null; total: number };
 
+/** "1 chamada de outro dia continua aberta. Feche-a…": o que falta e o que acontece ao fechar. */
+function openSessionsText(count: number): string {
+  return count === 1
+    ? "1 chamada de outro dia continua aberta. Feche-a para a aula contar na frequência: quem ficou sem marcação leva falta."
+    : `${count} chamadas de outros dias continuam abertas. Feche-as para as aulas contarem na frequência: quem ficou sem marcação leva falta.`;
+}
+
 /**
- * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta (continuar,
- * é trabalho começado); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis;
- * depois a próxima aula de hoje (ou a que está acontecendo) para abrir; sem aula por vir, a
- * frequência do dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem
- * aviso, o cartão leva às mensalidades.
+ * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta de hoje
+ * (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
+ * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
+ * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
+ * aula de hoje (ou a que está acontecendo) para abrir; sem aula por vir, a frequência do dia; sem
+ * aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão leva
+ * às mensalidades.
  */
 export function homeHighlight({
   role,
@@ -67,6 +77,7 @@ export function homeHighlight({
   now,
   paths,
   alerts = null,
+  openSessions = 0,
 }: {
   role: AcademyRole;
   fullName: string;
@@ -75,9 +86,13 @@ export function homeHighlight({
   paths: Paths;
   /** Os avisos abertos (null: não carregou, e o cartão segue sem eles). */
   alerts?: HomeAlerts | null;
+  /** Quantas chamadas de outros dias seguem abertas (as mesmas de "Chamadas em aberto"). */
+  openSessions?: number;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   const takesAttendance = can.takeAttendance(role);
+  // Só o dono e o administrador fecham a chamada de qualquer dia: o aviso é para eles.
+  const openBefore = can.manageClasses(role) ? openSessions : 0;
 
   const open = takesAttendance
     ? slots.find((slot) => slot.action === "continue" && slot.session)
@@ -85,13 +100,31 @@ export function homeHighlight({
   if (open?.session) {
     return {
       title,
-      description: `A chamada de ${open.className} das ${open.startTime} está aberta.`,
+      description: `A chamada de ${open.className} das ${open.startTime} está aberta.${
+        openBefore > 0 ? ` ${openSessionsText(openBefore)}` : ""
+      }`,
       action: { kind: "link", href: paths.roll(open.session.id), label: "Continuar chamada" },
+      ...(openBefore > 0
+        ? { secondary: { href: paths.attendance, label: "Ver as de outros dias" } }
+        : {}),
       pose: "guarda",
     };
   }
 
   const urgent = alerts?.urgent;
+  if (openBefore > 0) {
+    const waiting = urgent ? ` Há também ${countAlerts(alerts?.total ?? 1)} nas Ações.` : "";
+    return {
+      title,
+      description: `${openSessionsText(openBefore)}${waiting}`,
+      action: { kind: "link", href: paths.attendance, label: "Ver as chamadas" },
+      ...(urgent
+        ? { secondary: { href: paths.alert(urgent.id), label: "Ver o aviso mais urgente" } }
+        : {}),
+      pose: "guarda",
+    };
+  }
+
   if (urgent) {
     const others = Math.max(0, (alerts?.total ?? 1) - 1);
     return {

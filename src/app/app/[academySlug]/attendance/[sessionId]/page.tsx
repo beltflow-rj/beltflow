@@ -28,7 +28,7 @@ function withoutFinalPunctuation(text: string): string {
 }
 
 /** Aviso do topo: por que a chamada está só leitura (null quando dá para mexer nela). */
-function ReadOnlyNotice({ roll }: { roll: SessionRoll }) {
+function ReadOnlyNotice({ roll, role }: { roll: SessionRoll; role: AcademyRole }) {
   switch (roll.readOnlyReason) {
     case "cancelled": {
       // O motivo inteiro aqui: no selo do status ele pode quebrar, mas é aqui que se lê com calma.
@@ -36,10 +36,19 @@ function ReadOnlyNotice({ roll }: { roll: SessionRoll }) {
         ? withoutFinalPunctuation(roll.session.cancelReason)
         : "";
       return (
-        <RollNotice tone="warning">
-          {reason ? `Aula cancelada: ${reason}.` : "Aula cancelada."} A chamada fica só para
-          consulta e não conta na frequência.
-        </RollNotice>
+        <>
+          <RollNotice tone="warning">
+            {reason ? `Aula cancelada: ${reason}.` : "Aula cancelada."} A chamada fica só para
+            consulta e não conta na frequência.
+          </RollNotice>
+          {/* O professor fora do prazo não tem o "Reabrir aula": diz a quem pedir. */}
+          {can.takeAttendance(role) && !roll.canReopen ? (
+            <RollNotice tone="info">
+              O prazo de 48 horas para o professor terminou. O dono ou um administrador ainda podem
+              reabrir a aula.
+            </RollNotice>
+          ) : null}
+        </>
       );
     }
     case "correction_window_expired":
@@ -140,7 +149,7 @@ export default async function RollPage({
           canChange={roll.canChangeInstructor}
         />
       </header>
-      <ReadOnlyNotice roll={roll} />
+      <ReadOnlyNotice roll={roll} role={role} />
     </>
   );
 
@@ -180,6 +189,7 @@ export default async function RollPage({
         canEdit={roll.canEdit}
         canClose={roll.canClose}
         canCancel={roll.canCancel}
+        canReopen={roll.canReopen}
         main={roll.main}
         onLeave={roll.onLeave}
         dropIns={roll.dropIns}

@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import type { ClassAudience } from "@/lib/classes/domain";
 import type { ActionState } from "@/lib/forms";
+import type { ClassData } from "@/lib/validations/classes";
 
 // Formulário de turma (cadastro e edição) entre a página, o React Hook Form e saveClassAction.
 // A grade vai num campo só, `schedules`, com a lista em JSON (o mesmo formato que o
@@ -20,6 +21,9 @@ export const CLASS_FORM_FIELDS = [
 ] as const;
 
 export type ClassFormField = (typeof CLASS_FORM_FIELDS)[number];
+
+/** Campo oculto da edição, fora do classSchema: a turma como a tela mostrou (classVersion). */
+export const CLASS_VERSION_FIELD = "seenVersion";
 
 /** Aviso da edição quando o professor padrão gravado ficou inativo (contrato, seção 5.7). */
 export const INACTIVE_DEFAULT_INSTRUCTOR_HINT =
@@ -70,6 +74,35 @@ export type ClassFormSource = {
   defaultInstructor: { id: string; active: boolean } | null;
   schedules: readonly { weekday: number; startTime: string; durationMinutes: number }[];
 };
+
+/**
+ * O que save_class regrava da turma, num texto para comparar: dados iguais dão o mesmo texto, em
+ * qualquer ordem da grade. A edição devolve o texto do que a tela mostrou, e saveClassAction não
+ * grava por cima quando a turma já mudou. Fica de fora o que não é do formulário ("Aparece no
+ * site") e o que save_class já recusa sozinha (professor inativo, turma arquivada).
+ */
+export function classVersion(source: ClassFormSource): string {
+  return JSON.stringify([
+    source.name,
+    source.audience,
+    source.minAge,
+    source.maxAge,
+    source.capacity,
+    source.defaultInstructor?.id ?? null,
+    source.schedules.map((s) => `${s.weekday} ${s.startTime} ${s.durationMinutes}`).sort(),
+  ]);
+}
+
+/** classVersion do que o formulário está mandando gravar (a saída do classSchema). */
+export function submittedClassVersion(data: ClassData): string {
+  return classVersion({
+    ...data,
+    defaultInstructor: data.defaultInstructorId
+      ? { id: data.defaultInstructorId, active: true }
+      : null,
+    schedules: data.schedules.map(({ startsAt, ...s }) => ({ ...s, startTime: startsAt })),
+  });
+}
 
 const text = (value: number | null) => (value === null ? "" : String(value));
 
