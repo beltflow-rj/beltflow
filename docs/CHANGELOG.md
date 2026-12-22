@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado — Sprint 10b, parte 1: preparação da nuvem
+### Adicionado
+- **E-mails do login em português**, com a marca (`supabase/templates/`, ligados no `supabase/config.jsonc`): confirmação de cadastro, senha nova, troca de e-mail e aviso de senha trocada.
+- **SQL de produção** em `supabase/production/` (agendamentos do `pg_cron` e o primeiro Super Admin), conferido por `npm run db:verify-production`.
+- **`npm run cloud:preflight`** (variáveis e migrations antes de publicar, sem imprimir valores), **`npm run cloud:smoke`** (conferência da URL publicada) e **`npm run cloud:backup`** (cópia da nuvem com a contagem tirada do dump).
+- **`docs/CLOUD_RUNBOOK.md`**: o roteiro do dia da subida; `docs/sprints/sprint-10/PR_MAIN.md`: o texto do PR `develop` → `main`.
+### Mudado
+- `backup-local`, `restore-local` e os scripts novos chamam o CLI do Supabase pelo node, sem shell; a restauração mostra só o código do erro e ignora as tabelas de versão do Auth e do Storage quando o backup não as traz.
+
 ## Não lançado — Sprint 10c: ajustes antes do piloto
 ### Adicionado
 - **Matrícula com data retroativa** (A1): dono e admin escolhem "A partir de" ao matricular na turma (página da turma e ficha do aluno), até 30 dias para trás, para lançar aulas que já aconteceram. O professor continua matriculando a partir de hoje. Nas chamadas já fechadas do período, o aluno aparece sem marcação; nenhuma falta é gravada sozinha.

@@ -534,3 +534,13 @@ Plano em `docs/sprints/SPRINT_10B_PLAN.md`, **aprovado pelo fundador com todas a
 | D-10b-5 | PR `develop` → `main`, com proteção nas duas branches; o `main` é só o que está em produção |
 | D-10b-6 | Dados reais só depois do `smoke-cloud` verde, do backup testado e do repositório privado, pela importação da 10a |
 | D-10b-7 | A 10b-1 (preparação no repositório) agora |
+
+## Sprint 10b, parte 1 — preparação da nuvem (decisões tomadas sem o fundador, 21/12/2026, **para o fundador confirmar**)
+Detalhes em `docs/sprints/SPRINT_10B.md`.
+| Tema | Decisão |
+|---|---|
+| Link dos e-mails | Continua o `{{ .ConfirmationURL }}` do Supabase (o mesmo caminho de hoje, coberto pelo E2E). No dia, testar abrindo em outro aparelho; se falhar, trocar pelo link direto do app (`token_hash`) |
+| Senhas e dados reais no dia | Os comandos que pedem a senha do banco e a restauração dos dados reais rodam no terminal do fundador; Claude só lê o resumo |
+| Restauração de teste | No banco local (que já tem o esquema pelas migrations); se o Auth da nuvem for mais novo, num projeto descartável, nunca no `beltflow-dev` |
+| Arquivos do Storage | Fora do backup do banco; no piloto, baixar pelo painel uma vez por mês; rotina automática depois |
+| Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` está quase vazia e precisa ser refeita) |
