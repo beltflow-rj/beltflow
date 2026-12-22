@@ -2,26 +2,46 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 22/12/2026, tarde — **PR #27** (revisão antes do piloto e **Sprint 10d**) mergeado em `develop` (`223a87f`, CI verde; só o check Vercel externo falha). O que falta para o piloto é a **10b-2 (o dia da subida)**, com o fundador: `docs/FOUNDER_CHECKLIST.md` e `docs/CLOUD_RUNBOOK.md`.
+> **Última atualização:** 22/12/2026, tarde — revisão completa deste arquivo, a pedido do fundador, antes de limpar o chat. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 22/12/2026, manhã
+## 0. Onde paramos (leia primeiro) — 22/12/2026, tarde
 
-> **Comece pelas seções 0.4h e 0.4i.** Revisão e Sprint 10d integradas em `develop` pelo PR #27.
+**Em uma frase:** o sistema está pronto para o piloto e só roda no computador; falta colocá-lo na nuvem, com o fundador.
 
-> Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #13: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537` e o do #13). Nenhum PR aberto. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
+| Assunto | Situação |
+|---|---|
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #29) |
+| Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
+| O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
+| Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
+| Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
+| Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-### 0.1 Mapa das branches (20/12: PRs #9 a #13 mergeados)
-| Branch | Onde | Base | Último commit | Situação |
-|---|---|---|---|---|
-| `develop` | remoto e local | — | merge do PR #13 | Sprints 01 a 05, defesa da chamada, 06a, 06b, design v2, 07a e 07b integradas (PRs #4 a #13) |
-| `feature/sprint-06a-certificates`, `feature/sprint-06b-audit` (worktree `C:\Users\lucas\beltflow-06b`), `feature/design-v2`, `feature/sprint-07a-portals`, `feature/sprint-07b-site-crm` | só local | — | — | Já integradas; apagadas no GitHub. Podem ser apagadas aqui (e a worktree removida) quando o fundador quiser |
-- **PRs:** #9 (06a), #10 (06b), #11 (design v2), #12 (07a) e #13 (07b) mergeados em 20/12. O #11 e o #12 receberam um merge do `develop` antes (conflito só no CHANGELOG e na página de Configurações, resolvido como na 07a). Depois de cada merge em `develop`, juntar o `develop` na branch seguinte (merge, sem reescrever histórico).
-- Worktree velho de visualização da Sprint 03 (`.../scratchpad/preview`, commit `39e47d4`) pode ser removido com `git worktree remove`.
-- O check "Vercel" que falha nos PRs é do projeto `vertion-stack/beltflow`; fica com o fundador. A Vercel da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Supabase na nuvem: só ~1 semana antes do piloto.
+**Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez. Ele não autorizou nada além do PR #29.
 
-### 0.2 Entregas concluídas esperando o fundador
+**Se ele pedir "siga o trabalho" sem dizer o quê:** a 10b-2 não começa sem ele. Dá para adiantar as pendências pequenas da seção 11, uma de cada vez, em commits locais.
+
+### 0.1 Mapa das branches e das pastas
+| Branch ou pasta | O que é |
+|---|---|
+| `develop` | Integração, com tudo. Toda branch nova sai daqui |
+| `main` | Só o kit de planejamento. Vira produção na 10b-2, pelo PR descrito em `docs/sprints/sprint-10/PR_MAIN.md` |
+| `feature/social-kit` (pasta `C:\Users\lucas\beltflow-social`) | Instagram, carrosséis e vídeos. **Só local, sem push.** É de outra sessão: não mexer |
+| `wip/handoff` e as referências `refs/backup/*` | Roteiros e versões antigas da revisão. **Só locais, nunca enviar.** Podem ser apagadas, porque o PR #27 já foi mergeado; confirmar antes com o fundador |
+| `backup/10b1-before-key-removal` | Contém uma chave padrão do Supabase local. **Nunca enviar.** Apagar só se o fundador disser que sim |
+| `C:\Users\lucas\beltflow-06b` | Cópia antiga da Sprint 06b, já integrada. Pode sair quando ele quiser |
+| Outras branches `feature/*`, `docs/*` e `fix/*` | Já integradas; são só histórico |
+
+- **Fora do Git, de propósito:** `.impeccable/`, `brand/social/BeltFlow_Social/`, `.env.local` e `backups/`. Nunca adicionar.
+- **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`.
+- **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 6 minutos) e `Database` (uns 30, por causa das 1.036 sabotagens). O check "Vercel" é do projeto externo `vertion-stack/beltflow` e sempre falha: não mexer.
+- **Merge:** `gh pr merge N --merge --match-head-commit <sha>`, só com os dois checks verdes.
+
+> As seções 0.2 a 0.4i contam cada entrega na ordem em que saiu. São **histórico**: o que vale hoje está acima.
+
+### 0.2 Histórico: 06a, 06b e design v2 (integradas em 20/12, PRs #9 a #11)
 - **06a — Certificados.** Relatório `docs/sprints/SPRINT_06A.md`; contrato `docs/sprints/sprint-06/CONTRACT_06A.md`; maquetes aprovadas `docs/design/certificado/`; capturas `docs/sprints/sprint-06/captures/`. PDF na hora (pdfkit 0.21, Manrope estática em `brand/fonts/`), 3 modelos (`classic`, `modern`, `minimal`, um arquivo por modelo em `src/lib/certificates/templates/`), o dono edita o modelo, emissão um a um e em lote, cancelamento com motivo, interruptor de graus na `/platform`. Migrations `20261224000100` a `000500`. Números: 1914 unitários, 1378 pgTAP, 130 mutações, 81 sabotagens, E2E 120 + 1 pulado duas vezes. Decisões a confirmar em `DECISIONS.md` (interpretação da D-S6-3, marca de graus vale na emissão, ninguém emite o próprio certificado, academia não pode mais ser apagada, paleta e cor padrão).
 - **06b — Histórico de alterações** (na worktree). Relatório `docs/sprints/SPRINT_06B.md` (nela); contrato `docs/sprints/sprint-06/CONTRACT_06B.md`. `audit_logs` sem leitura direta; só o dono, pela RPC `audit_feed` e pela tela Configurações → Histórico de alterações; mapa de campos com negação por padrão (teste estático `tests/unit/audit-map.test.ts` falha se uma tabela auditada ficar fora). Migration `20261225000100`. Números: 1951 unitários, 1451 pgTAP, 106 sabotagens, 141 mutações, 8,9 ms com 100 mil linhas, E2E 128 + 9 pulados (por projeto, de propósito) duas vezes. Decisões a confirmar no relatório (nomes de pessoas só "alterado"; "Equipe BeltFlow" para quem é de fora; agrupamento dos tipos).
 - **Design v2 claro.** Relatório `docs/sprints/DESIGN_V2_REPORT.md`; direção e peças `docs/design/DESIGN_V2.md`; capturas `docs/design/v2-implementation/` (por frente, `compartilhado/`, `claro/`); regras comuns `docs/design/v2-implementation/BRIEF_TELAS.md`. Barra lateral (folha abaixo de 1024 px), nomes "Visão geral", "Frequência", "Graduações", laranja `#E45735` só na ação principal, Beltinho no cartão de destaque. **Pedido do fundador depois:** blocos escuros viraram claros (branco a azul muito claro, linhas finas; azul-marinho só em detalhes). Peças: `AppShell`, `PageHeader`/`ActionLink`, `HighlightCard` (`compact`, `orange`), `StatCard`, `SectionCard`, `StatusPill`, `Beltinho`, `Sheet`, faixa única no `BeltChip`, `SubmitButton` em pílula, `SwitchTrack`. Números: 1958 unitários, E2E 120 + 1 pulado duas vezes. Fora por falta de dado real: formas de pagamento, gráficos históricos, "Frequência %", "Treinos", "Ações do dia", faixa na chamada; tema escuro depois.
@@ -29,6 +49,13 @@
 ### 0.3 Instagram @beltflow (pedido do fundador, 19/12)
 - Peças em `brand/social/instagram/` (commit `1b8422d`, na branch da 07a): foto de perfil (3 opções; **recomendada a A**, busto do Beltinho no azul tatame), 3 carrosséis de 7 slides para fixar (apresentação; "a folha de chamada pode se aposentar"; "quem gradua é o mestre"), `LEGENDAS.md`, `PERFIL.md` (bio de 142 caracteres, nome "BeltFlow | Gestão de academia"), `CRITICA.md`, HTML-fonte e `scripts/render.mjs`. Nada publicado: o fundador posta.
 - **O fundador decide antes de postar:** a resposta para quem mandar "PILOTO" no direct; suavizar ou não "Pensada com a LGPD desde o primeiro dia" e "nada de CPF, RG ou dado de saúde" (revisão jurídica pendente; CPF pode voltar no financeiro); perfil sem link por enquanto.
+
+### 0.3b Carrosséis e vídeos (outra sessão, `feature/social-kit`)
+- Pasta `C:\Users\lucas\beltflow-social`, commits só locais. A sessão "Integrar o manual social do Instagram" cuida disso.
+- **Carrossel de 23/12:** pronto em `C:\Users\lucas\Downloads\CARROSSEL 23-12 - FIXAR`. Falta o fundador confirmar a frase da legenda: "Foi ouvindo um mestre falar dessas perguntas que a BeltFlow começou"; a versão neutra é "Foi de uma conversa com um mestre que a BeltFlow começou". Quem publica é ele.
+- **Skill `beltflow-historinha`:** teasers animados com o Beltinho, de 10 a 60 segundos.
+- **Teaser "De quem é esse chinelo?" (15 s):** guia em `C:\Users\lucas\Downloads\TEASER 2 - CHINELO\GUIA.pdf`. O fundador gera as 7 imagens, começando pelo chinelo com teia e a aranhinha, e manda para conferir naquela sessão.
+- Quando essa branch for para o `develop`, pode dar conflito neste arquivo: vale a versão do `develop`, mais o que for de social.
 
 ### 0.4 Sprint 07a — Portais do aluno e do responsável (CONCLUÍDA; integrada em `develop` pelo PR #12 em 20/12)
 - Relatório `docs/sprints/SPRINT_07A.md`; contrato `docs/sprints/sprint-07/CONTRACT_07A.md`; capturas `docs/sprints/sprint-07/captures/` (sem sufixo = revisão; `-depois` = após as correções).
@@ -122,18 +149,17 @@
 - **Medido:** a planilha do teste (6 alunos) leva no máximo 12 toques fixos mais um por aluno; mil linhas em 2 a 3 s na mediana, com uma gravação isolada de 12 s sem causa achada. Repetir na nuvem (10b-2).
 - **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; três avisos de estrutura do axe (relatório da revisão).
 
-### 0.5 Pendências do fundador (consolidado)
-**Lista atual (22/12/2026): `docs/FOUNDER_CHECKLIST.md`** (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado), mais as decisões R1 a R19 e D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`.
+### 0.5 Pendências do fundador
+**A lista completa, com custos e ordem, é `docs/FOUNDER_CHECKLIST.md`.**
 
-**Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. **Respondida em 21/12/2026: "Confirmo todas"** (registro em `docs/DECISIONS.md`, "Confirmação geral do fundador"). A confirmação de decisões dos itens 1 e 2 abaixo fica resolvida. As recomendações A1, A5, A6 e A7 foram aceitas e viraram a **Sprint 10c (ajustes antes do piloto)**: plano em `docs/sprints/SPRINT_10C_PLAN.md`, com as decisões D-10c-1 a D-10c-4, esperando a aprovação do fundador. Branch prevista: `feature/sprint-10c-pre-pilot`.
-
-1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). A 09a foi integrada pelo PR #17 (`cab190b`). O plano da Sprint 10 foi aprovado em 20/12 com todas as recomendações. A 10a foi integrada pelo PR #19 (`3f64143`) em 21/12. **Agora:** confirmar as decisões da 09a e da 10a (`docs/DECISIONS.md`) e marcar a 10b (nuvem) para uma semana antes do piloto.
-2. Confirmar as decisões novas em `docs/DECISIONS.md` (06a, 06b no relatório dela, design v2, 07a, 07b) e as antigas tomadas sem ele (Sprints 02, 03, defesa da chamada, Sprint 05).
-3. Instagram: escolher a foto, a resposta do direct e as duas frases de LGPD.
-4. Mandar as regras de graduação dele e os exemplos dos próximos modelos de certificado (totalmente personalizáveis).
-5. Jurídico: `docs/legal/DATA_INVENTORY.md` para o amigo e o advogado; textos provisórios do portal.
-6. Habblaud: `npm run mod:install` e `codex:install` em `C:\Users\lucas\habblaud` (o Claude não roda; mexem em permissões e hooks).
-7. Destino dos arquivos pesados do Beltinho (só na máquina; repositório público).
+1. **Domínio** e acesso ao DNS; depois, o **Resend** com o domínio verificado.
+2. **Advogado:** `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
+3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
+4. **Data da subida**, com 3 a 4 horas livres. Perto dela: Supabase (duas organizações, uma Pro e uma Free), Vercel Pro e repositório privado.
+5. **Decisões:** confirmar R1 a R19 e D-10d-1 a D-10d-9; responder P1 a P7 (`docs/DECISIONS.md`). As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
+6. **LGPD:** prazo de 30 dias das cópias, se o disco do computador é cifrado, e se as maquetes de `docs/design/referencias-v2/` não mostram pessoas reais.
+7. **Marca e Instagram:** foto de perfil, resposta do direct e as duas frases de LGPD (`brand/social/instagram/PERFIL.md`); exemplos dos próximos modelos de certificado; destino dos arquivos pesados do Beltinho.
+8. **Fora da BeltFlow:** Habblaud (`npm run mod:install` e `codex:install` em `C:\Users\lucas\habblaud`); o Claude não roda, porque mexe em permissões.
 
 ### 0.6 Como trabalhar com agentes (método que funcionou em 19/12)
 - Um **contrato** por sprint com nomes fixados e **tabela de donos de arquivos**; cada agente só faz `git add <seus arquivos>`.
@@ -145,7 +171,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seções 0.4h, 0.4i e 0.5) do projeto BeltFlow em `C:\Users\lucas\beltflow` e siga o trabalho. Tudo até a Sprint 10d está em `develop`; falta a 10b-2 (o dia da subida), que depende da minha lista."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e siga o trabalho. O código para o piloto está em `develop`; falta a 10b-2 (o dia da subida), que depende da minha lista (seção 0.5)."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -187,71 +213,23 @@
 - **Logins de teste**, só no seed local, todos com a senha `BeltFlow2026`:
   - `superadmin@beltflow.test`: Super Admin da plataforma.
   - Academia Demo (`/app/academia-demo`): `demo.dono@`, `demo.admin@`, `demo.professor@` e `demo.financeiro@beltflow.test`.
+  - Portal da Academia Demo: `demo.aluno@` e `demo.responsavel@beltflow.test`. Aprova graduações: `demo.aprovador@beltflow.test`.
 - **Retomar o ambiente:**
-  1. `git switch feature/sprint-03-classes` (Sprint 03 em andamento; o `develop` tem a Sprint 02)
-  2. `npm install` (a Sprint 02 trouxe `react-hook-form`, `@hookform/resolvers` e `sharp` explícito)
-  3. `npm run db:start`
-  4. `npm run db:reset` (aplica as **5** migrations e o seed de demonstração, que desde a Sprint 03 tem turmas, grade, matrículas e aulas dos últimos 10 dias)
-  5. `npm run dev` (ou `npm run build` + `npm run start`, que é o que o E2E reutiliza na porta 3000)
+  1. `git switch develop` e `git pull`; criar a branch nova a partir dele
+  2. `npm ci` (o `package.json` pede Node 24)
+  3. `npm run db:start`. Mudou modelo de e-mail do Auth ou a pasta do projeto: parar e subir o Supabase de novo
+  4. `npm run db:reset` só quando houver migration nova (aplica as 58 migrations e o seed fictício)
+  5. `npm run dev`, ou `npm run build` e `npm run start` (o E2E reutiliza a porta 3000)
 - **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000) e `npm run test:e2e:safari` (os testes de celular no motor do Safari, `playwright.webkit.config.ts`).
 
 ## 4. Estado do Git e do GitHub
-| Branch | Conteúdo | Situação |
-|---|---|---|
-| `main` | só o kit de planejamento (commit `539f8f4`) | branch padrão do repositório; sem proteção configurada |
-| `develop` | Sprint 01 + identidade v3 + memória do projeto + **Sprint 02** (último merge `d197d48`, PR #4) | integração |
-| `feature/sprint-02-students` | plano + Sprint 02 completa (ver commits abaixo) | mergeada pelo PR #4 em 18/12/2026; continua no GitHub, como as branches dos PRs anteriores |
-| `feature/sprint-01-foundation`, `feature/brand-identity-v3`, `docs/project-memory` | PRs #1, #2 e #3 | mergeados em 18/12/2026 |
-| `chore/project-memory-sync` | atualizações da memória feitas depois de cada merge (`80a34cb`, `790871b`: registro do merge do PR #4) | **local, sem push**; é a base da `feature/sprint-03-classes` e entra no PR da Sprint 03 |
-| `feature/sprint-03-classes` | Sprint 03 em andamento (commits abaixo) | **local, sem push** |
-| `feature/brand-identity-v2` | identidade v2 descartada | só local, nunca publicada (histórico) |
-
-- **Commits da Sprint 02** (em ordem):
-  - `9358fc5` plano;
-  - `f650fea` banco;
-  - `1f17d5b` app (WIP);
-  - `ca2d627` memória na pausa;
-  - `985aa45` RPC atômica de responsável;
-  - `6ac0e65` validações e ações;
-  - `2ed99e0` telas;
-  - `ceb0a80` unitários;
-  - `37cee74` E2E;
-  - `bf71caf` menu e seletor de foto;
-  - `4aa7071` assinatura da imagem;
-  - `ab5fb63` open redirect do login;
-  - `76eef66` migration de endurecimento;
-  - `00df5a9` endurecimento no app;
-  - `49935d2` documentação (relatório, changelog, docs, memória);
-  - `ef0cf76` proposta do plano da Sprint 03;
-  - `a936afd` e `9e2d4e8` registro do push, do PR, do CI e do check da Vercel;
-  - merge `d197d48` no `develop`.
-- **Commits da Sprint 03** (até agora, em ordem):
-  - `87e5fe9` plano aprovado "como proposto" (D-S3-1 a D-S3-10);
-  - `f2608b9` domínio, validações, permissões e mensagens de erro em TypeScript;
-  - `52299ec` banco: migration, tipos, DATABASE.md e teste `db-mirror`;
-  - `9a758fc` pgTAP 12 a 15;
-  - `32c082e` seed;
-  - `ed733a9` decisões de implementação e da revisão do banco.
-  - `ac42234`, `ac4419b`, `3b8e6b0`, `a7bb15f` memória, SECURITY (banco), regra de contas próprias, projeto da Vercel e contratos em `docs/sprints/sprint-03/`;
-  - `510b64a` núcleo do app: acesso a dados (`src/lib/data/classes.ts`, `attendance.ts`), ações do servidor, selos de status e helpers com 81 unitários;
-  - `42fb910` memória; `9389358` horário da grade só vira "Não aberta" a partir do dia em que entrou na grade;
-  - `77a608a` scripts: mutação do `db-mirror` e capturas da Sprint 02;
-  - `71f90dd` correções da revisão no acesso a dados e nas ações; `ad643b9` menu e cabeçalho; `d81fede` Chamada, chamada da aula e card do início; `64fc3e7` Turmas; `9bd1f87` ficha do aluno; `1100853` E2E;
-  - `88c5ed6` banco: o financeiro recebe só o percentual de frequência; `2d5e3ae` script de sabotagem do pgTAP; `65fb868` CI roda os dois scripts;
-  - terceira revisão: `dd9cd17` "Sair" só neste aparelho, cookies apagados de verdade, Secure em HTTPS, troca de senha com sessão; `c0a484b` todo formulário guarda o que foi digitado sem conexão e página de erro única; `bfc9e66` chamada (gravação presa explicada, "Na fila", recusa tardia, mitigação da dúvida) e teste de modelo; `1c94885` E2E (gravação presa de 22 s);
-  - segunda revisão: `c2929ff` "Sair" que nunca falha aberto, cookies HttpOnly e Server Actions com a própria sessão; `37baa1b` contraste do botão destrutivo; `e628c02` chamada (fila espera a gravação presa, resultado tardio, lápide do avulso, "Sem confirmação", `beforeunload` global, aviso compacto, erros nos formulários); `39779a8` E2E;
-  - etapa final: `211e010` erros só com chave conhecida, `settleFormAction`, `error.tsx` da academia e `SubmitButton`; `735a9c4` "Sair" por POST nativo; `8db7f3e` id da matrícula fora da ficha; `8bc44c5` telas de turma (horário sem quebra, textos de arquivar, busca); `4dc94f6` chamada (memória da aba, aviso, dúvida, tempo-limite, "Afastados", aviso de horário, foco); `fde273c` coluna do início; `b704fd2` E2E.
-- **CI** (`.github/workflows/ci.yml`): dois jobs.
-  - `app`: lint, typecheck, unit e build.
-  - `database`: Supabase local, migrations, pgTAP e `db lint`.
-  - Passou nos PRs #1, #2 e #3.
-  - No **PR #4** (Sprint 02), os dois jobs passaram nos commits `a936afd` e `9e2d4e8`, o último do PR: `app` em 49 s e `database` em 1 min 16 s.
-  - No `develop`, o CI do merge (`d197d48`) **passou**: `app` em 51 s e `database` em 1 min 44 s.
-- **Vercel:** o projeto da BeltFlow, criado pelo fundador, é https://beltflow-theta.vercel.app/ (publica o `main`). Antes dele, os PRs já mostravam os checks "Vercel" e "Vercel Preview Comments" de um projeto `vertion-stack/beltflow`, com builds falhando sem as variáveis públicas do Supabase (veja a seção 0).
-- **Pendências no GitHub:**
-  - Proteção de `main` e `develop`.
-  - Dependabot alerts. O Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI (`scripts/scan-secrets.mjs`).
-  - Decidir quando promover `develop` para `main`.
+- **Hoje:** o mapa das branches está na seção 0.1. Nenhum PR de código fica aberto depois do #29.
+- **PRs mergeados em `develop`:** #1 Sprint 01; #2 identidade v3; #3 memória; #4 Sprint 02; #5 Sprint 03; #6 Sprint 04; #7 defesa da chamada; #8 Sprint 05; #9 06a; #10 06b; #11 design v2; #12 07a; #13 07b; #14 08a; #15 08b; #17 09a; #19 10a; #21 10c; #23 10b-1; #25 imagens da marca; #27 revisão antes do piloto e 10d (`223a87f`); #29 mensagem da planilha que passa do limite de tempo. Os pares #16, #18, #20, #22, #24, #26 e #28 são só memória.
+- **Commits de cada sprint:** no `git log` e nos relatórios de `docs/sprints/`.
+- **CI** (`.github/workflows/ci.yml`): `app` (procura de segredos, lint, tipos, unitários, mutações do espelho e build) e `database` (migrations, pgTAP, lista do Security Advisor, sabotagens e lint do banco).
+- **Antes de todo push:** `node scripts/scan-secrets.mjs`. O repositório é público.
+- **Vercel:** https://beltflow-theta.vercel.app/ é o projeto da BeltFlow e publica o `main`, que ainda só tem o kit. O Claude não mexe na Vercel.
+- **Pendências no GitHub** (com o fundador, na 10b-2): repositório privado, proteção de `main` e `develop` e Dependabot alerts. Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI.
 
 ## 5. Arquitetura
 - **Stack:** Next.js 16.5 (App Router, Turbopack), React 19.3, TypeScript 5 strict, Tailwind 4, shadcn/ui (radix-nova), Zod 4, React Hook Form 7.93, Supabase (`@supabase/ssr` 0.12, Postgres 17), `sharp` 0.35 (fotos), Vitest 5, Playwright 1.66.
@@ -291,15 +269,18 @@
   - `app/nav-link.tsx` (seção atual com `aria-current`);
   - `students/belt-chip.tsx`, `students/status-badge.tsx`, `students/student-form.tsx` (React Hook Form + `isPending`);
   - componentes da ficha em `src/app/app/[academySlug]/students/[studentId]/`.
-- **Cabeçalhos de segurança:** em `next.config.ts`. CSP ainda pendente.
+- **Cabeçalhos de segurança:** em `next.config.ts`, com CSP desde a Sprint 10a.
+- **Depois da Sprint 02 entraram** turmas e chamada, graduação, financeiro, certificados, histórico, portais (`/portal`), site (`/a/<slug>`) e interessados, Ações e Resultados, campeonatos, assinatura da plataforma, importação e exportação. As regras de cada um estão em `docs/DATABASE.md` e nos relatórios de `docs/sprints/`; as rotas, em `src/app/`.
 
 ## 6. Banco de dados
-- **Migrations:**
+> **Hoje:** 58 migrations (a última é a `20270101001200`), 63 arquivos pgTAP com 4.512 asserções, 1.036 sabotagens e 283 mutações, todas pegas. A referência completa é `docs/DATABASE.md`; o que segue descreve só as Sprints 01 a 03.
+- **Regras que mais pegam:** nunca editar migration já em `develop`; função nova em `public` pede `grant` explícito e teste com gente de outra academia; função que trava vários alunos usa ordem de `id` e `FOR NO KEY UPDATE`; no financeiro, a trava consultiva `generate_invoices:<academia>` vem antes de qualquer linha; `import_students` mantém `enable_seqscan = off`.
+- **Migrations das Sprints 01 a 03:**
   - `supabase/migrations/20261218000100_foundation.sql` (Sprint 01);
   - `20261219000100_students.sql` (modelo da Sprint 02);
   - `20261219000200_guardian_create_and_link.sql` (RPC atômica);
   - `20261219000300_security_hardening.sql` (revisão de segurança);
-  - **`20261220000100_classes_attendance.sql` (Sprint 03, só na branch local `feature/sprint-03-classes`).**
+  - **`20261220000100_classes_attendance.sql` (Sprint 03).**
 - **Tabelas da Sprint 01:** `profiles`, `academies`, `academy_memberships`, `academy_invitations`, `platform_admins`, `audit_logs`.
 - **Tabelas da Sprint 02:**
   - `academy_settings`: fuso BR, telefone, cidade, UF; criada automaticamente com a academia.
@@ -339,7 +320,7 @@
   - INSERT só no padrão de aluno existente.
   - DELETE nunca da foto atual.
   - Leitura só por dono, admin e professor.
-- **Testes:** **518 asserções pgTAP** em `supabase/tests/database/00–15`:
+- **Testes até a Sprint 03:** 518 asserções pgTAP em `supabase/tests/database/00–15`:
   - 56 da Sprint 01;
   - 134 da Sprint 02: `06` isolamento, `07` papéis, `08` regras, `09` fotos, `10` responsável atômico, `11` endurecimento;
   - **328 da Sprint 03:** `12` isolamento, `13` papéis, `14` regras da chamada, `15` restrições e auditoria.
@@ -364,6 +345,7 @@
 - **Referências de terceiros:** `brand/references/` é **ignorado pelo Git** (local apenas).
 
 ## 8. Decisões (resumo, detalhes em `docs/DECISIONS.md`)
+> Tudo o que esta seção chama de "a confirmar" foi confirmado em 21/12/2026. O que espera resposta hoje está na seção 0.5.
 - **Do planejamento:** D1 repositório `beltflow`; D3 npm; D4 e-mail e senha; D5 academia criada pelo Super Admin; D6 uma membership por academia; D7 Supabase local; D8 planos pagos antes do piloto; D9 convites; D10 entrevista com o mestre (pendente); D11 repositório público por enquanto.
 - **ADRs:**
   - 0001: tenant na URL.
@@ -405,25 +387,22 @@
   - da segunda revisão: a fila da chamada espera a gravação presa (consequência: com a conexão presa por minutos, as marcações seguintes ficam "Salvando…" até ela terminar ou a página recarregar); defesa no banco contra a inversão fica para depois; **escopo do "Sair": decidido pelo fundador às 19:55, só neste aparelho** (aplicar no código depois da terceira revisão: `signOut({ scope: "local" })` em `src/app/auth/sign-out/route.ts` e ajustar `tests/unit/auth-session-cookies.test.ts`); **token válido até 1 h depois do "Sair"** (aceito por ora, com cookies HttpOnly) espera o fundador.
 
 ## 9. O que já existe para o usuário final
-- **Sprint 01:** cadastro com confirmação de e-mail, login e recuperação de senha; o Super Admin cria a academia e o convite do dono; o dono convida a equipe e gerencia papéis; auditoria.
-- **Sprint 02** (em `develop` desde 18/12/2026, PR #4):
-  - **Menu da academia:** Início, Alunos, Professores, Equipe e Configurações (para dono e admin), com a seção atual marcada; no celular, numa linha com rolagem lateral.
-  - **Alunos:** lista com busca sem acento e por matrícula, filtros, paginação e arquivados; cadastro e edição; ficha completa (foto, dados, status com motivo, arquivar, responsáveis, observações, histórico e ciência).
-  - **Responsáveis:** vincular, cadastrar e vincular, editar com retorno à ficha, desvincular.
-  - **Professores** e **Configurações**.
-  - **Cada papel vê só o que pode fazer:**
-    - o financeiro só lê, sem observações, fotos nem motivos;
-    - o professor não arquiva, não cancela e não vincula responsável.
-- **Sprint 03** (na branch `feature/sprint-03-classes`, aguardando aprovação):
-  - **Menu:** ganha "Chamada" e "Turmas".
-  - **Chamada:** aulas do dia e chamada da aula pelo celular, gravando a cada toque; falhas visíveis e recuperáveis, também depois de sair da chamada (aviso no topo da academia); aula extra; chamadas em aberto; "Afastados"; aviso de aula que ainda não começou.
-  - **Turmas:** lista, cadastro e edição com grade semanal, página da turma com matrículas.
-  - **Ficha do aluno:** "Turmas" e "Frequência" (o financeiro vê só o percentual).
-  - **Início:** card "Chamadas de hoje".
-  - **"Sair"** recarrega a página e pergunta antes quando há marcação de chamada não salva.
-- **Ainda não existe:** graduação, financeiro, certificados, portais, site, CRM, Intelligence.
+- **Contas e equipe:** cadastro com confirmação por e-mail, senha nova, convite da equipe e papéis (dono, administrador, professor, financeiro). A plataforma cria a academia e o convite do dono.
+- **Alunos:** cadastro, foto, responsáveis, situação, observações, aviso de aluno repetido, importação por planilha (com turma, plano e faixa) e exportação dos dados.
+- **Turmas e frequência:** grade, matrícula, chamada pelo celular que aguenta conexão ruim, reabrir aula, desfazer marcações. A frequência só conta chamada fechada.
+- **Graduações:** critérios da academia sobre a regra da IBJJF, quem está pronto, aprovação só por mestre autorizado, "Conferir faixas" em lista e certificados em PDF.
+- **Financeiro:** planos, mensalidades, pagamentos, estorno, anulação de plano errado e painel. Sem cobrança pelo app.
+- **Ações e Resultados:** avisos (sem treinar, mensalidade vencida, interessado parado, pronto para graduar) e indicadores com a lista que prova cada número.
+- **Campeonatos:** catálogo, inscrições e resultados da academia.
+- **Site e interessados:** página pública da academia com formulário e acompanhamento até virar aluno.
+- **Portal** do aluno e do responsável: faixa, frequência, mensalidades, certificados, campeonatos e horários.
+- **Plataforma BeltFlow:** academias, assinatura com cobrança manual, academia em piloto, suspensão só de leitura e a caixa "Fale com a BeltFlow".
+- **Histórico de alterações** para o dono, e exclusão de dados a pedido (LGPD) por quem opera o banco.
+- **Ainda não existe:** pagamento online (09b), aplicativo de loja, mensagem automática por WhatsApp ou e-mail aos alunos, IA no produto, desfazer importação e apagar uma academia inteira.
 
-## 10A. Sprint 03: estado detalhado (quase concluída)
+> As seções 10A e 10 são **histórico** das Sprints 02 e 03. Continuam úteis pelas listas de armadilhas.
+
+## 10A. Histórico da Sprint 03 (concluída; PR #5)
 **Plano aprovado:** `docs/sprints/SPRINT_03_PLAN.md` ("como proposto", 18/12/2026). **Branch:** `feature/sprint-03-classes` (local), criada a partir de `chore/project-memory-sync`.
 
 ### Feito (commitado)
@@ -495,7 +474,7 @@
 - **React 19 reenvia o envio de formulário feito antes de a página carregar** quando a ação é uma função do navegador (script de "form replaying" injetado pelo servidor), então embrulhar a Server Action não perde o envio em celular lento.
 - **Chamar direto uma ação de formulário (`useActionState`) numa sonda:** os campos vão como `_1_<campo>` antes da parte raiz "0", com `$K1` no array JSON; com a raiz primeiro, o servidor lê um FormData vazio.
 
-## 10. Sprint 02: estado detalhado
+## 10. Histórico da Sprint 02 (concluída; PR #4)
 **Plano aprovado:** `docs/sprints/SPRINT_02_PLAN.md`. **Relatório:** `docs/sprints/SPRINT_02.md`, com os 12 critérios de aceitação atendidos localmente. O CI do GitHub passou no PR #4, que foi mergeado em `develop` (`d197d48`).
 
 ### Como foi feito (para repetir o método)
@@ -532,20 +511,27 @@
 - **Teste `db-mirror`:** ele reconstrói o estado final de todas as migrations em ordem. Uma migration nova com `ALTER POLICY/TYPE/FUNCTION` ou CHECK sem nome faz o teste falhar alto, de propósito. Ajuste o leitor do teste junto.
 
 ## 11. Pendências e riscos do projeto
-- **Fundador:**
-  - D10: entrevista com o mestre. Pode mudar status, faixas e a regra do menor, e bloqueia a graduação (Sprint 04) e o baseline OaaS.
-  - Busca no INPI e disponibilidade de domínio.
-  - Orçamento dos planos pagos (D8).
-  - Revisão jurídica: LGPD, dados de menores, texto de ciência (D-S2-9), autorização de imagem de menores e exclusão a pedido do titular.
-- **Infraestrutura:**
-  - Criar o Supabase próprio da BeltFlow (`beltflow-dev`, região São Paulo) e configurar o projeto da Vercel já criado (https://beltflow-theta.vercel.app/): variáveis, preset Next.js, Node 24 e branch de produção (`docs/DEPLOYMENT.md`). Decisão do fundador: só depois que tudo estiver redondo; de preferência uma semana antes do piloto.
-  - SMTP próprio.
-  - CSP.
-  - Rate limiting das ações (inclui o envio de foto).
-  - Proteção de branches.
-  - Repositório privado antes do piloto.
-- **Marca:** fotografia real com autorização de imagem; prova de bordado do patch; CMYK e Pantone na gráfica; mockups no Photoshop.
-- **Prazo:** a janela do roadmap 01–07/01 cobre as Sprints 02 e 03. A 02 ficou pronta antes e já está em `develop`; a 03 (turmas e frequência) começou em 18/12/2026, com o banco pronto no mesmo dia.
+**Com o fundador:** seção 0.5.
+
+**Para conferir na nuvem (10b-2):**
+- tempo da importação de 1.000 linhas: 2 a 3 s aqui, com uma gravação isolada de 12 s sem causa achada, contra o corte de 8 s;
+- cabeçalho de IP do formulário do site, tamanho do ZIP de exportação e as rotinas agendadas;
+- aparelhos de verdade: iPhone e Android só foram simulados.
+
+**Pequenas, no código (nenhuma trava o piloto):**
+- três avisos de estrutura do axe (`docs/sprints/PRE_PILOT_REVIEW.md`);
+- "Conferir faixas" pode abrir vazia se todos os alunos completados estiverem inativos;
+- salvar um plano ou estender o teste no mesmo instante, em duas telas, ainda deixa passar um intervalo curto;
+- o CI do banco leva 30 minutos: dá para rodar as sabotagens em paralelo, como faz `db-clones.mjs`;
+- desfazer a chamada com a resposta perdida, fechar e recarregar deixa a linha em dúvida até o próximo retrato.
+
+**Riscos:**
+- as revisões foram feitas por agentes; a revisão humana de segurança continua pendente;
+- a revisão jurídica ainda não aconteceu, e os textos legais são provisórios;
+- o repositório está público: tornar privado antes de qualquer dado real;
+- o servidor de teste caiu duas vezes em 22/12 sem deixar erro; a rodada seguinte, com vigia, ficou de pé.
+
+**Marca:** INPI, fotografia real com autorização de imagem, prova de bordado do patch, CMYK e Pantone na gráfica.
 
 ## 12. Histórico de atualizações desta memória
 - **18/12/2026:** criação. A Sprint 01 e a identidade v3 estão mergeadas em `develop`. A regra de memória foi registrada no `CLAUDE.md`.
@@ -608,3 +594,4 @@
 - **22/12/2026 (tarde):** revisão antes do piloto e Sprint 10d concluídas no computador e juntadas na `feature/sprint-10d-batch-enrollment`. Todas as frentes com revisor separado; verificação completa verde. Nada enviado: espera o "pode" para um PR só.
 - **22/12/2026 (tarde):** "Criar PR" e "Pode mergear o #27": PR #27 aberto para `develop`, com Auto-fix, e mergeado (`223a87f`). CI verde nos dois jobs; o do banco leva agora cerca de 31 minutos, por causa das 1.036 sabotagens uma a uma. O fundador ainda precisa confirmar R1 a R19 e D-10d-1 a D-10d-9 e responder P1 a P7.
 - **22/12/2026 (tarde):** a importação cortada pelo limite de 8 s do banco agora diz que nada foi gravado e pede para dividir o arquivo em partes (`IMPORT_TIMEOUT`, `src/lib/data/student-import.ts`). Provado no banco local com o limite reduzido. Branch `fix/import-timeout-message`, enviada em PR próprio para `develop`. PR #28 (memória) mergeado (`593385d`).
+- **22/12/2026 (tarde):** "vamos dar um pause": este arquivo foi revisto por inteiro (estado de hoje na seção 0, Git, ambiente, funcionalidades e pendências), porque várias seções ainda descreviam a semana da Sprint 03.
