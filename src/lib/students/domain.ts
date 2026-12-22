@@ -58,9 +58,16 @@ export const BELT_LABELS = Object.fromEntries(BELTS.map((b) => [b.value, b.label
   string
 >;
 
-/** Grau máximo por faixa: coloridas até 4; preta até 6; coral 7–8; vermelha 9–10. */
+const KIDS_BELTS = new Set<BeltColor>(BELTS.filter((b) => b.kids).map((b) => b.value));
+
+/**
+ * Grau máximo por faixa: azul, roxa e marrom até 4; preta até 6; coral 7–8; vermelha 9–10. Na branca
+ * e nas infantis, quantos graus valem é regra de cada academia (o modelo do app já dá 5), então o
+ * limite é o do banco.
+ */
 export function maxDegree(belt: BeltColor | null | undefined): number {
   if (!belt) return 0;
+  if (belt === "white" || KIDS_BELTS.has(belt)) return 10;
   if (belt === "black") return 6;
   if (belt === "red_black") return 7;
   if (belt === "red_white") return 8;
@@ -89,6 +96,30 @@ export function ageOn(birthDate: string, today: string): number {
 
 export function isMinor(birthDate: string, today: string): boolean {
   return ageOn(birthDate, today) < 18;
+}
+
+/**
+ * Menor que entrou inativo (a planilha traz assim quem ainda não tem responsável legal), nunca mudou
+ * de status e agora já tem um: pode ficar ativo, e ninguém muda isso por ele.
+ */
+export function minorCanActivate(
+  student: {
+    status: StudentStatus;
+    birthDate: string;
+    archived: boolean;
+    /** Quantos eventos de status a ficha tem: o primeiro é o do cadastro. */
+    statusEvents: number;
+    hasLegalGuardian: boolean;
+  },
+  today: string,
+): boolean {
+  return (
+    student.status === "inactive" &&
+    student.statusEvents === 1 &&
+    student.hasLegalGuardian &&
+    !student.archived &&
+    isMinor(student.birthDate, today)
+  );
 }
 
 /** "2026-12-18" → "18/12/2026" (data sem fuso: só reordena). */
@@ -147,6 +178,20 @@ export function maskPhoneBR(value: string): string {
 }
 
 /**
+ * A máscara com o cursor no lugar: ele fica depois do mesmo número em que estava. Sem isto, corrigir
+ * um número do meio jogava o cursor para o fim, e o próximo número digitado trocava outro telefone.
+ */
+export function maskPhoneEdit(value: string, caret: number): { value: string; caret: number } {
+  const masked = maskPhoneBR(value);
+  if (masked === value) return { value, caret };
+  if (caret >= value.length) return { value: masked, caret: masked.length };
+  const before = onlyDigits(value.slice(0, caret)).length;
+  let position = 0;
+  for (let seen = 0; seen < before; position++) if (/\d/.test(masked[position]!)) seen++;
+  return { value: masked, caret: position };
+}
+
+/**
  * Link tel: no formato internacional (+55...), que funciona de qualquer DDD e em
  * qualquer aparelho. Devolve null quando não há número completo para discar.
  */
@@ -171,12 +216,49 @@ export function studentReturnPath(slug: string, from: unknown): string | null {
   return new RegExp(`^/app/${escapedSlug}/students/${UUID_PATTERN}$`).test(value) ? value : null;
 }
 
-/** Normaliza texto de busca do mesmo jeito do banco (sem acento, minúsculo). */
+/** Letras que o unaccent do banco troca e o NFD não separa em letra e acento. */
+const PLAIN_LETTERS: Record<string, string> = {
+  æ: "ae",
+  œ: "oe",
+  ß: "ss",
+  þ: "th",
+  ĳ: "ij",
+  ŉ: "'n",
+  ø: "o",
+  ł: "l",
+  ŀ: "l",
+  đ: "d",
+  ð: "d",
+  ħ: "h",
+  ı: "i",
+  ĸ: "q",
+  ŋ: "n",
+  ſ: "s",
+  ŧ: "t",
+};
+const SPECIAL_LETTERS = new RegExp(`[${Object.keys(PLAIN_LETTERS).join("")}]`, "g");
+
+/**
+ * Normaliza texto de busca do mesmo jeito do banco (private.normalize_search): sem acento, minúsculo e
+ * com apóstrofo, aspas e traço comuns, porque o celular troca o ' de D'Ávila por um curvo. O caractere
+ * invisível que vem colado com o texto também sai: ninguém veria por que a busca não acha.
+ */
 export function normalizeSearch(value: string): string {
   return value
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f\u200b-\u200d\u2060\ufeff]/g, "")
     .toLowerCase()
+    .replace(SPECIAL_LETTERS, (letter) => PLAIN_LETTERS[letter]!)
+    .replace(/[\u2018\u2019\u201b\u2032\u02b9\u02bb-\u02bd\u02c8]/g, "'")
+    .replace(/[\u201c\u201d\u201f\u2033\u02ba]/g, '"')
+    .replace(/[\u00ad\u2010-\u2015\u2212\u02d7]/g, "-")
+    .trim();
+}
+
+/** O mesmo nome sem contar acento, maiúscula nem espaço a mais (private.import_name_key no banco). */
+export function nameKey(name: string): string {
+  return normalizeSearch(name)
+    .replace(/[\s\u0001-\u001f\u007f-\u009f]+/g, " ")
     .trim();
 }
 
@@ -199,6 +281,19 @@ export function guardianOptionLabel(guardian: {
       ? maskEmail(guardian.email)
       : null;
   return contact ? `${guardian.fullName}, ${contact}` : guardian.fullName;
+}
+
+/**
+ * O que a edição do responsável grava, num texto para comparar. O formulário devolve o texto da ficha
+ * que mostrou, e updateGuardianAction não grava por cima quando ela já mudou. A data da ficha não
+ * serve: "Não quer mensagens" e o acesso ao portal, na mesma tela, também a mudam.
+ */
+export function guardianVersion(guardian: {
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+}): string {
+  return JSON.stringify([guardian.fullName, guardian.phone || null, guardian.email || null]);
 }
 
 /** "ana.souza@exemplo.com" → "a***@exemplo.com": dá uma pista sem expor o endereço. */
@@ -247,7 +342,24 @@ export function formatRegistration(n: number): string {
   return String(n).padStart(4, "0");
 }
 
-/** Texto de ciência de uso dos dados (provisório até a revisão jurídica — D-S2-9). */
-export const DATA_NOTICE_VERSION = "2026-12-provisorio";
-export const DATA_NOTICE_TEXT =
-  "Confirmo que o aluno (ou o responsável, se menor de idade) foi informado de que a academia usará estes dados para matrícula, presença, graduação e cobrança.";
+/**
+ * Textos de ciência de uso dos dados, da versão mais nova para a mais antiga (provisórios até a revisão
+ * jurídica, D-S2-9). Texto publicado não muda: mudou uma palavra, entra versão nova, e a antiga fica aqui,
+ * porque é a que alguém confirmou (tests/unit/legal-texts.test.ts guarda o resumo de cada uma).
+ */
+export const DATA_NOTICES = {
+  "2026-12-provisorio-2":
+    "Confirmo que o aluno (ou o responsável, se menor de idade) foi informado de que a academia usará estes dados para matrícula, presença, graduação, certificados, campeonatos, cobrança e contato.",
+  "2026-12-provisorio":
+    "Confirmo que o aluno (ou o responsável, se menor de idade) foi informado de que a academia usará estes dados para matrícula, presença, graduação e cobrança.",
+} as const;
+/** A versão em vigor: a que o cadastro mostra e grava. */
+export const DATA_NOTICE_VERSION = "2026-12-provisorio-2" satisfies keyof typeof DATA_NOTICES;
+export const DATA_NOTICE_TEXT = DATA_NOTICES[DATA_NOTICE_VERSION];
+
+/** O texto da versão gravada no aluno; null para uma versão que o app não conhece. */
+export function dataNoticeText(version: string): string | null {
+  return Object.hasOwn(DATA_NOTICES, version)
+    ? DATA_NOTICES[version as keyof typeof DATA_NOTICES]
+    : null;
+}

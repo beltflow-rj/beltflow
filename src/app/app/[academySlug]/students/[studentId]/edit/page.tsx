@@ -95,6 +95,7 @@ export default async function EditStudentPage({
           mode="edit"
           action={updateStudentAction.bind(null, academy.slug, student.id)}
           today={today}
+          updatedAt={student.updatedAt}
           cancelHref={detailHref}
           defaults={{
             fullName: student.fullName,

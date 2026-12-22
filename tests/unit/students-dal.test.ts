@@ -1,0 +1,271 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Revisão antes do piloto, lote 2: a leitura de alunos e responsáveis (src/lib/data/students.ts).
+// Falha ao ler não é "não encontrado"; a foto sai por uma rota do app, sem link assinado; e o aviso
+// de cadastro repetido procura só na academia da URL.
+
+const ACADEMY = "11111111-0000-4000-8000-000000000001";
+const STUDENT = "22222222-0000-4000-8000-000000000002";
+const GUARDIAN = "33333333-0000-4000-8000-000000000003";
+const PHOTO = "44444444-0000-4000-8000-000000000004";
+const FAILED = { data: null, error: { message: "canceling statement due to statement timeout" } };
+
+type Result = { data: unknown; error: unknown };
+const db = vi.hoisted(() => ({
+  calls: [] as { table: string; ops: [string, ...unknown[]][] }[],
+  results: new Map<string, { data: unknown; error: unknown }>(),
+  downloads: [] as string[][],
+  download: { data: null, error: null } as { data: unknown; error: unknown },
+}));
+
+function builder(table: string) {
+  const call = { table, ops: [] as [string, ...unknown[]][] };
+  db.calls.push(call);
+  const query: Record<string, unknown> = {};
+  for (const op of ["select", "eq", "in", "order", "limit", "maybeSingle"])
+    query[op] = (...args: unknown[]) => {
+      call.ops.push([op, ...args]);
+      return query;
+    };
+  query.then = (resolve: (r: Result) => void, reject: (e: unknown) => void) => {
+    const single = call.ops.some(([op]) => op === "maybeSingle");
+    const empty = { data: single ? null : [], error: null };
+    return Promise.resolve(db.results.get(table) ?? empty).then(resolve, reject);
+  };
+  return query;
+}
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: builder,
+    // Só `download`: pedir um link assinado (createSignedUrl) quebra o teste.
+    storage: {
+      from: (bucket: string) => ({
+        download: async (path: string) => {
+          db.downloads.push([bucket, path]);
+          return db.download;
+        },
+      }),
+    },
+  }),
+}));
+
+const dal = await import("@/lib/data/students");
+
+/** Os filtros da consulta à tabela, na ordem. */
+const filters = (table: string) =>
+  db.calls
+    .find((c) => c.table === table)
+    ?.ops.filter(([op]) => op === "eq")
+    .map(([, column, value]) => [column, value]);
+
+const studentRow = {
+  id: STUDENT,
+  full_name: "Ana Conceição (fictícia)",
+  registration_number: 12,
+  status: "active",
+  birth_date: "2018-03-10",
+  declared_belt: "grey",
+  declared_degree: 5,
+  archived_at: null as string | null,
+  email: null,
+  phone: null,
+  enrolled_on: "2026-01-10",
+  photo_path: null as string | null,
+  created_at: "2026-01-10T12:00:00.123456+00:00",
+  updated_at: "2026-12-10T12:00:00.123456+00:00",
+  data_notice_version: "2026-12",
+  data_notice_confirmed_at: "2026-01-10T12:00:00+00:00",
+};
+
+beforeEach(() => {
+  db.calls = [];
+  db.results = new Map();
+  db.downloads = [];
+  db.download = { data: null, error: null };
+});
+
+describe("falha ao ler não é 'não encontrado'", () => {
+  const reads: [string, string, () => Promise<unknown>][] = [
+    [
+      "a ficha do aluno",
+      "students",
+      () => dal.getStudent(ACADEMY, STUDENT, { withNotes: false, withPhoto: false }),
+    ],
+    ["a versão da ficha do aluno", "students", () => dal.getStudentVersion(ACADEMY, STUDENT)],
+    ["os responsáveis do aluno", "students", () => dal.getGuardianLinks(ACADEMY, STUDENT)],
+    ["a foto do aluno", "students", () => dal.getStudentPhoto(ACADEMY, STUDENT)],
+    ["a ficha do responsável", "guardians", () => dal.getGuardian(ACADEMY, GUARDIAN)],
+    [
+      "o responsável de um e-mail",
+      "guardians",
+      () => dal.findGuardianByEmail(ACADEMY, "ana@beltflow.test"),
+    ],
+  ];
+
+  it.each(reads)("%s: o erro sobe, e sem linha é null", async (_what, table, read) => {
+    expect(await read()).toBeNull();
+    // Só o que é desta academia.
+    expect(filters(table)).toContainEqual(["academy_id", ACADEMY]);
+    db.results.set(table, FAILED);
+    await expect(read()).rejects.toThrow(/^Falha ao /);
+  });
+
+  it("procurar aluno repetido também não responde 'nenhum' por erro", async () => {
+    db.results.set("students", FAILED);
+    await expect(dal.findSameStudents(ACADEMY, "Ana", "2018-03-10")).rejects.toThrow(/^Falha ao /);
+  });
+});
+
+describe("a foto do aluno", () => {
+  const withPhoto = (file: string) => {
+    db.results.set("students", {
+      data: { ...studentRow, photo_path: `${ACADEMY}/${STUDENT}/${file}.jpg` },
+      error: null,
+    });
+    return dal.getStudent(ACADEMY, STUDENT, { withNotes: false, withPhoto: { slug: "academia" } });
+  };
+
+  it("a ficha traz o caminho do app, que muda quando a foto é trocada", async () => {
+    const first = (await withPhoto(PHOTO))!.photoUrl!;
+    expect(first).toBe(`/app/academia/students/${STUDENT}/photo?v=${PHOTO}`);
+    expect((await withPhoto("55555555-0000-4000-8000-000000000005"))!.photoUrl).not.toBe(first);
+    expect(db.downloads).toEqual([]);
+  });
+
+  it("sem foto, ou para quem não vê fotos, não há endereço", async () => {
+    db.results.set("students", { data: studentRow, error: null });
+    const none = await dal.getStudent(ACADEMY, STUDENT, {
+      withNotes: false,
+      withPhoto: { slug: "academia" },
+    });
+    expect(none!.photoUrl).toBeNull();
+    db.results.set("students", { data: { ...studentRow, photo_path: "a/b/c.jpg" }, error: null });
+    const hidden = await dal.getStudent(ACADEMY, STUDENT, { withNotes: false, withPhoto: false });
+    expect(hidden!.photoUrl).toBeNull();
+  });
+
+  it("baixa o arquivo da ficha, com a sessão de quem pediu", async () => {
+    const path = `${ACADEMY}/${STUDENT}/${PHOTO}.jpg`;
+    const file = new Blob(["jpeg"]);
+    db.results.set("students", { data: { photo_path: path }, error: null });
+    db.download = { data: file, error: null };
+    expect(await dal.getStudentPhoto(ACADEMY, STUDENT)).toBe(file);
+    expect(db.downloads).toEqual([["student-photos", path]]);
+    expect(filters("students")).toEqual([
+      ["academy_id", ACADEMY],
+      ["id", STUDENT],
+    ]);
+  });
+
+  it("sem foto na ficha não vai ao Storage; arquivo que sumiu é null; outra falha sobe", async () => {
+    db.results.set("students", { data: { photo_path: null }, error: null });
+    expect(await dal.getStudentPhoto(ACADEMY, STUDENT)).toBeNull();
+    expect(db.downloads).toEqual([]);
+    db.results.set("students", { data: { photo_path: "a/b/c.jpg" }, error: null });
+    db.download = { data: null, error: { message: "Object not found", statusCode: "404" } };
+    expect(await dal.getStudentPhoto(ACADEMY, STUDENT)).toBeNull();
+    db.download = { data: null, error: { message: "Bad gateway", statusCode: "502" } };
+    await expect(dal.getStudentPhoto(ACADEMY, STUDENT)).rejects.toThrow("Falha ao ler a foto");
+  });
+});
+
+describe("a ficha como está agora", () => {
+  it("a data vai como o banco mandou: arredondar esconderia a mudança de outra pessoa", async () => {
+    db.results.set("students", { data: studentRow, error: null });
+    const opts = { withNotes: false, withPhoto: false } as const;
+    expect((await dal.getStudent(ACADEMY, STUDENT, opts))!.updatedAt).toBe(studentRow.updated_at);
+    expect(await dal.getStudentVersion(ACADEMY, STUDENT)).toEqual({
+      updatedAt: studentRow.updated_at,
+      belt: "grey",
+      degree: 5,
+    });
+  });
+
+  it("os responsáveis: quem nasceu com o vínculo, e o que falta para o menor ficar ativo", async () => {
+    const link = (id: string, linkedAt: string, createdAt: string, legal: boolean) => ({
+      is_legal_guardian: legal,
+      linked_at: linkedAt,
+      guardians: { id, full_name: `Responsável ${id}`, phone: null, created_at: createdAt },
+    });
+    const now = "2026-12-18T10:00:00.5+00:00";
+    db.results.set("students", {
+      data: {
+        ...studentRow,
+        status: "inactive",
+        student_status_events: [{ id: 1 }],
+        student_guardians: [
+          link("novo", now, now, false),
+          link("antigo", now, "2026-01-02T10:00:00+00:00", true),
+        ],
+      },
+      error: null,
+    });
+    const links = await dal.getGuardianLinks(ACADEMY, STUDENT);
+    expect(links!.student).toEqual({
+      status: "inactive",
+      birthDate: "2018-03-10",
+      archived: false,
+      statusEvents: 1,
+      hasLegalGuardian: true,
+    });
+    expect(links!.guardians.map((g) => [g.id, g.isNew])).toEqual([
+      ["novo", true],
+      ["antigo", false],
+    ]);
+  });
+});
+
+describe("cadastro repetido", () => {
+  it("mesmo nome, escrito de outro jeito, e mesmo nascimento; o arquivado também conta", async () => {
+    const row = (id: string, full_name: string, archived_at: string | null = null) => ({
+      ...studentRow,
+      id,
+      full_name,
+      archived_at,
+    });
+    db.results.set("students", {
+      data: [
+        row("a", "ANA  CONCEICAO"),
+        row("b", "Ana Conceição", "2026-05-01T00:00:00Z"),
+        row("c", "Ana Conceição Lima"),
+      ],
+      error: null,
+    });
+    const same = await dal.findSameStudents(ACADEMY, " Ana Conceição ", "2018-03-10");
+    expect(same.map((s) => [s.id, s.archived])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+    expect(filters("students")).toEqual([
+      ["academy_id", ACADEMY],
+      ["birth_date", "2018-03-10"],
+    ]);
+  });
+
+  it("o apóstrofo curvo do celular não esconde a ficha que a planilha gravou com o comum", async () => {
+    const row = (id: string, full_name: string) => ({ ...studentRow, id, full_name });
+    db.results.set("students", {
+      data: [row("a", "Joana D'Ávila"), row("b", "Joana Dávila")],
+      error: null,
+    });
+    const same = await dal.findSameStudents(ACADEMY, "Joana D\u2019Ávila", "1990-05-10");
+    expect(same.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("e-mail de mais de uma ficha: primeiro a que tem conta, como o banco escolhe", async () => {
+    await dal.findGuardianByEmail(ACADEMY, "ana@beltflow.test");
+    const [call] = db.calls;
+    expect(filters("guardians")).toEqual([
+      ["academy_id", ACADEMY],
+      ["email", "ana@beltflow.test"],
+    ]);
+    expect(call!.ops.filter(([op]) => op === "order" || op === "limit")).toEqual([
+      ["order", "profile_id", { nullsFirst: false }],
+      ["order", "created_at"],
+      ["order", "id"],
+      ["limit", 1],
+    ]);
+  });
+});

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,6 +18,9 @@ import {
   guardianOptionLabel,
   maskEmail,
   maskPhoneBR,
+  maskPhoneEdit,
+  minorCanActivate,
+  nameKey,
   photoTooLargeMessage,
   isMinor,
   maxDegree,
@@ -28,6 +34,7 @@ import {
   STUDENT_STATUSES,
   todayIn,
 } from "@/lib/students/domain";
+import { degreeLimit } from "@/lib/graduation/rules-form";
 import { PHOTO_MAX_BYTES, timezones } from "@/lib/validations/students";
 
 // Aritmética de datas só para os testes (UTC, sem fuso).
@@ -147,19 +154,19 @@ describe("todayIn", () => {
 
 describe("maxDegree", () => {
   const expected: Record<BeltColor, number> = {
-    white: 4,
-    grey_white: 4,
-    grey: 4,
-    grey_black: 4,
-    yellow_white: 4,
-    yellow: 4,
-    yellow_black: 4,
-    orange_white: 4,
-    orange: 4,
-    orange_black: 4,
-    green_white: 4,
-    green: 4,
-    green_black: 4,
+    white: 10,
+    grey_white: 10,
+    grey: 10,
+    grey_black: 10,
+    yellow_white: 10,
+    yellow: 10,
+    yellow_black: 10,
+    orange_white: 10,
+    orange: 10,
+    orange_black: 10,
+    green_white: 10,
+    green: 10,
+    green_black: 10,
     blue: 4,
     purple: 4,
     brown: 4,
@@ -171,6 +178,15 @@ describe("maxDegree", () => {
 
   it.each(Object.entries(expected))("%s vai até o grau %i", (belt, max) => {
     expect(maxDegree(belt as BeltColor)).toBe(max);
+  });
+
+  // O modelo de regras do app já dá 5 graus à branca infantil, e a ficha parava no 4º.
+  it("vai até onde a regra da academia pode ir, na faixa infantil e na adulta", () => {
+    for (const { value: belt, kids } of BELTS) {
+      if (kids || belt === "white")
+        expect(maxDegree(belt), belt).toBeGreaterThanOrEqual(degreeLimit("kids", belt));
+      if (!kids) expect(maxDegree(belt), belt).toBeGreaterThanOrEqual(degreeLimit("adults", belt));
+    }
   });
 
   it("sem faixa não há grau", () => {
@@ -306,9 +322,75 @@ describe("normalizeSearch", () => {
     ["  ÁRVORE ", "arvore"],
     ["Conceição", "conceicao"],
     ["MÜLLER", "muller"],
+    // O celular põe apóstrofo e aspas curvos e travessão; a busca do banco usa os comuns.
+    ["d\u2019Ávila", "d'avila"],
+    ["\u201cNino\u201d", '"nino"'],
+    ["Ana \u2013 Luíza", "ana - luiza"],
+    ["Søren Weiß", "soren weiss"],
+    // Copiado de outro lugar, o nome traz junto um caractere que ninguém vê.
+    ["Maria\u200b Souza\ufeff", "maria souza"],
     ["", ""],
   ])("%j → %j", (input, expected) => {
     expect(normalizeSearch(input)).toBe(expected);
+  });
+});
+
+describe("nameKey (o mesmo nome escrito de outro jeito)", () => {
+  it("não conta acento, maiúscula nem espaço a mais", () => {
+    for (const name of ["Ana Conceição", "  ana   conceicao ", "ANA\tCONCEIÇÃO"])
+      expect(nameKey(name)).toBe("ana conceicao");
+  });
+
+  it("outro nome continua sendo outro", () => {
+    expect(nameKey("Ana Conceição Lima")).not.toBe(nameKey("Ana Conceição"));
+  });
+
+  // Os pares ficam no pgTAP, onde o banco responde com private.import_name_key: a tela tem de dar o
+  // mesmo, senão a planilha reconhece um nome repetido que o cadastro deixa passar.
+  const sql = readFileSync(
+    path.join(process.cwd(), "supabase/tests/database/56_people_records.sql"),
+    "utf8",
+  );
+  const pairs = [...sql.matchAll(/\(E'((?:[^']|'')*)', '((?:[^']|'')*)', '(H\d+: [^']*)'\)/g)].map(
+    ([, written, key, what]) => {
+      const text = written!.replaceAll("''", "'").replaceAll('"', '\\"');
+      return [what!, JSON.parse(`"${text}"`) as string, key!.replaceAll("''", "'")] as const;
+    },
+  );
+
+  it("a lista de pares do banco foi lida", () => {
+    expect(pairs).toHaveLength(10);
+  });
+
+  it.each(pairs)("a chave é a do banco. %s", (_, written, key) => {
+    expect(nameKey(written)).toBe(key);
+  });
+});
+
+describe("minorCanActivate (menor que entrou inativo)", () => {
+  const today = "2026-12-18";
+  const child = {
+    status: "inactive" as const,
+    birthDate: "2018-03-10",
+    archived: false,
+    statusEvents: 1,
+    hasLegalGuardian: true,
+  };
+
+  it("entrou inativo, nunca mudou de status e agora tem responsável legal", () => {
+    expect(minorCanActivate(child, today)).toBe(true);
+  });
+
+  it.each([
+    ["ainda sem responsável legal", { hasLegalGuardian: false }],
+    // Quem a equipe deixou inativo de propósito não recebe o convite para ativar.
+    ["já mudou de status uma vez", { statusEvents: 2 }],
+    ["já está ativo", { status: "active" as const }],
+    ["experimental", { status: "experimental" as const }],
+    ["arquivado", { archived: true }],
+    ["faz 18 anos hoje", { birthDate: "2008-12-18" }],
+  ])("não vale para quem está assim: %s", (_case, change) => {
+    expect(minorCanActivate({ ...child, ...change }, today)).toBe(false);
   });
 });
 
@@ -433,6 +515,78 @@ describe("maskPhoneBR (máscara enquanto digita)", () => {
 
   it("o resultado da máscara sempre passa na formatação de exibição", () => {
     expect(formatPhoneBR(maskPhoneBR("21999990000"))).toBe("(21) 99999-0000");
+  });
+});
+
+describe("maskPhoneEdit (a máscara com o cursor no lugar)", () => {
+  type Input = { value: string; caret: number };
+  /** Uma tecla no campo: o navegador muda o texto no cursor, e a máscara refaz o resto. */
+  function press({ value, caret }: Input, key: string): Input {
+    const from = key === "Backspace" ? Math.max(0, caret - 1) : caret;
+    const typed = key === "Backspace" ? "" : key;
+    return maskPhoneEdit(value.slice(0, from) + typed + value.slice(caret), from + typed.length);
+  }
+  /** O campo preenchido, com o cursor logo depois do número de índice `digit`. */
+  function after(phone: string, digit: number): Input {
+    const value = maskPhoneBR(phone);
+    let caret = 0;
+    for (let seen = -1; seen < digit; caret++) if (/\d/.test(value[caret]!)) seen++;
+    return { value, caret };
+  }
+
+  // Antes, o Backspace jogava o cursor para o fim e o número novo entrava lá: o telefone trocado
+  // continuava com formato válido, e o WhatsApp iria para um desconhecido.
+  for (const phone of ["21987654321", "2133334444"])
+    it.each(Array.from(phone, (digit, index) => ({ digit, index })))(
+      `${phone}: corrigir o número $index troca só ele`,
+      ({ digit, index }) => {
+        const right = String((Number(digit) + 1) % 10);
+        const expected = phone.slice(0, index) + right + phone.slice(index + 1);
+        const erased = press(after(phone, index), "Backspace");
+        expect(onlyDigits(erased.value)).toBe(phone.slice(0, index) + phone.slice(index + 1));
+        const fixed = press(erased, right);
+        expect(fixed).toEqual(after(expected, index));
+      },
+    );
+
+  it("número a menos no meio: o que faltou entra onde o cursor está", () => {
+    // "2198765321" sem o 4: o cursor depois do 5.
+    expect(press(after("2198765321", 6), "4")).toEqual(after("21987654321", 7));
+  });
+
+  it("digitar do zero e apagar até o fim deixam o cursor no fim", () => {
+    let field: Input = { value: "", caret: 0 };
+    for (const digit of "21987654321") {
+      field = press(field, digit);
+      expect(field.caret).toBe(field.value.length);
+    }
+    expect(field.value).toBe("(21) 98765-4321");
+    for (let left = 10; left >= 0; left--) {
+      field = press(field, "Backspace");
+      expect(onlyDigits(field.value)).toHaveLength(left);
+      expect(field.caret).toBe(field.value.length);
+    }
+    expect(field.value).toBe("");
+  });
+
+  it("apagar o separador só anda com o cursor: nenhum número some", () => {
+    // Logo depois do hífen.
+    expect(press({ value: "(21) 98765-4321", caret: 11 }, "Backspace")).toEqual({
+      value: "(21) 98765-4321",
+      caret: 10,
+    });
+  });
+
+  it("com +, ou com mais de 11 números, o texto fica livre e o cursor não sai do lugar", () => {
+    expect(press({ value: "+55 21 9876-4321", caret: 11 }, "5")).toEqual({
+      value: "+55 21 98765-4321",
+      caret: 12,
+    });
+    expect(press(after("21987654321", 3), "0")).toEqual({ value: "219807654321", caret: 5 });
+  });
+
+  it("nada para mudar: o mesmo texto e o mesmo cursor", () => {
+    expect(maskPhoneEdit("(21) 98765-4321", 7)).toEqual({ value: "(21) 98765-4321", caret: 7 });
   });
 });
 

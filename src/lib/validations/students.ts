@@ -99,17 +99,25 @@ const degreeField = z
     error: "Grau inválido.",
   });
 
-export const studentSchema = z
-  .object({
-    fullName,
-    birthDate,
-    email: optionalEmail,
-    phone: optionalPhone,
-    enrolledOn: z.union([isoDate, z.literal("")]),
-    declaredBelt: optionalBelt,
-    declaredDegree: degreeField,
-  })
-  .superRefine((d, ctx) => {
+const studentFields = z.object({
+  fullName,
+  birthDate,
+  email: optionalEmail,
+  phone: optionalPhone,
+  enrolledOn: z.union([isoDate, z.literal("")]),
+  declaredBelt: optionalBelt,
+  declaredDegree: degreeField,
+});
+
+/** Faixa e grau declarados que a ficha já tem no banco. */
+export type SavedBelt = { belt: string | null; degree: number | null };
+
+/**
+ * `saved`: a faixa e o grau que a ficha já tem passam como estão, mesmo com um grau acima do limite
+ * da tela (a planilha aceita até 10 em qualquer faixa). Senão ninguém corrigiria nem o telefone.
+ */
+export function studentSchemaFor(saved: SavedBelt | null = null) {
+  return studentFields.superRefine((d, ctx) => {
     if (d.declaredDegree !== null && d.declaredBelt === "") {
       ctx.addIssue({
         code: "custom",
@@ -117,10 +125,12 @@ export const studentSchema = z
         message: "Escolha a faixa para informar o grau.",
       });
     }
+    const unchanged = d.declaredBelt === saved?.belt && d.declaredDegree === saved.degree;
     if (
       d.declaredBelt !== "" &&
       d.declaredDegree !== null &&
-      d.declaredDegree > maxDegree(d.declaredBelt)
+      d.declaredDegree > maxDegree(d.declaredBelt) &&
+      !unchanged
     ) {
       ctx.addIssue({
         code: "custom",
@@ -138,6 +148,9 @@ export const studentSchema = z
       });
     }
   });
+}
+
+export const studentSchema = studentSchemaFor();
 
 export const createStudentSchema = studentSchema.and(
   z.object({

@@ -11,6 +11,7 @@ import {
   settingsSchema,
   statusChangeSchema,
   studentSchema,
+  studentSchemaFor,
   timezones,
 } from "@/lib/validations/students";
 
@@ -183,9 +184,9 @@ describe("studentSchema: faixa e grau declarados", () => {
   });
 
   it.each([
-    ["white", "4"],
-    ["grey", "4"],
-    ["green_black", "4"],
+    ["white", "10"],
+    ["grey", "10"],
+    ["green_black", "10"],
     ["brown", "4"],
     ["black", "6"],
     ["red_black", "7"],
@@ -198,7 +199,6 @@ describe("studentSchema: faixa e grau declarados", () => {
 
   it.each([
     ["blue", "5", "Esta faixa vai até o 4º grau."],
-    ["yellow", "5", "Esta faixa vai até o 4º grau."],
     ["black", "7", "Esta faixa vai até o 6º grau."],
     ["red_black", "8", "Esta faixa vai até o 7º grau."],
     ["red_white", "9", "Esta faixa vai até o 8º grau."],
@@ -206,6 +206,19 @@ describe("studentSchema: faixa e grau declarados", () => {
     expect(errorsOf(studentSchema, { ...student, declaredBelt, declaredDegree })).toEqual({
       declaredDegree: [message],
     });
+  });
+
+  // A planilha aceita até 10 em qualquer faixa, e update_student não deixa mexer na faixa depois da
+  // graduação: sem isto, ninguém corrigia mais nem o telefone.
+  it("o grau que a ficha já tem passa, mesmo acima do limite da faixa", () => {
+    const schema = studentSchemaFor({ belt: "blue", degree: 5 });
+    const saved = { ...student, declaredBelt: "blue", declaredDegree: "5" };
+    expect(dataOf(schema.safeParse(saved)).declaredDegree).toBe(5);
+    // Só ele: outro grau acima do limite, ou o mesmo grau em outra faixa, continua recusado.
+    for (const change of [{ declaredDegree: "6" }, { declaredBelt: "purple" }])
+      expect(errorsOf(schema, { ...saved, ...change })).toEqual({
+        declaredDegree: ["Esta faixa vai até o 4º grau."],
+      });
   });
 
   it.each(["abc", "2.5", "-1", "11"])("recusa o grau %j", (declaredDegree) => {

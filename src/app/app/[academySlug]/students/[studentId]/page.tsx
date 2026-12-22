@@ -71,17 +71,18 @@ import {
 } from "@/lib/permissions/roles";
 import {
   ageOn,
-  DATA_NOTICE_TEXT,
-  DATA_NOTICE_VERSION,
+  dataNoticeText,
   formatDateBR,
   formatDateTimeBR,
   formatRegistration,
   type GuardianOption,
   guardianOptionLabel,
   isMinor,
+  minorCanActivate,
   STUDENT_STATUS_LABELS,
   todayIn,
 } from "@/lib/students/domain";
+import { noLegalGuardianMessage } from "@/lib/students/guardian-messages";
 import { emptySection, loadSection } from "@/lib/sections";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { PHOTO_MAX_BYTES, PHOTO_TYPES } from "@/lib/validations/students";
@@ -106,7 +107,8 @@ function StudentAvatar({ name, photoUrl }: { name: string; photoUrl: string | nu
   const shape =
     "size-20 shrink-0 rounded-full ring-4 ring-card shadow-[0_10px_24px_-14px_rgb(14_23_38/0.45)] sm:size-28";
   if (photoUrl) {
-    // unoptimized: a URL assinada dura poucos minutos e não há remotePatterns configurado.
+    // unoptimized: a foto sai por uma rota que confere o papel (photo/route.ts) e não pode passar
+    // pelo cache do otimizador de imagens.
     return (
       <Image
         src={photoUrl}
@@ -231,7 +233,7 @@ export default async function StudentPage({
     getAcademySettings(academy.id),
     getStudent(academy.id, id.data, {
       withNotes: can.seeNotes(role),
-      withPhoto: can.seePhotos(role),
+      withPhoto: can.seePhotos(role) && { slug: academy.slug },
     }),
     canLink ? listGuardians(academy.id) : Promise.resolve([]),
     loadSection(getStudentAttendance(academy.id, id.data, { role })),
@@ -295,6 +297,12 @@ export default async function StudentPage({
   const requiresLegalGuardian = minor && student.status === "active";
   const targets = student.archived ? [] : allowedStatusTargets(role, student.status);
   const canChangeStatus = targets.some((t) => !(t === "active" && activeBlocked));
+  const suggestActive =
+    targets.includes("active") &&
+    minorCanActivate(
+      { ...student, statusEvents: student.events.length, hasLegalGuardian: hasLegal },
+      today,
+    );
   const linkedIds = new Set(student.guardians.map((g) => g.id));
   // Para o navegador vai só id e rótulo (nome e telefone, ou e-mail mascarado), nunca o
   // cadastro inteiro dos responsáveis da academia com os e-mails.
@@ -551,9 +559,18 @@ export default async function StudentPage({
             contentClassName="grid gap-4"
           >
             {activeBlocked ? (
-              <Callout tone="warning">
-                Menor de 18 anos sem responsável legal. Ele só fica ativo depois de ter um
-                responsável legal vinculado.
+              <Callout tone="warning">{noLegalGuardianMessage(canLink)}</Callout>
+            ) : null}
+            {suggestActive ? (
+              <Callout tone="info">
+                Este aluno entrou como Inativo e já tem responsável legal. Se ele está treinando,{" "}
+                <a
+                  href="#status"
+                  className="-my-3 inline-flex min-h-11 items-center font-bold underline underline-offset-4"
+                >
+                  mude o status para Ativo
+                </a>
+                .
               </Callout>
             ) : null}
             <GuardiansSection
@@ -836,12 +853,14 @@ export default async function StudentPage({
               .
             </p>
             <p className="break-words">Versão do texto: {student.dataNoticeVersion}.</p>
-            {student.dataNoticeVersion === DATA_NOTICE_VERSION ? (
+            {dataNoticeText(student.dataNoticeVersion) ? (
               <details className="border-border/80 rounded-2xl border">
                 <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">
                   Ver texto
                 </summary>
-                <p className="border-border/80 border-t p-4">{DATA_NOTICE_TEXT}</p>
+                <p className="border-border/80 border-t p-4">
+                  {dataNoticeText(student.dataNoticeVersion)}
+                </p>
               </details>
             ) : null}
           </SectionCard>
