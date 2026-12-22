@@ -450,10 +450,24 @@ export async function getCertificateSettingsVersion(
 const LOGO_READ_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
- * Bytes do logo da academia, lidos do bucket privado com a sessão do usuário (a policy decide).
- * null quando não há caminho, o caminho não é desta academia, o papel não vê certificados nem o
- * modelo, ou o arquivo não foi encontrado: o certificado sai sem logo, nunca com o de outra
- * academia.
+ * Bytes de um logo, lidos do bucket privado com a sessão de quem pede (a policy decide). Quem chama
+ * confere o caminho antes (isCertificateLogoPath). null quando o arquivo não existe, ou a policy
+ * não o mostra (a resposta do Storage é a mesma: "404" no corpo), ou passa do teto. Qualquer outra
+ * falha lança: com o Storage fora do ar, o certificado sairia sem logo sem ninguém saber.
+ */
+export async function readCertificateLogo(path: string): Promise<Uint8Array | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage.from(ACADEMY_ASSETS_BUCKET).download(path);
+  if (error?.statusCode === "404") return null;
+  if (error || !data) throw new Error("Falha ao ler o logo da academia.");
+  if (data.size > LOGO_READ_MAX_BYTES) return null;
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+/**
+ * Logo da academia para a equipe (readCertificateLogo). null também quando não há caminho, o caminho
+ * não é desta academia ou o papel não vê certificados nem o modelo: o certificado sai sem logo,
+ * nunca com o de outra academia.
  */
 export async function getCertificateLogo(
   ctx: AcademyContext,
@@ -461,11 +475,7 @@ export async function getCertificateLogo(
 ): Promise<Uint8Array | null> {
   const role = ctx.membership.role;
   if (!path || !(can.seeCertificates(role) || can.seeCertificateSettings(role))) return null;
-  if (!isCertificateLogoPath(ctx.academy.id, path)) return null;
-  const supabase = await createClient();
-  const { data, error } = await supabase.storage.from(ACADEMY_ASSETS_BUCKET).download(path);
-  if (error || !data || data.size > LOGO_READ_MAX_BYTES) return null;
-  return new Uint8Array(await data.arrayBuffer());
+  return isCertificateLogoPath(ctx.academy.id, path) ? readCertificateLogo(path) : null;
 }
 
 // ------------------------------------------------------------------ escopo das ações

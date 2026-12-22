@@ -13,14 +13,30 @@ import { GRADUATION_LIMITS } from "@/lib/validations/graduation";
 
 const L = GRADUATION_LIMITS;
 
-type Props = { slug: string; studentId: string; graduationId: string; label: string };
+type Props = {
+  slug: string;
+  studentId: string;
+  graduationId: string;
+  label: string;
+  /** O registro é a confirmação da faixa atual: não há faixa anterior para voltar. */
+  startingPoint?: boolean;
+  /** A graduação tem um certificado valendo: anular cancela os dois. */
+  hasCertificate?: boolean;
+};
 
 /**
- * "Anular graduação": anula a graduação mais recente (D-S4-12), em dois passos no próprio lugar: o botão abre o
- * motivo (10 a 300 caracteres) e a confirmação. O histórico não apaga: a linha fica riscada, com o
- * motivo e quem anulou.
+ * "Anular graduação" (ou "Anular confirmação", no ponto de partida): anula o registro mais recente
+ * (D-S4-12), em dois passos no próprio lugar: o botão abre o motivo (10 a 300 caracteres) e a
+ * confirmação. O histórico não apaga: a linha fica riscada, com o motivo e quem anulou.
  */
-export function VoidGraduation({ slug, studentId, graduationId, label }: Props) {
+export function VoidGraduation({
+  slug,
+  studentId,
+  graduationId,
+  label,
+  startingPoint = false,
+  hasCertificate = false,
+}: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(voidGraduationAction.bind(null, slug, studentId, graduationId), ["reason"]),
     initialActionState,
@@ -30,6 +46,7 @@ export function VoidGraduation({ slug, studentId, graduationId, label }: Props) 
   const descriptionId = useId();
   const reasonId = `field-void-reason-${graduationId}`;
   const { message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const actionLabel = startingPoint ? "Anular confirmação" : "Anular graduação";
 
   function show() {
     flushSync(() => setOpen(true));
@@ -51,11 +68,11 @@ export function VoidGraduation({ slug, studentId, graduationId, label }: Props) 
         type="button"
         variant="outline"
         className="h-11 w-fit px-4"
-        aria-label={`Anular graduação: ${label}`}
+        aria-label={`${actionLabel}: ${label}`}
         onClick={show}
       >
         <Undo2 aria-hidden />
-        Anular graduação
+        {actionLabel}
       </Button>
     );
   }
@@ -76,7 +93,11 @@ export function VoidGraduation({ slug, studentId, graduationId, label }: Props) 
         errors={state.fieldErrors?.reason}
       />
       <p id={descriptionId} className="text-sm">
-        A faixa volta à anterior. A linha fica no histórico, riscada, com o motivo.
+        {startingPoint
+          ? "O aluno volta para Faixa a confirmar. A nova confirmação vai pedir justificativa."
+          : "A faixa volta à anterior."}{" "}
+        A linha fica no histórico, riscada, com o motivo.
+        {hasCertificate ? " O certificado desta graduação é cancelado junto." : ""}
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton

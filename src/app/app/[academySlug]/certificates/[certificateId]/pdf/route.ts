@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { NextRequest } from "next/server";
 
-import { certificatesPdfResponse } from "@/features/certificates/pdf-response";
+import { certificatesPdfRoute } from "@/features/certificates/pdf-response";
 import { requireAcademy } from "@/lib/data/academies";
 import { getCertificate, getCertificateLogo } from "@/lib/data/certificates";
 import { can } from "@/lib/permissions/roles";
@@ -18,13 +18,15 @@ export async function GET(
   { params }: { params: Promise<{ academySlug: string; certificateId: string }> },
 ) {
   const { academySlug, certificateId } = await params;
-  const ctx = await requireAcademy(academySlug);
-  if (!can.seeCertificates(ctx.membership.role)) notFound();
-  const certificate = await getCertificate(ctx, certificateId);
-  if (!certificate) notFound();
-  const logo = await getCertificateLogo(ctx, certificate.snapshot.logo_path);
-  return certificatesPdfResponse(
-    [{ snapshot: certificate.snapshot, logo, revoked: certificate.revokedAt !== null }],
-    `certificado-${certificate.number}`,
-  );
+  return certificatesPdfRoute(async () => {
+    const ctx = await requireAcademy(academySlug);
+    if (!can.seeCertificates(ctx.membership.role)) notFound();
+    const certificate = await getCertificate(ctx, certificateId);
+    if (!certificate) notFound();
+    const logo = await getCertificateLogo(ctx, certificate.snapshot.logo_path);
+    return {
+      items: [{ snapshot: certificate.snapshot, logo, revoked: certificate.revokedAt !== null }],
+      filename: `certificado-${certificate.number}`,
+    };
+  });
 }

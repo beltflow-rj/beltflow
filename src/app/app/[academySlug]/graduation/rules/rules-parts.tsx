@@ -101,6 +101,7 @@ export function KidsSuggestionNote({ belt }: { belt: BeltColor }) {
             {suggestionText(kidsSuggestionFor(belt, system))}
           </li>
         ))}
+        <li>Mensal: 11 graus, 1 mês entre graus, 12 meses na faixa. Não disponível no BeltFlow.</li>
       </ul>
     </div>
   );

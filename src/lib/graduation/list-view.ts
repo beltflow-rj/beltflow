@@ -129,8 +129,12 @@ const EMPTY_LIST_TEXT: Record<GraduationList, string> = {
   to_confirm: "Nenhuma faixa para confirmar.",
 };
 
-/** Com filtro ou busca, as listas vazias somem; se todas ficarem vazias, esta frase. */
-export const FILTERED_EMPTY_TEXT = "Nenhum aluno com esses filtros.";
+/**
+ * Com filtro ou busca, as listas vazias somem; se todas ficarem vazias, esta frase. A busca só olha
+ * as listas desta tela: um aluno ativo que ainda não está perto do próximo passo não aparece nela.
+ */
+export const FILTERED_EMPTY_TEXT =
+  "Nenhum aluno nestas listas. Quem ainda não está perto do próximo passo aparece só na ficha.";
 
 /** Lista vazia: frase curta; com filtro ou busca, diz que é por causa deles. */
 export function emptyListText(list: GraduationList, filtered: boolean): string {

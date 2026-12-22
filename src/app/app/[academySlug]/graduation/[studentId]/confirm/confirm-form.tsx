@@ -23,10 +23,11 @@ import {
   suggestedTrack,
   yearAge,
 } from "@/lib/graduation/approval";
-import { approverWarnings } from "@/lib/graduation/domain";
+import { approverWarnings, representedDegrees } from "@/lib/graduation/domain";
 import type { BeltColor, BeltTrack } from "@/lib/graduation/official-rules";
 import {
   JUSTIFICATION_NEEDED_MESSAGE,
+  JUSTIFICATION_NOT_KEPT,
   sealsSentence,
   TRACK_LABELS,
 } from "@/lib/graduation/student-view";
@@ -83,7 +84,10 @@ type Props = {
   hasHistory: boolean;
   levels: TrackLevels;
   today: string;
-  approver: { belt: BeltColor; degree: number | null };
+  /** Quem confirma. O nome vai para o histórico, e não muda depois. */
+  approver: { name: string; belt: BeltColor; degree: number | null };
+  /** O que fazer se o nome estiver errado (signerHelp). */
+  signerHelp: string;
   cancelHref: string;
 };
 
@@ -111,6 +115,7 @@ export function ConfirmBeltForm({
   levels,
   today,
   approver,
+  signerHelp,
   cancelHref,
 }: Props) {
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
@@ -122,14 +127,19 @@ export function ConfirmBeltForm({
   const sentenceId = useId();
   const sealsId = useId();
   const justificationTextId = useId();
+  const signerId = useId();
   const immutableId = useId();
   const age = yearAge(birthDate, today);
   const initialTrack = suggestedTrack(declaredBelt, age);
   const initialLevel = levelFor(levels[initialTrack], declaredBelt);
+  // Depois da preta, o grau declarado é o que a faixa já representa (o 7º, na vermelha e preta).
+  const startingDegree = representedDegrees(declaredBelt).includes(declaredDegree ?? 0)
+    ? 0
+    : (declaredDegree ?? 0);
   const declaredFits =
-    initialLevel?.belt === declaredBelt ? (declaredDegree ?? 0) <= initialLevel.maxDegrees : true;
+    initialLevel?.belt === declaredBelt ? startingDegree <= initialLevel.maxDegrees : true;
   const initialDegree =
-    initialLevel?.belt === declaredBelt ? (declaredFits ? String(declaredDegree ?? 0) : "") : "0";
+    initialLevel?.belt === declaredBelt ? (declaredFits ? String(startingDegree) : "") : "0";
 
   const form = useForm<Values>({
     resolver: zodResolver(formSchema),
@@ -173,8 +183,9 @@ export function ConfirmBeltForm({
   const warnings = level ? approverWarnings(approver, level.belt) : [];
   const justificationRequired = reasons.length > 0;
   const serverAskedJustification = Boolean(state.fieldErrors?.justification);
-  const showJustification =
-    justificationRequired || serverAskedJustification || justification.trim() !== "";
+  // Sem selo, o banco não guarda a justificativa que ficou escrita: a tela avisa.
+  const keptWithSeal = justificationRequired || serverAskedJustification;
+  const showJustification = keptWithSeal || justification.trim() !== "";
   const seals = justificationRequired ? confirmSeals(reasons) : null;
 
   const { message: errorMessage } = useFormError(state, () => {
@@ -360,12 +371,8 @@ export function ConfirmBeltForm({
 
         {showJustification ? (
           <TextareaField
-            label={
-              justificationRequired || serverAskedJustification
-                ? "Justificativa (obrigatória)"
-                : "Justificativa"
-            }
-            hint={`De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
+            label={keptWithSeal ? "Justificativa (obrigatória)" : "Justificativa"}
+            hint={`${keptWithSeal ? "" : `${JUSTIFICATION_NOT_KEPT} `}De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
             maxLength={L.justificationMax}
             rows={3}
             errors={err("justification")}
@@ -375,6 +382,10 @@ export function ConfirmBeltForm({
       </fieldset>
 
       <ApproverWarnings warnings={warnings} />
+      <p id={signerId} className="text-sm">
+        Quem confirma: <span className="font-semibold">{approver.name}</span>. O nome vai para o
+        histórico. {signerHelp}
+      </p>
 
       {confirming && level && degree !== null ? (
         <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
@@ -387,9 +398,12 @@ export function ConfirmBeltForm({
             </p>
           ) : null}
           {justification.trim() ? (
-            <p id={justificationTextId} className="text-sm wrap-anywhere whitespace-pre-line">
-              Justificativa: {justification.trim()}
-            </p>
+            <div id={justificationTextId} className="grid gap-1 text-sm">
+              <p className="wrap-anywhere whitespace-pre-line">
+                Justificativa: {justification.trim()}
+              </p>
+              {keptWithSeal ? null : <p>{JUSTIFICATION_NOT_KEPT}</p>}
+            </div>
           ) : null}
           <p id={immutableId} className="text-muted-foreground text-sm">
             O registro não pode ser editado. Para corrigir, anule a confirmação na ficha do aluno.
@@ -404,6 +418,7 @@ export function ConfirmBeltForm({
                 sentenceId,
                 seals ? sealsId : null,
                 justification.trim() ? justificationTextId : null,
+                signerId,
                 immutableId,
               ]
                 .filter(Boolean)

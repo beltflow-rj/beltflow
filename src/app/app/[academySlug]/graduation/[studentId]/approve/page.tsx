@@ -19,11 +19,11 @@ import {
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import {
+  approverProfileHelp,
   classSummaryItems,
-  type CurrentRank,
-  defaultDestinationFor,
-  destinationOptions,
-  stepInfos,
+  currentRank,
+  signerHelp,
+  stepsOnDate,
 } from "@/lib/graduation/approval";
 import { rulesPathForTrack, studentMetaLine } from "@/lib/graduation/list-view";
 import { confirmBeltPath } from "@/lib/graduation/paths";
@@ -119,7 +119,7 @@ export default async function ApproveGraduationPage({
         {header}
         <Notice tone="warning">
           <p>{translateDbError({ message: "approver_profile_required" })}</p>
-          <p>Peça ao dono para revisar a sua ficha em Professores.</p>
+          <p>{approverProfileHelp(membership.role)}</p>
         </Notice>
         <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
           <Link href={`/app/${academy.slug}/instructors`}>
@@ -133,15 +133,10 @@ export default async function ApproveGraduationPage({
 
   // Faixa atual: vem nas linhas da elegibilidade; sem passo calculado (fim da trilha infantil
   // antes dos 16, por exemplo), vem de student_belts.
-  let current: CurrentRank | null =
-    first?.track && first.belt
-      ? { track: first.track, belt: first.belt, degree: first.degree ?? 0 }
-      : null;
-  if (!current) current = (await getStudentBelts(academy.id)).get(student.id) ?? null;
+  const current = currentRank(rows) ?? (await getStudentBelts(academy.id)).get(student.id);
   if (!current) notFound();
 
-  const options = destinationOptions(rows, systems, current);
-  const steps = stepInfos(rows);
+  const initial = stepsOnDate(rows, systems, current);
   const classes = classSummaryItems(rows);
 
   return (
@@ -172,7 +167,7 @@ export default async function ApproveGraduationPage({
               <SummaryItem label="Última graduação">
                 {first?.lastGraduatedOn ? formatDateBR(first.lastGraduatedOn) : "Não informada"}
               </SummaryItem>
-              <SummaryItem label="Idade no ano">
+              <SummaryItem label={`Idade no ano de ${today.slice(0, 4)}`}>
                 {first ? `${first.yearAge} anos` : "Não informada"}
               </SummaryItem>
               {classes.map((item) => (
@@ -194,7 +189,7 @@ export default async function ApproveGraduationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {options.length === 0 ? (
+            {initial.options.length === 0 ? (
               <Notice>
                 <p>Não há passo à frente para registrar nesta trilha.</p>
               </Notice>
@@ -203,13 +198,13 @@ export default async function ApproveGraduationPage({
                 action={approveGraduationAction.bind(null, academy.slug, student.id)}
                 checkDate={checkGraduationDateAction.bind(null, academy.slug, student.id)}
                 studentName={student.fullName}
+                birthDate={student.birthDate}
                 current={current}
-                options={options}
-                initialSteps={steps}
-                defaultDestination={defaultDestinationFor(options, steps)}
+                initial={initial}
                 today={today}
                 minDate={first?.lastGraduatedOn ?? student.birthDate}
-                approver={{ belt: profile.belt, degree: profile.degree }}
+                approver={{ name: profile.fullName, belt: profile.belt, degree: profile.degree }}
+                signerHelp={signerHelp(membership.role)}
                 cancelHref={back}
                 rulesHref={
                   can.manageGraduationRules(membership.role)

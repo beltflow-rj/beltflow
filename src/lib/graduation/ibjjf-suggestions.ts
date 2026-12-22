@@ -4,6 +4,9 @@ import type { BeltColor } from "@/lib/graduation/official-rules";
 // F5.9 a F5.10 em docs/sprints/sprint-04/research-graduation.md; plano da Sprint 04, seção 5,
 // "Padrão copiado para cada academia"). Na tela de critérios, os botões "Usar a sugestão da IBJJF"
 // só PREENCHEM os campos: nada é salvo sem "Salvar critérios". Sem dependência de servidor.
+//
+// A fonte sugere três sistemas. O app preenche dois; o mensal tem 11 graus, e a faixa aceita até 10
+// no banco e no formulário. Oferecê-lo é decisão do fundador: até lá, a tela só diz que ele existe.
 
 export const KIDS_SUGGESTIONS = ["quarterly", "four_monthly"] as const;
 export type KidsSuggestion = (typeof KIDS_SUGGESTIONS)[number];
@@ -29,9 +32,9 @@ const SYSTEMS: Record<KidsSuggestion, SuggestedCriteria> = {
 };
 
 /**
- * Item 1.4 do Anexo I (F5.10), para a branca e a cinza e branca nos dois sistemas: 1 mês entre
- * graus e 6 meses na faixa. O texto não diz quantos graus: os 5 são a leitura do quadro, uma
- * escolha do BeltFlow (pergunta 6 para o mestre, seção 12 do plano).
+ * Item 1.4 do Anexo I (F5.10), para a branca e a cinza e branca nos dois sistemas que o app
+ * preenche: 1 mês entre graus e 6 meses na faixa. O texto não diz quantos graus: os 5 são a leitura
+ * do quadro, uma escolha do BeltFlow (pergunta 6 para o mestre, seção 12 do plano).
  */
 export const ITEM_1_4: SuggestedCriteria = {
   maxDegrees: 5,

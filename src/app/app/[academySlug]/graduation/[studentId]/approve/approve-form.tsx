@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BadgeCheck, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useId, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -14,26 +14,36 @@ import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import {
+  type ActionState,
+  failedReadMessage,
+  initialActionState,
+  settledAction,
+} from "@/lib/forms";
 import {
   type CurrentRank,
+  type DateSteps,
+  declaredNoticeText,
   degreeChoices,
+  destinationAtDate,
   type DestinationOption,
+  type Destinations,
   promotionSentence,
   sealPreview,
+  skipNoticeText,
   type StepInfo,
-  skippedBeltSeals,
+  yearAge,
 } from "@/lib/graduation/approval";
 import {
   applicableExceptions,
   approverWarnings,
+  exceptionLabel,
   hasPartialData,
-  OFFICIAL_EXCEPTION_LABELS,
 } from "@/lib/graduation/domain";
 import type { BeltColor } from "@/lib/graduation/official-rules";
 import {
   JUSTIFICATION_NEEDED_MESSAGE,
-  SEAL_TEXT,
+  JUSTIFICATION_NOT_KEPT,
   sealKeys,
   sealsSentence,
 } from "@/lib/graduation/student-view";
@@ -45,6 +55,8 @@ import type { DateCheck } from "./check-date";
 
 const L = GRADUATION_LIMITS;
 const DATE_INVALID = translateDbError({ message: "graduation_date_invalid" });
+const DATE_CHECK_FAILED =
+  "Não foi possível conferir a situação nessa data. Você pode seguir: o registro confere tudo de novo ao enviar.";
 const JUSTIFICATION_MESSAGE = translateDbError({ message: "justification_required" });
 
 const formSchema = z.object({
@@ -67,22 +79,27 @@ const formSchema = z.object({
 });
 type Values = z.infer<typeof formSchema>;
 
+/** A resposta de uma data; quando falhou, com a frase que a tela mostra. */
+type DateAnswer = Extract<DateCheck, { ok: true }> | { ok: false; message: string };
+
 type Props = {
   /** approveGraduationAction com (slug, studentId) no bind. */
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   /** checkGraduationDateAction com (slug, studentId) no bind. */
   checkDate: (date: string) => Promise<DateCheck>;
   studentName: string;
+  birthDate: string;
   current: CurrentRank;
-  options: DestinationOption[];
-  /** Passos calculados para hoje. */
-  initialSteps: StepInfo[];
-  defaultDestination: string;
+  /** Passos e destinos de hoje (os de outra data vêm de checkDate). */
+  initial: DateSteps;
   /** Hoje no fuso da academia. */
   today: string;
   /** Última graduação (ou nascimento): a data não pode ser antes dela. */
   minDate: string;
-  approver: { belt: BeltColor; degree: number | null };
+  /** Quem aprova. O nome vai para o histórico e para o certificado, e não muda depois. */
+  approver: { name: string; belt: BeltColor; degree: number | null };
+  /** O que fazer se o nome estiver errado (signerHelp). */
+  signerHelp: string;
   cancelHref: string;
   /** Critérios da trilha, só para o dono ("Definir critérios" no passo sem critério). */
   rulesHref: string | null;
@@ -95,21 +112,21 @@ function degreeLabel(d: number) {
 /**
  * Aprovar graduação (Sprint 04). Destino, grau, data, exceções oficiais, observação e, quando o
  * passo sai da regra ou do critério, a justificativa. Ao mudar a data, a tela consulta a
- * elegibilidade nessa data (checkDate); se o banco ainda pedir justificativa, a ação devolve o
- * erro no campo e o formulário abre a justificativa sem perder o que foi digitado. Antes de
- * enviar, um passo de confirmação com a frase do que vai ser registrado.
+ * elegibilidade nessa data (checkDate) e troca a lista de destinos pela dela; se o banco ainda
+ * pedir justificativa, a ação devolve o erro no campo e o formulário abre a justificativa sem perder
+ * o que foi digitado. Antes de enviar, um passo de confirmação com a frase do que vai ser registrado.
  */
 export function ApproveForm({
   action,
   checkDate,
   studentName,
+  birthDate,
   current,
-  options,
-  initialSteps,
-  defaultDestination,
+  initial,
   today,
   minDate,
   approver,
+  signerHelp,
   cancelHref,
   rulesHref,
 }: Props) {
@@ -122,15 +139,17 @@ export function ApproveForm({
   const submitRef = useRef<HTMLButtonElement>(null);
   const sentenceId = useId();
   const sealsId = useId();
+  const declaredId = useId();
   const justificationTextId = useId();
+  const signerId = useId();
   const immutableId = useId();
-  const firstOption = options.find((o) => o.key === defaultDestination) ?? options[0];
+  const first = destinationAtDate(null, 0, initial);
   const form = useForm<Values>({
     resolver: zodResolver(formSchema),
     mode: "onTouched",
     defaultValues: {
-      destination: firstOption?.key ?? "",
-      degree: firstOption ? String(firstOption.degree) : "",
+      destination: first?.option.key ?? "",
+      degree: first ? String(first.degree) : "",
       graduatedOn: today,
       exceptions: [],
       notes: "",
@@ -139,10 +158,17 @@ export function ApproveForm({
   });
   const { register, control, formState, getValues, setValue, setError } = form;
 
-  // Situação dos passos na data escolhida. Hoje: os passos que vieram com a página.
+  // Os destinos na tela: os de hoje, que vieram com a página, ou os da data escolhida. A resposta
+  // de uma data chega depois; quem casa o destino lê a lista que está na tela nessa hora (o ref).
+  const [shown, setShown] = useState<Destinations>(initial);
+  const onScreen = useRef<Destinations>(initial);
+  const { options } = shown;
+  // O destino escolhido não existe na lista da data nova, e a tela pôs outro no lugar.
+  const [replaced, setReplaced] = useState(false);
+
   // Uma resposta por data: trocar a data de novo antes da resposta não mistura os resultados.
-  const [dateChecks, setDateChecks] = useState<Record<string, DateCheck>>({});
-  const [checking, startChecking] = useTransition();
+  const [dateChecks, setDateChecks] = useState<Record<string, DateAnswer | undefined>>({});
+  const asked = useRef(new Set<string>());
 
   // O passo de confirmação vale para o estado em que foi aberto: chegou resposta nova (erro), ele
   // fecha sozinho e o formulário volta a ficar editável.
@@ -162,25 +188,43 @@ export function ApproveForm({
   const exceptions = option
     ? applicableExceptions(current.track, current.belt, option.stepKind)
     : [];
+  const declared = exceptions.filter((e) => selectedExceptions.includes(e));
   const warnings = option ? approverWarnings(approver, option.belt) : [];
 
+  /** Data de antes de hoje que o registro aceita: a que se pergunta ao banco. */
+  const askable = (date: string) => isCalendarDate(date) && date >= minDate && date < today;
   const checkAtDate = dateChecks[graduatedOn];
   const stepsAtDate: StepInfo[] | null =
-    graduatedOn === today ? initialSteps : checkAtDate?.ok ? checkAtDate.steps : null;
-  const dateCheckFailed = graduatedOn !== today && checkAtDate !== undefined && !checkAtDate.ok;
+    graduatedOn === today ? initial.steps : checkAtDate?.ok ? checkAtDate.steps : null;
+  const dateCheckError =
+    graduatedOn !== today && checkAtDate && !checkAtDate.ok ? checkAtDate.message : null;
+  // Sem a resposta da data, a lista na tela ainda é a da outra: a aprovação espera.
+  const checking = askable(graduatedOn) && checkAtDate === undefined;
+  const yearOf = askable(graduatedOn) ? graduatedOn : today;
+  const age = yearAge(birthDate, yearOf);
+
+  // O banco já conferiu este mesmo pedido e quis a justificativa: a exceção não cobre o que falta.
+  // Trocar o destino, o grau, a data ou a exceção faz outro pedido, e a recusa não vale para ele.
+  const request = JSON.stringify([option?.levelId, degree, graduatedOn, declared]);
+  const [sentRequest, setSentRequest] = useState<string | null>(null);
+  const askedJustification = Boolean(state.fieldErrors?.justification);
+  const refused = askedJustification && sentRequest === request;
   // Faixa pulada sai com o selo da regra 8 em qualquer data; o resto depende da linha nessa data.
-  const skipSeals = option ? skippedBeltSeals(option) : null;
   const preview =
-    option && (stepsAtDate || skipSeals) ? sealPreview(option, degree, stepsAtDate ?? []) : null;
-  const justificationRequired = preview?.kind === "outside";
+    option && (stepsAtDate || option.skip)
+      ? sealPreview(option, degree, stepsAtDate ?? [], {
+          age,
+          declared: declared.length > 0 && !refused,
+        })
+      : null;
+  const justificationRequired = refused || preview?.kind === "outside";
   const chosenStep =
     option && stepsAtDate
       ? stepsAtDate.find((s) => s.levelId === option.levelId && s.degree === degree)
       : undefined;
 
-  const serverAskedJustification = Boolean(state.fieldErrors?.justification);
   const showJustification =
-    serverAskedJustification ||
+    justificationRequired ||
     justification.trim() !== "" ||
     (preview !== null && preview.kind !== "within") ||
     (stepsAtDate === null && graduatedOn !== today);
@@ -192,37 +236,68 @@ export function ApproveForm({
   });
 
   const err = (name: keyof Values | "exceptions") => {
-    const client = formState.errors[name as keyof Values]?.message;
-    if (client) return [String(client)];
-    return state.fieldErrors?.[name];
+    const client = formState.errors[name as keyof Values];
+    // Deixou de ser obrigatória: o aviso de que faltava escrever, da tela ou do banco, sai junto.
+    const settled = name === "justification" && !justificationRequired;
+    if (client?.message && !(settled && client.type === "needed")) return [String(client.message)];
+    return settled ? undefined : state.fieldErrors?.[name];
   };
 
+  /** Tira as exceções que não valem para o destino novo. */
+  function keepExceptionsOf(next: DestinationOption) {
+    const allowed: string[] = applicableExceptions(current.track, current.belt, next.stepKind);
+    setValue(
+      "exceptions",
+      getValues("exceptions").filter((e) => allowed.includes(e)),
+    );
+  }
+
+  /** Troca a lista de destinos pela da data, sem perder o destino e o grau que existem nela. */
+  function showDestinations(next: Destinations) {
+    const key = getValues("destination");
+    const chosen = onScreen.current.options.find((o) => o.key === key) ?? null;
+    const found = destinationAtDate(chosen, Number(getValues("degree")), next);
+    onScreen.current = next;
+    setShown(next);
+    setValue("destination", found?.option.key ?? "");
+    setValue("degree", found ? String(found.degree) : "");
+    if (found) keepExceptionsOf(found.option);
+    setReplaced(chosen !== null && found !== null && !found.same);
+  }
+
   function askDate(date: string) {
-    if (date === today || !isCalendarDate(date) || date > today || date < minDate) return;
-    if (dateChecks[date]?.ok) return;
-    startChecking(async () => {
-      let check: DateCheck;
+    if (date === today) return showDestinations(initial);
+    if (!askable(date)) return;
+    const known = dateChecks[date];
+    if (known?.ok) return showDestinations(known);
+    if (asked.current.has(date)) return;
+    asked.current.add(date);
+    // Data que falhou antes: pergunta de novo, e a tela volta a esperar.
+    setDateChecks((prev) => ({ ...prev, [date]: undefined }));
+    startTransition(async () => {
+      let check: DateAnswer;
       try {
-        check = await checkDate(date);
-      } catch {
-        check = { ok: false };
+        const answer = await checkDate(date);
+        check = answer.ok ? answer : { ok: false, message: DATE_CHECK_FAILED };
+      } catch (error) {
+        check = { ok: false, message: failedReadMessage(error, DATE_CHECK_FAILED) };
       }
+      asked.current.delete(date);
       setDateChecks((prev) => ({ ...prev, [date]: check }));
+      if (check.ok && getValues("graduatedOn") === date) showDestinations(check);
     });
   }
 
   function onDestinationChange(key: string) {
     const next = options.find((o) => o.key === key);
     if (!next) return;
+    setReplaced(false);
     setValue("degree", String(next.degree));
-    const allowed = applicableExceptions(current.track, current.belt, next.stepKind);
-    setValue(
-      "exceptions",
-      getValues("exceptions").filter((e) => (allowed as string[]).includes(e)),
-    );
+    keepExceptionsOf(next);
   }
 
   function openConfirmation() {
+    if (checking) return;
     void form.handleSubmit(() => {
       const date = getValues("graduatedOn");
       if (date > today || date < minDate) {
@@ -231,7 +306,11 @@ export function ApproveForm({
       }
       // Fora da regra ou do critério: a confirmação só abre com a justificativa escrita.
       if (justificationRequired && getValues("justification").trim().length < L.justificationMin) {
-        setError("justification", { message: JUSTIFICATION_NEEDED_MESSAGE }, { shouldFocus: true });
+        setError(
+          "justification",
+          { type: "needed", message: JUSTIFICATION_NEEDED_MESSAGE },
+          { shouldFocus: true },
+        );
         return;
       }
       flushSync(() => setConfirmingFor(state));
@@ -247,14 +326,15 @@ export function ApproveForm({
     fd.set("degree", v.degree);
     fd.set("graduatedOn", v.graduatedOn);
     // Só as exceções que valem para o destino (o banco confere de novo).
-    for (const e of v.exceptions) {
-      if ((exceptions as string[]).includes(e)) fd.append("exceptions", e);
-    }
+    for (const e of declared) fd.append("exceptions", e);
     fd.set("notes", v.notes);
     fd.set("justification", v.justification);
+    setSentRequest(request);
     startTransition(() => formAction(fd));
   }
 
+  // A pergunta da data fica no onChange do campo: ela lê refs, e o register roda na renderização.
+  const dateField = register("graduatedOn");
   const computed = options.filter((o) => o.computed);
   const others = options.filter((o) => !o.computed);
   const sentence = option
@@ -277,14 +357,17 @@ export function ApproveForm({
         else openConfirmation();
       }}
     >
-      {errorMessage}
+      {askedJustification && !justificationRequired ? null : errorMessage}
 
       <fieldset disabled={confirming || isPending} className="grid min-w-0 gap-5">
         <legend className="sr-only">Dados da graduação</legend>
+        {/* value nos dois seletores: a lista muda com a data, e sem ele o navegador mostraria a
+            primeira opção em vez da escolhida. */}
         <SelectField
           label="Destino"
           errors={err("destination")}
           {...register("destination", { onChange: (e) => onDestinationChange(e.target.value) })}
+          value={destination}
         >
           {computed.length > 0 ? (
             <optgroup label="Passos calculados">
@@ -316,6 +399,7 @@ export function ApproveForm({
             }
             errors={err("degree")}
             {...register("degree")}
+            value={degreeValue}
           >
             {option
               ? degreeChoices(option).map((d) => (
@@ -331,8 +415,17 @@ export function ApproveForm({
             min={minDate}
             max={today}
             required
+            hint={
+              yearOf.slice(0, 4) !== today.slice(0, 4)
+                ? `Idade no ano de ${yearOf.slice(0, 4)}: ${age} anos.`
+                : undefined
+            }
             errors={err("graduatedOn")}
-            {...register("graduatedOn", { onChange: (e) => askDate(e.target.value) })}
+            {...dateField}
+            onChange={(event) => {
+              void dateField.onChange(event);
+              askDate(event.target.value);
+            }}
           />
         </div>
 
@@ -361,25 +454,35 @@ export function ApproveForm({
             Conferindo a situação nessa data…
           </p>
         ) : null}
-        {dateCheckFailed ? (
+        {dateCheckError ? (
           <Notice tone="warning">
+            <p>{dateCheckError}</p>
+          </Notice>
+        ) : null}
+
+        {options.length === 0 ? (
+          <Notice tone="warning">
+            <p>Nessa data não há passo à frente para registrar. Escolha outra data.</p>
+          </Notice>
+        ) : replaced && !checking ? (
+          <Notice>
             <p>
-              Não foi possível conferir a situação nessa data. Você pode seguir: o registro confere
-              tudo de novo ao enviar.
+              O destino mudou: o que estava escolhido não existe nessa data. Confira o destino e o
+              grau.
             </p>
           </Notice>
         ) : null}
 
-        {seals ? (
+        {option && seals ? (
           <Notice tone="warning">
             {seals.skip ? (
-              <p>
-                {option?.track === "adults"
-                  ? `Pular faixa no adulto sai com o selo ${SEAL_TEXT.official}. Escreva a justificativa.`
-                  : `Pular faixa no infantil sai com o selo ${SEAL_TEXT.academy}. Escreva a justificativa.`}
-              </p>
+              <p>{skipNoticeText(option.track, seals)}</p>
             ) : (
-              <p>Este passo sai com o selo:</p>
+              <p>
+                {sealKeys(seals).length > 1
+                  ? "Este passo sai com os selos:"
+                  : "Este passo sai com o selo:"}
+              </p>
             )}
             <ul className="grid gap-2">
               {sealKeys(seals).map((key) => (
@@ -391,6 +494,12 @@ export function ApproveForm({
             {seals.skip ? null : (
               <p>Escreva a justificativa. Ela fica no histórico, junto com o selo.</p>
             )}
+            {seals.declared ? <p>{declaredNoticeText(true)}</p> : null}
+          </Notice>
+        ) : null}
+        {preview?.kind === "declared" ? (
+          <Notice>
+            <p>{declaredNoticeText(false)}</p>
           </Notice>
         ) : null}
         {preview?.kind === "unplanned" ? (
@@ -413,7 +522,7 @@ export function ApproveForm({
                 key={e}
                 id={`field-exception-${e}`}
                 name="exceptions"
-                label={OFFICIAL_EXCEPTION_LABELS[e]}
+                label={exceptionLabel(e, current.belt)}
                 value={e}
                 checked={selectedExceptions.includes(e)}
                 onChange={(event) =>
@@ -445,12 +554,8 @@ export function ApproveForm({
 
         {showJustification ? (
           <TextareaField
-            label={
-              justificationRequired || serverAskedJustification
-                ? "Justificativa (obrigatória)"
-                : "Justificativa"
-            }
-            hint={`De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
+            label={justificationRequired ? "Justificativa (obrigatória)" : "Justificativa"}
+            hint={`${justificationRequired ? "" : `${JUSTIFICATION_NOT_KEPT} `}De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
             maxLength={L.justificationMax}
             rows={3}
             errors={err("justification")}
@@ -460,6 +565,10 @@ export function ApproveForm({
       </fieldset>
 
       <ApproverWarnings warnings={warnings} />
+      <p id={signerId} className="text-sm">
+        Quem assina: <span className="font-semibold">{approver.name}</span>. O nome vai para o
+        histórico e para o certificado. {signerHelp}
+      </p>
 
       {confirming ? (
         <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
@@ -471,10 +580,19 @@ export function ApproveForm({
               {sealsSentence(seals)}
             </p>
           ) : null}
-          {justification.trim() ? (
-            <p id={justificationTextId} className="text-sm wrap-anywhere whitespace-pre-line">
-              Justificativa: {justification.trim()}
+          {declared.length > 0 ? (
+            <p id={declaredId} className="text-sm">
+              Exceção declarada: {declared.map((e) => exceptionLabel(e, current.belt)).join("; ")}.
+              O registro confere se ela cobre o que falta.
             </p>
+          ) : null}
+          {justification.trim() ? (
+            <div id={justificationTextId} className="grid gap-1 text-sm">
+              <p className="wrap-anywhere whitespace-pre-line">
+                Justificativa: {justification.trim()}
+              </p>
+              {justificationRequired ? null : <p>{JUSTIFICATION_NOT_KEPT}</p>}
+            </div>
           ) : null}
           <p id={immutableId} className="text-muted-foreground text-sm">
             O registro não pode ser editado. Para corrigir, anule a graduação na ficha do aluno.
@@ -488,7 +606,9 @@ export function ApproveForm({
               aria-describedby={[
                 sentenceId,
                 seals ? sealsId : null,
+                declared.length > 0 ? declaredId : null,
                 justification.trim() ? justificationTextId : null,
+                signerId,
                 immutableId,
               ]
                 .filter(Boolean)
@@ -526,7 +646,7 @@ export function ApproveForm({
             ref={submitRef}
             variant="action"
             pendingLabel="Aprovando…"
-            disabled={!option}
+            disabled={!option || checking}
           >
             <BadgeCheck aria-hidden />
             Aprovar graduação

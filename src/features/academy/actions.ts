@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { requireAcademy } from "@/lib/data/academies";
-import { translateDbError } from "@/lib/errors";
+import { instructorUpdatedAt } from "@/lib/data/instructors";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -42,10 +43,28 @@ export async function saveInstructorAction(
   const { academy } = await requireAcademy(slug);
   const id = instructorId ? uuidSchema.safeParse(instructorId) : null;
   if (id && !id.success) return { status: "error", message: "Professor inválido." };
-  const values = formValues(formData, ["fullName", "belt", "degree", "membershipId", "active"]);
+  const values = formValues(formData, [
+    "fullName",
+    "belt",
+    "degree",
+    "membershipId",
+    "active",
+    "updatedAt",
+  ]);
   const parsed = instructorSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
   const d = parsed.data;
+  if (id) {
+    // A ficha mudou depois que a tela abriu: gravar agora desfaria a mudança da outra pessoa.
+    let current: string | null;
+    try {
+      current = await instructorUpdatedAt(academy.id, id.data);
+    } catch {
+      return { status: "error", message: GENERIC_ERROR, values };
+    }
+    if (current !== null && current !== values.updatedAt)
+      return { status: "error", message: translateDbError({ message: "stale_record" }), values };
+  }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_instructor", {
     p_academy_id: academy.id,

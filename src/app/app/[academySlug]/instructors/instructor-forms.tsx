@@ -8,7 +8,8 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { saveInstructorAction } from "@/features/academy/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import { BELTS, type BeltColor, maxDegree } from "@/lib/students/domain";
+import { declarableDegrees } from "@/lib/graduation/domain";
+import { BELTS, type BeltColor } from "@/lib/students/domain";
 
 /** Acesso da equipe que pode ser ligado ao cadastro de um professor. */
 export type MemberOption = { id: string; label: string };
@@ -37,8 +38,8 @@ function toBelt(value: string): BeltColor | "" {
 type FieldErrors = ActionState["fieldErrors"];
 
 /**
- * Seletores de faixa, grau e acesso. O grau só libera depois da faixa e vai até o grau
- * máximo dela, por isso a faixa escolhida fica em estado no cliente.
+ * Seletores de faixa, grau e acesso. O grau só libera depois da faixa e mostra os graus que ela
+ * pode ter, por isso a faixa escolhida fica em estado no cliente.
  */
 function SelectFields({
   idPrefix,
@@ -54,7 +55,10 @@ function SelectFields({
   teamHref: string;
 }) {
   const [belt, setBelt] = useState(() => toBelt(defaults.belt));
-  const degrees = Array.from({ length: maxDegree(belt || null) }, (_, i) => i + 1);
+  const offered = declarableDegrees(belt || null);
+  // Grau fora da lista que já está na ficha (3º na vermelha e preta): sem a opção, salvar o apagaria.
+  const saved = belt === defaults.belt ? Number(defaults.degree) : 0;
+  const degrees = saved > 0 && !offered.includes(saved) ? [saved, ...offered] : offered;
 
   return (
     <>
@@ -127,6 +131,8 @@ function SelectFields({
 type InstructorFormProps = {
   slug: string;
   instructorId: string | null;
+  /** Quando a ficha mudou pela última vez, como a página leu: tela velha é recusada na ação. */
+  updatedAt?: string;
   idPrefix: string;
   initial: InstructorValues;
   members: MemberOption[];
@@ -136,6 +142,7 @@ type InstructorFormProps = {
 function InstructorForm({
   slug,
   instructorId,
+  updatedAt,
   idPrefix,
   initial,
   members,
@@ -148,6 +155,7 @@ function InstructorForm({
       "degree",
       "membershipId",
       "active",
+      "updatedAt",
     ]),
     initialActionState,
   );
@@ -170,16 +178,21 @@ function InstructorForm({
         active: editing ? sent.active === "on" : true,
       }
     : initial;
+  // Com erro, os campos mostram o que foi enviado, e a data da leitura fica com eles: salvar outra
+  // ficha nesta tela traz a data nova sem trocar os campos, e a tela velha passaria.
+  const readAt = sent?.updatedAt ?? updatedAt;
   const errors = state.status === "error" ? state.fieldErrors : undefined;
 
   return (
     <form action={formAction} noValidate className="grid gap-5">
       <FormMessage state={state} />
+      {readAt ? <input type="hidden" name="updatedAt" value={readAt} /> : null}
 
       <Field
         id={`${idPrefix}-fullName`}
         name="fullName"
         label="Nome completo"
+        hint="Sai impresso na assinatura dos certificados."
         autoComplete="off"
         required
         defaultValue={defaults.fullName}
@@ -241,12 +254,14 @@ export function CreateInstructorForm({ slug, members }: { slug: string; members:
 export function EditInstructorForm({
   slug,
   instructorId,
+  updatedAt,
   values,
   members,
   staleLink,
 }: {
   slug: string;
   instructorId: string;
+  updatedAt: string;
   values: InstructorValues;
   members: MemberOption[];
   staleLink: boolean;
@@ -255,6 +270,7 @@ export function EditInstructorForm({
     <InstructorForm
       slug={slug}
       instructorId={instructorId}
+      updatedAt={updatedAt}
       idPrefix={`instructor-${instructorId}`}
       initial={values}
       members={members}

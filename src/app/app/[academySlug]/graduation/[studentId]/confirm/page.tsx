@@ -16,6 +16,7 @@ import {
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
+import { approverProfileHelp, signerHelp } from "@/lib/graduation/approval";
 import { studentMetaLine } from "@/lib/graduation/list-view";
 import { approveGraduationPath } from "@/lib/graduation/paths";
 import { canApproveGraduation } from "@/lib/permissions/roles";
@@ -101,7 +102,7 @@ export default async function ConfirmBeltPage({
         {header}
         <Notice tone="warning">
           <p>{translateDbError({ message: "approver_profile_required" })}</p>
-          <p>Peça ao dono para revisar a sua ficha em Professores.</p>
+          <p>{approverProfileHelp(membership.role)}</p>
         </Notice>
         <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
           <Link href={`/app/${academy.slug}/instructors`}>
@@ -147,7 +148,8 @@ export default async function ConfirmBeltPage({
             hasHistory={history.length > 0}
             levels={levels}
             today={today}
-            approver={{ belt: profile.belt, degree: profile.degree }}
+            approver={{ name: profile.fullName, belt: profile.belt, degree: profile.degree }}
+            signerHelp={signerHelp(membership.role)}
             cancelHref={back}
           />
         </CardContent>

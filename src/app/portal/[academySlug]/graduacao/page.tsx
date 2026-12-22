@@ -8,7 +8,7 @@ import { listPortalGraduations } from "@/lib/data/portal";
 
 export const metadata: Metadata = { title: "Graduação" };
 
-/** Graduação: a linha do tempo das faixas e dos graus não anulados, com quem aprovou. */
+/** Graduação: a linha do tempo das faixas e dos graus não anulados, com quem aprovou ou confirmou. */
 export default async function PortalGraduationPage({
   params,
   searchParams,
@@ -22,7 +22,7 @@ export default async function PortalGraduationPage({
     <>
       <PortalPageTitle
         title="Graduação"
-        description="As suas faixas e graus, com a data e quem aprovou."
+        description="As suas faixas e graus, com a data e quem aprovou ou confirmou."
         studentName={portal.student.studentName}
         forGuardian={forGuardian}
       />

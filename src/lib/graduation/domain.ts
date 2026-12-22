@@ -1,5 +1,5 @@
 import type { BeltColor, BeltTrack, OfficialException } from "@/lib/graduation/official-rules";
-import { BELT_LABELS } from "@/lib/students/domain";
+import { BELT_LABELS, maxDegree } from "@/lib/students/domain";
 
 // Graduação (Sprint 04): tipos e textos do que o banco calcula. O TypeScript NUNCA recalcula a
 // elegibilidade (o cálculo mora em private.step_criteria): aqui só se traduz, agrupa e escreve.
@@ -281,6 +281,19 @@ export const OFFICIAL_EXCEPTION_LABELS: Record<OfficialException, string> = {
   juvenile_purple: "Recebeu a roxa com 16 ou 17 anos (antes do app)",
 };
 
+/**
+ * O nome da caixa na aprovação. Na roxa, a infantil anterior só conta para quem foi laranja (art.
+ * 3.1.3 III c): cinza e amarela só reduzem o tempo da azul (II b). O valor enviado é o mesmo.
+ */
+export function exceptionLabel(
+  exception: OfficialException,
+  currentBelt: BeltColor | null,
+): string {
+  return exception === "prior_kids_grey_yellow_orange" && currentBelt === "purple"
+    ? "Foi faixa laranja no infantil (antes do app)"
+    : OFFICIAL_EXCEPTION_LABELS[exception];
+}
+
 /** Exceções oficiais que valem para o passo (o banco confere de novo: invalid_official_exception). */
 export function applicableExceptions(
   currentTrack: BeltTrack | null,
@@ -297,6 +310,28 @@ export function applicableExceptions(
   return out;
 }
 
+// ---------------------------------------------------------------- faixas depois da preta
+
+/** Graus da preta que cada faixa depois dela já representa (F1.2, art. 4.1.2 III a V). */
+const REPRESENTED_DEGREES: Partial<Record<BeltColor, readonly number[]>> = {
+  red_black: [7],
+  red_white: [8],
+  red: [9, 10],
+};
+
+/** Vermelha e preta: [7]. Vazio nas outras faixas. Não são graus dentro da faixa. */
+export function representedDegrees(belt: BeltColor | null | undefined): readonly number[] {
+  return (belt && REPRESENTED_DEGREES[belt]) || [];
+}
+
+/** Graus que uma ficha pode informar: os da faixa ou, depois da preta, só os que ela representa. */
+export function declarableDegrees(belt: BeltColor | null | undefined): readonly number[] {
+  const represented = representedDegrees(belt);
+  return represented.length > 0
+    ? represented
+    : Array.from({ length: maxDegree(belt) }, (_, i) => i + 1);
+}
+
 // ---------------------------------------------------------------- avisos do aprovador (regra 15)
 
 export type ApproverWarning = "approver_below_black" | "black_needs_two_degrees";
@@ -304,10 +339,7 @@ export type ApproverWarning = "approver_below_black" | "black_needs_two_degrees"
 /** Graus de preta contando vermelha e preta, vermelha e branca e vermelha como 7º, 8º e 9º. */
 function blackDegrees(belt: BeltColor, degree: number | null): number | null {
   if (belt === "black") return degree ?? 0;
-  if (belt === "red_black") return 7;
-  if (belt === "red_white") return 8;
-  if (belt === "red") return 9;
-  return null;
+  return representedDegrees(belt)[0] ?? null;
 }
 
 /**

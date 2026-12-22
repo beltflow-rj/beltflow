@@ -229,7 +229,11 @@ export async function voidGraduationAction(
   }
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidateGraduationViews(academy.slug, ids.data.studentId);
-  return { status: "success", message: "Graduação anulada. A faixa voltou à anterior." };
+  // Vale para a graduação e para a confirmação da faixa, que não tem faixa anterior para voltar.
+  return {
+    status: "success",
+    message: "Registro anulado. A linha fica no histórico, riscada, com o motivo.",
+  };
 }
 
 /**

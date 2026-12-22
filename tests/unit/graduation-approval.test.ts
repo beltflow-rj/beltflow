@@ -2,23 +2,35 @@ import { describe, expect, it } from "vitest";
 
 import type { BeltSystem } from "@/lib/data/graduation";
 import {
+  approverProfileHelp,
   classSummaryItems,
   confirmJustificationReasons,
   confirmSeals,
   confirmSentence,
+  currentRank,
+  type CurrentRank,
+  declaredNoticeText,
   defaultDestinationFor,
   degreeChoices,
+  destinationAtDate,
   destinationOptions,
   isKidsOnlyBelt,
   promotionSentence,
   sealPreview,
+  signerHelp,
+  skipNoticeText,
   skippedBeltSeals,
   stepInfos,
+  stepsOnDate,
   suggestedTrack,
   yearAge,
 } from "@/lib/graduation/approval";
 import type { EligibilityRow } from "@/lib/graduation/domain";
-import type { BeltColor, BeltTrack } from "@/lib/graduation/official-rules";
+import {
+  type BeltColor,
+  type BeltTrack,
+  OFFICIAL_BELT_RULES,
+} from "@/lib/graduation/official-rules";
 
 // Telas "Aprovar graduação" e "Confirmar faixa atual": só montam opções e textos a partir do que o
 // banco calculou. Nenhuma destas funções decide se o passo está dentro da regra.
@@ -90,6 +102,34 @@ function row(partial: Partial<EligibilityRow>): EligibilityRow {
 }
 
 const BLUE_3 = { track: "adults" as BeltTrack, belt: "blue" as BeltColor, degree: 3 };
+
+/** As duas trilhas oficiais inteiras (ids "adults-blue", "kids-grey"…), com as faixas de `off` fora de uso. */
+function official(off: readonly BeltColor[] = []): BeltSystem[] {
+  return (["adults", "kids"] as const).map((track) => ({
+    ...SYSTEMS[0]!,
+    id: track,
+    track,
+    levels: OFFICIAL_BELT_RULES.filter((r) => r.track === track).map((r) =>
+      level(
+        `${track}-${r.belt}`,
+        r.belt,
+        r.position,
+        r.officialMaxDegrees ?? 3,
+        !off.includes(r.belt),
+      ),
+    ),
+  }));
+}
+
+/** O destino para uma faixa na lista montada pelo app. */
+function destination(
+  belt: BeltColor,
+  current: CurrentRank,
+  rows: readonly EligibilityRow[] = [],
+  off: readonly BeltColor[] = [],
+) {
+  return destinationOptions(rows, official(off), current).find((o) => o.belt === belt)!;
+}
 
 describe("destinationOptions: passos calculados primeiro, depois outro passo à frente", () => {
   const rows = [
@@ -209,33 +249,127 @@ describe("stepInfos e sealPreview: a prévia do selo vem da linha do banco", () 
   });
 });
 
-describe("faixa pulada (regra 8): o selo sai mesmo sem a linha do banco", () => {
-  it("no adulto, fora da regra da IBJJF; no infantil, fora do critério da academia", () => {
-    expect(skippedBeltSeals({ computed: false, stepKind: "belt", track: "adults" })).toEqual({
+describe("faixa pulada (regra 8): os selos são os que o banco grava", () => {
+  const BLUE: CurrentRank = { track: "adults", belt: "blue", degree: 0 };
+
+  it("no adulto, os dois selos; no infantil, só o da academia", () => {
+    expect(skippedBeltSeals("adults", [{ active: true }])).toEqual({
       official: true,
-      academy: false,
+      academy: true,
     });
-    expect(skippedBeltSeals({ computed: false, stepKind: "belt", track: "kids" })).toEqual({
+    expect(skippedBeltSeals("kids", [{ active: true }])).toEqual({
       official: false,
       academy: true,
     });
-    expect(skippedBeltSeals({ computed: true, stepKind: "belt", track: "adults" })).toBeNull();
+    // Sem faixa no caminho não há pulo.
+    expect(skippedBeltSeals("adults", [])).toBeNull();
+    expect(skippedBeltSeals("kids", [])).toBeNull();
+
+    expect(sealPreview(destination("brown", BLUE), 0, [])).toEqual({
+      kind: "outside",
+      skip: true,
+      official: true,
+      academy: true,
+    });
     // Outro grau na faixa atual não é faixa pulada: o banco decide (prévia "unplanned").
-    expect(skippedBeltSeals({ computed: false, stepKind: "degree", track: "adults" })).toBeNull();
-    expect(
-      sealPreview(
-        { levelId: "a-black", computed: false, stepKind: "belt", track: "adults" },
-        0,
-        [],
-      ),
-    ).toEqual({ kind: "outside", skip: true, official: true, academy: false });
-    expect(
-      sealPreview(
-        { levelId: "a-blue", computed: false, stepKind: "degree", track: "adults" },
-        4,
-        [],
-      ),
-    ).toEqual({ kind: "unplanned" });
+    expect(destination("blue", BLUE).skip).toBeNull();
+    expect(sealPreview(destination("blue", BLUE), 2, [])).toEqual({ kind: "unplanned" });
+  });
+
+  it("faixa desligada no caminho: no adulto fica só o selo da IBJJF; no infantil, nenhum", () => {
+    expect(destination("brown", BLUE, [], ["purple"]).skip).toEqual({
+      official: true,
+      academy: false,
+    });
+    const grey: CurrentRank = { track: "kids", belt: "grey", degree: 3 };
+    expect(destination("yellow_white", grey, [], ["grey_black"]).skip).toBeNull();
+    // Uma desligada e uma em uso: a academia também não foi seguida.
+    expect(destination("yellow", grey, [], ["grey_black"]).skip).toEqual({
+      official: false,
+      academy: true,
+    });
+  });
+
+  it("da preta em diante, a faixa seguinte não é pulo, mesmo sem passo calculado pelo banco", () => {
+    const after = (belt: BeltColor, degree = 0): CurrentRank => ({ track: "adults", belt, degree });
+    for (const [from, to] of [
+      [after("black", 6), "red_black"],
+      [after("black", 2), "red_black"],
+      [after("red_black"), "red_white"],
+      [after("red_white"), "red"],
+    ] as const) {
+      expect(destination(to, from).skip, `${from.belt} para ${to}`).toBeNull();
+      expect(sealPreview(destination(to, from), 0, []), `${from.belt} para ${to}`).toEqual({
+        kind: "unplanned",
+      });
+    }
+    // Da preta direto para a vermelha e branca é pulo.
+    expect(destination("red_white", after("black", 6)).skip).toEqual({
+      official: true,
+      academy: true,
+    });
+  });
+
+  it("pulo no infantil abaixo da idade da faixa leva também o selo da IBJJF (arts. 2.1.1 e 2.2.1)", () => {
+    const grey: CurrentRank = { track: "kids", belt: "grey", degree: 0 };
+    const yellow = destination("yellow_white", grey);
+    expect(sealPreview(yellow, 0, [], { age: 6 })).toEqual({
+      kind: "outside",
+      skip: true,
+      official: true,
+      academy: true,
+    });
+    expect(sealPreview(yellow, 0, [], { age: 7 })).toEqual({
+      kind: "outside",
+      skip: true,
+      official: false,
+      academy: true,
+    });
+  });
+
+  it("a faixa do pulo já com grau também sai do critério da academia", () => {
+    const brown = destination("brown", BLUE, [], ["purple"]);
+    expect(sealPreview(brown, 0, [])).toMatchObject({ official: true, academy: false });
+    expect(sealPreview(brown, 1, [])).toMatchObject({ official: true, academy: true });
+  });
+
+  it("o passo calculado que pula a faixa desligada mostra o selo do banco, com o aviso do pulo", () => {
+    const rows = [
+      row({
+        belt: "blue",
+        degree: 0,
+        stepKind: "belt",
+        targetLevelId: "adults-brown",
+        targetBelt: "brown",
+        targetDegree: 0,
+        situation: "near",
+        withinOfficial: false,
+        withinAcademy: true,
+      }),
+    ];
+    const brown = destination("brown", BLUE, rows, ["purple"]);
+    expect(brown.computed).toBe(true);
+    expect(sealPreview(brown, 0, stepInfos(rows))).toEqual({
+      kind: "outside",
+      skip: true,
+      official: true,
+      academy: false,
+    });
+  });
+
+  it("o aviso diz um ou dois selos e, no infantil, de onde vem o da IBJJF", () => {
+    expect(skipNoticeText("adults", { official: true, academy: true })).toBe(
+      "Pular faixa no adulto sai com os selos Fora da regra da IBJJF e Fora do critério da academia. Escreva a justificativa.",
+    );
+    expect(skipNoticeText("adults", { official: true, academy: false })).toBe(
+      "Pular faixa no adulto sai com o selo Fora da regra da IBJJF. Escreva a justificativa.",
+    );
+    expect(skipNoticeText("kids", { official: false, academy: true })).toBe(
+      "Pular faixa no infantil sai com o selo Fora do critério da academia. Escreva a justificativa.",
+    );
+    expect(skipNoticeText("kids", { official: true, academy: true })).toBe(
+      "Pular faixa no infantil, sem a idade mínima da faixa, sai com os selos Fora da regra da IBJJF e Fora do critério da academia. Escreva a justificativa.",
+    );
   });
 
   it("selos da confirmação da faixa atual, pelos motivos", () => {
@@ -245,6 +379,205 @@ describe("faixa pulada (regra 8): o selo sai mesmo sem a linha do banco", () => 
       academy: true,
     });
     expect(confirmSeals([])).toEqual({ official: false, academy: false });
+  });
+});
+
+describe("exceção oficial marcada: a prévia tira o selo da IBJJF, e quem decide é o banco", () => {
+  const PURPLE: CurrentRank = { track: "adults", belt: "purple", degree: 0 };
+  /** Roxa há 14 meses: sem a exceção, faltam 4 meses para a marrom (art. 3.1.3 III). */
+  const step = (withinAcademy: boolean, targetBelt: BeltColor = "brown") =>
+    row({
+      belt: "purple",
+      degree: 0,
+      stepKind: "belt",
+      targetLevelId: `adults-${targetBelt}`,
+      targetBelt,
+      targetDegree: 0,
+      situation: "near",
+      withinOfficial: false,
+      withinAcademy,
+    });
+
+  it("só faltava a regra da IBJJF: sem selo e com a justificativa opcional", () => {
+    const rows = [step(true)];
+    const brown = destination("brown", PURPLE, rows);
+    expect(sealPreview(brown, 0, stepInfos(rows))).toEqual({
+      kind: "outside",
+      skip: false,
+      official: true,
+      academy: false,
+    });
+    expect(sealPreview(brown, 0, stepInfos(rows), { declared: true })).toEqual({
+      kind: "declared",
+    });
+  });
+
+  it("também fora do critério da academia: fica só o selo dela", () => {
+    const rows = [step(false)];
+    const brown = destination("brown", PURPLE, rows);
+    expect(sealPreview(brown, 0, stepInfos(rows), { declared: true })).toEqual({
+      kind: "outside",
+      skip: false,
+      declared: true,
+      official: false,
+      academy: true,
+    });
+  });
+
+  it("dentro da regra, ou só fora da academia: marcar não muda nada", () => {
+    const within = [row({ ...step(true), withinOfficial: true })];
+    expect(
+      sealPreview(destination("brown", PURPLE, within), 0, stepInfos(within), { declared: true }),
+    ).toEqual({ kind: "within" });
+    const academyOnly = [row({ ...step(false), withinOfficial: true })];
+    expect(
+      sealPreview(destination("brown", PURPLE, academyOnly), 0, stepInfos(academyOnly), {
+        declared: true,
+      }),
+    ).toEqual({ kind: "outside", skip: false, official: false, academy: true });
+  });
+
+  it("a exceção reduz o tempo, não a ordem: no pulo de faixa o selo da IBJJF fica", () => {
+    // Pulo que o banco não calculou, e o calculado por cima da faixa desligada.
+    expect(sealPreview(destination("black", PURPLE), 0, [], { declared: true })).toMatchObject({
+      kind: "outside",
+      skip: true,
+      official: true,
+    });
+    const rows = [step(true, "black")];
+    expect(
+      sealPreview(destination("black", PURPLE, rows, ["brown"]), 0, stepInfos(rows), {
+        declared: true,
+      }),
+    ).toMatchObject({ kind: "outside", skip: true, official: true });
+  });
+
+  it("o aviso diz que a conferência é no envio e o que acontece se não bastar", () => {
+    expect(declaredNoticeText(false)).toBe(
+      "Os critérios acima não contam a exceção marcada: ela é conferida ao enviar. Se cobrir o que falta, o passo sai sem o selo Fora da regra da IBJJF. Se não cobrir, a justificativa passa a ser obrigatória.",
+    );
+    expect(declaredNoticeText(true)).toBe(
+      "Os critérios acima não contam a exceção marcada: ela é conferida ao enviar. Se cobrir o que falta, o selo Fora da regra da IBJJF não sai.",
+    );
+  });
+});
+
+describe("data que não é hoje: os destinos são os da data (arts. 2.2.1 e 2.2.3)", () => {
+  // Caso E16 do plano da Sprint 04: hoje é 05/01/2027 e o aluno nasceu em 04/04/2011. Em 2027 ele faz
+  // 16 e só tem a passagem; na cerimônia de 20/12/2026 tinha 15 no ano, e o passo ainda é infantil.
+  const BIRTH = "2011-04-04";
+  const ORANGE_BLACK: CurrentRank = { track: "kids", belt: "orange_black", degree: 3 };
+  const kid = (partial: Partial<EligibilityRow>) =>
+    row({ track: "kids", belt: "orange_black", degree: 3, birthDate: BIRTH, ...partial });
+  const today = stepsOnDate(
+    [
+      kid({
+        stepKind: "adult_transition",
+        targetLevelId: "adults-blue",
+        targetBelt: "blue",
+        targetDegree: 0,
+        situation: "ready",
+        yearAge: 16,
+      }),
+    ],
+    official(),
+    ORANGE_BLACK,
+  );
+  const ceremony = stepsOnDate(
+    [
+      kid({
+        stepKind: "belt",
+        targetLevelId: "kids-green_white",
+        targetBelt: "green_white",
+        targetDegree: 0,
+        situation: "ready",
+        yearAge: 15,
+      }),
+    ],
+    official(),
+    ORANGE_BLACK,
+  );
+
+  it("E16: em 2027 só a azul; em 20/12/2026, a verde e branca, dentro da regra", () => {
+    expect(yearAge(BIRTH, "2027-01-05")).toBe(16);
+    expect(yearAge(BIRTH, "2026-12-20")).toBe(15);
+    expect(today.options.map((o) => o.belt)).toEqual(["blue"]);
+    expect(ceremony.options.map((o) => o.belt)).toEqual(["green_white", "green", "green_black"]);
+
+    const found = destinationAtDate(today.options[0]!, 0, ceremony);
+    expect(found).toMatchObject({ option: { belt: "green_white" }, degree: 0, same: false });
+    expect(sealPreview(found!.option, 0, ceremony.steps, { age: 15 })).toEqual({ kind: "within" });
+  });
+
+  it("de volta a hoje, a passagem volta a ser o único destino", () => {
+    expect(destinationAtDate(ceremony.options[0]!, 0, today)).toMatchObject({
+      option: { belt: "blue", stepKind: "adult_transition" },
+      same: false,
+    });
+  });
+
+  it("casa por faixa e tipo de passo, não pela chave, que é a posição na lista", () => {
+    const degree = row({
+      degree: 0,
+      targetLevelId: "adults-blue",
+      targetBelt: "blue",
+      targetDegree: 1,
+    });
+    const belt = row({
+      degree: 0,
+      stepKind: "belt",
+      targetLevelId: "adults-purple",
+      targetBelt: "purple",
+      targetDegree: 0,
+    });
+    const BLUE: CurrentRank = { track: "adults", belt: "blue", degree: 0 };
+    const now = stepsOnDate([degree, belt], official(), BLUE);
+    const then = stepsOnDate([belt], official(), BLUE);
+    const purple = now.options.find((o) => o.belt === "purple")!;
+    expect([purple.key, then.options[0]!.key]).toEqual(["s1", "s0"]);
+    expect(destinationAtDate(purple, 2, then)).toMatchObject({
+      option: { key: "s0", belt: "purple" },
+      degree: 2,
+      same: true,
+    });
+    // O grau que não cabe no destino volta ao sugerido.
+    expect(destinationAtDate(purple, 9, then)).toMatchObject({ degree: 0, same: true });
+  });
+
+  it("sem destino escolhido vale o inicial da data; sem destino na data, nada", () => {
+    expect(destinationAtDate(null, 0, ceremony)).toMatchObject({
+      option: { belt: "green_white" },
+      same: false,
+    });
+    expect(
+      destinationAtDate(ceremony.options[0]!, 0, stepsOnDate([], [], ORANGE_BLACK)),
+    ).toBeNull();
+  });
+
+  it("a faixa atual vem das linhas; sem passo calculado, de student_belts", () => {
+    expect(currentRank([kid({})])).toEqual(ORANGE_BLACK);
+    expect(currentRank([])).toBeNull();
+    expect(currentRank([kid({ track: null, belt: null, degree: null })])).toBeNull();
+  });
+});
+
+describe("quem aprova: o texto certo para o dono e para o professor", () => {
+  it("sem a ficha que a aprovação pede, o dono lê o passo que falta, e não 'peça ao dono'", () => {
+    expect(approverProfileHelp("owner")).toBe(
+      "Em Professores, abra a sua ficha (ou cadastre uma), preencha a faixa e escolha o seu nome em Acesso ao painel.",
+    );
+    expect(approverProfileHelp("instructor")).toBe(
+      "Peça ao dono para revisar a sua ficha em Professores.",
+    );
+  });
+
+  it("nome errado na assinatura se corrige antes de gravar", () => {
+    expect(signerHelp("owner")).toBe(
+      "Se estiver errado, corrija antes a sua ficha em Professores.",
+    );
+    expect(signerHelp("instructor")).toBe(
+      "Se estiver errado, peça antes ao dono para corrigir a sua ficha em Professores.",
+    );
   });
 });
 
