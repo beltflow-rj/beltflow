@@ -226,8 +226,25 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      /* Sem esta linha, o girador e o esqueleto recomeçavam sem parar, piscando. */
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+  /* No celular e no tablet o cabeçalho é fixo (h-16, mobile-nav.tsx): a âncora para abaixo dele. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-top: 4rem;
+    }
+    /* O que está dentro do cabeçalho já aparece: sem isto, o foco que volta ao botão do menu (fechar
+       a folha) rolava a página, e a pessoa perdia o lugar na lista. */
+    header.sticky :is(a, button) {
+      scroll-margin-top: -4rem;
+    }
+  }
+  /* A tela rola até o campo com erro (form-parts.tsx): sobra lugar para o rótulo e para a frase. */
+  [aria-invalid="true"] {
+    scroll-margin-block: 2.5rem;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -236,5 +253,32 @@
   /* Foco sempre visível para navegação por teclado. */
   :focus-visible {
     @apply outline-ring outline-2 outline-offset-2;
+  }
+  /* O link tocado responde na hora, mesmo antes de a página nova chegar (link-pending.tsx). */
+  a:has([data-link-pending]) {
+    opacity: 0.6;
+  }
+}
+
+/* O fio do topo enquanto a página nova não chega: só aparece se demorar, e nunca diz que acabou. */
+@layer components {
+  .link-pending-line {
+    transform-origin: left;
+    animation:
+      link-pending-show 150ms linear 150ms both,
+      link-pending-grow 8s cubic-bezier(0.1, 0.7, 0.3, 1) 150ms both;
+  }
+}
+@keyframes link-pending-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes link-pending-grow {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.9);
   }
 }

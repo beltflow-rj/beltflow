@@ -4,11 +4,15 @@ import type { SessionStatus } from "@/lib/classes/domain";
 import {
   buildRoll,
   enrollFromRollAllowed,
+  inMainRoll,
   type RollMarkInput,
   type RollStudentInput,
   rollPermissions,
+  type StatusChange,
+  statusOn,
 } from "@/lib/classes/roll";
 import type { AcademyRole } from "@/lib/permissions/roles";
+import { STUDENT_STATUSES, type StudentStatus } from "@/lib/students/domain";
 
 const SESSION_DATE = "2026-12-18";
 
@@ -147,63 +151,172 @@ describe("buildRoll", () => {
   });
 });
 
+describe("situação na hora da aula (close_session: hoje E na hora da aula)", () => {
+  const CLASS_START = "2026-12-10T22:00:00+00:00";
+  const change = (from: StudentStatus | null, changedAt: string): StatusChange => ({
+    from,
+    changedAt,
+  });
+
+  it("statusOn: a primeira mudança a partir do começo da aula diz como o aluno estava nela", () => {
+    // Afastado na aula; voltou no dia 17.
+    expect(statusOn("active", [change("on_leave", "2026-12-17T12:00:00+00:00")], CLASS_START)).toBe(
+      "on_leave",
+    );
+    // Duas mudanças depois da aula: vale a mais antiga delas.
+    expect(
+      statusOn(
+        "active",
+        [
+          change("experimental", "2026-12-11T12:00:00+00:00"),
+          change("on_leave", "2026-12-17T12:00:00+00:00"),
+        ],
+        CLASS_START,
+      ),
+    ).toBe("experimental");
+    // Mudou antes da aula e nunca mais: a situação de hoje já valia nela.
+    expect(statusOn("active", [change("on_leave", "2026-12-01T12:00:00+00:00")], CLASS_START)).toBe(
+      "active",
+    );
+    expect(statusOn("active", undefined, CLASS_START)).toBe("active");
+    expect(statusOn("active", [], CLASS_START)).toBe("active");
+  });
+
+  it("statusOn: no instante exato do começo, a mudança ainda não valia (changed_at < p_at no banco)", () => {
+    // Os dois textos são o mesmo instante, escritos com fusos diferentes.
+    expect(statusOn("active", [change("on_leave", "2026-12-10T19:00:00-03:00")], CLASS_START)).toBe(
+      "on_leave",
+    );
+  });
+
+  it("statusOn: aluno cadastrado depois da aula vale pela situação de hoje", () => {
+    expect(statusOn("active", [change(null, "2026-12-15T12:00:00+00:00")], CLASS_START)).toBe(
+      "active",
+    );
+  });
+
+  it("inMainRoll: só quem treina hoje e treinava na hora da aula", () => {
+    const main = STUDENT_STATUSES.flatMap((today) =>
+      STUDENT_STATUSES.filter((onClass) => inMainRoll(today, onClass)).map(
+        (onClass) => `${today}/${onClass}`,
+      ),
+    );
+    expect(main.sort()).toEqual([
+      "active/active",
+      "active/experimental",
+      "experimental/active",
+      "experimental/experimental",
+    ]);
+  });
+
+  it("buildRoll: quem voltou depois da aula fica em Afastados, sem contar como sem marcação; quem saiu depois não entra", () => {
+    const names = (list: { fullName: string }[]) => list.map((s) => s.fullName);
+    const back = { ...student("Volta Hoje"), statusOnClass: "on_leave" as const };
+    const wasInactive = { ...student("Era Inativo"), statusOnClass: "inactive" as const };
+    const left = {
+      ...student("Saiu Hoje", { status: "inactive" }),
+      statusOnClass: "active" as const,
+    };
+    const away = {
+      ...student("Afastou Hoje", { status: "on_leave" }),
+      statusOnClass: "active" as const,
+    };
+    const always = { ...student("Sempre"), statusOnClass: "active" as const };
+    const r = buildRoll({
+      sessionDate: SESSION_DATE,
+      enrolled: [back, wasInactive, left, away, always],
+      marks: [],
+    });
+    expect(names(r.main)).toEqual(["Sempre"]);
+    expect(names(r.onLeave)).toEqual(["Afastou Hoje", "Era Inativo", "Volta Hoje"]);
+    expect(names(r.others)).toEqual([]);
+    expect(r.counts).toMatchObject({ rollSize: 1, unmarked: 1 });
+  });
+
+  it("buildRoll: a marcação de quem estava afastado na aula continua na linha dele", () => {
+    const back = { ...student("Volta Hoje"), statusOnClass: "on_leave" as const };
+    const r = buildRoll({
+      sessionDate: SESSION_DATE,
+      enrolled: [back],
+      marks: [mark(back, "present")],
+    });
+    expect(r.onLeave.map((s) => [s.fullName, s.mark?.status])).toEqual([["Volta Hoje", "present"]]);
+    expect(r.counts).toMatchObject({ present: 1, rollSize: 0, unmarked: 0 });
+  });
+});
+
 describe("rollPermissions", () => {
   // Aula de 19:00 às 20:30 de sexta em São Paulo; prazo do professor até domingo 23:30Z.
   const base = { startsAt: "2026-12-18T22:00:00+00:00", durationMinutes: 90 };
   const at = (status: SessionStatus) => ({ ...base, status });
   const inWindow = new Date("2026-12-19T12:00:00Z");
   const afterWindow = new Date("2026-12-21T00:00:00Z");
-  const perms = (role: AcademyRole, status: SessionStatus, marks: number, now: Date) =>
-    rollPermissions(role, at(status), marks, now);
+  const perms = (role: AcademyRole, status: SessionStatus, now: Date) =>
+    rollPermissions(role, at(status), now);
 
-  it("aula aberta e sem marcação: tudo liberado para quem faz chamada", () => {
+  it("aula aberta: tudo liberado para quem faz chamada (a tela confere se há marcação para cancelar)", () => {
     for (const role of ["owner", "admin", "instructor"] as const) {
-      expect(perms(role, "open", 0, inWindow)).toEqual({
+      expect(perms(role, "open", inWindow)).toEqual({
         canEdit: true,
         canClose: true,
         canCancel: true,
+        canReopen: false,
         canChangeInstructor: true,
         readOnlyReason: null,
       });
     }
   });
 
-  it("com marcação não cancela; fechada não fecha de novo nem cancela, mas corrige", () => {
-    expect(perms("owner", "open", 1, inWindow)).toMatchObject({ canCancel: false, canClose: true });
-    expect(perms("instructor", "closed", 3, inWindow)).toEqual({
+  it("fechada não fecha de novo, não cancela nem reabre, mas corrige", () => {
+    expect(perms("instructor", "closed", inWindow)).toEqual({
       canEdit: true,
       canClose: false,
       canCancel: false,
+      canReopen: false,
       canChangeInstructor: true,
       readOnlyReason: null,
     });
   });
 
   it("professor fora das 48 h: só leitura; dono e admin continuam", () => {
-    expect(perms("instructor", "open", 0, afterWindow)).toEqual({
+    expect(perms("instructor", "open", afterWindow)).toEqual({
       canEdit: false,
       canClose: false,
       canCancel: false,
+      canReopen: false,
       canChangeInstructor: false,
       readOnlyReason: "correction_window_expired",
     });
-    expect(perms("admin", "open", 0, afterWindow).canEdit).toBe(true);
+    expect(perms("admin", "open", afterWindow).canEdit).toBe(true);
   });
 
-  it("aula cancelada: só leitura para todos", () => {
+  it("aula cancelada: a chamada é só leitura para todos, e dá para reabrir a aula", () => {
     for (const role of ["owner", "admin", "instructor"] as const) {
-      expect(perms(role, "cancelled", 0, inWindow)).toMatchObject({
+      expect(perms(role, "cancelled", inWindow)).toEqual({
         canEdit: false,
+        canClose: false,
+        canCancel: false,
+        canReopen: true,
+        canChangeInstructor: false,
         readOnlyReason: "cancelled",
       });
     }
   });
 
+  it("reabrir a cancelada segue o prazo do cancelamento: o professor até 48 h, dono e admin sempre", () => {
+    expect(perms("instructor", "cancelled", afterWindow).canReopen).toBe(false);
+    expect(perms("owner", "cancelled", afterWindow).canReopen).toBe(true);
+    expect(perms("admin", "cancelled", afterWindow).canReopen).toBe(true);
+    // Só a cancelada reabre.
+    expect(perms("owner", "closed", inWindow).canReopen).toBe(false);
+  });
+
   it("financeiro: só leitura (e nem recebe a chamada pelo DAL)", () => {
-    expect(perms("financial", "open", 0, inWindow)).toMatchObject({
+    expect(perms("financial", "open", inWindow)).toMatchObject({
       canEdit: false,
       readOnlyReason: "forbidden",
     });
+    expect(perms("financial", "cancelled", inWindow).canReopen).toBe(false);
   });
 });
 

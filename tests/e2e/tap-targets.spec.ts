@@ -218,6 +218,8 @@ async function report(findings: Finding[]) {
 /** Primeiro href da página que casa com o padrão (null se não houver). */
 async function findHref(page: Page, from: string, pattern: RegExp): Promise<string | null> {
   await page.goto(from);
+  // O Safari dá a página por aberta ainda no "Carregando…": a lista chega em seguida.
+  await expect(page.getByRole("main").getByText("Carregando…")).toHaveCount(0);
   const hrefs = await page
     .locator("main a[href]")
     .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
@@ -238,6 +240,7 @@ test("páginas de entrada e site público", async ({ page }) => {
     "/login",
     "/signup",
     "/forgot-password",
+    "/email-link?token_hash=teste&type=email",
     siteUrl(),
     siteUrl(undefined, "privacidade"),
   ]);
@@ -263,6 +266,7 @@ test("app da academia: dono", async ({ page }) => {
     `${DEMO_BASE}/classes/new`,
     `${DEMO_BASE}/attendance`,
     `${DEMO_BASE}/graduation`,
+    `${DEMO_BASE}/graduation/confirm`,
     `${DEMO_BASE}/graduation/certificates`,
     `${DEMO_BASE}/graduation/rules`,
     `${DEMO_BASE}/finance`,
@@ -338,6 +342,7 @@ test("portal do aluno e do responsável", async ({ page }) => {
   findings.push(
     ...(await audit(page, [
       "/portal",
+      "/portal/termos-e-privacidade",
       portalUrl(),
       portalUrl(undefined, "frequencia"),
       portalUrl(undefined, "graduacao"),

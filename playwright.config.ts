@@ -25,17 +25,19 @@ export default defineConfig({
     // os Interessados (07b): site.spec e leads.spec no "desktop"; site-mobile.spec só no "mobile".
     // As Ações e os Resultados (08a): actions.spec no "desktop"; actions-mobile.spec só no "mobile".
     // Os Campeonatos (08b): championships.spec no "desktop"; championships-mobile.spec só no "mobile".
+    // As Assinaturas (09a): billing.spec no "desktop"; billing-mobile.spec só no "mobile".
+    // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
       testIgnore:
-        /(attendance|finance|certificates|portal|site|actions|championships)-mobile\.spec\.ts/,
+        /(attendance|finance|certificates|portal|site|actions|championships|billing)-mobile\.spec\.ts/,
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile)\.spec\.ts/,
+        /(responsive|tap-targets|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile)\.spec\.ts/,
     },
   ],
   webServer: {

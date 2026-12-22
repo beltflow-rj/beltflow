@@ -8,6 +8,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { requireAcademy } from "@/lib/data/academies";
 import { lastDataExport } from "@/lib/data/data-export-history";
 import {
+  EXPORT_EXCLUDED,
   EXPORT_FILES,
   EXPORT_README_FILE,
   EXPORT_SUBJECTS,
@@ -20,13 +21,6 @@ import { loadSection } from "@/lib/sections";
 import { ExportDownload } from "./export-download";
 
 export const metadata: Metadata = { title: "Exportar dados" };
-
-const EXCLUDED = [
-  "Fotos dos alunos e os PDFs dos certificados",
-  "Senhas e dados de acesso",
-  "Dados de outras academias",
-  "O histórico técnico de alterações",
-];
 
 function formatExportDate(iso: string): string {
   const d = new Date(iso);
@@ -116,10 +110,10 @@ export default async function ExportSettingsPage({
             <div className="grid content-start gap-2">
               <h3 className="text-sm font-bold">O que não vem</h3>
               <ul className="grid gap-2 text-sm" data-export-excluded>
-                {EXCLUDED.map((item) => (
-                  <li key={item} className="text-muted-foreground flex items-start gap-2">
+                {EXPORT_EXCLUDED.map(({ text }) => (
+                  <li key={text} className="text-muted-foreground flex items-start gap-2">
                     <X className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    <span className="text-pretty">{item}</span>
+                    <span className="text-pretty">{text}</span>
                   </li>
                 ))}
               </ul>

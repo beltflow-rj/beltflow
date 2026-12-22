@@ -1,14 +1,17 @@
 "use client";
 
 import { CircleCheck, MessageCircleHeart, ShieldAlert } from "lucide-react";
+import { usePathname } from "next/navigation";
 import {
   createContext,
   type ReactNode,
   useActionState,
+  useCallback,
   useContext,
   useEffect,
   useId,
   useMemo,
+  useOptimistic,
   useRef,
   useState,
 } from "react";
@@ -37,6 +40,9 @@ type SendAction = (prev: ActionState, formData: FormData) => Promise<ActionState
 
 /** O que um atalho pode deixar escrito ao abrir a folha (ex.: o código do erro). */
 export type SupportPrefill = { kind?: SupportKind; body?: string };
+
+/** O que a pessoa está escrevendo. Nenhum tipo vem marcado (UX-B6). */
+type SupportDraft = { kind: SupportKind | null; body: string };
 
 type SupportSheetContextValue = { open: (prefill?: SupportPrefill) => void };
 
@@ -74,18 +80,51 @@ export function SupportSheetProvider({
   children: ReactNode;
 }) {
   const [isOpen, setOpen] = useState(false);
-  // Um atalho com texto pronto recria o formulário com ele; abrir pelo menu mantém o rascunho.
-  const [prefill, setPrefill] = useState<{ round: number; value: SupportPrefill }>({
-    round: 0,
-    value: {},
-  });
+  // O rascunho mora aqui, e não no formulário: a folha desmonta o conteúdo ao fechar, e quem fechava
+  // para conferir algo na tela perdia o que tinha escrito. Um atalho com texto pronto troca o
+  // rascunho e recria o formulário (`round`); abrir pelo menu continua de onde parou.
+  const [draft, setDraft] = useState<SupportDraft>({ kind: null, body: "" });
+  const [round, setRound] = useState(0);
+  // Mora aqui pelo mesmo motivo: quem fecha a folha no meio do envio e abre de novo vê "Enviando…",
+  // e não um botão livre que mandaria a mesma mensagem outra vez.
+  const [sending, setSending] = useOptimistic(false);
+  const send = useCallback<SendAction>(
+    async (prev, formData) => {
+      setSending(true);
+      // O FormData troca a quebra de linha por \r\n.
+      const sent = String(formData.get("body") ?? "").replace(/\r\n/g, "\n");
+      const result = await action(prev, formData);
+      // Só o envio com sucesso limpa o texto, mesmo que a folha já tenha sido fechada, e só o que foi
+      // mandado: o assunto novo, escrito enquanto a resposta não vinha, fica.
+      if (result.status === "success") setDraft((d) => (d.body === sent ? { ...d, body: "" } : d));
+      return result;
+    },
+    [action, setSending],
+  );
+  // Voltar fecha a folha junto com a página de baixo (o rascunho fica): pelo caminho e, quando só muda
+  // o filtro ou o mês (?status=, ?month=), pelo popstate.
+  const pathname = usePathname();
+  const [openedOn, setOpenedOn] = useState(pathname);
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname);
+    setOpen(false);
+  }
+  useEffect(() => {
+    if (!isOpen) return;
+    const close = () => setOpen(false);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, [isOpen]);
   const opener = useRef<HTMLElement | null>(null);
   const value = useMemo<SupportSheetContextValue>(
     () => ({
       open: (next) => {
         opener.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        if (next) setPrefill((p) => ({ round: p.round + 1, value: next }));
+        if (next) {
+          setDraft({ kind: next.kind ?? null, body: next.body ?? "" });
+          setRound((r) => r + 1);
+        }
         setOpen(true);
       },
     }),
@@ -116,7 +155,13 @@ export function SupportSheetProvider({
                 Mande uma sugestão, conte um problema ou tire uma dúvida. {SUPPORT_REPLY_NOTICE}
               </SheetDescription>
             </div>
-            <SupportForm key={prefill.round} action={action} prefill={prefill.value} />
+            <SupportForm
+              key={round}
+              action={send}
+              sending={sending}
+              draft={draft}
+              onDraft={setDraft}
+            />
             <MyMessages messages={messages} failed={messagesFailed} />
           </div>
         </SheetContent>
@@ -173,26 +218,28 @@ export function SupportOpenButton({
   );
 }
 
-function SupportForm({ action, prefill }: { action: SendAction; prefill: SupportPrefill }) {
+function SupportForm({
+  action,
+  sending,
+  draft: { kind, body },
+  onDraft,
+}: {
+  action: SendAction;
+  /** Há um envio esperando a resposta, mesmo que a folha tenha sido fechada e aberta no meio. */
+  sending: boolean;
+  draft: SupportDraft;
+  onDraft: (next: SupportDraft) => void;
+}) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, ["kind", "body"]),
     initialActionState,
   );
-  // Tipo e texto controlados: depois de um erro, o que foi escrito continua no campo.
-  // Nenhum tipo vem marcado (UX-B6): quem não escolhe recebe o aviso "Escolha o tipo".
-  const [kind, setKind] = useState<SupportKind | null>(prefill.kind ?? null);
-  const [body, setBody] = useState(prefill.body ?? "");
+  // Tipo e texto controlados pelo rascunho: depois de um erro, o que foi escrito continua no campo.
+  // Quem não escolhe o tipo recebe o aviso "Escolha o tipo" (UX-B6). Em sucesso, a ação revalida o
+  // layout da academia, e "Suas mensagens" chega atualizada.
   const sentRef = useRef<HTMLParagraphElement>(null);
   const { message } = useFormError(state);
   const id = useId();
-
-  // Em sucesso, limpa o texto (durante a renderização, sem efeito). A ação revalida o layout da
-  // academia, e "Suas mensagens" chega atualizada.
-  const [seen, setSeen] = useState(state);
-  if (seen !== state) {
-    setSeen(state);
-    if (state.status === "success") setBody("");
-  }
 
   // A confirmação recebe o foco (o botão fica parado durante o envio).
   useEffect(() => {
@@ -204,7 +251,14 @@ function SupportForm({ action, prefill }: { action: SendAction; prefill: Support
   const remaining = SUPPORT_BODY_MAX - body.length;
 
   return (
-    <form action={formAction} noValidate className="grid gap-5">
+    <form
+      action={formAction}
+      // O React limpa o formulário depois da ação e desmarcava o tipo, com a pílula ainda pintada: o
+      // segundo envio saía sem ele. Tudo aqui já é controlado pelo rascunho.
+      onReset={(event) => event.preventDefault()}
+      noValidate
+      className="grid gap-5"
+    >
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-bold">Tipo</legend>
         <div className="flex flex-wrap gap-2">
@@ -223,7 +277,7 @@ function SupportForm({ action, prefill }: { action: SendAction; prefill: Support
                 name="kind"
                 value={k}
                 checked={kind === k}
-                onChange={() => setKind(k)}
+                onChange={() => onDraft({ kind: k, body })}
                 className="sr-only"
               />
               {SUPPORT_KIND_LABELS[k]}
@@ -255,7 +309,7 @@ function SupportForm({ action, prefill }: { action: SendAction; prefill: Support
           rows={6}
           maxLength={SUPPORT_BODY_MAX}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => onDraft({ kind, body: e.target.value })}
           aria-invalid={bodyErrors?.length ? true : undefined}
           aria-describedby={`${id}-warning ${id}-count${bodyErrors?.length ? ` ${id}-error` : ""}`}
           className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive min-h-32 w-full rounded-2xl border px-4 py-3 text-base outline-none focus-visible:ring-3 md:text-sm"
@@ -296,8 +350,13 @@ function SupportForm({ action, prefill }: { action: SendAction; prefill: Support
         </p>
       ) : null}
 
-      <SubmitButton allowWhenReadOnly pendingLabel="Enviando…" className="w-full sm:w-fit">
-        Enviar mensagem
+      <SubmitButton
+        allowWhenReadOnly
+        disabled={sending}
+        pendingLabel="Enviando…"
+        className="w-full sm:w-fit"
+      >
+        {sending ? "Enviando…" : "Enviar mensagem"}
       </SubmitButton>
     </form>
   );

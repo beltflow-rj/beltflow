@@ -38,7 +38,7 @@ export function PortalAccessSection({
   actions: PortalAccessActions | null;
   block: PortalInviteBlock;
   editHref?: string;
-  /** O e-mail do cadastro (o convite vai para ele). */
+  /** O e-mail do cadastro (o convite só vale para ele). */
   email?: string | null;
   /** Aluno menor acompanhado por um responsável conferido com acesso ativo. */
   followedByGuardian?: boolean;

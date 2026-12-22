@@ -21,7 +21,7 @@ import {
   PLATFORM_CHAMPIONSHIPS_PATH,
   platformChampionshipPath,
 } from "@/lib/championships/domain";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { getPlatformChampionship } from "@/lib/data/championships";
 
 export const metadata: Metadata = { title: "Editar evento do catálogo" };
@@ -36,7 +36,7 @@ export default async function PlatformChampionshipPage({
 }: PageProps<"/platform/championships/[championshipId]">) {
   const { championshipId } = await params;
   await requireUser(platformChampionshipPath(championshipId));
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
   const c = await getPlatformChampionship(championshipId);
   if (!c) notFound();
 

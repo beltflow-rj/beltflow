@@ -3,11 +3,11 @@ import "server-only";
 import { cache } from "react";
 
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { normalizeSearch } from "@/lib/students/domain";
+import { nameKey, normalizeSearch } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
-// DAL de alunos, responsáveis, professores e configurações. Todas as consultas
-// rodam com a sessão do usuário: o RLS decide o que cada papel enxerga.
+// DAL de alunos, responsáveis e configurações. Todas as consultas rodam com a sessão do
+// usuário: o RLS decide o que cada papel enxerga.
 
 export const PAGE_SIZE = 20;
 
@@ -163,8 +163,11 @@ export type StudentDetail = StudentListItem & {
   email: string | null;
   phone: string | null;
   enrolledOn: string;
+  /** Endereço da foto no próprio app (photo/route.ts). Muda quando a foto é trocada. */
   photoUrl: string | null;
   createdAt: string;
+  /** Última mudança, no texto que o banco devolve (sem Date): a edição compara com a de agora. */
+  updatedAt: string;
   dataNoticeVersion: string;
   dataNoticeConfirmedAt: string;
   guardians: {
@@ -188,29 +191,32 @@ export type StudentDetail = StudentListItem & {
 };
 
 const STUDENT_LOAD_ERROR = "Falha ao carregar a ficha do aluno.";
+const PHOTO_BUCKET = "student-photos";
 
 /**
  * Ficha do aluno. `withNotes` traz o que é só de dono, admin e professor: as observações
  * privadas e os motivos das mudanças de status (o financeiro vê o histórico sem os motivos).
- * `withPhoto` gera a URL assinada da foto.
+ * `withPhoto` (o slug da academia) traz o endereço da foto.
  */
 export async function getStudent(
   academyId: string,
   studentId: string,
-  opts: { withNotes: boolean; withPhoto: boolean },
+  opts: { withNotes: boolean; withPhoto: false | { slug: string } },
 ): Promise<StudentDetail | null> {
   const supabase = await createClient();
-  const { data: s } = await supabase
+  const { data: s, error } = await supabase
     .from("students")
     .select(
-      "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at, email, phone, enrolled_on, photo_path, created_at, data_notice_version, data_notice_confirmed_at",
+      "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at, email, phone, enrolled_on, photo_path, created_at, updated_at, data_notice_version, data_notice_confirmed_at",
     )
     .eq("academy_id", academyId)
     .eq("id", studentId)
     .maybeSingle();
+  // Falha ao ler não é "aluno não encontrado".
+  if (error) throw new Error(STUDENT_LOAD_ERROR);
   if (!s) return null;
 
-  const [links, events, notes, photo] = await Promise.all([
+  const [links, events, notes] = await Promise.all([
     supabase
       .from("student_guardians")
       .select("relationship, is_legal_guardian, guardians!inner(id, full_name, email, phone)")
@@ -236,9 +242,6 @@ export async function getStudent(
           .order("created_at", { ascending: false })
           .limit(STUDENT_HISTORY_LIMIT)
       : Promise.resolve({ data: null, error: null }),
-    opts.withPhoto && s.photo_path
-      ? supabase.storage.from("student-photos").createSignedUrl(s.photo_path, 300)
-      : Promise.resolve({ data: null }),
   ]);
   // Falhar alto: um histórico ou uma lista de responsáveis vazia por erro pareceria dado real.
   if (links.error || events.error || notes.error) throw new Error(STUDENT_LOAD_ERROR);
@@ -266,8 +269,12 @@ export async function getStudent(
     email: s.email,
     phone: s.phone,
     enrolledOn: s.enrolled_on,
-    photoUrl: photo.data?.signedUrl ?? null,
+    photoUrl:
+      opts.withPhoto && s.photo_path
+        ? studentPhotoUrl(opts.withPhoto.slug, s.id, s.photo_path)
+        : null,
     createdAt: s.created_at,
+    updatedAt: s.updated_at,
     dataNoticeVersion: s.data_notice_version,
     dataNoticeConfirmedAt: s.data_notice_confirmed_at,
     guardians: (links.data ?? []).map((l) => ({
@@ -294,6 +301,138 @@ export async function getStudent(
           by: n.profiles?.full_name || "—",
         }))
       : null,
+  };
+}
+
+/**
+ * O endereço da foto, com o nome do arquivo no `v`: cada envio grava um arquivo novo, e a foto
+ * trocada precisa de outro endereço para o navegador buscar de novo.
+ */
+function studentPhotoUrl(slug: string, studentId: string, photoPath: string): string {
+  const file = photoPath.slice(photoPath.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "");
+  return `/app/${slug}/students/${studentId}/photo?v=${encodeURIComponent(file)}`;
+}
+
+/**
+ * A foto do aluno, baixada com a sessão de quem pede (as policies do bucket decidem). null sem foto,
+ * para aluno de outra academia, ou se o arquivo não está mais lá (a foto foi trocada agora há pouco).
+ */
+export async function getStudentPhoto(academyId: string, studentId: string): Promise<Blob | null> {
+  const supabase = await createClient();
+  const { data: student, error } = await supabase
+    .from("students")
+    .select("photo_path")
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .maybeSingle();
+  if (error) throw new Error(STUDENT_LOAD_ERROR);
+  if (!student?.photo_path) return null;
+  const photo = await supabase.storage.from(PHOTO_BUCKET).download(student.photo_path);
+  if (photo.error?.statusCode === "404") return null;
+  if (photo.error || !photo.data) throw new Error("Falha ao ler a foto do aluno.");
+  return photo.data;
+}
+
+/** A ficha como está agora: a edição recusa a tela velha e aceita a faixa que já estava gravada. */
+export async function getStudentVersion(
+  academyId: string,
+  studentId: string,
+): Promise<{ updatedAt: string; belt: BeltColor | null; degree: number | null } | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("updated_at, declared_belt, declared_degree")
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .maybeSingle();
+  if (error) throw new Error(STUDENT_LOAD_ERROR);
+  return data
+    ? { updatedAt: data.updated_at, belt: data.declared_belt, degree: data.declared_degree }
+    : null;
+}
+
+export type SameStudent = {
+  id: string;
+  fullName: string;
+  registrationNumber: number;
+  status: StudentStatus;
+  archived: boolean;
+};
+
+/** Fichas da academia com o mesmo nome (nameKey) e o mesmo nascimento, inclusive arquivadas. */
+export async function findSameStudents(
+  academyId: string,
+  fullName: string,
+  birthDate: string,
+): Promise<SameStudent[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("id, full_name, registration_number, status, archived_at")
+    .eq("academy_id", academyId)
+    .eq("birth_date", birthDate)
+    .order("registration_number");
+  if (error) throw new Error("Falha ao procurar aluno repetido.");
+  const key = nameKey(fullName);
+  return (data ?? [])
+    .filter((s) => nameKey(s.full_name) === key)
+    .map((s) => ({
+      id: s.id,
+      fullName: s.full_name,
+      registrationNumber: s.registration_number,
+      status: s.status,
+      archived: s.archived_at !== null,
+    }));
+}
+
+/** O aluno e os vínculos dele como estão agora: a resposta de vincular diz quem ficou e o que falta. */
+export type GuardianLinks = {
+  student: {
+    status: StudentStatus;
+    birthDate: string;
+    archived: boolean;
+    statusEvents: number;
+    hasLegalGuardian: boolean;
+  };
+  guardians: {
+    id: string;
+    fullName: string;
+    phone: string | null;
+    /** A ficha nasceu com o vínculo; senão, a academia já a tinha. */
+    isNew: boolean;
+  }[];
+};
+
+export async function getGuardianLinks(
+  academyId: string,
+  studentId: string,
+): Promise<GuardianLinks | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select(
+      "status, birth_date, archived_at, student_status_events(id), student_guardians(is_legal_guardian, linked_at, guardians!inner(id, full_name, phone, created_at))",
+    )
+    .eq("academy_id", academyId)
+    .eq("id", studentId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao carregar os responsáveis do aluno.");
+  if (!data) return null;
+  return {
+    student: {
+      status: data.status,
+      birthDate: data.birth_date,
+      archived: data.archived_at !== null,
+      statusEvents: data.student_status_events.length,
+      hasLegalGuardian: data.student_guardians.some((l) => l.is_legal_guardian),
+    },
+    guardians: data.student_guardians.map((l) => ({
+      id: l.guardians.id,
+      fullName: l.guardians.full_name,
+      phone: l.guardians.phone,
+      // As duas datas são o now() da mesma transação (create_and_link_guardian).
+      isNew: l.guardians.created_at === l.linked_at,
+    })),
   };
 }
 
@@ -327,43 +466,41 @@ export async function getGuardian(
   guardianId: string,
 ): Promise<GuardianRecord | null> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("guardians")
     .select("id, full_name, phone, email")
     .eq("academy_id", academyId)
     .eq("id", guardianId)
     .maybeSingle();
+  if (error) throw new Error("Falha ao carregar o responsável.");
   return data
     ? { id: data.id, fullName: data.full_name, phone: data.phone, email: data.email }
     : null;
 }
 
-export type Instructor = {
-  id: string;
-  fullName: string;
-  belt: BeltColor | null;
-  degree: number | null;
-  active: boolean;
-  membershipId: string | null;
-};
-
-export async function listInstructors(academyId: string): Promise<Instructor[]> {
+/**
+ * A ficha que a academia já tem com este e-mail, de preferência a que tem conta no portal: a mesma
+ * que create_and_link_guardian vincula. O banco guarda o e-mail em minúsculas, como o Zod entrega.
+ */
+export async function findGuardianByEmail(
+  academyId: string,
+  email: string,
+): Promise<GuardianRecord | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("instructors")
-    .select("id, full_name, belt, degree, active, membership_id")
+    .from("guardians")
+    .select("id, full_name, phone, email")
     .eq("academy_id", academyId)
-    .order("active", { ascending: false })
-    .order("full_name");
-  if (error) throw new Error("Falha ao carregar professores.");
-  return (data ?? []).map((i) => ({
-    id: i.id,
-    fullName: i.full_name,
-    belt: i.belt,
-    degree: i.degree,
-    active: i.active,
-    membershipId: i.membership_id,
-  }));
+    .eq("email", email)
+    .order("profile_id", { nullsFirst: false })
+    .order("created_at")
+    .order("id")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao procurar o e-mail do responsável.");
+  return data
+    ? { id: data.id, fullName: data.full_name, phone: data.phone, email: data.email }
+    : null;
 }
 
 export async function listLinkableMembers(

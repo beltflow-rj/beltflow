@@ -3,12 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Info, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { startTransition, useActionState, useRef } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import type { RepeatedRecords } from "@/features/students/repeated-records";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import {
   BELTS,
@@ -23,8 +24,10 @@ import {
   createStudentSchema,
   ENROLLED_IN_FUTURE_MESSAGE,
   MIN_BIRTH_DATE,
-  studentSchema,
+  studentSchemaFor,
 } from "@/lib/validations/students";
+
+import { RepeatedNotice } from "./repeated-notice";
 
 type Values = {
   fullName: string;
@@ -48,9 +51,15 @@ export type GuardianDefaults = { fullName: string; phone: string; email: string 
 
 type Props = {
   mode: "create" | "edit";
-  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  /** No cadastro, a resposta pode trazer as fichas parecidas (repeatedRecordWarning). */
+  action: (
+    prev: ActionState<never>,
+    formData: FormData,
+  ) => Promise<ActionState<RepeatedRecords | undefined>>;
   today: string;
   defaults?: Partial<Values>;
+  /** Edição: a última mudança da ficha que esta tela mostra. A ação recusa se ela já mudou de novo. */
+  updatedAt?: string;
   cancelHref: string;
   /**
    * Edição de aluno com histórico de graduação: o texto que substitui a faixa declarada (que não
@@ -71,6 +80,7 @@ export function StudentForm({
   action,
   today,
   defaults,
+  updatedAt,
   cancelHref,
   beltLock,
   birthDateHint,
@@ -78,17 +88,26 @@ export function StudentForm({
 }: Props) {
   // isPending (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
-  const [state, formAction, isPending] = useActionState<ActionState, FormData>(
-    settledAction(action),
+  const [state, formAction, isPending] = useActionState<
+    ActionState<RepeatedRecords | undefined>,
+    FormData
+  >(
+    // Com um campo, cada falha traz `values` novo: a mensagem do topo volta à tela também no segundo erro
+    // igual (FormMessage). Os campos em si são do React Hook Form.
+    settledAction((_prev, formData) => action(initialActionState, formData), ["fullName"]),
     initialActionState,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  // Os campos guardam o que a tela abriu mostrando; a data da leitura fica com eles.
+  const [shownVersion] = useState(updatedAt);
+  const savedBelt = defaults?.declaredBelt ?? "";
+  const savedDegree = Number(defaults?.declaredDegree || 0);
   const schema =
     mode === "create"
       ? guardian
         ? createStudentSchema.and(conversionGuardianSchema)
         : createStudentSchema
-      : studentSchema;
+      : studentSchemaFor({ belt: savedBelt, degree: savedDegree });
   const form = useForm<Values>({
     // O schema transforma telefone e grau; aqui ele só valida, o servidor revalida tudo.
     resolver: zodResolver(schema as never) as never,
@@ -111,19 +130,23 @@ export function StudentForm({
       ...defaults,
     },
   });
-  const { register, formState, control, getValues, setError } = form;
+  const { register, formState, control, getValues, setError, setValue } = form;
 
   // useWatch (e não watch) para o React Compiler conseguir memoizar o componente.
   const birthDate = useWatch({ control, name: "birthDate" });
   const belt = useWatch({ control, name: "declaredBelt" }) as BeltColor | "";
   const minor = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) && isMinor(birthDate, today);
-  const degrees = Array.from({ length: maxDegree(belt || null) + 1 }, (_, i) => i);
+  const degrees = Array.from({ length: maxDegree(belt || null) }, (_, i) => i + 1);
+  // O grau que a ficha já tem fica na lista mesmo acima do limite, senão salvar o apagaria.
+  if (belt !== "" && belt === savedBelt && savedDegree > degrees.length) degrees.push(savedDegree);
 
   const err = (name: keyof Values) => {
     const client = formState.errors[name]?.message;
     if (client) return [String(client)];
     return state.fieldErrors?.[name];
   };
+  // Com a faixa travada, o erro dela não tem campo onde aparecer: vira o aviso do topo.
+  const hiddenError = beltLock ? (err("declaredBelt") ?? err("declaredDegree")) : undefined;
 
   const pendingLabel = mode === "create" ? "Cadastrando…" : "Salvando…";
 
@@ -140,31 +163,50 @@ export function StudentForm({
           if (mode === "create" && minor && getValues("status") === "active") {
             // Com o responsável junto, ativo só se ele for o responsável legal.
             if (!guardian) {
-              setError("status", {
-                message:
-                  "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
-              });
+              setError(
+                "status",
+                {
+                  message:
+                    "Menor de idade entra como Experimental. Ative depois de vincular um responsável legal.",
+                },
+                { shouldFocus: true },
+              );
               return;
             }
             if (!getValues("guardianIsLegal")) {
-              setError("status", {
-                message:
-                  "Para entrar como Ativo, o responsável precisa ser o responsável legal. Marque a opção ou escolha Experimental.",
-              });
+              setError(
+                "status",
+                {
+                  message:
+                    "Para entrar como Ativo, o responsável precisa ser o responsável legal. Marque a opção ou escolha Experimental.",
+                },
+                { shouldFocus: true },
+              );
               return;
             }
           }
           // "Hoje" no fuso da academia (vem do servidor); a ação confere de novo.
           const enrolledOn = getValues("enrolledOn");
           if (enrolledOn !== "" && enrolledOn > today) {
-            setError("enrolledOn", { message: ENROLLED_IN_FUTURE_MESSAGE });
+            // O campo fica no alto do formulário, longe do botão: o foco leva a tela até ele.
+            setError("enrolledOn", { message: ENROLLED_IN_FUTURE_MESSAGE }, { shouldFocus: true });
             return;
           }
           startTransition(() => formAction(new FormData(formRef.current!)));
         })(event);
       }}
     >
-      <FormMessage state={state} />
+      {hiddenError ? (
+        // A key mostra o aviso de novo a cada tentativa: a mensagem só rola a tela quando muda.
+        <FormMessage
+          key={formState.submitCount}
+          state={{ status: "error", message: hiddenError.join(" ") }}
+        />
+      ) : (
+        <FormMessage state={state} />
+      )}
+      {state.status === "error" && state.data ? <RepeatedNotice records={state.data} /> : null}
+      {shownVersion ? <input type="hidden" readOnly name="updatedAt" value={shownVersion} /> : null}
 
       <Field
         label="Nome completo"
@@ -251,7 +293,13 @@ export function StudentForm({
             label="Faixa declarada"
             hint="A faixa que o aluno informa. Não substitui a graduação oficial."
             errors={err("declaredBelt")}
-            {...register("declaredBelt")}
+            {...register("declaredBelt", {
+              // O grau que a faixa nova não tem some da lista: sem limpar, ele iria escondido.
+              onChange: (event: { target: { value: BeltColor | "" } }) => {
+                if (Number(getValues("declaredDegree")) > maxDegree(event.target.value || null))
+                  setValue("declaredDegree", "");
+              },
+            })}
           >
             <option value="">Não informada</option>
             {BELTS.map((b) => (
@@ -268,7 +316,7 @@ export function StudentForm({
           >
             <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
             {belt
-              ? degrees.slice(1).map((d) => (
+              ? degrees.map((d) => (
                   <option key={d} value={d}>
                     {d}º grau
                   </option>

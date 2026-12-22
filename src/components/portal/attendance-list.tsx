@@ -29,6 +29,7 @@ function PeriodCard({ title, period }: { title: string; period: AttendancePeriod
   const rate = formatRate(period.rate);
   return (
     <StatCard
+      headingLevel={2}
       title={title}
       icon={<ListChecks />}
       tone="green"
@@ -37,7 +38,7 @@ function PeriodCard({ title, period }: { title: string; period: AttendancePeriod
       support={
         period.total
           ? `${period.present} ${period.present === 1 ? "presença" : "presenças"} em ${formatClassCount(period.total).toLocaleLowerCase("pt-BR")}`
-          : "Nenhuma aula registrada no período."
+          : "Nenhuma presença ou falta em chamada fechada no período."
       }
     />
   );

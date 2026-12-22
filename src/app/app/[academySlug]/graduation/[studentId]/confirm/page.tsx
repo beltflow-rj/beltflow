@@ -1,4 +1,4 @@
-import { BadgeCheck, Users } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,26 +11,33 @@ import { requireAcademy } from "@/lib/data/academies";
 import {
   getApproverProfile,
   getBeltSystems,
+  getDeclaredBeltDates,
   getEligibility,
   getStudentGraduations,
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
+import { signerHelp } from "@/lib/graduation/approval";
 import { studentMetaLine } from "@/lib/graduation/list-view";
-import { approveGraduationPath } from "@/lib/graduation/paths";
+import { approveGraduationPath, startingBeltsPath } from "@/lib/graduation/paths";
+import { pageParam, usableSheetDates } from "@/lib/graduation/starting-belts";
 import { canApproveGraduation } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { Notice, StudentPageHeader } from "../parts";
+import { ApproverProfileNotice, Notice, StudentPageHeader } from "../parts";
 import { ConfirmBeltForm, type TrackLevels } from "./confirm-form";
 
 export const metadata: Metadata = { title: "Confirmar faixa atual" };
 
 export default async function ConfirmBeltPage({
   params,
+  searchParams,
 }: PageProps<"/app/[academySlug]/graduation/[studentId]/confirm">) {
   const { academySlug, studentId } = await params;
+  // ?lista=2: a pessoa veio da página 2 de "Conferir faixas" e volta para ela.
+  const listPage = pageParam((await searchParams).lista);
   const { academy, membership } = await requireAcademy(academySlug);
   // Só o aprovador (dono, ou professor com a marca) vê esta página; os outros recebem 404.
   if (!canApproveGraduation(membership.role, membership.permissions)) notFound();
@@ -43,20 +50,25 @@ export default async function ConfirmBeltPage({
   ]);
   if (!student) notFound();
 
-  const [rows, systems, profile, history] = await Promise.all([
+  // As datas da planilha só adiantam o preenchimento: se a leitura falhar, os campos ficam vazios.
+  const [rows, systems, profile, history, sheetDates] = await Promise.all([
     getEligibility(academy.id, student.id),
     getBeltSystems(academy.id),
     getApproverProfile(academy.id, membership.id),
     getStudentGraduations(academy.id, student.id),
+    loadSection(getDeclaredBeltDates(academy.id, student.id)),
   ]);
 
   const today = todayIn(settings.timezone);
-  const back = studentPath(academy.slug, student.id);
+  const back = listPage
+    ? startingBeltsPath(academy.slug, listPage)
+    : studentPath(academy.slug, student.id);
   const situation = rows[0]?.situation;
 
   const header = (
     <StudentPageHeader
       backHref={back}
+      backLabel={listPage ? "Conferir faixas" : undefined}
       title="Confirmar faixa atual"
       name={student.fullName}
       meta={studentMetaLine(student.registrationNumber, student.birthDate, today)}
@@ -99,16 +111,7 @@ export default async function ConfirmBeltPage({
     return (
       <div className="grid max-w-2xl gap-6">
         {header}
-        <Notice tone="warning">
-          <p>{translateDbError({ message: "approver_profile_required" })}</p>
-          <p>Peça ao dono para revisar a sua ficha em Professores.</p>
-        </Notice>
-        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
-          <Link href={`/app/${academy.slug}/instructors`}>
-            <Users aria-hidden />
-            Professores
-          </Link>
-        </Button>
+        <ApproverProfileNotice slug={academy.slug} role={membership.role} />
       </div>
     );
   }
@@ -144,11 +147,18 @@ export default async function ConfirmBeltPage({
             birthDate={student.birthDate}
             declaredBelt={student.declaredBelt}
             declaredDegree={student.declaredDegree}
+            sheetDates={usableSheetDates(
+              sheetDates.ok ? sheetDates.value : null,
+              student.birthDate,
+              today,
+            )}
             hasHistory={history.length > 0}
             levels={levels}
             today={today}
-            approver={{ belt: profile.belt, degree: profile.degree }}
+            approver={{ name: profile.fullName, belt: profile.belt, degree: profile.degree }}
+            signerHelp={signerHelp(membership.role)}
             cancelHref={back}
+            listPage={listPage}
           />
         </CardContent>
       </Card>

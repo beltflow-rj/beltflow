@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
-import { PLAN_FIELDS } from "@/lib/finance/form-data";
+import { PLAN_FIELDS, PLAN_VERSION_FIELD } from "@/lib/finance/form-data";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { FINANCE_LIMITS } from "@/lib/validations/finance";
 
@@ -26,6 +26,8 @@ type Props = {
     formData: FormData,
   ) => Promise<ActionState<{ planId: string }>>;
   defaults: PlanFormValues;
+  /** Edição: a última mudança do plano que esta tela mostra. A ação recusa se ele já mudou. */
+  updatedAt?: string;
   /** Lista de planos: destino depois de salvar e do "Cancelar". */
   listHref: string;
 };
@@ -36,7 +38,7 @@ type Props = {
  * do banco (nome repetido, valor inválido) aparecem no campo. Depois de um erro, os campos voltam
  * com o que foi digitado (`values` da ação). Salvo, volta para a lista, que já mostra o plano.
  */
-export function PlanForm({ mode, action, defaults, listHref }: Props) {
+export function PlanForm({ mode, action, defaults, updatedAt, listHref }: Props) {
   const router = useRouter();
   const [state, formAction] = useActionState<ActionState<{ planId: string }>, FormData>(
     settledAction(async (prev, formData) => {
@@ -47,6 +49,9 @@ export function PlanForm({ mode, action, defaults, listHref }: Props) {
     initialActionState,
   );
 
+  // Os campos guardam o que a tela abriu mostrando; a data da leitura fica com eles.
+  const [shownVersion] = useState(updatedAt);
+
   // O React limpa o formulário depois de cada envio: os campos voltam com os valores enviados.
   const value = (key: keyof PlanFormValues): string => state.values?.[key] ?? defaults[key];
   const L = FINANCE_LIMITS;
@@ -54,6 +59,9 @@ export function PlanForm({ mode, action, defaults, listHref }: Props) {
   return (
     <form action={formAction} noValidate className="grid gap-5">
       <FormMessage state={state} />
+      {shownVersion ? (
+        <input type="hidden" readOnly name={PLAN_VERSION_FIELD} value={shownVersion} />
+      ) : null}
 
       <Field
         name="name"

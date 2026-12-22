@@ -7,6 +7,7 @@ import {
   classesValueText,
   degreeLimit,
   degreesValueText,
+  inactiveBeltText,
   isRegistrationOnly,
   monthsValueText,
   officialRule,
@@ -54,7 +55,7 @@ export function BeltSystemReadOnly({
                 ) : (
                   <CircleMinus className="text-muted-foreground size-4 shrink-0" aria-hidden />
                 )}
-                {level.active ? "Faixa em uso" : "Fora de uso: o aluno pula esta faixa"}
+                {level.active ? "Faixa em uso" : `Fora de uso: ${inactiveBeltText(track)}`}
               </p>
               {registrationOnly ? (
                 <p className="text-muted-foreground text-sm">

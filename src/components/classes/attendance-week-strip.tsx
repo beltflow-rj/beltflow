@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { LinkPending } from "@/components/app/link-pending";
 import { cn } from "@/lib/utils";
 
 /** Um dia da faixa (weekStripDays, em attendance/day-view.ts). */
@@ -34,14 +35,14 @@ export function AttendanceWeekStrip({
             className={cn(
               "focus-visible:ring-ring/50 ease-brand flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-2 transition-[background-color,color,transform] duration-150 outline-none focus-visible:ring-3 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100",
               day.current
-                ? "bg-brand text-white shadow-[0_10px_22px_-14px_rgb(15_37_72/0.9)]"
+                ? "bg-brand text-primary-foreground shadow-[0_10px_22px_-14px_rgb(15_37_72/0.9)]"
                 : "text-foreground hover:bg-muted",
             )}
           >
             <span
               className={cn(
                 "max-w-full truncate text-xs font-semibold",
-                day.current ? "text-white/85" : "text-muted-foreground",
+                day.current ? "text-primary-foreground/85" : "text-muted-foreground",
               )}
             >
               {day.longLabel ? <span aria-hidden>{day.label}</span> : day.label}
@@ -50,6 +51,7 @@ export function AttendanceWeekStrip({
               {day.day}
             </span>
             {day.longLabel ? <span className="sr-only">{day.longLabel}</span> : null}
+            <LinkPending />
           </Link>
         </li>
       ))}

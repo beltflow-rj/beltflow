@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
+import { FormPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import {
   DownloadCertificate,
@@ -266,6 +267,7 @@ export default async function CertificatesPage({ params, searchParams }: Props) 
           className="bg-card ring-foreground/[0.06] shadow-card grid gap-2 rounded-(--radius-card) px-5 py-5 ring-1 sm:px-8"
         >
           <Form action={base} className="flex flex-wrap items-end gap-3">
+            <FormPending />
             <div className="grid gap-1.5">
               <Label htmlFor="cert-from">De</Label>
               <Input

@@ -20,21 +20,45 @@ import {
   emptyMapping,
   IMPORT_FIELDS,
   importCounts,
+  importedText,
+  importGains,
+  type ImportLinkNames,
   importResultCsv,
+  type ImportRow,
+  importRowLinks,
   importTemplateCsv,
   missingRequiredFields,
   normalizeImportBelt,
   normalizeImportDate,
   normalizeImportDegree,
+  normalizeImportDueDay,
   normalizeImportRelationship,
   normalizeImportStatus,
   normalizeLabel,
+  unusedColumns,
 } from "@/lib/import/students";
 import { BELTS, RELATIONSHIP_LABELS } from "@/lib/students/domain";
 
 // Sprint 10a (plano, seção 3; contrato 10a, seção 2): campos do modelo, ligação de colunas e a
 // normalização de cada linha para as chaves de public.import_students. Valor desconhecido segue como
-// veio, para o banco devolver o erro dele.
+// veio, para o banco devolver o erro dele. Sprint 10d (contrato 10d, seção 5): turma, plano,
+// vencimento e datas da faixa, e quem já está cadastrado ganhando só o que falta.
+
+/** Uma linha do resultado como o banco devolve, sem turma, plano nem faixa. */
+const result = (
+  rowNumber: number,
+  outcome: ImportPreviewRow["outcome"],
+  errorKey: string | null = null,
+): ImportPreviewRow => ({
+  rowNumber,
+  outcome,
+  errorKey,
+  errorMessage: null,
+  studentId: null,
+  classesAdded: 0,
+  planLinked: false,
+  beltFilled: false,
+});
 
 describe("normalizeImportDate", () => {
   it.each([
@@ -84,9 +108,19 @@ describe("normalizeImportStatus e normalizeImportRelationship", () => {
     expect(normalizeImportStatus("Ativo")).toBe("active");
     expect(normalizeImportStatus("ATIVA")).toBe("active");
     expect(normalizeImportStatus("Experimental")).toBe("experimental");
-    expect(normalizeImportStatus("Trancado")).toBe("Trancado");
+    expect(normalizeImportStatus("Cancelado")).toBe("Cancelado");
     expect(normalizeImportStatus("")).toBe("");
   });
+
+  it.each(["Trancado", "TRANCADA", "Afastado", "Afastada", "Matrícula trancada", "Licença"])(
+    "%s entra como afastado (D-10d-7)",
+    (value) => {
+      expect(normalizeImportStatus(value)).toBe("on_leave");
+      expect(importRowDetails({ status: normalizeImportStatus(value) }).statusLabel).toBe(
+        "Afastado",
+      );
+    },
+  );
 
   it("parentesco: os rótulos do sistema e os do modelo", () => {
     for (const [code, label] of Object.entries(RELATIONSHIP_LABELS))
@@ -114,6 +148,27 @@ describe("normalizeImportDegree", () => {
   it("vazio é null; texto segue como veio", () => {
     expect(normalizeImportDegree("")).toBeNull();
     expect(normalizeImportDegree("dois")).toBe("dois");
+  });
+});
+
+describe("normalizeImportDueDay", () => {
+  it.each([
+    ["10", 10],
+    ["05", 5],
+    ["dia 10", 10],
+    ["Dia 5", 5],
+    ["15/01/2027", 15],
+    ["2027-01-31", 31],
+  ])("%s → %s", (input, expected) => {
+    expect(normalizeImportDueDay(input)).toBe(expected);
+  });
+
+  it("vazio é null; o que não é um dia segue como veio, e o banco recusa se houver plano", () => {
+    expect(normalizeImportDueDay(" ")).toBeNull();
+    for (const value of ["todo dia 10 do mês", "31/02/2027", "10 e 20", "à vista"])
+      expect(normalizeImportDueDay(value)).toBe(value);
+    // 32 é um número: quem diz que não existe é a regra (1 a 31), não o formato.
+    expect(normalizeImportDueDay("32")).toBe(32);
   });
 });
 
@@ -190,26 +245,15 @@ describe("modelo e resultado", () => {
 
   it("contagens e o CSV do resultado (com a proteção contra fórmula)", () => {
     const preview = [
-      { rowNumber: 1, outcome: "create", errorKey: null, errorMessage: null, studentId: null },
-      {
-        rowNumber: 2,
-        outcome: "create_inactive_minor",
-        errorKey: null,
-        errorMessage: null,
-        studentId: null,
-      },
-      { rowNumber: 3, outcome: "duplicate", errorKey: null, errorMessage: null, studentId: null },
-      {
-        rowNumber: 4,
-        outcome: "error",
-        errorKey: "import_belt_invalid",
-        errorMessage: "Faixa desconhecida.",
-        studentId: null,
-      },
-    ] as const;
+      result(1, "create"),
+      result(2, "create_inactive_minor"),
+      result(3, "duplicate"),
+      { ...result(4, "error", "import_belt_invalid"), errorMessage: "Faixa desconhecida." },
+    ];
     expect(importCounts(preview)).toEqual({
       create: 1,
       createInactiveMinor: 1,
+      completed: 0,
       duplicate: 1,
       duplicateExisting: 1,
       duplicateInFile: 0,
@@ -225,27 +269,45 @@ describe("modelo e resultado", () => {
         { full_name: "Dan" },
       ],
       preview,
-      true,
+      { done: true },
+    );
+    expect(csv.split("\r\n")[0]).toBe(
+      "\uFEFFLinha;Nome completo;Data de nascimento;Resultado;Motivo;Turma;Plano",
     );
     // Sem as linhas da planilha, a linha 1 é o cabeçalho: o 1º aluno está na linha 2 (UX-M2).
-    expect(csv).toContain("4;'=HYPERLINK(1);;Já cadastrado (pulado);");
-    expect(csv).toContain("5;Dan;;Não importado (erro);Faixa desconhecida.");
+    expect(csv).toContain("4;'=HYPERLINK(1);;Já cadastrado (pulado);;;\r\n");
+    expect(csv).toContain(
+      "5;Dan;;Não importado (erro);Faixa desconhecida. Falta a data de nascimento.;;\r\n",
+    );
+  });
+
+  it("o CSV do resultado traz a turma e o plano que o aluno ganhou, e por que não ganhou", () => {
+    const names: ImportLinkNames = {
+      classes: { k: "Kids", n: "Adulto; noite" },
+      plans: { p: "Mensal" },
+      defaultDueDay: 10,
+    };
+    const linked: ImportRow = { class_ids: ["k", "n"], plan_id: "p" };
+    const csv = importResultCsv(
+      [
+        { full_name: "Ana", ...linked },
+        { full_name: "Bia", ...linked, status: "on_leave" },
+        { full_name: "Caio", ...linked },
+      ],
+      [
+        { ...result(1, "create"), classesAdded: 2, planLinked: true },
+        { ...result(2, "create"), classesAdded: 2 },
+        result(3, "duplicate", DUPLICATE_EXISTING),
+      ],
+      { done: true, names },
+    );
+    expect(csv).toContain('2;Ana;;Criado;;"Kids, Adulto; noite";Mensal\r\n');
+    expect(csv).toMatch(/3;Bia;;Criado;"Fica sem plano: [^"]+";"Kids, Adulto; noite";\r\n/);
+    expect(csv).toContain("4;Caio;;Já cadastrado (pulado);;;\r\n");
   });
 });
 
 // Rodada de correções da 10a (revisão de UX): linha de exemplo, linha do Excel, repetidos, prévia.
-const result = (
-  rowNumber: number,
-  outcome: ImportPreviewRow["outcome"],
-  errorKey: string | null = null,
-): ImportPreviewRow => ({
-  rowNumber,
-  outcome,
-  errorKey,
-  errorMessage: null,
-  studentId: null,
-});
-
 describe("linha de exemplo do modelo (UX-A2)", () => {
   it("o modelo baixado e enviado sem mudar dá 0 alunos", () => {
     const table = parseCsv(importTemplateCsv());
@@ -265,6 +327,21 @@ describe("linha de exemplo do modelo (UX-A2)", () => {
     // Cabeçalho na 1, exemplo na 2, Ana na 3, linha vazia na 4, Bia na 5.
     expect(prepared.lines).toEqual([3, 5]);
     expect(prepared.exampleLine).toBe(2);
+  });
+
+  it("pulado, o exemplo não troca a turma nem o plano de quem está embaixo dele", () => {
+    const table = parseCsv(importTemplateCsv());
+    const student = (cells: Record<string, string>) => table.headers.map((h) => cells[h] ?? "");
+    table.rows.push(
+      student({ "Nome completo": "Ana", Turma: "Kids", Plano: "Mensal" }),
+      student({ "Nome completo": "Bia", Turma: "Adulto noite" }),
+    );
+    const { rows, names, exampleLine } = prepareImportRows(table, autoMapColumns(table.headers));
+    expect(exampleLine).toBe(2);
+    expect(rows.map((row, i) => [row.full_name, names[i]])).toEqual([
+      ["Ana", { className: "Kids", planName: "Mensal" }],
+      ["Bia", { className: "Adulto noite", planName: "" }],
+    ]);
   });
 
   it("uma linha com qualquer campo diferente do exemplo é um aluno", () => {
@@ -353,8 +430,14 @@ describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () =
     ).toEqual({
       belt: "grey_white",
       degree: 1,
+      beltSince: null,
+      degreeSince: null,
       statusLabel: "Ativo",
+      phone: null,
+      email: null,
+      enrolledOn: null,
       guardian: "Carla Lopes (mãe)",
+      guardianContact: null,
       guardianNotLegal: false,
     });
     const grand = importRowDetails({
@@ -367,6 +450,31 @@ describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () =
         .guardianNotLegal,
     ).toBe(true);
     expect(importRowDetails({ status: "experimental" }).statusLabel).toBe("Experimental");
+  });
+
+  it("mostra o contato e as datas como se escrevem aqui; o que não é um nem outro, como veio", () => {
+    expect(
+      importRowDetails({
+        phone: "21999990000",
+        email: "ana@exemplo.test",
+        enrolled_on: "2024-02-01",
+        belt_since: "2024-08-15",
+        degree_since: "ano passado",
+        guardian_full_name: "Carla Lopes",
+        guardian_phone: "2133334444",
+        guardian_email: "carla@exemplo.test",
+      }),
+    ).toMatchObject({
+      phone: "(21) 99999-0000",
+      email: "ana@exemplo.test",
+      enrolledOn: "01/02/2024",
+      beltSince: "15/08/2024",
+      degreeSince: "ano passado",
+      guardian: "Carla Lopes (responsável legal)",
+      guardianContact: "(21) 3333-4444, carla@exemplo.test",
+    });
+    // Coluna errada no telefone: a pessoa vê o que ia para a ficha.
+    expect(importRowDetails({ phone: "12345678901234" }).phone).toBe("12345678901234");
   });
 
   it("menor sem responsável legal: o rótulo da prévia", () => {
@@ -383,6 +491,16 @@ describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () =
     expect(degreeWarning({ belt: "brown", degree: 9 }, {})).toBeNull();
   });
 
+  it("o grau que a própria faixa já diz não é aviso", () => {
+    // Nas faixas vermelhas a regra não conta graus: a vermelha e preta é o 7º, a vermelha, 9º ou 10º.
+    const rule = { red_black: 0, red_white: 0, red: 0, black: 6 };
+    expect(degreeWarning({ belt: "red_black", degree: 7 }, rule)).toBeNull();
+    expect(degreeWarning({ belt: "red_white", degree: 8 }, rule)).toBeNull();
+    for (const degree of [9, 10]) expect(degreeWarning({ belt: "red", degree }, rule)).toBeNull();
+    expect(degreeWarning({ belt: "red_black", degree: 8 }, rule)).toContain("não tem grau");
+    expect(degreeWarning({ belt: "black", degree: 7 }, rule)).toContain("vai até o 6º grau");
+  });
+
   it("todos os erros da linha de uma vez, com 'Falta a data de nascimento'", () => {
     const messages = importRowMessages(
       { full_name: "Ana", email: "sem-arroba", belt: "Laranja escura" },
@@ -397,5 +515,223 @@ describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () =
         { outcome: "create", errorKey: null, errorMessage: null },
       ),
     ).toEqual([]);
+  });
+});
+
+// Sprint 10d (contrato 10d, seções 4 e 5).
+describe("quem já está cadastrado ganha só o que falta (D-10d-2)", () => {
+  const completed = (gains: Partial<ImportPreviewRow>) => ({ ...result(1, "completed"), ...gains });
+
+  it.each<[Partial<ImportPreviewRow>, string]>([
+    [{ classesAdded: 1 }, "Já cadastrado: ganha turma"],
+    [{ classesAdded: 3, planLinked: true }, "Já cadastrado: ganha 3 turmas e plano"],
+    [
+      { classesAdded: 1, planLinked: true, beltFilled: true },
+      "Já cadastrado: ganha turma, plano e faixa",
+    ],
+    // O banco não tem marca para as datas: completado sem mais nada ganhou só elas.
+    [{}, "Já cadastrado: ganha datas da faixa"],
+  ])("%o", (gains, label) => {
+    expect(importRowLabel(completed(gains), false)).toBe(label);
+    expect(importRowLabel(completed(gains), true)).toBe(label.replace("ganha", "ganhou"));
+  });
+
+  it("conta à parte dos criados e dos pulados", () => {
+    expect(importCounts([result(1, "create"), completed({}), result(3, "duplicate")])).toEqual({
+      create: 1,
+      createInactiveMinor: 0,
+      completed: 1,
+      duplicate: 1,
+      duplicateExisting: 1,
+      duplicateInFile: 0,
+      error: 0,
+      toCreate: 1,
+      total: 3,
+    });
+  });
+
+  it("a ficha inativa é pulada com o motivo dela, e não como repetida", () => {
+    const rows = [{ full_name: "Ana", birth_date: "1990-05-10" }];
+    const [row] = annotateDuplicates(rows, [
+      result(1, "duplicate", "import_duplicate_inactive"),
+    ]) as [ImportPreviewRow];
+    expect(importCounts([row])).toMatchObject({ duplicateExisting: 1, duplicateInFile: 0 });
+    expect(importRowLabel(row, false)).toBe(
+      "Já cadastrado e inativo: a turma e o plano ficam para quando ele voltar (pulado).",
+    );
+  });
+
+  it.each([
+    [99, 3, "99 alunos importados e 3 completados"],
+    [1, 1, "1 aluno importado e 1 completado"],
+    [0, 3, "3 alunos completados"],
+    [0, 1, "1 aluno completado"],
+    [1000, 0, "1.000 alunos importados"],
+    [0, 0, "0 alunos importados"],
+  ])("%i criados e %i completados: %s", (toCreate, completedCount, text) => {
+    expect(importedText({ toCreate, completed: completedCount })).toBe(text);
+  });
+});
+
+describe("importGains", () => {
+  it("soma quem ganhou turma e plano, e quem entrou agora sem um dos dois", () => {
+    expect(
+      importGains(
+        [],
+        [
+          { ...result(1, "create"), classesAdded: 2, planLinked: true },
+          { ...result(2, "create"), classesAdded: 1 },
+          result(3, "create_inactive_minor"),
+          { ...result(4, "completed"), planLinked: true },
+          { ...result(5, "completed"), beltFilled: true },
+          result(6, "duplicate", DUPLICATE_EXISTING),
+          result(7, "error", "import_name_invalid"),
+        ],
+      ),
+    ).toEqual({
+      withClass: 2,
+      withPlan: 2,
+      withoutClass: 1,
+      withoutPlan: 2,
+      // O menor inativo não entra em turma nem recebe plano agora.
+      classToLink: 0,
+      planToLink: 1,
+      // Os dois que entraram treinando; o menor inativo ainda não.
+      beltsToCheck: 2,
+      beltsFilled: 1,
+    });
+  });
+
+  it("o afastado pode ir para uma turma, mas não receber plano", () => {
+    const rows: ImportRow[] = [{ status: "on_leave", plan_id: "p" }, { status: "active" }];
+    expect(importGains(rows, [result(1, "create"), result(2, "create")])).toMatchObject({
+      withoutPlan: 2,
+      classToLink: 2,
+      planToLink: 1,
+    });
+  });
+
+  it("ficha que ganhou faixa: só é certo que está na lista quando a linha traz turma ou plano", () => {
+    const filled = (rowNumber: number) => ({ ...result(rowNumber, "completed"), beltFilled: true });
+    const rows: ImportRow[] = [{ class_ids: ["k"] }, { plan_id: "p" }, { belt: "blue" }];
+    expect(importGains(rows, [filled(1), filled(2), filled(3)])).toMatchObject({
+      beltsToCheck: 2,
+      beltsFilled: 1,
+    });
+  });
+});
+
+describe("importRowLinks: a turma, o plano e o vencimento que o aluno recebe", () => {
+  const names: ImportLinkNames = {
+    classes: { k: "Kids", n: "Adulto noite" },
+    plans: { p: "Mensal adulto" },
+    defaultDueDay: 5,
+  };
+  const row: ImportRow = { class_ids: ["n", "k"], plan_id: "p", due_day: 10 };
+  const both = { classesAdded: 2, planLinked: true, beltFilled: false };
+  const none = { classesAdded: 0, planLinked: false, beltFilled: false };
+
+  it("o nome de cada um, e o dia da planilha ou o padrão da academia", () => {
+    expect(importRowLinks(row, { outcome: "create", ...both }, names)).toEqual({
+      classes: ["Adulto noite", "Kids"],
+      plan: "Mensal adulto",
+      dueDay: "dia 10",
+      note: null,
+    });
+    const { due_day: _day, ...noDay } = row;
+    expect(importRowLinks(noDay, { outcome: "create", ...both }, names).dueDay).toBe(
+      "dia 5, o padrão da academia",
+    );
+  });
+
+  it("o banco manda: o que ele não deu não aparece, e a linha diz por quê", () => {
+    // Menor que entra inativo: nem turma nem plano, e o próximo passo.
+    const minor = importRowLinks(row, { outcome: "create_inactive_minor", ...none }, names);
+    expect(minor).toMatchObject({ classes: [], plan: null, dueDay: null });
+    expect(minor.note).toContain("mude o status para Ativo na ficha e envie a planilha de novo");
+    // Afastado: na turma, sem plano.
+    const away = importRowLinks(row, { outcome: "create", ...both, planLinked: false }, names);
+    expect(away).toMatchObject({ classes: ["Adulto noite", "Kids"], plan: null });
+    expect(away.note).toContain("quem está afastado não é cobrado");
+  });
+
+  it("sem turma e sem plano na linha não há o que explicar", () => {
+    for (const outcome of ["create", "create_inactive_minor"] as const)
+      expect(importRowLinks({}, { outcome, ...none }, names).note).toBeNull();
+  });
+
+  it("quem já tem plano é completado só com a turma, sem explicação errada", () => {
+    expect(
+      importRowLinks(row, { outcome: "completed", ...both, planLinked: false }, names),
+    ).toEqual({ classes: ["Adulto noite", "Kids"], plan: null, dueDay: null, note: null });
+  });
+});
+
+describe("unusedColumns", () => {
+  const table = parseCsv(
+    "Aluno;Nasc.;CPF;Observações;;Vazia;Vencimento;CPF\nAna;10/05/1990;1;x;y;;10;2\nBia;11/05/1991;;;;;;\n",
+  );
+
+  it("diz o nome das colunas que ninguém usou; a que não tem nada escrito não conta", () => {
+    expect(unusedColumns(table, autoMapColumns(table.headers))).toEqual([
+      "CPF (coluna 3)",
+      "Observações",
+      "Coluna 5",
+      "CPF (coluna 8)",
+    ]);
+  });
+
+  it("a coluna ligada a um campo que não vale nesta importação também conta", () => {
+    expect(unusedColumns(table, autoMapColumns(table.headers), ["due_day"])).toContain(
+      "Vencimento",
+    );
+  });
+
+  it("no modelo não sobra nenhuma", () => {
+    const template = parseCsv(importTemplateCsv());
+    expect(unusedColumns(template, autoMapColumns(template.headers))).toEqual([]);
+  });
+});
+
+describe("datas da faixa e vencimento errados saem com os outros problemas da linha", () => {
+  const today = "2026-12-22";
+  const messages = (extra: ImportRow) =>
+    importRowMessages(
+      { full_name: "Ana Souza", birth_date: "1995-03-15", phone: "123", ...extra },
+      { outcome: "error", errorKey: "import_phone_invalid", errorMessage: "Telefone inválido." },
+      today,
+    );
+  const dates = expect.stringContaining("Data da faixa inválida");
+  const dueDay = "Vencimento inválido. Use um dia de 1 a 31.";
+
+  it.each<[string, ImportRow]>([
+    ["no futuro", { belt_since: "2026-12-23" }],
+    ["antes do nascimento", { degree_since: "1995-03-14" }],
+    ["grau antes da faixa", { belt_since: "2025-05-02", degree_since: "2025-05-01" }],
+    ["o que não é data", { belt_since: "2024" }],
+  ])("data da faixa: %s", (_label, extra) => {
+    expect(messages(extra)).toEqual(["Telefone inválido.", dates]);
+  });
+
+  it("datas certas, inclusive no mesmo dia, não são problema", () => {
+    expect(messages({ belt_since: "2025-05-01", degree_since: "2025-05-01" })).toEqual([
+      "Telefone inválido.",
+    ]);
+  });
+
+  it("o vencimento só é conferido na linha com plano", () => {
+    for (const due_day of [0, 32, "à vista"]) {
+      expect(messages({ due_day, plan_id: "p" })).toEqual(["Telefone inválido.", dueDay]);
+      expect(messages({ due_day })).toEqual(["Telefone inválido."]);
+    }
+    expect(messages({ due_day: 31, plan_id: "p" })).toEqual(["Telefone inválido."]);
+  });
+
+  it("afastado é uma situação que o banco aceita; o que não é situação continua sendo problema", () => {
+    expect(messages({ status: "on_leave" })).toEqual(["Telefone inválido."]);
+    expect(messages({ status: "Cancelado" })).toEqual([
+      "Telefone inválido.",
+      expect.stringContaining("Situação desconhecida."),
+    ]);
   });
 });

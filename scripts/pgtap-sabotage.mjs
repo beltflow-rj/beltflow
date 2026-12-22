@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a|10a] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a|10a|10c|revisao] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -33,40 +33,28 @@
 // Sprint 10a (arquivos 40, 42, 43, 44 e 45, S541 a S593): importar alunos, exportar os dados, primeiros
 // passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite; S594 em diante, as
 // correções das revisões (20261231000200).
+// Sprint 10c (arquivos 13, 46 e 47, S615 a S624): matrícula com data retroativa.
+// Revisão geral antes do piloto (arquivo 48, S625 a S633): a chave de serviço só com o que usa.
+// Antes da rodada inteira, que leva minutos: node scripts/pgtap-sabotage.mjs --apply só confere, em
+// segundos, se todas ainda se aplicam. Migration que recria uma função pode deixar uma sabotagem velha.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { replaceInFunction, replaceInView } from "./lib/sabotage.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TESTS = path.join(ROOT, "supabase", "tests", "database");
 const CONTAINER = "supabase_db_beltflow";
 const APPLIED = "SABOTAGEM_APLICADA";
-
-/** Troca um trecho do corpo de uma função; falha se o trecho não existir mais. */
-const replaceInFunction = (id, signature, from, to) => `do $s$
-declare v_old text; v_new text;
-begin
-  v_old := pg_get_functiondef('${signature}'::regprocedure);
-  v_new := replace(v_old, ${literal(from)}, ${literal(to)});
-  if v_new = v_old then raise exception '${id}: trecho não encontrado'; end if;
-  execute v_new;
-end $s$;`;
-
-/** Troca um trecho da definição de uma visão (o texto do pg_get_viewdef); falha se não existir. */
-const replaceInView = (id, view, from, to) => `do $s$
-declare v_old text; v_new text;
-begin
-  v_old := pg_get_viewdef('${view}'::regclass, false);
-  v_new := replace(v_old, ${literal(from)}, ${literal(to)});
-  if v_new = v_old then raise exception '${id}: trecho não encontrado'; end if;
-  execute 'create or replace view ${view} as ' || v_new;
-end $s$;`;
-
-function literal(text) {
-  return `'${text.replaceAll("'", "''")}'`;
+// PGTAP_DB aponta para um clone do banco local no mesmo contêiner: dá para rodar grupos em paralelo.
+const DATABASE = process.env.PGTAP_DB ?? "postgres";
+// Só um nome: com um endereço, o psql iria a outro servidor, e as sabotagens rodariam lá.
+if (!/^(postgres|bf_[a-z0-9_]+)$/.test(DATABASE)) {
+  console.error('PGTAP_DB é o nome de um clone local ("bf_...", ver scripts/db-clones.mjs).');
+  process.exit(1);
 }
 
 const SPRINT_03 = [
@@ -97,7 +85,7 @@ const SPRINT_03 = [
     replaceInFunction(
       "S4",
       "public.student_attendance_summary(uuid, date, date)",
-      "and cs.status <> 'cancelled'",
+      "and cs.status = 'closed'",
       "",
     ),
   ],
@@ -371,7 +359,7 @@ const FINANCE = [
     "S36 mês da troca com o plano novo",
     replaceInFunction(
       "S36",
-      "public.generate_invoices(uuid, date)",
+      "public.generate_invoices(uuid, date, uuid[])",
       "order by sub.student_id, sub.starts_on",
       "order by sub.student_id, sub.starts_on desc",
     ),
@@ -1759,8 +1747,8 @@ alter table public.leads add constraint leads_converted_student_id_fkey foreign 
     replaceInFunction(
       "S227",
       "private.site_consent_versions()",
-      "array['2026-12-site-provisorio']",
-      "array['2026-12-site-provisorio', 'v-site']",
+      "array['2026-12-site-provisorio', '2026-12-site-provisorio-2']",
+      "array['2026-12-site-provisorio', '2026-12-site-provisorio-2', 'v-site']",
     ),
   ],
   [
@@ -2333,8 +2321,8 @@ const ACTIONS = [
     replaceInFunction(
       "S296",
       "private.results_rows(uuid, date, date, timestamptz)",
-      "where cs.academy_id = p_academy_id and a.academy_id = p_academy_id and cs.status <> 'cancelled'",
-      "where cs.status <> 'cancelled'",
+      "where cs.academy_id = p_academy_id and a.academy_id = p_academy_id and cs.status = 'closed'",
+      "where cs.status = 'closed'",
     ),
   ],
   [
@@ -3628,7 +3616,7 @@ create unique index competition_entries_unique_division on public.competition_en
 // academia suspensa (20261230000100_platform_billing.sql e 000200_academy_write_guard.sql).
 const SUB_STATUS = "private.platform_subscription_status(uuid, date)";
 const GENERATE = "public.generate_platform_invoices(date, uuid)";
-const RECORD = "public.record_platform_payment(uuid, integer, date, text, text)";
+const RECORD = "public.record_platform_payment(uuid, integer, date, text, text, uuid)";
 // Correções das revisões (20261230000300): as regras da geração moram em platform_invoice_candidates.
 const EFFECTIVE = "private.platform_effective_status(text, date, integer, date, date)";
 const BILLING_CANDIDATES = "private.platform_invoice_candidates(date, uuid, date)";
@@ -4336,7 +4324,7 @@ end $f$;`,
 
 // Sprint 10a (arquivos 40, 42, 43 e 44, S541 em diante): importar alunos, exportar os dados,
 // primeiros passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite.
-const IMPORT_FN = "public.import_students(uuid, jsonb, text, boolean)";
+const IMPORT_FN = "public.import_students(uuid, jsonb, text, boolean, date)";
 const EXPORT_FN = "public.export_academy_data(uuid)";
 const ONBOARDING_FN = "public.academy_onboarding(uuid)";
 const DISMISS_FN = "public.dismiss_onboarding(uuid)";
@@ -5026,6 +5014,41 @@ const BACKDATE = [
   ],
 ];
 
+// Revisão geral antes do piloto (arquivo 48, 20270101000100): a chave de serviço com o mínimo. S630 a
+// S632 mexem no padrão dos objetos novos, como faz a opção "Automatically expose new tables" ligada.
+const SERVICE_KEY = [
+  ["S625 a chave de serviço lê alunos", "grant select on public.students to service_role;"],
+  [
+    "S626 a chave de serviço lê uma coluna só",
+    "grant select (full_name) on public.students to service_role;",
+  ],
+  ["S627 TRUNCATE de volta às presenças", "grant truncate on public.attendance to service_role;"],
+  [
+    "S628 a chave de serviço exporta uma academia",
+    "grant execute on function public.export_academy_data(uuid) to service_role;",
+  ],
+  [
+    "S629 o formulário do site perde o execute",
+    "revoke execute on function public.submit_public_lead(text, jsonb, text, text) from service_role;",
+  ],
+  [
+    "S630 tabela nova nasce aberta para a chave de serviço",
+    "alter default privileges in schema public grant select, insert, update, delete on tables to service_role;",
+  ],
+  [
+    "S631 sequência nova nasce aberta para a chave de serviço",
+    "alter default privileges in schema public grant usage, select on sequences to service_role;",
+  ],
+  [
+    "S632 função nova nasce executável por quem está logado",
+    "alter default privileges in schema public grant execute on functions to authenticated;",
+  ],
+  [
+    "S633 a chave de serviço alcança uma sequência",
+    "grant usage on sequence public.student_status_events_id_seq to service_role;",
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -5130,7 +5153,24 @@ const GROUPS = [
     files: ["13_classes_roles", "46_enrollment_backdate", "47_enrollment_backdate_review"],
     sabotages: BACKDATE,
   },
+  {
+    sprint: "revisao",
+    files: ["48_service_key_least_privilege"],
+    sabotages: SERVICE_KEY,
+  },
 ];
+
+// As mais novas moram em scripts/sabotages/, um arquivo por migration, com { sprint, files, sabotages }.
+const MODULES = path.join(ROOT, "scripts", "sabotages");
+for (const file of readdirSync(MODULES)
+  .filter((name) => name.endsWith(".mjs"))
+  .sort()) {
+  const { sprint, files, sabotages } = await import(pathToFileURL(path.join(MODULES, file)).href);
+  // db-clones roda cada grupo numa cópia com o nome dele: dois iguais se atropelam.
+  if (GROUPS.some((group) => group.sprint === sprint))
+    throw new Error(`Dois grupos de sabotagem com o nome "${sprint}": ${file}.`);
+  GROUPS.push({ sprint, files, sabotages });
+}
 
 const FINGERPRINT = `select 'FP:' || md5(string_agg(x, '|' order by x)) from (
   select pg_get_functiondef(p.oid) as x from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -5153,6 +5193,8 @@ function psql(sql) {
       "psql",
       "-U",
       "postgres",
+      "-d",
+      DATABASE,
       "-X",
       "-q",
       "-t",
@@ -5224,6 +5266,12 @@ const fingerprint = () =>
     .split(/\r?\n/)
     .find((line) => line.startsWith("FP:"));
 
+// --list só mostra os nomes dos grupos, um por linha (scripts/db-clones.mjs usa).
+if (process.argv[2] === "--list") {
+  console.log(GROUPS.map((g) => g.sprint).join("\n"));
+  process.exit(0);
+}
+
 let problems = 0;
 let pending = 0;
 let total = 0;
@@ -5233,9 +5281,37 @@ if (!before) {
   process.exit(1);
 }
 
+// --apply: cada sabotagem na transação dela, desfeita, numa conexão só e sem rodar teste nenhum.
+if (process.argv[2] === "--apply") {
+  const all = GROUPS.flatMap(({ sprint, sabotages }) => sabotages.map((s) => [sprint, ...s]));
+  const attempt = ([, , sql], mark) =>
+    ["begin;", sql, `select '${APPLIED} ${mark}';`, "rollback;"].join("\n");
+  const lines = new Set(psql(all.map(attempt).join("\n")).split(/\r?\n/));
+  const stale = all.filter((_, mark) => !lines.has(`${APPLIED} ${mark}`));
+  for (const item of stale) {
+    const error = psql(attempt(item, 0))
+      .split(/\r?\n/)
+      .find((line) => line.includes("ERROR:"));
+    console.log(`NÃO SE APLICA [${item[0]}] ${item[1]}: ${error ?? "sem resposta"}`);
+  }
+  const intact = fingerprint() === before;
+  console.log(
+    `${all.length} sabotagens; ${stale.length} não se aplica(m). Schema intacto: ${intact}.`,
+  );
+  process.exit(stale.length > 0 || !intact ? 1 : 0);
+}
+
+// "revisao" roda também "revisao-chamada", "revisao-convites"...; com --exact, só o grupo desse nome.
 const only = process.argv[2];
-for (const { sprint, files, sabotages } of GROUPS) {
-  if (only && only !== sprint) continue;
+const exact = process.argv[3] === "--exact";
+const chosen = GROUPS.filter(
+  ({ sprint }) => !only || sprint === only || (!exact && sprint.startsWith(`${only}-`)),
+);
+if (chosen.length === 0) {
+  console.error(`Grupo desconhecido: ${only}. Existem: ${GROUPS.map((g) => g.sprint).join(", ")}.`);
+  process.exit(1);
+}
+for (const { sprint, files, sabotages } of chosen) {
   console.log(`\n--- Sprint ${sprint} ---`);
   const present = files.filter((file) => existsSync(path.join(TESTS, `${file}.sql`)));
   const missing = files.filter((file) => !present.includes(file));

@@ -26,7 +26,14 @@ async function expectNoHorizontalOverflow(page: import("@playwright/test").Page)
 }
 
 test("páginas públicas e autenticadas cabem na tela do celular", async ({ page }) => {
-  for (const path of ["/", "/login", "/signup", "/forgot-password"]) {
+  for (const path of [
+    "/",
+    "/login",
+    "/signup",
+    "/forgot-password",
+    // Abrir a página não gasta o token nem chama o Supabase.
+    "/email-link?token_hash=teste&type=email",
+  ]) {
     await page.goto(path);
     await expectNoHorizontalOverflow(page);
   }
@@ -264,6 +271,8 @@ test("horários não quebram no travessão em nenhuma largura de celular, de 320
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(`${DEMO_BASE}/classes`);
+    // O Safari dá a página por aberta ainda no "Carregando…".
+    await expect(page.getByRole("main").getByText("Carregando…")).toHaveCount(0);
     expect(await expectTimeRangesOnOneLineAt(page, page.getByRole("main"))).toBeGreaterThan(0);
     for (const width of [320, 430]) {
       await page.setViewportSize({ width, height: 812 });

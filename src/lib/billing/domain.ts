@@ -26,6 +26,8 @@ import { todayIn } from "@/lib/students/domain";
 //   Regras de tela    subscriptionActionsFor (quais folhas oferecer em cada situação),
 //                     isOverStudentLimit, invoiceBalanceCents, isPlatformInvoiceOverdue,
 //                     canCancelPlatformInvoice, canRecordPlatformPayment, featuresForDisplay
+//   Piloto            hasInvoiceBlockingPilot, pilotUntilMax, isPilotDatePassed, pilotDateText
+//                     (a equipe BeltFlow), ownerPilotText (o dono)
 //   Datas             billingToday (hoje em São Paulo), currentPeriod, periodOf, isPeriod
 //   Caminhos          PLATFORM_ACADEMIES_PATH, platformSubscriptionPath, PLATFORM_PLANS_PATH,
 //                     PLATFORM_BILLING_SETTINGS_PATH, academySubscriptionPath
@@ -98,6 +100,8 @@ export function isReadOnlyStatus(status: SubscriptionStatus): boolean {
 export type SubscriptionAction =
   | "changePlan"
   | "extendTrial"
+  | "startPilot"
+  | "changePilotDate"
   | "endPilot"
   | "discount"
   | "terms"
@@ -108,16 +112,34 @@ export type SubscriptionAction =
 /**
  * O que a tela da plataforma oferece em cada situação efetiva. Espelha as recusas do banco
  * (platform_status_transition_invalid, platform_trial_extension_invalid): estender o teste só em
- * `trial`; encerrar o piloto só em `pilot`; reativar só a suspensa; encerrada não muda mais. O
- * banco confere de novo.
+ * `trial`; pôr em piloto só em `trial` e `active` (a atrasada tem fatura, e piloto não convive com
+ * fatura); mudar a data e encerrar o piloto só em `pilot`; reativar só a suspensa; encerrada não
+ * muda mais. O banco confere de novo.
  */
 export function subscriptionActionsFor(status: SubscriptionStatus): SubscriptionAction[] {
   switch (status) {
     case "pilot":
-      return ["endPilot", "changePlan", "discount", "terms", "suspend", "cancelContract"];
+      return [
+        "endPilot",
+        "changePilotDate",
+        "changePlan",
+        "discount",
+        "terms",
+        "suspend",
+        "cancelContract",
+      ];
     case "trial":
-      return ["extendTrial", "changePlan", "discount", "terms", "suspend", "cancelContract"];
+      return [
+        "extendTrial",
+        "startPilot",
+        "changePlan",
+        "discount",
+        "terms",
+        "suspend",
+        "cancelContract",
+      ];
     case "active":
+      return ["startPilot", "changePlan", "discount", "terms", "suspend", "cancelContract"];
     case "past_due":
       return ["changePlan", "discount", "terms", "suspend", "cancelContract"];
     case "suspended":
@@ -134,6 +156,63 @@ export const PILOT_END_TARGET_LABELS: Record<PilotEndTarget, string> = {
   trial: "Em teste (com os dias padrão)",
   active: "Em dia (começa a cobrar)",
 };
+
+/**
+ * A academia já tem fatura que impede o piloto (platform_pilot_has_invoices)? Qualquer uma que não
+ * esteja cancelada, paga inclusive: piloto é sem cobrança.
+ */
+export function hasInvoiceBlockingPilot(
+  invoices: readonly { status: PlatformInvoiceStatus }[],
+): boolean {
+  return invoices.some((inv) => inv.status !== "cancelled");
+}
+
+/**
+ * A academia tem fatura paga em parte? Estender o teste (extend_trial) adia ou cancela a fatura em
+ * aberto, mas não mexe na que já recebeu pagamento: ela pode vencer dentro do teste estendido.
+ */
+export function hasPartialInvoice(invoices: readonly { status: PlatformInvoiceStatus }[]): boolean {
+  return invoices.some((inv) => inv.status === "partial");
+}
+
+/** A última data que o banco aceita para o fim do piloto: hoje mais um ano (29/02 vira 28/02). */
+export function pilotUntilMax(today: string): string {
+  const next = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+  return next.endsWith("-02-29") ? `${next.slice(0, 8)}28` : next;
+}
+
+/**
+ * A data combinada do piloto já passou? O último dia ainda é piloto. A data é só um lembrete: o
+ * piloto não termina sozinho, então, passada, vira algo para a equipe BeltFlow resolver. Só vale
+ * para quem está em piloto (encerrar o piloto não apaga a data).
+ */
+export function isPilotDatePassed(
+  pilotUntil: string | null,
+  today: string = billingToday(),
+): boolean {
+  return pilotUntil !== null && pilotUntil < today;
+}
+
+/**
+ * O fim do piloto para a equipe BeltFlow, depois da palavra "Piloto": "até 10/04/2027", "sem data de
+ * fim" ou, passada a data, o que fazer.
+ */
+export function pilotDateText(pilotUntil: string | null, today: string = billingToday()): string {
+  if (pilotUntil === null) return "sem data de fim";
+  const until = `até ${formatBillingDate(pilotUntil)}`;
+  return isPilotDatePassed(pilotUntil, today)
+    ? `${until}: a data já passou. Encerre o piloto ou mude a data.`
+    : until;
+}
+
+/** O piloto para o dono da academia: passada a data, continua sem cobrança até alguém encerrar. */
+export function ownerPilotText(pilotUntil: string | null, today: string = billingToday()): string {
+  if (pilotUntil === null) return "Sem cobrança durante o piloto";
+  const date = formatBillingDate(pilotUntil);
+  return isPilotDatePassed(pilotUntil, today)
+    ? `Sem cobrança enquanto durar o piloto (o fim combinado era ${date})`
+    : `Sem cobrança até ${date}`;
+}
 
 // ---------------------------------------------------------------------------- suspensão
 export const SUSPENSION_REASONS = ["non_payment", "academy_request", "other"] as const;
@@ -341,6 +420,17 @@ export function canCancelPlatformInvoice(
   validPaymentsCount: number,
 ): boolean {
   return status !== "cancelled" && validPaymentsCount === 0;
+}
+
+/**
+ * O que a confirmação de "Cancelar a fatura" diz sobre cobrar o mês depois: o banco gera fatura só do
+ * mês passado ao mês que vem (private.platform_check_period).
+ */
+export function cancelInvoiceNote(period: string, today: string): string {
+  const current = competenceOf(today);
+  return period >= addMonths(current, -1) && period <= addMonths(current, 1)
+    ? "Não dá para desfazer: para cobrar este mês depois, gere a fatura de novo."
+    : "Não dá para desfazer, e este mês não poderá mais ser cobrado: ele está fora dos meses em que dá para gerar fatura.";
 }
 
 /** Registrar pagamento: só fatura em aberto ou paga em parte. */
@@ -552,9 +642,16 @@ export function studentUsageLabel(activeStudents: number, studentLimit: number):
   return `${activeStudents} de ${studentLimit} ${noun}`;
 }
 
-/** Passou do limite de alunos ativos do plano? Só aviso: ninguém é desativado (D-S9-7). */
-export function isOverStudentLimit(activeStudents: number, studentLimit: number): boolean {
-  return activeStudents > studentLimit;
+/**
+ * Passou do limite de alunos ativos do plano? Só aviso: ninguém é desativado (D-S9-7). No piloto o
+ * limite não vale, como na faixa do dono (academy_billing_banner).
+ */
+export function isOverStudentLimit(
+  activeStudents: number,
+  studentLimit: number,
+  status: SubscriptionStatus | null = null,
+): boolean {
+  return status !== "pilot" && activeStudents > studentLimit;
 }
 
 /** "falta 1 dia", "faltam 5 dias", "termina hoje". */
@@ -599,12 +696,21 @@ export function dueOnDisplay(
   return { label: "Próximo vencimento", value: formatBillingDate(dueOn), overdue: false };
 }
 
-/** Ordem da lista da plataforma (UX-M2): atrasadas e suspensas primeiro; o resto na ordem do banco. */
-export function sortForCollection<T extends { effectiveStatus: SubscriptionStatus }>(
-  rows: readonly T[],
-): T[] {
-  const rank = (s: SubscriptionStatus) => (s === "past_due" ? 0 : s === "suspended" ? 1 : 2);
-  return [...rows].sort((a, b) => rank(a.effectiveStatus) - rank(b.effectiveStatus));
+/**
+ * Ordem da lista da plataforma (UX-M2): o que pede uma ação primeiro. Atrasadas, suspensas e pilotos
+ * com a data já passada; o resto na ordem do banco.
+ */
+export function sortForCollection<
+  T extends { effectiveStatus: SubscriptionStatus; pilotUntil?: string | null },
+>(rows: readonly T[], today: string = billingToday()): T[] {
+  const rank = (row: T) => {
+    if (row.effectiveStatus === "past_due") return 0;
+    if (row.effectiveStatus === "suspended") return 1;
+    if (row.effectiveStatus === "pilot" && isPilotDatePassed(row.pilotUntil ?? null, today))
+      return 2;
+    return 3;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b));
 }
 
 // ---------------------------------------------------------------------------- caminhos

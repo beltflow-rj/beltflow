@@ -1,4 +1,6 @@
+import { addDaysIso } from "@/lib/classes/domain";
 import { discountCents } from "@/lib/finance/money";
+import type { StudentStatus } from "@/lib/students/domain";
 import type { Database } from "@/types/database";
 
 // Regras do financeiro (Sprint 05) que a tela e o DAL usam, sem dependência de servidor (testadas
@@ -161,61 +163,119 @@ export function formatCompetence(competence: string): string {
 export type GenerationCandidate = {
   subscriptionId: string;
   studentId: string;
+  studentName: string;
+  studentStatus: StudentStatus;
   startsOn: string;
   endsOn: string | null;
+  /** Dia de vencimento desta ligação; null = o padrão da academia. */
+  dueDay: number | null;
   planAmountCents: number;
   discountKind: DiscountKind;
   discountValue: number | null;
   studentArchived: boolean;
+  /** Ligação anulada (void_subscription): não existe para a geração. */
+  voided: boolean;
 };
 
 /** Mensalidade que já existe na competência. */
 export type ExistingInvoice = {
+  id: string;
   subscriptionId: string;
   studentId: string;
   status: InvoiceStatus;
 };
 
+/** Aluno citado na prévia, com o link para a ficha. */
+export type GenerationStudent = { id: string; name: string; status: StudentStatus };
+
 export type GenerationPreview = {
   /** Quantas mensalidades generate_invoices criaria agora. */
   toCreate: number;
-  /** Alunos do mês que já têm a mensalidade (ou a da assinatura foi cancelada e não volta). */
+  /** Quantas de `toCreate` venceriam hoje ou antes, e por isso vencem em `movedDueOn`. */
+  moved: number;
+  /** Hoje + 7 dias: o vencimento de quem não pode nascer vencido. */
+  movedDueOn: string;
+  /** Inativos e cancelados com plano aberto que entram em `toCreate`, por nome. */
+  left: GenerationStudent[];
+  /**
+   * Alunos que tiveram a mensalidade deste mês cancelada, por nome. Só voltam com todas as
+   * `invoiceIds` (as canceladas) em p_cancelled_invoice_ids; `moved`: a nova venceria hoje ou antes.
+   */
+  cancelled: (GenerationStudent & { moved: boolean; invoiceIds: string[] })[];
+  /** Alunos do mês que já têm a mensalidade (não cancelada). */
   alreadyGenerated: number;
   /** Alunos do mês sem mensalidade por valor zero (bolsa ou desconto que zera). */
   zeroAmount: number;
 };
 
+/** Quem saiu (inativo ou cancelado) e continua com plano aberto. */
+export function hasLeft(status: StudentStatus): boolean {
+  return status === "inactive" || status === "cancelled";
+}
+
 /**
- * Espelho de generate_invoices (migration 20261223000200, H1): por aluno não arquivado, vale a
- * assinatura em vigor no mês que começou primeiro; não gera se o aluno já tem mensalidade não
- * cancelada no mês, se aquela assinatura já tem mensalidade no mês (mesmo cancelada: a chave única
- * assinatura + competência impede a segunda) ou se o valor com desconto é zero.
+ * Espelho de generate_invoices (migration 20270101000700): por aluno não arquivado, vale a
+ * assinatura não anulada em vigor no mês que começou primeiro; não gera se o valor com desconto é
+ * zero, se o aluno já tem mensalidade não cancelada no mês ou se a desta assinatura foi cancelada (a
+ * não ser que ela venha em p_cancelled_invoice_ids). Do mês de hoje em diante, a que venceria hoje ou
+ * antes vale hoje + 7.
  */
 export function previewGeneration(
   competence: string,
   candidates: readonly GenerationCandidate[],
   existing: readonly ExistingInvoice[],
+  { today, defaultDueDay }: { today: string; defaultDueDay: number },
 ): GenerationPreview {
   const last = lastDayOf(competence);
   const billedStudents = new Set(
     existing.filter((i) => i.status !== "cancelled").map((i) => i.studentId),
   );
-  const usedSubscriptions = new Set(existing.map((i) => i.subscriptionId));
+  const cancelledIds = (subscriptionId: string) =>
+    existing
+      .filter((i) => i.status === "cancelled" && i.subscriptionId === subscriptionId)
+      .map((i) => i.id);
+  /** Venceria hoje ou antes? Mês que já passou mantém a data. */
+  const isMoved = (c: GenerationCandidate) => {
+    if (competence < competenceOf(today)) return false;
+    const day = String(c.dueDay ?? defaultDueDay).padStart(2, "0");
+    const combined = `${competence.slice(0, 8)}${day}`;
+    const dueOn = combined < last ? combined : last;
+    return (dueOn > c.startsOn ? dueOn : c.startsOn) <= today;
+  };
   const chosen = new Map<string, GenerationCandidate>();
   for (const c of candidates) {
-    if (c.studentArchived) continue;
+    if (c.studentArchived || c.voided) continue;
     if (c.startsOn > last || (c.endsOn !== null && c.endsOn < competence)) continue;
     const current = chosen.get(c.studentId);
     if (!current || c.startsOn < current.startsOn) chosen.set(c.studentId, c);
   }
-  const preview: GenerationPreview = { toCreate: 0, alreadyGenerated: 0, zeroAmount: 0 };
+  const preview: GenerationPreview = {
+    toCreate: 0,
+    moved: 0,
+    movedDueOn: addDaysIso(today, 7),
+    left: [],
+    cancelled: [],
+    alreadyGenerated: 0,
+    zeroAmount: 0,
+  };
   for (const c of chosen.values()) {
     const amount =
       c.planAmountCents - discountCents(c.planAmountCents, c.discountKind, c.discountValue);
+    const student = { id: c.studentId, name: c.studentName, status: c.studentStatus };
+    const invoiceIds = cancelledIds(c.subscriptionId);
     if (amount <= 0) preview.zeroAmount += 1;
-    else if (billedStudents.has(c.studentId) || usedSubscriptions.has(c.subscriptionId)) {
-      preview.alreadyGenerated += 1;
-    } else preview.toCreate += 1;
+    else if (billedStudents.has(c.studentId)) preview.alreadyGenerated += 1;
+    else if (invoiceIds.length > 0) {
+      preview.cancelled.push({ ...student, moved: isMoved(c), invoiceIds });
+    } else {
+      preview.toCreate += 1;
+      if (isMoved(c)) preview.moved += 1;
+      if (hasLeft(c.studentStatus)) preview.left.push(student);
+    }
   }
+  const byName = (a: GenerationStudent, b: GenerationStudent) =>
+    a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id);
+  preview.left.sort(byName);
+  preview.cancelled.sort(byName);
   return preview;
 }

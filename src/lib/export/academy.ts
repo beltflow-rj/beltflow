@@ -1,5 +1,5 @@
 import { toCsv } from "@/lib/export/csv";
-import { createZip, type ZipEntry } from "@/lib/export/zip";
+import { createZip, ZIP_TIME_ZONE, type ZipEntry } from "@/lib/export/zip";
 
 // Sprint 10a — do jsonb de public.export_academy_data para o ZIP (plano, seção 4; contrato 10a,
 // seções 1.3 e 2). Datas em dd/mm/aaaa e valores em reais (revisão de UX, UX-M5). Um CSV por assunto (cabeçalhos em português, `;`, UTF-8 com BOM, células
@@ -54,6 +54,68 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
   leads: { file: "interessados.csv", description: "Interessados e a etapa de cada um." },
 };
 
+/**
+ * O que não vai no arquivo: a lista única da tela e do LEIAME. `tables` diz de onde é cada item; o teste
+ * da exportação falha quando uma tabela da academia não é um assunto nem está aqui.
+ */
+export const EXPORT_EXCLUDED: readonly { text: string; tables: readonly string[] }[] = [
+  { text: "As observações da ficha de cada aluno", tables: ["student_notes"] },
+  {
+    text: "As mudanças de situação de cada aluno, com o motivo",
+    tables: ["student_status_events"],
+  },
+  { text: "As turmas de cada aluno, com as datas", tables: ["class_enrollments"] },
+  {
+    text: "As aulas canceladas, com o motivo, as aulas sem ninguém marcado e o professor de cada aula",
+    tables: ["class_sessions"],
+  },
+  { text: "Os planos da academia, com os preços", tables: ["membership_plans"] },
+  {
+    text: "O plano de cada aluno: valor, desconto, vencimento e os anulados",
+    tables: ["student_subscriptions"],
+  },
+  {
+    text: "Os campeonatos, as inscrições e os resultados",
+    tables: ["championships", "competition_entries", "competition_results"],
+  },
+  { text: "Os critérios e a justificativa de cada graduação, e o motivo da anulação", tables: [] },
+  // Tabela da Sprint 10d.
+  {
+    text: "As datas de faixa da planilha que o mestre ainda não conferiu",
+    tables: ["student_declared_belt_dates"],
+  },
+  { text: "Os contatos feitos com os interessados e as notas deles", tables: ["lead_events"] },
+  { text: "Os avisos de Ações e o que foi feito em cada um", tables: ["alerts", "alert_events"] },
+  { text: "As fotos dos alunos", tables: [] },
+  { text: "Os PDFs dos certificados e o motivo dos cancelados", tables: [] },
+  {
+    text: "Os convites do portal, as senhas e os dados de acesso",
+    tables: ["portal_invitations"],
+  },
+  { text: "O histórico de alterações", tables: ["audit_logs"] },
+  {
+    text: "A equipe, os professores, as configurações, a assinatura e as mensagens para a BeltFlow",
+    tables: [
+      "academy_invitations",
+      "academy_memberships",
+      "academy_settings",
+      "academy_sites",
+      "alert_settings",
+      "belt_levels",
+      "belt_systems",
+      "certificate_settings",
+      "instructors",
+      "message_templates",
+      "platform_invoices",
+      "platform_payments",
+      "platform_subscription_events",
+      "platform_subscriptions",
+      "support_messages",
+    ],
+  },
+  { text: "Os dados de outras academias", tables: [] },
+];
+
 export const EXPORT_README_FILE = "LEIAME.txt";
 
 /**
@@ -65,8 +127,8 @@ export const FORBIDDEN_COLUMN =
 
 /**
  * Cabeçalhos em português das colunas que o banco manda (nomes estáveis, contrato 1.3; as colunas de
- * public.export_academy_data em 20261231000100_pilot_readiness.sql). A ORDEM das colunas é a do
- * banco; aqui só o nome (os centavos saem em reais, UX-M5). Valores de lista (situação, faixa, parentesco, forma de pagamento) saem com
+ * public.export_academy_data em 20261231000100_pilot_readiness.sql). A ordem das colunas está em
+ * EXPORT_SUBJECT_COLUMNS; aqui só o nome (os centavos saem em reais, UX-M5). Valores de lista (situação, faixa, parentesco, forma de pagamento) saem com
  * o código do sistema (ex.: active, blue), estável para quem for importar em outro lugar.
  */
 export const EXPORT_COLUMN_LABELS: Record<string, string> = {
@@ -119,7 +181,7 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   degree: "Grau",
   graduated_on: "Data da graduação",
   belt_since: "Na faixa desde",
-  approver_name: "Aprovado por",
+  approver_name: "Aprovado ou confirmado por",
   notes: "Observações",
   voided_at: "Anulada em",
   plan_name: "Plano",
@@ -153,6 +215,141 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   suspected_spam: "Suspeita de spam",
   converted_student_id: "Aluno criado",
   anonymized_at: "Anonimizado em",
+};
+
+/**
+ * As colunas de cada assunto na ordem em que uma pessoa lê: o nome e a matrícula primeiro, os
+ * identificadores no fim. O banco devolve jsonb, que perde a ordem escrita em
+ * public.export_academy_data. É o cabeçalho do arquivo com e sem linhas. O teste da exportação compara a
+ * lista com as colunas da função em vigor.
+ */
+export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = {
+  students: [
+    "full_name",
+    "registration_number",
+    "status",
+    "birth_date",
+    "phone",
+    "email",
+    "current_belt",
+    "current_degree",
+    "declared_belt",
+    "declared_degree",
+    "enrolled_on",
+    "contact_opt_out",
+    "data_notice_confirmed_at",
+    "data_notice_version",
+    "created_at",
+    "archived_at",
+    "id",
+  ],
+  guardians: ["full_name", "phone", "email", "contact_opt_out", "created_at", "id"],
+  student_guardians: [
+    "relationship",
+    "is_legal_guardian",
+    "linked_at",
+    "verified_at",
+    "student_id",
+    "guardian_id",
+  ],
+  classes: [
+    "name",
+    "schedules",
+    "default_instructor",
+    "audience",
+    "min_age",
+    "max_age",
+    "capacity",
+    "created_at",
+    "archived_at",
+    "id",
+  ],
+  attendance: [
+    "student_name",
+    "session_date",
+    "class_name",
+    "status",
+    "drop_in",
+    "session_status",
+    "recorded_at",
+    "student_id",
+    "class_id",
+    "session_id",
+  ],
+  graduations: [
+    "student_name",
+    "graduated_on",
+    "kind",
+    "track",
+    "belt",
+    "degree",
+    "belt_since",
+    "approver_name",
+    "notes",
+    "voided_at",
+    "student_id",
+    "id",
+  ],
+  invoices: [
+    "student_name",
+    "competence",
+    "due_on",
+    "status",
+    "plan_name",
+    "base_amount_cents",
+    "discount_cents",
+    "amount_cents",
+    "paid_cents",
+    "cancelled_at",
+    "cancel_reason",
+    "student_id",
+    "id",
+  ],
+  payments: [
+    "student_name",
+    "paid_on",
+    "amount_cents",
+    "method",
+    "reference",
+    "reversed_at",
+    "reversal_reason",
+    "student_id",
+    "invoice_id",
+    "id",
+  ],
+  certificates: [
+    "student_name",
+    "number",
+    "issued_on",
+    "kind",
+    "belt",
+    "degree",
+    "graduated_on",
+    "revoked_at",
+    "student_id",
+  ],
+  leads: [
+    "full_name",
+    "phone",
+    "email",
+    "stage",
+    "source",
+    "for_minor",
+    "participant_first_name",
+    "participant_age",
+    "class_name",
+    "preferred_period",
+    "message",
+    "trial_on",
+    "lost_reason",
+    "consent_at",
+    "consent_text_version",
+    "suspected_spam",
+    "created_at",
+    "anonymized_at",
+    "converted_student_id",
+    "id",
+  ],
 };
 
 export class ExportError extends Error {
@@ -233,7 +430,7 @@ function describe(value: unknown): string {
     .join(", ");
 }
 
-/** As colunas de um assunto: as permitidas, na ordem em que o banco mandou. */
+/** As colunas que vieram do banco, sem as proibidas. */
 export function exportColumns(rows: readonly Row[]): string[] {
   const seen: string[] = [];
   for (const row of rows)
@@ -242,9 +439,10 @@ export function exportColumns(rows: readonly Row[]): string[] {
   return seen;
 }
 
-/** O CSV de um assunto (só o cabeçalho quando não há linhas). */
-export function subjectCsv(rows: readonly Row[]): string {
-  const columns = exportColumns(rows);
+/** O CSV de um assunto. Coluna que o banco mandar fora da lista vai no fim: nada some em silêncio. */
+export function subjectCsv(subject: ExportSubject, rows: readonly Row[]): string {
+  const known = EXPORT_SUBJECT_COLUMNS[subject];
+  const columns = [...known, ...exportColumns(rows).filter((key) => !known.includes(key))];
   return toCsv(
     columns.map((key) => EXPORT_COLUMN_LABELS[key] ?? key),
     rows.map((row) => columns.map((key) => cellValue(key, row[key]))),
@@ -312,12 +510,29 @@ export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, num
     "Segurança: uma célula que começaria com =, +, - ou @ ganhou um apóstrofo (') na frente, para",
     "a planilha não tratar o texto como fórmula.",
     "",
-    "O que não vem neste arquivo: fotos dos alunos, PDFs dos certificados, senhas e dados de acesso,",
-    "o histórico técnico de alterações e qualquer dado de outra academia.",
+    "O que não vem neste arquivo:",
+    ...EXPORT_EXCLUDED.map(({ text }) => `- ${text}`),
     "",
     "Guarde este arquivo em lugar seguro: ele tem dados pessoais de alunos e responsáveis.",
   ];
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+/**
+ * O fuso da hora dos arquivos no ZIP: o da academia, que o banco manda em `meta.timezone`. Sem ele,
+ * ou com um nome que o servidor não conhece, vale o horário de Brasília: a hora de um arquivo não
+ * pode derrubar a exportação.
+ */
+export function exportTimeZone(data: unknown): string {
+  const meta = isRow(data) ? data.meta : null;
+  const timeZone = isRow(meta) ? meta.timezone : null;
+  if (typeof timeZone !== "string") return ZIP_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return timeZone;
+  } catch {
+    return ZIP_TIME_ZONE;
+  }
 }
 
 export type AcademyExport = { fileName: string; zip: Uint8Array; files: string[] };
@@ -332,13 +547,13 @@ export function buildAcademyExport(data: unknown, meta: ExportMeta): AcademyExpo
     { name: EXPORT_README_FILE, data: exportReadme(meta, counts), modifiedAt: meta.exportedAt },
     ...EXPORT_SUBJECTS.map((subject) => ({
       name: EXPORT_FILES[subject].file,
-      data: subjectCsv(rows[subject]),
+      data: subjectCsv(subject, rows[subject]),
       modifiedAt: meta.exportedAt,
     })),
   ];
   return {
     fileName: exportFileName(meta.slug, meta.exportedAt),
-    zip: createZip(entries),
+    zip: createZip(entries, exportTimeZone(data)),
     files: entries.map((entry) => entry.name),
   };
 }
@@ -391,6 +606,23 @@ export function exportErrorMessage(value: unknown, now: Date = new Date()): stri
 
 /** O cabeçalho que a página manda quando baixa por `fetch`: os erros da rota voltam em JSON. */
 export const EXPORT_FETCH_HEADER = "x-beltflow-export";
+
+/**
+ * O que a tela diz quando o `fetch` não trouxe o arquivo: a mensagem da rota ou, com a sessão
+ * encerrada, a de entrar de novo (`signIn`: com o link do login). Sem sessão, o proxy responde antes da
+ * rota com o desvio para `/login`; o navegador segue sozinho, e o que volta é a página do login.
+ */
+export function exportFetchError(
+  response: Pick<Response, "redirected" | "url">,
+  body: unknown,
+): { message: string; signIn: boolean } {
+  const signIn =
+    (response.redirected && new URL(response.url).pathname === "/login") ||
+    (isRow(body) && body.error === "not_authenticated");
+  if (signIn) return { message: EXPORT_ERROR_MESSAGES.not_authenticated, signIn };
+  const message = isRow(body) && typeof body.message === "string" ? body.message : null;
+  return { message: message ?? EXPORT_ERROR_MESSAGES.export_failed, signIn };
+}
 
 /** A página de exportação (para onde a rota volta). */
 export function exportPagePath(slug: string): string {

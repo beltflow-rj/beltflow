@@ -44,7 +44,7 @@ vi.mock("@/lib/data/academies", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u" }),
-  isPlatformAdmin: async () => mocks.platformAdmin,
+  checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
 vi.mock("@/lib/data/site", () => ({
   getPlatformAcademySite: async (slug: string) =>

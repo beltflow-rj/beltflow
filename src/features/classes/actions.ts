@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { CLASS_FORM_FIELDS, classValidationError } from "@/lib/classes/form-data";
+import {
+  CLASS_FORM_FIELDS,
+  CLASS_VERSION_FIELD,
+  classValidationError,
+  classVersion,
+  submittedClassVersion,
+} from "@/lib/classes/form-data";
 import {
   attendancePath,
   classesPath,
@@ -17,7 +23,12 @@ import { saveClassArgs } from "@/lib/classes/payloads";
 import type { CandidateSearchResult, EnrollmentCandidate } from "@/lib/classes/results";
 import { searchQuerySchema } from "@/lib/classes/search";
 import { requireAcademy } from "@/lib/data/academies";
-import { classExists, searchEnrollmentCandidates, studentExists } from "@/lib/data/classes";
+import {
+  classExists,
+  getClassFormSource,
+  searchEnrollmentCandidates,
+  studentExists,
+} from "@/lib/data/classes";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
@@ -37,6 +48,7 @@ const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
 const SEARCH_FAILED = "Não foi possível buscar alunos. Tente de novo.";
 const NAME_TAKEN = translateDbError({ message: "class_name_taken" });
+const STALE = translateDbError({ message: "stale_record" });
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
 
 /** O que mostra turmas, grade ou contagem de alunos: lista, turma, chamada do dia e início. */
@@ -69,9 +81,34 @@ function fieldError(field: string, message: string, values: Record<string, strin
 }
 
 /**
+ * A turma mudou depois que a tela de quem está salvando abriu? save_class regrava todos os campos e
+ * tira da grade o horário que não veio: sem esta conferência, a tela velha desfazia calada o que
+ * outra pessoa acabou de mudar. A turma já igual ao que está sendo enviado não é conflito: a
+ * resposta do primeiro envio se perdeu e a pessoa tentou de novo. null = pode gravar; senão, a
+ * mensagem. Turma que não existe mais segue para save_class, que diz isso.
+ */
+async function staleClass(
+  academyId: string,
+  classId: string,
+  seen: string,
+  submitted: string,
+): Promise<string | null> {
+  try {
+    const current = await getClassFormSource(academyId, classId);
+    if (!current) return null;
+    const version = classVersion(current);
+    return version === seen || version === submitted ? null : STALE;
+  } catch {
+    return GENERIC_ERROR;
+  }
+}
+
+/**
  * Cria (classId null) ou edita a turma e substitui a grade ativa (save_class). Campos do
- * FormData: CLASS_FORM_FIELDS; a grade vai em `schedules` como JSON (ver form-data.ts). Erros por
- * campo, inclusive "schedules.<linha>.<campo>". Sucesso: redireciona para a página da turma.
+ * FormData: CLASS_FORM_FIELDS; a grade vai em `schedules` como JSON (ver form-data.ts). Na edição,
+ * também CLASS_VERSION_FIELD, a turma que a tela mostrou (a aba aberta antes dele existir não o
+ * manda, e grava como antes). Erros por campo, inclusive "schedules.<linha>.<campo>". Sucesso:
+ * redireciona para a página da turma.
  */
 export async function saveClassAction(
   slug: string,
@@ -88,6 +125,12 @@ export async function saveClassAction(
   const values = formValues(formData, [...CLASS_FORM_FIELDS]);
   const parsed = classSchema.safeParse(values);
   if (!parsed.success) return classValidationError(parsed.error, values);
+
+  const seen = formData.get(CLASS_VERSION_FIELD);
+  if (targetId !== null && typeof seen === "string") {
+    const stale = await staleClass(academy.id, targetId, seen, submittedClassVersion(parsed.data));
+    if (stale) return { status: "error", message: stale, values };
+  }
 
   const supabase = await createClient();
   const { data: savedId, error } = await supabase.rpc(

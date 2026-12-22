@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { LinkPending } from "@/components/app/link-pending";
 import { SectionCard } from "@/components/app/section-card";
 import { LeadCard } from "@/components/leads/lead-card";
 import {
@@ -54,7 +55,7 @@ function StagePill({
       className={cn(
         "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full pr-2 pl-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
         active
-          ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
+          ? "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
           : "bg-card ring-border hover:bg-muted text-foreground ring-1",
       )}
     >
@@ -67,6 +68,7 @@ function StagePill({
       >
         {count}
       </span>
+      <LinkPending />
     </Link>
   );
 }
@@ -255,6 +257,7 @@ export default async function LeadsPage({
               <Link href={href({ stage, page: String(page - 1) })}>
                 <ChevronLeft aria-hidden />
                 Anterior
+                <LinkPending />
               </Link>
             </Button>
           ) : (
@@ -268,6 +271,7 @@ export default async function LeadsPage({
               <Link href={href({ stage, page: String(page + 1) })}>
                 Próxima
                 <ChevronRight aria-hidden />
+                <LinkPending />
               </Link>
             </Button>
           ) : (

@@ -10,7 +10,7 @@ import { ShowOnSiteToggle } from "@/components/site-settings/show-on-site-toggle
 import { siteSettingsPath } from "@/components/site-settings/view";
 import { saveClassAction } from "@/features/classes/actions";
 import { setClassShowOnSiteAction } from "@/features/site/actions";
-import { classFormDefaults } from "@/lib/classes/form-data";
+import { classFormDefaults, classVersion } from "@/lib/classes/form-data";
 import { classPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { getClass, listInstructorOptions } from "@/lib/data/classes";
@@ -80,6 +80,7 @@ export default async function EditClassPage({
             mode="edit"
             action={saveClassAction.bind(null, academy.slug, cls.id)}
             defaults={values}
+            version={classVersion(cls)}
             instructors={instructors}
             inactiveDefaultInstructor={inactiveDefaultInstructor}
             instructorsHref={`/app/${academy.slug}/instructors`}

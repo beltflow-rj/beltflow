@@ -2,11 +2,13 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 21/12/2026, noite — Sprints 01 a 10a, 10c e 10b-1 integradas em `develop` (último merge: PR #23, `b48a4c4`). O fundador confirmou todas as decisões pendentes. Plano da **Sprint 10b (subir para a nuvem)** aprovado com todas as recomendações; a **10b-1 (preparação no repositório) foi integrada em `develop`** pelo PR #23 (relatório `docs/sprints/SPRINT_10B.md`, seção 0.4g). A **10b-2 (o dia da subida)** segue o `docs/CLOUD_RUNBOOK.md`, com o fundador, na data marcada. Retomar pela seção 0.
+> **Última atualização:** 22/12/2026, tarde — a **revisão antes do piloto** e a **Sprint 10d** estão concluídas no computador, na `feature/sprint-10d-batch-enrollment`, e esperam o "pode" para um PR só. `develop` está em `c6e9d0f` (PRs #25 e #26 mergeados). Retomar pelas seções 0.4h e 0.4i. A 10b-2 (o dia da subida) continua com o fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
+## 0. Onde paramos (leia primeiro) — 22/12/2026, manhã
+
+> **Comece pelas seções 0.4h e 0.4i.** Revisão e Sprint 10d prontas e testadas, só em commits locais.
 
 > Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #13: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537` e o do #13). Nenhum PR aberto. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
 
@@ -88,11 +90,11 @@
 - **Próximo:** feito (PR #21 mergeado, `6436067`). Na 10b, aplicar as migrations antes do app.
 
 ### 0.4g Sprint 10b — Subir para a nuvem (10b-1 INTEGRADA em `develop` em 21/12, PR #23; 10b-2 com o fundador)
-- Plano `docs/sprints/SPRINT_10B_PLAN.md` aprovado com todas (D-10b-1 a D-10b-7): dois projetos Supabase (`beltflow-prod` pago, `beltflow-dev` grátis para prévias), Resend com domínio próprio, token de 30 min, logs da Vercel, PR `develop` → `main` com proteção, dados reais só depois do smoke, do backup e do repositório privado.
+- Plano `docs/sprints/SPRINT_10B_PLAN.md` aprovado com todas (D-10b-1 a D-10b-7): dois projetos Supabase (`beltflow-prod` pago, `beltflow-dev` grátis para prévias), em **duas organizações**, porque o plano é da organização, Resend com domínio próprio, token de 30 min, logs da Vercel, PR `develop` → `main` com proteção, dados reais só depois do smoke, do backup e do repositório privado.
 - **10b-1 entregue** na `feature/sprint-10b-cloud-prep` (saiu da `docs/sprint-10b-plan`, que tem o plano), no **PR #23** (https://github.com/vertionstack-art/beltflow/pull/23), mergeado em `develop` em 21/12 (`b48a4c4`, CI verde; só o check Vercel externo falha):
   - e-mails do Auth em português (`supabase/templates/`, `config.jsonc`, logo `public/brand/beltflow-logo-azul-email.png` gerado do SVG oficial);
   - `supabase/production/01_schedules.sql` e `02_first_super_admin.sql`, conferidos por `npm run db:verify-production`;
-  - `npm run cloud:preflight` (variáveis, projeto ligado, URL de produção, migrations), `npm run cloud:smoke` (URL publicada), `npm run cloud:backup` (cópia da nuvem; restauração no local com `restore-local`), lógica em `scripts/lib/cloud-checks.mjs` e `dump-counts.mjs`;
+  - `npm run cloud:preflight` (seis variáveis, projeto ligado, URL de produção, migrations; `--preview <ref-do-beltflow-dev>` confere as prévias sem religar a pasta), `npm run cloud:smoke` (URL publicada; com `--site <slug>`, também o formulário do site), `npm run cloud:backup` (cópia da nuvem, com o ref do projeto no `meta.json`; restauração no local com `restore-local`), lógica em `scripts/lib/cloud-checks.mjs` e `dump-counts.mjs`;
   - `docs/CLOUD_RUNBOOK.md` (o dia, passo a passo, com quem faz) e `docs/sprints/sprint-10/PR_MAIN.md`.
 - **Revisão de segurança:** 3 médios (erro da restauração com dado real, senha no chat, preflight com chaves de outro projeto) e 7 baixos, todos corrigidos.
 - **Verificação:** check 3.629, pgTAP 3.253, SQL de produção ok, smoke ok, ensaio de backup e restauração ok, E2E 224 passaram e 17 pulados.
@@ -100,7 +102,29 @@
 - **Chave barrada no push:** a proteção do GitHub recusou o primeiro envio, porque a chave secreta padrão do Supabase local (pública) estava escrita em `scripts/lib/cloud-checks.mjs`. Agora o repositório guarda só o SHA-256 dela (`LOCAL_SECRET_KEY_SHA256`), e os commits locais foram refeitos sem a chave. Nunca escreva uma `sb_secret_` real por extenso, nem a do local. A cópia de antes está só no computador do fundador, na branch `backup/10b1-before-key-removal`: nunca enviar.
 - **Próximo:** marcar a data da 10b-2. Para ela, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
 
+### 0.4h Revisão geral antes do piloto (CONCLUÍDA no computador em 22/12/2026; espera o "pode" para enviar)
+- **Por quê:** `docs/PILOT.md` manda priorizar defeitos e uso antes de recursos novos, e ninguém tinha olhado o sistema inteiro do jeito que uma academia vai usar. Autorizada por "siga todo o trabalho! sem me pedir permissão para nada" (vale para trabalhar; push, PR, merge e deploy continuam esperando o "pode").
+- **Branch:** tudo na `feature/sprint-10d-batch-enrollment`, com a Sprint 10d (sai do `develop` em `c6e9d0f`), para **um PR só**: foi essa combinação que passou nos testes. Relatório `docs/sprints/PRE_PILOT_REVIEW.md` (o que foi achado, corrigido e medido), contratos em `docs/sprints/pre-pilot-review/`.
+- **Números:** 119 pontos levantados por 16 revisores; 107 passaram por um verificador que tentou derrubar cada um (101 confirmados, 6 em parte, nenhum refutado) e 12 foram direto ao primeiro lote. Depois das correções: 4.994 testes unitários, 4.512 asserções no banco, 1.036 sabotagens e 283 mutações pegas, 263 testes de tela, contraste sem falha nos dois temas. Cada frente teve um revisor separado.
+- **Migrations novas:** `20270101000100` (chave de serviço só alcança quatro funções), `000200` (assinatura da BeltFlow e piloto), `000300` (anular ligação com plano), `000400` (matrículas pela data), `000500` (chamada), `000600` (avisos), `000700` (mensalidades), `000800` (acesso e convites), `000900` (cadastro de pessoas), `000910` (privacidade), `000920` (graduação), `001200` (textos do histórico). pgTAP 48 a 59 e 62.
+- **Decisões tomadas sem o fundador:** R1 a R19 e as técnicas, em `docs/DECISIONS.md` ("Revisão geral antes do piloto"). **Perguntas para ele:** P1 a P7, na mesma seção e em `docs/FOUNDER_CHECKLIST.md`.
+- **Ferramentas que ficaram:** `scripts/db-clones.mjs` (cópias do banco em paralelo), `scripts/scan-secrets.mjs` (procura chaves em todos os commits; no CI), `scripts/security-advisor.mjs` com `docs/SECURITY_ADVISOR.md` (o que o Security Advisor do Supabase deve listar; no CI), `npm run test:e2e:safari` (motor do Safari), sabotagens por assunto em `scripts/sabotages/`.
+- **Armadilhas novas:** função nova em `public` não nasce executável por `authenticated` (pede `grant` explícito); função nova que grava pede teste com gente de outra academia (`59_cross_academy_writers.sql` lê o catálogo e falha sem ela); depois de migration nova, regravar `docs/SECURITY_ADVISOR.md`; nunca `text-white` sobre `bg-brand` (no escuro o azul é claro; usar `text-primary-foreground`); mudou modelo de e-mail do Auth, parar e subir o Supabase local.
+
+- **Só neste computador, nunca enviar:** a branch `wip/handoff` (roteiros, achados e relatos dos agentes) e as referências `refs/backup/*` (versões de antes de separar os commits). Apagar depois que o PR for mergeado.
+- **E2E no motor do Safari:** `page.goto` volta ainda no "Carregando…", e o `click()` do Playwright rola a página antes de tocar em botão fixo. O teste espera a lista e toca por coordenada; não é defeito do app.
+
+### 0.4i Sprint 10d — Turma, plano e faixa pela planilha (CONCLUÍDA no computador em 22/12/2026; espera o "pode" para enviar)
+- **Branch:** `feature/sprint-10d-batch-enrollment` (a mesma da revisão). Plano `docs/sprints/SPRINT_10D_PLAN.md`, contrato `docs/sprints/sprint-10d/CONTRACT_10D.md`, relatório `docs/sprints/SPRINT_10D.md`.
+- **O que faz:** a planilha aceita Turma, Plano, Vencimento, "Na faixa desde" e "Último grau em"; a etapa "Turmas e planos" liga cada nome uma vez; reenviar completa só o que falta; a tela **Graduações → Conferir faixas** confirma até 50 alunos de uma vez, marcados um a um pelo mestre.
+- **Banco:** `20270101001000_starting_belt_batch.sql` (tabela `student_declared_belt_dates`, `starting_belt_queue`, `confirm_starting_belts`) e `20270101001100_import_classes_plans.sql` (`import_students` com turma, plano e datas). pgTAP 60 e 61.
+- **Decisões:** D-10d-1 a D-10d-9 (`docs/DECISIONS.md`), para o fundador confirmar.
+- **Medido:** a planilha do teste (6 alunos) leva no máximo 12 toques fixos mais um por aluno; mil linhas em 2 a 3 s na mediana, com uma gravação isolada de 12 s sem causa achada. Repetir na nuvem (10b-2).
+- **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; o corte de 8 s na importação não tem mensagem própria; três avisos de estrutura do axe (relatório da revisão).
+
 ### 0.5 Pendências do fundador (consolidado)
+**Lista atual (22/12/2026): `docs/FOUNDER_CHECKLIST.md`** (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado), mais as decisões R1 a R19 e D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`.
+
 **Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. **Respondida em 21/12/2026: "Confirmo todas"** (registro em `docs/DECISIONS.md`, "Confirmação geral do fundador"). A confirmação de decisões dos itens 1 e 2 abaixo fica resolvida. As recomendações A1, A5, A6 e A7 foram aceitas e viraram a **Sprint 10c (ajustes antes do piloto)**: plano em `docs/sprints/SPRINT_10C_PLAN.md`, com as decisões D-10c-1 a D-10c-4, esperando a aprovação do fundador. Branch prevista: `feature/sprint-10c-pre-pilot`.
 
 1. **Aprovar a 08a e a 08b** (`docs/sprints/SPRINT_08A.md` e `SPRINT_08B.md`), confirmar as decisões delas em `docs/DECISIONS.md` (inclusive o F7 com 5 toques) e autorizar push e PRs na ordem 08a → 08b — **feito: PRs #14 e #15 mergeados em `develop` em 20/12 (`92aef2a`, `bf0622b`)**. Também a `feature/social-kit` (worktree `C:\Users\lucas\beltflow-social`, kit do manual social). O **plano da Sprint 09** foi aprovado em 20/12 com todas as recomendações (D-S9-0 a D-S9-16 em `docs/DECISIONS.md`). A 09a foi integrada pelo PR #17 (`cab190b`). O plano da Sprint 10 foi aprovado em 20/12 com todas as recomendações. A 10a foi integrada pelo PR #19 (`3f64143`) em 21/12. **Agora:** confirmar as decisões da 09a e da 10a (`docs/DECISIONS.md`) e marcar a 10b (nuvem) para uma semana antes do piloto.
@@ -113,13 +137,15 @@
 
 ### 0.6 Como trabalhar com agentes (método que funcionou em 19/12)
 - Um **contrato** por sprint com nomes fixados e **tabela de donos de arquivos**; cada agente só faz `git add <seus arquivos>`.
-- **Um só agente usa o banco por vez** (`db:reset`, `test:db`); os outros escrevem contra o contrato. Para trabalho paralelo com banco, usar **worktree** com `npm ci` próprio e `.env.local` copiado, e outra porta (ex.: 3100 com `PLAYWRIGHT_BASE_URL`).
+- **Cada agente usa a própria cópia do banco** (desde 22/12/2026): `node scripts/db-clones.mjs template` faz o molde logo depois de um `npm run db:reset`; `test <nome> -m <migration> -t <teste>` copia o molde em cerca de 1 segundo, aplica e roda o pgTAP (`--all` roda todos); `sabotage` roda os grupos de sabotagem cinco de cada vez; `drop <nome>` apaga. Ninguém disputa o banco do app. **O `db:reset` recria o banco do contêiner: só com todas as cópias livres.**
+- **Só o coordenador** mexe no banco do app (`db:reset`, `test:db`), nos arquivos que todos usam (`src/lib/errors.ts`, `src/lib/forms.ts`, `src/types/database.ts`, `roles.ts`, `db-mirror.test.ts`, `audit-map.test.ts`, `tests/e2e/`, `docs/`) e no Git. Os agentes devolvem os trechos prontos. Cada frente tem faixa própria de número de migration, de arquivo pgTAP e de sabotagem, e as sabotagens moram em `scripts/sabotages/<assunto>.mjs`.
+- Para mais de uma cópia do código, usar **worktree** com `npm ci` próprio e `.env.local` copiado, e outra porta (ex.: 3100 com `PLAYWRIGHT_BASE_URL`).
 - O coordenador integra, roda `npm run check` e o E2E **duas vezes num servidor só** (`npx next build`, depois o servidor como processo próprio: PowerShell `Start-Process node -ArgumentList "node_modules/next/dist/bin/next","start","-p","3000" -WindowStyle Hidden`; via `cmd` ou tarefa de segundo plano do terminal ele cai no meio da suíte; depois `npx playwright test` duas vezes). Nunca deixar outro processo subir servidor na porta 3000 durante o E2E.
 - Depois: revisões independentes (segurança, banco adversarial, UX com capturas) em paralelo e uma rodada de correções; relatório com os números.
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c foi integrada pelo PR #21, seção 0.4f; a 10b-1 foi integrada pelo PR #23, seção 0.4g, e a 10b-2 segue o `docs/CLOUD_RUNBOOK.md`; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seções 0.4h e 0.4i) do projeto BeltFlow em `C:\Users\lucas\beltflow` e siga o trabalho. A revisão antes do piloto e a Sprint 10d esperam o meu pode para o PR."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -167,7 +193,7 @@
   3. `npm run db:start`
   4. `npm run db:reset` (aplica as **5** migrations e o seed de demonstração, que desde a Sprint 03 tem turmas, grade, matrículas e aulas dos últimos 10 dias)
   5. `npm run dev` (ou `npm run build` + `npm run start`, que é o que o E2E reutiliza na porta 3000)
-- **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000).
+- **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000) e `npm run test:e2e:safari` (os testes de celular no motor do Safari, `playwright.webkit.config.ts`).
 
 ## 4. Estado do Git e do GitHub
 | Branch | Conteúdo | Situação |
@@ -224,7 +250,7 @@
 - **Vercel:** o projeto da BeltFlow, criado pelo fundador, é https://beltflow-theta.vercel.app/ (publica o `main`). Antes dele, os PRs já mostravam os checks "Vercel" e "Vercel Preview Comments" de um projeto `vertion-stack/beltflow`, com builds falhando sem as variáveis públicas do Supabase (veja a seção 0).
 - **Pendências no GitHub:**
   - Proteção de `main` e `develop`.
-  - Dependabot e Secret scanning.
+  - Dependabot alerts. O Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI (`scripts/scan-secrets.mjs`).
   - Decidir quando promover `develop` para `main`.
 
 ## 5. Arquitetura
@@ -239,7 +265,7 @@
 - **Escrita sensível** só por funções SQL `SECURITY DEFINER` com `search_path=''` (ADR-0002). O cliente nunca envia `academy_id`. **Argumentos de `.bind()` em Server Actions vão ao cliente e podem ser adulterados:** toda ação revalida slug, ids e caminhos.
 - **Rotas:**
   - `/` landing; `/login`, `/signup`, `/forgot-password`, `/update-password`;
-  - `/auth/confirm` (links de e-mail);
+  - `/auth/confirm` e `/email-link` (link dos e-mails: o GET só abre a página do botão, o POST confirma);
   - `/app` (minhas academias), `/app/[slug]` (início, com o card "Alunos ativos"), `/app/[slug]/team`;
   - **Sprint 02:** `/app/[slug]/students`, `/students/new`, `/students/[id]` (ficha), `/students/[id]/edit`, `/guardians/[id]/edit?from=`, `/instructors`, `/settings`;
   - `/invite/[token]`, `/platform` (Super Admin), `/account`.
@@ -578,3 +604,5 @@
 - **21/12/2026 (noite):** "Pode abrir o PR": PR #23 (10b-1) aberto para `develop`, depois de tirar do histórico local a chave padrão do Supabase local; CI verde.
 - **21/12/2026 (noite):** "Pode mergear o #23": PR #23 mergeado em `develop` (`b48a4c4`). O próximo passo do projeto é a 10b-2, com o fundador.
 - **22/12/2026:** PR #24 (memória da 10b-1) mergeado (`fb10a78`). "Pode refazer": PNGs da marca, favicon e ícones do app refeitos dos SVGs, na `fix/brand-png-exports`; PR #25 mergeado em `develop` (`d73f34f`), CI verde nos dois jobs.
+- **22/12/2026 (manhã):** PR #26 mergeado (`c6e9d0f`). Revisão antes do piloto e Sprint 10d em andamento; o limite de uso parou os agentes às 06:28. A pedido do fundador, a frente `alunos` foi fechada, tudo foi salvo em commits locais e a retomada ficou anotada, antes de limpar o chat.
+- **22/12/2026 (tarde):** revisão antes do piloto e Sprint 10d concluídas no computador e juntadas na `feature/sprint-10d-batch-enrollment`. Todas as frentes com revisor separado; verificação completa verde. Nada enviado: espera o "pode" para um PR só.

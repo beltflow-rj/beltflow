@@ -265,6 +265,63 @@ test.describe("Sprint 09a — Assinaturas", () => {
     await expect(page.locator("form [role=status]")).toHaveText("Configurações salvas.");
   });
 
+  // Revisão antes do piloto (R18): academia nova nasce "Em teste", com limite de alunos; a do piloto
+  // precisa de um caminho até "Piloto" que não seja o banco.
+  test("academia nova entra em piloto, sem cobrança e sem limite, e a data do piloto muda", async ({
+    page,
+  }) => {
+    await loginAs(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    await expect(planSection(page)).toContainText("Em teste");
+
+    // Sem motivo não chega à confirmação, e voltar não grava.
+    let sheet = await openBillingSheet(page, "Colocar em piloto");
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await expect(sheet.getByLabel("Motivo")).toHaveAttribute("aria-invalid", "true");
+    await sheet.getByLabel("Motivo").fill("Academia do piloto");
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await expect(sheet.locator("[data-confirm-step]")).toContainText(academy.name);
+    await expect(sheet.locator("[data-confirm-step]")).toContainText("Sem data");
+    await sheet.getByRole("button", { name: "Voltar" }).click();
+    await expect(planSection(page)).toContainText("Em teste");
+
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await sheet.getByRole("button", { name: "Confirmar piloto" }).click();
+    await expect(billingFeedback(page)).toHaveText("Academia em piloto, sem data de fim.");
+    await expect(planSection(page)).toContainText("Piloto");
+    await expect(planSection(page)).toContainText("sem limite no piloto");
+    await expect(planSection(page)).not.toContainText("Em teste");
+    await expect(historySection(page)).toContainText("Academia do piloto");
+
+    // Em piloto não há fatura a gerar: a prévia do mês não traz a academia.
+    await expect(page.getByRole("button", { name: "Colocar em piloto" })).toHaveCount(0);
+    const month = nextMonth();
+    await page.goto(PLATFORM_ACADEMIES_URL);
+    const all = await openBillingSheet(page, "Gerar faturas do mês");
+    await all.getByLabel("Mês de competência").fill(month);
+    await all.getByRole("button", { name: "Ver prévia" }).click();
+    await expect(all.locator("[data-invoice-preview]")).toBeVisible();
+    await expect(all.locator(`[data-preview-slug="${academy.slug}"]`)).toHaveCount(0);
+
+    // A data é só um lembrete e pode mudar depois.
+    await page.goto(platformSubscriptionUrl(academy.slug));
+    sheet = await openBillingSheet(page, "Mudar a data do piloto");
+    await sheet.getByLabel("Fim do piloto (opcional)").fill(`${month}-20`);
+    await sheet.getByLabel("Motivo").fill("Combinado com o mestre");
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await sheet.getByRole("button", { name: "Confirmar nova data" }).click();
+    const [year, monthNumber] = month.split("-");
+    const pilotEnd = `20/${monthNumber}/${year}`;
+    await expect(billingFeedback(page)).toHaveText(`Piloto até ${pilotEnd}.`);
+    await expect(planSection(page)).toContainText(pilotEnd);
+
+    // O dono não vê faixa nenhuma: nem de teste, nem de limite, nem de cobrança.
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(`/app/${academy.slug}`);
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(billingBanner(page)).toHaveCount(0);
+  });
+
   test("suspender sem motivo em “Outro” é recusado; voltar da confirmação não grava", async ({
     page,
   }) => {

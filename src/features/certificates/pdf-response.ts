@@ -9,6 +9,7 @@ import {
 } from "@/lib/certificates/render";
 import type { CertificateRenderItem } from "@/lib/certificates/types";
 import { CERTIFICATE_GLYPH_ERROR, CERTIFICATE_LAYOUT_ERROR } from "@/lib/errors";
+import { loadSection } from "@/lib/sections";
 
 // Resposta das rotas de PDF dos certificados (certificado, impressão do dia e prévia do modelo).
 // O PDF é gerado na hora, a partir do snapshot, e nunca vai para cache (dado de aluno). Quem não
@@ -27,7 +28,7 @@ export function safePdfFilename(name: string): string {
 }
 
 /** Página curta, em português, para o PDF que não pôde ser gerado (abre na aba do PDF). */
-function pdfErrorPage(message: string): Response {
+function pdfErrorPage(message: string, status: 422 | 503): Response {
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Certificado indisponível</title></head>
@@ -38,7 +39,7 @@ function pdfErrorPage(message: string): Response {
 </body>
 </html>`;
   return new Response(html, {
-    status: 422,
+    status,
     headers: { ...NO_STORE_HEADERS, "Content-Type": "text/html; charset=utf-8" },
   });
 }
@@ -58,8 +59,8 @@ export async function certificatesPdfResponse(
   try {
     bytes = await renderCertificatesPdf(items);
   } catch (error) {
-    if (error instanceof CertificateGlyphError) return pdfErrorPage(CERTIFICATE_GLYPH_ERROR);
-    if (error instanceof CertificateLayoutError) return pdfErrorPage(CERTIFICATE_LAYOUT_ERROR);
+    if (error instanceof CertificateGlyphError) return pdfErrorPage(CERTIFICATE_GLYPH_ERROR, 422);
+    if (error instanceof CertificateLayoutError) return pdfErrorPage(CERTIFICATE_LAYOUT_ERROR, 422);
     throw error;
   }
   return new Response(new Uint8Array(bytes), {
@@ -71,4 +72,21 @@ export async function certificatesPdfResponse(
       "Content-Length": String(bytes.byteLength),
     },
   });
+}
+
+/**
+ * Resposta de uma rota de PDF: `read` confere o acesso e lê o que vai ser desenhado. Banco ou
+ * Storage fora do ar vira a página 503, e não um certificado sem logo nem a tela de erro do
+ * navegador. notFound() e redirect() passam adiante, e a falha fica no log (loadSection).
+ */
+export async function certificatesPdfRoute(
+  read: () => Promise<{ items: CertificateRenderItem[]; filename: string }>,
+): Promise<Response> {
+  const loaded = await loadSection(read());
+  if (!loaded.ok)
+    return pdfErrorPage(
+      "Não foi possível gerar o PDF agora. Tente de novo em alguns minutos.",
+      503,
+    );
+  return certificatesPdfResponse(loaded.value.items, loaded.value.filename);
 }

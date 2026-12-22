@@ -28,8 +28,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A exploração também confere a cobertura (MIN_COVERAGE): requisições presas, resultados tardios
 // (gravados, recusados e sem resposta), isolamento depois do tempo-limite, marcações que saem com
 // uma presa no ar, o banco ignorando a mais velha da aba, páginas recarregadas com marcações a
-// caminho, voltas com o retrato do cache, aula cancelada e fechada. Se o gerador deixar de visitar
-// essas situações, o teste falha em vez de passar sem provar nada.
+// caminho, voltas com o retrato do cache, aula cancelada, reaberta e fechada, marcações desfeitas. Se
+// o gerador deixar de visitar essas situações, o teste falha em vez de passar sem provar nada.
 //
 // Fora do modelo, de propósito: (ROLL3-02) resposta perdida de uma marcação gravada com uma página
 // da chamada em trânsito (o retrato não traz o relógio da aba); e a requisição de uma página que
@@ -171,7 +171,13 @@ const MIN_COVERAGE: Record<string, number> = {
   "servidor:cancel:ok": 3,
   "servidor:close:ok": 20,
   rebase: 100,
+  // Revisão antes do piloto: "Desfazer marcações" e "Reabrir aula".
+  "desfazer-marcacoes": 100,
+  "servidor:reopen:ok": 20,
 };
+
+// A busca é trabalho, não prazo: numa máquina ocupada ela passa dos 5 s do padrão do Vitest.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("modelo da chamada: sequências com sementes fixas contra o código real", () => {
   afterEach(() => {
@@ -353,6 +359,107 @@ describe("modelo da chamada: cenários da rodada 2 (requisição presa, tardia, 
     expect(Object.values(w.state()!.rows).every((r) => r.sync === "idle" && !isUnsure(r))).toBe(
       true,
     );
+  });
+});
+
+describe("modelo da chamada: desfazer as marcações, cancelar e reabrir a aula", () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  /** O pedido mais novo chega, grava e responde. */
+  const answered = (w: World) => w.apply({ t: "fast", k: k(w, lastCall(w)) });
+
+  it("chamada feita na aula errada: desfaz tudo, cancela, reabre e marca de novo", async () => {
+    const w = await scenario();
+    await tapRow(w, "A", "present");
+    await answered(w);
+    await tapRow(w, "B", "absent");
+    await answered(w);
+    // Com marcação, a tela não oferece cancelar.
+    await w.apply({ t: "cancel" });
+    expect(w.calls.filter((c) => c.kind === "cancel")).toHaveLength(0);
+
+    await w.apply({ t: "clearAll" });
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, sync: "pending" });
+    await answered(w);
+    expect(w.db.size).toBe(0);
+    // Sem recarregar a página, cancelar volta a valer.
+    await w.apply({ t: "cancel" });
+    await answered(w);
+    expect(w.sessionStatus).toBe("cancelled");
+    expect(w.state()!.cancelled).toBe(true);
+
+    await w.apply({ t: "reopen" });
+    await answered(w);
+    expect(w.sessionStatus).toBe("open");
+    expect(w.state()!.cancelled).toBe(false);
+    await tapRow(w, "A", "absent");
+    await answered(w);
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", saved: "absent", failure: null });
+    await finish(w);
+    expect(dbOf(w, "A")).toBe("absent");
+    expect(dbOf(w, "B")).toBeNull();
+  });
+
+  it("a Falta presa que chega depois de desfazer, cancelar e reabrir não volta para a chamada", async () => {
+    const w = await scenario();
+    await tapRow(w, "A", "absent"); // #1 fica preso
+    await w.apply({ t: "time", ms: 21_000 });
+    await w.apply({ t: "clearAll" });
+    await answered(w); // a marcação desfeita grava primeiro
+    await w.apply({ t: "cancel" });
+    await answered(w);
+    await w.apply({ t: "reopen" });
+    await answered(w);
+    expect(w.sessionStatus).toBe("open");
+    await w.apply({ t: "fast", k: k(w, 1) }); // a Falta chega por último
+    expect(dbOf(w, "A")).toBeNull();
+    await finish(w);
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, saved: null, failure: null, hung: 0 });
+  });
+
+  it("marcação guardada na aba quando a aula apareceu cancelada: reabrir e recarregar não a grava", async () => {
+    const w = await scenario();
+    await w.apply({ t: "cancel" });
+    const cancel = w.calls.find((c) => c.id === lastCall(w))!;
+    w.arrive(cancel);
+    await w.apply({ t: "netFail", k: k(w, cancel.id) }); // cancelou, e a resposta se perdeu
+    expect(w.sessionStatus).toBe("cancelled");
+    await tapRow(w, "A", "present"); // a tela ainda mostra a aula aberta
+    const mark = lastCall(w);
+    await w.apply({ t: "netFail", k: k(w, mark) });
+    await w.apply({ t: "reload", s: 1 }); // a página mostra a aula cancelada
+    expect(w.state()!.cancelled).toBe(true);
+    // Antes: a marcação saía da aba de novo aqui e continuava guardada.
+    expect(w.calls.filter((c) => c.kind === "record" && c.id > mark)).toHaveLength(0);
+    await w.apply({ t: "reopen" });
+    await answered(w);
+    await w.apply({ t: "reload", s: 1 });
+    await finish(w);
+    expect(dbOf(w, "A")).toBeNull();
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, saved: null, failure: null });
+  });
+
+  it("desfeita sem resposta e chamada fechada depois: Tentar de novo tira a falta do fechamento", async () => {
+    const w = await scenario({ A: "present" });
+    await w.apply({ t: "clearAll" });
+    const undo = w.calls.find((c) => c.id === lastCall(w))!;
+    w.arrive(undo);
+    await w.apply({ t: "netFail", k: k(w, undo.id) }); // gravou, e a resposta se perdeu
+    expect(dbOf(w, "A")).toBeNull();
+    expect(rowOf(w, "A")).toMatchObject({ sync: "failed", failure: { status: null } });
+    await w.apply({ t: "close" });
+    await answered(w);
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", failure: { status: null } });
+    await w.apply({ t: "retry", k: 0 });
+    await answered(w);
+    // Com o seq antigo, o banco ignorava o pedido, e a tela dizia que a falta tinha saído.
+    expect(dbOf(w, "A")).toBeNull();
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, saved: null, failure: null });
+    expect(isUnsure(rowOf(w, "A")!)).toBe(false);
+    await finish(w);
   });
 });
 
@@ -677,6 +784,80 @@ describe("modelo da chamada: sequências mínimas que a exploração achou nesta
   const nucleo = CONFIGS[0]!;
   const outro = CONFIGS[1]!;
   const cases: { what: string; cfg: ModelConfig; seed: number; trace: Act[] }[] = [
+    {
+      what: "avulso desfeito, incluído de novo e recusado sai da tela com a inclusão antiga ainda no ar: a contagem dela fica guardada",
+      cfg: nucleo,
+      seed: 5_015_908,
+      trace: [
+        { t: "addDropIn", i: 1 },
+        { t: "clearAll" },
+        { t: "time", ms: 21_000 },
+        { t: "fast", k: 3 },
+        { t: "addDropIn", i: 1 },
+        { t: "fast", k: 3 },
+        { t: "removeDropIn", k: 0 },
+      ],
+    },
+    {
+      what: "aluno arquivado com a remoção no servidor quando a página recarrega: a marcação recusada não aparece como salva",
+      cfg: outro,
+      seed: 7_005_241,
+      trace: [
+        { t: "archive", i: 0 },
+        { t: "archive", i: 2 },
+        { t: "reload", s: 5 },
+        { t: "clearAll" },
+        { t: "tap", i: 2, s: 2 },
+        { t: "reload", s: 0 },
+      ],
+    },
+    {
+      what: "avulso removido, incluído de novo, recusado e tirado da tela: voltar com o retrato de antes não o traz como salvo",
+      cfg: outro,
+      seed: 7_019_828,
+      trace: [
+        { t: "other", i: 4, s: 0 },
+        { t: "archive", i: 4 },
+        { t: "tap", i: 6, s: 1 },
+        { t: "rerender" },
+        { t: "time", ms: 300_000 },
+        { t: "clearAll" },
+        { t: "netFail", k: 1 },
+        { t: "render" },
+        { t: "deliver" },
+        { t: "removeDropIn", k: 2 },
+        { t: "tap", i: 5, s: 2 },
+        { t: "fast", k: 1 },
+        { t: "fast", k: 0 },
+        { t: "addDropIn", i: 0 },
+        { t: "serverError", k: 0 },
+        { t: "fast", k: 2 },
+        { t: "removeDropIn", k: 2 },
+        { t: "leave" },
+        { t: "back" },
+      ],
+    },
+    {
+      what: "marcação desfeita de quem estava arquivado e já voltou para a turma: a página de antes não a traz como salva",
+      cfg: outro,
+      seed: 7_034_426,
+      trace: [
+        { t: "tap", i: 1, s: 2 },
+        { t: "fast", k: 1 },
+        { t: "archive", i: 1 },
+        { t: "reload", s: 0 },
+        { t: "rerender" },
+        { t: "render" },
+        { t: "archive", i: 1 },
+        { t: "clearAll" },
+        { t: "leave" },
+        { t: "back" },
+        { t: "render" },
+        { t: "arrive", k: 1 },
+        { t: "process" },
+        { t: "respond", k: 1 },
+      ],
+    },
     {
       what: "a resposta ignorada (mais velha) chega antes da resposta da nova, com um retrato no meio: a tela fica com a nova",
       cfg: nucleo,

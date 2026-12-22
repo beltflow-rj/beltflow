@@ -71,6 +71,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: USER_ID, email: "staff@beltflow.test", fullName: "Equipe" }),
   isPlatformAdmin: async () => mocks.platformAdmin,
+  checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
 vi.mock("@/lib/data/academies", () => ({
   // A URL pode trazer o slug em outra forma; a academia resolvida tem o canônico.

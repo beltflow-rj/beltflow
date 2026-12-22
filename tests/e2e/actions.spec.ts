@@ -1,3 +1,5 @@
+import { addMonths, competenceOf } from "@/lib/finance/domain";
+
 import { expect, test } from "./fixtures";
 
 import {
@@ -18,6 +20,7 @@ import {
   seedStudent,
   setOptOut,
 } from "./actions-helpers";
+import { DEMO_ACADEMY_ID } from "./certificates-helpers";
 import {
   card as cardByTitle,
   DEMO,
@@ -26,6 +29,8 @@ import {
   expectNotFound,
   openAppMenu,
   signIn,
+  supabaseAs,
+  todayInAcademy,
   waitForHydration,
 } from "./helpers";
 
@@ -342,14 +347,10 @@ test.describe("Sprint 08a — Resultados", () => {
     await expect(page.getByRole("heading", { name: "Frequência", level: 1 })).toBeVisible();
     const rows = cardByTitle(page, "Os registros");
     await expect(rows).toBeVisible();
-    // A contagem da lista é o denominador do cartão ("12 presenças de 30 presenças e faltas").
-    const detail =
-      (await page
-        .locator("main")
-        .getByText(/presenças e faltas/)
-        .first()
-        .textContent()) ?? "";
-    const denominator = /de (\d+) presenças e faltas/.exec(detail)?.[1];
+    // A contagem da lista é o denominador do cartão ("12 presenças de 30 presenças e faltas"). O
+    // texto vem do cabeçalho, que existe com e sem registro no mês (no dia 1º ainda não houve aula).
+    const detail = (await page.locator('[data-slot="page-header"]').textContent()) ?? "";
+    const denominator = /de ([\d.]+) (?:presenças e faltas|presença ou falta)/.exec(detail)?.[1];
     if (denominator) {
       await expect(rows).toContainText(
         `${denominator} ${denominator === "1" ? "registro" : "registros"}`,
@@ -357,6 +358,50 @@ test.describe("Sprint 08a — Resultados", () => {
     } else {
       await expect(rows).toContainText("Nenhum registro no mês.");
     }
+  });
+
+  test("lista de prova longa abre em páginas, e a conta continua sendo a do mês inteiro", async ({
+    page,
+  }) => {
+    // A chamada da demonstração cobre as últimas semanas: perto do dia 1º, a maior parte está no
+    // mês passado. Vale o mês com mais registros.
+    const owner = await supabaseAs(DEMO.owner);
+    const current = competenceOf(todayInAcademy());
+    const months = await Promise.all(
+      [current, addMonths(current, -1)].map(async (month) => {
+        const { count, error } = await owner.rpc(
+          "academy_results_rows",
+          { p_academy_id: DEMO_ACADEMY_ID, p_month: month, p_metric: "attendance_rate" },
+          { count: "exact", head: true },
+        );
+        expect(error, error?.message).toBeNull();
+        return { month: month.slice(0, 7), records: count ?? 0 };
+      }),
+    );
+    const { month, records } = months.sort((a, b) => b.records - a.records)[0]!;
+    expect(records).toBeGreaterThan(50);
+    const lastPage = Math.ceil(records / 50);
+    const url = `${RESULTS_URL}/attendance_rate?month=${month}`;
+    await signIn(page, DEMO.owner, DEMO_PASSWORD, { next: url });
+    const rows = cardByTitle(page, "Os registros");
+    const pager = page.getByRole("navigation", { name: "Paginação" });
+    const position = (n: number) => pager.getByText(`Página ${n} de ${lastPage}`, { exact: true });
+    await expect(position(1)).toBeVisible();
+    await expect(pager.getByRole("link", { name: "Anterior" })).toHaveCount(0);
+    const summary = `${records.toLocaleString("pt-BR")} registros, `;
+    await expect(rows).toContainText(summary);
+
+    await pager.getByRole("link", { name: "Próxima" }).click();
+    await expect(position(2)).toBeVisible();
+    await expect(page).toHaveURL(/[?&]page=2/);
+    // A frase do alto soma o mês inteiro, e não a página.
+    await expect(rows).toContainText(summary);
+
+    // Página que não existe (link antigo): a última que existe.
+    await page.goto(`${url}&page=999`);
+    await expect(position(lastPage)).toBeVisible();
+    await expect(pager.getByRole("link", { name: "Próxima" })).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`[?&]page=${lastPage}$`));
   });
 
   test("mês: anterior e seguinte, sem futuro", async ({ page }) => {

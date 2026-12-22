@@ -1,5 +1,6 @@
 import "server-only";
 
+import { CONFIRM_REASON_TEXT, type ConfirmReason } from "@/lib/graduation/approval";
 import type {
   Criterion,
   EligibilityRow,
@@ -9,6 +10,7 @@ import type {
   StepKind,
 } from "@/lib/graduation/domain";
 import type { BeltColor, BeltTrack, GraduationKind } from "@/lib/graduation/official-rules";
+import type { StartingBeltBlock, StartingBeltRow } from "@/lib/graduation/starting-belts";
 import { fetchAllRows } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -21,6 +23,7 @@ const ELIGIBILITY_ERROR = "Falha ao calcular a graduação.";
 const BELTS_ERROR = "Falha ao carregar as faixas.";
 const SYSTEMS_ERROR = "Falha ao carregar os critérios de graduação.";
 const HISTORY_ERROR = "Falha ao carregar o histórico de graduação.";
+const STARTING_BELTS_ERROR = "Falha ao carregar as faixas a confirmar.";
 
 type EligibilityDbRow = {
   student_id: string;
@@ -145,6 +148,78 @@ export async function getStudentBelts(academyId: string): Promise<Map<string, Cu
   return new Map(
     rows.map((r) => [r.student_id, { track: r.track, belt: r.belt, degree: r.degree }]),
   );
+}
+
+type StartingBeltDbRow = {
+  student_id: string;
+  full_name: string;
+  registration_number: number;
+  birth_date: string;
+  declared_belt: BeltColor | null;
+  declared_degree: number | null;
+  level_id: string | null;
+  belt: BeltColor | null;
+  degree: number | null;
+  belt_since: string | null;
+  degree_since: string | null;
+  blocked_by: string | null;
+  reasons: unknown;
+};
+
+/**
+ * Fila de "Conferir faixas" (starting_belt_queue): quem ainda não tem a faixa confirmada, por nome.
+ * Só para aprovadores (os outros recebem `forbidden` do banco). Vai inteira para a página, que
+ * mostra 20 por vez: daqui sai só o que a tela usa.
+ */
+export async function getStartingBeltQueue(academyId: string): Promise<StartingBeltRow[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows<StartingBeltDbRow>(
+    (from, to) =>
+      supabase
+        .rpc("starting_belt_queue", { p_academy_id: academyId }, { count: "exact" })
+        .range(from, to) as unknown as PromiseLike<{
+        data: StartingBeltDbRow[] | null;
+        error: unknown;
+        count?: number | null;
+      }>,
+    STARTING_BELTS_ERROR,
+  );
+  return rows.map((r) => ({
+    studentId: r.student_id,
+    fullName: r.full_name,
+    registrationNumber: r.registration_number,
+    birthDate: r.birth_date,
+    declared: r.declared_belt !== null,
+    levelId: r.level_id,
+    belt: r.belt ?? r.declared_belt ?? "white",
+    degree: r.degree ?? r.declared_degree ?? 0,
+    beltSince: r.belt_since,
+    degreeSince: r.degree_since,
+    blockedBy: r.blocked_by as StartingBeltBlock | null,
+    // Motivo que o app ainda não conhece não vira linha em branco na tela.
+    reasons: asArray<ConfirmReason>(r.reasons).filter((x) => Object.hasOwn(CONFIRM_REASON_TEXT, x)),
+  }));
+}
+
+export type DeclaredBeltDates = { beltSince: string | null; degreeSince: string | null };
+
+/**
+ * Datas da faixa que vieram na planilha (student_declared_belt_dates). Valem só para a faixa e o
+ * grau da ficha: o banco as apaga quando a declarada muda (D-10d-9). Nulo se não vieram.
+ */
+export async function getDeclaredBeltDates(
+  academyId: string,
+  studentId: string,
+): Promise<DeclaredBeltDates | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("student_declared_belt_dates")
+    .select("belt_since, degree_since")
+    .eq("academy_id", academyId)
+    .eq("student_id", studentId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao carregar as datas da planilha.");
+  return data ? { beltSince: data.belt_since, degreeSince: data.degree_since } : null;
 }
 
 export type BeltLevel = {
@@ -338,6 +413,8 @@ export async function getApproverProfile(
 export type MemberGraduationInfo = {
   /** Tem a marca "Aprova graduações" (graduation.approve). */
   approves: boolean;
+  /** Ficha de professor ativa ligada ao vínculo, com ou sem faixa. */
+  hasProfile: boolean;
   /** Ficha de professor ativa com faixa: sem ela, a marca não basta (approver_profile_required). */
   hasBeltProfile: boolean;
 };
@@ -356,14 +433,15 @@ export async function getTeamGraduationInfo(
       .not("membership_id", "is", null),
   ]);
   if (members.error || instructors.error) throw new Error("Falha ao carregar a equipe.");
-  const withBelt = new Set(
-    (instructors.data ?? []).filter((i) => i.active && i.belt !== null).map((i) => i.membership_id),
-  );
+  const active = (instructors.data ?? []).filter((i) => i.active);
+  const withProfile = new Set(active.map((i) => i.membership_id));
+  const withBelt = new Set(active.filter((i) => i.belt !== null).map((i) => i.membership_id));
   return new Map(
     (members.data ?? []).map((m) => [
       m.id,
       {
         approves: m.permissions.includes("graduation.approve"),
+        hasProfile: withProfile.has(m.id),
         hasBeltProfile: withBelt.has(m.id),
       },
     ]),

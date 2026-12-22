@@ -109,9 +109,85 @@ describe("gerador de ZIP", () => {
     ).toThrow(ZipError);
   });
 
-  it("data no formato do MS-DOS", () => {
-    const { time, date } = dosDateTime(new Date(2026, 11, 20, 13, 45, 31));
+  it("data no formato do MS-DOS, no fuso pedido", () => {
+    const { time, date } = dosDateTime(new Date("2026-12-20T16:45:31Z"), "America/Sao_Paulo");
     expect(date).toBe(((2026 - 1980) << 9) | (12 << 5) | 20);
     expect(time).toBe((13 << 11) | (45 << 5) | 15);
+  });
+});
+
+/** A data e a hora do MS-DOS de volta em texto: "2026-12-19 23:30:00". */
+function dosText({ time, date }: { time: number; date: number }): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${1980 + (date >> 9)}-${two((date >> 5) & 0x0f)}-${two(date & 0x1f)} ` +
+    `${two(time >> 11)}:${two((time >> 5) & 0x3f)}:${two((time & 0x1f) * 2)}`
+  );
+}
+
+/** A hora gravada no cabeçalho local e no diretório central do primeiro arquivo. */
+function firstFileTimes(zip: Uint8Array): { local: string; central: string } {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const central = view.getUint32(zip.byteLength - 22 + 16, true);
+  const read = (at: number) =>
+    dosText({ time: view.getUint16(at, true), date: view.getUint16(at + 2, true) });
+  return { local: read(10), central: read(central + 12) };
+}
+
+describe("hora dos arquivos do ZIP (não é a do servidor)", () => {
+  // 23h30 do dia 19 em Brasília já é dia 20 em UTC, o fuso do processo na Vercel.
+  const beforeMidnight = new Date("2026-12-20T02:30:00Z");
+
+  it.each([
+    ["America/Sao_Paulo", "2026-12-19 23:30:00"],
+    ["America/Manaus", "2026-12-19 22:30:00"],
+    ["America/Rio_Branco", "2026-12-19 21:30:00"],
+    ["America/Noronha", "2026-12-20 00:30:00"],
+    ["UTC", "2026-12-20 02:30:00"],
+  ])("o mesmo instante em %s é %s", (timeZone, expected) => {
+    expect(dosText(dosDateTime(beforeMidnight, timeZone))).toBe(expected);
+  });
+
+  it("logo depois da meia-noite a hora é 0, e a virada do ano muda dia, mês e ano", () => {
+    const at = (iso: string) => dosText(dosDateTime(new Date(iso), "America/Sao_Paulo"));
+    expect(at("2026-12-20T03:05:30Z")).toBe("2026-12-20 00:05:30");
+    expect(at("2027-01-01T02:59:58Z")).toBe("2026-12-31 23:59:58");
+    expect(at("2027-01-01T03:00:00Z")).toBe("2027-01-01 00:00:00");
+  });
+
+  it("antes de 1980 o formato não alcança: fica em 1980", () => {
+    expect(dosText(dosDateTime(new Date("1975-06-10T15:00:00Z"), "UTC"))).toBe(
+      "1980-06-10 15:00:00",
+    );
+  });
+
+  it("o fuso do processo não muda a hora", () => {
+    const saved = process.env.TZ;
+    try {
+      const seen = ["UTC", "Asia/Tokyo", "America/Sao_Paulo"].map((zone) => {
+        process.env.TZ = zone;
+        const text = dosText(dosDateTime(beforeMidnight, "America/Sao_Paulo"));
+        return { processHour: beforeMidnight.getHours(), text };
+      });
+      // A troca do fuso valeu mesmo (senão o teste não provaria nada)...
+      expect(seen.map((s) => s.processHour)).toEqual([2, 11, 23]);
+      // ...e a hora do arquivo ficou parada.
+      expect(new Set(seen.map((s) => s.text))).toEqual(new Set(["2026-12-19 23:30:00"]));
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+  });
+
+  it("createZip grava a mesma hora nos dois cabeçalhos: a do fuso dado ou a de Brasília", () => {
+    const entries = [{ name: "a.csv", data: "x", modifiedAt: beforeMidnight }];
+    expect(firstFileTimes(createZip(entries))).toEqual({
+      local: "2026-12-19 23:30:00",
+      central: "2026-12-19 23:30:00",
+    });
+    expect(firstFileTimes(createZip(entries, "America/Manaus"))).toEqual({
+      local: "2026-12-19 22:30:00",
+      central: "2026-12-19 22:30:00",
+    });
   });
 });

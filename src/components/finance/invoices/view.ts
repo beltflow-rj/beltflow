@@ -10,7 +10,7 @@ import {
   isInvoiceFilter,
   isPending,
 } from "@/lib/finance/domain";
-import { formatDateBR } from "@/lib/students/domain";
+import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
 
 // Estado da tela "Financeiro" (/finance) que vem da URL (?month=, ?status=, ?q=) e os textos
 // derivados, sem dependência de servidor (testado em tests/unit/finance-invoices-view.test.ts).
@@ -176,6 +176,60 @@ export const PAYMENT_REFERENCE_HINT =
 export const CANCEL_NEEDS_REVERSAL_TEXT =
   "Esta mensalidade tem pagamento. Para cancelar, estorne os pagamentos na ficha do aluno.";
 
+/** Como cobrar o mês depois de cancelar a mensalidade. A geração pula o aluno arquivado. */
+export function billAgainText(archived: boolean): string {
+  return archived
+    ? "Para cobrar este mês depois, é preciso desarquivar o aluno (dono ou administrador) e usar “Gerar de novo”, em Gerar mensalidades."
+    : "Para cobrar este mês depois, use “Gerar de novo”, em Gerar mensalidades.";
+}
+
+/** "aluno inativo", "aluno arquivado"... para quem saiu; null para os outros. */
+export function studentSituation(status: StudentStatus, archived: boolean): string | null {
+  if (archived) return "aluno arquivado";
+  if (status === "inactive") return "aluno inativo";
+  if (status === "cancelled") return "aluno cancelado";
+  return null;
+}
+
+/** O vencimento que passou para daqui a 7 dias; null se nenhum passou. */
+export function movedDueLine(count: number, dueOn: string): string | null {
+  if (count === 0) return null;
+  return count === 1
+    ? `O vencimento de 1 seria hoje ou já passou: ela vence em ${formatDateBR(dueOn)}.`
+    : `O vencimento de ${count} seria hoje ou já passou: elas vencem em ${formatDateBR(dueOn)}.`;
+}
+
+/** Antes dos nomes de quem saiu e entra na geração. */
+export function leftStudentsLine(count: number): string {
+  return count === 1
+    ? "Inclui 1 aluno inativo ou cancelado com plano aberto:"
+    : `Inclui ${count} alunos inativos ou cancelados com plano aberto:`;
+}
+
+/** Antes dos nomes de quem teve a mensalidade do mês cancelada. */
+export function cancelledStudentsLine(count: number): string {
+  return count === 1
+    ? "1 aluno teve a mensalidade deste mês cancelada:"
+    : `${count} alunos tiveram a mensalidade deste mês cancelada:`;
+}
+
+/** O que a confirmação de "Gerar de novo" diz: quem recebe, e o que mais sai junto. */
+export function regenerateConfirmLines(preview: GenerationPreview): string[] {
+  const n = preview.cancelled.length;
+  const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
+  return [
+    n === 1
+      ? "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês."
+      : `Gerar de novo para os ${n} alunos que tiveram a mensalidade cancelada? As canceladas continuam na lista, e cada um recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.`,
+    preview.toCreate === 0
+      ? null
+      : preview.toCreate === 1
+        ? "Junto, sai 1 mensalidade que ainda falta neste mês."
+        : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
+    movedDueLine(moved, preview.movedDueOn),
+  ].filter((line) => line !== null);
+}
+
 /** Linhas da prévia de "Gerar mensalidades" (só as que têm número). */
 export function generationPreviewLines(preview: GenerationPreview): string[] {
   const lines = [
@@ -183,6 +237,8 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
       ? "1 mensalidade será gerada."
       : `${preview.toCreate} mensalidades serão geradas.`,
   ];
+  const moved = movedDueLine(preview.moved, preview.movedDueOn);
+  if (moved) lines.push(moved);
   if (preview.alreadyGenerated > 0) {
     lines.push(
       preview.alreadyGenerated === 1

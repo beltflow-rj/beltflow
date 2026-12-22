@@ -104,6 +104,17 @@ describe("safeNextPath (proteção contra open redirect)", () => {
     expect(safeNextPath(input)).toBe(expected);
   });
 
+  // O caminho passa na conferência de origem e só vira outro domínio depois de normalizado.
+  it.each([
+    "/.//evil.example",
+    "/x/..//evil.example",
+    "/%2e//evil.example",
+    "/%2E%2E//evil.example",
+    "/..//evil.example",
+  ])("recusa caminho que vira // depois de normalizado: %s", (input) => {
+    expect(safeNextPath(input)).toBe("/app");
+  });
+
   // O navegador descarta TAB/CR/LF em URLs e trata "\" como "/": "/\t/evil.com" vira "//evil.com".
   it.each([
     ["/\t/evil.example", "TAB"],

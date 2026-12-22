@@ -24,7 +24,7 @@ import {
   generatePlatformInvoicesAction,
   previewPlatformInvoicesAction,
 } from "@/features/billing/actions";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   addPeriods,
   annualizedCents,
@@ -34,8 +34,10 @@ import {
   formatBillingDate,
   formatBRL,
   isOverStudentLimit,
+  isPilotDatePassed,
   isPlanCode,
   isSubscriptionStatus,
+  pilotDateText,
   PLATFORM_ACADEMIES_PATH,
   platformSubscriptionPath,
   sortForCollection,
@@ -65,7 +67,9 @@ function count(n: number, one: string, many: string): string {
 
 /** Uma academia na lista: nome, situação, plano, uso do limite (só a contagem) e o que está em aberto. */
 function AcademyItem({ a, today }: { a: PlatformAcademyOverviewRow; today: string }) {
-  const over = a.studentLimit !== null && isOverStudentLimit(a.activeStudents, a.studentLimit);
+  const over =
+    a.studentLimit !== null &&
+    isOverStudentLimit(a.activeStudents, a.studentLimit, a.effectiveStatus);
   // UX-M2: vencimento que já passou aparece como passado, com há quantos dias.
   const due = dueOnDisplay(a.nextDueOn, today);
   // O teste que acabou chega como "Em dia" (BD-M2); a data mostra que ele terminou.
@@ -128,10 +132,12 @@ function AcademyItem({ a, today }: { a: PlatformAcademyOverviewRow; today: strin
             </dd>
           </div>
         ) : null}
-        {a.effectiveStatus === "pilot" && a.pilotUntil ? (
+        {a.effectiveStatus === "pilot" ? (
           <div className="col-span-2 grid">
             <dt className="sr-only">Fim do piloto</dt>
-            <dd>Piloto até {formatBillingDate(a.pilotUntil)}</dd>
+            <dd className={cn(isPilotDatePassed(a.pilotUntil, today) && "text-warning font-bold")}>
+              Piloto {pilotDateText(a.pilotUntil, today)}
+            </dd>
           </div>
         ) : null}
       </dl>
@@ -147,7 +153,7 @@ function AcademyItem({ a, today }: { a: PlatformAcademyOverviewRow; today: strin
  */
 export default async function PlatformAcademiesPage({ searchParams }: Props) {
   await requireUser(PLATFORM_ACADEMIES_PATH);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const sp = await searchParams;
   const rawStatus = first(sp.situacao);
@@ -161,8 +167,8 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
   ]);
   const period = currentPeriod();
   const today = billingToday();
-  // UX-M2: atrasadas e suspensas primeiro (quem cobra vê de cara quem deve).
-  const ordered = sortForCollection(academies);
+  // UX-M2: atrasadas, suspensas e pilotos com a data passada primeiro (o que pede uma ação).
+  const ordered = sortForCollection(academies, today);
   const filtered = status !== null || plan !== null;
   const h2 = "flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]";
 
@@ -206,6 +212,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
           <section aria-label="Números da plataforma" className="grid gap-4 max-md:order-last">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard
+                headingLevel={2}
                 title="Receita mensal contratada"
                 icon={<CircleDollarSign />}
                 tone="navy"
@@ -214,6 +221,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                 description="O MRR: soma do que as academias em dia e atrasadas pagam por mês, com o desconto vigente."
               />
               <StatCard
+                headingLevel={2}
                 title="Recebido no mês"
                 icon={<Wallet />}
                 tone="green"
@@ -221,6 +229,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                 description="Pagamentos registrados neste mês."
               />
               <StatCard
+                headingLevel={2}
                 title="Em aberto"
                 icon={<CalendarClock />}
                 tone="amber"
@@ -228,6 +237,7 @@ export default async function PlatformAcademiesPage({ searchParams }: Props) {
                 description="Faturas em aberto e pagas em parte."
               />
               <StatCard
+                headingLevel={2}
                 title="Testes acabando"
                 icon={<Hourglass />}
                 tone="purple"

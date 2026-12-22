@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useRef } from "react";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { LinkPending } from "@/components/app/link-pending";
 import { cn } from "@/lib/utils";
 
 import { portalPillClass } from "./portal-tabs";
@@ -84,6 +85,7 @@ export function StudentSwitcher({ students }: { students: readonly SwitcherStude
                 <InitialsAvatar name={student.fullName} tone="brand" className="size-8 text-xs" />
                 <span aria-hidden>{shortName(student.fullName)}</span>
                 <span className="sr-only">{student.fullName}</span>
+                <LinkPending />
               </Link>
             </li>
           );

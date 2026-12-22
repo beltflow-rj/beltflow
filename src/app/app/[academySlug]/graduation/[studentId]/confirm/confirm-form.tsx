@@ -23,10 +23,12 @@ import {
   suggestedTrack,
   yearAge,
 } from "@/lib/graduation/approval";
-import { approverWarnings } from "@/lib/graduation/domain";
+import { approverWarnings, representedDegrees } from "@/lib/graduation/domain";
 import type { BeltColor, BeltTrack } from "@/lib/graduation/official-rules";
+import { type SheetDates, sheetDatesFor } from "@/lib/graduation/starting-belts";
 import {
   JUSTIFICATION_NEEDED_MESSAGE,
+  JUSTIFICATION_NOT_KEPT,
   sealsSentence,
   TRACK_LABELS,
 } from "@/lib/graduation/student-view";
@@ -79,12 +81,19 @@ type Props = {
   birthDate: string;
   declaredBelt: BeltColor | null;
   declaredDegree: number | null;
+  /** Datas que vieram na planilha, para a faixa e o grau declarados. */
+  sheetDates: SheetDates;
   /** O aluno já teve qualquer histórico (ativo ou anulado): reconfirmar pede justificativa. */
   hasHistory: boolean;
   levels: TrackLevels;
   today: string;
-  approver: { belt: BeltColor; degree: number | null };
+  /** Quem confirma. O nome vai para o histórico, e não muda depois. */
+  approver: { name: string; belt: BeltColor; degree: number | null };
+  /** O que fazer se o nome estiver errado (signerHelp). */
+  signerHelp: string;
   cancelHref: string;
+  /** Página de "Conferir faixas" de onde a pessoa veio: a confirmação volta para ela. */
+  listPage: number | null;
 };
 
 function degreeLabel(d: number) {
@@ -98,8 +107,9 @@ function levelFor(levels: readonly LevelOption[], declared: BeltColor | null) {
 
 /**
  * Confirmar a faixa atual (ponto de partida). Trilha, faixa e grau começam com a declarada; grau
- * declarado acima do limite da faixa começa vazio, com aviso. Avisa antes quando a confirmação vai
- * pedir justificativa (idade, acima da declarada ou reconfirmação); o banco confere de novo.
+ * declarado acima do limite da faixa começa vazio, com aviso. As datas começam com as da planilha,
+ * se vieram. Avisa antes quando a confirmação vai pedir justificativa (idade, acima da declarada ou
+ * reconfirmação); o banco confere de novo.
  */
 export function ConfirmBeltForm({
   action,
@@ -107,11 +117,14 @@ export function ConfirmBeltForm({
   birthDate,
   declaredBelt,
   declaredDegree,
+  sheetDates,
   hasHistory,
   levels,
   today,
   approver,
+  signerHelp,
   cancelHref,
+  listPage,
 }: Props) {
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(
     settledAction(action),
@@ -122,14 +135,26 @@ export function ConfirmBeltForm({
   const sentenceId = useId();
   const sealsId = useId();
   const justificationTextId = useId();
+  const signerId = useId();
   const immutableId = useId();
   const age = yearAge(birthDate, today);
   const initialTrack = suggestedTrack(declaredBelt, age);
   const initialLevel = levelFor(levels[initialTrack], declaredBelt);
+  // Depois da preta, o grau declarado é o que a faixa já representa (o 7º, na vermelha e preta).
+  const startingDegree = representedDegrees(declaredBelt).includes(declaredDegree ?? 0)
+    ? 0
+    : (declaredDegree ?? 0);
   const declaredFits =
-    initialLevel?.belt === declaredBelt ? (declaredDegree ?? 0) <= initialLevel.maxDegrees : true;
+    initialLevel?.belt === declaredBelt ? startingDegree <= initialLevel.maxDegrees : true;
   const initialDegree =
-    initialLevel?.belt === declaredBelt ? (declaredFits ? String(declaredDegree ?? 0) : "") : "0";
+    initialLevel?.belt === declaredBelt ? (declaredFits ? String(startingDegree) : "") : "0";
+
+  const sheetFor = (belt: BeltColor | undefined, degree: string) =>
+    sheetDatesFor(
+      sheetDates,
+      { belt: declaredBelt, degree: declaredDegree },
+      { belt, degree: Number(degree) },
+    );
 
   const form = useForm<Values>({
     resolver: zodResolver(formSchema),
@@ -138,8 +163,7 @@ export function ConfirmBeltForm({
       track: initialTrack,
       levelId: initialLevel?.id ?? "",
       degree: initialDegree,
-      beltSince: "",
-      degreeSince: "",
+      ...sheetFor(initialLevel?.belt, initialDegree),
       priorKidsBelt: "",
       notes: "",
       justification: "",
@@ -154,11 +178,18 @@ export function ConfirmBeltForm({
   const levelId = useWatch({ control, name: "levelId" });
   const degreeValue = useWatch({ control, name: "degree" });
   const beltSince = useWatch({ control, name: "beltSince" });
+  const degreeSince = useWatch({ control, name: "degreeSince" });
   const justification = useWatch({ control, name: "justification" });
 
   const trackLevels = levels[track] ?? [];
   const level = trackLevels.find((l) => l.id === levelId) ?? null;
   const degree = degreeValue === "" ? null : Number(degreeValue);
+  // O que a planilha diz para a faixa e o grau escolhidos agora.
+  const sheet = sheetFor(level?.belt, degreeValue);
+  const dateHint = (value: string, fromSheet: string) =>
+    value !== "" && value === fromSheet
+      ? "Veio da planilha. Confira antes de confirmar."
+      : "Sem o dia exato, use o primeiro dia do mês.";
   const reasons = level
     ? confirmJustificationReasons({
         track,
@@ -173,8 +204,9 @@ export function ConfirmBeltForm({
   const warnings = level ? approverWarnings(approver, level.belt) : [];
   const justificationRequired = reasons.length > 0;
   const serverAskedJustification = Boolean(state.fieldErrors?.justification);
-  const showJustification =
-    justificationRequired || serverAskedJustification || justification.trim() !== "";
+  // Sem selo, o banco não guarda a justificativa que ficou escrita: a tela avisa.
+  const keptWithSeal = justificationRequired || serverAskedJustification;
+  const showJustification = keptWithSeal || justification.trim() !== "";
   const seals = justificationRequired ? confirmSeals(reasons) : null;
 
   const { message: errorMessage } = useFormError(state, () => {
@@ -188,17 +220,28 @@ export function ConfirmBeltForm({
     return state.fieldErrors?.[name];
   };
 
+  /** Mudou a faixa ou o grau: a data da planilha sai ou volta junto. A que o mestre digitou fica. */
+  function followSheetDates(belt: BeltColor | undefined) {
+    const next = sheetFor(belt, getValues("degree"));
+    for (const field of ["beltSince", "degreeSince"] as const) {
+      if (getValues(field) === sheet[field])
+        setValue(field, next[field], { shouldValidate: Boolean(formState.errors[field]) });
+    }
+  }
+
   function onTrackChange(next: BeltTrack) {
     const nextLevel = levelFor(levels[next] ?? [], declaredBelt);
     setValue("levelId", nextLevel?.id ?? "");
     setValue("degree", "0");
     if (next === "kids") setValue("priorKidsBelt", "");
+    followSheetDates(nextLevel?.belt);
   }
 
   function onLevelChange(id: string) {
     const next = trackLevels.find((l) => l.id === id);
     const current = Number(getValues("degree"));
     if (next && getValues("degree") !== "" && current > next.maxDegrees) setValue("degree", "");
+    followSheetDates(next?.belt);
   }
 
   function openConfirmation() {
@@ -234,6 +277,7 @@ export function ConfirmBeltForm({
     fd.set("priorKidsBelt", v.track === "adults" ? v.priorKidsBelt : "");
     fd.set("notes", v.notes);
     fd.set("justification", v.justification);
+    if (listPage) fd.set("lista", String(listPage));
     startTransition(() => formAction(fd));
   }
 
@@ -271,7 +315,9 @@ export function ConfirmBeltForm({
         </SelectField>
 
         <div className="grid items-start gap-5 sm:grid-cols-2">
+          {/* A trilha troca as opções: remontado, o seletor mostra a faixa que o formulário guarda. */}
           <SelectField
+            key={track}
             label="Faixa"
             errors={err("levelId")}
             {...register("levelId", { onChange: (e) => onLevelChange(e.target.value) })}
@@ -282,7 +328,11 @@ export function ConfirmBeltForm({
               </option>
             ))}
           </SelectField>
-          <SelectField label="Grau" errors={err("degree")} {...register("degree")}>
+          <SelectField
+            label="Grau"
+            errors={err("degree")}
+            {...register("degree", { onChange: () => followSheetDates(level?.belt) })}
+          >
             <option value="" disabled>
               Escolha o grau
             </option>
@@ -309,7 +359,7 @@ export function ConfirmBeltForm({
             min={birthDate}
             max={today}
             required
-            hint="Sem o dia exato, use o primeiro dia do mês."
+            hint={dateHint(beltSince, sheet.beltSince)}
             errors={err("beltSince")}
             {...register("beltSince")}
           />
@@ -318,7 +368,7 @@ export function ConfirmBeltForm({
             type="date"
             min={beltSince || birthDate}
             max={today}
-            hint="Sem o dia exato, use o primeiro dia do mês."
+            hint={dateHint(degreeSince, sheet.degreeSince)}
             errors={err("degreeSince")}
             {...register("degreeSince")}
           />
@@ -360,12 +410,8 @@ export function ConfirmBeltForm({
 
         {showJustification ? (
           <TextareaField
-            label={
-              justificationRequired || serverAskedJustification
-                ? "Justificativa (obrigatória)"
-                : "Justificativa"
-            }
-            hint={`De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
+            label={keptWithSeal ? "Justificativa (obrigatória)" : "Justificativa"}
+            hint={`${keptWithSeal ? "" : `${JUSTIFICATION_NOT_KEPT} `}De ${L.justificationMin} a ${L.justificationMax} caracteres. Não registre dados de saúde.`}
             maxLength={L.justificationMax}
             rows={3}
             errors={err("justification")}
@@ -375,6 +421,10 @@ export function ConfirmBeltForm({
       </fieldset>
 
       <ApproverWarnings warnings={warnings} />
+      <p id={signerId} className="text-sm">
+        Quem confirma: <span className="font-semibold">{approver.name}</span>. O nome vai para o
+        histórico. {signerHelp}
+      </p>
 
       {confirming && level && degree !== null ? (
         <div className="grid gap-3 rounded-2xl border p-4 sm:p-5">
@@ -387,9 +437,12 @@ export function ConfirmBeltForm({
             </p>
           ) : null}
           {justification.trim() ? (
-            <p id={justificationTextId} className="text-sm wrap-anywhere whitespace-pre-line">
-              Justificativa: {justification.trim()}
-            </p>
+            <div id={justificationTextId} className="grid gap-1 text-sm">
+              <p className="wrap-anywhere whitespace-pre-line">
+                Justificativa: {justification.trim()}
+              </p>
+              {keptWithSeal ? null : <p>{JUSTIFICATION_NOT_KEPT}</p>}
+            </div>
           ) : null}
           <p id={immutableId} className="text-muted-foreground text-sm">
             O registro não pode ser editado. Para corrigir, anule a confirmação na ficha do aluno.
@@ -404,6 +457,7 @@ export function ConfirmBeltForm({
                 sentenceId,
                 seals ? sealsId : null,
                 justification.trim() ? justificationTextId : null,
+                signerId,
                 immutableId,
               ]
                 .filter(Boolean)

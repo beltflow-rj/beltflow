@@ -13,7 +13,7 @@ import {
   siteContentSchema,
 } from "@/features/site/form-data";
 import { prepareSiteLogo, SITE_LOGO_MAX_BYTES, SITE_LOGO_MESSAGES } from "@/features/site/logo";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import { getPlatformAcademySite } from "@/lib/data/site";
 import { translateDbError } from "@/lib/errors";
@@ -118,7 +118,7 @@ export async function platformSaveAcademySiteAction(
   formData: FormData,
 ): Promise<ActionState> {
   await requireUser(`/platform/academies/${slug}/site`);
-  if (!(await isPlatformAdmin())) return { status: "error", message: SITE_FORBIDDEN };
+  if (!(await checkPlatformAdmin())) return { status: "error", message: SITE_FORBIDDEN };
   const current = await getPlatformAcademySite(slug);
   if (!current) return { status: "error", message: translateDbError({ message: "not_found" }) };
 

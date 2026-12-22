@@ -24,7 +24,7 @@ import {
   type ResultMetric,
 } from "@/lib/actions/metrics";
 
-import { hasMetricValue, monthTitle, windowText } from "./view";
+import { hasMetricValue, hasValueBeforeStart, monthTitle, windowText } from "./view";
 
 const ICONS: Record<ResultMetric, { icon: ReactNode; tone: StatTone }> = {
   attendance_rate: { icon: <CalendarCheck />, tone: "green" },
@@ -41,26 +41,31 @@ const ICONS: Record<ResultMetric, { icon: ReactNode; tone: StatTone }> = {
  * Um indicador da página Resultados (plano 3.7): o número, a linha com o denominador, e logo
  * embaixo a definição, a janela e a fonte. No computador ficam à vista; no celular, num bloco
  * "Como é calculado" que abre e fecha (o cartão não vira uma página de texto). Com a linha de base,
- * o mesmo número do mês de antes do BeltFlow ao lado. "Ver os registros" abre a
- * lista exata que forma o número. Nenhuma cor diz "melhorou": a comparação é só lado a lado.
+ * o mesmo número do mês de antes do BeltFlow ao lado. Nos meses de antes, ao lado ou aberto, o
+ * indicador sem registro diz "sem dados", nunca zero. "Ver os registros" abre a lista exata que forma
+ * o número. Nenhuma cor diz "melhorou": a comparação é só lado a lado.
  */
 export function MetricCard({
   result,
   baseline,
   rowsHref,
   inProgress = false,
+  beforeStart = false,
 }: {
   /** `dataPurged`: os avisos do mês já passaram da guarda de 13 meses (getResults). */
   result: MetricResult & { dataPurged?: boolean };
   /** O mês de hoje: a janela vai até hoje e o número ainda muda. */
   inProgress?: boolean;
+  /** O mês aberto é de antes do BeltFlow (baselineFor, "before"). */
+  beforeStart?: boolean;
   /** O mesmo indicador no mês da linha de base (mês anterior ao início do piloto). */
   baseline?: { month: string; result: MetricResult | null } | null;
   rowsHref: string;
 }) {
   const info = METRIC_INFO[result.metric];
   const { icon, tone } = ICONS[result.metric];
-  const detail = formatMetricDetail(result);
+  const noRecord = beforeStart && !hasValueBeforeStart(result);
+  const detail = noRecord ? "Nada registrado no BeltFlow neste mês." : formatMetricDetail(result);
   const headingId = `metrica-${result.metric}`;
   const period = `${windowText(result.windowStart, result.windowEnd)}${inProgress ? " (mês em andamento)" : ""}. ${info.window}`;
   // No bloco que abre e fecha, o título "Como é calculado" já está no botão: o termo fica só para
@@ -90,9 +95,9 @@ export function MetricCard({
     >
       <div className="flex items-center gap-3">
         <StatIcon tone={tone}>{icon}</StatIcon>
-        <h3 id={headingId} className="text-base font-bold">
+        <h2 id={headingId} className="text-base font-bold">
           {info.label}
-        </h3>
+        </h2>
       </div>
 
       <div className="grid gap-1">
@@ -100,7 +105,7 @@ export function MetricCard({
           <p className="text-muted-foreground text-base leading-snug font-bold">
             Dados de avisos apagados após 13 meses
           </p>
-        ) : hasMetricValue(result) ? (
+        ) : hasMetricValue(result) && !noRecord ? (
           <p className="text-[2rem] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
             {formatMetricValue(result)}
           </p>
@@ -116,7 +121,7 @@ export function MetricCard({
         <dl className="bg-muted/60 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-sm">
           <dt className="text-muted-foreground">Antes do BeltFlow</dt>
           <dd className="font-bold tabular-nums">
-            {baseline.result && hasMetricValue(baseline.result)
+            {baseline.result && hasValueBeforeStart(baseline.result)
               ? formatMetricValue(baseline.result)
               : "sem dados"}
             <span className="text-muted-foreground font-normal">

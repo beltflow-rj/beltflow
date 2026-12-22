@@ -31,10 +31,11 @@ import { attendancePath, classesPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
-import { type DaySlot, listDaySlots } from "@/lib/data/attendance";
+import { type DaySlot, listDaySlots, listOpenSessionsBefore } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
+import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
 import { type AcademyRole, can, canManageTeam } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
@@ -45,21 +46,37 @@ import { homeHighlight } from "./home-highlight";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
-/** Quantas aulas de hoje o card "Agenda de hoje" mostra (as demais ficam na tela Chamada). */
+/** Quantas aulas de hoje o card "Agenda de hoje" mostra (as demais ficam na tela Frequência). */
 const HOME_SLOTS = 4;
 
-/** Aulas de hoje no fuso da academia, com a ação de cada uma para o papel. */
+/**
+ * Aulas de hoje no fuso da academia, com a ação de cada uma para o papel, e quantas chamadas de outros
+ * dias ninguém fechou (as mesmas de "Chamadas em aberto"), só para quem fecha a de qualquer dia. Na
+ * academia somente leitura o banco recusa fechar: o Início não pede (0).
+ */
 async function todaySlots(
   academyId: string,
   role: AcademyRole,
   now: Date,
-): Promise<{ date: string; slots: DaySlot[]; shown: DaySlot[] }> {
+): Promise<{ date: string; slots: DaySlot[]; shown: DaySlot[]; openBefore: number }> {
   const { timezone } = await getAcademySettings(academyId);
   const date = todayIn(timezone, now);
-  const { slots } = await listDaySlots(academyId, timezone, date, { role, now });
+  const [{ slots }, openBefore] = await Promise.all([
+    listDaySlots(academyId, timezone, date, { role, now }),
+    // Falha sozinha: sem elas, o cartão de destaque segue como antes.
+    can.manageClasses(role)
+      ? loadSection(listOpenSessionsBefore(academyId, date, { role, now }))
+      : null,
+  ]);
+  const open = openBefore?.ok ? openBefore.value.length : 0;
   // No card, primeiro o que pede ação agora (chamada aberta, aula acontecendo ou por vir); as
   // aulas que já passaram ficam para o "Ver todas" quando não cabem.
-  return { date, slots, shown: pickHomeSlots(slots, now, HOME_SLOTS) };
+  return {
+    date,
+    slots,
+    shown: pickHomeSlots(slots, now, HOME_SLOTS),
+    openBefore: open > 0 && (await isAcademyReadOnly(academyId)) ? 0 : open,
+  };
 }
 
 /**
@@ -126,6 +143,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       alert: (alertId) => alertPath(slug, alertId),
     },
     alerts: openAlerts?.ok ? openAlerts.value : null,
+    openSessions: today.openBefore,
   });
   const highlightAction =
     highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (
@@ -139,8 +157,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       />
     ) : highlight.action?.kind === "link" ? (
       highlight.secondary ? (
-        // Financeiro com aviso urgente (Sprint 10c, A6): o aviso na frente e as mensalidades a um
-        // toque, num link discreto (a tela continua com uma ação de destaque só).
+        // Dois caminhos (financeiro com aviso urgente, Sprint 10c, A6; chamadas de outros dias): um
+        // na frente e o outro a um toque, num link discreto (uma ação de destaque só).
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
           <Link
@@ -178,6 +196,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
         <OnboardingCard
           slug={slug}
           onboarding={onboarding}
+          canSaveRules={can.manageGraduationRules(role)}
           dismiss={<DismissOnboardingForm action={dismissOnboardingAction.bind(null, slug)} />}
         />
       ) : null}
@@ -211,7 +230,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
                 className="text-action-ink focus-visible:ring-ring/50 -mr-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold outline-none hover:underline focus-visible:ring-3"
               >
                 {today.slots.length === 0 ? (
-                  "Ir para a Chamada"
+                  "Ir para a Frequência"
                 ) : (
                   <>
                     Ver todas<span className="sr-only"> as aulas de hoje</span>

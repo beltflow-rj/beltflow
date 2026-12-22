@@ -84,6 +84,7 @@ export default async function EditPlanPage({
             mode="edit"
             action={saveMembershipPlanAction.bind(null, academy.slug, plan.id)}
             defaults={planFormDefaults(plan)}
+            updatedAt={plan.updatedAt}
             listHref={listHref}
           />
         </SectionCard>

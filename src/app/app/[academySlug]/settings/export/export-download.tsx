@@ -1,17 +1,21 @@
 "use client";
 
 import { CircleAlert, CircleCheck, Download, History, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { NETWORK_ERROR } from "@/lib/errors";
-import { EXPORT_ERROR_MESSAGES, EXPORT_FETCH_HEADER } from "@/lib/export/academy";
+import { EXPORT_FETCH_HEADER, exportFetchError } from "@/lib/export/academy";
 
 type Last = { kind: "none" } | { kind: "failed" } | { kind: "done"; when: string; by: string };
 
 type Status =
-  { kind: "idle" } | { kind: "pending" } | { kind: "done" } | { kind: "error"; message: string };
+  | { kind: "idle" }
+  | { kind: "pending" }
+  | { kind: "done" }
+  | { kind: "error"; message: string; signIn?: boolean };
 
 /** O nome do arquivo do Content-Disposition (o da rota: beltflow-<slug>-<aaaa-mm-dd>.zip). */
 function fileNameFrom(header: string | null): string {
@@ -77,11 +81,7 @@ export function ExportDownload({
         router.refresh();
       } else {
         const body: unknown = await response.json().catch(() => null);
-        const message =
-          body && typeof body === "object" && "message" in body && typeof body.message === "string"
-            ? body.message
-            : EXPORT_ERROR_MESSAGES.export_failed;
-        next = { kind: "error", message };
+        next = { kind: "error", ...exportFetchError(response, body) };
       }
     } catch {
       next = { kind: "error", message: NETWORK_ERROR };
@@ -121,7 +121,17 @@ export function ExportDownload({
           className="border-destructive/40 text-destructive flex items-start gap-2 rounded-2xl border p-3 pl-4 text-sm font-semibold outline-none"
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 text-pretty">{status.message}</span>
+          <span className="min-w-0 text-pretty">
+            {status.message}
+            {status.signIn ? (
+              <Link
+                href={`/login?next=${encodeURIComponent(pathname)}`}
+                className="focus-visible:ring-ring/50 flex min-h-11 w-fit items-center rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3"
+              >
+                Entrar de novo
+              </Link>
+            ) : null}
+          </span>
         </p>
       ) : status.kind === "done" ? (
         <p

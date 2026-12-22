@@ -121,7 +121,7 @@ select results_eq($$ select format('%s:%s', table_name, privilege_type) collate 
   'A12: authenticated só lê leads, lead_events e academy_sites; nada em public_rate_limits; nenhuma escrita direta');
 select is_empty($$ select policyname from pg_policies where schemaname = 'public' and tablename = 'public_rate_limits' $$,
   'A13: public_rate_limits sem policy');
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('public_site', 'submit_public_lead', 'create_lead', 'update_lead_stage',
              'add_lead_event', 'convert_lead_to_student', 'delete_lead', 'release_spam_lead', 'discard_spam_leads',
@@ -433,7 +433,7 @@ select throws_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'contact_at
   'P0001', 'lead_invalid_outcome', 'E25b: resultado da lista fechada (sem texto livre)');
 select lives_ok($$ select public.add_lead_event(pg_temp.id('walk'), 'contact_attempt', 'whatsapp', 'reached', 'nota secreta') $$,
   'E26: tentativa de contato registrada');
-select lives_ok($$ select public.add_lead_event(pg_temp.id('site1'), 'contact_attempt', 'phone', null, null) $$,
+select lives_ok($$ select public.add_lead_event(pg_temp.id('site1'), 'contact_attempt', 'phone', 'no_answer', 'nota secreta do convertido') $$,
   'E27: contato num lead novo');
 select is((select stage from public.leads where id = pg_temp.id('site1')), 'contacted',
   'E28: a tentativa de contato leva o lead novo a "contatado"');
@@ -667,8 +667,9 @@ select ok((select full_name = 'Recente Sigilo' and anonymized_at is null from pu
   'H5 (S8): 179 dias no fuso da academia ainda fica');
 select ok((select full_name = 'Evento Sigilo' and anonymized_at is null from public.leads where id = '8a000000-0000-4000-8000-000000000003'),
   'H6 (S8): atividade no histórico conta como atividade');
-select ok((select converted_student_id is not null and anonymized_at is null from public.leads where id = pg_temp.id('site1')),
-  'H7: o convertido não é anonimizado (já não tem dado pessoal)');
+select ok((select converted_student_id is not null and anonymized_at is null from public.leads where id = pg_temp.id('site1'))
+          and (select count(*) > 0 and bool_and(note is null and outcome is null) from public.lead_events where lead_id = pg_temp.id('site1')),
+  'H7: o convertido não é anonimizado (já não tem dado pessoal, nem nas notas)');
 select is(public.anonymize_stale_leads(pg_temp.v('now')::timestamptz), 0, 'H8: rodar de novo não faz nada');
 select ok(exists (select 1 from public.audit_logs where entity = 'leads' and new_data ->> 'full_name' = 'oculto')
           and exists (select 1 from public.audit_logs where entity = 'leads' and action = 'update' and new_data ->> 'full_name' is null

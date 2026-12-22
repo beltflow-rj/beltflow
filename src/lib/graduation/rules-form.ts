@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { representedDegrees } from "@/lib/graduation/domain";
 import { type KidsSuggestion, kidsSuggestionFor } from "@/lib/graduation/ibjjf-suggestions";
 import {
   type BeltColor,
@@ -7,6 +8,7 @@ import {
   OFFICIAL_BELT_RULES,
   type OfficialBeltRule,
 } from "@/lib/graduation/official-rules";
+import { SEAL_TEXT } from "@/lib/graduation/student-view";
 import { GRADUATION_LIMITS } from "@/lib/validations/graduation";
 
 // Tela "Critérios de graduação" (Sprint 04): linhas do formulário de uma trilha, validação no
@@ -119,7 +121,10 @@ export function rulesFormSchema(track: BeltTrack) {
         ctx.addIssue({
           code: "custom",
           path: ["levels", index, "maxDegrees"],
-          message: limit === 0 ? "Esta faixa não tem graus." : countMessage(limit),
+          message:
+            limit === 0
+              ? `${blackEquivalenceText(level.belt as BeltColor)}: não há graus a definir.`
+              : countMessage(limit),
         });
       }
       if (level.position === 1 && !level.active) {
@@ -212,13 +217,35 @@ export function officialMinTimeText(rule: OfficialBeltRule): string {
   return ADULT_MIN_TIME[rule.belt] ?? "Sem tempo mínimo.";
 }
 
+/**
+ * "Equivale ao 7º grau da preta" (F1.2, art. 4.1.2 III a V): as faixas depois da preta já são graus
+ * dela. O zero gravado quer dizer que não há outro grau a dar dentro da faixa. Vazio nas outras.
+ */
+export function blackEquivalenceText(belt: BeltColor): string {
+  const degrees = representedDegrees(belt);
+  if (degrees.length === 0) return "";
+  const which = degrees.map((d) => `ao ${d}º`).join(" e ");
+  return `Equivale ${which} ${degrees.length === 1 ? "grau" : "graus"} da preta`;
+}
+
 /** Graus pela regra oficial (F5.1, F5.4). */
 export function officialDegreesText(rule: OfficialBeltRule): string {
+  const equivalence = blackEquivalenceText(rule.belt);
+  if (equivalence) return `${equivalence}.`;
   const max = rule.officialMaxDegrees;
   if (max === null) return "A academia escolhe o sistema de graus.";
-  if (max === 0) return "Sem graus.";
   if (rule.belt === "black") return `Até ${max}, só registro.`;
   return `Até ${max}.`;
+}
+
+/**
+ * O que acontece com uma faixa fora de uso, depois de "Fora de uso". No adulto a ordem das faixas é
+ * da IBJJF (art. 1.2): pular uma leva o selo, mesmo com ela desligada pela academia.
+ */
+export function inactiveBeltText(track: BeltTrack): string {
+  return track === "adults"
+    ? `o aluno pula esta faixa, e a graduação sai com o selo ${SEAL_TEXT.official}`
+    : "o aluno pula esta faixa na próxima graduação";
 }
 
 // ---------------------------------------------------------------- valores (leitura)

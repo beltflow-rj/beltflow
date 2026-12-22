@@ -1,0 +1,330 @@
+import type { Page } from "@playwright/test";
+
+import { expect, test } from "./fixtures";
+import { DEMO, DEMO_BASE, DEMO_PASSWORD, uniqueSuffix, waitForHydration } from "./helpers";
+import { openSupportSheet } from "./pilot-helpers";
+import { loginAs, PORTAL, portalUrl } from "./portal-helpers";
+
+// Revisão antes do piloto (22/12/2026): o que o app responde no celular quando o sinal é fraco ou a
+// pessoa volta com uma folha aberta. Roda no projeto "desktop" com a tela de 375 px (como o
+// pilot-mobile.spec.ts). Só grava uma mensagem fictícia de suporte: re-executável sem `npm run db:reset`.
+
+test.use({ viewport: { width: 375, height: 812 } });
+
+/** Segura a resposta das navegações do Next até soltar, como um sinal fraco. O pré-carregamento passa. */
+async function holdNavigation(page: Page): Promise<() => void> {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.searchParams.has("_rsc"),
+    async (route) => {
+      if (!route.request().headers()["next-router-prefetch"]) await gate;
+      await route.continue().catch(() => {});
+    },
+  );
+  return () => release();
+}
+
+/** Segura a resposta das Server Actions desta página até soltar, e conta quantas saíram. */
+async function holdActions(page: Page): Promise<{ sent: () => number; release: () => void }> {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = 0;
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      sent += 1;
+      await gate;
+    }
+    await route.continue().catch(() => {});
+  });
+  return { sent: () => sent, release: () => release() };
+}
+
+const loadingLine = (page: Page) => page.getByRole("status").filter({ hasText: "Carregando…" });
+
+test.describe("o toque responde antes de a página nova chegar", () => {
+  test("na aba do portal", async ({ page }) => {
+    await loginAs(page, PORTAL.student);
+    await page.waitForURL((url) => url.pathname === portalUrl());
+    const tab = page
+      .getByRole("navigation", { name: "Portal" })
+      .getByRole("link", { name: "Graduação" });
+    await waitForHydration(tab);
+    await expect(loadingLine(page)).toHaveCount(0);
+
+    const release = await holdNavigation(page);
+    await tab.click();
+    await expect(loadingLine(page)).toBeAttached();
+    await expect(tab).toHaveCSS("opacity", "0.6");
+    // A página antiga continua inteira enquanto isso.
+    await expect(page.getByRole("heading", { level: 1, name: "Oss, Bia!" })).toBeVisible();
+
+    release();
+    await expect(page.getByRole("heading", { level: 1, name: "Graduação" })).toBeVisible();
+    await expect(loadingLine(page)).toHaveCount(0);
+  });
+
+  test("na lista de alunos e na troca de mês do financeiro", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/students`);
+    const row = page.locator(`a[href^="${DEMO_BASE}/students/"]`, { hasText: "Matrícula" }).first();
+    await waitForHydration(row);
+    let release = await holdNavigation(page);
+    await row.click();
+    await expect(loadingLine(page)).toBeAttached();
+    release();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/students/[0-9a-f-]{36}$`));
+    await expect(loadingLine(page)).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    await page.goto(`${DEMO_BASE}/finance`);
+    const seeMonth = page.getByRole("button", { name: "Ver mês" });
+    await waitForHydration(seeMonth);
+    const month = page.getByLabel("Mês", { exact: true });
+    const other = await month
+      .locator("option")
+      .evaluateAll(
+        (options) =>
+          (options as HTMLOptionElement[]).find((option) => !option.selected)?.value ?? null,
+      );
+    expect(other).not.toBeNull();
+    await month.selectOption(other!);
+    release = await holdNavigation(page);
+    await seeMonth.click();
+    await expect(loadingLine(page)).toBeAttached();
+    release();
+    await expect(page).toHaveURL((url) => url.searchParams.get("month") === other);
+    await expect(loadingLine(page)).toHaveCount(0);
+  });
+
+  test("no filtro do histórico, que mora numa folha", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/settings/history`);
+    const filters = page.getByRole("button", { name: /^Filtros:/ });
+    await waitForHydration(filters);
+    await filters.click();
+    const sheet = page.getByRole("dialog", { name: "Filtrar o histórico" });
+    await sheet.getByText("Equipe", { exact: true }).click();
+    const release = await holdNavigation(page);
+    await sheet.getByRole("button", { name: "Ver alterações" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(loadingLine(page)).toBeAttached();
+    release();
+    await expect(page).toHaveURL((url) => (url.searchParams.get("kind") ?? "") !== "");
+    await expect(loadingLine(page)).toHaveCount(0);
+  });
+});
+
+test.describe("o erro de um formulário longo aparece na tela", () => {
+  test("sem conexão, a mensagem do topo; com campo errado, o campo", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/championships/new`);
+    const submit = page.locator("main form").getByRole("button").last();
+    await waitForHydration(submit);
+    await submit.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+
+    // Campo errado: o servidor devolve os campos, e o primeiro deles aparece na tela.
+    await submit.click();
+    const name = page.getByLabel("Nome do evento");
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toBeInViewport({ ratio: 1 });
+
+    // Sem conexão: não há campo com erro, e a mensagem do topo aparece inteira.
+    await page.reload();
+    await waitForHydration(submit);
+    await submit.scrollIntoViewIfNeeded();
+    await page.route("**/championships/new", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await submit.click();
+    const alert = page.locator("main form").getByRole("alert");
+    await expect(alert).toContainText("Não recebemos a resposta do servidor.");
+    await expect(alert).toBeInViewport({ ratio: 1 });
+  });
+
+  test("o segundo erro igual também volta à tela (aluno e turma)", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    const forms: { path: string; fill: () => Promise<void> }[] = [
+      {
+        path: "students/new",
+        fill: async () => {
+          await page.getByLabel("Nome completo").fill(`Sem Sinal ${uniqueSuffix()}`);
+          await page.getByLabel("Data de nascimento").fill("1990-05-10");
+          await page.getByLabel(/Confirmo que o aluno/).check();
+        },
+      },
+      {
+        path: "classes/new",
+        fill: async () => {
+          await page.getByLabel("Nome da turma").fill(`Sem Sinal ${uniqueSuffix()}`);
+          const time = page.getByRole("group", { name: "Horário 1", exact: true });
+          await time.getByLabel("Início", { exact: true }).fill("21:10");
+        },
+      },
+    ];
+    for (const { path, fill } of forms) {
+      await page.goto(`${DEMO_BASE}/${path}`);
+      const submit = page.locator('main form button[type="submit"]').last();
+      await waitForHydration(submit);
+      await fill();
+      await page.route(`**/${path}`, (route) =>
+        route.request().method() === "POST" ? route.abort() : route.continue(),
+      );
+      const alert = page.locator("main form").getByRole("alert");
+      for (const attempt of [1, 2]) {
+        await submit.scrollIntoViewIfNeeded();
+        await submit.click();
+        await expect(alert, `${path}, envio ${attempt}`).toContainText("Não recebemos a resposta");
+        await expect(alert, `${path}, envio ${attempt}`).toBeInViewport({ ratio: 1 });
+      }
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+});
+
+test.describe("folhas e âncoras no celular", () => {
+  test("fechar o menu sem escolher nada não tira a lista do lugar", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/students`);
+    const trigger = page.getByRole("button", { name: "Abrir menu" });
+    await waitForHydration(trigger);
+    // Sem a lista na tela ("Carregando…"), não há o que rolar.
+    await expect(page.getByRole("main").getByText("Carregando…")).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(900);
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    for (const close of [
+      () => page.keyboard.press("Escape"),
+      () => menu.getByRole("button", { name: "Fechar menu" }).click(),
+    ]) {
+      // Toque nas coordenadas: o click() do Playwright rola a página antes de tocar no botão fixo
+      // do cabeçalho no motor do Safari (900 vira 845), e a medida seria dele, não do app.
+      const box = (await trigger.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(menu).toBeVisible();
+      await close();
+      await expect(menu).toBeHidden();
+      // O foco volta ao botão do cabeçalho, que já está à vista: a página não se mexe.
+      await expect(trigger).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(900);
+    }
+  });
+
+  test("fechar e abrir o Fale com a BeltFlow no meio do envio não manda de novo nem perde o texto", async ({
+    page,
+  }) => {
+    const first = `Mensagem de teste ${uniqueSuffix()}, com duas linhas\ne sem dado de aluno`;
+    const second = `Outro assunto ${uniqueSuffix()}, ainda não enviado`;
+    await loginAs(page, DEMO.admin, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/classes`);
+    const sheet = await openSupportSheet(page);
+    const body = sheet.getByLabel("Mensagem", { exact: true });
+    const kind = sheet.getByRole("radio", { name: "Problema" });
+    await sheet.getByRole("group", { name: "Tipo" }).getByText("Problema").click();
+    await body.fill(first);
+    const actions = await holdActions(page);
+    await sheet.getByRole("button", { name: "Enviar mensagem" }).click();
+    await expect.poll(actions.sent).toBe(1);
+    await sheet.getByRole("button", { name: "Fechar" }).click();
+    await expect(sheet).toBeHidden();
+
+    // A folha nova sabe que há um envio no caminho: o botão continua parado.
+    await openSupportSheet(page);
+    await expect(sheet.getByRole("button", { name: "Enviando…" })).toBeDisabled();
+    await body.fill(second);
+    actions.release();
+    await expect(
+      sheet.locator("[data-support-message]").filter({ hasText: "e sem dado" }).first(),
+    ).toBeVisible();
+    // Só a mensagem mandada sai do campo.
+    await expect(body).toHaveValue(second);
+    await expect(sheet.getByRole("button", { name: "Enviar mensagem" })).toBeEnabled();
+    expect(actions.sent()).toBe(1);
+
+    // Um envio que não chega deixa o tipo e o texto como estavam, e não só pintados.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route("**/*", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await sheet.getByRole("button", { name: "Enviar mensagem" }).click();
+    await expect(sheet.getByRole("alert")).toContainText("Não recebemos a resposta do servidor.");
+    await expect(kind).toBeChecked();
+    await expect(body).toHaveValue(second);
+  });
+
+  test("fechar o Fale com a BeltFlow não perde o que foi escrito", async ({ page }) => {
+    const draft = `Rascunho de teste ${uniqueSuffix()} que não foi enviado`;
+    await loginAs(page, DEMO.admin, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/classes`);
+    const sheet = await openSupportSheet(page);
+    await sheet.getByRole("group", { name: "Tipo" }).getByText("Dúvida").click();
+    await sheet.getByLabel("Mensagem", { exact: true }).fill(draft);
+    await sheet.getByRole("button", { name: "Fechar" }).click();
+    await expect(sheet).toBeHidden();
+
+    await openSupportSheet(page);
+    await expect(sheet.getByLabel("Mensagem", { exact: true })).toHaveValue(draft);
+    await expect(sheet.getByRole("radio", { name: "Dúvida" })).toBeChecked();
+  });
+
+  test("voltar com o menu aberto fecha o menu junto com a página", async ({ page }) => {
+    await loginAs(page, DEMO.admin, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/students`);
+    const row = page.locator(`a[href^="${DEMO_BASE}/students/"]`, { hasText: "Matrícula" }).first();
+    await waitForHydration(row);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/students/[0-9a-f-]{36}$`));
+
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/students$`));
+    await expect(menu).toBeHidden();
+
+    // Também quando voltar só troca o filtro: o caminho é o mesmo, e o menu ficava aberto por cima.
+    await page
+      .getByRole("navigation", { name: "Filtrar por status" })
+      .getByRole("link", { name: "Ativo", exact: true })
+      .click();
+    await expect(page).toHaveURL((url) => url.searchParams.has("status"));
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_BASE}/students$`));
+    await expect(menu).toBeHidden();
+  });
+
+  test("a âncora para abaixo do cabeçalho fixo", async ({ page }) => {
+    await loginAs(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/finance`);
+    await page.locator('a[href$="#mensalidades"]').first().click();
+    const section = page.locator("#mensalidades");
+    await expect(section).toBeInViewport();
+    const header = (await page.locator("header").first().boundingBox())!;
+    await expect
+      .poll(async () => (await section.boundingBox())!.y)
+      .toBeGreaterThanOrEqual(header.y + header.height);
+  });
+
+  test("com movimento reduzido, nenhum girador fica recomeçando", async ({ page }) => {
+    const iterations = () =>
+      page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.className = "animate-spin";
+        document.body.append(probe);
+        const count = getComputedStyle(probe).animationIterationCount;
+        probe.remove();
+        return count;
+      });
+    await page.goto("/login");
+    expect(await iterations()).toBe("infinite");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await iterations()).toBe("1");
+  });
+});

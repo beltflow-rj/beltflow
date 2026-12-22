@@ -11,9 +11,11 @@ import { OFFICIAL_BELT_RULES } from "@/lib/graduation/official-rules";
 import {
   applyKidsSuggestion,
   type BeltLevelInput,
+  blackEquivalenceText,
   classesValueText,
   degreeLimit,
   degreesValueText,
+  inactiveBeltText,
   isRegistrationOnly,
   levelsToRows,
   monthsValueText,
@@ -209,7 +211,7 @@ describe("linhas do formulário e JSON de save_belt_system", () => {
     });
   });
 
-  it("faixas vermelhas não têm graus; infantil aceita até 10", () => {
+  it("faixas depois da preta não têm graus a definir; infantil aceita até 10", () => {
     expect(degreeLimit("adults", "red")).toBe(0);
     expect(degreeLimit("adults", "black")).toBe(6);
     expect(degreeLimit("adults", "brown")).toBe(4);
@@ -217,7 +219,9 @@ describe("linhas do formulário e JSON de save_belt_system", () => {
     const res = rulesFormSchema("adults").safeParse({
       levels: levelsToRows([level(8, "red")]).map((r) => ({ ...r, maxDegrees: "1" })),
     });
-    expect(res.error?.issues[0]?.message).toBe("Esta faixa não tem graus.");
+    expect(res.error?.issues[0]?.message).toBe(
+      "Equivale ao 9º e ao 10º graus da preta: não há graus a definir.",
+    );
     expect(
       rulesFormSchema("kids").safeParse({
         levels: levelsToRows([level(3, "grey")]).map((r) => ({ ...r, maxDegrees: "10" })),
@@ -265,7 +269,22 @@ describe("textos da regra oficial e dos valores", () => {
     );
     expect(officialDegreesText(rule("adults", "blue"))).toBe("Até 4.");
     expect(officialDegreesText(rule("adults", "black"))).toBe("Até 6, só registro.");
-    expect(officialDegreesText(rule("adults", "red_white"))).toBe("Sem graus.");
+    // Depois da preta, a faixa já é um grau dela (art. 4.1.2): "Sem graus" era falso.
+    expect(officialDegreesText(rule("adults", "red_black"))).toBe("Equivale ao 7º grau da preta.");
+    expect(officialDegreesText(rule("adults", "red_white"))).toBe("Equivale ao 8º grau da preta.");
+    expect(officialDegreesText(rule("adults", "red"))).toBe(
+      "Equivale ao 9º e ao 10º graus da preta.",
+    );
+    // O texto acompanha a regra oficial: só as faixas com zero grau próprio equivalem a graus da preta.
+    for (const r of OFFICIAL_BELT_RULES)
+      expect(blackEquivalenceText(r.belt) !== "", r.belt).toBe(r.officialMaxDegrees === 0);
+  });
+
+  it("faixa fora de uso: no adulto, pular leva o selo da IBJJF (art. 1.2)", () => {
+    expect(inactiveBeltText("adults")).toBe(
+      "o aluno pula esta faixa, e a graduação sai com o selo Fora da regra da IBJJF",
+    );
+    expect(inactiveBeltText("kids")).toBe("o aluno pula esta faixa na próxima graduação");
   });
 
   it("valores da academia: zero ou vazio é sem critério", () => {

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   announcementText,
+  clearableRows,
+  clearMarksText,
+  clearStatus,
   closeListText,
   createRollSender,
   enqueue,
@@ -27,6 +30,7 @@ import {
   HUNG_ERROR,
   NETWORK_ERROR,
   type OutboxEntry,
+  refusedUnmarkedRows,
   retryEntries,
   type RollEntry,
   type RollEvent,
@@ -214,7 +218,7 @@ describe("rollReducer: toques e respostas", () => {
     });
     expect(rollSync(s)).toEqual({ pending: 0, failed: 1, unsure: 1 });
     // Sem resposta (pode estar no banco): o anúncio diz "sem confirmação", não "não foi salva".
-    expect(s.unannounced).toEqual({ saved: 0, failed: [], unsure: ["Ana"] });
+    expect(s.unannounced).toEqual({ saved: 0, cleared: 0, failed: [], unsure: ["Ana"] });
   });
 
   it("falha de requisição superada é ignorada; a nova decide", () => {
@@ -432,7 +436,7 @@ describe("rollReducer: anúncios", () => {
     expect(s.unannounced.saved).toBe(2);
     s = run(s, { type: "announce" });
     expect(s.announcement).toEqual({ text: "2 marcações salvas.", version: 1 });
-    expect(s.unannounced).toEqual({ saved: 0, failed: [], unsure: [] });
+    expect(s.unannounced).toEqual({ saved: 0, cleared: 0, failed: [], unsure: [] });
     // Nada novo: não anuncia de novo.
     expect(run(s, { type: "announce" })).toBe(s);
   });
@@ -444,6 +448,29 @@ describe("rollReducer: anúncios", () => {
       "3 marcações salvas. 2 marcações não foram salvas.",
     );
     expect(announcementText(0, [])).toBe("");
+    expect(announcementText(0, [], [], 1)).toBe("Marcação desfeita.");
+    expect(announcementText(1, ["Ana"], [], 3)).toBe(
+      "Marcação salva. 3 marcações desfeitas. Não foi possível salvar a marcação de Ana.",
+    );
+  });
+
+  it("marcação apagada é anunciada como desfeita, nunca como salva", () => {
+    const s = run(
+      initRollState({ main: [student("Ana", "present")], onLeave: [], dropIns: [], others: [] }),
+    );
+    const [ana] = groupRows(s, "main");
+    const cleared = run(
+      s,
+      { type: "request", request: 1, entries: [{ studentId: ana!.studentId, status: null }] },
+      {
+        type: "resolve",
+        entries: [{ studentId: ana!.studentId, status: null, request: 1 }],
+        result: ok,
+      },
+    );
+    expect(cleared.savedVersion).toBe(1);
+    expect(cleared.unannounced).toEqual({ saved: 0, cleared: 1, failed: [], unsure: [] });
+    expect(run(cleared, { type: "announce" }).announcement.text).toBe("Marcação desfeita.");
   });
 
   it("falha sem resposta é anunciada como sem confirmação, nunca como não salva (roll-ROLL3-07, ux-UX3-03)", () => {
@@ -948,7 +975,7 @@ describe("rollReducer: restore (a pessoa saiu da chamada e voltou)", () => {
     });
     expect(retryEntries(state)).toEqual([{ studentId: ana.studentId, status: "absent" }]);
     // O leitor de tela ouve a falha de novo (o texto antigo sai da região de anúncio).
-    expect(state.unannounced).toEqual({ saved: 0, failed: [], unsure: ["Ana"] });
+    expect(state.unannounced).toEqual({ saved: 0, cleared: 0, failed: [], unsure: ["Ana"] });
     expect(state.announcement).toEqual({ text: "", version: 1 });
   });
 
@@ -1000,7 +1027,7 @@ describe("rollReducer: restore (a pessoa saiu da chamada e voltou)", () => {
     });
     expect(row(state, ana)).toMatchObject({ saved: "present", shown: "present", sync: "idle" });
     expect(row(state, bia)).toMatchObject({ saved: "absent", shown: "absent", sync: "idle" });
-    expect(state.unannounced).toEqual({ saved: 0, failed: [], unsure: [] });
+    expect(state.unannounced).toEqual({ saved: 0, cleared: 0, failed: [], unsure: [] });
     expect(rollSync(state)).toEqual({ pending: 0, failed: 0, unsure: 0 });
   });
 
@@ -2087,9 +2114,10 @@ describe("requisição que passou do tempo-limite e continua no ar: hang e late 
       },
     );
     expect(row(parts, bia)).toMatchObject({ saved: "present", shown: "present", sync: "saved" });
+    // "Inativo" é a recusa de quem não tem marcação na aula: a presença que Ana tinha já saiu.
     expect(row(parts, ana)).toMatchObject({
       sync: "failed",
-      shown: "present",
+      shown: null,
       failure: { status: "absent", message: "Este aluno não pode.", unsure: false },
     });
   });
@@ -2344,6 +2372,49 @@ describe("avulso removido não volta com um retrato mais velho que a remoção (
     expect(back.rows[gil.studentId]).toMatchObject({ shown: "present", sync: "pending" });
   });
 
+  it("incluído de novo e recusado pelo banco: ao sair da tela, a remoção volta a valer", () => {
+    const s = run(
+      removed(),
+      {
+        type: "addDropIn",
+        request: 2,
+        student: {
+          id: gil.studentId,
+          fullName: gil.fullName,
+          registrationNumber: gil.registrationNumber,
+          minor: false,
+        },
+      },
+      {
+        type: "resolve",
+        entries: [entry(gil, "present", 2)],
+        result: refused("student_not_eligible"),
+      },
+      { type: "discardRow", studentId: gil.studentId },
+    );
+    expect(s.rows[gil.studentId]).toBeUndefined();
+    expect(s.removedAt).toEqual({ [gil.studentId]: T + 3_000 });
+    expect(run(s, { type: "restore", groups, renderedAt: T }).rows[gil.studentId]).toBeUndefined();
+  });
+
+  it("o retrato de antes da remoção já o traz na turma (matriculado em outro aparelho): fica na lista, sem a marcação", () => {
+    for (const enrolled of [
+      { main: [ana, gil], onLeave: [], dropIns: [], others: [] },
+      { main: [ana], onLeave: [gil], dropIns: [], others: [] },
+    ]) {
+      const back = run(removed(), {
+        type: "restore",
+        groups: enrolled,
+        renderedAt: T + 1_000,
+      });
+      expect(row(back, gil)).toMatchObject({ saved: null, shown: null, sync: "idle" });
+      expect(hasAnyMark(back)).toBe(false);
+      // Marcado de novo depois: o retrato mais novo manda.
+      const newer = run(back, { type: "rebase", groups: enrolled, renderedAt: T + 9_000 });
+      expect(row(newer, gil)).toMatchObject({ saved: "present", shown: "present" });
+    }
+  });
+
   it("remoção confirmada pelo resultado tardio também fica guardada", () => {
     const s = run(
       initRollState(groups, { renderedAt: T }),
@@ -2388,5 +2459,251 @@ describe("grupo Afastados com marcação que não foi salva (roll-ROLL2-04)", ()
     // (roll-ROLL3-07, ux-UX3-03); a linha diz qual é qual.
     expect(unsavedCountText(2)).toBe("2 marcações a conferir");
     expect(unsavedCountText(1)).toBe("1 marcação a conferir");
+  });
+});
+
+describe("desfazer marcações (chamada feita na aula errada)", () => {
+  const T = Date.parse("2026-12-18T21:00:00Z");
+  const ana = student("Ana", "present");
+  const bia = student("Bia");
+  const caio = student("Caio", "absent");
+  const davi = student("Davi", "excused", { studentStatus: "on_leave" });
+  const gil = student("Gil", null, { mark: { status: "present", dropIn: true } });
+  const hugo = student("Hugo", "absent", { studentStatus: "cancelled" });
+  const groups = { main: [ana, bia, caio], onLeave: [davi], dropIns: [gil], others: [hugo] };
+  const marked = [ana, caio, davi, gil, hugo];
+  const base = initRollState(groups, { renderedAt: T });
+
+  /** O que a tela faz depois de "Confirmar e desfazer". */
+  const undo = (state: RollState, request: number): RollEvent => ({
+    type: "request",
+    request,
+    entries: clearableRows(state).map(({ studentId }) => ({ studentId, status: null })),
+  });
+  const cleared = (students: RollStudent[], request: number, at = T + 3_000): RollEvent => ({
+    type: "resolve",
+    entries: students.map((s) => entry(s, null, request)),
+    result: { ok: true, saved: students.length, at },
+  });
+
+  it("apaga todos os grupos, na ordem da tela, e deixa quem não tem marcação", () => {
+    expect(clearableRows(base).map((r) => r.fullName)).toEqual([
+      "Ana",
+      "Caio",
+      "Davi",
+      "Gil",
+      "Hugo",
+    ]);
+  });
+
+  it("confirmado: ninguém tem marcação, e a aula já pode ser cancelada sem recarregar a página", () => {
+    const sent = run(base, undo(base, 1));
+    expect(clearStatus(sent)).toEqual({ kind: "pending", text: "Desfazendo as marcações…" });
+    // Já está sendo desfeita: não vai de novo, e cancelar ainda espera o banco confirmar.
+    expect(clearableRows(sent)).toEqual([]);
+    expect(hasAnyMark(sent)).toBe(true);
+
+    const done = run(sent, cleared(marked, 1));
+    expect(hasAnyMark(done)).toBe(false);
+    expect(clearableRows(done)).toEqual([]);
+    expect(clearStatus(done)).toEqual({ kind: "done", text: "Marcações desfeitas." });
+    expect(rollCounts(done)).toEqual({ present: 0, absent: 0, excused: 0, unmarked: 3 });
+    expect(run(done, { type: "announce" }).announcement.text).toBe("5 marcações desfeitas.");
+  });
+
+  it("quem é da turma continua na lista; o avulso e quem já tinha saído saem dela", () => {
+    const done = run(base, undo(base, 1), cleared(marked, 1));
+    expect(groupRows(done, "main").map((r) => r.fullName)).toEqual(["Ana", "Bia", "Caio"]);
+    expect(groupRows(done, "onLeave").map((r) => r.fullName)).toEqual(["Davi"]);
+    // O banco não aceita marcação nova do Hugo (cancelado): a linha dele não teria o que fazer aqui.
+    expect(groupRows(done, "dropIns")).toEqual([]);
+    expect(groupRows(done, "others")).toEqual([]);
+    expect(done.rows[hugo.studentId]).toBeUndefined();
+  });
+
+  it("um retrato mais velho que o desfazer não traz de volta quem saiu; o mais novo manda", () => {
+    const done = run(base, undo(base, 1), cleared(marked, 1));
+    for (const type of ["rebase", "restore"] as const) {
+      const back = run(done, { type, groups, renderedAt: T });
+      expect(hasAnyMark(back)).toBe(false);
+      expect(groupRows(back, "others")).toEqual([]);
+      expect(groupRows(back, "dropIns")).toEqual([]);
+    }
+    // Marcado de novo em outro aparelho, depois: o retrato mais novo traz os dois.
+    const newer = run(done, { type: "rebase", groups, renderedAt: T + 9_000 });
+    expect(groupRows(newer, "others").map((r) => r.fullName)).toEqual(["Hugo"]);
+    expect(groupRows(newer, "dropIns").map((r) => r.fullName)).toEqual(["Gil"]);
+  });
+
+  it("confirmado só pelo resultado tardio, também sai da lista e conta como desfeita", () => {
+    const s = run(
+      base,
+      undo(base, 1),
+      { type: "hang", entries: marked.map((student) => entry(student, null, 1)) },
+      {
+        type: "late",
+        entries: marked.map((student) => entry(student, null, 1)),
+        result: { ok: true, saved: 5, at: T + 30_000 },
+      },
+    );
+    expect(hasAnyMark(s)).toBe(false);
+    expect(s.rows[hugo.studentId]).toBeUndefined();
+    expect(s.unannounced).toMatchObject({ saved: 0, cleared: 5 });
+  });
+
+  it("sem conexão: as marcações voltam à tela, e a pessoa vê o que falta desfazer", () => {
+    const s = run(base, undo(base, 1), {
+      type: "resolve",
+      entries: marked.map((student) => entry(student, null, 1)),
+      result: fail(NETWORK_ERROR),
+    });
+    expect(clearStatus(s)).toEqual({
+      kind: "failed",
+      text: "Não deu para desfazer tudo. O aviso acima da lista diz o que falta.",
+    });
+    expect(failureSummary(s)).toMatchObject({ count: 5, retriable: 5 });
+    expect(clearableRows(s)).toHaveLength(5);
+    // "Tentar todas" apaga de novo, e não marca ninguém.
+    expect(retryEntries(s).every((e) => e.status === null)).toBe(true);
+  });
+
+  it("a falha diz o que a pessoa pediu: remover o avulso ou desfazer a marcação", () => {
+    const s = run(base, undo(base, 1), {
+      type: "resolve",
+      entries: marked.map((student) => entry(student, null, 1)),
+      result: fail(NETWORK_ERROR),
+    });
+    const title = (who: RollStudent) => failureTitle(row(s, who).failure!, row(s, who).group);
+    expect(title(ana)).toBe("Sem confirmação: Desfazer marcação.");
+    expect(title(hugo)).toBe("Sem confirmação: Desfazer marcação.");
+    expect(title(gil)).toBe("Sem confirmação: Remover avulso.");
+    expect(failureLabel("absent", "main")).toBe("Falta");
+  });
+
+  it("Tentar de novo num desfazer é um pedido novo (sem seq); no avulso e numa marcação, o mesmo seq", () => {
+    // Com o mesmo seq, o banco ignoraria o pedido se o primeiro tivesse chegado e a chamada fosse
+    // fechada depois: a falta do fechamento ficaria, e a tela diria que ela saiu.
+    const failed = run(base, undo(base, 1), {
+      type: "resolve",
+      entries: marked.map((student, i) => ({ ...entry(student, null, 1), seq: 40 + i })),
+      result: fail(NETWORK_ERROR),
+    });
+    expect(retryEntries(failed)).toEqual([
+      { studentId: ana.studentId, status: null },
+      { studentId: caio.studentId, status: null },
+      { studentId: davi.studentId, status: null },
+      { studentId: gil.studentId, status: null, seq: 43 },
+      { studentId: hugo.studentId, status: null },
+    ]);
+    const tapped = run(
+      base,
+      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(bia, "present", 1), seq: 40 }],
+        result: fail(NETWORK_ERROR),
+      },
+    );
+    expect(retryEntries(tapped)).toEqual([
+      { studentId: bia.studentId, status: "present", seq: 40 },
+    ]);
+  });
+
+  it("marcação a caminho também é desfeita: a mais nova da aba vale", () => {
+    const s = run(base, {
+      type: "request",
+      request: 1,
+      entries: [{ studentId: bia.studentId, status: "present" }],
+    });
+    expect(clearableRows(s).map((r) => r.fullName)).toContain("Bia");
+  });
+
+  it("requisição presa mais velha que o desfazer não segura 'Cancelar aula', nem traz a marcação de volta", () => {
+    const alone = initRollState({ main: [bia], onLeave: [], dropIns: [], others: [] });
+    const stuck = run(
+      alone,
+      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status: "absent" }] },
+      { type: "hang", entries: [entry(bia, "absent", 1)] },
+    );
+    // Presa e sem marcação na tela: ela ainda pode ser gravada, então também se desfaz.
+    expect(row(stuck, bia)).toMatchObject({ shown: null, hung: 1 });
+    expect(hasAnyMark(stuck)).toBe(true);
+    expect(clearableRows(stuck).map((r) => r.fullName)).toEqual(["Bia"]);
+
+    const undone = run(stuck, undo(stuck, 2), cleared([bia], 2));
+    expect(row(undone, bia)).toMatchObject({ shown: null, saved: null, hung: 1 });
+    expect(hasAnyMark(undone)).toBe(false);
+    expect(clearStatus(undone)?.kind).toBe("done");
+
+    const late = run(undone, { type: "late", entries: [entry(bia, "absent", 1)], result: ok });
+    expect(row(late, bia)).toMatchObject({ shown: null, saved: null, hung: 0 });
+    expect(hasAnyMark(late)).toBe(false);
+  });
+
+  it("falha recusada, sem nada gravado, só sai da tela; a sem confirmação vai ao banco", () => {
+    const alone = initRollState({ main: [ana, bia], onLeave: [], dropIns: [], others: [] });
+    const tap = (request: number): RollEvent => ({
+      type: "request",
+      request,
+      entries: [{ studentId: bia.studentId, status: "absent" }],
+    });
+    const no = run(alone, tap(1), {
+      type: "resolve",
+      entries: [entry(bia, "absent", 1)],
+      result: refused("student_not_eligible"),
+    });
+    expect(refusedUnmarkedRows(no).map((r) => r.fullName)).toEqual(["Bia"]);
+    expect(clearableRows(no).map((r) => r.fullName)).toEqual(["Ana"]);
+
+    const unsure = run(alone, tap(1), {
+      type: "resolve",
+      entries: [entry(bia, "absent", 1)],
+      result: fail(NETWORK_ERROR),
+    });
+    expect(refusedUnmarkedRows(unsure)).toEqual([]);
+    expect(clearableRows(unsure).map((r) => r.fullName)).toEqual(["Ana", "Bia"]);
+  });
+
+  it("aluno inativo com a remoção já gravada: a marcação antiga não volta como salva", () => {
+    // A página recarregou com a remoção no servidor: o retrato ainda traz a falta do Hugo, e a
+    // marcação guardada na aba sai de novo. O banco só recusa por "inativo" quem não tem marcação.
+    const s = run(
+      base,
+      { type: "request", request: 2, entries: [{ studentId: hugo.studentId, status: "absent" }] },
+      {
+        type: "resolve",
+        entries: [entry(hugo, "absent", 2)],
+        result: refused("student_not_eligible"),
+      },
+    );
+    expect(row(s, hugo)).toMatchObject({ saved: null, shown: null, sync: "failed" });
+    expect(row(s, hugo).failure).toMatchObject({ status: "absent", unsure: false });
+    // Outra recusa não diz o que o banco tem: a marcação da tela continua.
+    const closed = run(
+      base,
+      { type: "request", request: 2, entries: [{ studentId: hugo.studentId, status: "present" }] },
+      { type: "resolve", entries: [entry(hugo, "present", 2)], result: refused() },
+    );
+    expect(row(closed, hugo)).toMatchObject({ saved: "absent", shown: "absent", sync: "failed" });
+  });
+
+  it("marcar de novo depois de desfazer tira o 'Marcações desfeitas.' da tela", () => {
+    const done = run(base, undo(base, 1), cleared(marked, 1));
+    const again = run(done, {
+      type: "request",
+      request: 2,
+      entries: [{ studentId: bia.studentId, status: "present" }],
+    });
+    expect(clearStatus(again)).toBeNull();
+    expect(hasAnyMark(again)).toBe(true);
+  });
+
+  it("tocar de novo na mesma marcação continua sem desmarcar", () => {
+    expect(markTapAction(row(base, ana), "present")).toBe("none");
+  });
+
+  it("a confirmação diz quantas marcações vão ser apagadas", () => {
+    expect(clearMarksText(1)).toBe("A marcação desta aula vai ser apagada.");
+    expect(clearMarksText(12)).toBe("As 12 marcações desta aula vão ser apagadas.");
   });
 });

@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { hasPortalAccess } from "@/lib/auth/portal";
-import { isPlatformAdmin } from "@/lib/auth/session";
+import { checkPlatformAdmin } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
 import { ROLE_LABELS } from "@/lib/permissions/roles";
 
@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Minhas academias" };
 export default async function AcademiesPage() {
   const [academies, admin, portal] = await Promise.all([
     getMyAcademies(),
-    isPlatformAdmin(),
+    checkPlatformAdmin(),
     hasPortalAccess(),
   ]);
 
@@ -48,6 +48,7 @@ export default async function AcademiesPage() {
               <Beltinho
                 pose="duvida"
                 decorative
+                small
                 className="justify-self-center [--beltinho-size:8rem] sm:[--beltinho-size:10rem]"
               />
               <div className="grid gap-3 text-center sm:text-left">
@@ -56,7 +57,7 @@ export default async function AcademiesPage() {
                 </h2>
                 <p className="text-muted-foreground text-base text-pretty">
                   O acesso acontece por convite. Peça ao responsável pela sua academia um link de
-                  convite enviado para o e-mail desta conta.
+                  convite feito para o e-mail desta conta.
                 </p>
                 {admin || portal ? (
                   <div className="mt-1 flex flex-wrap justify-center gap-3 sm:justify-start">

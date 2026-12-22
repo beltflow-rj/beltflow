@@ -31,7 +31,9 @@ function absencesText({ absent, excused }: RollLiveCounts): string {
 /**
  * Mensagem do destaque. Nada na aula cancelada, na lista vazia nem com falha à vista (o aviso de
  * falha já fala por ela). Chamada fechada: o resultado. Aberta e com todos marcados e salvos:
- * "Chamada em dia". Senão, quantos já têm marcação.
+ * "Chamada em dia". Senão, quantos já têm marcação. Enquanto está aberta, diz que falta fechar e o
+ * que isso muda: a falta de quem ficou sem marcação só nasce ao fechar, e a frequência só conta a
+ * aula fechada.
  */
 export function rollHighlight({
   counts,
@@ -68,7 +70,7 @@ export function rollHighlight({
       eyebrow: "Chamada em dia",
       title: presentTitle,
       description: canEdit
-        ? `${absencesText(counts)} Agora é só fechar a chamada.`
+        ? `${absencesText(counts)} Agora é só fechar a chamada, para a aula contar na frequência.`
         : absencesText(counts),
       pose: "oss",
       tone: "orange",
@@ -78,7 +80,7 @@ export function rollHighlight({
     eyebrow: "Chamada aberta",
     title: `${total - unmarked} de ${total} ${total === 1 ? "marcado" : "marcados"}`,
     description: canEdit
-      ? "Toque em Presente, Falta ou Justificada. Cada toque já fica salvo."
+      ? "Cada toque em Presente, Falta ou Justificada já fica salvo. No fim da aula, feche a chamada: quem ficou sem marcação leva falta."
       : "A equipe do tatame está registrando a presença.",
     pose: "guarda",
     tone: "navy",

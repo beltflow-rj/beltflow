@@ -9,13 +9,15 @@ import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { cancelInvoiceAction, recordPaymentAction } from "@/features/finance/actions";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
-import { PAYMENT_FIELDS, REASON_FIELDS } from "@/lib/finance/form-data";
+import { PAYMENT_FIELDS, type PaymentResult, REASON_FIELDS } from "@/lib/finance/form-data";
 import { formatBRL } from "@/lib/finance/money";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { FINANCE_LIMITS, PAYMENT_METHODS } from "@/lib/validations/finance";
 
+import { useRefresh, useRequestId } from "../use-request-id";
 import { FinanceSheet } from "./finance-sheet";
 import {
+  billAgainText,
   CANCEL_NEEDS_REVERSAL_TEXT,
   centsToInput,
   type InvoiceRowActions,
@@ -27,6 +29,7 @@ import {
 export type InvoiceActionsInvoice = {
   id: string;
   studentName: string;
+  studentArchived: boolean;
   /** "dezembro de 2026". */
   monthLabel: string;
   amountCents: number;
@@ -63,9 +66,6 @@ function firstErrorField(
  */
 export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const [sheet, setSheet] = useState<"pay" | "cancel" | null>(null);
-  // Id do envio, novo a cada abertura da folha: um reenvio do mesmo formulário não grava outro
-  // pagamento (record_payment devolve o já gravado).
-  const [requestId, setRequestId] = useState("");
   const payFormRef = useRef<HTMLFormElement>(null);
   const cancelFormRef = useRef<HTMLFormElement>(null);
   const payTriggerRef = useRef<HTMLButtonElement>(null);
@@ -73,10 +73,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const resultRef = useRef<HTMLDivElement>(null);
   const ids = useId();
 
-  const [payState, payAction, payPending] = useActionState<
-    ActionState<{ paymentId: string }>,
-    FormData
-  >(
+  const [payState, payAction, payPending] = useActionState<ActionState<PaymentResult>, FormData>(
     settledAction(
       (prev, formData) => recordPaymentAction(slug, invoice.id, prev, formData),
       PAYMENT_FIELDS,
@@ -91,6 +88,8 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
     initialActionState,
   );
 
+  const { requestId, renew } = useRequestId(payState);
+  const refresh = useRefresh();
   const payError = useFormError(
     payState,
     useCallback(() => firstErrorField(payFormRef.current, payState, PAYMENT_FIELDS), [payState]),
@@ -105,7 +104,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
 
   // O resultado de sucesso fica na linha até a folha ser aberta de novo. A folha fecha sozinha
   // quando o estado que chegou é um sucesso que ainda não foi visto.
-  const [seenPay, setSeenPay] = useState<ActionState<{ paymentId: string }>>(payState);
+  const [seenPay, setSeenPay] = useState<ActionState<PaymentResult>>(payState);
   const [seenCancel, setSeenCancel] = useState<ActionState>(cancelState);
   const paySucceeded = payState.status === "success" && payState !== seenPay;
   const cancelSucceeded = cancelState.status === "success" && cancelState !== seenCancel;
@@ -113,7 +112,7 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const cancelOpen = sheet === "cancel" && !cancelSucceeded;
 
   function openPay() {
-    setRequestId(crypto.randomUUID());
+    renew();
     payError.dismiss();
     setSeenPay(payState);
     setSeenCancel(cancelState);
@@ -130,6 +129,9 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   /** A folha fechou (Fechar, Voltar, Esc ou sucesso): o foco volta para um lugar que existe. */
   function closed(kind: "pay" | "cancel") {
     setSheet(null);
+    // Depois de um erro, o envio pode ter sido gravado ou a mensalidade pode ter mudado: a lista se
+    // atualiza agora, e não com a folha aberta, que sairia da tela com a mensagem.
+    if ((kind === "pay" ? payError : cancelError).error) refresh();
     const succeeded = kind === "pay" ? paySucceeded : cancelSucceeded;
     const trigger = kind === "pay" ? payTriggerRef.current : cancelTriggerRef.current;
     // Depois do sucesso o botão pode sumir (mensalidade paga ou cancelada): o foco vai à mensagem.
@@ -294,7 +296,8 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
               {money(invoice.amountCents)}.
             </p>
             <p>
-              Ela continua na lista como cancelada e sai do previsto do mês. Não dá para desfazer.
+              Ela continua na lista como cancelada e sai do previsto do mês. Não dá para desfazer.{" "}
+              {billAgainText(invoice.studentArchived)}
             </p>
           </>
         }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { BeltColor } from "@/lib/graduation/official-rules";
 import {
+  beltBefore,
   beltLockText,
   durationText,
   exactDegreeValue,
@@ -26,6 +28,37 @@ describe("latestActiveGraduation: a que pode ser anulada", () => {
   it("tudo anulado ou vazio: nenhuma", () => {
     expect(latestActiveGraduation([{ id: "a", voidedAt: "2026-01-01T00:00:00Z" }])).toBeNull();
     expect(latestActiveGraduation([])).toBeNull();
+  });
+});
+
+describe("beltBefore: a faixa que o aluno tinha na aprovação", () => {
+  const entry = (belt: BeltColor, approvedAt: string, voidedAt: string | null = null) => ({
+    belt,
+    approvedAt,
+    voidedAt,
+  });
+  const purple = entry("purple", "2026-01-10T12:00:00Z");
+
+  it("a do registro que valia, e nenhuma na primeira confirmação", () => {
+    const brown = entry("brown", "2026-12-10T12:00:00Z");
+    expect(beltBefore(brown, [brown, purple])).toBe("purple");
+    expect(beltBefore(purple, [brown, purple])).toBeNull();
+  });
+
+  it("registro anulado só conta se ainda valia no dia", () => {
+    const wrong = entry("brown", "2026-02-01T12:00:00Z", "2026-02-02T12:00:00Z");
+    // Anulado antes da nova aprovação: vale o de antes dele.
+    const again = entry("brown", "2026-02-03T12:00:00Z");
+    expect(beltBefore(again, [again, wrong, purple])).toBe("purple");
+    // Anulado depois: naquele dia a faixa era a dele.
+    const black = entry("black", "2026-02-01T18:00:00Z", "2026-02-02T11:00:00Z");
+    expect(beltBefore(black, [black, wrong, purple])).toBe("brown");
+  });
+
+  it("a anulada de data maior, aprovada depois, não passa na frente", () => {
+    const later = entry("black", "2026-03-01T12:00:00Z", "2026-03-02T12:00:00Z");
+    const brown = entry("brown", "2026-02-01T12:00:00Z");
+    expect(beltBefore(brown, [later, brown, purple])).toBe("purple");
   });
 });
 

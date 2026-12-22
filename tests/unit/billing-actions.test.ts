@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Sprint 09a — as Server Actions da cobrança da BeltFlow (src/features/billing/actions.ts):
-// - só a equipe BeltFlow (isPlatformAdmin aqui; platform_admins no banco): sem ela, nada vai ao banco;
+// - só a equipe BeltFlow (checkPlatformAdmin aqui; platform_admins no banco): sem ela, nada vai ao banco;
 // - a academia vem SEMPRE do slug da URL, resolvido no servidor: academy_id no formulário é ignorado;
 // - os ids de fatura e de pagamento vêm do bind (id inválido nem vai ao banco) e precisam ser da
 //   academia da URL (SEG-B1: carrega as faturas dela e confere);
 // - "Gerar faturas" tem a prévia (nada grava) e o aviso diz quais academias receberam fatura;
 // - dinheiro vai em centavos inteiros; os erros do banco saem traduzidos.
+// Revisão antes do piloto: pôr em piloto, mudar a data do piloto (cada uma confere a situação antes,
+// porque a função do banco é a mesma) e o id do envio do pagamento.
 
 const ACADEMY = {
   id: "11111111-0000-4000-8000-000000000001",
@@ -27,6 +29,12 @@ const mocks = vi.hoisted(() => ({
   resolved: [] as string[],
   invoiceLoads: [] as string[],
   invoices: [] as { id: string; payments: { id: string }[] }[],
+  subscriptionLoads: [] as string[],
+  subscription: null as {
+    storedStatus: string;
+    pilotUntil: string | null;
+    trialEndsOn?: string | null;
+  } | null,
   preview: [] as {
     academyId: string;
     name: string;
@@ -50,7 +58,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u", email: "", fullName: "" }),
-  isPlatformAdmin: async () => mocks.platformAdmin,
+  checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
 vi.mock("@/lib/data/platform-billing", () => ({
   resolvePlatformAcademy: async (slug: string) => {
@@ -60,6 +68,10 @@ vi.mock("@/lib/data/platform-billing", () => ({
   platformAcademyInvoices: async (academyId: string) => {
     mocks.invoiceLoads.push(academyId);
     return academyId === ACADEMY.id ? mocks.invoices : [];
+  },
+  platformAcademySubscription: async (academyId: string) => {
+    mocks.subscriptionLoads.push(academyId);
+    return academyId === ACADEMY.id ? mocks.subscription : null;
   },
   previewPlatformInvoices: async (period: string, academyId: string | null) => {
     mocks.previewCalls.push([period, academyId]);
@@ -78,7 +90,10 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const actions = await import("@/features/billing/actions");
 const { translateDbError } = await import("@/lib/errors");
-const { billingToday } = await import("@/lib/billing/domain");
+const { billingToday, formatBillingDate, pilotUntilMax } = await import("@/lib/billing/domain");
+
+/** A última data que o banco aceita para o fim do piloto. */
+const PILOT_UNTIL = pilotUntilMax(billingToday());
 
 const idle = { status: "idle" as const };
 
@@ -107,6 +122,8 @@ beforeEach(() => {
   mocks.resolved = [];
   mocks.invoiceLoads = [];
   mocks.invoices = [{ id: INVOICE, payments: [{ id: PAYMENT }] }];
+  mocks.subscriptionLoads = [];
+  mocks.subscription = { storedStatus: "trial", pilotUntil: null };
   mocks.preview = [];
   mocks.previewCalls = [];
   mocks.previewFails = false;
@@ -116,28 +133,42 @@ beforeEach(() => {
 const ACADEMY_CASES = [
   {
     name: "setAcademyPlanAction",
-    run: (fd: FormData) => actions.setAcademyPlanAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.setAcademyPlanAction(slug, idle, fd),
     fields: { planId: PLAN, reason },
     rpc: "set_academy_plan",
     args: { p_academy_id: ACADEMY.id, p_plan_id: PLAN, p_reason: reason },
   },
   {
     name: "extendTrialAction",
-    run: (fd: FormData) => actions.extendTrialAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.extendTrialAction(slug, idle, fd),
     fields: { days: "7", reason },
     rpc: "extend_trial",
     args: { p_academy_id: ACADEMY.id, p_days: 7, p_reason: reason },
   },
   {
+    name: "startAcademyPilotAction",
+    run: (slug: string, fd: FormData) => actions.startAcademyPilotAction(slug, idle, fd),
+    fields: { until: PILOT_UNTIL, reason },
+    rpc: "start_academy_pilot",
+    args: { p_academy_id: ACADEMY.id, p_until: PILOT_UNTIL, p_reason: reason },
+  },
+  {
+    name: "changePilotDateAction",
+    run: (slug: string, fd: FormData) => actions.changePilotDateAction(slug, idle, fd),
+    fields: { until: PILOT_UNTIL, reason },
+    rpc: "start_academy_pilot",
+    args: { p_academy_id: ACADEMY.id, p_until: PILOT_UNTIL, p_reason: reason },
+  },
+  {
     name: "endAcademyPilotAction",
-    run: (fd: FormData) => actions.endAcademyPilotAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.endAcademyPilotAction(slug, idle, fd),
     fields: { to: "trial", reason },
     rpc: "end_academy_pilot",
     args: { p_academy_id: ACADEMY.id, p_to: "trial", p_reason: reason },
   },
   {
     name: "setSubscriptionDiscountAction",
-    run: (fd: FormData) => actions.setSubscriptionDiscountAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.setSubscriptionDiscountAction(slug, idle, fd),
     fields: { discountKind: "fixed", discountValue: "20,00", discountUntil: "2099-12-31", reason },
     rpc: "set_subscription_discount",
     args: {
@@ -150,51 +181,57 @@ const ACADEMY_CASES = [
   },
   {
     name: "setSubscriptionTermsAction",
-    run: (fd: FormData) => actions.setSubscriptionTermsAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.setSubscriptionTermsAction(slug, idle, fd),
     fields: { dueDay: "10", graceDays: "5", notes: "" },
     rpc: "set_subscription_terms",
     args: { p_academy_id: ACADEMY.id, p_due_day: 10, p_grace_days: 5, p_notes: null },
   },
   {
     name: "suspendAcademyAction",
-    run: (fd: FormData) => actions.suspendAcademyAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.suspendAcademyAction(slug, idle, fd),
     fields: { reasonCode: "non_payment", note: "" },
     rpc: "suspend_academy",
     args: { p_academy_id: ACADEMY.id, p_reason_code: "non_payment", p_note: null },
   },
   {
     name: "reactivateAcademyAction",
-    run: (fd: FormData) => actions.reactivateAcademyAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.reactivateAcademyAction(slug, idle, fd),
     fields: { reason },
     rpc: "reactivate_academy",
     args: { p_academy_id: ACADEMY.id, p_reason: reason },
   },
   {
     name: "cancelAcademySubscriptionAction",
-    run: (fd: FormData) => actions.cancelAcademySubscriptionAction(ACADEMY.slug, idle, fd),
+    run: (slug: string, fd: FormData) => actions.cancelAcademySubscriptionAction(slug, idle, fd),
     fields: { reason },
     rpc: "cancel_academy_subscription",
     args: { p_academy_id: ACADEMY.id, p_reason: reason },
   },
   {
     name: "cancelPlatformInvoiceAction",
-    run: (fd: FormData) => actions.cancelPlatformInvoiceAction(ACADEMY.slug, INVOICE, idle, fd),
+    run: (slug: string, fd: FormData) =>
+      actions.cancelPlatformInvoiceAction(slug, INVOICE, idle, fd),
     fields: { reason },
     rpc: "cancel_platform_invoice",
     args: { p_invoice_id: INVOICE, p_reason: reason },
   },
   {
     name: "voidPlatformPaymentAction",
-    run: (fd: FormData) => actions.voidPlatformPaymentAction(ACADEMY.slug, PAYMENT, idle, fd),
+    run: (slug: string, fd: FormData) => actions.voidPlatformPaymentAction(slug, PAYMENT, idle, fd),
     fields: { reason },
     rpc: "void_platform_payment",
     args: { p_payment_id: PAYMENT, p_reason: reason },
   },
 ] as const;
 
-describe.each(ACADEMY_CASES)("$name", ({ run, fields, rpc, args }) => {
+describe.each(ACADEMY_CASES)("$name", ({ name, run, fields, rpc, args }) => {
+  beforeEach(() => {
+    if (name === "changePilotDateAction")
+      mocks.subscription = { storedStatus: "pilot", pilotUntil: null };
+  });
+
   it("chama a RPC com a academia do slug (nunca a do formulário) e revalida", async () => {
-    const state = await run(form({ ...fields }));
+    const state = await run(ACADEMY.slug, form({ ...fields }));
     expect(state.status).toBe("success");
     expect(mocks.resolved).toEqual([ACADEMY.slug]);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(rpc, args);
@@ -206,13 +243,13 @@ describe.each(ACADEMY_CASES)("$name", ({ run, fields, rpc, args }) => {
 
   it("sem ser da equipe BeltFlow, nada vai ao banco", async () => {
     mocks.platformAdmin = false;
-    const state = await run(form({ ...fields }));
+    const state = await run(ACADEMY.slug, form({ ...fields }));
     expect(state).toEqual({ status: "error", message: translateDbError({ message: "forbidden" }) });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("slug de academia inexistente: não encontrada, nada vai ao banco", async () => {
-    const state = await callWithSlug(rpc, "outra-academia", form({ ...fields }));
+    const state = await run("outra-academia", form({ ...fields }));
     expect(state.status).toBe("error");
     expect(state.message).toBe(translateDbError({ message: "not_found" }));
     expect(mocks.rpc).not.toHaveBeenCalled();
@@ -220,40 +257,157 @@ describe.each(ACADEMY_CASES)("$name", ({ run, fields, rpc, args }) => {
 
   it("erro do banco sai traduzido, com os valores de volta", async () => {
     mocks.rpcResult = { data: null, error: { message: "platform_status_transition_invalid" } };
-    const state = await run(form({ ...fields }));
+    const state = await run(ACADEMY.slug, form({ ...fields }));
     expect(state.status).toBe("error");
     expect(state.message).toBe(translateDbError({ message: "platform_status_transition_invalid" }));
     expect(state.values).toBeDefined();
   });
 });
 
-/** A mesma ação do caso, com outro slug no bind. */
-function callWithSlug(rpc: string, slug: string, fd: FormData) {
-  switch (rpc) {
-    case "set_academy_plan":
-      return actions.setAcademyPlanAction(slug, idle, fd);
-    case "extend_trial":
-      return actions.extendTrialAction(slug, idle, fd);
-    case "end_academy_pilot":
-      return actions.endAcademyPilotAction(slug, idle, fd);
-    case "set_subscription_discount":
-      return actions.setSubscriptionDiscountAction(slug, idle, fd);
-    case "set_subscription_terms":
-      return actions.setSubscriptionTermsAction(slug, idle, fd);
-    case "suspend_academy":
-      return actions.suspendAcademyAction(slug, idle, fd);
-    case "reactivate_academy":
-      return actions.reactivateAcademyAction(slug, idle, fd);
-    case "cancel_academy_subscription":
-      return actions.cancelAcademySubscriptionAction(slug, idle, fd);
-    case "cancel_platform_invoice":
-      return actions.cancelPlatformInvoiceAction(slug, INVOICE, idle, fd);
-    case "void_platform_payment":
-      return actions.voidPlatformPaymentAction(slug, PAYMENT, idle, fd);
-    default:
-      throw new Error(rpc);
-  }
-}
+describe("piloto: pôr em piloto e mudar a data", () => {
+  const start = (fields: Record<string, string>) =>
+    actions.startAcademyPilotAction(ACADEMY.slug, idle, form(fields));
+  const change = (fields: Record<string, string>) =>
+    actions.changePilotDateAction(ACADEMY.slug, idle, form(fields));
+  const today = billingToday();
+  const refused = translateDbError({ message: "platform_status_transition_invalid" });
+  const inPilot = (pilotUntil: string | null) => {
+    mocks.subscription = { storedStatus: "pilot", pilotUntil };
+  };
+
+  it("o aviso diz até quando; sem data, vai null e o aviso diz que não tem fim", async () => {
+    expect((await start({ until: PILOT_UNTIL, reason })).message).toBe(
+      `Academia em piloto até ${formatBillingDate(PILOT_UNTIL)}.`,
+    );
+    expect((await start({ until: "", reason })).message).toBe(
+      "Academia em piloto, sem data de fim.",
+    );
+    inPilot(null);
+    expect((await change({ until: PILOT_UNTIL, reason })).message).toBe(
+      `Piloto até ${formatBillingDate(PILOT_UNTIL)}.`,
+    );
+    inPilot(PILOT_UNTIL);
+    expect((await change({ until: "", reason })).message).toBe("Piloto sem data de fim.");
+    expect(mocks.rpc.mock.calls).toEqual(
+      [PILOT_UNTIL, null, PILOT_UNTIL, null].map((until) => [
+        "start_academy_pilot",
+        { p_academy_id: ACADEMY.id, p_until: until, p_reason: reason },
+      ]),
+    );
+  });
+
+  it("pôr em piloto não troca a data de quem outra pessoa já pôs (tela velha)", async () => {
+    for (const [pilotUntil, until] of [
+      [PILOT_UNTIL, ""],
+      [PILOT_UNTIL, today],
+      [null, PILOT_UNTIL],
+    ] as const) {
+      inPilot(pilotUntil);
+      const state = await start({ until, reason });
+      expect(state, `${pilotUntil} e "${until}"`).toEqual({
+        status: "error",
+        message: refused,
+        values: { until, reason },
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // A assinatura conferida é a da academia do slug, nunca a do formulário.
+    expect(new Set(mocks.subscriptionLoads)).toEqual(new Set([ACADEMY.id]));
+  });
+
+  it("já em piloto até essa data: é o reenvio de uma resposta perdida, e nada grava de novo", async () => {
+    inPilot(PILOT_UNTIL);
+    expect(await start({ until: PILOT_UNTIL, reason })).toEqual({
+      status: "success",
+      message: `Academia em piloto até ${formatBillingDate(PILOT_UNTIL)}.`,
+    });
+    inPilot(null);
+    expect(await start({ until: "", reason })).toEqual({
+      status: "success",
+      message: "Academia em piloto, sem data de fim.",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidated).toContain(`/platform/academies/${ACADEMY.slug}/subscription`);
+  });
+
+  it("fora do piloto, quem decide se dá para pôr é o banco", async () => {
+    const situations = ["trial", "active", "suspended", "cancelled", null];
+    for (const storedStatus of situations) {
+      // A data de um piloto que já acabou continua guardada: não conta como estar em piloto.
+      mocks.subscription = storedStatus ? { storedStatus, pilotUntil: PILOT_UNTIL } : null;
+      await start({ until: PILOT_UNTIL, reason });
+    }
+    expect(mocks.rpc).toHaveBeenCalledTimes(situations.length);
+  });
+
+  it("data que já passou não vai ao banco e marca o campo", async () => {
+    for (const send of [start, change]) {
+      const state = await send({ until: "2020-01-31", reason });
+      expect(state.fieldErrors?.until).toEqual([
+        translateDbError({ message: "platform_pilot_until_invalid" }),
+      ]);
+      expect(state.values).toEqual({ until: "2020-01-31", reason });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("academia com fatura: a recusa do banco diz o que fazer", async () => {
+    mocks.rpcResult = { data: null, error: { message: "platform_pilot_has_invoices" } };
+    const state = await start({ until: "", reason });
+    expect(state.status).toBe("error");
+    expect(state.message).toBe(translateDbError({ message: "platform_pilot_has_invoices" }));
+  });
+
+  it("mudar a data não traz de volta quem já saiu do piloto (tela velha)", async () => {
+    for (const subscription of [
+      { storedStatus: "active", pilotUntil: PILOT_UNTIL },
+      { storedStatus: "trial", pilotUntil: null },
+      { storedStatus: "suspended", pilotUntil: PILOT_UNTIL },
+      null,
+    ]) {
+      mocks.subscription = subscription;
+      const state = await change({ until: today, reason });
+      expect(state.status, subscription?.storedStatus).toBe("error");
+      expect(state.message).toBe(refused);
+      expect(state.values).toEqual({ until: today, reason });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // A assinatura conferida é a da academia do slug, nunca a do formulário.
+    expect(new Set(mocks.subscriptionLoads)).toEqual(new Set([ACADEMY.id]));
+  });
+
+  it("a mesma data (ou sem data de novo) não grava e diz que nada mudou", async () => {
+    for (const pilotUntil of [PILOT_UNTIL, null]) {
+      inPilot(pilotUntil);
+      expect(await change({ until: pilotUntil ?? "", reason })).toEqual({
+        status: "success",
+        message: "O fim do piloto já era esse. Nada mudou.",
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("estender o teste com a tela velha", () => {
+  const extend = (seen: Record<string, string>) =>
+    actions.extendTrialAction(ACADEMY.slug, idle, form({ days: "7", reason, ...seen }));
+
+  it("com o fim que a tela mostrava, estende", async () => {
+    mocks.subscription = { storedStatus: "trial", pilotUntil: null, trialEndsOn: "2027-01-10" };
+    expect((await extend({ trialEndsOn: "2027-01-10" })).status).toBe("success");
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("o fim já mudou (o envio anterior gravou): recusa, diz o fim de agora e não soma de novo", async () => {
+    mocks.subscription = { storedStatus: "trial", pilotUntil: null, trialEndsOn: "2027-01-17" };
+    for (const seen of [{ trialEndsOn: "2027-01-10" }, {}] as Record<string, string>[]) {
+      const state = await extend(seen);
+      expect(state).toMatchObject({ status: "error", values: { days: "7", reason } });
+      expect(state.message).toContain("agora é 17/01/2027");
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
 
 describe("validação antes do banco", () => {
   it("motivo vazio não vai ao banco e marca o campo", async () => {
@@ -339,6 +493,7 @@ describe("recordPlatformPaymentAction", () => {
 
   it("valor em centavos inteiros, data de hoje (São Paulo) e o id do pagamento de volta", async () => {
     mocks.rpcResult = { data: PAYMENT, error: null };
+    mocks.invoices = [{ id: INVOICE, payments: [] }];
     const today = billingToday();
     const state = await actions.recordPlatformPaymentAction(
       ACADEMY.slug,
@@ -357,8 +512,72 @@ describe("recordPlatformPaymentAction", () => {
       p_paid_on: today,
       p_method: "pix",
       p_reference: null,
+      p_request_id: null,
     });
     expectNoFormAcademy();
+  });
+
+  it("o id do envio vai junto: repetir o mesmo formulário manda o mesmo id", async () => {
+    mocks.rpcResult = { data: PAYMENT, error: null };
+    const requestId = "44444444-0000-4000-8000-000000000001";
+    for (let attempt = 0; attempt < 2; attempt++)
+      await actions.recordPlatformPaymentAction(
+        ACADEMY.slug,
+        INVOICE,
+        idle,
+        form({ ...payment, paidOn: billingToday(), requestId }),
+      );
+    expect(mocks.rpc.mock.calls.map(([, args]) => args.p_request_id)).toEqual([
+      requestId,
+      requestId,
+    ]);
+  });
+
+  it("id do envio malformado é recusado, com o que foi digitado de volta", async () => {
+    const paidOn = billingToday();
+    const state = await actions.recordPlatformPaymentAction(
+      ACADEMY.slug,
+      INVOICE,
+      idle,
+      form({ ...payment, paidOn, requestId: "1 or 1=1" }),
+    );
+    expect(state.status).toBe("error");
+    expect(state.values).toEqual({ ...payment, paidOn });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reenvio de um pagamento já gravado diz isso, e não que registrou outro", async () => {
+    mocks.rpcResult = { data: PAYMENT, error: null };
+    mocks.invoices = [{ id: INVOICE, payments: [{ id: PAYMENT }] }];
+    const state = await actions.recordPlatformPaymentAction(
+      ACADEMY.slug,
+      INVOICE,
+      idle,
+      form({ ...payment, paidOn: billingToday() }),
+    );
+    expect(state).toEqual({
+      status: "success",
+      message: "Este pagamento já estava registrado. Nada foi gravado em dobro.",
+      data: { paymentId: PAYMENT },
+    });
+  });
+
+  it("id do envio recusado: a folha sabe e a página não se atualiza com ela aberta", async () => {
+    mocks.rpcResult = { data: null, error: { message: "payment_request_mismatch" } };
+    const paidOn = billingToday();
+    const state = await actions.recordPlatformPaymentAction(
+      ACADEMY.slug,
+      INVOICE,
+      idle,
+      form({ ...payment, paidOn }),
+    );
+    expect(state).toEqual({
+      status: "error",
+      message: translateDbError({ message: "payment_request_mismatch" }),
+      values: { ...payment, paidOn },
+      data: { requestRefused: true },
+    });
+    expect(mocks.revalidated).toEqual([]);
   });
 
   it("valor acima do saldo vai para o campo do valor", async () => {

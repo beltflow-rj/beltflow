@@ -30,11 +30,14 @@ import { createClient } from "@/lib/supabase/server";
 
 const MY_ERROR = "Falha ao carregar as suas mensagens.";
 const PLATFORM_ERROR = "Falha ao carregar as mensagens.";
+/** O que a tela e o filtro "Página" usam quando a mensagem veio sem a página de origem. */
+const NO_PAGE_PATH = "/";
 
 export type SupportMessage = {
   id: string;
   kind: SupportKind;
   body: string;
+  /** A página de origem. "/" quando a mensagem foi gravada sem ela. */
   pagePath: string;
   status: SupportStatus;
   createdAt: string;
@@ -54,7 +57,9 @@ const myRowSchema = z.object({
   id: dbUuid,
   kind: z.enum(SUPPORT_KINDS),
   body: z.string(),
-  page_path: z.string(),
+  // O banco aceita nulo (send_support_message grava nulo sem o caminho). A linha vale mesmo assim:
+  // recusar uma só derrubaria a lista inteira (parseRows confere todas).
+  page_path: z.string().nullable(),
   status: z.enum(SUPPORT_STATUSES),
   created_at: dbTimestamp,
 });
@@ -81,7 +86,7 @@ export async function mySupportMessages(academyId: string): Promise<SupportMessa
       id: row.id,
       kind: row.kind,
       body: row.body,
-      pagePath: row.page_path,
+      pagePath: row.page_path ?? NO_PAGE_PATH,
       status: row.status,
       createdAt: row.created_at,
     }))
@@ -104,7 +109,7 @@ export async function platformSupportMessages(
       authorEmail: row.author_email || null,
       kind: row.kind,
       body: row.body,
-      pagePath: row.page_path,
+      pagePath: row.page_path ?? NO_PAGE_PATH,
       status: row.status,
       createdAt: row.created_at,
       statusChangedAt: row.status_changed_at,

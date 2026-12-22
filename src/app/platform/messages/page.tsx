@@ -24,7 +24,7 @@ import {
   type SupportKind,
   type SupportStatus,
 } from "@/features/support/schemas";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { SUBSCRIPTION_STATUS_LABELS, type SubscriptionStatus } from "@/lib/billing/domain";
 import { platformAcademiesOverview } from "@/lib/data/platform-billing";
 import { type PlatformSupportMessage, platformSupportMessages } from "@/lib/data/support";
@@ -171,7 +171,7 @@ function MessageItem({
  */
 export default async function PlatformMessagesPage({ searchParams }: Props) {
   await requireUser(PATH);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const sp = await searchParams;
   const rawStatus = first(sp.situacao);

@@ -35,7 +35,7 @@ Plano: `docs/sprints/SPRINT_02_PLAN.md`, seção 11.
 | D-S2-4 | Menor de 18 anos só fica ativo com responsável legal vinculado | Só aviso na tela | Proteção de menores (LGPD) e cobrança correta | Regra no banco, calculada no fuso da academia; a tela explica e desabilita a opção |
 | D-S2-5 | Sem CPF, RG, dados médicos, gênero e endereço do aluno | Cadastro completo | Minimização (LGPD) | O CPF pode voltar no financeiro, se for necessário para cobrança |
 | D-S2-6 | Faixa e grau **declarados** no cadastro até a Sprint 04 | Esperar o módulo de graduação | O piloto precisa cadastrar quem já treina | Campo `declared_belt`/`declared_degree`; não é graduação oficial |
-| D-S2-7 | Foto do aluno já nesta sprint, privada e opcional | Deixar para depois | Ajuda o professor a reconhecer o aluno | Bucket privado, URL assinada curta, financeiro sem acesso |
+| D-S2-7 | Foto do aluno já nesta sprint, privada e opcional | Deixar para depois | Ajuda o professor a reconhecer o aluno | Bucket privado, URL assinada curta (desde 22/12/2026, rota do próprio app sem link: na nuvem a rede de entrega podia manter a cópia além do prazo), financeiro sem acesso |
 | D-S2-8 | Importação de planilha fica para antes do piloto, depois da entrevista | Fazer agora | O formato da planilha do mestre ainda é desconhecido (D10) | Fora do escopo da Sprint 02 |
 | D-S2-9 | Registro mínimo de ciência de uso dos dados no cadastro | Termo completo | O texto final depende da revisão jurídica | Grava versão, autor e data; texto atual marcado como provisório (`2026-12-provisorio`) |
 
@@ -158,7 +158,7 @@ A revisão em 4 lentes, com verificação adversarial, confirmou 1 achado médio
 | Professor ligado a acesso | Só acessos de dono, admin ou professor |
 | E-mail | `CHECK` mais estrito, que fecha injeção de parâmetros em links `mailto:` (`?bcc=`), com até 254 caracteres |
 | Versão do texto de ciência | Formato curto e controlado, sem texto livre |
-| Grau sem faixa; matrícula antes do nascimento | Recusados pelo banco. A matrícula no futuro é recusada na ação, no fuso da academia |
+| Grau sem faixa; matrícula antes do nascimento | Recusados pelo banco. A matrícula no futuro é recusada na ação, no fuso da academia; na importação, também no banco (revisão geral, 22/12/2026) |
 | "Responsável legal" ao vincular | Começa desmarcado: a pessoa precisa afirmar que quem está vinculando é responsável legal |
 | Lista de responsáveis enviada à ficha | Só `id` e um rótulo (nome e telefone), não o diretório com e-mails |
 | Página da lista além da última | Redireciona para a última página válida, sem erro |
@@ -342,8 +342,9 @@ A terceira revisão (3 lentes, com um teste de modelo de milhões de passos sobr
 ## Decisões técnicas da Sprint 07b (ADRs, 19/12/2026)
 ### ADR-0010 — Chave de serviço isolada para o formulário público (D-S7-8)
 - **Contexto:** o formulário de aula experimental do site é anônimo. Se o `anon` gravasse direto, o limite por IP dependeria de cabeçalhos que quem chama a API controla.
-- **Decisão:** o formulário posta para uma rota do servidor (`/a/<slug>/interesse`), que aplica honeypot, tempo mínimo, origem, tamanho e Zod, calcula o HMAC do IP (`LEAD_IP_HMAC_SECRET`; IPv6 por /64; na Vercel, `x-vercel-forwarded-for`) e chama `submit_public_lead`. Essa função só pode ser executada pela `service_role`. A chave (`SUPABASE_SECRET_KEY`) aparece num único arquivo `server-only` (`src/lib/public/lead-intake.ts`), com cliente sem sessão, e só chama essa função. Um teste estático falha se outro arquivo citar a chave ou se o arquivo chamar outra coisa.
+- **Decisão:** o formulário posta para uma rota do servidor (`/a/<slug>/interesse`), que aplica honeypot, tempo mínimo, origem, tamanho e Zod, calcula o HMAC do IP (`LEAD_IP_HMAC_SECRET`; IPv6 por /64; na Vercel, `x-real-ip`, como a revisão da 07b fixou) e chama `submit_public_lead`. Essa função só pode ser executada pela `service_role`. A chave (`SUPABASE_SECRET_KEY`) aparece num único arquivo `server-only` (`src/lib/public/lead-intake.ts`), com cliente sem sessão, e só chama essa função. Um teste estático falha se outro arquivo citar a chave ou se o arquivo chamar outra coisa.
 - **Consequência:** a frase "nenhuma chave secreta usada" do SECURITY deixa de valer; se a chave vazar, ela ignora o RLS em tudo. Alternativa de menor privilégio (um papel do Postgres só com `execute` nessa função, por conexão direta) fica registrada para quando houver infraestrutura para outra conexão.
+- **Atualização (22/12/2026, revisão geral antes do piloto):** a migration `20270101000100` tirou da chave todo acesso a tabelas e deixou só quatro funções. Vazada, ela não lê mais cadastro, presença nem mensalidade pela API de dados, mas ainda abre a administração das contas de login e os arquivos do Storage. A alternativa de menor privilégio continua registrada.
 
 ### ADR-0011 — Site público sem sessão e sem cache compartilhado (D-S7-7, complemento da ADR-0003)
 - **Decisão:** `/a/*` usa um cliente Supabase sem cookies (sempre `anon`, inclusive para quem da equipe esteja logado), fica fora da renovação de sessão no proxy (nenhum `Set-Cookie`), é renderizado a cada pedido (`connection()`) e responde `Cache-Control: no-store` (`next.config.ts`). A leitura passa só por `public_site`, a única função que o `anon` executa.
@@ -395,9 +396,9 @@ O fundador autorizou seguir o plano durante a noite sem consulta. Detalhes em `d
 | Elegibilidade nos avisos | A parte cara (o cálculo da Sprint 04) não roda na abertura de qualquer página: em produção, na rodada da madrugada; no local, uma vez por dia quando o dono ou um aprovador abre as Ações. Um aluno que fica pronto no meio do dia aparece no dia seguinte |
 | Certificado pendente | Só para graduações dos últimos 90 dias |
 | Um aviso por episódio de ausência | O leve vira "possível abandono" no mesmo aviso; dispensado ou silenciado também sobe e volta a aparecer |
-| Dias sem treino | Contam da última presença **ou** da última volta a ativo, o que for mais recente (a volta de afastamento não abre "possível abandono" na hora) |
+| Dias sem treino | Contam da última presença **ou** da última volta a ativo ou do arquivo, o que for mais recente (a volta de afastamento não abre "possível abandono" na hora) |
 | Fechamentos | "Feito" quando houve ação e a condição acabou; "resolvido" sem ação; "expirado" quando o assunto deixou de existir (fatura cancelada, graduação anulada, interessado apagado, turma arquivada); o dispensado não reabre no mesmo fato (mensalidade, interessado) |
-| Novas matrículas | A volta de afastamento **não** conta; a volta de inativo ou cancelado conta (rematrícula) |
+| Novas matrículas | A volta de afastamento **não** conta; a volta de inativo ou cancelado conta (rematrícula). A data de quem já entrou ativo passou a ser a da matrícula (R8, revisão geral) |
 | Retenção | Aluno arquivado sai na data do arquivamento |
 | Reengajamento e recebido após lembrete | Ações com menos de 14 dias ficam "em observação", fora do denominador |
 | Ação num aviso de interessado | Não move o interessado no CRM; a etapa continua sendo do CRM |
@@ -527,7 +528,7 @@ Detalhes em `docs/sprints/SPRINT_10C.md`, seção 3.
 Plano em `docs/sprints/SPRINT_10B_PLAN.md`, **aprovado pelo fundador com todas as recomendações** ("Aprovo com todas").
 | # | Decisão |
 |---|---|
-| D-10b-1 | Dois projetos no Supabase: `beltflow-prod` (plano pago, backup diário) e `beltflow-dev` (gratuito, prévias da Vercel); preços conferidos no dia |
+| D-10b-1 | Dois projetos no Supabase: `beltflow-prod` (plano pago, backup diário) e `beltflow-dev` (gratuito, prévias da Vercel); preços conferidos no dia. *Nota de 22/12/2026: no Supabase o plano é da organização, então são duas organizações próprias, uma Pro e uma Free. A decisão não muda* |
 | D-10b-2 | E-mail pelo Resend com domínio próprio verificado (é preciso um domínio antes do piloto) |
 | D-10b-3 | Prazo do token de acesso: 30 minutos |
 | D-10b-4 | Monitoramento no piloto: logs da Vercel e o código do erro da 10a, sem conta nova; reavaliar depois do primeiro mês |
@@ -539,8 +540,141 @@ Plano em `docs/sprints/SPRINT_10B_PLAN.md`, **aprovado pelo fundador com todas a
 Detalhes em `docs/sprints/SPRINT_10B.md`.
 | Tema | Decisão |
 |---|---|
-| Link dos e-mails | Continua o `{{ .ConfirmationURL }}` do Supabase (o mesmo caminho de hoje, coberto pelo E2E). No dia, testar abrindo em outro aparelho; se falhar, trocar pelo link direto do app (`token_hash`) |
-| Senhas e dados reais no dia | Os comandos que pedem a senha do banco e a restauração dos dados reais rodam no terminal do fundador; Claude só lê o resumo |
+| Link dos e-mails | ~~Continua o `{{ .ConfirmationURL }}` do Supabase~~. **Superada em 22/12/2026 pela R15** (revisão antes do piloto): os modelos levam o `token_hash` direto para o app, e a página abre em qualquer aparelho com um botão |
+| Senhas e dados reais no dia | Os comandos que alcançam o banco e a restauração dos dados reais rodam no terminal do fundador; Claude só lê o resumo. *Nota de 22/12/2026: o CLI usa o login, não a senha; cada sessão termina com `unlink` e `logout`* |
 | Restauração de teste | No banco local (que já tem o esquema pelas migrations); se o Auth da nuvem for mais novo, num projeto descartável, nunca no `beltflow-dev` |
 | Arquivos do Storage | Fora do backup do banco; no piloto, baixar pelo painel uma vez por mês; rotina automática depois |
 | Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` estava quebrada; refeita em 22/12/2026 com `npm run brand:png`) |
+
+## Revisão geral antes do piloto (decisões tomadas sem o fundador, 22/12/2026, **para o fundador confirmar**)
+O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir permissão para nada"). Relatório e a tabela dos achados: `docs/sprints/PRE_PILOT_REVIEW.md`. **As que mudam o que o mestre e a equipe veem** vêm primeiro.
+
+| # | Tema | Decisão | Por quê | Se você disser não |
+|---|---|---|---|---|
+| R1 | Frequência | Só conta aula com a **chamada fechada**. As presenças de aula aberta continuam valendo para a graduação e para a última presença | Aula aberta com um presente dava 100% de frequência e escondia quem faltou | Volta a contar aula aberta |
+| R2 | Aviso "Sem treinar" | Mantém 7 e 15 dias, e passa a exigir **pelo menos uma aula perdida** da turma do aluno | Quem treina uma vez por semana era avisado toda semana, e no recesso a academia inteira viraria "possível abandono" | Prazo de 8 dias em Configurações, sem a regra nova |
+| R3 | Aula cancelada | Dono, administrador e professor (na janela dele) podem **reabrir** | Cancelar por engano não tinha volta, e a aula extra no mesmo horário devolvia a cancelada | Só o texto avisando que não tem volta |
+| R4 | Marcações da chamada | Botão **"Desfazer marcações"** na chamada que ainda pode ser editada | Sem ele, aula aberta na turma errada não podia ser cancelada | Desfazer uma a uma |
+| R5 | Mensalidade nova | Do mês atual ou do seguinte, **nunca nasce vencida**: se o vencimento já passou, vale 7 dias a partir de hoje, mesmo que caia no começo do mês seguinte | Todo aluno que entrava depois do dia de vencimento já nascia inadimplente. É a regra que você confirmou para as faturas da BeltFlow | Vencer no último dia do mês, sem passar dele |
+| R6 | Mensalidade cancelada | Deixa de travar o mês. Gerar de novo para quem teve a do mês cancelada pede **confirmação à parte** | Cancelar uma mensalidade errada impedia cobrar o mês certo | Só criar pela tela do aluno |
+| R7 | Plano ligado errado | **Anular a ligação**, com motivo, enquanto não houver mensalidade valendo. Só dono e financeiro. Se só a data saiu errada, corrige-se o **último dia** do plano anterior, sempre para antes | Não tinha conserto no mês em que começou | Continua sem saída |
+| R8 | "Novas matrículas" | Contam na **data de matrícula** da ficha; quem veio da planilha **sem** essa data não conta | A importação da base inteira virava "110 matrículas novas" no mês em que o piloto mede o resultado | Voltar a contar pela data do cadastro |
+| R9 | Aluno repetido | Cadastro manual e conversão de interessado **avisam** quando já existe ficha com o mesmo nome e nascimento, e pedem confirmação. Não bloqueia | A mesma pessoa ficava com duas matrículas e dois históricos | Sem aviso |
+| R10 | Responsável com o mesmo e-mail | É **a mesma pessoa** na academia: vincular o segundo filho reaproveita a ficha | A família não conseguia aceitar o segundo convite do portal | Uma ficha por filho |
+| R11 | Parentesco | Dono e administrador **corrigem** o parentesco e a marca de responsável legal | O erro só saía desvinculando, e o último responsável de um menor não pode ser desvinculado | Continua sem edição |
+| R12 | Convite do dono | A plataforma pode **gerar outro**, só enquanto a academia não tem dono ativo | Link perdido, vencido ou e-mail errado deixava o mestre do lado de fora, sem saída pelo app | Só pelo banco |
+| R13 | Convites pendentes | Os da **equipe** caem quando quem convidou **sai da equipe** (ou é rebaixado, no que não pode mais gerir). Os do **portal** continuam: são presos ao e-mail do cadastro | Um administrador removido voltava pelo convite que ele mesmo criou | Continuam valendo por 7 dias |
+| R14 | Portal na academia suspensa ou encerrada | A leitura **continua** | É o que a D-S9-5 aprovou; o código fazia o contrário | Portal fora do ar na suspensão |
+| R15 | Link do e-mail | Abre uma página do app com **um botão**, em qualquer aparelho | O link antigo só funcionava no navegador do cadastro, e o antivírus do e-mail podia gastá-lo antes da pessoa | Voltar ao link direto do Supabase |
+| R16 | Duas pessoas editando a mesma ficha | Quem salva com a tela velha é **avisado**, e nada é gravado por cima | O e-mail corrigido voltava ao antigo, e a conta do portal era desligada | A última gravação vence |
+| R17 | Exclusão a pedido do titular | Existe como **ferramenta de operador**, fora do app: some o que identifica a pessoa, ficam os fatos da academia sem nome. O certificado que valia é cancelado, a mensalidade em aberto fica para a academia decidir, e "Removido a pedido" entra onde o banco exige um motivo. Vira a quarta condição para entrar dado real | Os termos do portal prometem isso desde o primeiro dia | Risco aceito por escrito, com prazo |
+| R18 | Academia em piloto | A plataforma ganha **"Colocar em piloto"**: sem cobrança e sem aviso de limite | O plano da 09a previa, e nenhuma academia nova conseguia chegar lá | Teste de 90 dias |
+| R19 | Faixa adulta fora de uso | A academia pode tirar uma faixa de uso, mas **pular essa faixa sai da regra da IBJJF**: pede justificativa e leva o selo, e o aluno não aparece como pronto para a seguinte. No infantil nada muda | A ordem das faixas e os tempos mínimos do adulto são da IBJJF; desligar a roxa fazia azul virar marrom "dentro da regra" | Desligar a faixa volta a liberar a seguinte |
+
+**Detalhes de R1 a R8 que o mestre pode notar:**
+- **R1:** a aula com a chamada aberta sai dos percentuais até alguém fechar, inclusive nos meses passados. No Início do dono e do administrador, chamadas abertas de outros dias (últimos 7) vêm antes do aviso mais urgente das Ações; a de hoje vem primeiro.
+- **R2:** quem ficou sem turma no meio do período passa a valer por qualquer aula da academia a partir do dia seguinte, porque pela turma antiga nunca mais teria aviso. A aula só existe para o aviso quando alguém abre a chamada dela. Desarquivar recomeça a contagem. O aviso dispensado só volta aos 15 dias se o aluno perdeu aula.
+- **R3:** o professor reabre até 48 horas depois do fim da aula; dono e administrador, sempre. Aula com a chamada fechada continua sem poder ser cancelada.
+- **R4:** "Desfazer marcações" vale também na chamada fechada que ainda pode ser corrigida; ela continua fechada, e quem fica sem marcação não leva falta.
+- **R6:** "Gerar de novo" vale para todos os que tiveram a mensalidade do mês cancelada, com os nomes na tela; não dá para escolher um só. Vale só para as que a tela mostrou: se outra foi cancelada nesse meio-tempo, nada é gerado e a lista se atualiza.
+- **Pagamento enviado de novo** depois de uma resposta perdida diz que já estava registrado e não grava outro. Se o valor mudou ou o primeiro foi estornado, é recusado; fechar e abrir o formulário permite registrar outro.
+- **R8:** a data de matrícula igual ao dia da importação também não conta, porque no banco os dois casos são iguais. Corrigir a data na ficha resolve. O cartão Alunos da Visão geral continua mostrando quantas fichas têm data de matrícula no mês, inclusive essas: no mês da importação, ele pode ser maior que o número de Resultados.
+
+**Técnicas e de texto** (nenhuma muda o que o mestre faz):
+| Tema | Decisão |
+|---|---|
+| Chave de serviço | Só alcança quatro funções do banco (ADR-0010, atualização) |
+| Data do piloto | É um combinado, não um prazo: quando passa, nada muda sozinho. A equipe BeltFlow vê o aviso na lista e na assinatura, e encerra ou muda a data |
+| Piloto e fatura | Não convivem: qualquer fatura não cancelada, mesmo paga, impede pôr em piloto. Estender o teste para outro mês cancela a fatura em aberto do mês anterior; fatura com pagamento é sempre decisão da equipe |
+| Gerar faturas, estender o teste e pôr em piloto | Uma espera a outra: as três pegam a mesma trava, uma só para todas as academias. Antes, no mesmo instante, sobrava uma fatura no piloto ou duas mensalidades depois da extensão. Travar só a assinatura também acertava a conta, mas as sessões se travavam entre si (41 impasses em 2.482 transações; com a trava única, nenhum em 8.719) |
+| Reenvio de um pagamento da assinatura que já foi cancelado | Recusado. Devolver o cancelado diria "registrado" sem gravar nada, e gravar outro desfaria o cancelamento sem ninguém pedir |
+| "Colocar em piloto" numa tela velha | Se a academia já está em piloto com outra data, é recusado, com o pedido de atualizar a página. Com a mesma data, vale como reenvio. Duas pessoas confirmando no mesmo instante ainda podem trocar a data, e o histórico guarda as duas |
+| Motivo das mudanças da assinatura | Só a equipe BeltFlow lê. O dono vê no Histórico que houve um motivo, nunca o texto |
+| Serviço de login fora do ar | É reconhecido pelo código do erro (sem código, 0, 402 e 5xx). A tela diz que a senha pode estar certa; "Esqueci minha senha" nunca conta se a conta existe, e o motivo vai só para o log |
+| Link de confirmação vencido | A saída é "Esqueci minha senha": manda outro link, confirma o e-mail e pede uma senha nova. "Criar conta" de novo também manda outro link, mas o Supabase ignora a senha digitada na segunda vez; por isso, ao confirmar, o app tira de uso a senha do primeiro cadastro, que pode ser de outra pessoa, e pede uma nova. Não há botão de reenviar |
+| Cadastro repetido antes de confirmar | O app reconhece pelo intervalo de mais de 10 s entre a criação da conta e o e-mail de confirmação. A pessoa passa por um passo a mais ("crie agora a senha que você vai usar") e recebe dois avisos de senha trocada. Quem se cadastra uma vez só não vê nada disso |
+| Limite de e-mails no cadastro | Responde como sucesso, porque só acontece com e-mail sem conta e contaria quem não tem. A frase é a mesma para todos e não promete o e-mail |
+| Senha que já vazou em outro site | Com a proteção do Supabase ligada (plano Pro), a tela diz isso, e não que a senha é fraca |
+| Mesmo envio de pagamento com outro valor | Recusado, com o pedido de conferir a mensalidade antes |
+| Notas do interessado que vira aluno | Somem na matrícula, com aviso antes de salvar: são sobre a conversa da venda e ficavam para sempre |
+| Textos provisórios (cadastro, portal e site) | Texto publicado não muda: mudou uma palavra, entra versão nova, e a antiga fica guardada, porque é a que alguém confirmou. Um teste guarda o resumo de cada uma |
+| Exportação | Diz tudo o que não vai no arquivo (15 itens). Arquivos novos (turmas, planos, campeonatos) são a pergunta P6 |
+| Foto do aluno | Sai por uma rota do app, sem link que outra pessoa possa guardar. Nada fica guardado no aparelho: a foto é baixada de novo a cada visita |
+| Casal que divide o e-mail | Mesmo e-mail é a mesma pessoa (R10): a segunda pessoa entra com outro e-mail ou só com o telefone. A tela explica |
+| Dois responsáveis do mesmo aluno com nome idêntico | São tratados como reenvio. Se forem pessoas diferentes, completa-se o nome de uma delas |
+| Corrigir o parentesco | Desfaz a conferência daquele vínculo: no portal, a pessoa deixa de ver aquele aluno até a academia conferir de novo |
+| Graus na branca e nas infantis | De 0 a 10 em todo formulário, o limite do banco. O app aceitava só 4, e a ficha importada com 5 graus travava |
+| Cópias de segurança no computador do fundador | Prazo **proposto** de 30 dias (`docs/OPERATIONS.md`) |
+| Academia suspensa | Não dá para tirar a foto (continua como a 09a decidiu), e desvincular o único responsável legal de um menor ativo ou com foto exige reativar antes |
+| Exportação | A tela e o LEIAME listam tudo o que não vai no arquivo; CSV novo fica para você decidir. A hora dos arquivos usa o fuso da academia, nunca o do servidor |
+| Quarentena do site | "Descartar todos" não é pedido de titular e segue a regra de somente leitura da suspensa. Apagar **um** interessado e desvincular responsável continuam valendo |
+| Ligação errada com um plano | Anula-se, não se apaga nem se edita: a linha fica com quem, quando e motivo. Só sem mensalidade viva, para nenhum valor cobrado ou recebido apontar para uma ligação anulada. Anular não reabre o plano que a troca encerrou |
+| Último dia de um plano encerrado | Só se antecipa, nunca para antes de um mês já cobrado. Para o aluno ficar mais tempo, liga-se de novo a partir do dia seguinte. A tela só oferece a correção no último plano encerrado e sem plano atual, para não abrir um mês sem plano no meio. As datas continuam sem teto: dá para agendar uma troca mais à frente |
+| Nome que assina o certificado | Continua sendo a cópia do dia da graduação (P3). O nome aparece antes de aprovar e de confirmar. Para corrigir um nome errado: acertar a ficha em Professores, anular a graduação e aprovar de novo |
+| Certificado com o serviço de arquivos fora do ar | Abre uma página pedindo para tentar em alguns minutos, em vez de sair sem o logotipo da academia |
+| Data da graduação no passado | Os destinos, a idade e os selos são os daquela data. O botão espera a conferência; sem resposta, avisa e deixa seguir, e o banco confere no envio |
+| Parentesco na planilha | Vale só para quem está na coluna "Responsável". Quem vem das colunas da mãe ou do pai entra como "Responsável legal": o parentesco de uma pessoa não vai para a ficha com o nome ou o telefone de outra |
+| Criança que veio de um interessado | Conta em "Novas matrículas" na data de matrícula, como o adulto. Vale a hora dos registros, não o texto do motivo, que a exclusão a pedido apaga |
+| Formulário sem resposta do servidor | A tela diz que o envio pode ter sido gravado e pede para conferir antes de repetir, em vez de mandar só tentar de novo |
+| App atualizado com a aba aberta | "O BeltFlow foi atualizado. Recarregue a página", em vez de culpar a internet |
+| Toque em lista, aba, filtro ou mês | Enquanto a página nova não chega, um fio no alto da tela mostra que o toque pegou (4G fraco) |
+| Erro em formulário longo | A tela rola até o primeiro campo com erro ou até a mensagem; antes ela nascia fora da tela do celular |
+| Passo de confirmar numa academia suspensa, pelo teclado | O foco vai para o aviso "nada pode ser salvo", em vez de se perder no começo da página |
+| Voltar do Android com o menu ou o "Fale com a BeltFlow" aberto | Fecha a folha, sem sair da página. O texto escrito no "Fale com a BeltFlow" fica guardado até ser enviado |
+| Site da academia suspensa ou encerrada | A tela do site diz que ele está fora do ar e por quê; antes dizia "No ar" |
+| Procura de chaves nos commits | Verificador do próprio repositório (`scripts/scan-secrets.mjs`), num passo do CI, em vez do gitleaks. Não baixa nada e não manda o código a ninguém; a configuração padrão do gitleaks não tem regra para as chaves do Supabase. **Custo:** conhece menos serviços, e serviço novo pede regra nova. O gitleaks, com versão e resumo conferidos, continua possível como segunda camada |
+| Chave que entrou num commit | Deixa o CI vermelho até ser trocada no painel do serviço e registrada em `RESOLVED` (`scripts/lib/secret-rules.mjs`), com o motivo |
+| Node da produção | Fixo no 24 (`engines: 24.x`), o mesmo do CI. Subir de versão é trocar o `.nvmrc` e o `engines` juntos; um teste cobra |
+| Envio de teste do formulário do site | O `cloud:smoke` só manda com `--site`, uma vez, com dados fictícios e para um endereço que não existe: o banco recusa antes de gravar |
+| Tema escuro | O app continua seguindo o aparelho, e o desenho próprio do escuro continua para depois. Agora todo texto dá para ler nos dois temas: medido com o axe-core em todas as telas do dono, do aluno, do site e da plataforma |
+| Funções abertas pela API | A lista esperada é um arquivo do repositório (`docs/SECURITY_ADVISOR.md`), gerado do banco. O CI compara a cada PR: função aberta por engano aparece pelo nome, e função nova pede regravar o arquivo |
+| Função nova que grava | Só passa no CI com um teste em que alguém de outra academia é recusado. Quem cobra é o catálogo do banco, não a lembrança de quem escreveu |
+
+**Perguntas que ficaram para você** (nada foi feito; o app segue como está):
+| # | Pergunta | Hoje | Minha recomendação |
+|---|---|---|---|
+| P1 | **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum | Nada | Aceite na tela do convite, com o texto do advogado. No piloto, em papel |
+| P2 | **Desfazer uma importação inteira.** Coluna ligada errada em 100 alunos se conserta ficha por ficha | Só um a um | Depois do piloto. Até lá, importar **três alunos primeiro**, conferir as fichas e só então mandar a planilha toda. A prévia passa a mostrar telefone, e-mail e data de matrícula |
+| P3 | **Nome que assina o certificado.** Sai como estava no dia da graduação (regra que você aprovou). Corrigir a ficha do professor não muda os certificados antigos | A cópia do dia | Usar o nome atual da ficha da mesma pessoa, mantendo a faixa e o grau do dia |
+| P4 | **Sistema mensal de graus infantis** (11 graus), o terceiro que a IBJJF sugere | O app preenche o trimestral e o quadrimestral, e diz que existe o terceiro | Perguntar ao mestre se ele usa |
+| P5 | **Novo aceite quando os termos do portal mudarem** | O aceite antigo continua valendo | Decidir com o advogado |
+| P6 | **Mais arquivos na exportação** (campeonatos, avisos, histórico) | A tela e o LEIAME dizem o que não vai | Depois do piloto, se a academia pedir |
+| P7 | **Tirar a foto de um aluno com a academia suspensa.** Pode ser um pedido do responsável (LGPD) | Recusado; a equipe BeltFlow precisa reativar antes | Aceitar **só a remoção** da foto na suspensa, como já acontece com desvincular o responsável. Mudança pequena no banco |
+
+## Sprint 10d — Turma, plano e faixa a partir da planilha (decisões tomadas sem o fundador, 22/12/2026, **para o fundador confirmar**)
+O fundador foi dormir com "siga todo o trabalho! sem me pedir permissão para nada", depois de ler que esta sprint seguiria com as opções recomendadas no plano (`docs/sprints/SPRINT_10D_PLAN.md`). Relatório: `docs/sprints/SPRINT_10D.md`.
+
+| # | Tema | Decisão | Por quê | Se você disser não |
+|---|---|---|---|---|
+| D-10d-1 | Por onde entram a turma e o plano | Pelas **colunas da planilha**, com a etapa "Turmas e planos", que liga cada nome uma vez | O mestre traduz cinco nomes de turma, e não 120 alunos | Telas de lote na turma e no Financeiro |
+| D-10d-2 | Enviar a planilha de novo | **Completa só o que falta** e mostra na prévia; nunca troca o que já existe | Serve para a coluna esquecida, para o administrador (que não liga planos) e para o menor que ganhou responsável depois | Volta a pular quem já existe |
+| D-10d-3 | Primeiro mês de cobrança | Uma pergunta por planilha, com **"a partir do mês que vem"** marcado | Quem já pagou este mês não nasce devendo | Cobrar sempre a partir deste mês |
+| D-10d-4 | Marcar na lista de faixas | **Um por um**, sem "marcar todos" | Cada faixa é uma decisão do mestre | Botão "Marcar os desta página" |
+| D-10d-5 | Data que a planilha não trouxe | O mestre **digita**; o app não sugere nada | Data inventada faria o aluno parecer pronto antes da hora | Usar a data de matrícula |
+| D-10d-6 | Quando | **Antes** do dia da nuvem | A importação acontece no primeiro dia do piloto | Fazer à mão no começo do piloto |
+| D-10d-7 | "Trancado" na planilha | Entra como **Afastado**, na turma e sem plano | Quem trancou não paga, mas volta para a mesma turma | Entrar como inativo |
+| D-10d-8 | Reenviar para quem não tem faixa | Completa a **faixa** de quem não tem e as **datas** só de quem tem a mesma faixa na ficha | Data de uma faixa não vale para outra | Reenvio não mexe em faixa |
+| D-10d-9 | Corrigir a faixa na ficha | **Apaga** as datas que vieram da planilha | Elas eram da faixa antiga | Manter as datas |
+
+Da tela **Conferir faixas**:
+| Tema | Decisão |
+|---|---|
+| Dois passos | "Confirmar marcados" só confere e abre a frase final; "Confirmar N faixas" grava. Um Enter a mais não confirma ninguém |
+| Tudo ou nada | Um aluno com erro, e nenhuma faixa é gravada. O motivo aparece na linha, e o que foi marcado e digitado continua lá |
+| Quem fica de fora | O próprio registro e o de um filho não têm caixa: outra pessoa confirma. Quem precisa de justificativa ou de escolher a faixa vai para a página do aluno |
+| 20 por página, 50 por envio | O banco recusa mais de 50 de uma vez |
+| Rascunho | O que foi marcado e não gravado vive só na memória da aba: abrir uma ficha e voltar não perde; recarregar perde |
+| Ficha mudada | Se a faixa ou o grau mudou depois que a lista abriu, nada é gravado, e a linha pede para conferir de novo |
+| Dois toques seguidos | O botão que grava só liga 600 ms depois que a frase final abre |
+| Dono sem ficha de professor com faixa | Vê a lista, mas não confirma: a tela manda cadastrar a própria ficha antes |
+
+Da **importação**:
+| Tema | Decisão |
+|---|---|
+| Qual situação vale | A da **ficha**, não a da planilha. Afastado ganha a turma e nunca o plano; quando volta a ativo, reenviar a planilha liga o plano |
+| Ficha inativa, cancelada ou arquivada | Com turma ou plano na linha, não recebe nada, e a linha diz por quê |
+| Duas fichas iguais | Com o mesmo nome e nascimento, nunca são completadas: o app não escolhe por você |
+| Turma ou plano errado em uma linha | Recusa a planilha inteira |
+| Desconto e bolsa | A tela lista quem tem valor diferente do preço do plano. Antes de gerar as mensalidades, anule a ligação na ficha e ligue de novo com o desconto |
+| Administrador | Importa turma, faixa e datas. Plano, só o dono liga |
+| Grau sem data | A data do último grau só entra se o grau da planilha for igual ao da ficha |

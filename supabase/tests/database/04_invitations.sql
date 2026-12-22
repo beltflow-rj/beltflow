@@ -1,6 +1,6 @@
 -- Convites: criação pelo Super Admin, aceite vinculado ao e-mail confirmado, token de uso único.
 begin;
-select plan(15);
+select plan(16);
 
 select tests.create_user('99999999-9999-4999-8999-999999999999', 'root@beltflow.test');
 insert into public.platform_admins (user_id) values ('99999999-9999-4999-8999-999999999999');
@@ -51,14 +51,23 @@ select is(
 select results_eq(
   $$ select role::text from public.academy_memberships where user_id = '11111111-1111-4111-8111-111111111111' $$,
   array['owner'], 'Mestre agora é dono');
-select throws_ok(
-  $$ select public.accept_invitation((select token from t_tokens where name = 'owner')) $$,
-  'P0001', 'invitation_closed', 'Token não pode ser reutilizado');
+-- Revisão antes do piloto: a resposta do primeiro aceite pode se perder, e a mesma conta tenta de novo.
+select is(
+  public.accept_invitation((select token from t_tokens where name = 'owner')),
+  'academia-do-mestre', 'Aceitar de novo pela mesma conta devolve a academia, sem erro');
 select throws_ok(
   $$ select token_hash from public.academy_invitations $$,
   '42501', null, 'Dono não consegue ler token_hash');
 
+reset role;
+select tests.authenticate_as('66666666-6666-4666-8666-666666666666');
+select throws_ok(
+  $$ select public.accept_invitation((select token from t_tokens where name = 'owner')) $$,
+  'P0001', 'invitation_closed', 'Token não pode ser reutilizado por outra conta');
+
 -- Dono convida professor ------------------------------------------------------
+reset role;
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select lives_ok(
   $$ insert into t_tokens select 'prof', public.create_invitation(
        (select id from public.academies where slug = 'academia-do-mestre'), 'professor@beltflow.test', 'instructor') $$,

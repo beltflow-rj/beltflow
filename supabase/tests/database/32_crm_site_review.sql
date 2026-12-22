@@ -168,13 +168,13 @@ select ok((select count(*) = 2 and bool_or(not suspected_spam) from public.leads
   'C17: a deduplicação ignora a quarentena (lead novo na lista)');
 
 -- D. Consentimento -------------------------------------------------------------------------------
-select is(private.site_consent_versions(), array['2026-12-site-provisorio']::text[], 'D1: lista das versões conhecidas');
+select is(private.site_consent_versions(), array['2026-12-site-provisorio', '2026-12-site-provisorio-2']::text[], 'D1: lista das versões conhecidas');
 select pg_temp.as_service();
 select throws_ok($$ select public.submit_public_lead('rev-f', pg_temp.p('Versao Velha', '20980000010')
   || '{"consent_text_version": "v-site"}', pg_temp.h('f-7')) $$,
   'P0001', 'lead_consent_required', 'D2: versão desconhecida do consentimento é recusada');
 select throws_ok($$ select public.submit_public_lead('rev-f', pg_temp.p('Versao Velha', '20980000010')
-  || '{"consent_text_version": "2026-12-site-provisorio-2"}', pg_temp.h('f-7')) $$,
+  || '{"consent_text_version": "2026-12-site-provisorio-9"}', pg_temp.h('f-7')) $$,
   'P0001', 'lead_consent_required', 'D3: versão parecida, mas fora da lista, é recusada');
 
 -- E. Caracteres de controle e de direção -----------------------------------------------------

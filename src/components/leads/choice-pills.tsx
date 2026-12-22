@@ -39,7 +39,8 @@ export function ChoicePills<T extends string>({
             <span
               className={cn(
                 "bg-card ring-border text-foreground inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ring-1 transition-colors duration-150",
-                "peer-hover:bg-muted peer-checked:bg-brand peer-checked:ring-brand peer-checked:text-white",
+                // A última classe: sem ela, o fundo do mouse em cima cobria o azul e o texto sumia.
+                "peer-hover:bg-muted peer-checked:bg-brand peer-checked:ring-brand peer-checked:text-primary-foreground peer-checked:peer-hover:bg-brand",
                 "peer-focus-visible:ring-ring/50 peer-focus-visible:ring-3",
               )}
             >

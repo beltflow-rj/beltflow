@@ -40,6 +40,10 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`);
   },
+  // Como o de verdade: só os sinais do Next passam adiante.
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && error.message.startsWith("NEXT_")) throw error;
+  },
 }));
 vi.mock("@/lib/data/academies", () => ({
   // Sem vínculo ativo com a academia do slug: 404 (como o requireAcademy de verdade).
@@ -101,7 +105,11 @@ const preview = (query: string, slug = "academia-a") =>
     params: Promise.resolve({ academySlug: slug }),
   });
 
+// A falha vai para o log do servidor (loadSection); aqui, só para a conferência.
+const logged = vi.spyOn(console, "error");
+
 beforeEach(() => {
+  logged.mockReset().mockImplementation(() => {});
   mocks.role = "owner";
   mocks.member = true;
   mocks.render.mockReset();
@@ -131,6 +139,19 @@ function expectPdf(response: Response, filename: string) {
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
 }
+
+/** Banco ou Storage fora do ar: a página de "tente de novo", e nenhum PDF desenhado. */
+async function expectUnavailable(response: Response, detail: string) {
+  expect(response.status).toBe(503);
+  expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(response.headers.get("content-disposition")).toBeNull();
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const html = await response.text();
+  expect(html).toContain("Não foi possível gerar o PDF agora. Tente de novo em alguns minutos.");
+  expect(html).not.toContain(detail);
+  expect(mocks.render).not.toHaveBeenCalled();
+}
+const LOGO_DOWN = "Falha ao ler o logo da academia.";
 
 describe("as três rotas rodam no Node", () => {
   it("runtime = nodejs", () => {
@@ -207,6 +228,17 @@ describe("GET .../certificates/[certificateId]/pdf", () => {
     mocks.render.mockRejectedValue(new Error("boom"));
     await expect(openPdf()).rejects.toThrow("boom");
   });
+
+  it("logo que não pôde ser lido: página 503, e não um certificado sem logo", async () => {
+    mocks.getLogo.mockRejectedValue(new Error(LOGO_DOWN));
+    await expectUnavailable(await openPdf(), LOGO_DOWN);
+    expect(logged).toHaveBeenCalledWith("Seção indisponível:", LOGO_DOWN);
+  });
+
+  it("certificado que não pôde ser lido: a mesma página, e não 404", async () => {
+    mocks.getCertificate.mockRejectedValue(new Error("Falha ao carregar o certificado."));
+    await expectUnavailable(await openPdf(), "Falha ao carregar o certificado.");
+  });
 });
 
 describe("GET .../certificates/print?date=", () => {
@@ -237,6 +269,13 @@ describe("GET .../certificates/print?date=", () => {
     mocks.listForDate.mockResolvedValue([]);
     await expect(print("?date=2026-12-11")).rejects.toThrow("NEXT_NOT_FOUND");
     expect(mocks.render).not.toHaveBeenCalled();
+  });
+
+  it("logo ou lista que não pôde ser lida: página 503, sem imprimir o dia sem logo", async () => {
+    mocks.getLogo.mockRejectedValue(new Error(LOGO_DOWN));
+    await expectUnavailable(await print("?date=2026-12-10"), LOGO_DOWN);
+    mocks.listForDate.mockRejectedValue(new Error("Falha ao carregar os certificados."));
+    await expectUnavailable(await print("?date=2026-12-10"), "Falha ao carregar os certificados.");
   });
 
   it("o financeiro e quem não é da academia recebem 404", async () => {

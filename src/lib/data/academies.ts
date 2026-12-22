@@ -38,7 +38,8 @@ export const getMyAcademies = cache(async (): Promise<MyAcademy[]> => {
 
 /**
  * Resolve o tenant a partir do slug da URL e exige vínculo ativo do usuário.
- * Sem vínculo → 404 (não revelamos se a academia existe).
+ * Sem vínculo → 404 (não revelamos se a academia existe). Falha ao ler não é falta de vínculo:
+ * lança, e quem é da academia não lê que ela não existe.
  * O academy_id usado pelas ações vem DAQUI, nunca do cliente.
  */
 export const requireAcademy = cache(async (slug: string): Promise<AcademyContext> => {
@@ -56,7 +57,8 @@ export const requireAcademy = cache(async (slug: string): Promise<AcademyContext
     .eq("academies.slug", parsed.data)
     .maybeSingle();
 
-  if (error || !data) notFound();
+  if (error) throw new Error("Falha ao carregar a academia.");
+  if (!data) notFound();
 
   return {
     academy: { id: data.academies.id, name: data.academies.name, slug: data.academies.slug },
@@ -93,33 +95,5 @@ export async function getTeam(academyId: string): Promise<TeamMember[]> {
     role: m.role,
     status: m.status,
     createdAt: m.created_at,
-  }));
-}
-
-export type PendingInvitation = {
-  id: string;
-  email: string;
-  role: AcademyRole;
-  expiresAt: string;
-};
-
-export async function getPendingInvitations(academyId: string): Promise<PendingInvitation[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("academy_invitations")
-    .select("id, email, role, expires_at")
-    .eq("academy_id", academyId)
-    .is("accepted_at", null)
-    .is("revoked_at", null)
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false });
-
-  // Sem permissão (RLS) o resultado é vazio, não erro.
-  if (error) throw new Error("Falha ao carregar convites.");
-  return (data ?? []).map((i) => ({
-    id: i.id,
-    email: i.email,
-    role: i.role,
-    expiresAt: i.expires_at,
   }));
 }

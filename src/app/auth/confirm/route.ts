@@ -1,47 +1,91 @@
-import type { EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 
+import {
+  emailLinkNext,
+  emailLinkType,
+  nextFromRedirectTo,
+  signedUpAgain,
+} from "@/lib/auth/email-link";
+import { isServiceFailure, logServiceFailure } from "@/lib/auth/service-failure";
+import { updatePasswordPath } from "@/lib/auth/update-password-path";
+import { fromThisSite } from "@/lib/http/same-origin";
 import { createClient } from "@/lib/supabase/server";
-import { safeNextPath } from "@/lib/validations/schemas";
-
-const OTP_TYPES: EmailOtpType[] = [
-  "signup",
-  "invite",
-  "magiclink",
-  "recovery",
-  "email_change",
-  "email",
-];
 
 /**
- * Destino dos links de e-mail do Supabase Auth (confirmação de cadastro, redefinição de senha).
- * Suporta o fluxo PKCE (?code=) e o fluxo por token_hash (?token_hash=&type=).
+ * Leva a um caminho deste site ("/invite/abc", "/app/x?aba=2"). De `path` só valem o caminho e a
+ * busca: a origem é sempre a do pedido, então nenhum destino sai do site. 303: depois do POST do
+ * botão, o navegador segue com GET.
+ */
+function goTo(request: NextRequest, path: string, query: Record<string, string> = {}) {
+  const target = request.nextUrl.clone();
+  const { pathname, search } = new URL(path, request.nextUrl.origin);
+  target.pathname = pathname;
+  target.search = search;
+  for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value);
+  return NextResponse.redirect(target, 303);
+}
+
+/** O link não serve mais: o login diz o que fazer, e quem entrar segue para o mesmo destino. */
+const linkFailed = (request: NextRequest, next: string) =>
+  goTo(request, "/login", { error: "link", next });
+
+/**
+ * Destino dos links de e-mail do Supabase Auth (src/lib/auth/email-link.ts). O link com
+ * `token_hash` só abre a página do botão, sem gastar o token: o antivírus do provedor de e-mail abre
+ * todo link que chega, e o token vale uma vez. Quem confirma é o POST do botão.
+ *
+ * O link com `code` (modelo padrão do Supabase) vale só no navegador que fez o pedido, e por isso é
+ * trocado aqui mesmo.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
-  const next = safeNextPath(searchParams.get("next"));
+  const type = emailLinkType(searchParams.get("type"));
+  const next = emailLinkNext(
+    searchParams.get("next") ?? nextFromRedirectTo(searchParams.get("redirect_to")),
+    type,
+  );
+
   const code = searchParams.get("code");
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    return error ? linkFailed(request, next) : goTo(request, next);
+  }
+
   const tokenHash = searchParams.get("token_hash");
-  const type = searchParams.get("type") as EmailOtpType | null;
+  if (!tokenHash || !type) return linkFailed(request, next);
+  return goTo(request, "/email-link", { token_hash: tokenHash, type, next });
+}
+
+/** O botão da página /email-link: gasta o token, grava a sessão e leva ao destino. */
+export async function POST(request: NextRequest) {
+  if (!fromThisSite(request)) {
+    return new NextResponse("Pedido recusado.", { status: 403 });
+  }
+  const form = await request.formData().catch(() => null);
+  const type = emailLinkType(form?.get("type"));
+  const next = emailLinkNext(form?.get("next"), type);
+  const tokenHash = form?.get("token_hash");
+  if (typeof tokenHash !== "string" || !tokenHash || !type) return linkFailed(request, next);
 
   const supabase = await createClient();
-  let ok = false;
-
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    ok = !error;
-  } else if (tokenHash && type && OTP_TYPES.includes(type)) {
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-    ok = !error;
+  const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+  if (!error) {
+    if (!(type === "email" || type === "signup") || !signedUpAgain(data.user)) {
+      return goTo(request, next);
+    }
+    // A senha guardada pode ser de outra pessoa, que depois entraria e veria o que esta conta vê (o
+    // portal do filho). Uma que ninguém conhece toma o lugar dela já, mesmo que a pessoa feche a tela
+    // seguinte, e ali ela cria a sua. "a1": letra e número, que o Supabase exige.
+    const { error: kept } = await supabase.auth.updateUser({
+      password: `a1-${crypto.randomUUID()}`,
+    });
+    if (kept) logServiceFailure("tirar de uso a senha do primeiro cadastro", kept);
+    return goTo(request, updatePasswordPath(next), { from: "signup" });
   }
+  if (!isServiceFailure(error)) return linkFailed(request, next);
 
-  const target = request.nextUrl.clone();
-  target.search = "";
-  if (ok) {
-    target.pathname = next;
-    return NextResponse.redirect(target);
-  }
-  target.pathname = "/login";
-  target.searchParams.set("error", "link");
-  return NextResponse.redirect(target);
+  // O serviço não conferiu o link: a pessoa volta ao mesmo botão, para tentar daqui a pouco.
+  logServiceFailure("conferir o link do e-mail", error);
+  return goTo(request, "/email-link", { token_hash: tokenHash, type, next, error: "service" });
 }

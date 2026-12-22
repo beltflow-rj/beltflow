@@ -20,7 +20,7 @@ import { requireAcademy } from "@/lib/data/academies";
 import { searchDropInCandidates } from "@/lib/data/attendance";
 import { classExists, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { translateDbError } from "@/lib/errors";
+import { dbErrorKey, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -160,8 +160,13 @@ export async function closeSessionAction(
   return { status: "success", message: closedMessage(absences), data: { absences } };
 }
 
+/** Recusas de cancel_session que dizem que a chamada na tela está velha (outro aparelho mexeu nela). */
+const STALE_ROLL_KEYS = ["session_has_attendance", "session_closed"];
+
 /**
- * Cancela a aula (cancel_session): só sem nenhuma marcação, com motivo de 3 a 300 caracteres.
+ * Cancela a aula (cancel_session): só sem nenhuma marcação, com motivo de 3 a 300 caracteres. Se a
+ * recusa mostra que outro aparelho marcou ou fechou, a página volta com o retrato novo:
+ * sem ele, as marcações que impedem o cancelamento não aparecem, nem o botão de desfazê-las.
  * Bind: (slug, sessionId); campo do FormData: reason.
  */
 export async function cancelSessionAction(
@@ -185,10 +190,39 @@ export async function cancelSessionAction(
     p_session_id: parsed.data.sessionId,
     p_reason: parsed.data.reason,
   });
-  if (error) return { status: "error", message: translateDbError(error), values };
+  if (error) {
+    if (STALE_ROLL_KEYS.includes(dbErrorKey(error) ?? "")) {
+      revalidateSessionViews(academy.slug, parsed.data.sessionId);
+    }
+    return { status: "error", message: translateDbError(error), values };
+  }
 
   revalidateSessionViews(academy.slug, parsed.data.sessionId);
   return { status: "success", message: "Aula cancelada." };
+}
+
+/**
+ * Reabre a aula cancelada (reopen_session): ela volta aberta e sem marcação, como nasceu. Mesmos
+ * papéis e mesmo prazo do cancelamento. Bind: (slug, sessionId).
+ */
+export async function reopenSessionAction(
+  slug: string,
+  sessionId: string,
+  _prev: ActionState,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(sessionId);
+  if (!id.success) return { status: "error", message: INVALID_SESSION };
+  const outOfScope = await inScope(sessionExists(academy.id, id.data));
+  if (outOfScope) return { status: "error", message: outOfScope };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reopen_session", { p_session_id: id.data });
+  if (error) return { status: "error", message: translateDbError(error) };
+
+  revalidateSessionViews(academy.slug, id.data);
+  return { status: "success", message: "Aula reaberta. Já dá para fazer a chamada." };
 }
 
 /**

@@ -8,6 +8,7 @@ import { AlertCard } from "@/components/actions/alert-card";
 import { alertCardItem } from "@/components/actions/card-item";
 import { ActionsEmptyState } from "@/components/actions/empty-state";
 import { FilterNav } from "@/components/actions/filter-nav";
+import { LinkPending } from "@/components/app/link-pending";
 import {
   ALERT_GROUP_LABELS,
   alertScopeText,
@@ -26,6 +27,7 @@ import {
 import { requireAcademy } from "@/lib/data/academies";
 import {
   getMessageTemplates,
+  hasInstructorProfile,
   listAlerts,
   refreshAlerts,
   refreshGraduationAlerts,
@@ -66,7 +68,7 @@ function FilterPill({
       className={cn(
         "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full pr-2 pl-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
         active
-          ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
+          ? "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
           : "bg-card ring-border hover:bg-muted text-foreground ring-1",
       )}
     >
@@ -79,6 +81,7 @@ function FilterPill({
       >
         {count}
       </span>
+      <LinkPending />
     </Link>
   );
 }
@@ -88,7 +91,8 @@ function FilterPill({
  * primeiro (vencimento, última presença, pedido, graduação). Ao abrir, o app atualiza os avisos da
  * academia (o banco decide o intervalo, D-S8-1). Cada papel recebe só os avisos que vê
  * (list_alerts, tabela 6), e uma linha sob o título diz o que ele vê; "Todos" é essa lista
- * inteira, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte.
+ * inteira, e as pílulas filtram por tipo. Os silenciados ficam numa pílula à parte. O professor sem
+ * a ficha ligada ao acesso não recebe ausência nenhuma: a tela diz isso, e nunca "tudo em dia".
  */
 export default async function ActionsPage({
   params,
@@ -110,10 +114,11 @@ export default async function ActionsPage({
   // requisição). Só aqui roda a elegibilidade da graduação (cara; o banco decide quem e quando).
   // Depois, uma leitura só, com os silenciados, para os contadores das pílulas.
   await Promise.all([refreshAlerts(academy.id), refreshGraduationAlerts(academy.id)]);
-  const [settings, all, templates] = await Promise.all([
+  const [settings, all, templates, linked] = await Promise.all([
     getAcademySettings(academy.id),
     listAlerts(academy.id, { includeSnoozed: true }),
     getMessageTemplates(academy.id),
+    role === "instructor" ? hasInstructorProfile(academy.id, membership.id) : true,
   ]);
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
@@ -150,11 +155,13 @@ export default async function ActionsPage({
         title="Ações"
         description={
           <>
-            {open.length === 0
-              ? "Nada pedindo ação agora."
-              : `${countAlerts(open.length)} pedindo ação. Os mais antigos primeiro.`}
+            {open.length > 0
+              ? `${countAlerts(open.length)} pedindo ação. Os mais antigos primeiro.`
+              : linked
+                ? "Nada pedindo ação agora."
+                : null}
             <span className="mt-1 block text-sm">
-              {alertScopeText(role, canApproveGraduation(role, membership.permissions))}
+              {alertScopeText(role, canApproveGraduation(role, membership.permissions), linked)}
             </span>
           </>
         }
@@ -206,8 +213,13 @@ export default async function ActionsPage({
               </Button>
             }
           />
-        ) : (
+        ) : linked ? (
           <ActionsEmptyState description="O app olha a frequência, as mensalidades, os interessados, as graduações e os certificados. Quando algo pedir ação, aparece aqui." />
+        ) : (
+          <ActionsEmptyState
+            title="Falta ligar o seu cadastro de professor"
+            description="Depois de ligado, as ausências dos alunos das suas turmas aparecem aqui."
+          />
         )
       ) : (
         groups.map((group) => {

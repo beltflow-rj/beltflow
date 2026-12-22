@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { ArrowRight, TriangleAlert } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { InitialsAvatar, SIGN_OUT_PATH } from "@/components/app/app-shell";
-import { SignOutForm } from "@/components/app/sign-out-form";
+import { InitialsAvatar } from "@/components/app/app-shell";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
+import { OtherAccountNotice } from "@/components/auth/other-account-notice";
 import { PortalTermsPanel } from "@/components/portal/terms-panel";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
@@ -17,11 +17,12 @@ import { invitationTokenSchema } from "@/lib/validations/schemas";
 import { AcceptPortalInvitationForm } from "./accept-form";
 
 // Aceite do convite do portal (plano, 3.1): fora do prefixo protegido /portal, ao lado do convite
-// da equipe, sem enviar o link para outros sites (no-referrer). O anônimo entra ou cria a conta e
-// volta pelo `next`. O banco confere tudo de novo no aceite: e-mail confirmado igual ao do convite,
-// uso único, validade, idade.
+// da equipe. O Referer leva só o domínio, nunca o token do link (strict-origin); com no-referrer, o
+// "Sair" era recusado, aqui e depois do aceite (ver o convite da equipe). O anônimo entra ou cria a
+// conta e volta pelo `next`. O banco confere tudo de novo no aceite: e-mail confirmado igual ao do
+// convite, uso único, validade, idade.
 
-export const metadata: Metadata = { title: "Convite para o portal", referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Convite para o portal", referrer: "strict-origin" };
 
 const STATUS_MESSAGES: Record<string, string> = {
   accepted: "Este convite já foi aceito. Entre no portal pela sua conta.",
@@ -88,7 +89,11 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
     );
   } else {
     const supabase = await createClient();
-    const { data } = await supabase.rpc("get_portal_invitation_preview", { p_token: parsed.data });
+    const { data, error } = await supabase.rpc("get_portal_invitation_preview", {
+      p_token: parsed.data,
+    });
+    // Falha do banco não é "não encontrado": cai na tela de erro, com "Tentar de novo".
+    if (error) throw new Error("Falha ao carregar o convite do portal.");
     const preview = Array.isArray(data) ? data[0] : data;
 
     if (!preview) {
@@ -106,7 +111,19 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
         </div>
       );
     } else if (preview.status !== "pending") {
-      body = <Notice>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</Notice>;
+      body = (
+        <div className="grid gap-6">
+          <Notice>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</Notice>
+          {/* Quem abriu um link antigo pode já ter entrado pelo novo: a tela não fica sem saída. */}
+          <Button
+            asChild
+            variant="outline"
+            className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6"
+          >
+            <Link href="/portal">Ir para o portal</Link>
+          </Button>
+        </div>
+      );
     } else {
       // O banco só aceita com o e-mail do convite. A prévia traz o e-mail mascarado; se a conta
       // conectada com certeza é outra, a tela avisa antes e oferece sair e entrar com a certa.
@@ -128,25 +145,11 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
           </div>
           <CardDescription className="text-base text-pretty">
             A <strong className="text-foreground">{preview.academy_name}</strong> convidou você para{" "}
-            {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi enviado
+            {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi feito
             para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
           {otherAccount ? (
-            <div className="bg-warning-soft grid gap-3 rounded-2xl px-4 py-3 text-sm">
-              <p className="flex items-start gap-2 text-pretty">
-                <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-                <span>
-                  Este convite é para outro e-mail. Para aceitar, saia e entre (ou crie a conta) com
-                  o e-mail {preview.email_hint}.
-                </span>
-              </p>
-              <SignOutForm
-                action={SIGN_OUT_PATH}
-                next={nextPath}
-                label="Sair e entrar com outra conta"
-                className="w-full sm:w-fit [&_button]:justify-center [&_button]:rounded-full [&_button]:px-5"
-              />
-            </div>
+            <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
           ) : null}
           <PortalTermsPanel />
           <AcceptPortalInvitationForm token={parsed.data} />

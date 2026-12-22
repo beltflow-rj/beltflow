@@ -1,12 +1,17 @@
-import { ArrowLeft, Info, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Info, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { Button } from "@/components/ui/button";
+import { translateDbError } from "@/lib/errors";
+import { approverProfileHelp } from "@/lib/graduation/approval";
 import { APPROVER_WARNING_TEXT, type ApproverWarning } from "@/lib/graduation/domain";
+import type { AcademyRole } from "@/lib/permissions/roles";
 import { cn } from "@/lib/utils";
 
-// Peças das telas "Aprovar graduação" e "Confirmar faixa atual" (Sprint 04; visual do design v2).
+// Peças das telas "Aprovar graduação", "Confirmar faixa atual" e "Conferir faixas" (Sprint 04 e 10d;
+// visual do design v2).
 // Sem estado: servem ao servidor e ao cliente.
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
@@ -27,18 +32,20 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
  */
 export function StudentPageHeader({
   backHref,
+  backLabel = "Ficha do aluno",
   title,
   name,
   meta,
 }: {
   backHref: string;
+  backLabel?: string;
   title: string;
   name: string;
   meta: string;
 }) {
   return (
     <div className="grid gap-3">
-      <BackLink href={backHref}>Ficha do aluno</BackLink>
+      <BackLink href={backHref}>{backLabel}</BackLink>
       <h1 className="text-[2rem] leading-[1.1] font-extrabold tracking-[-0.025em] text-balance break-words sm:text-[2.5rem]">
         {title}
       </h1>
@@ -79,6 +86,24 @@ export function Notice({
       />
       <div className="grid min-w-0 gap-1">{children}</div>
     </div>
+  );
+}
+
+/** Sem ficha de professor ativa e com faixa, ninguém aprova (D-S4-14): o aviso e o caminho. */
+export function ApproverProfileNotice({ slug, role }: { slug: string; role: AcademyRole }) {
+  return (
+    <>
+      <Notice tone="warning">
+        <p>{translateDbError({ message: "approver_profile_required" })}</p>
+        <p>{approverProfileHelp(role)}</p>
+      </Notice>
+      <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
+        <Link href={`/app/${slug}/instructors`}>
+          <Users aria-hidden />
+          Professores
+        </Link>
+      </Button>
+    </>
   );
 }
 

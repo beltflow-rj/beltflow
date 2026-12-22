@@ -15,6 +15,7 @@ import {
   bannerText,
   billingToday,
   canCancelPlatformInvoice,
+  cancelInvoiceNote,
   canRecordPlatformPayment,
   currentPeriod,
   discountedPriceCents,
@@ -23,10 +24,16 @@ import {
   formatBillingDate,
   formatBRL,
   formatPeriod,
+  hasInvoiceBlockingPilot,
+  hasPartialInvoice,
   invoiceBalanceCents,
   isOverStudentLimit,
+  isPilotDatePassed,
   isPlatformInvoiceOverdue,
   isReadOnlyStatus,
+  ownerPilotText,
+  pilotDateText,
+  pilotUntilMax,
   PLAN_FEATURE_LABELS,
   PLAN_FEATURES,
   platformInvoiceLabel,
@@ -144,6 +151,12 @@ describe("formatação", () => {
     expect(isOverStudentLimit(51, 50)).toBe(true);
   });
 
+  it("no piloto o limite de alunos não vale; nas outras situações, sim", () => {
+    expect(SUBSCRIPTION_STATUSES.filter((status) => !isOverStudentLimit(111, 50, status))).toEqual([
+      "pilot",
+    ]);
+  });
+
   it("dias de teste e ARR anualizado", () => {
     expect(trialDaysLeftLabel(5)).toBe("faltam 5 dias");
     expect(trialDaysLeftLabel(1)).toBe("falta 1 dia");
@@ -185,6 +198,13 @@ describe("faturas", () => {
     expect(canCancelPlatformInvoice("open", 0)).toBe(true);
     expect(canCancelPlatformInvoice("partial", 1)).toBe(false);
     expect(canCancelPlatformInvoice("cancelled", 0)).toBe(false);
+    // Depois de cancelar, só do mês passado ao mês que vem a fatura pode sair de novo.
+    expect(
+      ["2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01"].map((p) =>
+        cancelInvoiceNote(p, "2027-01-15").includes("gere a fatura de novo"),
+      ),
+    ).toEqual([false, true, true, true, false]);
+    expect(cancelInvoiceNote("2026-11-01", "2027-01-15")).toContain("não poderá mais ser cobrado");
     expect(canRecordPlatformPayment("open")).toBe(true);
     expect(canRecordPlatformPayment("partial")).toBe(true);
     expect(canRecordPlatformPayment("paid")).toBe(false);
@@ -210,6 +230,62 @@ describe("situação e folhas oferecidas", () => {
       );
     }
     expect(subscriptionActionsFor("cancelled")).toEqual([]);
+  });
+
+  it("pôr em piloto só em teste ou em dia; mudar a data só no piloto, ao lado de encerrar", () => {
+    const offers = (action: string) =>
+      SUBSCRIPTION_STATUSES.filter((status) =>
+        subscriptionActionsFor(status).some((a) => a === action),
+      );
+    expect(offers("startPilot")).toEqual(["trial", "active"]);
+    expect(offers("changePilotDate")).toEqual(["pilot"]);
+    expect(subscriptionActionsFor("pilot").slice(0, 2)).toEqual(["endPilot", "changePilotDate"]);
+  });
+});
+
+describe("piloto (revisão antes do piloto)", () => {
+  const today = "2027-03-20";
+
+  it("qualquer fatura não cancelada impede o piloto, paga inclusive", () => {
+    expect(hasInvoiceBlockingPilot([])).toBe(false);
+    expect(hasInvoiceBlockingPilot([{ status: "cancelled" }])).toBe(false);
+    for (const status of ["open", "partial", "paid"] as const)
+      expect(hasInvoiceBlockingPilot([{ status: "cancelled" }, { status }]), status).toBe(true);
+  });
+
+  it("a fatura que a extensão do teste não muda é só a paga em parte", () => {
+    expect(hasPartialInvoice([])).toBe(false);
+    for (const status of ["open", "paid", "cancelled"] as const)
+      expect(hasPartialInvoice([{ status }]), status).toBe(false);
+    expect(hasPartialInvoice([{ status: "cancelled" }, { status: "partial" }])).toBe(true);
+  });
+
+  it("a última data aceita é hoje mais um ano, como no banco (29/02 vira 28/02)", () => {
+    expect(pilotUntilMax(today)).toBe("2028-03-20");
+    expect(pilotUntilMax("2028-02-29")).toBe("2029-02-28");
+    expect(pilotUntilMax("2027-02-28")).toBe("2028-02-28");
+  });
+
+  it("o último dia ainda é piloto; sem data nunca passa", () => {
+    expect(isPilotDatePassed("2027-03-19", today)).toBe(true);
+    expect(isPilotDatePassed("2027-03-20", today)).toBe(false);
+    expect(isPilotDatePassed(null, today)).toBe(false);
+  });
+
+  it("para a equipe BeltFlow: a data, sem data, ou o que fazer quando ela já passou", () => {
+    expect(pilotDateText("2027-04-10", today)).toBe("até 10/04/2027");
+    expect(pilotDateText(null, today)).toBe("sem data de fim");
+    expect(pilotDateText("2027-03-10", today)).toBe(
+      "até 10/03/2027: a data já passou. Encerre o piloto ou mude a data.",
+    );
+  });
+
+  it("para o dono: sem cobrança, e a data passada não promete o que já acabou", () => {
+    expect(ownerPilotText("2027-04-10", today)).toBe("Sem cobrança até 10/04/2027");
+    expect(ownerPilotText(null, today)).toBe("Sem cobrança durante o piloto");
+    expect(ownerPilotText("2027-03-10", today)).toBe(
+      "Sem cobrança enquanto durar o piloto (o fim combinado era 10/03/2027)",
+    );
   });
 });
 
@@ -262,6 +338,9 @@ describe("chaves de erro da 09a", () => {
     "platform_payment_invalid",
     "platform_payment_exceeds_balance",
     "platform_settings_invalid",
+    // Revisão antes do piloto.
+    "platform_pilot_has_invoices",
+    "platform_pilot_until_invalid",
   ];
 
   it.each(KEYS)("%s tem mensagem própria, sem a chave e sem travessão", (key) => {
@@ -323,6 +402,33 @@ describe("rodada de correções da 09a (telas)", () => {
       "active",
       "trial",
       "pilot",
+    ]);
+  });
+
+  it("piloto com a data passada vem logo depois; piloto em andamento fica na ordem do banco", () => {
+    const row = (
+      slug: string,
+      effectiveStatus: (typeof SUBSCRIPTION_STATUSES)[number],
+      pilotUntil: string | null = null,
+    ) => ({ slug, effectiveStatus, pilotUntil });
+    const rows = [
+      row("em-dia", "active"),
+      row("piloto-sem-data", "pilot"),
+      row("piloto-no-ultimo-dia", "pilot", "2027-03-20"),
+      row("piloto-passado", "pilot", "2027-03-19"),
+      row("suspensa", "suspended"),
+      row("atrasada", "past_due"),
+      // Quem já saiu do piloto continua com a data guardada: não conta.
+      row("ex-piloto", "trial", "2027-03-01"),
+    ];
+    expect(sortForCollection(rows, "2027-03-20").map((r) => r.slug)).toEqual([
+      "atrasada",
+      "suspensa",
+      "piloto-passado",
+      "em-dia",
+      "piloto-sem-data",
+      "piloto-no-ultimo-dia",
+      "ex-piloto",
     ]);
   });
 

@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 //   academia (ou inexistente) dá "não encontrado" e a RPC nem é chamada;
 // - F2: a falha de record_attendance devolve a chave do erro (`code`), para a chamada isolar o
 //   aluno que derrubou o envio;
-// - F7: os caminhos revalidados e o redirecionamento usam o slug canônico da academia.
+// - F7: os caminhos revalidados e o redirecionamento usam o slug canônico da academia;
+// - a edição da turma aberta numa tela velha não grava por cima do que outra pessoa mudou.
 
 const ACADEMY = {
   id: "11111111-0000-4000-8000-000000000001",
@@ -26,6 +27,8 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`NEXT_REDIRECT ${url}`);
   }),
   inScope: { class: true, session: true, student: true },
+  /** A turma gravada agora, para saveClassAction conferir a tela velha. */
+  classNow: vi.fn(),
   /** Usuário da sessão da requisição (null: sem sessão). */
   user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" } as {
     id: string;
@@ -58,6 +61,7 @@ vi.mock("@/lib/data/classes", () => ({
   classExists: async () => mocks.inScope.class,
   sessionExists: async () => mocks.inScope.session,
   studentExists: async () => mocks.inScope.student,
+  getClassFormSource: mocks.classNow,
   searchEnrollmentCandidates: async () => [],
 }));
 vi.mock("@/lib/data/attendance", () => ({ searchDropInCandidates: async () => [] }));
@@ -75,11 +79,13 @@ const {
   closeSessionAction,
   openSessionAction,
   recordAttendanceAction,
+  reopenSessionAction,
   setSessionInstructorAction,
 } = await import("@/features/attendance/actions");
-const { enrollStudentAction, setClassArchivedAction, unenrollStudentAction } =
+const { enrollStudentAction, saveClassAction, setClassArchivedAction, unenrollStudentAction } =
   await import("@/features/classes/actions");
 const { todayIn } = await import("@/lib/classes/domain");
+const { CLASS_VERSION_FIELD, classVersion } = await import("@/lib/classes/form-data");
 
 const idle = { status: "idle" as const };
 
@@ -97,13 +103,18 @@ beforeEach(() => {
   mocks.inScope.class = true;
   mocks.inScope.session = true;
   mocks.inScope.student = true;
+  mocks.classNow.mockReset();
   mocks.user = USER;
 });
 
 describe("F1: id de outra academia não chega à RPC", () => {
-  it("aula de outra academia: fechar, cancelar, trocar professor e marcar", async () => {
+  it("aula de outra academia: fechar, reabrir, cancelar, trocar professor e marcar", async () => {
     mocks.inScope.session = false;
     expect(await closeSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+      status: "error",
+      message: NOT_FOUND,
+    });
+    expect(await reopenSessionAction("academia-a", SESSION_ID, idle)).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
@@ -173,6 +184,162 @@ describe("F1: id de outra academia não chega à RPC", () => {
   it("ids desta academia seguem para a RPC", async () => {
     await closeSessionAction("academia-a", SESSION_ID, idle);
     expect(mocks.rpc).toHaveBeenCalledWith("close_session", { p_session_id: SESSION_ID });
+  });
+});
+
+describe("cancelar a aula com a tela velha", () => {
+  const cancel = () =>
+    cancelSessionAction("academia-a", SESSION_ID, idle, form({ reason: "Feriado" }));
+
+  it.each([
+    ["session_has_attendance", /já tem marcações/],
+    ["session_closed", /já foi fechada/],
+  ])("%s: devolve o motivo e traz o retrato novo da chamada", async (key, text) => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: key } });
+    expect(await cancel()).toMatchObject({
+      status: "error",
+      message: expect.stringMatching(text),
+      values: { reason: "Feriado" },
+    });
+    expect(mocks.revalidatePath.mock.calls.map(([path]) => path)).toContain(
+      `/app/academia-a/attendance/${SESSION_ID}`,
+    );
+  });
+
+  it("outra recusa não recarrega nada", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "correction_window_expired" } });
+    expect(await cancel()).toMatchObject({ status: "error" });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("reabrir a aula cancelada", () => {
+  it("chama reopen_session e atualiza a chamada, a Frequência e o início", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    expect(await reopenSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+      status: "success",
+      message: "Aula reaberta. Já dá para fazer a chamada.",
+    });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("reopen_session", {
+      p_session_id: SESSION_ID,
+    });
+    const paths = mocks.revalidatePath.mock.calls.map(([path]) => path);
+    expect(paths).toContain("/app/academia-a/attendance");
+    expect(paths).toContain(`/app/academia-a/attendance/${SESSION_ID}`);
+    expect(paths).toContain("/app/academia-a");
+  });
+
+  it("a recusa do banco vira a mensagem do app, e nada é revalidado", async () => {
+    for (const [key, text] of [
+      ["session_not_cancelled", /não está cancelada/],
+      ["correction_window_expired", /prazo/i],
+      ["forbidden", /permissão/],
+    ] as const) {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: key } });
+      const result = await reopenSessionAction("academia-a", SESSION_ID, idle);
+      expect(result.status).toBe("error");
+      expect(result.message).toMatch(text);
+    }
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("id que não é uma aula: nem consulta o banco", async () => {
+    expect(await reopenSessionAction("academia-a", "x", idle)).toMatchObject({ status: "error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("editar a turma com a tela velha", () => {
+  const monday = { weekday: 1, startTime: "19:00", durationMinutes: 60 };
+  const saturday = { weekday: 6, startTime: "10:00", durationMinutes: 90 };
+  /** A turma quando a tela abriu. */
+  const opened = {
+    name: "Adulto",
+    audience: "adults" as const,
+    minAge: null,
+    maxAge: null,
+    capacity: 20,
+    defaultInstructor: null,
+    schedules: [monday],
+  };
+  /** A pessoa mudou só o limite de alunos, de 20 para 25. */
+  const edit = (over: Record<string, string> = {}) =>
+    form({
+      name: "Adulto",
+      audience: "adults",
+      minAge: "",
+      maxAge: "",
+      defaultInstructorId: "",
+      capacity: "25",
+      schedules: JSON.stringify([{ weekday: "1", startsAt: "19:00", durationMinutes: "60" }]),
+      [CLASS_VERSION_FIELD]: classVersion(opened),
+      ...over,
+    });
+  const save = (data: FormData, classId: string | null = CLASS_ID) =>
+    saveClassAction("academia-a", classId, idle, data);
+  const STALE =
+    "Este cadastro mudou depois que você abriu a tela, e nada foi salvo. Atualize a página para ver como está agora.";
+
+  beforeEach(() => {
+    mocks.rpc.mockResolvedValue({ data: CLASS_ID, error: null });
+    mocks.classNow.mockResolvedValue(opened);
+  });
+
+  it("ninguém mexeu: grava e volta para a turma", async () => {
+    await expect(save(edit())).rejects.toThrow(`NEXT_REDIRECT /app/academia-a/classes/${CLASS_ID}`);
+    expect(mocks.classNow).toHaveBeenCalledExactlyOnceWith(ACADEMY.id, CLASS_ID);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      "save_class",
+      expect.objectContaining({ p_class_id: CLASS_ID, p_capacity: 25 }),
+    );
+  });
+
+  it("outra pessoa incluiu um horário: recusa, não grava e devolve o que foi digitado", async () => {
+    // Antes: o horário de sábado saía da grade sem aviso, e os dois liam "salvo".
+    mocks.classNow.mockResolvedValue({ ...opened, schedules: [monday, saturday] });
+    const result = await save(edit());
+    expect(result).toMatchObject({ status: "error", message: STALE });
+    expect(result.fieldErrors).toBeUndefined();
+    expect(result.values).toMatchObject({ capacity: "25" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("outra pessoa mudou os dados da turma: recusa também", async () => {
+    mocks.classNow.mockResolvedValue({ ...opened, name: "Adulto noite" });
+    expect(await save(edit())).toMatchObject({ status: "error", message: STALE });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a resposta do primeiro envio se perdeu: tentar de novo não é conflito", async () => {
+    mocks.classNow.mockResolvedValue({ ...opened, capacity: 25 });
+    await expect(save(edit())).rejects.toThrow(/NEXT_REDIRECT/);
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("sem conseguir conferir, não grava", async () => {
+    mocks.classNow.mockRejectedValue(new Error("Falha ao carregar a turma."));
+    const result = await save(edit());
+    expect(result.status).toBe("error");
+    expect(result.message).not.toMatch(/Falha ao carregar/);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("turma nova e aba aberta antes desta versão seguem como antes, sem a conferência", async () => {
+    mocks.classNow.mockResolvedValue({ ...opened, schedules: [monday, saturday] });
+    await expect(save(edit(), null)).rejects.toThrow(/NEXT_REDIRECT/);
+    const old = edit();
+    old.delete(CLASS_VERSION_FIELD);
+    await expect(save(old)).rejects.toThrow(/NEXT_REDIRECT/);
+    expect(mocks.classNow).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("turma de outra academia: quem responde é o banco", async () => {
+    mocks.classNow.mockResolvedValue(null);
+    mocks.inScope.class = false;
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "not_found" } });
+    expect(await save(edit())).toMatchObject({ status: "error", message: NOT_FOUND });
   });
 });
 

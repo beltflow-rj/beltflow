@@ -23,7 +23,12 @@ import { getGuardianPortalAccess } from "@/lib/data/portal-access";
 import { getAcademySettings, getGuardian } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
-import { formatPhoneBR, RELATIONSHIP_LABELS, studentReturnPath } from "@/lib/students/domain";
+import {
+  formatPhoneBR,
+  guardianVersion,
+  RELATIONSHIP_LABELS,
+  studentReturnPath,
+} from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 import { GuardianForm } from "./guardian-form";
@@ -87,6 +92,7 @@ export default async function EditGuardianPage({
             key={guardian.id}
             action={updateGuardianAction.bind(null, academy.slug, guardian.id, returnTo)}
             cancelHref={returnTo}
+            version={guardianVersion(guardian)}
             defaults={{
               fullName: guardian.fullName,
               phone: formatPhoneBR(guardian.phone),
@@ -163,6 +169,7 @@ export default async function EditGuardianPage({
                         relationshipLabel: RELATIONSHIP_LABELS[link.relationship],
                         isLegal: link.isLegal,
                         minor: link.minor,
+                        inactive: link.inactive,
                         verifiedAt: link.verifiedAt,
                         verifiedByName: link.verifiedByName,
                       }))}

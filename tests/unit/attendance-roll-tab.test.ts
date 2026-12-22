@@ -9,6 +9,7 @@ import {
   QUEUE_MAX_AGE_MS,
   readTab,
   type RollStorage,
+  savedQueues,
   saveQueue,
   writeTab,
 } from "@/components/classes/roll-tab";
@@ -165,6 +166,59 @@ describe("fila guardada", () => {
     ]);
     storage.map.set(`beltflow.roll-queue.v1.${USER_A}.${SESSION}`, "{nao-e-json");
     expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual([]);
+  });
+});
+
+describe("filas guardadas para o aviso", () => {
+  const label = {
+    slug: "academia-demo",
+    title: "Treino livre, 18/12",
+    startTime: "07:00",
+    endTime: "08:00",
+  };
+  const marks: PersistedMark[] = [
+    { studentId: ANA, status: "absent", seq: 7 },
+    { studentId: BIA, status: null, seq: 9 },
+  ];
+
+  it("diz de quem, de qual chamada e quantas são, sem apagar nada", () => {
+    const storage = new MemoryStorage();
+    writeTab(storage, USER_A, { tabId: newTabId(), seq: 9 });
+    saveQueue(storage, USER_A, SESSION, marks, T0, label);
+    saveQueue(storage, USER_B, SESSION_2, marks.slice(0, 1), T0, label);
+    storage.map.set("outra.coisa", "{}");
+    const before = new Map(storage.map);
+    expect(savedQueues(storage, T0 + QUEUE_MAX_AGE_MS)).toEqual([
+      { userId: USER_A, sessionId: SESSION, label, marks: 2 },
+      { userId: USER_B, sessionId: SESSION_2, label, marks: 1 },
+    ]);
+    expect(savedQueues(storage, T0 + QUEUE_MAX_AGE_MS + 1)).toEqual([]);
+    expect(storage.map).toEqual(before);
+    // O rótulo não atrapalha o reenvio.
+    expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual(marks);
+  });
+
+  it("sem rótulo, com defeito, sem marcação que sirva ou sem armazenamento: fica de fora", () => {
+    const storage = new MemoryStorage();
+    const key = `beltflow.roll-queue.v1.${USER_A}.${SESSION}`;
+    const queue = { savedAt: T0, label, marks };
+    storage.map.set(key, JSON.stringify(queue));
+    expect(savedQueues(storage, T0)).toHaveLength(1);
+    for (const raw of [
+      JSON.stringify({ ...queue, label: undefined }),
+      JSON.stringify({ ...queue, label: { ...label, title: 7 } }),
+      JSON.stringify({ ...queue, marks: [{ studentId: "x", status: "absent", seq: 1 }] }),
+      JSON.stringify({ ...queue, savedAt: "ontem" }),
+      "null",
+      "{nao-e-json",
+    ]) {
+      storage.map.set(key, raw);
+      expect(savedQueues(storage, T0), raw).toEqual([]);
+    }
+    storage.map.clear();
+    storage.map.set(`beltflow.roll-queue.v1.${USER_A}.nao-e-uuid`, JSON.stringify(queue));
+    expect(savedQueues(storage, T0)).toEqual([]);
+    expect(savedQueues(null, T0)).toEqual([]);
   });
 });
 

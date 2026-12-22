@@ -41,7 +41,7 @@ Foi feita por um revisor independente e achou 3 itens baixos, todos corrigidos n
 
 ## Decisões para o fundador confirmar (`docs/DECISIONS.md`)
 1. As marcações vão por uma **rota própria**, em vez de Server Action.
-2. **"Tentar de novo" usa o mesmo `seq`.** Se a gravação original já chegou, o reenvio é ignorado, e a linha fica em dúvida até um retrato novo da página.
+2. **"Tentar de novo" usa o mesmo `seq`.** Se a gravação original já chegou, o reenvio é ignorado, e a linha fica em dúvida até um retrato novo da página. Exceção desde 22/12/2026: em cima de um "Desfazer marcações", o pedido é novo e leva outro `seq`.
 
 ## Riscos e próximos passos
 - **Entre abas ou aparelhos diferentes, vale a ordem de chegada**, como antes. A tela avisa quando o retrato do servidor difere do que a aba mostrava.

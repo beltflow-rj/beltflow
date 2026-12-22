@@ -73,7 +73,7 @@ export default async function ConvertLeadPage({
 
       <PageHeader
         title="Virou aluno"
-        description="Confira e complete o cadastro. Ao salvar, o interessado sai do funil como aluno."
+        description="Confira e complete o cadastro. Ao salvar, o interessado sai do funil como aluno, e a mensagem, as observações e os resultados dos contatos dele são apagados. Se precisar de algo, copie antes de salvar."
       />
 
       {lead.forMinor ? (
@@ -96,11 +96,9 @@ export default async function ConvertLeadPage({
         className="max-w-3xl"
         icon={<UserCheck />}
         title="Dados do aluno"
-        description={
-          lead.forMinor
-            ? "A matrícula é gerada automaticamente. A foto entra depois, na ficha."
-            : "A matrícula é gerada automaticamente. Responsáveis e foto entram depois, na ficha."
-        }
+        description={`O número de matrícula é gerado automaticamente. Depois de salvar, coloque o aluno numa turma, na ficha dele. ${
+          lead.forMinor ? "A foto também entra lá." : "Responsáveis e foto também entram lá."
+        }`}
       >
         <StudentForm
           mode="create"

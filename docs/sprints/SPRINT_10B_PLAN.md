@@ -2,6 +2,8 @@
 
 > **Status:** **aprovado pelo fundador em 21/12/2026 com todas as recomendações** ("Aprovo com todas": D-10b-1 a D-10b-7). A 10b-1 está em andamento na `feature/sprint-10b-cloud-prep`; a 10b-2 fica para o dia marcado.
 >
+> **O que mudou desde a aprovação (22/12/2026, revisão antes do piloto):** no Supabase o plano é da organização, então são duas organizações; o CLI não pede a senha do banco; na Vercel, "voltar atrás" é o Instant Rollback, que desliga a publicação automática; a versão do Node vem do `package.json`. Vale sempre o `docs/CLOUD_RUNBOOK.md`.
+>
 > **Base:** a 10b já estava prevista no plano aprovado da Sprint 10 (`docs/sprints/SPRINT_10_PLAN.md`, D-S10-0): uma semana antes do piloto, com você. Este plano detalha o que preparo antes da data e o que acontece no dia.
 >
 > **Regra que vale o plano inteiro:** nada é criado, configurado ou publicado na nuvem sem você. Uso só contas e projetos próprios da BeltFlow. Chave nunca passa pelo chat: só vai para o `.env.local` da sua máquina e para as variáveis da Vercel.

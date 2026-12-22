@@ -54,7 +54,7 @@ function readCreated(data: unknown): { token: string; expiresAt: string | null }
 }
 
 /**
- * "Convidar para o portal" (dono e admin). O convite vai para o e-mail do cadastro (o banco lê o
+ * "Convidar para o portal" (dono e admin). O convite só vale para o e-mail do cadastro (o banco lê o
  * e-mail; não há campo de e-mail aqui) e o banco recusa menor, cadastro sem e-mail, cancelado ou
  * arquivado. Devolve o link de uso único e a mensagem pronta, sem outro dado pessoal.
  */

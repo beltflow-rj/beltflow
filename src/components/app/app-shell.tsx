@@ -72,7 +72,7 @@ export function InitialsAvatar({
       aria-hidden
       className={cn(
         "grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold",
-        tone === "brand" ? "bg-brand text-white" : "bg-brand-soft text-brand",
+        tone === "brand" ? "bg-brand text-primary-foreground" : "bg-brand-soft text-brand",
         className,
       )}
     >

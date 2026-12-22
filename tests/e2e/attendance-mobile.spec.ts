@@ -28,6 +28,9 @@ import {
 
 /** Mensagem de falha sem conexão (roll-state.ts). */
 const NETWORK_MESSAGE = "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
+/** A mesma falha num formulário (forms.ts): o envio pode ter sido gravado. */
+const UNANSWERED_MESSAGE =
+  "Não recebemos a resposta do servidor. Confira a conexão e veja se já foi salvo antes de tentar de novo.";
 
 /**
  * Pergunta antes de um link para fora da academia, com 1 marcação ainda sem confirmação (a caminho,
@@ -693,7 +696,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const nav = page.getByRole("button", { name: "Abrir menu" });
     const roll = page.getByRole("region", { name: "Alunos da turma" });
     const crashed = page.getByRole("heading", { name: PAGE_ERROR_TITLE });
-    const networkError = page.getByText(NETWORK_MESSAGE);
+    const networkError = page.getByText(UNANSWERED_MESSAGE);
     const cancel = page.getByRole("button", { name: "Cancelar aula" });
     await waitForHydration(cancel);
 
@@ -706,9 +709,11 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await reason.fill("Chuva forte (E2E)");
     await context.setOffline(true);
     await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
-    await expect(cancelForm.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
+    await expect(
+      cancelForm.getByRole("alert").filter({ hasText: UNANSWERED_MESSAGE }),
+    ).toBeVisible();
     await expect(networkError).toHaveCount(1);
-    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(focused(page)).toContainText(UNANSWERED_MESSAGE);
     await expect(reason).toHaveValue("Chuva forte (E2E)");
     await expect(crashed).toHaveCount(0);
     await expect(nav).toBeVisible();
@@ -728,9 +733,9 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const instructorForm = page.locator("form").filter({ has: instructorSelect });
     await instructorSelect.selectOption({ label: "Sem professor" });
     await page.getByRole("button", { name: "Salvar professor" }).click();
-    await expect(instructorForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+    await expect(instructorForm.getByText(UNANSWERED_MESSAGE)).toBeVisible();
     await expect(networkError).toHaveCount(1);
-    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(focused(page)).toContainText(UNANSWERED_MESSAGE);
     await expect(page.getByLabel("Professor da aula")).toHaveValue("");
     await expect(crashed).toHaveCount(0);
     await expect(roll).toBeVisible();
@@ -743,9 +748,9 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const confirmClose = page.getByRole("button", { name: "Confirmar e fechar" });
     const closeForm = page.locator("form").filter({ has: confirmClose });
     await confirmClose.click();
-    await expect(closeForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+    await expect(closeForm.getByText(UNANSWERED_MESSAGE)).toBeVisible();
     await expect(networkError).toHaveCount(1);
-    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(focused(page)).toContainText(UNANSWERED_MESSAGE);
     await expect(crashed).toHaveCount(0);
     await expect(nav).toBeVisible();
     await expect(page.getByText("Aberta", { exact: true })).toBeVisible();
@@ -1034,8 +1039,8 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await context.setOffline(true);
     await extra.getByRole("button", { name: "Abrir aula extra" }).click();
     // Antes: a tela inteira virava "Algo deu errado", e o formulário voltava vazio.
-    await expect(extra.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
-    await expect(focused(page)).toContainText(NETWORK_MESSAGE);
+    await expect(extra.getByRole("alert").filter({ hasText: UNANSWERED_MESSAGE })).toBeVisible();
+    await expect(focused(page)).toContainText(UNANSWERED_MESSAGE);
     await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Frequência" })).toBeVisible();
     await expect(classSelect.locator("option:checked")).toHaveText(CLASS_NAME);
@@ -1048,7 +1053,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
       const openSlot = slotForm.getByRole("button", { name: /^Abrir chamada/ });
       await expect(openSlot).toHaveCount(1);
       await openSlot.click();
-      await expect(slotForm.getByText(NETWORK_MESSAGE)).toBeVisible();
+      await expect(slotForm.getByText(UNANSWERED_MESSAGE)).toBeVisible();
       await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
     } finally {
       await context.setOffline(false);
@@ -1085,7 +1090,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // Antes: a página virava "Algo deu errado. Não foi possível concluir…", e "Tentar de novo"
     // voltava com o campo vazio (a observação digitada se perdia).
     const noteForm = page.locator("form").filter({ has: page.getByLabel("Nova observação") });
-    await expect(noteForm.getByRole("alert").filter({ hasText: NETWORK_MESSAGE })).toBeVisible();
+    await expect(noteForm.getByRole("alert").filter({ hasText: UNANSWERED_MESSAGE })).toBeVisible();
     await expect(page.getByLabel("Nova observação")).toHaveValue(typed);
     await expect(page.getByRole("heading", { name: PAGE_ERROR_TITLE })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Abrir menu" })).toBeVisible();
@@ -1116,23 +1121,38 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await rows.nth(1).getByRole("button", { name: "Justificada", exact: true }).click();
     await expect(rows.nth(1).getByText("Salvando…")).toBeVisible();
 
-    // "Sair": o navegador pergunta (beforeunload: marcação a caminho e com falha); aceitando, a
-    // página recarrega em /login logo, sem esperar a gravação parada (security-SEC-S3-R1/R2).
+    // "Sair" pergunta uma vez só (marcação a caminho e com falha). Recusando, nada se perde;
+    // aceitando, a página recarrega em /login logo, sem esperar a gravação parada
+    // (security-SEC-S3-R1/R2).
     await page.evaluate(() => {
       (window as Window & { __beforeSignOut?: boolean }).__beforeSignOut = true;
     });
+    const queues = () =>
+      page.evaluate(
+        () => Object.keys(sessionStorage).filter((k) => k.startsWith("beltflow.roll-queue")).length,
+      );
     const dialogs: string[] = [];
+    let leave = false;
     page.on("dialog", (dialog) => {
-      dialogs.push(dialog.type());
-      void dialog.accept();
+      dialogs.push(`${dialog.type()}: ${dialog.message()}`);
+      void (leave ? dialog.accept() : dialog.dismiss());
     });
+    const question =
+      "confirm: 2 marcações estão sem confirmação. Se você sair, elas não serão enviadas de novo. Sair mesmo assim?";
     // No celular, o "Sair" fica no rodapé do menu.
     await openAppMenu(page);
+    await page.getByRole("button", { name: "Sair" }).click();
+    await expect.poll(() => dialogs).toEqual([question]);
+    await expect(page).toHaveURL(rollUrl);
+    expect(await queues()).toBe(1);
+
+    leave = true;
     const clickedAt = Date.now();
     await page.getByRole("button", { name: "Sair" }).click();
     await expect(page).toHaveURL(/\/login/);
     expect(Date.now() - clickedAt).toBeLessThan(10_000);
-    expect(dialogs).toContain("beforeunload");
+    expect(dialogs).toEqual([question, question]);
+    expect(await queues()).toBe(0);
     expect(
       await page.evaluate(() => (window as Window & { __beforeSignOut?: boolean }).__beforeSignOut),
     ).toBeUndefined();

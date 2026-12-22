@@ -26,7 +26,11 @@ export function ReleaseSpamButton({ action, who }: { action: FormAction; who: st
   );
 }
 
-/** "Descartar todos" da quarentena (só o dono), em dois passos: apaga os pedidos de vez. */
+/**
+ * "Descartar todos" da quarentena (só o dono), em dois passos: apaga os pedidos de vez. Limpar a
+ * quarentena não é pedido de titular: na academia suspensa o banco recusa (discard_spam_leads usa
+ * private.require_role), e no lugar de "Descartar de vez" fica o aviso de somente leitura.
+ */
 export function DiscardSpamControl({ action, count }: { action: FormAction; count: number }) {
   return (
     <ConfirmTwice
@@ -34,8 +38,6 @@ export function DiscardSpamControl({ action, count }: { action: FormAction; coun
       confirmLabel="Descartar de vez"
       pendingLabel="Descartando…"
       destructiveTrigger
-      // Apagar dados a pedido do titular segue valendo na academia suspensa (09a, BD-B7).
-      allowWhenReadOnly
       description={
         count === 1
           ? "O pedido em quarentena sai agora e não dá para desfazer. Libere antes o que for de verdade."

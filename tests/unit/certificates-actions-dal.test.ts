@@ -291,9 +291,32 @@ describe("logo", () => {
     expect(mocks.download).toHaveBeenCalledWith(LOGO);
   });
 
-  it("arquivo que não veio: o certificado sai sem logo", async () => {
-    mocks.download.mockResolvedValue({ data: null, error: { message: "not found" } });
+  it("arquivo que não existe, ou que a policy não mostra: o certificado sai sem logo", async () => {
+    // O Storage responde 400, com o "404" no corpo.
+    mocks.download.mockResolvedValue({
+      data: null,
+      error: { message: "Object not found", status: 400, statusCode: "404" },
+    });
     expect(await dal.getCertificateLogo(ctx("owner"), LOGO)).toBeNull();
+  });
+
+  it.each([
+    ["Storage fora do ar", { message: "Service Unavailable", status: 503, statusCode: "503" }],
+    ["sem rede (o erro não traz código)", { message: "fetch failed" }],
+    ["acesso recusado", { message: "Unauthorized", status: 400, statusCode: "403" }],
+  ])("%s: lança, em vez de sair sem logo em silêncio", async (_case, error) => {
+    mocks.download.mockResolvedValue({ data: null, error });
+    await expect(dal.getCertificateLogo(ctx("owner"), LOGO)).rejects.toThrow(
+      "Falha ao ler o logo da academia.",
+    );
+  });
+
+  it("arquivo acima do teto não entra no PDF", async () => {
+    const file = (bytes: number) => ({ data: new Blob([new Uint8Array(bytes)]), error: null });
+    mocks.download.mockResolvedValue(file(2 * 1024 * 1024 + 1));
+    expect(await dal.getCertificateLogo(ctx("owner"), LOGO)).toBeNull();
+    mocks.download.mockResolvedValue(file(2 * 1024 * 1024));
+    expect((await dal.getCertificateLogo(ctx("owner"), LOGO))?.byteLength).toBe(2 * 1024 * 1024);
   });
 });
 

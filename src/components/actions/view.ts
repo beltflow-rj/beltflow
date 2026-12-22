@@ -374,15 +374,19 @@ export function lastContactText(contact: LastContact, day: string, today: string
 
 /**
  * O que cada papel vê nas Ações (tabela 6 do plano), em uma linha sob o título. Espelha
- * alertKindsFor: o banco é quem filtra.
+ * alertKindsFor: o banco é quem filtra. `linked`: o professor tem a ficha dele ligada ao acesso
+ * (hasInstructorProfile). Sem ela, o banco não sabe quais são as turmas dele e nenhuma ausência
+ * chega: a linha diz isso e a quem pedir, para a lista vazia não parecer que ninguém falta.
  */
-export function alertScopeText(role: AcademyRole, isApprover: boolean): string {
+export function alertScopeText(role: AcademyRole, isApprover: boolean, linked = true): string {
   switch (role) {
     case "owner":
       return "Você vê todos os avisos da academia.";
     case "admin":
       return "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).";
     case "instructor":
+      if (!linked)
+        return "Seu cadastro de professor ainda não está ligado ao seu acesso, então as ausências dos seus alunos não aparecem aqui. Peça ao dono ou a um administrador para ligar em Professores.";
       return isApprover
         ? "Você vê as ausências dos alunos das suas turmas, os certificados pendentes e quem está pronto para avaliação."
         : "Você vê as ausências dos alunos das suas turmas e os certificados pendentes.";

@@ -5,7 +5,8 @@
 //   experimental, ativo ou afastado; avulso só "presente"; status null apaga; aula cancelada e
 //   prazo do professor recusam), recordAttendanceAction antes dela (sessão e usuário da chamada) e
 //   o instante do servidor depois da gravação (`at`), close_session (faltas para quem ficou sem
-//   marcação, menos afastados e arquivados) e cancel_session (só sem marcação);
+//   marcação, menos afastados e arquivados), cancel_session (só sem marcação) e reopen_session (a
+//   aula cancelada volta aberta, com o relógio da aba como estava);
 // - o relógio da aba no banco (migration 20261222000100): cada marcação leva o id da aba e o seq,
 //   e o banco aplica, por aluno e aba, só o seq maior que o último aplicado (a mais velha é
 //   ignorada, sem erro); o id de aba usado por outra conta nesta aula é recusado
@@ -15,10 +16,10 @@
 //   marcações vão pelo caminho próprio da chamada (fetch, roll-send.ts): saem na hora, várias ao
 //   mesmo tempo, e chegam ao servidor em qualquer ordem;
 // - fila de Server Actions do Next 16.5 (node_modules/next/dist/client/components/
-//   app-router-instance.js) para o resto (fechar, cancelar, buscar): uma ação por vez; a navegação
-//   descarta a cabeça da fila (que continua no ar e ainda resolve a promessa) e as seguintes saem
-//   depois dela; router.refresh() entra no fim da fila; a ação que revalida (fechar, cancelar)
-//   invalida o cache de voltar/avançar;
+//   app-router-instance.js) para o resto (fechar, cancelar, reabrir, buscar): uma ação por vez; a
+//   navegação descarta a cabeça da fila (que continua no ar e ainda resolve a promessa) e as
+//   seguintes saem depois dela; router.refresh() entra no fim da fila; a ação que revalida (fechar,
+//   cancelar, reabrir) invalida o cache de voltar/avançar;
 // - recarregar a página: a memória da página some (outro createRollStore), o sessionStorage da aba
 //   fica (um falso, o mesmo objeto), e a fila guardada sai de novo. As requisições no ar ficam
 //   órfãs: a resposta não volta para ninguém, e cada uma já tinha saído inteira do navegador
@@ -43,15 +44,18 @@
 import { vi } from "vitest";
 
 import {
+  clearableRows,
   failedRows,
   hasAnyMark,
   initRollState,
   isUnsure,
   markTapAction,
   type OutboxEntry,
+  refusedUnmarkedRows,
   removeDropInAction,
   retriableRows,
   retryEntries,
+  retryEntry,
   type RollEntry,
   rollHasHung,
   type RollGroupsInput,
@@ -62,6 +66,7 @@ import {
   unmarkedMainIds,
 } from "@/components/classes/roll-state";
 import { createRollStore, type RollStore, type SentMark } from "@/components/classes/roll-store";
+import { leftRollsOf } from "@/components/classes/roll-store";
 import { loadQueue, type RollStorage } from "@/components/classes/roll-tab";
 import type { AttendanceStatus } from "@/lib/classes/domain";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
@@ -105,10 +110,12 @@ export type Act =
   | { t: "retryAll" }
   | { t: "addDropIn"; i: number }
   | { t: "removeDropIn"; k: number }
+  | { t: "clearAll" }
   | { t: "settleSaved" }
   | { t: "search" }
   | { t: "close" }
   | { t: "cancel" }
+  | { t: "reopen" }
   | { t: "fast"; k: number }
   | { t: "arrive"; k: number }
   | { t: "process" }
@@ -217,7 +224,7 @@ function baseStudents(): Student[] {
 }
 const DROP_KEYS = ["G", "H"];
 
-type Props = { canEdit: boolean; canClose: boolean; canCancel: boolean };
+type Props = { canEdit: boolean; canClose: boolean; canCancel: boolean; canReopen: boolean };
 
 /** Retrato da página da chamada (getSessionRoll), com o instante do servidor em que foi feito. */
 export type Snap = {
@@ -229,7 +236,9 @@ export type Snap = {
   alive: string[];
 };
 
-type Kind = "record" | "close" | "cancel" | "search";
+type Kind = "record" | "close" | "cancel" | "reopen" | "search";
+/** Ações que revalidam: a resposta traz a página renderizada de novo. */
+const REVALIDATES: readonly Kind[] = ["close", "cancel", "reopen"];
 
 export type Call = {
   id: number;
@@ -249,7 +258,7 @@ export type Call = {
   userId: string;
   /** record: o envio com os números de requisição (vem do remetente). */
   batch: OutboxEntry[] | null;
-  /** close e cancel: a chamada montada que pediu (o formulário trava a chamada). */
+  /** close, cancel e reopen: a chamada montada que pediu (o formulário trava a chamada). */
   mountId: number;
   /** "orphan": a página recarregou com ela no ar; ainda pode chegar ao servidor, sem resposta. */
   client: "queued" | "inflight" | "settled" | "orphan";
@@ -263,7 +272,7 @@ export type Call = {
   committed: boolean;
   /** Gravada com uma página da chamada em trânsito (renderizada e ainda não entregue). */
   committedInTransit: boolean;
-  /** close e cancel: a página renderizada pela ação que revalida. */
+  /** close, cancel e reopen: a página renderizada pela ação que revalida. */
   snapshot: Snap | null;
   respLost: boolean;
   hang: boolean;
@@ -272,6 +281,8 @@ export type Call = {
   answered: boolean;
   /** Alunos cuja linha contou esta requisição em `hung` (o tempo-limite chegou com a linha). */
   hungStudents: string[];
+  /** A tela mostrou a aula cancelada com ela no ar: a linha recomeçou limpa (S-presa). */
+  hushed: boolean;
 };
 
 /** sessionStorage falso da aba (sobrevive a recarregar). */
@@ -468,7 +479,8 @@ export class World {
       })),
     });
     const cancelled = this.sessionStatus === "cancelled";
-    const canEdit = !cancelled && !(this.cfg.external && this.windowExpired);
+    const inWindow = !(this.cfg.external && this.windowExpired);
+    const canEdit = !cancelled && inWindow;
     return {
       alive: this.students.map((s) => s.id).filter((id) => this.aliveAtServer(id)),
       renderedAt,
@@ -482,7 +494,8 @@ export class World {
       props: {
         canEdit,
         canClose: canEdit && this.sessionStatus === "open",
-        canCancel: canEdit && this.sessionStatus === "open" && this.db.size === 0,
+        canCancel: canEdit && this.sessionStatus === "open",
+        canReopen: cancelled && inWindow,
       },
     };
   }
@@ -496,7 +509,7 @@ export class World {
     if (this.queue.some((q) => q.page?.snap)) return true;
     return this.calls.some(
       (c) =>
-        (c.kind === "close" || c.kind === "cancel") &&
+        REVALIDATES.includes(c.kind) &&
         c.snapshot !== null &&
         c.client === "inflight" &&
         !c.respLost,
@@ -619,6 +632,7 @@ export class World {
       late: false,
       answered: false,
       hungStudents: [],
+      hushed: false,
     };
     this.calls.push(call);
     if (kind !== "record") this.enqueue({ call });
@@ -844,6 +858,18 @@ export class World {
         }
         if (call.result.ok) call.snapshot = this.takeSnapshot();
         break;
+      case "reopen":
+        if (this.sessionStatus === "closed")
+          call.result = { ok: false, error: "fechada", code: "session_not_cancelled" };
+        else if (this.cfg.external && this.windowExpired)
+          call.result = { ok: false, error: "prazo", code: "correction_window_expired" };
+        else {
+          this.sessionStatus = "open";
+          ++this.clock;
+          call.result = { ok: true, saved: 0 };
+          call.snapshot = this.takeSnapshot();
+        }
+        break;
       case "search":
         call.result = { ok: true, saved: 0 };
         break;
@@ -891,7 +917,7 @@ export class World {
       `resposta de #${call.id} chega${call.discarded ? " (ação descartada da fila do Next: a promessa ainda resolve)" : ""}`,
     );
     if (call.kind === "record") call.resolve(call.result!);
-    else if (call.kind === "close" || call.kind === "cancel") {
+    else if (REVALIDATES.includes(call.kind)) {
       if (call.result!.ok) {
         // serverActionReducer: a ação revalidou → invalidateBfCache(); descartada, pede refresh.
         this.bfValid = false;
@@ -931,12 +957,15 @@ export class World {
       `conexão de #${call.id} cai (${call.server === "lost" ? "não chegou ao servidor" : "resposta perdida"})`,
     );
     if (call.kind === "record") call.reject(new TypeError("Failed to fetch"));
-    else if (call.kind === "close" || call.kind === "cancel") this.formSettled(call, false);
+    else if (REVALIDATES.includes(call.kind)) this.formSettled(call, false);
     this.finishQueue(call);
     return true;
   }
 
-  /** Fechar ou cancelar terminou: o formulário destrava; deu certo, a página renderiza de novo. */
+  /**
+   * Fechar, cancelar ou reabrir terminou: o formulário destrava; deu certo, a página renderiza de
+   * novo.
+   */
   formSettled(call: Call, ok: boolean) {
     const m = this.mount;
     if (!m || m.id !== call.mountId || m.lockedBy !== call.id) return;
@@ -1141,11 +1170,13 @@ export class World {
       if (retriable > 1) add({ t: "retryAll" }, 3);
       if (this.searchOpen(st)) add({ t: "addDropIn", i: r(2) }, 4);
       if (st.order.dropIns.length > 0) add({ t: "removeDropIn", k: r(4) }, 4);
+      if (clearableRows(st).length > 0) add({ t: "clearAll" }, 3);
       const sync = rollSync(st);
       if (m!.props.canClose && sync.pending === 0 && !rollHasHung(st)) add({ t: "close" }, 1);
       // Só há o que cancelar antes de qualquer marcação: quando dá, a chance é maior.
       if (m!.props.canCancel && !hasAnyMark(st)) add({ t: "cancel" }, 8);
     }
+    if (m && m.lockedBy === null && m.props.canReopen) add({ t: "reopen" }, 8);
     if (m && st && Object.values(st.rows).some((x) => x.sync === "saved"))
       add({ t: "settleSaved" }, 1);
     if (m && m.lockedBy === null && st && this.searchOpen(st)) add({ t: "search" }, 1);
@@ -1219,7 +1250,7 @@ export class World {
         const rows = retriableRows(st);
         if (rows.length === 0) break;
         const row = rows[a.k % rows.length]!;
-        this.submit([{ studentId: row.studentId, status: row.failure!.status }]);
+        this.submit([retryEntry(row)!]);
         break;
       }
       case "retryAll":
@@ -1260,6 +1291,23 @@ export class World {
         }
         break;
       }
+      case "clearAll": {
+        // clearMarks (roll-call.tsx): as recusadas saem da tela, o resto vai ao banco.
+        if (!this.canUi() || !st) break;
+        const rows = clearableRows(st);
+        if (rows.length === 0) break;
+        for (const { studentId, group } of refusedUnmarkedRows(st)) {
+          const type = group === "dropIns" ? "discardRow" : "dismissFailure";
+          this.store.dispatch(SESSION, { type, studentId });
+          if (type === "discardRow") this.intent.delete(studentId);
+          else this.intent.set(studentId, null);
+          this.touched.add(studentId);
+        }
+        this.count("desfazer-marcacoes");
+        this.note(`Desfazer marcações: ${rows.map((row) => this.key(row.studentId)).join(" ")}`);
+        this.submit(rows.map(({ studentId }) => ({ studentId, status: null })));
+        break;
+      }
       case "settleSaved":
         if (this.mount) this.store.dispatch(SESSION, { type: "settleSaved" });
         break;
@@ -1289,6 +1337,14 @@ export class World {
         const call = this.newCall("cancel", { mountId: m.id });
         m.lockedBy = call.id;
         this.note(`Cancelar aula: #${call.id}`);
+        break;
+      }
+      case "reopen": {
+        const m = this.mount;
+        if (!m || m.lockedBy !== null || !m.props.canReopen) break;
+        const call = this.newCall("reopen", { mountId: m.id });
+        m.lockedBy = call.id;
+        this.note(`Reabrir aula: #${call.id}`);
         break;
       }
       case "fast": {
@@ -1513,6 +1569,12 @@ export class World {
   afterSnapshot(snap: Snap, fresh: boolean) {
     this.knownUpTo = Math.max(this.knownUpTo, snap.renderedAt);
     this.clientCancelled = snap.cancelled;
+    // A tela mostrou a aula cancelada, sem marcação: o que a pessoa tinha escolhido nela (e o banco
+    // não tem) não vale mais, nem com a aula reaberta.
+    if (snap.cancelled) {
+      this.intent.clear();
+      for (const c of this.calls) if (c.kind === "record" && !c.answered) c.hushed = true;
+    }
     const st = this.state();
     if (!st || !fresh) return;
     // I3 (a dúvida acaba): retrato novo, feito depois da última gravação da linha, e nada vivo
@@ -1568,17 +1630,21 @@ export class World {
         ).length;
         if (row.hung !== expected)
           this.fail("S-hung", `${this.key(row.studentId)} hung=${row.hung}, esperado ${expected}`);
-        // S (estrutura): com a requisição ainda no ar, a linha está "a caminho" (a escolha mais nova
-        // espera na fila) ou mostra a falha sem confirmação; nunca parece parada e salva. É isso que
-        // deixa a tela honesta mesmo onde o código não olha `hung` (a fila manda uma por vez).
-        // Com o seq, a requisição presa mais velha que a última gravação confirmada da linha não muda
-        // mais nada (o banco a ignora): só a que ainda pode mudar o banco conta aqui.
+        // S (estrutura): com a requisição ainda no ar, a linha está "a caminho" (a escolha mais
+        // nova espera na fila) ou mostra a falha sem confirmação; nunca parece parada e salva. É
+        // isso que deixa a tela honesta mesmo onde o código não olha `hung` (a fila manda uma por
+        // vez). Com o seq, a requisição presa mais velha que a última gravação confirmada da linha
+        // não muda mais nada (o banco a ignora): só a que ainda pode mudar o banco conta aqui. A
+        // que estava no ar quando a aula apareceu cancelada não volta a ser falha com a aula
+        // reaberta: a chamada diz que uma marcação ainda espera a resposta (hungRows), e o
+        // resultado dela atualiza a linha.
         const liveHung = this.calls.some(
           (c) =>
             c.kind === "record" &&
             c.senderId === this.currentSender &&
             c.hang &&
             !c.late &&
+            !c.hushed &&
             c.hungStudents.includes(row.studentId) &&
             (c.batch?.find((e) => e.studentId === row.studentId)?.request ?? Infinity) >
               row.confirmed,
@@ -1614,8 +1680,11 @@ export class World {
           );
       }
     }
-    // I2 (nenhuma falha some em silêncio): a falha só sai da tela quando a marcação foi salva, quando
-    // a pessoa mexeu na linha, com a aula cancelada ou com o banco mudado por outro aparelho.
+    // I2 (nenhuma falha some em silêncio): a falha só sai da tela quando a marcação foi salva,
+    // quando a pessoa mexeu na linha, com a aula cancelada ou com o banco mudado por outro
+    // aparelho. A falha de desfazer também sai quando o banco tem a falta do fechamento: ela só
+    // nasce em quem já estava sem marcação, que é o que a pessoa pediu. O que a linha mostra aí é
+    // com I1.
     for (const [id, f] of before) {
       const row = st?.rows[id];
       if (row && row.sync === "failed" && row.failure) {
@@ -1635,11 +1704,31 @@ export class World {
       if (row && row.sync === "pending" && row.shown === f.status) continue; // a fila reenvia a mesma
       if (this.dbStatus(id) === f.status || this.sessionStatus === "cancelled") continue;
       if (this.cfg.external && (this.externalAt.get(id) ?? 0) > 0) continue;
+      if (f.status === null && this.lastWrite.get(id)?.by === "close") continue;
       this.fail(
         "I2",
         `a falha de ${this.key(id)} (${f.unsure ? "Sem confirmação" : "Não salvo"}: ${short(f.status)}) sumiu; o banco tem ${short(this.dbStatus(id))}`,
       );
     }
+    // I6 (o aviso): fora da chamada, a marcação da pessoa que ficou sem confirmação está no aviso
+    // do topo, também depois de recarregar; e o aviso nunca fala do que não está guardado nem na
+    // memória.
+    const kept = loadQueue(this.storage, this.user, SESSION, 0).length;
+    const rolls = leftRollsOf(this.store.getLeftRolls(), { slug: SLUG, userId: this.user });
+    if (this.mount ? rolls.length > 0 : rolls.length === 0 && kept > 0) {
+      this.fail(
+        "I6",
+        `chamada ${this.mount ? "na" : "fora da"} tela: ${JSON.stringify(rolls)}, ${kept} na aba`,
+      );
+    }
+    if (!this.mount) {
+      const [roll] = rolls;
+      if (roll?.stored !== undefined && roll.stored !== kept)
+        this.fail("I6", `o aviso conta ${roll.stored}, a aba guarda ${kept}`);
+      if (roll?.stored !== undefined) this.count("aviso-da-fila-guardada");
+    }
+    if (kept > 0 && !this.store.hasUnsaved())
+      this.fail("I6", `${kept} marcação guardada, e recarregar ou fechar não pergunta`);
     if (!this.mount || !st) return;
     // I1 (a tela parada diz a verdade): a linha sem nada a caminho, sem falha e sem dúvida mostra o
     // que o banco tem; e mostra a última escolha da pessoa, se ninguém mais mexeu no aluno.

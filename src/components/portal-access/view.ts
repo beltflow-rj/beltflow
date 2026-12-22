@@ -107,6 +107,17 @@ export function portalInviteBlock(input: {
 }
 
 /**
+ * A conta ligada que não abre o portal agora (portal_can_see_student), e por quê: aluno cancelado ou
+ * arquivado, ou aluno que passou a constar como menor (data de nascimento corrigida). null: abre.
+ */
+export function portalSuspension(
+  access: PortalAccessState,
+  block: PortalInviteBlock,
+): "inactive" | "minor" | null {
+  return access.state === "active" && (block === "inactive" || block === "minor") ? block : null;
+}
+
+/**
  * A pergunta exata da conferência do vínculo (plano, 3.2). É a equipe que confere e ela já vê o
  * cadastro: o e-mail vai inteiro, para conferir letra por letra com a pessoa (nada disso vai ao
  * portal).
@@ -118,16 +129,18 @@ export function verifyGuardianQuestion(email: string | null): string {
 
 /**
  * A frase de cada vínculo na ficha do responsável: se ele vê este aluno no portal agora, e o que
- * falta. Segue a regra do banco (responsável legal, vínculo conferido, aluno menor) e a situação
- * real do acesso do responsável (null: não carregou; a frase não promete nada).
+ * falta. Segue a regra do banco (responsável legal, vínculo conferido, aluno menor que não foi
+ * cancelado) e a situação real do acesso do responsável (null: não carregou; a frase não promete
+ * nada).
  */
 export function guardianLinkNote(
-  link: { isLegal: boolean; minor: boolean; verified: boolean },
+  link: { isLegal: boolean; minor: boolean; verified: boolean; inactive?: boolean },
   access: "none" | "pending" | "active" | null,
 ): string {
   if (!link.isLegal) return "Sem a marca de responsável legal: não vê este aluno no portal.";
   if (!link.minor)
     return "Aluno com 18 anos ou mais: ele mesmo tem o acesso, o responsável não vê.";
+  if (link.inactive) return "Aluno cancelado: não aparece no portal enquanto não voltar.";
   if (!link.verified) return "Só vê este aluno no portal depois da conferência.";
   switch (access) {
     case "active":

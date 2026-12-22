@@ -32,7 +32,7 @@ export function AuthFrame({
   return (
     <div className="flex min-h-dvh flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
       {/* Painel da marca: faixa no alto no celular, coluna inteira no computador. */}
-      <div
+      <header
         className={cn(
           "text-foreground relative isolate flex overflow-hidden lg:sticky lg:top-0 lg:h-dvh lg:flex-col",
           PANEL_BG,
@@ -47,10 +47,12 @@ export function AuthFrame({
               Menos burocracia. Mais Jiu-Jitsu.
             </p>
           </div>
+          {/* Sem `priority` nos dois: o preload não vê o `lg:hidden`, e cada aparelho baixaria as
+              duas imagens. Assim, só a que aparece. */}
           <Beltinho
             pose={pose}
             decorative
-            priority
+            small
             className="-my-2 [--beltinho-size:5.5rem] lg:hidden"
           />
         </div>
@@ -68,12 +70,11 @@ export function AuthFrame({
             <Beltinho
               pose={pose}
               decorative
-              priority
               className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-6 [--beltinho-size:min(24rem,46vh)] motion-safe:duration-500 motion-safe:ease-(--ease-brand)"
             />
           </div>
         </div>
-      </div>
+      </header>
 
       <main
         id="conteudo"

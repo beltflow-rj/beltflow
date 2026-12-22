@@ -43,6 +43,7 @@ import {
   formatChampionshipDates,
 } from "@/lib/championships/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { hasInstructorProfile } from "@/lib/data/actions";
 import {
   getChampionship,
   listCompetitionCandidates,
@@ -86,12 +87,14 @@ export default async function ChampionshipPage({
   // só para leitura.
   const archived = c.archivedAt !== null;
   const manageEntries = can.manageCompetitionEntries(role) && !archived;
-  const [settings, entries, candidates] = await Promise.all([
+  const [settings, entries, candidates, linked] = await Promise.all([
     getAcademySettings(academy.id),
     loadSection(listCompetitionEntries(academy.id, c.id)),
     manageEntries && c.status !== "cancelled"
       ? loadSection(listCompetitionCandidates(academy.id, c.id))
       : emptySection([]),
+    // O professor sem ficha ligada ao acesso não tem turma nenhuma para o banco: a tela diz isso.
+    role === "instructor" ? hasInstructorProfile(academy.id, membership.id) : true,
   ]);
   const timeZone = settings.timezone;
   const today = todayIn(timeZone);
@@ -113,15 +116,17 @@ export default async function ChampionshipPage({
   const canEnroll = manageEntries && c.status !== "cancelled" && candidates.ok;
 
   const enrollHint =
-    role === "instructor"
+    role === "instructor" && linked
       ? "Os alunos das suas turmas. A inscrição no evento é feita no site oficial; aqui fica o registro da academia."
       : "A inscrição no evento é feita no site oficial; aqui fica o registro da academia.";
   const enrollBody =
     options.length === 0 ? (
       <p className="text-muted-foreground text-sm">
-        {role === "instructor"
-          ? "Nenhum aluno ativo nas suas turmas."
-          : "Nenhum aluno ativo para inscrever."}
+        {!linked
+          ? "Seu cadastro de professor ainda não está ligado ao seu acesso, então nenhum aluno aparece para inscrever. Peça ao dono ou a um administrador para ligar em Professores."
+          : role === "instructor"
+            ? "Nenhum aluno ativo nas suas turmas."
+            : "Nenhum aluno ativo para inscrever."}
       </p>
     ) : (
       <EntryForm
@@ -299,6 +304,7 @@ export default async function ChampionshipPage({
                     entry={entry}
                     studentHref={studentHref(entry.studentId)}
                     resultsOpen={resultsOpen}
+                    linked={linked}
                     manage={
                       manageEntries
                         ? {

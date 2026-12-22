@@ -19,6 +19,7 @@ import type { BeltTrack } from "@/lib/graduation/official-rules";
 import {
   applyKidsSuggestion,
   degreeLimit,
+  inactiveBeltText,
   isRegistrationOnly,
   officialRule,
   type RulesFormValues,
@@ -138,9 +139,10 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
       {track === "kids" ? (
         <div className="bg-card grid gap-3 rounded-2xl border p-4 sm:p-5">
           <p className="text-sm">
-            A IBJJF sugere dois sistemas de graus para as faixas infantis. O botão preenche os
-            campos de todas as faixas (a branca e a cinza e branca seguem o item 1.4); confira e
-            salve.
+            A IBJJF sugere três sistemas de graus para as faixas infantis. O BeltFlow preenche o
+            trimestral e o quadrimestral. O mensal, de 11 graus, não está disponível: cada faixa
+            aceita até 10. O botão preenche os campos de todas as faixas (a branca e a cinza e
+            branca seguem o item 1.4); confira e salve.
           </p>
           <div className="flex flex-wrap gap-2">
             {KIDS_SUGGESTIONS.map((system) => (
@@ -204,7 +206,7 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
                     <CheckboxRow
                       id={`${id}-active`}
                       label="Faixa em uso"
-                      hint="Fora de uso, o aluno pula esta faixa na próxima graduação."
+                      hint={`Fora de uso, ${inactiveBeltText(track)}.`}
                       error={err(`levels.${index}.active`)?.[0]}
                       defaultChecked={field.active}
                       {...register(`levels.${index}.active`)}

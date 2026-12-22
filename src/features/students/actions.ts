@@ -7,19 +7,34 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 
 import { requireAcademy } from "@/lib/data/academies";
-import { getAcademySettings } from "@/lib/data/students";
+import {
+  findGuardianByEmail,
+  getAcademySettings,
+  getGuardian,
+  getGuardianLinks,
+  getStudentVersion,
+} from "@/lib/data/students";
 import { storageUploadErrorMessage } from "@/lib/data/subscription";
-import { translateDbError } from "@/lib/errors";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import {
   DATA_NOTICE_VERSION,
   detectImageType,
+  guardianVersion,
+  minorCanActivate,
   PHOTO_UNREADABLE_MESSAGE,
   photoTooLargeMessage,
   studentReturnPath,
   todayIn,
 } from "@/lib/students/domain";
+import {
+  ACTIVATE_HINT,
+  EMAIL_ALREADY_LINKED_MESSAGE,
+  emailTakenMessage,
+  guardianLinkedMessage,
+} from "@/lib/students/guardian-messages";
 import { reencodePhoto } from "@/lib/students/photo";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -31,9 +46,11 @@ import {
   noteSchema,
   PHOTO_MAX_BYTES,
   statusChangeSchema,
-  studentSchema,
+  studentSchemaFor,
 } from "@/lib/validations/students";
 import { uuidSchema } from "@/lib/validations/schemas";
+
+import { type RepeatedRecords, repeatedRecordWarning } from "./repeated-records";
 
 // Regra de todas as ações: o slug vem da URL, a academia é resolvida no servidor
 // (requireAcademy) e a autorização final é das RPCs. Nada do formulário é confiável.
@@ -113,9 +130,9 @@ async function removePhotoFile(supabase: SupabaseClient, path: string): Promise<
 
 export async function createStudentAction(
   slug: string,
-  _prev: ActionState,
+  _prev: ActionState<never>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<RepeatedRecords | undefined>> {
   const { academy } = await requireAcademy(slug);
   const values = formValues(formData, [...STUDENT_FIELDS, "status", "dataNotice"]);
   const parsed = createStudentSchema.safeParse(values);
@@ -123,6 +140,8 @@ export async function createStudentAction(
   if (!parsed.success || futureEnrollment)
     return studentValidationError(parsed, values, futureEnrollment);
   const d = parsed.data;
+  const repeated = await repeatedRecordWarning(academy, formData, values, d);
+  if (repeated) return repeated;
 
   const supabase = await createClient();
   const { data: id, error } = await supabase.rpc("create_student", {
@@ -160,7 +179,12 @@ export async function updateStudentAction(
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const values = formValues(formData, STUDENT_FIELDS);
-  const parsed = studentSchema.safeParse(values);
+  const saved = await loadSection(getStudentVersion(academy.id, id.data));
+  if (!saved.ok) return { status: "error", message: GENERIC_ERROR, values };
+  // A ficha mudou depois que a tela abriu: gravar agora desfaria a mudança da outra pessoa.
+  if (saved.value && saved.value.updatedAt !== formData.get("updatedAt"))
+    return { status: "error", message: translateDbError({ message: "stale_record" }), values };
+  const parsed = studentSchemaFor(saved.value).safeParse(values);
   const futureEnrollment = await enrolledInFuture(academy.id, values.enrolledOn);
   if (!parsed.success || futureEnrollment)
     return studentValidationError(parsed, values, futureEnrollment);
@@ -344,13 +368,23 @@ export async function removePhotoAction(
 }
 
 // ----------------------------------------------------------------- responsáveis
+/** Os responsáveis do aluno depois de gravar, e o passo que falta quando ele já pode ficar ativo. */
+async function guardiansAfter(academyId: string, studentId: string) {
+  const [links, { timezone }] = await Promise.all([
+    getGuardianLinks(academyId, studentId),
+    getAcademySettings(academyId),
+  ]);
+  const canActivate = links !== null && minorCanActivate(links.student, todayIn(timezone));
+  return { guardians: links?.guardians ?? [], hint: canActivate ? ` ${ACTIVATE_HINT}` : "" };
+}
+
 export async function createAndLinkGuardianAction(
   slug: string,
   studentId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAcademy(slug);
+  const { academy } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   const values = formValues(formData, ["fullName", "email", "phone", "relationship", "isLegal"]);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
@@ -365,9 +399,13 @@ export async function createAndLinkGuardianAction(
     return { status: "error", message: "Revise os campos destacados.", fieldErrors, values };
   }
 
-  // Uma RPC só: o responsável é criado e vinculado na mesma transação (sem órfãos).
+  const before = await loadSection(getGuardianLinks(academy.id, id.data));
+  if (!before.ok) return { status: "error", message: GENERIC_ERROR, values };
+
+  // Uma RPC só: o responsável é criado (ou a ficha com o mesmo e-mail, reaproveitada) e vinculado na
+  // mesma transação (sem órfãos).
   const supabase = await createClient();
-  const { error } = await supabase.rpc("create_and_link_guardian", {
+  const { data: guardianId, error } = await supabase.rpc("create_and_link_guardian", {
     p_student_id: id.data,
     p_full_name: g.data.fullName,
     p_email: g.data.email,
@@ -375,9 +413,25 @@ export async function createAndLinkGuardianAction(
     p_relationship: link.data.relationship,
     p_is_legal: link.data.isLegal,
   });
+  if (error?.message === "already_linked")
+    return {
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: { email: [EMAIL_ALREADY_LINKED_MESSAGE] },
+      values,
+    };
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(studentsPath(slug, id.data));
-  return { status: "success", message: "Responsável cadastrado e vinculado." };
+
+  // Já gravou: sem conseguir ler quem ficou vinculado, a resposta só não diz o nome.
+  const after = await loadSection(guardiansAfter(academy.id, id.data));
+  const linked = after.ok ? after.value.guardians.find((l) => l.id === guardianId) : undefined;
+  if (!after.ok || !linked) return { status: "success", message: "Responsável vinculado." };
+  const wasLinked = before.value?.guardians.some((l) => l.id === linked.id) ?? false;
+  return {
+    status: "success",
+    message: guardianLinkedMessage(g.data, linked, wasLinked) + after.value.hint,
+  };
 }
 
 export async function linkExistingGuardianAction(
@@ -386,7 +440,7 @@ export async function linkExistingGuardianAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAcademy(slug);
+  const { academy } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   const values = formValues(formData, ["guardianId", "relationship", "isLegal"]);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
@@ -408,7 +462,54 @@ export async function linkExistingGuardianAction(
   });
   if (error) return { status: "error", message: translateDbError(error), values };
   revalidatePath(studentsPath(slug, id.data));
-  return { status: "success", message: "Responsável vinculado." };
+  const after = await loadSection(guardiansAfter(academy.id, id.data));
+  return {
+    status: "success",
+    message: `Responsável vinculado.${after.ok ? after.value.hint : ""}`,
+  };
+}
+
+/** Corrige o parentesco e a marca de responsável legal de quem já está vinculado. */
+export async function updateGuardianLinkAction(
+  slug: string,
+  studentId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy } = await requireAcademy(slug);
+  const sid = uuidSchema.safeParse(studentId);
+  const values = formValues(formData, ["guardianId", "relationship", "isLegal"]);
+  const gid = uuidSchema.safeParse(values.guardianId);
+  if (!sid.success || !gid.success)
+    return { status: "error", message: "Vínculo inválido.", values };
+  const link = guardianLinkSchema.safeParse(values);
+  if (!link.success) return validationError(link.error, values);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_guardian_link", {
+    p_student_id: sid.data,
+    p_guardian_id: gid.data,
+    p_relationship: link.data.relationship,
+    p_is_legal: link.data.isLegal,
+  });
+  // As mensagens padrão das duas regras do menor falam com quem ativa o aluno ou envia a foto.
+  if (error?.message === "minor_requires_guardian")
+    return {
+      status: "error",
+      message:
+        "Este é o único responsável legal de um aluno menor e ativo. Vincule outro responsável legal antes de tirar a marca deste.",
+      values,
+    };
+  if (error?.message === "minor_photo_requires_guardian")
+    return {
+      status: "error",
+      message:
+        "Este é o único responsável legal de um aluno menor com foto. Vincule outro responsável legal ou remova a foto do aluno antes de tirar a marca deste.",
+      values,
+    };
+  if (error) return { status: "error", message: translateDbError(error), values };
+  revalidatePath(studentsPath(slug, sid.data));
+  const after = await loadSection(guardiansAfter(academy.id, sid.data));
+  return { status: "success", message: `Parentesco salvo.${after.ok ? after.value.hint : ""}` };
 }
 
 export async function unlinkGuardianAction(
@@ -434,6 +535,15 @@ export async function unlinkGuardianAction(
         "Este é o único responsável legal de um aluno menor e ativo. Vincule outro responsável legal antes de desvincular este.",
     };
   }
+  if (error?.message === "minor_photo_requires_guardian") {
+    // Idem: a mensagem padrão é a de quem está enviando a foto. Suspensa, a academia não remove a
+    // foto nem vincula outro responsável; quem destrava é a equipe BeltFlow.
+    return {
+      status: "error",
+      message:
+        "Este é o único responsável legal de um aluno menor com foto. Remova a foto do aluno antes de desvincular. Se a academia estiver suspensa, fale com a equipe BeltFlow.",
+    };
+  }
   if (error) return { status: "error", message: translateDbError(error) };
   revalidatePath(studentsPath(slug, sid.data));
   return { status: "success", message: "Responsável desvinculado." };
@@ -446,12 +556,35 @@ export async function updateGuardianAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAcademy(slug);
+  const { academy, membership } = await requireAcademy(slug);
   const gid = uuidSchema.safeParse(guardianId);
   const values = formValues(formData, ["fullName", "email", "phone"]);
   const g = guardianSchema.safeParse(values);
   if (!gid.success) return { status: "error", message: "Responsável inválido." };
   if (!g.success) return validationError(g.error, values);
+  const checked = await loadSection(
+    Promise.all([
+      getGuardian(academy.id, gid.data),
+      g.data.email ? findGuardianByEmail(academy.id, g.data.email) : null,
+    ]),
+  );
+  if (!checked.ok) return { status: "error", message: GENERIC_ERROR, values };
+  const [current, owner] = checked.value;
+  // A ficha mudou depois que a tela abriu: gravar agora desfaria a mudança da outra pessoa. A que já
+  // está igual ao enviado passa: a primeira resposta se perdeu, e a pessoa tentou de novo.
+  const version = current && guardianVersion(current);
+  if (version && version !== formData.get("seenVersion") && version !== guardianVersion(g.data))
+    return { status: "error", message: translateDbError({ message: "stale_record" }), values };
+  // Uma ficha por e-mail, como no cadastro. As repetidas de antes continuam editáveis.
+  if (current && owner && owner.id !== current.id && g.data.email !== current.email)
+    return {
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: {
+        email: [emailTakenMessage(owner.fullName, can.linkGuardians(membership.role))],
+      },
+      values,
+    };
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_guardian", {
     p_guardian_id: gid.data,

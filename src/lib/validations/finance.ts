@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
+import { FINANCE_MESSAGES } from "@/lib/finance/form-data";
 import { parseBRLToCents } from "@/lib/finance/money";
 
 // Schemas do financeiro (Sprint 05), para o cliente e para as Server Actions. Cada regra que o
@@ -25,6 +26,8 @@ export const FINANCE_LIMITS = {
   cancelReasonMax: 300,
   reversalReasonMin: 10,
   reversalReasonMax: 300,
+  voidReasonMin: 3,
+  voidReasonMax: 300,
 } as const;
 
 const L = FINANCE_LIMITS;
@@ -158,6 +161,15 @@ export const cancelInvoiceSchema = z.object({
     .trim()
     .min(L.cancelReasonMin, { error: "Informe o motivo (de 3 a 300 caracteres)." })
     .max(L.cancelReasonMax, { error: "Informe o motivo (de 3 a 300 caracteres)." }),
+});
+
+/** Anular a ligação do aluno com um plano (void_subscription). */
+export const voidSubscriptionSchema = z.object({
+  reason: z
+    .string({ error: FINANCE_MESSAGES.voidReasonRequired })
+    .trim()
+    .min(L.voidReasonMin, { error: FINANCE_MESSAGES.voidReasonRequired })
+    .max(L.voidReasonMax, { error: FINANCE_MESSAGES.voidReasonRequired }),
 });
 
 /** Estornar pagamento (reverse_payment). */

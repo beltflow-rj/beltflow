@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import {
   checkCloudEnv,
+  checkLeadProbe,
   checkMigrations,
   checkSecurityHeaders,
+  cliErrorMessage,
+  isProjectRef,
   LOCAL_PUBLISHABLE_KEY,
   LOCAL_SECRET_KEY_SHA256,
   migrationVersions,
@@ -13,7 +18,8 @@ import {
   PRODUCTION_SITE_URL,
 } from "../../scripts/lib/cloud-checks.mjs";
 
-// Sprint 10b (P3 e P4): as conferências do cloud-preflight e do smoke-cloud. Valores fictícios.
+// Sprint 10b (P3 e P4): as conferências do cloud-preflight e do smoke-cloud. Valores fictícios. Os
+// scripts inteiros rodam em cloud-scripts.test.ts.
 
 const GOOD = {
   NEXT_PUBLIC_SITE_URL: "https://beltflow-theta.vercel.app",
@@ -21,6 +27,7 @@ const GOOD = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ficticiaDeTeste1234567890",
   SUPABASE_SECRET_KEY: "sb_secret_ficticiaDeTeste0987654321abcd",
   LEAD_IP_HMAC_SECRET: "0123456789abcdef0123456789abcdef0123456789abcdef",
+  NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: Buffer.alloc(32, "ficticia").toString("base64"),
 };
 
 // A chave padrão do local não fica escrita aqui: o teste usa uma fictícia e o hash dela.
@@ -41,6 +48,27 @@ describe("checkCloudEnv", () => {
     const { SUPABASE_SECRET_KEY: _, ...rest } = GOOD;
     expect(failures(rest)).toEqual(["SUPABASE_SECRET_KEY"]);
     expect(failures({ ...GOOD, LEAD_IP_HMAC_SECRET: "  " })).toEqual(["LEAD_IP_HMAC_SECRET"]);
+    const { NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: _key, ...noKey } = GOOD;
+    expect(failures(noKey)).toEqual(["NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"]);
+  });
+
+  it("a chave do Next em hexadecimal, em base64 de URL ou de outro tamanho falha", async () => {
+    // A primeira prova é do próprio Web Crypto, com a chamada que o Next faz ao usar a chave.
+    const load = (key: string) =>
+      crypto.subtle.importKey("raw", Buffer.from(key, "base64"), "AES-GCM", true, ["encrypt"]);
+    await expect(load(GOOD.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)).resolves.toBeDefined();
+    const bytes = Buffer.alloc(32, 0xfb);
+    for (const key of [
+      bytes.toString("hex"),
+      bytes.toString("base64url"),
+      Buffer.alloc(20, 1).toString("base64"),
+      "uma senha qualquer",
+    ]) {
+      expect(failures({ ...GOOD, NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: key })).toEqual([
+        "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+      ]);
+    }
+    await expect(load(bytes.toString("hex"))).rejects.toThrow();
   });
 
   it("valores do local ou fora do formato da nuvem falham", () => {
@@ -64,7 +92,7 @@ describe("checkCloudEnv", () => {
         .filter((r) => !r.ok)
         .map((r) => r.name),
     ).toEqual(["SUPABASE_SECRET_KEY"]);
-    expect(failures({ ...GOOD, SUPABASE_SECRET_KEY: "eyJhbGciOi.legada" })).toEqual([
+    expect(failures({ ...GOOD, SUPABASE_SECRET_KEY: "eyJhbGciOi.ficticia" })).toEqual([
       "SUPABASE_SECRET_KEY",
     ]);
     expect(failures({ ...GOOD, LEAD_IP_HMAC_SECRET: "curto" })).toEqual(["LEAD_IP_HMAC_SECRET"]);
@@ -101,6 +129,33 @@ describe("checkCloudEnv", () => {
     expect(
       fail({ ...GOOD, NEXT_PUBLIC_SITE_URL: "https://beltflow-git-develop-x.vercel.app" }),
     ).toEqual(["URL de produção"]);
+  });
+
+  it("nas prévias, vale o projeto informado, e a URL do app não pode ser a de produção", () => {
+    const fail = (env: Record<string, string>) =>
+      checkCloudEnv({ ...GOOD, ...env }, { projectRef: "abcdefghijklmnopqrst", preview: true })
+        .filter((r) => !r.ok)
+        .map((r) => r.name);
+    const preview = { NEXT_PUBLIC_SITE_URL: "https://beltflow-git-develop-x.vercel.app" };
+    expect(fail(preview)).toEqual([]);
+    expect(
+      fail({ ...preview, NEXT_PUBLIC_SUPABASE_URL: "https://zzzzzzzzzzzzzzzzzzzz.supabase.co" }),
+    ).toEqual(["projeto das prévias"]);
+    // O mesmo endereço escrito de outro jeito também abre a produção.
+    for (const url of [
+      PRODUCTION_SITE_URL,
+      "https://BeltFlow-Theta.vercel.app",
+      `${PRODUCTION_SITE_URL}:443`,
+      `${PRODUCTION_SITE_URL}.`,
+      `${PRODUCTION_SITE_URL}/login`,
+      `${PRODUCTION_SITE_URL}?x`,
+    ]) {
+      expect(fail({ NEXT_PUBLIC_SITE_URL: url }), url).toEqual(["URL da prévia"]);
+    }
+    // Sem o https:// não é URL: falha pelo formato, sem derrubar o script.
+    expect(fail({ NEXT_PUBLIC_SITE_URL: "beltflow-git-develop-x.vercel.app" })).toEqual([
+      "NEXT_PUBLIC_SITE_URL",
+    ]);
   });
 
   it("nenhum resultado traz o valor de uma variável", () => {
@@ -163,6 +218,45 @@ describe("migrations", () => {
   });
 });
 
+describe("CLI do Supabase", () => {
+  it("ref de projeto: 20 letras minúsculas ou números, mais nada", () => {
+    expect(isProjectRef("abcdefghijklmnopqrst")).toBe(true);
+    for (const value of [undefined, "", "--target", "beltflow-dev", "abcdefghijklmnopqrstu"])
+      expect(isProjectRef(value)).toBe(false);
+  });
+
+  it("a causa da falha sai do JSON da saída padrão", () => {
+    // Formato real do CLI 3.7.0 (`migration list --remote --output-format json` sem rede).
+    const output =
+      '{"target":{"kind":"linked"},"_tag":"Error","error":{"code":"X","message":"Falhou.","suggestion":"Tente isto."}}';
+    expect(cliErrorMessage(output)).toBe("Falhou. Tente isto.");
+    expect(cliErrorMessage(`Target: project x\n${output}`)).toBe("Falhou. Tente isto.");
+    expect(cliErrorMessage('{"error":{"message":"Falhou."}}')).toBe("Falhou.");
+    for (const other of [undefined, "", "sem json", '{"migrations":[]}', "{"])
+      expect(cliErrorMessage(other)).toBe("");
+  });
+});
+
+describe("checkLeadProbe (envio de teste do formulário do site)", () => {
+  const refused = JSON.stringify({ ok: false, error: "falha" });
+
+  it("só a recusa do banco, em JSON, conta como certo", () => {
+    expect(checkLeadProbe(404, refused)).toEqual({ ok: true, why: "" });
+    // A página 404 do Next ou da Vercel: a rota nem existe naquela publicação.
+    expect(checkLeadProbe(404, "<!DOCTYPE html><title>404</title>").ok).toBe(false);
+  });
+
+  it("503, 200 e o resto falham, cada um com o seu motivo", () => {
+    expect(checkLeadProbe(503, refused).why).toContain("lead intake:");
+    expect(checkLeadProbe(200, JSON.stringify({ ok: true })).why).toContain("assinatura");
+    for (const status of [303, 400, 403, 405, 429, 500]) {
+      const { ok, why } = checkLeadProbe(status, refused);
+      expect(ok).toBe(false);
+      expect(why).toContain(String(status));
+    }
+  });
+});
+
 describe("checkSecurityHeaders", () => {
   const CSP =
     "default-src 'self'; script-src 'self' 'nonce-QUJDREVGR0g=' 'strict-dynamic'; frame-ancestors 'none'";
@@ -211,5 +305,14 @@ describe("checkSecurityHeaders", () => {
     expect(failed({ ...GOOD_HEADERS, "X-Content-Type-Options": "" })).toEqual([
       "X-Content-Type-Options nosniff",
     ]);
+  });
+});
+
+describe("versão do Node", () => {
+  it("a Vercel (engines) usa a mesma que o CI testa (.nvmrc), e não a mais nova", () => {
+    const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
+    const engines = { node: `${read(".nvmrc").trim().split(".")[0]}.x` };
+    expect(JSON.parse(read("package.json")).engines).toEqual(engines);
+    expect(JSON.parse(read("package-lock.json")).packages[""].engines).toEqual(engines);
   });
 });

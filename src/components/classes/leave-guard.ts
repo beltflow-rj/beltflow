@@ -2,6 +2,7 @@ import {
   isAcademyPath,
   leaveWarningCounts,
   unsavedLeaveMessage,
+  unsavedText,
 } from "@/components/classes/roll-state";
 import type { UnsavedRoll } from "@/components/classes/roll-store";
 
@@ -52,4 +53,28 @@ export function leaveQuestion(
     counts.unconfirmed += add.unconfirmed;
   }
   return unsavedLeaveMessage(counts, isAcademyPath(pathname, scope.slug) ? "academy" : "outside");
+}
+
+/**
+ * A pergunta do "Sair", por todas as chamadas da aba: a saída apaga a fila guardada, e nada do que
+ * falta é enviado depois. Vazio: não pergunta.
+ */
+export function signOutQuestion(rolls: readonly UnsavedRoll[]): string {
+  const refused = rolls.reduce((sum, roll) => sum + roll.failed - roll.unsure, 0);
+  const unconfirmed = rolls.reduce((sum, roll) => sum + roll.unsure + roll.pending, 0);
+  const total = refused + unconfirmed;
+  if (total <= 0) return "";
+  return `${unsavedText(refused, unconfirmed)} Se você sair, ${total === 1 ? "ela não será enviada" : "elas não serão enviadas"} de novo. Sair mesmo assim?`;
+}
+
+let signOutConfirmedAt = Number.NEGATIVE_INFINITY;
+
+/** A pessoa respondeu que quer sair: o navegador não repete a pergunta dele nesta saída. */
+export function confirmSignOut() {
+  signOutConfirmedAt = performance.now();
+}
+
+/** Vale por instantes: se a saída não acontecer, recarregar depois volta a perguntar. */
+export function signOutConfirmed(): boolean {
+  return performance.now() - signOutConfirmedAt < 5_000;
 }

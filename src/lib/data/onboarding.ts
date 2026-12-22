@@ -19,6 +19,7 @@ import { createClient } from "@/lib/supabase/server";
 //                                      o cartão em vez de mostrar erro no início)
 //   onboardingVisible(onboarding)    → o cartão aparece? (algum passo por fazer e não dispensado)
 //   onboardingStepHref(slug, step)   → o link de cada passo
+//   onboardingImportHref(slug)       → a importação por planilha, o outro caminho do primeiro aluno
 
 export const ONBOARDING_STEP_KEYS = [
   "academy_profile",
@@ -52,6 +53,11 @@ const ONBOARDING_STEP_PATHS: Record<OnboardingStepKey, string> = {
 
 export function onboardingStepHref(slug: string, step: OnboardingStepKey): string {
   return `/app/${slug}${ONBOARDING_STEP_PATHS[step]}`;
+}
+
+/** O outro caminho do passo "Cadastrar o primeiro aluno": vários de uma vez, pela planilha. */
+export function onboardingImportHref(slug: string): string {
+  return `/app/${slug}/students/import`;
 }
 
 export type OnboardingStep = {

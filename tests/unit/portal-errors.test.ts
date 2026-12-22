@@ -16,6 +16,7 @@ const PORTAL_KEYS = [
   "portal_invitation_already_linked",
   "portal_invitation_pending",
   "portal_invitation_closed",
+  "portal_invitation_academy_inactive",
   "portal_invitation_invalid",
   "portal_invitation_email_mismatch",
   "portal_invitation_account_linked",

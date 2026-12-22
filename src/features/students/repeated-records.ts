@@ -1,0 +1,72 @@
+import "server-only";
+
+import { findGuardianByEmail, findSameStudents } from "@/lib/data/students";
+import { GENERIC_ERROR } from "@/lib/errors";
+import type { ActionState } from "@/lib/forms";
+import { loadSection } from "@/lib/sections";
+import { formatRegistration, STUDENT_STATUS_LABELS } from "@/lib/students/domain";
+import { lostFields, notSavedText } from "@/lib/students/guardian-messages";
+
+/** O que a academia já tem parecido com o que foi digitado, pronto para a tela. */
+export type RepeatedRecords = {
+  /** O que a pessoa confirma: volta no campo `confirmedSame`, e só vale para estas fichas. */
+  key: string;
+  students: { href: string; name: string; details: string }[];
+  /** De quem já é o e-mail do responsável, quando algo digitado nele vai se perder. */
+  guardian: string | null;
+};
+
+/**
+ * O aviso de cadastro repetido, das duas telas que cadastram aluno à mão ("Novo aluno" e "Virou
+ * aluno"): mesmo nome e mesmo nascimento, inclusive arquivado. Avisa e não bloqueia: null quando não
+ * há nada parecido ou a pessoa já confirmou estas mesmas fichas. Confirmar por ficha, e não com um
+ * "sim", faz o reenvio depois de uma resposta perdida avisar de novo, porque a ficha que o primeiro
+ * envio criou ainda não foi vista.
+ *
+ * `guardian`: o responsável que nasce junto na conversão. Com um e-mail que a academia já tem, o aluno
+ * fica ligado à ficha que existe, e o contato do interessado é apagado: o nome e o telefone digitados
+ * sumiriam sem ninguém saber.
+ */
+export async function repeatedRecordWarning(
+  academy: { id: string; slug: string },
+  formData: FormData,
+  values: Record<string, string>,
+  student: { fullName: string; birthDate: string },
+  guardian: { fullName: string; email: string; phone: string } | null = null,
+): Promise<ActionState<RepeatedRecords> | null> {
+  const found = await loadSection(
+    Promise.all([
+      findSameStudents(academy.id, student.fullName, student.birthDate),
+      guardian?.email ? findGuardianByEmail(academy.id, guardian.email) : null,
+    ]),
+  );
+  // Sem conseguir conferir, nada é gravado: o aviso calado viraria a ficha repetida.
+  if (!found.ok) return { status: "error", message: GENERIC_ERROR, values };
+
+  const [students, owner] = found.value;
+  const lost = guardian && owner ? lostFields(guardian, owner) : [];
+  const ids = [...students.map((s) => s.id), ...(owner && lost.length > 0 ? [owner.id] : [])];
+  const key = ids.join(",");
+  if (key === "" || formData.get("confirmedSame") === key) return null;
+
+  return {
+    status: "error",
+    message:
+      students.length > 0
+        ? "Este aluno parece já ter cadastro. Nada foi salvo ainda: confira abaixo."
+        : "O responsável já tem ficha na academia. Nada foi salvo ainda: confira abaixo.",
+    values,
+    data: {
+      key,
+      students: students.map((s) => ({
+        href: `/app/${academy.slug}/students/${s.id}`,
+        name: s.fullName,
+        details: `matrícula ${formatRegistration(s.registrationNumber)}, ${s.archived ? "arquivado" : STUDENT_STATUS_LABELS[s.status].toLowerCase()}`,
+      })),
+      guardian:
+        owner && lost.length > 0
+          ? `O e-mail do responsável já é de ${owner.fullName}. O aluno vai ficar ligado a essa ficha, como ela está. ${notSavedText(lost, "willBe")} Se for outra pessoa, use outro e-mail ou deixe só o telefone.`
+          : null,
+    },
+  };
+}

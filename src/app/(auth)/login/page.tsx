@@ -3,15 +3,23 @@ import Link from "next/link";
 
 import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { afterUpdatePassword } from "@/lib/auth/update-password-path";
 import { safeNextPath } from "@/lib/validations/schemas";
 
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-const ERRORS: Record<string, string> = {
-  link: "O link é inválido ou expirou. Solicite um novo.",
-};
+/**
+ * O link do e-mail não valeu (/auth/confirm): o que fazer agora, conforme o que ele ia fazer. Quem não
+ * confirmou o e-mail pede outro link por "Esqueci minha senha", e não por "Criar conta": o Supabase
+ * mandaria o link, mas ignoraria a senha digitada, e a que vale é a do primeiro cadastro.
+ */
+function linkError(forNewPassword: boolean): string {
+  return forNewPassword
+    ? "Este link já foi usado ou venceu. Para trocar a senha, peça outro em Esqueci minha senha."
+    : "Este link já foi usado ou venceu. Se você já confirmou o e-mail, entre com a sua senha. Se ainda não, use Esqueci minha senha para receber outro link e criar uma senha nova.";
+}
 
 /**
  * A frase do login. Quem vem do convite do portal (aluno ou responsável) não tem "painel": a frase
@@ -28,7 +36,9 @@ function loginDescription(next: string): string {
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const next = safeNextPath(params.next);
-  const errorKey = typeof params.error === "string" ? params.error : undefined;
+  // Quem ia para a tela da senha nova: o destino de verdade (o convite) vai dentro do endereço dela.
+  const destination = afterUpdatePassword(next);
+  const query = `next=${encodeURIComponent(destination)}`;
 
   return (
     <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
@@ -37,16 +47,19 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <AuthTitle>Entrar</AuthTitle>
         </CardTitle>
         <CardDescription className="text-base text-pretty">
-          {loginDescription(next)}
+          {loginDescription(destination)}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <LoginForm next={next} initialError={errorKey ? ERRORS[errorKey] : undefined} />
+        <LoginForm
+          next={next}
+          initialError={params.error === "link" ? linkError(destination !== next) : undefined}
+        />
         <div className="flex flex-wrap justify-between gap-x-4 text-sm">
-          <Link className={authLinkClass} href="/forgot-password">
+          <Link className={authLinkClass} href={`/forgot-password?${query}`}>
             Esqueci minha senha
           </Link>
-          <Link className={authLinkClass} href={`/signup?next=${encodeURIComponent(next)}`}>
+          <Link className={authLinkClass} href={`/signup?${query}`}>
             Criar conta
           </Link>
         </div>

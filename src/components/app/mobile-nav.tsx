@@ -2,6 +2,7 @@
 
 import { Menu } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Logo } from "@/components/brand/logo";
@@ -29,6 +30,14 @@ export function MobileNav({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // O gesto de voltar do iPhone troca a página por baixo da folha: ela fecha quando o caminho muda e,
+  // se só muda o filtro ou o mês (?status=, ?month=), pelo popstate, no efeito abaixo.
+  const pathname = usePathname();
+  const [openedOn, setOpenedOn] = useState(pathname);
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname);
+    setOpen(false);
+  }
   const panel = useRef<HTMLDivElement>(null);
   // Fecha a folha ao tocar num link dela, siga a navegação ou não. Escuta na captura da janela,
   // como a pergunta de "marcação não salva" (unsaved-rolls-notice), que para a propagação quando a
@@ -40,8 +49,13 @@ export function MobileNav({
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("a[href]") && panel.current?.contains(target)) setOpen(false);
     };
+    const close = () => setOpen(false);
     window.addEventListener("click", closeOnLink, true);
-    return () => window.removeEventListener("click", closeOnLink, true);
+    window.addEventListener("popstate", close);
+    return () => {
+      window.removeEventListener("click", closeOnLink, true);
+      window.removeEventListener("popstate", close);
+    };
   }, [open]);
   return (
     <header className="bg-sidebar/95 border-border/70 sticky top-0 z-30 flex h-16 items-center gap-2 border-b px-2 backdrop-blur-md sm:px-4 lg:hidden">

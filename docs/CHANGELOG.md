@@ -1,5 +1,100 @@
 # Changelog
 
+## Não lançado — Sprint 10d: turma, plano e faixa pela planilha
+> 22/12/2026. Relatório: `docs/sprints/SPRINT_10D.md`. Decisões D-10d-1 a D-10d-9 em `docs/DECISIONS.md`.
+### Adicionado
+- **Importar alunos** lê turma, plano, vencimento e datas da faixa, e aceita alunos afastados. A etapa "Turmas e planos" liga cada nome da planilha uma vez só (migration `20270101001100_import_classes_plans.sql`).
+- **Enviar a mesma planilha de novo** completa o que falta em quem já está cadastrado, sem trocar o que existe.
+- **Conferir faixas:** o mestre confirma a faixa atual de vários alunos de uma vez, marcando um por um, com as datas da planilha já preenchidas (migration `20270101001000_starting_belt_batch.sql`).
+- **Próximos passos** no fim da importação: conferir faixas, gerar mensalidades e quem precisa de atenção.
+### Corrigido
+- Em "Confirmar faixa atual", trocar a trilha e voltar deixava o seletor mostrando uma faixa diferente da que seria gravada.
+
+## Não lançado — Revisão geral antes do piloto
+> 22/12/2026. O sistema inteiro revisto do jeito que uma academia vai usar. Tabela dos achados, vereditos e evidências: `docs/sprints/PRE_PILOT_REVIEW.md`. Decisões para o fundador confirmar: R1 a R19 em `docs/DECISIONS.md`.
+### Corrigido
+- **Plano ligado errado ao aluno** (plano, bolsa, desconto ou vencimento) não tinha conserto no mês em que começava. Dono e financeiro agora **anulam a ligação**, com motivo, e ligam de novo no mesmo dia (migration `20270101000300_void_subscription.sql`).
+- **Troca de plano ou encerramento com a data errada**, com o plano antigo já cobrado, não tinha conserto: a mensalidade seguinte saía pelo preço antigo. Dono e financeiro agora **corrigem o último dia** em "Planos anteriores" (só para antes, e nunca antes de um mês já cobrado), e a tela diz a partir de que data ligar de novo.
+- **Mensalidade de quem entrou depois do dia de vencimento** nascia vencida. Agora vence 7 dias depois de hoje (migration `20270101000700_invoice_due_dates.sql`).
+- **Mensalidade cancelada** impedia cobrar o mês certo. "Gerar mensalidades" agora mostra quem teve a do mês cancelada e gera de novo com uma confirmação à parte. Mostra também quem saiu e ainda seria cobrado.
+- **Pagamento com a resposta perdida** podia ser gravado em dobro no segundo toque, na academia e na BeltFlow. Agora o segundo envio diz que já estava registrado.
+- **Plano aberto numa tela velha** não grava por cima do preço novo, e mês com tudo cancelado não aparece mais como pago.
+- **Ficha do aluno** dizia "Sem plano: o aluno não recebe mensalidade" com o plano antigo ainda valendo e cobrando. Agora diz até quando ele vale.
+- **Pelo teclado**, um erro em "Ligar a um plano", "Trocar de plano", "Encerrar plano" ou "Registrar pagamento" jogava o foco para o começo da página. Agora vai para o campo com erro.
+- **"Novas matrículas"** contava a base inteira importada no mês da importação (99 no ensaio). Agora conta pela data de matrícula da ficha (migration `20270101000400_enrollment_dates.sql`).
+- **Importação de alunos:** recusa data de matrícula no futuro, confere o tamanho do arquivo antes de enviar, avisa quantas linhas estão sem a data, reconhece mais nomes de coluna (inclusive os da mãe e do pai) e não confunde mais "Matrícula" (o número) com a data.
+- **Exclusão de dados a pedido (LGPD):** os termos já prometiam, e não existia. Agora quem opera o banco apaga aluno e responsável com um roteiro que mostra antes o que muda; os fatos da academia ficam sem nome.
+- **Notas sobre o interessado que vira aluno** ficavam para sempre. Somem na matrícula, e a tela avisa antes. O código do IP de quem usa o formulário do site também passou a sair pela rotina diária.
+- **Termos e privacidade** no portal, com as versões anteriores; a ficha do aluno mostra o texto que a pessoa confirmou. O texto do cadastro passou a citar certificados, campeonatos e contato.
+- **Aluno apagado a pedido** não aparece mais em Ações nem em Certificados, e não muda "Novas matrículas".
+- **Exportação:** a tela e o LEIAME dizem tudo o que não vai no arquivo (também as aulas canceladas e os planos com preços), as colunas começam por nome e matrícula, e a sessão vencida pede para entrar de novo em vez de "tente em alguns minutos".
+- **Convite do dono perdido, vencido ou no e-mail errado** deixava o mestre do lado de fora. A Plataforma ganhou "Donos que ainda não entraram", com "Gerar novo convite".
+- **Quem saiu da equipe voltava** pelo convite que tinha criado. Os convites pendentes da equipe agora caem com quem sai ou é rebaixado, e a lista mostra quem convidou.
+- **Portal com a academia suspensa ou encerrada:** a leitura continua, como a decisão da 09a já dizia.
+- **Convites:** aceitar de novo depois de perder a resposta não dá mais erro; revogar não atropela um aceite; aceitar no portal e editar o cadastro ao mesmo tempo não trava mais. Nenhuma tela diz mais que o convite foi por e-mail.
+- **Convite criado no mesmo instante em que a pessoa sai da equipe** também cai. Quando a Equipe ou a Plataforma recusa uma ação porque a lista mudou, a lista se atualiza e a mensagem continua na tela. "Acesso suspenso" aparece também para o menor com conta, e o convite de equipe vencido manda pedir outro à academia.
+- **Remover da equipe e revogar convite** pedem confirmação e dizem antes o que acontece. A ficha do aluno cancelado mostra "Acesso suspenso".
+- **Falha do banco** nas páginas de convite e da Plataforma mostra "Tentar de novo", e não mais "não encontrado".
+- **Segundo filho com o mesmo responsável** criava outra ficha da mãe ou do pai, e o convite do portal era recusado. O mesmo e-mail agora reaproveita a ficha.
+- **Frequência** contava a aula com a chamada aberta, que ainda não tem as faltas, e puxava o número para 100%. Agora só conta chamada fechada, em todas as telas e em Resultados: **o número pode mudar no dia da atualização** (migration `20270101000500_attendance_truth.sql`).
+- **Aula cancelada por engano** pode ser reaberta, e **"Desfazer marcações"** limpa a chamada feita na turma errada. Fechar com atraso não dá falta a quem estava afastado no dia.
+- **Chamadas abertas de outros dias** aparecem no Início do dono e do administrador.
+- **Turma aberta numa tela velha** não grava por cima. O aviso de marcação não salva sobrevive à recarga, e **"Sair"** pergunta antes de apagar marcações que não foram salvas.
+- **"Sem treinar"** abria no recesso para quem não tinha perdido aula, e "possível abandono" no dia em que o aluno saía do arquivo. Agora exige aula perdida, e desarquivar recomeça a contagem (migration `20270101000600_alerts_and_results.sql`).
+- **Resultados:** mês de antes do BeltFlow sem registro diz "Sem dados"; importado sem data de matrícula não conta em "Novas matrículas".
+- **Professor cuja ficha não está ligada ao acesso** via Ações e Campeonatos vazios, como se estivesse tudo certo. Agora a tela diz o que falta e a quem pedir.
+- **Histórico de alterações** diz "reabriu uma aula cancelada" e o que mudou no parentesco; o aviso de privacidade do site lista tudo o que fica depois de 180 dias (migration `20270101001200_review_texts.sql`).
+- **Aluno repetido:** o cadastro e a conversão de interessado avisam quando já existe ficha com o mesmo nome e nascimento, mostram a ficha e pedem confirmação.
+- **Parentesco errado** não tinha conserto quando era o único responsável de um menor. "Mudar parentesco" corrige, junto com a marca de responsável legal.
+- **Duas pessoas editando a mesma ficha:** quem salva com a tela velha é avisado, e nada é gravado por cima (aluno e responsável).
+- **Menor importado sem responsável:** depois de vincular o responsável legal, a ficha lembra de mudar o status para Ativo, com atalho.
+- **Telefone:** corrigir um dígito no meio jogava o cursor para o fim. **Ficha com 5 graus** na branca ou nas infantis voltou a ser editável.
+- **Foto do aluno** sai por uma rota do app: antes, um link copiado abria a foto sem login por alguns minutos.
+- **Graduação com data passada:** a tela mostrava os destinos e a idade de hoje, e não dava para registrar um passo do infantil de quem já fez 16. Agora mostra os daquela data.
+- **Selos na tela de aprovar** iguais aos que ficam no registro: pulo de faixa no adulto leva os dois, a exceção oficial marcada tira o da IBJJF, e a faixa roxa pede "Foi faixa laranja no infantil".
+- **Faixa adulta fora de uso** deixava a seguinte aparecer como dentro da regra da IBJJF. Agora pular a faixa leva o selo e pede justificativa (migration `20270101000920_graduation_rules.sql`).
+- **Graduação:** o histórico mostra a exceção oficial com o nome que o mestre marcou, e a tela avisa quando a justificativa não vai ficar guardada.
+- **Portal do aluno** dizia "Aprovado por" até para a faixa que ele já tinha antes do app. Agora diz "confirmada por".
+- **Certificado em PDF** saía sem o logotipo quando o serviço de arquivos falhava. Agora abre um aviso para tentar de novo.
+- **Ficha de professor** aberta há tempo não grava mais por cima da correção de outra pessoa.
+- **Campeonatos:** "Apagar resultado" apagava com um toque só, com a observação junto. Agora pede confirmação.
+- **Convite da equipe aberto com a conta errada:** a tela só tinha "Aceitar convite", que era recusado, e nenhum jeito de sair. Agora avisa e oferece "Sair e entrar com outra conta", como o convite do portal já fazia. O convite cancelado ou vencido ganhou o caminho para o painel.
+- **Resultados, "Ver os registros"** parava em 1.000 linhas; agora lê o mês inteiro, em páginas de 50, e cada indicador diz a sua frase quando o mês está vazio.
+- **Exportação:** a hora dos arquivos do ZIP saía 3 horas à frente num servidor em UTC (a Vercel); arquivo sem linhas saía vazio, sem o cabeçalho.
+- **Caixa "Fale com a BeltFlow" da equipe:** uma mensagem sem página de origem derrubava a lista inteira.
+- **Link do e-mail** (criar conta, senha nova, trocar e-mail) só funcionava no navegador que fez o pedido, e o antivírus do e-mail podia gastá-lo antes da pessoa. Agora abre em qualquer aparelho, numa página com um botão.
+- **Entrar com o serviço de login fora do ar** dizia "senha errada". Agora diz que o serviço não respondeu. Cadastro com e-mail que já tem conta aponta a saída, em vez de prometer um e-mail que não vem.
+- **"Esqueci minha senha" no meio de um convite** perdia o convite. Agora, depois da senha nova, "Voltar ao convite" leva de volta a ele.
+- **Cadastro feito duas vezes antes de confirmar:** o Supabase guardava a senha da primeira vez, que podia ser de outra pessoa. Agora o app tira essa senha de uso ao confirmar o e-mail e pede uma nova. Tocar duas vezes em "Criar conta" também não revela mais quem tem conta.
+- **"Fale com a BeltFlow":** fechar a folha perdia o texto, e o segundo envio depois de um erro saía sem o tipo escolhido. Agora o rascunho fica, e quem fecha no meio do envio não manda a mesma mensagem duas vezes.
+- **Falha do banco** numa página da academia, do portal ou da plataforma aparecia como "página não encontrada". Agora mostra a tela de erro, com "Tentar de novo".
+- **"Sair" logo depois de aceitar um convite** era recusado.
+- **Assinatura da academia na BeltFlow:** estender o teste para outro mês deixava duas mensalidades cheias, e gerar as faturas no mesmo instante de estender ou de pôr em piloto deixava uma sobrando; reenviar o pagamento gravava em dobro, e reenviar um pagamento já cancelado dizia "registrado" sem gravar; "Colocar em piloto" numa tela velha apagava a data combinada por outra pessoa; o aviso de limite de alunos aparecia para quem está em piloto; e o campo Motivo dizia que o dono lia o texto, quando só a equipe BeltFlow lê. A folha de estender o teste agora avisa quando há fatura paga em parte (migration `20270101000200_platform_billing_review.sql`).
+- **Academia suspensa:** "Desvincular responsável" não confirmava, embora o banco aceite (pedido do titular); "Descartar todos" da quarentena, "Aparece no site", "Salvar modelo" do certificado e "Enviar foto" só avisavam da suspensão depois do envio; a tela do site dizia "No ar" com o endereço fora do ar; no teclado, o foco se perdia no passo de confirmar; e a recusa de desvincular o único responsável de um menor com foto falava de outra coisa.
+- **Celular:** o erro de um formulário longo nascia fora da tela; o gesto de voltar do Android com o menu aberto saía da página; tocar numa lista, aba, filtro ou mês não dava sinal nenhum até a página nova chegar; as âncoras paravam embaixo da barra do topo.
+- **Celular no modo escuro:** o texto sobre o azul claro quase sumia (abas, filtros, o dia escolhido na Frequência), e as medalhas de ouro, prata e bronze ficavam ilegíveis.
+- **Formulário sem resposta do servidor:** a tela mandava tentar de novo mesmo quando o envio podia ter sido gravado. Agora pede para conferir antes. App atualizado com a aba aberta diz para recarregar, em vez de culpar a internet.
+- **Formulário do site com chave faltando ou errada na Vercel:** todo interessado recebia erro e nada avisava. Agora o log traz uma frase fixa com a causa, sem dado da pessoa, e `npm run cloud:smoke -- <url> --site <slug>` confere o formulário na URL publicada, sem gravar nada.
+- **Node da produção:** o `package.json` aceitava o 26, e a Vercel usaria esse, que não passou pelos testes. Agora é o 24, o mesmo do CI.
+- **Prévias e backup da nuvem:** `cloud:preflight --preview <ref-do-beltflow-dev>` confere as prévias sem religar a pasta; `cloud:backup` mostra e grava de qual projeto é a cópia, e para se a pasta não estiver ligada a nenhum. O preflight confere também a `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`.
+### Adicionado
+- **"Colocar em piloto"** e **"Mudar a data do piloto"** na assinatura da academia (plataforma): sem cobrança e sem limite de alunos, com aviso quando a data passa.
+### Mudado
+- **Convite da equipe** destaca "Criar conta"; os **primeiros passos** pedem telefone, cidade e UF e oferecem a planilha já no primeiro aluno.
+- **Primeira visita mais leve:** a tela de login não baixa mais o que só serve depois de entrar, e o Beltinho pequeno usa o arquivo pequeno.
+### Segurança
+- **A chave de serviço só alcança quatro funções do banco** (migration `20270101000100_service_key_least_privilege.sql`, ADR-0010): antes lia e gravava qualquer tabela.
+- **Um link armado podia levar a pessoa a outro site depois do login** (`next=/.//site`). Fechado.
+- **O CI procura chaves e senhas em todos os commits** (`scripts/scan-secrets.mjs`), porque o GitHub não faz isso em repositório privado de conta pessoal. Rode também antes do `git push`.
+- **O CI confere a lista das funções abertas pela API** (`docs/SECURITY_ADVISOR.md`): uma porta aberta por engano aparece pelo nome. No dia da subida, a mesma lista é comparada com o Security Advisor da nuvem, que mostra mais de cem avisos.
+### Testes
+- As sabotagens novas do pgTAP moram em `scripts/sabotages/`, um arquivo por assunto; `node scripts/pgtap-sabotage.mjs revisao` roda todas as desta revisão.
+- **`node scripts/db-clones.mjs`** (novo): cópias do banco local para testar migrations e rodar as sabotagens em paralelo, sem tocar no banco do app.
+- `cloud-scripts` roda os três scripts da nuvem inteiros, com um CLI e um app de mentira; `secret-scan` prova o verificador num repositório temporário, com chaves falsas de cada tipo.
+- **`npm run test:e2e:safari`** (novo): os testes de celular no motor do Safari.
+- **Funções que gravam, entre academias:** pgTAP 59 (75 asserções) e sabotagens S915 a S939. Tirando a conferência de academia de cada função, 21 não tinham teste que percebesse.
+- **`billing-mobile` nunca rodava** (o desktop pulava e o celular não o escolhia), embora a Sprint 09a o citasse como prova. Agora roda no celular, os 2 testes passaram na primeira vez, e `e2e-projects` impede que outro arquivo fique de fora. Dois testes de tela deixam de depender do dia do mês.
+
 ## Não lançado — Imagens da marca
 ### Corrigido
 - **Favicon e ícones do app** (`favicon.ico`, `apple-icon.png` e os dois do manifest) e as 24 exportações de `brand/exports/png/`: tinham o desenho de imagem quebrada do navegador no lugar da marca. Refeitos dos SVGs oficiais. O ícone do iPhone agora tem fundo cheio, porque o iOS pinta de preto o que é transparente.
@@ -57,7 +152,7 @@
 ### Segurança
 - Guarda de escrita em todas as portas, verificado por teste de catálogo; cobrança só pela plataforma; o dono lê só a própria assinatura; plataforma sem dado de aluno; nenhum gateway nem botão "Pagar".
 ### Testes
-- pgTAP 39, 40 e 41, sabotagens S459 em diante, mutações M39 em diante, `supabase/tests/perf/platform_overview.mjs` e `billing_concurrency.mjs`, E2E `billing` e `billing-mobile`. Relatório: `docs/sprints/SPRINT_09A.md`.
+- pgTAP 39, 40 e 41, sabotagens S459 em diante, mutações M39 em diante, `supabase/tests/perf/platform_overview.mjs` e `billing_concurrency.mjs`, E2E `billing` e `billing-mobile` (este só passou a rodar na revisão antes do piloto). Relatório: `docs/sprints/SPRINT_09A.md`.
 
 ## Não lançado — Sprint 08b: campeonatos
 ### Adicionado

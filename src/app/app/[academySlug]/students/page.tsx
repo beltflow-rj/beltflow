@@ -15,6 +15,7 @@ import { redirect } from "next/navigation";
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { StudentsEmptyText } from "@/components/import/students-empty-text";
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import {
   parsePortalFilter,
@@ -77,11 +78,12 @@ function FilterPill({
       className={cn(
         "focus-visible:ring-ring/50 inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-3",
         active
-          ? "bg-brand text-white shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
+          ? "bg-brand text-primary-foreground shadow-[0_6px_16px_-8px_rgb(27_58_107/0.6)]"
           : "bg-card ring-border hover:bg-muted text-foreground ring-1",
       )}
     >
       {children}
+      <LinkPending />
     </Link>
   );
 }
@@ -351,6 +353,7 @@ export default async function StudentsPage({
                       className="text-muted-foreground col-start-3 row-start-1 size-5 self-center justify-self-end transition-transform duration-150 group-hover/row:translate-x-0.5 motion-reduce:transition-none md:col-start-auto md:row-start-auto"
                       aria-hidden
                     />
+                    <LinkPending />
                   </Link>
                 </li>
               );
@@ -366,6 +369,7 @@ export default async function StudentsPage({
               <Link href={href({ page: String(page - 1) })}>
                 <ChevronLeft aria-hidden />
                 Anterior
+                <LinkPending />
               </Link>
             </Button>
           ) : (
@@ -379,6 +383,7 @@ export default async function StudentsPage({
               <Link href={href({ page: String(page + 1) })}>
                 Próxima
                 <ChevronRight aria-hidden />
+                <LinkPending />
               </Link>
             </Button>
           ) : (
@@ -398,6 +403,7 @@ export default async function StudentsPage({
             <Archive className="size-4" aria-hidden />
           )}
           {archived ? "Voltar para a lista principal" : "Ver alunos arquivados"}
+          <LinkPending />
         </Link>
       </p>
     </div>

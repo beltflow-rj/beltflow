@@ -50,6 +50,7 @@ import {
   type OfficialBeltRule,
   TEMPLATE_VERSION,
 } from "@/lib/graduation/official-rules";
+import { suggestedTrack } from "@/lib/graduation/approval";
 import {
   type AcademyRole,
   alertKindsFor,
@@ -84,6 +85,8 @@ import {
   scheduleSchema,
   schedulesSchema,
 } from "@/lib/validations/classes";
+import { FINANCE_LIMITS } from "@/lib/validations/finance";
+import { GRADUATION_LIMITS } from "@/lib/validations/graduation";
 import {
   beltSchema,
   createStudentSchema,
@@ -1344,6 +1347,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     link_guardian: "linkGuardians",
     unlink_guardian: "linkGuardians",
     create_and_link_guardian: "linkGuardians",
+    update_guardian_link: "linkGuardians",
     save_instructor: "manageInstructors",
     // Sprint 03. Turma e grade: dono e admin.
     save_class: "manageClasses",
@@ -1358,6 +1362,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     attendance_tab_clock: "seeAttendanceDetails",
     close_session: "takeAttendance",
     cancel_session: "takeAttendance",
+    reopen_session: "takeAttendance",
     set_session_instructor: "takeAttendance",
     // Percentual de frequência: todos os papéis, inclusive o financeiro (D-S3-10).
     student_attendance_summary: "seeAttendanceRate",
@@ -1370,12 +1375,16 @@ describe("regras das RPCs = regras do TypeScript", () => {
     student_belts: "seeCurrentBelt",
     // confirm_starting_belt, approve_graduation e void_graduation não chamam require_role: o
     // portão é private.require_approver (papel + marca), conferido no bloco da Sprint 04 abaixo.
+    // Sprint 10d. Lista "Conferir faixas": dono, ou professor com a marca (conferida à parte, no banco).
+    // confirm_starting_belts também passa por private.require_approver e fica fora deste mapa.
+    starting_belt_queue: "graduationApproverRole",
     // Sprint 05: só dono e financeiro gravam; o admin só consulta o resumo (D-S5-5).
     update_finance_settings: "manageFinance",
     save_membership_plan: "manageFinance",
     set_plan_archived: "manageFinance",
     subscribe_student: "manageFinance",
     end_subscription: "manageFinance",
+    void_subscription: "manageFinance",
     generate_invoices: "manageFinance",
     cancel_invoice: "manageFinance",
     record_payment: "manageFinance",
@@ -1724,6 +1733,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "save_platform_plan",
       "set_academy_plan",
       "extend_trial",
+      "start_academy_pilot",
       "end_academy_pilot",
       "set_subscription_discount",
       "set_subscription_terms",
@@ -2034,6 +2044,22 @@ describe("regras das RPCs = regras do TypeScript", () => {
     }
   });
 
+  it("motivo da anulação da ligação: o CHECK, a RPC e FINANCE_LIMITS têm a mesma faixa", () => {
+    const bounds = [FINANCE_LIMITS.voidReasonMin, FINANCE_LIMITS.voidReasonMax].map(String);
+    const check = find(
+      checkSql("student_subscriptions"),
+      /char_length\(void_reason\)\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "o CHECK do motivo da anulação",
+    );
+    const rpc = find(
+      fn("public.void_subscription"),
+      /char_length\(v_reason\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "a faixa do motivo em void_subscription",
+    );
+    expect([group(check, 1), group(check, 2)]).toEqual(bounds);
+    expect([group(rpc, 1), group(rpc, 2)]).toEqual(bounds);
+  });
+
   it("turmas, grade, matrículas e aulas: toda a equipe vê (is_academy_member, sem lista de papéis)", () => {
     for (const table of SPRINT_03_TABLES.filter((name) => name !== "attendance")) {
       const sql = policy(`public.${table}`, `${table}_select`);
@@ -2149,11 +2175,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
     expect(canEditSession("instructor", lesson, new Date(end + 1))).toBe(false);
   });
 
-  it("a janela prende, nas cinco RPCs da chamada, exatamente os papéis que canEditSession prende", () => {
+  it("a janela prende, nas seis RPCs da chamada, exatamente os papéis que canEditSession prende", () => {
     const rpcs = Object.entries(RPC_PERMISSION)
       .filter(([, permission]) => permission === "takeAttendance")
       .map(([rpc]) => rpc);
-    expect(rpcs).toHaveLength(5);
+    expect(rpcs).toHaveLength(6);
     const yearsLater = new Date(Date.parse(lesson.startsAt) + 400 * 24 * 3_600_000);
     const bound = ROLES.filter(
       (role) => can.takeAttendance(role) && !canEditSession(role, lesson, yearsLater),
@@ -2457,8 +2483,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
 
   /** RPCs de aprovação: o portão é private.require_approver (papel + marca + ficha com faixa). */
   const APPROVAL_RPCS = ["confirm_starting_belt", "approve_graduation", "void_graduation"] as const;
-  /** RPCs que gravam (o for update vem antes da primeira escrita). */
+  /** RPCs que gravam (a trava da linha vem antes da primeira escrita). */
   const WRITING_RPCS = ["save_belt_system", "set_graduation_approver", ...APPROVAL_RPCS] as const;
+  /** Onde está o corpo da RPC: o de confirm_starting_belt é um núcleo que o lote também usa (Sprint 10d). */
+  const approvalBody = (rpc: string) =>
+    rpc === "confirm_starting_belt" ? "private.confirm_starting_belt_core" : `public.${rpc}`;
   const me = "11111111-1111-4111-8111-111111111111";
   const other = "22222222-2222-4222-8222-222222222222";
   const PERMISSION_SETS: string[][] = [[], [GRADUATION_APPROVE], ["outra.permissao"]];
@@ -2851,7 +2880,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     const [jMin, jMax] = charLengthBounds("graduations", "justification");
     const [, notesMax] = charLengthBounds("graduations", "notes");
     for (const rpc of ["confirm_starting_belt", "approve_graduation"]) {
-      const sql = fn(`public.${rpc}`);
+      const sql = fn(approvalBody(rpc));
       const found = find(
         sql,
         /char_length\(\s*v_justification\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)\s+then\s+raise\s+exception\s+'justification_required'/i,
@@ -2875,37 +2904,72 @@ describe("regras das RPCs = regras do TypeScript", () => {
     );
   });
 
-  it("toda RPC de escrita da graduação trava a linha (for update) antes da primeira escrita (A7)", () => {
+  it("toda RPC de escrita da graduação trava a linha antes da primeira escrita (A7)", () => {
     for (const rpc of WRITING_RPCS) {
-      const sql = fn(`public.${rpc}`);
-      const lock = sql.search(/\bfor\s+update\b/i);
+      const sql = fn(approvalBody(rpc));
+      // NO KEY também serve: barra outra escrita, só não barra as chaves estrangeiras (Sprint 10d).
+      const lock = sql.search(/\bfor\s+(?:no\s+key\s+)?update\b/i);
       const write = sql.search(
         /\b(insert\s+into|update|delete\s+from)\s+public\.|private\.refresh_student_rank\(/i,
       );
-      expect(lock, `${rpc}: sem for update`).toBeGreaterThan(-1);
+      expect(lock, `${rpc}: sem trava de linha`).toBeGreaterThan(-1);
       expect(write, `${rpc}: sem escrita`).toBeGreaterThan(-1);
-      expect(lock, `${rpc}: for update depois da escrita`).toBeLessThan(write);
+      expect(lock, `${rpc}: trava depois da escrita`).toBeLessThan(write);
     }
   });
 
-  it("só confirm_starting_belt e approve_graduation inserem no histórico, só void_graduation o altera, e só refresh_student_rank grava a faixa atual", () => {
+  it("só o núcleo de confirm_starting_belt e approve_graduation inserem no histórico, só void_graduation e a exclusão a pedido (erase_student, só os textos) o alteram, e só refresh_student_rank grava a faixa atual", () => {
     const writers = (pattern: RegExp) =>
       [...functions]
         .filter(([, sql]) => pattern.test(sql))
         .map(([name]) => name)
         .sort();
     expect(writers(/\binsert\s+into\s+public\.graduations\b/i)).toEqual([
+      "private.confirm_starting_belt_core",
       "public.approve_graduation",
-      "public.confirm_starting_belt",
     ]);
-    expect(writers(/\bupdate\s+public\.graduations\b/i)).toEqual(["public.void_graduation"]);
+    expect(writers(/\bupdate\s+public\.graduations\b/i)).toEqual([
+      "private.erase_student",
+      "public.void_graduation",
+    ]);
     expect(writers(/\b(delete\s+from|truncate)\s+public\.graduations\b/i)).toEqual([]);
     expect(
       writers(/\b(insert\s+into|update|delete\s+from|truncate)\s+public\.student_ranks\b/i),
     ).toEqual(["private.refresh_student_rank"]);
     // A faixa atual é recalculada na mesma transação de cada escrita no histórico.
     for (const rpc of APPROVAL_RPCS)
-      expect(fn(`public.${rpc}`), rpc).toMatch(/perform\s+private\.refresh_student_rank\(/i);
+      expect(fn(approvalBody(rpc)), rpc).toMatch(/perform\s+private\.refresh_student_rank\(/i);
+  });
+
+  it("Conferir faixas (Sprint 10d): o lote passa pelo mesmo portão e pelo mesmo núcleo, com o teto e a sugestão da tela", () => {
+    const batch = fn("public.confirm_starting_belts");
+    expect(batch).toMatch(/private\.require_approver\(\s*p_academy_id\s*\)/i);
+    for (const rpc of ["confirm_starting_belt", "confirm_starting_belts"])
+      expect(fn(`public.${rpc}`), rpc).toMatch(/private\.confirm_starting_belt_core\(/i);
+    const rows = find(
+      batch,
+      /jsonb_array_length\(\s*p_rows\s*\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "o teto de linhas do lote",
+    );
+    expect([Number(group(rows, 1)), Number(group(rows, 2))]).toEqual([
+      1,
+      GRADUATION_LIMITS.startingBeltsMax,
+    ]);
+    // Branca (ou sem faixa): a idade do ano em que a sugestão passa da infantil para a adulta.
+    const adult = Number(
+      group(
+        find(
+          fn("private.suggested_starting_belt"),
+          /graduation_age\([^)]*\)\s*>=\s*(\d+)\s+then\s+'adults'/i,
+          "a idade da trilha adulta na sugestão",
+        ),
+      ),
+    );
+    for (const belt of ["white", null] as const)
+      expect([suggestedTrack(belt, adult - 1), suggestedTrack(belt, adult)]).toEqual([
+        "kids",
+        "adults",
+      ]);
   });
 
   it("imutabilidade: o guard recusa DELETE e não tem a exceção de pg_trigger_depth; os triggers estão ligados", () => {
@@ -3228,7 +3292,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       .map(([name]) => name)
       .sort();
 
-  it("void_graduation cancela o certificado ativo depois de anular; só revoke_certificate e void_graduation alteram certificates", () => {
+  it("void_graduation cancela o certificado ativo depois de anular; só revoke_certificate, void_graduation e a exclusão a pedido (erase_student) alteram certificates", () => {
     const sql = fn("public.void_graduation");
     const voided = sql.search(
       /\bupdate\s+public\.graduations\s+set\s+voided_by\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)\s*,\s*voided_at\s*=\s*now\(\)/i,
@@ -3242,6 +3306,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // O motivo da cascata cabe no CHECK do cancelamento.
     expect(charLengthBounds("certificates", "revocation_reason")[1]).toBe(300);
     expect(writersOf(/\bupdate\s+public\.certificates\b/i)).toEqual([
+      "private.erase_student",
       "public.revoke_certificate",
       "public.void_graduation",
     ]);
@@ -3417,6 +3482,7 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     save_platform_plan: "plataforma: catálogo de planos",
     set_academy_plan: "plataforma: grava na suspensa",
     extend_trial: "plataforma: grava na suspensa",
+    start_academy_pilot: "plataforma: põe em piloto",
     end_academy_pilot: "plataforma: grava na suspensa",
     set_subscription_discount: "plataforma: grava na suspensa",
     set_subscription_terms: "plataforma: grava na suspensa",

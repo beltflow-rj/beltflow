@@ -15,6 +15,7 @@ import {
   stageArgs,
   stageSchema,
 } from "@/features/leads/form-data";
+import { type RepeatedRecords, repeatedRecordWarning } from "@/features/students/repeated-records";
 import { requireAcademy } from "@/lib/data/academies";
 import { getLead } from "@/lib/data/leads";
 import { getAcademySettings } from "@/lib/data/students";
@@ -155,14 +156,15 @@ export async function addLeadEventAction(
  * (createStudentSchema), já preenchido pela página. convert_lead_to_student cria o aluno com as
  * MESMAS regras do create_student e liga o lead na mesma transação; depois, a ficha do aluno.
  * Lead de criança: a seção "Responsável" (conversionGuardianSchema) vai junto, e o banco cria o
- * responsável e o vínculo na mesma transação, antes de limpar o contato do lead (000500).
+ * responsável e o vínculo na mesma transação, antes de limpar o contato do lead (000500). Aluno
+ * parecido com outro da academia: avisa antes, como no cadastro.
  */
 export async function convertLeadAction(
   slug: string,
   leadId: string,
-  _prev: ActionState,
+  _prev: ActionState<never>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<RepeatedRecords | undefined>> {
   const { academy, membership } = await requireAcademy(slug);
   const id = readLeadId(leadId);
   if (!id) return { status: "error", message: LEADS_INVALID };
@@ -211,6 +213,14 @@ export async function convertLeadAction(
   }
   const d = parsed.data;
   const g = guardian?.success ? guardian.data : null;
+  const repeated = await repeatedRecordWarning(
+    academy,
+    formData,
+    values,
+    d,
+    g && { fullName: g.guardianFullName, email: g.guardianEmail, phone: g.guardianPhone },
+  );
+  if (repeated) return repeated;
 
   const supabase = await createClient();
   const { data: studentId, error } = await supabase.rpc("convert_lead_to_student", {

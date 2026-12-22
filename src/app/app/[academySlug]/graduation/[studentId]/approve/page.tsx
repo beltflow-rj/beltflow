@@ -1,4 +1,4 @@
-import { BadgeCheck, Users } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,21 +17,14 @@ import {
   getStudentBelts,
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
-import { translateDbError } from "@/lib/errors";
-import {
-  classSummaryItems,
-  type CurrentRank,
-  defaultDestinationFor,
-  destinationOptions,
-  stepInfos,
-} from "@/lib/graduation/approval";
+import { classSummaryItems, currentRank, signerHelp, stepsOnDate } from "@/lib/graduation/approval";
 import { rulesPathForTrack, studentMetaLine } from "@/lib/graduation/list-view";
 import { confirmBeltPath } from "@/lib/graduation/paths";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { formatDateBR, STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { Notice, StudentPageHeader } from "../parts";
+import { ApproverProfileNotice, Notice, StudentPageHeader } from "../parts";
 import { ApproveForm } from "./approve-form";
 import { checkGraduationDateAction } from "./check-date";
 
@@ -117,31 +110,17 @@ export default async function ApproveGraduationPage({
     return (
       <div className="grid max-w-2xl gap-6">
         {header}
-        <Notice tone="warning">
-          <p>{translateDbError({ message: "approver_profile_required" })}</p>
-          <p>Peça ao dono para revisar a sua ficha em Professores.</p>
-        </Notice>
-        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
-          <Link href={`/app/${academy.slug}/instructors`}>
-            <Users aria-hidden />
-            Professores
-          </Link>
-        </Button>
+        <ApproverProfileNotice slug={academy.slug} role={membership.role} />
       </div>
     );
   }
 
   // Faixa atual: vem nas linhas da elegibilidade; sem passo calculado (fim da trilha infantil
   // antes dos 16, por exemplo), vem de student_belts.
-  let current: CurrentRank | null =
-    first?.track && first.belt
-      ? { track: first.track, belt: first.belt, degree: first.degree ?? 0 }
-      : null;
-  if (!current) current = (await getStudentBelts(academy.id)).get(student.id) ?? null;
+  const current = currentRank(rows) ?? (await getStudentBelts(academy.id)).get(student.id);
   if (!current) notFound();
 
-  const options = destinationOptions(rows, systems, current);
-  const steps = stepInfos(rows);
+  const initial = stepsOnDate(rows, systems, current);
   const classes = classSummaryItems(rows);
 
   return (
@@ -172,7 +151,7 @@ export default async function ApproveGraduationPage({
               <SummaryItem label="Última graduação">
                 {first?.lastGraduatedOn ? formatDateBR(first.lastGraduatedOn) : "Não informada"}
               </SummaryItem>
-              <SummaryItem label="Idade no ano">
+              <SummaryItem label={`Idade no ano de ${today.slice(0, 4)}`}>
                 {first ? `${first.yearAge} anos` : "Não informada"}
               </SummaryItem>
               {classes.map((item) => (
@@ -194,7 +173,7 @@ export default async function ApproveGraduationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {options.length === 0 ? (
+            {initial.options.length === 0 ? (
               <Notice>
                 <p>Não há passo à frente para registrar nesta trilha.</p>
               </Notice>
@@ -203,13 +182,13 @@ export default async function ApproveGraduationPage({
                 action={approveGraduationAction.bind(null, academy.slug, student.id)}
                 checkDate={checkGraduationDateAction.bind(null, academy.slug, student.id)}
                 studentName={student.fullName}
+                birthDate={student.birthDate}
                 current={current}
-                options={options}
-                initialSteps={steps}
-                defaultDestination={defaultDestinationFor(options, steps)}
+                initial={initial}
                 today={today}
                 minDate={first?.lastGraduatedOn ?? student.birthDate}
-                approver={{ belt: profile.belt, degree: profile.degree }}
+                approver={{ name: profile.fullName, belt: profile.belt, degree: profile.degree }}
+                signerHelp={signerHelp(membership.role)}
                 cancelHref={back}
                 rulesHref={
                   can.manageGraduationRules(membership.role)

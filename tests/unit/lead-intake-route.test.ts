@@ -3,13 +3,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { checkLeadProbe, leadProbeFields } from "../../scripts/lib/cloud-checks.mjs";
 
 // Sprint 07b, seção 4.3 e S5/S6 — a rota POST /a/[slug]/interesse: origem, tamanho, tipo, Zod
 // estrito, honeypot e tempo mínimo com o instante ASSINADO (resposta igual à do sucesso, nada
 // gravado), menor "para mim", HMAC do IP (e do /48 no IPv6), IP só de fonte confiável, corpo lido em
-// stream, resposta sem o que foi digitado, `no-store`, e nenhum console.* — fora a frase fixa de
-// "sem IP confiável".
+// stream, resposta sem o que foi digitado, `no-store`, e nenhum console.* — fora as três frases
+// fixas de quando a falha é do servidor (503).
 
 const SECRET = "segredo-de-teste-do-hmac-com-32-caracteres-ou-mais";
 
@@ -29,6 +33,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/public/lead-intake", () => ({ submitPublicLead: mocks.submit }));
 
 const route = await import("@/app/a/[slug]/interesse/route");
+const { LeadForm } = await import("@/components/site/lead-form");
 const { SITE_CONSENT_VERSION } = await import("@/components/site/legal");
 const { POST } = route;
 
@@ -119,8 +124,15 @@ beforeEach(() => {
   );
 });
 
+/** O log teve só esta frase fixa, uma vez; limpa para o afterEach, que não aceita mais nenhuma. */
+function expectOnlyLog(phrase: string) {
+  const errorSpy = consoleSpies[CONSOLE_METHODS.indexOf("error")]!;
+  expect(errorSpy.mock.calls).toEqual([[phrase]]);
+  errorSpy.mockClear();
+}
+
 afterEach(() => {
-  // Nenhum caminho da rota escreve no console (nem o corpo, nem o IP, nem o erro do banco).
+  // Nenhum outro caminho da rota escreve no console (nem o corpo, nem o IP, nem o erro do banco).
   for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -230,17 +242,29 @@ describe("POST /a/[slug]/interesse — robôs (resposta igual à do sucesso, nad
     ["instante no futuro", stamped(-60_000)],
     ["instante que não é número", { started_at: "ontem" }],
     ["sem a assinatura", { started_sig: undefined }],
-    ["instante antigo trocado (a assinatura é de outro instante)", {
-      started_at: String(Date.now() - 120_000),
-    }],
-    ["assinatura com outro segredo", (() => {
-      const at = Date.now() - 60_000;
-      return { started_at: String(at), started_sig: sign(at, "outro-segredo-com-mais-de-32-caracteres!!") };
-    })()],
-    ["assinatura sem o prefixo de domínio (como a do IP)", (() => {
-      const at = Date.now() - 60_000;
-      return { started_at: String(at), started_sig: sign(at, SECRET, "") };
-    })()],
+    [
+      "instante antigo trocado (a assinatura é de outro instante)",
+      {
+        started_at: String(Date.now() - 120_000),
+      },
+    ],
+    [
+      "assinatura com outro segredo (a página aberta quando ele é trocado: docs/OPERATIONS.md, 6)",
+      (() => {
+        const at = Date.now() - 60_000;
+        return {
+          started_at: String(at),
+          started_sig: sign(at, "outro-segredo-com-mais-de-32-caracteres!!"),
+        };
+      })(),
+    ],
+    [
+      "assinatura sem o prefixo de domínio (como a do IP)",
+      (() => {
+        const at = Date.now() - 60_000;
+        return { started_at: String(at), started_sig: sign(at, SECRET, "") };
+      })(),
+    ],
     ["assinatura de mais de 24 h", stamped(25 * 60 * 60 * 1000)],
   ];
 
@@ -439,11 +463,14 @@ describe("POST /a/[slug]/interesse — recusas sem gravar", () => {
     expect(mocks.submit).not.toHaveBeenCalled();
   });
 
-  it("sem o segredo do HMAC: não grava (indisponível)", async () => {
-    vi.stubEnv("LEAD_IP_HMAC_SECRET", "curto");
-    const response = await POST(jsonRequest(fields()), params());
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ ok: false, error: "falha" });
+  it("sem o segredo do HMAC: não grava (indisponível) e loga só a frase fixa", async () => {
+    for (const secret of ["curto", ""]) {
+      vi.stubEnv("LEAD_IP_HMAC_SECRET", secret);
+      const response = await POST(jsonRequest(fields()), params());
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ ok: false, error: "falha" });
+      expectOnlyLog("lead intake: no ip hmac secret");
+    }
     expect(mocks.submit).not.toHaveBeenCalled();
   });
 });
@@ -471,10 +498,12 @@ describe("POST /a/[slug]/interesse — respostas do banco", () => {
       ok: false,
       error: "dados",
     });
+    // Sem a chave de serviço ou com o banco fora: a academia perderia o contato sem ninguém saber.
     mocks.submit.mockResolvedValue({ ok: false, reason: "unavailable" });
     const failed = await POST(jsonRequest(fields()), params());
     expect(failed.status).toBe(503);
     expect(await failed.json()).toEqual({ ok: false, error: "falha" });
+    expectOnlyLog("lead intake: service key missing or database unavailable");
   });
 });
 
@@ -496,9 +525,7 @@ describe("POST /a/[slug]/interesse — IP", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ ok: false, error: "falha" });
     expect(mocks.submit).not.toHaveBeenCalled();
-    const errorSpy = consoleSpies[CONSOLE_METHODS.indexOf("error")]!;
-    expect(errorSpy.mock.calls).toEqual([["lead intake: no trusted client ip"]]);
-    errorSpy.mockClear();
+    expectOnlyLog("lead intake: no trusted client ip");
   });
 
   it("fora da Vercel, em produção com LEAD_ALLOW_FIXED_IP=1 (E2E): IP fixo", async () => {
@@ -538,15 +565,65 @@ describe("POST /a/[slug]/interesse — IP", () => {
     );
     expect(response.status).toBe(503);
     expect(mocks.submit).not.toHaveBeenCalled();
-    consoleSpies[CONSOLE_METHODS.indexOf("error")]!.mockClear();
+    expectOnlyLog("lead intake: no trusted client ip");
+  });
+});
+
+describe("o envio de teste do smoke-cloud (--site), com o formulário e a rota de verdade", () => {
+  // A assinatura vem da página do site publicado, e o envio vai para um endereço que não existe.
+  const MISSING = "nao-existe-smoke-10b";
+  /** O que o smoke lê da página montada `agoMs` atrás; sem o segredo, a assinatura sai vazia. */
+  const probe = (agoMs: number, signed = true) => {
+    const { started_at, started_sig } = stamped(agoMs);
+    const props = { slug: "academia-demo", classOptions: [], startedAt: Number(started_at) };
+    return leadProbeFields(
+      renderToStaticMarkup(
+        createElement(LeadForm, { ...props, startedSig: signed ? started_sig : "" }),
+      ),
+    );
+  };
+  const send = async (fields: Record<string, string>) => {
+    const response = await POST(
+      formRequest(fields, { accept: "application/json" }),
+      params(MISSING),
+    );
+    return checkLeadProbe(response.status, await response.text());
+  };
+
+  it("tudo certo: o envio chega ao banco, que recusa o endereço (404)", async () => {
+    mocks.submit.mockResolvedValue({ ok: false, reason: "not_found" });
+    expect(await send(probe(3500))).toEqual({ ok: true, why: "" });
+    expect(mocks.submit).toHaveBeenCalledTimes(1);
+    expect(mocks.submit.mock.calls[0]![0]).toBe(MISSING);
+  });
+
+  it("sem a chave secreta ou sem o segredo: falha, e a página sem o segredo vem sem assinatura", async () => {
+    mocks.submit.mockResolvedValue({ ok: false, reason: "unavailable" });
+    expect((await send(probe(3500))).ok).toBe(false);
+    expectOnlyLog("lead intake: service key missing or database unavailable");
+    vi.stubEnv("LEAD_IP_HMAC_SECRET", "");
+    expect((await send(probe(3500))).ok).toBe(false);
+    expectOnlyLog("lead intake: no ip hmac secret");
+    const page = probe(3500, false);
+    expect(page.started_at).toMatch(/^\d+$/);
+    expect(page.started_sig).toBe("");
+  });
+
+  it("antes dos 3 s a rota responde como a um robô: não passa por certo", async () => {
+    expect((await send(probe(1000))).why).toContain("assinatura");
+    expect(mocks.submit).not.toHaveBeenCalled();
   });
 });
 
 describe("a rota e os arquivos dela não registram nada em log", () => {
-  it("a rota só tem a frase fixa de \"sem IP confiável\" (sem variável)", () => {
+  it("a rota só tem as três frases fixas (sem variável)", () => {
     const text = readFileSync(join(process.cwd(), "src/app/a/[slug]/interesse/route.ts"), "utf8");
     const calls = [...text.matchAll(/\bconsole\s*\.\s*\w+\s*\([^)]*\)/g)].map((m) => m[0]);
-    expect(calls).toEqual(['console.error("lead intake: no trusted client ip")']);
+    expect(calls).toEqual([
+      'console.error("lead intake: no ip hmac secret")',
+      'console.error("lead intake: no trusted client ip")',
+      'console.error("lead intake: service key missing or database unavailable")',
+    ]);
   });
 
   it.each([

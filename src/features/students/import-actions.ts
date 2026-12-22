@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import {
   csvErrorMessage,
+  IMPORT_CLASS_INVALID,
   IMPORT_FILE_AND_NOTICE_REQUIRED,
   IMPORT_FILE_FIELD,
   IMPORT_FILE_NAME_FIELD,
@@ -12,24 +13,50 @@ import {
   IMPORT_FILE_TYPE,
   IMPORT_FORBIDDEN,
   IMPORT_INVALID,
+  IMPORT_LINKS_REQUIRED,
+  IMPORT_LINKS_UNAVAILABLE,
   IMPORT_MAPPING_DUPLICATED,
   IMPORT_MAPPING_REQUIRED,
   IMPORT_NOTICE_REQUIRED,
+  IMPORT_PLAN_FORBIDDEN,
+  IMPORT_PLAN_INVALID,
   IMPORT_ROWS_FIELD,
   IMPORT_TABLE_FIELD,
   type ImportTable,
   importTableSchema,
   isCsvFile,
+  linksDone,
   noticeConfirmed,
+  parseBilling,
   parseImportRows,
   parseJsonField,
+  parseLinkAnswers,
   parseMapping,
+  parsePlansFrom,
 } from "@/features/students/import-schemas";
+import { attendancePath, classesPath, homePath, ROUTE_FILES } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
+import { listClassOptions } from "@/lib/data/classes";
+import { getFinanceSettings, listPlans } from "@/lib/data/finance";
 import { getBeltSystems } from "@/lib/data/graduation";
 import { commitStudentImport, previewStudentImport } from "@/lib/data/student-import";
+import { getAcademySettings } from "@/lib/data/students";
+import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState } from "@/lib/forms";
+import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
 import { CSV_MAX_BYTES, CsvError, decodeCsvBytes, parseCsv } from "@/lib/import/csv";
+import {
+  applyLinks,
+  hasUnknownLinks,
+  IMPORT_MAX_NAMES,
+  type ImportLinks,
+  linkAnswers,
+  plansStart,
+  sheetNames,
+  suggestClass,
+  suggestPlan,
+  tooManyNamesMessage,
+} from "@/lib/import/links";
 import {
   annotateDuplicates,
   autoMapColumns,
@@ -38,14 +65,16 @@ import {
   duplicatedColumns,
   type ImportCounts,
   importCounts,
+  importedText,
   type ImportFieldKey,
   type ImportPreviewRow,
   type ImportRow,
   missingRequiredFields,
   prepareImportRows,
+  unusedColumns,
 } from "@/lib/import/students";
 import { can } from "@/lib/permissions/roles";
-import { DATA_NOTICE_VERSION } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
 // Sprint 10a — Server Actions da importação de alunos (plano, seção 3; contrato 10a, seção 2).
 // Regra de todas: a academia vem de requireAcademy(slug) (o slug da URL, pelo bind); NENHUM campo
@@ -54,17 +83,25 @@ import { DATA_NOTICE_VERSION } from "@/lib/students/domain";
 // (tipo e tamanho no servidor) e não é guardado em lugar nenhum. A ciência dos dados é a mesma
 // versão do cadastro (DATA_NOTICE_VERSION), mandada pelo servidor.
 //
+// Sprint 10d (contrato 10d, seção 5): a planilha também traz turma e plano, pelo nome. As listas da
+// academia são lidas aqui, a de planos só para quem liga alunos a planos (can.manageFinance): para o
+// administrador ela nem é lida, e um plano mandado à força é recusado aqui e no banco.
+//
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
 //                                     reconhecidas → data.step = "preview". Faltou nome ou data de
 //                                     nascimento → data.step = "mapping" (a tela mostra os seletores
 //                                     mappingFieldName(k) com data.table.headers e manda de novo com
 //                                     IMPORT_TABLE_FIELD = JSON.stringify(data.table), sem o arquivo).
+//                                     Turma ou plano na planilha → data.step = "links": a tela manda
+//                                     tudo de novo com IMPORT_LINKS_FIELD, IMPORT_BILLING_FIELD e
+//                                     IMPORT_LINKS_DONE_FIELD, e só então vem a prévia.
 //   commitStudentImportAction(slug)   IMPORT_ROWS_FIELD = JSON.stringify(data.rows) da prévia +
+//                                     IMPORT_PLANS_FROM_FIELD (data.plansFrom, se houver) +
 //                                     IMPORT_NOTICE_FIELD. data.preview traz o resultado gravado.
 // Estado inicial: initialActionState (src/lib/forms.ts).
 
-export type ImportStep = "mapping" | "preview";
+export type ImportStep = "mapping" | "links" | "preview";
 
 export type ImportPreviewData = {
   step: ImportStep;
@@ -84,6 +121,14 @@ export type ImportPreviewData = {
   exampleLine: number | null;
   /** O grau máximo de cada faixa na regra da academia, para o aviso da prévia (UX-A3). */
   maxDegrees: BeltMaxDegrees;
+  /** O dia de hoje na academia (AAAA-MM-DD), para as mensagens de cada linha; null se não deu para ler. */
+  today: string | null;
+  /** As turmas e os planos da planilha, com as respostas; null quando ela não traz nenhum nome. */
+  links: ImportLinks | null;
+  /** De quando se cobra (AAAA-MM-DD); null quando nenhuma linha recebe plano. */
+  plansFrom: string | null;
+  /** As colunas da planilha que não entram em lugar nenhum (na prévia). */
+  unused: string[];
   preview: ImportPreviewRow[];
   counts: ImportCounts;
 };
@@ -96,8 +141,20 @@ export type ImportCommitData = {
 };
 export type ImportCommitState = ActionState<ImportCommitData>;
 
-function studentsPath(slug: string) {
-  return `/app/${slug}/students`;
+/** As telas que mostram o que a planilha grava: alunos, turmas, planos e faixas. */
+function revalidateImported(slug: string) {
+  for (const path of [
+    `/app/${slug}/students`,
+    homePath(slug),
+    classesPath(slug),
+    attendancePath(slug),
+    financePath(slug),
+    financePlansPath(slug),
+    graduationPath(slug),
+    startingBeltsPath(slug),
+  ])
+    revalidatePath(path);
+  for (const page of Object.values(ROUTE_FILES)) revalidatePath(page, "page");
 }
 
 type TableRead =
@@ -174,6 +231,10 @@ export async function previewStudentImportAction(
     lines: [] as number[],
     exampleLine: null as number | null,
     maxDegrees: {} as BeltMaxDegrees,
+    today: null as string | null,
+    links: null as ImportLinks | null,
+    plansFrom: null as string | null,
+    unused: [] as string[],
     preview: [] as ImportPreviewRow[],
     counts: importCounts([]),
   };
@@ -192,16 +253,93 @@ export async function previewStudentImportAction(
       data: { ...base, step: "mapping", missing: [] },
     };
 
-  const { rows, lines, exampleLine } = prepareImportRows(table, mapping);
-  const maxDegrees = await academyMaxDegrees(academy.id);
+  const { rows: sheetRows, names, lines, exampleLine } = prepareImportRows(table, mapping);
+
+  // As turmas e os planos da planilha (Sprint 10d). O administrador não liga planos.
+  const linksPlans = can.manageFinance(membership.role);
+  const sheetClasses = sheetNames(names.map((name) => name.className));
+  const sheetPlans = sheetNames(names.map((name) => name.planName));
+  const wrongColumns = [
+    { field: "class_name" as const, count: sheetClasses.names.length },
+    { field: "plan_name" as const, count: linksPlans ? sheetPlans.names.length : 0 },
+  ].filter(({ count }) => count > IMPORT_MAX_NAMES);
+  if (wrongColumns.length > 0)
+    return {
+      status: "error",
+      message: wrongColumns
+        .map(({ field, count }) =>
+          tooManyNamesMessage(field, table.headers[mapping[field] ?? -1] ?? "", count),
+        )
+        .join(" "),
+      data: { ...base, step: "mapping", missing: [] },
+    };
+
+  let links: ImportLinks | null = null;
+  if (sheetClasses.names.length > 0 || sheetPlans.names.length > 0) {
+    const given = parseLinkAnswers(formData);
+    if (!given) return { status: "error", message: IMPORT_INVALID };
+    const lists = await academyLists(academy.id, {
+      classes: sheetClasses.names.length > 0,
+      plans: sheetPlans.names.length > 0 && linksPlans,
+    });
+    if (!lists) return { status: "error", message: IMPORT_LINKS_UNAVAILABLE };
+    links = {
+      classes: lists.classes && {
+        ...sheetClasses,
+        options: lists.classes,
+        answers: linkAnswers(sheetClasses.names, given.classes, lists.classes, suggestClass),
+      },
+      plans: lists.plans && {
+        ...sheetPlans,
+        ...lists.plans,
+        answers: linkAnswers(sheetPlans.names, given.plans, lists.plans.options, suggestPlan),
+        billing: parseBilling(formData),
+      },
+      plansForOwner: sheetPlans.names.length > 0 && !linksPlans,
+    };
+    const data = { ...base, step: "links" as const, missing: [], links };
+    if (!linksDone(formData)) return { status: "success", data };
+    // Arquivada enquanto a pessoa escolhia: a resposta saiu, e ela confere o que ficou.
+    if (links.classes && hasUnknownLinks(given.classes, links.classes.options))
+      return { status: "error", message: IMPORT_CLASS_INVALID, data };
+    if (links.plans && hasUnknownLinks(given.plans, links.plans.options))
+      return { status: "error", message: IMPORT_PLAN_INVALID, data };
+    // Sem nada cadastrado não há o que escolher: segue sem.
+    const unanswered = [links.classes, links.plans].some(
+      (part) => part && part.options.length > 0 && part.answers.length < part.names.length,
+    );
+    if (unanswered) return { status: "error", message: IMPORT_LINKS_REQUIRED, data };
+  }
+  const rows = applyLinks(
+    sheetRows,
+    names,
+    links?.classes?.answers ?? [],
+    links?.plans?.answers ?? [],
+  );
+  const plansFrom =
+    links?.plans && rows.some((row) => row.plan_id)
+      ? plansStart(links.plans.billing, links.plans.today)
+      : null;
+  // Sem plano, o vencimento não vai para lugar nenhum; do administrador, nem o plano vai.
+  const ignored: ImportFieldKey[] = plansFrom
+    ? []
+    : linksPlans
+      ? ["due_day"]
+      : ["plan_name", "due_day"];
+  const unused = unusedColumns(table, mapping, ignored);
+
+  const [maxDegrees, today] = await Promise.all([
+    academyMaxDegrees(academy.id),
+    academyToday(academy.id),
+  ]);
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {
       status: "success",
-      data: { ...base, step: "preview", missing: [], exampleLine, maxDegrees },
+      data: { ...base, step: "preview", missing: [], exampleLine, maxDegrees, today },
     };
   }
-  const result = await previewStudentImport(academy.id, rows, DATA_NOTICE_VERSION);
+  const result = await previewStudentImport(academy.id, rows, DATA_NOTICE_VERSION, plansFrom);
   if (!result.ok) return { status: "error", message: result.message };
   const preview = annotateDuplicates(rows, result.rows);
   return {
@@ -214,10 +352,41 @@ export async function previewStudentImportAction(
       lines,
       exampleLine,
       maxDegrees,
+      today,
+      links,
+      plansFrom,
+      unused,
       preview,
       counts: importCounts(preview),
     },
   };
+}
+
+/**
+ * As turmas e os planos ativos da academia para a etapa "Turmas e planos", só o que a planilha pede.
+ * Null quando não deu para ler: sem a lista, a pessoa não tem o que escolher.
+ */
+async function academyLists(academyId: string, wanted: { classes: boolean; plans: boolean }) {
+  try {
+    const [classes, plans, settings] = await Promise.all([
+      wanted.classes ? listClassOptions(academyId) : null,
+      wanted.plans ? listPlans(academyId) : null,
+      wanted.plans ? getFinanceSettings(academyId) : null,
+    ]);
+    return {
+      classes,
+      plans:
+        plans && settings
+          ? {
+              options: plans.active.map(({ id, name, amountCents }) => ({ id, name, amountCents })),
+              today: settings.today,
+              defaultDueDay: settings.defaultDueDay,
+            }
+          : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -236,6 +405,18 @@ async function academyMaxDegrees(academyId: string): Promise<BeltMaxDegrees> {
   }
 }
 
+/**
+ * O dia de hoje no fuso da academia, para a prévia acusar a matrícula no futuro junto com os outros
+ * problemas da linha. Quem recusa é o banco: sem o fuso (falha ao ler), fica só a mensagem dele.
+ */
+async function academyToday(academyId: string): Promise<string | null> {
+  try {
+    return todayIn((await getAcademySettings(academyId)).timezone);
+  } catch {
+    return null;
+  }
+}
+
 export async function commitStudentImportAction(
   slug: string,
   _prev: ImportCommitState,
@@ -246,15 +427,23 @@ export async function commitStudentImportAction(
   if (!noticeConfirmed(formData)) return { status: "error", message: IMPORT_NOTICE_REQUIRED };
   const rows = parseImportRows(formData.get(IMPORT_ROWS_FIELD));
   if (!rows) return { status: "error", message: IMPORT_INVALID };
+  const withPlans = rows.some((row) => row.plan_id);
+  if (withPlans && !can.manageFinance(membership.role))
+    return { status: "error", message: IMPORT_PLAN_FORBIDDEN };
 
-  const result = await commitStudentImport(academy.id, rows, DATA_NOTICE_VERSION);
+  const result = await commitStudentImport(
+    academy.id,
+    rows,
+    DATA_NOTICE_VERSION,
+    withPlans ? parsePlansFrom(formData) : null,
+  );
   if (!result.ok) return { status: "error", message: result.message };
-  revalidatePath(studentsPath(slug));
+  revalidateImported(slug);
   const preview = annotateDuplicates(rows, result.rows);
   const counts = importCounts(preview);
   return {
     status: "success",
-    message: counts.toCreate === 1 ? "1 aluno importado." : `${counts.toCreate} alunos importados.`,
+    message: `${importedText(counts)}.`,
     data: { rows, preview, counts },
   };
 }

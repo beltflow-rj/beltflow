@@ -142,7 +142,7 @@ export function allowedStatusTargets(role: AcademyRole, from: StudentStatus): St
 //   manageEnrollments     enroll_student, unenroll_student            dono, admin, professor (D-S3-2)
 //   backdateEnrollments   enroll_student com p_starts_on antes de hoje  dono, admin (D-10c-1)
 //   takeAttendance        open_session, record_attendance,
-//                         close_session, cancel_session,
+//                         close_session, cancel_session, reopen_session,
 //                         set_session_instructor                      dono, admin, professor
 //   seeAttendanceDetails  RLS attendance_select                       dono, admin, professor (D-S3-10)
 //   seeAttendanceRate     student_attendance_summary                  todos os papéis (D-S3-10); o
@@ -193,7 +193,9 @@ export function canChooseAttendancePeriod(role: AcademyRole): boolean {
 //   manageGraduationRules    save_belt_system                             dono (D-S4-2)
 //   grantGraduationApproval  set_graduation_approver                      dono (D-S4-2)
 //   graduationApproverRole   confirm_starting_belt, approve_graduation,
-//                            void_graduation (portão do papel)            dono, professor; o professor
+//                            void_graduation e, na Sprint 10d,
+//                            starting_belt_queue e confirm_starting_belts
+//                            (portão do papel)                            dono, professor; o professor
 //                            só com a marca (canApproveGraduation, D-S4-1)
 // A ficha de professor com faixa (D-S4-14) o banco confere à parte (approver_profile_required).
 // ---------------------------------------------------------------------------
@@ -231,8 +233,8 @@ export function canVoidGraduation(
 //                  payments; finance_summary                                  dono, admin, financeiro
 //   manageFinance  update_finance_settings, save_membership_plan,
 //                  set_plan_archived, subscribe_student, end_subscription,
-//                  generate_invoices, cancel_invoice, record_payment,
-//                  reverse_payment                                           dono, financeiro
+//                  void_subscription (20270101000300), generate_invoices,
+//                  cancel_invoice, record_payment, reverse_payment           dono, financeiro
 // O professor não vê dinheiro.
 // ---------------------------------------------------------------------------
 

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { NextRequest } from "next/server";
 
-import { certificatesPdfResponse } from "@/features/certificates/pdf-response";
+import { certificatesPdfRoute } from "@/features/certificates/pdf-response";
 import { isCalendarDate } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { getCertificateLogo, listActiveCertificatesForDate } from "@/lib/data/certificates";
@@ -19,25 +19,27 @@ export async function GET(
   { params }: { params: Promise<{ academySlug: string }> },
 ) {
   const { academySlug } = await params;
-  const ctx = await requireAcademy(academySlug);
-  if (!can.seeCertificates(ctx.membership.role)) notFound();
-  const date = request.nextUrl.searchParams.get("date") ?? "";
-  if (!isCalendarDate(date)) notFound();
-  const certificates = await listActiveCertificatesForDate(ctx, date);
-  // Um download por logo diferente (em geral, todos do mesmo modelo).
-  const logos = new Map<string, Promise<Uint8Array | null>>();
-  const logoOf = (path: string | null) => {
-    if (!path) return Promise.resolve(null);
-    const cached = logos.get(path) ?? getCertificateLogo(ctx, path);
-    logos.set(path, cached);
-    return cached;
-  };
-  const items = await Promise.all(
-    certificates.map(async (certificate) => ({
-      snapshot: certificate.snapshot,
-      logo: await logoOf(certificate.snapshot.logo_path),
-      revoked: false,
-    })),
-  );
-  return certificatesPdfResponse(items, `certificados-${date}`);
+  return certificatesPdfRoute(async () => {
+    const ctx = await requireAcademy(academySlug);
+    if (!can.seeCertificates(ctx.membership.role)) notFound();
+    const date = request.nextUrl.searchParams.get("date") ?? "";
+    if (!isCalendarDate(date)) notFound();
+    const certificates = await listActiveCertificatesForDate(ctx, date);
+    // Um download por logo diferente (em geral, todos do mesmo modelo).
+    const logos = new Map<string, Promise<Uint8Array | null>>();
+    const logoOf = (path: string | null) => {
+      if (!path) return Promise.resolve(null);
+      const cached = logos.get(path) ?? getCertificateLogo(ctx, path);
+      logos.set(path, cached);
+      return cached;
+    };
+    const items = await Promise.all(
+      certificates.map(async (certificate) => ({
+        snapshot: certificate.snapshot,
+        logo: await logoOf(certificate.snapshot.logo_path),
+        revoked: false,
+      })),
+    );
+    return { items, filename: `certificados-${date}` };
+  });
 }

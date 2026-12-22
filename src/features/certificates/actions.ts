@@ -12,7 +12,7 @@ import {
   issuedForDateMessage,
   revokeCertificateSchema,
 } from "@/features/certificates/form-data";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   CERTIFICATE_LOGO_MAX_BYTES,
   CERTIFICATE_LOGO_TYPES,
@@ -329,7 +329,7 @@ export async function setDegreeCertificatesAction(
 ): Promise<ActionState> {
   await requireUser("/platform");
   // Verificação de UX; o banco revalida (set_degree_certificates exige Super Admin).
-  if (!(await isPlatformAdmin())) return { status: "error", message: FORBIDDEN };
+  if (!(await checkPlatformAdmin())) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(academyId);
   const flag = z.boolean().safeParse(enabled);
   if (!id.success || !flag.success) return { status: "error", message: NOT_FOUND };

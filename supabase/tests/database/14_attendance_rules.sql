@@ -3,7 +3,7 @@
 -- abre de forma idempotente; a presença é única por aluno e aula (PK), o avulso é calculado
 -- pelo banco e só fica presente; o professor tem 48 h depois do fim da aula (D-S3-4); o
 -- fechamento dá falta só a quem devia estar lá; o cancelamento exige motivo e chamada vazia;
--- o resumo de frequência ignora aulas canceladas; e tudo acontece no fuso da academia (trocar
+-- o resumo de frequência só conta aula com a chamada fechada; e tudo acontece no fuso da academia (trocar
 -- o fuso não duplica a aula de um horário já aberto). Datas absurdas, infinitas ou às 24:00 e a
 -- correção da marcação de quem saiu depois da aula também estão aqui.
 begin;
@@ -42,6 +42,7 @@ from (values
   ('f_after', 'Fecha Entrou Depois', 'active'), ('f_lastday', 'Fecha Ultimo Dia', 'active'),
   ('f_firstday', 'Fecha Primeiro Dia', 'active'), ('f_marked', 'Fecha Marcado', 'active'),
   ('f_dropin', 'Fecha Avulso', 'active'), ('f_double', 'Fecha Matricula Dupla', 'active'),
+  ('f_back', 'Fecha Voltou Depois', 'active'),
   ('r', 'Rita Resumo', 'active'), ('r_drop', 'Rui Avulso', 'active')
 ) v (name, full_name, status);
 insert into ids select 'kid', public.create_student('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Kika Crianca',
@@ -576,7 +577,16 @@ select is(
 -- Aula de ontem (D) na turma Fechamento. As matrículas, com datas no passado, são gravadas
 -- direto (como o histórico real): encerrada antes de D, iniciada depois de D, terminando em D,
 -- começando em D e duas linhas cobrindo D (rematrícula).
+-- A situação do dia também vale (migration 20270101000500): o trancado ainda treinava em D e trancou
+-- depois; quem "voltou depois" estava afastado em D e hoje está ativo. Nenhum dos dois leva falta.
 reset role;
+insert into public.student_status_events (academy_id, student_id, from_status, to_status, changed_at)
+select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids where name = v.student),
+       v.from_status::public.student_status, v.to_status::public.student_status, now() - v.ago
+from (values
+  ('f_leave', null, 'active', interval '60 days'),
+  ('f_back', null, 'active', interval '60 days'), ('f_back', 'active', 'on_leave', interval '20 days')
+) v (student, from_status, to_status, ago);
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into ids select 'fecha', public.save_class('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'Fechamento', 'all', null, null, null, null, '[]'::jsonb);
 insert into ids select 'fs', public.open_session((select id from ids where name = 'fecha'), null,
@@ -588,7 +598,7 @@ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids where name = 
 from days d, (values
   ('f_active', -31, null), ('f_exp', -31, null), ('f_leave', -31, null), ('f_arch', -31, null), ('f_inactive', -31, null),
   ('f_ended', -31, -2), ('f_after', 0, null), ('f_lastday', -31, -1), ('f_firstday', -1, null), ('f_marked', -31, null),
-  ('f_double', -31, -1), ('f_double', -1, null)
+  ('f_double', -31, -1), ('f_double', -1, null), ('f_back', -31, null)
 ) v (student, from_day, to_day)
 where d.name = 'today';
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -605,7 +615,8 @@ select results_eq(
   array['f_active:absent:false', 'f_double:absent:false', 'f_dropin:present:true', 'f_exp:absent:false',
         'f_firstday:absent:false', 'f_lastday:absent:false', 'f_marked:present:false'],
   'Falta só para quem estava matriculado na data, ativo ou experimental e não arquivado: trancado, arquivado, inativo, '
-  || 'matrícula encerrada antes ou iniciada depois e o avulso ficam de fora; a matrícula dupla conta uma vez');
+  || 'afastado que voltou depois da aula, matrícula encerrada antes ou iniciada depois e o avulso ficam de fora; '
+  || 'a matrícula dupla conta uma vez');
 select results_eq(
   $$ select status::text, closed_by, closed_at is not null from public.class_sessions where id = (select id from ids where name = 'fs') $$,
   $$ values ('closed', '11111111-1111-4111-8111-111111111111'::uuid, true) $$,
@@ -682,8 +693,9 @@ select results_eq($$ select status::text from public.class_sessions where id = (
 
 -- H. Resumo de frequência (student_attendance_summary) ----------------------------------------
 -- Rita tem duas matrículas que se sobrepõem em hoje-6 e hoje-5 (rematrícula). Aulas às 18:00 em
--- hoje-11, -10, -8, -6, -5, -1 e hoje; uma aula cancelada em hoje-3 com marcação gravada direto
--- (as RPCs nunca deixam isso acontecer; o resumo tem de ignorá-la mesmo assim).
+-- hoje-11, -10, -8, -6, -5, -1 e hoje, todas com a chamada fechada (a aberta não conta: teste 52);
+-- uma aula cancelada em hoje-3 com marcação gravada direto (as RPCs nunca deixam isso acontecer; o
+-- resumo tem de ignorá-la mesmo assim).
 insert into ids select 'res', public.save_class('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null, 'Resumo', 'all', null, null, null, null, '[]'::jsonb);
 reset role;
 insert into public.class_enrollments (academy_id, class_id, student_id, starts_on, ends_on)
@@ -702,6 +714,8 @@ from (values ('r11', 'present'), ('r10', 'present'), ('r8', 'absent'), ('r6', 'e
              ('r1', 'absent'), ('r0', 'present')) v (s, st);
 select public.record_attendance((select id from ids where name = 'r5'),
   jsonb_build_array(jsonb_build_object('student_id', (select id from ids where name = 'r_drop'), 'status', 'present')));
+-- Só a Rita está matriculada, e ela tem marcação em todas: fechar não cria falta.
+select public.close_session((select id from ids where name = 'r' || n)) from unnest(array[11, 10, 8, 6, 5, 1, 0]) n;
 reset role;
 insert into public.class_sessions (id, academy_id, class_id, session_date, starts_at, duration_minutes, status, cancel_reason)
 select '5e550000-0000-4000-8000-00000000c001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', (select id from ids where name = 'res'),

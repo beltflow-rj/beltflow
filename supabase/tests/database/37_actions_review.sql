@@ -285,6 +285,8 @@ select is(private.alert_live_details(pg_temp.alert('absence:' || pg_temp.id('s_b
   '8', 'B5: os dias contam da volta à ativa');
 -- Aviso de um episódio anterior: afastou e voltou entre duas rodadas.
 select pg_temp.present('s_back2', '2026-04-01');
+-- A aula que ele perdeu: sem ela o aviso não abre (20270101000600).
+select pg_temp.sess('t_pres', '2026-04-06');
 select pg_temp.run('2026-04-10', false);
 insert into ids select 'al_back2', pg_temp.open_of('absence%', 's_back2');
 insert into public.student_status_events (academy_id, student_id, from_status, to_status, reason, changed_at)
@@ -687,7 +689,7 @@ select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.p
                       where n.nspname = 'public' and p.proname in ('get_alert', 'alert_history', 'act_on_alert', 'snooze_alert', 'dismiss_alert')
                         and not (p.proargnames[1] = 'p_academy_id')),
   'K1: as RPCs de um aviso só existem com a academia (as antigas saíram)');
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('refresh_graduation_alerts', 'refresh_alerts_nightly', 'list_alerts', 'get_alert',
              'alert_history', 'act_on_alert', 'snooze_alert', 'dismiss_alert', 'academy_results', 'academy_results_rows')),

@@ -1,11 +1,11 @@
 import { expect, type Page, test } from "./fixtures";
 
 import {
+  confirmEmail,
   DEMO,
   DEMO_BASE,
   DEMO_PASSWORD,
   expectNotFound,
-  getConfirmationLink,
   PASSWORD,
   SUPER_ADMIN,
   signIn,
@@ -230,8 +230,7 @@ test.describe("desktop", () => {
       options: { data: { full_name: `Mestre Histórico ${id}` } },
     });
     expect(signUp.error, signUp.error?.message).toBeNull();
-    const confirmation = await fetch(await getConfirmationLink(ownerEmail), { redirect: "manual" });
-    expect(confirmation.status).toBeLessThan(400);
+    await confirmEmail(ownerEmail);
     const other = await supabaseAs(ownerEmail, PASSWORD);
     const accepted = await other.rpc("accept_invitation", {
       p_token: created.data![0]!.invitation_token,

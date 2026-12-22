@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // - o papel é conferido antes da RPC (só para a mensagem; o banco decide): professor e financeiro
 //   não trabalham leads; só o dono exclui e mexe na quarentena;
 // - os argumentos das RPCs levam só o que cada etapa usa;
-// - a conversão usa as regras do cadastro de aluno e vai para a ficha do aluno criado.
+// - a conversão usa as regras do cadastro de aluno, avisa de aluno repetido como ele e vai para a
+//   ficha do aluno criado.
 
 const ACADEMY = {
   id: "11111111-0000-4000-8000-000000000001",
@@ -23,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
   revalidated: [] as string[],
   lead: { forMinor: false } as { forMinor: boolean } | null,
+  sameStudents: [] as object[],
+  guardianByEmail: null as object | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -45,6 +48,8 @@ vi.mock("@/lib/data/leads", () => ({
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+  findSameStudents: async () => mocks.sameStudents,
+  findGuardianByEmail: async () => mocks.guardianByEmail,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -86,6 +91,8 @@ const newLead = {
 beforeEach(() => {
   mocks.role = "owner";
   mocks.lead = { forMinor: false };
+  mocks.sameStudents = [];
+  mocks.guardianByEmail = null;
   mocks.rpc.mockReset();
   mocks.rpcResult = { data: null, error: null };
   mocks.revalidated = [];
@@ -419,6 +426,54 @@ describe("convertLeadAction", () => {
     ).rejects.toThrow("NEXT_REDIRECT");
     const args = mocks.rpc.mock.calls[0]![1] as Record<string, unknown>;
     expect(Object.keys(args).some((k) => k.startsWith("p_guardian"))).toBe(false);
+  });
+
+  it("aluno com o mesmo nome e nascimento: avisa antes, e só converte com a confirmação", async () => {
+    mocks.sameStudents = [
+      {
+        id: STUDENT,
+        fullName: student.fullName,
+        registrationNumber: 7,
+        status: "active",
+        archived: false,
+      },
+    ];
+    const state = await actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form(student));
+    expect(state).toMatchObject({
+      status: "error",
+      values: { fullName: student.fullName },
+      data: { key: STUDENT, students: [{ href: `/app/${ACADEMY.slug}/students/${STUDENT}` }] },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    mocks.rpcResult = { data: STUDENT, error: null };
+    await expect(
+      actions.convertLeadAction(
+        ACADEMY.slug,
+        LEAD,
+        idle,
+        form({ ...student, confirmedSame: STUDENT }),
+      ),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("criança com o e-mail de um responsável que já tem ficha: avisa o que não vai ser salvo", async () => {
+    mocks.guardianByEmail = {
+      id: "99999999-0000-4000-8000-000000000001",
+      fullName: "Outra Pessoa (fictício)",
+      phone: null,
+      email: "mae@beltflow.test",
+    };
+    mocks.lead = { forMinor: true };
+    const state = await actions.convertLeadAction(
+      ACADEMY.slug,
+      LEAD,
+      idle,
+      form({ ...child, ...guardian }),
+    );
+    expect(state.data?.guardian).toContain("Outra Pessoa (fictício)");
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("lead de outra academia (ou inexistente): não vai ao banco", async () => {

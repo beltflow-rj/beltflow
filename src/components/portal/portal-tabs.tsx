@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useRef } from "react";
 
+import { LinkPending } from "@/components/app/link-pending";
 import { cn } from "@/lib/utils";
 
 import { useRevealActive } from "./use-reveal-active";
@@ -21,7 +22,7 @@ export const portalPillClass =
 
 export const portalPillState = (active: boolean) =>
   active
-    ? "bg-brand font-bold text-white shadow-[0_8px_18px_-12px_rgb(15_37_72/0.8)] dark:text-primary-foreground"
+    ? "bg-brand font-bold text-primary-foreground shadow-[0_8px_18px_-12px_rgb(15_37_72/0.8)]"
     : "text-muted-foreground hover:bg-muted hover:text-foreground font-semibold";
 
 /**
@@ -53,6 +54,7 @@ export function PortalTabs({ slug }: { slug: string }) {
                 className={cn(portalPillClass, portalPillState(active))}
               >
                 {tab.label}
+                <LinkPending />
               </Link>
             </li>
           );

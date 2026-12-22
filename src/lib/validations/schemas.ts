@@ -93,7 +93,8 @@ export function safeNextPath(value: unknown, fallback = "/app"): string {
   const base = "http://beltflow.invalid";
   try {
     const url = new URL(value, base);
-    if (url.origin !== base) return fallback;
+    // "/.//evil.com" fica nesta origem, mas o caminho normalizado vira "//evil.com" (outro domínio).
+    if (url.origin !== base || url.pathname.startsWith("//")) return fallback;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return fallback;

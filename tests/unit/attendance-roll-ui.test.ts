@@ -162,6 +162,18 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
     expect(html).toContain("Voltar para a chamada");
   });
 
+  it("depois de recarregar, sem os nomes: a chamada, quantas marcações e o caminho de volta", () => {
+    const html = renderToStaticMarkup(
+      createElement(FailedRoll, { roll: { ...roll([]), stored: 2 } }),
+    );
+    expect(html).toContain("Chamada de Adulto — Fundamentos, 18/12,");
+    expect(html).toContain(
+      "2 marcações estão sem confirmação. Volte para a chamada para enviá-las de novo.",
+    );
+    expect(html).toContain(`href="${label.href}"`);
+    expect(html).not.toContain("<ul");
+  });
+
   it("até 3 marcações, todas aparecem", () => {
     const html = renderToStaticMarkup(createElement(FailedRoll, { roll: roll(marks.slice(0, 3)) }));
     expect(html.match(/<li[ >]/g)).toHaveLength(3);

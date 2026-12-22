@@ -1,6 +1,6 @@
 # Operação da BeltFlow: backup, restauração, erros e limites
 
-Situação em 20/12/2026 (Sprint 10a): tudo roda no **Supabase local**. A nuvem da BeltFlow (Supabase e Vercel) entra na Sprint 10b, uma semana antes do piloto (`docs/sprints/SPRINT_10_PLAN.md`). As seções marcadas "Nuvem (10b)" descrevem o que fazer lá e precisam ser conferidas na documentação oficial do Supabase e da Vercel quando o projeto existir.
+Situação em 22/12/2026: tudo roda no **Supabase local**. A preparação da nuvem está pronta no repositório (Sprint 10b, parte 1); a subida (parte 2) é com o fundador, uma semana antes do piloto, pelo roteiro de `docs/CLOUD_RUNBOOK.md`. As seções marcadas "Nuvem (10b)" valem a partir desse dia.
 
 ## 1. Backup e restauração
 ### Local (testado na Sprint 10a)
@@ -17,13 +17,17 @@ Situação em 20/12/2026 (Sprint 10a): tudo roda no **Supabase local**. A nuvem 
 ### Nuvem (10b)
 - **Backup do próprio Supabase:** o plano pago faz backup diário (D-10b-1). A recuperação para um ponto no tempo (PITR) é um adicional; fica para depois do piloto, se o fundador decidir. Conferir no painel do projeto que o backup diário aparece.
 - **Cópia própria, com conferência** (`npm run cloud:backup`, script `scripts/backup-cloud.mjs`, Sprint 10b):
-  1. com o projeto ligado (`npx supabase link --project-ref <ref>`), o fundador roda `npm run cloud:backup` **no próprio terminal**; o CLI pede a senha do banco ali. Não use `$env:SUPABASE_DB_PASSWORD = "..."`: o PowerShell guarda o que é digitado no histórico. Só dentro de `backups/` ou fora do repositório: o script recusa outra pasta do repositório;
-  2. o script grava `backups/cloud-<data>/data.sql` e `meta.json`, com a última migration do banco e a contagem de linhas tirada do próprio dump. A pasta `backups/` fica fora do Git: **os dados são reais**. Não mande o arquivo a ninguém nem a nenhuma IA, e apague as cópias antigas;
+  1. com o projeto ligado (`npx supabase link --project-ref <ref>`), o fundador roda `npm run cloud:backup` **no próprio terminal**. O CLI usa o login dele (`npx supabase login`) e **não pede a senha do banco**: enquanto o login existir, qualquer programa do mesmo Windows alcança os dados. Por isso cada sessão termina com `npx supabase unlink` e `npx supabase logout`. Só dentro de `backups/` ou fora do repositório: o script recusa outra pasta do repositório;
+  2. o script grava `backups/cloud-<data>/data.sql` e `meta.json`, com o ref do projeto copiado (`project_ref`, que também sai na tela: tem de ser o do `beltflow-prod`), a última migration do banco e a contagem de linhas tirada do próprio dump. A pasta `backups/` fica fora do Git: **os dados são reais**. Não mande o arquivo a ninguém nem a nenhuma IA. **Apague cada cópia em até 30 dias** (prazo proposto em 22/12/2026, para o fundador confirmar);
   3. para provar que a cópia se restaura, o fundador roda no próprio terminal: `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Se a carga falhar, aparece só o código do erro (SQLSTATE), nunca a linha do aluno. Isso apaga o banco LOCAL, recria o esquema pelas migrations, carrega a cópia e compara as contagens. As duas tabelas de versão do Auth e do Storage, que o dump não copia, são recriadas pelo reset e ficam fora da comparação;
   4. anotar aqui a data, quanto tempo levou e o resultado. Depois, `npm run db:reset` para voltar ao seed fictício.
 - **Ensaio sem nuvem** (testado em 21/12/2026): `node scripts/backup-cloud.mjs backups/ensaio --from-local` seguido do `restore-local` deu 97 tabelas e 3.143 linhas iguais. Também passou com espaço no nome da pasta.
 - **Se o esquema do Auth da nuvem for mais novo que o do Supabase local** e a carga falhar numa tabela `auth.*`, atualize o CLI do Supabase (`npm i -D supabase@latest`, `npm run db:start`) e tente de novo. Se ainda falhar, restaure num projeto descartável da nuvem, criado só para isso e apagado no mesmo dia. **Nunca no `beltflow-dev`**: ele é o banco das prévias da Vercel, e os dados reais ficariam expostos a elas.
-- **Os arquivos do Storage** (fotos, logos, PDFs de certificado) não entram no backup do banco. No piloto, o volume é pequeno: baixar pelo painel (Storage) uma vez por mês e guardar junto com a cópia. Rotina automática depois do piloto.
+- **Os arquivos do Storage** (fotos e logos; o PDF do certificado é gerado na hora e não fica guardado) não entram no backup do banco. No piloto, o volume é pequeno: baixar pelo painel (Storage) uma vez por mês e guardar junto com a cópia, com o mesmo prazo de 30 dias: a pasta tem fotos de alunos, inclusive de menores. Rotina automática depois do piloto.
+- **Depois de restaurar uma cópia na nuvem**, o que as pessoas pediram para apagar volta junto. Antes de reabrir o app:
+  1. refazer cada exclusão pedida desde a data da cópia (seção 8). Por isso a lista de pedidos fica **fora do banco**, só com a data e o identificador do cadastro, sem nome;
+  2. rodar `select public.anonymize_stale_leads();` no SQL Editor;
+  3. conferir em Integrations → Cron se as três rotinas continuam agendadas.
 
 ## 2. Achar um erro pelo código
 - Quando uma página da academia quebra, a tela de erro mostra um **código do erro**: o `digest` que o Next gera, sem nenhum detalhe técnico.
@@ -32,6 +36,16 @@ Situação em 20/12/2026 (Sprint 10a): tudo roda no **Supabase local**. A nuvem 
   - **local:** procure o código na saída do `next start`/`next dev`;
   - **nuvem (10b):** na Vercel, em Logs do projeto, filtre pelo código.
 - A mensagem do "Fale com a BeltFlow" já traz a página de onde veio (`page_path`).
+
+- **Formulário do site sem gravar:** quem preenche lê "Não foi possível enviar agora", e a academia não fica sabendo. Na Vercel, em Logs, filtre por `lead intake:`. A frase diz a causa, sem dado da pessoa:
+  - `lead intake: no ip hmac secret`: falta o `LEAD_IP_HMAC_SECRET`, ou ele tem menos de 32 caracteres;
+  - `lead intake: no trusted client ip`: a Vercel não está passando as variáveis de sistema ao app (roteiro, passo 4.2);
+  - `lead intake: service key missing or database unavailable`: falta a `SUPABASE_SECRET_KEY`, ela é de outro projeto, ou o banco está fora do ar.
+
+  Depois de corrigir e publicar, confira com `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug-de-um-site-publicado>`.
+- **Alguém não entrou ou não recebeu o e-mail:** procure `[auth]` nos logs da Vercel. A linha diz o pedido, o status e o código: **429** é limite do Supabase estourado (ver 3.6 do roteiro da nuvem); **500** na senha nova é envio recusado (conferir o SMTP); **402** ou **540** é projeto bloqueado ou pausado (conferir a cobrança no painel). A tela nunca conta se a conta existe: em "criar conta", o **429** `over_email_send_rate_limit` só aparece no log. Uma linha solta é um segundo toque no mesmo minuto; várias seguidas são o limite de e-mails do projeto estourado. A linha `[auth] tirar de uso a senha do primeiro cadastro` quer dizer que uma senha antiga pode ter continuado valendo: se a pessoa não criou a nova em seguida, peça que use "Esqueci minha senha".
+- **"A frequência mudou sozinha" ou "está faltando aula":** só conta aula com a chamada fechada, então quase sempre há chamada aberta. A tela Frequência lista as abertas dos últimos 7 dias; as mais antigas se acham pela página da turma ou voltando dia a dia.
+- **PDF de certificado que não abre** por falha do banco ou do Storage responde 503, com uma página em português pedindo para tentar em alguns minutos, e o log traz `Seção indisponível: …`. O certificado gravado não é afetado.
 
 ## 3. Limites de tentativa
 Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa do limite vê "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo."
@@ -43,7 +57,7 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 | Fale com a BeltFlow | 10 por hora por pessoa |
 | Convidar pessoa (equipe ou portal) | 30 por hora por academia |
 | Formulário do site público | Sprint 07b (`public_rate_limits`), por IP e por academia |
-| Login, cadastro e recuperação de senha | Limites do próprio Supabase Auth (conferir os números no painel na 10b) |
+| Login, cadastro e recuperação de senha | Limites do próprio Supabase Auth. Os números a pôr no painel estão no passo 3.6 de `docs/CLOUD_RUNBOOK.md` |
 
 ## 4. Tamanho da exportação
 - Medido no local (Sprint 10a): 50 mil presenças em cerca de 0,9 s; 300 mil em cerca de 5 s. Perto de 400 mil, o banco corta pelo tempo-limite do papel `authenticated` (8 s) e a tela mostra a mensagem de arquivo grande demais (`export_too_large`).
@@ -52,6 +66,43 @@ Contados no banco (`private.consume_rate_limit`), em janelas fixas. Quem passa d
 ## 5. Rotinas agendadas (nuvem, 10b)
 Num arquivo só, `supabase/production/01_schedules.sql` (Sprint 10b), rodado uma vez pelo SQL Editor depois das migrations: anonimização dos interessados antigos e limpeza da quarentena (02:00 de Brasília), rodada noturna dos avisos (03:00) e limpeza dos avisos antigos (03:30). `npm run db:verify-production` confere o arquivo no banco local. Na primeira semana, conferir no painel (Integrations → Cron) que as três rodaram e olhar `alert_settings.last_refresh_error_at`.
 
-## 6. Mensagens das academias
+## 6. Se uma chave vazar
+Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o segredo do IP (`LEAD_IP_HMAC_SECRET`), a chave interna do Next (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`) e a chave do Resend. Trocar é sempre mais barato que investigar se alguém usou.
+
+1. **Chave secreta do Supabase:** painel do projeto → API Keys → criar uma chave secreta nova. Pôr a nova em `SUPABASE_SECRET_KEY` na Vercel (Production) e publicar de novo. Conferir que o formulário do site recebe um pedido de teste. **Só então** apagar a antiga no painel.
+2. **Senha do banco:** painel → Database → trocar a senha. O app não usa essa senha, e o CLI entra pelo login; ela só serve para conexão direta. **Se o computador foi comprometido**, o que importa é o login do CLI: painel do Supabase → conta → Access Tokens → revogar, e `npx supabase logout`.
+3. **Segredo do IP:** gerar outro (o comando está no `docs/CLOUD_RUNBOOK.md`, seção 1), trocar na Vercel e publicar. Dois efeitos: os contadores por IP do formulário do site voltam a zero (o da academia continua), e o pedido de quem estava com a página do site aberta desde antes da troca (até 24 horas) **se perde**: a pessoa vê a tela de sucesso e nada é gravado. Troque num horário de pouco movimento.
+4. **Chave interna do Next:** gerar outra em base64 (o comando está no `docs/CLOUD_RUNBOOK.md`, seção 1), trocar na Vercel e publicar. Quem estava com a página aberta precisa recarregar.
+5. **Chave do Resend:** criar outra no painel do Resend, trocar em Authentication → SMTP do Supabase, apagar a antiga e pedir uma senha nova para testar.
+6. **Depois da troca:** olhar os logs do Auth no Supabase (contas criadas, links gerados) no período em que a chave ficou exposta. Com a chave secreta, alguém pode ter gerado link de acesso para qualquer conta: se houver sinal disso, encerrar as sessões e avisar a academia. O prazo de aviso está no termo com a academia.
+7. **Anotar aqui:** data, qual chave, como vazou e o que foi feito. Nunca o valor da chave.
+8. **Se a chave entrou num commit:** apagar no commit seguinte não resolve. Depois de trocar a chave no painel, registre o achado em `RESOLVED` (`scripts/lib/secret-rules.mjs`), com a data da troca. Sem isso o CI continua vermelho, porque o commit segue no histórico.
+
+## 7. Mensagens das academias
 - Chegam em **Plataforma → Mensagens**. Situação: "Nova", "Vista" ou "Resolvida".
 - A tela pede para não escrever dados de alunos. Se alguém escrever mesmo assim, responda pelo canal combinado com a academia e não copie o texto para fora da BeltFlow.
+
+## 8. Pedido de exclusão de dados (LGPD)
+Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Apagar é com a equipe BeltFlow, e só a pedido.
+
+1. **Conferir quem pede.** O pedido vem do dono ou do administrador da academia, por escrito, com o número da matrícula. Nunca apague a partir de uma mensagem de outra pessoa.
+2. **Anotar fora do banco** a data do pedido, a academia e o identificador do cadastro (`id`), sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1).
+3. **Procurar em Interessados** pelo telefone e pelo e-mail: quem ainda aparece lá sai por "Excluir dados deste interessado" (é o dono que faz).
+4. **Olhar antes:** no SQL Editor, abrir `supabase/production/03_erase_student.sql` e rodar o **passo 1**, a prévia. Ela lista o que vai mudar, sem mudar nada. Confira o nome, a matrícula e a academia.
+5. **Apagar:** rodar o **passo 2** do mesmo arquivo e **guardar o resultado** até terminar: ele diz a foto e a conta de login que faltam, e rodar de novo não mostra a conta outra vez. As linhas "Responsável" avisam também de quem já estava desvinculado e continua cadastrado: a decisão de apagar é conforme o pedido. O nome, os contatos, a foto, as observações e os textos livres somem; ficam os fatos da academia sem nome (quantas aulas, faixas dadas, valores pagos), para os números dela não mudarem. Os certificados desse aluno são cancelados.
+6. **O que o banco não alcança**, e a função avisa:
+   - a **foto** e os PDFs de certificado que já foram baixados: a foto, em Storage; o PDF baixado está com quem baixou;
+   - a **conta de login** do aluno ou do responsável, se ela não for usada em outra academia: Authentication → Users → apagar;
+   - um **nome digitado em outro lugar**: motivo de aula cancelada, campeonato, site, plano, observação de outro aluno, Fale com a BeltFlow ou convite de equipe;
+   - as **cópias de segurança**: saem no prazo delas (30 dias as do computador, 7 dias as do Supabase). Se uma for restaurada, apague de novo.
+7. **Conferir** com o passo 3 do arquivo. Se o pedido incluir um responsável que ficou sem aluno, o passo 4.
+8. **Responder** à academia dizendo o que foi apagado, o que ficou sem nome e até quando as cópias existem.
+
+**Fichas repetidas do mesmo responsável**, criadas antes da revisão de 22/12/2026, não se juntam sozinhas. Para juntar: vincule o aluno à ficha certa pela tela e desvincule a repetida.
+
+Quem ainda não virou aluno: o dono apaga na hora, em Interessados → "Excluir dados deste interessado".
+
+## 9. Acesso do dono
+- **Convite perdido, vencido ou no e-mail errado:** Plataforma → cartão **"Donos que ainda não entraram"** → conferir o e-mail → "Gerar novo convite". O link antigo para de valer na hora, e o novo aparece uma vez só. O cartão some quando o dono entra.
+- **Dono que perdeu o e-mail da conta:** o app não troca o e-mail de acesso. Confirme a identidade por um canal que já era dele (o telefone do termo do piloto) e troque em Authentication → Users → a conta → e-mail. Avise a academia e anote aqui a data, sem o e-mail.
+- **Apagar uma conta de login** (pedido da própria pessoa): tire a pessoa da equipe pelo app, confira que ela não tem vínculo com outra academia e apague em Authentication → Users. O histórico de alterações guarda quem fez o quê; sem a conta, aparece como "conta removida".

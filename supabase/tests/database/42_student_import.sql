@@ -81,7 +81,8 @@ insert into sheet values (jsonb_build_array(
   /* 23 */ '"não é objeto"'::jsonb
 ));
 
-create temporary table res (row_number int, outcome text, error_key text, student_id uuid) on commit drop;
+create temporary table res (row_number int, outcome text, error_key text, student_id uuid, classes_added int,
+                           plan_linked boolean, belt_filled boolean) on commit drop;
 grant all on res to authenticated;
 create temporary table counts (name text primary key, n bigint) on commit drop;
 grant all on counts to authenticated;

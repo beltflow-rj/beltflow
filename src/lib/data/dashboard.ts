@@ -60,8 +60,8 @@ export type AcademyAttendance = {
 };
 
 /**
- * Frequência média da academia nos últimos 30 dias (RPC academy_attendance_rate): aulas não
- * canceladas, falta justificada fora (D-S3-3). O banco confere o papel e devolve ao financeiro só
+ * Frequência média da academia nos últimos 30 dias (RPC academy_attendance_rate): só aulas com a
+ * chamada fechada, falta justificada fora (D-S3-3). O banco confere o papel e devolve ao financeiro só
  * o percentual, sem as contagens (D-S3-10).
  */
 export async function getAcademyAttendance(academyId: string): Promise<AcademyAttendance> {

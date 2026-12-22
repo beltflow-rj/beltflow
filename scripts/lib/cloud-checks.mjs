@@ -1,8 +1,10 @@
-// Sprint 10b (P3 e P4): conferências puras do cloud-preflight e do smoke-cloud. Nenhuma função daqui
-// devolve ou imprime o VALOR de uma variável: só o nome e se passou. Testadas em
+// Sprint 10b (P3 e P4): conferências do cloud-preflight, do smoke-cloud e do backup-cloud. Nenhuma
+// função daqui devolve ou imprime o VALOR de uma variável: só o nome e se passou. Testadas em
 // tests/unit/cloud-checks.test.ts.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * SHA-256 da chave secreta padrão do Supabase LOCAL, que nunca vale na nuvem. Só o hash fica no
@@ -21,6 +23,7 @@ const REQUIRED = [
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "SUPABASE_SECRET_KEY",
   "LEAD_IP_HMAC_SECRET",
+  "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
 ];
 /** Variáveis só de desenvolvimento e teste: na nuvem, nem podem existir. */
 const FORBIDDEN = ["CSP_MODE", "LEAD_ALLOW_FIXED_IP"];
@@ -37,13 +40,40 @@ function isHttpsUrl(value) {
 /** URL de produção da BeltFlow na Vercel (CLAUDE.md). Uma URL de prévia não passa sem --preview. */
 export const PRODUCTION_SITE_URL = "https://beltflow-theta.vercel.app";
 
+/** Só o endereço de uma URL, em minúsculas e sem porta nem caminho; undefined se não é uma URL. */
+function hostOf(value) {
+  try {
+    return new URL(value).hostname.replace(/\.$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+/** O ref de um projeto do Supabase: o nome dele no endereço https://<ref>.supabase.co. */
+export const isProjectRef = (value) => /^[a-z0-9]{20}$/.test(value ?? "");
+
+/**
+ * O projeto ligado pelo `supabase link` (o CLI guarda o ref, que não é segredo, neste arquivo), ou
+ * undefined se a pasta não está ligada a nenhum.
+ */
+export function linkedProjectRef() {
+  try {
+    const file = join("supabase", ".temp", "project-ref");
+    const ref = readFileSync(file, "utf8").trim();
+    return isProjectRef(ref) ? ref : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Confere as variáveis de ambiente da nuvem. Devolve [{ name, ok, why }], com `why` sem o valor.
- * Com `projectRef` (o projeto ligado pelo `supabase link`), a URL do Supabase tem de ser a dele: as
- * chaves de outro projeto (ex.: o beltflow-dev) não passam por chaves da produção. Com `siteUrl`, a
- * URL do app tem de ser exatamente essa (a de produção, por padrão no preflight).
+ * Com `projectRef`, a URL do Supabase tem de ser a desse projeto (na produção, o ligado pelo
+ * `supabase link`): as chaves do beltflow-dev não passam por chaves da produção. Com `siteUrl`, a
+ * URL do app tem de ser exatamente essa (a de produção). Com `preview`, é o contrário: as variáveis
+ * são das prévias, `projectRef` é o beltflow-dev e a URL do app não pode abrir a produção.
  * @param {Record<string, string | undefined>} env
- * @param {{ projectRef?: string, siteUrl?: string, localSecretKeySha256?: string }} [expected]
+ * @param {{ projectRef?: string, siteUrl?: string, preview?: boolean, localSecretKeySha256?: string }} [expected]
  */
 export function checkCloudEnv(env, expected = {}) {
   const localSecretKeySha256 = expected.localSecretKeySha256 ?? LOCAL_SECRET_KEY_SHA256;
@@ -70,6 +100,13 @@ export function checkCloudEnv(env, expected = {}) {
         "NEXT_PUBLIC_SITE_URL não é a URL de produção (para uma prévia, use --preview)",
       );
     }
+    if (expected.preview) {
+      add(
+        "URL da prévia",
+        hostOf(value) !== hostOf(PRODUCTION_SITE_URL),
+        "NEXT_PUBLIC_SITE_URL é a de produção: os links dos e-mails da prévia abririam o app de verdade",
+      );
+    }
   }
   if (has("NEXT_PUBLIC_SUPABASE_URL")) {
     let ok = false;
@@ -87,9 +124,11 @@ export function checkCloudEnv(env, expected = {}) {
     if (ok && expected.projectRef) {
       const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL.trim()).hostname.split(".")[0];
       add(
-        "projeto ligado",
+        expected.preview ? "projeto das prévias" : "projeto ligado",
         ref === expected.projectRef,
-        "a URL do Supabase é de outro projeto, não do ligado pelo supabase link",
+        expected.preview
+          ? "a URL do Supabase não é a do projeto informado em --preview"
+          : "a URL do Supabase é de outro projeto, não do ligado pelo supabase link",
       );
     }
   }
@@ -115,6 +154,14 @@ export function checkCloudEnv(env, expected = {}) {
       "LEAD_IP_HMAC_SECRET",
       value.length >= 32 && new Set(value).size >= 10,
       "precisa de pelo menos 32 caracteres aleatórios",
+    );
+  }
+  if (has("NEXT_SERVER_ACTIONS_ENCRYPTION_KEY")) {
+    // O Next aceita qualquer texto no build e só acusa a chave torta na hora de usar.
+    add(
+      "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+      /^[A-Za-z0-9+/]{43}=$/.test(env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY.trim()),
+      "precisa ser de 32 bytes em base64 (44 caracteres, com = no fim), e não em hexadecimal",
     );
   }
   if (has("SUPABASE_SECRET_KEY") && has("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")) {
@@ -187,6 +234,21 @@ export function parseMigrationList(output) {
   return { migrations };
 }
 
+/**
+ * A causa que o CLI do Supabase dá quando um comando com `--output-format json` falha: ela sai em
+ * JSON na saída PADRÃO, não na de erro (conferido na versão 3.7.0). Vazio se não vier.
+ * @param {unknown} output
+ */
+export function cliErrorMessage(output) {
+  const text = String(output ?? "");
+  try {
+    const { error } = JSON.parse(text.slice(text.indexOf("{")));
+    return [error.message, error.suggestion].filter(Boolean).join(" ");
+  } catch {
+    return "";
+  }
+}
+
 /** Versão (os 14 dígitos) de cada arquivo de migration. */
 export function migrationVersions(fileNames) {
   return fileNames
@@ -226,4 +288,52 @@ export function checkSecurityHeaders(headers, { https }) {
     });
   }
   return results;
+}
+
+/**
+ * O envio de teste do formulário do site (smoke-cloud, com --site): dados fictícios, mais o que a
+ * página traz escondido (src/components/site/lead-form.tsx). `started_sig` vazio é a página sem a
+ * assinatura do servidor.
+ * @param {string} html
+ */
+export function leadProbeFields(html) {
+  const inputs = html.match(/<input\b[^>]*>/g) ?? [];
+  const hidden = (name) => {
+    const input = inputs.find((tag) => tag.includes(` name="${name}"`)) ?? "";
+    return / value="([^"]*)"/.exec(input)?.[1] ?? "";
+  };
+  return {
+    full_name: "Teste automático da publicação",
+    email: "teste@example.invalid",
+    for_minor: "self",
+    participant_age: "30",
+    consent: "on",
+    consent_version: hidden("consent_version"),
+    started_at: hidden("started_at"),
+    started_sig: hidden("started_sig"),
+  };
+}
+
+/**
+ * O que a resposta ao envio de teste quer dizer. Ele vai para um endereço que não existe, então o
+ * certo é a recusa do BANCO, em JSON (404): prova o segredo, o IP confiável e a chave secreta, e
+ * nada é gravado. A página 404 do Next, em HTML, não prova nada.
+ * @param {number} status
+ * @param {string} body
+ */
+export function checkLeadProbe(status, body) {
+  let refused = false;
+  try {
+    refused = JSON.parse(body).ok === false;
+  } catch {
+    refused = false;
+  }
+  if (status === 404 && refused) return { ok: true, why: "" };
+  const why =
+    status === 503
+      ? 'quem preencher o formulário recebe erro. Nos logs da Vercel, a frase que começa com "lead intake:" diz se falta o segredo, a chave secreta ou o IP'
+      : status === 200
+        ? "o servidor não reconheceu a assinatura da própria página, e um pedido de verdade se perderia calado"
+        : `resposta inesperada (${status})`;
+  return { ok: false, why };
 }

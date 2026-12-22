@@ -1,0 +1,599 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { NextSteps, PreviewStep, StudentImport } from "@/components/import/student-import-flow";
+import type { ImportPreviewData } from "@/features/students/import-actions";
+import { translateDbError } from "@/lib/errors";
+import { parseCsv } from "@/lib/import/csv";
+import { applyLinks, type ImportLinks, sheetNames } from "@/lib/import/links";
+import {
+  annotateDuplicates,
+  autoMapColumns,
+  importCounts,
+  type ImportOutcome,
+  type ImportPreviewRow,
+  prepareImportRows,
+} from "@/lib/import/students";
+
+// Revisão antes do piloto (C1 e C2): a última etapa da importação como a pessoa a vê. O aviso das linhas
+// sem data de matrícula fica acima da lista, e a data no futuro aparece junto com os outros problemas.
+// Sprint 10d: a turma, o plano e o vencimento de cada um, o que é completado e o que fazer depois.
+
+const TODAY = "2026-12-22";
+
+type Gains = Partial<Pick<ImportPreviewRow, "classesAdded" | "planLinked" | "beltFilled">>;
+
+/** A prévia de uma planilha, com o que o banco respondeu de cada linha. */
+function previewOf(
+  csv: string,
+  results: [ImportOutcome, (string | null)?, Gains?][],
+  today: string | null = TODAY,
+  links: ImportLinks | null = null,
+): ImportPreviewData {
+  const table = parseCsv(csv);
+  const mapping = autoMapColumns(table.headers);
+  const { rows: sheetRows, names, lines, exampleLine } = prepareImportRows(table, mapping);
+  const rows = applyLinks(
+    sheetRows,
+    names,
+    links?.classes?.answers ?? [],
+    links?.plans?.answers ?? [],
+  );
+  const preview = annotateDuplicates(
+    rows,
+    results.map(([outcome, errorKey, gains], index) => ({
+      rowNumber: index + 1,
+      outcome,
+      errorKey: errorKey ?? null,
+      errorMessage: errorKey ? translateDbError({ message: errorKey }) : null,
+      studentId: null,
+      classesAdded: 0,
+      planLinked: false,
+      beltFilled: false,
+      ...gains,
+    })),
+  );
+  return {
+    step: "preview",
+    fileName: "alunos.csv",
+    table,
+    mapping,
+    missing: [],
+    rows,
+    lines,
+    exampleLine,
+    maxDegrees: {},
+    today,
+    links,
+    plansFrom: preview.some((r) => r.planLinked) ? "2027-01-01" : null,
+    unused: [],
+    preview,
+    counts: importCounts(preview),
+  };
+}
+
+const render = (data: ImportPreviewData) =>
+  renderToStaticMarkup(
+    createElement(PreviewStep, {
+      data,
+      commitError: null,
+      committing: false,
+      onCommit: () => {},
+      onBack: () => {},
+    }),
+  );
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** O texto do aviso, ou null quando a tela não o mostra. */
+const notice = (html: string) => {
+  const match = /<p[^>]*data-import-missing-enrollment[^>]*>([\s\S]*?)<\/p>/.exec(html);
+  return match ? text(match[1]!) : null;
+};
+
+describe("a primeira etapa", () => {
+  const first = (linksPlans = true) =>
+    text(
+      renderToStaticMarkup(
+        createElement(StudentImport, {
+          slug: "demo",
+          previewAction: async (state) => state,
+          commitAction: async (state) => state,
+          studentsHref: "/app/demo/students",
+          templateHref: "data:text/csv,",
+          templateFilename: "modelo.csv",
+          linksPlans,
+          approvesBelts: linksPlans,
+        }),
+      ),
+    );
+
+  it("começa por três alunos: desfazer uma importação inteira não existe", () => {
+    expect(first()).toContain(
+      "Na primeira vez, importe três alunos e confira as fichas antes de mandar a planilha inteira.",
+    );
+  });
+
+  it("o menor sem responsável fica inativo até alguém mudar o status na ficha", () => {
+    expect(first()).toContain(
+      "Menor de idade sem mãe, pai ou responsável legal entra como inativo. Depois de vincular o responsável legal, mude o status para Ativo na ficha.",
+    );
+  });
+
+  it("a opção do Excel é a que existe em português, na versão nova e na antiga", () => {
+    expect(first()).toContain(
+      "No Excel: Arquivo, Salvar como, CSV UTF-8 (delimitado por vírgulas) ou, na versão antiga, CSV (separado por vírgulas).",
+    );
+    expect(first()).not.toContain("ponto e vírgula");
+  });
+
+  it("só promete ao administrador o que ele pode: a turma, e não o plano", () => {
+    expect(first()).toContain("Com turma, plano e vencimento na planilha");
+    expect(first()).toContain("só ganha a turma, o plano ou a faixa que faltar");
+    expect(first(false)).toContain("Com a turma na planilha, os alunos já entram nela.");
+    expect(first(false)).toContain("só ganha a turma ou a faixa que faltar");
+    expect(first(false)).not.toContain("plano");
+  });
+});
+
+describe("aviso das linhas sem data de matrícula", () => {
+  it("aparece antes da lista, com quantas são", () => {
+    const html = render(
+      previewOf(
+        "Aluno;Nasc.;Data de matrícula\nAna;10/05/1990;\nBia;11/05/1991;01/02/2024\nCaio;12/05/1992;\n",
+        [["create"], ["create"], ["create"]],
+      ),
+    );
+    expect(notice(html)).toBe(
+      "2 linhas estão sem data de matrícula. Os alunos entram com a data de hoje, mas não contam como matrículas novas em Resultados. Se a data é outra, preencha na planilha e envie de novo.",
+    );
+    expect(html.indexOf("data-import-missing-enrollment")).toBeLessThan(
+      html.indexOf("data-import-rows"),
+    );
+    expect(text(html)).toContain("Importar 3 alunos");
+  });
+
+  it("sem a coluna na planilha, lembra que dá para ligar", () => {
+    const html = render(previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [["create"]]));
+    expect(notice(html)).toContain("ligue a coluna da data ou preencha na planilha");
+  });
+
+  it("não aparece quando todas têm a data, nem quando ninguém entra", () => {
+    expect(
+      notice(render(previewOf("Aluno;Nasc.;Início\nAna;10/05/1990;01/02/2024\n", [["create"]]))),
+    ).toBeNull();
+    expect(
+      notice(
+        render(
+          previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [["duplicate", "import_duplicate_existing"]]),
+        ),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("data de matrícula no futuro", () => {
+  const csv = "Aluno;Nasc.;Telefone;Início\nAna;10/05/1990;123;23/12/2026\n";
+  const enrolledError = translateDbError({ message: "import_enrolled_on_invalid" });
+
+  it("sai na mesma linha do outro erro, pelo dia de hoje da academia", () => {
+    const errors: [ImportOutcome, string][] = [["error", "import_phone_invalid"]];
+    expect(text(render(previewOf(csv, errors)))).toContain(enrolledError);
+    // No dia 23 a data já vale; sem o dia, quem acusa é o banco.
+    expect(text(render(previewOf(csv, errors, "2026-12-23")))).not.toContain(enrolledError);
+    expect(text(render(previewOf(csv, errors, null)))).not.toContain(enrolledError);
+  });
+
+  it("recusada pelo banco, a linha fica com erro e não entra", () => {
+    const html = render(
+      previewOf("Aluno;Nasc.;Início\nAna;10/05/1990;23/12/2026\n", [
+        ["error", "import_enrolled_on_invalid"],
+      ]),
+    );
+    expect(text(html)).toContain(enrolledError);
+    expect(text(html)).toContain(
+      "Nada a importar: nenhum aluno novo e nada a completar nesta planilha.",
+    );
+    expect(notice(html)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------- Sprint 10d
+/** O texto de uma linha da lista (a linha 1 da planilha é o cabeçalho). */
+const rowText = (html: string, line: number) =>
+  text(
+    new RegExp(`<li data-import-row="${line}"[\\s\\S]*?(?=<li data-import-row=|</ul><)`).exec(
+      html,
+    )?.[0] ?? "",
+  );
+/** O texto do elemento com o data-atributo, ou null quando a tela não o mostra. */
+const block = (html: string, name: string, tag = "p") => {
+  const match = new RegExp(`<${tag}[^>]*${name}[^>]*>([\\s\\S]*?)</${tag}>`).exec(html);
+  return match ? text(match[1]!) : null;
+};
+
+const SHEET =
+  "Aluno;Nasc.;Celular;E-mail;Desde;Situação;Faixa;Graus;Na faixa desde;Turma;Plano;Vencimento\n" +
+  "Ana;10/05/1990;21999990000;ana@exemplo.test;01/02/2024;;Azul;2;15/08/2023;Kids;Mensal;10\n" +
+  "Bia;11/05/2016;;;01/02/2024;;Cinza;;;Kids;Mensal;\n" +
+  "Caio;12/05/1992;;;01/02/2024;Trancado;Roxa;;;Kids;Mensal;\n" +
+  "Davi;13/05/1993;;;01/02/2024;;Branca;;10/01/2025;Kids;Mensal;\n" +
+  "Eva;14/05/1994;;;01/02/2024;;Preta;1;;Kids;Mensal;\n" +
+  "Fábio;15/05/1995;;;01/02/2024;;Preta;;;;;\n";
+
+const LINKS: ImportLinks = {
+  classes: {
+    ...sheetNames(["Kids", "Kids", "Kids", "Kids", "Kids", ""]),
+    options: [
+      { id: "k", name: "Infantil" },
+      { id: "n", name: "Adulto noite" },
+    ],
+    answers: [{ name: "Kids", ids: ["k", "n"] }],
+  },
+  plans: {
+    ...sheetNames(["Mensal", "Mensal", "Mensal", "Mensal", "Mensal", ""]),
+    options: [{ id: "p", name: "Mensal adulto", amountCents: 15000 }],
+    answers: [{ name: "Mensal", ids: ["p"] }],
+    billing: "next_month",
+    today: TODAY,
+    defaultDueDay: 5,
+  },
+  plansForOwner: false,
+};
+const linked = (extra: Partial<ImportLinks> = {}) =>
+  previewOf(
+    SHEET,
+    [
+      ["create", null, { classesAdded: 2, planLinked: true }],
+      ["create_inactive_minor"],
+      ["create", null, { classesAdded: 2 }],
+      ["completed", null, { classesAdded: 2, planLinked: true, beltFilled: true }],
+      ["duplicate", "import_duplicate_existing"],
+      ["create"],
+    ],
+    TODAY,
+    { ...LINKS, ...extra },
+  );
+
+describe("a prévia com turma e plano", () => {
+  const html = render(linked());
+
+  it("é a quarta etapa, e o resumo e o botão contam criados e completados", () => {
+    expect(text(html)).toContain("4. Conferir e importar");
+    expect(text(html)).toContain(
+      "3 serão criados, 1 menor entra como inativo, 1 já cadastrado será completado e 1 já cadastrado sem mudança.",
+    );
+    expect(text(html)).toContain("Importar 4 alunos e completar 1");
+    expect(block(html, "data-import-links-summary")).toBe(
+      "3 alunos vão para uma turma. 2 alunos recebem plano, e a primeira mensalidade é a de janeiro de 2027.",
+    );
+  });
+
+  it("quem entra: contato, matrícula, datas da faixa, turmas, plano e vencimento", () => {
+    const ana = rowText(html, 2);
+    for (const part of [
+      "Será criado",
+      "Telefone: (21) 99999-0000",
+      "E-mail: ana@exemplo.test",
+      "Matrícula: 01/02/2024",
+      "Datas da faixa: na faixa desde 15/08/2023",
+      "Turmas: Infantil e Adulto noite",
+      "Plano: Mensal adulto, vence dia 10",
+    ])
+      expect(ana).toContain(part);
+  });
+
+  it("inativo e afastado dizem por que ficam sem", () => {
+    const minor = rowText(html, 3);
+    expect(minor).toContain("Menor sem responsável legal: entra inativo");
+    expect(minor).toContain("Fica sem turma e sem plano enquanto estiver inativo.");
+    // A situação é a com que ele entra, e não a da planilha.
+    expect(minor).toContain("Cinza Inativo");
+    expect(minor).not.toMatch(/Turmas?:|Plano:|(^| )Ativo Matrícula/);
+    const away = rowText(html, 4);
+    expect(away).toContain("Afastado");
+    expect(away).toContain("Turmas: Infantil e Adulto noite");
+    expect(away).toContain("Fica sem plano: quem está afastado não é cobrado.");
+    expect(away).not.toContain("Plano:");
+  });
+
+  it("quem já está cadastrado: só o que vai ser completado", () => {
+    const davi = rowText(html, 5);
+    expect(davi).toContain("Já cadastrado: ganha 2 turmas, plano e faixa");
+    expect(davi).toContain("vence dia 5, o padrão da academia");
+    expect(davi).toContain("Datas da faixa: na faixa desde 10/01/2025");
+    expect(davi).toContain("O resto da ficha não muda.");
+    // Nem a situação nem a matrícula da planilha valem para ele.
+    expect(davi).not.toMatch(/Ativo|Matrícula:/);
+  });
+
+  it("a linha pulada não mostra dado que não vai ser gravado", () => {
+    const eva = rowText(html, 6);
+    expect(eva).toContain("Já cadastrado (pulado)");
+    expect(eva).not.toMatch(/Preta|Matrícula|Turma/);
+  });
+
+  it("sem turma e sem plano na planilha, a linha diz que fica sem", () => {
+    expect(rowText(html, 7)).toMatch(/Sem turma .*Sem plano/);
+  });
+
+  it("nada novo e nada a completar: diz isso e não tem botão de importar", () => {
+    const again = render(
+      previewOf(
+        "Aluno;Nasc.\nAna;10/05/1990\n",
+        [["duplicate", "import_duplicate_existing"]],
+        TODAY,
+        LINKS,
+      ),
+    );
+    expect(block(again, "data-import-nothing")).toBe(
+      "Nada a importar: nenhum aluno novo e nada a completar nesta planilha.",
+    );
+    expect(again).not.toContain('type="submit"');
+  });
+
+  it("só completar tem o próprio botão", () => {
+    const only = previewOf("Aluno;Nasc.;Turma\nAna;10/05/1990;Kids\n", [
+      ["completed", null, { classesAdded: 1 }],
+    ]);
+    expect(text(render(only))).toContain("Completar 1 aluno");
+    expect(text(render(only))).not.toContain("Importar");
+  });
+
+  it("a planilha que só completa fala do que alguém ganha, e não de quem não ganha nada", () => {
+    const onlyPlan = previewOf(
+      SHEET.split("\n").slice(0, 3).join("\n"),
+      [
+        ["completed", null, { planLinked: true }],
+        ["duplicate", "import_duplicate_existing"],
+      ],
+      TODAY,
+      LINKS,
+    );
+    expect(block(render(onlyPlan), "data-import-links-summary")).toBe(
+      "1 aluno recebe plano, e a primeira mensalidade é a de janeiro de 2027.",
+    );
+    const entering = previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [["create"]], TODAY, LINKS);
+    expect(block(render(entering), "data-import-links-summary")).toBe(
+      "Nenhum aluno vai para uma turma. Nenhum aluno recebe plano.",
+    );
+  });
+});
+
+describe("a prévia sem turma nem plano na planilha continua a de antes", () => {
+  it("terceira etapa, sem falar de turma nem de plano nas linhas", () => {
+    const html = render(previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [["create"]]));
+    expect(text(html)).toContain("3. Conferir e importar");
+    expect(rowText(html, 2)).not.toMatch(/turma|plano/i);
+    expect(rowText(html, 2)).toContain("Matrícula: hoje");
+    expect(html).not.toContain("data-import-links-summary");
+  });
+
+  it("faixa que o BeltFlow não conhece aparece como veio, e não como não informada", () => {
+    const html = render(
+      previewOf("Aluno;Nasc.;Faixa\nAna;10/05/1990;Roxinha\n", [["error", "import_belt_invalid"]]),
+    );
+    expect(rowText(html, 2)).toContain("Faixa: Roxinha");
+    expect(rowText(html, 2)).not.toContain("não informada");
+  });
+});
+
+describe("colunas que o BeltFlow não usou", () => {
+  const notice = (extra: Partial<ImportPreviewData>) =>
+    block(
+      render({ ...previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [["create"]]), ...extra }),
+      "data-import-unused-columns",
+    );
+
+  it("sem sobra, sem aviso; com sobra, o nome de cada uma e onde mudar", () => {
+    expect(notice({ unused: [] })).toBeNull();
+    expect(notice({ unused: ["CPF"] })).toBe(
+      "O BeltFlow não usou a coluna CPF . Se faltou alguma coisa, toque em Ligar as colunas.",
+    );
+    expect(notice({ unused: ["CPF", "Observações"] })).toContain("as colunas CPF e Observações");
+    expect(notice({ unused: Array.from({ length: 15 }, (_, i) => `C${i}`) })).toContain(
+      "C11 e mais 3",
+    );
+  });
+
+  it("diz por que o vencimento e o plano sobraram", () => {
+    const data = previewOf("Aluno;Nasc.;Vencimento\nAna;10/05/1990;10\n", [["create"]]);
+    expect(notice({ ...data, unused: ["Vencimento"] })).toContain(
+      "O vencimento só vale junto com o plano.",
+    );
+    expect(
+      notice({
+        ...data,
+        unused: ["Plano", "Vencimento"],
+        links: { classes: null, plans: null, plansForOwner: true },
+      }),
+    ).toContain("Só o dono liga alunos a planos: ele pode enviar esta mesma planilha depois.");
+  });
+});
+
+describe("depois de importar: o que ficou pronto e o próximo passo", () => {
+  const steps = (
+    data: ImportPreviewData,
+    { linksPlans = true, approvesBelts = true, results = data.preview } = {},
+  ) => {
+    const html = renderToStaticMarkup(
+      createElement(NextSteps, {
+        slug: "demo",
+        data,
+        imported: { rows: data.rows, preview: results, counts: importCounts(results) },
+        linksPlans,
+        approvesBelts,
+      }),
+    );
+    const step = (key: string) => block(html, `data-import-next-step="${key}"`, "li");
+    const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [
+      text(m[2]!),
+      m[1],
+    ]);
+    return { html, step, links };
+  };
+
+  it("quantos foram para uma turma, quantos receberam plano e quantos ficaram sem", () => {
+    const { step, links } = steps(linked());
+    expect(step("classes")).toBe("3 alunos foram para uma turma e 2 ficaram sem turma.");
+    expect(step("plans")).toContain(
+      "2 alunos receberam plano e 3 ficaram sem plano. A primeira mensalidade é a de janeiro de 2027.",
+    );
+    expect(step("minors")).toBe(
+      "1 menor entrou como inativo. Vincule o responsável legal e mude o status para Ativo na ficha. Depois, envie a planilha de novo para ligar a turma e o plano.",
+    );
+    expect(step("on-leave")).toBe(
+      "1 aluno afastado ficou sem plano, porque quem está afastado não é cobrado. Quando ele voltar, ligue o plano na ficha ou envie a planilha de novo.",
+    );
+    // Três que entraram treinando e o que ganhou a faixa.
+    expect(step("belts")).toContain("4 alunos com faixa a confirmar.");
+    // O mês é o da primeira mensalidade, não o de hoje.
+    expect(links).toEqual([
+      ["Gerar mensalidades", "/app/demo/finance?month=2027-01"],
+      ["Conferir faixas", "/app/demo/graduation/confirm"],
+    ]);
+  });
+
+  it("só menor inativo e afastado sem turma ou plano: a dica de ligar na ficha não aparece", () => {
+    const data = previewOf(
+      SHEET.split("\n").slice(0, 4).join("\n"),
+      [
+        ["create", null, { classesAdded: 2, planLinked: true }],
+        ["create_inactive_minor"],
+        ["create", null, { classesAdded: 2 }],
+      ],
+      TODAY,
+      LINKS,
+    );
+    const { html, step } = steps(data);
+    expect(step("plans")).toContain("2 ficaram sem plano");
+    expect(text(html)).not.toContain("Quem ficou sem");
+    // Com quem dá para ligar, ela volta, e só do que dá.
+    expect(text(steps(linked()).html)).toContain("Quem ficou sem turma ou sem plano: ligue na");
+  });
+
+  it("valor diferente do preço do plano: o desconto vem antes de gerar as mensalidades", () => {
+    const sheet = (values: string[]) =>
+      ["Aluno;Nasc.;Plano", ...values.map((v, i) => `Aluno ${i + 1};10/05/1990;${v}`)].join("\n");
+    const priced = (values: string[], gains: Gains[] = []) =>
+      previewOf(
+        sheet(values),
+        values.map((_, i) => ["create", null, gains[i] ?? { planLinked: true }]),
+        TODAY,
+        {
+          ...LINKS,
+          classes: null,
+          plans: {
+            ...LINKS.plans!,
+            ...sheetNames(values),
+            answers: [...new Set(values)].map((name) => ({ name, ids: ["p"] })),
+          },
+        },
+      );
+    const { step, html } = steps(priced(["R$ 150,00", "R$ 130,00", "R$ 130,00"]));
+    expect(step("discounts")).toBe(
+      "2 alunos têm na planilha um valor diferente do preço do plano: Aluno 2 e Aluno 3. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha de cada um e ligue de novo com o desconto e a mesma data de início.",
+    );
+    expect(html.indexOf('data-import-next-step="discounts"')).toBeLessThan(
+      html.indexOf("Gerar mensalidades"),
+    );
+    // Quem não recebeu o plano não tem ligação para anular; valor igual não tem o que ajustar.
+    expect(steps(priced(["R$ 130,00"], [{}])).step("discounts")).toBeNull();
+    expect(steps(priced(["R$ 150,00", "Mensal"])).step("discounts")).toBeNull();
+    // Muitos: dez pelo nome e quantos faltam.
+    expect(steps(priced(Array(12).fill("R$ 130,00"))).step("discounts")).toContain(
+      "Aluno 10 e mais 2.",
+    );
+  });
+
+  it("faixa completada sem turma nem plano na linha: não promete que o aluno está na lista", () => {
+    const filled = previewOf("Aluno;Nasc.;Faixa\nAna;10/05/1990;Azul\n", [
+      ["completed", null, { beltFilled: true }],
+    ]);
+    const { step } = steps(filled);
+    expect(step("belts")).toContain(
+      "1 ficha ganhou a faixa da planilha: quem está inativo ou cancelado só aparece em Conferir faixas quando voltar.",
+    );
+    expect(step("belts")).not.toContain("a confirmar");
+  });
+
+  it("os atalhos só aparecem quando há o que fazer neles, e para quem pode", () => {
+    expect(steps(linked(), { approvesBelts: false }).links.map(([label]) => label)).toEqual([
+      "Gerar mensalidades",
+    ]);
+    // Ninguém recebeu plano: não há mensalidade para gerar.
+    const noPlan = previewOf(
+      SHEET.split("\n").slice(0, 2).join("\n"),
+      [["create", null, { classesAdded: 2 }]],
+      TODAY,
+      LINKS,
+    );
+    expect(steps(noPlan).step("plans")).toBe("Nenhum aluno recebeu plano e 1 ficou sem plano.");
+    expect(steps(noPlan).links.map(([label]) => label)).toEqual(["Conferir faixas"]);
+    // Só menores inativos: a faixa deles ainda não está na lista de conferir.
+    const minor = previewOf("Aluno;Nasc.\nBia;11/05/2016\n", [["create_inactive_minor"]]);
+    expect(steps(minor).links).toEqual([]);
+  });
+
+  it("o administrador: os planos ficam para o dono, com a mesma planilha", () => {
+    const { step, links, html } = steps(linked({ plans: null, plansForOwner: true }), {
+      linksPlans: false,
+      approvesBelts: false,
+    });
+    expect(step("plans")).toBeNull();
+    expect(step("plans-owner")).toContain("Peça a ele para enviar esta mesma planilha");
+    expect(links).toEqual([]);
+    // "Ligue na ficha" não vale para o plano dele.
+    expect(text(html)).toContain("Quem ficou sem turma: ligue na ficha do aluno");
+  });
+
+  it("sem as colunas na planilha: diz o que faltou", () => {
+    const plain = previewOf("Aluno;Nasc.\nAna;10/05/1990\nBia;11/05/1991\n", [
+      ["create"],
+      ["create"],
+    ]);
+    expect(steps(plain).step("absent")).toBe(
+      "A planilha não trouxe turma nem plano: os alunos entraram sem.",
+    );
+    const admin = steps(plain, { linksPlans: false });
+    expect(admin.step("absent")).toBe("A planilha não trouxe turma: os alunos entraram sem.");
+    expect(admin.step("plans-owner")).toBe(
+      "Só o dono liga alunos a planos: os alunos entraram sem plano.",
+    );
+  });
+
+  it("só completar: um passo para o que foi completado", () => {
+    const only = previewOf(
+      SHEET.split("\n").slice(0, 2).join("\n"),
+      [["completed", null, { planLinked: true }]],
+      TODAY,
+      LINKS,
+    );
+    expect(steps(only).step("classes")).toBeNull();
+    expect(steps(only).step("plans")).toContain("1 aluno recebeu plano. A primeira mensalidade");
+    expect(steps(only).step("belts")).toBeNull();
+    expect(text(steps(only).html)).not.toContain("Quem ficou sem");
+    // Só a turma: nem o passo do plano, nem o atalho de gerar mensalidades.
+    const onlyClass = previewOf(
+      SHEET.split("\n").slice(0, 2).join("\n"),
+      [["completed", null, { classesAdded: 1 }]],
+      TODAY,
+      LINKS,
+    );
+    expect(steps(onlyClass).step("classes")).toBe("1 aluno foi para uma turma.");
+    expect(steps(onlyClass).step("plans")).toBeNull();
+    expect(steps(onlyClass).links).toEqual([]);
+  });
+
+  it("nada gravado, nada a dizer", () => {
+    const again = previewOf("Aluno;Nasc.\nAna;10/05/1990\n", [
+      ["duplicate", "import_duplicate_existing"],
+    ]);
+    expect(steps(again).html).toBe("");
+  });
+});

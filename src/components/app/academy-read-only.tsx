@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldOff } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, type Ref, useContext, useId } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -39,13 +39,27 @@ export function readOnlyNoticeText(kind: Exclude<AcademyReadOnlyKind, null>): st
     : "Academia suspensa: nada pode ser salvo. Fale com a equipe BeltFlow.";
 }
 
-/** O aviso de somente leitura no lugar do envio. Não aparece quando a academia grava. */
-export function ReadOnlyNotice({ className }: { className?: string }) {
+/**
+ * O aviso de somente leitura no lugar do envio. Não aparece quando a academia grava. Com `ref`, ele
+ * recebe o foco que iria para o botão (o passo de confirmar leva o foco para "Confirmar"): sem isso,
+ * quem usa o teclado perdia o lugar na página e ninguém lia o aviso.
+ */
+export function ReadOnlyNotice({
+  className,
+  ref,
+}: {
+  className?: string;
+  ref?: Ref<HTMLParagraphElement>;
+}) {
   const kind = useAcademyReadOnly();
+  const textId = useId();
   if (!kind) return null;
   return (
     <p
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
       role="note"
+      aria-labelledby={ref ? textId : undefined}
       data-read-only-notice
       className={cn(
         "border-destructive/30 bg-destructive/[0.06] flex w-fit max-w-full items-start gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold text-pretty",
@@ -53,7 +67,9 @@ export function ReadOnlyNotice({ className }: { className?: string }) {
       )}
     >
       <ShieldOff className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden />
-      <span className="min-w-0">{readOnlyNoticeText(kind)}</span>
+      <span id={ref ? textId : undefined} className="min-w-0">
+        {readOnlyNoticeText(kind)}
+      </span>
     </p>
   );
 }

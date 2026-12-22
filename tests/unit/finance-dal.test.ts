@@ -10,17 +10,22 @@ const STUDENT = "44444444-0000-4000-8000-000000000001";
 
 type Call = [string, ...unknown[]];
 type Result = { data: unknown; error: unknown; count?: number | null };
+/** A resposta de uma tabela, fixa ou conforme os filtros (duas consultas da mesma tabela). */
+type Answer = Result | ((calls: Call[]) => Result);
 
 const mocks = vi.hoisted(() => ({
   queries: [] as { table: string; calls: Call[] }[],
   /** Resposta por tabela (ou "rpc:<nome>"). */
-  results: {} as Record<string, Result>,
+  results: {} as Record<string, Answer>,
 }));
 
 function builder(table: string) {
   const entry = { table, calls: [] as Call[] };
   mocks.queries.push(entry);
-  const result = () => mocks.results[table] ?? { data: [], error: null, count: 0 };
+  const result = (): Result => {
+    const answer = mocks.results[table] ?? { data: [], error: null, count: 0 };
+    return typeof answer === "function" ? answer(entry.calls) : answer;
+  };
   const proxy: Record<string, unknown> = new Proxy(
     {},
     {
@@ -74,10 +79,31 @@ const thisMonth = `${today.slice(0, 7)}-01`;
 
 const calls = (table: string) => mocks.queries.filter((q) => q.table === table);
 
+/** Ligação do aluno com um plano como o banco devolve: aberta e não anulada. */
+function subscriptionRow(over: Record<string, unknown> = {}) {
+  return {
+    id: "s1",
+    plan_id: "p1",
+    starts_on: "2026-06-01",
+    ends_on: null,
+    discount_kind: "none" as const,
+    discount_value: null,
+    due_day: null,
+    notes: null,
+    created_at: "2026-06-01T12:00:00Z",
+    voided_at: null,
+    voided_by: null,
+    void_reason: null,
+    membership_plans: { name: "Adulto", amount_cents: 18000, archived_at: null },
+    ...over,
+  };
+}
+
 function invoiceRow(over: Record<string, unknown> = {}) {
   return {
     id: "77777777-0000-4000-8000-000000000001",
     student_id: STUDENT,
+    subscription_id: "s2",
     plan_id: "55555555-0000-4000-8000-000000000001",
     competence: thisMonth,
     due_on: addDaysIso(today, -1),
@@ -246,21 +272,45 @@ describe("listPlans", () => {
     ]);
     expect(plans.archived).toMatchObject([{ id: "p2", archived: true, activeSubscriptions: 0 }]);
     expect(calls("student_subscriptions")[0]?.calls).toContainEqual(["is", "ends_on", null]);
+    // Aluno com a ligação anulada não prende o plano (set_plan_archived também não conta).
+    expect(calls("student_subscriptions")[0]?.calls).toContainEqual(["is", "voided_at", null]);
+  });
+
+  it("um plano (getPlan) conta pela mesma regra: ligação aberta e não anulada", async () => {
+    mocks.results.membership_plans = {
+      data: [
+        {
+          id: "p1",
+          name: "Kids",
+          amount_cents: 15000,
+          description: null,
+          archived_at: null,
+          updated_at: "2026-12-01T10:00:00.123456+00:00",
+        },
+      ],
+      error: null,
+    };
+    mocks.results.student_subscriptions = { data: null, error: null, count: 2 };
+    const plan = await dal.getPlan(ACADEMY, "55555555-0000-4000-8000-000000000001");
+    // A data vai como texto: passar por Date perderia os microssegundos, e a tela pareceria velha.
+    expect(plan).toMatchObject({
+      name: "Kids",
+      updatedAt: "2026-12-01T10:00:00.123456+00:00",
+      activeSubscriptions: 2,
+    });
+    const q = calls("student_subscriptions")[0]?.calls ?? [];
+    expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(q).toContainEqual(["is", "ends_on", null]);
+    expect(q).toContainEqual(["is", "voided_at", null]);
   });
 });
 
 describe("mapSubscriptionRow", () => {
   it("desconto e valor da próxima mensalidade; vencimento padrão quando o do aluno é nulo", () => {
     const row = {
-      id: "s1",
-      plan_id: "p1",
-      starts_on: "2026-01-01",
-      ends_on: null,
+      ...subscriptionRow(),
       discount_kind: "percent" as const,
       discount_value: 15,
-      due_day: null,
-      notes: null,
-      created_at: "2026-01-01T00:00:00Z",
       membership_plans: { name: "Adulto", amount_cents: 18050, archived_at: null },
     };
     expect(dal.mapSubscriptionRow(row, 5)).toMatchObject({
@@ -276,6 +326,29 @@ describe("mapSubscriptionRow", () => {
       ),
     ).toMatchObject({ expectedAmountCents: 0, effectiveDueDay: 31 });
   });
+
+  it("anulação e meses com mensalidade: vazios quando não há; nome e meses só da própria ligação", () => {
+    expect(dal.mapSubscriptionRow(subscriptionRow(), 5)).toMatchObject({
+      voidedAt: null,
+      voidReason: null,
+      voidedByName: null,
+      billedCompetences: [],
+    });
+    const voided = subscriptionRow({
+      voided_at: "2026-06-02T10:00:00Z",
+      voided_by: "u1",
+      void_reason: "Plano errado",
+    });
+    const billed = new Map([["s9", ["2026-06-01"]]]);
+    expect(dal.mapSubscriptionRow(voided, 5, new Map([["u1", "Fin"]]), billed)).toMatchObject({
+      voidedAt: "2026-06-02T10:00:00Z",
+      voidReason: "Plano errado",
+      voidedByName: "Fin",
+      billedCompetences: [],
+    });
+    // Quem anulou saiu da academia: sem nome (a tela mostra "conta removida").
+    expect(dal.mapSubscriptionRow(voided, 5).voidedByName).toBeNull();
+  });
 });
 
 describe("getStudentFinance", () => {
@@ -287,33 +360,17 @@ describe("getStudentFinance", () => {
 
   it("plano atual, histórico, pagamentos com nomes e saldo devedor", async () => {
     mocks.results.students = { data: [{ status: "inactive", archived_at: null }], error: null };
-    const plan = { name: "Adulto", amount_cents: 18000, archived_at: null };
     mocks.results.student_subscriptions = {
       data: [
-        {
-          id: "s2",
-          plan_id: "p1",
-          starts_on: "2026-06-01",
-          ends_on: null,
-          discount_kind: "none",
-          discount_value: null,
-          due_day: null,
-          notes: null,
-          created_at: "x",
-          membership_plans: plan,
-        },
-        {
+        subscriptionRow({ id: "s2" }),
+        subscriptionRow({
           id: "s1",
-          plan_id: "p1",
           starts_on: "2026-01-01",
           ends_on: "2026-05-31",
           discount_kind: "fixed",
           discount_value: 3000,
           due_day: 15,
-          notes: null,
-          created_at: "x",
-          membership_plans: plan,
-        },
+        }),
       ],
       error: null,
     };
@@ -358,6 +415,80 @@ describe("getStudentFinance", () => {
       expect(q.calls).toContainEqual(["eq", "student_id", STUDENT]);
     }
   });
+
+  it("ligação anulada não é o plano atual, mesmo sem fim: vai para o histórico, com motivo e autor", async () => {
+    const voider = "aaaaaaaa-0000-4000-8000-000000000002";
+    mocks.results.students = { data: [{ status: "inactive", archived_at: null }], error: null };
+    const voided = subscriptionRow({
+      id: "wrong",
+      voided_at: "2026-06-02T10:00:00Z",
+      voided_by: voider,
+      void_reason: "Bolsa por engano",
+    });
+    mocks.results.student_subscriptions = { data: [voided], error: null };
+    mocks.results.profiles = { data: [{ id: voider, full_name: "Dona Ana" }], error: null };
+    const alone = await dal.getStudentFinance(ACADEMY, STUDENT);
+    expect(alone?.current).toBeNull();
+    // Inativo com a única ligação anulada: não há plano aberto para avisar.
+    expect(alone?.inactiveWithOpenSubscription).toBe(false);
+    expect(alone?.history).toMatchObject([
+      { id: "wrong", endsOn: null, voidReason: "Bolsa por engano", voidedByName: "Dona Ana" },
+    ]);
+
+    // A certa entrou no mesmo dia: ela é a atual, venha antes ou depois da anulada.
+    for (const rows of [
+      [subscriptionRow({ id: "right" }), voided],
+      [voided, subscriptionRow({ id: "right" })],
+    ]) {
+      mocks.results.student_subscriptions = { data: rows, error: null };
+      const both = await dal.getStudentFinance(ACADEMY, STUDENT);
+      expect(both?.current?.id).toBe("right");
+      expect(both?.history.map((s) => s.id)).toEqual(["wrong"]);
+    }
+  });
+
+  it("cada ligação sabe os meses com mensalidade não cancelada, e a paga não entra nos totais", async () => {
+    mocks.results.students = { data: [{ status: "active", archived_at: null }], error: null };
+    mocks.results.student_subscriptions = {
+      data: [
+        subscriptionRow({ id: "s2" }),
+        subscriptionRow({ id: "s1", starts_on: "2026-01-01", ends_on: "2026-05-31" }),
+        subscriptionRow({ id: "s0", starts_on: "2025-01-01", ends_on: "2025-12-31" }),
+      ],
+      error: null,
+    };
+    const live = [
+      invoiceRow({ id: "i1", subscription_id: "s1", competence: "2026-01-01", status: "paid" }),
+      invoiceRow({ id: "i2", subscription_id: "s1", competence: "2026-02-01" }),
+      invoiceRow({
+        id: "i3",
+        subscription_id: "s2",
+        competence: "2026-06-01",
+        due_on: today,
+        paid_cents: 0,
+        status: "open",
+      }),
+    ];
+    // A lista da ficha (com limite) traz a cancelada; a consulta dos totais, não.
+    mocks.results.invoices = (c) => ({
+      data: c.some(([method]) => method === "limit")
+        ? [invoiceRow({ id: "i4", subscription_id: "s0", status: "cancelled", paid_cents: 0 })]
+        : live,
+      error: null,
+    });
+    const f = await dal.getStudentFinance(ACADEMY, STUDENT);
+    expect(f?.current?.billedCompetences).toEqual(["2026-06-01"]);
+    expect(f?.history.map((s) => [s.id, s.billedCompetences])).toEqual([
+      ["s1", ["2026-01-01", "2026-02-01"]],
+      ["s0", []],
+    ]);
+    // Falta 11200 da parcial, vencida, e 16200 da que vence hoje.
+    expect(f?.pendingCents).toBe(27400);
+    expect(f?.overdueCents).toBe(11200);
+    const q = calls("invoices").find((i) => !i.calls.some(([method]) => method === "limit"));
+    expect(q?.calls).toContainEqual(["neq", "status", "cancelled"]);
+    expect(q?.calls).toContainEqual(["order", "competence"]);
+  });
 });
 
 describe("previewInvoiceGeneration", () => {
@@ -369,33 +500,51 @@ describe("previewInvoiceGeneration", () => {
           student_id: "a1",
           starts_on: "2026-01-01",
           ends_on: null,
+          due_day: null,
           discount_kind: "none",
           discount_value: null,
+          voided_at: null,
           membership_plans: { amount_cents: 18000 },
-          students: { archived_at: null },
+          students: { full_name: "Ana Fictícia", status: "inactive", archived_at: null },
         },
         {
           id: "s2",
           student_id: "a2",
           starts_on: "2026-01-01",
           ends_on: null,
+          due_day: null,
           discount_kind: "none",
           discount_value: null,
+          voided_at: null,
           membership_plans: { amount_cents: 18000 },
-          students: { archived_at: null },
+          students: { full_name: "Ana Fictícia", status: "inactive", archived_at: null },
+        },
+        {
+          id: "s3",
+          student_id: "a3",
+          starts_on: "2026-01-01",
+          ends_on: null,
+          due_day: null,
+          discount_kind: "none",
+          discount_value: null,
+          voided_at: "2026-12-02T10:00:00Z",
+          membership_plans: { amount_cents: 18000 },
+          students: { full_name: "Ana Fictícia", status: "inactive", archived_at: null },
         },
       ],
       error: null,
-      count: 2,
+      count: 3,
     };
     mocks.results.invoices = {
       data: [{ id: "i1", subscription_id: "s2", student_id: "a2", status: "open" }],
       error: null,
       count: 1,
     };
-    expect(await dal.previewInvoiceGeneration(ACADEMY, "2026-12-01")).toEqual({
+    expect(await dal.previewInvoiceGeneration(ACADEMY, "2026-12-01")).toMatchObject({
       competence: "2026-12-01",
       toCreate: 1,
+      left: [{ id: "a1", name: "Ana Fictícia", status: "inactive" }],
+      cancelled: [],
       alreadyGenerated: 1,
       zeroAmount: 0,
     });
@@ -404,6 +553,8 @@ describe("previewInvoiceGeneration", () => {
       "starts_on",
       "2026-12-31",
     ]);
+    // Sem ler voided_at, a anulada (s3) contaria como mais uma a gerar.
+    expect(String(calls("student_subscriptions")[0]?.calls[0]?.[1])).toContain("voided_at");
     expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
     await expect(dal.previewInvoiceGeneration(ACADEMY, "2026-12")).rejects.toThrow();
   });
@@ -417,6 +568,49 @@ describe("escopo para as Server Actions", () => {
     mocks.results.invoices = { data: null, error: null };
     expect(await dal.invoiceStudentId(ACADEMY, "77777777-0000-4000-8000-000000000001")).toBeNull();
     expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
+  });
+  it("assinatura: o aluno e o último dia, só dentro da academia", async () => {
+    const id = "66666666-0000-4000-8000-000000000001";
+    expect(await dal.subscriptionInAcademy(ACADEMY, "x")).toBeNull();
+    expect(mocks.queries).toHaveLength(0);
+    mocks.results.student_subscriptions = {
+      data: { student_id: STUDENT, ends_on: "2027-01-31" },
+      error: null,
+    };
+    expect(await dal.subscriptionInAcademy(ACADEMY, id)).toEqual({
+      studentId: STUDENT,
+      endsOn: "2027-01-31",
+    });
+    const [query] = calls("student_subscriptions");
+    expect(query?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(query?.calls).toContainEqual(["eq", "id", id]);
+    mocks.results.student_subscriptions = { data: null, error: null };
+    expect(await dal.subscriptionInAcademy(ACADEMY, id)).toBeNull();
+    mocks.results.student_subscriptions = { data: null, error: { message: "boom" } };
+    await expect(dal.subscriptionInAcademy(ACADEMY, id)).rejects.toThrow(
+      "Falha ao conferir o registro.",
+    );
+  });
+  it("mensalidade a pagar: o aluno e os pagamentos que ela já tem, só dentro da academia", async () => {
+    const id = "77777777-0000-4000-8000-000000000001";
+    expect(await dal.invoiceForPayment(ACADEMY, "x")).toBeNull();
+    expect(mocks.queries).toHaveLength(0);
+    mocks.results.invoices = {
+      data: { student_id: STUDENT, payments: [{ id: "p1" }, { id: "p2" }] },
+      error: null,
+    };
+    expect(await dal.invoiceForPayment(ACADEMY, id)).toEqual({
+      studentId: STUDENT,
+      paymentIds: ["p1", "p2"],
+    });
+    expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "id", id]);
+    mocks.results.invoices = { data: null, error: null };
+    expect(await dal.invoiceForPayment(ACADEMY, id)).toBeNull();
+    mocks.results.invoices = { data: null, error: { message: "boom" } };
+    await expect(dal.invoiceForPayment(ACADEMY, id)).rejects.toThrow(
+      "Falha ao conferir o registro.",
+    );
   });
   it("pagamento: aluno pela mensalidade", async () => {
     mocks.results.payments = { data: [{ invoices: { student_id: STUDENT } }], error: null };

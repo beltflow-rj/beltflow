@@ -238,6 +238,8 @@ test.describe("Sprint 08b — Campeonatos", () => {
     const again = athleteRow(page, caio.fullName, category);
     await openDisclosure(again, /Mudar resultado/);
     await again.getByRole("button", { name: `Apagar resultado de ${caio.fullName}` }).click();
+    await expect(again.getByText(/A observação some junto\.$/)).toBeVisible();
+    await again.getByRole("button", { name: "Confirmar e apagar" }).click();
     await expect(again.locator('[data-slot="placement-pill"]')).toHaveCount(0);
     await waitForHydration(again.getByRole("button", { name: /^Remover/ }));
     await again.getByRole("button", { name: /^Remover/ }).click();

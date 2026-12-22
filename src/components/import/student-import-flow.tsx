@@ -6,14 +6,13 @@ import {
   Download,
   FileSpreadsheet,
   FileUp,
-  Info,
   ListChecks,
-  LoaderCircle,
   Repeat,
   RotateCcw,
+  Users,
 } from "lucide-react";
+import Link from "next/link";
 import {
-  type ComponentProps,
   type FormEvent,
   type ReactNode,
   startTransition,
@@ -31,34 +30,51 @@ import { SectionCard } from "@/components/app/section-card";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { FormMessage, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
+import { ImportNote, PendingButton } from "@/components/import/import-parts";
+import { LinksStep } from "@/components/import/links-step";
 import { BeltChip } from "@/components/students/belt-chip";
 import { SupportOpenButton } from "@/components/support/support-sheet";
 import { Button } from "@/components/ui/button";
 import type {
+  ImportCommitData,
   ImportCommitState,
   ImportPreviewData,
   ImportPreviewState,
+  ImportStep,
 } from "@/features/students/import-actions";
 import {
+  chosenFileProblem,
+  EXCEL_SAVE_AS,
+  IMPORT_BILLING_FIELD,
   IMPORT_FILE_ACCEPT,
   IMPORT_FILE_FIELD,
   IMPORT_FILE_NAME_FIELD,
-  IMPORT_FILE_REQUIRED,
+  IMPORT_LINKS_DONE_FIELD,
+  IMPORT_LINKS_FIELD,
   IMPORT_NOTICE_FIELD,
   IMPORT_NOTICE_REQUIRED,
+  IMPORT_PLANS_FROM_FIELD,
   IMPORT_ROWS_FIELD,
   IMPORT_TABLE_FIELD,
+  type LinkAnswers,
   mappingFieldName,
 } from "@/features/students/import-schemas";
+import { competenceMonth, competenceOf, formatCompetence } from "@/lib/finance/domain";
+import { financePath } from "@/lib/finance/paths";
 import { initialActionState, settledAction } from "@/lib/forms";
+import { startingBeltsPath } from "@/lib/graduation/paths";
+import { differentPriceRows, type ImportLinks, linkNames } from "@/lib/import/links";
 import {
   degreeWarning,
+  IMPORT_FIELD_KEYS,
   IMPORT_FIELDS,
   IMPORT_FIELD_LABELS,
   IMPORT_RESULT_FILENAME,
   IMPORT_TEMPLATE_MIME,
-  type BeltMaxDegrees,
   type ImportCounts,
+  importedText,
+  importGains,
+  type ImportLinkNames,
   type ImportPreviewRow,
   type ImportRow,
   type ImportRowKind,
@@ -66,18 +82,23 @@ import {
   importRowDetails,
   importRowKind,
   importRowLabel,
+  importRowLinks,
   importRowMessages,
+  listText,
+  missingEnrollmentNotice,
+  prepareImportRows,
 } from "@/lib/import/students";
-import { DATA_NOTICE_TEXT, formatDateBR } from "@/lib/students/domain";
+import { DATA_NOTICE_TEXT, formatDateBR, STUDENT_STATUS_LABELS } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
-// Sprint 10a — Importar alunos por planilha (plano, seção 3; contrato, seção 3). Três etapas na
-// mesma página: (1) baixar o modelo, escolher o arquivo e confirmar a ciência dos dados; (2) ligar as
-// colunas quando o nome ou a data de nascimento não forem reconhecidos (ou quando a pessoa quiser
-// revisar); (3) a prévia, com a contagem, o resultado de cada linha (faixa, situação e responsável)
-// e o botão laranja "Importar N alunos". Nada é gravado antes da confirmação. O arquivo fica só na
-// memória da página (o envio não esvazia o campo, UX-A1) e não é guardado no servidor; o banco
-// confere tudo de novo. A academia vem do slug da URL, pelo bind das ações no servidor.
+// Sprint 10a — Importar alunos por planilha (plano, seção 3; contrato, seção 3). As etapas, na mesma
+// página: enviar (baixar o modelo, escolher o arquivo e confirmar a ciência dos dados); ligar as
+// colunas, quando o nome ou a data de nascimento não forem reconhecidos (ou quando a pessoa quiser
+// revisar); turmas e planos, só quando a planilha os traz (Sprint 10d, links-step.tsx); e a prévia,
+// com a contagem, o resultado de cada linha e o botão laranja "Importar N alunos". Nada é gravado
+// antes da confirmação. O arquivo fica só na memória da página (o envio não esvazia o campo, UX-A1) e
+// não é guardado no servidor; o banco confere tudo de novo. A academia vem do slug da URL, pelo bind
+// das ações no servidor.
 //
 // Rodada de correções (revisão de UX da 10a): depois de conferir, a etapa 1 vira um resumo de uma
 // linha e a tela leva a rolagem e o foco à etapa nova (UX-A1); o resultado aparece sozinho no topo
@@ -90,6 +111,7 @@ type CommitAction = (prev: ImportCommitState, formData: FormData) => Promise<Imp
 const KIND_TONES: Record<ImportRowKind, StatusTone> = {
   create: "active",
   create_inactive_minor: "paused",
+  completed: "info",
   duplicate_existing: "inactive",
   duplicate_in_file: "inactive",
   error: "danger",
@@ -101,8 +123,8 @@ const PAGE = 200;
 const n = (value: number) => value.toLocaleString("pt-BR");
 
 /**
- * "118 serão criados, 2 menores entram como inativos, 1 já cadastrado, 1 repetido na planilha e 4
- * com erro."
+ * "118 serão criados, 2 menores entram como inativos, 3 já cadastrados serão completados, 1 já
+ * cadastrado sem mudança, 1 repetido na planilha e 4 com erro."
  */
 function countsSentence(counts: ImportCounts, done: boolean): string {
   const parts: string[] = [];
@@ -118,22 +140,29 @@ function countsSentence(counts: ImportCounts, done: boolean): string {
         ? `1 menor ${done ? "entrou" : "entra"} como inativo`
         : `${n(counts.createInactiveMinor)} menores ${done ? "entraram" : "entram"} como inativos`,
     );
+  if (counts.completed > 0)
+    parts.push(
+      counts.completed === 1
+        ? `1 já cadastrado ${done ? "foi" : "será"} completado`
+        : `${n(counts.completed)} já cadastrados ${done ? "foram" : "serão"} completados`,
+    );
   if (counts.duplicateExisting > 0)
     parts.push(
-      `${n(counts.duplicateExisting)} já ${counts.duplicateExisting === 1 ? "cadastrado" : "cadastrados"}`,
+      `${n(counts.duplicateExisting)} já ${counts.duplicateExisting === 1 ? "cadastrado" : "cadastrados"}${counts.completed > 0 ? " sem mudança" : ""}`,
     );
   if (counts.duplicateInFile > 0)
     parts.push(
       `${n(counts.duplicateInFile)} ${counts.duplicateInFile === 1 ? "repetido" : "repetidos"} na planilha`,
     );
   if (counts.error > 0) parts.push(`${n(counts.error)} com erro`);
-  if (parts.length === 0) return "Nenhuma linha na planilha.";
-  const last = parts.pop()!;
-  return `${parts.length > 0 ? `${parts.join(", ")} e ${last}` : last}.`;
+  return parts.length === 0 ? "Nenhuma linha na planilha." : `${listText(parts)}.`;
 }
 
-function importLabel(count: number): string {
-  return count === 1 ? "Importar 1 aluno" : `Importar ${n(count)} alunos`;
+/** "Importar 99 alunos e completar 3" */
+function importLabel({ toCreate, completed }: ImportCounts): string {
+  const students = (count: number) => (count === 1 ? "1 aluno" : `${n(count)} alunos`);
+  if (toCreate === 0) return `Completar ${students(completed)}`;
+  return `Importar ${students(toCreate)}${completed > 0 ? ` e completar ${n(completed)}` : ""}`;
 }
 
 /** "12,4 KB" (o tamanho do arquivo escolhido). */
@@ -172,42 +201,65 @@ function bringIntoView(element: HTMLElement | null) {
   element.focus({ preventScroll: true });
 }
 
-/** Botão de envio que mostra a espera (os envios desta página vão por transição, sem `action`). */
-function PendingButton({
-  pending,
-  pendingLabel,
-  children,
-  className,
-  variant,
-  ...props
-}: ComponentProps<typeof Button> & { pending: boolean; pendingLabel: string }) {
-  return (
-    <Button
-      {...props}
-      type="submit"
-      variant={variant}
-      disabled={pending}
-      aria-disabled={pending}
-      className={cn(variant === "action" ? null : "h-11 rounded-full px-5", className)}
-    >
-      {pending ? (
-        <>
-          <LoaderCircle className="animate-spin" aria-hidden />
-          {pendingLabel}
-        </>
-      ) : (
-        children
-      )}
-    </Button>
-  );
+// Os envios depois do arquivo, montados fora dos componentes: o teste confere que a ação lê o que a tela
+// manda (tests/unit/student-import-actions.test.ts).
+
+/** O que todo envio leva: a planilha já lida e as turmas e os planos escolhidos. */
+export function sheetForm(data: ImportPreviewData, formData = new FormData()): FormData {
+  formData.set(IMPORT_TABLE_FIELD, JSON.stringify(data.table));
+  formData.set(IMPORT_FILE_NAME_FIELD, data.fileName);
+  formData.set(IMPORT_NOTICE_FIELD, "on");
+  if (data.links) {
+    const answers: LinkAnswers = {
+      classes: data.links.classes?.answers ?? [],
+      plans: data.links.plans?.answers ?? [],
+    };
+    formData.set(IMPORT_LINKS_FIELD, JSON.stringify(answers));
+    if (data.links.plans) formData.set(IMPORT_BILLING_FIELD, data.links.plans.billing);
+  }
+  return formData;
 }
 
 /**
- * O passo atual no topo: 1 enviar, 2 ligar colunas, 3 conferir e importar. Texto com número, sem
- * contorno nem cara de botão (UX-B1): só mostra onde a pessoa está.
+ * O que a tela guarda da resposta do servidor. A ligação com erro (coluna repetida, obrigatório sem
+ * coluna, nomes demais) volta sem as turmas e os planos: as respostas já dadas ficam, e o próximo
+ * envio as leva de novo.
  */
-function Steps({ current }: { current: 1 | 2 | 3 }) {
-  const steps = ["Enviar a planilha", "Ligar as colunas", "Conferir e importar"];
+export function keepAnswers(
+  before: ImportPreviewData | undefined,
+  preview: ImportPreviewState & { data: ImportPreviewData },
+): ImportPreviewData {
+  const { status, data } = preview;
+  return status === "error" && data.links === null && before?.links
+    ? { ...data, links: before.links }
+    : data;
+}
+
+/** "Turmas e planos" com as respostas. Sem `done`, a etapa volta com as listas lidas de novo. */
+export function linksForm(data: ImportPreviewData, links: ImportLinks, done: boolean): FormData {
+  const formData = sheetForm({ ...data, links });
+  for (const key of IMPORT_FIELD_KEYS) {
+    const column = data.mapping[key];
+    if (column !== null) formData.set(mappingFieldName(key), String(column));
+  }
+  if (done) formData.set(IMPORT_LINKS_DONE_FIELD, "on");
+  return formData;
+}
+
+/** A confirmação: as linhas da prévia que está na tela e o início da cobrança que ela mostrou. */
+export function commitForm(data: ImportPreviewData): FormData {
+  const formData = new FormData();
+  formData.set(IMPORT_ROWS_FIELD, JSON.stringify(data.rows));
+  formData.set(IMPORT_NOTICE_FIELD, "on");
+  if (data.plansFrom) formData.set(IMPORT_PLANS_FROM_FIELD, data.plansFrom);
+  return formData;
+}
+
+/**
+ * O passo atual no topo. Texto com número, sem contorno nem cara de botão (UX-B1): só mostra onde a
+ * pessoa está.
+ */
+function Steps({ steps, current }: { steps: readonly string[]; current: number }) {
   return (
     <ol aria-label="Etapas da importação" className="flex flex-wrap items-center gap-x-3 gap-y-2">
       {steps.map((label, i) => {
@@ -227,13 +279,13 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
               aria-hidden
               className={cn(
                 "grid size-6 place-items-center rounded-full text-xs font-bold tabular-nums",
-                active ? "bg-brand text-white" : "bg-muted text-muted-foreground",
+                active ? "bg-brand text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
             >
               {step}
             </span>
             <span>
-              <span className="sr-only">{`Etapa ${step} de 3: `}</span>
+              <span className="sr-only">{`Etapa ${step} de ${steps.length}: `}</span>
               {label}
             </span>
           </li>
@@ -247,13 +299,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
  * A importação inteira. "Importar outra planilha" começa de novo do zero (troca a `key`), sem
  * nada da planilha anterior.
  */
-export function StudentImport(props: {
-  previewAction: PreviewAction;
-  commitAction: CommitAction;
-  studentsHref: string;
-  templateHref: string;
-  templateFilename: string;
-}) {
+export function StudentImport(props: ImportFlowProps) {
   const [round, setRound] = useState(0);
   const readOnly = useAcademyReadOnly();
   if (readOnly) {
@@ -273,51 +319,62 @@ export function StudentImport(props: {
   return <ImportFlow key={round} {...props} onRestart={() => setRound((r) => r + 1)} />;
 }
 
-function ImportFlow({
-  previewAction,
-  commitAction,
-  studentsHref,
-  templateHref,
-  templateFilename,
-  onRestart,
-}: {
+type ImportFlowProps = {
+  slug: string;
   previewAction: PreviewAction;
   commitAction: CommitAction;
   studentsHref: string;
   templateHref: string;
   templateFilename: string;
-  onRestart: () => void;
-}) {
+  /** Quem importa liga alunos a planos (o dono)? */
+  linksPlans: boolean;
+  /** Quem importa aprova graduações, e então confere as faixas? */
+  approvesBelts: boolean;
+};
+
+function ImportFlow({
+  slug,
+  previewAction,
+  commitAction,
+  studentsHref,
+  templateHref,
+  templateFilename,
+  linksPlans,
+  approvesBelts,
+  onRestart,
+}: ImportFlowProps & { onRestart: () => void }) {
   const id = useId();
   // O arquivo e a ciência ficam no estado da página: um envio com erro não esvazia nada (UX-A1).
   const [file, setFile] = useState<File | null>(null);
   const [notice, setNotice] = useState(false);
   const [localErrors, setLocalErrors] = useState<string[]>([]);
   const [preview, previewDispatch, previewPending] = useActionState<ImportPreviewState, FormData>(
-    settledAction(previewAction),
+    // Só confere a planilha: sem conexão, a frase não pode falar em "já foi salvo".
+    settledAction(previewAction, [], { saves: false }),
     initialActionState,
   );
-  // De onde veio o último envio: o arquivo (passo 1) ou a ligação das colunas (passo 2). O erro
-  // aparece perto de onde a pessoa tocou.
-  const [source, setSource] = useState<"file" | "mapping">("file");
+  // De onde veio o último envio: o arquivo ou uma das etapas seguintes. O erro aparece perto de onde
+  // a pessoa tocou.
+  const [source, setSource] = useState<"file" | "mapping" | "links">("file");
   // A última planilha lida com sucesso fica na tela enquanto a pessoa religa as colunas, mesmo
   // que um envio falhe (ex.: limite de tentativas). Um arquivo novo com erro volta à etapa 1.
   const [seen, setSeen] = useState(preview);
   const [data, setData] = useState<ImportPreviewData | undefined>(undefined);
   const [version, setVersion] = useState(0);
-  const [remap, setRemap] = useState(false);
+  // A etapa para onde a pessoa voltou, até o próximo envio.
+  const [back, setBack] = useState<"mapping" | "links" | null>(null);
   if (seen !== preview) {
     setSeen(preview);
     if (preview.data) {
-      setData(preview.data);
+      setData(keepAnswers(data, { ...preview, data: preview.data }));
       setVersion((v) => v + 1);
+      setBack(null);
     } else if (preview.status === "error" && source === "file") {
       setData(undefined);
     }
-    if (preview.status === "success") setRemap(false);
   }
 
-  // A gravação: as linhas da prévia que está na tela (montadas em submitCommit).
+  // A gravação: as linhas da prévia que está na tela (commitForm).
   const [commit, commitDispatch, committing] = useActionState<ImportCommitState, FormData>(
     settledAction(commitAction),
     initialActionState,
@@ -326,10 +383,22 @@ function ImportFlow({
   const [commitVersion, setCommitVersion] = useState<number | null>(null);
   const commitError = commit.status === "error" && commitVersion === version ? commit : null;
 
-  const mapping = data !== undefined && (data.step === "mapping" || remap);
-  const current: 1 | 2 | 3 = !data ? 1 : mapping ? 2 : 3;
-  const fileError = useFormError(source === "file" ? preview : initialActionState);
-  const mappingError = source === "mapping" && preview.status === "error" ? preview : null;
+  const step: ImportStep | null = data ? (back ?? data.step) : null;
+  // "Turmas e planos" só entra na conta das etapas quando a planilha traz uma das duas colunas.
+  const withLinks =
+    data !== undefined &&
+    (data.links !== null ||
+      (step === "mapping" && (data.mapping.class_name ?? data.mapping.plan_name) !== null));
+  const steps = [
+    "Enviar a planilha",
+    "Ligar as colunas",
+    ...(withLinks ? ["Turmas e planos"] : []),
+    "Conferir e importar",
+  ];
+  const current = step === null ? 1 : step === "mapping" ? 2 : step === "links" ? 3 : steps.length;
+  const fileError = useFormError(source === "file" && !preview.data ? preview : initialActionState);
+  const stepError =
+    preview.status === "error" && (preview.data?.step ?? source) === step ? preview : null;
 
   // Etapa nova à vista: a rolagem e o foco vão para o começo dela (UX-A1).
   const stepRef = useRef<HTMLDivElement>(null);
@@ -346,11 +415,8 @@ function ImportFlow({
     event.preventDefault();
     // Os dois avisos juntos, antes de ir ao servidor (UX-B3).
     const errors: string[] = [];
-    if (!file) errors.push(IMPORT_FILE_REQUIRED);
-    else if (/\.xlsx?$/i.test(file.name))
-      errors.push(
-        "Essa planilha é do Excel (.xlsx). Abra no Excel e use Arquivo, Salvar como, CSV (separado por ponto e vírgula).",
-      );
+    const problem = chosenFileProblem(file);
+    if (problem) errors.push(problem);
     if (!notice) errors.push(IMPORT_NOTICE_REQUIRED);
     setLocalErrors(errors);
     if (errors.length > 0) {
@@ -367,17 +433,21 @@ function ImportFlow({
     setSource("mapping");
     startTransition(() => previewDispatch(formData));
   };
+  const submitLinks = (links: ImportLinks, done: boolean) => {
+    if (!data) return;
+    const formData = linksForm(data, links, done);
+    setSource("links");
+    startTransition(() => previewDispatch(formData));
+  };
   const submitCommit = () => {
     if (!data) return;
-    const formData = new FormData();
-    formData.set(IMPORT_ROWS_FIELD, JSON.stringify(data.rows));
-    formData.set(IMPORT_NOTICE_FIELD, "on");
+    const formData = commitForm(data);
     setCommitVersion(version);
     startTransition(() => commitDispatch(formData));
   };
   const changeFile = () => {
     setData(undefined);
-    setRemap(false);
+    setBack(null);
     setLocalErrors([]);
   };
 
@@ -385,13 +455,12 @@ function ImportFlow({
   if (commit.status === "success" && commit.data && commitVersion === version && data) {
     return (
       <Result
-        rows={commit.data.rows}
-        results={commit.data.preview}
-        counts={commit.data.counts}
-        lines={data.lines}
-        exampleLine={data.exampleLine}
-        maxDegrees={data.maxDegrees}
+        slug={slug}
+        data={data}
+        imported={commit.data}
         studentsHref={studentsHref}
+        linksPlans={linksPlans}
+        approvesBelts={approvesBelts}
         onRestart={onRestart}
       />
     );
@@ -399,7 +468,7 @@ function ImportFlow({
 
   return (
     <div className="grid gap-6">
-      <Steps current={current} />
+      <Steps steps={steps} current={current} />
 
       {data ? (
         // A etapa 1 recolhida num resumo de uma linha (UX-A1).
@@ -418,6 +487,7 @@ function ImportFlow({
             type="button"
             variant="ghost"
             className="h-11 rounded-full px-4"
+            disabled={previewPending || committing}
             onClick={changeFile}
           >
             <Repeat aria-hidden />
@@ -428,7 +498,7 @@ function ImportFlow({
         <SectionCard
           icon={<FileSpreadsheet />}
           title="1. Enviar a planilha"
-          description="Salve a planilha em CSV (no Excel ou no Google Planilhas: Arquivo, Salvar como ou Fazer download, CSV)."
+          description="Na primeira vez, importe três alunos e confira as fichas antes de mandar a planilha inteira."
         >
           <div className="grid gap-5">
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
@@ -436,10 +506,18 @@ function ImportFlow({
                 <li>Uma linha por aluno, até 1.000 linhas e 1 MB por arquivo.</li>
                 <li>Datas em dd/mm/aaaa. Nome completo e data de nascimento são obrigatórios.</li>
                 <li>
-                  Menor de idade sem mãe, pai ou responsável legal entra como inativo, até ter um.
+                  {linksPlans
+                    ? "Com turma, plano e vencimento na planilha, os alunos já entram ligados."
+                    : "Com a turma na planilha, os alunos já entram nela."}
                 </li>
                 <li>
-                  Aluno que já existe (mesmo nome e data de nascimento) é pulado, nunca sobrescrito.
+                  Menor de idade sem mãe, pai ou responsável legal entra como inativo. Depois de
+                  vincular o responsável legal, mude o status para Ativo na ficha.
+                </li>
+                <li>
+                  Quem já está cadastrado (mesmo nome e data de nascimento) não é criado de novo nem
+                  tem nada trocado: só ganha {linksPlans ? "a turma, o plano" : "a turma"} ou a
+                  faixa que faltar.
                 </li>
                 <li>A linha de exemplo do modelo é ignorada; escreva os alunos embaixo dela.</li>
               </ul>
@@ -490,8 +568,8 @@ function ImportFlow({
                   </span>
                 </div>
                 <p id={`${id}-xlsx`} className="text-muted-foreground text-xs text-pretty">
-                  Sua planilha é do Excel (.xlsx)? No Excel: Arquivo, Salvar como, CSV (separado por
-                  ponto e vírgula).
+                  No Excel: {EXCEL_SAVE_AS}. No Google Planilhas: Arquivo, Fazer download, e escolha
+                  a opção .csv.
                 </p>
               </div>
               <label className="flex min-h-11 items-start gap-3 text-sm">
@@ -539,16 +617,29 @@ function ImportFlow({
           ref={stepRef}
           tabIndex={-1}
           role="region"
-          aria-label={mapping ? "Etapa 2: ligar as colunas" : "Etapa 3: conferir e importar"}
+          aria-label={`Etapa ${current}: ${steps[current - 1]!.toLowerCase()}`}
           className="scroll-mt-6 outline-none"
         >
-          {mapping ? (
+          {step === "mapping" ? (
             <MappingStep
               key={version}
               data={data}
-              error={mappingError}
-              pending={previewPending && source === "mapping"}
+              error={stepError}
+              pending={previewPending}
               action={submitMapping}
+            />
+          ) : step === "links" && data.links ? (
+            <LinksStep
+              key={version}
+              links={data.links}
+              slug={slug}
+              error={stepError}
+              pending={previewPending}
+              onSubmit={submitLinks}
+              onRemap={(links) => {
+                setData({ ...data, links });
+                setBack("mapping");
+              }}
             />
           ) : (
             <PreviewStep
@@ -557,7 +648,7 @@ function ImportFlow({
               commitError={commitError}
               committing={committing}
               onCommit={submitCommit}
-              onRemap={() => setRemap(true)}
+              onBack={setBack}
             />
           )}
         </div>
@@ -584,11 +675,7 @@ function MappingStep({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Sem `action` no formulário: os seletores ficam como a pessoa deixou se o envio falhar.
-    const formData = new FormData(event.currentTarget);
-    formData.set(IMPORT_TABLE_FIELD, JSON.stringify(data.table));
-    formData.set(IMPORT_FILE_NAME_FIELD, data.fileName);
-    formData.set(IMPORT_NOTICE_FIELD, "on");
-    action(formData);
+    action(sheetForm(data, new FormData(event.currentTarget)));
   };
   return (
     <SectionCard
@@ -601,6 +688,8 @@ function MappingStep({
       }
     >
       <form onSubmit={submit} noValidate className="grid gap-5" data-import-mapping>
+        {/* No começo: a etapa pode abrir já com o erro (coluna errada), e o fim fica longe. */}
+        {message}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {IMPORT_FIELDS.map((field) => {
             const selected = data.mapping[field.key];
@@ -610,6 +699,7 @@ function MappingStep({
                 name={mappingFieldName(field.key)}
                 id={`map-${field.key}`}
                 label={field.required ? `${field.label} (obrigatório)` : field.label}
+                hint={field.hint}
                 defaultValue={selected === null ? "" : String(selected)}
                 className="min-w-0"
               >
@@ -624,7 +714,6 @@ function MappingStep({
             );
           })}
         </div>
-        {message}
         <PendingButton pending={pending} pendingLabel="Conferindo…" className="w-full sm:w-fit">
           <ListChecks aria-hidden />
           Conferir a planilha
@@ -636,33 +725,111 @@ function MappingStep({
 
 type Filter = "all" | ImportRowKind;
 
-/** Faixa e grau, situação e responsável de uma linha (UX-A3), com o aviso do grau. */
-function RowDetails({ row, maxDegrees }: { row: ImportRow; maxDegrees: BeltMaxDegrees }) {
+/** "Telefone: (21) 99999-0000" */
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="min-w-0 break-words">
+      <span className="text-muted-foreground">{label}: </span>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * O que a linha grava (UX-A3), para uma coluna ligada ao campo errado aparecer antes de gravar: quem
+ * entra mostra a ficha inteira, e quem já está cadastrado, só o que vai ser completado. A linha
+ * pulada não grava nada.
+ */
+function RowDetails({
+  row,
+  result,
+  data,
+  names,
+}: {
+  row: ImportRow;
+  result: ImportPreviewRow;
+  data: ImportPreviewData;
+  names: ImportLinkNames;
+}) {
+  if (result.outcome === "duplicate") return null;
   const details = importRowDetails(row);
-  const birth = typeof row.birth_date === "string" ? row.birth_date : "";
-  const minor = isMinor(birth);
-  const warning = degreeWarning(row, maxDegrees);
+  const given = importRowLinks(row, result, names);
+  const completed = result.outcome === "completed";
+  const entering = result.outcome === "create" || result.outcome === "create_inactive_minor";
+  const showBelt = !completed || result.beltFilled;
+  const minor = isMinor(typeof row.birth_date === "string" ? row.birth_date : "");
+  const warning = showBelt ? degreeWarning(row, data.maxDegrees) : null;
+  const dates = listText([
+    ...(details.beltSince ? [`na faixa desde ${details.beltSince}`] : []),
+    ...(details.degreeSince ? [`último grau em ${details.degreeSince}`] : []),
+  ]);
   return (
     <span className="grid min-w-0 gap-1 text-xs" data-import-row-details>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {details.belt ? (
-          <BeltChip belt={details.belt} degree={details.degree} className="text-xs" />
-        ) : (
-          <span className="text-muted-foreground">Faixa não informada</span>
-        )}
-        <span className="text-muted-foreground">{details.statusLabel}</span>
-      </span>
-      {minor && details.guardian ? (
-        <span className="text-pretty">
-          <span className="text-muted-foreground">Responsável: </span>
-          {details.guardian}
+      {showBelt ? (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {details.belt ? (
+            <BeltChip belt={details.belt} degree={details.degree} className="text-xs" />
+          ) : (
+            <span className="text-muted-foreground min-w-0 break-words">
+              {row.belt ? `Faixa: ${row.belt}` : "Faixa não informada"}
+            </span>
+          )}
+          {completed ? null : (
+            <span className="text-muted-foreground">
+              {/* O menor sem responsável legal entra inativo, seja qual for a situação da planilha. */}
+              {result.outcome === "create_inactive_minor"
+                ? STUDENT_STATUS_LABELS.inactive
+                : details.statusLabel}
+            </span>
+          )}
         </span>
       ) : null}
-      {minor && details.guardianNotLegal ? (
+      {dates ? (
+        <Detail label="Datas da faixa">
+          {dates}
+          {showBelt ? "" : " (entram se faltam na ficha e a faixa é a mesma)"}
+        </Detail>
+      ) : null}
+      {completed ? null : (
+        <span className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
+          {details.phone ? <Detail label="Telefone">{details.phone}</Detail> : null}
+          {details.email ? <Detail label="E-mail">{details.email}</Detail> : null}
+          {details.enrolledOn || entering ? (
+            <Detail label="Matrícula">{details.enrolledOn ?? "hoje"}</Detail>
+          ) : null}
+        </span>
+      )}
+      {!completed && minor && details.guardian ? (
+        <Detail label="Responsável">
+          {details.guardian}
+          {details.guardianContact ? `, ${details.guardianContact}` : ""}
+        </Detail>
+      ) : null}
+      {!completed && minor && details.guardianNotLegal ? (
         <span className="text-muted-foreground text-pretty">
           Só mãe, pai ou responsável legal contam como responsável legal.
         </span>
       ) : null}
+      <span className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
+        {given.classes.length > 0 ? (
+          <Detail label={given.classes.length === 1 ? "Turma" : "Turmas"}>
+            {listText(given.classes)}
+          </Detail>
+        ) : null}
+        {given.plan ? (
+          <Detail label="Plano">
+            {given.plan}, vence {given.dueDay}
+          </Detail>
+        ) : null}
+        {entering && data.links?.classes && given.classes.length === 0 && !given.note ? (
+          <span className="text-muted-foreground">Sem turma</span>
+        ) : null}
+        {entering && data.links?.plans && !given.plan && !given.note ? (
+          <span className="text-muted-foreground">Sem plano</span>
+        ) : null}
+      </span>
+      {given.note ? <span className="text-pretty">{given.note}</span> : null}
+      {completed ? <span className="text-muted-foreground">O resto da ficha não muda.</span> : null}
       {warning ? (
         <span className="text-foreground flex items-start gap-1.5 font-semibold text-pretty">
           <CircleAlert className="text-warning mt-px size-3.5 shrink-0" aria-hidden />
@@ -677,24 +844,24 @@ function RowDetails({ row, maxDegrees }: { row: ImportRow; maxDegrees: BeltMaxDe
 function RowList({
   rows,
   results,
-  lines,
-  maxDegrees,
+  data,
   done,
 }: {
   rows: readonly ImportRow[];
   results: readonly ImportPreviewRow[];
-  lines: readonly number[];
-  maxDegrees: BeltMaxDegrees;
+  data: ImportPreviewData;
   done: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
-  const lineOf = (rowNumber: number) => lines[rowNumber - 1] ?? rowNumber + 1;
+  const names = useMemo(() => linkNames(data.links), [data.links]);
+  const lineOf = (rowNumber: number) => data.lines[rowNumber - 1] ?? rowNumber + 1;
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
       all: results.length,
       create: 0,
       create_inactive_minor: 0,
+      completed: 0,
       duplicate_existing: 0,
       duplicate_in_file: 0,
       error: 0,
@@ -708,6 +875,7 @@ function RowList({
     { value: "error", label: "Com erro" },
     { value: "create", label: done ? "Criados" : "Serão criados" },
     { value: "create_inactive_minor", label: "Menores inativos" },
+    { value: "completed", label: done ? "Completados" : "Serão completados" },
     { value: "duplicate_existing", label: "Já cadastrados" },
     { value: "duplicate_in_file", label: "Repetidos na planilha" },
   ];
@@ -747,7 +915,7 @@ function RowList({
           const name = typeof row.full_name === "string" ? row.full_name : "";
           const birth = typeof row.birth_date === "string" ? row.birth_date : "";
           const kind = importRowKind(r);
-          const messages = importRowMessages(row, r);
+          const messages = importRowMessages(row, r, data.today);
           return (
             <li
               key={r.rowNumber}
@@ -766,7 +934,7 @@ function RowList({
                 </span>
               </span>
               <span className="col-start-2 min-w-0 lg:col-start-3">
-                <RowDetails row={row} maxDegrees={maxDegrees} />
+                <RowDetails row={row} result={r} data={data} names={names} />
               </span>
               <span className="col-start-2 grid min-w-0 gap-1 lg:col-start-4">
                 <StatusPill tone={KIND_TONES[kind]} className="whitespace-normal">
@@ -802,39 +970,98 @@ function RowList({
 function ExampleNotice({ line }: { line: number | null }) {
   if (line === null) return null;
   return (
-    <p
-      role="note"
-      data-import-example-skipped
-      className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
-    >
-      <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
-      <span className="text-pretty">
-        A linha de exemplo do modelo (linha {n(line)}) foi ignorada.
-      </span>
-    </p>
+    <ImportNote data-import-example-skipped>
+      A linha de exemplo do modelo (linha {n(line)}) foi ignorada.
+    </ImportNote>
   );
 }
 
-/** Etapa 3: a prévia e a confirmação. */
-function PreviewStep({
+/** "O BeltFlow não usou as colunas CPF e Observações. ..." */
+function UnusedColumnsNotice({ data }: { data: ImportPreviewData }) {
+  if (data.unused.length === 0) return null;
+  const listed = data.unused.slice(0, 12);
+  if (data.unused.length > listed.length) listed.push(`mais ${data.unused.length - listed.length}`);
+  return (
+    <ImportNote data-import-unused-columns>
+      O BeltFlow não usou {data.unused.length === 1 ? "a coluna" : "as colunas"}{" "}
+      <span className="font-bold">{listText(listed)}</span>.
+      {data.links?.plansForOwner
+        ? " Só o dono liga alunos a planos: ele pode enviar esta mesma planilha depois."
+        : data.mapping.due_day !== null && data.plansFrom === null
+          ? " O vencimento só vale junto com o plano."
+          : ""}{" "}
+      Se faltou alguma coisa, toque em Ligar as colunas.
+    </ImportNote>
+  );
+}
+
+/** "12 linhas estão sem data de matrícula. Os alunos entram com a data de hoje e contam como..." */
+function MissingEnrollmentNotice({ data }: { data: ImportPreviewData }) {
+  const notice = missingEnrollmentNotice(
+    data.rows,
+    data.preview,
+    data.mapping.enrolled_on !== null,
+  );
+  if (notice === null) return null;
+  return (
+    <ImportNote tone="warning" data-import-missing-enrollment>
+      {notice}
+    </ImportNote>
+  );
+}
+
+/** O mês da primeira mensalidade: "janeiro de 2027". */
+const firstMonth = (plansFrom: string) => formatCompetence(competenceOf(plansFrom));
+
+/**
+ * "96 alunos vão para uma turma. 90 alunos recebem plano, e a primeira mensalidade é a de janeiro de
+ * 2027." O "nenhum" só interessa quando alguém entra: a planilha que só completa não fala dele.
+ */
+function linksSentence(data: ImportPreviewData): string {
+  const gains = importGains(data.rows, data.preview);
+  const sentences: string[] = [];
+  if (data.links?.classes && gains.withClass + gains.withoutClass > 0)
+    sentences.push(
+      gains.withClass === 0
+        ? "Nenhum aluno vai para uma turma."
+        : gains.withClass === 1
+          ? "1 aluno vai para uma turma."
+          : `${n(gains.withClass)} alunos vão para uma turma.`,
+    );
+  if (data.links?.plans && gains.withPlan + gains.withoutPlan > 0)
+    sentences.push(
+      gains.withPlan === 0 || data.plansFrom === null
+        ? "Nenhum aluno recebe plano."
+        : `${gains.withPlan === 1 ? "1 aluno recebe" : `${n(gains.withPlan)} alunos recebem`} plano, e a primeira mensalidade é a de ${firstMonth(data.plansFrom)}.`,
+    );
+  return sentences.join(" ");
+}
+
+/** A última etapa antes de gravar: a prévia e a confirmação (exportada para o teste). */
+export function PreviewStep({
   data,
   commitError,
   committing,
   onCommit,
-  onRemap,
+  onBack,
 }: {
   data: ImportPreviewData;
   commitError: ImportCommitState | null;
   committing: boolean;
   onCommit: () => void;
-  onRemap: () => void;
+  onBack: (step: "mapping" | "links") => void;
 }) {
   const { message } = useFormError(commitError ?? initialActionState);
   const counts = data.counts;
   const empty = data.rows.length === 0;
+  const links = linksSentence(data);
 
   return (
-    <SectionCard icon={<ListChecks />} tone="orange" title="3. Conferir e importar">
+    <SectionCard
+      icon={<ListChecks />}
+      tone="orange"
+      title={`${data.links ? 4 : 3}. Conferir e importar`}
+    >
       <div className="grid gap-5">
         <div className="grid gap-1.5" data-import-summary>
           <p className="text-lg font-extrabold tracking-[-0.01em] text-pretty">
@@ -842,6 +1069,11 @@ function PreviewStep({
               ? "Nenhum aluno na planilha além da linha de exemplo."
               : countsSentence(counts, false)}
           </p>
+          {links ? (
+            <p className="text-sm font-semibold text-pretty" data-import-links-summary>
+              {links}
+            </p>
+          ) : null}
           <p className="text-muted-foreground text-sm">
             {empty
               ? "Escreva os alunos embaixo do cabeçalho do modelo e envie de novo."
@@ -850,33 +1082,23 @@ function PreviewStep({
         </div>
 
         <ExampleNotice line={data.exampleLine} />
+        <UnusedColumnsNotice data={data} />
+        <MissingEnrollmentNotice data={data} />
 
         {empty ? null : (
-          <RowList
-            rows={data.rows}
-            results={data.preview}
-            lines={data.lines}
-            maxDegrees={data.maxDegrees}
-            done={false}
-          />
+          <RowList rows={data.rows} results={data.preview} data={data} done={false} />
         )}
 
         <div className="border-border/80 grid gap-4 border-t pt-5">
           {counts.error > 0 ? (
-            <p
-              role="note"
-              className="bg-warning-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
-            >
-              <CircleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-              <span className="text-pretty">
-                As linhas com erro não entram. Para incluí-las, corrija a planilha e envie de novo;
-                quem já entrou será pulado.
-              </span>
-            </p>
+            <ImportNote tone="warning">
+              As linhas com erro não entram. Para incluí-las, corrija a planilha e envie de novo;
+              quem já entrou não é criado outra vez.
+            </ImportNote>
           ) : null}
           {message}
           <div className="flex flex-wrap items-center gap-3">
-            {counts.toCreate > 0 ? (
+            {counts.toCreate + counts.completed > 0 ? (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -884,12 +1106,12 @@ function PreviewStep({
                 }}
               >
                 <PendingButton variant="action" pending={committing} pendingLabel="Importando…">
-                  {importLabel(counts.toCreate)}
+                  {importLabel(counts)}
                 </PendingButton>
               </form>
             ) : (
               <p className="text-sm font-semibold text-pretty" data-import-nothing>
-                Nenhum aluno novo para importar nesta planilha.
+                Nada a importar: nenhum aluno novo e nada a completar nesta planilha.
               </p>
             )}
             {empty ? null : (
@@ -899,7 +1121,12 @@ function PreviewStep({
                 className="bg-card h-11 rounded-full px-5"
                 onClick={() =>
                   downloadCsv(
-                    importResultCsv(data.rows, data.preview, false, data.lines),
+                    importResultCsv(data.rows, data.preview, {
+                      done: false,
+                      lines: data.lines,
+                      today: data.today,
+                      names: linkNames(data.links),
+                    }),
                     "previa-importacao-alunos.csv",
                   )
                 }
@@ -908,11 +1135,24 @@ function PreviewStep({
                 Baixar a prévia
               </Button>
             )}
+            {data.links ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 rounded-full px-4"
+                disabled={committing}
+                onClick={() => onBack("links")}
+              >
+                <Users aria-hidden />
+                Turmas e planos
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
               className="h-11 rounded-full px-4"
-              onClick={onRemap}
+              disabled={committing}
+              onClick={() => onBack("mapping")}
             >
               <Columns3 aria-hidden />
               Ligar as colunas
@@ -924,25 +1164,209 @@ function PreviewStep({
   );
 }
 
-function Result({
-  rows,
-  results,
-  counts,
-  lines,
-  exampleLine,
-  maxDegrees,
+/** "96 alunos foram para uma turma e 4 ficaram sem turma." */
+function gainedText(count: number, without: number, [one, many]: [string, string], what: string) {
+  const gained =
+    count === 0
+      ? `Nenhum aluno ${one}`
+      : count === 1
+        ? `1 aluno ${one}`
+        : `${n(count)} alunos ${many}`;
+  const left = without === 1 ? " e 1 ficou" : ` e ${n(without)} ficaram`;
+  return `${gained}${without > 0 ? `${left} sem ${what}` : ""}.`;
+}
+
+/** Quantos alunos de preço diferente os Próximos passos citam pelo nome. */
+const NAMED = 10;
+
+/** "2 alunos têm na planilha um valor diferente do preço do plano: Ana e Bia. Se há desconto, ..." */
+function discountText(data: ImportPreviewData, { rows, preview }: ImportCommitData): string | null {
+  const { names } = prepareImportRows(data.table, data.mapping);
+  const different = differentPriceRows(data.links?.plans ?? null, names, preview);
+  if (different.length === 0) return null;
+  const listed = different.slice(0, NAMED).map((line) => String(rows[line - 1]?.full_name ?? ""));
+  if (different.length > NAMED) listed.push(`mais ${n(different.length - NAMED)}`);
+  const one = different.length === 1;
+  return `${one ? "1 aluno tem" : `${n(different.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${listText(listed)}. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`;
+}
+
+/**
+ * O que ficou pronto e o que falta fazer depois de importar, com os atalhos só quando há o que fazer
+ * neles (exportada para o teste).
+ */
+export function NextSteps({
+  slug,
+  data,
+  imported,
+  linksPlans,
+  approvesBelts,
+}: {
+  slug: string;
+  data: ImportPreviewData;
+  imported: ImportCommitData;
+  linksPlans: boolean;
+  approvesBelts: boolean;
+}) {
+  const { links, plansFrom } = data;
+  const { toCreate, createInactiveMinor } = imported.counts;
+  const gains = importGains(imported.rows, imported.preview);
+  const entered = toCreate === 1 ? "o aluno entrou" : "os alunos entraram";
+  const button = "h-11 w-fit rounded-full px-5";
+  const items: { key: string; text: string; action?: ReactNode }[] = [];
+  if (links?.classes && gains.withClass + gains.withoutClass > 0)
+    items.push({
+      key: "classes",
+      text: gainedText(
+        gains.withClass,
+        gains.withoutClass,
+        ["foi para uma turma", "foram para uma turma"],
+        "turma",
+      ),
+    });
+  // Antes de "Gerar mensalidades": depois de gerada, a mensalidade precisa ser cancelada primeiro.
+  const discounts = discountText(data, imported);
+  if (discounts) items.push({ key: "discounts", text: discounts });
+  if (links?.plans && gains.withPlan + gains.withoutPlan > 0) {
+    const text = gainedText(
+      gains.withPlan,
+      gains.withoutPlan,
+      ["recebeu plano", "receberam plano"],
+      "plano",
+    );
+    if (gains.withPlan > 0 && plansFrom)
+      items.push({
+        key: "plans",
+        text: `${text} A primeira mensalidade é a de ${firstMonth(plansFrom)}.`,
+        action: (
+          <Button asChild className={button}>
+            <Link href={financePath(slug, competenceMonth(competenceOf(plansFrom)))}>
+              Gerar mensalidades
+            </Link>
+          </Button>
+        ),
+      });
+    else items.push({ key: "plans", text });
+  }
+  // Quem não dá para ligar agora, pelo mesmo motivo que a prévia mostrou na linha.
+  const rowsOf = (outcome: ImportPreviewRow["outcome"]) =>
+    imported.preview
+      .filter((r) => r.outcome === outcome)
+      .map((r) => imported.rows[r.rowNumber - 1] ?? {});
+  const onLeave = rowsOf("create").filter(
+    (row) => row.status === "on_leave" && row.plan_id !== undefined,
+  ).length;
+  if (onLeave > 0)
+    items.push({
+      key: "on-leave",
+      text:
+        onLeave === 1
+          ? "1 aluno afastado ficou sem plano, porque quem está afastado não é cobrado. Quando ele voltar, ligue o plano na ficha ou envie a planilha de novo."
+          : `${n(onLeave)} alunos afastados ficaram sem plano, porque quem está afastado não é cobrado. Quando voltarem, ligue o plano na ficha ou envie a planilha de novo.`,
+    });
+  const minorRows = rowsOf("create_inactive_minor");
+  const minorLinks = [
+    ...(minorRows.some((row) => (row.class_ids ?? []).length > 0) ? ["a turma"] : []),
+    ...(minorRows.some((row) => row.plan_id !== undefined) ? ["o plano"] : []),
+  ];
+  // O que a planilha não trouxe também ficou por fazer.
+  const absent = [
+    ...(links?.classes ? [] : ["turma"]),
+    ...(links?.plans || !linksPlans ? [] : ["plano"]),
+  ];
+  if (toCreate > 0 && absent.length > 0)
+    items.push({
+      key: "absent",
+      text: `A planilha não trouxe ${absent.join(" nem ")}: ${entered} sem.`,
+    });
+  if (links?.plansForOwner)
+    items.push({
+      key: "plans-owner",
+      text: "Os planos ficaram de fora: só o dono liga alunos a planos. Peça a ele para enviar esta mesma planilha, e o BeltFlow completa o que falta.",
+    });
+  else if (toCreate > 0 && !linksPlans)
+    items.push({
+      key: "plans-owner",
+      text: `Só o dono liga alunos a planos: ${entered} sem plano.`,
+    });
+  if (createInactiveMinor > 0)
+    items.push({
+      key: "minors",
+      text: `${createInactiveMinor === 1 ? "1 menor entrou como inativo" : `${n(createInactiveMinor)} menores entraram como inativos`}. Vincule o responsável legal e mude o status para Ativo na ficha.${minorLinks.length > 0 ? ` Depois, envie a planilha de novo para ligar ${listText(minorLinks)}.` : ""}`,
+    });
+  const belts = [
+    ...(gains.beltsToCheck > 0
+      ? [
+          `${gains.beltsToCheck === 1 ? "1 aluno" : `${n(gains.beltsToCheck)} alunos`} com faixa a confirmar.`,
+        ]
+      : []),
+    ...(gains.beltsFilled > 0
+      ? [
+          `${gains.beltsFilled === 1 ? "1 ficha ganhou" : `${n(gains.beltsFilled)} fichas ganharam`} a faixa da planilha: quem está inativo ou cancelado só aparece em Conferir faixas quando voltar.`,
+        ]
+      : []),
+  ];
+  if (approvesBelts && belts.length > 0)
+    items.push({
+      key: "belts",
+      text: `${belts.join(" ")} Com a faixa confirmada, o BeltFlow passa a contar o tempo.`,
+      action: (
+        <Button asChild variant="outline" className={cn("bg-card", button)}>
+          <Link href={startingBeltsPath(slug)}>Conferir faixas</Link>
+        </Button>
+      ),
+    });
+  if (items.length === 0) return null;
+  const without = [
+    ...(gains.classToLink > 0 ? ["turma"] : []),
+    ...(gains.planToLink > 0 && linksPlans ? ["plano"] : []),
+  ];
+  return (
+    <SectionCard icon={<ListChecks />} tone="orange" title="Próximos passos">
+      <div className="grid gap-4" data-import-next-steps>
+        <ul className="divide-border grid divide-y">
+          {items.map(({ key, text, action }) => (
+            <li
+              key={key}
+              data-import-next-step={key}
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3 first:pt-0"
+            >
+              <span className="min-w-0 flex-1 basis-64 text-sm text-pretty">{text}</span>
+              {action}
+            </li>
+          ))}
+        </ul>
+        {without.length > 0 ? (
+          <p className="text-muted-foreground text-sm text-pretty">
+            Quem ficou sem {without.join(" ou sem ")}: ligue na ficha do aluno, ou complete a
+            planilha e envie de novo. Só entra o que falta.
+          </p>
+        ) : null}
+      </div>
+    </SectionCard>
+  );
+}
+
+/** Gravado: o resultado (exportado para o teste). */
+export function Result({
+  slug,
+  data,
+  imported,
   studentsHref,
+  linksPlans,
+  approvesBelts,
   onRestart,
 }: {
-  rows: ImportRow[];
-  results: ImportPreviewRow[];
-  counts: ImportCounts;
-  lines: number[];
-  exampleLine: number | null;
-  maxDegrees: BeltMaxDegrees;
+  slug: string;
+  /** A prévia que a pessoa confirmou. */
+  data: ImportPreviewData;
+  /** O que foi gravado. */
+  imported: ImportCommitData;
   studentsHref: string;
+  linksPlans: boolean;
+  approvesBelts: boolean;
   onRestart: () => void;
 }): ReactNode {
+  const { rows, preview: results, counts } = imported;
   // O resultado vem para o topo da tela e recebe o foco (UX-M3): o título e "Ver os alunos" à vista.
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -959,21 +1383,37 @@ function Result({
     >
       <HighlightCard
         eyebrow="Importação concluída"
-        title={
-          counts.toCreate === 1 ? "1 aluno importado" : `${n(counts.toCreate)} alunos importados`
-        }
+        title={importedText(counts)}
         description={countsSentence(counts, true)}
         action={<HighlightLink href={studentsHref}>Ver os alunos</HighlightLink>}
-        beltinho={{ pose: counts.toCreate > 0 ? "vitoria" : "duvida", decorative: true }}
+        beltinho={{
+          pose: counts.toCreate + counts.completed > 0 ? "vitoria" : "duvida",
+          decorative: true,
+        }}
       />
-      <ExampleNotice line={exampleLine} />
+      <ExampleNotice line={data.exampleLine} />
+      <NextSteps
+        slug={slug}
+        data={data}
+        imported={imported}
+        linksPlans={linksPlans}
+        approvesBelts={approvesBelts}
+      />
       <div className="flex flex-wrap gap-3">
         <Button
           type="button"
           variant="outline"
           className="bg-card h-11 rounded-full px-5"
           onClick={() =>
-            downloadCsv(importResultCsv(rows, results, true, lines), IMPORT_RESULT_FILENAME)
+            downloadCsv(
+              importResultCsv(rows, results, {
+                done: true,
+                lines: data.lines,
+                today: data.today,
+                names: linkNames(data.links),
+              }),
+              IMPORT_RESULT_FILENAME,
+            )
           }
         >
           <Download aria-hidden />
@@ -990,7 +1430,7 @@ function Result({
         </Button>
       </div>
       <SectionCard icon={<ListChecks />} title="Linha por linha">
-        <RowList rows={rows} results={results} lines={lines} maxDegrees={maxDegrees} done />
+        <RowList rows={rows} results={results} data={data} done />
       </SectionCard>
     </div>
   );

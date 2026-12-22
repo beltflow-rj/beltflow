@@ -3,7 +3,11 @@
 import { type ReactNode, useActionState } from "react";
 
 import { RollCall } from "@/components/classes/roll-call";
-import { cancelSessionAction, closeSessionAction } from "@/features/attendance/actions";
+import {
+  cancelSessionAction,
+  closeSessionAction,
+  reopenSessionAction,
+} from "@/features/attendance/actions";
 import type { SessionStatus } from "@/lib/classes/domain";
 import type { RollStudent } from "@/lib/classes/roll";
 import { type ActionState, formValues, initialActionState, settleFormAction } from "@/lib/forms";
@@ -26,6 +30,7 @@ type Props = {
   canEdit: boolean;
   canClose: boolean;
   canCancel: boolean;
+  canReopen: boolean;
   main: RollStudent[];
   onLeave: RollStudent[];
   dropIns: RollStudent[];
@@ -38,12 +43,12 @@ type Props = {
 };
 
 /**
- * Casca da chamada. "Fechar chamada" e "Cancelar aula" guardam o estado AQUI, fora da lista: o
- * resultado ("Chamada fechada. 2 faltas registradas…") continua na tela quando a página renderiza
- * de novo com o status novo e a chamada se reconstrói com o retrato do banco. Monte com
+ * Casca da chamada. "Fechar chamada", "Cancelar aula" e "Reabrir aula" guardam o estado AQUI, fora
+ * da lista: o resultado ("Chamada fechada. 2 faltas registradas…") continua na tela quando a página
+ * renderiza de novo com o status novo e a chamada se reconstrói com o retrato do banco. Monte com
  * key={sessionId}, para uma aula nunca herdar o resultado (nem a fila de envio) de outra. O erro
  * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
- * na tela com o que não foi salvo; o rodapé só mostra o resultado que deu certo.
+ * na tela com o que não foi salvo; fora dele só aparece o resultado que deu certo.
  */
 export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
   const [closeState, closeAction, closePending] = useActionState<
@@ -61,6 +66,10 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
       ),
     initialActionState,
   );
+  const [reopenState, reopenAction, reopenPending] = useActionState<ActionState, FormData>(
+    (prev) => settleFormAction(() => reopenSessionAction(slug, sessionId, prev)),
+    initialActionState,
+  );
 
   return (
     <RollCall
@@ -69,6 +78,7 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
       {...roll}
       close={{ state: closeState, action: closeAction, pending: closePending }}
       cancel={{ state: cancelState, action: cancelAction, pending: cancelPending }}
+      reopen={{ state: reopenState, action: reopenAction, pending: reopenPending }}
     />
   );
 }

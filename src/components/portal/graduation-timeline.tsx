@@ -8,8 +8,21 @@ import { formatDateBR } from "@/lib/students/domain";
 import { PortalEmptyState } from "./portal-empty";
 
 /**
+ * Quem assina a linha. O ponto de partida é a faixa que o aluno já tinha ao entrar: quem confirmou
+ * não deu essa faixa, e a linha não pode dizer que deu. Nas outras, a decisão é sempre de um mestre.
+ */
+function approverText(entry: PortalGraduation): string {
+  if (entry.kind === "starting_point")
+    return `Faixa que o aluno já tinha, confirmada por ${entry.approverName}`;
+  const belt = entry.approverBelt
+    ? `, faixa ${beltLabel(entry.approverBelt, entry.approverDegree).toLocaleLowerCase("pt-BR")}`
+    : "";
+  return `Aprovado por ${entry.approverName}${belt}`;
+}
+
+/**
  * Linha do tempo das faixas e graus, do mais recente para o mais antigo. O primeiro passo é a faixa
- * atual. A decisão é sempre de um mestre: a tela diz quem aprovou.
+ * atual.
  */
 export function GraduationTimeline({
   entries,
@@ -66,12 +79,7 @@ export function GraduationTimeline({
                   </p>
                 </div>
                 {entry.approverName ? (
-                  <p className="text-muted-foreground text-sm text-pretty">
-                    Aprovado por {entry.approverName}
-                    {entry.approverBelt
-                      ? `, faixa ${beltLabel(entry.approverBelt, entry.approverDegree).toLocaleLowerCase("pt-BR")}`
-                      : ""}
-                  </p>
+                  <p className="text-muted-foreground text-sm text-pretty">{approverText(entry)}</p>
                 ) : null}
               </div>
             </li>

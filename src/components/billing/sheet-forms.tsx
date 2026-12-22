@@ -22,6 +22,7 @@ import {
   PAYMENT_REFERENCE_MAX,
   PILOT_END_TARGET_LABELS,
   PILOT_END_TARGETS,
+  pilotUntilMax,
   PLAN_FEATURE_LABELS,
   PLAN_FEATURES,
   PLAN_NAME_MAX,
@@ -49,7 +50,10 @@ import {
   EXTEND_TRIAL_FIELDS,
   GENERATE_INVOICES_FIELDS,
   PAYMENT_FIELDS,
+  PAYMENT_REQUEST_ID_FIELD,
   paymentSchema,
+  PILOT_FIELDS,
+  pilotSchema,
   PLAN_FEATURES_FIELD,
   PLAN_FIELDS,
   REACTIVATE_FIELDS,
@@ -57,6 +61,7 @@ import {
   SUSPEND_FIELDS,
   suspendSchema,
   TERMS_FIELDS,
+  TRIAL_END_FIELD,
   VOID_PAYMENT_FIELDS,
 } from "@/features/billing/schemas";
 import {
@@ -68,17 +73,18 @@ import {
   validationError,
 } from "@/lib/forms";
 
-import { useSheetDone } from "./billing-sheet";
+import { useSheet } from "./billing-sheet";
 import type { FormAction } from "./types";
 import { cn } from "@/lib/utils";
 
 // Os formulários das folhas da assinatura (Sprint 09a). Os nomes dos campos são os do contrato da
 // frente APP (src/features/billing/schemas.ts, listas *_FIELDS). Nenhum formulário manda
 // academy_id: a ação já vem com o slug (e o id da fatura ou do pagamento) no bind da página.
-// Mudança de situação (encerrar piloto, suspender, reativar, encerrar contrato), cancelamentos e o
-// registro de pagamento pedem um passo de confirmação antes de gravar, que repete o que vai ser
-// gravado (UX-B1, UX-B2). Todos os formulários usam noValidate: as mensagens são as do app (o mesmo
-// Zod do servidor, conferido antes da confirmação), nunca os balões do navegador (UX-B3).
+// Mudança de situação (pôr em piloto, encerrar piloto, suspender, reativar, encerrar contrato), a
+// data do piloto, cancelamentos e o registro de pagamento pedem um passo de confirmação antes de
+// gravar, que repete o que vai ser gravado (UX-B1, UX-B2). Todos os formulários usam noValidate: as
+// mensagens são as do app (o mesmo Zod do servidor, conferido antes da confirmação), nunca os balões
+// do navegador (UX-B3).
 
 /** Centavos → texto do campo em reais ("79,90"), sem ponto flutuante. */
 export function centsToInput(cents: number): string {
@@ -90,13 +96,13 @@ type State = ActionState<unknown>;
 
 /** A ação do formulário com a folha: em sucesso, fecha a folha e mostra a confirmação no topo. */
 function useSheetAction(action: FormAction, fields: readonly string[], success: string) {
-  const done = useSheetDone();
+  const { settled } = useSheet();
   return useActionState<State, FormData>(async (prev, formData) => {
     const result = await settleFormAction(
       () => action(prev as ActionState<never>, formData),
       formValues(formData, [...fields]),
     );
-    if (result.status === "success") done(result.message || success);
+    settled(result, success);
     return result;
   }, initialActionState);
 }
@@ -115,7 +121,7 @@ function ReasonField({
   errors,
   idPrefix,
   label = "Motivo",
-  hint = "Fica no histórico da assinatura e no Histórico de alterações do dono.",
+  hint = "Fica no histórico da assinatura, que só a equipe BeltFlow vê.",
   name = "reason",
   required = true,
 }: {
@@ -286,7 +292,9 @@ function ConfirmForm({
 /**
  * Registrar pagamento (UX-B2): o valor vem com o que falta pagar e a data com hoje (é o caso mais
  * comum), mas nada grava sem o passo de confirmação, que repete valor, data, forma, fatura e
- * academia.
+ * academia. O id do envio é da folha (useSheet): sem resposta do servidor, reenviar ou fechar e abrir
+ * não grava outro pagamento. Se o envio de antes gravou outros dados, ou alguém já cancelou aquele
+ * pagamento, o banco recusa; ao fechar, a página se atualiza, e a folha abre com um id novo.
  */
 export function PaymentForm({
   action,
@@ -306,6 +314,7 @@ export function PaymentForm({
   academyName: string;
 }) {
   const [state, formAction] = useSheetAction(action, PAYMENT_FIELDS, "Pagamento registrado.");
+  const { requestId } = useSheet();
   return (
     <ConfirmForm
       state={state}
@@ -339,6 +348,7 @@ export function PaymentForm({
     >
       {(errors) => (
         <>
+          <input type="hidden" name={PAYMENT_REQUEST_ID_FIELD} value={requestId} />
           <p className="text-muted-foreground text-sm">
             Falta pagar <strong className="text-foreground">{formatBRL(balanceCents)}</strong>.
             Pagamento menor deixa a fatura paga em parte.
@@ -437,10 +447,13 @@ export function CancelInvoiceForm({
   action,
   idPrefix,
   periodLabel,
+  note,
 }: {
   action: FormAction;
   idPrefix: string;
   periodLabel: string;
+  /** Se dá para cobrar o mês depois (cancelInvoiceNote). */
+  note: string;
 }) {
   const [state, formAction] = useSheetAction(action, CANCEL_INVOICE_FIELDS, "Fatura cancelada.");
   return (
@@ -454,7 +467,7 @@ export function CancelInvoiceForm({
         <>
           <span className="block">
             Cancelar a fatura de <strong>{periodLabel}</strong>? Ela continua na lista como
-            cancelada e não entra no valor em aberto.
+            cancelada e não entra no valor em aberto. {note}
           </span>
           <Echo label="Motivo" value={v.reason} />
         </>
@@ -506,11 +519,31 @@ export function ChangePlanForm({
   );
 }
 
-export function ExtendTrialForm({ action }: { action: FormAction }) {
+/** Estender o teste. O aviso diz o que o banco faz com as faturas e com o dia do vencimento. */
+export function ExtendTrialForm({
+  action,
+  trialEndsOn,
+  partialInvoice,
+}: {
+  action: FormAction;
+  /** O fim do teste que a tela mostra: a ação recusa se ele já mudou. */
+  trialEndsOn: string | null;
+  /** Há fatura paga em parte, que a extensão não muda (hasPartialInvoice): a folha avisa antes. */
+  partialInvoice: boolean;
+}) {
   const [state, formAction] = useSheetAction(action, EXTEND_TRIAL_FIELDS, "Teste estendido.");
+  // O fim que estava na tela quando a folha abriu, mesmo que a página se atualize com ela aberta.
+  const [shownEnd] = useState(trialEndsOn ?? "");
   return (
     <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
+      <input type="hidden" readOnly name={TRIAL_END_FIELD} value={shownEnd} />
       <FormMessage state={state} />
+      {partialInvoice ? (
+        <p className="bg-warning-soft rounded-2xl px-4 py-3 text-sm text-pretty">
+          Há uma fatura paga em parte, e ela não muda: a academia pode aparecer como atrasada antes
+          do novo fim. Antes de estender, registre o que falta ou cancele o pagamento.
+        </p>
+      ) : null}
       <Field
         name="days"
         id="extend-trial-days"
@@ -525,6 +558,11 @@ export function ExtendTrialForm({ action }: { action: FormAction }) {
         errors={errorsOf(state, "days")}
       />
       <ReasonField state={state} idPrefix="extend-trial" />
+      <p className="text-muted-foreground text-sm text-pretty">
+        A cobrança passa a começar no dia seguinte ao novo fim: a fatura em aberto desse mês é
+        adiada, se vencer antes, e a de um mês anterior é cancelada. O dia do vencimento acompanha,
+        se ninguém escolheu outro.
+      </p>
       <SimpleFooter label="Estender teste" pendingLabel="Salvando…" />
     </form>
   );
@@ -643,6 +681,130 @@ export function TermsForm({
       />
       <SimpleFooter label="Salvar vencimento e carência" pendingLabel="Salvando…" />
     </form>
+  );
+}
+
+/** "10/04/2027" ou "Sem data", para a confirmação das folhas do piloto. */
+function pilotEndEcho(until: string | null | undefined): string {
+  return until ? formatBillingDate(until) : "Sem data";
+}
+
+/** Os campos de pôr em piloto e de mudar a data: o fim (opcional) e o motivo. */
+function PilotFields({
+  state,
+  errors,
+  idPrefix,
+  today,
+  until,
+}: {
+  state: State;
+  errors: ErrorsOf;
+  idPrefix: string;
+  today: string;
+  until: string | null;
+}) {
+  return (
+    <>
+      <Field
+        name="until"
+        id={`${idPrefix}-until`}
+        label="Fim do piloto (opcional)"
+        type="date"
+        min={today}
+        max={pilotUntilMax(today)}
+        hint="Só um lembrete para a equipe BeltFlow: o piloto continua até alguém encerrar."
+        defaultValue={valueOf(state, "until", until ?? "")}
+        errors={errors("until")}
+      />
+      <ReasonField state={state} errors={errors("reason")} idPrefix={idPrefix} />
+    </>
+  );
+}
+
+export function StartPilotForm({
+  action,
+  academyName,
+  today,
+}: {
+  action: FormAction;
+  academyName: string;
+  today: string;
+}) {
+  const [state, formAction] = useSheetAction(action, PILOT_FIELDS, "Academia em piloto.");
+  return (
+    <ConfirmForm
+      state={state}
+      formAction={formAction}
+      fields={PILOT_FIELDS}
+      schema={pilotSchema(today)}
+      prompt={(v) => (
+        <>
+          <span className="block">
+            Colocar <strong>{academyName}</strong> em piloto? Ela fica sem cobrança e sem limite de
+            alunos até alguém encerrar o piloto.
+          </span>
+          <Echo label="Fim do piloto" value={pilotEndEcho(v.until)} />
+          <Echo label="Motivo" value={v.reason} />
+        </>
+      )}
+      confirmLabel="Confirmar piloto"
+      pendingLabel="Salvando…"
+    >
+      {(errors) => (
+        <PilotFields
+          state={state}
+          errors={errors}
+          idPrefix="start-pilot"
+          today={today}
+          until={null}
+        />
+      )}
+    </ConfirmForm>
+  );
+}
+
+/** Mudar (ou tirar) a data do piloto. Confirma antes: data digitada pela metade chega vazia. */
+export function PilotDateForm({
+  action,
+  academyName,
+  today,
+  pilotUntil,
+}: {
+  action: FormAction;
+  academyName: string;
+  today: string;
+  pilotUntil: string | null;
+}) {
+  const [state, formAction] = useSheetAction(action, PILOT_FIELDS, "Data do piloto salva.");
+  return (
+    <ConfirmForm
+      state={state}
+      formAction={formAction}
+      fields={PILOT_FIELDS}
+      schema={pilotSchema(today)}
+      prompt={(v) => (
+        <>
+          <span className="block">
+            Mudar a data do piloto de <strong>{academyName}</strong>? A academia continua em piloto.
+          </span>
+          <Echo label="Data atual" value={pilotEndEcho(pilotUntil)} />
+          <Echo label="Nova data" value={pilotEndEcho(v.until)} />
+          <Echo label="Motivo" value={v.reason} />
+        </>
+      )}
+      confirmLabel="Confirmar nova data"
+      pendingLabel="Salvando…"
+    >
+      {(errors) => (
+        <PilotFields
+          state={state}
+          errors={errors}
+          idPrefix="pilot-date"
+          today={today}
+          until={pilotUntil}
+        />
+      )}
+    </ConfirmForm>
   );
 }
 
@@ -855,6 +1017,7 @@ export function GenerateInvoicesForm({
       settleFormAction(
         () => previewAction(prev, formData),
         formValues(formData, [...GENERATE_INVOICES_FIELDS]),
+        { saves: false }, // só confere: nada pode ter sido salvo
       ),
     initialActionState,
   );

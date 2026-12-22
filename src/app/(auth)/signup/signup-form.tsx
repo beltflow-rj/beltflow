@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
+import { authLinkClass } from "@/components/auth/auth-frame";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { signUpAction } from "@/features/auth/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -12,7 +14,20 @@ export function SignUpForm({ next }: { next: string }) {
     initialActionState,
   );
 
-  if (state.status === "success") return <FormMessage state={state} />;
+  // A página já traz "Entrar" logo abaixo; quem descobre aqui que já tem conta pode não lembrar a
+  // senha.
+  if (state.status === "success")
+    return (
+      <>
+        <FormMessage state={state} />
+        <Link
+          className={`${authLinkClass} justify-self-start text-sm`}
+          href={`/forgot-password?next=${encodeURIComponent(next)}`}
+        >
+          Esqueci minha senha
+        </Link>
+      </>
+    );
 
   return (
     <form action={action} className="grid gap-4" noValidate>

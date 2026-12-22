@@ -252,10 +252,11 @@ export function msUntil(instant: string | Date, now: Date = new Date()): number 
 // ---------------------------------------------------------------- frequência e faixa etária
 
 /**
- * Contagens devolvidas por student_attendance_summary (aulas canceladas já ficam de fora). O
- * percentual (D-S3-3: presenças ÷ (presenças + faltas), arredondado para o inteiro mais próximo)
- * vem pronto do banco, em `rate`, calculado por private.attendance_rate: uma regra só para todos
- * os papéis, inclusive o financeiro, que recebe só ele (D-S3-10).
+ * Contagens devolvidas por student_attendance_summary: só aulas com a chamada fechada (na aberta,
+ * a falta de quem ficou sem marcação ainda não existe). O percentual (D-S3-3: presenças ÷
+ * (presenças + faltas), arredondado para o inteiro mais próximo) vem pronto do banco, em `rate`,
+ * calculado por private.attendance_rate: uma regra só para todos os papéis, inclusive o
+ * financeiro, que recebe só ele (D-S3-10).
  */
 export type AttendanceCounts = { present: number; absent: number; excused: number };
 

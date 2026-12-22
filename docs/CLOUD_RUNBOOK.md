@@ -10,18 +10,21 @@
 
 **Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não pedem senha e confere.
 
-**Senhas e dados reais (revisão de segurança da 10b):** os comandos que pedem a senha do banco (`supabase link`, `db push`, `cloud:backup`, `restore-local` com dados reais) rodam no **seu** terminal. O CLI pede a senha ali, e Claude só lê a saída. Nunca cole senha nem dado de aluno no chat.
+**Acesso ao banco e dados reais:** o `supabase login` dá ao CLI acesso ao banco inteiro, **sem pedir a senha** (conferido na versão 3.7.0 em 22/12/2026). Enquanto você estiver logado, com o projeto ligado, qualquer programa aberto no seu Windows alcança os dados, inclusive o Claude. Quem fecha a porta é o logout. Por isso:
+- o login, o `link`, o `db push`, o `cloud:backup` e a restauração de dados reais rodam no **seu** terminal, e Claude só lê o resumo que você mostrar;
+- **cada sessão termina com `npx supabase unlink` e `npx supabase logout`**, também nos backups da semana;
+- nunca cole senha, chave nem dado de aluno no chat.
 
 ## 0. Antes do dia (só você)
 
 | # | Passo | Pronto quando |
 |---|---|---|
 | 0.1 | **Domínio de envio** (D-10b-2): registrar ou escolher o domínio que vai mandar os e-mails | O domínio é seu e você acessa o DNS dele |
-| 0.2 | **Resend:** criar a conta da BeltFlow, adicionar o domínio e pôr no DNS os registros que ele pedir | O Resend mostra o domínio como verificado (pode levar horas ou dias) |
-| 0.3 | **Supabase:** criar a organização da BeltFlow e dois projetos na região South America (São Paulo): `beltflow-prod` (plano pago, com backup diário) e `beltflow-dev` (gratuito). Guardar a senha do banco de cada um num gerenciador de senhas | Os dois projetos aparecem no painel |
+| 0.2 | **Resend:** criar a conta da BeltFlow, adicionar o domínio (de preferência um subdomínio só para envio, como o Resend recomenda) e pôr no DNS os registros que ele pedir. **Plano:** o gratuito manda no máximo 100 e-mails por dia e 3.000 por mês. Na semana dos convites do portal, uma turma de 100 alunos passa disso numa noite: assine o Pro nesse mês (US$ 20, sem limite por dia) ou convide em lotes de menos de 100 por dia. Deixe o **rastreio de cliques desligado**, como vem de fábrica: ligado, ele troca os links, e o token passaria por outro endereço | O Resend mostra o domínio como verificado (pode levar horas ou dias) |
+| 0.3 | **Supabase:** criar **duas organizações** da BeltFlow, porque o plano é da organização e não dá para misturar pago e gratuito na mesma: uma no plano **Pro**, com o projeto `beltflow-prod` (backup diário), e outra no plano **Free**, com o `beltflow-dev`. Os dois na região South America (São Paulo), com a opção **"Automatically expose new tables" desligada**. Guardar a senha do banco de cada um num gerenciador de senhas | Cada projeto aparece na organização certa |
 | 0.4 | **GitHub:** tornar o repositório privado (D11). Para proteger branches num repositório privado de conta pessoal, conferir se o plano atual permite e, se precisar, assinar | O repositório aparece como "Private" |
-| 0.5 | **Vercel:** conferir o plano (o Hobby não permite uso comercial) | O plano está certo |
-| 0.6 | **Revisão jurídica** do `docs/legal/DATA_INVENTORY.md` e dos textos do portal | Ok do advogado, ou risco aceito por escrito |
+| 0.5 | **Vercel:** conferir o plano. Os termos da Vercel (seção 4, "Hobby Plan") só permitem o gratuito para uso pessoal ou não comercial; o Pro custa US$ 20 por mês por pessoa que publica | O plano está certo |
+| 0.6 | **Revisão jurídica:** mandar ao advogado o inventário (`docs/legal/DATA_INVENTORY.md`), o rascunho do termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`), os termos e a política do portal (`src/components/portal/terms.ts`), a ciência que a academia confirma no cadastro (`src/lib/students/domain.ts`), o aviso do formulário do site (`src/components/site/legal.ts`) e a pergunta sobre os termos para a equipe da academia, que hoje não existem | Ok do advogado, ou risco aceito por escrito, texto por texto |
 | 0.7 | **Marcar o dia**, de preferência uma semana antes do piloto, com 3 a 4 horas livres | Data marcada |
 
 ## 1. Arquivo de variáveis da nuvem (você, na sua máquina)
@@ -35,7 +38,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://<ref-do-beltflow-prod>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 SUPABASE_SECRET_KEY=sb_secret_...
 LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">
+NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=<saída de: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))">
 ```
+
+A última é do próprio Next: sem ela, a chave interna dos formulários muda no máximo a cada 14 dias, e quem estava com a página aberta na hora da publicação precisa recarregar.
 
 3. **Não** coloque `CSP_MODE` nem `LEAD_ALLOW_FIXED_IP` (o preflight recusa).
 
@@ -43,33 +49,38 @@ LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomByt
 
 | # | Quem | Passo | Conferência |
 |---|---|---|---|
-| 2.1 | Você, no seu terminal | `npx supabase link --project-ref <ref-do-beltflow-prod>`. O CLI pede a senha do banco: digite ali, nunca no chat | "Finished supabase link"; Claude lê só essa saída |
+| 2.0 | Você, no seu terminal | `npx supabase login` (abre o navegador: entre com a conta **da BeltFlow**) e `npx supabase projects list` | A lista mostra só o `beltflow-prod` e o `beltflow-dev`. Apareceu projeto de outra empresa: é a conta errada, rode `npx supabase logout` e entre com a certa |
+| 2.1 | Você, no seu terminal | `npx supabase link --project-ref <ref-do-beltflow-prod>` | "Finished supabase link" |
 | 2.2 | Claude | `npm run cloud:preflight -- --env-file .env.cloud.local --skip-migrations` | Variáveis: todas "ok" |
-| 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI pede a senha no terminal). **Nunca** o `seed.sql` | As 44 migrations aplicadas (ou mais, se houver novas) |
-| 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file .env.cloud.local` (o CLI pede a senha do banco para ler as migrations) | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
+| 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI só pede a confirmação, sim ou não). **Nunca** o `seed.sql` | Todas as migrations aplicadas: o total é o número de arquivos em `supabase/migrations/` |
+| 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file .env.cloud.local` | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
 | 2.5 | Você | Painel → Database → Extensions: confirmar que dá para ligar `pg_cron`. Depois, no SQL Editor, colar e rodar `supabase/production/01_schedules.sql` | A última consulta lista os 3 agendamentos ativos, do `postgres` |
-| 2.6 | Você | Rodar o Security Advisor (painel → Advisors) | Copiar o resultado para o relatório. Esperado: só os avisos já conhecidos (`pg_net`) |
+| 2.6 | Você, no seu terminal; Claude compara | `npx supabase db advisors --remote --type security --level info -o json > advisor.json`. Depois, Claude roda `node scripts/security-advisor.mjs --compare advisor.json`, e o arquivo pode ser apagado (só tem nomes de tabelas e funções) | "O painel mostra só o que se espera." A lista está em `docs/SECURITY_ADVISOR.md`: uma função aberta a quem não entrou (`public_site`), as abertas a quem entrou (são as portas do app: cada uma confere o papel por dentro) e as tabelas com RLS e sem policy (fechadas de propósito). Saiu "FORA DA LISTA": parar. O painel (Advisors) mostra o mesmo, com mais de cem linhas. Os avisos de autenticação são conferidos depois da seção 3 |
 
-**Voltar atrás:** antes de entrar dado real, o projeto pode ser apagado e recriado. As migrations só criam, não apagam.
+**Voltar atrás:** antes de entrar dado real, o projeto pode ser apagado e recriado. O projeto novo tem outro endereço e outras chaves, então refaça, nesta ordem: 2.1 a 2.6, a seção 3 inteira, as variáveis da Vercel (4.2) e uma publicação nova, porque o endereço do Supabase entra no app na hora do build. As migrations só criam, não apagam.
 
 ## 3. Autenticação (você, no painel; Claude confere)
 
 | # | Onde (painel do `beltflow-prod`) | O que pôr |
 |---|---|---|
-| 3.1 | Authentication → URL Configuration | Site URL: `https://beltflow-theta.vercel.app`. Redirect URLs: `https://beltflow-theta.vercel.app/auth/confirm**` |
-| 3.2 | Authentication → Sign In / Providers → Email | Confirmação de e-mail obrigatória; "secure email change" ligado; "secure password change" ligado; senha mínima 10, com letras e dígitos |
+| 3.1 | Authentication → URL Configuration | Site URL: `https://beltflow-theta.vercel.app`, **sem barra no fim** e igual à `NEXT_PUBLIC_SITE_URL`: os três e-mails montam o link com ela, e com outro endereço a pessoa perde o convite no caminho. Redirect URLs: `https://beltflow-theta.vercel.app/auth/confirm**` |
+| 3.2 | Authentication → Sign In / Providers → Email | Confirmação de e-mail obrigatória; "secure email change" ligado; "secure password change" ligado; senha mínima 10, com letras e dígitos; proteção contra senhas vazadas (leaked password protection) **ligada**, que é do plano Pro. O login por telefone fica desligado, mas "Confirm phone" fica **ligado**: sem ele, o Supabase responde "já cadastrado" a quem consultar a API com o e-mail de outra pessoa. Se houver a opção que exige a **senha atual** para trocar a senha (require current password), ela fica **desligada**: o app não pede a senha atual, e com ela ligada trocar a senha em Minha conta falha |
 | 3.3 | Authentication → Sessions (ou JWT settings) | Prazo do token de acesso: **1800 segundos** (30 min, D-10b-3) |
-| 3.4 | Authentication → Emails → SMTP Settings | Servidor do Resend, com o remetente no domínio verificado (ex.: `nao-responda@<domínio>`), nome "BeltFlow". A senha SMTP é a chave do Resend, colada só ali |
+| 3.4 | Authentication → Emails → SMTP Settings | Servidor `smtp.resend.com`, porta `465`, usuário `resend`; a senha é a chave do Resend, colada só ali. Remetente no domínio verificado (ex.: `nao-responda@<domínio>`), nome "BeltFlow". O intervalo mínimo entre dois e-mails para a mesma pessoa fica em **60 segundos**, e nunca abaixo de 10: o app reconhece o cadastro repetido por um intervalo maior que 10 s |
 | 3.5 | Authentication → Emails → Templates | Para cada modelo, o assunto e o HTML de `supabase/templates/` (os assuntos estão em `supabase/config.jsonc`): Confirm signup = `confirmation.html`; Reset password = `recovery.html`; Change email = `email_change.html`; e o aviso de senha trocada = `password_changed.html`, se o painel oferecer avisos |
-| 3.6 | Authentication → Rate Limits | Conferir os limites de envio de e-mail, login e cadastro; anotar no relatório |
+| 3.6 | Authentication → Rate Limits | **Trocar os números**, porque o login, o cadastro e a confirmação saem do servidor do app e contam como um endereço só. Ao ligar o SMTP próprio, o Supabase deixa 30 e-mails por hora no projeto inteiro. Pôr: envio de e-mails, **200 por hora**; cadastros e logins, **150 a cada 5 minutos**; verificações, **150 a cada 5 minutos**; renovações de sessão, **1.000 a cada 5 minutos**. Anotar no relatório |
+
+**Voltar atrás:** anote o valor antigo de cada opção antes de trocar. Todas voltam por ali mesmo, sem publicar de novo.
 
 ## 4. Vercel (você; Claude confere)
 
 | # | Passo |
 |---|---|
-| 4.1 | Project Settings → General: Framework Preset **Next.js**; Node.js **24**; região das funções **São Paulo (gru1)** |
-| 4.2 | Project Settings → Environment Variables, ambiente **Production**: as cinco variáveis do `.env.cloud.local` (as do Supabase do `beltflow-prod`) |
-| 4.3 | Ambiente **Preview**: as mesmas cinco, mas com as chaves do `beltflow-dev`, com `NEXT_PUBLIC_SITE_URL` da prévia e outro segredo do HMAC. **Preview nunca aponta para o banco de produção** |
+| 4.1 | Project Settings → Build and Deployment: Framework Preset **Next.js** e Node.js **24** (o `package.json` já pede 24; o log do build mostra "Node.js 24", sem aviso de `engines`). Project Settings → Functions: região **São Paulo (gru1)** |
+| 4.2 | Project Settings → Environment Variables, ambiente **Production**: as seis variáveis do `.env.cloud.local` (as do Supabase do `beltflow-prod`). Na mesma página, deixar ligada a opção de expor as variáveis de sistema da Vercel ao app: o formulário do site depende dela para saber de onde veio o pedido |
+| 4.2b | Project Settings → Advanced → **Skew Protection** ligada (só existe no Pro), com a idade máxima em 7 dias: quem estava com a página aberta durante uma publicação continua sendo atendido pela versão antiga |
+| 4.3 | Ambiente **Preview**: as mesmas seis, mas com as chaves do `beltflow-dev`, outros segredos e, em `NEXT_PUBLIC_SITE_URL`, o endereço fixo da prévia da branch `develop` (copie do painel; tem a forma `https://<projeto>-git-develop-<conta>.vercel.app`). Cada prévia tem o seu próprio endereço, então os links dos e-mails de todas abrem esse. **Preview nunca aponta para o banco de produção** |
+| 4.3b | **Banco das prévias:** no seu terminal, `npx supabase db push --remote=<ref-do-beltflow-dev>`, **sem** religar a pasta com `link` (a pasta fica sempre ligada à produção, porque o backup copia o projeto ligado) e sem o `seed.sql`. No painel do `beltflow-dev`: Site URL e Redirect URL da prévia (o endereço fixo do 4.3), e uma conta fictícia criada em Authentication → Users. Confira, ainda com a pasta ligada ao `beltflow-prod`: copie as seis variáveis do Preview para um arquivo `.env.preview.local` (a regra `.env*` já o deixa fora do Git) e rode `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref-do-beltflow-dev>`. Tem de sair "ok prévias separadas da produção", "ok projeto das prévias" e "Pronto para publicar." |
 | 4.4 | Conferir que a produção publica a branch `main` |
 | 4.5 | Se ainda existir o projeto externo `vertion-stack/beltflow` ligado ao repositório, desligar a integração dele (é ele que deixa o check "Vercel" vermelho nos PRs) |
 
@@ -79,26 +90,39 @@ LEAD_IP_HMAC_SECRET=<saída de: node -e "console.log(require('crypto').randomByt
 2. Com o seu "pode", fazer o merge. A Vercel publica.
 3. Logo depois, você aplica a proteção das branches (seção 8).
 
-**Voltar atrás:** Vercel → Deployments → o deploy anterior → "Promote to Production" (ou "Instant Rollback"). O banco não volta junto, mas as migrations só acrescentam.
+**Voltar atrás:** Vercel → Deployments → **Instant Rollback** para a publicação anterior.
+- Na **primeira** publicação, a anterior é só o kit de planejamento, e a página inicial dá 404: é melhor corrigir e publicar de novo.
+- O rollback **desliga a publicação automática**. Depois da correção, o CI fica verde e a produção não muda até alguém promover a publicação nova no painel, o que liga o automático de novo.
+- O banco não volta junto, mas as migrations só acrescentam.
 
 ## 6. Conferência da produção
 
 | # | Quem | Passo | Esperado |
 |---|---|---|---|
-| 6.1 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app` | "Produção conferida." |
-| 6.2 | Você | Criar a sua conta no app, pelo cadastro, com o seu e-mail. **Abra o link do e-mail em OUTRO aparelho** (cadastro no computador, link no celular) | O e-mail em português chega pelo domínio da BeltFlow; o link confirma nos dois casos. Se no outro aparelho der "link inválido", avise: o modelo troca para o link direto do app (`token_hash`), que a rota `/auth/confirm` já aceita |
+| 6.1 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app` | "Produção conferida.", com o aviso de que o formulário do site não foi conferido (é o 6.7) |
+| 6.2 | Você | Criar a sua conta no app, pelo cadastro, com o seu e-mail. **Abra o link do e-mail em OUTRO aparelho** (cadastro no computador, link no celular) | O e-mail em português chega pelo domínio da BeltFlow. O link abre uma página do app com um botão; é o toque no botão que confirma, nos dois aparelhos |
 | 6.3 | Você | No SQL Editor, rodar `supabase/production/02_first_super_admin.sql` com o seu e-mail nos dois lugares indicados (não salvar o arquivo com ele) | A conferência lista o seu e-mail e o id; confira que é a sua conta antes de seguir |
-| 6.4 | Você | "Esqueci a senha" na tela de entrada; abra o link no celular | O e-mail chega e a senha nova funciona, também abrindo em outro aparelho (mesma observação do 6.2) |
-| 6.5 | Você e Claude | Plataforma → criar a academia do piloto; convidar o mestre como dono; ele aceita | O mestre entra na academia dele |
-| 6.6 | Você e Claude | Numa academia de teste: cadastrar um aluno fictício, aprovar uma graduação, gerar o certificado em PDF, publicar o site e importar uma planilha pequena fictícia | Tudo funciona; o site responde |
-| 6.7 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug-do-site-de-teste>` | Site 200 e sem cache |
-| 6.8 | Você | Arquivar a academia de teste | Some da lista |
+| 6.4 | Você | "Esqueci minha senha" na tela de entrada; abra o link no celular. Repita a partir de um convite aberto sem sessão | O e-mail chega e a senha nova funciona, também abrindo em outro aparelho (mesma observação do 6.2). Vindo do convite, "Voltar ao convite" leva de volta a ele |
+| 6.4b | Você | Com um e-mail ainda sem confirmar, toque em "Criar conta" duas vezes, com mais de 1 minuto entre elas e uma senha diferente em cada; abra o segundo link | O botão leva a "Definir nova senha", e a primeira senha não entra mais |
+| 6.5 | Você e Claude | Plataforma → criar a academia do piloto com o e-mail do mestre, copiar o link do convite na hora e mandar a ele; ele aceita. Perdeu o link ou errou o e-mail: "Gerar novo convite" na mesma tela | O mestre entra na academia dele |
+| 6.5b | Você | Plataforma → Assinaturas → a academia → **Colocar em piloto**, com a data do fim. Academia nova nasce "Em teste", no plano de 50 alunos: sem este passo o mestre vê aviso de teste e de limite, e ela entra na fila de faturas | A situação aparece como "Piloto", com a data |
+| 6.6 | Você e Claude | Numa academia de teste: cadastrar um aluno fictício, com foto, aprovar uma graduação, gerar o certificado em PDF, publicar o site, importar uma planilha pequena fictícia, convidar um responsável para o portal e baixar a exportação (a hora dos arquivos dentro do ZIP tem de ser a mesma do LEIAME, no horário de São Paulo). Abrir o endereço da foto do aluno como professor (aparece), como financeiro (página não encontrada) e numa janela sem login (não aparece). **Pelo celular, enviar o formulário do site de teste** | Tudo funciona. O contato do formulário aparece em Interessados: é o único lugar que usa a chave secreta (o 6.7 confere de novo, sem gravar) |
+| 6.7 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug-do-site-de-teste>` | "Produção conferida.", com "ok site <slug>: formulário assinado pelo servidor" e "ok o formulário do site chega ao banco". O script manda um envio fictício só, para um endereço que não existe: o banco recusa e nada é gravado. Se falhar com 503, procure `lead intake:` em Vercel → Logs (`docs/OPERATIONS.md`, seção 2) |
+| 6.8 | Você | Plataforma → Ver assinatura da academia de teste → **Encerrar contrato**, com o motivo. Academia não se apaga nem se arquiva. Encerrar é definitivo: se quiser usar a mesma em outros testes, use **Suspender** | "Encerrada" em Assinaturas e "Suspensa" na lista da Plataforma, onde ela continua aparecendo. Fica fora da receita e de "Gerar faturas", e `/a/<slug>` responde 404 |
+
+**Voltar atrás:** nada desta seção mexe em dado real.
+- E-mail errado no 6.3: no SQL Editor, `delete from public.platform_admins where user_id = '<id que a conferência mostrou>';` e rodar de novo com o certo. A troca fica no histórico.
+- Academia criada com o endereço errado: o endereço não muda. Encerre o contrato dela (6.8) e crie outra.
+- Defeito achado aqui: não convide o mestre. Corrija, publique e repita a seção.
 
 ## 7. Backup testado (D-10b-6)
 
-1. **No seu terminal**, rode `npm run cloud:backup`. O CLI pede a senha do banco ali (não use `$env:SUPABASE_DB_PASSWORD = "..."`: o PowerShell guarda o que você digita no histórico).
+1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e termina com "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o mesmo ref do `NEXT_PUBLIC_SUPABASE_URL` do `.env.cloud.local`. Sem projeto ligado, ele para e diz o que rodar.
 2. **No seu terminal também**, rode `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Ele apaga o banco local, carrega a cópia e confere as contagens. Se a carga falhar, aparece só o código do erro, nunca a linha do aluno. **Claude não roda a restauração dos dados reais**: só lê o resumo final ("Restaurado e conferido: N tabelas, M linhas").
-3. Anotar data, tempo e resultado em `docs/OPERATIONS.md`. Depois: `npm run db:reset` (volta ao seed fictício) e apagar a pasta `backups/cloud-<data>` quando não precisar mais.
+3. Anotar data, tempo e resultado em `docs/OPERATIONS.md`. Depois: `npm run db:reset` (volta ao seed fictício) e apagar a pasta `backups/cloud-<data>` em até 30 dias.
+4. **Feche a porta:** `npx supabase unlink` e `npx supabase logout`. Sem isso, qualquer programa do seu Windows continua com acesso ao banco.
+
+**Voltar atrás:** o backup só lê a nuvem, e a restauração só mexe no banco local. Se falhar, `npm run db:reset` devolve o seed, e a produção continua como estava.
 
 ## 8. Proteção das branches (você, no GitHub)
 
@@ -106,17 +130,18 @@ Settings → Branches (ou Rules → Rulesets), para `main` e para `develop`:
 - exigir pull request antes do merge;
 - exigir os checks `Lint, typecheck, unit tests, build` e `Database (migrations + pgTAP RLS tests)` verdes;
 - bloquear force-push e a exclusão da branch;
-- Dependabot alerts e Secret scanning ligados (Settings → Code security).
+- Dependabot alerts ligado (Settings → Code security). O Secret scanning do GitHub não existe em repositório privado de conta pessoal: quem confere as chaves é o CI, a cada PR, no passo "Secret scan (all commits)", que fica dentro do check `Lint, typecheck, unit tests, build` (não há um terceiro check para exigir). Ele só avisa depois do push: antes de enviar uma branch, rode `node scripts/scan-secrets.mjs` (`docs/SECURITY.md`).
 
 ## 9. Só então: dados reais (D-10b-6)
 
-Os dados reais entram só quando três coisas estiverem feitas: a seção 6 verde, a seção 7 feita e o repositório privado. O dono importa a planilha da academia pela importação da 10a, revisando a prévia.
+Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 verde, a seção 7 feita, o repositório privado e a **exclusão a pedido do titular** ensaiada na academia de teste até o fim (`docs/OPERATIONS.md`, seção 8), inclusive apagar a foto em Storage e a conta em Authentication, porque os termos do portal prometem isso desde o primeiro dia. O dono importa a planilha da academia pela importação da 10a, revisando a prévia.
 
 ## 10. Primeira semana
 
 - **Todo dia:**
   - Painel do Supabase → Integrations → Cron: as 3 rodadas rodaram;
   - `select academy_id, last_refresh_error_at from public.alert_settings where last_refresh_error_at is not null;` volta vazio;
-  - Vercel → Logs: erros 500 (o código do erro da 10a liga a tela ao log).
-- **No fim da semana:** um `npm run cloud:backup` com restauração, anotado em `docs/OPERATIONS.md`; os limites do Auth; o uso dos planos.
+  - Vercel → Logs: erros 500 (o código do erro da 10a liga a tela ao log), linhas `[auth]`, que dizem por que alguém não entrou ou não recebeu e-mail, e a frase `lead intake:`, que quer dizer formulário do site sem gravar (`docs/OPERATIONS.md`, seção 2);
+  - Supabase → Logs → Auth: e-mail recusado ou limite estourado, principalmente no dia em que os alunos forem convidados.
+- **No fim da semana:** login do CLI, `link`, um `npm run cloud:backup` com restauração, anotado em `docs/OPERATIONS.md`, e `unlink` com `logout` no fim; os limites do Auth; o uso dos planos.
 - **Relatório** `docs/sprints/SPRINT_10B.md` (parte 2), a memória e a página de acompanhamento.

@@ -25,8 +25,8 @@ import { loginAs } from "./portal-helpers";
 
 // Sprint 10a — pronto para o piloto no celular (375 px): importar (etapas e prévia), exportar, os
 // primeiros passos, a folha do "Fale com a BeltFlow" e a lista de mensagens da plataforma, sem
-// rolagem lateral e com alvos de 44 px. Roda no projeto "desktop" com a tela de 375 px (como o
-// billing-mobile.spec.ts), então não depende do projeto "mobile" do playwright.config.ts.
+// rolagem lateral e com alvos de 44 px. Roda no projeto "desktop" com a tela de 375 px: ao contrário
+// do billing-mobile.spec.ts, que só roda no "mobile", ele não se pula fora do celular.
 
 test.use({ viewport: { width: 375, height: 812 } });
 

@@ -1,0 +1,308 @@
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ActionState } from "@/lib/forms";
+import { formatPhoneBR, guardianVersion } from "@/lib/students/domain";
+
+// Revisão antes do piloto, lote 2: os formulários do aluno e dos responsáveis. O que o servidor
+// decide está em students-records.test.ts; aqui, o que chega à tela.
+
+// Sem navegador não há clique nem envio: `response` é a resposta da ação, e `stepOpen` começa com o
+// passo "Mudar parentesco" aberto (ele guarda, num useState(null), a resposta em que foi aberto).
+// `kept`, quando é uma lista, é o que o React guarda de cada useState enquanto a tela está aberta: a
+// segunda renderização recebe os valores da primeira, mesmo com propriedades novas.
+const ui = vi.hoisted(() => ({
+  response: null as unknown,
+  stepOpen: false,
+  kept: null as unknown[] | null,
+  hook: 0,
+}));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  const { initialActionState } = await import("@/lib/forms");
+  return {
+    ...react,
+    useActionState: (...args: Parameters<typeof react.useActionState>) =>
+      ui.response ? [ui.response, () => {}, false] : react.useActionState(...args),
+    useState: (initial?: unknown) => {
+      if (!ui.kept)
+        return react.useState(ui.stepOpen && initial === null ? initialActionState : initial);
+      const hook = ui.hook++;
+      if (hook === ui.kept.length) ui.kept.push(initial);
+      return [ui.kept[hook], () => {}];
+    },
+  };
+});
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
+    createElement("a", { href, ...props }, children),
+}));
+vi.mock("@/features/students/actions", () => ({
+  createAndLinkGuardianAction: async () => ({ status: "idle" }),
+  linkExistingGuardianAction: async () => ({ status: "idle" }),
+  unlinkGuardianAction: async () => ({ status: "idle" }),
+  updateGuardianLinkAction: async () => ({ status: "idle" }),
+}));
+
+const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
+const { StudentForm } = await import("@/components/students/student-form");
+const { PhoneField } = await import("@/components/forms/phone-field");
+const { GuardiansSection } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/guardians-section");
+const { GuardianForm } =
+  await import("../../src/app/app/[academySlug]/guardians/[guardianId]/edit/guardian-form");
+
+beforeEach(() => {
+  ui.response = null;
+  ui.stepOpen = false;
+  ui.kept = null;
+});
+
+/** O elemento <name ...>...</name> que tem o atributo dado. */
+const element = (html: string, name: string, attribute: string) =>
+  html.match(new RegExp(`<${name}(?=[^>]*${attribute})[^>]*>.*?</${name}>`, "s"))?.[0] ?? "";
+const alertText = (html: string) => element(html, "div", 'role="alert"').replace(/<[^>]+>/g, "");
+
+describe("StudentForm", () => {
+  type Props = Parameters<typeof StudentForm>[0];
+  const edit = (props: Partial<Props> = {}) =>
+    renderToStaticMarkup(
+      createElement(StudentForm, {
+        mode: "edit",
+        action: async () => ({ status: "idle" as const }),
+        today: "2026-12-18",
+        updatedAt: "2026-12-10T12:00:00.123456+00:00",
+        cancelHref: "/app/academia/students/x",
+        ...props,
+      }),
+    );
+  /** Os graus oferecidos no seletor. */
+  const degrees = (defaults: Props["defaults"]) => {
+    const select = element(edit({ defaults }), "select", 'name="declaredDegree"');
+    return [...select.matchAll(/value="(\d+)"/g)].map((m) => Number(m[1]));
+  };
+
+  it("a branca e as infantis oferecem do 1º ao 10º grau; as adultas, os delas", () => {
+    const upTo = (max: number) => Array.from({ length: max }, (_, i) => i + 1);
+    expect(degrees({ declaredBelt: "white" })).toEqual(upTo(10));
+    expect(degrees({ declaredBelt: "grey_white" })).toEqual(upTo(10));
+    expect(degrees({ declaredBelt: "blue" })).toEqual(upTo(4));
+    expect(degrees({ declaredBelt: "" })).toEqual([]);
+  });
+
+  it("o grau gravado acima do limite continua na lista: sem ele, salvar o apagaria", () => {
+    expect(degrees({ declaredBelt: "blue", declaredDegree: "5" })).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("a edição leva a data da ficha que a tela mostra; o cadastro não tem o que comparar", () => {
+    expect(edit()).toMatch(
+      /<input(?=[^>]*type="hidden")(?=[^>]*name="updatedAt")[^>]*value="2026-12-10T12:00:00.123456\+00:00"/,
+    );
+    expect(edit({ mode: "create", updatedAt: undefined })).not.toContain("updatedAt");
+  });
+
+  it("erro na faixa travada, que não tem campo na tela, vai para o aviso do topo", () => {
+    ui.response = {
+      status: "error",
+      message: "Revise os campos destacados.",
+      fieldErrors: { declaredDegree: ["Esta faixa vai até o 4º grau."] },
+    } satisfies ActionState;
+    expect(alertText(edit({ beltLock: "Faixa já confirmada." }))).toBe(
+      "Esta faixa vai até o 4º grau.",
+    );
+    // Destravada, o erro fica no campo.
+    const open = edit({ defaults: { declaredBelt: "blue" } });
+    expect(alertText(open)).toBe("Revise os campos destacados.");
+    expect(element(open, "p", 'id="field-declaredDegree-error"')).toContain("4º grau");
+  });
+
+  it("ficha repetida: o link abre em outra aba, e a confirmação leva as fichas vistas", () => {
+    const create = () => edit({ mode: "create", updatedAt: undefined });
+    expect(create()).not.toContain("confirmedSame");
+    ui.response = {
+      status: "error",
+      message: "Este aluno parece já ter cadastro. Nada foi salvo ainda: confira abaixo.",
+      data: {
+        key: "a",
+        students: [{ href: "/app/academia/students/a", name: "Ana", details: "matrícula 0007" }],
+        guardian: null,
+      },
+    };
+    const html = create();
+    expect(alertText(html)).toContain("Nada foi salvo ainda");
+    const link = element(html, "a", 'href="/app/academia/students/a"');
+    expect(link).toContain('target="_blank"');
+    expect(link).toContain("Ana");
+    expect(html).toMatch(
+      /<input(?=[^>]*type="checkbox")(?=[^>]*name="confirmedSame")(?=[^>]*value="a")(?![^>]*checked)/,
+    );
+  });
+});
+
+describe("GuardianForm", () => {
+  const OPENED = {
+    fullName: "Marta (fictícia)",
+    phone: "21999990000",
+    email: "marta.antigo@beltflow.test",
+  };
+  /** O que o formulário mandaria agora, com a página mostrando esta ficha. */
+  const sent = (guardian: typeof OPENED) => {
+    ui.hook = 0;
+    const html = renderToStaticMarkup(
+      createElement(GuardianForm, {
+        action: async () => ({ status: "idle" as const }),
+        version: guardianVersion(guardian),
+        defaults: { ...guardian, phone: formatPhoneBR(guardian.phone) },
+        cancelHref: "/app/academia/students/x",
+      }),
+    );
+    const value = (name: string) =>
+      html
+        .match(new RegExp(`<input(?=[^>]*name="${name}")[^>]* value="([^"]*)"`))?.[1]
+        ?.replaceAll("&quot;", '"');
+    return {
+      fullName: value("fullName"),
+      phone: value("phone"),
+      email: value("email"),
+      seenVersion: value("seenVersion"),
+    };
+  };
+  const AS_OPENED = {
+    ...OPENED,
+    phone: "(21) 99999-0000",
+    seenVersion: guardianVersion(OPENED),
+  };
+
+  it("leva junto a ficha que a tela mostra", () => {
+    expect(sent(OPENED)).toEqual(AS_OPENED);
+  });
+
+  it("a página se refaz com a ficha que outra pessoa mudou: campos e versão ficam os da abertura", () => {
+    ui.kept = [];
+    sent(OPENED);
+    const theirs = { ...OPENED, email: "marta.novo@beltflow.test" };
+    expect(sent(theirs)).toEqual(AS_OPENED);
+    // Nem depois da recusa a versão nova entra: os campos mostram o que foi digitado.
+    ui.response = {
+      status: "error",
+      message: "Este cadastro mudou depois que você abriu a tela.",
+      values: { fullName: OPENED.fullName, phone: "(21) 98888-0000", email: OPENED.email },
+    } satisfies ActionState;
+    expect(sent(theirs)).toEqual({ ...AS_OPENED, phone: "(21) 98888-0000" });
+  });
+});
+
+describe("PhoneField", () => {
+  it("corrigir um número do meio não leva o cursor para o fim", () => {
+    const seen: string[] = [];
+    const field = PhoneField({
+      name: "phone",
+      label: "Telefone",
+      onChange: (event) => seen.push(event.currentTarget.value),
+    }) as ReactElement<{ onChange: (event: unknown) => void }>;
+    // O campo do navegador: trocar o valor por código leva o cursor para o fim.
+    const input = {
+      text: "(21) 98765-4321",
+      selectionStart: "(21) 98765-43".length,
+      get value() {
+        return this.text;
+      },
+      set value(next: string) {
+        this.text = next;
+        this.selectionStart = next.length;
+      },
+      setSelectionRange(start: number) {
+        this.selectionStart = start;
+      },
+    };
+    const press = (key: string) => {
+      const { text, selectionStart: caret } = input;
+      const from = key === "Backspace" ? caret - 1 : caret;
+      const typed = key === "Backspace" ? "" : key;
+      input.text = text.slice(0, from) + typed + text.slice(caret);
+      input.selectionStart = from + typed.length;
+      field.props.onChange({ currentTarget: input });
+    };
+    press("Backspace");
+    press("9");
+    expect(input.value).toBe("(21) 98765-4921");
+    expect(input.selectionStart).toBe("(21) 98765-49".length);
+    // O formulário lê o valor já com a máscara.
+    expect(seen).toEqual(["(21) 9876-5421", "(21) 98765-4921"]);
+  });
+});
+
+describe("GuardiansSection: mudar parentesco", () => {
+  type Props = Parameters<typeof GuardiansSection>[0];
+  const guardian = (id: string, fullName: string, isLegal: boolean) => ({
+    id,
+    fullName,
+    email: null,
+    phone: null,
+    relationship: "mother" as const,
+    isLegal,
+  });
+  const section = (props: Partial<Props> = {}, kind: "suspended" | null = null) =>
+    renderToStaticMarkup(
+      createElement(
+        AcademyReadOnlyProvider,
+        { kind } as Parameters<typeof AcademyReadOnlyProvider>[0],
+        createElement(GuardiansSection, {
+          slug: "academia",
+          studentId: "22222222-0000-4000-8000-000000000002",
+          guardians: [guardian("a", "Paula (fictícia)", true)],
+          options: [],
+          canEdit: true,
+          canLink: true,
+          requiresLegalGuardian: false,
+          returnTo: "/app/academia/students/x",
+          ...props,
+        }),
+      ),
+    );
+  /** Só o formulário do passo (o de cadastrar outro responsável também tem parentesco). */
+  const step = (html: string) =>
+    html.match(/<form(?:(?!<\/form>).)*name="guardianId"(?:(?!<\/form>).)*<\/form>/s)?.[0] ?? "";
+
+  it("o botão diz de quem é; quem não vincula não tem o botão", () => {
+    expect(section()).toContain('aria-label="Mudar parentesco de Paula (fictícia)"');
+    expect(section({ canLink: false })).not.toContain("Mudar parentesco");
+  });
+
+  it("aberto, mostra o que está gravado e avisa da conferência do portal", () => {
+    ui.stepOpen = true;
+    const form = step(section());
+    expect(form).toContain('value="a"');
+    expect(form).toMatch(/<option(?=[^>]*selected)[^>]*value="mother"/);
+    expect(form).toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*name="isLegal")(?=[^>]*checked)/);
+    expect(form).toContain("conferido de novo");
+    expect(form).toContain("Salvar parentesco");
+    const notLegal = section({ guardians: [guardian("a", "Paula (fictícia)", false)] });
+    expect(step(notLegal)).toMatch(
+      /<input(?=[^>]*type="checkbox")(?=[^>]*name="isLegal")(?![^>]*checked)/,
+    );
+  });
+
+  it("único responsável legal de menor ativo: corrige o parentesco sem tirar a marca", () => {
+    ui.stepOpen = true;
+    const html = section({ requiresLegalGuardian: true });
+    expect(html).toMatch(/Único responsável legal/);
+    const form = step(html);
+    expect(form).not.toContain('type="checkbox"');
+    expect(form).toMatch(/<input(?=[^>]*type="hidden")(?=[^>]*name="isLegal")(?=[^>]*value="on")/);
+    // Com dois, a caixa volta.
+    const two = [guardian("a", "Paula (fictícia)", true), guardian("b", "Rui (fictício)", true)];
+    expect(step(section({ requiresLegalGuardian: true, guardians: two }))).toContain(
+      'type="checkbox"',
+    );
+  });
+
+  it("na academia suspensa, o aviso fica no lugar de salvar (o banco recusa)", () => {
+    ui.stepOpen = true;
+    const form = step(section({}, "suspended"));
+    expect(form).not.toContain("Salvar parentesco");
+    expect(form).toContain("data-read-only-notice");
+    expect(form).toContain("Cancelar");
+  });
+});

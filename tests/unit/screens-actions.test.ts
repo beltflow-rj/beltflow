@@ -22,11 +22,13 @@ import {
 import {
   baselineFor,
   addMonths,
+  hasValueBeforeStart,
   parseMonth,
   monthTitle,
   windowText,
 } from "@/components/results/view";
 import type { AlertDetails, AlertItem, AlertKind } from "@/lib/actions/domain";
+import { RESULT_METRICS, type ResultMetric } from "@/lib/actions/metrics";
 
 // Sprint 08a — a apresentação das Ações e dos Resultados (frente TELAS): a frase de cada aviso, a
 // ordem dos grupos, o contador do menu, o "Lembrar depois" e a linha de base do piloto.
@@ -161,6 +163,15 @@ describe("grupos e urgência", () => {
     expect(alertScopeText("admin", false)).toBe(
       "Você vê tudo, menos quem está pronto para avaliação (só o mestre e os aprovadores).",
     );
+  });
+
+  it("professor sem a ficha ligada: o que falta e a quem pedir, no lugar do que ele veria", () => {
+    for (const isApprover of [false, true]) {
+      const text = alertScopeText("instructor", isApprover, false);
+      expect(text).toBe(
+        "Seu cadastro de professor ainda não está ligado ao seu acesso, então as ausências dos seus alunos não aparecem aqui. Peça ao dono ou a um administrador para ligar em Professores.",
+      );
+    }
   });
 
   it("rótulos dos prazos sem a unidade repetida", () => {
@@ -301,6 +312,23 @@ describe("Resultados: meses e linha de base", () => {
       pilotMonth: "2026-11-01",
       baselineMonth: "2026-10-01",
     });
+  });
+
+  it("mês de antes do BeltFlow: vazio é sem dados, por indicador, e número de verdade continua", () => {
+    // O que academy_results devolve num mês sem registro: zero, com ou sem denominador.
+    const empty = (metric: ResultMetric) => ({
+      metric,
+      numerator: 0,
+      denominator: metric === "new_enrollments" ? null : 0,
+      value: null,
+      windowStart: "2026-12-01",
+      windowEnd: "2026-12-31",
+    });
+    for (const metric of RESULT_METRICS) expect(hasValueBeforeStart(empty(metric))).toBe(false);
+    expect(hasValueBeforeStart({ ...empty("new_enrollments"), numerator: 3 })).toBe(true);
+    // Zero de alguma coisa é número: 2 graduações, nenhuma dentro dos critérios; 5 alunos, 0 ficaram.
+    expect(hasValueBeforeStart({ ...empty("graduations"), denominator: 2, value: 0 })).toBe(true);
+    expect(hasValueBeforeStart({ ...empty("retention"), denominator: 5, value: 0 })).toBe(true);
   });
 
   it("textos de mês e de janela", () => {

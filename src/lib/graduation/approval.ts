@@ -16,6 +16,8 @@ import {
   type BeltTrack,
   OFFICIAL_BELT_RULES,
 } from "@/lib/graduation/official-rules";
+import { SEAL_TEXT, sealKeys } from "@/lib/graduation/student-view";
+import type { AcademyRole } from "@/lib/permissions/roles";
 import { BELT_LABELS, formatDateBR } from "@/lib/students/domain";
 
 // Telas "Aprovar graduação" e "Confirmar faixa atual" (Sprint 04). Funções puras que montam as
@@ -75,8 +77,24 @@ export type DestinationOption = {
   stepKind: StepKind;
   /** Passo calculado pelo banco (aparece primeiro). */
   computed: boolean;
+  /** Selos do pulo de faixa (skippedBeltSeals); null quando não há faixa no caminho. */
+  skip: Seals | null;
   label: string;
 };
+
+/** A lista de destinos de uma data, com o que vem escolhido nela. */
+export type Destinations = { options: DestinationOption[]; defaultDestination: string };
+
+/**
+ * A faixa atual, pelas linhas da elegibilidade (a mesma em qualquer data). Null quando o banco não
+ * devolveu passo nenhum (fim da trilha infantil antes dos 16): aí ela vem de student_belts.
+ */
+export function currentRank(rows: readonly EligibilityRow[]): CurrentRank | null {
+  const first = rows[0];
+  return first?.track && first.belt
+    ? { track: first.track, belt: first.belt, degree: first.degree ?? 0 }
+    : null;
+}
 
 function findLevel(systems: readonly BeltSystem[], levelId: string) {
   for (const system of systems) {
@@ -101,6 +119,11 @@ export function destinationOptions(
   const system = systems.find((s) => s.track === current.track);
   const currentLevel: BeltLevel | undefined = system?.levels.find((l) => l.belt === current.belt);
   const out: DestinationOption[] = [];
+  /** As faixas entre a atual e o destino, em uso ou não. */
+  const between = (to: BeltLevel): BeltLevel[] =>
+    system && currentLevel
+      ? system.levels.filter((l) => l.position > currentLevel.position && l.position < to.position)
+      : [];
 
   steps.forEach((row) => {
     if (!row.stepKind || !STEP_KINDS.includes(row.stepKind) || !row.targetLevelId) return;
@@ -117,6 +140,7 @@ export function destinationOptions(
       maxDegree: found.level.maxDegrees,
       stepKind: row.stepKind,
       computed: true,
+      skip: row.stepKind === "belt" ? skippedBeltSeals(current.track, between(found.level)) : null,
       label: `${stepLabel(row)} (${SITUATION_LABELS[row.situation].toLowerCase()})`,
     });
   });
@@ -139,6 +163,7 @@ export function destinationOptions(
       maxDegree: currentLevel.maxDegrees,
       stepKind: "degree",
       computed: false,
+      skip: null,
       label: `Outro grau na faixa ${BELT_LABELS[currentLevel.belt].toLowerCase()}`,
     });
   }
@@ -154,6 +179,7 @@ export function destinationOptions(
       maxDegree: level.maxDegrees,
       stepKind: "belt",
       computed: false,
+      skip: skippedBeltSeals(system.track, between(level)),
       label: `Faixa ${BELT_LABELS[level.belt].toLowerCase()}`,
     });
   }
@@ -181,6 +207,42 @@ export function defaultDestinationFor(
   return ready?.key ?? defaultDestination(options);
 }
 
+/** O que a tela usa de cada data: a situação dos passos e os destinos nela. */
+export type DateSteps = { steps: StepInfo[] } & Destinations;
+
+/** Passos e destinos de uma data, pelas linhas da elegibilidade nessa data. */
+export function stepsOnDate(
+  rows: readonly EligibilityRow[],
+  systems: readonly BeltSystem[],
+  current: CurrentRank,
+): DateSteps {
+  const steps = stepInfos(rows);
+  const options = destinationOptions(rows, systems, current);
+  return { steps, options, defaultDestination: defaultDestinationFor(options, steps) };
+}
+
+/**
+ * O destino na lista de outra data. A lista muda com a data: quem faz 16 anos no ano só tem a
+ * passagem hoje, e ainda tem o passo infantil numa data de antes da virada. O destino escolhido
+ * continua (`same`) se a faixa e o tipo do passo existirem na lista nova (as chaves são posicionais
+ * e não servem para casar), com o grau escolhido, se couber; senão, vale o destino inicial da data.
+ */
+export function destinationAtDate(
+  chosen: Pick<DestinationOption, "levelId" | "stepKind"> | null,
+  degree: number,
+  { options, defaultDestination }: Destinations,
+): { option: DestinationOption; degree: number; same: boolean } | null {
+  const same = options.find(
+    (o) => o.levelId === chosen?.levelId && o.stepKind === chosen?.stepKind,
+  );
+  if (same) {
+    const fits = degree >= same.minDegree && degree <= same.maxDegree;
+    return { option: same, degree: fits ? degree : same.degree, same: true };
+  }
+  const first = options.find((o) => o.key === defaultDestination) ?? options[0];
+  return first ? { option: first, degree: first.degree, same: false } : null;
+}
+
 export function degreeChoices(option: Pick<DestinationOption, "minDegree" | "maxDegree">) {
   const out: number[] = [];
   for (let d = option.minDegree; d <= option.maxDegree; d += 1) out.push(d);
@@ -193,52 +255,109 @@ export type Seals = { official: boolean; academy: boolean };
 export type SealPreview =
   /** O passo calculado cabe na regra e no critério: não pede justificativa. */
   | { kind: "within" }
-  /** O passo sai de um ou dos dois (calculado pelo banco, ou faixa pulada): os selos que vão sair. */
-  | ({ kind: "outside"; skip: boolean } & Seals)
+  /**
+   * O passo sai de um ou dos dois: os selos que vão sair. `skip`: há faixa pulada fora da ordem.
+   * `declared`: a exceção oficial marcada já tirou o selo da IBJJF desta prévia.
+   */
+  | ({ kind: "outside"; skip: boolean; declared?: boolean } & Seals)
+  /**
+   * Só faltava a regra da IBJJF, e há exceção oficial marcada: sem selo na prévia e com a
+   * justificativa opcional. Quem decide é o banco, que pede a justificativa se ela não bastar.
+   */
+  | { kind: "declared" }
   /** Grau diferente do sugerido (ou a data mudou o passo): o banco decide os selos. */
   | { kind: "unplanned" };
 
 /**
- * Faixa pulada: opção "Outro passo à frente" que é uma faixa (o banco sempre calcula a próxima
- * faixa; qualquer outra à frente pula uma). Pular faixa no adulto sai fora da regra da IBJJF (a
- * ordem e os mínimos são oficiais); no infantil, que não tem mínimo, fora do critério da academia
- * (regra 8). É só a prévia: o banco confere de novo.
+ * Selos do pulo de faixa, iguais aos que private.step_criteria grava (regra 8), pelas faixas entre
+ * a atual e o destino. Sem faixa no caminho não há pulo: da preta em diante o banco não calcula o
+ * próximo passo, mas a vermelha e preta é a seguinte da preta. No adulto, pular qualquer faixa sai
+ * da regra da IBJJF (a ordem e os mínimos são oficiais), em uso na academia ou não; no infantil,
+ * que não tem mínimo, não sai. Do critério da academia só sai quem pula faixa em uso.
  */
 export function skippedBeltSeals(
-  option: Pick<DestinationOption, "computed" | "stepKind" | "track">,
+  track: BeltTrack,
+  between: readonly Pick<BeltLevel, "active">[],
 ): Seals | null {
-  if (option.computed || option.stepKind !== "belt") return null;
-  return option.track === "adults"
-    ? { official: true, academy: false }
-    : { official: false, academy: true };
+  const official = track === "adults" && between.length > 0;
+  const academy = between.some((level) => level.active);
+  return official || academy ? { official, academy } : null;
+}
+
+/** Idade do ano fora da oficial para a faixa (F2.2, F3.1), a mesma conta do banco. */
+function outsideOfficialAge(track: BeltTrack, belt: BeltColor, age: number): boolean {
+  const rule = OFFICIAL_BELT_RULES.find((r) => r.track === track && r.belt === belt);
+  return rule ? age < rule.minAge || (rule.maxAge !== null && age > rule.maxAge) : false;
 }
 
 /**
  * Prévia dos selos do passo escolhido na data escolhida, pela linha da elegibilidade nessa data
- * (`steps`). Faixa pulada sai com o selo da regra 8; grau diferente do sugerido, ou passo que o
- * banco não calculou nessa data, é "unplanned".
+ * (`steps`). Faixa pulada sai com os selos da regra 8, e com o da IBJJF também se faltar idade
+ * (`age`, a do ano da data); grau diferente do sugerido, ou passo que o banco não calculou nessa
+ * data, é "unplanned". `declared`: há exceção oficial marcada que vale para o passo. Ela reduz o
+ * tempo (e, na preta, a idade), nunca a ordem das faixas: no pulo o selo da IBJJF fica.
  */
 export function sealPreview(
   option: Pick<DestinationOption, "levelId"> &
-    Partial<Pick<DestinationOption, "computed" | "stepKind" | "track">>,
+    Partial<Pick<DestinationOption, "track" | "belt" | "skip">>,
   degree: number,
   steps: readonly StepInfo[],
+  { age, declared = false }: { age?: number; declared?: boolean } = {},
 ): SealPreview {
-  const skip =
-    option.computed !== undefined && option.stepKind && option.track
-      ? skippedBeltSeals({
-          computed: option.computed,
-          stepKind: option.stepKind,
-          track: option.track,
-        })
-      : null;
-  if (skip) return { kind: "outside", skip: true, ...skip };
   const step = steps.find((s) => s.levelId === option.levelId && s.degree === degree);
-  if (!step) return { kind: "unplanned" };
+  if (!step) {
+    if (!option.skip) return { kind: "unplanned" };
+    const young =
+      age !== undefined &&
+      option.track !== undefined &&
+      option.belt !== undefined &&
+      outsideOfficialAge(option.track, option.belt, age);
+    return {
+      kind: "outside",
+      skip: true,
+      official: option.skip.official || young,
+      // Chegar à faixa já com grau também não é o próximo passo da academia.
+      academy: option.skip.academy || degree > 0,
+    };
+  }
   const official = step.withinOfficial === false;
   const academy = step.withinAcademy === false;
   if (!official && !academy) return { kind: "within" };
-  return { kind: "outside", skip: false, official, academy };
+  const skip = Boolean(option.skip?.official);
+  if (official && declared && !skip) {
+    return academy
+      ? { kind: "outside", skip, declared, official: false, academy }
+      : { kind: "declared" };
+  }
+  return { kind: "outside", skip, official, academy };
+}
+
+/**
+ * O aviso do pulo de faixa, com os selos que vão sair: "Pular faixa no adulto sai com os selos Fora
+ * da regra da IBJJF e Fora do critério da academia. Escreva a justificativa."
+ */
+export function skipNoticeText(track: BeltTrack, seals: Seals): string {
+  const names = sealKeys(seals).map((key) => SEAL_TEXT[key]);
+  const what =
+    track === "adults"
+      ? "Pular faixa no adulto"
+      : seals.official
+        ? "Pular faixa no infantil, sem a idade mínima da faixa,"
+        : "Pular faixa no infantil";
+  return `${what} sai com ${names.length === 1 ? "o selo" : "os selos"} ${names.join(" e ")}. Escreva a justificativa.`;
+}
+
+/**
+ * O aviso com exceção oficial marcada: a situação da tela é calculada sem ela, e quem confere se a
+ * redução basta é o banco, no envio. `academy`: o passo já sai com o selo da academia.
+ */
+export function declaredNoticeText(academy: boolean): string {
+  const start =
+    "Os critérios acima não contam a exceção marcada: ela é conferida ao enviar. Se cobrir o que falta,";
+  const seal = SEAL_TEXT.official;
+  return academy
+    ? `${start} o selo ${seal} não sai.`
+    : `${start} o passo sai sem o selo ${seal}. Se não cobrir, a justificativa passa a ser obrigatória.`;
 }
 
 /** Selos que a confirmação da faixa atual vai levar, pelos motivos da prévia. */
@@ -313,6 +432,26 @@ export function confirmSentence(
   const label = beltAndDegreeLabel(belt, degree);
   const sep = degree ? "," : "";
   return `${name}: faixa atual ${label}${sep} desde ${formatDateBR(beltSince)}.`;
+}
+
+/**
+ * O passo que falta para quem ainda não tem a ficha de professor que a aprovação pede (vai depois de
+ * approver_profile_required). O dono resolve sozinho; o professor não edita a própria ficha.
+ */
+export function approverProfileHelp(role: AcademyRole): string {
+  return role === "owner"
+    ? "Em Professores, abra a sua ficha (ou cadastre uma), preencha a faixa e escolha o seu nome em Acesso ao painel."
+    : "Peça ao dono para revisar a sua ficha em Professores.";
+}
+
+/**
+ * O que fazer antes de gravar se o nome de quem assina estiver errado: o registro guarda a cópia do
+ * dia (S4-SEC-01), e corrigir a ficha depois não muda o histórico nem o certificado.
+ */
+export function signerHelp(role: AcademyRole): string {
+  return role === "owner"
+    ? "Se estiver errado, corrija antes a sua ficha em Professores."
+    : "Se estiver errado, peça antes ao dono para corrigir a sua ficha em Professores.";
 }
 
 // ---------------------------------------------------------------- confirmar faixa

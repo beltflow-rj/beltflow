@@ -10,7 +10,7 @@ import { StatusPill } from "@/components/app/status-pill";
 import { SiteContentForm } from "@/components/site-settings/site-content-form";
 import { publicSitePath, SITE_STATE_LABELS, siteState } from "@/components/site-settings/view";
 import { platformSaveAcademySiteAction } from "@/features/site/actions";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { getPlatformAcademySite } from "@/lib/data/site";
 
 export const metadata: Metadata = { title: "Site da academia" };
@@ -27,7 +27,7 @@ export default async function PlatformAcademySitePage({
   const { slug } = await params;
   const nextPath = `/platform/academies/${slug}/site`;
   await requireUser(nextPath);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const result = await getPlatformAcademySite(slug);
   if (!result) notFound();

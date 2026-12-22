@@ -391,6 +391,16 @@ end $$;
 -- dos dois meses anteriores e do mês atual; a maioria das antigas paga, algumas parciais, outras
 -- vencidas em aberto; um estorno e um cancelamento.
 -- =============================================================================
+-- A Academia Demo já usava o BeltFlow: a mensalidade do mês atual dela saiu no dia 1º, com o vencimento
+-- combinado. Gerada hoje, a que já teria vencido valeria hoje + 7 (20270101000700), e a demonstração ficaria
+-- sem atraso neste mês. Durante a geração, este gatilho põe a data que ela teria (10 é o padrão da academia).
+create function pg_temp.due_on_from_day_one() returns trigger language plpgsql as $$
+begin
+  new.due_on := (select private.due_date(new.competence, coalesce(s.due_day, 10::smallint))
+                 from public.student_subscriptions s where s.id = new.subscription_id);
+  return new;
+end $$;
+
 do $$
 declare
   v_academy uuid := 'd0000000-0000-4000-8000-000000000001';
@@ -431,7 +441,10 @@ begin
 
   perform public.generate_invoices(v_academy, (v_month - interval '2 months')::date);
   perform public.generate_invoices(v_academy, (v_month - interval '1 month')::date);
+  create trigger seed_due_on before insert on public.invoices
+    for each row execute function pg_temp.due_on_from_day_one();
   perform public.generate_invoices(v_academy, v_month);
+  drop trigger seed_due_on on public.invoices;
 
   -- Pagamentos: meses anteriores quase todos pagos; alguns parciais e alguns vencidos em aberto.
   for v_inv in
@@ -461,7 +474,7 @@ begin
   end if;
   select i.* into v_inv from public.invoices i join public.students s on s.id = i.student_id
     where i.academy_id = v_academy and i.competence = v_month and i.status = 'open' and s.status = 'on_leave'
-    limit 1;
+    order by s.registration_number desc limit 1;
   if found then
     perform public.cancel_invoice(v_inv.id, 'Aluno afastado neste mês (teste).');
   end if;
@@ -675,7 +688,11 @@ begin
   perform public.subscribe_student(v_davi, v_kids_plan, (v_month - interval '2 months')::date, 'none', null, null, null);
   perform public.generate_invoices(v_academy, (v_month - interval '2 months')::date);
   perform public.generate_invoices(v_academy, (v_month - interval '1 month')::date);
+  -- O vencimento que ela teria se tivesse saído no dia 1º (ver o bloco da Sprint 05).
+  create trigger seed_due_on before insert on public.invoices
+    for each row execute function pg_temp.due_on_from_day_one();
   perform public.generate_invoices(v_academy, v_month);
+  drop trigger seed_due_on on public.invoices;
   for v_inv in
     select i.* from public.invoices i
     where i.student_id in (v_lia, v_davi) and i.competence < v_month and i.status = 'open'

@@ -74,6 +74,11 @@ select lives_ok($$ select public.cancel_session((select id from ids where name =
   'cancel_session: dono cancela aula');
 select lives_ok($$ select public.set_session_instructor((select id from ids where name = 'x13'), (select id from ids where name = 'instr')) $$,
   'set_session_instructor: dono troca o professor da aula');
+-- A frequência só conta aula com a chamada fechada. A "main" é fechada direto na tabela, sem as faltas
+-- que close_session daria: admin e professor ainda marcam os alunos dela.
+reset role;
+update public.class_sessions set status = 'closed', closed_at = now() where id = (select id from ids where name = 'main');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select results_eq(
   $$ select present, absent, excused, rate from public.student_attendance_summary((select id from ids where name = 's1'),
        (select day from days where name = 'today') - 29, (select day from days where name = 'today')) $$,

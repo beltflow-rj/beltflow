@@ -116,6 +116,7 @@ export default async function ResultsPage({
                 result={result}
                 rowsHref={resultRowsPath(academy.slug, result.metric, month)}
                 inProgress={month === current}
+                beforeStart={baseline.kind === "before"}
                 baseline={
                   baseline.kind === "compare"
                     ? {

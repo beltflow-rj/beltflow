@@ -23,10 +23,17 @@ jobs:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
     steps:
       - uses: actions/checkout@v4
+        with:
+          # O histórico inteiro: a conferência de segredos lê todos os commits, não só o último.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
+      # Chave que entrou num commit conta como vazada, mesmo apagada depois: docs/OPERATIONS.md, "Se uma
+      # chave vazar". O verificador é do próprio repositório: nada é baixado e o código não sai daqui.
+      - name: Secret scan (all commits)
+        run: node scripts/scan-secrets.mjs
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -52,6 +59,9 @@ jobs:
         run: npx supabase db reset
       - name: Run pgTAP tests
         run: npx supabase test db
+      # Função que passou a ser aberta pela API sem ninguém notar aparece aqui, pelo nome.
+      - name: Security Advisor expected list
+        run: node scripts/security-advisor.mjs
       # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim).
       - name: pgTAP sabotage test
         run: node scripts/pgtap-sabotage.mjs

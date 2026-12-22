@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cancelledStudentsLine,
   centsToInput,
   delinquencyPeriod,
   emptyInvoicesState,
@@ -9,13 +10,28 @@ import {
   formatPercent,
   generationPreviewLines,
   invoiceRowActions,
+  leftStudentsLine,
   monthOptions,
   MONTH_OPTIONS_BACK,
   parseFinanceSearch,
   parseInvoiceFilter,
   plural,
+  regenerateConfirmLines,
+  studentSituation,
 } from "@/components/finance/invoices/view";
+import type { GenerationPreview } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
+
+const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
+  toCreate: 0,
+  moved: 0,
+  movedDueOn: "2026-12-29",
+  left: [],
+  cancelled: [],
+  alreadyGenerated: 0,
+  zeroAmount: 0,
+  ...over,
+});
 
 const SETTINGS = { currentCompetence: "2026-12-01", maxCompetence: "2027-01-01" };
 
@@ -142,14 +158,59 @@ describe("textos", () => {
   });
 
   it("prévia da geração: só as linhas com número", () => {
-    expect(generationPreviewLines({ toCreate: 1, alreadyGenerated: 0, zeroAmount: 0 })).toEqual([
+    expect(generationPreviewLines(preview({ toCreate: 1 }))).toEqual([
       "1 mensalidade será gerada.",
     ]);
-    expect(generationPreviewLines({ toCreate: 3, alreadyGenerated: 2, zeroAmount: 1 })).toEqual([
+    expect(
+      generationPreviewLines(preview({ toCreate: 3, alreadyGenerated: 2, zeroAmount: 1 })),
+    ).toEqual([
       "3 mensalidades serão geradas.",
       "2 alunos já têm a mensalidade deste mês.",
       "1 aluno com bolsa ou desconto total não recebe mensalidade.",
     ]);
+  });
+
+  it("prévia da geração: quantas mudam de vencimento, e para quando", () => {
+    expect(generationPreviewLines(preview({ toCreate: 3, moved: 2 }))[1]).toBe(
+      "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
+    );
+    expect(generationPreviewLines(preview({ toCreate: 3, moved: 1 }))[1]).toBe(
+      "O vencimento de 1 seria hoje ou já passou: ela vence em 29/12/2026.",
+    );
+  });
+
+  it("gerar de novo: quem recebe, o que sai junto e o vencimento das duas partes", () => {
+    const one = {
+      id: "a1",
+      name: "Ana",
+      status: "active" as const,
+      moved: true,
+      invoiceIds: ["i1"],
+    };
+    expect(regenerateConfirmLines(preview({ cancelled: [{ ...one, moved: false }] }))).toEqual([
+      "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.",
+    ]);
+    expect(
+      regenerateConfirmLines(
+        preview({ toCreate: 3, moved: 1, cancelled: [one, { ...one, id: "a2", moved: false }] }),
+      ),
+    ).toEqual([
+      expect.stringMatching(/^Gerar de novo para os 2 alunos que tiveram/),
+      "Junto, saem 3 mensalidades que ainda faltam neste mês.",
+      "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
+    ]);
+  });
+
+  it("quem saiu e quem teve a mensalidade cancelada, no singular e no plural", () => {
+    expect(leftStudentsLine(1)).toContain("1 aluno inativo ou cancelado");
+    expect(leftStudentsLine(2)).toContain("2 alunos inativos ou cancelados");
+    expect(cancelledStudentsLine(1)).toContain("1 aluno teve");
+    expect(cancelledStudentsLine(2)).toContain("2 alunos tiveram");
+    expect(studentSituation("inactive", false)).toBe("aluno inativo");
+    expect(studentSituation("cancelled", false)).toBe("aluno cancelado");
+    expect(studentSituation("inactive", true)).toBe("aluno arquivado");
+    for (const s of ["active", "experimental", "on_leave"] as const)
+      expect(studentSituation(s, false)).toBeNull();
   });
 });
 
@@ -225,7 +286,7 @@ describe("emptyInvoicesState", () => {
   it("com algo a gerar: aponta para Gerar mensalidades", () => {
     const s = emptyInvoicesState({
       ...base,
-      preview: { toCreate: 4, alreadyGenerated: 0, zeroAmount: 0 },
+      preview: preview({ toCreate: 4 }),
     });
     expect(s.title).toBe("Nenhuma mensalidade em dezembro de 2026.");
     expect(s.text).toContain("Gerar mensalidades");
@@ -234,7 +295,7 @@ describe("emptyInvoicesState", () => {
   it("só bolsistas: explica que não há o que cobrar", () => {
     const s = emptyInvoicesState({
       ...base,
-      preview: { toCreate: 0, alreadyGenerated: 0, zeroAmount: 2 },
+      preview: preview({ zeroAmount: 2 }),
     });
     expect(s.text).toContain("bolsa");
   });
@@ -242,7 +303,7 @@ describe("emptyInvoicesState", () => {
   it("ninguém com plano no mês: leva aos planos", () => {
     const s = emptyInvoicesState({
       ...base,
-      preview: { toCreate: 0, alreadyGenerated: 0, zeroAmount: 0 },
+      preview: preview(),
     });
     expect(s.link).toBe("plans");
   });

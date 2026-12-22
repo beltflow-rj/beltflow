@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { RetryActions } from "@/components/errors/error-actions";
 import { ErrorCode } from "@/components/errors/error-code";
 import { ErrorScene } from "@/components/errors/error-scene";
+import { SupportOpenButton } from "@/components/support/support-sheet";
 
 /**
  * Erro inesperado ao montar uma página da academia: só o conteúdo da página troca por este aviso,
@@ -25,7 +26,26 @@ export default function AcademyError({ error, retry }: { error: unknown; retry: 
         title={PAGE_ERROR_TITLE}
         text={PAGE_ERROR_TEXT}
         actions={<RetryActions retry={retry} home={home} />}
-        footnote={<ErrorCode error={error} inAcademy />}
+        footnote={
+          <ErrorCode
+            error={error}
+            next={(digest) => (
+              <>
+                <p>Se o problema continuar, mande este código pelo Fale com a BeltFlow.</p>
+                {/* Abre a folha com o código já escrito (UX-B5); fora do provider, não aparece. */}
+                <SupportOpenButton
+                  className="mt-2 w-fit"
+                  prefill={{
+                    kind: "problem",
+                    body: `Código do erro: ${digest}\n\nO que eu estava fazendo: `,
+                  }}
+                >
+                  Mandar o código para a BeltFlow
+                </SupportOpenButton>
+              </>
+            )}
+          />
+        }
       />
     </Card>
   );

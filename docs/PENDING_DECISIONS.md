@@ -2,6 +2,8 @@
 
 > **Respondida em 21/12/2026: "Confirmo todas".** As seções B e C estão confirmadas como estão, e as recomendações da seção A foram aceitas. A1, A5, A6 e A7 mudam o app e entram numa rodada pequena antes do piloto, com plano próprio. A seção D continua com o fundador. Registro em `docs/DECISIONS.md`, "Confirmação geral do fundador (21/12/2026)".
 
+> **Depois desta lista, há decisões novas para confirmar** (22/12/2026): R1 a R19 e as perguntas P1 a P7, em `docs/DECISIONS.md` ("Revisão geral antes do piloto"), e as da Sprint 10d (D-10d-1 a D-10d-9). O resumo do que depende de você está em `docs/FOUNDER_CHECKLIST.md`.
+
 > Montada em 21/12/2026 a partir de `docs/DECISIONS.md` e dos relatórios das sprints. Reúne tudo o que foi decidido sem você, das Sprints 02 a 10a, mais as perguntas que ainda estão abertas.
 >
 > **Como responder:** diga só os números que você quer mudar, por exemplo "muda o 3 e o 12". Tudo que você não citar fica confirmado como está. O detalhe de cada item continua em `docs/DECISIONS.md`.

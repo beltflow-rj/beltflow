@@ -14,15 +14,17 @@ import type { CurrentBelt, GraduationRecord } from "@/lib/data/graduation";
 import {
   beltAndDegreeLabel,
   type EligibilityRow,
+  exceptionLabel,
   hasPartialData,
   OFFICIAL_EXCEPTION_LABELS,
   stepLabel,
   stepWarnings,
 } from "@/lib/graduation/domain";
 import { rulesPathForTrack } from "@/lib/graduation/list-view";
-import type { OfficialException } from "@/lib/graduation/official-rules";
+import type { BeltColor, OfficialException } from "@/lib/graduation/official-rules";
 import { approveGraduationPath, confirmBeltPath } from "@/lib/graduation/paths";
 import {
+  beltBefore,
   durationText,
   fullMonthsBetween,
   GRADUATION_KIND_LABELS,
@@ -67,11 +69,14 @@ function Step({ row, rulesHref }: { row: EligibilityRow; rulesHref: string | nul
 
 function HistoryItem({
   record,
+  previousBelt,
   timeZone,
   voidControl,
   certificateControl,
 }: {
   record: GraduationRecord;
+  /** A faixa que o aluno tinha na aprovação (beltBefore): na roxa, a exceção tem outro nome. */
+  previousBelt: BeltColor | null;
   timeZone: string;
   voidControl: ReactNode;
   /** Certificado do passo (Sprint 06a): emitir, baixar, cancelar e os cancelados. */
@@ -136,7 +141,7 @@ function HistoryItem({
       {exceptions.length > 0 ? (
         <p className="text-sm">
           Exceção oficial declarada:{" "}
-          {exceptions.map((e) => OFFICIAL_EXCEPTION_LABELS[e]).join("; ")}.
+          {exceptions.map((e) => exceptionLabel(e, previousBelt)).join("; ")}.
         </p>
       ) : null}
       {record.priorKidsBelt ? (
@@ -148,7 +153,7 @@ function HistoryItem({
       {certificateControl ? (
         <div className="grid gap-2 border-t pt-2">{certificateControl}</div>
       ) : null}
-      {/* "Anular graduação" mexe na graduação, não no certificado: fica separado dele. */}
+      {/* "Anular graduação" fica separado do certificado. Com um valendo, ele é cancelado junto. */}
       {voidControl ? <div className="grid gap-2 border-t pt-2">{voidControl}</div> : null}
     </li>
   );
@@ -328,6 +333,7 @@ export async function GraduationSection({
               <HistoryItem
                 key={record.id}
                 record={record}
+                previousBelt={beltBefore(record, history)}
                 timeZone={timeZone}
                 certificateControl={certificateControl(record)}
                 voidControl={
@@ -337,6 +343,11 @@ export async function GraduationSection({
                       slug={slug}
                       studentId={studentId}
                       graduationId={record.id}
+                      startingPoint={record.kind === "starting_point"}
+                      hasCertificate={
+                        certificates !== null &&
+                        certificatesOfGraduation(certificates.records, record.id).active !== null
+                      }
                       label={`${formatDateBR(record.graduatedOn)}, ${
                         record.belt ? beltAndDegreeLabel(record.belt, record.degree) : ""
                       }`}

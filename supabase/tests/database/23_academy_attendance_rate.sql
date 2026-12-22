@@ -1,6 +1,7 @@
 -- Sprint 05: frequência média da academia (migration 20261223000300), para o painel do início.
--- Últimos 30 dias até hoje no fuso da academia, aulas canceladas e faltas justificadas fora; o
--- financeiro recebe só o percentual (D-S3-10); isolamento entre academias.
+-- Últimos 30 dias até hoje no fuso da academia; só aula com a chamada fechada (a aberta e a cancelada
+-- ficam fora), sem as faltas justificadas; o financeiro recebe só o percentual (D-S3-10); isolamento
+-- entre academias.
 begin;
 select plan(12);
 
@@ -44,6 +45,7 @@ insert into ids select 'd29', public.open_session(pg_temp.id('cls'), null, pg_te
 insert into ids select 'd30', public.open_session(pg_temp.id('cls'), null, pg_temp.today() - 30, '00:00', 60::smallint);
 insert into ids select 'just', public.open_session(pg_temp.id('cls'), null, pg_temp.today(), '01:00', 60::smallint);
 insert into ids select 'canc', public.open_session(pg_temp.id('cls'), null, pg_temp.today(), '02:00', 60::smallint);
+insert into ids select 'aberta', public.open_session(pg_temp.id('cls'), null, pg_temp.today(), '03:00', 60::smallint);
 -- Nas aulas passadas os dois são avulsos (a matrícula na turma começou hoje): só presença.
 select pg_temp.mark('hoje', 'ana', 'present');
 select pg_temp.mark('hoje', 'bia', 'absent');
@@ -53,8 +55,13 @@ select pg_temp.mark('d29', 'ana', 'present');
 select pg_temp.mark('d30', 'ana', 'present');
 select pg_temp.mark('canc', 'ana', 'absent');
 select pg_temp.mark('canc', 'bia', 'absent');
--- cancel_session recusa aula com chamada; a aula cancelada com marcações é simulada direto na tabela.
+select pg_temp.mark('aberta', 'ana', 'present');
+select pg_temp.mark('aberta', 'bia', 'absent');
+-- Direto na tabela: cancel_session recusa aula com chamada, e close_session daria falta à Ana na 'just',
+-- onde ela ficou sem marcação de propósito. A 'aberta' fica como está.
 reset role;
+update public.class_sessions set status = 'closed', closed_at = now()
+where id in (select id from ids where name in ('hoje', 'd10', 'd29', 'd30', 'just'));
 update public.class_sessions set status = 'cancelled', cancel_reason = 'Chuva forte no dia', cancelled_at = now()
 where id = pg_temp.id('canc');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -65,7 +72,7 @@ select is((select row(r.from_date, r.to_date)::text from public.academy_attendan
 select is((select r.present from public.academy_attendance_rate('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') r), 3,
   'P2: presenças do período (o dia 29 atrás entra; o dia 30 atrás, não)');
 select is((select r.absent from public.academy_attendance_rate('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') r), 1,
-  'P3: faltas do período: aula cancelada e falta justificada ficam fora');
+  'P3: faltas do período: aula cancelada, chamada aberta e falta justificada ficam fora');
 select is((select r.rate from public.academy_attendance_rate('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') r), 75,
   'P4: percentual = presenças ÷ (presenças + faltas)');
 

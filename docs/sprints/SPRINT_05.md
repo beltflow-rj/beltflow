@@ -11,7 +11,7 @@ O dono e o financeiro cobram as mensalidades sem planilha: planos, plano de cada
 | F2 | Gerar mensalidades é idempotente e respeita início e fim da assinatura | ✅ | pgTAP 21 e 22; E2E (gerar duas vezes: "Nada a gerar", uma mensalidade por aluno) |
 | F3 | Pagamento e estorno imutáveis, com quem, quando e motivo; status recalculado na mesma transação | ✅ | pgTAP 21 e 24 (UPDATE e DELETE recusados, id do envio imutável); sabotagem S34 |
 | F4 | Matriz de papéis nos dois lados; professor sem acesso a dinheiro | ✅ | pgTAP 21 e 22; db-mirror (RPCs e RLS das quatro tabelas); mutações F01 a F07; E2E (menu, 404, nenhum "R$" para o professor, admin só consulta) |
-| F5 | Isolamento entre academias nas quatro tabelas e nas RPCs | ✅ | pgTAP 21 e 22 por UUID conhecido |
+| F5 | Isolamento entre academias nas quatro tabelas e nas RPCs | ✅ | pgTAP 21 e 22 por UUID conhecido; `reverse_payment`, `cancel_invoice`, `set_plan_archived`, `update_finance_settings`, a edição de plano e a leitura direta de `payments` só ganharam teste na revisão antes do piloto (pgTAP 59) |
 | F6 | Painel com dados reais do banco, a fonte e o período de cada número | ✅ | E2E compara a tela Financeiro e o card do início com a RPC `finance_summary`, e a frequência com `academy_attendance_rate` |
 | F7 | No celular, o financeiro registra um pagamento em poucos toques | ✅ | E2E no projeto mobile: 4 toques, valor, data e Pix já preenchidos, alvos de 44 px, sem rolagem horizontal em 9 páginas |
 | F8 | Dois registros de pagamento ao mesmo tempo na mesma mensalidade não passam do valor | ✅ | E2E com dois clientes e com duas chamadas à RPC; trava da linha na RPC |
@@ -65,7 +65,7 @@ Capturas em `docs/sprints/sprint-05/` (script `capture.mjs`, só leitura, dados 
 - **Painel no início:** para dono, admin e financeiro, o card "Alunos" do painel substitui o antigo "Alunos ativos". O professor continua com o início de antes.
 
 ## Riscos e pendências
-- **Achados baixos que ficaram** (`docs/DATABASE.md`): quem não é da academia distingue um id existente de outra academia de um inexistente (ids são aleatórios; mesmo padrão das sprints anteriores); a conta interna do Supabase (`service_role`) ainda pode dar TRUNCATE em pagamentos e mensalidades; uma mensalidade cancelada por engano não é gerada de novo para a mesma assinatura e mês.
+- **Achados baixos que ficaram** (`docs/DATABASE.md`): quem não é da academia distingue um id existente de outra academia de um inexistente (ids são aleatórios; mesmo padrão das sprints anteriores); a conta interna do Supabase (`service_role`) ainda pode dar TRUNCATE em pagamentos e mensalidades; uma mensalidade cancelada por engano não é gerada de novo para a mesma assinatura e mês (resolvido em 22/12/2026, migration `20270101000700`).
 - **`received_cents`** é o pago contra as mensalidades do mês, não o caixa do período. Um relatório de caixa por data de pagamento fica para depois, se o piloto pedir.
 - **Regras da academia do piloto** (valores, vencimento, multa, bolsas) vêm da entrevista com o mestre (D10). Multa e juros (D-S5-3) pedem migration se forem ligados.
 - **Cobranças avulsas** (taxa de exame, uniforme) ficam para a próxima sprint, se o piloto pedir (D-S5-6).

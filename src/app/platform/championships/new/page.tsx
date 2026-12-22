@@ -10,7 +10,7 @@ import { ChampionshipForm } from "@/components/championships/championship-form";
 import { EMPTY_CHAMPIONSHIP_DEFAULTS } from "@/components/championships/types";
 import { platformSaveChampionshipAction } from "@/features/championships/actions";
 import { PLATFORM_CHAMPIONSHIPS_PATH } from "@/lib/championships/domain";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Novo evento do catálogo" };
 
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Novo evento do catálogo" };
 export default async function PlatformNewChampionshipPage() {
   const path = `${PLATFORM_CHAMPIONSHIPS_PATH}/new`;
   await requireUser(path);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   return (
     <AuthedShell nextPath={path}>

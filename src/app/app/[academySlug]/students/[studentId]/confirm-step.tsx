@@ -24,9 +24,14 @@ type ConfirmStepProps = {
   triggerClassName?: string;
   /** Foca o botão inicial ao montar (ex.: logo depois de uma ação que trocou o controle da tela). */
   autoFocusTrigger?: boolean;
+  /**
+   * A ação continua valendo na academia suspensa ou encerrada. Só para os pedidos de titular (LGPD)
+   * que o banco ainda aceita nela (09a, BD-B7); sem isto, o aviso de somente leitura fica no lugar.
+   */
+  allowWhenReadOnly?: boolean;
 };
 
-function CancelButton({ onClick }: { onClick: () => void }) {
+export function CancelButton({ onClick }: { onClick: () => void }) {
   const { pending } = useFormStatus();
   return (
     <Button type="button" variant="ghost" className="h-11" disabled={pending} onClick={onClick}>
@@ -50,6 +55,7 @@ export function ConfirmStep({
   onSubmit,
   triggerClassName,
   autoFocusTrigger,
+  allowWhenReadOnly = false,
 }: ConfirmStepProps) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -99,6 +105,7 @@ export function ConfirmStep({
           className="h-11"
           pendingLabel={pendingLabel}
           aria-describedby={description ? descriptionId : undefined}
+          allowWhenReadOnly={allowWhenReadOnly}
         >
           {confirmLabel}
         </SubmitButton>

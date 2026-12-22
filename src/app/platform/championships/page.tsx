@@ -19,7 +19,7 @@ import {
   PLATFORM_CHAMPIONSHIPS_PATH,
   platformChampionshipPath,
 } from "@/lib/championships/domain";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { listPlatformChampionships, type PlatformChampionship } from "@/lib/data/championships";
 
 export const metadata: Metadata = { title: "Catálogo de campeonatos" };
@@ -76,7 +76,7 @@ function EventItem({ c }: { c: PlatformChampionship }) {
  */
 export default async function PlatformChampionshipsPage() {
   await requireUser(PLATFORM_CHAMPIONSHIPS_PATH);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const all = await listPlatformChampionships();
   const active = all.filter((c) => !c.archivedAt);

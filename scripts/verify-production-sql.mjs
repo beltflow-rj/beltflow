@@ -5,7 +5,9 @@
 //   - 01_schedules.sql: cria os três agendamentos do pg_cron, ativos, do `postgres`; rodar de novo
 //     não duplica; e o `postgres` executa cada comando agendado sem erro;
 //   - 02_first_super_admin.sql: com um e-mail confirmado, vira Super Admin; com um e-mail que não
-//     existe, não grava nada.
+//     existe, não grava nada;
+//   - 03_erase_student.sql: como está, só mostra a prévia; a linha comentada apaga os dados do aluno, e
+//     as do passo 4, os do responsável sem aluno.
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,6 +17,7 @@ import { psql } from "./lib/local-db.mjs";
 const DIR = path.join(process.cwd(), "supabase", "production");
 const schedules = readFileSync(path.join(DIR, "01_schedules.sql"), "utf8");
 const superAdmin = readFileSync(path.join(DIR, "02_first_super_admin.sql"), "utf8");
+const erasure = readFileSync(path.join(DIR, "03_erase_student.sql"), "utf8");
 
 const JOBS = {
   "beltflow-anonymize-leads": {
@@ -109,6 +112,52 @@ const upper = inRollback(
 );
 check(upper === "1", "o e-mail com maiúsculas também encontra a conta");
 check(superAdmin.includes("TROQUE-PELO-SEU-EMAIL"), "o arquivo não traz e-mail de verdade");
+
+// 4. Exclusão a pedido (LGPD): o arquivo como está não apaga; os passos comentados fazem o que prometem.
+const studentId = psql(
+  "select student_id from public.student_guardians order by student_id limit 1;",
+).trim();
+const guardianId = "6a000000-0000-4000-8000-00000000d1d1";
+const guardianSql = `insert into public.guardians (id, academy_id, full_name, email) select '${guardianId}', academy_id, 'Responsável Sem Aluno', 'sem.aluno@beltflow.test' from public.students where id = '${studentId}';`;
+const forIds = erasure
+  .replaceAll("TROQUE-PELO-ID-DO-ALUNO", studentId)
+  .replaceAll("TROQUE-PELO-ID-DO-RESPONSAVEL", guardianId);
+const [eraseStudent, studentCheck, guardianList, guardianPreview, eraseGuardian] = [
+  ...forIds.matchAll(/\/\*\n([\s\S]*?)\*\//g),
+].map((match) => match[1]);
+const nameQuery = `select full_name from public.students where id = '${studentId}';`;
+const guardianQuery = `select count(*) from public.guardians where id = '${guardianId}';`;
+const studentName = psql(nameQuery).trim();
+check(
+  inRollback("", forIds).startsWith("Prévia: nada foi gravado|0|") &&
+    inRollback(forIds, nameQuery) === studentName,
+  "o arquivo da exclusão, como está, só mostra a prévia",
+);
+check(
+  inRollback(eraseStudent, nameQuery) === "Aluno removido a pedido",
+  "o passo 2 apaga os dados do aluno",
+);
+check(
+  inRollback(eraseStudent, studentCheck).startsWith("Aluno removido a pedido|"),
+  "o passo 3 confere a ficha, as fotos e as contas",
+);
+check(
+  inRollback(guardianSql, guardianList).includes(`${guardianId}|Responsável Sem Aluno|`),
+  "o passo 4 lista o responsável sem aluno",
+);
+check(
+  inRollback(`${guardianSql}\n${guardianPreview}`, guardianQuery) === "1" &&
+    inRollback(`${guardianSql}\n${eraseGuardian}`, guardianQuery) === "0",
+  "o passo 4 mostra a prévia do responsável e depois apaga",
+);
+let wrongId = false;
+try {
+  inRollback("", erasure);
+} catch {
+  wrongId = true;
+}
+check(wrongId, "com o id por trocar, o arquivo para com erro");
+check(psql(nameQuery).trim() === studentName, "o aluno continua como estava no banco local");
 
 // Nada ficou gravado.
 // Sem o pg_cron instalado no local, a própria extensão saiu com o rollback.

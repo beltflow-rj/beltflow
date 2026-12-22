@@ -180,6 +180,73 @@ describe("homeHighlight", () => {
     });
   });
 
+  describe("chamadas de outros dias que ninguém fechou", () => {
+    const next = slot("Adulto", "2026-12-19T22:00:00Z", "19:00");
+    const withOpen = (
+      role: AcademyRole,
+      openSessions: number,
+      slots: DaySlot[] = [next],
+      alerts: { urgent: AlertItem | null; total: number } | null = null,
+    ) =>
+      homeHighlight({
+        role,
+        fullName: "Ana Lima",
+        slots,
+        now: NOW,
+        paths,
+        alerts,
+        openSessions,
+      });
+
+    it("o dono e o administrador são avisados, com o que acontece ao fechar", () => {
+      for (const role of ["owner", "admin"] as const) {
+        const view = withOpen(role, 2);
+        expect(view.description).toBe(
+          "2 chamadas de outros dias continuam abertas. Feche-as para as aulas contarem na frequência: quem ficou sem marcação leva falta.",
+        );
+        expect(view.action).toEqual({
+          kind: "link",
+          href: paths.attendance,
+          label: "Ver as chamadas",
+        });
+        expect(view.secondary).toBeUndefined();
+      }
+      expect(withOpen("owner", 1).description).toBe(
+        "1 chamada de outro dia continua aberta. Feche-a para a aula contar na frequência: quem ficou sem marcação leva falta.",
+      );
+    });
+
+    it("o aviso mais urgente das Ações continua a um toque", () => {
+      const view = withOpen("owner", 1, [next], { urgent: alert(), total: 3 });
+      expect(view.description).toMatch(/leva falta\. Há também 3 avisos nas Ações\.$/);
+      expect(view.action).toMatchObject({ href: paths.attendance });
+      expect(view.secondary).toEqual({
+        href: "/app/a/actions/alert-1",
+        label: "Ver o aviso mais urgente",
+      });
+    });
+
+    it("com uma chamada aberta hoje, ela vem primeiro, e as de outros dias ficam ao lado", () => {
+      const open = slot("Kids", "2026-12-19T13:00:00Z", "10:00", {
+        action: "continue",
+        session: { id: "s1", status: "open", cancelReason: null },
+      });
+      const view = withOpen("admin", 2, [open]);
+      expect(view.action).toMatchObject({ href: "/app/a/attendance/s1" });
+      expect(view.description).toMatch(
+        /^A chamada de Kids das 10:00 está aberta\. 2 chamadas de outros dias continuam abertas\./,
+      );
+      expect(view.secondary).toEqual({ href: paths.attendance, label: "Ver as de outros dias" });
+    });
+
+    it("o professor e o financeiro ficam com o destaque de antes; sem nenhuma aberta, todos", () => {
+      for (const role of ["instructor", "financial"] as const) {
+        expect(withOpen(role, 2)).toEqual(withOpen(role, 0));
+      }
+      expect(withOpen("owner", 0).action).toEqual({ kind: "open", slot: next });
+    });
+  });
+
   it("Ações (08a): o financeiro vê a mensalidade vencida no destaque, sem 'e mais'", () => {
     const invoice = alert({
       id: "alert-2",

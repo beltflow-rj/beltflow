@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { LinkPending } from "@/components/app/link-pending";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { RollPill } from "@/components/classes/roll-badges";
 import { SessionStatusBadge, type SlotState } from "@/components/classes/session-status-badge";
@@ -69,6 +70,7 @@ export function DaySlotAction({
             <Icon aria-hidden />
             {label}
             <span className="sr-only">: {context}</span>
+            <LinkPending />
           </Link>
         </Button>
       );

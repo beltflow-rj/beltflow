@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Beltinho } from "@/components/app/beltinho";
+import { LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { StatIcon } from "@/components/app/stat-card";
 import {
@@ -46,7 +47,7 @@ export default async function ClassesPage({
 
       {classes.length === 0 ? (
         <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
-          <Beltinho pose="duvida" decorative className="[--beltinho-size:7.5rem]" />
+          <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
           <p className="mt-2 font-bold">
             {archived ? "Nenhuma turma arquivada." : "Nenhuma turma cadastrada ainda."}
           </p>
@@ -104,6 +105,7 @@ export default async function ClassesPage({
                       </span>
                     </span>
                   </span>
+                  <LinkPending />
                 </Link>
               </li>
             );

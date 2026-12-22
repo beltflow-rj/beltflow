@@ -501,6 +501,23 @@ describe("configuração", () => {
     });
   });
 
+  it("hasInstructorProfile: ficha ativa, ligada ao próprio vínculo, na academia da URL", async () => {
+    // A mesma busca de private.alert_viewer: sem ela, o professor não recebe ausência nenhuma.
+    const MEMBERSHIP = "99999999-0000-4000-8000-000000000001";
+    state.fromResults.set("instructors", { data: [{ id: STUDENT }], error: null });
+    expect(await dal.hasInstructorProfile(ACADEMY, MEMBERSHIP)).toBe(true);
+    const [call] = state.fromCalls;
+    expect(call!.table).toBe("instructors");
+    expect(call!.ops).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(call!.ops).toContainEqual(["eq", "membership_id", MEMBERSHIP]);
+    expect(call!.ops).toContainEqual(["eq", "active", true]);
+    state.fromResults.set("instructors", { data: [], error: null });
+    expect(await dal.hasInstructorProfile(ACADEMY, MEMBERSHIP)).toBe(false);
+    // Falha não vira "sem ficha": seria outra informação falsa na tela.
+    state.fromResults.set("instructors", { data: null, error: { message: "x" } });
+    await expect(dal.hasInstructorProfile(ACADEMY, MEMBERSHIP)).rejects.toThrow(/ações/);
+  });
+
   it("erro do banco: erro genérico", async () => {
     state.fromResults.set("alert_settings", { data: null, error: { message: "x" } });
     await expect(dal.getAlertSettings(ACADEMY)).rejects.toThrow(/configuração/);

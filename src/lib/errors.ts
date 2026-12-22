@@ -6,15 +6,20 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   forbidden: "Você não tem permissão para esta ação.",
   slug_taken: "Este identificador já está em uso. Escolha outro.",
   already_member: "Esta pessoa já faz parte da academia.",
-  invitation_pending: "Já existe um convite pendente para este e-mail.",
+  invitation_pending:
+    "Já existe um convite pendente para este e-mail. Se o link se perdeu, revogue o convite em Convites pendentes e crie outro.",
   invitation_closed: "Este convite já foi usado, revogado ou expirou.",
   invitation_invalid: "Convite inválido.",
   invitation_email_mismatch:
-    "Este convite foi enviado para outro e-mail. Entre com a conta do e-mail convidado.",
+    "Este convite foi feito para outro e-mail. Entre com a conta do e-mail convidado.",
   email_not_confirmed: "Confirme seu e-mail antes de aceitar o convite.",
   cannot_change_self: "Você não pode alterar o seu próprio vínculo.",
   membership_inactive: "Este vínculo não está ativo.",
   not_found: "Registro não encontrado.",
+  // Revisão geral antes do piloto, lote 2: editar com a tela aberta antes de outra mudança.
+  stale_record:
+    "Este cadastro mudou depois que você abriu a tela, e nada foi salvo. Atualize a página para ver como está agora.",
+  academy_has_owner: "Esta academia já tem dono ativo. Não é preciso outro convite.",
   // Sprint 02
   minor_requires_guardian:
     "Aluno menor de 18 anos só fica ativo com um responsável legal vinculado. Vincule um responsável primeiro.",
@@ -54,6 +59,8 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "O prazo de 48 horas para o professor mexer nesta chamada terminou. Peça ao dono ou a um administrador.",
   session_cancelled: "Esta aula foi cancelada.",
   session_closed: "Esta chamada já foi fechada.",
+  // Revisão geral antes do piloto (20270101000500): reabrir a aula cancelada.
+  session_not_cancelled: "Esta aula não está cancelada. Atualize a página.",
   session_has_attendance:
     "A chamada já tem marcações. Desfaça as marcações antes de cancelar a aula.",
   reason_required: "Informe o motivo do cancelamento (de 3 a 300 caracteres).",
@@ -72,7 +79,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   student_not_graduable:
     "Este aluno não pode ser graduado agora (arquivado, inativo ou cancelado).",
   graduation_not_forward:
-    "A graduação precisa ser um passo à frente da faixa atual, e este passo já foi registrado.",
+    "Este passo não vale para a faixa que o aluno tem nessa data. Confira o destino, a data e a faixa atual na ficha.",
   graduation_date_invalid:
     "Revise a data: entre a última graduação e hoje, e nunca antes do nascimento.",
   justification_required:
@@ -86,7 +93,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   cannot_graduate_self:
     "Ninguém aprova a própria graduação nem emite ou cancela o próprio certificado. Outra pessoa precisa fazer isso.",
   approver_profile_required:
-    "Para aprovar graduações, sua ficha de professor precisa estar ativa e com a faixa preenchida.",
+    "Para aprovar graduações, sua ficha de professor precisa estar ativa, com a faixa preenchida e ligada ao seu acesso ao painel.",
   approver_must_be_instructor: "Só professores ativos podem aprovar graduações.",
   invalid_official_exception: "Esta exceção oficial não vale para este passo.",
   birth_date_after_graduation:
@@ -105,6 +112,10 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   subscription_overlap:
     "O aluno já tem um plano nessa data. Escolha uma data de início depois do fim do plano anterior.",
   subscription_ended: "Este plano do aluno já foi encerrado.",
+  // Revisão geral antes do piloto (20270101000300): anular a ligação feita errada.
+  subscription_voided: "Esta ligação com o plano já foi anulada. Atualize a página.",
+  subscription_void_has_invoices:
+    "Esta ligação já tem mensalidade. Cancele a mensalidade antes de anular a ligação.",
   invalid_competence: "Escolha um mês válido, no máximo o mês seguinte ao atual.",
   invoice_cancelled: "Esta mensalidade foi cancelada.",
   invoice_has_payments:
@@ -116,6 +127,10 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   invalid_payment_method: "Escolha a forma de pagamento.",
   invalid_payment_reference: "A referência pode ter até 120 caracteres.",
   payment_reversed: "Este pagamento já foi estornado.",
+  // Revisão geral antes do piloto (20270101000200 e 20270101000700): o mesmo envio com outro valor, data ou
+  // forma, ou reenviado depois que o pagamento foi cancelado.
+  payment_request_mismatch:
+    "O envio anterior já gravou um pagamento, com outros dados ou cancelado depois. Atualize a página e confira antes de registrar de novo.",
   reversal_reason_required: "Escreva o motivo do estorno (de 10 a 300 caracteres).",
   // Revisão do banco do financeiro (20261223000200): encerrar ou trocar o plano antes de um mês já cobrado.
   subscription_has_invoices:
@@ -149,9 +164,11 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   portal_invitation_pending:
     "Já existe um convite do portal pendente para este cadastro. Revogue o atual para criar outro.",
   portal_invitation_closed: "Este convite do portal já foi usado, revogado ou expirou.",
+  portal_invitation_academy_inactive:
+    "Este convite não pode ser aceito agora. Ele continua valendo: fale com a academia e tente de novo mais tarde.",
   portal_invitation_invalid: "Convite do portal inválido.",
   portal_invitation_email_mismatch:
-    "Este convite foi enviado para outro e-mail. Entre com a conta do e-mail que está no cadastro da academia.",
+    "Este convite foi feito para outro e-mail. Entre com a conta do e-mail que está no cadastro da academia.",
   portal_invitation_account_linked:
     "Esta conta já está ligada a outro cadastro nesta academia. Peça ajuda à academia.",
   portal_invitation_terms_required:
@@ -266,6 +283,10 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   platform_status_transition_invalid:
     "Esta mudança de situação não é permitida agora. Atualize a página para ver a situação atual da assinatura.",
   platform_reason_required: "Escreva o motivo (de 3 a 300 caracteres).",
+  // Revisão geral antes do piloto (20270101000200): colocar a academia em piloto.
+  platform_pilot_has_invoices:
+    "Esta academia já tem fatura. Cancele a fatura antes de colocar em piloto.",
+  platform_pilot_until_invalid: "Revise o fim do piloto: uma data de hoje até um ano à frente.",
   platform_trial_extension_invalid:
     "Só dá para estender a assinatura em teste, de 1 a 30 dias por vez.",
   platform_discount_invalid:
@@ -289,7 +310,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   import_birth_date_invalid:
     "Data de nascimento inválida. Use o formato dd/mm/aaaa, de 1900 em diante.",
   import_email_invalid: "E-mail inválido.",
-  import_status_invalid: "Situação desconhecida. Use Ativo ou Experimental.",
+  import_status_invalid: "Situação desconhecida. Use Ativo, Experimental ou Trancado.",
   import_belt_invalid:
     "Faixa desconhecida. Use o nome da faixa, como Branca, Azul ou Cinza e branca.",
   import_degree_invalid: "Grau inválido para esta faixa (de 0 a 10, e só com a faixa preenchida).",
@@ -306,9 +327,24 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   import_duplicate_existing: "Já cadastrado na academia (pulado).",
   import_row_invalid: "Linha ilegível. Confira se ela segue as colunas do modelo.",
   import_guardian_not_legal:
-    "Avô, avó ou outro parentesco não é responsável legal: o menor entra inativo até ter um.",
+    "Avô, avó ou outro parentesco não é responsável legal: o menor entra como inativo. Depois de vincular o responsável legal, mude o status para Ativo na ficha.",
   import_guardian_existing:
     "Responsável já cadastrado na academia: será vinculado, sem mudar a ficha.",
+  // Sprint 10d: turma, plano e datas de faixa pela planilha (20270101001100_import_classes_plans.sql).
+  import_class_invalid:
+    "Uma das turmas escolhidas foi arquivada ou não existe mais. Confira a planilha de novo.",
+  import_plan_invalid:
+    "Um dos planos escolhidos foi arquivado ou não existe mais. Confira a planilha de novo.",
+  import_plan_forbidden:
+    "Só o dono liga alunos a planos. Importe sem os planos e peça ao dono para enviar a mesma planilha depois.",
+  import_plans_from_invalid:
+    "O mês de início da cobrança mudou desde a prévia. Confira a planilha de novo.",
+  import_due_day_invalid: "Vencimento inválido. Use um dia de 1 a 31.",
+  import_belt_dates_invalid:
+    "Data da faixa inválida. Use dd/mm/aaaa, nunca no futuro nem antes do nascimento, e o último grau depois da entrada na faixa.",
+  // Outcome `duplicate` com turma ou plano na linha, mas a ficha está inativa, cancelada ou arquivada.
+  import_duplicate_inactive:
+    "Já cadastrado e inativo: a turma e o plano ficam para quando ele voltar (pulado).",
   // O tempo da exportação esgotou (código 57014 do Postgres), traduzido pela rota de download.
   export_too_large:
     "A academia tem dados demais para exportar de uma vez. Fale com a equipe BeltFlow para receber os dados por partes.",
@@ -333,6 +369,17 @@ export const CERTIFICATE_LAYOUT_ERROR =
 /** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
 export const NETWORK_ERROR =
   "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
+
+/**
+ * O mesmo, num formulário: o servidor pode ter gravado antes de a resposta se perder, e mandar só
+ * repetir faria o pagamento parcial e o cadastro saírem em dobro. Na chamada vale NETWORK_ERROR,
+ * porque repetir a mesma marcação não dobra nada.
+ */
+export const UNANSWERED_ERROR =
+  "Não recebemos a resposta do servidor. Confira a conexão e veja se já foi salvo antes de tentar de novo.";
+
+/** A aba foi aberta antes de uma publicação e chama uma ação que não existe mais: repetir não adianta. */
+export const APP_UPDATED_ERROR = "O BeltFlow foi atualizado. Recarregue a página e tente de novo.";
 
 /**
  * A chave do erro, quando é uma das nossas (RAISE EXCEPTION '<chave>' nas funções do banco); senão

@@ -27,6 +27,7 @@ npm run dev               # http://localhost:3000
 npm run check      # lint, typecheck, testes unitários e build
 npm run test:db    # pgTAP: RLS, isolamento entre academias, papéis, convites, alunos, fotos, turmas e chamada
 npm run test:e2e   # Playwright: fluxos por papel, inclusive a chamada no celular (desktop + celular)
+npm run test:e2e:safari   # os testes de celular no motor do Safari (uma vez por máquina: npx playwright install webkit)
 node scripts/db-mirror-mutations.mjs   # prova que o teste db-mirror pega divergências SQL ↔ TypeScript
 node scripts/pgtap-sabotage.mjs        # prova que o pgTAP pega regras do banco quebradas (Supabase local)
 ```

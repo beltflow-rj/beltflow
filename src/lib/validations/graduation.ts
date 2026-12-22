@@ -19,6 +19,7 @@ export const GRADUATION_LIMITS = {
   voidReasonMax: 300,
   monthsMax: 240,
   classesMax: 2000,
+  startingBeltsMax: 50,
 } as const;
 
 const L = GRADUATION_LIMITS;
@@ -119,6 +120,30 @@ export const confirmStartingBeltSchema = z
     error: "O último grau não pode ser antes da entrada na faixa.",
   });
 export type ConfirmStartingBeltInput = z.infer<typeof confirmStartingBeltSchema>;
+
+/** Uma linha de "Conferir faixas" (confirm_starting_belts): exatamente as 5 chaves da RPC. */
+const startingBeltRowSchema = z
+  .strictObject({
+    student_id: uuid,
+    level_id: uuid,
+    degree: z.number().int().min(0).max(L.degreeMax),
+    belt_since: calendarDate("Informe desde quando o aluno está nesta faixa."),
+    degree_since: calendarDate("Data do último grau inválida.").nullable(),
+  })
+  .refine((v) => v.degree_since === null || v.degree_since >= v.belt_since, {
+    path: ["degree_since"],
+    error: "O último grau não pode ser antes da entrada na faixa.",
+  });
+export type StartingBeltRowInput = z.infer<typeof startingBeltRowSchema>;
+
+/** As linhas marcadas, como a RPC aceita: de 1 a 50, sem aluno repetido. */
+export const startingBeltRowsSchema = z
+  .array(startingBeltRowSchema)
+  .min(1)
+  .max(L.startingBeltsMax)
+  .refine((list) => new Set(list.map((r) => r.student_id)).size === list.length, {
+    error: dbMessage("invalid_graduation_input"),
+  });
 
 /** Anular graduação (void_graduation). */
 export const voidGraduationSchema = z.object({

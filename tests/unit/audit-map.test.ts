@@ -347,6 +347,7 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       "invoices.cancel_reason",
       "class_sessions.cancel_reason",
       "student_subscriptions.notes",
+      "student_subscriptions.void_reason",
       "students.phone",
       "students.email",
       "students.birth_date",

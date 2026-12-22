@@ -95,7 +95,7 @@ Página `/app/<slug>/results`, só dono e admin. Mês corrente e anteriores, cad
 | Reengajamento | Avisos de ausência com ação registrada em que o aluno treinou de novo em até 14 dias ÷ avisos de ausência com ação. **Sem alegar causa** |
 | Recebido após lembrete | Soma paga, em até 14 dias, das faturas com lembrete registrado. **Sem alegar causa** |
 | Avaliações realizadas | Graduações aprovadas no mês, dentro e fora dos critérios (anuladas fora) |
-| Novas matrículas | Alunos que passaram a ativos no mês |
+| Novas matrículas | Alunos que passaram a ativos no mês. *Definição trocada em 22/12/2026: vale a data de matrícula (R8, `docs/DATABASE.md`)* |
 - **Linha de base:** a página marca o mês de início do piloto, informado pelo dono, e mostra os números de antes e de depois lado a lado. Ela não compara com academias de fora.
 - Todo número sai de **uma função SQL testada com relógio fixo** e um cenário montado à mão, com o valor esperado escrito no teste.
 

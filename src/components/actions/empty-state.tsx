@@ -21,6 +21,7 @@ export function ActionsEmptyState({
       <Beltinho
         pose="oss"
         decorative
+        small
         className="[--beltinho-size:7.5rem] sm:[--beltinho-size:9rem]"
       />
       <div className="grid max-w-[46ch] gap-1.5">

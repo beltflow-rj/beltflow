@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 
 /** Exibe um valor (ex.: link de convite) com botão de copiar. */
 export function CopyField({ label, value }: { label: string; value: string }) {
+  const id = useId();
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -23,10 +24,10 @@ export function CopyField({ label, value }: { label: string; value: string }) {
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor="copy-field">{label}</Label>
+      <Label htmlFor={id}>{label}</Label>
       <div className="flex gap-2">
         <Input
-          id="copy-field"
+          id={id}
           value={value}
           readOnly
           className="h-11 font-mono text-xs"

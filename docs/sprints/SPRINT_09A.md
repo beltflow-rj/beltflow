@@ -44,7 +44,7 @@
 | `node scripts/pgtap-sabotage.mjs` | **540 sabotagens**, todas pegas, schema intacto |
 | `node scripts/db-mirror-mutations.mjs` | **261 mutações**, nenhuma escapou |
 | `npx supabase db lint` | só o erro interno aceito `extensions.apply_pg_net_grants` |
-| E2E (`npm run test:e2e`, duas vezes no mesmo servidor, reset antes de cada uma) | **203 passaram e 17 pulados nas duas rodadas** (desktop e celular), depois da última mudança de código |
+| E2E (`npm run test:e2e`, duas vezes no mesmo servidor, reset antes de cada uma) | **203 passaram e 17 pulados nas duas rodadas** (desktop e celular), depois da última mudança de código. **Correção de 22/12/2026:** os 2 testes de `billing-mobile` estavam entre os pulados e nenhum projeto os escolhia. Rodaram pela primeira vez na revisão antes do piloto, e passaram |
 
 ## O que foi entregue
 - **Banco:** `platform_plans`, `platform_subscriptions`, `platform_invoices`, `platform_payments`, `platform_subscription_events`, `platform_settings`; situação efetiva calculada; 14 funções de escrita da plataforma, leituras da plataforma e do dono, prévia de faturas e a faixa de aviso; guarda `private.require_writable_academy` em todas as portas de escrita e nas policies (inclusive Storage), com a porta de leitura `private.require_read_role`; `create_academy` cria a assinatura em teste; academias antigas entram como piloto. Migrations `20261230000100` a `000300`.

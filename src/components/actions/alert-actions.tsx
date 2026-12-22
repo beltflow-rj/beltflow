@@ -467,7 +467,7 @@ function ChoicePill({
         onChange={onChange}
         className="peer absolute inset-0 size-full cursor-pointer opacity-0"
       />
-      <span className="bg-card ring-border text-foreground peer-hover:bg-muted peer-checked:bg-brand peer-checked:ring-brand peer-focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ring-1 transition-colors duration-150 peer-checked:text-white peer-focus-visible:ring-3">
+      <span className="bg-card ring-border text-foreground peer-hover:bg-muted peer-checked:bg-brand peer-checked:peer-hover:bg-brand peer-checked:ring-brand peer-focus-visible:ring-ring/50 peer-checked:text-primary-foreground inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold ring-1 transition-colors duration-150 peer-focus-visible:ring-3">
         {children}
       </span>
     </label>

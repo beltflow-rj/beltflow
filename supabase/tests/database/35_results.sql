@@ -63,6 +63,9 @@ from (values ('s1', null, 'active', '2026-01-10 10:00-03'),
              ('sb', null, 'active', '2026-03-03 10:00-03')) v (n, f, t, at)
 join public.students s on s.id = pg_temp.id(v.n);
 
+-- Quem já entrou ativo conta em "Novas matrículas" na data de matrícula (migration 20270101000400).
+update public.students set enrolled_on = '2026-03-03' where id = pg_temp.id('sb');
+
 -- Frequência: aulas de 02/03 e 09/03 contam; 16/03 cancelada e 28/02 e 01/04 fora do mês.
 insert into public.classes (id, academy_id, name) values
   ('c1000000-0000-4000-8000-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Turma A'),
@@ -321,7 +324,7 @@ select throws_ok($$ select * from public.academy_results('aaaaaaaa-aaaa-4aaa-8aa
 reset role;
 
 -- Estrutura -------------------------------------------------------------------------------------
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('academy_results', 'academy_results_rows')),
   'R37: as RPCs dos Resultados são SECURITY DEFINER com search_path vazio');

@@ -4,11 +4,15 @@ import {
   applicableExceptions,
   approverWarnings,
   criterionText,
+  declarableDegrees,
   type EligibilityRow,
+  exceptionLabel,
   groupByStudent,
   hasPartialData,
   listCounts,
+  OFFICIAL_EXCEPTION_LABELS,
   reductionText,
+  representedDegrees,
   SITUATION_LABELS,
   stepLabel,
   studentList,
@@ -254,6 +258,40 @@ describe("exceções oficiais que valem para o passo (espelho de approve_graduat
     ]);
     expect(applicableExceptions("adults", "purple", "belt")).toContain("juvenile_purple");
     expect(applicableExceptions("adults", "brown", "belt")).toEqual(["world_champion"]);
+  });
+  it("o nome da caixa: na roxa, a infantil anterior só conta para quem foi laranja (art. 3.1.3 III c)", () => {
+    expect(exceptionLabel("prior_kids_grey_yellow_orange", "blue")).toBe(
+      "Foi faixa cinza, amarela ou laranja no infantil (antes do app)",
+    );
+    expect(exceptionLabel("prior_kids_grey_yellow_orange", "purple")).toBe(
+      "Foi faixa laranja no infantil (antes do app)",
+    );
+    // As outras têm o mesmo nome na azul, na roxa e na marrom.
+    for (const belt of ["blue", "purple", "brown"] as const) {
+      for (const exception of applicableExceptions("adults", belt, "belt")) {
+        if (exception === "prior_kids_grey_yellow_orange") continue;
+        expect(exceptionLabel(exception, belt)).toBe(OFFICIAL_EXCEPTION_LABELS[exception]);
+      }
+    }
+  });
+});
+
+describe("faixas depois da preta: já são graus dela (art. 4.1.2)", () => {
+  it("vermelha e preta é o 7º; vermelha e branca, o 8º; vermelha, o 9º e o 10º", () => {
+    expect(representedDegrees("red_black")).toEqual([7]);
+    expect(representedDegrees("red_white")).toEqual([8]);
+    expect(representedDegrees("red")).toEqual([9, 10]);
+    for (const belt of ["white", "blue", "black", "green_black", null, undefined] as const)
+      expect(representedDegrees(belt)).toEqual([]);
+  });
+
+  it("a ficha oferece os graus da faixa ou, depois da preta, só os que ela representa", () => {
+    expect(declarableDegrees("blue")).toEqual([1, 2, 3, 4]);
+    expect(declarableDegrees("black")).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(declarableDegrees("red_black")).toEqual([7]);
+    expect(declarableDegrees("red_white")).toEqual([8]);
+    expect(declarableDegrees("red")).toEqual([9, 10]);
+    expect(declarableDegrees(null)).toEqual([]);
   });
 });
 

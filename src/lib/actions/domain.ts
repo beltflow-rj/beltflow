@@ -165,14 +165,15 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
 
 /** O que a configuração de cada sinal significa (Configurações → Ações). */
 export const ALERT_KIND_DESCRIPTIONS: Record<AlertKind, string> = {
-  absence_short: "Aluno ativo que treinava e está há alguns dias sem presença.",
+  absence_short: "Aluno ativo que treinava, perdeu aula e está há alguns dias sem presença.",
   absence_long: "Aluno ativo há mais tempo sem presença. Substitui o aviso leve.",
   invoice_overdue: "Mensalidade em aberto, vencida há alguns dias.",
   lead_unattended: "Interessado novo, ainda sem nenhum contato.",
   graduation_ready:
     "Aluno elegível pelos critérios da academia. Só um convite à revisão: o mestre decide.",
   certificate_pending: "Graduação aprovada sem certificado emitido.",
-  class_low_attendance: "Turma com frequência abaixo do limite nas últimas semanas.",
+  class_low_attendance:
+    "Turma com frequência abaixo do limite nas últimas semanas. Só conta chamada fechada.",
 };
 
 export const ALERT_STATUS_LABELS: Record<AlertStatus, string> = {

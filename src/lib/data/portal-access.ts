@@ -101,6 +101,8 @@ export type GuardianPortalLink = {
   isLegal: boolean;
   /** Menor de 18 hoje, no fuso da academia: só assim o responsável vê o aluno no portal. */
   minor: boolean;
+  /** Aluno cancelado: sai do portal na hora, e o vínculo continua conferido. */
+  inactive: boolean;
   verifiedAt: string | null;
   /** Nome de quem conferiu (profiles, pela RLS: só quem divide academia); null se não visível. */
   verifiedByName: string | null;
@@ -133,7 +135,7 @@ export async function getGuardianPortalAccess(
     supabase
       .from("student_guardians")
       .select(
-        "student_id, relationship, is_legal_guardian, verified_at, verified_by, students!inner(full_name, birth_date, archived_at)",
+        "student_id, relationship, is_legal_guardian, verified_at, verified_by, students!inner(full_name, birth_date, status, archived_at)",
       )
       .eq("academy_id", academyId)
       .eq("guardian_id", guardianId),
@@ -162,6 +164,7 @@ export async function getGuardianPortalAccess(
       relationship: r.relationship,
       isLegal: r.is_legal_guardian,
       minor: isMinor(r.students.birth_date, today),
+      inactive: r.students.status === "cancelled",
       verifiedAt: r.verified_at,
       verifiedByName: r.verified_by ? (names.get(r.verified_by) ?? null) : null,
     }))
@@ -172,20 +175,23 @@ export async function getGuardianPortalAccess(
 
 /**
  * O aluno (menor) é acompanhado no portal por algum responsável? Responsável legal, com o vínculo
- * conferido e com a conta ligada (acesso ativo). Só para a frase da ficha da equipe: quem decide o
- * que o responsável vê é o banco (private.portal_can_see_student, que também confere a idade).
+ * conferido e com a conta ligada (acesso ativo). O aluno cancelado ou arquivado não é: ele sai do
+ * portal na hora. Só para a frase da ficha da equipe: quem decide o que o responsável vê é o banco
+ * (private.portal_can_see_student, que também confere a idade).
  */
 export async function isFollowedByGuardian(academyId: string, studentId: string): Promise<boolean> {
   if (!isUuid(studentId)) return false;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("student_guardians")
-    .select("guardian_id, guardians!inner(profile_id)")
+    .select("guardian_id, guardians!inner(profile_id), students!inner(status, archived_at)")
     .eq("academy_id", academyId)
     .eq("student_id", studentId)
     .eq("is_legal_guardian", true)
     .not("verified_at", "is", null)
     .not("guardians.profile_id", "is", null)
+    .neq("students.status", "cancelled")
+    .is("students.archived_at", null)
     .limit(1);
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
   return (data ?? []).length > 0;

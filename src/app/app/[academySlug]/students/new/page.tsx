@@ -38,7 +38,12 @@ export default async function NewStudentPage({
 
       <PageHeader
         title="Cadastrar aluno"
-        description={<>A matrícula é gerada automaticamente.</>}
+        description={
+          <>
+            O número de matrícula é gerado automaticamente. Depois de salvar, coloque o aluno numa
+            turma, na ficha dele.
+          </>
+        }
       />
 
       <SectionCard

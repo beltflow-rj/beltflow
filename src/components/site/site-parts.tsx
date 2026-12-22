@@ -38,7 +38,7 @@ export function AcademyLogo({
     return (
       <span
         aria-hidden
-        className="bg-brand inline-flex shrink-0 items-center justify-center rounded-full font-extrabold tracking-[-0.02em] text-white select-none"
+        className="bg-brand text-primary-foreground inline-flex shrink-0 items-center justify-center rounded-full font-extrabold tracking-[-0.02em] select-none"
         style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
       >
         {academyInitials(name)}

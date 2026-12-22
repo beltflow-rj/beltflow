@@ -7,6 +7,7 @@ import {
   cardsInList,
   cardTrack,
   emptyListText,
+  FILTERED_EMPTY_TEXT,
   filterCards,
   homeGraduationLines,
   isEvaluable,
@@ -154,6 +155,12 @@ describe("textos", () => {
   it("lista vazia: frase curta; com filtro, diz que é por causa dele", () => {
     expect(emptyListText("ready", false)).toBe("Nenhum aluno pronto para avaliação agora.");
     expect(emptyListText("ready", true)).toBe("Nenhum aluno desta lista com esses filtros.");
+  });
+  it("nenhuma lista com alunos: diz onde ver quem ainda não está perto do próximo passo", () => {
+    // Sem isto, quem buscava um aluno com "ainda não" lia que ele não existia.
+    expect(FILTERED_EMPTY_TEXT).toBe(
+      "Nenhum aluno nestas listas. Quem ainda não está perto do próximo passo aparece só na ficha.",
+    );
   });
   it("contagem de alunos no singular e no plural", () => {
     expect(studentsCount(0)).toBe("0 alunos");

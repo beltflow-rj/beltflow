@@ -42,9 +42,9 @@ export function EntryStatusPill({ status }: { status: EntryStatus }) {
 
 /** Cor da medalha (o texto diz qual é; a cor só acompanha). */
 const MEDAL_CLASSES: Record<"gold" | "silver" | "bronze", string> = {
-  gold: "bg-[#FBF1D3] text-[#8A6500]",
-  silver: "bg-[#EEF0F3] text-[#55606E]",
-  bronze: "bg-[#F6E4D8] text-[#8C4A1F]",
+  gold: "bg-[#FBF1D3] text-[#8A6500] dark:bg-[#3A2F0C] dark:text-[#F0CF6B]",
+  silver: "bg-[#EEF0F3] text-[#55606E] dark:bg-[#26303F] dark:text-[#C3CCD9]",
+  bronze: "bg-[#F6E4D8] text-[#8C4A1F] dark:bg-[#3B2417] dark:text-[#E9B48C]",
 };
 
 /** O resultado: ouro, prata e bronze com a medalha; o resto em pílula neutra. */

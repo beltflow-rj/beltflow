@@ -147,15 +147,15 @@ export function formatScheduleSummary(
 }
 
 /**
- * Arquivar a turma: os horários dela saem da Chamada (nenhuma aula nova aparece como "Não
+ * Arquivar a turma: os horários dela saem da Frequência (nenhuma aula nova aparece como "Não
  * aberta"), mas as aulas que já existem continuam lá (contrato 5.4: a aula de uma data aparece
  * sempre, e a chamada aberta pode ser fechada). Confirmação do arquivamento e aviso da turma
  * arquivada.
  */
 export const ARCHIVE_CONFIRM_TEXT =
-  "A turma sai da lista de turmas e os horários dela saem da Chamada. Aulas já abertas continuam na Chamada até serem fechadas. O histórico fica guardado e dá para desarquivar depois.";
+  "A turma sai da lista de turmas e os horários dela saem da Frequência. Aulas já abertas continuam na Frequência até serem fechadas. O histórico fica guardado e dá para desarquivar depois.";
 export const ARCHIVED_CLASS_TEXT =
-  "Turma arquivada. Os horários dela saem da Chamada e ela não recebe matrículas. Aulas já abertas continuam na Chamada até serem fechadas. O histórico continua aqui.";
+  "Turma arquivada. Os horários dela saem da Frequência e ela não recebe matrículas. Aulas já abertas continuam na Frequência até serem fechadas. O histórico continua aqui.";
 
 /** "Kids, 6 a 11 anos"; "Adultos, a partir de 16 anos"; "Todas as idades". */
 export function formatClassAudience(

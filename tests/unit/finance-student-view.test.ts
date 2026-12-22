@@ -6,11 +6,19 @@ import {
   competenceTitle,
   discountText,
   dueDayText,
+  endedBySwitch,
+  endingPlanText,
+  firstStartDate,
   inactiveSubscriptionWarning,
+  lastDayHint,
+  lastDayLimits,
+  lastEndedPlan,
   periodText,
   type PlanOption,
   previewAmountCents,
   subscriptionDefaults,
+  voidBlockedText,
+  voidNotice,
 } from "@/components/finance/student/view";
 import { parseBRLToCents } from "@/lib/finance/money";
 
@@ -167,5 +175,251 @@ describe("periodText", () => {
   it("shows the start and, when ended, the last day", () => {
     expect(periodText("2026-03-01", "2026-06-30")).toBe("De 01/03/2026 a 30/06/2026");
     expect(periodText("2026-03-01", null)).toBe("Desde 01/03/2026");
+  });
+
+  it("does not say a voided open link is still running", () => {
+    expect(periodText("2026-03-01", null, true)).toBe("A partir de 01/03/2026");
+    expect(periodText("2026-03-01", "2026-06-30", true)).toBe("De 01/03/2026 a 30/06/2026");
+  });
+});
+
+const link = (planName: string, startsOn: string, endsOn: string | null, voided = false) => ({
+  planName,
+  startsOn,
+  endsOn,
+  voidedAt: voided ? "2026-12-02T10:00:00Z" : null,
+  billedCompetences: [] as string[],
+});
+
+describe("endedBySwitch", () => {
+  it("finds the plan that ends the day before, across months, and skips a voided one", () => {
+    const history = [
+      link("Bolsa", "2026-11-01", "2026-11-30", true),
+      link("Adulto", "2026-06-01", "2026-11-30"),
+      link("Kids", "2026-01-01", "2026-05-31"),
+    ];
+    expect(endedBySwitch(history, "2026-12-01")).toEqual({
+      planName: "Adulto",
+      endsOn: "2026-11-30",
+    });
+    expect(endedBySwitch(history, "2026-06-01")).toEqual({
+      planName: "Kids",
+      endsOn: "2026-05-31",
+    });
+  });
+
+  it("returns null when there is a gap or no plan before", () => {
+    expect(endedBySwitch([link("Kids", "2026-01-01", "2026-05-31")], "2026-06-02")).toBeNull();
+    expect(endedBySwitch([], "2026-12-01")).toBeNull();
+    // The first day of the calendar has no day before it, and must not break the page.
+    expect(endedBySwitch([link("Kids", "0001-01-01", "2026-05-31")], "0001-01-01")).toBeNull();
+  });
+});
+
+describe("lastEndedPlan", () => {
+  it("is the plan with the latest last day among the ones not voided, in any order", () => {
+    const plans = [
+      link("Voided and ended", "2026-07-01", "2026-12-31", true),
+      link("Voided while open", "2026-07-01", null, true),
+      link("Kids", "2026-01-01", "2026-05-31"),
+      link("Adulto", "2026-06-01", "2026-06-30"),
+    ];
+    for (const history of [plans, plans.toReversed()]) {
+      expect(lastEndedPlan(history)).toMatchObject({ planName: "Adulto", endsOn: "2026-06-30" });
+    }
+    expect(lastEndedPlan([link("Voided", "2026-07-01", null, true)])).toBeNull();
+    expect(lastEndedPlan([])).toBeNull();
+  });
+});
+
+describe("firstStartDate", () => {
+  it("is today, unless the last ended plan still takes today", () => {
+    expect(firstStartDate("2026-12-22", null)).toBe("2026-12-22");
+    expect(firstStartDate("2026-12-22", "2026-12-21")).toBe("2026-12-22");
+    expect(firstStartDate("2026-12-22", "2026-12-22")).toBe("2026-12-23");
+    expect(firstStartDate("2026-12-22", "2026-12-31")).toBe("2027-01-01");
+    expect(firstStartDate("2026-12-22", "9999-12-31")).toBe("2026-12-22");
+  });
+});
+
+describe("lastDayLimits: what the database accepts when fixing the last day", () => {
+  const plan = { startsOn: "2026-11-01", endsOn: "2027-01-31" };
+
+  it("goes back to the first day of the last billed month, never past it", () => {
+    expect(lastDayLimits({ ...plan, billedCompetences: ["2026-11-01", "2026-12-01"] })).toEqual({
+      earliest: "2026-12-01",
+      latest: "2027-01-30",
+      billed: "2026-12-01",
+    });
+  });
+
+  it("goes back to the start when nothing was billed, or only the month it started in", () => {
+    expect(lastDayLimits({ ...plan, billedCompetences: [] })).toEqual({
+      earliest: "2026-11-01",
+      latest: "2027-01-30",
+      billed: null,
+    });
+    expect(
+      lastDayLimits({ ...plan, startsOn: "2026-11-10", billedCompetences: ["2026-11-01"] }),
+    ).toEqual({ earliest: "2026-11-10", latest: "2027-01-30", billed: null });
+  });
+
+  it("is null when no earlier day is left", () => {
+    expect(
+      lastDayLimits({ startsOn: "2026-12-22", endsOn: "2026-12-22", billedCompetences: [] }),
+    ).toBeNull();
+    expect(
+      lastDayLimits({ ...plan, endsOn: "2027-01-01", billedCompetences: ["2027-01-01"] }),
+    ).toBeNull();
+  });
+});
+
+describe("lastDayHint", () => {
+  it("shows the range, and why it cannot go further back when a month was billed", () => {
+    expect(lastDayHint({ earliest: "2026-11-01", latest: "2027-01-30", billed: null })).toBe(
+      "Escolha um dia de 01/11/2026 a 30/01/2027.",
+    );
+    expect(
+      lastDayHint({ earliest: "2026-12-01", latest: "2027-01-30", billed: "2026-12-01" }),
+    ).toBe(
+      "Escolha um dia de 01/12/2026 a 30/01/2027. Dezembro de 2026 já tem mensalidade: para um dia anterior, cancele essa mensalidade primeiro.",
+    );
+    expect(lastDayHint({ earliest: "2026-12-21", latest: "2026-12-21", billed: null })).toBe(
+      "Só dá para mudar para 21/12/2026.",
+    );
+  });
+});
+
+describe("endingPlanText: no open plan, but the last one still runs", () => {
+  const plan = {
+    planName: "Velho",
+    startsOn: "2026-11-01",
+    endsOn: "2027-01-31",
+    expectedAmountCents: 30000,
+  };
+  const base = { today: "2026-12-22", archived: false, canCorrect: false };
+
+  it("says until when it runs and the last month that is billed", () => {
+    expect(endingPlanText(plan, base)).toBe(
+      "O plano Velho vale até 31/01/2027. O aluno recebe mensalidade até janeiro de 2027 e, depois disso, fica sem plano.",
+    );
+    // The month of the last day is billed in full.
+    expect(endingPlanText({ ...plan, endsOn: "2027-01-10" }, base)).toContain(
+      "vale até 10/01/2027. O aluno recebe mensalidade até janeiro de 2027",
+    );
+  });
+
+  it("does not promise invoices for a scholarship or an archived student", () => {
+    const quiet = "O plano Velho vale até 31/01/2027. Depois disso, o aluno fica sem plano.";
+    expect(endingPlanText({ ...plan, expectedAmountCents: 0 }, base)).toBe(quiet);
+    expect(endingPlanText(plan, { ...base, archived: true })).toBe(quiet);
+  });
+
+  it("points to the fix only when it is there, and shows the start of a plan not running yet", () => {
+    expect(endingPlanText(plan, { ...base, canCorrect: true })).toMatch(
+      / fica sem plano\. Se o último dia está errado, corrija-o em Planos anteriores\.$/,
+    );
+    expect(endingPlanText({ ...plan, startsOn: "2027-01-01" }, base)).toContain(
+      "O plano Velho vale de 01/01/2027 a 31/01/2027.",
+    );
+  });
+});
+
+describe("voidBlockedText", () => {
+  it("names each month to cancel first, or the range when there are many", () => {
+    expect(voidBlockedText(["2026-12-01"])).toBe(
+      "Plano ligado errado? Para anular a ligação, cancele antes a mensalidade de dezembro de 2026.",
+    );
+    expect(voidBlockedText(["2026-11-01", "2026-12-01"])).toContain(
+      "cancele antes as mensalidades de novembro de 2026 e dezembro de 2026.",
+    );
+    expect(voidBlockedText(["2026-10-01", "2026-11-01", "2026-12-01"])).toContain(
+      "cancele antes as mensalidades de outubro de 2026, novembro de 2026 e dezembro de 2026.",
+    );
+    expect(voidBlockedText(["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"])).toContain(
+      "cancele antes as 4 mensalidades dela, de setembro de 2026 a dezembro de 2026.",
+    );
+  });
+});
+
+describe("voidNotice", () => {
+  const wrong = { planName: "Bolsa", startsOn: "2026-12-01" };
+  const base = { others: [], keepsCurrent: false, canSubscribe: true, today: "2026-12-10" };
+  const effect =
+    "Anular desfaz a ligação com o plano Bolsa desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo.";
+
+  it("tells to link the student again", () => {
+    expect(voidNotice(wrong, base)).toEqual({
+      effect,
+      next: "Depois de anular, ligue o aluno de novo.",
+    });
+    // An old plan that left room before this one does not limit the date.
+    const others = [link("Kids", "2026-01-01", "2026-05-31")];
+    expect(voidNotice(wrong, { ...base, others }).next).toBe(
+      "Depois de anular, ligue o aluno de novo.",
+    );
+  });
+
+  it("the plan ended by the switch stays ended: from when to link again, and how to go earlier", () => {
+    const others = [link("Adulto", "2026-06-01", "2026-11-30")];
+    expect(voidNotice(wrong, { ...base, others })).toEqual({
+      effect,
+      next: "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.",
+    });
+  });
+
+  it("a switch set for later: the previous plan still runs, but only until its last day", () => {
+    for (const [endsOn, shown, startsOn, next] of [
+      ["2026-12-10", "10/12/2026", "2026-12-11", "11/12/2026"],
+      ["2027-01-31", "31/01/2027", "2027-02-01", "01/02/2027"],
+    ] as const) {
+      expect(
+        voidNotice(
+          { ...wrong, startsOn },
+          { ...base, others: [link("Adulto", "2026-06-01", endsOn)] },
+        ).next,
+      ).toBe(
+        `O plano anterior, Adulto, continua valendo só até ${shown}. Depois de anular, ligue o aluno de novo a partir de ${next}. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.`,
+      );
+    }
+  });
+
+  it("does not point to a fix that is not there", () => {
+    const oneDay = [link("Adulto", "2026-11-30", "2026-11-30")];
+    expect(voidNotice(wrong, { ...base, others: oneDay }).next).toBe(
+      "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026.",
+    );
+  });
+
+  it("voiding a plan in the middle: the date comes after the last one that stays", () => {
+    const others = [
+      link("Adulto", "2026-06-01", "2026-11-30"),
+      link("Livre", "2027-01-01", "2027-03-31"),
+    ];
+    expect(voidNotice(wrong, { ...base, others }).next).toMatch(
+      /ligue o aluno de novo a partir de 01\/04\/2027\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
+    );
+  });
+
+  it("does not ask to link a student who cannot get a plan now", () => {
+    const cannot = { ...base, canSubscribe: false };
+    expect(voidNotice(wrong, cannot).next).toBe("O aluno fica sem plano atual.");
+    const ended = [link("Adulto", "2026-06-01", "2026-11-30")];
+    expect(voidNotice(wrong, { ...cannot, others: ended }).next).toBe(
+      "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. O aluno fica sem plano atual.",
+    );
+    // The previous plan still runs: the student is not without a plan yet.
+    const runs = [link("Adulto", "2026-06-01", "2026-12-31")];
+    expect(voidNotice({ ...wrong, startsOn: "2027-01-01" }, { ...cannot, others: runs }).next).toBe(
+      "O plano anterior, Adulto, continua valendo só até 31/12/2026. Depois disso, o aluno fica sem plano.",
+    );
+  });
+
+  it("voiding an old link keeps the current plan", () => {
+    const others = [link("Adulto", "2026-06-01", "2026-11-30")];
+    expect(voidNotice(wrong, { ...base, others, keepsCurrent: true })).toEqual({
+      effect,
+      next: "O plano atual não muda.",
+    });
   });
 });

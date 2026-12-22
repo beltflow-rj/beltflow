@@ -21,6 +21,7 @@ import {
   CANCEL_ERROR_FIELDS,
   discountField,
   END_SUBSCRIPTION_ERROR_FIELDS,
+  FINANCE_MESSAGES,
   financeFieldError,
   GENERATE_ERROR_FIELDS,
   generatedMessage,
@@ -32,6 +33,7 @@ import {
   SETTINGS_ERROR_FIELDS,
   SUBSCRIPTION_FIELDS,
   subscriptionErrorFields,
+  VOID_ERROR_FIELDS,
   withDefaultDate,
 } from "@/lib/finance/form-data";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
@@ -99,17 +101,30 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
   const c = (over: Partial<GenerationCandidate>): GenerationCandidate => ({
     subscriptionId: "s1",
     studentId: "a1",
+    studentName: "Ana Fictícia",
+    studentStatus: "active",
     startsOn: "2026-01-01",
     endsOn: null,
+    dueDay: null,
     planAmountCents: 18000,
     discountKind: "none",
     discountValue: null,
     studentArchived: false,
+    voided: false,
     ...over,
   });
 
+  // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede.
+  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10 };
+  const preview = (
+    competence: string,
+    candidates: GenerationCandidate[],
+    existing: Parameters<typeof previewGeneration>[2],
+    settings: Partial<typeof SETTINGS> = {},
+  ) => previewGeneration(competence, candidates, existing, { ...SETTINGS, ...settings });
+
   it("conta só o que falta, sem repetir", () => {
-    const result = previewGeneration(
+    const result = preview(
       "2026-12-01",
       [
         c({}),
@@ -121,9 +136,9 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
         c({ subscriptionId: "s7", studentId: "a7", discountKind: "fixed", discountValue: 18000 }),
         c({ subscriptionId: "s8", studentId: "a8", discountKind: "percent", discountValue: 99 }),
       ],
-      [{ subscriptionId: "s2", studentId: "a2", status: "paid" }],
+      [{ id: "i2", subscriptionId: "s2", studentId: "a2", status: "paid" }],
     );
-    expect(result).toEqual({ toCreate: 2, alreadyGenerated: 1, zeroAmount: 2 });
+    expect(result).toMatchObject({ toCreate: 2, alreadyGenerated: 1, zeroAmount: 2 });
   });
 
   it("troca de plano no mês: vale a assinatura que começou primeiro", () => {
@@ -132,30 +147,128 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       c({ subscriptionId: "new", startsOn: "2026-12-15" }),
     ];
     // A antiga (bolsa) é a do mês: nada a gerar, mesmo com a nova paga.
-    expect(previewGeneration("2026-12-01", subs, [])).toEqual({
+    expect(preview("2026-12-01", subs, [])).toMatchObject({
       toCreate: 0,
       alreadyGenerated: 0,
       zeroAmount: 1,
     });
     // No mês seguinte só a nova está em vigor.
-    expect(previewGeneration("2027-01-01", subs, []).toCreate).toBe(1);
+    expect(preview("2027-01-01", subs, []).toCreate).toBe(1);
   });
 
-  it("mensalidade cancelada: a mesma assinatura não gera de novo; outra do aluno também não, se houver uma não cancelada", () => {
+  it("ligação anulada não existe: não gera, e a que entrou no lugar dela é a do mês", () => {
+    const wrong = c({ subscriptionId: "wrong", discountKind: "scholarship", voided: true });
+    expect(preview("2026-12-01", [wrong], [])).toMatchObject({
+      toCreate: 0,
+      alreadyGenerated: 0,
+      zeroAmount: 0,
+    });
+    // A anulada começou antes: sem pular, a bolsa errada seria a do mês e nada sairia.
+    const right = c({ subscriptionId: "right", startsOn: "2026-12-05" });
+    for (const subs of [
+      [wrong, right],
+      [right, wrong],
+    ]) {
+      expect(preview("2026-12-01", subs, [])).toMatchObject({
+        toCreate: 1,
+        alreadyGenerated: 0,
+        zeroAmount: 0,
+      });
+    }
+    // A mensalidade cancelada da anulada não impede a da certa no mesmo mês.
     expect(
-      previewGeneration(
+      preview(
+        "2026-12-01",
+        [wrong, right],
+        [{ id: "i1", subscriptionId: "wrong", studentId: "a1", status: "cancelled" }],
+      ).toCreate,
+    ).toBe(1);
+  });
+
+  it("mensalidade cancelada: fica à parte, com o nome, e não conta como já gerada", () => {
+    const cancelled = {
+      id: "i1",
+      subscriptionId: "s1",
+      studentId: "a1",
+      status: "cancelled",
+    } as const;
+    expect(preview("2026-12-01", [c({})], [cancelled])).toMatchObject({
+      toCreate: 0,
+      alreadyGenerated: 0,
+      cancelled: [
+        { id: "a1", name: "Ana Fictícia", status: "active", moved: false, invoiceIds: ["i1"] },
+      ],
+    });
+    // Cancelada duas vezes no mês: as duas vão na confirmação, e a de outra ligação não.
+    expect(
+      preview(
         "2026-12-01",
         [c({})],
-        [{ subscriptionId: "s1", studentId: "a1", status: "cancelled" }],
-      ),
-    ).toEqual({ toCreate: 0, alreadyGenerated: 1, zeroAmount: 0 });
+        [cancelled, { ...cancelled, id: "i2" }, { ...cancelled, id: "i3", subscriptionId: "s0" }],
+      ).cancelled[0]?.invoiceIds,
+    ).toEqual(["i1", "i2"]);
+    // Gerada de novo: a não cancelada é a que vale.
     expect(
-      previewGeneration(
+      preview("2026-12-01", [c({})], [cancelled, { ...cancelled, id: "i2", status: "open" }]),
+    ).toMatchObject({ toCreate: 0, alreadyGenerated: 1, cancelled: [] });
+    // Outra ligação do aluno já cobrou o mês.
+    expect(
+      preview(
         "2026-12-01",
         [c({ subscriptionId: "s9" })],
-        [{ subscriptionId: "s1", studentId: "a1", status: "open" }],
+        [{ id: "i1", subscriptionId: "s1", studentId: "a1", status: "open" }],
       ).alreadyGenerated,
     ).toBe(1);
+    // Hoje com bolsa: não há o que gerar de novo.
+    expect(preview("2026-12-01", [c({ discountKind: "scholarship" })], [cancelled])).toMatchObject({
+      zeroAmount: 1,
+      cancelled: [],
+    });
+  });
+
+  // Os mesmos casos do pgTAP 54, seção A.
+  it.each([
+    ["o dia já passou", "2027-03-01", "2027-03-22", {}, 1],
+    ["começa hoje", "2027-03-01", "2027-03-22", { startsOn: "2027-03-22", dueDay: 5 }, 1],
+    ["vence hoje", "2027-03-01", "2027-03-22", { dueDay: 22 }, 1],
+    ["vence amanhã", "2027-03-01", "2027-03-22", { dueDay: 23 }, 0],
+    ["dia 31 num mês curto, no último dia", "2027-02-01", "2027-02-28", { dueDay: 31 }, 1],
+    ["dia 31 num mês curto, na véspera", "2027-02-01", "2027-02-27", { dueDay: 31 }, 0],
+    ["começa depois de hoje", "2027-03-01", "2027-03-22", { startsOn: "2027-03-25", dueDay: 5 }, 0],
+    ["mês seguinte", "2027-04-01", "2027-03-22", {}, 0],
+    ["mês que já passou mantém a data", "2027-02-01", "2027-03-22", {}, 0],
+  ] as const)("vencimento: %s", (_name, competence, today, over, moved) => {
+    expect(preview(competence, [c(over)], [], { today })).toMatchObject({ toCreate: 1, moved });
+  });
+
+  it("o vencimento novo é hoje + 7, mesmo no mês seguinte; a cancelada diz se a dela muda", () => {
+    const result = preview(
+      "2026-12-01",
+      [c({}), c({ subscriptionId: "s2", studentId: "a2" })],
+      [{ id: "i2", subscriptionId: "s2", studentId: "a2", status: "cancelled" }],
+      { today: "2026-12-28" },
+    );
+    expect(result).toMatchObject({ toCreate: 1, moved: 1, movedDueOn: "2027-01-04" });
+    expect(result.cancelled[0]?.moved).toBe(true);
+  });
+
+  it("quem saiu entra na conta e é citado, por nome; experimental e afastado não", () => {
+    const people = (
+      [
+        ["a1", "Zeca Inativo", "inactive"],
+        ["a2", "Átila Cancelado", "cancelled"],
+        ["a3", "Bia Afastada", "on_leave"],
+        ["a4", "Caio Experimental", "experimental"],
+      ] as const
+    ).map(([studentId, studentName, studentStatus]) =>
+      c({ subscriptionId: studentId, studentId, studentName, studentStatus }),
+    );
+    const result = preview("2026-12-01", people, []);
+    expect(result.toCreate).toBe(4);
+    expect(result.left).toEqual([
+      { id: "a2", name: "Átila Cancelado", status: "cancelled" },
+      { id: "a1", name: "Zeca Inativo", status: "inactive" },
+    ]);
   });
 });
 
@@ -218,6 +331,7 @@ describe("formulários do financeiro", () => {
       PAYMENT_ERROR_FIELDS,
       CANCEL_ERROR_FIELDS,
       REVERSE_ERROR_FIELDS,
+      VOID_ERROR_FIELDS,
       subscriptionErrorFields("percent"),
     ];
     for (const map of maps) {
@@ -227,9 +341,16 @@ describe("formulários do financeiro", () => {
     }
   });
 
+  it("textos da anulação: a sobreposição mostra a saída e o motivo não fala em cancelar", () => {
+    expect(FINANCE_MESSAGES.subscriptionOverlap).toContain("anule a ligação errada");
+    expect(FINANCE_MESSAGES.voidReasonRequired).toBe(
+      "Informe o motivo da anulação (de 3 a 300 caracteres).",
+    );
+  });
+
   it("mensagem de geração no singular, no plural e quando nada falta", () => {
     expect(generatedMessage(0, "2026-12-01")).toBe(
-      "Nenhuma mensalidade nova: as de dezembro de 2026 já estavam geradas.",
+      "Nenhuma mensalidade nova: não havia nada a gerar em dezembro de 2026.",
     );
     expect(generatedMessage(1, "2026-12-01")).toBe("1 mensalidade gerada para dezembro de 2026.");
     expect(generatedMessage(12, "2027-01-01")).toBe(

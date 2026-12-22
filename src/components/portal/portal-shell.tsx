@@ -7,12 +7,14 @@ import { Logo } from "@/components/brand/logo";
 
 import { PortalTabs } from "./portal-tabs";
 import { StudentSwitcher, type SwitcherStudent } from "./student-switcher";
+import { PORTAL_TERMS_PATH } from "./terms";
 import { WelcomeNotice } from "./welcome-notice";
 
 /**
  * Moldura do portal do aluno e do responsável (ref-v2-04, mobile primeiro): no topo, o logotipo,
  * o nome da academia, a conta e o "Sair"; embaixo, o seletor dos filhos (responsável com dois ou
- * mais) e as abas em pílulas. Sem barra lateral: o portal é pequeno e vive no celular.
+ * mais) e as abas em pílulas. No rodapé, os termos que a pessoa aceitou. Sem barra lateral: o portal
+ * é pequeno e vive no celular.
  * `tabs={false}` é a tela de espera do vínculo (sem abas, porque não há o que mostrar).
  */
 export function PortalShell({
@@ -92,6 +94,14 @@ export function PortalShell({
         </Suspense>
         {children}
       </main>
+      <footer className="mx-auto w-full max-w-6xl px-4 pb-6 sm:px-6 lg:px-8">
+        <Link
+          href={PORTAL_TERMS_PATH}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-sm text-sm font-semibold underline underline-offset-4 transition-colors duration-150 outline-none focus-visible:ring-3"
+        >
+          Termos e privacidade
+        </Link>
+      </footer>
     </div>
   );
 }

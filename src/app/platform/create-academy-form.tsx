@@ -4,30 +4,42 @@ import { useActionState, useState } from "react";
 
 import { CopyField } from "@/components/copy-field";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
-import { createAcademyAction } from "@/features/platform/actions";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { createAcademyAction, type CreateAcademyState } from "@/features/platform/actions";
+import { initialActionState, settledAction } from "@/lib/forms";
 import { suggestSlug } from "@/lib/validations/schemas";
 
-type State = ActionState<{ inviteUrl: string; ownerEmail: string }>;
+import { useReplacedInvites } from "./replaced-invites";
 
 export function CreateAcademyForm() {
-  const [state, action] = useActionState<State, FormData>(
+  const [state, action] = useActionState<CreateAcademyState, FormData>(
     settledAction(createAcademyAction, ["name", "slug", "ownerEmail"]),
     initialActionState,
   );
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
+  const { replaced } = useReplacedInvites();
+  const created = state.status === "success" ? state.data : undefined;
+  const linkReplaced = created !== undefined && replaced.includes(created.academyId);
   const formKey = state.status === "success" ? state.data?.inviteUrl : "form";
 
   return (
     <div className="grid gap-4">
-      <FormMessage state={state} />
-      {state.status === "success" && state.data ? (
-        <CopyField
-          label={`Convite de dono para ${state.data.ownerEmail}`}
-          value={state.data.inviteUrl}
-        />
-      ) : null}
+      {linkReplaced ? (
+        <p role="status" className="text-muted-foreground text-sm text-pretty">
+          Você pediu outro convite para a academia que acabou de criar. O link que estava aqui pode
+          não valer mais: use o mais novo, em “Donos que ainda não entraram”.
+        </p>
+      ) : (
+        <>
+          <FormMessage state={state} />
+          {created ? (
+            <CopyField
+              label={`Convite de dono para ${created.ownerEmail}`}
+              value={created.inviteUrl}
+            />
+          ) : null}
+        </>
+      )}
       <form key={formKey} action={action} className="grid gap-4" noValidate>
         <Field
           name="name"

@@ -10,7 +10,8 @@ import { StatusPill } from "@/components/app/status-pill";
 import { BeltChip } from "@/components/students/belt-chip";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
-import { listInstructors, listLinkableMembers } from "@/lib/data/students";
+import { listInstructors } from "@/lib/data/instructors";
+import { listLinkableMembers } from "@/lib/data/students";
 import { can, ROLE_LABELS } from "@/lib/permissions/roles";
 
 import { CreateInstructorForm, EditInstructorForm, type MemberOption } from "./instructor-forms";
@@ -82,6 +83,7 @@ export default async function InstructorsPage({
       {instructors.length > 0 ? (
         <section aria-label="Números dos professores" className="grid gap-4 sm:grid-cols-2">
           <StatCard
+            headingLevel={2}
             title="Professores ativos"
             icon={<GraduationCap />}
             tone="navy"
@@ -89,6 +91,7 @@ export default async function InstructorsPage({
             support={`de ${count(instructors.length, "professor cadastrado", "professores cadastrados")}`}
           />
           <StatCard
+            headingLevel={2}
             title="Com acesso ao painel"
             icon={<UserCheck />}
             tone="purple"
@@ -113,7 +116,7 @@ export default async function InstructorsPage({
         <CardContent>
           {instructors.length === 0 ? (
             <div className="flex flex-wrap items-center gap-4">
-              <Beltinho pose="duvida" decorative className="[--beltinho-size:5.5rem]" />
+              <Beltinho pose="duvida" decorative small className="[--beltinho-size:5.5rem]" />
               <p className="text-muted-foreground min-w-0 flex-1 basis-56 text-base">
                 Nenhum professor cadastrado ainda.
                 {canManage ? " Cadastre o primeiro abaixo." : null}
@@ -162,6 +165,7 @@ export default async function InstructorsPage({
                           <EditInstructorForm
                             slug={academy.slug}
                             instructorId={i.id}
+                            updatedAt={i.updatedAt}
                             values={{
                               fullName: i.fullName,
                               belt: i.belt ?? "",
@@ -189,7 +193,7 @@ export default async function InstructorsPage({
       </Card>
 
       {canManage ? (
-        <Card id="cadastrar-professor" className="scroll-mt-24 xl:max-w-3xl">
+        <Card id="cadastrar-professor" className="scroll-mt-6 xl:max-w-3xl">
           <CardHeader>
             <CardTitle>
               <h2 className={h2}>Cadastrar professor</h2>

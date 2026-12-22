@@ -119,9 +119,9 @@ export async function uploadSpreadsheet(page: Page, csv: string, fileName = "alu
   await submit.click();
 }
 
-/** A seção da prévia (etapa 3). */
-export function previewSection(page: Page): Locator {
-  return card(page, "3. Conferir e importar");
+/** A seção da prévia: etapa 3, ou 4 quando a planilha traz turma ou plano. */
+export function previewSection(page: Page, step: 3 | 4 = 3): Locator {
+  return card(page, `${step}. Conferir e importar`);
 }
 
 /** A linha N da prévia ou do resultado. */

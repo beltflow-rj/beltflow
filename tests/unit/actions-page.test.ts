@@ -1,0 +1,152 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AlertItem } from "@/lib/actions/domain";
+import type { AcademyRole } from "@/lib/permissions/roles";
+
+// Revisão antes do piloto: o professor convidado pela Equipe entra sem a ficha de professor ligada ao
+// acesso, e o banco, sem saber quais são as turmas dele, não manda nenhuma ausência. A tela Ações
+// dizia "Tudo em dia por aqui"; agora diz o que falta e a quem pedir.
+
+const ACADEMY = {
+  id: "11111111-0000-4000-8000-000000000001",
+  name: "Academia Sintética",
+  slug: "academia-a",
+};
+const MEMBERSHIP = "99999999-0000-4000-8000-000000000001";
+
+const mocks = vi.hoisted(() => ({
+  role: "instructor" as string,
+  linked: false,
+  alerts: [] as unknown[],
+  /** De quem a página perguntou a ficha: [academia, vínculo]. */
+  asked: [] as unknown[][],
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
+    createElement("a", { href, ...props }, children),
+  useLinkStatus: () => ({ pending: false }),
+}));
+vi.mock("@/lib/data/academies", () => ({
+  requireAcademy: async () => ({
+    academy: ACADEMY,
+    membership: { id: MEMBERSHIP, role: mocks.role, permissions: [] },
+  }),
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+}));
+vi.mock("@/lib/data/actions", () => ({
+  refreshAlerts: async () => null,
+  refreshGraduationAlerts: async () => null,
+  listAlerts: async () => mocks.alerts,
+  getMessageTemplates: async () => ({}),
+  hasInstructorProfile: async (...args: unknown[]) => {
+    mocks.asked.push(args);
+    return mocks.linked;
+  },
+}));
+vi.mock("@/features/actions/actions", () => {
+  const action = async () => ({ status: "idle" });
+  return { actOnAlertAction: action, dismissAlertAction: action, snoozeAlertAction: action };
+});
+
+const { default: ActionsPage } = await import("@/app/app/[academySlug]/actions/page");
+
+/** Certificado pendente: o professor vê este tipo com ou sem a ficha ligada. */
+const certificate = {
+  id: "aaaaaaaa-0000-4000-8000-000000000001",
+  kind: "certificate_pending",
+  status: "open",
+  subjectType: "graduation",
+  subjectId: "bbbbbbbb-0000-4000-8000-000000000001",
+  studentId: "22222222-0000-4000-8000-000000000001",
+  subjectName: "Ana (fictícia)",
+  openedAt: "2026-12-15T12:00:00Z",
+  snoozedUntil: null,
+  details: { days: 9, graduatedOn: "2026-12-06" },
+  contact: null,
+  lastAction: null,
+} as unknown as AlertItem;
+
+const open = async (search: Record<string, string> = {}) =>
+  renderToStaticMarkup(
+    await ActionsPage({
+      params: Promise.resolve({ academySlug: ACADEMY.slug }),
+      searchParams: Promise.resolve(search),
+    }),
+  )
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[\s\u00a0]+/g, " ")
+    .trim();
+
+const MISSING =
+  "Seu cadastro de professor ainda não está ligado ao seu acesso, então as ausências dos seus alunos não aparecem aqui. Peça ao dono ou a um administrador para ligar em Professores.";
+const ALL_CLEAR = /tudo em dia|nada pedindo ação/i;
+
+beforeEach(() => {
+  mocks.role = "instructor";
+  mocks.linked = false;
+  mocks.alerts = [];
+  mocks.asked = [];
+});
+
+describe("professor sem a ficha ligada ao acesso", () => {
+  it("lista vazia: diz o que falta e a quem pedir, e nunca que está tudo em dia", async () => {
+    const seen = await open();
+    expect(seen).toContain(MISSING);
+    expect(seen).toContain("Falta ligar o seu cadastro de professor");
+    expect(seen).not.toMatch(ALL_CLEAR);
+    expect(seen).not.toContain("Você vê as ausências");
+  });
+
+  it("com aviso de outro tipo: conta o que há e continua dizendo o que falta", async () => {
+    mocks.alerts = [certificate];
+    const seen = await open();
+    expect(seen).toContain("1 aviso pedindo ação.");
+    expect(seen).toContain("Ana (fictícia)");
+    expect(seen).toContain(MISSING);
+  });
+
+  it("filtrando as ausências, o que falta também está na tela", async () => {
+    const seen = await open({ kind: "absence_short" });
+    expect(seen).toContain("Nada em “Sem treinar”.");
+    expect(seen).toContain(MISSING);
+    expect(seen).not.toMatch(ALL_CLEAR);
+  });
+
+  it("a ficha procurada é a do próprio vínculo, na academia da sessão", async () => {
+    await open();
+    expect(mocks.asked).toEqual([[ACADEMY.id, MEMBERSHIP]]);
+  });
+});
+
+describe("quem vê tudo o que lhe cabe", () => {
+  it("professor com a ficha ligada e nada aberto: tudo em dia", async () => {
+    mocks.linked = true;
+    const seen = await open();
+    expect(seen).toContain("Nada pedindo ação agora.");
+    expect(seen).toContain("Você vê as ausências dos alunos das suas turmas");
+    expect(seen).toContain("Tudo em dia por aqui");
+    expect(seen).not.toContain("Falta ligar");
+  });
+
+  it.each<AcademyRole>(["owner", "admin", "financial"])(
+    "%s não depende de ficha de professor: nem é perguntado",
+    async (role) => {
+      mocks.role = role;
+      const seen = await open();
+      expect(seen).toContain("Tudo em dia por aqui");
+      expect(seen).not.toContain("cadastro de professor");
+      expect(mocks.asked).toEqual([]);
+    },
+  );
+});

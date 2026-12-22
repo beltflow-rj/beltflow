@@ -13,6 +13,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Beltinho } from "@/components/app/beltinho";
+import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { FinanceSummaryView } from "@/components/finance/invoices/finance-summary";
 import { GenerateInvoices } from "@/components/finance/invoices/generate-invoices";
@@ -169,6 +170,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                   aria-label={`Mês anterior: ${formatCompetence(`${view.previous}-01`)}`}
                 >
                   <ChevronLeft aria-hidden />
+                  <LinkPending />
                 </Link>
               </Button>
             ) : (
@@ -199,6 +201,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                   aria-label={`Mês seguinte: ${formatCompetence(`${view.next}-01`)}`}
                 >
                   <ChevronRight aria-hidden />
+                  <LinkPending />
                 </Link>
               </Button>
             ) : (
@@ -209,9 +212,13 @@ export default async function FinancePage({ params, searchParams }: Props) {
             <CalendarDays aria-hidden />
             Ver mês
           </Button>
+          <FormPending />
           {view.isCurrent ? null : (
             <Button asChild variant="ghost" className="h-11 rounded-full px-4">
-              <Link href={href({ month: currentMonth })}>Voltar ao mês atual</Link>
+              <Link href={href({ month: currentMonth })}>
+                Voltar ao mês atual
+                <LinkPending />
+              </Link>
             </Button>
           )}
         </Form>
@@ -254,6 +261,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           month={view.month}
           monthLabel={monthLabel}
           preview={previewValue}
+          past={view.competence < settings.currentCompetence}
         />
       ) : null}
 
@@ -316,7 +324,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                       className={cn(
                         "flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors duration-150",
                         active
-                          ? "bg-brand text-white"
+                          ? "bg-brand text-primary-foreground"
                           : "bg-muted/70 text-foreground hover:bg-brand-soft",
                       )}
                     >
@@ -325,12 +333,13 @@ export default async function FinancePage({ params, searchParams }: Props) {
                         <span
                           className={cn(
                             "min-w-6 rounded-full px-1.5 text-center text-xs font-bold tabular-nums",
-                            active ? "bg-white/20" : "bg-card",
+                            active ? "bg-primary-foreground/20" : "bg-card",
                           )}
                         >
                           {count}
                         </span>
                       )}
+                      <LinkPending />
                     </Link>
                   );
                 })}
@@ -345,6 +354,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 className="text-action-ink inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
               >
                 Limpar filtros
+                <LinkPending />
               </Link>
             </p>
           ) : null}
@@ -352,7 +362,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
         {empty ? (
           <div className="grid justify-items-center gap-1 border-t px-6 py-10 text-center">
-            <Beltinho pose="duvida" decorative className="[--beltinho-size:7rem]" />
+            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7rem]" />
             <p className="mt-2 font-bold">{empty.title}</p>
             <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{empty.text}</p>
             {empty.link === "plans" ? (
