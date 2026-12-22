@@ -19,7 +19,7 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr31`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
+**Trabalho local, sem push:** branch `chore/launch-rehearsal` (sai do `develop` em `3e0b17f`): ensaio do dia da subida, conserto do total no fim da restauração, texto do PR para o `main` e esta memória. Espera o "pode" para enviar.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -522,8 +522,8 @@
 
 **Pequenas, no código (nenhuma trava o piloto):**
 - três avisos de estrutura do axe (`docs/sprints/PRE_PILOT_REVIEW.md`): vistos em 22/12 e deixados como estão. O foco fica preso na folha aberta, os menus são do Radix e o nome do item é lido inteiro;
-- salvar um plano ou estender o teste no mesmo instante, em duas telas, ainda deixa passar um intervalo curto;
-- desfazer a chamada com a resposta perdida, fechar e recarregar deixa a linha em dúvida até o próximo retrato.
+- salvar um plano ou estender o teste no mesmo instante, em duas telas, ainda deixa passar um intervalo curto (visto em 22/12: raro demais para mexer no banco antes do piloto);
+- desfazer a chamada com a resposta perdida, fechar e recarregar deixa a linha em dúvida até o próximo retrato (visto em 22/12: raro demais para mexer no banco antes do piloto).
 
 **Riscos:**
 - as revisões foram feitas por agentes; a revisão humana de segurança continua pendente;
@@ -597,3 +597,4 @@
 - **22/12/2026 (tarde):** "vamos dar um pause": este arquivo foi revisto por inteiro (estado de hoje na seção 0, Git, ambiente, funcionalidades e pendências), porque várias seções ainda descreviam a semana da Sprint 03.
 - **22/12/2026 (tarde):** "Pode mergear o #30": PR #30 (memória) mergeado (`4aa9091`). "Siga": pendências pequenas na `fix/small-pending-items`, só local. O CI passa a rodar as sabotagens em paralelo, uma cópia do banco por grupo (as 1.036 pegas em 10m22s num banco isolado, só com o que o CI sobe e com 4 núcleos; uma atrás da outra, no GitHub, levavam 21m40s). O ganho no GitHub só dá para medir no primeiro PR. "Conferir faixas" vazia agora diz que inativo e cancelado aparecem quando voltarem.
 - **22/12/2026 (tarde):** "Pode mergear o #31": PR #31 (sabotagens do CI em paralelo e "Conferir faixas" vazia) mergeado (`3e0b17f`), CI verde. O job do banco caiu de 23m30s para 8m43s no GitHub, com os 29 grupos e as 1.036 sabotagens conferidos no registro.
+- **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
