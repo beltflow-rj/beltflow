@@ -9,9 +9,17 @@ export const LOCAL_PUBLISHABLE_KEY: string;
 export const PRODUCTION_SITE_URL: string;
 export function checkCloudEnv(
   env: Record<string, string | undefined>,
-  expected?: { projectRef?: string; siteUrl?: string; localSecretKeySha256?: string },
+  expected?: {
+    projectRef?: string;
+    siteUrl?: string;
+    preview?: boolean;
+    localSecretKeySha256?: string;
+  },
 ): Required<CheckResult>[];
+export function isProjectRef(value: string | undefined): boolean;
+export function linkedProjectRef(): string | undefined;
 export function parseMigrationList(output: string): MigrationList;
+export function cliErrorMessage(output: unknown): string;
 export function checkMigrations(
   listed: MigrationList,
   repoVersions: string[],
@@ -21,3 +29,5 @@ export function checkSecurityHeaders(
   headers: Record<string, string>,
   opts: { https: boolean },
 ): CheckResult[];
+export function leadProbeFields(html: string): Record<string, string>;
+export function checkLeadProbe(status: number, body: string): { ok: boolean; why: string };

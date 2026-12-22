@@ -2,27 +2,29 @@
 // Sprint 10b (P5): cópia dos DADOS do banco da NUVEM (o projeto ligado com `supabase link`), no
 // mesmo formato do scripts/backup-local.mjs, para conferir que o backup se restaura de verdade.
 //
-// Uso (no terminal do fundador; o CLI pede a senha do banco ali):
+// Uso (no terminal do fundador, depois de `npx supabase login` e `npx supabase link`):
 //   node scripts/backup-cloud.mjs [pasta]
 //   node scripts/backup-cloud.mjs [pasta] --from-local   (ensaio contra o banco LOCAL, para os testes)
 //
-// A senha nunca passa por argumento nem é impressa: o CLI do Supabase pede no terminal (ou lê
-// SUPABASE_DB_PASSWORD, se existir; não a defina digitando no PowerShell, que guarda o histórico).
+// O CLI do Supabase não pede a senha do banco (conferido na versão 3.7.0): o login dele dá acesso ao
+// banco inteiro, a qualquer programa aberto no mesmo usuário do Windows. Quem fecha essa porta é o
+// logout, que o script lembra no fim.
 // A pasta tem de ficar dentro de backups/ ou fora do repositório (o script recusa outra).
 // Sem pasta, grava em backups/cloud-<aaaa-mm-ddThh-mm-ss>/ (a pasta backups/ fica fora do Git:
 // os dados ali são REAIS e ficam só nesta máquina; nunca mande o arquivo a ninguém nem a uma IA).
 //
 // O que grava (igual ao backup local, para o scripts/restore-local.mjs aceitar):
 //   data.sql  : só os dados (COPY), por `supabase db dump --remote --data-only --use-copy`;
-//   meta.json : a última migration do banco (pela lista do CLI) e a contagem de linhas de cada
-//               tabela, tirada do próprio data.sql (no banco da nuvem não há acesso direto aqui).
+//   meta.json : o ref do projeto copiado, a última migration do banco (pela lista do CLI) e a
+//               contagem de linhas de cada tabela, tirada do próprio data.sql (no banco da nuvem não
+//               há acesso direto aqui).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 import { countCopyRows } from "./lib/dump-counts.mjs";
 import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
-import { parseMigrationList } from "./lib/cloud-checks.mjs";
+import { linkedProjectRef, parseMigrationList } from "./lib/cloud-checks.mjs";
 
 const args = process.argv.slice(2);
 const fromLocal = args.includes("--from-local");
@@ -35,16 +37,27 @@ if (insideRepo && !(dir + sep).startsWith(resolve("backups") + sep)) {
   console.error("Grave o backup dentro de backups/ (fora do Git) ou fora do repositório.");
   process.exit(2);
 }
+// O projeto vai escrito nos comandos, na tela e no meta.json: a pasta pode ter sido religada ao
+// beltflow-dev, e uma variável SUPABASE_PROJECT_ID passaria na frente do projeto ligado.
+const projectRef = fromLocal ? undefined : linkedProjectRef();
+if (!fromLocal && !projectRef) {
+  console.error("A pasta não está ligada a nenhum projeto. Rode antes, no seu terminal:");
+  console.error("npx supabase login");
+  console.error("npx supabase link --project-ref <ref-do-beltflow-prod>");
+  process.exit(2);
+}
 mkdirSync(dir, { recursive: true });
 
 // O CLI do Supabase do projeto, sem shell (nenhum argumento passa por interpretação).
 const cli = supabaseCli();
 const supabase = (cliArgs, opts = {}) =>
   execFileSync(process.execPath, [cli, ...cliArgs], { encoding: "utf8", ...opts });
-const remote = fromLocal ? [] : ["--remote"];
+const remote = fromLocal ? [] : [`--remote=${projectRef}`];
 
 const dataFile = join(dir, "data.sql");
-say(`Copiando os dados ${fromLocal ? "do banco LOCAL (ensaio)" : "do banco da nuvem"} ...`);
+say(
+  `Copiando os dados ${fromLocal ? "do banco LOCAL (ensaio)" : `do projeto ${projectRef} da nuvem`} ...`,
+);
 supabase(["db", "dump", ...remote, "--data-only", "--use-copy", "-f", dataFile], {
   stdio: ["inherit", "inherit", "inherit"],
 });
@@ -52,8 +65,8 @@ supabase(["db", "dump", ...remote, "--data-only", "--use-copy", "-f", dataFile],
 const last = fromLocal
   ? lastMigration()
   : (parseMigrationList(
-      supabase(["migration", "list", "--remote", "--output-format", "json"], {
-        // A senha, se o CLI pedir de novo, é digitada no terminal (revisão da 10b, B7).
+      supabase(["migration", "list", ...remote, "--output-format", "json"], {
+        // Só a lista é capturada: o que o CLI perguntar é respondido no terminal (revisão da 10b, B7).
         stdio: ["inherit", "pipe", "inherit"],
       }),
     )
@@ -70,6 +83,7 @@ const counts = countCopyRows(readFileSync(dataFile, "utf8"));
 const meta = {
   created_at: new Date().toISOString(),
   source: fromLocal ? "local" : "cloud",
+  ...(projectRef ? { project_ref: projectRef } : {}),
   last_migration: last,
   counts,
 };
@@ -81,3 +95,7 @@ say(
   `Pronto: ${Object.keys(counts).length} tabelas com dados, ${rows} linhas, ${size} MB. Migration: ${last}.`,
 );
 say(`Para conferir no banco local (apaga o local): node scripts/restore-local.mjs "${dir}" --yes`);
+if (!fromLocal) {
+  say(`Projeto copiado: ${projectRef}. Confira que é o beltflow-prod.`);
+  say("Ao terminar, feche o acesso ao banco: npx supabase unlink e npx supabase logout.");
+}

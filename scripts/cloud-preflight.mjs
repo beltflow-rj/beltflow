@@ -2,16 +2,22 @@
 // Sprint 10b (P3): conferência ANTES de publicar o app na nuvem (docs/CLOUD_RUNBOOK.md).
 // Nunca imprime o valor de nenhuma variável: só o nome e se passou.
 //
-//   node scripts/cloud-preflight.mjs --env-file <arquivo> [--target remote|local] [--skip-migrations]
+//   node scripts/cloud-preflight.mjs --env-file <arquivo> [--preview <ref-do-beltflow-dev>]
+//                                    [--target remote|local] [--skip-migrations]
 //
-// 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as cinco obrigatórias existem e têm o
+// 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as seis obrigatórias existem e têm o
 //    formato da nuvem (https, chaves sb_publishable_/sb_secret_ que não são as do local, segredo do
-//    HMAC com 32+ caracteres); CSP_MODE e LEAD_ALLOW_FIXED_IP não existem; nenhum segredo com
-//    NEXT_PUBLIC_. O arquivo é o .env que você preencheu com as chaves da nuvem (fora do Git).
-// 2. Migrations: `supabase migration list` do projeto ligado (--target remote, o padrão; precisa do
-//    `supabase link` e da senha do banco em SUPABASE_DB_PASSWORD) ou do local (--target local). Todas
-//    as do repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As
-//    migrations vão ANTES do app (achado da revisão de segurança da Sprint 10c).
+//    HMAC com 32+ caracteres, chave do Next em base64); CSP_MODE e LEAD_ALLOW_FIXED_IP não existem;
+//    nenhum segredo com NEXT_PUBLIC_. O arquivo é o .env que você preencheu com as chaves da nuvem
+//    (fora do Git).
+// 2. Migrations: `supabase migration list` do projeto da nuvem (--target remote, o padrão; precisa do
+//    `supabase login`, e o CLI não pede a senha do banco) ou do local (--target local). Todas as do
+//    repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As migrations
+//    vão ANTES do app (achado da revisão de segurança da Sprint 10c).
+//
+// Sem --preview, o projeto conferido é o ligado pelo `supabase link`: o de produção. Com --preview, é
+// o das prévias, pelo ref, e a pasta CONTINUA ligada à produção: o cloud:backup copia o projeto
+// ligado, e religar ao beltflow-dev faria a cópia da semana sair do banco errado.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,6 +25,9 @@ import path from "node:path";
 import {
   checkCloudEnv,
   checkMigrations,
+  cliErrorMessage,
+  isProjectRef,
+  linkedProjectRef,
   migrationVersions,
   parseMigrationList,
   PRODUCTION_SITE_URL,
@@ -33,6 +42,7 @@ const envFile = option("--env-file");
 const target = option("--target") ?? "remote";
 const skipMigrations = args.includes("--skip-migrations");
 const preview = args.includes("--preview");
+const previewRef = option("--preview");
 
 if (!envFile) {
   console.error("Informe o arquivo com as variáveis da nuvem: --env-file <arquivo>.");
@@ -40,6 +50,12 @@ if (!envFile) {
 }
 if (!["remote", "local"].includes(target)) {
   console.error("--target precisa ser remote ou local.");
+  process.exit(2);
+}
+if (preview && !isProjectRef(previewRef)) {
+  console.error(
+    "Informe o projeto das prévias: --preview <ref-do-beltflow-dev>, o nome dele em https://<ref>.supabase.co.",
+  );
   process.exit(2);
 }
 
@@ -66,21 +82,26 @@ const report = (ok, what, why = "") => {
 };
 
 console.log("Variáveis de ambiente");
-// O projeto ligado pelo `supabase link` (o CLI guarda o ref em supabase/.temp/project-ref). No alvo
-// remoto, a URL do Supabase das variáveis tem de ser a desse projeto, e a URL do app a de produção
-// (sem --preview): chaves do beltflow-dev não passam por chaves da produção (revisão da 10b, M3).
-let projectRef;
-if (target === "remote") {
-  try {
-    projectRef = readFileSync(path.join("supabase", ".temp", "project-ref"), "utf8").trim();
-  } catch {
-    report(false, "projeto ligado", "rode antes `npx supabase link --project-ref <ref>`");
-  }
+// No alvo remoto, a URL do Supabase das variáveis tem de ser a do projeto conferido, e a URL do app a
+// de produção (sem --preview): chaves do beltflow-dev não passam por chaves da produção (revisão da
+// 10b, M3). Com --preview, o ref informado não pode ser o do projeto ligado, e sem projeto ligado
+// não há como saber que ele não é o de produção.
+const linkedRef = target === "remote" ? linkedProjectRef() : undefined;
+if (target === "remote" && !linkedRef) {
+  report(
+    false,
+    "projeto ligado",
+    "rode antes `npx supabase link --project-ref <ref-do-beltflow-prod>`",
+  );
+} else if (preview && target === "remote") {
+  report(
+    previewRef !== linkedRef,
+    "prévias separadas da produção",
+    "o ref de --preview é o do projeto ligado. Ou ele é o de produção, ou a pasta foi religada ao beltflow-dev: ligue de volta ao beltflow-prod",
+  );
 }
-const expected = {
-  ...(projectRef ? { projectRef } : {}),
-  ...(preview ? {} : { siteUrl: PRODUCTION_SITE_URL }),
-};
+const projectRef = preview ? previewRef : linkedRef;
+const expected = { projectRef, preview, siteUrl: preview ? undefined : PRODUCTION_SITE_URL };
 for (const { name, ok, why } of checkCloudEnv(readEnvFile(envFile), expected)) {
   report(ok, name, why);
 }
@@ -91,7 +112,8 @@ if (!skipMigrations) {
   let listed;
   try {
     // O CLI do Supabase do projeto (node_modules), sem shell, com a saída em JSON (a tabela também
-    // é lida, pelo cabeçalho). Sem SUPABASE_DB_PASSWORD, o próprio CLI pede a senha no terminal.
+    // é lida, pelo cabeçalho). Quem dá acesso ao banco é o `supabase login`. O ref vai escrito: sem
+    // ele, uma variável SUPABASE_PROJECT_ID passaria na frente do projeto ligado.
     const cli = path.join(process.cwd(), "node_modules", "supabase", "dist", "supabase.js");
     const out = execFileSync(
       process.execPath,
@@ -99,18 +121,24 @@ if (!skipMigrations) {
         cli,
         "migration",
         "list",
-        ...(target === "remote" ? ["--remote"] : []),
+        ...(target === "remote" ? [`--remote${projectRef ? `=${projectRef}` : ""}`] : []),
         "--output-format",
         "json",
       ],
       { encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
     );
     listed = parseMigrationList(out);
-  } catch {
+  } catch (error) {
+    // O CLI escreve a causa na saída que foi capturada aqui: sem repetir, ela sumiria.
+    const cause = cliErrorMessage(error?.stdout);
+    const hint =
+      target === "remote"
+        ? "você entrou com `npx supabase login`, na conta da BeltFlow?"
+        : "o Supabase local está no ar?";
     report(
       false,
       "supabase migration list",
-      "não consegui ler a lista (o projeto está ligado? a senha do banco está certa?)",
+      `não consegui ler a lista (${hint})${cause ? `. O CLI disse: ${cause}` : ""}`,
     );
   }
   if (listed) {

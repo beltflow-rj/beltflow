@@ -33,8 +33,9 @@ import { submitPublicLead } from "@/lib/public/lead-intake";
 //   a deduplicação (submit_public_lead, pela chave de serviço isolada
 //   em src/lib/public/lead-intake.ts). `rate_limited` vira o código `limite` (a mensagem do plano).
 // - A resposta nunca repete o que foi digitado (só um código) e vai com `Cache-Control: no-store`.
-//   Esta rota nunca registra o corpo nem o IP; o único log é a frase fixa
-//   "lead intake: no trusted client ip" (servidor de produção fora da Vercel, sem IP confiável).
+//   Esta rota nunca registra o corpo nem o IP. Quando a falha é do servidor (503), o log leva só uma
+//   frase fixa, para ela não ficar calada: sem o LEAD_IP_HMAC_SECRET, sem IP confiável (servidor
+//   de produção fora da Vercel), ou sem a chave de serviço ou o banco.
 // - Resposta: com JavaScript (`Accept: application/json` ou corpo JSON), JSON `{ ok: true }` ou
 //   `{ ok: false, error }`; sem JavaScript, 303 para `/a/<slug>/obrigado` ou de volta para
 //   `/a/<slug>?erro=<código>#agendar`. Os códigos são os de LEAD_ERROR_CODES (`dados`, `menor`,
@@ -73,7 +74,10 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (!fields) return failure(request, slug, mode, "dados", 400);
 
   const secret = leadIpSecret();
-  if (!secret) return failure(request, slug, mode, "falha", 503);
+  if (!secret) {
+    console.error("lead intake: no ip hmac secret");
+    return failure(request, slug, mode, "falha", 503);
+  }
 
   // Robô: a resposta é igual à do sucesso, e nada vai ao banco.
   if (looksAutomated(fields, Date.now(), secret)) return success(request, slug, mode);
@@ -102,6 +106,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     case "invalid":
       return failure(request, slug, mode, "dados", 400);
     default:
+      console.error("lead intake: service key missing or database unavailable");
       return failure(request, slug, mode, "falha", 503);
   }
 }
@@ -111,7 +116,10 @@ export async function POST(request: NextRequest, { params }: Params) {
  * `Content-Length` pode faltar ou mentir). `too_large` acima do limite; `null` se não for UTF-8
  * válido ou a leitura falhar.
  */
-async function readLimited(request: NextRequest, max: number): Promise<string | "too_large" | null> {
+async function readLimited(
+  request: NextRequest,
+  max: number,
+): Promise<string | "too_large" | null> {
   if (!request.body) return "";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
