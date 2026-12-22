@@ -42,6 +42,13 @@ export type MetricInfo = {
   /** O que o numerador e o denominador contam (para "12 de 30 presenças"). */
   numeratorLabel: string;
   denominatorLabel: string;
+  /** As palavras que mudam quando é 1 só ("1 virou aluno de 1 interessado do mês"). */
+  singular?: { numerator?: string; denominator?: string };
+  /**
+   * A frase inteira de quando não há o que contar no mês. Cada indicador tem a sua: montar com
+   * `denominatorLabel` repetia o mês ("Nenhum registro de interessados do mês no mês.").
+   */
+  emptyText: string;
   /** De onde vêm os registros. */
   source: string;
   /** Texto fixo "observação, não causa" (reengajamento e recebido após lembrete), ou null. */
@@ -59,10 +66,12 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     label: "Frequência",
     format: "percent",
     definition:
-      "Presenças divididas por presenças mais faltas, nas aulas não canceladas do mês (a regra da chamada).",
+      "Presenças divididas por presenças mais faltas, nas aulas do mês com a chamada fechada.",
     window: "Aulas do mês, no fuso da academia.",
     numeratorLabel: "presenças",
     denominatorLabel: "presenças e faltas",
+    singular: { numerator: "presença", denominator: "presença ou falta" },
+    emptyText: "Nenhuma presença ou falta em chamada fechada no mês.",
     source: "Chamadas das aulas do mês.",
     causalNote: null,
     higherIsBetter: true,
@@ -76,6 +85,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Mensalidades que vencem no mês.",
     numeratorLabel: "em aberto",
     denominatorLabel: "vencido no mês",
+    emptyText: "Nenhuma mensalidade venceu no mês.",
     source: "Mensalidades e pagamentos.",
     causalNote: null,
     higherIsBetter: false,
@@ -89,6 +99,8 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Interessados que chegaram no mês.",
     numeratorLabel: "viraram alunos",
     denominatorLabel: "interessados do mês",
+    singular: { numerator: "virou aluno", denominator: "interessado do mês" },
+    emptyText: "Nenhum interessado chegou no mês.",
     source: "Interessados do CRM e cadastro de alunos.",
     causalNote: null,
     higherIsBetter: true,
@@ -102,6 +114,8 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Quem estava ativo no primeiro dia do mês, olhado de novo no último.",
     numeratorLabel: "continuaram ativos",
     denominatorLabel: "ativos no início",
+    singular: { numerator: "continuou ativo", denominator: "ativo no início" },
+    emptyText: "Nenhum aluno estava ativo no início do mês.",
     source: "Situação dos alunos e o histórico de mudanças.",
     causalNote: null,
     higherIsBetter: true,
@@ -115,6 +129,9 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Ações registradas no mês; a volta conta até 14 dias depois da ação.",
     numeratorLabel: "voltaram a treinar",
     denominatorLabel: "avisos com ação",
+    singular: { numerator: "voltou a treinar", denominator: "aviso com ação" },
+    // "Entrou na conta": a ação com menos de 14 dias existe, mas ainda está em observação.
+    emptyText: "Nenhum aviso com ação entrou na conta do mês.",
     source: "Avisos de ausência, ações registradas e chamadas.",
     causalNote: CAUSAL_NOTE,
     higherIsBetter: true,
@@ -128,6 +145,8 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Lembretes registrados no mês; o pagamento conta até 14 dias depois.",
     numeratorLabel: "recebido",
     denominatorLabel: "mensalidades lembradas",
+    singular: { denominator: "mensalidade lembrada" },
+    emptyText: "Nenhuma mensalidade lembrada entrou na conta do mês.",
     source: "Avisos de mensalidade, ações registradas e pagamentos.",
     causalNote: CAUSAL_NOTE,
     higherIsBetter: true,
@@ -141,6 +160,7 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     window: "Graduações com data no mês.",
     numeratorLabel: "dentro dos critérios",
     denominatorLabel: "graduações aprovadas",
+    emptyText: "Nenhuma graduação aprovada no mês.",
     source: "Histórico de graduações.",
     causalNote: null,
     higherIsBetter: true,
@@ -149,11 +169,13 @@ export const METRIC_INFO: Record<ResultMetric, MetricInfo> = {
     metric: "new_enrollments",
     label: "Novas matrículas",
     format: "count",
-    definition: "Alunos que passaram a ativos no mês.",
-    window: "Mudanças para ativo dentro do mês.",
+    definition:
+      "Alunos que entraram no mês, pela data de matrícula da ficha (quem veio da planilha sem essa data não conta); quem era experimental, ou voltou depois de sair, conta no dia em que ficou ativo.",
+    window: "Entradas e voltas dentro do mês. A volta de afastamento não conta.",
     numeratorLabel: "novas matrículas",
     denominatorLabel: "",
-    source: "Situação dos alunos e o histórico de mudanças.",
+    emptyText: "Nenhuma matrícula nova no mês.",
+    source: "Data de matrícula, situação dos alunos e o histórico de mudanças.",
     causalNote: null,
     higherIsBetter: true,
   },
@@ -198,6 +220,11 @@ export function formatPercent(value: number): string {
   return `${PERCENT.format(value)}%`;
 }
 
+/** 3250 → "3.250". */
+export function formatCount(value: number): string {
+  return INTEGER.format(value);
+}
+
 /** O número principal do cartão. Sem denominador (nada a medir no mês): "—". */
 export function formatMetricValue(result: MetricResult): string {
   const info = METRIC_INFO[result.metric];
@@ -214,27 +241,26 @@ export function formatMetricValue(result: MetricResult): string {
 }
 
 /**
- * A linha de apoio com o denominador ("12 de 30 presenças e faltas"), ou null quando não há o que
- * dizer. Dinheiro em centavos no numerador do recebido após lembrete.
+ * A linha de apoio com o denominador ("12 presenças de 30 presenças e faltas"), a frase de "nada no
+ * mês" (`emptyText`), ou null quando o número já diz tudo (novas matrículas). Dinheiro em centavos.
  */
 export function formatMetricDetail(result: MetricResult): string | null {
   const info = METRIC_INFO[result.metric];
-  const n = result.numerator;
-  const d = result.denominator;
+  const n = result.numerator ?? 0;
+  if (info.format === "count") return n === 0 ? info.emptyText : null;
+  const d = result.denominator ?? 0;
+  if (d === 0) return info.emptyText;
+  const numeratorLabel = (n === 1 && info.singular?.numerator) || info.numeratorLabel;
+  const denominatorLabel = (d === 1 && info.singular?.denominator) || info.denominatorLabel;
   switch (info.format) {
     case "percent":
-      if (d === null || d === 0) return `Nenhum registro de ${info.denominatorLabel} no mês.`;
-      if (result.metric === "delinquency_rate")
-        return `${formatBRL(Math.round(n ?? 0))} ${info.numeratorLabel} de ${formatBRL(Math.round(d))} ${info.denominatorLabel}`;
-      return `${INTEGER.format(n ?? 0)} ${info.numeratorLabel} de ${INTEGER.format(d)} ${info.denominatorLabel}`;
+      return result.metric === "delinquency_rate"
+        ? `${formatBRL(Math.round(n))} ${numeratorLabel} de ${formatBRL(Math.round(d))} ${denominatorLabel}`
+        : `${INTEGER.format(n)} ${numeratorLabel} de ${INTEGER.format(d)} ${denominatorLabel}`;
     case "cents":
-      if (d === null || d === 0) return `Nenhuma mensalidade lembrada no mês.`;
-      return `${INTEGER.format(d)} ${d === 1 ? "mensalidade lembrada" : info.denominatorLabel}`;
+      return `${INTEGER.format(d)} ${denominatorLabel}`;
     case "split":
-      if (d === null || d === 0) return "Nenhuma graduação aprovada no mês.";
-      return `${INTEGER.format(n ?? 0)} ${info.numeratorLabel}`;
-    case "count":
-      return null;
+      return `${INTEGER.format(n)} ${numeratorLabel}`;
   }
 }
 

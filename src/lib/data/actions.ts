@@ -443,6 +443,26 @@ export async function getAlertSettings(academyId: string): Promise<AlertSettings
   return settings ?? DEFAULT_ALERT_SETTINGS;
 }
 
+/**
+ * O vínculo tem uma ficha de professor ativa ligada a ele? É a mesma ligação que diz ao banco quais
+ * são as turmas do professor (private.alert_viewer): sem ela, nenhuma ausência de aluno chega a ele.
+ */
+export async function hasInstructorProfile(
+  academyId: string,
+  membershipId: string,
+): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("instructors")
+    .select("id")
+    .eq("academy_id", academyId)
+    .eq("membership_id", membershipId)
+    .eq("active", true)
+    .limit(1);
+  if (error) throw new Error(ACTIONS_ERROR);
+  return (data ?? []).length > 0;
+}
+
 /** Os modelos de mensagem de cada tipo: o salvo pelo dono, ou o texto padrão do app. */
 export async function getMessageTemplates(
   academyId: string,

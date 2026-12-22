@@ -7,6 +7,7 @@ import {
   type BeltColor,
   formatDateBR,
   type GuardianRelationship,
+  isMinor,
   onlyDigits,
   RELATIONSHIP_LABELS,
 } from "@/lib/students/domain";
@@ -45,40 +46,105 @@ export type ImportField = {
   /** O nome da coluna no modelo e na tela. */
   label: string;
   required: boolean;
-  /** Outros nomes de coluna reconhecidos sozinhos (sem acento e sem maiúsculas). */
+  /**
+   * Outros nomes de coluna reconhecidos sozinhos, já sem acento, maiúscula nem pontuação
+   * (normalizeLabel). Nenhum nome pode servir a dois campos (tests/unit/import-columns.test.ts).
+   */
   aliases: readonly string[];
+  /** Nomes que só valem quando a planilha não tem nenhum dos outros. */
+  lastResort?: readonly string[];
 };
+
+// Os apelidos são as palavras da coluna com o dono dela: "Tel. mãe" é "tel" + "mae". Vale o nome
+// inteiro, nunca um pedaço: "Data de nascimento do responsável" não é a do aluno.
+const NAME_WORDS = ["nome", "nome completo"];
+const EMAIL_WORDS = ["email", "e mail"];
+const PHONE_WORDS = [
+  "telefone",
+  "tel",
+  "fone",
+  "celular",
+  "cel",
+  "whatsapp",
+  "telefone celular",
+  "telefone whatsapp",
+  "celular whatsapp",
+];
+const BIRTH_WORDS = [
+  "nascimento",
+  "nasc",
+  "data de nascimento",
+  "data do nascimento",
+  "data nascimento",
+  "data de nasc",
+  "data nasc",
+  "dt de nascimento",
+  "dt nascimento",
+  "dt de nasc",
+  "dt nasc",
+];
+const OF_STUDENT = ["", "do aluno", "aluno"];
+const OF_GUARDIAN = [
+  "do responsavel",
+  "responsavel",
+  "do responsavel legal",
+  "responsavel legal",
+  "do resp",
+  "resp",
+];
+
+const columnNames = (words: readonly string[], owners: readonly string[]): string[] =>
+  words.flatMap((word) => owners.map((owner) => `${word} ${owner}`.trim()));
 
 export const IMPORT_FIELDS: readonly ImportField[] = [
   {
     key: "full_name",
     label: "Nome completo",
     required: true,
-    aliases: ["nome", "nome do aluno", "aluno", "nome completo do aluno"],
+    aliases: [...columnNames(NAME_WORDS, OF_STUDENT), "aluno"],
   },
   {
     key: "birth_date",
     label: "Data de nascimento",
     required: true,
-    aliases: ["nascimento", "data nascimento", "data de nasc", "dt nascimento", "aniversario"],
+    aliases: [...columnNames(BIRTH_WORDS, OF_STUDENT), "aniversario"],
   },
   {
     key: "email",
     label: "E-mail",
     required: false,
-    aliases: ["email", "e mail", "email do aluno"],
+    aliases: columnNames(EMAIL_WORDS, OF_STUDENT),
   },
   {
     key: "phone",
     label: "Telefone",
     required: false,
-    aliases: ["celular", "whatsapp", "fone", "telefone do aluno", "tel"],
+    aliases: columnNames(PHONE_WORDS, OF_STUDENT),
   },
   {
     key: "enrolled_on",
     label: "Data de matrícula",
     required: false,
-    aliases: ["matricula", "data matricula", "inicio", "data de inicio", "desde"],
+    aliases: [
+      "data matricula",
+      "data da matricula",
+      "dt de matricula",
+      "dt da matricula",
+      "dt matricula",
+      "inicio",
+      "data de inicio",
+      "data inicio",
+      "dt de inicio",
+      "dt inicio",
+      "data de entrada",
+      "data entrada",
+      "data de ingresso",
+      "desde",
+      "aluno desde",
+    ],
+    // Sozinha, "Matrícula" pode ser a data. Ao lado da "Data de matrícula", é o número (é assim no
+    // arquivo de alunos que o próprio BeltFlow exporta).
+    lastResort: ["matricula"],
   },
   { key: "status", label: "Situação", required: false, aliases: ["status", "situacao do aluno"] },
   { key: "belt", label: "Faixa", required: false, aliases: ["faixa atual", "graduacao"] },
@@ -87,19 +153,19 @@ export const IMPORT_FIELDS: readonly ImportField[] = [
     key: "guardian_full_name",
     label: "Nome do responsável",
     required: false,
-    aliases: ["responsavel", "nome responsavel", "responsavel legal"],
+    aliases: [...columnNames(NAME_WORDS, OF_GUARDIAN), "responsavel", "responsavel legal", "resp"],
   },
   {
     key: "guardian_email",
     label: "E-mail do responsável",
     required: false,
-    aliases: ["email responsavel", "email do responsavel"],
+    aliases: columnNames(EMAIL_WORDS, OF_GUARDIAN),
   },
   {
     key: "guardian_phone",
     label: "Telefone do responsável",
     required: false,
-    aliases: ["telefone responsavel", "celular do responsavel", "whatsapp do responsavel"],
+    aliases: columnNames(PHONE_WORDS, OF_GUARDIAN),
   },
   {
     key: "guardian_relationship",
@@ -108,6 +174,19 @@ export const IMPORT_FIELDS: readonly ImportField[] = [
     aliases: ["parentesco do responsavel", "relacao", "grau de parentesco"],
   },
 ];
+
+/**
+ * As colunas da mãe e do pai ("Nome da mãe", "Tel. mãe", "Celular do pai"). Muitas planilhas não têm
+ * "Responsável": o responsável é um dos dois (withParentColumns escolhe).
+ */
+export const PARENT_COLUMN_NAMES = [
+  ["mae", "da mae"],
+  ["pai", "do pai"],
+].map((owners) => ({
+  guardian_full_name: [...columnNames(NAME_WORDS, owners), owners[0]!],
+  guardian_email: columnNames(EMAIL_WORDS, owners),
+  guardian_phone: columnNames(PHONE_WORDS, owners),
+}));
 
 export const IMPORT_FIELD_LABELS = Object.fromEntries(
   IMPORT_FIELDS.map((field) => [field.key, field.label]),
@@ -136,21 +215,73 @@ export function emptyMapping(): ColumnMapping {
 
 /**
  * Liga cada campo à coluna de mesmo nome (o rótulo do modelo ou um apelido, sem acento e sem
- * maiúsculas). Cada coluna serve a um campo só; a primeira que casar fica.
+ * maiúsculas). Cada coluna serve a um campo só; a primeira que casar fica. Sem as colunas do
+ * responsável, valem as da mãe ou as do pai.
  */
 export function autoMapColumns(headers: readonly string[]): ColumnMapping {
   const mapping = emptyMapping();
-  const used = new Set<number>();
   const normalized = headers.map(normalizeLabel);
-  for (const field of IMPORT_FIELDS) {
-    const names = [field.label, ...field.aliases].map(normalizeLabel);
-    const index = normalized.findIndex((header, i) => !used.has(i) && names.includes(header));
-    if (index >= 0) {
-      mapping[field.key] = index;
-      used.add(index);
-    }
+  const find = (names: readonly string[]): number | null => {
+    const index = normalized.findIndex((header) => names.includes(header));
+    return index >= 0 ? index : null;
+  };
+  for (const field of IMPORT_FIELDS)
+    mapping[field.key] =
+      find([normalizeLabel(field.label), ...field.aliases]) ?? find(field.lastResort ?? []);
+  return withParentColumns(mapping, find);
+}
+
+/**
+ * Completa o responsável com as colunas da mãe ou do pai, sem nunca juntar dados de duas pessoas: seria
+ * o telefone errado, ou o parentesco errado, na ficha de uma criança. Quando não dá para saber de quem é
+ * ("Responsável" ao lado de "Tel. mãe" e "Tel. pai"), a coluna fica sem ligar e a pessoa escolhe em
+ * "Ligar as colunas". O nome sem nenhum contato também fica de fora: o banco recusa responsável sem
+ * telefone nem e-mail, e sem responsável o menor entra inativo.
+ *
+ * "Parentesco" é o de quem está em "Responsável", que pode ser uma avó. Com essa coluna na planilha, ou o
+ * responsável é inteiro da mãe (ou do pai), sem o parentesco (o banco usa "Responsável legal"), ou as
+ * colunas dos dois não completam o que falta.
+ */
+function withParentColumns(
+  mapping: ColumnMapping,
+  find: (names: readonly string[]) => number | null,
+): ColumnMapping {
+  const hasName = mapping.guardian_full_name !== null;
+  const hasContact = mapping.guardian_phone !== null || mapping.guardian_email !== null;
+  if (hasName && hasContact) return mapping;
+  const parents = PARENT_COLUMN_NAMES.map((names) => ({
+    guardian_full_name: find(names.guardian_full_name),
+    guardian_phone: find(names.guardian_phone),
+    guardian_email: find(names.guardian_email),
+  }));
+  const hasRelationship = mapping.guardian_relationship !== null;
+  const named = parents.filter((p) => p.guardian_full_name !== null);
+  const reachable = parents.filter((p) => p.guardian_phone !== null || p.guardian_email !== null);
+  // Nome e contato da mesma pessoa. Com a mãe e o pai completos, quem vem primeiro na planilha.
+  const [complete] = named
+    .filter((p) => reachable.includes(p))
+    .sort((a, b) => (a.guardian_full_name ?? 0) - (b.guardian_full_name ?? 0));
+  if (complete) {
+    // O "E-mail do responsável" só completa quando não há outro nome de quem ele possa ser.
+    const generic = named.length === 1 && !hasRelationship ? mapping : emptyMapping();
+    return {
+      ...mapping,
+      guardian_full_name: complete.guardian_full_name,
+      guardian_phone: complete.guardian_phone ?? generic.guardian_phone,
+      guardian_email: complete.guardian_email ?? generic.guardian_email,
+      guardian_relationship: null,
+    };
   }
-  return mapping;
+  if (hasRelationship) return mapping;
+  // "Mãe" com "Telefone do responsável".
+  if (hasContact)
+    return named.length === 1
+      ? { ...mapping, guardian_full_name: named[0]!.guardian_full_name }
+      : mapping;
+  // "Responsável" com "Tel. mãe", ou só "Tel. mãe" (a prévia pede o nome).
+  return reachable.length === 1 && (hasName || named.length === 0)
+    ? { ...mapping, ...reachable[0]!, guardian_full_name: mapping.guardian_full_name }
+    : mapping;
 }
 
 /** Os campos obrigatórios que ficaram sem coluna. */
@@ -549,8 +680,9 @@ const text = (value: string | number | undefined) =>
  * Tudo o que dá para ver de errado numa linha sem o banco (UX-B3): o banco devolve um erro por
  * linha, e o mestre corrige um, envia de novo e só então vê o próximo. Aqui saem todos de uma vez.
  * O banco continua sendo quem decide: estas mensagens só completam a dele.
+ * `today`: o dia de hoje na academia (AAAA-MM-DD). Sem ele, a matrícula no futuro fica só com o banco.
  */
-export function importRowProblems(row: ImportRow): RowProblem[] {
+export function importRowProblems(row: ImportRow, today: string | null = null): RowProblem[] {
   const problems: RowProblem[] = [];
   const name = text(row.full_name);
   if (name === "") problems.push({ key: "import_name_invalid", message: "Falta o nome completo." });
@@ -577,7 +709,9 @@ export function importRowProblems(row: ImportRow): RowProblem[] {
       message: translateDbError({ message: "import_phone_invalid" }),
     });
   const enrolled = text(row.enrolled_on);
-  if (enrolled !== "" && !ISO_DAY.test(enrolled))
+  const beforeBirth = ISO_DAY.test(birth) && enrolled < birth;
+  const inFuture = today !== null && enrolled > today;
+  if (enrolled !== "" && (!ISO_DAY.test(enrolled) || beforeBirth || inFuture))
     problems.push({
       key: "import_enrolled_on_invalid",
       message: translateDbError({ message: "import_enrolled_on_invalid" }),
@@ -607,42 +741,51 @@ export function importRowProblems(row: ImportRow): RowProblem[] {
         message: "O grau precisa da faixa preenchida.",
       });
   }
+  // No adulto, o banco ignora as colunas do responsável. Sem saber a idade, confere.
+  const adult = today !== null && ISO_DAY.test(birth) && !isMinor(birth, today);
+  return adult ? problems : [...problems, ...guardianProblems(row)];
+}
+
+/** O responsável pela metade ou com um dado inválido (a mesma regra de public.import_students). */
+function guardianProblems(row: ImportRow): RowProblem[] {
+  const name = text(row.guardian_full_name);
+  const email = text(row.guardian_email);
+  const phone = text(row.guardian_phone);
   const relationship = text(row.guardian_relationship);
+  if (name === "" && email === "" && phone === "" && relationship === "") return [];
+  const messages: string[] = [];
+  if (name === "") messages.push("Falta o nome do responsável.");
+  if (email === "" && phone === "") messages.push("Falta o telefone ou o e-mail do responsável.");
   if (relationship !== "" && !RELATIONSHIP_CODES.has(relationship))
-    problems.push({
-      key: "import_guardian_invalid",
-      message: "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
-    });
-  const guardianEmail = text(row.guardian_email);
-  if (guardianEmail !== "" && !EMAIL.test(guardianEmail))
-    problems.push({ key: "import_guardian_invalid", message: "E-mail do responsável inválido." });
-  const guardianPhone = text(row.guardian_phone);
-  if (guardianPhone !== "" && !/^\d{10,11}$/.test(guardianPhone))
-    problems.push({
-      key: "import_guardian_invalid",
-      message: "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
-    });
-  return problems;
+    messages.push(
+      "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+    );
+  if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
+  if (phone !== "" && !/^\d{10,11}$/.test(phone))
+    messages.push("Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).");
+  return messages.map((message) => ({ key: "import_guardian_invalid", message }));
 }
 
 /**
- * As mensagens de erro de uma linha: a do banco primeiro (com "Falta..." quando o campo veio vazio)
- * e depois os outros problemas que a linha tem, sem repetir o mesmo assunto.
+ * As mensagens de erro de uma linha: a do banco primeiro (quando um campo veio vazio, "Falta..." no
+ * lugar dela) e depois os outros problemas que a linha tem, sem repetir o mesmo assunto. `today`: o
+ * de importRowProblems.
  */
 export function importRowMessages(
   row: ImportRow,
   result: Pick<ImportPreviewRow, "outcome" | "errorKey" | "errorMessage">,
+  today: string | null = null,
 ): string[] {
   if (result.outcome !== "error") return [];
-  const problems = importRowProblems(row);
-  const own = problems.find((p) => p.key === result.errorKey);
-  const missing =
-    own && own.message.startsWith("Falta") ? own.message : (result.errorMessage ?? null);
-  const messages = missing ? [missing] : [];
-  for (const problem of problems)
-    if (problem.key !== result.errorKey && !messages.includes(problem.message))
-      messages.push(problem.message);
-  return messages;
+  const problems = importRowProblems(row, today);
+  const own = problems.filter((p) => p.key === result.errorKey);
+  const others = problems.filter((p) => p.key !== result.errorKey);
+  const messages = own.some((p) => p.message.startsWith("Falta"))
+    ? own.map((p) => p.message)
+    : result.errorMessage
+      ? [result.errorMessage]
+      : [];
+  return [...new Set([...messages, ...others.map((p) => p.message)])];
 }
 
 // ---------------------------------------------------------------------------- o que a prévia mostra
@@ -703,6 +846,42 @@ export function degreeWarning(row: ImportRow, maxDegrees: BeltMaxDegrees): strin
     : `${BELT_LABELS[belt]} vai até o ${max}º grau na sua regra. Confira.`;
 }
 
+/**
+ * O aviso da prévia para quem entra sem data de matrícula: o banco usa a data de hoje, mas, como quase
+ * sempre é aluno antigo, ele não conta em "Novas matrículas" (decisão R8). Só entra no aviso quem vai
+ * ser criado (linha pulada ou com erro, não). `linked`: a data de matrícula tem uma coluna da planilha
+ * ligada a ela.
+ */
+export function missingEnrollmentNotice(
+  rows: readonly ImportRow[],
+  results: readonly Pick<ImportPreviewRow, "rowNumber" | "outcome">[],
+  linked: boolean,
+): string | null {
+  const undated = results.filter(
+    (r) =>
+      (r.outcome === "create" || r.outcome === "create_inactive_minor") &&
+      text(rows[r.rowNumber - 1]?.enrolled_on) === "",
+  );
+  if (undated.length === 0) return null;
+  // Experimental conta no dia em que vira ativo, com ou sem data de matrícula na planilha.
+  const trial = undated.filter(
+    (r) => r.outcome === "create" && text(rows[r.rowNumber - 1]?.status) === "experimental",
+  ).length;
+  const one = undated.length === 1;
+  const sentences = [
+    `${one ? "1 linha está" : `${undated.length.toLocaleString("pt-BR")} linhas estão`} sem data de matrícula.`,
+    `${one ? "O aluno entra" : "Os alunos entram"} com a data de hoje${
+      trial === undated.length
+        ? ` e ${one ? "conta como matrícula nova quando virar ativo" : "contam como matrículas novas quando virarem ativos"}`
+        : `, mas não ${one ? "conta como matrícula nova" : "contam como matrículas novas"} em Resultados`
+    }.`,
+    `Se a data é outra, ${linked ? "preencha" : "ligue a coluna da data ou preencha"} na planilha e envie de novo.`,
+  ];
+  if (trial > 0 && trial < undated.length)
+    sentences.push("Quem entra experimental conta quando virar ativo.");
+  return sentences.join(" ");
+}
+
 // ---------------------------------------------------------------------------- arquivos
 export const IMPORT_TEMPLATE_FILENAME = "modelo-importacao-alunos.csv";
 export const IMPORT_TEMPLATE_MIME = "text/csv;charset=utf-8";
@@ -723,13 +902,15 @@ export const IMPORT_RESULT_FILENAME = "resultado-importacao-alunos.csv";
 /**
  * O resultado para "Baixar o resultado": a linha da planilha (como no Excel), o nome, a data de
  * nascimento, o que aconteceu e os motivos do erro. `done`: depois de gravar (os rótulos no
- * passado). `lines[i]`: a linha da planilha de rows[i] (sem ela, a linha 1 é o cabeçalho).
+ * passado). `lines[i]`: a linha da planilha de rows[i] (sem ela, a linha 1 é o cabeçalho). `today`: o
+ * de importRowProblems.
  */
 export function importResultCsv(
   rows: readonly ImportRow[],
   preview: readonly ImportPreviewRow[],
   done: boolean,
   lines: readonly number[] = [],
+  today: string | null = null,
 ): string {
   const lineOf = (rowNumber: number) => lines[rowNumber - 1] ?? rowNumber + 1;
   return toCsv(
@@ -742,7 +923,7 @@ export function importResultCsv(
         typeof row.full_name === "string" ? row.full_name : "",
         ISO_DAY.test(birth) ? formatDateBR(birth) : birth,
         importRowLabel(result, done, lineOf),
-        importRowMessages(row, result).join(" "),
+        importRowMessages(row, result, today).join(" "),
       ];
     }),
   );

@@ -123,10 +123,14 @@ language sql as $$
   insert into public.attendance (academy_id, session_id, student_id, status)
   select s.academy_id, p_session, s.id, p_status::public.attendance_status from public.students s where s.id = pg_temp.id(p_student)
   returning id $$;
+-- O aviso de ausência só abre para quem perdeu aula (20270101000600): a de 10/06 é a que o curto perdeu
+-- e a de 04/05, a que o aluno de B perdeu.
 insert into ids values ('p_0601', pg_temp.sess('t_prof', '2026-06-01')), ('p_0605', pg_temp.sess('t_prof', '2026-06-05')),
-  ('p_0607', pg_temp.sess('t_prof', '2026-06-07')), ('o_0501', pg_temp.sess('t_outra', '2026-05-01')),
+  ('p_0607', pg_temp.sess('t_prof', '2026-06-07')), ('p_0610', pg_temp.sess('t_prof', '2026-06-10')),
+  ('o_0501', pg_temp.sess('t_outra', '2026-05-01')),
   ('o_0525', pg_temp.sess('t_outra', '2026-05-25')), ('o_0612', pg_temp.sess('t_outra', '2026-06-12')),
-  ('o_0510x', pg_temp.sess('t_outra', '2026-05-10', true)), ('b_0501', pg_temp.sess('t_b', '2026-05-01'));
+  ('o_0510x', pg_temp.sess('t_outra', '2026-05-10', true)), ('b_0501', pg_temp.sess('t_b', '2026-05-01')),
+  ('b_0504', pg_temp.sess('t_b', '2026-05-04'));
 insert into ids values
   ('a_short_0601', pg_temp.mark(pg_temp.id('p_0601'), 's_short', 'present')),
   ('a_minor_0601', pg_temp.mark(pg_temp.id('p_0601'), 's_minor', 'present')),
@@ -134,6 +138,7 @@ insert into ids values
   ('a_optout', pg_temp.mark(pg_temp.id('p_0605'), 's_optout', 'present')),
   ('a_short_0605', pg_temp.mark(pg_temp.id('p_0605'), 's_short', 'absent')),
   ('a_short_0607', pg_temp.mark(pg_temp.id('p_0607'), 's_short', 'present')),
+  ('a_short_0610', pg_temp.mark(pg_temp.id('p_0610'), 's_short', 'absent')),
   ('a_leave', pg_temp.mark(pg_temp.id('o_0501'), 's_leave', 'present')),
   ('a_exp', pg_temp.mark(pg_temp.id('o_0501'), 's_exp', 'present')),
   ('a_archived', pg_temp.mark(pg_temp.id('o_0501'), 's_archived', 'present')),
@@ -249,7 +254,7 @@ select is_empty($$ select table_name::text from information_schema.role_table_gr
   'A7: nada para o anon nas tabelas novas');
 select col_default_is('public', 'students', 'contact_opt_out', 'false', 'A8: students.contact_opt_out nasce falso');
 select col_default_is('public', 'guardians', 'contact_opt_out', 'false', 'A9: guardians.contact_opt_out nasce falso');
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('refresh_academy_alerts', 'list_alerts', 'alert_counts', 'get_alert',
              'alert_history', 'act_on_alert', 'snooze_alert', 'dismiss_alert', 'save_alert_settings', 'save_message_template',
@@ -585,7 +590,9 @@ select is(pg_temp.run(), 1, 'F15: o pagamento estornado reabre o aviso da mensal
 select is((select status from public.alerts where id = pg_temp.id('al_overdue')), 'open', 'F16: aberto de novo, sem evidência');
 select results_eq(format('select kind collate "default" from public.alert_events where alert_id = %L order by kind', pg_temp.id('al_overdue')),
   $$ values ('action'), ('auto_close'), ('opened'), ('reopen') $$, 'F17: o histórico guarda abertura, ação, fechamento e reabertura');
--- Episódio novo: o curto some de novo (última presença 14/06; em 22/06 são 8 dias).
+-- Episódio novo: o curto some de novo (última presença 14/06; em 22/06 são 8 dias, e ele perdeu a de 17/06).
+insert into ids select 'p_0617', pg_temp.sess('t_prof', '2026-06-17');
+insert into ids select 'a_short_0617', pg_temp.mark(pg_temp.id('p_0617'), 's_short', 'absent');
 select is((select count(*)::int from public.alerts where student_id = pg_temp.id('s_short') and kind like 'absence%'), 1,
   'F18: antes, um aviso de ausência do curto (fechado)');
 select ok(pg_temp.run('2026-06-22') > 0, 'F19: uma semana depois');
@@ -717,8 +724,10 @@ select is((select count(*)::int from public.audit_logs where entity in ('student
   'I13: cada mudança de verdade entra no histórico (3; a repetida não)');
 
 -- J. Guarda: 13 meses ---------------------------------------------------------------------------
+-- Todos os outros fechados ficam com 12 meses: o relógio do teste é junho de 2026, e deixar a data dele em
+-- algum faria o J2 falhar 13 meses depois.
 update public.alerts set closed_at = now() - interval '14 months' where id = pg_temp.id('al_long');
-update public.alerts set closed_at = now() - interval '12 months' where id = pg_temp.id('al_class');
+update public.alerts set closed_at = now() - interval '12 months' where closed_at is not null and id <> pg_temp.id('al_long');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select throws_ok($$ select public.purge_old_alerts() $$, '42501', null, 'J1: o dono não executa a limpeza');
 reset role;

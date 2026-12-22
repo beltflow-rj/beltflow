@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CAUSAL_NOTE,
+  formatCount,
   formatMetricDetail,
   formatMetricValue,
   formatMonthLabel,
@@ -45,7 +46,7 @@ describe("METRIC_INFO", () => {
   it.each(RESULT_METRICS)("%s tem rótulo, definição, janela e fonte", (metric) => {
     const info = METRIC_INFO[metric];
     expect(info.metric).toBe(metric);
-    for (const text of [info.label, info.definition, info.window, info.source])
+    for (const text of [info.label, info.definition, info.window, info.source, info.emptyText])
       expect(text.length).toBeGreaterThan(3);
     if (info.format !== "count") expect(info.denominatorLabel.length).toBeGreaterThan(3);
   });
@@ -63,6 +64,25 @@ describe("METRIC_INFO", () => {
     expect(METRIC_INFO.reengagement.definition).toContain("14 dias");
     expect(METRIC_INFO.paid_after_reminder.definition).toContain("14 dias");
   });
+
+  it("frequência: só a chamada fechada, como o banco conta", () => {
+    // Na chamada aberta a falta ainda não nasceu: contada, puxaria o número para 100% (R1).
+    expect(METRIC_INFO.attendance_rate.definition).toMatch(/com a chamada fechada\./);
+    expect(METRIC_INFO.attendance_rate.definition).not.toMatch(/não canceladas/);
+  });
+
+  it("novas matrículas: a regra das datas em uma frase só", () => {
+    const { definition, window } = METRIC_INFO.new_enrollments;
+    // Quem já entra ativo (e a planilha importada) conta pela data de matrícula, não pelo dia do
+    // lançamento; experimental e rematrícula contam no dia da mudança (migration 20270101000400).
+    // Quem veio da planilha sem a data não conta (R8, migration 20270101000600).
+    expect(definition).toMatch(/data de matrícula/);
+    expect(definition).toMatch(/planilha sem essa data não conta/);
+    expect(definition).toMatch(/experimental/);
+    expect(definition).toMatch(/voltou depois de sair/);
+    expect(definition.match(/\./g)).toHaveLength(1);
+    expect(window).toMatch(/volta de afastamento não conta/);
+  });
 });
 
 describe("formatMetricValue e formatMetricDetail", () => {
@@ -73,10 +93,53 @@ describe("formatMetricValue e formatMetricDetail", () => {
     );
   });
 
-  it("sem denominador: traço e a frase de nada no mês", () => {
-    const empty = result("retention", { numerator: 0, denominator: 0, value: null });
-    expect(formatMetricValue(empty)).toBe("—");
-    expect(formatMetricDetail(empty)).toMatch(/^Nenhum registro/);
+  it.each([
+    ["attendance_rate", "—", "Nenhuma presença ou falta em chamada fechada no mês."],
+    ["delinquency_rate", "—", "Nenhuma mensalidade venceu no mês."],
+    ["lead_conversion", "—", "Nenhum interessado chegou no mês."],
+    ["retention", "—", "Nenhum aluno estava ativo no início do mês."],
+    ["reengagement", "—", "Nenhum aviso com ação entrou na conta do mês."],
+    ["paid_after_reminder", "R$ 0,00", "Nenhuma mensalidade lembrada entrou na conta do mês."],
+    ["graduations", "0", "Nenhuma graduação aprovada no mês."],
+    ["new_enrollments", "0", "Nenhuma matrícula nova no mês."],
+  ] as const)("%s sem nada no mês: %s e a frase dele", (metric, value, detail) => {
+    // Zero e nulo dizem a mesma coisa (academy_results manda nulo na métrica sem denominador).
+    for (const denominator of [0, null]) {
+      const empty = result(metric, { numerator: 0, denominator, value: null });
+      expect(formatMetricDetail(empty)).toBe(detail);
+    }
+    expect(
+      formatMetricValue(result(metric, { numerator: 0, denominator: 0, value: null })).replace(
+        /\u00a0/g,
+        " ",
+      ),
+    ).toBe(value);
+    // O defeito que existia: "Nenhum registro de interessados do mês no mês.".
+    expect(detail.match(/mês/g)).toHaveLength(1);
+  });
+
+  it("cobre as oito métricas: nenhuma fica sem frase de mês vazio", () => {
+    const texts = RESULT_METRICS.map((m) =>
+      formatMetricDetail(result(m, { numerator: 0, denominator: 0, value: null })),
+    );
+    expect(texts.every((t) => t !== null && /^Nenhuma? .*\.$/.test(t))).toBe(true);
+    expect(new Set(texts).size).toBe(RESULT_METRICS.length);
+  });
+
+  it.each([
+    ["attendance_rate", 1, 30, "1 presença de 30 presenças e faltas"],
+    ["attendance_rate", 1, 1, "1 presença de 1 presença ou falta"],
+    ["attendance_rate", 0, 1, "0 presenças de 1 presença ou falta"],
+    ["lead_conversion", 3, 10, "3 viraram alunos de 10 interessados do mês"],
+    ["lead_conversion", 1, 1, "1 virou aluno de 1 interessado do mês"],
+    ["lead_conversion", 0, 1, "0 viraram alunos de 1 interessado do mês"],
+    ["retention", 40, 42, "40 continuaram ativos de 42 ativos no início"],
+    ["retention", 1, 1, "1 continuou ativo de 1 ativo no início"],
+    ["reengagement", 2, 5, "2 voltaram a treinar de 5 avisos com ação"],
+    ["reengagement", 1, 1, "1 voltou a treinar de 1 aviso com ação"],
+    ["attendance_rate", 2600, 3250, "2.600 presenças de 3.250 presenças e faltas"],
+  ] as const)("%s com %i de %i", (metric, numerator, denominator, text) => {
+    expect(formatMetricDetail(result(metric, { numerator, denominator }))).toBe(text);
   });
 
   it("inadimplência em reais", () => {
@@ -112,6 +175,11 @@ describe("mês", () => {
     expect(monthStart("2026-13")).toBeNull();
     expect(monthStart("26-12")).toBeNull();
     expect(monthStart("2026-12-01'; drop")).toBeNull();
+  });
+
+  it("contagem com separador de milhar", () => {
+    expect(formatCount(12)).toBe("12");
+    expect(formatCount(3250)).toBe("3.250");
   });
 
   it("rótulo em português", () => {
