@@ -640,3 +640,41 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 | P5 | **Novo aceite quando os termos do portal mudarem** | O aceite antigo continua valendo | Decidir com o advogado |
 | P6 | **Mais arquivos na exportação** (campeonatos, avisos, histórico) | A tela e o LEIAME dizem o que não vai | Depois do piloto, se a academia pedir |
 | P7 | **Tirar a foto de um aluno com a academia suspensa.** Pode ser um pedido do responsável (LGPD) | Recusado; a equipe BeltFlow precisa reativar antes | Aceitar **só a remoção** da foto na suspensa, como já acontece com desvincular o responsável. Mudança pequena no banco |
+
+## Sprint 10d — Turma, plano e faixa a partir da planilha (decisões tomadas sem o fundador, 22/12/2026, **para o fundador confirmar**)
+O fundador foi dormir com "siga todo o trabalho! sem me pedir permissão para nada", depois de ler que esta sprint seguiria com as opções recomendadas no plano (`docs/sprints/SPRINT_10D_PLAN.md`). Relatório: `docs/sprints/SPRINT_10D.md`.
+
+| # | Tema | Decisão | Por quê | Se você disser não |
+|---|---|---|---|---|
+| D-10d-1 | Por onde entram a turma e o plano | Pelas **colunas da planilha**, com a etapa "Turmas e planos", que liga cada nome uma vez | O mestre traduz cinco nomes de turma, e não 120 alunos | Telas de lote na turma e no Financeiro |
+| D-10d-2 | Enviar a planilha de novo | **Completa só o que falta** e mostra na prévia; nunca troca o que já existe | Serve para a coluna esquecida, para o administrador (que não liga planos) e para o menor que ganhou responsável depois | Volta a pular quem já existe |
+| D-10d-3 | Primeiro mês de cobrança | Uma pergunta por planilha, com **"a partir do mês que vem"** marcado | Quem já pagou este mês não nasce devendo | Cobrar sempre a partir deste mês |
+| D-10d-4 | Marcar na lista de faixas | **Um por um**, sem "marcar todos" | Cada faixa é uma decisão do mestre | Botão "Marcar os desta página" |
+| D-10d-5 | Data que a planilha não trouxe | O mestre **digita**; o app não sugere nada | Data inventada faria o aluno parecer pronto antes da hora | Usar a data de matrícula |
+| D-10d-6 | Quando | **Antes** do dia da nuvem | A importação acontece no primeiro dia do piloto | Fazer à mão no começo do piloto |
+| D-10d-7 | "Trancado" na planilha | Entra como **Afastado**, na turma e sem plano | Quem trancou não paga, mas volta para a mesma turma | Entrar como inativo |
+| D-10d-8 | Reenviar para quem não tem faixa | Completa a **faixa** de quem não tem e as **datas** só de quem tem a mesma faixa na ficha | Data de uma faixa não vale para outra | Reenvio não mexe em faixa |
+| D-10d-9 | Corrigir a faixa na ficha | **Apaga** as datas que vieram da planilha | Elas eram da faixa antiga | Manter as datas |
+
+Da tela **Conferir faixas**:
+| Tema | Decisão |
+|---|---|
+| Dois passos | "Confirmar marcados" só confere e abre a frase final; "Confirmar N faixas" grava. Um Enter a mais não confirma ninguém |
+| Tudo ou nada | Um aluno com erro, e nenhuma faixa é gravada. O motivo aparece na linha, e o que foi marcado e digitado continua lá |
+| Quem fica de fora | O próprio registro e o de um filho não têm caixa: outra pessoa confirma. Quem precisa de justificativa ou de escolher a faixa vai para a página do aluno |
+| 20 por página, 50 por envio | O banco recusa mais de 50 de uma vez |
+| Rascunho | O que foi marcado e não gravado vive só na memória da aba: abrir uma ficha e voltar não perde; recarregar perde |
+| Ficha mudada | Se a faixa ou o grau mudou depois que a lista abriu, nada é gravado, e a linha pede para conferir de novo |
+| Dois toques seguidos | O botão que grava só liga 600 ms depois que a frase final abre |
+| Dono sem ficha de professor com faixa | Vê a lista, mas não confirma: a tela manda cadastrar a própria ficha antes |
+
+Da **importação**:
+| Tema | Decisão |
+|---|---|
+| Qual situação vale | A da **ficha**, não a da planilha. Afastado ganha a turma e nunca o plano; quando volta a ativo, reenviar a planilha liga o plano |
+| Ficha inativa, cancelada ou arquivada | Com turma ou plano na linha, não recebe nada, e a linha diz por quê |
+| Duas fichas iguais | Com o mesmo nome e nascimento, nunca são completadas: o app não escolhe por você |
+| Turma ou plano errado em uma linha | Recusa a planilha inteira |
+| Desconto e bolsa | A tela lista quem tem valor diferente do preço do plano. Antes de gerar as mensalidades, anule a ligação na ficha e ligue de novo com o desconto |
+| Administrador | Importa turma, faixa e datas. Plano, só o dono liga |
+| Grau sem data | A data do último grau só entra se o grau da planilha for igual ao da ficha |

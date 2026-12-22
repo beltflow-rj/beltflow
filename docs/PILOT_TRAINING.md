@@ -20,9 +20,11 @@ A ordem importa: cada passo usa o anterior.
    - **três alunos primeiro.** Abra as três fichas com ele e confira telefone, turma, plano e faixa. Só então mande a planilha inteira: os três que já entraram são pulados;
    - confirmar a ciência dos dados;
    - responder qual turma e qual plano do BeltFlow vale para cada nome da planilha, e a partir de quando cobrar (o normal é "a partir do mês que vem");
-   - ler a prévia com ele: quem entra, quem já existe e quem tem erro;
-   - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
-6. **Graduação → Conferir faixas:** o mestre marca aluno por aluno, com a data. É a assinatura dele, e o sistema nunca aprova sozinho.
+   - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou;
+   - em Próximos passos, ver quem tem valor diferente do preço do plano. Desconto: **antes de gerar as mensalidades**, anular a ligação na ficha e ligar de novo com o desconto;
+   - aluno trancado entra na turma e não é cobrado. Quando voltar, mude a situação na ficha e envie a planilha de novo;
+   - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. Depois envie a mesma planilha de novo: o BeltFlow liga a turma e o plano que faltavam. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
+6. **Graduação → Conferir faixas:** o mestre marca aluno por aluno, com a data (sem o dia exato, o primeiro do mês), toca em "Confirmar marcados", lê a frase e confirma. É a assinatura dele, e o sistema nunca aprova sozinho.
 7. **Financeiro → Mensalidades:** gerar as do mês, quando for a hora de cobrar.
 8. **Equipe:** convidar professores e o financeiro, explicando o que cada papel vê. Depois que a pessoa aceitar, ligue a ficha de professor ao acesso dela.
 9. **Configurações → Exportar dados:** os dados são da academia, e ele baixa quando quiser. A tela diz o que vai no arquivo e o que não vai.

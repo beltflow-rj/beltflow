@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado — Sprint 10d: turma, plano e faixa pela planilha
+> 22/12/2026. Relatório: `docs/sprints/SPRINT_10D.md`. Decisões D-10d-1 a D-10d-9 em `docs/DECISIONS.md`.
+### Adicionado
+- **Importar alunos** lê turma, plano, vencimento e datas da faixa, e aceita alunos afastados. A etapa "Turmas e planos" liga cada nome da planilha uma vez só (migration `20270101001100_import_classes_plans.sql`).
+- **Enviar a mesma planilha de novo** completa o que falta em quem já está cadastrado, sem trocar o que existe.
+- **Conferir faixas:** o mestre confirma a faixa atual de vários alunos de uma vez, marcando um por um, com as datas da planilha já preenchidas (migration `20270101001000_starting_belt_batch.sql`).
+- **Próximos passos** no fim da importação: conferir faixas, gerar mensalidades e quem precisa de atenção.
+### Corrigido
+- Em "Confirmar faixa atual", trocar a trilha e voltar deixava o seletor mostrando uma faixa diferente da que seria gravada.
+
 ## Não lançado — Revisão geral antes do piloto
 > 22/12/2026. O sistema inteiro revisto do jeito que uma academia vai usar. Tabela dos achados, vereditos e evidências: `docs/sprints/PRE_PILOT_REVIEW.md`. Decisões para o fundador confirmar: R1 a R19 em `docs/DECISIONS.md`.
 ### Corrigido

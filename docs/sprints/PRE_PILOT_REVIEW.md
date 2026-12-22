@@ -224,7 +224,7 @@ Medido em 22/12/2026, com a revisão e a Sprint 10d juntas, que é como as duas 
 | Sabotagens do banco (o teste tem de pegar o defeito posto de propósito) | 1.036, todas pegas |
 | Mutações do espelho SQL e TypeScript | 283, todas pegas |
 | Telas, computador e celular | 263 passaram, 15 pulados por projeto, 0 falhas |
-| Motor do Safari (WebKit, iPhone 13) | {{SAFARI}} |
+| Motor do Safari (WebKit, iPhone 13) | 86 testes no aparelho simulado, todos passaram; 14 só valem no computador. Três testes liam a tela antes de a lista chegar e foram corrigidos; o último foi repetido sozinho |
 | Contraste com o axe-core | 0 falhas: 212 telas no celular escuro e 233 no computador claro, com oito papéis, mais menus e folhas abertos. A medição para em 170 segundos por grupo, então algumas telas repetidas (outros alunos, outros meses) ficaram de fora |
 | Lint do banco, lista do Security Advisor e SQL de produção | Conferidos, sem erro nem aviso |
 

@@ -111,6 +111,9 @@
 - **Ferramentas que ficaram:** `scripts/db-clones.mjs` (cópias do banco em paralelo), `scripts/scan-secrets.mjs` (procura chaves em todos os commits; no CI), `scripts/security-advisor.mjs` com `docs/SECURITY_ADVISOR.md` (o que o Security Advisor do Supabase deve listar; no CI), `npm run test:e2e:safari` (motor do Safari), sabotagens por assunto em `scripts/sabotages/`.
 - **Armadilhas novas:** função nova em `public` não nasce executável por `authenticated` (pede `grant` explícito); função nova que grava pede teste com gente de outra academia (`59_cross_academy_writers.sql` lê o catálogo e falha sem ela); depois de migration nova, regravar `docs/SECURITY_ADVISOR.md`; nunca `text-white` sobre `bg-brand` (no escuro o azul é claro; usar `text-primary-foreground`); mudou modelo de e-mail do Auth, parar e subir o Supabase local.
 
+- **Só neste computador, nunca enviar:** a branch `wip/handoff` (roteiros, achados e relatos dos agentes) e as referências `refs/backup/*` (versões de antes de separar os commits). Apagar depois que o PR for mergeado.
+- **E2E no motor do Safari:** `page.goto` volta ainda no "Carregando…", e o `click()` do Playwright rola a página antes de tocar em botão fixo. O teste espera a lista e toca por coordenada; não é defeito do app.
+
 ### 0.4i Sprint 10d — Turma, plano e faixa pela planilha (CONCLUÍDA no computador em 22/12/2026; espera o "pode" para enviar)
 - **Branch:** `feature/sprint-10d-batch-enrollment` (a mesma da revisão). Plano `docs/sprints/SPRINT_10D_PLAN.md`, contrato `docs/sprints/sprint-10d/CONTRACT_10D.md`, relatório `docs/sprints/SPRINT_10D.md`.
 - **O que faz:** a planilha aceita Turma, Plano, Vencimento, "Na faixa desde" e "Último grau em"; a etapa "Turmas e planos" liga cada nome uma vez; reenviar completa só o que falta; a tela **Graduações → Conferir faixas** confirma até 50 alunos de uma vez, marcados um a um pelo mestre.

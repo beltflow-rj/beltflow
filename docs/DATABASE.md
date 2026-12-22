@@ -767,6 +767,25 @@ Chaves novas para o app: levantada `import_too_large`; em `error_key`: `import_r
 
 Testes: pgTAP `45_pilot_review_fixes.sql` (65: T1 prévia = gravação com tab, NBSP, U+001C, U+0085 e largura zero nas pontas do aluno e do responsável; T2 ordem trava → contador → leitura no corpo; T3 tipos; T4 parentesco; T5 responsável reaproveitado pelo e-mail e isolamento; T6 fronteira dos 18 anos; T7 vínculo removido ou suspenso nas quatro funções; T8 recusa de papel não consome; T9 gravação que falha no fim não conta; T10 tetos do corpo e dos campos brutos; T11 caminho e corpo da mensagem; M7 e-mail só para a plataforma; catálogo) e `42_student_import.sql` atualizado (as chaves do duplicado e `import_row_invalid`). Sabotagens S594 a S614 (grupo `10a`, que agora roda também o arquivo 45). Mutações M74 a M79 (M62, M65 e M68 passam a mutar a versão em vigor, nesta migration). Resultados em 21/12/2026: `npm run test:db` 46 arquivos e 3.221 testes verdes; sabotagens completas 614, 0 problema, schema intacto; mutações 279, 0 escaparam; `db lint` só com o erro aceito `extensions.apply_pg_net_grants`. Desempenho depois das correções (medianas no local): importação de 1.000 linhas ~0,44 s (prévia ~0,19 s; 500 linhas ~0,22 s); exportação de 50.000 presenças ~0,88 s.
 
+## Sprint 10d — turma, plano e faixa pela planilha (migrations `20270101001000_starting_belt_batch.sql` e `20270101001100_import_classes_plans.sql`)
+Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
+
+| Objeto | Quem | Regras |
+|---|---|---|
+| `student_declared_belt_dates` | dono, admin e professor leem (RLS; o financeiro não); escrita só por função | As datas de faixa **declaradas** na planilha, uma linha por aluno, só para preencher a conferência. A faixa que vale continua em `student_ranks`. Trocar a faixa declarada na ficha apaga as duas datas; trocar o grau, só a do último grau. É a 41ª tabela auditada |
+| `starting_belt_queue(academia, ...)` | aprovador | A lista "Conferir faixas": quem falta confirmar e o motivo de cada bloqueio (`own_record`, `level`, `justification`) |
+| `confirm_starting_belts(academia, p_rows)` | aprovador | Até 50 alunos, **tudo ou nada**, com o motivo por linha. Confere a faixa que o mestre viu com a da ficha agora. Não aceita justificativa: idade abaixo da regra, reconfirmação e faixa acima da declarada continuam na página do aluno. Aluno de outra academia volta como `not_found` |
+| `private.confirm_starting_belt_core` | interna | O corpo único da confirmação, individual ou em lote. `private.suggested_starting_belt` espelha `suggestedTrack` (`src/lib/graduation/approval.ts`): mudou uma, mude a outra |
+| `import_students(..., p_plans_from default null)` | dono, admin; plano só o dono (`import_plan_forbidden`) | Campos novos por linha: `class_ids` (até 5), `plan_id`, `due_day`, `belt_since`, `degree_since`; a situação aceita `on_leave`. Devolve também `classes_added`, `plan_linked` e `belt_filled`. Resultado novo `completed`: a ficha já existia e ganhou só o que faltava. Turma ou plano de outra academia, mesmo do mesmo dono, recusa a planilha inteira |
+| `student_imports` | — | Colunas `completed_count`, `class_count` e `plan_count` (zero nas importações antigas). O teto de 1.000 soma criados, inativos, completados, pulados e erros |
+
+- **Completar:** vale a situação da ficha, não a da planilha. Afastado ganha a turma e nunca o plano; inativo, cancelado ou arquivado com turma ou plano na linha não recebe nada. Duas fichas não arquivadas com o mesmo nome e nascimento nunca são completadas.
+- **Travas:** função que trava vários alunos trava em ordem de `id` e com `FOR NO KEY UPDATE`. `FOR UPDATE` briga com as chaves estrangeiras e dava impasse com a chamada e com "Gerar mensalidades".
+- **Ordem das travas da importação:** importação da academia, mensalidades (só com plano na planilha), contador, turmas, planos e fichas. A prévia não trava ninguém. Com plano, gerar mensalidades e ligar ou encerrar plano daquela academia esperam o fim da gravação.
+- `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
+- `private.audit_subject` foi recriada na `20270101001000`: quem recriar depois parte desse corpo.
+- pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
+
 ## Planejamento original (proposta para as próximas sprints)
 Já implementadas na Sprint 02, com os nomes e colunas acima: `academy_settings`, `students`, `guardians`, `student_guardians` e `instructors`. Na Sprint 03: `classes`, `class_schedules`, `class_enrollments` (no plano, `enrollments`), `class_sessions` e `attendance`. O `branch_id` das turmas ficou de fora, porque múltiplas unidades estão fora do MVP.
 
