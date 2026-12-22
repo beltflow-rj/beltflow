@@ -18,6 +18,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
 ## Estado atual (atualize ao fim de cada sprint)
+- **Em andamento (22/12/2026), só em commits locais:** revisão antes do piloto e Sprint 10d, em cópias do repositório. **Antes de começar qualquer coisa, leia `docs/sprints/PRE_PILOT_HANDOFF.md`.** PR #26 mergeado (`c6e9d0f`).
 - **Sprints concluídas:**
   - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.

@@ -2,11 +2,13 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 21/12/2026, noite — Sprints 01 a 10a, 10c e 10b-1 integradas em `develop` (último merge: PR #23, `b48a4c4`). O fundador confirmou todas as decisões pendentes. Plano da **Sprint 10b (subir para a nuvem)** aprovado com todas as recomendações; a **10b-1 (preparação no repositório) foi integrada em `develop`** pelo PR #23 (relatório `docs/sprints/SPRINT_10B.md`, seção 0.4g). A **10b-2 (o dia da subida)** segue o `docs/CLOUD_RUNBOOK.md`, com o fundador, na data marcada. Retomar pela seção 0.
+> **Última atualização:** 22/12/2026, manhã — PRs #25 e #26 mergeados em `develop` (`c6e9d0f`). **Em andamento, só em commits locais:** a revisão do sistema antes do piloto e a Sprint 10d (turma, plano e faixa em lote). Retomar por **`docs/sprints/PRE_PILOT_HANDOFF.md`** (resumo na seção 0.4h). A 10b-2 (o dia da subida) continua com o fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 19/12/2026, noite
+## 0. Onde paramos (leia primeiro) — 22/12/2026, manhã
+
+> **Comece pela seção 0.4h e por `docs/sprints/PRE_PILOT_HANDOFF.md`.** O trabalho atual está em três cópias locais do repositório, salvo em commits, sem push.
 
 > Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #13: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537` e o do #13). Nenhum PR aberto. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
 
@@ -100,6 +102,13 @@
 - **Chave barrada no push:** a proteção do GitHub recusou o primeiro envio, porque a chave secreta padrão do Supabase local (pública) estava escrita em `scripts/lib/cloud-checks.mjs`. Agora o repositório guarda só o SHA-256 dela (`LOCAL_SECRET_KEY_SHA256`), e os commits locais foram refeitos sem a chave. Nunca escreva uma `sb_secret_` real por extenso, nem a do local. A cópia de antes está só no computador do fundador, na branch `backup/10b1-before-key-removal`: nunca enviar.
 - **Próximo:** marcar a data da 10b-2. Para ela, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
 
+### 0.4h Revisão antes do piloto e Sprint 10d (EM ANDAMENTO, só local; 22/12/2026)
+- **O quê:** 16 frentes procuraram defeitos no sistema integrado: 119 achados. 107 passaram por verificador: 101 confirmados, 6 parciais, nenhum refutado; os outros 12 foram direto ao primeiro lote. As correções estão em `C:\Users\lucas\beltflow-fix` (`fix/pre-pilot-fixes`, `f1b0808`). A Sprint 10d está em `C:\Users\lucas\beltflow-10d` (`feature/sprint-10d-batch-enrollment`, `a99d1d5`) e `C:\Users\lucas\beltflow-10d-import` (`wip/10d-import`, `8c1e8ed`).
+- **Prontas:** cobranca, plano-aluno, resultados, detalhes, nuvem, testes, entrada, faixas-banco e alunos. **Pela metade:** graduacao, acesso, privacidade, dinheiro (falta a tela) e faixas-app. **Sem revisor:** chamada, avisos e as duas da importação.
+- **Conferido em 22/12, 10h:** pgTAP 60 arquivos, 4.151 asserções, 0 falhas num clone; tipos e lint limpos; 4.629 unitários verdes na revisão. Build, E2E e Safari não rodaram com o código atual.
+- **Autorização:** seguir sem perguntar e fazer a 10d com as opções recomendadas. Push, PR, merge e deploy esperam o "pode".
+- **Próximo:** seguir a seção 6 do `docs/sprints/PRE_PILOT_HANDOFF.md`, com o que falta em cada frente na seção 4 dele.
+
 ### 0.5 Pendências do fundador (consolidado)
 **Lista única para responder (21/12/2026):** `docs/PENDING_DECISIONS.md`. Reúne as perguntas abertas (A1 a A7), as 32 decisões que mudam o que o mestre vê, o que confirmar em bloco e o que está fora do código. **Respondida em 21/12/2026: "Confirmo todas"** (registro em `docs/DECISIONS.md`, "Confirmação geral do fundador"). A confirmação de decisões dos itens 1 e 2 abaixo fica resolvida. As recomendações A1, A5, A6 e A7 foram aceitas e viraram a **Sprint 10c (ajustes antes do piloto)**: plano em `docs/sprints/SPRINT_10C_PLAN.md`, com as decisões D-10c-1 a D-10c-4, esperando a aprovação do fundador. Branch prevista: `feature/sprint-10c-pre-pilot`.
 
@@ -119,7 +128,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seção 0) do projeto BeltFlow em `C:\Users\lucas\beltflow` e veja as pendências do fundador (seção 0.5). continue de onde parou (08a e 08b concluídas, seção 0.4c; Sprint 09 aprovada; a 09a foi integrada em `develop` pelo PR #17, seção 0.4d; a 10a foi integrada em `develop` pelo PR #19, seção 0.4e; a 10c foi integrada pelo PR #21, seção 0.4f; a 10b-1 foi integrada pelo PR #23, seção 0.4g, e a 10b-2 segue o `docs/CLOUD_RUNBOOK.md`; a 10b, a nuvem, só com o fundador, uma semana antes do piloto). Use agentes em paralelo como na seção 0.6."
+> "Leia o `CLAUDE.md`, o `docs/PROJECT_MEMORY.md` (seção 0.4h) e o `docs/sprints/PRE_PILOT_HANDOFF.md` do projeto BeltFlow em `C:\Users\lucas\beltflow` e continue a revisão antes do piloto e a Sprint 10d de onde parou, sem me pedir permissão. Use agentes. Só commits locais: push, PR e merge esperam o meu pode."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -578,3 +587,4 @@
 - **21/12/2026 (noite):** "Pode abrir o PR": PR #23 (10b-1) aberto para `develop`, depois de tirar do histórico local a chave padrão do Supabase local; CI verde.
 - **21/12/2026 (noite):** "Pode mergear o #23": PR #23 mergeado em `develop` (`b48a4c4`). O próximo passo do projeto é a 10b-2, com o fundador.
 - **22/12/2026:** PR #24 (memória da 10b-1) mergeado (`fb10a78`). "Pode refazer": PNGs da marca, favicon e ícones do app refeitos dos SVGs, na `fix/brand-png-exports`; PR #25 mergeado em `develop` (`d73f34f`), CI verde nos dois jobs.
+- **22/12/2026 (manhã):** PR #26 mergeado (`c6e9d0f`). Revisão antes do piloto e Sprint 10d em andamento; o limite de uso parou os agentes às 06:28. A pedido do fundador, a frente `alunos` foi fechada, tudo foi salvo em commits locais e a retomada ficou em `docs/sprints/PRE_PILOT_HANDOFF.md`, antes de limpar o chat.
