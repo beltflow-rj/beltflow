@@ -20,7 +20,6 @@
 
 ## O que decidir comigo
 
-- **O "pode" para enviar** o trabalho desta noite ao GitHub, abrir os PRs e integrar no `develop`. Nada foi enviado.
 - **As decisões tomadas sem você**, em `docs/DECISIONS.md` (revisão geral antes do piloto e Sprint 10d). Se alguma não servir, eu mudo.
 - **Sete perguntas que a revisão deixou para você** (`docs/DECISIONS.md`, P1 a P7). Nenhuma trava o piloto. Diga só as que quer mudar; nas outras, vale a minha sugestão:
   1. **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum. Sugestão: em papel no piloto; o aceite na tela do convite, quando o advogado mandar o texto.

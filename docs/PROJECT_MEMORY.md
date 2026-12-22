@@ -2,13 +2,13 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 22/12/2026, tarde — a **revisão antes do piloto** e a **Sprint 10d** estão concluídas no computador, na `feature/sprint-10d-batch-enrollment`, e esperam o "pode" para um PR só. `develop` está em `c6e9d0f` (PRs #25 e #26 mergeados). Retomar pelas seções 0.4h e 0.4i. A 10b-2 (o dia da subida) continua com o fundador.
+> **Última atualização:** 22/12/2026, tarde — **PR #27** (revisão antes do piloto e **Sprint 10d**) mergeado em `develop` (`223a87f`, CI verde; só o check Vercel externo falha). O que falta para o piloto é a **10b-2 (o dia da subida)**, com o fundador: `docs/FOUNDER_CHECKLIST.md` e `docs/CLOUD_RUNBOOK.md`.
 
 ---
 
 ## 0. Onde paramos (leia primeiro) — 22/12/2026, manhã
 
-> **Comece pelas seções 0.4h e 0.4i.** Revisão e Sprint 10d prontas e testadas, só em commits locais.
+> **Comece pelas seções 0.4h e 0.4i.** Revisão e Sprint 10d integradas em `develop` pelo PR #27.
 
 > Em 20/12 de madrugada o fundador mandou mergear os PRs #9 a #13: estão em `develop` (merges `55d0d2f`, `6bad780`, `ba44df6`, `ba78537` e o do #13). Nenhum PR aberto. O check "Vercel" que falha é do projeto `vertion-stack/beltflow` (do fundador). **Armadilha:** apagar no GitHub a branch base de um PR **fecha** o PR (não o redireciona): antes de apagar, mude a base do PR seguinte com `gh pr edit N --base develop`. Banco local resetado com o seed.
 
@@ -102,9 +102,9 @@
 - **Chave barrada no push:** a proteção do GitHub recusou o primeiro envio, porque a chave secreta padrão do Supabase local (pública) estava escrita em `scripts/lib/cloud-checks.mjs`. Agora o repositório guarda só o SHA-256 dela (`LOCAL_SECRET_KEY_SHA256`), e os commits locais foram refeitos sem a chave. Nunca escreva uma `sb_secret_` real por extenso, nem a do local. A cópia de antes está só no computador do fundador, na branch `backup/10b1-before-key-removal`: nunca enviar.
 - **Próximo:** marcar a data da 10b-2. Para ela, ele cuida da seção 0 do roteiro (domínio, Resend, projetos Supabase, repositório privado, plano da Vercel, revisão jurídica, data).
 
-### 0.4h Revisão geral antes do piloto (CONCLUÍDA no computador em 22/12/2026; espera o "pode" para enviar)
+### 0.4h Revisão geral antes do piloto (INTEGRADA em `develop` em 22/12/2026, PR #27)
 - **Por quê:** `docs/PILOT.md` manda priorizar defeitos e uso antes de recursos novos, e ninguém tinha olhado o sistema inteiro do jeito que uma academia vai usar. Autorizada por "siga todo o trabalho! sem me pedir permissão para nada" (vale para trabalhar; push, PR, merge e deploy continuam esperando o "pode").
-- **Branch:** tudo na `feature/sprint-10d-batch-enrollment`, com a Sprint 10d (sai do `develop` em `c6e9d0f`), para **um PR só**: foi essa combinação que passou nos testes. Relatório `docs/sprints/PRE_PILOT_REVIEW.md` (o que foi achado, corrigido e medido), contratos em `docs/sprints/pre-pilot-review/`.
+- **Branch:** tudo na `feature/sprint-10d-batch-enrollment`, com a Sprint 10d (sai do `develop` em `c6e9d0f`), e foi num PR só, o #27 (merge `223a87f`). Relatório `docs/sprints/PRE_PILOT_REVIEW.md` (o que foi achado, corrigido e medido), contratos em `docs/sprints/pre-pilot-review/`.
 - **Números:** 119 pontos levantados por 16 revisores; 107 passaram por um verificador que tentou derrubar cada um (101 confirmados, 6 em parte, nenhum refutado) e 12 foram direto ao primeiro lote. Depois das correções: 4.994 testes unitários, 4.512 asserções no banco, 1.036 sabotagens e 283 mutações pegas, 263 testes de tela, contraste sem falha nos dois temas. Cada frente teve um revisor separado.
 - **Migrations novas:** `20270101000100` (chave de serviço só alcança quatro funções), `000200` (assinatura da BeltFlow e piloto), `000300` (anular ligação com plano), `000400` (matrículas pela data), `000500` (chamada), `000600` (avisos), `000700` (mensalidades), `000800` (acesso e convites), `000900` (cadastro de pessoas), `000910` (privacidade), `000920` (graduação), `001200` (textos do histórico). pgTAP 48 a 59 e 62.
 - **Decisões tomadas sem o fundador:** R1 a R19 e as técnicas, em `docs/DECISIONS.md` ("Revisão geral antes do piloto"). **Perguntas para ele:** P1 a P7, na mesma seção e em `docs/FOUNDER_CHECKLIST.md`.
@@ -114,7 +114,7 @@
 - **Só neste computador, nunca enviar:** a branch `wip/handoff` (roteiros, achados e relatos dos agentes) e as referências `refs/backup/*` (versões de antes de separar os commits). Apagar depois que o PR for mergeado.
 - **E2E no motor do Safari:** `page.goto` volta ainda no "Carregando…", e o `click()` do Playwright rola a página antes de tocar em botão fixo. O teste espera a lista e toca por coordenada; não é defeito do app.
 
-### 0.4i Sprint 10d — Turma, plano e faixa pela planilha (CONCLUÍDA no computador em 22/12/2026; espera o "pode" para enviar)
+### 0.4i Sprint 10d — Turma, plano e faixa pela planilha (INTEGRADA em `develop` em 22/12/2026, PR #27)
 - **Branch:** `feature/sprint-10d-batch-enrollment` (a mesma da revisão). Plano `docs/sprints/SPRINT_10D_PLAN.md`, contrato `docs/sprints/sprint-10d/CONTRACT_10D.md`, relatório `docs/sprints/SPRINT_10D.md`.
 - **O que faz:** a planilha aceita Turma, Plano, Vencimento, "Na faixa desde" e "Último grau em"; a etapa "Turmas e planos" liga cada nome uma vez; reenviar completa só o que falta; a tela **Graduações → Conferir faixas** confirma até 50 alunos de uma vez, marcados um a um pelo mestre.
 - **Banco:** `20270101001000_starting_belt_batch.sql` (tabela `student_declared_belt_dates`, `starting_belt_queue`, `confirm_starting_belts`) e `20270101001100_import_classes_plans.sql` (`import_students` com turma, plano e datas). pgTAP 60 e 61.
@@ -145,7 +145,7 @@
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
 
 ### 0.7 Frase pronta para o chat novo
-> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seções 0.4h e 0.4i) do projeto BeltFlow em `C:\Users\lucas\beltflow` e siga o trabalho. A revisão antes do piloto e a Sprint 10d esperam o meu pode para o PR."
+> "Leia o `CLAUDE.md` e o `docs/PROJECT_MEMORY.md` (seções 0.4h, 0.4i e 0.5) do projeto BeltFlow em `C:\Users\lucas\beltflow` e siga o trabalho. Tudo até a Sprint 10d está em `develop`; falta a 10b-2 (o dia da subida), que depende da minha lista."
 
 ## 1. O que é a BeltFlow
 - SaaS **multi-tenant** de gestão para academias de **Jiu-Jitsu**, com posicionamento **OaaS** (vende resultado, não recurso).
@@ -606,3 +606,4 @@
 - **22/12/2026:** PR #24 (memória da 10b-1) mergeado (`fb10a78`). "Pode refazer": PNGs da marca, favicon e ícones do app refeitos dos SVGs, na `fix/brand-png-exports`; PR #25 mergeado em `develop` (`d73f34f`), CI verde nos dois jobs.
 - **22/12/2026 (manhã):** PR #26 mergeado (`c6e9d0f`). Revisão antes do piloto e Sprint 10d em andamento; o limite de uso parou os agentes às 06:28. A pedido do fundador, a frente `alunos` foi fechada, tudo foi salvo em commits locais e a retomada ficou anotada, antes de limpar o chat.
 - **22/12/2026 (tarde):** revisão antes do piloto e Sprint 10d concluídas no computador e juntadas na `feature/sprint-10d-batch-enrollment`. Todas as frentes com revisor separado; verificação completa verde. Nada enviado: espera o "pode" para um PR só.
+- **22/12/2026 (tarde):** "Criar PR" e "Pode mergear o #27": PR #27 aberto para `develop`, com Auto-fix, e mergeado (`223a87f`). CI verde nos dois jobs; o do banco leva agora cerca de 31 minutos, por causa das 1.036 sabotagens uma a uma. O fundador ainda precisa confirmar R1 a R19 e D-10d-1 a D-10d-9 e responder P1 a P7.

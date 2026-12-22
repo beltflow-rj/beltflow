@@ -48,6 +48,6 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 10a Pronto para o piloto | Concluída e integrada em `develop` (PR #19, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10A.md` |
 | 10c Ajustes antes do piloto | Concluída e integrada em `develop` (PR #21, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10C.md` |
 | 10b-1 Preparação da nuvem | Concluída e integrada em `develop` (PR #23, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10B.md` |
-| Revisão geral antes do piloto | Concluída no computador; espera a autorização para enviar | 22/12/2026 | `docs/sprints/PRE_PILOT_REVIEW.md` |
-| 10d Turma, plano e faixa pela planilha | Concluída no computador; espera a autorização para enviar | 22/12/2026 | `docs/sprints/SPRINT_10D.md` |
+| Revisão geral antes do piloto | Integrada em `develop` (PR #27) | 22/12/2026 | `docs/sprints/PRE_PILOT_REVIEW.md` |
+| 10d Turma, plano e faixa pela planilha | Integrada em `develop` (PR #27) | 22/12/2026 | `docs/sprints/SPRINT_10D.md` |
 | 10b-2 O dia da subida | Com o fundador, uma semana antes do piloto | — | `docs/CLOUD_RUNBOOK.md` |

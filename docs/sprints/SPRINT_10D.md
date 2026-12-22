@@ -1,6 +1,6 @@
 # Sprint 10d — Turma, plano e faixa a partir da planilha (relatório)
 
-> **Status:** concluída no computador, na branch `feature/sprint-10d-batch-enrollment`, em 22/12/2026. Nada foi enviado ao GitHub: espera o "pode" do fundador.
+> **Status:** concluída e integrada em `develop` pelo PR #27 (merge `223a87f`) em 22/12/2026.
 >
 > **Plano:** `docs/sprints/SPRINT_10D_PLAN.md`. O fundador foi dormir com "siga todo o trabalho! sem me pedir permissão para nada", depois de ler que esta sprint seguiria com as opções recomendadas. As decisões D-10d-1 a D-10d-9 esperam a confirmação dele (`docs/DECISIONS.md`).
 >
@@ -84,6 +84,6 @@ Rodada em 22/12/2026, com a revisão antes do piloto e a 10d juntas.
 
 ## 8. Próximos passos
 
-1. Fundador: conferir as decisões D-10d-1 a D-10d-9 e dar o "pode" para o PR.
+1. Fundador: conferir as decisões D-10d-1 a D-10d-9.
 2. Fundador: pedir ao mestre **só a linha de títulos** da planilha e a lista das turmas e dos planos, sem nenhum dado de aluno. Com isso, o app já sai reconhecendo os nomes que ele usa.
 3. No dia, a ordem é: dados da academia e regra de graduação; cadastro de professor do mestre, com a faixa; turmas; planos; importar a planilha; conferir faixas; gerar mensalidades; convidar a equipe (`docs/PILOT_TRAINING.md`).
