@@ -1,4 +1,4 @@
-import { BadgeCheck, Users } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,21 +17,14 @@ import {
   getStudentBelts,
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
-import { translateDbError } from "@/lib/errors";
-import {
-  approverProfileHelp,
-  classSummaryItems,
-  currentRank,
-  signerHelp,
-  stepsOnDate,
-} from "@/lib/graduation/approval";
+import { classSummaryItems, currentRank, signerHelp, stepsOnDate } from "@/lib/graduation/approval";
 import { rulesPathForTrack, studentMetaLine } from "@/lib/graduation/list-view";
 import { confirmBeltPath } from "@/lib/graduation/paths";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { formatDateBR, STUDENT_STATUS_LABELS, todayIn } from "@/lib/students/domain";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { Notice, StudentPageHeader } from "../parts";
+import { ApproverProfileNotice, Notice, StudentPageHeader } from "../parts";
 import { ApproveForm } from "./approve-form";
 import { checkGraduationDateAction } from "./check-date";
 
@@ -117,16 +110,7 @@ export default async function ApproveGraduationPage({
     return (
       <div className="grid max-w-2xl gap-6">
         {header}
-        <Notice tone="warning">
-          <p>{translateDbError({ message: "approver_profile_required" })}</p>
-          <p>{approverProfileHelp(membership.role)}</p>
-        </Notice>
-        <Button asChild variant="outline" className="h-11 w-fit rounded-full px-5">
-          <Link href={`/app/${academy.slug}/instructors`}>
-            <Users aria-hidden />
-            Professores
-          </Link>
-        </Button>
+        <ApproverProfileNotice slug={academy.slug} role={membership.role} />
       </div>
     );
   }

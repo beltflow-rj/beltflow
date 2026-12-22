@@ -1,5 +1,6 @@
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { GraduationList } from "@/lib/graduation/domain";
+import { startingBeltsPath } from "@/lib/graduation/paths";
 
 // Cartão de destaque da tela Graduações (design v2, ref-v2-01). Os números vêm das listas que o
 // banco calculou (graduation_eligibility). O texto nunca diz que alguém foi ou será promovido:
@@ -9,8 +10,8 @@ export type GraduationHighlight = {
   title: string;
   description: string;
   pose: BeltinhoPose;
-  /** Âncora de uma lista da própria página (ex.: "prontos") e o texto do botão. */
-  action: { anchor: string; label: string } | null;
+  /** Uma lista da própria página (ex.: "#prontos") ou a tela "Conferir faixas", e o texto do botão. */
+  action: { href: string; label: string } | null;
 };
 
 function students(n: number): string {
@@ -20,6 +21,7 @@ function students(n: number): string {
 export function graduationHighlight(
   counts: Record<GraduationList, number>,
   canApprove: boolean,
+  slug: string,
 ): GraduationHighlight {
   const toEvaluate = counts.ready + counts.adult_transition;
   if (toEvaluate > 0) {
@@ -30,7 +32,7 @@ export function graduationHighlight(
         : "Estão prontos para avaliação. Quem decide a graduação é o mestre.",
       pose: "faixa",
       action: {
-        anchor: counts.adult_transition > 0 ? "passagem" : "prontos",
+        href: counts.adult_transition > 0 ? "#passagem" : "#prontos",
         label: "Ver quem está pronto",
       },
     };
@@ -40,7 +42,7 @@ export function graduationHighlight(
       title: "Ninguém pronto para avaliar agora",
       description: `${students(counts.to_confirm)} com faixa a confirmar. Com a faixa confirmada, o BeltFlow passa a acompanhar o próximo passo.`,
       pose: "duvida",
-      action: canApprove ? { anchor: "a-confirmar", label: "Confirmar faixas" } : null,
+      action: canApprove ? { href: startingBeltsPath(slug), label: "Conferir faixas" } : null,
     };
   }
   return {
@@ -50,6 +52,6 @@ export function graduationHighlight(
         ? `${students(counts.near)} perto do próximo passo. Bom treino até lá.`
         : "Quando um aluno cumprir os critérios, ele aparece aqui.",
     pose: "duvida",
-    action: counts.near > 0 ? { anchor: "proximos", label: "Ver os próximos" } : null,
+    action: counts.near > 0 ? { href: "#proximos", label: "Ver os próximos" } : null,
   };
 }

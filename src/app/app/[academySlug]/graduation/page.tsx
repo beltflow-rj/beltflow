@@ -1,4 +1,4 @@
-import { Award, Info, ListChecks, Search } from "lucide-react";
+import { Award, BadgeCheck, Info, ListChecks, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,7 +33,7 @@ import {
   studentMetaLine,
   TRACK_FILTERS,
 } from "@/lib/graduation/list-view";
-import { graduationPath } from "@/lib/graduation/paths";
+import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { todayIn } from "@/lib/students/domain";
@@ -111,7 +111,7 @@ export default async function GraduationPage({
   // O destaque e "Alunos por faixa" olham a academia inteira (sem os filtros da fila).
   const allCards = groupByStudent(rows);
   const allCounts = listCounts(allCards);
-  const highlight = graduationHighlight(allCounts, canApprove);
+  const highlight = graduationHighlight(allCounts, canApprove, academy.slug);
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -154,9 +154,7 @@ export default async function GraduationPage({
           description={highlight.description}
           action={
             highlight.action ? (
-              <HighlightLink href={`#${highlight.action.anchor}`}>
-                {highlight.action.label}
-              </HighlightLink>
+              <HighlightLink href={highlight.action.href}>{highlight.action.label}</HighlightLink>
             ) : null
           }
           beltinho={{ pose: highlight.pose, decorative: true }}
@@ -292,16 +290,26 @@ export default async function GraduationPage({
             aria-labelledby={headingId}
             className="bg-card text-card-foreground ring-foreground/[0.06] shadow-card grid min-w-0 scroll-mt-6 gap-2 rounded-(--radius-card) px-5 pt-6 pb-2 ring-1 sm:px-8 sm:pt-7"
           >
-            <h2
-              id={headingId}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-extrabold tracking-[-0.02em]"
-            >
-              {GRADUATION_LIST_LABELS[list]}
-              <span className="bg-brand-soft text-brand inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2.5 text-sm font-bold tabular-nums">
-                {counts[list]}
-                <span className="sr-only"> {counts[list] === 1 ? "aluno" : "alunos"}</span>
-              </span>
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id={headingId}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-extrabold tracking-[-0.02em]"
+              >
+                {GRADUATION_LIST_LABELS[list]}
+                <span className="bg-brand-soft text-brand inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2.5 text-sm font-bold tabular-nums">
+                  {counts[list]}
+                  <span className="sr-only"> {counts[list] === 1 ? "aluno" : "alunos"}</span>
+                </span>
+              </h2>
+              {list === "to_confirm" && canApprove && listCards.length > 0 ? (
+                <Button asChild variant="outline" className="h-11 rounded-full px-5">
+                  <Link href={startingBeltsPath(academy.slug)}>
+                    <BadgeCheck aria-hidden />
+                    Conferir faixas
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
             {listCards.length === 0 ? (
               <p className="text-muted-foreground pt-1 pb-5 text-sm">
                 {emptyListText(list, filtered)}

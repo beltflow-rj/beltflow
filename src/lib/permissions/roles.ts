@@ -193,7 +193,9 @@ export function canChooseAttendancePeriod(role: AcademyRole): boolean {
 //   manageGraduationRules    save_belt_system                             dono (D-S4-2)
 //   grantGraduationApproval  set_graduation_approver                      dono (D-S4-2)
 //   graduationApproverRole   confirm_starting_belt, approve_graduation,
-//                            void_graduation (portão do papel)            dono, professor; o professor
+//                            void_graduation e, na Sprint 10d,
+//                            starting_belt_queue e confirm_starting_belts
+//                            (portão do papel)                            dono, professor; o professor
 //                            só com a marca (canApproveGraduation, D-S4-1)
 // A ficha de professor com faixa (D-S4-14) o banco confere à parte (approver_profile_required).
 // ---------------------------------------------------------------------------

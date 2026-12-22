@@ -4,6 +4,8 @@ import {
   approveGraduationSchema,
   beltSystemRulesSchema,
   confirmStartingBeltSchema,
+  GRADUATION_LIMITS,
+  startingBeltRowsSchema,
   voidGraduationSchema,
 } from "@/lib/validations/graduation";
 
@@ -133,5 +135,52 @@ describe("beltSystemRulesSchema: JSON estrito, como save_belt_system", () => {
     expect(beltSystemRulesSchema.safeParse([{ ...level, degree_min_months: 241 }]).success).toBe(
       false,
     );
+  });
+});
+
+describe("startingBeltRowsSchema (Conferir faixas)", () => {
+  const student = (n: number) => `44444444-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const base = {
+    student_id: student(1),
+    level_id: LEVEL,
+    degree: 2,
+    belt_since: "2024-03-01",
+    degree_since: "2025-06-01" as string | null,
+  };
+  const ok = (rows: unknown) => startingBeltRowsSchema.safeParse(rows).success;
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...base, student_id: student(i + 1) }));
+
+  it("de 1 a 50 alunos, sem repetir", () => {
+    expect(ok(many(1))).toBe(true);
+    expect(ok(many(GRADUATION_LIMITS.startingBeltsMax))).toBe(true);
+    expect(ok(many(GRADUATION_LIMITS.startingBeltsMax + 1))).toBe(false);
+    expect(ok([])).toBe(false);
+    expect(ok([base, base])).toBe(false);
+    for (const notList of [null, undefined, "", {}, base]) expect(ok(notList)).toBe(false);
+  });
+
+  it("a data de entrada na faixa é obrigatória e real; a do grau pode faltar", () => {
+    expect(ok([{ ...base, degree_since: null }])).toBe(true);
+    for (const belt_since of ["", null, "2026-02-30", "01/03/2024"])
+      expect(ok([{ ...base, belt_since }])).toBe(false);
+    for (const degree_since of ["", "2026-02-30"])
+      expect(ok([{ ...base, degree_since }])).toBe(false);
+    expect(ok([{ ...base, degree_since: "2024-02-28" }])).toBe(false);
+    expect(ok([{ ...base, degree_since: "2024-03-01" }])).toBe(true);
+  });
+
+  it("ids e grau na forma certa, e nenhuma chave a mais (nem academy_id, nem justificativa)", () => {
+    for (const bad of [
+      { student_id: "1" },
+      { level_id: null },
+      { degree: "2" },
+      { degree: -1 },
+      { degree: 1.5 },
+      { degree: 11 },
+      { academy_id: student(9) },
+      { justification: "Conferido com o mestre dele." },
+    ])
+      expect(ok([{ ...base, ...bad }])).toBe(false);
   });
 });

@@ -310,7 +310,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   import_birth_date_invalid:
     "Data de nascimento inválida. Use o formato dd/mm/aaaa, de 1900 em diante.",
   import_email_invalid: "E-mail inválido.",
-  import_status_invalid: "Situação desconhecida. Use Ativo ou Experimental.",
+  import_status_invalid: "Situação desconhecida. Use Ativo, Experimental ou Trancado.",
   import_belt_invalid:
     "Faixa desconhecida. Use o nome da faixa, como Branca, Azul ou Cinza e branca.",
   import_degree_invalid: "Grau inválido para esta faixa (de 0 a 10, e só com a faixa preenchida).",
@@ -330,6 +330,21 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Avô, avó ou outro parentesco não é responsável legal: o menor entra como inativo. Depois de vincular o responsável legal, mude o status para Ativo na ficha.",
   import_guardian_existing:
     "Responsável já cadastrado na academia: será vinculado, sem mudar a ficha.",
+  // Sprint 10d: turma, plano e datas de faixa pela planilha (20270101001100_import_classes_plans.sql).
+  import_class_invalid:
+    "Uma das turmas escolhidas foi arquivada ou não existe mais. Confira a planilha de novo.",
+  import_plan_invalid:
+    "Um dos planos escolhidos foi arquivado ou não existe mais. Confira a planilha de novo.",
+  import_plan_forbidden:
+    "Só o dono liga alunos a planos. Importe sem os planos e peça ao dono para enviar a mesma planilha depois.",
+  import_plans_from_invalid:
+    "O mês de início da cobrança mudou desde a prévia. Confira a planilha de novo.",
+  import_due_day_invalid: "Vencimento inválido. Use um dia de 1 a 31.",
+  import_belt_dates_invalid:
+    "Data da faixa inválida. Use dd/mm/aaaa, nunca no futuro nem antes do nascimento, e o último grau depois da entrada na faixa.",
+  // Outcome `duplicate` com turma ou plano na linha, mas a ficha está inativa, cancelada ou arquivada.
+  import_duplicate_inactive:
+    "Já cadastrado e inativo: a turma e o plano ficam para quando ele voltar (pulado).",
   // O tempo da exportação esgotou (código 57014 do Postgres), traduzido pela rota de download.
   export_too_large:
     "A academia tem dados demais para exportar de uma vez. Fale com a equipe BeltFlow para receber os dados por partes.",

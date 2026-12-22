@@ -15,13 +15,20 @@ import {
 } from "@/lib/data/graduation";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
-import { graduationPath, graduationRulesPath } from "@/lib/graduation/paths";
+import { graduationPath, graduationRulesPath, startingBeltsPath } from "@/lib/graduation/paths";
+import {
+  beltsConfirmedText,
+  pageParam,
+  refusedBelts,
+  type StartingBeltsResult,
+} from "@/lib/graduation/starting-belts";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import {
   approveGraduationSchema,
   beltSystemRulesSchema,
   confirmStartingBeltSchema,
+  startingBeltRowsSchema,
   voidGraduationSchema,
 } from "@/lib/validations/graduation";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -30,7 +37,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // academia é resolvida no servidor (requireAcademy); o can.* e o canApproveGraduation só evitam
 // trabalho e dão a mensagem certa, a autorização final é das RPCs. Todo id que vem do cliente
 // (aluno, faixa, trilha, graduação, vínculo) passa pelo Zod e é conferido contra a academia da
-// URL antes da RPC; um id de outra academia dá "Registro não encontrado." academy_id nunca vem do
+// URL antes da RPC; um id de outra academia dá "Registro não encontrado." (em "Conferir faixas", são
+// até 50 alunos, e quem confere cada um contra a academia é a própria RPC). academy_id nunca vem do
 // formulário. Nenhuma ação promove ninguém sozinha: cada uma é a decisão de um aprovador.
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
@@ -44,9 +52,20 @@ async function inScope(...checks: Promise<boolean>[]): Promise<string | null> {
   }
 }
 
+/** Campo do formulário que traz JSON; nulo quando não dá para ler. */
+function jsonField(formData: FormData, name: string): unknown {
+  const raw = formData.get(name);
+  try {
+    return typeof raw === "string" ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** O que mostra faixa, elegibilidade ou histórico: Graduação, ficha, lista de alunos e início. */
 function revalidateGraduationViews(slug: string, studentId?: string) {
   revalidatePath(graduationPath(slug));
+  revalidatePath(startingBeltsPath(slug));
   if (studentId) revalidatePath(studentPath(slug, studentId));
   revalidatePath(`/app/${slug}/students`);
   revalidatePath(homePath(slug));
@@ -135,7 +154,11 @@ export async function approveGraduationAction(
   redirect(studentPath(academy.slug, student.data));
 }
 
-/** Confirma a faixa atual, o ponto de partida (confirm_starting_belt). Bind: (slug, studentId). */
+/**
+ * Confirma a faixa atual, o ponto de partida (confirm_starting_belt). Bind: (slug, studentId).
+ * Sucesso: volta para a ficha do aluno ou, com o campo `lista` (o número da página, nunca um
+ * endereço), para "Conferir faixas".
+ */
 export async function confirmStartingBeltAction(
   slug: string,
   studentId: string,
@@ -186,7 +209,48 @@ export async function confirmStartingBeltAction(
     );
   }
   revalidateGraduationViews(academy.slug, student.data);
-  redirect(studentPath(academy.slug, student.data));
+  const listPage = pageParam(formData.get("lista"));
+  redirect(
+    listPage ? startingBeltsPath(academy.slug, listPage) : studentPath(academy.slug, student.data),
+  );
+}
+
+/**
+ * Confirma a faixa atual dos alunos marcados em "Conferir faixas" (confirm_starting_belts). Bind:
+ * (slug). O formulário manda as linhas em `rows` como JSON (as mesmas 5 chaves da RPC). Tudo ou
+ * nada: com uma recusa, nada é gravado. O motivo de quem continua na lista volta em `data.errors`;
+ * quem já tinha saído dela (outra pessoa confirmou antes, ou a resposta anterior se perdeu), em
+ * `data.left`.
+ */
+export async function confirmStartingBeltsAction(
+  slug: string,
+  _prev: ActionState<StartingBeltsResult>,
+  formData: FormData,
+): Promise<ActionState<StartingBeltsResult>> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!canApproveGraduation(membership.role, membership.permissions)) {
+    return { status: "error", message: FORBIDDEN };
+  }
+  const parsed = startingBeltRowsSchema.safeParse(jsonField(formData, "rows"));
+  if (!parsed.success)
+    return { status: "error", message: translateDbError({ message: "invalid_graduation_input" }) };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("confirm_starting_belts", {
+    p_academy_id: academy.id,
+    p_rows: parsed.data,
+  });
+  if (error) return { status: "error", message: translateDbError(error) };
+  // Também quando alguém é recusado: a tela oferecia uma linha que o banco não aceita mais (já
+  // confirmada, ficha mudada, aluno arquivado). Sem isto, a lista e o total continuariam velhos.
+  revalidateGraduationViews(academy.slug);
+  revalidatePath(ROUTE_FILES.studentPage, "page");
+  if (data.some((r) => r.error_key !== null)) return { status: "error", ...refusedBelts(data) };
+  return {
+    status: "success",
+    message: beltsConfirmedText(data.length),
+    data: { left: data.map((r) => r.student_id), finished: true },
+  };
 }
 
 /** Anula a graduação mais recente do aluno (void_graduation). Bind: (slug, studentId, graduationId). */
@@ -250,14 +314,7 @@ export async function saveBeltSystemAction(
   if (!can.manageGraduationRules(membership.role)) return { status: "error", message: FORBIDDEN };
   const system = uuidSchema.safeParse(systemId);
   if (!system.success) return { status: "error", message: NOT_FOUND };
-  const raw = formData.get("levels");
-  let json: unknown;
-  try {
-    json = typeof raw === "string" ? JSON.parse(raw) : null;
-  } catch {
-    json = null;
-  }
-  const parsed = beltSystemRulesSchema.safeParse(json);
+  const parsed = beltSystemRulesSchema.safeParse(jsonField(formData, "levels"));
   if (!parsed.success)
     return { status: "error", message: translateDbError({ message: "invalid_belt_rules" }) };
   const outOfScope = await inScope(systemInAcademy(academy.id, system.data));

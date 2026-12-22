@@ -1307,6 +1307,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"student_declared_belt_dates": {
+                  Row: {
+                    "academy_id": string,"belt_since": string | null,"created_at": string,"created_by": string | null,"degree_since": string | null,"id": string,"student_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"belt_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"degree_since"?: string | null,"id"?: string,"student_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "academy_id"?: string,"belt_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"degree_since"?: string | null,"id"?: string,"student_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "student_declared_belt_dates_academy_id_student_id_fkey"
+      columns: ["academy_id","student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "student_declared_belt_dates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"student_guardians": {
                   Row: {
                     "academy_id": string,"guardian_id": string,"is_legal_guardian": boolean,"linked_at": string,"linked_by": string | null,"relationship": Database["public"]['Enums']["guardian_relationship"],"student_id": string,"verified_at": string | null,"verified_by": string | null
@@ -1347,14 +1373,14 @@ isOneToOne: false
                   ]
                 },"student_imports": {
                   Row: {
-                    "academy_id": string,"created_at": string,"created_by": string | null,"created_count": number,"error_count": number,"id": string,"inactive_minor_count": number,"notice_version": string,"skipped_count": number
+                    "academy_id": string,"class_count": number,"completed_count": number,"created_at": string,"created_by": string | null,"created_count": number,"error_count": number,"id": string,"inactive_minor_count": number,"notice_version": string,"plan_count": number,"skipped_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"created_at"?: string,"created_by"?: string | null,"created_count": number,"error_count": number,"id"?: string,"inactive_minor_count": number,"notice_version": string,"skipped_count": number
+                    "academy_id": string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count": number,"error_count": number,"id"?: string,"inactive_minor_count": number,"notice_version": string,"plan_count"?: number,"skipped_count": number
                   }
                   Update: {
-                    "academy_id"?: string,"created_at"?: string,"created_by"?: string | null,"created_count"?: number,"error_count"?: number,"id"?: string,"inactive_minor_count"?: number,"notice_version"?: string,"skipped_count"?: number
+                    "academy_id"?: string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count"?: number,"error_count"?: number,"id"?: string,"inactive_minor_count"?: number,"notice_version"?: string,"plan_count"?: number,"skipped_count"?: number
                   }
                   Relationships: [
                     {
@@ -1693,6 +1719,11 @@ isOneToOne: false
 "confirm_starting_belt":
 { Args: { "p_belt_since": string,"p_degree": number,"p_degree_since": string,"p_justification": string,"p_level_id": string,"p_notes": string,"p_prior_kids_belt": Database["public"]['Enums']["belt_color"],"p_student_id": string }; Returns: string
                            },
+"confirm_starting_belts":
+{ Args: { "p_academy_id": string,"p_rows": Json }; Returns: {
+              "error_key": string,"student_id": string
+            }[]
+                           },
 "convert_lead_to_student":
 { Args: { "p_birth_date": string,"p_declared_belt": Database["public"]['Enums']["belt_color"],"p_declared_degree": number,"p_email": string,"p_enrolled_on": string,"p_full_name": string,"p_guardian_email"?: string,"p_guardian_full_name"?: string,"p_guardian_is_legal"?: boolean,"p_guardian_phone"?: string,"p_guardian_relationship"?: Database["public"]['Enums']["guardian_relationship"],"p_lead_id": string,"p_notice_version": string,"p_phone": string,"p_status": Database["public"]['Enums']["student_status"] }; Returns: string
                            },
@@ -1793,8 +1824,8 @@ isOneToOne: false
             }[]
                            },
 "import_students":
-{ Args: { "p_academy_id": string,"p_commit": boolean,"p_notice_version": string,"p_rows": Json }; Returns: {
-              "error_key": string,"outcome": string,"row_number": number,"student_id": string
+{ Args: { "p_academy_id": string,"p_commit": boolean,"p_notice_version": string,"p_plans_from"?: string,"p_rows": Json }; Returns: {
+              "belt_filled": boolean,"classes_added": number,"error_key": string,"outcome": string,"plan_linked": boolean,"row_number": number,"student_id": string
             }[]
                            },
 "is_platform_admin":
@@ -2093,6 +2124,11 @@ isOneToOne: false
                            },
 "start_academy_pilot":
 { Args: { "p_academy_id": string,"p_reason": string,"p_until": string }; Returns: undefined
+                           },
+"starting_belt_queue":
+{ Args: { "p_academy_id": string }; Returns: {
+              "belt": Database["public"]['Enums']["belt_color"],"belt_since": string,"birth_date": string,"blocked_by": string,"declared_belt": Database["public"]['Enums']["belt_color"],"declared_degree": number,"degree": number,"degree_since": string,"full_name": string,"level_id": string,"max_degrees": number,"reasons": (string)[],"registration_number": number,"status": Database["public"]['Enums']["student_status"],"student_id": string,"track": Database["public"]['Enums']["belt_track"],"year_age": number
+            }[]
                            },
 "student_attendance_summary":
 { Args: { "p_from": string,"p_student_id": string,"p_to": string }; Returns: {

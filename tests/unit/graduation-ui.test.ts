@@ -367,6 +367,8 @@ describe("confirmar a faixa: quem confirma e o grau declarado depois da preta", 
         declaredBelt,
         declaredDegree,
         hasHistory: false,
+        sheetDates: { beltSince: "", degreeSince: "" },
+        listPage: null,
         levels: {
           kids: SYSTEMS[1]!.levels,
           adults: SYSTEMS[0]!.levels,

@@ -44,6 +44,7 @@ vi.mock("@/lib/data/students", () => ({
 vi.mock("@/lib/data/graduation", () => ({
   getApproverProfile: async () => mocks.profile,
   getStudentGraduations: async () => [],
+  getDeclaredBeltDates: async () => null,
   getStudentBelts: async () => new Map(),
   getEligibility: async (): Promise<Partial<EligibilityRow>[]> => [
     {
