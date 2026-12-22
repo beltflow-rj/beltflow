@@ -6,6 +6,8 @@ import {
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import nextConfig from "../../next.config";
+
 // Sessão do Supabase no servidor, com @supabase/ssr e auth-js de verdade: só a rede (fetch) e o
 // cookies() do Next são simulados.
 // - security-SEC2-01: "Sair" encerra a sessão deste aparelho mesmo quando o /logout do servidor de
@@ -18,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //   resposta expira os cookies de um jeito que sobrevive à junção de cookies do Next, o "Sair" não
 //   espera o servidor de autenticação (nem no proxy), Secure em HTTPS, X-Forwarded-Host com dois
 //   valores.
+// - sign-out-403-after-invite: o Origin do "Sair" é o que o navegador manda em cada política de
+//   referência, e não sempre o certo.
 
 const env = vi.hoisted(() => {
   const values = {
@@ -455,11 +459,32 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
 });
 
 describe("Sair e entrar com outra conta (convite do portal)", () => {
-  function formRequest(next: string): NextRequest {
+  const INVITE_PAGE = "/invite/portal/abc";
+
+  /** A Referrer-Policy que o next.config.ts põe na página: vale a última regra que casa. */
+  async function referrerPolicy(pathname: string): Promise<string> {
+    const rules = (await nextConfig.headers!()).filter(({ source }) =>
+      pathname.startsWith(source.replace("/:path*", "")),
+    );
+    const values = rules.flatMap(({ headers }) =>
+      headers.filter(({ key }) => key === "Referrer-Policy").map(({ value }) => value),
+    );
+    return values.at(-1)!;
+  }
+
+  /**
+   * O Origin que o navegador manda no POST de um formulário para o próprio site (Fetch Standard,
+   * "append a request Origin header"): com `no-referrer`, a origem vai escondida. As outras
+   * políticas só a escondem ao sair do site ou ao passar de HTTPS para HTTP.
+   */
+  const originSent = (policy: string) =>
+    policy === "no-referrer" ? "null" : env.NEXT_PUBLIC_SITE_URL;
+
+  async function formRequest(next: string, policy?: string): Promise<NextRequest> {
     return new NextRequest(`${env.NEXT_PUBLIC_SITE_URL}/auth/sign-out`, {
       method: "POST",
       headers: {
-        origin: env.NEXT_PUBLIC_SITE_URL,
+        origin: originSent(policy ?? (await referrerPolicy(INVITE_PAGE))),
         host: "localhost:3000",
         cookie: `${COOKIE}=${jar.cookies.get(COOKIE) ?? ""}`,
         "content-type": "application/x-www-form-urlencoded",
@@ -471,12 +496,24 @@ describe("Sair e entrar com outra conta (convite do portal)", () => {
   it("o `next` deste site vai para o login", async () => {
     stubNetwork(204);
     const { POST } = await import("@/app/auth/sign-out/route");
-    const response = await POST(formRequest("/invite/portal/abc"));
+    const response = await POST(await formRequest(INVITE_PAGE));
+    // Antes: a página do convite usava no-referrer, e o "Sair" dela respondia 403 sempre.
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
-      `${env.NEXT_PUBLIC_SITE_URL}/login?next=${encodeURIComponent("/invite/portal/abc")}`,
+      `${env.NEXT_PUBLIC_SITE_URL}/login?next=${encodeURIComponent(INVITE_PAGE)}`,
     );
     expect(jar.cookies.has(COOKIE)).toBe(false);
+  });
+
+  it("no-referrer esconde a origem, e o Sair recusa o pedido: não serve para página nenhuma do app", async () => {
+    const calls = stubNetwork(204);
+    const { POST } = await import("@/app/auth/sign-out/route");
+    expect((await POST(await formRequest(INVITE_PAGE, "no-referrer"))).status).toBe(403);
+    expect(calls).toEqual([]);
+    expect(jar.cookies.has(COOKIE)).toBe(true);
+    // As duas que o app usa: para fora vai só o domínio, nunca o token do convite.
+    expect(await referrerPolicy(INVITE_PAGE)).toBe("strict-origin");
+    expect(await referrerPolicy("/app")).toBe("strict-origin-when-cross-origin");
   });
 
   it.each(["https://evil.test/x", "//evil.test", "/\\evil.test", ""])(
@@ -484,7 +521,7 @@ describe("Sair e entrar com outra conta (convite do portal)", () => {
     async (next) => {
       stubNetwork(204);
       const { POST } = await import("@/app/auth/sign-out/route");
-      const response = await POST(formRequest(next));
+      const response = await POST(await formRequest(next));
       expect(response.headers.get("location")).toBe(`${env.NEXT_PUBLIC_SITE_URL}/login`);
     },
   );

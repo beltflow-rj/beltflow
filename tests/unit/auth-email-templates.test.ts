@@ -4,16 +4,18 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Sprint 10b (P1): os e-mails do Supabase Auth em português. O supabase/config.jsonc liga cada
-// modelo; na nuvem, o mesmo texto vai no painel (docs/CLOUD_RUNBOOK.md). Os links continuam sendo
-// o {{ .ConfirmationURL }} do Supabase, que passa pelo /auth/v1/verify e volta ao /auth/confirm do
-// app (o E2E lê esse endereço no Mailpit).
+// modelo; na nuvem, o mesmo texto vai no painel (docs/CLOUD_RUNBOOK.md). O link vai direto ao
+// /auth/confirm do app, com o token (o E2E lê esse endereço no Mailpit): abre em qualquer aparelho.
+// O {{ .ConfirmationURL }} do Supabase só valia no navegador que fez o pedido. Como a rota lê o
+// link preenchido está em auth-email-link.test.ts.
 
 const ROOT = process.cwd();
 const TEMPLATES = path.join(ROOT, "supabase", "templates");
 const CONFIG = readFileSync(path.join(ROOT, "supabase", "config.jsonc"), "utf8");
 
-const WITH_LINK = ["confirmation", "recovery", "email_change"] as const;
-const ALL = [...WITH_LINK, "password_changed"] as const;
+/** Os modelos com link, e o tipo que cada um pede ao Supabase para conferir. */
+const WITH_LINK = { confirmation: "email", recovery: "recovery", email_change: "email_change" };
+const ALL = [...Object.keys(WITH_LINK), "password_changed"];
 
 function template(name: string): string {
   return readFileSync(path.join(TEMPLATES, `${name}.html`), "utf8");
@@ -35,20 +37,29 @@ describe("e-mails do Auth em português (10b, P1)", () => {
     }
   });
 
-  it("os modelos com link usam o endereço do Supabase no botão e por extenso", () => {
-    for (const name of WITH_LINK) {
+  it("os modelos com link levam o token direto ao app, no botão e por extenso", () => {
+    for (const [name, type] of Object.entries(WITH_LINK)) {
       const html = template(name);
-      expect(html.match(/\{\{ \.ConfirmationURL \}\}/g)?.length, name).toBe(3);
+      const link = `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=${type}&amp;redirect_to={{ .RedirectTo }}`;
+      expect(html.split(link).length - 1, name).toBe(3);
+      expect(html.match(/href="/g)?.length, name).toBe(2);
       expect(html).toContain("Se o botão não abrir, copie este endereço no navegador:");
     }
   });
 
-  it("o aviso de senha trocada não tem link (só orienta)", () => {
-    expect(template("password_changed")).not.toMatch(/\{\{\s*\.ConfirmationURL/);
+  it("o aviso de senha trocada não tem link (só orienta), e cita o nome certo do login", () => {
+    const html = template("password_changed");
+    expect(html).not.toContain("href=");
+    const login = readFileSync(
+      path.join(ROOT, "src", "app", "(auth)", "login", "page.tsx"),
+      "utf8",
+    );
+    expect(html).toContain('use "Esqueci minha senha"');
+    expect(login).toContain("Esqueci minha senha");
   });
 
   it("só variáveis que o Supabase oferece, e nenhuma dentro de comentário HTML", () => {
-    const allowed = new Set([".ConfirmationURL", ".SiteURL", ".Email", ".NewEmail"]);
+    const allowed = new Set([".SiteURL", ".TokenHash", ".RedirectTo", ".Email", ".NewEmail"]);
     for (const name of ALL) {
       const html = template(name);
       for (const [, variable] of html.matchAll(/\{\{\s*([^}\s]+)\s*\}\}/g)) {

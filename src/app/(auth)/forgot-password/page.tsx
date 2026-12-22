@@ -1,20 +1,19 @@
-"use client";
-
 import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useActionState } from "react";
 
 import { authLinkClass, AuthTitle } from "@/components/auth/auth-frame";
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requestPasswordResetAction } from "@/features/auth/actions";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { afterUpdatePassword } from "@/lib/auth/update-password-path";
 
-export default function ForgotPasswordPage() {
-  const [state, action] = useActionState<ActionState, FormData>(
-    settledAction(requestPasswordResetAction, ["email"]),
-    initialActionState,
-  );
+import { ForgotPasswordForm } from "./forgot-password-form";
+
+export const metadata: Metadata = { title: "Redefinir senha" };
+
+export default async function ForgotPasswordPage({ searchParams }: PageProps<"/forgot-password">) {
+  const params = await searchParams;
+  // De onde a pessoa veio (o convite): o link do e-mail e a volta ao login levam junto.
+  const next = afterUpdatePassword(params.next);
 
   return (
     <Card className="[--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
@@ -23,29 +22,15 @@ export default function ForgotPasswordPage() {
           <AuthTitle>Redefinir senha</AuthTitle>
         </CardTitle>
         <CardDescription className="text-base">
-          Enviaremos um link para o seu e-mail.
+          Digite o e-mail da sua conta para pedir um link de senha nova.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <FormMessage state={state} />
-        {state.status !== "success" ? (
-          <form action={action} className="grid gap-4" noValidate>
-            <Field
-              name="email"
-              label="E-mail"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
-              required
-              defaultValue={state.values?.email}
-              errors={state.fieldErrors?.email}
-            />
-            <SubmitButton variant="action" className="mt-1 h-12 w-full" pendingLabel="Enviando…">
-              Enviar link
-            </SubmitButton>
-          </form>
-        ) : null}
-        <Link className={`${authLinkClass} gap-1.5 justify-self-start text-sm`} href="/login">
+        <ForgotPasswordForm next={next} />
+        <Link
+          className={`${authLinkClass} gap-1.5 justify-self-start text-sm`}
+          href={`/login?next=${encodeURIComponent(next)}`}
+        >
           <ArrowLeft className="size-4" aria-hidden />
           Voltar para entrar
         </Link>

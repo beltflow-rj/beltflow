@@ -43,12 +43,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Convite do portal (Sprint 07a): o token vai na URL. Sem Referer nenhum, nem para a própria
-      // origem (o metadata `referrer` da página cobre o HTML; este cabeçalho cobre a resposta
-      // inteira, inclusive redirecionamentos). Vem depois da regra geral e a substitui.
+      // Convite do portal (Sprint 07a): o token vai na URL. O Referer leva só o domínio, nunca o
+      // endereço, nem para a própria origem (o metadata `referrer` da página cobre o HTML; este
+      // cabeçalho cobre a resposta inteira, inclusive redirecionamentos). Vem depois da regra geral
+      // e a substitui. Não use no-referrer: com ele o navegador manda `Origin: null` no POST do
+      // "Sair", e a rota recusa o pedido (fromThisSite). Vale também para as páginas abertas depois
+      // do aceite, porque o Next navega no mesmo documento.
       {
         source: "/invite/portal/:path*",
-        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
       },
       // Site público da academia (Sprint 07b, D-S7-7): sem cache em lugar nenhum. As páginas já
       // são dinâmicas (connection()); isto cobre também a rota do formulário e os redirecionamentos.
