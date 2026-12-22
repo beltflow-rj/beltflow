@@ -77,7 +77,7 @@ Rodada em 22/12/2026, com a revisão antes do piloto e a 10d juntas.
 
 ## 7. Riscos
 
-- **Planilha muito grande na nuvem.** Mil linhas ficam perto do limite se o servidor estiver lento. O piloto tem cerca de 100 a 200 alunos. Medir no dia da subida; se passar do corte, nada é gravado, e dá para mandar em partes.
+- **Planilha muito grande na nuvem.** Mil linhas ficam perto do limite se o servidor estiver lento; se passar, a tela diz que nada foi gravado e pede para dividir. O piloto tem cerca de 100 a 200 alunos. Medir no dia da subida; se passar do corte, nada é gravado, e dá para mandar em partes.
 - **Coluna ligada ao lugar errado.** A prévia mostra turma e plano de cada aluno, mas não existe desfazer. Por isso o roteiro manda importar três alunos primeiro.
 - **Desconto.** A importação liga o preço cheio do plano. Os próximos passos listam quem tem valor diferente, e o desconto precisa entrar antes de gerar as mensalidades.
 - **"Conferir faixas" pode abrir vazia** se todos os alunos completados estiverem inativos. O texto avisa.
