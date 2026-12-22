@@ -282,22 +282,29 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
-
-      // Uncomment to customize notification email template
-      // "notification": {
-      //   "password_changed": {
-      //     "enabled": true,
-      //     "subject": "Your password has been changed",
-      //     "content_path": "./supabase/templates/password_changed_notification.html"
-      //   }
-      // },
+      // Sprint 10b (P1): e-mails do Auth em português, com a marca. Na nuvem, o mesmo texto vai em
+      // Authentication → Emails do painel (docs/CLOUD_RUNBOOK.md); os arquivos daqui são a fonte.
+      "template": {
+        "confirmation": {
+          "subject": "Confirme o seu e-mail na BeltFlow",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Crie uma senha nova na BeltFlow",
+          "content_path": "./supabase/templates/recovery.html"
+        },
+        "email_change": {
+          "subject": "Confirme o novo e-mail da sua conta na BeltFlow",
+          "content_path": "./supabase/templates/email_change.html"
+        }
+      },
+      "notification": {
+        "password_changed": {
+          "enabled": true,
+          "subject": "A sua senha na BeltFlow foi trocada",
+          "content_path": "./supabase/templates/password_changed.html"
+        }
+      },
     },
 
     "sms": {

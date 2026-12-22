@@ -1,0 +1,27 @@
+# Texto do PR `develop` → `main` (Sprint 10b-2, passo 5 do `docs/CLOUD_RUNBOOK.md`)
+
+> Só abrir no dia da subida, com a autorização do fundador (D-10b-5). Título: **"Produção: BeltFlow para o piloto"**.
+
+---
+
+## Produção: BeltFlow para o piloto
+
+Leva ao `main` tudo o que está no `develop`, para a Vercel publicar a primeira versão de produção da BeltFlow.
+
+### O que entra
+- Sprints 01 a 10a e 10c (relatórios em `docs/sprints/`): fundação multi-tenant, alunos e responsáveis, turmas e chamada, graduação, mensalidades e painel, certificados, histórico de alterações, portais do aluno e do responsável, site da academia e interessados, Ações e Resultados, campeonatos, assinaturas com cobrança manual, importação e exportação, primeiros passos, Fale com a BeltFlow, CSP, limites de tentativas, backup, ajustes antes do piloto.
+- Preparação da nuvem (10b-1): e-mails do login em português, SQL de produção, `cloud-preflight`, `smoke-cloud`, backup da nuvem e o roteiro do dia.
+
+### Antes do merge (conferido no dia)
+- [ ] `npm run cloud:preflight -- --env-file .env.cloud.local` verde: variáveis certas e as migrations já aplicadas no `beltflow-prod` (as migrations vão antes do app).
+- [ ] Variáveis de Production e Preview na Vercel; Preview aponta para o `beltflow-dev`.
+- [ ] CI deste PR verde (`Lint, typecheck, unit tests, build` e `Database`).
+
+### Depois do merge
+- [ ] `npm run cloud:smoke -- https://beltflow-theta.vercel.app` verde.
+- [ ] Proteção das branches `main` e `develop` aplicada (`docs/CLOUD_RUNBOOK.md`, seção 8).
+
+### Voltar atrás
+Vercel → Deployments → o deploy anterior → promover para produção. O banco não volta, mas as migrations só acrescentam.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
