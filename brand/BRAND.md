@@ -7,7 +7,7 @@
 - **Arquivos:**
   - `logo/`: SVG.
   - `exports/ai/`, `exports/pdf/`: salvos pelo Adobe Illustrator 2027.
-  - `exports/png/`.
+  - `exports/png/`: gerados dos SVGs por `scripts/export-png.mjs`.
   - `templates/`: post e story.
   - `tokens/beltflow-tokens.json`.
 - **Regras para o Claude e para a equipe:** `.claude/skills/beltflow-brand/` (logo, cores, tipografia, voz, imagem e movimento).
@@ -16,6 +16,8 @@
 ## Regenerar
 ```
 python brand/scripts/build_v3.py          # SVGs, templates e tokens
+npm run brand:png                         # PNGs, favicon.ico e ícones do app, direto dos SVGs
+npm run brand:png -- --check              # só confere se cada imagem bate com o SVG
 python brand/scripts/concept_board.py     # (histórico) pranchas de conceito
 ```
 Exportações para o Illustrator: abrir cada SVG de `logo/` e salvar como .ai e PDF (feito por automação COM e ExtendScript, documentado em `docs/DECISIONS.md`, ADR-0008).

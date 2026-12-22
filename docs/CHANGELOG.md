@@ -1,5 +1,11 @@
 # Changelog
 
+## Não lançado — Imagens da marca
+### Corrigido
+- **Favicon e ícones do app** (`favicon.ico`, `apple-icon.png` e os dois do manifest) e as 24 exportações de `brand/exports/png/`: tinham o desenho de imagem quebrada do navegador no lugar da marca. Refeitos dos SVGs oficiais. O ícone do iPhone agora tem fundo cheio, porque o iOS pinta de preto o que é transparente.
+### Adicionado
+- **`npm run brand:png`** (`brand/scripts/export-png.mjs`), com `--check`, e o teste `brand-exports`, que compara cada imagem com o SVG.
+
 ## Não lançado — Sprint 10b, parte 1: preparação da nuvem
 ### Adicionado
 - **E-mails do login em português**, com a marca (`supabase/templates/`, ligados no `supabase/config.jsonc`): confirmação de cadastro, senha nova, troca de e-mail e aviso de senha trocada.
