@@ -68,3 +68,24 @@ Rodada final, depois da última mudança (21/12/2026):
 - **Nomes dos menus dos painéis** (Supabase, Vercel, GitHub) mudam: o roteiro pede para anotar as correções no próprio arquivo.
 - **Integrada em `develop`** pelo PR #23 (merge `b48a4c4`) em 21/12/2026, com o CI verde.
 - **Próximo:** o dia da subida (parte 2), com a data marcada.
+
+## Ensaio no computador, depois da 10d (22/12/2026)
+
+O código mudou muito desde a 10b-1, então as partes do dia que não dependem da nuvem foram repetidas. A restauração usou um banco isolado, porque ela apaga o que encontra.
+
+| O que | Resultado |
+|---|---|
+| `develop` → `main` | Entra sem conflito: o `main` não tem commit que falte no `develop` |
+| `npm audit` | 0 vulnerabilidades conhecidas |
+| SQL de produção (`verify-production-sql.mjs`) | Conferido: agendamentos, primeiro Super Admin e exclusão a pedido |
+| Backup e restauração | 96 tabelas e 2.968 linhas (dados fictícios), iguais, em 22 s |
+| `next build` | Sem erro nem aviso |
+| `cloud:smoke` no app compilado, com `--site` | Tudo ok, inclusive o formulário do site; nada gravado |
+| `cloud:preflight` com as chaves locais | Recusou publicar, como deve; 58 migrations no banco |
+| Testes unitários | 4.997 passaram, 2 pulados |
+
+**Corrigido no ensaio:**
+- o fim da restauração somava duas tabelas internas do Supabase e mostrava um total maior que o do backup, como se algo tivesse dado errado. Agora mostra só o que foi comparado, e os dois números batem;
+- o texto do PR para o `main` (`docs/sprints/sprint-10/PR_MAIN.md`) não citava a 10d nem a revisão antes do piloto.
+
+**O ensaio não prova:** nada da nuvem de verdade (Supabase, Vercel, Resend, HTTPS, cabeçalho de IP).

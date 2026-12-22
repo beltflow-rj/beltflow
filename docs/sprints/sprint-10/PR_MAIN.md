@@ -9,7 +9,8 @@
 Leva ao `main` tudo o que está no `develop`, para a Vercel publicar a primeira versão de produção da BeltFlow.
 
 ### O que entra
-- Sprints 01 a 10a e 10c (relatórios em `docs/sprints/`): fundação multi-tenant, alunos e responsáveis, turmas e chamada, graduação, mensalidades e painel, certificados, histórico de alterações, portais do aluno e do responsável, site da academia e interessados, Ações e Resultados, campeonatos, assinaturas com cobrança manual, importação e exportação, primeiros passos, Fale com a BeltFlow, CSP, limites de tentativas, backup, ajustes antes do piloto.
+- Sprints 01 a 10a, 10c e 10d (relatórios em `docs/sprints/`): fundação multi-tenant, alunos e responsáveis, turmas e chamada, graduação, mensalidades e painel, certificados, histórico de alterações, portais do aluno e do responsável, site da academia e interessados, Ações e Resultados, campeonatos, assinaturas com cobrança manual, importação e exportação, primeiros passos, Fale com a BeltFlow, CSP, limites de tentativas, backup, ajustes antes do piloto, turma, plano e faixa pela planilha.
+- Revisão do sistema inteiro antes do piloto (`docs/sprints/PRE_PILOT_REVIEW.md`).
 - Preparação da nuvem (10b-1): e-mails do login em português, SQL de produção, `cloud-preflight`, `smoke-cloud`, backup da nuvem e o roteiro do dia.
 
 ### Antes do merge (conferido no dia)

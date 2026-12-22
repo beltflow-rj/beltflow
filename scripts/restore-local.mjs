@@ -79,12 +79,16 @@ try {
 say("Conferindo as contagens ...");
 const now = countRows();
 const diffs = [];
+let checkedTables = 0;
+let checkedRows = 0;
 // Tabelas de versão dos próprios serviços do Supabase: o `db dump --data-only` não as copia, e o
 // reset as recria. O backup da nuvem (scripts/backup-cloud.mjs) conta pelas linhas do dump, então
 // elas só entram na conferência quando o backup as traz.
 const SUPABASE_SYSTEM = new Set(["auth.schema_migrations", "storage.migrations"]);
 for (const name of new Set([...Object.keys(meta.counts), ...Object.keys(now)])) {
   if (SUPABASE_SYSTEM.has(name) && !(name in meta.counts)) continue;
+  checkedTables += 1;
+  checkedRows += now[name] ?? 0;
   if ((meta.counts[name] ?? 0) !== (now[name] ?? 0)) {
     diffs.push(
       `${name}: backup ${meta.counts[name] ?? "ausente"}, agora ${now[name] ?? "ausente"}`,
@@ -96,5 +100,5 @@ if (diffs.length) {
   for (const d of diffs) console.error(`  ${d}`);
   process.exit(1);
 }
-const rows = Object.values(now).reduce((a, b) => a + b, 0);
-say(`Restaurado e conferido: ${Object.keys(now).length} tabelas, ${rows} linhas iguais ao backup.`);
+// Só o que foi comparado: é o mesmo número que o backup mostrou no fim da cópia.
+say(`Restaurado e conferido: ${checkedTables} tabelas, ${checkedRows} linhas iguais ao backup.`);
