@@ -20,6 +20,7 @@ import {
   type PortalInviteData,
   portalInviteMessage,
   type PortalKind,
+  portalSuspension,
   PORTAL_MINOR_TEXT,
 } from "./view";
 
@@ -41,7 +42,7 @@ type Props = {
   block: PortalInviteBlock;
   /** Onde preencher o e-mail quando falta (a edição do cadastro). */
   editHref?: string;
-  /** O e-mail do cadastro, para onde o convite vai (só a equipe vê; na mensagem vai mascarado). */
+  /** O e-mail do cadastro, o único que aceita o convite (só a equipe vê; na mensagem vai mascarado). */
   email?: string | null;
   /**
    * Aluno menor acompanhado no portal por um responsável legal conferido e com acesso ativo: a
@@ -59,6 +60,23 @@ function toneOf(access: PortalAccessState, now: Date, followed: boolean): Status
 const FOLLOWED_LABEL = "Acompanhado pelo responsável";
 const FOLLOWED_DETAIL =
   "Um responsável legal, com o vínculo conferido pela academia, acompanha este aluno pelo portal.";
+
+const SUSPENDED_LABEL = "Acesso suspenso";
+const SUSPENDED_TEXTS = {
+  inactive: {
+    detail:
+      "O portal fica fechado enquanto o aluno estiver cancelado ou arquivado. A conta continua ligada: se ele voltar, o acesso volta sozinho.",
+    revoke:
+      "Revogar o acesso? A conta deixa de estar ligada ao aluno. Se ele voltar, só com um convite novo.",
+  },
+  // Só acontece com a data de nascimento corrigida depois do aceite.
+  minor: {
+    detail:
+      "Pela data de nascimento, o aluno é menor, e quem acompanha é o responsável. A conta continua ligada, mas não abre o portal. Se a data estiver errada, corrija o cadastro.",
+    revoke:
+      "Revogar o acesso? A conta deixa de estar ligada ao aluno. Quando ele fizer 18 anos, só com um convite novo.",
+  },
+} as const;
 
 /** Botão de copiar com retorno falado ("Link copiado."). */
 function CopyButton({
@@ -149,6 +167,9 @@ export function PortalAccessPanel({
   const expired = access.state === "pending" && isExpired(access.expiresAt, nowDate);
   // Só o menor (sem conta própria) aparece como acompanhado pelo responsável.
   const followed = followedByGuardian && block === "minor" && access.state === "none";
+  // Cancelar, arquivar ou virar menor fecha o portal na hora, sem desligar a conta.
+  const suspension = portalSuspension(access, block);
+  const suspended = suspension ? SUSPENDED_TEXTS[suspension] : null;
   const inviteEmail = email?.trim();
   const canInvite = actions !== null && block === null && (access.state === "none" || expired);
   const lastState =
@@ -163,31 +184,41 @@ export function PortalAccessPanel({
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <StatusPill tone={toneOf(access, nowDate, followed)}>
-          {followed ? FOLLOWED_LABEL : portalAccessLabel(access, nowDate)}
+        <StatusPill tone={suspended ? "paused" : toneOf(access, nowDate, followed)}>
+          {followed
+            ? FOLLOWED_LABEL
+            : suspended
+              ? SUSPENDED_LABEL
+              : portalAccessLabel(access, nowDate)}
         </StatusPill>
         <p className="text-muted-foreground text-sm text-pretty">
-          {followed ? FOLLOWED_DETAIL : portalAccessDetail(access, kind, timeZone, nowDate)}
+          {followed
+            ? FOLLOWED_DETAIL
+            : suspended
+              ? suspended.detail
+              : portalAccessDetail(access, kind, timeZone, nowDate)}
         </p>
       </div>
 
-      {block === "minor" ? (
+      {block === "minor" && !suspended ? (
         <p className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm">
           <KeyRound className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <span>{PORTAL_MINOR_TEXT}</span>
         </p>
       ) : null}
 
-      {block === "inactive" && access.state === "none" ? (
+      {block === "inactive" && access.state !== "active" ? (
         <p className="text-muted-foreground text-sm">
-          Aluno cancelado ou arquivado não recebe convite para o portal.
+          {access.state === "pending" && !expired
+            ? "O convite não funciona enquanto o aluno estiver cancelado ou arquivado."
+            : "Aluno cancelado ou arquivado não recebe convite para o portal."}
         </p>
       ) : null}
 
       {block === "no_email" && actions !== null && access.state !== "active" ? (
         <div className="bg-warning-soft grid gap-2 rounded-2xl px-4 py-3 text-sm">
           <p>
-            O convite vai para o e-mail do cadastro, e{" "}
+            O convite só vale para o e-mail do cadastro, e{" "}
             {kind === "student" ? "este aluno" : "este responsável"} ainda não tem e-mail. Preencha
             o cadastro primeiro.
           </p>
@@ -236,9 +267,9 @@ export function PortalAccessPanel({
 
       {canInvite && inviteEmail ? (
         <p className="text-sm text-pretty">
-          O convite vai para o e-mail do cadastro:{" "}
-          <strong className="font-semibold wrap-anywhere">{inviteEmail}</strong>. A pessoa precisa
-          entrar com ele para aceitar.
+          O convite só vale para o e-mail do cadastro:{" "}
+          <strong className="font-semibold wrap-anywhere">{inviteEmail}</strong>. O BeltFlow não
+          manda e-mail: depois de criar, copie o link e envie você mesmo.
         </p>
       ) : null}
 
@@ -248,7 +279,7 @@ export function PortalAccessPanel({
             <form action={inviteAction} onSubmit={() => setLast("invite")}>
               <SubmitButton
                 pendingLabel="Criando convite…"
-                className="bg-brand text-white hover:bg-(--navy-deep)"
+                className="bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:bg-(--navy-deep)"
               >
                 <MailPlus aria-hidden />
                 Convidar
@@ -274,7 +305,11 @@ export function PortalAccessPanel({
           {access.state === "active" ? (
             <div onSubmitCapture={() => setLast("revokeAccess")} className="contents">
               <ConfirmAction
-                question="Revogar o acesso? A pessoa deixa de ver o portal na hora. Para voltar, só com um convite novo."
+                question={
+                  suspended
+                    ? suspended.revoke
+                    : "Revogar o acesso? A pessoa deixa de ver o portal na hora. Para voltar, só com um convite novo."
+                }
                 confirmLabel="Confirmar revogação"
                 pendingLabel="Revogando…"
                 allowWhenReadOnly

@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { BillingSettingsForm } from "@/components/billing/billing-settings-form";
 import { savePlatformSettingsAction } from "@/features/billing/actions";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { PLATFORM_BILLING_SETTINGS_PATH } from "@/lib/billing/domain";
 import { getPlatformSettings } from "@/lib/data/platform-billing";
 
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Cobrança da BeltFlow" };
  */
 export default async function PlatformBillingSettingsPage() {
   await requireUser(PLATFORM_BILLING_SETTINGS_PATH);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const settings = await getPlatformSettings();
 

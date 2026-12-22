@@ -10,7 +10,7 @@ import { BillingFeedbackProvider, BillingSheet } from "@/components/billing/bill
 import { PlanForm } from "@/components/billing/sheet-forms";
 import { Card } from "@/components/ui/card";
 import { savePlatformPlanAction } from "@/features/billing/actions";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   BILLING_TIME_ZONE,
   featuresForDisplay,
@@ -100,7 +100,7 @@ function PlanCard({ plan }: { plan: PlatformPlan }) {
  */
 export default async function PlatformPlansPage() {
   await requireUser(PLATFORM_PLANS_PATH);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const plans = await listPlatformPlans();
   const current = PLAN_CODES.map((code) =>

@@ -7,7 +7,8 @@ import { SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-function CancelButton({ onClick }: { onClick: () => void }) {
+/** "Cancelar" de um passo aberto: para durante o envio, que já não dá para desfazer. */
+export function CancelButton({ onClick }: { onClick: () => void }) {
   const { pending } = useFormStatus();
   return (
     <Button
@@ -104,7 +105,9 @@ export function ConfirmAction({
           variant={tone === "destructive" ? "destructive" : "default"}
           className={cn(
             "h-11 rounded-full px-5",
-            tone === "brand" ? "bg-brand text-white hover:bg-(--navy-deep)" : null,
+            tone === "brand"
+              ? "bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:bg-(--navy-deep)"
+              : null,
           )}
           pendingLabel={pendingLabel}
           aria-describedby={questionId}

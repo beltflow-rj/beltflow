@@ -141,6 +141,17 @@ describe("conferência do vínculo", () => {
     );
   });
 
+  it("aluno cancelado: ninguém o vê, com o vínculo conferido ou não", () => {
+    const link = { isLegal: true, minor: true, inactive: true };
+    const note = "Aluno cancelado: não aparece no portal enquanto não voltar.";
+    expect(guardianLinkNote({ ...link, verified: true }, "active")).toBe(note);
+    expect(guardianLinkNote({ ...link, verified: false }, "active")).toBe(note);
+    // O que não muda quando ele voltar continua dito.
+    expect(guardianLinkNote({ ...link, verified: true, isLegal: false }, "active")).toBe(
+      "Sem a marca de responsável legal: não vê este aluno no portal.",
+    );
+  });
+
   it("situação: conferido em <data> por <nome>, ou não conferido", () => {
     expect(guardianLinkVerificationText(null, null, TZ)).toBe("Não conferido");
     expect(guardianLinkVerificationText("2026-12-19T13:05:00Z", "Ana Dona", TZ)).toBe(

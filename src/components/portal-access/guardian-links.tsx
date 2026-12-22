@@ -25,6 +25,8 @@ export type GuardianLinkView = {
   relationshipLabel: string;
   isLegal: boolean;
   minor: boolean;
+  /** Aluno cancelado: ninguém o vê no portal, mesmo com o vínculo conferido. */
+  inactive?: boolean;
   verifiedAt: string | null;
   verifiedByName: string | null;
 };
@@ -32,8 +34,8 @@ export type GuardianLinkView = {
 /**
  * Os alunos ligados ao responsável, cada um com a situação da conferência do vínculo e, para quem
  * pode (can.verifyGuardianLink), "Confirmar vínculo" com a pergunta da seção 3.2 do plano. Só o
- * vínculo de responsável legal, conferido, com aluno menor, abre o portal: a tela diz isso em cada
- * caso, sem esconder o botão de quem pode conferir.
+ * vínculo de responsável legal, conferido, com aluno menor que não foi cancelado, abre o portal: a
+ * tela diz isso em cada caso, sem esconder o botão de quem pode conferir.
  */
 export function GuardianLinks({
   slug,

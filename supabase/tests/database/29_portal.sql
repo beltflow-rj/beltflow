@@ -13,7 +13,7 @@
 -- (o lote pula o filho); P10: dono e admin de B não leem nem escrevem nada do portal de A.
 -- Cada academia, usuário, aluno e responsável nasce aqui; nada depende do seed.
 begin;
-select plan(159);
+select plan(160);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'portal.dono.a@beltflow.test');
@@ -210,7 +210,7 @@ select is_empty($$ select p.proname from pg_proc p join pg_namespace n on n.oid 
                                        'revoke_pending_portal_invitations')
                      and has_function_privilege('authenticated', p.oid, 'execute') $$,
   'A10: as funções privadas do portal não são executáveis pela API');
-select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false))
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and (p.proname like 'portal\_%' or p.proname in ('create_portal_invitation',
              'revoke_portal_invitation', 'revoke_portal_access', 'verify_guardian_link', 'get_portal_invitation_preview',
@@ -312,8 +312,12 @@ select tests.authenticate_as('70000000-0000-4000-8000-000000000001');
 select throws_ok($$ select public.accept_portal_invitation(pg_temp.tok('adult'), '  ') $$, 'P0001',
   'portal_invitation_terms_required', 'C31: aceite sem a versão dos termos');
 select is(public.accept_portal_invitation(pg_temp.tok('adult'), 'termos-v1'), 'portal-a', 'C32: o aluno aceita e recebe o slug');
+select is(public.accept_portal_invitation(pg_temp.tok('adult'), 'termos-v2'), 'portal-a',
+  'C33: a mesma conta aceita de novo e recebe a academia (o C34 confere que o primeiro aceite não muda)');
+reset role;
+select tests.authenticate_as('70000000-0000-4000-8000-000000000006');
 select throws_ok($$ select public.accept_portal_invitation(pg_temp.tok('adult'), 'termos-v1') $$, 'P0001',
-  'portal_invitation_closed', 'C33: uso único');
+  'portal_invitation_closed', 'C33b: uso único: o link já aceito não serve para outra conta');
 reset role;
 select results_eq($$ select s.profile_id, i.accepted_by, i.accepted_terms_version from public.students s
                      join public.portal_invitations i on i.student_id = s.id

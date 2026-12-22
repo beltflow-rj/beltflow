@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 
+import { useReportRow } from "@/components/app/row-results";
 import { CopyField } from "@/components/copy-field";
 import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
-import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/portal-access/confirm-action";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -19,8 +20,10 @@ import {
   removeMemberAction,
   revokeInvitationAction,
 } from "@/features/team/actions";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 import { type AcademyRole, ROLE_LABELS } from "@/lib/permissions/roles";
+
+import { removeMemberNote, roleChangeNote } from "./view";
 
 function RoleSelect({
   id,
@@ -65,8 +68,9 @@ export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[]
     settledAction(inviteMemberAction.bind(null, slug), ["email", "role"]),
     initialActionState,
   );
-  // Remonta o formulário após sucesso para limpar os campos.
-  const formKey = state.status === "success" ? state.data?.inviteUrl : "form";
+  // Remonta depois do sucesso, para limpar os campos, e depois do erro, para o papel escolhido não
+  // voltar sozinho para "Professor".
+  const key = state.status === "success" ? state.data?.inviteUrl : formKey(state);
 
   return (
     <div className="grid gap-4">
@@ -74,7 +78,7 @@ export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[]
       {state.status === "success" && state.data ? (
         <CopyField label="Link de convite" value={state.data.inviteUrl} />
       ) : null}
-      <form key={formKey} action={action} className="grid gap-4" noValidate>
+      <form key={key} action={action} className="grid gap-4" noValidate>
         <Field
           name="email"
           label="E-mail da pessoa"
@@ -97,76 +101,131 @@ export function InviteForm({ slug, roles }: { slug: string; roles: AcademyRole[]
   );
 }
 
+/** O papel de quem já está na equipe, com o que se perde na troca dito antes de salvar. */
+function RoleForm({
+  membershipId,
+  memberName,
+  currentRole,
+  startRole,
+  approves,
+  roles,
+  action,
+}: {
+  membershipId: string;
+  memberName: string;
+  currentRole: AcademyRole;
+  /** O papel que o seletor mostra ao abrir: o atual ou, depois de um erro, o que foi escolhido. */
+  startRole: AcademyRole;
+  approves: boolean;
+  roles: AcademyRole[];
+  action: (formData: FormData) => void;
+}) {
+  const [role, setRole] = useState(startRole);
+  const noteId = useId();
+  const note = roleChangeNote({ from: currentRole, to: role, approves });
+  return (
+    <form action={action}>
+      <input type="hidden" name="membershipId" value={membershipId} />
+      <div className="flex items-end gap-2">
+        <Select name="role" value={role} onValueChange={(next) => setRole(next as AcademyRole)}>
+          <SelectTrigger className="h-11 w-40" aria-label={`Papel de ${memberName}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {roles.map((r) => (
+              <SelectItem key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <SubmitButton
+          variant="outline"
+          className="h-11"
+          pendingLabel="Salvando…"
+          aria-describedby={note ? noteId : undefined}
+        >
+          Salvar
+        </SubmitButton>
+      </div>
+      <div aria-live="polite">
+        {note ? (
+          <p id={noteId} className="bg-warning-soft mt-2 rounded-2xl px-4 py-3 text-sm text-pretty">
+            {note}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+type RowAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
+
+/** A linha pode sair da lista com a resposta: ela também vai para o RowResults do cartão. */
+function reporting(action: RowAction, report: (next: ActionState) => void): RowAction {
+  return async (prev, formData) => {
+    const next = await action(prev, formData);
+    report(next);
+    return next;
+  };
+}
+
 export function MemberActions({
   slug,
   membershipId,
   memberName,
   currentRole,
+  approves,
   roles,
 }: {
   slug: string;
   membershipId: string;
   memberName: string;
   currentRole: AcademyRole;
+  /** Tem a marca "Aprova graduações". */
+  approves: boolean;
   roles: AcademyRole[];
 }) {
+  const report = useReportRow();
   const [roleState, roleAction] = useActionState<ActionState, FormData>(
-    settledAction(changeMemberRoleAction.bind(null, slug)),
+    reporting(settledAction(changeMemberRoleAction.bind(null, slug), ["role"]), (next) =>
+      report(membershipId, next),
+    ),
     initialActionState,
   );
   const [removeState, removeAction] = useActionState<ActionState, FormData>(
-    settledAction(removeMemberAction.bind(null, slug)),
+    reporting(settledAction(removeMemberAction.bind(null, slug)), (next) =>
+      report(membershipId, next),
+    ),
     initialActionState,
   );
-  const [confirming, setConfirming] = useState(false);
+  const chosen = roles.find((r) => r === roleState.values?.role);
 
   return (
     <div className="flex flex-col items-start gap-2 lg:items-end">
-      <div className="flex flex-wrap items-end gap-2 lg:justify-end">
-        <form action={roleAction} className="flex items-end gap-2">
-          <input type="hidden" name="membershipId" value={membershipId} />
-          <Select name="role" defaultValue={currentRole}>
-            <SelectTrigger className="h-11 w-40" aria-label={`Papel de ${memberName}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <SubmitButton variant="outline" className="h-11" pendingLabel="Salvando…">
-            Salvar
-          </SubmitButton>
-        </form>
-        {confirming ? (
-          <form action={removeAction} className="flex items-center gap-2">
-            <input type="hidden" name="membershipId" value={membershipId} />
-            <SubmitButton variant="destructive" className="h-11" pendingLabel="Removendo…">
-              Confirmar remoção
-            </SubmitButton>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
-              onClick={() => setConfirming(false)}
-            >
-              Cancelar
-            </Button>
-          </form>
-        ) : (
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-11"
-            onClick={() => setConfirming(true)}
-            aria-label={`Remover ${memberName}`}
-          >
-            Remover
-          </Button>
-        )}
+      <div className="flex flex-wrap items-start gap-2 lg:justify-end">
+        <RoleForm
+          // O seletor volta ao valor de quando montou a cada envio: remontado, ele mostra o papel que
+          // vale agora ou, no erro, o que a pessoa tinha escolhido.
+          key={`${currentRole}:${formKey(roleState)}`}
+          membershipId={membershipId}
+          memberName={memberName}
+          currentRole={currentRole}
+          startRole={roleState.status === "error" && chosen ? chosen : currentRole}
+          approves={approves}
+          roles={roles}
+          action={roleAction}
+        />
+        <ConfirmAction
+          triggerAriaLabel={`Remover ${memberName}`}
+          question={removeMemberNote(memberName, currentRole)}
+          confirmLabel="Confirmar remoção"
+          pendingLabel="Removendo…"
+          action={removeAction}
+          fields={{ membershipId }}
+        >
+          Remover
+        </ConfirmAction>
       </div>
       <FormMessage state={roleState} />
       <FormMessage state={removeState} />
@@ -183,22 +242,26 @@ export function RevokeInvitationButton({
   invitationId: string;
   email: string;
 }) {
+  const report = useReportRow();
   const [state, action] = useActionState<ActionState, FormData>(
-    settledAction(revokeInvitationAction.bind(null, slug)),
+    reporting(settledAction(revokeInvitationAction.bind(null, slug)), (next) =>
+      report(invitationId, next),
+    ),
     initialActionState,
   );
   return (
-    <form action={action} className="grid gap-1">
-      <input type="hidden" name="invitationId" value={invitationId} />
-      <SubmitButton
-        variant="outline"
-        className="h-11"
+    <div className="grid min-w-0 gap-2">
+      <ConfirmAction
+        triggerAriaLabel={`Revogar convite de ${email}`}
+        question="Revogar o convite? O link deixa de funcionar na hora."
+        confirmLabel="Confirmar revogação"
         pendingLabel="Revogando…"
-        aria-label={`Revogar convite de ${email}`}
+        action={action}
+        fields={{ invitationId }}
       >
         Revogar
-      </SubmitButton>
+      </ConfirmAction>
       <FormMessage state={state} />
-    </form>
+    </div>
   );
 }
