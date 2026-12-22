@@ -92,7 +92,7 @@ Leitura:
 | `src/app/app/[academySlug]/settings/subscription/**` | Só dono: plano, situação, dias de teste que faltam, "X de 50 alunos ativos" (aviso acima do limite), faturas, "Como pagar" com o texto da plataforma (vazio: "Fale com a equipe BeltFlow"). **Sem botão "Pagar"** |
 | `src/components/billing/**` | Faixa de aviso no layout da academia (`academy_billing_banner`): "Academia suspensa: somente leitura" para todos; "Em teste: faltam N dias", "Fatura vencida" e "Acima do limite do plano" só para o dono, com link para a assinatura |
 | Menu | "Assinatura" nas configurações, só para o dono; "Planos" e "Cobrança" no menu da plataforma |
-| `tests/e2e/billing.spec.ts`, `billing-mobile.spec.ts` | Plataforma gera fatura, registra pagamento parcial e total, suspende e reativa; com a academia suspensa, a equipe vê a faixa e uma gravação é recusada com a mensagem; dono vê a assinatura; admin não vê; desktop e 375 px |
+| `tests/e2e/billing.spec.ts`, `billing-mobile.spec.ts` | Plataforma gera fatura, registra pagamento parcial e total, suspende e reativa; com a academia suspensa, a equipe vê a faixa e uma gravação é recusada com a mensagem; dono vê a assinatura; admin não vê; desktop e 375 px (o de 375 px só passou a rodar em 22/12/2026, na revisão antes do piloto) |
 
 Visual v2 e a skill `beltflow-brand`: no máximo uma ação laranja por tela, pílulas, alvos de 44 px, nada de botão inerte, sem rolagem lateral em 375 px. Textos em português do Brasil, sem travessão como pontuação.
 

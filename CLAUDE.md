@@ -18,7 +18,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Memória do projeto (regra do fundador):** toda vez que algo for construído, mudado ou atualizado, atualize `docs/PROJECT_MEMORY.md` com a memória completa e atual do projeto, para que um chat novo ou um `/clear` possa retomar tudo só por ele. Faça isso no fim de cada tarefa e avise o fundador.
 
 ## Estado atual (atualize ao fim de cada sprint)
-- **Em andamento (22/12/2026), só em commits locais:** revisão antes do piloto e Sprint 10d, em cópias do repositório. **Antes de começar qualquer coisa, leia `docs/sprints/PRE_PILOT_HANDOFF.md`.** PR #26 mergeado (`c6e9d0f`).
+- **Prontas no computador, esperando o "pode" para um PR só (22/12/2026):** a revisão antes do piloto (`docs/sprints/PRE_PILOT_REVIEW.md`) e a **Sprint 10d — turma, plano e faixa pela planilha** (`docs/sprints/SPRINT_10D.md`), na `feature/sprint-10d-batch-enrollment`. PR #26 mergeado (`c6e9d0f`).
 - **Sprints concluídas:**
   - 01 — Fundação. Relatório: `docs/sprints/SPRINT_01.md`.
   - 02 — Alunos, responsáveis, professores e configurações. Integrada em `develop` pelo PR #4 (merge `d197d48`) em 18/12/2026. Relatório: `docs/sprints/SPRINT_02.md`.
@@ -51,7 +51,12 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 | `npm run check` | lint + typecheck + testes unitários + build |
 | `npm run test:db` | testes pgTAP de RLS/isolamento (exige Supabase local) |
 | `npm run test:e2e` | Playwright contra o Supabase local (desktop + celular) |
+| `npm run test:e2e:safari` | os testes de celular no motor do Safari (uma vez por máquina: `npx playwright install webkit`) |
 | `npm run db:reset` | recria o banco local com migrations e seed sintético |
+| `node scripts/scan-secrets.mjs` | procura chaves e senhas em todos os commits da branch; rode antes do `git push` |
+| `node scripts/security-advisor.mjs --write` | depois de cada migration: regrava `docs/SECURITY_ADVISOR.md`, a lista das funções abertas pela API que o CI confere |
+| `node scripts/pgtap-sabotage.mjs --apply` | em segundos, diz se cada sabotagem do banco ainda se aplica; rode depois de recriar uma função |
+| `node scripts/db-clones.mjs template` e `sabotage` | molde do banco local e todas as sabotagens em cópias paralelas |
 | `npx supabase gen types typescript --schema public > src/types/database.ts` | regenera tipos após migration |
 
 ## Convenções de código
@@ -61,6 +66,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - Mutações sensíveis: funções SQL `SECURITY DEFINER` com `search_path = ''` que validam `auth.uid()` e o papel; tabelas sem `INSERT/DELETE` direto para `authenticated`.
 - Erros do banco: `RAISE EXCEPTION '<chave>'` traduzida em `src/lib/errors.ts`. Nunca exibir erro bruto.
 - Toda nova tabela: RLS + grants explícitos (`auto_expose_new_tables = false`) + teste pgTAP negativo entre academias + entrada no `docs/DATABASE.md`.
+- Toda nova função de `public` que grava: `grant execute ... to authenticated` explícito, teste pgTAP em que o dono de **outra** academia é recusado e a linha dela em `tested_elsewhere` do `59_cross_academy_writers.sql` (sem ela, o teste H2 falha). Depois da migration, regravar `docs/SECURITY_ADVISOR.md`.
 - Matriz de papéis duplicada em SQL (`private.can_manage_role`) e TS (`src/lib/permissions/roles.ts`): altere as duas e os dois testes.
 - Site público `/a/*` (Sprint 07b): cliente sem cookies (`src/lib/public/site.ts`), fora da renovação de sessão no proxy, `no-store`, só `public_site`. Toda migration com `revoke execute on all functions in schema public from public, anon` devolve `grant execute on function public.public_site(text) to anon`. A chave de serviço só em `src/lib/public/lead-intake.ts` (teste estático).
 - Formulários: Server Actions + `useActionState` + Zod no servidor. React Hook Form entra quando houver formulário complexo no cliente (Sprint 02+).

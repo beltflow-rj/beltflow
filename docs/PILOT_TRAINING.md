@@ -3,41 +3,54 @@
 Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe em 10 a 20 minutos. Use a academia real só depois da autorização de dados (`docs/PILOT.md`); para ensaiar, use a Academia Demo do ambiente de teste.
 
 ## Antes do dia
-- Entrevista com o mestre feita (`docs/PILOT.md`) e baseline anotado: frequência, inadimplência, retenção, matrículas e tempo administrativo.
-- Academia criada pela plataforma, na situação "Piloto", e o convite do dono enviado.
-- A planilha de alunos do mestre em mãos. Se as colunas forem diferentes do modelo, a importação pede para ligar cada coluna ao campo certo.
-- Termo do piloto assinado (gratuidade, prazo, suporte, saída e exportação, uso de depoimentos). Não prometer resultado garantido.
+- Entrevista com o mestre feita (`docs/PILOT.md`) e os números de hoje anotados: frequência, inadimplência, retenção, matrículas e tempo administrativo.
+- Academia criada pela plataforma, colocada em piloto (Plataforma → Assinaturas → a academia → **"Colocar em piloto"**), e o convite do dono **aceito no dia da subida**. O link vale 7 dias e aparece uma vez só. Perdeu, venceu ou o e-mail saiu errado: "Gerar novo convite", na Plataforma.
+- Com o mestre, por escrito: as turmas com dia e horário, os planos com preço e dia de vencimento, e quem dá aula.
+- A planilha de alunos em mãos, salva em CSV. Se as colunas forem diferentes do modelo, a importação pede para ligar cada uma ao campo certo. **Turma, Plano, Vencimento, Na faixa desde e Último grau em** poupam a maior parte do trabalho do primeiro dia: vale completar essas colunas antes. A **Data de matrícula** também: sem ela a ficha fica com a data da importação.
+- **Aparelhos:** celular ou computador com o navegador atualizado. No iPhone, iOS 16.4 ou mais novo (do iPhone 8 em diante). Pergunte antes qual celular o mestre e os professores usam no tatame: em iPhone mais antigo que isso o app pode abrir quebrado.
+- Termo do piloto assinado (rascunho em `docs/legal/PILOT_TERMS_DRAFT.md`). Não prometer resultado garantido.
 
 ## 1. Mestre (dono)
-1. Entrar pelo convite e criar a senha.
-2. **Primeiros passos** no início: seguir a lista com ele até o fim.
-3. **Configurações:** dados da academia, fuso, regra de graduação.
-4. **Alunos → Importar planilha:**
-   - baixar o modelo ou usar a planilha dele;
+A ordem importa: cada passo usa o anterior.
+1. **Configurações:** telefone, cidade, UF e fuso da academia, e a regra de graduação.
+2. **Professores:** a ficha dele, com faixa e grau, e o nome dele em "Acesso ao painel". Sem essa ligação ele não aprova graduação. Confira com ele a grafia do nome **antes da primeira aprovação**: é o que sai impresso na assinatura dos certificados, e não muda depois.
+3. **Turmas** e horários.
+4. **Financeiro → Planos.**
+5. **Alunos → Importar planilha:**
+   - **três alunos primeiro.** Abra as três fichas com ele e confira telefone, turma, plano e faixa. Só então mande a planilha inteira: os três que já entraram são pulados;
    - confirmar a ciência dos dados;
+   - responder qual turma e qual plano do BeltFlow vale para cada nome da planilha, e a partir de quando cobrar (o normal é "a partir do mês que vem");
    - ler a prévia com ele: quem entra, quem já existe e quem tem erro;
-   - menores sem responsável entram inativos: mostrar como vincular o responsável depois.
-5. **Turmas** e horários.
-6. **Equipe:** convidar professores e o financeiro, explicando o que cada papel vê.
-7. **Graduação:** quem pode aprovar. Mostrar que o sistema só indica quem está elegível e que a aprovação é sempre do mestre.
-8. **Configurações → Exportar dados:** mostrar que os dados são da academia e que ele pode baixar tudo quando quiser.
-9. **Fale com a BeltFlow:** onde mandar sugestão e problema, e o aviso para não escrever dados de alunos.
+   - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
+6. **Graduação → Conferir faixas:** o mestre marca aluno por aluno, com a data. É a assinatura dele, e o sistema nunca aprova sozinho.
+7. **Financeiro → Mensalidades:** gerar as do mês, quando for a hora de cobrar.
+8. **Equipe:** convidar professores e o financeiro, explicando o que cada papel vê. Depois que a pessoa aceitar, ligue a ficha de professor ao acesso dela.
+9. **Configurações → Exportar dados:** os dados são da academia, e ele baixa quando quiser. A tela diz o que vai no arquivo e o que não vai.
+10. **Fale com a BeltFlow:** onde mandar sugestão e problema, e o aviso para não escrever dados de alunos.
+11. **Interessados:** ao matricular um interessado, passe antes para a ficha do aluno o que importa das observações. Elas saem na matrícula, e ninguém recupera depois.
+12. **Pedido para apagar dados:** no app, o dono só consegue arquivar o aluno. Se um aluno adulto ou um responsável pedir para apagar, o dono manda o pedido por escrito à BeltFlow, com o número da matrícula (`docs/OPERATIONS.md`, seção 8).
+
+O cartão **Primeiros passos**, no início, acompanha essa lista. O passo da equipe só fica feito quando alguém aceita o convite. O link do convite aparece uma vez, e o BeltFlow não manda e-mail: copie e envie. Perdeu o link? Equipe → Convites pendentes → Revogar, e crie outro.
 
 ## 2. Professor
-1. Entrar pelo convite.
+1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
 2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque, aula extra e o aviso de marcação não salva.
-3. Ficha do aluno: turmas e frequência.
-4. Fale com a BeltFlow.
+3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). O Início do dono avisa quando ficou chamada aberta de outro dia.
+4. Ficha do aluno: turmas e frequência.
+5. Fale com a BeltFlow.
 
 ## 3. Financeiro
-1. Mensalidades: planos, gerar cobranças do mês, registrar pagamento, pendências.
-2. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
+1. Mensalidades: planos, gerar as do mês, registrar pagamento, pendências.
+2. Plano ligado errado: "Anular", enquanto não houver mensalidade valendo. Mensalidade errada: cancelar e gerar de novo.
+3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. Convite do portal e o primeiro acesso.
+1. Convite do portal e o primeiro acesso. O BeltFlow não manda o convite por e-mail: quem cria copia o link e envia.
 2. O que o aluno vê: frequência, faixa, certificados e mensalidades.
+3. Convide em grupos, turma por turma. O envio de e-mails tem limite por hora e, no plano gratuito do Resend, 100 por dia.
 
 ## Acompanhamento
 - Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
+- Na primeira semana, conferir com ele os avisos "Sem treinar": os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
 - Bugs que impedem o uso vêm antes de qualquer recurso novo.
-- Comparar os números com o baseline no fim do piloto, sem atribuir à BeltFlow o que ela não causou.
+- Comparar os números com os de antes no fim do piloto, sem atribuir à BeltFlow o que ela não causou.

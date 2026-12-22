@@ -13,7 +13,7 @@ src/
   app/
     page.tsx                   # landing pública
     (auth)/login, signup, forgot-password
-    auth/confirm/route.ts      # links de e-mail (PKCE ?code= e ?token_hash=)
+    auth/confirm/route.ts      # link do e-mail: o GET com token_hash só abre /email-link; o POST do botão confirma (?code= antigo ainda vale)
     auth/sign-out/route.ts     # "Sair": POST nativo, confere a origem, recarrega a página (Sprint 03)
     update-password/
     app/page.tsx               # minhas academias
@@ -46,8 +46,11 @@ src/
     errors.ts, forms.ts
   types/database.ts            # gerado pelo Supabase CLI
 supabase/ migrations/, tests/database/, seed.sql, config.jsonc
-tests/ unit/ (Vitest), e2e/ (Playwright)
-scripts/ db-mirror-mutations.mjs, pgtap-sabotage.mjs   # provam que os testes pegam erros
+tests/ unit/ (Vitest), e2e/ (Playwright; playwright.webkit.config.ts roda os de celular no motor do Safari)
+scripts/ db-mirror-mutations.mjs, pgtap-sabotage.mjs   # provam que os testes pegam erros (sabotagens novas em sabotages/)
+         db-clones.mjs                              # cópias do banco local, para testar em paralelo
+         scan-secrets.mjs                           # procura chaves em todos os commits (roda no CI)
+         security-advisor.mjs                       # lista das funções abertas pela API (o CI compara com o banco)
 .github/workflows/ci.yml
 ```
 Decisão sobre route groups: a área autenticada usa o segmento explícito `/app` (evita colisão entre grupos). Grupos por papel (`(instructor)`, `(student)`...) serão avaliados quando houver portais distintos.
