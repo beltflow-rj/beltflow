@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #31) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #32) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `chore/launch-rehearsal` (sai do `develop` em `3e0b17f`): ensaio do dia da subida, conserto do total no fim da restauração, texto do PR para o `main` e esta memória. Espera o "pode" para enviar.
+**Trabalho local, sem push:** branch `docs/memory-pr32` (sai do `develop` em `fef5903`): pacote do advogado em `docs/legal/lawyer/`, inventário de dados atualizado e esta memória. Espera o "pode" para enviar.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -155,7 +155,7 @@
 **A lista completa, com custos e ordem, é `docs/FOUNDER_CHECKLIST.md`.**
 
 1. **Domínio** e acesso ao DNS; depois, o **Resend** com o domínio verificado.
-2. **Advogado:** `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
+2. **Advogado:** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
 3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
 4. **Data da subida**, com 3 a 4 horas livres. Perto dela: Supabase (duas organizações, uma Pro e uma Free), Vercel Pro e repositório privado.
 5. **Decisões:** confirmar R1 a R19 e D-10d-1 a D-10d-9; responder P1 a P7 (`docs/DECISIONS.md`). As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
@@ -598,3 +598,5 @@
 - **22/12/2026 (tarde):** "Pode mergear o #30": PR #30 (memória) mergeado (`4aa9091`). "Siga": pendências pequenas na `fix/small-pending-items`, só local. O CI passa a rodar as sabotagens em paralelo, uma cópia do banco por grupo (as 1.036 pegas em 10m22s num banco isolado, só com o que o CI sobe e com 4 núcleos; uma atrás da outra, no GitHub, levavam 21m40s). O ganho no GitHub só dá para medir no primeiro PR. "Conferir faixas" vazia agora diz que inativo e cancelado aparecem quando voltarem.
 - **22/12/2026 (tarde):** "Pode mergear o #31": PR #31 (sabotagens do CI em paralelo e "Conferir faixas" vazia) mergeado (`3e0b17f`), CI verde. O job do banco caiu de 23m30s para 8m43s no GitHub, com os 29 grupos e as 1.036 sabotagens conferidos no registro.
 - **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
+- **22/12/2026 (fim da tarde):** "Pode mergear o #32": PR #32 (ensaio do dia da subida) mergeado (`fef5903`), CI verde.
+- **22/12/2026 (fim da tarde):** "Pode escrever": pacote do advogado em `docs/legal/lawyer/`: mensagem (WhatsApp e e-mail) e três anexos em Word, gerados por `build.mjs` a partir dos documentos e dos textos do app. O inventário ganhou a tabela `student_declared_belt_dates` da 10d, que faltava, e as contagens foram conferidas no banco. Mudou um texto legal ou o inventário: rode o `build.mjs` de novo antes de mandar. Quem envia é o fundador.
