@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PreviewStep, Result } from "@/components/import/student-import-flow";
 import type { Button } from "@/components/ui/button";
+import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
 import {
@@ -55,39 +56,44 @@ function sheet() {
       errorKey: "import_phone_invalid",
       errorMessage: phoneError,
       studentId: null,
+      classesAdded: 0,
+      planLinked: false,
+      beltFilled: false,
     },
   ];
   return { table, mapping, rows, lines, exampleLine, preview, counts: importCounts(preview) };
 }
 
+const previewData = (today: string | null): ImportPreviewData => ({
+  step: "preview",
+  fileName: "alunos.csv",
+  missing: [],
+  maxDegrees: {},
+  today,
+  links: null,
+  plansFrom: null,
+  unused: [],
+  ...sheet(),
+});
+
 const previewStep = (today: string | null) => {
-  const data = sheet();
   return createElement(PreviewStep, {
-    data: {
-      step: "preview",
-      fileName: "alunos.csv",
-      missing: [],
-      maxDegrees: {},
-      today,
-      ...data,
-    },
+    data: previewData(today),
     commitError: null,
     committing: false,
     onCommit: () => {},
-    onRemap: () => {},
+    onBack: () => {},
   });
 };
 
 const result = (today: string | null) => {
-  const { rows, lines, exampleLine, preview, counts } = sheet();
+  const { rows, preview, counts } = sheet();
   return createElement(Result, {
-    rows,
-    results: preview,
-    counts,
-    lines,
-    exampleLine,
-    maxDegrees: {},
-    today,
+    slug: "academia-a",
+    data: previewData(today),
+    imported: { rows, preview, counts },
+    linksPlans: true,
+    approvesBelts: true,
     studentsHref: "/app/academia-a/students",
     onRestart: () => {},
   });

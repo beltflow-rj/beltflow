@@ -84,6 +84,29 @@ describe("nomes de coluna reconhecidos", () => {
         "Aluno desde",
       ],
     ],
+    // Sprint 10d: turma, plano, vencimento e as datas da faixa.
+    [
+      "class_name",
+      ["Turma", "Turmas", "Nome da turma", "Turma do aluno", "Turma/Horário", "Horário"],
+    ],
+    [
+      "plan_name",
+      [
+        "Plano",
+        "Nome do plano",
+        "Mensalidade",
+        "Mensalidade (R$)",
+        "Valor",
+        "Valor R$",
+        "Valor da mensalidade",
+      ],
+    ],
+    [
+      "due_day",
+      ["Vencimento", "Venc.", "Dia de vencimento", "Data de vencimento", "Dia do pagamento"],
+    ],
+    ["belt_since", ["Na faixa desde", "Faixa desde", "Data da faixa", "Dt. faixa"]],
+    ["degree_since", ["Último grau em", "Data do último grau", "Grau desde"]],
   ])("%s, mesmo quando é a única coluna", (field, headers) => {
     for (const header of headers) expect(linked([header]), header).toEqual({ [field]: header });
   });
@@ -102,14 +125,29 @@ describe("nomes de coluna reconhecidos", () => {
     expect(missingRequiredFields(autoMapColumns(headers))).toEqual([]);
   });
 
+  it("o horário e a mensalidade só valem sem a turma e o plano ao lado", () => {
+    expect(linked(["Aluno", "Horário", "Turma", "Valor", "Plano"])).toEqual({
+      full_name: "Aluno",
+      class_name: "Turma",
+      plan_name: "Plano",
+    });
+    expect(linked(["Aluno", "Horário", "Mensalidade"])).toEqual({
+      full_name: "Aluno",
+      class_name: "Horário",
+      plan_name: "Mensalidade",
+    });
+  });
+
   it("vale o nome inteiro, nunca um pedaço dele", () => {
     for (const header of [
       "Nascido em",
       "Data de nascimento do responsável",
       "Data de nascimento da mãe",
       "Telefone de emergência",
-      "Nome da turma",
       "Responsável financeiro",
+      // Pode ser o número do grau: a pessoa liga se for a data.
+      "Último grau",
+      "Forma de pagamento",
       "Observação",
       "",
     ])

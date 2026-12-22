@@ -11,7 +11,7 @@
 --   G. função só da plataforma: conta comum recusada
 --   H. o catálogo
 begin;
-select plan(75);
+select plan(76);
 
 -- Cenário (superusuário) -------------------------------------------------------------------
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'xa.dono.a@beltflow.test');
@@ -134,6 +134,9 @@ insert into calls (part, err, command, label) values
    'B3: nem edita plano da A'),
   ('B', 'not_found', $$ select public.revoke_portal_access(pg_temp.id('B'), 'student', pg_temp.id('student')) $$,
    'B4: nem tira do portal um aluno da A'),
+  ('B', 'import_plan_invalid', $$ select * from public.import_students(pg_temp.id('B'), jsonb_build_array(jsonb_build_object(
+     'full_name', 'Aluno da B', 'birth_date', '1990-01-01', 'plan_id', pg_temp.id('plan'))), 'v1', true, pg_temp.month(1)) $$,
+   'B5: nem liga, pela planilha, um aluno da B a um plano da A'),
 
   ('C', null, $$ select public.update_finance_settings(pg_temp.id('B'), 7::smallint) $$, 'C1: na B, muda o vencimento padrão'),
   ('C', null, $$ select public.save_alert_settings(pg_temp.id('B'), '{"absence_short_days": 5}') $$, 'C2: na B, muda os prazos dos avisos'),
@@ -217,6 +220,7 @@ reset role;
 create temporary table tested_elsewhere (fn text primary key, file text not null) on commit drop;
 insert into tested_elsewhere values
   ('create_invitation', '02_tenant_isolation'),
+  ('confirm_starting_belts', '60_starting_belt_batch'),
   ('add_student_note', '06_students_isolation'), ('change_student_status', '06_students_isolation'),
   ('create_student', '06_students_isolation'), ('update_academy_settings', '06_students_isolation'),
   ('update_student', '06_students_isolation'), ('create_and_link_guardian', '10_guardian_create_and_link'),

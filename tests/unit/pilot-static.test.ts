@@ -38,6 +38,7 @@ describe("sem biblioteca nova de CSV ou ZIP", () => {
   it.each([
     "src/lib/import/csv.ts",
     "src/lib/import/students.ts",
+    "src/lib/import/links.ts",
     "src/lib/export/csv.ts",
     "src/lib/export/zip.ts",
     "src/lib/export/academy.ts",

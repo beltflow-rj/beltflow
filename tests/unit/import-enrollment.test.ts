@@ -82,13 +82,22 @@ describe("missingEnrollmentNotice", () => {
     );
   });
 
-  it("linha pulada ou com erro não entra na conta", () => {
+  it("quem entra afastado cai na frase geral: não conta como matrícula nova", () => {
+    const away = student({ status: "on_leave" });
+    const text =
+      "1 linha está sem data de matrícula. O aluno entra com a data de hoje, mas não conta como matrícula nova em Resultados. Se a data é outra, preencha na planilha e envie de novo.";
+    expect(missingEnrollmentNotice([away], outcomes("create"), true)).toBe(text);
+    // O menor sem responsável legal entra inativo, mesmo com "Trancado" na planilha.
+    expect(missingEnrollmentNotice([away], outcomes("create_inactive_minor"), true)).toBe(text);
+  });
+
+  it("linha pulada, completada ou com erro não entra na conta", () => {
     const rows = [student(), student(), student(), student(dated)];
     expect(
       missingEnrollmentNotice(rows, outcomes("create", "duplicate", "error", "create"), true),
     ).toMatch(/^1 linha está/);
     expect(
-      missingEnrollmentNotice(rows, outcomes("duplicate", "duplicate", "error"), true),
+      missingEnrollmentNotice(rows, outcomes("duplicate", "completed", "error"), true),
     ).toBeNull();
     expect(missingEnrollmentNotice([], [], true)).toBeNull();
   });
@@ -145,11 +154,22 @@ describe("importRowMessages: a data de matrícula", () => {
 
   it("o arquivo da prévia traz o mesmo motivo", () => {
     const row = student({ phone: "123", enrolled_on: "2026-12-23" });
-    const preview = [{ rowNumber: 1, studentId: null, ...phoneError }];
-    expect(importResultCsv([row], preview, false, [2], TODAY)).toContain(
+    const preview = [
+      {
+        rowNumber: 1,
+        studentId: null,
+        classesAdded: 0,
+        planLinked: false,
+        beltFilled: false,
+        ...phoneError,
+      },
+    ];
+    expect(importResultCsv([row], preview, { done: false, lines: [2], today: TODAY })).toContain(
       `Telefone inválido. ${enrolledError}`,
     );
-    expect(importResultCsv([row], preview, false, [2])).not.toContain(enrolledError);
+    expect(importResultCsv([row], preview, { done: false, lines: [2] })).not.toContain(
+      enrolledError,
+    );
   });
 });
 

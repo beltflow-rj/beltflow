@@ -16,8 +16,10 @@ import { createClient } from "@/lib/supabase/server";
 // tipo (`untyped`) e o retorno passa por Zod (formato inesperado vira erro genérico).
 //
 // API para a frente TELAS (via src/features/students/import-actions.ts):
-//   previewStudentImport(academyId, rows, noticeVersion) → ImportResult (nada é gravado)
-//   commitStudentImport(academyId, rows, noticeVersion)  → ImportResult (grava numa transação só)
+//   previewStudentImport(academyId, rows, noticeVersion, plansFrom) → ImportResult (nada é gravado)
+//   commitStudentImport(academyId, rows, noticeVersion, plansFrom)  → ImportResult (grava numa
+//                                                                     transação só)
+//   plansFrom (Sprint 10d): o primeiro dia da cobrança, quando alguma linha traz plano.
 
 const RESULT_ERROR = "Falha ao conferir a planilha.";
 
@@ -26,6 +28,9 @@ const resultRowSchema = z.object({
   outcome: z.enum(IMPORT_OUTCOMES),
   error_key: z.string().nullable(),
   student_id: dbUuid.nullable(),
+  classes_added: z.number().int().nonnegative().nullable(),
+  plan_linked: z.boolean().nullable(),
+  belt_filled: z.boolean().nullable(),
 });
 
 /** Ou as linhas, ou o erro da chamada inteira (papel, academia suspensa, limite, arquivo vazio). */
@@ -37,6 +42,7 @@ async function callImport(
   rows: readonly ImportRow[],
   noticeVersion: string,
   commit: boolean,
+  plansFrom: string | null,
 ): Promise<ImportResult> {
   const supabase = untyped(await createClient());
   const { data, error } = await supabase.rpc("import_students", {
@@ -44,6 +50,7 @@ async function callImport(
     p_rows: rows,
     p_notice_version: noticeVersion,
     p_commit: commit,
+    ...(plansFrom ? { p_plans_from: plansFrom } : {}),
   });
   if (error) {
     // Só a chave nossa (dbErrorKey) sai daqui: a mensagem bruta do banco nunca.
@@ -63,6 +70,9 @@ async function callImport(
         errorMessage:
           row.outcome === "error" ? translateDbError({ message: row.error_key ?? "" }) : null,
         studentId: row.student_id,
+        classesAdded: row.classes_added ?? 0,
+        planLinked: row.plan_linked ?? false,
+        beltFilled: row.belt_filled ?? false,
       }))
       .sort((a, b) => a.rowNumber - b.rowNumber),
   };
@@ -73,19 +83,22 @@ export function previewStudentImport(
   academyId: string,
   rows: readonly ImportRow[],
   noticeVersion: string,
+  plansFrom: string | null = null,
 ): Promise<ImportResult> {
-  return callImport(academyId, rows, noticeVersion, false);
+  return callImport(academyId, rows, noticeVersion, false, plansFrom);
 }
 
 /**
- * A gravação: todas as linhas `create` e `create_inactive_minor` numa transação só, com o
- * `studentId` de cada uma. As linhas são conferidas de novo pelo banco (a prévia não vale como
- * garantia: entre uma e outra alguém pode ter cadastrado o mesmo aluno).
+ * A gravação: as linhas `create`, `create_inactive_minor` e `completed` numa transação só, com o
+ * `studentId` de cada uma, as turmas e os planos. As linhas são conferidas de novo pelo banco (a
+ * prévia não vale como garantia: entre uma e outra alguém pode ter cadastrado o mesmo aluno ou
+ * arquivado a turma).
  */
 export function commitStudentImport(
   academyId: string,
   rows: readonly ImportRow[],
   noticeVersion: string,
+  plansFrom: string | null = null,
 ): Promise<ImportResult> {
-  return callImport(academyId, rows, noticeVersion, true);
+  return callImport(academyId, rows, noticeVersion, true, plansFrom);
 }

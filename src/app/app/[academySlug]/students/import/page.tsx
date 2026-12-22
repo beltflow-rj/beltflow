@@ -11,7 +11,7 @@ import {
 } from "@/features/students/import-actions";
 import { requireAcademy } from "@/lib/data/academies";
 import { IMPORT_TEMPLATE_FILENAME, importTemplateCsv } from "@/lib/import/students";
-import { can } from "@/lib/permissions/roles";
+import { can, canApproveGraduation } from "@/lib/permissions/roles";
 
 export const metadata: Metadata = { title: "Importar planilha" };
 
@@ -48,11 +48,14 @@ export default async function StudentImportPage({
         description="Coloque vários alunos de uma vez. Você vê uma prévia de cada linha antes de confirmar, e nada é gravado sem a confirmação."
       />
       <StudentImport
+        slug={academy.slug}
         previewAction={previewStudentImportAction.bind(null, academy.slug)}
         commitAction={commitStudentImportAction.bind(null, academy.slug)}
         studentsHref={studentsHref}
         templateHref={templateHref}
         templateFilename={IMPORT_TEMPLATE_FILENAME}
+        linksPlans={can.manageFinance(membership.role)}
+        approvesBelts={canApproveGraduation(membership.role, membership.permissions)}
       />
     </div>
   );

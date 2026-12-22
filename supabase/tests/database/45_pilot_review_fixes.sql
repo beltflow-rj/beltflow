@@ -55,7 +55,8 @@ insert into public.guardians (id, academy_id, full_name, email, phone) values
 insert into public.guardians (academy_id, full_name, phone) values
   (pg_temp.id('A'), 'Pai Sem Email', '2130000003');
 
-create temporary table res (name text, row_number int, outcome text, error_key text, student_id uuid) on commit drop;
+create temporary table res (name text, row_number int, outcome text, error_key text, student_id uuid, classes_added int,
+                           plan_linked boolean, belt_filled boolean) on commit drop;
 grant all on res to authenticated;
 -- Hoje no fuso da A, calculado como superusuário (a API não executa private.today_in).
 create temporary table today_a on commit drop as select private.today_in(pg_temp.id('A')) as d;
@@ -107,7 +108,7 @@ select is(private.import_name_key(E'\tJOSÉ\u00a0 da\u001cSilva\u0085'), 'jose d
 -- =========================================================================================
 create temporary table body_t2 on commit drop as
 select regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') as src
-from pg_proc p where p.oid = 'public.import_students(uuid, jsonb, text, boolean)'::regprocedure;
+from pg_proc p where p.oid = 'public.import_students(uuid, jsonb, text, boolean, date)'::regprocedure;
 select ok((select regexp_instr(src, 'if v_commit then\s+perform pg_advisory_xact_lock\(') > 0 from body_t2),
   'T2.1: a gravação pega a trava da academia (pg_advisory_xact_lock) dentro do if v_commit');
 select ok((select regexp_instr(src, 'pg_advisory_xact_lock\(') < regexp_instr(src, 'from public\.academy_counters c\s+where c\.academy_id = p_academy_id for update')
@@ -413,14 +414,14 @@ select ok(not has_function_privilege('authenticated', 'private.squish_text(text)
           and not has_function_privilege('anon', 'private.squish_text(text)', 'execute'),
   'C1: private.squish_text sem execute para a API');
 select is((select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
-           where p.oid in ('public.import_students(uuid, jsonb, text, boolean)'::regprocedure,
+           where p.oid in ('public.import_students(uuid, jsonb, text, boolean, date)'::regprocedure,
                            'public.send_support_message(uuid, text, text, text)'::regprocedure,
                            'public.platform_support_messages(text)'::regprocedure,
                            'private.squish_text(text)'::regprocedure, 'private.import_name_key(text)'::regprocedure)
              and not coalesce(p.proconfig @> array['search_path=""'], false)),
   null::text[], 'C2: as funções recriadas têm search_path vazio');
 select ok((select prosecdef from pg_proc where oid = 'public.platform_support_messages(text)'::regprocedure)
-          and (select prosecdef from pg_proc where oid = 'public.import_students(uuid, jsonb, text, boolean)'::regprocedure),
+          and (select prosecdef from pg_proc where oid = 'public.import_students(uuid, jsonb, text, boolean, date)'::regprocedure),
   'C3: e continuam SECURITY DEFINER');
 select ok(has_function_privilege('anon', 'public.public_site(text)', 'execute'),
   'C4: o site público continua com execute para anon');

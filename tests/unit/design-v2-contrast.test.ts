@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -116,5 +116,21 @@ describe("tema escuro: o mínimo para nada sumir", () => {
     for (const background of backgrounds) {
       expect(contrast(dark("foreground"), background)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe("tema escuro: a marca fica clara, e o texto sobre ela precisa ser o token", () => {
+  it("nenhuma tela põe branco fixo sobre o azul da marca", () => {
+    const files = readdirSync(path.join(process.cwd(), "src"), {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((file) => /\.tsx?$/.test(file));
+    const wrong = files.flatMap((file) =>
+      readFileSync(path.join(process.cwd(), "src", file), "utf8")
+        .split("\n")
+        .filter((line) => /bg-brand(?![-\w/])/.test(line) && /text-white/.test(line))
+        .map((line) => `${file}: ${line.trim().slice(0, 80)}`),
+    );
+    expect(wrong).toEqual([]);
   });
 });

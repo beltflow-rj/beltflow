@@ -59,6 +59,18 @@ const { initialActionState } = await import("@/lib/forms");
 
 const TEMPLATE_HEADER = "Nome completo;Data de nascimento;Faixa";
 
+/** Uma linha de public.import_students. */
+const importedRow = (row_number: number, outcome: string, extra: Record<string, unknown> = {}) => ({
+  row_number,
+  outcome,
+  error_key: null,
+  student_id: null,
+  classes_added: 0,
+  plan_linked: false,
+  belt_filled: false,
+  ...extra,
+});
+
 function csvFile(text: string, name = "alunos.csv", type = "text/csv") {
   return new File([text], name, { type });
 }
@@ -85,8 +97,8 @@ describe("previewStudentImportAction", () => {
   it("lê o arquivo, liga as colunas e pede a prévia com a academia da URL (academy_id do formulário é ignorado)", async () => {
     mocks.rpcResult = {
       data: [
-        { row_number: 2, outcome: "error", error_key: "import_belt_invalid", student_id: null },
-        { row_number: 1, outcome: "create", error_key: null, student_id: null },
+        importedRow(2, "error", { error_key: "import_belt_invalid" }),
+        importedRow(1, "create"),
       ],
       error: null,
     };
@@ -203,13 +215,8 @@ describe("commitStudentImportAction", () => {
   it("grava as linhas que voltaram da prévia, com a academia da URL, e revalida a lista", async () => {
     mocks.rpcResult = {
       data: [
-        {
-          row_number: 1,
-          outcome: "create",
-          error_key: null,
-          student_id: "33333333-0000-4000-8000-000000000003",
-        },
-        { row_number: 2, outcome: "duplicate", error_key: null, student_id: null },
+        importedRow(1, "create", { student_id: "33333333-0000-4000-8000-000000000003" }),
+        importedRow(2, "duplicate"),
       ],
       error: null,
     };
@@ -237,8 +244,74 @@ describe("commitStudentImportAction", () => {
       ],
     ]);
     expect(state.data?.preview[0]?.studentId).toBe("33333333-0000-4000-8000-000000000003");
-    expect(mocks.revalidated).toEqual(["/app/academia/students"]);
+    // As telas que mostram o que a planilha grava (contrato 10d): alunos, início, turmas, chamada,
+    // mensalidades, planos e faixas.
+    expect(mocks.revalidated).toEqual(
+      expect.arrayContaining([
+        "/app/academia/students",
+        "/app/academia",
+        "/app/academia/classes",
+        "/app/academia/attendance",
+        "/app/academia/finance",
+        "/app/academia/finance/plans",
+        "/app/academia/graduation",
+        "/app/academia/graduation/confirm",
+      ]),
+    );
   });
+
+  it("turmas, plano e mês de início vão ao banco como a prévia mostrou, e o resultado volta por linha", async () => {
+    const classId = "55555555-0000-4000-8000-000000000005";
+    const planId = "66666666-0000-4000-8000-000000000006";
+    mocks.rpcResult = {
+      data: [
+        importedRow(1, "completed", { classes_added: 1, plan_linked: true, belt_filled: true }),
+      ],
+      error: null,
+    };
+    const rows = [
+      {
+        full_name: "Ana",
+        birth_date: "2014-03-15",
+        due_day: 10,
+        belt_since: "2024-02-01",
+        class_ids: [classId],
+        plan_id: planId,
+        class_name: "Kids",
+      },
+    ];
+    const state = await commit(
+      form({ rows: JSON.stringify(rows), plansFrom: "2027-01-01", dataNotice: "on" }),
+    );
+    const { class_name: _name, ...sent } = rows[0]!;
+    expect(mocks.rpcCalls[0]?.[1]).toEqual({
+      p_academy_id: ACADEMY.id,
+      p_rows: [sent],
+      p_notice_version: DATA_NOTICE_VERSION,
+      p_commit: true,
+      p_plans_from: "2027-01-01",
+    });
+    expect(state.message).toBe("1 aluno completado.");
+    expect(state.data?.preview[0]).toMatchObject({
+      outcome: "completed",
+      classesAdded: 1,
+      planLinked: true,
+      beltFilled: true,
+    });
+  });
+
+  it.each(["import_class_invalid", "import_plan_invalid", "import_plans_from_invalid"])(
+    "%s: nada é revalidado e a tela pede para conferir de novo",
+    async (key) => {
+      mocks.rpcResult = { data: null, error: { message: key } };
+      const state = await commit(
+        form({ rows: '[{"full_name":"Ana","birth_date":"2014-03-15"}]', dataNotice: "on" }),
+      );
+      expect(state).toEqual({ status: "error", message: translateDbError({ message: key }) });
+      expect(state.message).toContain("Confira a planilha de novo.");
+      expect(mocks.revalidated).toEqual([]);
+    },
+  );
 
   it("sem linhas válidas, sem ciência ou sem papel: nada vai ao banco", async () => {
     expect((await commit(form({ rows: "[]", dataNotice: "on" }))).message).toBe(IMPORT_INVALID);

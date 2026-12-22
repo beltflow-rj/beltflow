@@ -201,7 +201,8 @@ insert into days values ('today', private.today_in(pg_temp.id('N'))),
 create function pg_temp.d(p text) returns date language sql stable as $$ select day from days where name = p $$;
 create temporary table before (metric text, numerator numeric, denominator numeric, value numeric) on commit drop;
 grant all on before to authenticated;
-create temporary table res (row_number int, outcome text, error_key text, student_id uuid) on commit drop;
+create temporary table res (row_number int, outcome text, error_key text, student_id uuid, classes_added int,
+                           plan_linked boolean, belt_filled boolean) on commit drop;
 grant all on res to authenticated;
 -- Novas matrículas da academia N no mês, pelo cartão.
 create function pg_temp.fresh(p_month date) returns int language sql stable as $$
@@ -366,12 +367,12 @@ reset role;
 -- =========================================================================================
 select ok((select bool_and(p.prosecdef and coalesce(p.proconfig @> array['search_path=""'], false)) from pg_proc p
            where p.oid in ('private.results_rows(uuid, date, date, timestamptz)'::regprocedure,
-                           'public.import_students(uuid, jsonb, text, boolean)'::regprocedure)),
+                           'public.import_students(uuid, jsonb, text, boolean, date)'::regprocedure)),
   'F1: as duas funções são SECURITY DEFINER com search_path vazio');
 select ok(not has_function_privilege('authenticated', 'private.results_rows(uuid, date, date, timestamptz)', 'execute')
           and not has_function_privilege('anon', 'private.results_rows(uuid, date, date, timestamptz)', 'execute')
-          and has_function_privilege('authenticated', 'public.import_students(uuid, jsonb, text, boolean)', 'execute')
-          and not has_function_privilege('anon', 'public.import_students(uuid, jsonb, text, boolean)', 'execute'),
+          and has_function_privilege('authenticated', 'public.import_students(uuid, jsonb, text, boolean, date)', 'execute')
+          and not has_function_privilege('anon', 'public.import_students(uuid, jsonb, text, boolean, date)', 'execute'),
   'F2: os acessos continuam como eram');
 
 select * from finish();
