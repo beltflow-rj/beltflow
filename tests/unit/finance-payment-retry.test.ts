@@ -1,0 +1,430 @@
+import { doc, props } from "./support/mini-dom";
+
+import { act, createElement, type ReactNode, startTransition } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { GenerationPreview } from "@/lib/finance/domain";
+
+// Revisão antes do piloto: o que a tela faz quando a resposta de um pagamento se perde, na ficha do
+// aluno, na lista do Financeiro e na fatura da BeltFlow, e o passo "Gerar de novo". Os componentes são
+// os reais; a Server Action é trocada por um servidor que guarda por id de envio, como a RPC, e que
+// pode gravar e perder a resposta. Os textos e a regra da ação: finance-actions-scope.test.ts.
+
+type Answer = { status: string; message?: string; data?: unknown; fieldErrors?: unknown };
+const server = vi.hoisted(() => ({
+  payments: [] as { request: string; amount: string }[],
+  /** O que o servidor faz com cada envio, na ordem; vazio: grava e responde. */
+  script: [] as ("lose" | "generic" | "field" | "mismatch" | "hang" | "hang-lose")[],
+  release: null as null | (() => void),
+  generated: [] as string[][],
+  /** A geração é recusada porque a lista mudou. */
+  stale: false,
+}));
+const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => nav,
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children: ReactNode }) =>
+    createElement("a", { href }, children),
+}));
+const pay = vi.hoisted(() => async (fd: FormData): Promise<Answer> => {
+  const step = server.script.shift();
+  if (step === "field")
+    return { status: "error", message: "Revise.", fieldErrors: { amount: ["Valor inválido."] } };
+  if (step === "mismatch")
+    return { status: "error", message: "Outros dados.", data: { requestRefused: true } };
+  const request = String(fd.get("requestId"));
+  if (!server.payments.some((p) => p.request === request))
+    server.payments.push({ request, amount: String(fd.get("amount")) });
+  if (step === "lose") throw new TypeError("Failed to fetch");
+  if (step === "generic") return { status: "error", message: "Não foi possível concluir." };
+  if (step?.startsWith("hang")) await new Promise<void>((resolve) => (server.release = resolve));
+  if (step === "hang-lose") throw new TypeError("Failed to fetch");
+  return { status: "success", message: "Pagamento registrado.", data: { paymentId: "p" } };
+});
+vi.mock("@/features/finance/actions", () => ({
+  recordPaymentAction: (_slug: string, _id: string, _prev: unknown, fd: FormData) => pay(fd),
+  reversePaymentAction: async () => ({ status: "error", message: "Já estornado." }),
+  subscribeStudentAction: async () => ({ status: "idle" }),
+  endSubscriptionAction: async () => ({ status: "idle" }),
+  voidSubscriptionAction: async () => ({ status: "idle" }),
+  cancelInvoiceAction: async () => ({ status: "error", message: "Já está paga." }),
+  generateInvoicesAction: async (_slug: string, _prev: unknown, fd: FormData) => {
+    server.generated.push(fd.getAll("cancelledInvoice") as string[]);
+    if (server.stale) return { status: "error", message: "A lista mudou." };
+    return { status: "success", message: "1 mensalidade gerada." };
+  },
+}));
+// A folha da plataforma usa o Radix, que precisa de um navegador: aqui, só abrir e fechar.
+type SheetProps = { open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode };
+vi.mock("@/components/ui/sheet", () => {
+  const Pass = ({ children }: SheetProps) => children;
+  return {
+    Sheet: ({ open, onOpenChange, children }: SheetProps) =>
+      createElement(
+        "section",
+        null,
+        createElement("button", { onClick: () => onOpenChange?.(true) }, "abrir"),
+        createElement("button", { onClick: () => onOpenChange?.(false) }, "fechar"),
+        open ? children : null,
+      ),
+    SheetTrigger: () => null,
+    SheetContent: Pass,
+    SheetTitle: Pass,
+    SheetDescription: Pass,
+  };
+});
+
+const { RecordPayment, ReversePayment } =
+  await import("@/components/finance/student/payment-controls");
+const { InvoiceActions } = await import("@/components/finance/invoices/invoice-actions");
+const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
+const { BillingSheet } = await import("@/components/billing/billing-sheet");
+const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { PaymentForm } = await import("@/components/billing/sheet-forms");
+
+type El = {
+  localName: string;
+  textContent: string;
+  name: string;
+  value: string;
+  getAttribute: (name: string) => string | null;
+  querySelector: (selector: string) => El | null;
+};
+let box: { all: () => El[] };
+let root: Root;
+
+async function mount(node: ReactNode) {
+  const el = doc.createElement("div");
+  doc.body.appendChild(el);
+  box = el;
+  root = createRoot(el);
+  await act(async () => root.render(node));
+}
+const button = (label: string) =>
+  box.all().find((e) => e.localName === "button" && e.textContent.startsWith(label));
+async function click(label: string) {
+  const el = button(label);
+  if (!el) throw new Error(`sem o botão ${label}`);
+  await act(async () => void props(el).onClick({}));
+}
+const form = () => {
+  const el = box.all().find((e) => e.localName === "form");
+  if (!el) throw new Error("sem formulário");
+  return el;
+};
+const requestId = () => form().querySelector('[name="requestId"]')?.value;
+const reads = (text: string) => box.all().some((e) => e.textContent.includes(text));
+async function send(fields: Record<string, string>) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+  await act(async () => startTransition(() => props(form()).action(fd)));
+}
+const sendPayment = (amount: string) =>
+  send({ requestId: requestId() ?? "", amount, paidOn: "2026-12-22", method: "pix" });
+
+beforeEach(() => {
+  server.payments = [];
+  server.script = [];
+  server.release = null;
+  server.generated = [];
+  server.stale = false;
+  nav.refresh.mockClear();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+const CASES = [
+  {
+    name: "ficha do aluno",
+    node: () =>
+      createElement(RecordPayment, {
+        slug: "academia-demo",
+        invoiceId: "i1",
+        label: "dezembro de 2026",
+        balanceCents: 10000,
+        payable: true,
+        today: "2026-12-22",
+      }),
+    open: "Registrar pagamento",
+    close: "Voltar",
+    // Na ficha e na plataforma dá para fechar com o envio no ar (a folha da lista fica travada).
+    closesWhilePending: true,
+  },
+  {
+    name: "lista do Financeiro",
+    node: () =>
+      createElement(InvoiceActions, {
+        slug: "academia-demo",
+        today: "2026-12-22",
+        actions: { pay: true, cancel: true, cancelNeedsReversal: false },
+        invoice: {
+          id: "i1",
+          studentName: "Ana Fictícia",
+          studentArchived: true,
+          monthLabel: "dezembro de 2026",
+          amountCents: 10000,
+          paidCents: 0,
+          balanceCents: 10000,
+        },
+      }),
+    open: "Registrar pagamento",
+    close: "Voltar",
+    closesWhilePending: false,
+  },
+  {
+    name: "fatura da BeltFlow",
+    node: () =>
+      createElement(
+        BillingSheet,
+        // O TypeScript pede `children` nas props; quem vale é o terceiro argumento.
+        { triggerLabel: "Registrar pagamento", title: "Registrar pagamento" } as Parameters<
+          typeof BillingSheet
+        >[0],
+        createElement(PaymentForm, {
+          action: (_prev, fd) => pay(fd) as never,
+          idPrefix: "pay",
+          balanceCents: 10000,
+          today: "2026-12-22",
+          periodLabel: "dezembro de 2026",
+          academyName: "Academia Sintética",
+        }),
+      ),
+    open: "abrir",
+    close: "fechar",
+    closesWhilePending: true,
+  },
+];
+
+describe.each(CASES)("pagamento: $name", ({ node, open, close, closesWhilePending }) => {
+  beforeEach(() => mount(node()));
+
+  it.each(["lose", "generic"] as const)(
+    "sem saber se gravou (%s): fechar e abrir mantém o id, e o reenvio não grava outro",
+    async (step) => {
+      server.script = [step];
+      await click(open);
+      const first = requestId();
+      expect(first).toMatch(/^[0-9a-f-]{36}$/);
+      await sendPayment("50,00");
+      expect(nav.refresh).not.toHaveBeenCalled(); // com o formulário aberto, a tela não muda
+      await click(close);
+      expect(nav.refresh).toHaveBeenCalledOnce(); // fechou: mostra o saldo de verdade
+      await click(open);
+      expect(requestId()).toBe(first);
+      await sendPayment("50,00");
+      expect(server.payments).toHaveLength(1);
+    },
+  );
+
+  it("um campo recusado depois da resposta perdida também não troca o id", async () => {
+    server.script = ["lose", "field"];
+    await click(open);
+    const first = requestId();
+    await sendPayment("50,00");
+    await sendPayment("x");
+    await click(close);
+    await click(open);
+    expect(requestId()).toBe(first);
+  });
+
+  it("id recusado: o formulário aberto continua com ele, e só abrir de novo traz outro", async () => {
+    server.script = ["lose", "mismatch"];
+    await click(open);
+    const first = requestId();
+    await sendPayment("50,00");
+    await sendPayment("60,00");
+    expect(reads("Outros dados.")).toBe(true);
+    // Repetir o toque não pode gravar o segundo pagamento antes de a pessoa conferir.
+    expect(requestId()).toBe(first);
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await click(close);
+    expect(nav.refresh).toHaveBeenCalledOnce();
+    await click(open);
+    expect(requestId()).not.toBe(first);
+  });
+
+  it("depois de registrar, o próximo pagamento é outro; fechar sem enviar não atualiza nada", async () => {
+    await click(open);
+    const first = requestId();
+    await click(close);
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await click(open);
+    expect(requestId()).toBe(first);
+    await sendPayment("50,00");
+    await click(open);
+    expect(requestId()).not.toBe(first);
+    await sendPayment("50,00");
+    expect(server.payments).toHaveLength(2);
+  });
+
+  it.runIf(closesWhilePending)("fechar e abrir com o envio no ar mantém o id", async () => {
+    // Já houve um pagamento antes: a última resposta na tela é um sucesso, que não fala deste envio.
+    await click(open);
+    await sendPayment("20,00");
+    server.script = ["hang"];
+    await click(open);
+    const second = requestId();
+    await sendPayment("50,00");
+    await click(close);
+    await click(open);
+    expect(requestId()).toBe(second);
+    await act(async () => server.release?.());
+    expect(server.payments).toHaveLength(2);
+  });
+
+  it.runIf(closesWhilePending)(
+    "fechar com o envio no ar e a resposta se perder: a tela se atualiza",
+    async () => {
+      server.script = ["hang-lose"];
+      await click(open);
+      await sendPayment("50,00");
+      await click(close);
+      expect(nav.refresh).not.toHaveBeenCalled();
+      await act(async () => server.release?.());
+      expect(server.payments).toHaveLength(1);
+      expect(nav.refresh).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async () => {
+  await mount(
+    createElement(ReversePayment, {
+      slug: "academia-demo",
+      paymentId: "p1",
+      label: "R$ 50,00",
+      reversed: false,
+    }),
+  );
+  await click("Estornar");
+  await send({ reason: "Lançado em duplicidade" });
+  await click("Voltar");
+  expect(nav.refresh).toHaveBeenCalledOnce();
+  await act(async () => root.unmount());
+  await mount(CASES[1]?.node());
+  await click("Cancelar mensalidade");
+  expect(reads("é preciso desarquivar o aluno")).toBe(true);
+  await send({ reason: "Trancou" });
+  await click("Voltar");
+  expect(nav.refresh).toHaveBeenCalledTimes(2);
+});
+
+it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", async () => {
+  await mount(
+    createElement(SubscriptionControls, {
+      slug: "academia-demo",
+      studentId: "a1",
+      current: null,
+      lastEnded: null,
+      plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
+      today: "2026-12-22",
+      defaultDueDay: 10,
+      canSubscribe: true,
+      plansHref: "/planos",
+    }),
+  );
+  await click("Ligar a um plano");
+  expect(reads("Gerada naquele mesmo mês, com o vencimento já passado, ela vence em 7 dias.")).toBe(
+    true,
+  );
+});
+
+describe("Gerar mensalidades", () => {
+  const student = { id: "a1", name: "Ana Fictícia", status: "inactive" as const };
+  const element = (over: Partial<GenerationPreview>, past = false) =>
+    createElement(GenerateInvoices, {
+      slug: "academia-demo",
+      month: "2026-12",
+      monthLabel: "dezembro de 2026",
+      past,
+      preview: {
+        toCreate: 0,
+        moved: 0,
+        movedDueOn: "2026-12-29",
+        left: [],
+        cancelled: [],
+        alreadyGenerated: 0,
+        zeroAmount: 0,
+        ...over,
+      },
+    });
+  const generate = (over: Partial<GenerationPreview>, past = false) => mount(element(over, past));
+  const cancelled = { ...student, moved: false, invoiceIds: ["i1", "i2"] };
+  const shownIds = () =>
+    box
+      .all()
+      .filter((e) => e.name === "cancelledInvoice")
+      .map((e) => e.value);
+  const links = () => box.all().filter((e) => e.localName === "a");
+
+  it("a geração de sempre não pede as canceladas; Gerar de novo pede, depois de confirmar", async () => {
+    await generate({ toCreate: 2, cancelled: [cancelled] });
+    expect(reads("1 aluno teve a mensalidade deste mês cancelada:")).toBe(true);
+    expect(reads("Ana Fictícia (aluno inativo)")).toBe(true);
+    expect(links().map((a) => a.getAttribute("href"))).toEqual([
+      "/app/academia-demo/students/a1#mensalidades",
+    ]);
+    await click("Gerar mensalidades de");
+    expect(shownIds()).toEqual([]);
+    await click("Voltar");
+    await click("Gerar de novo para ele");
+    expect(server.generated).toEqual([]);
+    expect(reads("Junto, saem 2 mensalidades que ainda faltam neste mês.")).toBe(true);
+    expect(shownIds()).toEqual(["i1", "i2"]); // as canceladas dos nomes que estão na tela
+  });
+
+  it("lista que mudou: o aviso fica, e a confirmação passa a valer para os nomes novos", async () => {
+    await generate({ cancelled: [cancelled] });
+    await click("Gerar de novo para ele");
+    server.stale = true;
+    await send({ competence: "2026-12" });
+    const bia = { ...cancelled, id: "a2", name: "Bia Fictícia", invoiceIds: ["i3"] };
+    await act(async () => root.render(element({ cancelled: [cancelled, bia] })));
+    expect(reads("A lista mudou.")).toBe(true);
+    expect(reads("Gerar de novo para os 2 alunos")).toBe(true);
+    expect(shownIds()).toEqual(["i1", "i2", "i3"]);
+    // Ninguém mais com a mensalidade cancelada: a confirmação sai, e o aviso continua.
+    await act(async () => root.render(element({ alreadyGenerated: 2 })));
+    expect(reads("A lista mudou.")).toBe(true);
+    expect(button("Confirmar geração")).toBeUndefined();
+  });
+
+  it("depois de gerar o mês, os nomes das canceladas continuam junto do botão", async () => {
+    await generate({ toCreate: 2, cancelled: [cancelled] });
+    await click("Gerar mensalidades de");
+    await send({ competence: "2026-12" });
+    await act(async () => root.render(element({ alreadyGenerated: 2, cancelled: [cancelled] })));
+    expect(reads("1 mensalidade gerada.")).toBe(true);
+    expect(button("Gerar de novo para ele")).toBeDefined();
+    expect(reads("1 aluno teve a mensalidade deste mês cancelada: Ana Fictícia")).toBe(true);
+  });
+
+  it("só canceladas: não diz que o aluno já tem a mensalidade, e oferece só gerar de novo", async () => {
+    await generate({ cancelled: [cancelled] });
+    expect(reads("Nada a gerar em dezembro de 2026 agora.")).toBe(true);
+    expect(reads("já tem a mensalidade")).toBe(false);
+    expect(button("Gerar mensalidades de")).toBeUndefined();
+    expect(button("Gerar de novo para ele")).toBeDefined();
+  });
+
+  it("quem saiu é citado, com o link para a ficha", async () => {
+    await generate({ toCreate: 1, left: [student] });
+    expect(reads("Inclui 1 aluno inativo ou cancelado com plano aberto: Ana Fictícia.")).toBe(true);
+    expect(links()).toHaveLength(1);
+  });
+
+  it("mês que já passou: avisa que nascem vencidas, só quando há o que gerar", async () => {
+    await generate({ toCreate: 1 }, true);
+    expect(reads("Este mês já passou")).toBe(true);
+    await act(async () => root.unmount());
+    await generate({ alreadyGenerated: 3 }, true);
+    expect(reads("Este mês já passou")).toBe(false);
+    expect(button("Gerar")).toBeUndefined();
+  });
+});

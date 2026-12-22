@@ -8,7 +8,7 @@ import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
 import { InvoiceActions } from "./invoice-actions";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
-import { invoiceRowActions } from "./view";
+import { invoiceRowActions, studentSituation } from "./view";
 
 type Props = {
   slug: string;
@@ -26,6 +26,7 @@ type Props = {
  * ações. No celular, os valores ficam em duas colunas; do computador em diante, numa linha.
  */
 export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Props) {
+  const situation = studentSituation(invoice.studentStatus, invoice.studentArchived);
   const actions = invoiceRowActions(invoice, canManage);
   const cancelled = invoice.status === "cancelled";
   return (
@@ -44,7 +45,7 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
             </Link>
             <p className="text-muted-foreground mt-0.5 text-sm wrap-anywhere">
               Matrícula {formatRegistration(invoice.registrationNumber)}, plano {invoice.planName}
-              {invoice.studentArchived ? ", aluno arquivado" : ""}
+              {situation ? `, ${situation}` : ""}
             </p>
           </div>
           {/* No celular, a situação fica ao lado do nome; no computador, na última coluna. */}
@@ -102,6 +103,7 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
             invoice={{
               id: invoice.id,
               studentName: invoice.studentName,
+              studentArchived: invoice.studentArchived,
               monthLabel,
               amountCents: invoice.amountCents,
               paidCents: invoice.paidCents,

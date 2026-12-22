@@ -1,73 +1,27 @@
 "use client";
 
 import { HandCoins, Undo2 } from "lucide-react";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { type ReactNode, type Ref, useId, useRef } from "react";
 
 import {
   PAYMENT_AMOUNT_HINT,
   PAYMENT_DATE_HINT,
   PAYMENT_REFERENCE_HINT,
 } from "@/components/finance/invoices/view";
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { Field, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { recordPaymentAction, reversePaymentAction } from "@/features/finance/actions";
 import { PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { PAYMENT_FIELDS, REASON_FIELDS } from "@/lib/finance/form-data";
+import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS as L, PAYMENT_METHODS } from "@/lib/validations/finance";
 
-import { type AttemptState, useAttemptAction } from "./use-attempt-action";
+import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
+import { InlineResult, useInlineForm } from "./inline-form";
+import { useAttemptAction } from "./use-attempt-action";
 import { centsToInput } from "./view";
-
-/**
- * Abre e fecha um formulário no próprio lugar e guarda o resultado. Uma resposta de sucesso
- * depois de abrir fecha o formulário e deixa a confirmação, que recebe o foco (o botão de envio
- * sumiu). `opened` guarda o número da resposta quando abriu.
- */
-function useInlineForm<T>(
-  state: AttemptState<T>,
-  fieldId: string,
-  triggerRef: RefObject<HTMLButtonElement | null>,
-  resultRef: RefObject<HTMLDivElement | null>,
-) {
-  const [opened, setOpened] = useState<number | null>(null);
-  const done = opened !== null && state.status === "success" && state.attempt > opened;
-  const isOpen = opened !== null && !done;
-  const result = done ? state : null;
-
-  useEffect(() => {
-    if (result) resultRef.current?.focus();
-  }, [result, resultRef]);
-
-  return {
-    isOpen,
-    result,
-    open() {
-      flushSync(() => setOpened(state.attempt));
-      document.getElementById(fieldId)?.focus();
-    },
-    close() {
-      flushSync(() => setOpened(null));
-      triggerRef.current?.focus();
-    },
-  };
-}
-
-function Result<T>({
-  result,
-  resultRef,
-}: {
-  result: AttemptState<T> | null;
-  resultRef: RefObject<HTMLDivElement | null>;
-}) {
-  return (
-    <div ref={resultRef} tabIndex={-1} className="rounded-lg empty:hidden">
-      {result ? <FormMessage state={result} /> : null}
-    </div>
-  );
-}
 
 /**
  * "Registrar pagamento" de uma mensalidade em aberto ou parcial (dono e financeiro). Integral ou
@@ -99,10 +53,18 @@ export function RecordPayment({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, amountId, triggerRef, resultRef);
-  // Id do envio, novo a cada abertura do formulário: um reenvio não grava outro pagamento.
-  const [requestId, setRequestId] = useState("");
+  // Aqui, e não dentro do formulário: ele remonta a cada resposta (key), e o erro novo já nasceria
+  // visto, sem levar o foco.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { error, message, dismiss } = useFormError(
+    state,
+    () => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
+  );
+  const { requestId, renew } = useRequestId(state);
+  const refresh = useRefresh();
+  useRefreshWhenClosed(state, form.isOpen);
   const open = () => {
-    setRequestId(crypto.randomUUID());
+    renew();
     form.open();
   };
 
@@ -110,11 +72,11 @@ export function RecordPayment({
 
   return (
     <div className="grid gap-3">
-      <Result result={form.result} resultRef={resultRef} />
+      <InlineResult result={form.result} resultRef={resultRef} />
       {form.isOpen && payable ? (
         <PaymentForm
           key={state.attempt}
-          state={state}
+          ref={formRef}
           action={formAction}
           invoiceId={invoiceId}
           requestId={requestId}
@@ -122,7 +84,14 @@ export function RecordPayment({
           label={label}
           balanceCents={balanceCents}
           today={today}
-          onCancel={form.close}
+          error={error}
+          message={message}
+          onCancel={() => {
+            dismiss();
+            form.close();
+            // Depois de um erro, o envio pode ter sido gravado ou a mensalidade pode ter mudado.
+            if (error) refresh();
+          }}
         />
       ) : payable ? (
         <Button
@@ -141,7 +110,7 @@ export function RecordPayment({
 }
 
 function PaymentForm({
-  state,
+  ref,
   action,
   invoiceId,
   requestId,
@@ -149,9 +118,11 @@ function PaymentForm({
   label,
   balanceCents,
   today,
+  error,
+  message,
   onCancel,
 }: {
-  state: AttemptState<{ paymentId: string }>;
+  ref: Ref<HTMLFormElement>;
   action: (formData: FormData) => void;
   invoiceId: string;
   requestId: string;
@@ -159,22 +130,17 @@ function PaymentForm({
   label: string;
   balanceCents: number;
   today: string;
+  error: ActionState<unknown> | null;
+  message: ReactNode;
   onCancel: () => void;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const { message, dismiss } = useFormError(state, () => {
-    const field = Object.keys(state.fieldErrors ?? {})[0];
-    return field
-      ? (formRef.current?.querySelector<HTMLElement>(`[name="${field}"]`) ?? null)
-      : null;
-  });
-  const typed = state.status === "error" ? state.values : undefined;
-  const errors = state.status === "error" ? state.fieldErrors : undefined;
+  const typed = error?.values;
+  const errors = error?.fieldErrors;
   const id = (name: string) => `field-pay-${name}-${invoiceId}`;
 
   return (
     <form
-      ref={formRef}
+      ref={ref}
       action={action}
       noValidate
       className="grid gap-4 rounded-lg border p-3"
@@ -231,15 +197,7 @@ function PaymentForm({
           <HandCoins aria-hidden />
           Registrar pagamento
         </SubmitButton>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11"
-          onClick={() => {
-            dismiss();
-            onCancel();
-          }}
-        >
+        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
           Voltar
         </Button>
       </div>
@@ -271,14 +229,16 @@ export function ReversePayment({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, reasonId, triggerRef, resultRef);
-  const { message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { error, message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
   const descriptionId = useId();
+  const refresh = useRefresh();
+  useRefreshWhenClosed(state, form.isOpen);
 
   if (reversed && !form.result) return null;
 
   return (
     <div className="grid gap-3">
-      <Result result={form.result} resultRef={resultRef} />
+      <InlineResult result={form.result} resultRef={resultRef} />
       {reversed ? null : form.isOpen ? (
         <form
           key={state.attempt}
@@ -296,8 +256,8 @@ export function ReversePayment({
             minLength={L.reversalReasonMin}
             maxLength={L.reversalReasonMax}
             rows={3}
-            defaultValue={state.status === "error" ? (state.values?.reason ?? "") : ""}
-            errors={state.status === "error" ? state.fieldErrors?.reason : undefined}
+            defaultValue={error?.values?.reason ?? ""}
+            errors={error?.fieldErrors?.reason}
           />
           <p id={descriptionId} className="text-sm">
             O pagamento fica no histórico, riscado, com o motivo. Se faltar valor, a mensalidade
@@ -318,6 +278,7 @@ export function ReversePayment({
               onClick={() => {
                 dismiss();
                 form.close();
+                if (error) refresh();
               }}
             >
               Voltar

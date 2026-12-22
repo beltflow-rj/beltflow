@@ -117,9 +117,9 @@ select throws_ok($$
 $$, '23505', null, 'H1: o banco recusa a segunda mensalidade do mesmo aluno e mês, mesmo por fora das funções');
 
 -- H2. Sem trava na linha da academia nem FOR UPDATE ------------------------------------------------
-select unalike(pg_get_functiondef('public.generate_invoices(uuid, date)'::regprocedure), '%public.academies%',
+select unalike(pg_get_functiondef('public.generate_invoices(uuid, date, uuid[])'::regprocedure), '%public.academies%',
   'H2: a geração não trava a linha da academia');
-select alike(pg_get_functiondef('public.generate_invoices(uuid, date)'::regprocedure), '%pg_advisory_xact_lock%',
+select alike(pg_get_functiondef('public.generate_invoices(uuid, date, uuid[])'::regprocedure), '%pg_advisory_xact_lock%',
   'H2: a geração usa trava consultiva da transação');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('save_membership_plan', 'set_plan_archived', 'subscribe_student',

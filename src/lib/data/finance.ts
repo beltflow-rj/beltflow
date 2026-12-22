@@ -322,7 +322,9 @@ export type MembershipPlan = {
   description: string | null;
   archived: boolean;
   archivedAt: string | null;
-  /** Assinaturas abertas (alunos ligados agora). Com alguma, o plano não pode ser arquivado. */
+  /** A última mudança, como o banco a escreve: a edição recusa salvar por cima de outra. */
+  updatedAt: string;
+  /** Ligações abertas e não anuladas (alunos ligados agora). Com alguma, o plano não arquiva. */
   activeSubscriptions: number;
 };
 
@@ -336,7 +338,9 @@ export async function listPlans(academyId: string): Promise<PlanLists> {
       (from, to) =>
         supabase
           .from("membership_plans")
-          .select("id, name, amount_cents, description, archived_at", { count: "exact" })
+          .select("id, name, amount_cents, description, archived_at, updated_at", {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .order("name")
           .order("id")
@@ -350,6 +354,7 @@ export async function listPlans(academyId: string): Promise<PlanLists> {
           .select("id, plan_id", { count: "exact" })
           .eq("academy_id", academyId)
           .is("ends_on", null)
+          .is("voided_at", null)
           .order("id")
           .range(from, to),
       PLANS_ERROR,
@@ -365,6 +370,7 @@ export async function listPlans(academyId: string): Promise<PlanLists> {
       description: p.description,
       archived: p.archived_at !== null,
       archivedAt: p.archived_at,
+      updatedAt: p.updated_at,
       activeSubscriptions: counts.get(p.id) ?? 0,
     }))
     .sort((a, b) => byPtName(a.name, b.name));
@@ -378,7 +384,7 @@ export async function getPlan(academyId: string, planId: string): Promise<Member
   const [{ data, error }, subs] = await Promise.all([
     supabase
       .from("membership_plans")
-      .select("id, name, amount_cents, description, archived_at")
+      .select("id, name, amount_cents, description, archived_at, updated_at")
       .eq("academy_id", academyId)
       .eq("id", planId)
       .maybeSingle(),
@@ -387,7 +393,8 @@ export async function getPlan(academyId: string, planId: string): Promise<Member
       .select("id", { count: "exact", head: true })
       .eq("academy_id", academyId)
       .eq("plan_id", planId)
-      .is("ends_on", null),
+      .is("ends_on", null)
+      .is("voided_at", null),
   ]);
   if (error || subs.error) throw new Error(PLANS_ERROR);
   if (!data) return null;
@@ -398,6 +405,7 @@ export async function getPlan(academyId: string, planId: string): Promise<Member
     description: data.description,
     archived: data.archived_at !== null,
     archivedAt: data.archived_at,
+    updatedAt: data.updated_at,
     activeSubscriptions: subs.count ?? 0,
   };
 }
@@ -426,6 +434,16 @@ export type StudentSubscription = {
   effectiveDueDay: number;
   notes: string | null;
   createdAt: string;
+  /** Anulada (void_subscription): não vale para nada, só fica no histórico. null = não anulada. */
+  voidedAt: string | null;
+  voidReason: string | null;
+  /** Nome de quem anulou; null se a pessoa não é mais visível (saiu da academia). */
+  voidedByName: string | null;
+  /**
+   * Competências com mensalidade não cancelada desta ligação, da mais antiga à mais recente. Com
+   * alguma, o banco recusa anular (subscription_void_has_invoices).
+   */
+  billedCompetences: string[];
 };
 
 export type StudentPayment = {
@@ -456,9 +474,9 @@ export type StudentFinance = {
   defaultDueDay: number;
   studentStatus: StudentStatus;
   studentArchived: boolean;
-  /** Assinatura aberta (plano atual), ou null. */
+  /** Assinatura aberta e não anulada (plano atual), ou null. */
   current: StudentSubscription | null;
-  /** Assinaturas encerradas, da mais recente à mais antiga. */
+  /** Assinaturas encerradas e anuladas, da mais recente à mais antiga. */
   history: StudentSubscription[];
   /** As STUDENT_INVOICES_LIMIT mensalidades mais recentes (por competência), com os pagamentos. */
   invoices: StudentInvoice[];
@@ -483,13 +501,21 @@ type SubscriptionDbRow = {
   due_day: number | null;
   notes: string | null;
   created_at: string;
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
   membership_plans: { name: string; amount_cents: number; archived_at: string | null };
 };
 
-/** Linha do banco → assinatura (exportada para os testes). */
+/**
+ * Linha do banco → assinatura (exportada para os testes). `names`: nome por conta (quem anulou);
+ * `billed`: competências não canceladas por assinatura, em ordem.
+ */
 export function mapSubscriptionRow(
   r: SubscriptionDbRow,
   defaultDueDay: number,
+  names: ReadonlyMap<string, string> = new Map(),
+  billed: ReadonlyMap<string, string[]> = new Map(),
 ): StudentSubscription {
   const plan = r.membership_plans;
   const discount = discountCents(plan.amount_cents, r.discount_kind, r.discount_value);
@@ -509,6 +535,10 @@ export function mapSubscriptionRow(
     effectiveDueDay: r.due_day ?? defaultDueDay,
     notes: r.notes,
     createdAt: r.created_at,
+    voidedAt: r.voided_at,
+    voidReason: r.void_reason,
+    voidedByName: r.voided_by ? (names.get(r.voided_by) ?? null) : null,
+    billedCompetences: billed.get(r.id) ?? [],
   };
 }
 
@@ -536,18 +566,20 @@ export async function getStudentFinance(
   if (!student.data) return null;
   const { today, defaultDueDay } = settings;
 
-  const [subs, invoices, pending] = await Promise.all([
+  const [subs, invoices, live] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
           .from("student_subscriptions")
           .select(
-            "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, membership_plans!inner(name, amount_cents, archived_at)",
+            "id, plan_id, starts_on, ends_on, discount_kind, discount_value, due_day, notes, created_at, voided_at, voided_by, void_reason, membership_plans!inner(name, amount_cents, archived_at)",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
           .eq("student_id", studentId)
           .order("starts_on", { ascending: false })
+          // A anulada e a que entrou no lugar dela começam no mesmo dia: a mais nova primeiro.
+          .order("created_at", { ascending: false })
           .order("id")
           .range(from, to),
       STUDENT_ERROR,
@@ -562,27 +594,25 @@ export async function getStudentFinance(
       .order("competence", { ascending: false })
       .order("id")
       .limit(STUDENT_INVOICES_LIMIT),
-    // Todas as páginas: os totais "A receber" e "Vencido" nunca saem cortados (revisão SEC, L1).
+    // Todas as não canceladas, em todas as páginas: os totais "A receber" e "Vencido" nunca saem
+    // cortados (revisão SEC, L1), e cada ligação sabe os meses que a impedem de ser anulada.
     fetchAllRows(
       (from, to) =>
         supabase
           .from("invoices")
-          .select("id, amount_cents, paid_cents, due_on", { count: "exact" })
+          .select("id, subscription_id, competence, status, amount_cents, paid_cents, due_on", {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .eq("student_id", studentId)
-          .in("status", ["open", "partial"])
+          .neq("status", "cancelled")
+          .order("competence")
           .order("id")
           .range(from, to),
       STUDENT_ERROR,
     ),
   ]);
   if (invoices.error) throw new Error(STUDENT_ERROR);
-
-  const subscriptions = subs.map((s) =>
-    mapSubscriptionRow(s as unknown as SubscriptionDbRow, defaultDueDay),
-  );
-  const current = subscriptions.find((s) => s.endsOn === null) ?? null;
-  const history = subscriptions.filter((s) => s.endsOn !== null);
 
   type PaymentDbRow = {
     id: string;
@@ -600,17 +630,29 @@ export async function getStudentFinance(
     InvoiceDbRow,
     "student_id" | "students"
   > & { payments: PaymentDbRow[] | null })[];
-  const names = await profileNames(
-    invoiceRows.flatMap((i) => (i.payments ?? []).flatMap((p) => [p.recorded_by, p.reversed_by])),
-  );
+  const names = await profileNames([
+    ...subs.map((s) => s.voided_by),
+    ...invoiceRows.flatMap((i) =>
+      (i.payments ?? []).flatMap((p) => [p.recorded_by, p.reversed_by]),
+    ),
+  ]);
 
   let pendingCents = 0;
   let overdueCents = 0;
-  for (const i of pending) {
-    const left = Math.max(0, i.amount_cents - i.paid_cents);
+  const billed = new Map<string, string[]>();
+  for (const i of live) {
+    const left = balanceCents(i.status, i.amount_cents, i.paid_cents);
     pendingCents += left;
-    if (i.due_on < today) overdueCents += left;
+    if (isOverdue(i.status, i.due_on, today)) overdueCents += left;
+    billed.set(i.subscription_id, [...(billed.get(i.subscription_id) ?? []), i.competence]);
   }
+
+  const subscriptions = subs.map((s) =>
+    mapSubscriptionRow(s as unknown as SubscriptionDbRow, defaultDueDay, names, billed),
+  );
+  const isCurrent = (s: StudentSubscription) => s.endsOn === null && s.voidedAt === null;
+  const current = subscriptions.find(isCurrent) ?? null;
+  const history = subscriptions.filter((s) => !isCurrent(s));
 
   const inactive =
     student.data.archived_at !== null ||
@@ -668,8 +710,9 @@ export async function getStudentFinance(
 
 /**
  * Nomes de quem registrou e estornou (payments.recorded_by/reversed_by não têm FK: o histórico
- * sobrevive à conta). O RLS de profiles só mostra quem divide academia com o usuário; quem saiu
- * fica sem nome (a tela mostra "conta removida" ou similar).
+ * sobrevive à conta) e de quem anulou a ligação (voided_by, nulo se a conta for apagada). O RLS de
+ * profiles só mostra quem divide academia com o usuário; quem saiu fica sem nome (a tela mostra
+ * "conta removida" ou similar).
  */
 async function profileNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
@@ -689,10 +732,10 @@ async function profileNames(ids: readonly (string | null)[]): Promise<Map<string
 export type InvoiceGenerationPreview = GenerationPreview & { competence: string };
 
 /**
- * Quantas mensalidades "Gerar mensalidades de {mês}" criaria agora (a contagem antes de
- * confirmar). Lê as tabelas pelo RLS e aplica a mesma regra de generate_invoices
- * (previewGeneration: uma por aluno e mês). É uma prévia: entre a leitura e o clique alguém pode gerar ou mudar uma
- * assinatura; o número final é o que a RPC devolve.
+ * O que "Gerar mensalidades de {mês}" faria agora, antes de confirmar: quantas cria, quantas vencem
+ * depois do dia combinado, quem já saiu e quem teve a do mês cancelada. Lê as tabelas pelo RLS e
+ * aplica a mesma regra de generate_invoices (previewGeneration). É uma prévia: entre a leitura e o
+ * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve.
  */
 export async function previewInvoiceGeneration(
   academyId: string,
@@ -701,13 +744,14 @@ export async function previewInvoiceGeneration(
   if (!isCompetence(competence)) throw new Error(PREVIEW_ERROR);
   const last = lastDayOf(competence);
   const supabase = await createClient();
-  const [subs, invoices] = await Promise.all([
+  const [{ today, defaultDueDay }, subs, invoices] = await Promise.all([
+    getFinanceSettings(academyId),
     fetchAllRows(
       (from, to) =>
         supabase
           .from("student_subscriptions")
           .select(
-            "id, student_id, starts_on, ends_on, discount_kind, discount_value, membership_plans!inner(amount_cents), students!inner(archived_at)",
+            "id, student_id, starts_on, ends_on, due_day, discount_kind, discount_value, voided_at, membership_plans!inner(amount_cents), students!inner(full_name, status, archived_at)",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
@@ -734,18 +778,24 @@ export async function previewInvoiceGeneration(
     subs.map((s) => ({
       subscriptionId: s.id,
       studentId: s.student_id,
+      studentName: s.students.full_name,
+      studentStatus: s.students.status,
       startsOn: s.starts_on,
       endsOn: s.ends_on,
+      dueDay: s.due_day,
       planAmountCents: s.membership_plans.amount_cents,
       discountKind: s.discount_kind,
       discountValue: s.discount_value,
       studentArchived: s.students.archived_at !== null,
+      voided: s.voided_at !== null,
     })),
     invoices.map((i) => ({
+      id: i.id,
       subscriptionId: i.subscription_id,
       studentId: i.student_id,
       status: i.status,
     })),
+    { today, defaultDueDay },
   );
   return { ...preview, competence };
 }
@@ -771,30 +821,59 @@ export async function planInAcademy(academyId: string, planId: string): Promise<
   return data !== null;
 }
 
-async function ownerStudent(
-  table: "student_subscriptions" | "invoices",
+/** Aluno e último dia (null: aberta) da assinatura, se ela é desta academia; senão null. */
+export async function subscriptionInAcademy(
   academyId: string,
-  id: string,
-): Promise<string | null> {
-  if (!isUuid(id)) return null;
+  subscriptionId: string,
+): Promise<{ studentId: string; endsOn: string | null } | null> {
+  if (!isUuid(subscriptionId)) return null;
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from(table)
+    .from("student_subscriptions")
+    .select("student_id, ends_on")
+    .eq("academy_id", academyId)
+    .eq("id", subscriptionId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao conferir o registro.");
+  return data && { studentId: data.student_id, endsOn: data.ends_on };
+}
+
+/** Aluno da mensalidade, se ela é desta academia; senão null. */
+export async function invoiceStudentId(
+  academyId: string,
+  invoiceId: string,
+): Promise<string | null> {
+  if (!isUuid(invoiceId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("invoices")
     .select("student_id")
     .eq("academy_id", academyId)
-    .eq("id", id)
+    .eq("id", invoiceId)
     .maybeSingle();
   if (error) throw new Error("Falha ao conferir o registro.");
   return data?.student_id ?? null;
 }
 
-/** Aluno da assinatura, se ela é desta academia; senão null. */
-export const subscriptionStudentId = (academyId: string, subscriptionId: string) =>
-  ownerStudent("student_subscriptions", academyId, subscriptionId);
-
-/** Aluno da mensalidade, se ela é desta academia; senão null. */
-export const invoiceStudentId = (academyId: string, invoiceId: string) =>
-  ownerStudent("invoices", academyId, invoiceId);
+/**
+ * Aluno e pagamentos (estornados incluídos) da mensalidade, se ela é desta academia; senão null. Com
+ * os pagamentos de antes, a ação sabe se a RPC gravou agora ou devolveu o de um envio anterior.
+ */
+export async function invoiceForPayment(
+  academyId: string,
+  invoiceId: string,
+): Promise<{ studentId: string; paymentIds: string[] } | null> {
+  if (!isUuid(invoiceId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("invoices")
+    .select("student_id, payments(id)")
+    .eq("academy_id", academyId)
+    .eq("id", invoiceId)
+    .maybeSingle();
+  if (error) throw new Error("Falha ao conferir o registro.");
+  return data && { studentId: data.student_id, paymentIds: data.payments.map((p) => p.id) };
+}
 
 /** Aluno da mensalidade do pagamento, se ele é desta academia; senão null. */
 export async function paymentStudentId(

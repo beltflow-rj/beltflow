@@ -19,7 +19,9 @@ import {
   ExtendTrialForm,
   GenerateInvoicesForm,
   PaymentForm,
+  PilotDateForm,
   ReactivateForm,
+  StartPilotForm,
   SuspendForm,
   TermsForm,
   VoidPaymentForm,
@@ -28,6 +30,7 @@ import { Card } from "@/components/ui/card";
 import {
   cancelAcademySubscriptionAction,
   cancelPlatformInvoiceAction,
+  changePilotDateAction,
   endAcademyPilotAction,
   extendTrialAction,
   generatePlatformInvoicesAction,
@@ -37,14 +40,16 @@ import {
   setAcademyPlanAction,
   setSubscriptionDiscountAction,
   setSubscriptionTermsAction,
+  startAcademyPilotAction,
   suspendAcademyAction,
   voidPlatformPaymentAction,
 } from "@/features/billing/actions";
-import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
+import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import {
   addPeriods,
   billingToday,
   canCancelPlatformInvoice,
+  cancelInvoiceNote,
   canGeneratePlatformInvoice,
   canRecordPlatformPayment,
   currentPeriod,
@@ -54,10 +59,14 @@ import {
   formatBRL,
   formatPeriod,
   hasDiscount,
+  hasInvoiceBlockingPilot,
+  hasPartialInvoice,
   invoiceBalanceCents,
   isOverStudentLimit,
+  isPilotDatePassed,
   openInvoicesSentence,
   openInvoicesSummary,
+  pilotDateText,
   PLATFORM_ACADEMIES_PATH,
   PLATFORM_PAYMENT_METHOD_LABELS,
   platformSubscriptionPath,
@@ -72,6 +81,7 @@ import {
   platformAcademySubscription,
   resolvePlatformAcademy,
 } from "@/lib/data/platform-billing";
+import { translateDbError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Assinatura da academia" };
@@ -108,7 +118,7 @@ export default async function PlatformSubscriptionPage({
   const { slug } = await params;
   const nextPath = platformSubscriptionPath(slug);
   await requireUser(nextPath);
-  if (!(await isPlatformAdmin())) notFound();
+  if (!(await checkPlatformAdmin())) notFound();
 
   const academy = await resolvePlatformAcademy(slug);
   if (!academy) notFound();
@@ -154,7 +164,10 @@ export default async function PlatformSubscriptionPage({
     id: p.id,
     label: `${p.name}, ${formatBRL(p.priceCents)} por mês, até ${p.studentLimit} alunos`,
   }));
-  const over = s.studentLimit !== null && isOverStudentLimit(s.activeStudents, s.studentLimit);
+  const pilot = s.effectiveStatus === "pilot";
+  const over =
+    s.studentLimit !== null &&
+    isOverStudentLimit(s.activeStudents, s.studentLimit, s.effectiveStatus);
   const discounted = hasDiscount(s.discount);
   const name = academy.name;
   const cancelled = s.effectiveStatus === "cancelled";
@@ -211,12 +224,14 @@ export default async function PlatformSubscriptionPage({
                         ? studentUsageShort(s.activeStudents, s.studentLimit)
                         : `${s.activeStudents}`}
                       {over ? ", acima do limite (só aviso)" : ""}
+                      {pilot ? ", sem limite no piloto" : ""}
                     </Row>
-                    {s.effectiveStatus === "pilot" ? (
-                      <Row label="Piloto">
-                        {s.pilotUntil
-                          ? `Até ${formatBillingDate(s.pilotUntil)}`
-                          : "Sem data de fim"}
+                    {pilot ? (
+                      <Row
+                        label="Piloto"
+                        tone={isPilotDatePassed(s.pilotUntil, today) ? "text-warning" : undefined}
+                      >
+                        {pilotDateText(s.pilotUntil, today).replace(/^./, (c) => c.toUpperCase())}
                       </Row>
                     ) : null}
                     {s.trialEndsOn &&
@@ -275,6 +290,20 @@ export default async function PlatformSubscriptionPage({
                           />
                         </BillingSheet>
                       ) : null}
+                      {actions.includes("changePilotDate") ? (
+                        <BillingSheet
+                          triggerLabel="Mudar a data do piloto"
+                          title="Mudar a data do piloto"
+                          description="A academia continua em piloto. Deixe em branco para ficar sem data."
+                        >
+                          <PilotDateForm
+                            action={changePilotDateAction.bind(null, academy.slug)}
+                            academyName={name}
+                            today={today}
+                            pilotUntil={s.pilotUntil}
+                          />
+                        </BillingSheet>
+                      ) : null}
                       {actions.includes("extendTrial") ? (
                         <BillingSheet
                           triggerLabel="Estender teste"
@@ -285,7 +314,31 @@ export default async function PlatformSubscriptionPage({
                               : undefined
                           }
                         >
-                          <ExtendTrialForm action={extendTrialAction.bind(null, academy.slug)} />
+                          <ExtendTrialForm
+                            action={extendTrialAction.bind(null, academy.slug)}
+                            trialEndsOn={s.trialEndsOn}
+                            partialInvoice={hasPartialInvoice(invoices)}
+                          />
+                        </BillingSheet>
+                      ) : null}
+                      {actions.includes("startPilot") ? (
+                        <BillingSheet
+                          triggerLabel="Colocar em piloto"
+                          title="Colocar em piloto"
+                          description="Durante o piloto a academia não é cobrada e não tem limite de alunos."
+                        >
+                          {hasInvoiceBlockingPilot(invoices) ? (
+                            <p className="text-sm text-pretty">
+                              {translateDbError({ message: "platform_pilot_has_invoices" })} Se a
+                              fatura tem pagamento, cancele antes o pagamento.
+                            </p>
+                          ) : (
+                            <StartPilotForm
+                              action={startAcademyPilotAction.bind(null, academy.slug)}
+                              academyName={name}
+                              today={today}
+                            />
+                          )}
                         </BillingSheet>
                       ) : null}
                       {actions.includes("changePlan") && planOptions.length > 0 ? (
@@ -470,6 +523,7 @@ export default async function PlatformSubscriptionPage({
                                     )}
                                     idPrefix={`cancel-${inv.id}`}
                                     periodLabel={periodLabel}
+                                    note={cancelInvoiceNote(inv.period, today)}
                                   />
                                 </BillingSheet>
                               ) : null}

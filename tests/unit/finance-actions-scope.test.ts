@@ -30,8 +30,15 @@ const mocks = vi.hoisted(() => ({
     student: true as boolean,
     plan: true as boolean,
     owner: "44444444-0000-4000-8000-000000000001" as string | null,
+    /** O último dia da assinatura conferida; null: aberta. */
+    endsOn: null as string | null,
     throws: false,
   },
+  /** O plano gravado, como a edição o relê, e os pagamentos que a mensalidade já tem. */
+  savedPlan: { name: "Adulto", amountCents: 15000, description: null, updatedAt: "v1" },
+  paymentIds: [] as string[],
+  /** As canceladas do mês, por aluno, como a prévia as relê. */
+  cancelled: [] as { invoiceIds: string[] }[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -69,7 +76,22 @@ vi.mock("@/lib/data/finance", () => {
       if (mocks.scope.throws) throw new Error("db");
       return mocks.scope.plan;
     },
-    subscriptionStudentId: owner,
+    subscriptionInAcademy: async () => {
+      const studentId = await owner();
+      return studentId && { studentId, endsOn: mocks.scope.endsOn };
+    },
+    getPlan: async () => {
+      if (mocks.scope.throws) throw new Error("db");
+      return mocks.scope.plan ? mocks.savedPlan : null;
+    },
+    invoiceForPayment: async () => {
+      const studentId = await owner();
+      return studentId && { studentId, paymentIds: mocks.paymentIds };
+    },
+    previewInvoiceGeneration: async () => {
+      if (mocks.scope.throws) throw new Error("db");
+      return { cancelled: mocks.cancelled };
+    },
     invoiceStudentId: owner,
     paymentStudentId: owner,
   };
@@ -80,6 +102,7 @@ vi.mock("@/lib/data/students", () => ({
 
 const actions = await import("@/features/finance/actions");
 const { todayIn, addDaysIso } = await import("@/lib/classes/domain");
+const { translateDbError } = await import("@/lib/errors");
 const { addMonths, competenceOf, competenceMonth } = await import("@/lib/finance/domain");
 
 const idle = { status: "idle" as const };
@@ -100,7 +123,11 @@ beforeEach(() => {
   mocks.scope.student = true;
   mocks.scope.plan = true;
   mocks.scope.owner = STUDENT_ID;
+  mocks.scope.endsOn = null;
   mocks.scope.throws = false;
+  mocks.savedPlan = { name: "Adulto", amountCents: 15000, description: null, updatedAt: "v1" };
+  mocks.paymentIds = [];
+  mocks.cancelled = [];
 });
 
 /** Chama cada ação com dados válidos. */
@@ -123,6 +150,15 @@ const ALL = {
       form({ planId: PLAN_ID, discountKind: "none" }),
     ),
   endSubscription: () => actions.endSubscriptionAction("academia-a", SUB_ID, idle, form({})),
+  correctEnd: () =>
+    actions.correctSubscriptionEndAction(
+      "academia-a",
+      SUB_ID,
+      idle,
+      form({ endsOn: "2026-12-31" }),
+    ),
+  voidSubscription: () =>
+    actions.voidSubscriptionAction("academia-a", SUB_ID, idle, form({ reason: "Plano errado" })),
   generate: () =>
     actions.generateInvoicesAction(
       "academia-a",
@@ -180,6 +216,8 @@ describe("permissão (D-S5-5): só dono e financeiro gravam", () => {
       "set_plan_archived",
       "subscribe_student",
       "end_subscription",
+      "end_subscription",
+      "void_subscription",
       "generate_invoices",
       "cancel_invoice",
       "record_payment",
@@ -205,7 +243,14 @@ describe("escopo: id de outra academia não chega à RPC", () => {
     mocks.scope.student = false;
     expect(await ALL.subscribe()).toMatchObject({ status: "error", message: NOT_FOUND });
     mocks.scope.owner = null;
-    for (const run of [ALL.endSubscription, ALL.cancel, ALL.pay, ALL.reverse]) {
+    for (const run of [
+      ALL.endSubscription,
+      ALL.correctEnd,
+      ALL.voidSubscription,
+      ALL.cancel,
+      ALL.pay,
+      ALL.reverse,
+    ]) {
       expect(await run()).toMatchObject({ status: "error", message: NOT_FOUND });
     }
     expect(mocks.rpc).not.toHaveBeenCalled();
@@ -223,6 +268,23 @@ describe("escopo: id de outra academia não chega à RPC", () => {
       status: "error",
       message: NOT_FOUND,
     });
+    expect(
+      await actions.correctSubscriptionEndAction(
+        "academia-a",
+        "1 or 1=1",
+        idle,
+        form({ endsOn: "2026-12-31" }),
+      ),
+    ).toEqual({ status: "error", message: NOT_FOUND });
+    // A tela sem plano atual liga a ação a "": não chega ao banco.
+    expect(
+      await actions.voidSubscriptionAction(
+        "academia-a",
+        "",
+        idle,
+        form({ reason: "Plano errado" }),
+      ),
+    ).toEqual({ status: "error", message: NOT_FOUND });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
@@ -245,6 +307,41 @@ describe("escopo: id de outra academia não chega à RPC", () => {
         idle,
       ),
     ).toEqual({ status: "error", message: NOT_FOUND });
+  });
+});
+
+describe("editar o plano com a tela velha", () => {
+  const save = (fields: Record<string, string>) =>
+    actions.saveMembershipPlanAction("academia-a", PLAN_ID, idle, form(fields));
+
+  it("com a versão que a tela leu, salva", async () => {
+    const state = await save({ name: "Adulto", amount: "180,00", updatedAt: "v1" });
+    expect(state).toMatchObject({ status: "success", message: "Plano salvo." });
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("o preço reajustado por outra pessoa não volta: nada é salvo e o que foi digitado fica", async () => {
+    mocks.savedPlan = { ...mocks.savedPlan, amountCents: 18000, updatedAt: "v2" };
+    for (const version of [{ updatedAt: "v1" }, {}] as Record<string, string>[]) {
+      const state = await save({
+        name: "Adulto",
+        amount: "150,00",
+        description: "3 vezes",
+        ...version,
+      });
+      expect(state).toEqual({
+        status: "error",
+        message: translateDbError({ message: "stale_record" }),
+        values: { name: "Adulto", amount: "150,00", description: "3 vezes" },
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reenvio de uma resposta perdida: o plano já está igual ao enviado, e passa", async () => {
+    mocks.savedPlan = { ...mocks.savedPlan, amountCents: 18000, updatedAt: "v2" };
+    const state = await save({ name: "Adulto", amount: "180,00", updatedAt: "v1" });
+    expect(state.status).toBe("success");
   });
 });
 
@@ -329,6 +426,28 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("reenvio: diz que já estava registrado, e não que registrou de novo", async () => {
+    const pay = () => ALL.pay();
+    expect((await pay()).message).toBe("Pagamento registrado.");
+    mocks.paymentIds = ["99999999-0000-4000-8000-000000000001"];
+    expect(await pay()).toEqual({
+      status: "success",
+      message: "Este pagamento já estava registrado. Nada foi gravado em dobro.",
+      data: { paymentId: "99999999-0000-4000-8000-000000000001" },
+    });
+  });
+
+  it("id do envio recusado: a tela sabe, os valores voltam e a lista não se atualiza agora", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "payment_request_mismatch" } });
+    expect(await ALL.pay()).toEqual({
+      status: "error",
+      message: translateDbError({ message: "payment_request_mismatch" }),
+      values: { amount: "180", method: "pix", paidOn: today(), reference: "" },
+      data: { requestRefused: true },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("desconto fixo em reais vira centavos; percentual fica inteiro", async () => {
     await actions.subscribeStudentAction(
       "academia-a",
@@ -408,6 +527,32 @@ describe("datas no fuso da academia", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("corrigir o último dia: a data digitada vai para a RPC; vazia não vira hoje", async () => {
+    mocks.scope.endsOn = "2027-01-31";
+    expect(await ALL.correctEnd()).toEqual({
+      status: "success",
+      message: "Último dia corrigido: 31/12/2026.",
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("end_subscription", {
+      p_subscription_id: SUB_ID,
+      p_ends_on: "2026-12-31",
+    });
+    mocks.rpc.mockClear();
+    for (const endsOn of ["", "2026-02-30", "31/12/2026"]) {
+      const bad = await actions.correctSubscriptionEndAction(
+        "academia-a",
+        SUB_ID,
+        idle,
+        form({ endsOn }),
+      );
+      expect(bad).toMatchObject({
+        fieldErrors: { endsOn: ["Informe o último dia do plano."] },
+        values: { endsOn },
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("gerar: aceita até o mês seguinte; dois meses à frente ou formato errado ficam no campo", async () => {
     const next = competenceMonth(addMonths(competenceOf(today()), 1));
     mocks.rpc.mockResolvedValue({ data: 3, error: null });
@@ -420,6 +565,7 @@ describe("datas no fuso da academia", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("generate_invoices", {
       p_academy_id: ACADEMY.id,
       p_competence: `${next}-01`,
+      p_cancelled_invoice_ids: undefined,
     });
     mocks.rpc.mockClear();
     const tooLate = competenceMonth(addMonths(competenceOf(today()), 2));
@@ -428,6 +574,47 @@ describe("datas no fuso da academia", () => {
       expect(result.status).toBe("error");
       expect(result.fieldErrors?.competence?.length).toBe(1);
     }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("gerar de novo: só para quem a tela mostrou", () => {
+  const [I1, I2, I3] = [1, 2, 3].map((n) => `77777777-0000-4000-8000-00000000000${n}`) as [
+    string,
+    string,
+    string,
+  ];
+  const again = (...ids: string[]) => {
+    const data = form({ competence: competenceMonth(competenceOf(today())) });
+    for (const id of ids) data.append("cancelledInvoice", id);
+    return actions.generateInvoicesAction("academia-a", idle, data);
+  };
+  beforeEach(() => mocks.rpc.mockResolvedValue({ data: 2, error: null }));
+
+  it("a lista é a mesma: a RPC recebe as canceladas que a tela mostrou", async () => {
+    mocks.cancelled = [{ invoiceIds: [I2, I1] }, { invoiceIds: [I3] }];
+    expect(await again(I1, I2, I3)).toMatchObject({ status: "success" });
+    expect(mocks.rpc.mock.lastCall?.[1].p_cancelled_invoice_ids).toEqual([I1, I2, I3]);
+  });
+
+  it.each([
+    ["outra pessoa cancelou mais uma", [{ invoiceIds: [I1] }, { invoiceIds: [I2] }]],
+    ["a do mesmo aluno foi gerada e cancelada de novo", [{ invoiceIds: [I1, I2] }]],
+    ["outra pessoa já gerou de novo", []],
+  ])("a lista mudou (%s): nada é gerado, e a tela se atualiza", async (_name, now) => {
+    mocks.cancelled = now;
+    const result = await again(I1);
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("nada foi gerado");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/app/academia-a/finance");
+  });
+
+  it("id malformado ou falha ao conferir: nada é gerado", async () => {
+    mocks.cancelled = [{ invoiceIds: [I1] }];
+    expect((await again("x")).status).toBe("error");
+    mocks.scope.throws = true;
+    expect((await again(I1)).status).toBe("error");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
@@ -477,8 +664,13 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
       form({ planId: PLAN_ID, discountKind: "percent", discountPercent: "10" }),
     );
     expect(Object.keys(pct.fieldErrors ?? {})).toEqual(["discountPercent"]);
+    // A sobreposição mostra as três saídas: outra data, anular a ligação errada ou corrigir o fim.
     rpcError("subscription_overlap");
-    expect(Object.keys((await ALL.subscribe()).fieldErrors ?? {})).toEqual(["startsOn"]);
+    expect((await ALL.subscribe()).fieldErrors).toEqual({
+      startsOn: [
+        "O aluno já tem um plano nessa data. Escolha uma data mais à frente. Se o plano foi ligado errado, anule a ligação errada; se só o último dia dele está errado, corrija-o em Planos anteriores.",
+      ],
+    });
     rpcError("subscription_has_invoices");
     expect(Object.keys((await ALL.subscribe()).fieldErrors ?? {})).toEqual(["startsOn"]);
     rpcError("student_not_eligible");
@@ -492,6 +684,91 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     expect((await ALL.endSubscription()).fieldErrors).toEqual({
       endsOn: ["O último dia não pode ser antes do início do plano."],
     });
+  });
+
+  it("encerrar numa tela antiga: outra pessoa já encerrou, e a data dela não muda", async () => {
+    // A RPC aceita antecipar o fim de quem já tem um: a recusa é daqui.
+    mocks.scope.endsOn = "2027-01-31";
+    expect(await ALL.endSubscription()).toEqual({
+      status: "error",
+      message: "Este plano do aluno já foi encerrado.",
+      values: { endsOn: today() },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("corrigir o último dia: cada recusa do banco no campo endsOn, com a data de volta", async () => {
+    for (const [key, message] of [
+      [
+        "subscription_ended",
+        "Escolha um dia antes do último dia marcado. Para o aluno ficar mais tempo no plano, ligue de novo a partir do dia seguinte.",
+      ],
+      ["invalid_subscription", "O último dia não pode ser antes do início do plano."],
+      ["subscription_has_invoices", expect.stringMatching(/mensalidade/)],
+    ]) {
+      rpcError(String(key));
+      expect(await ALL.correctEnd(), String(key)).toEqual({
+        status: "error",
+        message: "Revise os campos destacados.",
+        fieldErrors: { endsOn: [message] },
+        values: { endsOn: "2026-12-31" },
+      });
+    }
+    rpcError("subscription_voided");
+    expect((await ALL.correctEnd()).message).toBe(
+      "Esta ligação com o plano já foi anulada. Atualize a página.",
+    );
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("anular: motivo aparado na RPC; curto é recusado antes; o do banco também vai para reason", async () => {
+    const ok = await actions.voidSubscriptionAction(
+      "academia-a",
+      SUB_ID,
+      idle,
+      form({ reason: "  Bolsa por engano \n" }),
+    );
+    expect(ok).toEqual({ status: "success", message: "Ligação anulada." });
+    expect(mocks.rpc).toHaveBeenCalledWith("void_subscription", {
+      p_subscription_id: SUB_ID,
+      p_reason: "Bolsa por engano",
+    });
+    mocks.rpc.mockClear();
+    const reasonError = ["Informe o motivo da anulação (de 3 a 300 caracteres)."];
+    const short = await actions.voidSubscriptionAction(
+      "academia-a",
+      SUB_ID,
+      idle,
+      form({ reason: " ab " }),
+    );
+    expect(short).toMatchObject({
+      fieldErrors: { reason: reasonError },
+      values: { reason: " ab " },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    rpcError("reason_required");
+    expect(await ALL.voidSubscription()).toMatchObject({
+      fieldErrors: { reason: reasonError },
+      values: { reason: "Plano errado" },
+    });
+  });
+
+  it("anular com mensalidade não cancelada, ou de novo: mensagem geral, com o motivo de volta", async () => {
+    rpcError("subscription_void_has_invoices");
+    expect(await ALL.voidSubscription()).toEqual({
+      status: "error",
+      message: "Esta ligação já tem mensalidade. Cancele a mensalidade antes de anular a ligação.",
+      values: { reason: "Plano errado" },
+    });
+    rpcError("subscription_voided");
+    expect((await ALL.voidSubscription()).message).toBe(
+      "Esta ligação com o plano já foi anulada. Atualize a página.",
+    );
+    // Encerrar uma ligação que outra pessoa acabou de anular.
+    expect((await ALL.endSubscription()).message).toBe(
+      "Esta ligação com o plano já foi anulada. Atualize a página.",
+    );
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("motivo curto do estorno é recusado antes; o do banco também vai para reason", async () => {
@@ -547,6 +824,20 @@ describe("revalidação com o slug canônico", () => {
       ]),
     );
     expect(paths.every((p: string) => !p.includes("ACADEMIA-A"))).toBe(true);
+  });
+
+  it("anular ou corrigir o fim revalida a ficha, os alunos por plano e a prévia da geração", async () => {
+    for (const run of [ALL.voidSubscription, ALL.correctEnd]) {
+      mocks.revalidatePath.mockClear();
+      await run();
+      expect(mocks.revalidatePath.mock.calls.map((c) => c[0])).toEqual(
+        expect.arrayContaining([
+          `/app/academia-a/students/${STUDENT_ID}`,
+          "/app/academia-a/finance/plans",
+          "/app/academia-a/finance",
+        ]),
+      );
+    }
   });
 
   it("nada é revalidado quando a RPC falha", async () => {

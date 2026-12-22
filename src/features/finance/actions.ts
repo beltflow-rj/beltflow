@@ -8,16 +8,20 @@ import { homePath, ROUTE_FILES, studentPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
 import { studentExists } from "@/lib/data/classes";
 import {
+  getPlan,
+  invoiceForPayment,
   invoiceStudentId,
   paymentStudentId,
   planInAcademy,
-  subscriptionStudentId,
+  previewInvoiceGeneration,
+  subscriptionInAcademy,
 } from "@/lib/data/finance";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { canGenerateCompetence } from "@/lib/finance/domain";
 import {
   CANCEL_ERROR_FIELDS,
+  CANCELLED_INVOICE_FIELD,
   END_SUBSCRIPTION_ERROR_FIELDS,
   END_SUBSCRIPTION_FIELDS,
   FINANCE_MESSAGES,
@@ -27,20 +31,26 @@ import {
   GENERATE_ERROR_FIELDS,
   GENERATE_FIELDS,
   generatedMessage,
+  LAST_DAY_ERROR_FIELDS,
+  PAYMENT_ALREADY_RECORDED,
   PAYMENT_ERROR_FIELDS,
   PAYMENT_FIELDS,
+  type PaymentResult,
   PLAN_ERROR_FIELDS,
   PLAN_FIELDS,
+  PLAN_VERSION_FIELD,
   REASON_FIELDS,
   REVERSE_ERROR_FIELDS,
   SETTINGS_ERROR_FIELDS,
   SUBSCRIPTION_FIELDS,
   subscriptionErrorFields,
+  VOID_ERROR_FIELDS,
   withDefaultDate,
 } from "@/lib/finance/form-data";
 import { financePath, financePlansPath, settingsPath } from "@/lib/finance/paths";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
+import { formatDateBR } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import {
   cancelInvoiceSchema,
@@ -50,6 +60,7 @@ import {
   planSchema,
   reversePaymentSchema,
   subscriptionSchema,
+  voidSubscriptionSchema,
 } from "@/lib/validations/finance";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -64,6 +75,8 @@ import { uuidSchema } from "@/lib/validations/schemas";
 
 const FORBIDDEN = translateDbError({ message: "forbidden" });
 const NOT_FOUND = translateDbError({ message: "not_found" });
+const STALE = translateDbError({ message: "stale_record" });
+const ALREADY_ENDED = translateDbError({ message: "subscription_ended" });
 
 /** O que mostra dinheiro: Financeiro, planos, início (painel) e, se houver, a ficha do aluno. */
 function revalidateFinanceViews(slug: string, studentId?: string | null) {
@@ -121,7 +134,8 @@ export async function updateFinanceSettingsAction(
 
 /**
  * Cria (planId null) ou edita um plano (save_membership_plan). Bind: (slug, planId). Campos:
- * name, amount (reais), description. O valor novo vale só para as próximas mensalidades.
+ * name, amount (reais), description e, na edição, PLAN_VERSION_FIELD (o updatedAt que a tela leu):
+ * com a tela velha, nada é salvo. O valor novo vale só para as próximas mensalidades.
  * Sucesso: `data.planId`.
  */
 export async function saveMembershipPlanAction(
@@ -140,9 +154,19 @@ export async function saveMembershipPlanAction(
   const parsed = planSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
   if (targetId) {
-    const check = await scoped(planInAcademy(academy.id, targetId));
+    const check = await scoped(getPlan(academy.id, targetId));
     if (!check.ok) return { status: "error", message: GENERIC_ERROR, values };
-    if (!check.value) return { status: "error", message: NOT_FOUND, values };
+    const saved = check.value;
+    if (!saved) return { status: "error", message: NOT_FOUND, values };
+    // O plano mudou depois que a tela abriu: salvar agora traria de volta o preço antigo. Se ele já
+    // está igual ao enviado, passa: a primeira resposta se perdeu, e a pessoa tentou de novo.
+    const same =
+      saved.name === parsed.data.name &&
+      saved.amountCents === parsed.data.amount &&
+      saved.description === parsed.data.description;
+    if (!same && saved.updatedAt !== formData.get(PLAN_VERSION_FIELD)) {
+      return { status: "error", message: STALE, values };
+    }
   }
 
   const supabase = await createClient();
@@ -247,11 +271,9 @@ export async function subscribeStudentAction(
   }
   if (error || !subscriptionId) {
     return (
-      financeFieldError(error, subscriptionErrorFields(values.discountKind), values) ?? {
-        status: "error",
-        message: translateDbError(error),
-        values,
-      }
+      financeFieldError(error, subscriptionErrorFields(values.discountKind), values, {
+        subscription_overlap: FINANCE_MESSAGES.subscriptionOverlap,
+      }) ?? { status: "error", message: translateDbError(error), values }
     );
   }
   revalidateFinanceViews(academy.slug, student.data);
@@ -282,9 +304,12 @@ export async function endSubscriptionAction(
   if (!isCalendarDate(endsOn)) {
     return fieldErrorState("endsOn", "Informe o último dia do plano.", values);
   }
-  const owner = await scoped(subscriptionStudentId(academy.id, id.data));
-  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
-  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+  const sub = await scoped(subscriptionInAcademy(academy.id, id.data));
+  if (!sub.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!sub.value) return { status: "error", message: NOT_FOUND, values };
+  // A RPC também corrige o último dia de quem já tem fim: numa tela antiga, "Encerrar plano" mudaria
+  // sem avisar a data que outra pessoa marcou.
+  if (sub.value.endsOn !== null) return { status: "error", message: ALREADY_ENDED, values };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("end_subscription", {
@@ -298,14 +323,95 @@ export async function endSubscriptionAction(
       }) ?? { status: "error", message: translateDbError(error), values }
     );
   }
-  revalidateFinanceViews(academy.slug, owner.value);
+  revalidateFinanceViews(academy.slug, sub.value.studentId);
   return { status: "success", message: "Plano do aluno encerrado." };
 }
 
 /**
+ * Corrige o último dia de um plano já encerrado (a data da troca ou do encerramento saiu errada).
+ * Bind: (slug, subscriptionId). Campo: endsOn, sem data padrão. A mesma RPC de encerrar, que aqui só
+ * antecipa: nunca para antes do início nem de um mês já cobrado.
+ */
+export async function correctSubscriptionEndAction(
+  slug: string,
+  subscriptionId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(subscriptionId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const values = formValues(formData, [...END_SUBSCRIPTION_FIELDS]);
+  const endsOn = (values.endsOn ?? "").trim();
+  if (!isCalendarDate(endsOn)) {
+    return fieldErrorState("endsOn", "Informe o último dia do plano.", values);
+  }
+  const sub = await scoped(subscriptionInAcademy(academy.id, id.data));
+  if (!sub.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!sub.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("end_subscription", {
+    p_subscription_id: id.data,
+    p_ends_on: endsOn,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, LAST_DAY_ERROR_FIELDS, values, {
+        invalid_subscription: FINANCE_MESSAGES.endBeforeStart,
+        subscription_ended: FINANCE_MESSAGES.lastDayNotEarlier,
+      }) ?? { status: "error", message: translateDbError(error), values }
+    );
+  }
+  revalidateFinanceViews(academy.slug, sub.value.studentId);
+  return { status: "success", message: `Último dia corrigido: ${formatDateBR(endsOn)}.` };
+}
+
+/**
+ * Anula uma ligação feita errada, aberta ou já encerrada (void_subscription), com motivo. Bind:
+ * (slug, subscriptionId). Campo: reason. O banco recusa se ela ainda tem mensalidade não cancelada,
+ * e não reabre o plano anterior.
+ */
+export async function voidSubscriptionAction(
+  slug: string,
+  subscriptionId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const id = uuidSchema.safeParse(subscriptionId);
+  if (!id.success) return { status: "error", message: NOT_FOUND };
+  const values = formValues(formData, [...REASON_FIELDS]);
+  const parsed = voidSubscriptionSchema.safeParse(values);
+  if (!parsed.success) return validationError(parsed.error, values);
+  const sub = await scoped(subscriptionInAcademy(academy.id, id.data));
+  if (!sub.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!sub.value) return { status: "error", message: NOT_FOUND, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("void_subscription", {
+    p_subscription_id: id.data,
+    p_reason: parsed.data.reason,
+  });
+  if (error) {
+    return (
+      financeFieldError(error, VOID_ERROR_FIELDS, values, {
+        reason_required: FINANCE_MESSAGES.voidReasonRequired,
+      }) ?? { status: "error", message: translateDbError(error), values }
+    );
+  }
+  revalidateFinanceViews(academy.slug, sub.value.studentId);
+  return { status: "success", message: "Ligação anulada." };
+}
+
+/**
  * Gera as mensalidades de um mês (generate_invoices), idempotente. Campo: competence ("AAAA-MM"),
- * até o mês seguinte ao de hoje (fuso da academia). Sucesso: `data.created` (quantas criou) e
- * `data.competence` ("AAAA-MM-01").
+ * até o mês seguinte ao de hoje (fuso da academia). Com CANCELLED_INVOICE_FIELD (as canceladas que a
+ * tela mostrou), também para quem teve a do mês cancelada; se elas mudaram, nada é gerado e a tela se
+ * atualiza. A que for cancelada entre esta conferência e a RPC fica de fora: quem garante é o banco.
+ * Sucesso: `data.created` (quantas criou) e `data.competence` ("AAAA-MM-01").
  */
 export async function generateInvoicesAction(
   slug: string,
@@ -327,10 +433,24 @@ export async function generateInvoicesAction(
     return fieldErrorState("competence", FINANCE_MESSAGES.competenceTooLate, values);
   }
 
+  const shown = formData.getAll(CANCELLED_INVOICE_FIELD);
+  const cancelledIds = z.array(uuidSchema).safeParse(shown);
+  if (!cancelledIds.success) return { status: "error", message: GENERIC_ERROR, values };
+  if (cancelledIds.data.length > 0) {
+    const check = await scoped(previewInvoiceGeneration(academy.id, parsed.data));
+    if (!check.ok) return { status: "error", message: GENERIC_ERROR, values };
+    const now = check.value.cancelled.flatMap((s) => s.invoiceIds);
+    if (now.toSorted().join() !== cancelledIds.data.toSorted().join()) {
+      revalidateFinanceViews(academy.slug);
+      return { status: "error", message: FINANCE_MESSAGES.cancelledChanged, values };
+    }
+  }
+
   const supabase = await createClient();
   const { data: created, error } = await supabase.rpc("generate_invoices", {
     p_academy_id: academy.id,
     p_competence: parsed.data,
+    p_cancelled_invoice_ids: cancelledIds.data.length > 0 ? cancelledIds.data : undefined,
   });
   if (error || typeof created !== "number") {
     return (
@@ -390,14 +510,15 @@ export async function cancelInvoiceAction(
 /**
  * Registra um pagamento manual (record_payment), integral ou parcial (D-S5-2). Bind: (slug,
  * invoiceId). Campos: amount (reais), paidOn (vazio = hoje; nunca no futuro, fuso da academia),
- * method, reference. Sucesso: `data.paymentId`.
+ * method, reference e requestId (escondido). Sucesso: `data.paymentId`. O mesmo id com outros dados,
+ * ou de um pagamento estornado: `data.requestRefused`, e nada é gravado.
  */
 export async function recordPaymentAction(
   slug: string,
   invoiceId: string,
-  _prev: ActionState<{ paymentId: string }>,
+  _prev: ActionState<PaymentResult>,
   formData: FormData,
-): Promise<ActionState<{ paymentId: string }>> {
+): Promise<ActionState<PaymentResult>> {
   const { academy, membership } = await requireAcademy(slug);
   if (!can.manageFinance(membership.role)) return { status: "error", message: FORBIDDEN };
   const id = uuidSchema.safeParse(invoiceId);
@@ -417,9 +538,9 @@ export async function recordPaymentAction(
       ? uuidSchema.safeParse(rawRequestId)
       : null;
   if (requestId && !requestId.success) return { status: "error", message: GENERIC_ERROR, values };
-  const owner = await scoped(invoiceStudentId(academy.id, id.data));
-  if (!owner.ok) return { status: "error", message: GENERIC_ERROR, values };
-  if (!owner.value) return { status: "error", message: NOT_FOUND, values };
+  const invoice = await scoped(invoiceForPayment(academy.id, id.data));
+  if (!invoice.ok) return { status: "error", message: GENERIC_ERROR, values };
+  if (!invoice.value) return { status: "error", message: NOT_FOUND, values };
 
   const supabase = await createClient();
   const { data: paymentId, error } = await supabase.rpc("record_payment", {
@@ -431,6 +552,12 @@ export async function recordPaymentAction(
     p_reference: sqlNullable(parsed.data.reference),
   });
   if (error || !paymentId) {
+    // Sem revalidar: com a folha aberta, a mensalidade já paga sairia da tela com a mensagem junto. A
+    // lista se atualiza quando a folha fecha.
+    if (error?.message === "payment_request_mismatch") {
+      const message = translateDbError(error);
+      return { status: "error", message, values, data: { requestRefused: true } };
+    }
     return (
       financeFieldError(error, PAYMENT_ERROR_FIELDS, values) ?? {
         status: "error",
@@ -439,8 +566,13 @@ export async function recordPaymentAction(
       }
     );
   }
-  revalidateFinanceViews(academy.slug, owner.value);
-  return { status: "success", message: "Pagamento registrado.", data: { paymentId } };
+  revalidateFinanceViews(academy.slug, invoice.value.studentId);
+  const replayed = invoice.value.paymentIds.includes(paymentId);
+  return {
+    status: "success",
+    message: replayed ? PAYMENT_ALREADY_RECORDED : "Pagamento registrado.",
+    data: { paymentId },
+  };
 }
 
 /** Estorna um pagamento (reverse_payment), com motivo. Bind: (slug, paymentId). Campo: reason. */
