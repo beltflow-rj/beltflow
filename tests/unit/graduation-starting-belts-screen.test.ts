@@ -296,6 +296,8 @@ describe("não falta ninguém", () => {
     mocks.profile = null;
     const html = await render();
     expect(html).toContain("Nenhuma faixa para confirmar");
+    // A importação completa a faixa de quem está inativo: sem isto, a tela vazia parece defeito.
+    expect(html).toContain("Quem está inativo ou cancelado aparece quando voltar.");
     expect(html).toContain('href="/app/academia/graduation"');
     expect(html).not.toContain("Faltam");
     expect(html).not.toContain("Paginação");

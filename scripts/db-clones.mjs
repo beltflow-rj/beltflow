@@ -8,13 +8,14 @@
 //     Copia o molde para bf_<nome>, aplica as migrations na ordem dada e roda os testes pgTAP.
 //     --all roda todos os de supabase/tests/database; --keep usa a cópia que já existe, sem refazer.
 //   node scripts/db-clones.mjs sabotage [grupo]...
-//     Roda os grupos de scripts/pgtap-sabotage.mjs, cinco de cada vez, cada um numa cópia do molde.
+//     Roda os grupos de scripts/pgtap-sabotage.mjs, até cinco de cada vez, cada um numa cópia do molde.
 //   node scripts/db-clones.mjs drop <nome>
 //     Apaga a cópia.
 //
 // `supabase db reset` e `supabase stop --no-backup` levam as cópias junto: termine antes o que usa uma.
 import { execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +25,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TESTS = path.join(ROOT, "supabase", "tests", "database");
 const SABOTAGE = path.join(ROOT, "scripts", "pgtap-sabotage.mjs");
 const TEMPLATE = "bf_template";
-const PARALLEL = 5;
+// No CI a máquina tem menos núcleos: um grupo por núcleo, até cinco.
+const PARALLEL = Math.min(5, availableParallelism());
 
 const USAGE =
   "Uso: node scripts/db-clones.mjs template | test <nome> [-m arquivo] [-t arquivo] [--all] [--keep] | sabotage [grupo] | drop <nome>";

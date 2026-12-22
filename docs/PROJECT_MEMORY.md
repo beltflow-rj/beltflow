@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #29) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #30) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Antes de trocar de branch:** esta versão da memória está na `docs/memory-refresh` (só documentos, sai do `develop` em `8e0d7c9`). Se ela ainda não estiver no `develop`, peça o "pode" para enviar, ou crie a branch nova a partir dela.
+**Trabalho local, sem push:** branch `fix/small-pending-items` (sai do `develop` em `4aa9091`): sabotagens do CI em paralelo e o texto de "Conferir faixas" vazia. Espera o "pode" para enviar.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -38,7 +38,7 @@
 
 - **Fora do Git, de propósito:** `.impeccable/`, `brand/social/BeltFlow_Social/`, `.env.local` e `backups/`. Nunca adicionar.
 - **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`.
-- **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 6 minutos) e `Database` (uns 30, por causa das 1.036 sabotagens). O check "Vercel" é do projeto externo `vertion-stack/beltflow` e sempre falha: não mexer.
+- **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 6 minutos) e `Database` (uns 25 a 30, por causa das 1.036 sabotagens; cai com a `fix/small-pending-items`, seção 12). O check "Vercel" é do projeto externo `vertion-stack/beltflow` e sempre falha: não mexer.
 - **Merge:** `gh pr merge N --merge --match-head-commit <sha>`, só com os dois checks verdes.
 
 > As seções 0.2 a 0.4i contam cada entrega na ordem em que saiu. São **histórico**: o que vale hoje está acima.
@@ -521,10 +521,8 @@
 - aparelhos de verdade: iPhone e Android só foram simulados.
 
 **Pequenas, no código (nenhuma trava o piloto):**
-- três avisos de estrutura do axe (`docs/sprints/PRE_PILOT_REVIEW.md`);
-- "Conferir faixas" pode abrir vazia se todos os alunos completados estiverem inativos;
+- três avisos de estrutura do axe (`docs/sprints/PRE_PILOT_REVIEW.md`): vistos em 22/12 e deixados como estão. O foco fica preso na folha aberta, os menus são do Radix e o nome do item é lido inteiro;
 - salvar um plano ou estender o teste no mesmo instante, em duas telas, ainda deixa passar um intervalo curto;
-- o CI do banco leva 30 minutos: dá para rodar as sabotagens em paralelo, como faz `db-clones.mjs`;
 - desfazer a chamada com a resposta perdida, fechar e recarregar deixa a linha em dúvida até o próximo retrato.
 
 **Riscos:**
@@ -597,3 +595,4 @@
 - **22/12/2026 (tarde):** "Criar PR" e "Pode mergear o #27": PR #27 aberto para `develop`, com Auto-fix, e mergeado (`223a87f`). CI verde nos dois jobs; o do banco leva agora cerca de 31 minutos, por causa das 1.036 sabotagens uma a uma. O fundador ainda precisa confirmar R1 a R19 e D-10d-1 a D-10d-9 e responder P1 a P7.
 - **22/12/2026 (tarde):** a importação cortada pelo limite de 8 s do banco agora diz que nada foi gravado e pede para dividir o arquivo em partes (`IMPORT_TIMEOUT`, `src/lib/data/student-import.ts`). Provado no banco local com o limite reduzido. Branch `fix/import-timeout-message`, integrada em `develop` pelo PR #29 (`8e0d7c9`). PR #28 (memória) mergeado (`593385d`).
 - **22/12/2026 (tarde):** "vamos dar um pause": este arquivo foi revisto por inteiro (estado de hoje na seção 0, Git, ambiente, funcionalidades e pendências), porque várias seções ainda descreviam a semana da Sprint 03.
+- **22/12/2026 (tarde):** "Pode mergear o #30": PR #30 (memória) mergeado (`4aa9091`). "Siga": pendências pequenas na `fix/small-pending-items`, só local. O CI passa a rodar as sabotagens em paralelo, uma cópia do banco por grupo (as 1.036 pegas em 10m22s num banco isolado, só com o que o CI sobe e com 4 núcleos; uma atrás da outra, no GitHub, levavam 21m40s). O ganho no GitHub só dá para medir no primeiro PR. "Conferir faixas" vazia agora diz que inativo e cancelado aparecem quando voltarem.
