@@ -19,7 +19,7 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr32`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
+**Trabalho local, sem push:** branch `docs/memory-pr32` (sai do `develop` em `fef5903`): pacote do advogado em `docs/legal/lawyer/`, inventário de dados atualizado e esta memória. Espera o "pode" para enviar.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -155,7 +155,7 @@
 **A lista completa, com custos e ordem, é `docs/FOUNDER_CHECKLIST.md`.**
 
 1. **Domínio** e acesso ao DNS; depois, o **Resend** com o domínio verificado.
-2. **Advogado:** `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
+2. **Advogado:** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
 3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
 4. **Data da subida**, com 3 a 4 horas livres. Perto dela: Supabase (duas organizações, uma Pro e uma Free), Vercel Pro e repositório privado.
 5. **Decisões:** confirmar R1 a R19 e D-10d-1 a D-10d-9; responder P1 a P7 (`docs/DECISIONS.md`). As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
@@ -599,3 +599,4 @@
 - **22/12/2026 (tarde):** "Pode mergear o #31": PR #31 (sabotagens do CI em paralelo e "Conferir faixas" vazia) mergeado (`3e0b17f`), CI verde. O job do banco caiu de 23m30s para 8m43s no GitHub, com os 29 grupos e as 1.036 sabotagens conferidos no registro.
 - **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
 - **22/12/2026 (fim da tarde):** "Pode mergear o #32": PR #32 (ensaio do dia da subida) mergeado (`fef5903`), CI verde.
+- **22/12/2026 (fim da tarde):** "Pode escrever": pacote do advogado em `docs/legal/lawyer/`: mensagem (WhatsApp e e-mail) e três anexos em Word, gerados por `build.mjs` a partir dos documentos e dos textos do app. O inventário ganhou a tabela `student_declared_belt_dates` da 10d, que faltava, e as contagens foram conferidas no banco. Mudou um texto legal ou o inventário: rode o `build.mjs` de novo antes de mandar. Quem envia é o fundador.
