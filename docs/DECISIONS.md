@@ -543,4 +543,4 @@ Detalhes em `docs/sprints/SPRINT_10B.md`.
 | Senhas e dados reais no dia | Os comandos que pedem a senha do banco e a restauração dos dados reais rodam no terminal do fundador; Claude só lê o resumo |
 | Restauração de teste | No banco local (que já tem o esquema pelas migrations); se o Auth da nuvem for mais novo, num projeto descartável, nunca no `beltflow-dev` |
 | Arquivos do Storage | Fora do backup do banco; no piloto, baixar pelo painel uma vez por mês; rotina automática depois |
-| Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` está quase vazia e precisa ser refeita) |
+| Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` estava quebrada; refeita em 22/12/2026 com `npm run brand:png`) |
