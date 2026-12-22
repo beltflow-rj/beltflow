@@ -9,7 +9,10 @@
 - **Próximos passos** no fim da importação: conferir faixas, gerar mensalidades e quem precisa de atenção.
 ### Corrigido
 - **Planilha que passa do limite de tempo do banco** mostrava só um erro geral. Agora a tela diz que nada foi gravado e pede para dividir o arquivo.
+- **"Conferir faixas" vazia** não explicava por quê quando a planilha só completou a faixa de inativos. Agora diz que inativo e cancelado aparecem quando voltarem.
 - Em "Confirmar faixa atual", trocar a trilha e voltar deixava o seletor mostrando uma faixa diferente da que seria gravada.
+### Mudou
+- **CI do banco:** as sabotagens do pgTAP rodam em paralelo, cada grupo numa cópia do banco (`scripts/db-clones.mjs`).
 
 ## Não lançado — Revisão geral antes do piloto
 > 22/12/2026. O sistema inteiro revisto do jeito que uma academia vai usar. Tabela dos achados, vereditos e evidências: `docs/sprints/PRE_PILOT_REVIEW.md`. Decisões para o fundador confirmar: R1 a R19 em `docs/DECISIONS.md`.
