@@ -110,6 +110,9 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
   const manage = can.manageLeads(role);
   const anonymized = lead.anonymizedAt !== null;
   const open = isOpenStage(lead.stage) && !anonymized;
+  const converted = lead.stage === "converted";
+  // Convertido ou anonimizado é história fechada: o banco recusa etapa nova e nota.
+  const editable = manage && !anonymized && !converted;
   const stageAction = updateLeadStageAction.bind(null, slug, lead.id);
   const eventAction = addLeadEventAction.bind(null, slug, lead.id);
   const next = anonymized ? null : nextAction(lead, today);
@@ -272,7 +275,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
                 </Row>
               ) : null}
             </dl>
-            {lead.stage === "converted" && lead.convertedStudentId ? (
+            {converted && lead.convertedStudentId ? (
               <Link
                 href={`/app/${slug}/students/${lead.convertedStudentId}`}
                 className="text-action-ink focus-visible:ring-ring/50 mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
@@ -283,7 +286,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
             ) : null}
           </SectionCard>
 
-          {manage && !anonymized && lead.stage !== "converted" ? (
+          {editable ? (
             <SectionCard
               id="proximo-passo"
               icon={<CalendarPlus />}
@@ -325,9 +328,18 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
         </div>
 
         <div className="grid min-w-0 gap-6">
-          <SectionCard icon={<History />} tone="purple" title="Histórico">
+          <SectionCard
+            icon={<History />}
+            tone="purple"
+            title="Histórico"
+            description={
+              converted
+                ? "As observações, as notas e os resultados dos contatos foram apagados quando a pessoa virou aluno. Ficaram as etapas e as datas."
+                : undefined
+            }
+          >
             <div className="grid gap-6">
-              {manage && !anonymized ? <LeadNoteForm action={eventAction} /> : null}
+              {editable ? <LeadNoteForm action={eventAction} /> : null}
               <LeadTimeline
                 events={events}
                 timeZone={settings.timezone}

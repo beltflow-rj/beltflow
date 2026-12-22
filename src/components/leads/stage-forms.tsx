@@ -199,7 +199,7 @@ export function LeadNoteForm({ action }: { action: FormAction }) {
         id="lead-note"
         name="note"
         label="Nova observação"
-        hint={`Até ${LEAD_NOTE_MAX} caracteres. Fica no histórico. ${NO_HEALTH_DATA_HINT}`}
+        hint={`Até ${LEAD_NOTE_MAX} caracteres. Fica no histórico até a pessoa virar aluno. ${NO_HEALTH_DATA_HINT}`}
         required
         maxLength={LEAD_NOTE_MAX}
         rows={3}
