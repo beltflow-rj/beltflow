@@ -5,13 +5,13 @@ import type { Database } from "@/types/database";
 
 import {
   card,
+  confirmEmail,
   DEMO,
   DEMO_BASE,
   DEMO_PASSWORD,
   expectNoHorizontalScroll,
   expectNotFound,
   expectTapTarget,
-  getConfirmationLink,
   PASSWORD,
   signIn,
   SUPER_ADMIN,
@@ -107,6 +107,8 @@ async function createStudent(
     belt: BeltColor | null;
     degree?: number;
     birthDate?: string;
+    /** Padrão: ativo. Menor de idade ativo pede responsável; experimental, não. */
+    status?: Database["public"]["Enums"]["student_status"];
     /** Como obter de novo o cliente do dono para arquivar no fim. */
     ownerClient?: () => Promise<Client>;
   },
@@ -117,7 +119,7 @@ async function createStudent(
     p_birth_date: opts.birthDate ?? "1992-04-15",
     p_email: null as unknown as string,
     p_phone: null as unknown as string,
-    p_status: "active",
+    p_status: opts.status ?? "active",
     p_enrolled_on: todayInAcademy(),
     p_declared_belt: opts.belt as BeltColor,
     p_declared_degree: (opts.degree ?? 0) as number,
@@ -284,8 +286,7 @@ test.describe("Sprint 04 — critérios numa academia criada pelo teste", () => 
       options: { data: { full_name: `Mestre Graduação ${id}` } },
     });
     expect(signUp.error, signUp.error?.message).toBeNull();
-    const confirmation = await fetch(await getConfirmationLink(ownerEmail), { redirect: "manual" });
-    expect(confirmation.status).toBeLessThan(400);
+    await confirmEmail(ownerEmail);
 
     const ownerClient = () => supabaseAs(ownerEmail, PASSWORD);
     const owner = await ownerClient();
@@ -632,7 +633,9 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
     const owner = await supabaseAs(DEMO.owner);
     const approver = await supabaseAs(APPROVER);
     const studentId = await createStudent(owner, { name, belt: "blue", degree: 0 });
-    // Azul há 26 meses: hoje pronta para a roxa; 3 meses atrás, 23 de 24 meses.
+    // Azul 23 meses antes da data passada: naquele dia faltava 1 dos 24 meses; hoje, com 26, está
+    // pronta para a roxa. A conta parte de `pastDate`, e não de hoje: no fim do mês as duas divergem
+    // (31/12 menos 3 meses cai em 30/09, e a tela mostraria 22).
     await confirmBelt(
       approver,
       DEMO_ACADEMY_ID,
@@ -640,7 +643,7 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
       "adults",
       "blue",
       0,
-      addMonthsIso(today, -26),
+      addMonthsIso(pastDate, -23),
     );
 
     await loginAs(page, APPROVER);
@@ -678,6 +681,175 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
       .single();
     expect(data).toEqual({ graduated_on: pastDate, within_official: false, justification: reason });
     if (isMobile) await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe("Revisão antes do piloto — data de outro ano e exceção oficial", () => {
+  test("quem faz 16 no ano, com data de dezembro anterior, recebe o passo infantil", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(90_000);
+    const id = uniqueSuffix();
+    const name = `E2E Grad Virada ${id}`;
+    const year = Number(todayInAcademy().slice(0, 4));
+    const ceremony = `${year - 1}-12-20`;
+    const owner = await supabaseAs(DEMO.owner);
+    const approver = await supabaseAs(APPROVER);
+    // 16 anos no ano corrente, 15 no anterior. Aluno experimental: menor ativo pede responsável.
+    const studentId = await createStudent(owner, {
+      name,
+      belt: "orange",
+      birthDate: `${year - 16}-06-15`,
+      status: "experimental",
+    });
+    await confirmBelt(
+      approver,
+      DEMO_ACADEMY_ID,
+      studentId,
+      "kids",
+      "orange",
+      0,
+      `${year - 1}-01-10`,
+    );
+
+    // A resposta da data fica presa até o teste soltar: é quando o botão tem de esperar.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await loginAs(page, APPROVER);
+    await atPhoneWidth(page, isMobile);
+    await page.route(`**${approveUrl(studentId)}`, async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await page.goto(approveUrl(studentId));
+    const destination = page.getByLabel("Destino");
+    await waitForHydration(destination);
+    // Hoje só há a passagem para o adulto.
+    await expect(destination.locator("option")).toHaveText([
+      "Passagem para o adulto: faixa azul (pronto para avaliação)",
+    ]);
+    const approve = page.getByRole("button", { name: "Aprovar graduação" });
+    await expect(approve).toBeEnabled();
+
+    // Na data da cerimônia, a lista passa a ser a infantil, e o botão espera a resposta.
+    await page.getByLabel("Data da graduação").fill(ceremony);
+    await expect(page.getByText("Conferindo a situação nessa data…")).toBeVisible();
+    await expect(approve).toBeDisabled();
+    release();
+    await expect(destination.locator("option:checked")).toHaveText(
+      "1º grau na laranja (pronto para avaliação)",
+    );
+    await expect(approve).toBeEnabled();
+    await expect(destination.locator("option").filter({ hasText: "Passagem" })).toHaveCount(0);
+    await expect(
+      destination.locator("option").filter({ hasText: "Faixa laranja e preta" }),
+    ).toHaveCount(1);
+    await expect(page.getByText("O destino mudou:")).toBeVisible();
+    await expect(page.getByText(`Idade no ano de ${year - 1}: 15 anos.`)).toBeVisible();
+    await expect(page.getByLabel("Justificativa")).toHaveCount(0);
+    if (isMobile) await expectNoHorizontalScroll(page);
+
+    await approve.click();
+    await expect(
+      page.getByText(
+        `${name} passa de Laranja para Laranja, 1º grau em ${formatDateBR(ceremony)}.`,
+      ),
+    ).toBeVisible();
+    await approve.click();
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    const { data } = await owner
+      .from("graduations")
+      .select("graduated_on, degree, within_official, within_academy, justification")
+      .eq("student_id", studentId)
+      .eq("kind", "promotion")
+      .single();
+    expect(data).toEqual({
+      graduated_on: ceremony,
+      degree: 1,
+      within_official: true,
+      within_academy: true,
+      justification: null,
+    });
+  });
+
+  test("exceção oficial que não cobre devolve o selo; a que cobre aprova sem justificativa", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(90_000);
+    const id = uniqueSuffix();
+    const name = `E2E Grad Excecao ${id}`;
+    const today = todayInAcademy();
+    const owner = await supabaseAs(DEMO.owner);
+    const approver = await supabaseAs(APPROVER);
+    const studentId = await createStudent(owner, { name, belt: "blue", degree: 0 });
+    // Azul há 10 meses: a regra pede 24; quem foi cinza, amarela ou laranja, 12; campeão mundial, 0.
+    await confirmBelt(
+      approver,
+      DEMO_ACADEMY_ID,
+      studentId,
+      "adults",
+      "blue",
+      0,
+      addMonthsIso(today, -10),
+    );
+
+    await loginAs(page, APPROVER);
+    await atPhoneWidth(page, isMobile);
+    await page.goto(approveUrl(studentId));
+    const destination = page.getByLabel("Destino");
+    await waitForHydration(destination);
+    await destination.selectOption({ label: "Faixa roxa (ainda não)" });
+    const approve = page.getByRole("button", { name: "Aprovar graduação" });
+    const seal = page.getByText("Este passo sai com o selo:");
+    const required = page.getByLabel("Justificativa (obrigatória)");
+    const kids = page.getByLabel("Foi faixa cinza, amarela ou laranja no infantil (antes do app)");
+    const champion = page.getByLabel("Campeão mundial adulto na faixa atual");
+    await expect(seal).toBeVisible();
+    await expect(required).toBeVisible();
+
+    // Marcada, a exceção tira o selo da prévia; o banco confere, não basta, e o selo volta.
+    await kids.check();
+    await expect(seal).toHaveCount(0);
+    await expect(required).toHaveCount(0);
+    await approve.click();
+    await expect(page.getByText(`${name} passa de Azul para Roxa em`)).toBeVisible();
+    await approve.click();
+    await expect(page.locator("#field-justification-error")).toContainText(JUSTIFICATION_ERROR);
+    await expect(seal).toBeVisible();
+    await expect(required).toBeVisible();
+    await expect(kids).toBeChecked();
+
+    // Outra exceção é outro pedido: a obrigação sai, e o passo é aprovado sem justificativa.
+    await kids.uncheck();
+    await champion.check();
+    await expect(seal).toHaveCount(0);
+    await expect(required).toHaveCount(0);
+    if (isMobile) await expectNoHorizontalScroll(page);
+    await approve.click();
+    await expect(
+      page.getByText("Exceção declarada: Campeão mundial adulto na faixa atual."),
+    ).toBeVisible();
+    await approve.click();
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(graduationSection(page)).toContainText(
+      "Exceção oficial declarada: Campeão mundial adulto na faixa atual.",
+    );
+    const { data } = await owner
+      .from("graduations")
+      .select("within_official, within_academy, official_exceptions, justification")
+      .eq("student_id", studentId)
+      .eq("kind", "promotion")
+      .single();
+    expect(data).toEqual({
+      within_official: true,
+      within_academy: true,
+      official_exceptions: ["world_champion"],
+      justification: null,
+    });
   });
 });
 
@@ -1134,7 +1306,11 @@ test.describe("Sprint 04 — re-execução", () => {
     ]) {
       await expect(listRegion(page, list)).toHaveCount(0);
     }
-    await expect(page.getByText("Nenhum aluno com esses filtros.")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Nenhum aluno nestas listas. Quem ainda não está perto do próximo passo aparece só na ficha.",
+      ),
+    ).toBeVisible();
     // Nenhum aluno de execuções anteriores deste arquivo continua nas listas.
     await page.goto(`${graduationUrl()}?q=${encodeURIComponent("E2E Grad")}`);
     await expect(

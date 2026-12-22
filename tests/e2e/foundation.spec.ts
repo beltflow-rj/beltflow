@@ -47,10 +47,12 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     await page.goto("/platform");
     await signOut(page);
 
-    // 2. Convite sem login pede para entrar/criar conta.
+    // 2. Convite sem login pede para criar a conta (ou entrar).
     const invitePath = new URL(inviteUrl).pathname;
     await page.goto(invitePath);
-    await expect(page.getByText("entre ou crie uma conta")).toBeVisible();
+    await expect(page.getByText("crie a sua conta")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Criar conta" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Já tenho conta" })).toBeVisible();
 
     // 3. Dono cria conta, confirma e-mail e volta ao convite autenticado.
     await signUpAndConfirm(page, "Mestre Teste", ownerEmail, invitePath);

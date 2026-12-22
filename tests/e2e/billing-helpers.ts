@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import {
-  getConfirmationLink,
+  confirmEmail,
   PASSWORD,
   SUPER_ADMIN,
   supabaseAnon,
@@ -39,8 +39,7 @@ async function confirmedAccount(email: string, fullName: string) {
     options: { data: { full_name: fullName } },
   });
   expect(signUp.error, signUp.error?.message).toBeNull();
-  const confirmation = await fetch(await getConfirmationLink(email), { redirect: "manual" });
-  expect(confirmation.status).toBeLessThan(400);
+  await confirmEmail(email);
 }
 
 /**

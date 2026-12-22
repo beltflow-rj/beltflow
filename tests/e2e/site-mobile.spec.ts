@@ -45,9 +45,7 @@ test.describe("Sprint 07b — site e Interessados no celular", () => {
   // horizontal (scrollWidth 474) porque o texto `sr-only` das pílulas dos dias (`position:
   // absolute`) escapava da faixa com `overflow-x-auto`, que não era `relative`
   // (src/components/site/site-schedule.tsx).
-  test("o site em 375 px não rola na horizontal (com as pílulas dos dias)", async ({
-    page,
-  }) => {
+  test("o site em 375 px não rola na horizontal (com as pílulas dos dias)", async ({ page }) => {
     await page.goto(siteUrl());
     await waitForHydration(
       page.getByRole("group", { name: "Escolha o dia da semana" }).getByRole("button").first(),

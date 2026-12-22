@@ -306,14 +306,14 @@ test.describe.serial("Sprint 03 — turmas e matrículas", () => {
     await page.getByRole("button", { name: "Arquivar turma" }).click();
     await expect(
       page.getByText(
-        "A turma sai da lista de turmas e os horários dela saem da Chamada. Aulas já abertas continuam na Chamada até serem fechadas. O histórico fica guardado e dá para desarquivar depois.",
+        "A turma sai da lista de turmas e os horários dela saem da Frequência. Aulas já abertas continuam na Frequência até serem fechadas. O histórico fica guardado e dá para desarquivar depois.",
       ),
     ).toBeVisible();
     await page.getByRole("button", { name: "Confirmar arquivamento" }).click();
     await expect(page.getByRole("button", { name: "Desarquivar turma" })).toBeVisible();
     await expect(
       page.getByText(
-        "Turma arquivada. Os horários dela saem da Chamada e ela não recebe matrículas. Aulas já abertas continuam na Chamada até serem fechadas. O histórico continua aqui.",
+        "Turma arquivada. Os horários dela saem da Frequência e ela não recebe matrículas. Aulas já abertas continuam na Frequência até serem fechadas. O histórico continua aqui.",
       ),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Editar turma" })).toHaveCount(0);

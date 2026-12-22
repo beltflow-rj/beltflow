@@ -3,11 +3,11 @@ import { type Browser, expect, type Page, test } from "./fixtures";
 import {
   addDaysIso,
   card,
+  confirmEmail,
   DEMO,
   DEMO_BASE,
   DEMO_PASSWORD,
   expectNotFound,
-  getConfirmationLink,
   PASSWORD,
   SUPER_ADMIN,
   signIn,
@@ -206,6 +206,7 @@ test.describe("Sprint 05 — papéis no financeiro (F4)", () => {
       /Ligar a um plano/,
       /Trocar de plano/,
       /Encerrar plano/,
+      /Anular ligação/,
     ]) {
       await expect(section.getByRole("button", { name: label })).toHaveCount(0);
     }
@@ -574,6 +575,47 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     expect(payments).toEqual([
       { amount_cents: 5000, method: "cash", reference: "Recibo E2E", paid_on: today },
     ]);
+  });
+
+  test("a resposta do pagamento se perde: enviar de novo não grava em dobro", async ({ page }) => {
+    const owner = await supabaseAs(DEMO.owner);
+    const name = `E2E Fin Resposta ${letterSuffix()}`;
+    const student = await studentWithInvoice(owner, name);
+    await loginAs(page, DEMO.financial);
+    const row = await openInvoiceRow(page, name);
+    const open = row.getByRole("button", { name: /^Registrar pagamento/ });
+    await waitForHydration(open);
+    await open.click();
+    const dialog = sheet(page, "Registrar pagamento");
+    await dialog.getByLabel("Valor recebido (R$)").fill("50");
+
+    // O servidor grava, e a resposta não chega.
+    let lost = false;
+    await page.route("**/*", async (route) => {
+      if (lost || route.request().method() !== "POST") return route.fallback();
+      lost = true;
+      await route.fetch();
+      await route.abort();
+    });
+    await dialog.getByRole("button", { name: "Registrar pagamento" }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(lost).toBe(true);
+
+    await dialog.getByRole("button", { name: "Voltar" }).click();
+    await expect(dialog).toBeHidden();
+    await open.click();
+    await dialog.getByLabel("Valor recebido (R$)").fill("50");
+    await dialog.getByRole("button", { name: "Registrar pagamento" }).click();
+    await expect(
+      page.getByText("Este pagamento já estava registrado. Nada foi gravado em dobro."),
+    ).toBeVisible();
+    const { data, error } = await owner
+      .from("payments")
+      .select("amount_cents")
+      .eq("invoice_id", student.invoice.id)
+      .is("reversed_at", null);
+    expect(error, error?.message).toBeNull();
+    expect(data).toEqual([{ amount_cents: 5000 }]);
   });
 
   test("cancelar mensalidade: motivo curto dá erro, motivo válido cancela", async ({ page }) => {
@@ -1031,9 +1073,151 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     await expect(form.getByLabel("Último dia do plano")).toHaveValue(todayInAcademy());
     await form.getByRole("button", { name: "Confirmar encerramento" }).click();
     await expect(section.getByRole("status")).toHaveText("Plano do aluno encerrado.");
-    await expect(section.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
+    // O último dia é hoje e ainda vale: a ficha diz até quando, em vez de "Sem plano".
+    await expect(
+      section.getByText(
+        `O plano ${SEED_PLAN.adult.name} vale até ${formatDateBR(todayInAcademy())}.`,
+      ),
+    ).toBeVisible();
     await expect(section.getByText("Planos anteriores (1)")).toBeVisible();
     await expect(section.getByRole("button", { name: "Ligar a um plano" })).toBeVisible();
+  });
+
+  test("plano ligado errado: anula com motivo e liga de novo no mesmo dia", async ({ page }) => {
+    test.setTimeout(120_000);
+    const owner = await supabaseAs(DEMO.owner);
+    const name = `E2E Fin Anular ${letterSuffix()}`;
+    const student = await createStudent(owner, name);
+    // Bolsa por engano: sem anular, a mensalidade do mês não sai.
+    await subscribe(
+      owner,
+      student.id,
+      await planIdByName(owner, SEED_PLAN.adult.name),
+      todayInAcademy(),
+      { kind: "scholarship", value: null },
+    );
+
+    await loginAs(page, DEMO.financial);
+    await page.goto(studentUrl(student.id));
+    const section = financeCard(page);
+    const label = `Anular ligação: ${SEED_PLAN.adult.name}`;
+    const undo = section.getByRole("button", { name: label });
+    await waitForHydration(undo);
+    await undo.click();
+    const form = section.getByRole("form", { name: label });
+    await expect(form.getByText("Depois de anular, ligue o aluno de novo.")).toBeVisible();
+    await form.getByLabel("Motivo da anulação").fill("ab");
+    await form.getByRole("button", { name: "Confirmar anulação" }).click();
+    await expect(
+      form.getByText("Informe o motivo da anulação (de 3 a 300 caracteres)."),
+    ).toBeVisible();
+    await form.getByLabel("Motivo da anulação").fill("Bolsa por engano (teste E2E)");
+    await form.getByRole("button", { name: "Confirmar anulação" }).click();
+    await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
+    await expect(section.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
+
+    // No mesmo dia, que antes era recusado.
+    await section.getByRole("button", { name: "Ligar a um plano" }).click();
+    const link = section.getByRole("form", { name: "Ligar a um plano" });
+    await link.getByLabel("Plano", { exact: true }).selectOption({
+      label: `${SEED_PLAN.twice.name} (R$ 140,00)`,
+    });
+    await expect(link.getByLabel("Começa em")).toHaveValue(todayInAcademy());
+    await link.getByRole("button", { name: "Ligar ao plano" }).click();
+    await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");
+    await expect(definition(section, "Plano")).toHaveText(SEED_PLAN.twice.name);
+
+    await section.getByText("Planos anteriores (1)").click();
+    await expect(section.getByText("Anulada", { exact: true })).toBeVisible();
+    await expect(section.getByText("Motivo: Bolsa por engano (teste E2E)")).toBeVisible();
+
+    // O mês sai pelo plano certo, e com a mensalidade a ligação não se anula mais pela tela.
+    await generate(owner, currentCompetence());
+    const invoice = await invoiceOf(owner, student.id, currentCompetence());
+    expect(invoice.amount_cents).toBe(SEED_PLAN.twice.cents);
+    await page.reload();
+    await expect(
+      section.getByText(
+        `Para anular a ligação, cancele antes a mensalidade de ${formatCompetence(currentCompetence())}.`,
+      ),
+    ).toBeVisible();
+    await expect(section.getByRole("button", { name: /^Anular ligação/ })).toHaveCount(0);
+  });
+
+  test("troca com a data errada: anula, corrige o último dia do plano antigo e liga na data certa", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const owner = await supabaseAs(DEMO.owner);
+    const name = `E2E Fin Corrigir ${letterSuffix()}`;
+    const student = await createStudent(owner, name);
+    const next = competenceIn(1);
+    const wrong = competenceIn(2);
+    // Plano antigo já cobrado neste mês, e a troca marcada um mês depois do certo.
+    await subscribe(
+      owner,
+      student.id,
+      await planIdByName(owner, SEED_PLAN.adult.name),
+      competenceIn(-1),
+    );
+    await generate(owner, currentCompetence());
+    await subscribe(owner, student.id, await planIdByName(owner, SEED_PLAN.twice.name), wrong);
+
+    await loginAs(page, DEMO.financial);
+    await page.goto(studentUrl(student.id));
+    const section = financeCard(page);
+    const undoLabel = `Anular ligação: ${SEED_PLAN.twice.name}`;
+    const undo = section.getByRole("button", { name: undoLabel });
+    await waitForHydration(undo);
+    await undo.click();
+    const undoForm = section.getByRole("form", { name: undoLabel });
+    await expect(
+      undoForm.getByText(`ligue o aluno de novo a partir de ${formatDateBR(wrong)}.`),
+    ).toBeVisible();
+    await undoForm.getByLabel("Motivo da anulação").fill("Troca na data errada (teste E2E)");
+    await undoForm.getByRole("button", { name: "Confirmar anulação" }).click();
+    await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
+    await expect(
+      section.getByText(
+        `O plano ${SEED_PLAN.adult.name} vale até ${formatDateBR(addDaysIso(wrong, -1))}.`,
+      ),
+    ).toBeVisible();
+
+    // Ligar na data certa ainda bate no plano antigo; pelo teclado, o foco vai para o campo.
+    await section.getByRole("button", { name: "Ligar a um plano" }).click();
+    const link = section.getByRole("form", { name: "Ligar a um plano" });
+    const starts = link.getByLabel("Começa em");
+    await expect(starts).toHaveValue(wrong);
+    await link.getByLabel("Plano", { exact: true }).selectOption({
+      label: `${SEED_PLAN.twice.name} (R$ 140,00)`,
+    });
+    await starts.fill(next);
+    await link.getByRole("button", { name: "Ligar ao plano" }).press("Enter");
+    await expect(starts).toHaveAttribute("aria-invalid", "true");
+    await expect(starts).toBeFocused();
+    await link.getByRole("button", { name: "Cancelar" }).click();
+
+    await section.getByText("Planos anteriores (2)").click();
+    const correct = section.getByRole("button", { name: /^Corrigir último dia/ });
+    await expect(correct).toHaveCount(1);
+    await correct.click();
+    const correctForm = section.getByRole("form", { name: /^Corrigir último dia/ });
+    await correctForm.getByLabel("Último dia do plano").fill(addDaysIso(next, -1));
+    await correctForm.getByRole("button", { name: "Salvar último dia" }).click();
+    await expect(
+      section
+        .getByRole("status")
+        .filter({ hasText: `Último dia corrigido: ${formatDateBR(addDaysIso(next, -1))}.` }),
+    ).toBeVisible();
+
+    await section.getByRole("button", { name: "Ligar a um plano" }).click();
+    await expect(starts).toHaveValue(next);
+    await link.getByLabel("Plano", { exact: true }).selectOption({
+      label: `${SEED_PLAN.twice.name} (R$ 140,00)`,
+    });
+    await link.getByRole("button", { name: "Ligar ao plano" }).click();
+    await expect(definition(section, "Plano")).toHaveText(SEED_PLAN.twice.name);
+    await expect(definition(section, "Começa em")).toHaveText(formatDateBR(next));
   });
 
   test("aluno inativo com plano aberto: aviso da regra 9, sem ligar nem trocar de plano", async ({
@@ -1096,8 +1280,7 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
       options: { data: { full_name: `Mestre Financeiro ${id}` } },
     });
     expect(signUp.error, signUp.error?.message).toBeNull();
-    const confirmation = await fetch(await getConfirmationLink(ownerEmail), { redirect: "manual" });
-    expect(confirmation.status).toBeLessThan(400);
+    await confirmEmail(ownerEmail);
     const owner = await supabaseAs(ownerEmail, PASSWORD);
     const accepted = await owner.rpc("accept_invitation", { p_token: token });
     expect(accepted.error, accepted.error?.message).toBeNull();
@@ -1213,7 +1396,9 @@ test.describe("Sprint 05 — painel da academia (F6)", () => {
     await card(page, "Alunos").getByRole("link", { name: "Ver alunos" }).click();
     await expect(page).toHaveURL(/\/students\?status=active$/);
     await page.goto(DEMO_BASE);
-    await card(page, "Frequência média").getByRole("link", { name: "Ir para a Chamada" }).click();
+    await card(page, "Frequência média")
+      .getByRole("link", { name: "Ir para a Frequência" })
+      .click();
     await expect(page).toHaveURL(/\/attendance$/);
   });
 

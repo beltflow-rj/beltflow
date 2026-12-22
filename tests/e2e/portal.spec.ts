@@ -216,7 +216,7 @@ test.describe("P2 — o responsável vê só os filhos menores com vínculo conf
         url.pathname === portalUrl(DEMO_SLUG, "frequencia") &&
         url.searchParams.get("aluno") === SEED_STUDENTS.lia,
     );
-    await expect(page.getByText("De Lia Ramos (fictício).")).toBeVisible();
+    await expect(page.getByText("A presença de Lia Ramos (fictício) nos treinos")).toBeVisible();
 
     // Quem não é filho conferido e menor: 404, em qualquer aba.
     for (const id of [SEED_STUDENTS.rui, SEED_STUDENTS.caio, SEED_STUDENTS.leo, seed.bia]) {
@@ -351,7 +351,9 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       expect(invitation?.accepted_at).not.toBeNull();
       expect(invitation?.accepted_terms_version).toBe(PORTAL_TERMS_VERSION);
 
-      // 3. O mesmo link de novo: recusado (na tela e no banco), para ela e para outra conta.
+      // 3. O mesmo link de novo: a tela leva ao portal. No banco, repetir com a mesma conta devolve a
+      // academia sem gravar nada (a resposta do primeiro aceite pode ter se perdido); outra conta é
+      // recusada.
       await page.goto(`/invite/portal/${token}`);
       await expect(
         page.getByText("Este convite já foi aceito. Entre no portal pela sua conta."),
@@ -366,7 +368,17 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
         p_token: token,
         p_terms_version: PORTAL_TERMS_VERSION,
       });
-      expect(again.error?.message).toBe("portal_invitation_closed");
+      expect(again.error, again.error?.message).toBeNull();
+      expect(again.data).toBe(DEMO_SLUG);
+      const { data: afterAgain } = await owner
+        .from("portal_invitations")
+        .select("accepted_at, accepted_terms_version")
+        .eq("student_id", studentId)
+        .single();
+      expect(afterAgain).toEqual({
+        accepted_at: invitation!.accepted_at,
+        accepted_terms_version: invitation!.accepted_terms_version,
+      });
       const stranger = await supabaseAs(PORTAL.unverified);
       const strangerTry = await stranger.rpc("accept_portal_invitation", {
         p_token: token,

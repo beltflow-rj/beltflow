@@ -238,6 +238,7 @@ test("páginas de entrada e site público", async ({ page }) => {
     "/login",
     "/signup",
     "/forgot-password",
+    "/email-link?token_hash=teste&type=email",
     siteUrl(),
     siteUrl(undefined, "privacidade"),
   ]);
@@ -338,6 +339,7 @@ test("portal do aluno e do responsável", async ({ page }) => {
   findings.push(
     ...(await audit(page, [
       "/portal",
+      "/portal/termos-e-privacidade",
       portalUrl(),
       portalUrl(undefined, "frequencia"),
       portalUrl(undefined, "graduacao"),

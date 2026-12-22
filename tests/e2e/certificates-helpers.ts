@@ -10,9 +10,9 @@ import type { Database } from "@/types/database";
 
 import {
   card,
+  confirmEmail,
   DEMO,
   DEMO_PASSWORD,
-  getConfirmationLink,
   PASSWORD,
   SUPER_ADMIN,
   supabaseAnon,
@@ -263,8 +263,7 @@ export async function createOtherAcademy(id: string): Promise<OtherAcademy> {
     options: { data: { full_name: `Mestre Certificados ${id}` } },
   });
   expect(signUp.error, signUp.error?.message).toBeNull();
-  const confirmation = await fetch(await getConfirmationLink(ownerEmail), { redirect: "manual" });
-  expect(confirmation.status).toBeLessThan(400);
+  await confirmEmail(ownerEmail);
 
   const ownerClient = () => supabaseAs(ownerEmail, PASSWORD);
   const owner = await ownerClient();

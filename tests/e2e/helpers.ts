@@ -6,7 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/database";
 
-export const MAILPIT = "http://127.0.0.1:55324";
+export const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
 export const PASSWORD = "Jiujitsu2026";
 export const SUPER_ADMIN = { email: "superadmin@beltflow.test", password: "BeltFlow2026" };
 
@@ -24,12 +24,24 @@ export async function getConfirmationLink(to: string): Promise<string> {
       const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as {
         Text: string;
       };
-      const link = msg.Text.match(/https?:\/\/\S+\/auth\/v1\/verify\S+/)?.[0];
+      const link = msg.Text.match(/https?:\/\/\S+\/auth\/confirm\?token_hash=\S+/)?.[0];
       if (link) return link.replace(/[)\]>]+$/, "");
+      if (/\/auth\/v1\/verify\?/.test(msg.Text)) {
+        throw new Error(
+          `E-mail para ${to} chegou com o link antigo: o Supabase local subiu com os modelos de outra pasta. Pare e suba por esta.`,
+        );
+      }
     }
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`E-mail para ${to} não chegou ao Mailpit`);
+}
+
+/** Confirma, sem navegador, a conta criada pela API: gasta o token do link, como o botão do app. */
+export async function confirmEmail(to: string) {
+  const token_hash = new URL(await getConfirmationLink(to)).searchParams.get("token_hash")!;
+  const { error } = await supabaseAnon().auth.verifyOtp({ type: "email", token_hash });
+  expect(error, error?.message).toBeNull();
 }
 
 export async function signIn(
@@ -87,21 +99,17 @@ export async function signUpAndConfirm(page: Page, fullName: string, email: stri
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirmar senha").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByRole("status")).toContainText("Enviamos um link de confirmação");
-  const link = await getConfirmationLink(email);
-  // O Supabase local manda de volta para o NEXT_PUBLIC_SITE_URL do build. A confirmação segue no
-  // app que está sendo testado (PLAYWRIGHT_BASE_URL), mesmo que ele esteja em outra porta.
-  const verify = await fetch(link, { redirect: "manual" });
-  const location = verify.headers.get("location");
-  if (!location) {
-    await page.goto(link);
-    return;
-  }
-  const target = new URL(location);
+  await expect(page.getByRole("status")).toContainText("o link de confirmação deve chegar");
+  // O link do e-mail aponta para o site_url do Supabase local. A confirmação segue no app que está
+  // sendo testado (PLAYWRIGHT_BASE_URL), mesmo que ele esteja em outra porta.
+  const link = new URL(await getConfirmationLink(email));
   const app = new URL(page.url());
-  target.protocol = app.protocol;
-  target.host = app.host;
-  await page.goto(target.toString());
+  link.protocol = app.protocol;
+  link.host = app.host;
+  await page.goto(link.toString());
+  // Abrir o link não confirma nada: quem gasta o token é o botão.
+  await page.getByRole("button", { name: "Confirmar e-mail" }).click();
+  await page.waitForURL((url) => url.pathname !== "/email-link");
 }
 
 // ---------------------------------------------------------------------------------------------

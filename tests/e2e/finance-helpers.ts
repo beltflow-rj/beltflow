@@ -205,7 +205,8 @@ export async function cleanupFinance(): Promise<void> {
       .from("student_subscriptions")
       .select("id, starts_on")
       .eq("student_id", studentId)
-      .is("ends_on", null);
+      .is("ends_on", null)
+      .is("voided_at", null);
     for (const sub of open ?? []) {
       const { data: invoices } = await owner
         .from("invoices")
