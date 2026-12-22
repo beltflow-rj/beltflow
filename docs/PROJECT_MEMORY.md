@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #31) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #32) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `chore/launch-rehearsal` (sai do `develop` em `3e0b17f`): ensaio do dia da subida, conserto do total no fim da restauração, texto do PR para o `main` e esta memória. Espera o "pode" para enviar.
+**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr32`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -598,3 +598,4 @@
 - **22/12/2026 (tarde):** "Pode mergear o #30": PR #30 (memória) mergeado (`4aa9091`). "Siga": pendências pequenas na `fix/small-pending-items`, só local. O CI passa a rodar as sabotagens em paralelo, uma cópia do banco por grupo (as 1.036 pegas em 10m22s num banco isolado, só com o que o CI sobe e com 4 núcleos; uma atrás da outra, no GitHub, levavam 21m40s). O ganho no GitHub só dá para medir no primeiro PR. "Conferir faixas" vazia agora diz que inativo e cancelado aparecem quando voltarem.
 - **22/12/2026 (tarde):** "Pode mergear o #31": PR #31 (sabotagens do CI em paralelo e "Conferir faixas" vazia) mergeado (`3e0b17f`), CI verde. O job do banco caiu de 23m30s para 8m43s no GitHub, com os 29 grupos e as 1.036 sabotagens conferidos no registro.
 - **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
+- **22/12/2026 (fim da tarde):** "Pode mergear o #32": PR #32 (ensaio do dia da subida) mergeado (`fef5903`), CI verde.
