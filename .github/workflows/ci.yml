@@ -62,8 +62,11 @@ jobs:
       # Função que passou a ser aberta pela API sem ninguém notar aparece aqui, pelo nome.
       - name: Security Advisor expected list
         run: node scripts/security-advisor.mjs
-      # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim).
+      # Prova que o pgTAP pega regras do banco quebradas (cada sabotagem é desfeita no fim). Os grupos
+      # rodam em paralelo, cada um numa cópia do banco: um atrás do outro, levavam 21 minutos.
       - name: pgTAP sabotage test
-        run: node scripts/pgtap-sabotage.mjs
+        run: |
+          node scripts/db-clones.mjs template
+          node scripts/db-clones.mjs sabotage
       - name: Schema lint
         run: npx supabase db lint --schema public,private --level warning --fail-on error
