@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #32) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #33) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `docs/memory-pr32` (sai do `develop` em `fef5903`): pacote do advogado em `docs/legal/lawyer/`, inventário de dados atualizado e esta memória. Espera o "pode" para enviar.
+**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr33`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -600,3 +600,4 @@
 - **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
 - **22/12/2026 (fim da tarde):** "Pode mergear o #32": PR #32 (ensaio do dia da subida) mergeado (`fef5903`), CI verde.
 - **22/12/2026 (fim da tarde):** "Pode escrever": pacote do advogado em `docs/legal/lawyer/`: mensagem (WhatsApp e e-mail) e três anexos em Word, gerados por `build.mjs` a partir dos documentos e dos textos do app. O inventário ganhou a tabela `student_declared_belt_dates` da 10d, que faltava, e as contagens foram conferidas no banco. Mudou um texto legal ou o inventário: rode o `build.mjs` de novo antes de mandar. Quem envia é o fundador.
+- **22/12/2026 (fim da tarde):** "Pode mergear o #33": PR #33 (pacote do advogado e inventário atualizado) mergeado (`eaa3f43`), CI verde.
