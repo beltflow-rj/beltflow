@@ -71,7 +71,7 @@ export default async function StartingBeltsPage({
         empty={
           <HighlightCard
             title="Nenhuma faixa para confirmar"
-            description="Aluno novo e confirmação anulada aparecem aqui."
+            description="Aluno novo e confirmação anulada aparecem aqui. Quem está inativo ou cancelado aparece quando voltar."
             action={
               <HighlightLink href={graduationPath(academy.slug)}>Ver graduações</HighlightLink>
             }
