@@ -10,7 +10,7 @@
 // Nada fica gravado: cada rodada é uma transação só, desfeita no fim (rollback), e o script
 // compara uma impressão digital do schema (funções, policies, restrições e grants) antes e
 // depois. Exige o Supabase local da BeltFlow rodando (contêiner supabase_db_beltflow), nunca um
-// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a|10a] (sem argumento, todas). Sprint 05
+// projeto remoto. Uso: node scripts/pgtap-sabotage.mjs [03|04|ordem|05|privacidade|06a|06b|07a|07b|08a|08b|09a|10a|10c|revisao] (sem argumento, todas). Sprint 05
 // (arquivos 21 a 24): papéis, saldo, imutabilidade, uma mensalidade por aluno e mês, troca de plano,
 // sobreposição, encerramento, frequência do financeiro, idempotência, RLS e arredondamento.
 // Sprint 06a (arquivos 18, 26 e 27): cascata da anulação, trava do contador, regra de certificável,
@@ -33,6 +33,8 @@
 // Sprint 10a (arquivos 40, 42, 43, 44 e 45, S541 a S593): importar alunos, exportar os dados, primeiros
 // passos, Fale com a BeltFlow, o limite de tentativas e os convites com o limite; S594 em diante, as
 // correções das revisões (20261231000200).
+// Sprint 10c (arquivos 13, 46 e 47, S615 a S624): matrícula com data retroativa.
+// Revisão geral antes do piloto (arquivo 48, S625 a S633): a chave de serviço só com o que usa.
 // Saída 1 se alguma sabotagem não for pega, não se aplicar ou se o schema mudar. Arquivo de teste
 // que ainda não existe é avisado; a sabotagem que escapa sem ele fica PENDENTE (também saída 1).
 import { spawnSync } from "node:child_process";
@@ -5026,6 +5028,41 @@ const BACKDATE = [
   ],
 ];
 
+// Revisão geral antes do piloto (arquivo 48, 20270101000100): a chave de serviço com o mínimo. S630 a
+// S632 mexem no padrão dos objetos novos, como faz a opção "Automatically expose new tables" ligada.
+const SERVICE_KEY = [
+  ["S625 a chave de serviço lê alunos", "grant select on public.students to service_role;"],
+  [
+    "S626 a chave de serviço lê uma coluna só",
+    "grant select (full_name) on public.students to service_role;",
+  ],
+  ["S627 TRUNCATE de volta às presenças", "grant truncate on public.attendance to service_role;"],
+  [
+    "S628 a chave de serviço exporta uma academia",
+    "grant execute on function public.export_academy_data(uuid) to service_role;",
+  ],
+  [
+    "S629 o formulário do site perde o execute",
+    "revoke execute on function public.submit_public_lead(text, jsonb, text, text) from service_role;",
+  ],
+  [
+    "S630 tabela nova nasce aberta para a chave de serviço",
+    "alter default privileges in schema public grant select, insert, update, delete on tables to service_role;",
+  ],
+  [
+    "S631 sequência nova nasce aberta para a chave de serviço",
+    "alter default privileges in schema public grant usage, select on sequences to service_role;",
+  ],
+  [
+    "S632 função nova nasce executável por quem está logado",
+    "alter default privileges in schema public grant execute on functions to authenticated;",
+  ],
+  [
+    "S633 a chave de serviço alcança uma sequência",
+    "grant usage on sequence public.student_status_events_id_seq to service_role;",
+  ],
+];
+
 const GROUPS = [
   {
     sprint: "03",
@@ -5129,6 +5166,11 @@ const GROUPS = [
     sprint: "10c",
     files: ["13_classes_roles", "46_enrollment_backdate", "47_enrollment_backdate_review"],
     sabotages: BACKDATE,
+  },
+  {
+    sprint: "revisao",
+    files: ["48_service_key_least_privilege"],
+    sabotages: SERVICE_KEY,
   },
 ];
 
