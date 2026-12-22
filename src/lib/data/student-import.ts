@@ -23,6 +23,13 @@ import { createClient } from "@/lib/supabase/server";
 
 const RESULT_ERROR = "Falha ao conferir a planilha.";
 
+/**
+ * O banco corta a consulta que passa do limite (statement_timeout, 8 s para quem está logado) e desfaz
+ * tudo o que ela fez. Reenviar em partes não duplica ninguém: quem já está cadastrado é pulado.
+ */
+export const IMPORT_TIMEOUT =
+  "A planilha demorou demais, e nada foi gravado. Divida o arquivo em partes de até 300 alunos e importe uma de cada vez.";
+
 const resultRowSchema = z.object({
   row_number: z.number().int().positive(),
   outcome: z.enum(IMPORT_OUTCOMES),
@@ -52,6 +59,8 @@ async function callImport(
     p_commit: commit,
     ...(plansFrom ? { p_plans_from: plansFrom } : {}),
   });
+  if (error?.code === "57014")
+    return { ok: false, errorKey: "import_timeout", message: IMPORT_TIMEOUT };
   if (error) {
     // Só a chave nossa (dbErrorKey) sai daqui: a mensagem bruta do banco nunca.
     return { ok: false, errorKey: dbErrorKey(error) ?? null, message: translateDbError(error) };

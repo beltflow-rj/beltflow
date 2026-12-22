@@ -8,6 +8,7 @@
 - **Conferir faixas:** o mestre confirma a faixa atual de vários alunos de uma vez, marcando um por um, com as datas da planilha já preenchidas (migration `20270101001000_starting_belt_batch.sql`).
 - **Próximos passos** no fim da importação: conferir faixas, gerar mensalidades e quem precisa de atenção.
 ### Corrigido
+- **Planilha que passa do limite de tempo do banco** mostrava só um erro geral. Agora a tela diz que nada foi gravado e pede para dividir o arquivo.
 - Em "Confirmar faixa atual", trocar a trilha e voltar deixava o seletor mostrando uma faixa diferente da que seria gravada.
 
 ## Não lançado — Revisão geral antes do piloto

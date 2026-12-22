@@ -120,7 +120,7 @@
 - **Banco:** `20270101001000_starting_belt_batch.sql` (tabela `student_declared_belt_dates`, `starting_belt_queue`, `confirm_starting_belts`) e `20270101001100_import_classes_plans.sql` (`import_students` com turma, plano e datas). pgTAP 60 e 61.
 - **Decisões:** D-10d-1 a D-10d-9 (`docs/DECISIONS.md`), para o fundador confirmar.
 - **Medido:** a planilha do teste (6 alunos) leva no máximo 12 toques fixos mais um por aluno; mil linhas em 2 a 3 s na mediana, com uma gravação isolada de 12 s sem causa achada. Repetir na nuvem (10b-2).
-- **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; o corte de 8 s na importação não tem mensagem própria; três avisos de estrutura do axe (relatório da revisão).
+- **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; três avisos de estrutura do axe (relatório da revisão).
 
 ### 0.5 Pendências do fundador (consolidado)
 **Lista atual (22/12/2026): `docs/FOUNDER_CHECKLIST.md`** (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado), mais as decisões R1 a R19 e D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`.
@@ -607,3 +607,4 @@
 - **22/12/2026 (manhã):** PR #26 mergeado (`c6e9d0f`). Revisão antes do piloto e Sprint 10d em andamento; o limite de uso parou os agentes às 06:28. A pedido do fundador, a frente `alunos` foi fechada, tudo foi salvo em commits locais e a retomada ficou anotada, antes de limpar o chat.
 - **22/12/2026 (tarde):** revisão antes do piloto e Sprint 10d concluídas no computador e juntadas na `feature/sprint-10d-batch-enrollment`. Todas as frentes com revisor separado; verificação completa verde. Nada enviado: espera o "pode" para um PR só.
 - **22/12/2026 (tarde):** "Criar PR" e "Pode mergear o #27": PR #27 aberto para `develop`, com Auto-fix, e mergeado (`223a87f`). CI verde nos dois jobs; o do banco leva agora cerca de 31 minutos, por causa das 1.036 sabotagens uma a uma. O fundador ainda precisa confirmar R1 a R19 e D-10d-1 a D-10d-9 e responder P1 a P7.
+- **22/12/2026 (tarde):** a importação cortada pelo limite de 8 s do banco agora diz que nada foi gravado e pede para dividir o arquivo em partes (`IMPORT_TIMEOUT`, `src/lib/data/student-import.ts`). Provado no banco local com o limite reduzido. Branch local `fix/import-timeout-message`, sem push.
