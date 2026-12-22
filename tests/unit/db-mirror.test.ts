@@ -84,6 +84,7 @@ import {
   scheduleSchema,
   schedulesSchema,
 } from "@/lib/validations/classes";
+import { FINANCE_LIMITS } from "@/lib/validations/finance";
 import {
   beltSchema,
   createStudentSchema,
@@ -1344,6 +1345,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     link_guardian: "linkGuardians",
     unlink_guardian: "linkGuardians",
     create_and_link_guardian: "linkGuardians",
+    update_guardian_link: "linkGuardians",
     save_instructor: "manageInstructors",
     // Sprint 03. Turma e grade: dono e admin.
     save_class: "manageClasses",
@@ -1358,6 +1360,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     attendance_tab_clock: "seeAttendanceDetails",
     close_session: "takeAttendance",
     cancel_session: "takeAttendance",
+    reopen_session: "takeAttendance",
     set_session_instructor: "takeAttendance",
     // Percentual de frequência: todos os papéis, inclusive o financeiro (D-S3-10).
     student_attendance_summary: "seeAttendanceRate",
@@ -1376,6 +1379,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     set_plan_archived: "manageFinance",
     subscribe_student: "manageFinance",
     end_subscription: "manageFinance",
+    void_subscription: "manageFinance",
     generate_invoices: "manageFinance",
     cancel_invoice: "manageFinance",
     record_payment: "manageFinance",
@@ -1724,6 +1728,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "save_platform_plan",
       "set_academy_plan",
       "extend_trial",
+      "start_academy_pilot",
       "end_academy_pilot",
       "set_subscription_discount",
       "set_subscription_terms",
@@ -2034,6 +2039,22 @@ describe("regras das RPCs = regras do TypeScript", () => {
     }
   });
 
+  it("motivo da anulação da ligação: o CHECK, a RPC e FINANCE_LIMITS têm a mesma faixa", () => {
+    const bounds = [FINANCE_LIMITS.voidReasonMin, FINANCE_LIMITS.voidReasonMax].map(String);
+    const check = find(
+      checkSql("student_subscriptions"),
+      /char_length\(void_reason\)\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "o CHECK do motivo da anulação",
+    );
+    const rpc = find(
+      fn("public.void_subscription"),
+      /char_length\(v_reason\)\s+not\s+between\s+(\d+)\s+and\s+(\d+)/i,
+      "a faixa do motivo em void_subscription",
+    );
+    expect([group(check, 1), group(check, 2)]).toEqual(bounds);
+    expect([group(rpc, 1), group(rpc, 2)]).toEqual(bounds);
+  });
+
   it("turmas, grade, matrículas e aulas: toda a equipe vê (is_academy_member, sem lista de papéis)", () => {
     for (const table of SPRINT_03_TABLES.filter((name) => name !== "attendance")) {
       const sql = policy(`public.${table}`, `${table}_select`);
@@ -2149,11 +2170,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
     expect(canEditSession("instructor", lesson, new Date(end + 1))).toBe(false);
   });
 
-  it("a janela prende, nas cinco RPCs da chamada, exatamente os papéis que canEditSession prende", () => {
+  it("a janela prende, nas seis RPCs da chamada, exatamente os papéis que canEditSession prende", () => {
     const rpcs = Object.entries(RPC_PERMISSION)
       .filter(([, permission]) => permission === "takeAttendance")
       .map(([rpc]) => rpc);
-    expect(rpcs).toHaveLength(5);
+    expect(rpcs).toHaveLength(6);
     const yearsLater = new Date(Date.parse(lesson.startsAt) + 400 * 24 * 3_600_000);
     const bound = ROLES.filter(
       (role) => can.takeAttendance(role) && !canEditSession(role, lesson, yearsLater),
@@ -2888,7 +2909,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     }
   });
 
-  it("só confirm_starting_belt e approve_graduation inserem no histórico, só void_graduation o altera, e só refresh_student_rank grava a faixa atual", () => {
+  it("só confirm_starting_belt e approve_graduation inserem no histórico, só void_graduation e a exclusão a pedido (erase_student, só os textos) o alteram, e só refresh_student_rank grava a faixa atual", () => {
     const writers = (pattern: RegExp) =>
       [...functions]
         .filter(([, sql]) => pattern.test(sql))
@@ -2898,7 +2919,10 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "public.approve_graduation",
       "public.confirm_starting_belt",
     ]);
-    expect(writers(/\bupdate\s+public\.graduations\b/i)).toEqual(["public.void_graduation"]);
+    expect(writers(/\bupdate\s+public\.graduations\b/i)).toEqual([
+      "private.erase_student",
+      "public.void_graduation",
+    ]);
     expect(writers(/\b(delete\s+from|truncate)\s+public\.graduations\b/i)).toEqual([]);
     expect(
       writers(/\b(insert\s+into|update|delete\s+from|truncate)\s+public\.student_ranks\b/i),
@@ -3228,7 +3252,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       .map(([name]) => name)
       .sort();
 
-  it("void_graduation cancela o certificado ativo depois de anular; só revoke_certificate e void_graduation alteram certificates", () => {
+  it("void_graduation cancela o certificado ativo depois de anular; só revoke_certificate, void_graduation e a exclusão a pedido (erase_student) alteram certificates", () => {
     const sql = fn("public.void_graduation");
     const voided = sql.search(
       /\bupdate\s+public\.graduations\s+set\s+voided_by\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)\s*,\s*voided_at\s*=\s*now\(\)/i,
@@ -3242,6 +3266,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // O motivo da cascata cabe no CHECK do cancelamento.
     expect(charLengthBounds("certificates", "revocation_reason")[1]).toBe(300);
     expect(writersOf(/\bupdate\s+public\.certificates\b/i)).toEqual([
+      "private.erase_student",
       "public.revoke_certificate",
       "public.void_graduation",
     ]);
@@ -3417,6 +3442,7 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     save_platform_plan: "plataforma: catálogo de planos",
     set_academy_plan: "plataforma: grava na suspensa",
     extend_trial: "plataforma: grava na suspensa",
+    start_academy_pilot: "plataforma: põe em piloto",
     end_academy_pilot: "plataforma: grava na suspensa",
     set_subscription_discount: "plataforma: grava na suspensa",
     set_subscription_terms: "plataforma: grava na suspensa",
