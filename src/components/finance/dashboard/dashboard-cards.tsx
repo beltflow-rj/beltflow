@@ -256,7 +256,7 @@ async function AttendanceDashboardCard({ academyId, slug }: CardProps) {
       <DashboardCardShell title="Frequência média">
         <CardUnavailable
           what="a frequência"
-          link={<SourceLink href={attendancePath(slug)}>Ir para a Chamada</SourceLink>}
+          link={<SourceLink href={attendancePath(slug)}>Ir para a Frequência</SourceLink>}
         />
       </DashboardCardShell>
     );
@@ -270,7 +270,7 @@ async function AttendanceDashboardCard({ academyId, slug }: CardProps) {
       className="h-full"
       value={view.value ?? undefined}
       support={view.value === null ? view.text : "Presenças nos últimos 30 dias"}
-      actions={<SourceLink href={attendancePath(slug)}>Ir para a Chamada</SourceLink>}
+      actions={<SourceLink href={attendancePath(slug)}>Ir para a Frequência</SourceLink>}
     >
       {view.value === null ? null : (
         <CardDetails label="Como é calculada">

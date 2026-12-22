@@ -1,8 +1,9 @@
-import { CircleSlash, TriangleAlert, Undo2 } from "lucide-react";
+import { CalendarClock, CircleSlash, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
+import { CorrectLastDay } from "@/components/finance/student/correct-last-day";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
 import { SubscriptionControls } from "@/components/finance/student/subscription-controls";
 import {
@@ -10,10 +11,15 @@ import {
   competenceTitle,
   discountText,
   dueDayText,
+  endingPlanText,
   inactiveSubscriptionWarning,
+  lastDayLimits,
+  lastEndedPlan,
   periodText,
   type PlanOption,
+  voidNotice,
 } from "@/components/finance/student/view";
+import { VoidPastSubscription } from "@/components/finance/student/void-subscription";
 import {
   type StudentFinance,
   type StudentInvoice,
@@ -226,19 +232,42 @@ function InvoiceItem({
   );
 }
 
-function HistoryItem({ plan, today }: { plan: StudentSubscription; today: string }) {
+function HistoryItem({
+  plan,
+  today,
+  timeZone,
+  control,
+}: {
+  plan: StudentSubscription;
+  today: string;
+  timeZone: string;
+  control: ReactNode;
+}) {
+  const voided = plan.voidedAt !== null;
   return (
     <li className="grid gap-0.5 border-l-2 pl-3 text-sm">
-      <p className="font-semibold">
+      {voided ? (
+        <p className="flex items-center gap-1.5 font-semibold">
+          <Undo2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
+          Anulada
+        </p>
+      ) : null}
+      {/* Na anulada, só o plano e o período ficam riscados; o resto continua legível. */}
+      <p
+        className={cn(
+          "font-semibold wrap-anywhere",
+          voided && "text-muted-foreground line-through",
+        )}
+      >
         {plan.planName}
         {plan.planArchived ? (
           <span className="text-muted-foreground font-normal"> (plano arquivado)</span>
         ) : null}
       </p>
-      <p className="tabular-nums">
-        {periodText(plan.startsOn, plan.endsOn)}
+      <p className={cn("tabular-nums", voided && "text-muted-foreground line-through")}>
+        {periodText(plan.startsOn, plan.endsOn, voided)}
         {/* Troca marcada para depois de hoje: o plano antigo ainda vale até o último dia. */}
-        {plan.endsOn && plan.endsOn >= today ? " (ainda em vigor)" : ""}
+        {!voided && plan.endsOn && plan.endsOn >= today ? " (ainda em vigor)" : ""}
       </p>
       <p className="text-muted-foreground">
         {discountText(plan.discountKind, plan.discountValue)}.{" "}
@@ -247,6 +276,13 @@ function HistoryItem({ plan, today }: { plan: StudentSubscription; today: string
       {plan.notes ? (
         <p className="text-muted-foreground wrap-anywhere whitespace-pre-line">{plan.notes}</p>
       ) : null}
+      {plan.voidedAt ? (
+        <p className="wrap-anywhere">
+          Anulada por {who(plan.voidedByName, plan.voidedAt, timeZone)}.
+          {plan.voidReason ? ` Motivo: ${plan.voidReason}` : ""}
+        </p>
+      ) : null}
+      {control}
     </li>
   );
 }
@@ -269,6 +305,10 @@ export function FinanceSection({
   canManage: boolean;
 }) {
   const { current, history, invoices, today } = finance;
+  const canSubscribe = canSubscribeStudent(finance.studentStatus, finance.studentArchived);
+  const lastEnded = lastEndedPlan(history);
+  // Só sem plano atual: com um, antecipar o fim do anterior deixaria um mês sem plano no meio.
+  const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
 
   return (
     <div className="grid gap-5">
@@ -306,6 +346,15 @@ export function FinanceSection({
         <h3 className="text-base">Plano atual</h3>
         {current ? (
           <CurrentPlan plan={current} today={today} />
+        ) : lastEnded && lastEnded.endsOn >= today ? (
+          <p className="flex items-start gap-2 text-sm wrap-anywhere">
+            <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {endingPlanText(lastEnded, {
+              today,
+              archived: finance.studentArchived,
+              canCorrect: canManage && lastDay !== null,
+            })}
+          </p>
         ) : (
           <p className="text-muted-foreground flex items-start gap-2 text-sm">
             <CircleSlash className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -330,13 +379,21 @@ export function FinanceSection({
                     discountKind: current.discountKind,
                     discountValue: current.discountValue,
                     dueDay: current.dueDay,
+                    billedCompetences: current.billedCompetences,
+                    voidNotice: voidNotice(current, {
+                      others: history,
+                      keepsCurrent: false,
+                      canSubscribe,
+                      today,
+                    }),
                   }
                 : null
             }
+            lastEnded={lastEnded && { endsOn: lastEnded.endsOn, canCorrect: lastDay !== null }}
             plans={plans}
             today={today}
             defaultDueDay={finance.defaultDueDay}
-            canSubscribe={canSubscribeStudent(finance.studentStatus, finance.studentArchived)}
+            canSubscribe={canSubscribe}
             plansHref={financePlansPath(slug)}
           />
         ) : (
@@ -384,9 +441,43 @@ export function FinanceSection({
             Planos anteriores ({history.length})
           </summary>
           <ol className="grid gap-3 border-t p-4">
-            {history.map((plan) => (
-              <HistoryItem key={plan.id} plan={plan} today={today} />
-            ))}
+            {history.map((plan) => {
+              const label = `${plan.planName}, ${periodText(plan.startsOn, plan.endsOn).toLowerCase()}`;
+              return (
+                <HistoryItem
+                  key={plan.id}
+                  plan={plan}
+                  today={today}
+                  timeZone={timeZone}
+                  control={
+                    canManage ? (
+                      <>
+                        <CorrectLastDay
+                          slug={slug}
+                          subscriptionId={plan.id}
+                          label={label}
+                          endsOn={plan.endsOn}
+                          limits={plan.id === lastEnded?.id ? lastDay : null}
+                        />
+                        <VoidPastSubscription
+                          slug={slug}
+                          subscriptionId={plan.id}
+                          label={label}
+                          notice={voidNotice(plan, {
+                            others: history.filter((p) => p.id !== plan.id),
+                            keepsCurrent: current !== null,
+                            canSubscribe,
+                            today,
+                          })}
+                          billedCompetences={plan.billedCompetences}
+                          voided={plan.voidedAt !== null}
+                        />
+                      </>
+                    ) : null
+                  }
+                />
+              );
+            })}
           </ol>
         </details>
       ) : null}

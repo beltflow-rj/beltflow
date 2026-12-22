@@ -7,6 +7,7 @@ import {
   planSchema,
   reversePaymentSchema,
   subscriptionSchema,
+  voidSubscriptionSchema,
 } from "@/lib/validations/finance";
 
 const PLAN = "11111111-0000-4000-8000-000000000001";
@@ -92,5 +93,19 @@ describe("pagamento, cancelamento e estorno", () => {
     expect(cancelInvoiceSchema.safeParse({ reason: "Trancou" }).success).toBe(true);
     expect(reversePaymentSchema.safeParse({ reason: "duplicado" }).success).toBe(false);
     expect(reversePaymentSchema.safeParse({ reason: "Lançado duas vezes" }).success).toBe(true);
+  });
+  it("motivo da anulação: de 3 a 300 depois de aparar, como void_subscription", () => {
+    for (const reason of ["ab", "  ab  ", " \n\t ", "", undefined, "x".repeat(301)]) {
+      const result = voidSubscriptionSchema.safeParse({ reason });
+      expect(result.error?.issues.map((i) => i.message)).toEqual([
+        "Informe o motivo da anulação (de 3 a 300 caracteres).",
+      ]);
+    }
+    expect(voidSubscriptionSchema.parse({ reason: "  Plano errado\n" }).reason).toBe(
+      "Plano errado",
+    );
+    for (const reason of ["abc", "x".repeat(300)]) {
+      expect(voidSubscriptionSchema.safeParse({ reason }).success).toBe(true);
+    }
   });
 });
