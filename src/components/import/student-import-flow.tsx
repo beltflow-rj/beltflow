@@ -40,10 +40,10 @@ import type {
   ImportPreviewState,
 } from "@/features/students/import-actions";
 import {
+  chosenFileProblem,
   IMPORT_FILE_ACCEPT,
   IMPORT_FILE_FIELD,
   IMPORT_FILE_NAME_FIELD,
-  IMPORT_FILE_REQUIRED,
   IMPORT_NOTICE_FIELD,
   IMPORT_NOTICE_REQUIRED,
   IMPORT_ROWS_FIELD,
@@ -67,6 +67,7 @@ import {
   importRowKind,
   importRowLabel,
   importRowMessages,
+  missingEnrollmentNotice,
 } from "@/lib/import/students";
 import { DATA_NOTICE_TEXT, formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
@@ -227,7 +228,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
               aria-hidden
               className={cn(
                 "grid size-6 place-items-center rounded-full text-xs font-bold tabular-nums",
-                active ? "bg-brand text-white" : "bg-muted text-muted-foreground",
+                active ? "bg-brand text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
             >
               {step}
@@ -294,7 +295,8 @@ function ImportFlow({
   const [notice, setNotice] = useState(false);
   const [localErrors, setLocalErrors] = useState<string[]>([]);
   const [preview, previewDispatch, previewPending] = useActionState<ImportPreviewState, FormData>(
-    settledAction(previewAction),
+    // Só confere a planilha: sem conexão, a frase não pode falar em "já foi salvo".
+    settledAction(previewAction, [], { saves: false }),
     initialActionState,
   );
   // De onde veio o último envio: o arquivo (passo 1) ou a ligação das colunas (passo 2). O erro
@@ -346,11 +348,8 @@ function ImportFlow({
     event.preventDefault();
     // Os dois avisos juntos, antes de ir ao servidor (UX-B3).
     const errors: string[] = [];
-    if (!file) errors.push(IMPORT_FILE_REQUIRED);
-    else if (/\.xlsx?$/i.test(file.name))
-      errors.push(
-        "Essa planilha é do Excel (.xlsx). Abra no Excel e use Arquivo, Salvar como, CSV (separado por ponto e vírgula).",
-      );
+    const problem = chosenFileProblem(file);
+    if (problem) errors.push(problem);
     if (!notice) errors.push(IMPORT_NOTICE_REQUIRED);
     setLocalErrors(errors);
     if (errors.length > 0) {
@@ -391,6 +390,7 @@ function ImportFlow({
         lines={data.lines}
         exampleLine={data.exampleLine}
         maxDegrees={data.maxDegrees}
+        today={data.today}
         studentsHref={studentsHref}
         onRestart={onRestart}
       />
@@ -679,12 +679,14 @@ function RowList({
   results,
   lines,
   maxDegrees,
+  today,
   done,
 }: {
   rows: readonly ImportRow[];
   results: readonly ImportPreviewRow[];
   lines: readonly number[];
   maxDegrees: BeltMaxDegrees;
+  today: string | null;
   done: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -747,7 +749,7 @@ function RowList({
           const name = typeof row.full_name === "string" ? row.full_name : "";
           const birth = typeof row.birth_date === "string" ? row.birth_date : "";
           const kind = importRowKind(r);
-          const messages = importRowMessages(row, r);
+          const messages = importRowMessages(row, r, today);
           return (
             <li
               key={r.rowNumber}
@@ -815,8 +817,28 @@ function ExampleNotice({ line }: { line: number | null }) {
   );
 }
 
-/** Etapa 3: a prévia e a confirmação. */
-function PreviewStep({
+/** "12 linhas estão sem data de matrícula. Os alunos entram com a data de hoje e contam como..." */
+function MissingEnrollmentNotice({ data }: { data: ImportPreviewData }) {
+  const notice = missingEnrollmentNotice(
+    data.rows,
+    data.preview,
+    data.mapping.enrolled_on !== null,
+  );
+  if (notice === null) return null;
+  return (
+    <p
+      role="note"
+      data-import-missing-enrollment
+      className="bg-warning-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+    >
+      <CircleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="text-pretty">{notice}</span>
+    </p>
+  );
+}
+
+/** Etapa 3: a prévia e a confirmação (exportada para o teste). */
+export function PreviewStep({
   data,
   commitError,
   committing,
@@ -850,6 +872,7 @@ function PreviewStep({
         </div>
 
         <ExampleNotice line={data.exampleLine} />
+        <MissingEnrollmentNotice data={data} />
 
         {empty ? null : (
           <RowList
@@ -857,6 +880,7 @@ function PreviewStep({
             results={data.preview}
             lines={data.lines}
             maxDegrees={data.maxDegrees}
+            today={data.today}
             done={false}
           />
         )}
@@ -899,7 +923,7 @@ function PreviewStep({
                 className="bg-card h-11 rounded-full px-5"
                 onClick={() =>
                   downloadCsv(
-                    importResultCsv(data.rows, data.preview, false, data.lines),
+                    importResultCsv(data.rows, data.preview, false, data.lines, data.today),
                     "previa-importacao-alunos.csv",
                   )
                 }
@@ -924,13 +948,15 @@ function PreviewStep({
   );
 }
 
-function Result({
+/** Gravado: o resultado (exportado para o teste). */
+export function Result({
   rows,
   results,
   counts,
   lines,
   exampleLine,
   maxDegrees,
+  today,
   studentsHref,
   onRestart,
 }: {
@@ -940,6 +966,7 @@ function Result({
   lines: number[];
   exampleLine: number | null;
   maxDegrees: BeltMaxDegrees;
+  today: string | null;
   studentsHref: string;
   onRestart: () => void;
 }): ReactNode {
@@ -973,7 +1000,7 @@ function Result({
           variant="outline"
           className="bg-card h-11 rounded-full px-5"
           onClick={() =>
-            downloadCsv(importResultCsv(rows, results, true, lines), IMPORT_RESULT_FILENAME)
+            downloadCsv(importResultCsv(rows, results, true, lines, today), IMPORT_RESULT_FILENAME)
           }
         >
           <Download aria-hidden />
@@ -990,7 +1017,14 @@ function Result({
         </Button>
       </div>
       <SectionCard icon={<ListChecks />} title="Linha por linha">
-        <RowList rows={rows} results={results} lines={lines} maxDegrees={maxDegrees} done />
+        <RowList
+          rows={rows}
+          results={results}
+          lines={lines}
+          maxDegrees={maxDegrees}
+          today={today}
+          done
+        />
       </SectionCard>
     </div>
   );

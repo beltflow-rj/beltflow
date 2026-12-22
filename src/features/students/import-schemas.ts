@@ -41,6 +41,9 @@ export function mappingFieldName(key: ImportFieldKey): string {
 // Mensagens da própria ação (o resto vem de src/lib/errors.ts, pelas chaves do banco e do leitor).
 export const IMPORT_FILE_REQUIRED = "Escolha o arquivo da planilha (.csv).";
 export const IMPORT_FILE_TYPE = "Envie a planilha em CSV. No Excel, use Salvar como e escolha CSV.";
+/** A planilha do Excel sem exportar, vista na tela antes de enviar. */
+export const IMPORT_FILE_XLSX =
+  "Essa planilha é do Excel (.xlsx). Abra no Excel e use Arquivo, Salvar como, CSV (separado por ponto e vírgula).";
 export const IMPORT_FILE_TOO_LARGE =
   "O arquivo passa de 1 MB. Divida a planilha em partes menores e importe uma de cada vez.";
 export const IMPORT_FILE_UNREADABLE =
@@ -77,6 +80,18 @@ export function isCsvFile(file: { name: string; type: string }): boolean {
 }
 
 export { CSV_MAX_BYTES as IMPORT_FILE_MAX_BYTES, CSV_MAX_ROWS as IMPORT_MAX_ROWS };
+
+/**
+ * O que a tela já sabe do arquivo escolhido, antes de enviar: a mensagem, ou null se ele pode ir. O
+ * tamanho tem de ser visto aqui: acima do `bodySizeLimit` (next.config.ts) o Next recusa o envio
+ * antes de a ação rodar, e a pessoa via um erro de conexão. A ação confere tudo de novo.
+ */
+export function chosenFileProblem(file: Pick<File, "name" | "size"> | null): string | null {
+  if (!file) return IMPORT_FILE_REQUIRED;
+  if (/\.xlsx?$/i.test(file.name)) return IMPORT_FILE_XLSX;
+  if (file.size > CSV_MAX_BYTES) return IMPORT_FILE_TOO_LARGE;
+  return null;
+}
 
 // ---------------------------------------------------------------------------- planilha e linhas
 const cell = z.string().max(2000);

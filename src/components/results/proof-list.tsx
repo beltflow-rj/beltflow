@@ -1,9 +1,11 @@
 import { Check, Clock, Minus } from "lucide-react";
 import Link from "next/link";
 
-import { type ResultMetric, resultRowTypeLabel } from "@/lib/actions/metrics";
+import { formatCount, type ResultMetric, resultRowTypeLabel } from "@/lib/actions/metrics";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR } from "@/lib/students/domain";
+
+import type { ProofTotals } from "./view";
 
 /** Um registro da lista de prova (academy_results_rows, via getResultRows). */
 export type ProofRow = {
@@ -89,14 +91,22 @@ export function splitRowLabel(row: Pick<ProofRow, "rowType" | "label">): {
  * valor e o vencimento (ou o pagamento) de cada linha, com o total no rodapé: a soma é o número do
  * cartão. Em lista (cartões) no celular e em tabela no computador, sem rolagem lateral. O nome vem
  * do banco já cortado para o papel (dono e admin).
+ *
+ * `rows` são os registros da página aberta; `totals` soma o mês inteiro (`proofTotals`). O rodapé, as
+ * colunas e a frase dos "em observação" saem dos totais: não mudam de uma página para a outra.
  */
 export function ProofList({
   rows,
+  totals,
+  paged = false,
   metric,
   numeratorLabel,
   academyBase,
 }: {
   rows: readonly ProofRow[];
+  totals: ProofTotals;
+  /** A lista tem mais de uma página: o rodapé diz que o total é do mês, não da página. */
+  paged?: boolean;
   metric: ResultMetric;
   /** "Voltaram a treinar", "Viraram alunos": o que o numerador conta. */
   numeratorLabel: string;
@@ -107,19 +117,17 @@ export function ProofList({
   const cash = MONEY[metric] ?? null;
   // A data que acompanha o valor só ganha coluna quando diz algo além da data do registro (na
   // inadimplência, o registro já é o vencimento).
-  const showRelated = !!cash && rows.some((r) => r.relatedOn && r.relatedOn !== r.occurredOn);
-  const counted = rows.filter((r) => !r.observing);
-  const observing = rows.length - counted.length;
+  const showRelated = !!cash && totals.hasRelatedDate;
+  const { observing, numerator: numTotal, denominator: denTotal } = totals;
   // Em dinheiro, o valor já diz se entra na conta: a coluna de sim/não só fica para os "em
   // observação".
   const showYesNo = !cash || observing > 0;
-  const numTotal = counted.reduce((sum, r) => sum + (r.numWeight ?? (r.inNumerator ? 1 : 0)), 0);
-  const denTotal = counted.reduce((sum, r) => sum + (r.denWeight ?? 1), 0);
+  const totalLabel = paged ? "Total do mês" : "Total";
   const totalText = cash
     ? cash.denLabel
       ? `${money(numTotal)} em aberto de ${money(denTotal)}`
       : `${money(numTotal)} pagos`
-    : `${numTotal} de ${denTotal}`;
+    : `${formatCount(numTotal)} de ${formatCount(denTotal)}`;
 
   const words = IN_NUMERATOR_TEXT[metric];
   const name = (row: ProofRow, className: string) => {
@@ -241,7 +249,7 @@ export function ProofList({
         <tfoot>
           <tr className="border-border border-t-2 font-bold">
             <th scope="row" colSpan={3} className="py-3 pr-4 text-left">
-              Total
+              {totalLabel}
             </th>
             {cash ? (
               <>
@@ -260,13 +268,13 @@ export function ProofList({
       </table>
 
       <p className="bg-muted/60 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums sm:hidden">
-        Total: {totalText}.
+        {totalLabel}: {totalText}.
       </p>
       {observing > 0 ? (
         <p className="text-muted-foreground text-sm text-pretty">
           {observing === 1
             ? "1 registro em observação: a ação tem menos de 14 dias e ainda não entra na conta."
-            : `${observing} registros em observação: as ações têm menos de 14 dias e ainda não entram na conta.`}
+            : `${formatCount(observing)} registros em observação: as ações têm menos de 14 dias e ainda não entram na conta.`}
         </p>
       ) : null}
     </div>

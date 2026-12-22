@@ -11,6 +11,7 @@ import {
   type ResultMetric,
 } from "@/lib/actions/metrics";
 import { isUuid } from "@/lib/data/classes";
+import { fetchAllRows, type RowsPage } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 08a — o DAL da página Resultados (contrato, seção 2). Só dono e admin (can.seeResults):
@@ -122,7 +123,12 @@ export async function getResults(
   });
 }
 
-/** A lista de prova de um indicador no mês ("Ver os registros"). Métrica ou mês inválido: vazia. */
+/**
+ * A lista de prova de um indicador no mês ("Ver os registros"), INTEIRA. Um mês de chamada passa de
+ * 1.000 registros, e o PostgREST corta aí sem avisar: a leitura é em páginas (`fetchAllRows`), na
+ * ordem fixa da função (data, nome, id). A tela mostra um pedaço por vez, mas soma tudo. Métrica ou
+ * mês inválido: vazia, sem ir ao banco.
+ */
 export async function getResultRows(
   academyId: string,
   month: string,
@@ -130,12 +136,17 @@ export async function getResultRows(
 ): Promise<ResultProofRow[]> {
   const start = monthStart(month);
   if (!isUuid(academyId) || !start || !isResultMetric(metric)) return [];
-  const supabase = untyped(await createClient());
-  const { data, error } = await supabase.rpc("academy_results_rows", {
-    p_academy_id: academyId,
-    p_month: start,
-    p_metric: metric,
-  });
-  if (error) throw new Error(RESULTS_ERROR);
-  return parseRows(proofRowSchema, data, RESULTS_ERROR);
+  const supabase = await createClient();
+  const rows = await fetchAllRows<unknown>(
+    (from, to) =>
+      supabase
+        .rpc(
+          "academy_results_rows",
+          { p_academy_id: academyId, p_month: start, p_metric: metric },
+          { count: "exact" },
+        )
+        .range(from, to) as unknown as PromiseLike<RowsPage<unknown>>,
+    RESULTS_ERROR,
+  );
+  return parseRows(proofRowSchema, rows, RESULTS_ERROR);
 }

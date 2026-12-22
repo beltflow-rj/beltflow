@@ -28,6 +28,7 @@ import {
 import { requireAcademy } from "@/lib/data/academies";
 import { getBeltSystems } from "@/lib/data/graduation";
 import { commitStudentImport, previewStudentImport } from "@/lib/data/student-import";
+import { getAcademySettings } from "@/lib/data/students";
 import { type ActionState } from "@/lib/forms";
 import { CSV_MAX_BYTES, CsvError, decodeCsvBytes, parseCsv } from "@/lib/import/csv";
 import {
@@ -45,7 +46,7 @@ import {
   prepareImportRows,
 } from "@/lib/import/students";
 import { can } from "@/lib/permissions/roles";
-import { DATA_NOTICE_VERSION } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
 // Sprint 10a — Server Actions da importação de alunos (plano, seção 3; contrato 10a, seção 2).
 // Regra de todas: a academia vem de requireAcademy(slug) (o slug da URL, pelo bind); NENHUM campo
@@ -84,6 +85,8 @@ export type ImportPreviewData = {
   exampleLine: number | null;
   /** O grau máximo de cada faixa na regra da academia, para o aviso da prévia (UX-A3). */
   maxDegrees: BeltMaxDegrees;
+  /** O dia de hoje na academia (AAAA-MM-DD), para as mensagens de cada linha; null se não deu para ler. */
+  today: string | null;
   preview: ImportPreviewRow[];
   counts: ImportCounts;
 };
@@ -174,6 +177,7 @@ export async function previewStudentImportAction(
     lines: [] as number[],
     exampleLine: null as number | null,
     maxDegrees: {} as BeltMaxDegrees,
+    today: null as string | null,
     preview: [] as ImportPreviewRow[],
     counts: importCounts([]),
   };
@@ -193,12 +197,15 @@ export async function previewStudentImportAction(
     };
 
   const { rows, lines, exampleLine } = prepareImportRows(table, mapping);
-  const maxDegrees = await academyMaxDegrees(academy.id);
+  const [maxDegrees, today] = await Promise.all([
+    academyMaxDegrees(academy.id),
+    academyToday(academy.id),
+  ]);
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {
       status: "success",
-      data: { ...base, step: "preview", missing: [], exampleLine, maxDegrees },
+      data: { ...base, step: "preview", missing: [], exampleLine, maxDegrees, today },
     };
   }
   const result = await previewStudentImport(academy.id, rows, DATA_NOTICE_VERSION);
@@ -214,6 +221,7 @@ export async function previewStudentImportAction(
       lines,
       exampleLine,
       maxDegrees,
+      today,
       preview,
       counts: importCounts(preview),
     },
@@ -233,6 +241,18 @@ async function academyMaxDegrees(academyId: string): Promise<BeltMaxDegrees> {
     return out;
   } catch {
     return {};
+  }
+}
+
+/**
+ * O dia de hoje no fuso da academia, para a prévia acusar a matrícula no futuro junto com os outros
+ * problemas da linha. Quem recusa é o banco: sem o fuso (falha ao ler), fica só a mensagem dele.
+ */
+async function academyToday(academyId: string): Promise<string | null> {
+  try {
+    return todayIn((await getAcademySettings(academyId)).timezone);
+  } catch {
+    return null;
   }
 }
 
