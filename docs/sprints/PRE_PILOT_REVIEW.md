@@ -1,6 +1,6 @@
 # Revisão geral antes do piloto
 
-> De 21 a 22/12/2026, com o fundador ausente na maior parte do tempo ("siga todo o trabalho! sem me pedir permissão para nada"). Branch `feature/sprint-10d-batch-enrollment`, com a Sprint 10d. Nada foi enviado ao GitHub.
+> De 21 a 22/12/2026, com o fundador ausente na maior parte do tempo ("siga todo o trabalho! sem me pedir permissão para nada"). Branch `feature/sprint-10d-batch-enrollment`, com a Sprint 10d. Integrada em `develop` pelo PR #27 em 22/12/2026.
 > Decisões tomadas sem ele: `docs/DECISIONS.md`, "Revisão geral antes do piloto", R1 a R19 e as perguntas P1 a P7.
 
 ## Por que esta revisão
