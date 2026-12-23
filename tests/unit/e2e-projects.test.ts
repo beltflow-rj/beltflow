@@ -71,3 +71,10 @@ describe("todo spec de tests/e2e roda em algum projeto", () => {
     ).toEqual([]);
   });
 });
+
+describe("o servidor de cada rodada", () => {
+  it("ninguém reaproveita o servidor que outra rodada abriu e vai fechar", () => {
+    // Reaproveitado, ele sumia no meio da segunda rodada: conexão recusada em todos os testes seguintes.
+    expect(config.webServer).toMatchObject({ reuseExistingServer: false });
+  });
+});
