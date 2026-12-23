@@ -2,6 +2,7 @@
 
 > Decisão do fundador em 23/12/2026: a BeltFlow cadastra tudo o que puder no lugar do cliente. No piloto, com o que o app já tem, sem código novo.
 > Usar só depois do termo do piloto assinado e do `docs/PILOT_TRAINING.md` lido. O treinamento continua: aqui muda quem digita.
+> Ensaiado pelas telas em 23/12/2026, no computador, com 4 alunos fictícios, do convite à remoção do acesso (`tests/e2e/assisted-setup.spec.ts`). Falta fazer com gente de verdade e na nuvem.
 
 ## Quem faz o quê
 
@@ -41,14 +42,14 @@
 4. **Turmas** e horários.
 5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** na ficha de cada aluno. JPEG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
-7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta.
+7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
 8. Anote quanto tempo levou cada parte.
 
 ### 3. Junto com o mestre, na conta dele
 1. **Professores:** conferir a grafia do nome, a faixa e o grau dele e de quem mais aprova graduação, e ligar cada ficha ao acesso ao painel. Sem isso ele não confirma faixa. A dos outros aprovadores é ligada depois que eles aceitarem o convite.
 2. **Graduações → Critérios:** a regra dele.
 3. **Financeiro → Planos:** nome, valor e vencimento.
-4. **Alunos → Importar planilha:** a **mesma planilha**, agora por ele. Ninguém é cadastrado de novo: os alunos só ganham o plano que faltava.
+4. **Alunos → Importar planilha:** a **mesma planilha**, agora por ele. Ninguém é cadastrado de novo: os alunos só ganham o plano que faltava. Se a planilha traz um valor que não é o de nenhum plano (quem tem desconto), a tela pede para escolher o plano.
 5. **Descontos e bolsas:** a tela lista quem tem valor diferente do preço do plano. Nesses, "Anular ligação" na ficha e ligar de novo com o desconto e a mesma data de início, **antes de gerar as mensalidades**.
 6. **Graduações → Conferir faixas:** ele marca e confirma. Não marque por ele.
 7. Abrir com ele algumas fichas de cada turma e corrigir o que estiver errado.
