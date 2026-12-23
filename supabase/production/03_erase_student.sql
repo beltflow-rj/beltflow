@@ -53,3 +53,11 @@ select * from private.erase_guardian('TROQUE-PELO-ID-DO-RESPONSAVEL');
 /*
 select * from private.erase_guardian('TROQUE-PELO-ID-DO-RESPONSAVEL', true);
 */
+
+-- Passo 5. O registro de acessos do Supabase guarda o nome e o e-mail de quem entrou, e não sai com a conta. Depois
+-- de apagar a conta no painel, troque TROQUE-PELO-ID-DA-CONTA pelo id que o passo 2 mostrou.
+/*
+delete from auth.audit_log_entries l
+where l.payload ->> 'actor_id' = 'TROQUE-PELO-ID-DA-CONTA'
+  and not exists (select 1 from auth.users u where u.id::text = 'TROQUE-PELO-ID-DA-CONTA');
+*/

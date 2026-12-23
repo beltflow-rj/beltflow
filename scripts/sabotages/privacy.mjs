@@ -49,8 +49,8 @@ export const sabotages = [
     replaceInFunction(
       "S885",
       "private.graduations_guard()",
-      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
-      "if tg_op = 'DELETE' then if current_setting('beltflow.privacy_erasure', true) = 'on' then return old; end if; raise exception 'immutable_record'; end if;",
+      "if private.erasing_academy(old.academy_id) then",
+      "if private.erasing_academy(old.academy_id) or current_setting('beltflow.privacy_erasure', true) = 'on' then",
     ),
   ],
   [

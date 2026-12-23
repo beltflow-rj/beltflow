@@ -8,6 +8,8 @@
 //     existe, não grava nada;
 //   - 03_erase_student.sql: como está, só mostra a prévia; a linha comentada apaga os dados do aluno, e
 //     as do passo 4, os do responsável sem aluno.
+//   - 04_erase_academy.sql: como está, só mostra a prévia; os passos comentados apagam uma academia com o
+//     contrato encerrado, e as contas de login que só ela usava.
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -18,6 +20,7 @@ const DIR = path.join(process.cwd(), "supabase", "production");
 const schedules = readFileSync(path.join(DIR, "01_schedules.sql"), "utf8");
 const superAdmin = readFileSync(path.join(DIR, "02_first_super_admin.sql"), "utf8");
 const erasure = readFileSync(path.join(DIR, "03_erase_student.sql"), "utf8");
+const academyErasure = readFileSync(path.join(DIR, "04_erase_academy.sql"), "utf8");
 
 const JOBS = {
   "beltflow-anonymize-leads": {
@@ -158,6 +161,40 @@ try {
 }
 check(wrongId, "com o id por trocar, o arquivo para com erro");
 check(psql(nameQuery).trim() === studentName, "o aluno continua como estava no banco local");
+
+// 5. Apagar uma academia: como está só mostra a prévia, e exige o contrato encerrado; os passos comentados
+// apagam os dados, as contas que sobraram e conferem.
+const slug = "academia-demo";
+const ended =
+  "update public.platform_subscriptions set stored_status = 'cancelled', suspended_reason = null where academy_id = (select id from public.academies where slug = 'academia-demo');";
+const students = `select count(*) from public.students s join public.academies a on a.id = s.academy_id where a.slug = '${slug}';`;
+const total = psql(students).trim();
+const forSlug = academyErasure.replaceAll("TROQUE-PELO-ENDERECO-DA-ACADEMIA", slug);
+const [eraseAcademy, deleteAccounts, academyCheck] = [
+  ...forSlug.matchAll(/\/\*\n([\s\S]*?)\*\//g),
+].map((match) => match[1]);
+check(
+  inRollback(ended, forSlug).startsWith("Prévia: nada foi gravado|") &&
+    inRollback(`${ended}\n${forSlug}`, students) === total,
+  "o arquivo de apagar a academia, como está, só mostra a prévia",
+);
+const erased = inRollback(ended, eraseAcademy);
+const accounts = /Falta: contas de login\|\d+\|.*: ([0-9a-f,-]+)$/m.exec(erased)?.[1] ?? "";
+check(accounts.includes(","), "o passo 2 apaga a academia e diz as contas que faltam");
+const finished = inRollback(
+  `${ended}\n${eraseAcademy}\n${deleteAccounts.replaceAll("TROQUE-PELOS-IDS", accounts)}`,
+  academyCheck.replaceAll("TROQUE-PELOS-IDS", accounts),
+);
+check(/^0\|\d+\|0$/.test(finished), "os passos 3 e 4 apagam as contas e conferem o resto");
+let contract = false;
+try {
+  inRollback("", forSlug);
+} catch {
+  contract = true;
+}
+check(contract, "com o contrato valendo, o arquivo para com erro");
+check(inRollback("", academyErasure) === "", "com o endereço por trocar, nada acontece");
+check(psql(students).trim() === total, "a academia continua como estava no banco local");
 
 // Nada ficou gravado.
 // Sem o pg_cron instalado no local, a própria extensão saiu com o rollback.

@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #34) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #35) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma: R1 a R19 e D-10d-1 a D-10d-9 confirmadas em 22/12/2026 ("Confirmo todas"), e P3 e P7 decididas e feitas. Ficam as perguntas P1, P2, P4, P5 e P6, em `docs/DECISIONS.md`; nenhuma trava o piloto |
-| Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
+| Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `test/e2e-server-ownership` (sai do `develop` em `3bc26cb`): jornadas da foto e do nome no navegador, conserto das quedas do servidor de teste e esta memória. Espera o "pode" para enviar.
+**Em andamento:** branch `feature/erase-academy` (sai do `develop` em `adf9610`): apagar uma academia inteira, guias impressos e esta memória. Na noite de 23/12 o fundador autorizou abrir e mergear PRs sem perguntar, só com os dois checks verdes; de dia, volta a valer pedir o "pode".
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -149,7 +149,7 @@
 - **Banco:** `20270101001000_starting_belt_batch.sql` (tabela `student_declared_belt_dates`, `starting_belt_queue`, `confirm_starting_belts`) e `20270101001100_import_classes_plans.sql` (`import_students` com turma, plano e datas). pgTAP 60 e 61.
 - **Decisões:** D-10d-1 a D-10d-9 (`docs/DECISIONS.md`), confirmadas em 22/12/2026.
 - **Medido:** a planilha do teste (6 alunos) leva no máximo 12 toques fixos mais um por aluno; mil linhas em 2 a 3 s na mediana, com uma gravação isolada de 12 s sem causa achada. Repetir na nuvem (10b-2).
-- **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; três avisos de estrutura do axe (relatório da revisão).
+- **Pendências pequenas:** três avisos de estrutura do axe (relatório da revisão).
 
 ### 0.5 Pendências do fundador
 **A lista completa, com custos e ordem, é `docs/FOUNDER_CHECKLIST.md`.**
@@ -401,7 +401,7 @@
 - **Portal** do aluno e do responsável: faixa, frequência, mensalidades, certificados, campeonatos e horários.
 - **Plataforma BeltFlow:** academias, assinatura com cobrança manual, academia em piloto, suspensão só de leitura e a caixa "Fale com a BeltFlow".
 - **Histórico de alterações** para o dono, e exclusão de dados a pedido (LGPD) por quem opera o banco.
-- **Ainda não existe:** pagamento online (09b), aplicativo de loja, mensagem automática por WhatsApp ou e-mail aos alunos, IA no produto, desfazer importação e apagar uma academia inteira.
+- **Ainda não existe:** pagamento online (09b), aplicativo de loja, mensagem automática por WhatsApp ou e-mail aos alunos, IA no produto e desfazer importação. Apagar uma academia inteira existe, só para quem opera o banco (`docs/OPERATIONS.md`, seção 10).
 
 > As seções 10A e 10 são **histórico** das Sprints 02 e 03. Continuam úteis pelas listas de armadilhas.
 
@@ -611,3 +611,9 @@
 - **O servidor de teste caiu mais uma vez** (23/12, conexão recusada no meio de uma jornada, sem erro no registro); a repetição passou. Causa achada e corrigida no mesmo dia (última linha desta seção).
 - **23/12/2026 (madrugada):** "Pode mergear o #34": PR #34 (foto na academia suspensa e nome atual no certificado) mergeado (`3bc26cb`), CI verde.
 - **23/12/2026 (madrugada):** "Siga o trabalho": as novidades do PR #34 ganharam jornada no navegador (`tests/e2e/photo-and-signature.spec.ts`), e as duas passam. **Quedas do servidor de teste explicadas:** o Playwright reaproveitava o servidor da 3000, e a rodada que o abriu o fechava ao terminar, com a outra no meio. Reproduzido (27 falhas de conexão recusada) e corrigido no `playwright.config.ts`. O app não tinha defeito. As quedas de 22 e 23/12 têm o mesmo sintoma, mas não dá para provar uma a uma.
+- **23/12/2026 (madrugada):** PR #35 (testes no navegador e queda do servidor) mergeado (`adf9610`). O fundador foi dormir com "aprove tudo, faça tudo, trabalhe até eu acordar". Na `feature/erase-academy`:
+  - **apagar uma academia inteira** (`private.erase_academy`, migration `20270101001400`, roteiro `supabase/production/04_erase_academy.sql`, `docs/OPERATIONS.md`, seção 10): só quem opera o banco, só com o contrato encerrado, com prévia e o endereço digitado. Decisões E1 a E6 em `docs/DECISIONS.md`, para ele confirmar;
+  - um revisor separado não conseguiu atingir outra academia, e achou sobras já corrigidas: conta criada por convite nunca aceito, registro de acessos do Supabase, convite aberto em outra academia, índice que faltava e site recriado depois do fim do contrato;
+  - **guias impressos** para mestre, professor e financeiro, e a folha da conversa com o mestre (`docs/guides/`, `node docs/guides/render.mjs`);
+  - o pacote do advogado foi regerado: a mensagem não diz mais que falta a ferramenta.
+- **Armadilha:** depois das jornadas de navegador, o banco local fica com dados, e cinco arquivos pgTAP que supõem o seed limpo falham (26, 27, 42, 43 e 44). Não é defeito: `npm run db:reset`, ou um banco isolado.

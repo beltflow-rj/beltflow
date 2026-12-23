@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Apagar uma academia que saiu
+> 23/12/2026. Decisões E1 a E6 em `docs/DECISIONS.md`. Migration `20270101001400_erase_academy.sql`.
+### Adicionado
+- **Apagar todos os dados de uma academia** com o contrato encerrado, só para quem opera o banco: `supabase/production/04_erase_academy.sql`, com prévia e confirmação pelo endereço (`docs/OPERATIONS.md`, seção 10).
+
 ## Não lançado — Foto na academia suspensa e nome no certificado
 > 22/12/2026. Decisões do fundador (P3 e P7) em `docs/DECISIONS.md`. Migration `20270101001300_photo_removal_and_approver_name.sql`.
 ### Mudou

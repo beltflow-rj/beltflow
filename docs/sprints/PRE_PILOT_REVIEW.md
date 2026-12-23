@@ -193,7 +193,7 @@ A gravidade é a que o verificador confirmou.
 - **Trocar o nome que assina os certificados antigos** (P3). Hoje fica a cópia do dia da graduação, regra que o fundador aprovou.
 - **Termos para a equipe** (P1) e **novo aceite quando os termos mudarem** (P5). Esperam o texto do advogado.
 - **Mais arquivos na exportação** (P6). A tela e o LEIAME agora dizem tudo o que não vai.
-- **Apagar uma academia inteira.** A exclusão a pedido vale para um aluno, um responsável ou um interessado. Encerrar uma academia e apagar tudo ainda não tem ferramenta: precisa existir antes do prazo que o termo do piloto prometer.
+- **Apagar uma academia inteira.** A exclusão a pedido vale para um aluno, um responsável ou um interessado. Encerrar uma academia e apagar tudo ainda não tem ferramenta: precisa existir antes do prazo que o termo do piloto prometer. **Feita em 23/12/2026:** `docs/OPERATIONS.md`, seção 10.
 - **Tema escuro com desenho próprio.** Agora tudo dá para ler, mas o desenho pensado para o escuro continua para depois, como o fundador decidiu.
 - **CAPTCHA no cadastro aberto.** Continua para antes do lançamento.
 

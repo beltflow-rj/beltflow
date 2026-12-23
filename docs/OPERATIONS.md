@@ -86,13 +86,13 @@ Vale para a chave secreta do Supabase (`sb_secret_...`), a senha do banco, o seg
 Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a academia repassa à BeltFlow. No app, o dono só consegue **arquivar** o aluno. Apagar é com a equipe BeltFlow, e só a pedido.
 
 1. **Conferir quem pede.** O pedido vem do dono ou do administrador da academia, por escrito, com o número da matrícula. Nunca apague a partir de uma mensagem de outra pessoa.
-2. **Anotar fora do banco** a data do pedido, a academia e o identificador do cadastro (`id`), sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1).
+2. **Anotar fora do banco** a data do pedido, a academia e o identificador do cadastro (`id`), sem nome. É essa lista que se refaz depois de restaurar uma cópia (seção 1), junto com as academias apagadas (seção 10).
 3. **Procurar em Interessados** pelo telefone e pelo e-mail: quem ainda aparece lá sai por "Excluir dados deste interessado" (é o dono que faz).
 4. **Olhar antes:** no SQL Editor, abrir `supabase/production/03_erase_student.sql` e rodar o **passo 1**, a prévia. Ela lista o que vai mudar, sem mudar nada. Confira o nome, a matrícula e a academia.
 5. **Apagar:** rodar o **passo 2** do mesmo arquivo e **guardar o resultado** até terminar: ele diz a foto e a conta de login que faltam, e rodar de novo não mostra a conta outra vez. As linhas "Responsável" avisam também de quem já estava desvinculado e continua cadastrado: a decisão de apagar é conforme o pedido. O nome, os contatos, a foto, as observações e os textos livres somem; ficam os fatos da academia sem nome (quantas aulas, faixas dadas, valores pagos), para os números dela não mudarem. Os certificados desse aluno são cancelados.
 6. **O que o banco não alcança**, e a função avisa:
    - a **foto** e os PDFs de certificado que já foram baixados: a foto, em Storage; o PDF baixado está com quem baixou;
-   - a **conta de login** do aluno ou do responsável, se ela não for usada em outra academia: Authentication → Users → apagar;
+   - a **conta de login** do aluno ou do responsável, se ela não for usada em outra academia: Authentication → Users → apagar. Depois, o **passo 5** do arquivo tira o nome e o e-mail dela do registro de acessos do Supabase;
    - um **nome digitado em outro lugar**: motivo de aula cancelada, campeonato, site, plano, observação de outro aluno, Fale com a BeltFlow ou convite de equipe;
    - as **cópias de segurança**: saem no prazo delas (30 dias as do computador, 7 dias as do Supabase). Se uma for restaurada, apague de novo.
 7. **Conferir** com o passo 3 do arquivo. Se o pedido incluir um responsável que ficou sem aluno, o passo 4.
@@ -106,3 +106,20 @@ Quem ainda não virou aluno: o dono apaga na hora, em Interessados → "Excluir 
 - **Convite perdido, vencido ou no e-mail errado:** Plataforma → cartão **"Donos que ainda não entraram"** → conferir o e-mail → "Gerar novo convite". O link antigo para de valer na hora, e o novo aparece uma vez só. O cartão some quando o dono entra.
 - **Dono que perdeu o e-mail da conta:** o app não troca o e-mail de acesso. Confirme a identidade por um canal que já era dele (o telefone do termo do piloto) e troque em Authentication → Users → a conta → e-mail. Avise a academia e anote aqui a data, sem o e-mail.
 - **Apagar uma conta de login** (pedido da própria pessoa): tire a pessoa da equipe pelo app, confira que ela não tem vínculo com outra academia e apague em Authentication → Users. O histórico de alterações guarda quem fez o quê; sem a conta, aparece como "conta removida".
+
+## 10. Apagar os dados de uma academia que saiu
+Só depois de encerrado o contrato, e só a pedido ou no prazo do termo. **Não tem volta.** Só quem opera o banco faz; no app não há botão.
+
+1. **Antes:** o dono baixa os dados (Configurações → Exportar dados) e confirma por escrito que pode apagar. Se ele quiser as fotos ou outra coisa que a exportação não leva, entregue antes.
+2. **Encerrar o contrato** em Plataforma → Assinaturas → a academia → "Encerrar contrato". Suspender não basta, porque a suspensa pode voltar. Encerrar é definitivo.
+3. **Fazer uma cópia de segurança** (seção 1) e anotar fora do banco a data, o nome da academia e o pedido.
+4. No SQL Editor, abrir `supabase/production/04_erase_academy.sql`, trocar o endereço e rodar o **passo 1**, a prévia. Confira o nome na primeira linha e **guarde o resultado**: os ids das contas só aparecem na prévia e na primeira vez do passo 2. Se demorar mais de 20 segundos, faça os passos 1 e 2 pelo `psql`: o painel corta em 60.
+5. **Passo 2: apagar.** Guarde o resultado até o fim. Ele diz as contas de login e as pastas de arquivos que faltam.
+6. **Passo 3: as contas** de quem só usava o BeltFlow nesta academia, com os ids do resultado. Sai junto o registro de acessos delas, que o Supabase guarda com nome e e-mail. Quem está em outra academia, ou tem convite aberto em uma, fica.
+7. **Storage:** apagar a pasta da academia em cada lugar que o resultado apontou.
+8. **Passo 4: conferir.** Tudo tem de dar 0. Se "registros" não der, alguém gravou durante a exclusão: repita o passo 2.
+9. **Responder** à academia o que saiu, o que ficou e até quando existem as cópias de segurança (30 dias as do computador, 7 dias as do Supabase). Se uma cópia for restaurada, apague de novo; se ela for de antes do encerramento, encerre o contrato outra vez primeiro.
+
+**O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos e o histórico do contrato). O endereço não pode ser usado por outra academia.
+
+**O que a função não alcança:** o nome da academia ou de alguém dela escrito nas anotações da assinatura; o que já foi baixado, impresso ou mandado por WhatsApp; e os registros técnicos do Supabase, da Vercel e do Resend, que vencem sozinhos.
