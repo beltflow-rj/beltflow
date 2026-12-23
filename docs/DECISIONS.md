@@ -630,7 +630,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 | Funções abertas pela API | A lista esperada é um arquivo do repositório (`docs/SECURITY_ADVISOR.md`), gerado do banco. O CI compara a cada PR: função aberta por engano aparece pelo nome, e função nova pede regravar o arquivo |
 | Função nova que grava | Só passa no CI com um teste em que alguém de outra academia é recusado. Quem cobra é o catálogo do banco, não a lembrança de quem escreveu |
 
-**Perguntas que ficaram para você** (P3 e P7 foram decididas e feitas em 22/12/2026, ver "Decisões do fundador de 22/12/2026"; nas outras, o app segue como está):
+**Perguntas que ficaram para você** (todas respondidas: P3 e P7 em 22/12/2026, já feitas; P1, P2, P4, P5 e P6 em 23/12/2026. Ver "Decisões do fundador" de cada data):
 | # | Pergunta | Hoje | Minha recomendação |
 |---|---|---|---|
 | P1 | **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum | Nada | Aceite na tela do convite, com o texto do advogado. No piloto, em papel |
@@ -703,3 +703,15 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | E4 | O que fica | Nome e endereço da academia, faturas, pagamentos e histórico da assinatura com a BeltFlow | São os registros da BeltFlow como empresa. O advogado confirma o prazo |
 | E5 | Contas de login | Saem as de quem só usava esta academia, num passo à parte | Quem treina, trabalha ou tem convite aberto em outra academia não pode perder o acesso |
 | E6 | Histórico de alterações | Sai junto; fica uma linha sem conteúdo dizendo que a academia foi apagada | Ele guarda cópia de tudo |
+
+## Decisões do fundador de 23/12/2026
+| Assunto | Decisão |
+|---|---|
+| E1 a E6 (apagar uma academia) | **"Confirmo todas"** |
+| P1, termos para a equipe | **Em papel no piloto**, com o texto do advogado. O aceite na tela do convite vem depois |
+| P2, desfazer uma importação inteira | **Depois do piloto.** Até lá, três alunos primeiro e só então a planilha toda |
+| P4, graus infantis mensais | **Perguntar ao mestre** (está na folha da conversa) |
+| P5, novo aceite quando os termos do portal mudarem | **Decidir com o advogado** (está na mensagem dele) |
+| P6, mais arquivos na exportação | **Depois do piloto**, se a academia pedir |
+| Prazo das cópias de segurança no computador | **30 dias**, salvo se o advogado pedir outro |
+| Cifra do disco | O fundador liga o BitLocker **antes do primeiro dado real**: é pré-requisito da cópia de segurança (`docs/CLOUD_RUNBOOK.md`, passo 0.8) |

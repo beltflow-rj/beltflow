@@ -297,8 +297,8 @@ O site público da academia não usa cookies. O app não guarda mais nada no nav
 | Cópia ou registro | O que carrega | Onde fica e quem acessa | Prazo e como sai |
 |---|---|---|---|
 | Cópia diária do Supabase | O banco inteiro, com as contas de login. Fotos e logos não entram | No Supabase; quem opera o banco | 7 dias no plano Pro (https://supabase.com/docs/guides/platform/backups); vence sozinha |
-| Cópia própria, pasta `backups/cloud-<data>` | O banco inteiro, com as contas de login (`scripts/backup-cloud.mjs`). **O programa não cifra o arquivo** | No computador do fundador, fora do repositório | **30 dias: prazo proposto em 22/12/2026 e ainda não confirmado pelo fundador** (`docs/OPERATIONS.md`, seção 1). Sai apagando a pasta à mão |
-| Pasta de fotos baixada pelo painel, uma vez por mês | Fotos de alunos, inclusive de menores, e logos | No mesmo computador, junto da cópia do banco | O mesmo prazo de 30 dias, também por confirmar. Sai à mão |
+| Cópia própria, pasta `backups/cloud-<data>` | O banco inteiro, com as contas de login (`scripts/backup-cloud.mjs`). **O programa não cifra o arquivo** | No computador do fundador, fora do repositório | **30 dias, confirmados pelo fundador em 23/12/2026** (`docs/OPERATIONS.md`, seção 1). Sai apagando a pasta à mão |
+| Pasta de fotos baixada pelo painel, uma vez por mês | Fotos de alunos, inclusive de menores, e logos | No mesmo computador, junto da cópia do banco | O mesmo prazo de 30 dias. Sai à mão |
 | Banco local durante o teste de restauração | Tudo o que a cópia tem | No mesmo computador | Até o fim do teste, quando `npm run db:reset` apaga e volta aos dados inventados |
 | Registros técnicos (logs) do Supabase | Consultas do app: o endereço, que traz o nome buscado, e o IP e o navegador (nesse caso, os do servidor do app). Login: e-mail e IP. Arquivos: o caminho da foto ou do logo, com o IP e o navegador de quem abriu | No Supabase; quem opera o banco | 7 dias no plano Pro (https://supabase.com/docs/guides/telemetry/logs); a conferir no plano contratado. Vencem sozinhos |
 | Registros técnicos (logs) da Vercel | O endereço da página, com o código da ficha e o que vem depois de `?` (o nome buscado), o navegador e as linhas escritas pelo app (4.10). O IP passa pela hospedagem | Na Vercel; quem tem acesso à conta da BeltFlow | 1 dia no plano Pro, ou 30 dias com o adicional Observability Plus (https://vercel.com/docs/logs/runtime); a conferir no plano contratado. Vencem sozinhos |
@@ -434,7 +434,7 @@ Resumo de `docs/SECURITY.md` (cada controle tem teste ou revisão citados lá):
     - **Mensagens prontas** (`src/lib/actions/messages.ts`): os textos de ausência e de cobrança esperam a mesma revisão.
     - **Novo aceite:** quem aceitou uma versão antiga não é chamado a aceitar a nova (P5). Decidir quando é preciso pedir de novo.
 16. **Equipe da academia sem termos.** Dono, admin, professor e financeiro criam a conta sem ver termo de uso nem política de privacidade (P1). Definir o texto e a forma do aceite.
-17. **Cópias de segurança.** Um pedido de exclusão não alcança as cópias já feitas (4.15). Decidir se basta esperar que vençam (7 dias as do Supabase, 30 dias as do computador) e o que responder ao titular. Decidir também se a cópia no computador do fundador é aceitável como está: ela tem o banco inteiro e fotos de menores, sem cifra do programa.
+17. **Cópias de segurança.** Um pedido de exclusão não alcança as cópias já feitas (4.15). Decidir se basta esperar que vençam (7 dias as do Supabase, 30 dias as do computador) e o que responder ao titular. Decidir também se a cópia no computador do fundador é aceitável como está: ela tem o banco inteiro e fotos de menores, sem cifra do programa. O fundador decidiu cifrar o disco (BitLocker) antes do primeiro dado real.
 
 ### Falhas de privacidade encontradas no código
 

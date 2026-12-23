@@ -15,16 +15,11 @@
 | 6 | **Supabase:** duas organizações da BeltFlow, uma Pro com o `beltflow-prod` e uma Free com o `beltflow-dev` | Pode ser na semana da subida | US$ 25 por mês a Pro; a Free pausa sozinha depois de uma semana sem uso | Os dois projetos em São Paulo |
 | 7 | **Vercel Pro** | Os termos da Vercel só permitem o plano gratuito para uso pessoal ou não comercial | US$ 20 por mês por pessoa que publica | O plano aparece como Pro |
 | 8 | **GitHub:** repositório privado e o plano que permite proteger as branches | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
+| 9 | **BitLocker** no seu computador, com a chave de recuperação guardada fora dele. Passo a passo: `docs/CLOUD_RUNBOOK.md`, passo 0.8 | A cópia de segurança com dados reais fica nesse disco | Nada | O Windows mostra o C: com o BitLocker ativado |
 
 **Total por mês, fora domínio e GitHub:** cerca de US$ 45, ou US$ 65 no mês dos convites.
 
 ## O que decidir comigo
 
-- **Cinco perguntas que a revisão deixou para você** (`docs/DECISIONS.md`; as outras duas, foto e nome no certificado, você já respondeu). Nenhuma trava o piloto. Diga só as que quer mudar; nas outras, vale a minha sugestão:
-  1. **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum. Sugestão: em papel no piloto; o aceite na tela do convite, quando o advogado mandar o texto.
-  2. **Desfazer uma importação inteira.** Não existe. Sugestão: importar três alunos primeiro, conferir, e fazer o "desfazer" depois do piloto.
-  3. **Sistema mensal de graus infantis**, o terceiro que a IBJJF sugere. Sugestão: perguntar ao mestre se ele usa.
-  4. **Novo aceite quando os termos do portal mudarem.** Sugestão: decidir com o advogado.
-  5. **Campeonatos, avisos e histórico na exportação.** Hoje a tela diz que não vão. Sugestão: depois do piloto, se a academia pedir.
-- **Prazo das cópias de segurança** no seu computador: propus 30 dias. O disco dele é cifrado (BitLocker)? O advogado vai perguntar.
+- **Nada em aberto da revisão:** você respondeu as cinco perguntas e o prazo das cópias (30 dias) em 23/12/2026 (`docs/DECISIONS.md`, "Decisões do fundador de 23/12/2026"). Duas seguem com outras pessoas: os graus infantis mensais, com o mestre, e o novo aceite dos termos, com o advogado.
 - **Apagar uma academia inteira**, quando um contrato terminar: a ferramenta existe desde 23/12/2026 (`docs/OPERATIONS.md`, seção 10). Falta o advogado dizer em quanto tempo e o que você guarda. Ficam o nome da academia e as faturas dela com a BeltFlow.
