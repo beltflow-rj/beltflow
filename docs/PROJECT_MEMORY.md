@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #35) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #36) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | Nenhuma: R1 a R19 e D-10d-1 a D-10d-9 confirmadas em 22/12/2026 ("Confirmo todas"), e P3 e P7 decididas e feitas. Ficam as perguntas P1, P2, P4, P5 e P6, em `docs/DECISIONS.md`; nenhuma trava o piloto |
+| Decisões para confirmar | E1 a E6 (apagar uma academia), em `docs/DECISIONS.md`. As anteriores ele confirmou em 22/12/2026. Ficam as perguntas P1, P2, P4, P5 e P6; nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** branch `feature/erase-academy` (sai do `develop` em `adf9610`): apagar uma academia inteira, guias impressos e esta memória. Na noite de 23/12 o fundador autorizou abrir e mergear PRs sem perguntar, só com os dois checks verdes; de dia, volta a valer pedir o "pode".
+**Em andamento:** branch `docs/portal-guide` (sai do `develop` em `2639529`): guia impresso do portal, prazo do link de e-mail no roteiro da subida e esta memória. Na noite de 23/12 o fundador autorizou abrir e mergear PRs sem perguntar, só com os dois checks verdes; de dia, volta a valer pedir o "pode".
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -617,3 +617,5 @@
   - **guias impressos** para mestre, professor e financeiro, e a folha da conversa com o mestre (`docs/guides/`, `node docs/guides/render.mjs`);
   - o pacote do advogado foi regerado: a mensagem não diz mais que falta a ferramenta.
 - **Armadilha:** depois das jornadas de navegador, o banco local fica com dados, e cinco arquivos pgTAP que supõem o seed limpo falham (26, 27, 42, 43 e 44). Não é defeito: `npm run db:reset`, ou um banco isolado.
+- **23/12/2026 (madrugada):** PR #36 (apagar uma academia e guias impressos) mergeado (`2639529`), CI verde: 4.599 testes pgTAP e os 31 grupos de sabotagens num banco do zero. Guia de uma página para alunos e responsáveis em `docs/guides/guia-portal.pdf`. Jornadas completas com esse código: Chromium 265 passaram, 15 pulados, 0 falhas; Safari 86 passaram, 14 pulados, 0 falhas.
+- **Queda do servidor, parte 2 (23/12/2026):** numa primeira rodada do Safari o servidor sumiu sozinho, sem outra rodada por perto e sem registro, e duas jornadas falharam por falta dele. Repetida com vigia, a suíte inteira passou e ele ficou de pé, com a memória estável. O reaproveitamento corrigido no PR #35 era uma causa; **esta outra continua desconhecida.** Nas rodadas longas, use `node scripts/watch-server.mjs 3100 <arquivo>`: ele grava o código de saída.
