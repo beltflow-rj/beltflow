@@ -11,6 +11,7 @@ Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe e
 - A planilha de alunos em mãos, salva em CSV. Se as colunas forem diferentes do modelo, a importação pede para ligar cada uma ao campo certo. **Turma, Plano, Vencimento, Na faixa desde e Último grau em** poupam a maior parte do trabalho do primeiro dia: vale completar essas colunas antes. A **Data de matrícula** também: sem ela a ficha fica com a data da importação.
 - **Aparelhos:** celular ou computador com o navegador atualizado. No iPhone, iOS 16.4 ou mais novo (do iPhone 8 em diante). Pergunte antes qual celular o mestre e os professores usam no tatame: em iPhone mais antigo que isso o app pode abrir quebrado.
 - Termo do piloto assinado (rascunho em `docs/legal/PILOT_TERMS_DRAFT.md`). Não prometer resultado garantido.
+- **Termo da equipe em papel**, com o texto do advogado: cada professor e quem cuida do financeiro assina antes de receber o convite. O app ainda não mostra termo a eles.
 
 ## 1. Mestre (dono)
 A ordem importa: cada passo usa o anterior.

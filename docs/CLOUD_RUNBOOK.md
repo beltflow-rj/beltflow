@@ -26,6 +26,14 @@
 | 0.5 | **Vercel:** conferir o plano. Os termos da Vercel (seção 4, "Hobby Plan") só permitem o gratuito para uso pessoal ou não comercial; o Pro custa US$ 20 por mês por pessoa que publica | O plano está certo |
 | 0.6 | **Revisão jurídica:** a mensagem pronta e os anexos em Word estão em `docs/legal/lawyer/`. Eles levam ao advogado o inventário (`docs/legal/DATA_INVENTORY.md`), o rascunho do termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`), os termos e a política do portal (`src/components/portal/terms.ts`), a ciência que a academia confirma no cadastro (`src/lib/students/domain.ts`), o aviso do formulário do site (`src/components/site/legal.ts`) e a pergunta sobre os termos para a equipe da academia, que hoje não existem | Ok do advogado, ou risco aceito por escrito, texto por texto |
 | 0.7 | **Marcar o dia**, de preferência uma semana antes do piloto, com 3 a 4 horas livres | Data marcada |
+| 0.8 | **Ligar o BitLocker** no disco C: (passo a passo abaixo): a cópia de segurança com dados reais fica nesse disco | O Windows mostra o BitLocker ativado no C:, e a chave de recuperação está fora do computador |
+
+**Como ligar o BitLocker** (Windows 11 Pro; os nomes dos menus podem variar):
+1. No menu Iniciar, procure **"Gerenciar BitLocker"** e, na unidade C:, toque em **"Ativar BitLocker"**.
+2. Quando ele pedir, **guarde a chave de recuperação fora deste computador**: na sua conta da Microsoft e também impressa ou num gerenciador de senhas. **Sem essa chave, um problema no Windows pode deixar o disco inacessível para sempre.** Nunca a mande no chat nem a ponha no repositório.
+3. Escolha cifrar a **unidade inteira**: o computador já está em uso, e assim o que foi apagado também fica protegido.
+4. Deixe terminar, com o computador na tomada. Dá para usar durante o processo.
+5. Volte ao "Gerenciar BitLocker" e veja se o C: aparece como ativado. Abra a chave guardada e confira que consegue lê-la.
 
 ## 1. Arquivo de variáveis da nuvem (você, na sua máquina)
 

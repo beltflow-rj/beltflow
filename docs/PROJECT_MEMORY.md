@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #37) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #38) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. Ficam as perguntas P1, P2, P4, P5 e P6; nenhuma trava o piloto |
+| Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** nada em código. A branch `docs/confirm-erase-decisions` (sai do `develop` em `c3ff9c5`) só registra a confirmação das decisões E1 a E6 e esta memória; o envio espera o "pode" do fundador.
+**Em andamento:** nada em código. A branch `docs/founder-answers` (sai do `develop` em `a5ca33f`, merge do PR #38) registra as respostas do fundador de 23/12/2026; o envio espera o "pode" dele.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -158,8 +158,8 @@
 2. **Advogado:** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
 3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
 4. **Data da subida**, com 3 a 4 horas livres. Perto dela: Supabase (duas organizações, uma Pro e uma Free), Vercel Pro e repositório privado.
-5. **Decisões:** responder P1, P2, P4, P5 e P6 (`docs/DECISIONS.md`); nas que ele não mudar, vale a sugestão. R1 a R19 e D-10d-1 a D-10d-9 foram confirmadas em 22/12. As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
-6. **LGPD:** prazo de 30 dias das cópias, se o disco do computador é cifrado, e se as maquetes de `docs/design/referencias-v2/` não mostram pessoas reais.
+5. **Decisões:** nenhuma em aberto com ele. Os graus infantis mensais são com o mestre, e o novo aceite dos termos do portal, com o advogado.
+6. **LGPD:** ligar o **BitLocker** no disco C: antes do primeiro dado real (passo 0.8 do `docs/CLOUD_RUNBOOK.md`). Prazo das cópias confirmado: 30 dias. Falta ele dizer se as maquetes de `docs/design/referencias-v2/` não mostram pessoas reais.
 7. **Marca e Instagram:** foto de perfil, resposta do direct e as duas frases de LGPD (`brand/social/instagram/PERFIL.md`); exemplos dos próximos modelos de certificado; destino dos arquivos pesados do Beltinho.
 8. **Fora da BeltFlow:** Habblaud (`npm run mod:install` e `codex:install` em `C:\Users\lucas\habblaud`); o Claude não roda, porque mexe em permissões.
 
@@ -619,4 +619,5 @@
 - **Armadilha:** depois das jornadas de navegador, o banco local fica com dados, e cinco arquivos pgTAP que supõem o seed limpo falham (26, 27, 42, 43 e 44). Não é defeito: `npm run db:reset`, ou um banco isolado.
 - **23/12/2026 (madrugada):** PR #36 (apagar uma academia e guias impressos) mergeado (`2639529`), CI verde: 4.599 testes pgTAP e os 31 grupos de sabotagens num banco do zero. Guia de uma página para alunos e responsáveis em `docs/guides/guia-portal.pdf`. Jornadas completas com esse código: Chromium 265 passaram, 15 pulados, 0 falhas; Safari 86 passaram, 14 pulados, 0 falhas.
 - **23/12/2026:** PR #37 (guia do portal, vigia do servidor de teste `scripts/watch-server.mjs`, prazo do link de e-mail no roteiro da subida) mergeado (`c3ff9c5`), CI verde. O fundador confirmou E1 a E6 ("Confirmo todas"). A página de acompanhamento dele, parada desde o PR #27, foi atualizada; testes unitários repetidos: 5.004 passaram, 2 pulados.
+- **23/12/2026:** PR #38 mergeado (`a5ca33f`), CI verde. O fundador respondeu P1, P2, P4, P5 e P6, confirmou 30 dias para as cópias e vai ligar o BitLocker ("Decisões do fundador de 23/12/2026"). Os anexos do advogado foram regerados.
 - **Queda do servidor, parte 2 (23/12/2026):** numa primeira rodada do Safari o servidor sumiu sozinho, sem outra rodada por perto e sem registro, e duas jornadas falharam por falta dele. Repetida com vigia, a suíte inteira passou e ele ficou de pé, com a memória estável. O reaproveitamento corrigido no PR #35 era uma causa; **esta outra continua desconhecida.** Nas rodadas longas, use `node scripts/watch-server.mjs 3100 <arquivo>`: ele grava o código de saída.

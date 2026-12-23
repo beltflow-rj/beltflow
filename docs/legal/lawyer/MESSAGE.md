@@ -9,8 +9,7 @@
 - **Tenha à mão**, porque a resposta muda com isto:
   - se já existe CNPJ ou se você assina como pessoa física;
   - a data que você quer para o piloto e quantos alunos a academia tem, com uma estimativa de quantos são menores;
-  - se o disco do seu computador é cifrado (BitLocker), porque uma cópia dos dados vai ficar nele;
-  - se você concorda com 30 dias para apagar essa cópia.
+  - se o BitLocker já está ligado no seu computador. O item 9 diz que você vai ligar antes do primeiro dado real; se já ligou, ajuste a frase.
 - **Peça sigilo** antes de mandar, se ainda não conhece o advogado: os anexos descrevem como o sistema funciona por dentro. Hoje o código está público no GitHub, então isso vale mais daqui para a frente.
 
 **Anexos, nesta ordem:**
@@ -49,7 +48,7 @@ Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca d
 6. **Equipe da academia.** Hoje professores e recepção criam a conta sem ver termo nenhum. Preciso de um texto curto, que no piloto pode ser assinado em papel.
 7. **Exclusão e prazos.** O que apagar quando a pessoa pede, o que pode ficar sem o nome, o que a lei manda guardar (pagamentos, por exemplo) e por quanto tempo. O termo tem prazos em branco para você preencher.
 8. **Vazamento ou acesso indevido.** Quem avisa quem, e em quanto tempo.
-9. **Cópias de segurança e empresas estrangeiras.** Uma cópia do banco e das fotos vai ficar no meu computador por até [30] dias. Isso é aceitável, e com quais cuidados? E o que é preciso para a transferência internacional?
+9. **Cópias de segurança e empresas estrangeiras.** Uma cópia do banco e das fotos vai ficar no meu computador por até 30 dias. Vou cifrar o disco (BitLocker) antes do primeiro dado real. Isso é aceitável, e com quais cuidados? E o que é preciso para a transferência internacional?
 
 **Dois limites do sistema que você precisa saber**
 - A exclusão de um aluno, de um responsável ou de uma academia inteira **é feita à mão por mim**, a pedido. Não é automática nem imediata, e as cópias de segurança só somem no prazo delas. Isso pesa no prazo que o termo prometer.
