@@ -2,6 +2,8 @@
 
 > Pedido do fundador em 23/12/2026. **Nada foi transferido ainda.** Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
 
+> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). Falta ele assinar o Pro e **apagar o repositório `beltflow` vazio que criou nela**: com o mesmo nome lá, o GitHub recusa a transferência. Apagar só o de `beltflow-rj`, nunca o `vertionstack-art/beltflow`.
+
 ## Antes de criar a conta: uma regra do GitHub
 Os termos do GitHub (seção B.3) permitem **só uma conta gratuita por pessoa ou empresa**, e o fundador já tem uma. Dois caminhos ficam dentro da regra:
 

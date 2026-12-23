@@ -19,7 +19,7 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** a branch `docs/test-environment` (sai do `develop` em `b22214c`) traz a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): falta escolher entre conta nova no Pro (recomendada) e organização. Nada foi transferido. A branch é só local, espera o "pode". Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
+**Em andamento:** a branch `docs/test-environment` (sai do `develop` em `b22214c`) traz a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): ele criou a conta `beltflow-rj`; falta apagar o repositório vazio de mesmo nome que está nela, assinar o Pro e transferir. Nada foi transferido. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
