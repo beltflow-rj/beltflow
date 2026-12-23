@@ -22,7 +22,8 @@ O piloto vai de **[data de início]** a **[data de fim]**. A data de fim pode mu
 - As mensalidades que os alunos pagam continuam sendo recebidas pela Academia, como sempre. O BeltFlow só registra. Ele não recebe, não guarda e não transfere dinheiro de aluno.
 
 ### 3. O que a BeltFlow faz
-- Cadastra a Academia, ajuda a trazer os alunos da planilha e treina o mestre, os professores e o financeiro.
+- **Faz o cadastro inicial no lugar da Academia**, se ela quiser: turmas, professores, alunos, responsáveis, fotos e a página da Academia, com o que a Academia mandar. A Academia confere, e só o mestre confirma as faixas.
+- Treina o mestre, os professores e o financeiro.
 - Conversa com a Academia **toda semana** durante o piloto.
 - Atende pelo "Fale com a BeltFlow", dentro do sistema, e por [WhatsApp ou e-mail combinado], em [dias e horários].
 - Corrige primeiro o que impede o uso, antes de criar coisa nova.
@@ -30,7 +31,9 @@ O piloto vai de **[data de início]** a **[data de fim]**. A data de fim pode mu
 
 ### 4. O que a Academia faz
 - Usa o sistema de verdade: chamada, graduação e mensalidades no dia a dia.
-- Avisa os alunos e os responsáveis de que os dados deles estão no BeltFlow, com o texto que os dois lados aprovarem.
+- Avisa os alunos e os responsáveis de que os dados deles vão para o BeltFlow, com o texto que os dois lados aprovarem, **antes de mandar os dados para o cadastro inicial**, e confirma isso por escrito.
+- Só manda foto de quem autorizou. A de menor, com a autorização do responsável.
+- Dá e retira o acesso da equipe BeltFlow usado no cadastro inicial.
 - Dá a cada pessoa da equipe a própria conta. Ninguém empresta senha.
 - **Não escreve dado de saúde** de aluno em nenhum campo.
 - Confere os números importantes antes de cobrar alguém ou de decidir alguma coisa com base neles.
@@ -50,7 +53,9 @@ O piloto vai de **[data de início]** a **[data de fim]**. A data de fim pode mu
 - **Foto:** é opcional e depende da autorização do aluno ou do responsável.
 - **Onde ficam:** no Supabase (banco de dados e arquivos) e na Vercel (site e aplicativo), em servidores de São Paulo. Os e-mails de acesso saem pelo Resend. *(Conferir na contratação.)*
 - **O que a BeltFlow não faz com eles:** não vende, não usa em propaganda e não envia a inteligência artificial.
-- **Acesso da equipe BeltFlow:** pelo sistema, a equipe BeltFlow não vê os dados dos alunos. Se precisar entrar no banco para resolver um problema, avisa a Academia antes e registra o que fez.
+- **Acesso da equipe BeltFlow no cadastro inicial:** a Academia convida uma pessoa da BeltFlow como administradora. Enquanto durar, essa pessoa vê e altera os dados da Academia, inclusive os dos alunos, e **o que ela altera fica no histórico, com o nome dela**. A Academia retira o acesso quando o cadastro termina, e pode retirar antes.
+- **Planilhas e fotos recebidas para o cadastro:** ficam numa pasta privada combinada e são apagadas em até **[7 dias]** depois que a Academia confere.
+- **Acesso da equipe BeltFlow depois disso:** sem um convite da Academia, a equipe BeltFlow não vê os dados dos alunos pelo sistema. Se precisar entrar no banco para resolver um problema, avisa a Academia antes e registra o que fez.
 - **Se acontecer um vazamento ou acesso indevido:** a BeltFlow avisa a Academia em até **[prazo]**, com o que se sabe, e as duas cuidam juntas do que a lei exigir.
 - **Pedido de aluno ou responsável** para ver, corrigir ou apagar dados: a Academia recebe, e a BeltFlow ajuda a atender em até **[prazo]**.
 
@@ -86,6 +91,7 @@ Academia: ______________________________
 7. **Limite de responsabilidade** num piloto gratuito e em teste.
 8. **Uso dos resultados** da academia para medir o próprio produto: precisa de autorização à parte?
 9. **Foro** e forma de assinatura (eletrônica serve?).
+10. **Cadastro inicial feito pela BeltFlow** (seções 3, 4 e 6): a autorização neste termo basta para a BeltFlow receber e digitar dados de alunos, inclusive de menores e fotos? A confirmação por escrito da Academia, de que avisou todos, é suficiente? O prazo de 7 dias para apagar o que foi recebido está bom?
 
 ## De onde veio cada ponto
 
@@ -102,4 +108,5 @@ Academia: ______________________________
 | Sem envio de dados a inteligência artificial | `CLAUDE.md`, regras obrigatórias |
 | Fornecedores e região | `docs/DEPLOYMENT.md`; D-10b-1 e D-10b-2 |
 | Controle paralelo nas primeiras semanas | **Sugestão nova**, ainda não decidida |
+| Cadastro inicial feito pela BeltFlow, com acesso temporário | Decisão do fundador de 23/12/2026; `docs/ASSISTED_SETUP.md`. O prazo de 7 dias é sugestão |
 | Aviso antes de a equipe BeltFlow entrar no banco | **Sugestão nova**, ligada ao item 6 da seção 7 do inventário |

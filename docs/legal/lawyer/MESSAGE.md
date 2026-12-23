@@ -9,7 +9,7 @@
 - **Tenha à mão**, porque a resposta muda com isto:
   - se já existe CNPJ ou se você assina como pessoa física;
   - a data que você quer para o piloto e quantos alunos a academia tem, com uma estimativa de quantos são menores;
-  - se o BitLocker já está ligado no seu computador. O item 9 diz que você vai ligar antes do primeiro dado real; se já ligou, ajuste a frase.
+  - se o BitLocker já está ligado no seu computador. O item 10 diz que você vai ligar antes do primeiro dado real; se já ligou, ajuste a frase.
 - **Peça sigilo** antes de mandar, se ainda não conhece o advogado: os anexos descrevem como o sistema funciona por dentro. Hoje o código está público no GitHub, então isso vale mais daqui para a frente.
 
 **Anexos, nesta ordem:**
@@ -36,6 +36,7 @@ Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca d
 - O cadastro não pede CPF, RG, endereço, gênero nem dado de saúde. Mas há campos de texto livre em que alguém pode escrever um.
 - Menor de 18 anos não tem conta. Quem acompanha pelo portal é o responsável legal, depois de a academia conferir o vínculo pessoalmente.
 - A foto do aluno é opcional.
+- **O cadastro inicial pode ser feito por mim.** A academia me manda a planilha e as fotos por uma pasta privada, me dá um acesso temporário de administrador e retira quando termina.
 - O sistema não recebe pagamento de aluno: a academia recebe como sempre e só registra.
 - Os dados vão ficar em servidores em São Paulo, de duas empresas estrangeiras (Supabase e Vercel). Os e-mails de acesso saem por uma terceira, a Resend, que guarda registros nos Estados Unidos.
 
@@ -46,9 +47,10 @@ Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca d
 4. **Foto.** O texto da autorização, inclusive para menores, como a pessoa volta atrás e quando a foto sai.
 5. **Textos do aplicativo (anexo 2).** Termos e privacidade do portal, ciência no cadastro, aviso do site e mensagens prontas. Pode corrigir direto no arquivo.
 6. **Equipe da academia.** Hoje professores e recepção criam a conta sem ver termo nenhum. Preciso de um texto curto, que no piloto pode ser assinado em papel.
-7. **Exclusão e prazos.** O que apagar quando a pessoa pede, o que pode ficar sem o nome, o que a lei manda guardar (pagamentos, por exemplo) e por quanto tempo. O termo tem prazos em branco para você preencher.
-8. **Vazamento ou acesso indevido.** Quem avisa quem, e em quanto tempo.
-9. **Cópias de segurança e empresas estrangeiras.** Uma cópia do banco e das fotos vai ficar no meu computador por até 30 dias. Vou cifrar o disco (BitLocker) antes do primeiro dado real. Isso é aceitável, e com quais cuidados? E o que é preciso para a transferência internacional?
+7. **Cadastro inicial feito por mim.** Vou receber e digitar dados de alunos, inclusive de menores e fotos, em nome da academia. A autorização no termo basta? O que a academia precisa me confirmar por escrito antes de mandar? Propus apagar o que recebi em até 7 dias depois que ela conferir.
+8. **Exclusão e prazos.** O que apagar quando a pessoa pede, o que pode ficar sem o nome, o que a lei manda guardar (pagamentos, por exemplo) e por quanto tempo. O termo tem prazos em branco para você preencher.
+9. **Vazamento ou acesso indevido.** Quem avisa quem, e em quanto tempo.
+10. **Cópias de segurança e empresas estrangeiras.** Uma cópia do banco e das fotos vai ficar no meu computador por até 30 dias. Vou cifrar o disco (BitLocker) antes do primeiro dado real. Isso é aceitável, e com quais cuidados? E o que é preciso para a transferência internacional?
 
 **Dois limites do sistema que você precisa saber**
 - A exclusão de um aluno, de um responsável ou de uma academia inteira **é feita à mão por mim**, a pedido. Não é automática nem imediata, e as cópias de segurança só somem no prazo delas. Isso pesa no prazo que o termo prometer.
