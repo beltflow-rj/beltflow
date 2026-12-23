@@ -2,24 +2,24 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 22/12/2026, tarde — revisão completa deste arquivo, a pedido do fundador, antes de limpar o chat. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 23/12/2026 — decisões E1 a E6 confirmadas e PR #37 registrado. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 22/12/2026, tarde
+## 0. Onde paramos (leia primeiro) — 23/12/2026
 
 **Em uma frase:** o sistema está pronto para o piloto e só roda no computador; falta colocá-lo na nuvem, com o fundador.
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #36) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #37) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | E1 a E6 (apagar uma academia), em `docs/DECISIONS.md`. As anteriores ele confirmou em 22/12/2026. Ficam as perguntas P1, P2, P4, P5 e P6; nenhuma trava o piloto |
+| Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. Ficam as perguntas P1, P2, P4, P5 e P6; nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** branch `docs/portal-guide` (sai do `develop` em `2639529`): guia impresso do portal, prazo do link de e-mail no roteiro da subida e esta memória. Na noite de 23/12 o fundador autorizou abrir e mergear PRs sem perguntar, só com os dois checks verdes; de dia, volta a valer pedir o "pode".
+**Em andamento:** nada em código. A branch `docs/confirm-erase-decisions` (sai do `develop` em `c3ff9c5`) só registra a confirmação das decisões E1 a E6 e esta memória; o envio espera o "pode" do fundador.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -612,10 +612,11 @@
 - **23/12/2026 (madrugada):** "Pode mergear o #34": PR #34 (foto na academia suspensa e nome atual no certificado) mergeado (`3bc26cb`), CI verde.
 - **23/12/2026 (madrugada):** "Siga o trabalho": as novidades do PR #34 ganharam jornada no navegador (`tests/e2e/photo-and-signature.spec.ts`), e as duas passam. **Quedas do servidor de teste explicadas:** o Playwright reaproveitava o servidor da 3000, e a rodada que o abriu o fechava ao terminar, com a outra no meio. Reproduzido (27 falhas de conexão recusada) e corrigido no `playwright.config.ts`. O app não tinha defeito. As quedas de 22 e 23/12 têm o mesmo sintoma, mas não dá para provar uma a uma.
 - **23/12/2026 (madrugada):** PR #35 (testes no navegador e queda do servidor) mergeado (`adf9610`). O fundador foi dormir com "aprove tudo, faça tudo, trabalhe até eu acordar". Na `feature/erase-academy`:
-  - **apagar uma academia inteira** (`private.erase_academy`, migration `20270101001400`, roteiro `supabase/production/04_erase_academy.sql`, `docs/OPERATIONS.md`, seção 10): só quem opera o banco, só com o contrato encerrado, com prévia e o endereço digitado. Decisões E1 a E6 em `docs/DECISIONS.md`, para ele confirmar;
+  - **apagar uma academia inteira** (`private.erase_academy`, migration `20270101001400`, roteiro `supabase/production/04_erase_academy.sql`, `docs/OPERATIONS.md`, seção 10): só quem opera o banco, só com o contrato encerrado, com prévia e o endereço digitado. Decisões E1 a E6 em `docs/DECISIONS.md`, confirmadas por ele em 23/12/2026;
   - um revisor separado não conseguiu atingir outra academia, e achou sobras já corrigidas: conta criada por convite nunca aceito, registro de acessos do Supabase, convite aberto em outra academia, índice que faltava e site recriado depois do fim do contrato;
   - **guias impressos** para mestre, professor e financeiro, e a folha da conversa com o mestre (`docs/guides/`, `node docs/guides/render.mjs`);
   - o pacote do advogado foi regerado: a mensagem não diz mais que falta a ferramenta.
 - **Armadilha:** depois das jornadas de navegador, o banco local fica com dados, e cinco arquivos pgTAP que supõem o seed limpo falham (26, 27, 42, 43 e 44). Não é defeito: `npm run db:reset`, ou um banco isolado.
 - **23/12/2026 (madrugada):** PR #36 (apagar uma academia e guias impressos) mergeado (`2639529`), CI verde: 4.599 testes pgTAP e os 31 grupos de sabotagens num banco do zero. Guia de uma página para alunos e responsáveis em `docs/guides/guia-portal.pdf`. Jornadas completas com esse código: Chromium 265 passaram, 15 pulados, 0 falhas; Safari 86 passaram, 14 pulados, 0 falhas.
+- **23/12/2026:** PR #37 (guia do portal, vigia do servidor de teste `scripts/watch-server.mjs`, prazo do link de e-mail no roteiro da subida) mergeado (`c3ff9c5`), CI verde. O fundador confirmou E1 a E6 ("Confirmo todas"). A página de acompanhamento dele, parada desde o PR #27, foi atualizada; testes unitários repetidos: 5.004 passaram, 2 pulados.
 - **Queda do servidor, parte 2 (23/12/2026):** numa primeira rodada do Safari o servidor sumiu sozinho, sem outra rodada por perto e sem registro, e duas jornadas falharam por falta dele. Repetida com vigia, a suíte inteira passou e ele ficou de pé, com a memória estável. O reaproveitamento corrigido no PR #35 era uma causa; **esta outra continua desconhecida.** Nas rodadas longas, use `node scripts/watch-server.mjs 3100 <arquivo>`: ele grava o código de saída.
