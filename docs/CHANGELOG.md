@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Ambiente de teste
+> 23/12/2026. Proposta adiada: `docs/TEST_ENVIRONMENT.md`. Sem mudança no app.
+### Adicionado
+- **Planilha de alunos fictícios** (`docs/test-data/alunos-ficticios.csv`), com um teste que garante que ela continua entrando na importação.
+
 ## Não lançado — Cadastro feito pela BeltFlow
 > 23/12/2026. Roteiro: `docs/ASSISTED_SETUP.md`. Sem mudança no app.
 ### Adicionado

@@ -1,0 +1,47 @@
+# Levar o repositório para a conta da BeltFlow no GitHub
+
+> Pedido do fundador em 23/12/2026. **Nada foi transferido ainda.** Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
+
+> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). Falta ele assinar o Pro e **apagar o repositório `beltflow` vazio que criou nela**: com o mesmo nome lá, o GitHub recusa a transferência. Apagar só o de `beltflow-rj`, nunca o `vertionstack-art/beltflow`.
+
+## Antes de criar a conta: uma regra do GitHub
+Os termos do GitHub (seção B.3) permitem **só uma conta gratuita por pessoa ou empresa**, e o fundador já tem uma. Dois caminhos ficam dentro da regra:
+
+| | A. Conta nova da BeltFlow, no plano Pro (**recomendado**) | B. Organização da BeltFlow, dentro da conta atual |
+|---|---|---|
+| Login | Separado da outra empresa | O mesmo de hoje |
+| Regra da conta única | A nova é paga, então não é uma segunda gratuita (leitura nossa do texto) | Não cria outra conta |
+| Proteger o `main` e o `develop` com o repositório privado | O Pro inclui | Precisa do plano Team |
+| Vercel gratuita com o repositório privado | Aceita, se quem faz o commit for o dono da conta da Vercel | Não aceita; só com a Vercel Pro |
+| Custo | O do Pro, que já estava previsto para o piloto (preço em github.com/pricing) | Nada até precisar do Team |
+
+O plano Pro já estava na lista do piloto (`docs/FOUNDER_CHECKLIST.md`, item 8). O caminho A só o adianta.
+
+## O que vai junto e o que muda
+- **Vai junto:** código, branches, histórico, PRs, issues e segredos do CI (hoje não há nenhum).
+- **Endereço antigo:** redireciona para o novo. **Nunca criar outro repositório `beltflow` na conta antiga:** isso apaga o redirecionamento.
+- **Conta antiga:** vira colaboradora e **continua com acesso**, até ser removida (passo 8).
+- **Só neste computador:** as branches que nunca foram enviadas não mudam.
+- **Vercel:** não achei na documentação se a ligação sobrevive. O fundador decidiu não publicar nada por enquanto; o check "Vercel" pode mudar ou sumir, e isso não atrapalha.
+
+## Passo a passo
+
+### Preparar
+1. **Você:** criar a conta com o e-mail da BeltFlow, ligar a verificação em duas etapas, guardar os códigos de recuperação fora do computador e assinar o Pro. Mandar ao Claude só o **nome de usuário**.
+2. **Claude:** conferir que não há PR aberto nem trabalho pela metade, e avisar as outras sessões para não enviar nada.
+
+### Transferir
+3. **Você, na conta antiga:** repositório → Settings → General → Danger Zone → **Transfer ownership**, com o nome da conta nova.
+4. **Você, na conta nova:** aceitar pelo e-mail **em até 1 dia**; depois disso o pedido vence.
+
+### Religar este computador
+5. **Você, no seu terminal:** `gh auth login`, escolhendo GitHub.com, HTTPS e o navegador **com a conta nova aberta**.
+6. **Claude, com o seu "pode":** apontar a pasta para o endereço novo, trocar o nome e o e-mail dos commits (o endereço "noreply" da conta nova, para o seu não ficar público) e conferir que as branches batem. A pasta do Instagram usa a mesma ligação e muda junto.
+7. **Claude:** trocar a conta citada no `CLAUDE.md`, `docs/DEPLOYMENT.md`, `docs/PROJECT_MEMORY.md` e `docs/legal/DATA_INVENTORY.md`, e abrir um PR. Ele é o teste: CI verde na conta nova.
+
+### Fechar
+8. **Você, na conta nova, só depois do CI verde:** Settings → Collaborators → **remover a conta antiga**.
+9. **Você:** tornar o repositório privado. Privado, o CI passa a gastar a cota mensal do plano, e cada rodada usa uns 18 minutos: acompanhar no primeiro mês.
+10. **Você:** proteger o `main` e o `develop` (`docs/CLOUD_RUNBOOK.md`, seção 8).
+
+**Voltar atrás:** até o passo 8, a conta nova pode transferir de volta pelo mesmo caminho.
