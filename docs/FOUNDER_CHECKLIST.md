@@ -3,6 +3,10 @@
 > Escrita em 22/12/2026. É o que depende das suas contas, do seu cartão ou da sua assinatura. Os passos do dia da subida, na ordem, estão em `docs/CLOUD_RUNBOOK.md`; aqui está o que precisa andar **antes** dele.
 > Preços conferidos nas páginas oficiais em 22/12/2026. Confirme na hora de assinar.
 
+## Para testar já, sem pagar nada
+
+Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026: antes, o repositório muda de conta. A tabela abaixo é o que falta para o **piloto**.
+
 ## Em ordem de urgência
 
 | # | O quê | Por que agora | Quanto custa | Pronto quando |
@@ -15,7 +19,7 @@
 | 5 | **Data da subida**, uma semana antes do primeiro dia, com 3 a 4 horas livres | Tudo o que é da nuvem se encaixa nela | Nada | Data marcada |
 | 6 | **Supabase:** duas organizações da BeltFlow, uma Pro com o `beltflow-prod` e uma Free com o `beltflow-dev` | Pode ser na semana da subida | US$ 25 por mês a Pro; a Free pausa sozinha depois de uma semana sem uso | Os dois projetos em São Paulo |
 | 7 | **Vercel Pro** | Os termos da Vercel só permitem o plano gratuito para uso pessoal ou não comercial | US$ 20 por mês por pessoa que publica | O plano aparece como Pro |
-| 8 | **GitHub:** repositório privado e o plano que permite proteger as branches | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
+| 8 | **GitHub:** levar o repositório para a conta da BeltFlow (`docs/GITHUB_TRANSFER.md`), repositório privado e o plano que permite proteger as branches | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
 | 9 | **BitLocker** no seu computador, com a chave de recuperação guardada fora dele. Passo a passo: `docs/CLOUD_RUNBOOK.md`, passo 0.8 | A cópia de segurança com dados reais fica nesse disco | Nada | O Windows mostra o C: com o BitLocker ativado |
 
 **Total por mês, fora domínio e GitHub:** cerca de US$ 45, ou US$ 65 no mês dos convites.

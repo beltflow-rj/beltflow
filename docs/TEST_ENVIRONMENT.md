@@ -1,0 +1,68 @@
+# App no ar para o fundador testar, antes do piloto
+
+> Pedido do fundador em 23/12/2026: ficar com a Vercel e deixar o app no ar para ele ir testando, antes de comercializar. **Adiado por ele no mesmo dia** ("ainda nao vou subri nada na vercel"): primeiro o repositório muda de conta (`docs/GITHUB_TRANSFER.md`). Só começa com o "pode" dele.
+> É a prévia que o `docs/CLOUD_RUNBOOK.md` já previa (4.3 e 4.3b), adiantada. A produção (`main`, `beltflow-prod`) continua para a semana antes do piloto.
+
+## Como fica
+| Parte | No teste | No piloto |
+|---|---|---|
+| App | Prévia da branch `develop`, na Vercel gratuita | `main`, na Vercel Pro |
+| Banco | `beltflow-dev`, no Supabase gratuito | `beltflow-prod`, no Supabase Pro |
+| Quem abre | Só quem entra com a conta da Vercel, ou pelo link de compartilhamento | O mestre, a equipe e os alunos |
+| Dados | **Só fictícios** | Reais, com termo, BitLocker e cópia testada |
+| E-mails | Não saem: as contas são criadas no painel do Supabase | Resend, com o domínio |
+
+**Custo: nada. Não precisa do domínio nem do Resend.**
+
+## Regras
+1. **Nenhum dado de aluno de verdade**, nem o seu mestre usando com a turma. Entrou gente de verdade, é o piloto: vale o `CLOUD_RUNBOOK.md` inteiro.
+2. **Não rodar o `supabase/seed.sql`:** a senha das contas dele está no repositório.
+3. **Não vender por ele.** Os termos da Vercel (seção 4) dão o gratuito para uso "personal or non-commercial" e não dizem nada sobre produto ainda não vendido (conferido em 23/12/2026). Sem cliente nem cobrança, o risco parece baixo, mas ela pode desligar um projeto gratuito sem aviso. Por isso, nada que faça falta fica só ali.
+4. Chaves e senhas nunca passam pelo chat.
+
+## Passo a passo (cerca de 1 hora)
+
+### 1. Supabase (você)
+1. Crie a conta com o e-mail da BeltFlow e ligue a verificação em duas etapas.
+2. Crie uma organização no plano **Free** e, nela, o projeto **`beltflow-dev`**, região **South America (São Paulo)**, com **"Automatically expose new tables" desligada**. Guarde a senha do banco num gerenciador de senhas.
+3. Anote o **ref** do projeto: o código em `https://<ref>.supabase.co`. Ele não é segredo.
+
+### 2. Banco (você, no seu terminal; Claude confere a saída)
+1. `npx supabase login`, com a conta da BeltFlow, e `npx supabase projects list`: só pode aparecer o `beltflow-dev`. Apareceu projeto de outra empresa: `npx supabase logout` e entre com a certa.
+2. `npx supabase db push --remote=<ref> --dry-run`, conferimos a lista, e então `npx supabase db push --remote=<ref>`. **Sem `link`:** a pasta só se liga à produção.
+3. `npx supabase logout`.
+
+### 3. Contas (você, no painel do `beltflow-dev`)
+1. **Authentication → Sign In / Providers:** desligue os cadastros novos (as contas de teste nascem no painel) e ponha senha mínima de 10, com letras e dígitos.
+2. **Authentication → Users → Add user**, com a opção de confirmar o e-mail automaticamente: uma conta para você (Plataforma) e outra para o "mestre" do teste. O e-mail do mestre pode ser inventado, com final `.test`: nada é enviado.
+3. **SQL Editor:** `supabase/production/02_first_super_admin.sql`, com o e-mail da sua conta nos dois lugares. Não salve o arquivo com ele.
+
+### 4. Vercel (você)
+1. No projeto da BeltFlow: Framework Preset **Next.js**, Node.js **24**, funções em **São Paulo (gru1)**.
+2. **Environment Variables**, só no ambiente **Preview**, as seis do `CLOUD_RUNBOOK.md` (seção 1), com as chaves do `beltflow-dev` e segredos gerados para o teste. `NEXT_PUBLIC_SITE_URL` é o endereço fixo da prévia do `develop` (`https://<projeto>-git-develop-<conta>.vercel.app`), sem barra no fim.
+3. Copie as seis também para `.env.preview.local` (fora do Git) e rode, sem mostrar o arquivo a ninguém: `npm run cloud:preflight -- --env-file .env.preview.local --preview <ref> --target local --skip-migrations`. Tem de sair "Pronto para publicar.".
+4. **Deployment Protection** continua ligada (Vercel Authentication). É ela que deixa o teste fechado.
+5. Publique de novo a última versão do `develop` (Deployments → Redeploy).
+6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia.
+
+**Qual projeto da Vercel?** O check que falha nos PRs vem de `vertion-stack/beltflow`. Se for o seu projeto da BeltFlow, o mais provável é que ele falhe por falta dessas variáveis, e deve ficar verde depois do passo 2. Se não for, desligue a ligação dele com o repositório.
+
+### 5. Primeiro uso
+1. Abra o endereço da prévia, entre com a sua conta e crie a academia de teste na Plataforma, com o e-mail do "mestre". Copie o link do convite.
+2. Numa janela anônima, abra o link, entre como mestre e aceite. Em **Minha conta**, preencha o nome: conta criada no painel nasce sem ele.
+3. Crie as turmas **Adulto Noite** e **Infantil** e os planos **Adulto mensal** e **Infantil mensal**.
+4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 10 alunos inventados.
+5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.
+
+## O que não dá para testar assim
+- Cadastro, confirmação e "Esqueci minha senha": dependem de e-mail. O envio de fábrica do Supabase só chega a quem é da organização, 2 por hora, e no gratuito não deixa trocar os modelos.
+- Cópia de segurança da nuvem e os agendamentos da madrugada.
+
+## Bom saber
+- O Supabase gratuito **pausa depois de uma semana sem uso**. É só reativar no painel.
+- Cada merge no `develop` atualiza a prévia sozinho. Se o merge trouxer migration, o passo 2 vem **antes**.
+- No piloto, este ambiente continua existindo para testar novidades. Nada dele passa para a produção.
+
+## O que já foi provado, e o que não
+- **No computador, em 23/12/2026:** conta criada sem e-mail e sem nome, nome preenchido em Minha conta, convite aceito, e a planilha fictícia importada inteira (10 alunos, 10 com turma, 9 com plano; quem está trancado fica sem).
+- **Falta:** tudo o que é da nuvem. Os nomes dos menus podem variar.

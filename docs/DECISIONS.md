@@ -704,6 +704,12 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | E5 | Contas de login | Saem as de quem só usava esta academia, num passo à parte | Quem treina, trabalha ou tem convite aberto em outra academia não pode perder o acesso |
 | E6 | Histórico de alterações | Sai junto; fica uma linha sem conteúdo dizendo que a academia foi apagada | Ele guarda cópia de tudo |
 
+## Hospedagem e ambiente de teste (23/12/2026, fim da tarde)
+- **Vercel:** o fundador perguntou por uma alternativa grátis e decidiu **ficar com a Vercel** ("vamos ficar com a vercel então"). Olhadas por alto: Netlify (créditos por mês, e o site para quando acabam), Render (o gratuito dorme) e Cloudflare (10 ms de processamento por pedido). O Pro entra no piloto.
+- **App no ar para testar:** pedido dele, porque ainda não vende. Proposta em `docs/TEST_ENVIRONMENT.md`: prévia do `develop` com o `beltflow-dev` gratuito e só dados fictícios. Adianta parte do que ele tinha deixado para uma semana antes do piloto; a produção não muda. **Adiado por ele em seguida:** não publica nada na Vercel por enquanto.
+- **GitHub:** ele quer tirar o repositório da conta atual e levar para uma conta da BeltFlow. Passo a passo em `docs/GITHUB_TRANSFER.md`. O GitHub só permite uma conta gratuita por pessoa: recomendada a conta nova no plano Pro; a alternativa é uma organização. **Falta ele escolher.**
+- **Domínio:** ele pensa em comprar na Hostinger. Serve: o que importa é ter acesso ao DNS.
+
 ## Decisões do fundador de 23/12/2026
 | Assunto | Decisão |
 |---|---|

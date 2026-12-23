@@ -15,6 +15,8 @@
 - **cada sessão termina com `npx supabase unlink` e `npx supabase logout`**, também nos backups da semana;
 - nunca cole senha, chave nem dado de aluno no chat.
 
+> **Ambiente de teste antes do piloto:** `docs/TEST_ENVIRONMENT.md` adianta o `beltflow-dev` e a prévia (4.3 e 4.3b). Se ele já existir no dia, confira esses dois passos em vez de repetir, e lembre que lá as contas nascem no painel, com o cadastro desligado.
+
 ## 0. Antes do dia (só você)
 
 | # | Passo | Pronto quando |

@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #40) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #41) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** a branch `test/assisted-setup-journey` (sai do `develop` em `46425e6`) traz o ensaio do cadastro feito pela BeltFlow no navegador, sem mudar o app. Só local, espera o "pode". Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
+**Em andamento:** a branch `docs/test-environment` (sai do `develop` em `b22214c`) traz a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): falta escolher entre conta nova no Pro (recomendada) e organização. Nada foi transferido. A branch é só local, espera o "pode". Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -622,5 +622,5 @@
 - **23/12/2026:** PR #38 mergeado (`a5ca33f`), CI verde. O fundador respondeu P1, P2, P4, P5 e P6, confirmou 30 dias para as cópias e vai ligar o BitLocker ("Decisões do fundador de 23/12/2026"). Os anexos do advogado foram regerados.
 - **23/12/2026:** o fundador aprovou o **cadastro inicial feito pela BeltFlow** no piloto, sem código novo: `docs/ASSISTED_SETUP.md` (quem faz o quê, passo a passo, mensagem para o mestre). O termo, o inventário e a mensagem do advogado mudaram, e os anexos 1 e 3 foram regerados. Em aberto: o serviço da pasta privada e o prazo de 7 dias para apagar o que foi recebido.
 - **23/12/2026:** PR #39 (respostas do fundador, merge `cb63167`) e PR #40 (cadastro feito pela BeltFlow, merge `46425e6`) mergeados, CI verde.
-- **23/12/2026:** o roteiro do cadastro feito pela BeltFlow foi ensaiado inteiro pelas telas, com 4 alunos fictícios: convite, cadastros, fotos, página, planilha dos dois lados, desconto, faixas, mensalidades e remoção do acesso. Nenhum defeito no app; o roteiro ganhou dois detalhes (ligar as turmas na página e escolher o plano de quem tem desconto). Virou o teste `tests/e2e/assisted-setup.spec.ts`, que passou 4 vezes seguidas no Chromium. Unitários: 5.004 passaram, 2 pulados.
+- **23/12/2026:** o roteiro do cadastro feito pela BeltFlow foi ensaiado inteiro pelas telas, com 4 alunos fictícios: convite, cadastros, fotos, página, planilha dos dois lados, desconto, faixas, mensalidades e remoção do acesso. Nenhum defeito no app; o roteiro ganhou dois detalhes (ligar as turmas na página e escolher o plano de quem tem desconto). Virou o teste `tests/e2e/assisted-setup.spec.ts`, que passou 4 vezes seguidas no Chromium. Unitários: 5.004 passaram, 2 pulados. PR #41 mergeado (`b22214c`), CI verde.
 - **Queda do servidor, parte 2 (23/12/2026):** numa primeira rodada do Safari o servidor sumiu sozinho, sem outra rodada por perto e sem registro, e duas jornadas falharam por falta dele. Repetida com vigia, a suíte inteira passou e ele ficou de pé, com a memória estável. O reaproveitamento corrigido no PR #35 era uma causa; **esta outra continua desconhecida.** Nas rodadas longas, use `node scripts/watch-server.mjs 3100 <arquivo>`: ele grava o código de saída.
