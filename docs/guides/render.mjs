@@ -1,5 +1,6 @@
 // Gera os PDFs dos guias a partir dos HTML desta pasta.
 // Uso, da raiz do repositório: node docs/guides/render.mjs
+// Só um deles: node docs/guides/render.mjs guia-portal
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -7,10 +8,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const only = process.argv[2];
+const files = readdirSync(here).filter(
+  (name) => name.endsWith(".html") && (!only || name === `${only}.html`),
+);
+if (files.length === 0) {
+  console.error(`Não achei o guia ${only}.`);
+  process.exit(1);
+}
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  for (const file of readdirSync(here).filter((name) => name.endsWith(".html"))) {
+  for (const file of files) {
     await page.goto(pathToFileURL(path.join(here, file)).href, { waitUntil: "networkidle" });
     await page.emulateMedia({ media: "print" });
     // Para antes de gerar um PDF com texto cortado, imagem que falta ou fonte errada.
