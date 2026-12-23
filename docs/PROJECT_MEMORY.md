@@ -19,7 +19,7 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr34`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
+**Trabalho local, sem push:** branch `test/e2e-server-ownership` (sai do `develop` em `3bc26cb`): jornadas da foto e do nome no navegador, conserto das quedas do servidor de teste e esta memória. Espera o "pode" para enviar.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -168,6 +168,7 @@
 - **Cada agente usa a própria cópia do banco** (desde 22/12/2026): `node scripts/db-clones.mjs template` faz o molde logo depois de um `npm run db:reset`; `test <nome> -m <migration> -t <teste>` copia o molde em cerca de 1 segundo, aplica e roda o pgTAP (`--all` roda todos); `sabotage` roda os grupos de sabotagem cinco de cada vez; `drop <nome>` apaga. Ninguém disputa o banco do app. **O `db:reset` recria o banco do contêiner: só com todas as cópias livres.**
 - **Só o coordenador** mexe no banco do app (`db:reset`, `test:db`), nos arquivos que todos usam (`src/lib/errors.ts`, `src/lib/forms.ts`, `src/types/database.ts`, `roles.ts`, `db-mirror.test.ts`, `audit-map.test.ts`, `tests/e2e/`, `docs/`) e no Git. Os agentes devolvem os trechos prontos. Cada frente tem faixa própria de número de migration, de arquivo pgTAP e de sabotagem, e as sabotagens moram em `scripts/sabotages/<assunto>.mjs`.
 - Para mais de uma cópia do código, usar **worktree** com `npm ci` próprio e `.env.local` copiado, e outra porta (ex.: 3100 com `PLAYWRIGHT_BASE_URL`).
+- **Rodadas do Playwright ao mesmo tempo:** abra você o servidor (`npm run build` e `npx next start -p 3100`) e rode cada uma com `PLAYWRIGHT_BASE_URL=http://localhost:3100`. Sem a variável, a rodada abre e fecha o próprio servidor na 3000 e recusa a porta ocupada, inclusive por um `npm run dev`.
 - O coordenador integra, roda `npm run check` e o E2E **duas vezes num servidor só** (`npx next build`, depois o servidor como processo próprio: PowerShell `Start-Process node -ArgumentList "node_modules/next/dist/bin/next","start","-p","3000" -WindowStyle Hidden`; via `cmd` ou tarefa de segundo plano do terminal ele cai no meio da suíte; depois `npx playwright test` duas vezes). Nunca deixar outro processo subir servidor na porta 3000 durante o E2E.
 - Depois: revisões independentes (segurança, banco adversarial, UX com capturas) em paralelo e uma rodada de correções; relatório com os números.
 - Para o fundador ver: `npx next dev -p 3000` (ou `next start`) e entrar como `demo.dono@beltflow.test` / `BeltFlow2026` (portal: `demo.aluno@` e `demo.responsavel@`).
@@ -529,7 +530,6 @@
 - as revisões foram feitas por agentes; a revisão humana de segurança continua pendente;
 - a revisão jurídica ainda não aconteceu, e os textos legais são provisórios;
 - o repositório está público: tornar privado antes de qualquer dado real;
-- o servidor de teste caiu duas vezes em 22/12 sem deixar erro; a rodada seguinte, com vigia, ficou de pé.
 
 **Marca:** INPI, fotografia real com autorização de imagem, prova de bordado do patch, CMYK e Pantone na gráfica.
 
@@ -608,5 +608,6 @@
   - um revisor separado achou que, para quem saiu, o nome não se corrigia e salvar a ficha desfazia a ligação: corrigido no banco e na tela, com teste.
   - verificação: 4.558 asserções pgTAP, as 1.052 sabotagens e as 284 mutações pegas, unitários, tipos, lint e build verdes, e as jornadas de certificado, portal, graduação, aluno e suspensão no navegador.
 - **Armadilha dos testes:** o seed tem um aluno de "17 anos e 364 dias". No dia seguinte ao `npm run db:reset` ele faz 18 e a jornada P3 do portal falha: não é defeito, é só refazer o seed.
-- **O servidor de teste caiu mais uma vez** (23/12, conexão recusada no meio de uma jornada, sem erro no registro); a repetição passou. Causa ainda não descoberta.
+- **O servidor de teste caiu mais uma vez** (23/12, conexão recusada no meio de uma jornada, sem erro no registro); a repetição passou. Causa achada e corrigida no mesmo dia (última linha desta seção).
 - **23/12/2026 (madrugada):** "Pode mergear o #34": PR #34 (foto na academia suspensa e nome atual no certificado) mergeado (`3bc26cb`), CI verde.
+- **23/12/2026 (madrugada):** "Siga o trabalho": as novidades do PR #34 ganharam jornada no navegador (`tests/e2e/photo-and-signature.spec.ts`), e as duas passam. **Quedas do servidor de teste explicadas:** o Playwright reaproveitava o servidor da 3000, e a rodada que o abriu o fechava ao terminar, com a outra no meio. Reproduzido (27 falhas de conexão recusada) e corrigido no `playwright.config.ts`. O app não tinha defeito. As quedas de 22 e 23/12 têm o mesmo sintoma, mas não dá para provar uma a uma.

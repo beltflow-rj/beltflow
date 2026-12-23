@@ -50,7 +50,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 |---|---|
 | `npm run check` | lint + typecheck + testes unitários + build |
 | `npm run test:db` | testes pgTAP de RLS/isolamento (exige Supabase local) |
-| `npm run test:e2e` | Playwright contra o Supabase local (desktop + celular) |
+| `npm run test:e2e` | Playwright contra o Supabase local (desktop + celular); abre o próprio servidor e precisa da porta 3000 livre (`PLAYWRIGHT_BASE_URL` usa um já aberto) |
 | `npm run test:e2e:safari` | os testes de celular no motor do Safari (uma vez por máquina: `npx playwright install webkit`) |
 | `npm run db:reset` | recria o banco local com migrations e seed sintético |
 | `node scripts/scan-secrets.mjs` | procura chaves e senhas em todos os commits da branch; rode antes do `git push` |
