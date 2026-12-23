@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Cadastro feito pela BeltFlow
+> 23/12/2026. Roteiro: `docs/ASSISTED_SETUP.md`. Sem mudança no app.
+### Adicionado
+- **Teste no navegador** do roteiro inteiro, do convite do mestre à remoção do acesso (`tests/e2e/assisted-setup.spec.ts`).
+
 ## Não lançado — Apagar uma academia que saiu
 > 23/12/2026. Decisões E1 a E6 em `docs/DECISIONS.md`. Migration `20270101001400_erase_academy.sql`.
 ### Adicionado
