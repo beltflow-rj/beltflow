@@ -707,7 +707,7 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 ## Hospedagem e ambiente de teste (23/12/2026, fim da tarde)
 - **Vercel:** o fundador perguntou por uma alternativa grátis e decidiu **ficar com a Vercel** ("vamos ficar com a vercel então"). Olhadas por alto: Netlify (créditos por mês, e o site para quando acabam), Render (o gratuito dorme) e Cloudflare (10 ms de processamento por pedido). O Pro entra no piloto.
 - **App no ar para testar:** pedido dele, porque ainda não vende. Proposta em `docs/TEST_ENVIRONMENT.md`: prévia do `develop` com o `beltflow-dev` gratuito e só dados fictícios. Adianta parte do que ele tinha deixado para uma semana antes do piloto; a produção não muda. **Adiado por ele em seguida:** não publica nada na Vercel por enquanto.
-- **GitHub:** ele quer tirar o repositório da conta atual e levar para uma conta da BeltFlow. Passo a passo em `docs/GITHUB_TRANSFER.md`. O GitHub só permite uma conta gratuita por pessoa: recomendada a conta nova no plano Pro; a alternativa é uma organização. **Ele criou a conta nova, `beltflow-rj`.**
+- **GitHub:** ele quer tirar o repositório da conta atual e levar para uma conta da BeltFlow. Passo a passo em `docs/GITHUB_TRANSFER.md`. O GitHub só permite uma conta gratuita por pessoa: recomendada a conta nova no plano Pro; a alternativa é uma organização. **Ele criou a conta nova, `beltflow-rj`, e fica na gratuita por enquanto,** avisado da regra. O Pro entra antes de tornar o repositório privado.
 - **Domínio:** ele pensa em comprar na Hostinger. Serve: o que importa é ter acesso ao DNS.
 
 ## Decisões do fundador de 23/12/2026
