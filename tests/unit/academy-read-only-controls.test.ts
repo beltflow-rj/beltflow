@@ -236,12 +236,24 @@ describe("Foto do aluno (D5)", () => {
       accept: "image/jpeg",
     });
 
-  it("suspensa: o aviso no lugar de Enviar foto (o banco recusa set_student_photo)", () => {
+  it("suspensa: o aviso no lugar de Enviar foto (o banco recusa a foto nova)", () => {
     for (const kind of READ_ONLY) {
       const html = render(kind, photo());
       expect(submits(html), kind).toEqual([]);
       expect(notices(html), kind).toBe(1);
       expect(html, kind).toContain(readOnlyNoticeText(kind));
+    }
+  });
+
+  it("suspensa: Remover foto continua, até o botão de confirmar (pedido do titular)", () => {
+    for (const kind of READ_ONLY) {
+      secondStep.open = false;
+      expect(render(kind, photo()), kind).toContain("Remover foto");
+      secondStep.open = true;
+      const html = render(kind, photo());
+      expect(submits(html), kind).toEqual(["Confirmar remoção"]);
+      // O único aviso é o do envio.
+      expect(notices(html), kind).toBe(1);
     }
   });
 
@@ -333,6 +345,7 @@ describe("quem fura o aviso (allowWhenReadOnly)", () => {
   const ALLOWED: Record<string, string[]> = {
     "src/app/app/[academySlug]/leads/[leadId]/page.tsx": ["delete_lead"],
     "src/app/app/[academySlug]/students/[studentId]/guardians-section.tsx": ["unlink_guardian"],
+    "src/app/app/[academySlug]/students/[studentId]/student-photo.tsx": ["set_student_photo"],
     "src/components/onboarding/dismiss-form.tsx": ["dismiss_onboarding"],
     "src/components/portal-access/portal-access-panel.tsx": [
       "revoke_portal_access",

@@ -464,7 +464,7 @@ describe("critérios: três sistemas infantis, faixas depois da preta e faixa fo
 // ---------------------------------------------------------------- certificado e professor
 
 describe("o nome que sai no certificado", () => {
-  it("emitir: diz como corrigir, e que reemitir não troca o nome de quem aprovou", () => {
+  it("emitir: diz que o nome de quem aprovou acompanha a ficha, e quem corrige", () => {
     screen.opened = true;
     const read = text(
       renderToStaticMarkup(
@@ -477,7 +477,7 @@ describe("o nome que sai no certificado", () => {
       ),
     );
     expect(read).toContain(
-      "O nome de quem aprovou vem da graduação. Se estiver errado, o dono ou um administrador corrige a ficha em Professores; depois, quem aprovou anula a graduação e aprova de novo.",
+      "Só o nome de quem aprovou acompanha a ficha dele em Professores: se estiver errado, o dono corrige lá, e os certificados já emitidos passam a sair certos.",
     );
   });
 
@@ -506,7 +506,9 @@ describe("o nome que sai no certificado", () => {
 
   it("a ficha de professor avisa que o nome sai impresso", () => {
     for (const html of [edit(), create()])
-      expect(text(html)).toContain("Sai impresso na assinatura dos certificados.");
+      expect(text(html)).toContain(
+        "Sai impresso na assinatura dos certificados, inclusive dos já emitidos.",
+      );
   });
 
   it("a edição manda quando a ficha foi lida, no texto do banco; o cadastro, não", () => {

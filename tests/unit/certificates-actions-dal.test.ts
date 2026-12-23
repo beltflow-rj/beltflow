@@ -96,6 +96,13 @@ const ROW = {
   revocation_reason: null,
 };
 
+/** O banco devolve este nome de quem aprovou (certificate_approver_names). */
+const currentName = (name: string) =>
+  mocks.rpc.mockResolvedValue({
+    data: [{ certificate_id: CERTIFICATE_ID, approver_name: name }],
+    error: null,
+  });
+
 beforeEach(() => {
   mocks.calls = [];
   mocks.result = { data: null, error: null };
@@ -132,11 +139,35 @@ describe("papel conferido antes de ler", () => {
 describe("escopo da academia", () => {
   it("getCertificate filtra a academia do contexto e devolve o snapshot", async () => {
     mocks.result = { data: ROW, error: null };
+    currentName("Mestre de Hoje");
     const found = await dal.getCertificate(ctx("instructor"), CERTIFICATE_ID);
-    expect(found).toMatchObject({ id: CERTIFICATE_ID, number: "2026-0001", snapshot: SNAPSHOT });
+    // Só o nome de quem aprovou é o atual; o resto é o retrato da emissão.
+    expect(found).toMatchObject({
+      id: CERTIFICATE_ID,
+      number: "2026-0001",
+      snapshot: { ...SNAPSHOT, approver_name: "Mestre de Hoje" },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("certificate_approver_names", {
+      p_academy_id: ACADEMY_ID,
+      p_certificate_ids: [CERTIFICATE_ID],
+    });
     expect(mocks.calls).toContainEqual(["from", "certificates"]);
     expect(mocks.calls).toContainEqual(["eq", "academy_id", ACADEMY_ID]);
     expect(mocks.calls).toContainEqual(["eq", "id", CERTIFICATE_ID]);
+  });
+
+  it("sem o nome atual (falha ou certificado que faltou na resposta): erro, e não o nome antigo", async () => {
+    mocks.result = { data: ROW, error: null };
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "x" } });
+    await expect(dal.getCertificate(ctx("owner"), CERTIFICATE_ID)).rejects.toThrow();
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    await expect(dal.getCertificate(ctx("owner"), CERTIFICATE_ID)).rejects.toThrow();
+  });
+
+  it("dia sem certificado: não pede nomes", async () => {
+    mocks.result = { data: [], error: null };
+    expect(await dal.listActiveCertificatesForDate(ctx("admin"), "2026-12-10")).toEqual([]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("id que não é UUID não chega ao banco", async () => {
@@ -151,7 +182,9 @@ describe("escopo da academia", () => {
 
   it("impressão do dia: só ativos da academia, por número", async () => {
     mocks.result = { data: [ROW], error: null };
-    expect(await dal.listActiveCertificatesForDate(ctx("admin"), "2026-12-10")).toHaveLength(1);
+    currentName("Mestre de Hoje");
+    const found = await dal.listActiveCertificatesForDate(ctx("admin"), "2026-12-10");
+    expect(found.map((c) => c.snapshot.approver_name)).toEqual(["Mestre de Hoje"]);
     expect(mocks.calls).toEqual(
       expect.arrayContaining([
         ["eq", "academy_id", ACADEMY_ID],

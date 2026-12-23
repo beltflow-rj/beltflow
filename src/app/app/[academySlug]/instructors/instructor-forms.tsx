@@ -192,7 +192,7 @@ function InstructorForm({
         id={`${idPrefix}-fullName`}
         name="fullName"
         label="Nome completo"
-        hint="Sai impresso na assinatura dos certificados."
+        hint="Sai impresso na assinatura dos certificados, inclusive dos já emitidos."
         autoComplete="off"
         required
         defaultValue={defaults.fullName}
@@ -212,8 +212,8 @@ function InstructorForm({
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            O acesso ligado a este professor não pode mais ser escolhido. Ao salvar, o vínculo é
-            desfeito.
+            Este professor não usa mais o painel. Se ele já aprovou graduações, deixe o acesso como
+            está: é a ligação que mantém o nome desta ficha nos certificados dele.
           </p>
         </div>
       ) : null}

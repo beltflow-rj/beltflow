@@ -93,7 +93,7 @@ export function StudentPhotoForm({
   const [clientError, setClientError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  // Na academia suspensa o banco recusa a foto: o aviso entra no lugar do botão.
+  // Na academia suspensa o banco recusa a foto nova: o aviso entra no lugar do botão. Tirar a foto vale.
   const readOnly = useAcademyReadOnly();
   const busy = preparing || uploading;
   // Nome do arquivo escolhido, guardado com o resultado de envio da hora da escolha:
@@ -159,6 +159,7 @@ export function StudentPhotoForm({
         setLast("remove");
       }}
       triggerClassName="h-11 px-4"
+      allowWhenReadOnly
     >
       <Trash2 aria-hidden />
       Remover foto

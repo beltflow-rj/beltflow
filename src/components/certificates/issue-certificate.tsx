@@ -13,12 +13,11 @@ import { InlineResult, useInlineForm } from "./inline-form";
 import { singleIssuedFlash } from "./view";
 
 /**
- * A assinatura é a cópia do dia da graduação (S4-SEC-01): reemitir não troca o nome de quem aprovou.
- * O professor com a marca Aprova graduações também emite, e só dono e administrador editam a ficha
- * (can.manageInstructors): o texto diz quem faz cada passo.
+ * O nome de quem aprovou é o atual da ficha dele em Professores, também nos certificados já emitidos
+ * (certificate_approver_names); a faixa e o grau são os do dia. Só o dono corrige o nome de quem aprova.
  */
 export const ISSUE_NOTICE =
-  "O certificado guarda o nome, a faixa, a data e o modelo de hoje. Para corrigir depois, cancele e emita de novo. O nome de quem aprovou vem da graduação. Se estiver errado, o dono ou um administrador corrige a ficha em Professores; depois, quem aprovou anula a graduação e aprova de novo.";
+  "O certificado guarda o nome, a faixa, a data e o modelo de hoje. Para corrigir depois, cancele e emita de novo. Só o nome de quem aprovou acompanha a ficha dele em Professores: se estiver errado, o dono corrige lá, e os certificados já emitidos passam a sair certos.";
 
 /**
  * "Emitir certificado" de uma graduação certificável (dono, ou professor com a marca Aprova

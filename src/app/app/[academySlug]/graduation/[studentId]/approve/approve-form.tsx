@@ -96,7 +96,7 @@ type Props = {
   today: string;
   /** Última graduação (ou nascimento): a data não pode ser antes dela. */
   minDate: string;
-  /** Quem aprova. O nome vai para o histórico e para o certificado, e não muda depois. */
+  /** Quem aprova. O histórico guarda este nome; o certificado sai com o atual da ficha. */
   approver: { name: string; belt: BeltColor; degree: number | null };
   /** O que fazer se o nome estiver errado (signerHelp). */
   signerHelp: string;

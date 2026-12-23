@@ -252,6 +252,33 @@ function mapCertificate(r: CertificateDbRow): CertificateRecord {
   };
 }
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * O nome atual de quem aprovou, no lugar do nome do dia: corrigir a ficha em Professores conserta os
+ * certificados já emitidos. O retrato gravado não muda, e a faixa e o grau continuam os do dia. O
+ * banco escolhe a pessoa pela conta de quem aprovou; sem ficha ligada, devolve o nome gravado.
+ */
+async function withCurrentApproverNames(
+  supabase: Supabase,
+  academyId: string,
+  certificates: CertificateRecord[],
+): Promise<CertificateRecord[]> {
+  if (certificates.length === 0) return certificates;
+  const { data, error } = await supabase.rpc("certificate_approver_names", {
+    p_academy_id: academyId,
+    p_certificate_ids: certificates.map((c) => c.id),
+  });
+  if (error) throw new Error(CERTIFICATE_ERROR);
+  const names = new Map((data ?? []).map((r) => [r.certificate_id, r.approver_name]));
+  return certificates.map((c) => {
+    const name = names.get(c.id);
+    // Faltou um nome (mais certificados que o limite de linhas da API): erro, e não um PDF com o antigo.
+    if (!name) throw new Error(CERTIFICATE_ERROR);
+    return { ...c, snapshot: { ...c.snapshot, approver_name: name } };
+  });
+}
+
 /**
  * Um certificado desta academia (ativo ou cancelado), com o snapshot. null quando o id é
  * inválido, é de outra academia, não existe ou o papel não vê certificados.
@@ -269,7 +296,11 @@ export async function getCertificate(
     .eq("id", certificateId)
     .maybeSingle();
   if (error) throw new Error(CERTIFICATE_ERROR);
-  return data ? mapCertificate(data) : null;
+  if (!data) return null;
+  const [certificate] = await withCurrentApproverNames(supabase, ctx.academy.id, [
+    mapCertificate(data),
+  ]);
+  return certificate ?? null;
 }
 
 /**
@@ -290,7 +321,7 @@ export async function listActiveCertificatesForDate(
     .eq("snapshot->>graduated_on", date)
     .order("number");
   if (error) throw new Error(CERTIFICATE_ERROR);
-  return (data ?? []).map(mapCertificate);
+  return withCurrentApproverNames(supabase, ctx.academy.id, (data ?? []).map(mapCertificate));
 }
 
 /**
