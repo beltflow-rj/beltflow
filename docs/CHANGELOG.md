@@ -8,6 +8,7 @@
 - **Ficha de quem já aprovou graduações:** só o dono troca o nome ou o acesso ao painel.
 - **Ficha de quem saiu da equipe:** salvar não desfaz mais a ligação com o acesso antigo.
 - **PDF que não sai** por causa de um nome: a mensagem agora cita também o de quem aprovou.
+- **Testes no navegador:** jornadas da foto na suspensa e do nome no certificado; uma rodada do Playwright não fecha mais o servidor que outra está usando.
 
 ## Não lançado — Sprint 10d: turma, plano e faixa pela planilha
 > 22/12/2026. Relatório: `docs/sprints/SPRINT_10D.md`. Decisões D-10d-1 a D-10d-9 em `docs/DECISIONS.md`.

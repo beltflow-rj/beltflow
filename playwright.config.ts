@@ -1,9 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E contra o Supabase LOCAL (npm run db:start). Nunca apontar para projetos remotos.
-// PLAYWRIGHT_BASE_URL troca a porta do app (ex.: http://localhost:3100, para não usar o servidor
-// de outra cópia de trabalho na 3000); sem ela, http://localhost:3000, como sempre.
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+// Sem PLAYWRIGHT_BASE_URL, cada rodada compila, abre e fecha o próprio servidor na 3000, e recusa a porta
+// ocupada. Com ela (ex.: http://localhost:3100), usa o servidor que você já abriu e nunca mexe nele: é o
+// jeito de rodar várias de uma vez. Reaproveitar o da 3000 derrubava uma rodada no meio: quem abriu o
+// servidor terminava primeiro e o fechava (visto e reproduzido em 23/12/2026).
+const running = process.env.PLAYWRIGHT_BASE_URL;
+const baseURL = running ?? "http://localhost:3000";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -40,10 +43,12 @@ export default defineConfig({
         /(responsive|tap-targets|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile)\.spec\.ts/,
     },
   ],
-  webServer: {
-    command: "npm run build && npm run start",
-    url: baseURL,
-    reuseExistingServer: true,
-    timeout: 240_000,
-  },
+  webServer: running
+    ? undefined
+    : {
+        command: "npm run build && npm run start",
+        url: baseURL,
+        reuseExistingServer: false,
+        timeout: 240_000,
+      },
 });
