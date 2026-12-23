@@ -2,6 +2,8 @@
 
 Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe em 10 a 20 minutos. Use a academia real só depois da autorização de dados (`docs/PILOT.md`); para ensaiar, use a Academia Demo do ambiente de teste.
 
+**Quem digita:** no piloto, a BeltFlow faz o cadastro inicial no lugar do mestre. O passo a passo, a divisão das tarefas e a mensagem para ele estão em `docs/ASSISTED_SETUP.md`. Os blocos abaixo continuam valendo para ensinar o dia a dia.
+
 **Para imprimir** (`docs/guides/`): um guia de duas páginas para o mestre, um para os professores e um para o financeiro, uma página para alunos e responsáveis, e a folha para preencher na conversa com o mestre.
 
 ## Antes do dia

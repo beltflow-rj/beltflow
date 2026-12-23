@@ -715,3 +715,5 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | P6, mais arquivos na exportação | **Depois do piloto**, se a academia pedir |
 | Prazo das cópias de segurança no computador | **30 dias**, salvo se o advogado pedir outro |
 | Cifra do disco | O fundador liga o BitLocker **antes do primeiro dado real**: é pré-requisito da cópia de segurança (`docs/CLOUD_RUNBOOK.md`, passo 0.8) |
+| Cadastro inicial feito pela BeltFlow | **Aprovado para o piloto, sem código novo.** O mestre convida uma pessoa da BeltFlow como Administrador; ela cadastra e ele retira o acesso no fim. Planos, regra e confirmação das faixas continuam com o mestre. Alternativa descartada: a Equipe BeltFlow poder entrar em qualquer academia, porque uma conta vazada abriria todas. Passo a passo: `docs/ASSISTED_SETUP.md` |
+| Envio de várias fotos de uma vez e preço da implantação | **Depois do piloto**, com o tempo medido na primeira academia |
