@@ -181,8 +181,8 @@ const SPRINT_04 = [
     replaceInFunction(
       "S16",
       "private.graduations_guard()",
-      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
-      "if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
+      "if tg_op = 'DELETE' then",
+      "if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then",
     ),
   ],
   [
@@ -347,8 +347,8 @@ const FINANCE = [
     replaceInFunction(
       "S34",
       "private.payments_guard()",
-      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
-      "if tg_op = 'DELETE' then return old; end if;",
+      "if private.erasing_academy(old.academy_id) then",
+      "if true then",
     ),
   ],
   [
@@ -518,8 +518,8 @@ const CERTIFICATES = [
     replaceInFunction(
       "S54",
       "private.certificates_guard()",
-      "if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;",
-      "if tg_op = 'DELETE' then return old; end if;",
+      "if private.erasing_academy(old.academy_id) then",
+      "if true then",
     ),
   ],
   [

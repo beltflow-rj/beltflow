@@ -70,6 +70,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101000920_graduation_rules.sql",
   "supabase/migrations/20270101001100_import_classes_plans.sql",
   "supabase/migrations/20270101001300_photo_removal_and_approver_name.sql",
+  "supabase/migrations/20270101001400_erase_academy.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -122,8 +123,8 @@ const MIGRATIONS = [
 // M42, M43 e P03 mutam a versão em vigor, nela. SQLROLL recria
 // portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQL10DI
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
-// guardas dos registros e a conversão (G20, L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
-// certificate_candidates e set_student_photo (C12, C25).
+// conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
+// certificate_candidates e set_student_photo (C12, C25). SQLERASE recria os guardas (G20).
 const [
   SQL,
   SQL04,
@@ -167,6 +168,7 @@ const [
   SQLGRAD,
   SQL10DI,
   SQLPHOTO,
+  SQLERASE,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -483,9 +485,9 @@ const MUTATIONS = [
   ],
   [
     "G20 guard volta a ter pg_trigger_depth",
-    SQLPRIV,
-    "  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
-    "  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then raise exception 'immutable_record'; end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
+    SQLERASE,
+    "  if tg_op = 'DELETE' then\n    if private.erasing_academy(old.academy_id) then return old; end if;\n    raise exception 'immutable_record';\n  end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
+    "  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;\n  if tg_op = 'DELETE' then\n    if private.erasing_academy(old.academy_id) then return old; end if;\n    raise exception 'immutable_record';\n  end if;\n  -- Exclusão a pedido (private.erase_student): só saem os textos.",
   ],
   [
     "G21 justificativa (CHECK) 10 vira 5",

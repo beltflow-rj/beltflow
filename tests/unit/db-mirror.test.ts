@@ -2978,9 +2978,11 @@ describe("regras das RPCs = regras do TypeScript", () => {
     expect(guard).not.toMatch(/pg_trigger_depth/i);
     find(
       guard,
-      /if\s+tg_op\s*=\s*'DELETE'\s+then\s+raise\s+exception\s+'immutable_record'/i,
+      // A única saída é a exclusão da academia inteira, já com o contrato encerrado (20270101001400).
+      /if\s+tg_op\s*=\s*'DELETE'\s+then\s+if\s+private\.erasing_academy\(old\.academy_id\)\s+then\s+return\s+old;\s*end\s+if;\s*raise\s+exception\s+'immutable_record'/i,
       "o DELETE recusado em graduations_guard",
     );
+    expect(fn("private.erasing_academy")).toMatch(/stored_status\s*=\s*'cancelled'/i);
     const triggers = statements.filter((statement) => /^create\s+trigger\b/i.test(statement));
     const on = (name: string, pattern: RegExp) =>
       expect(
