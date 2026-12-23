@@ -692,3 +692,14 @@ Da **importação**:
 - O retrato do certificado e o histórico da graduação não mudam. O nome é trocado na leitura: no PDF da equipe, no do portal e na lista "Certificados por data". A ficha do aluno e a linha do tempo do portal são o histórico e continuam com o nome do dia.
 - **Só o dono** troca o nome ou o acesso da ficha de quem já aprovou alguma graduação, mesmo que a pessoa não aprove mais. Sem isso, o administrador poderia mudar a assinatura de certificados antigos. Faixa, grau e "ativa" continuam com o administrador.
 - **Quem saiu da equipe:** a ficha guarda a ligação com o acesso antigo, e o dono ainda corrige o nome. Antes, salvar a ficha desfazia a ligação, e o certificado voltaria ao nome do dia. Se o dono escolher "Sem acesso ao painel", ou se a **conta** da pessoa for apagada no painel do Supabase, vale de novo o nome gravado no dia.
+
+## Apagar uma academia inteira (decisões tomadas sem o fundador, 23/12/2026, **para o fundador confirmar**)
+Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto promete apagar os dados da academia que sair, e a revisão já dizia que a ferramenta precisa existir antes desse prazo. O fundador foi dormir com "aprove tudo, faça tudo".
+| # | Assunto | Escolha | Por quê |
+|---|---|---|---|
+| E1 | Quem apaga | Só quem opera o banco, por um roteiro com prévia. Sem botão no app | Não tem volta |
+| E2 | Quando pode | Só com o contrato **encerrado**. Suspensa não basta | A suspensa pode voltar |
+| E3 | Confirmação | Digitar o endereço da academia | Um id trocado não apaga a academia errada |
+| E4 | O que fica | Nome e endereço da academia, faturas, pagamentos e histórico da assinatura com a BeltFlow | São os registros da BeltFlow como empresa. O advogado confirma o prazo |
+| E5 | Contas de login | Saem as de quem só usava esta academia, num passo à parte | Quem treina, trabalha ou tem convite aberto em outra academia não pode perder o acesso |
+| E6 | Histórico de alterações | Sai junto; fica uma linha sem conteúdo dizendo que a academia foi apagada | Ele guarda cópia de tudo |

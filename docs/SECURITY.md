@@ -268,6 +268,7 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 - Cadastro público de contas está aberto (sem academia não há acesso a nada); avaliar CAPTCHA (Turnstile) antes do lançamento.
 - Política de privacidade, termos, base legal LGPD e dados de menores: revisão jurídica pendente. Inclui o texto de ciência do cadastro do aluno, hoje provisório (D-S2-9).
 - Exclusão a pedido do titular (LGPD): existe desde 22/12/2026, **só para quem opera o banco** (`private.erase_student` e `private.erase_guardian`, roteiro em `supabase/production/03_erase_student.sql` e `docs/OPERATIONS.md`, seção 8). Nenhum papel da API executa, nem a chave de serviço. A função não alcança a foto no Storage nem a conta de login: ela lista as duas, e o operador apaga no painel. **Apagar uma academia inteira ainda não tem ferramenta.**
+- Apagar uma academia inteira: existe desde 23/12/2026, só para quem opera o banco (`private.erase_academy`, `docs/OPERATIONS.md`, seção 10). A marca que destrava os registros imutáveis vale só para o id da academia que está saindo e só com o contrato encerrado; nenhum papel da API tem `DELETE` nessas tabelas nem executa a função.
 - Backups/PITR exigem plano pago do Supabase (D8).
 - Revisão humana de segurança antes do piloto real.
 - Um token de acesso já emitido vale até vencer, mesmo depois do "Sair", e também grava (SEC2-04 e SEC3-AUTH-09). Na produção o prazo é de 30 minutos (D-10b-3, `docs/CLOUD_RUNBOOK.md`, 3.3).

@@ -52,7 +52,7 @@ Vou começar um piloto gratuito com uma academia, em [mês ou data], com cerca d
 9. **Cópias de segurança e empresas estrangeiras.** Uma cópia do banco e das fotos vai ficar no meu computador por até [30] dias. Isso é aceitável, e com quais cuidados? E o que é preciso para a transferência internacional?
 
 **Dois limites do sistema que você precisa saber**
-- Ele apaga os dados de um aluno ou responsável a pedido, mas **ainda não tem ferramenta para apagar uma academia inteira**. Isso pesa no prazo que o termo prometer.
+- A exclusão de um aluno, de um responsável ou de uma academia inteira **é feita à mão por mim**, a pedido. Não é automática nem imediata, e as cópias de segurança só somem no prazo delas. Isso pesa no prazo que o termo prometer.
 - Quem opera o banco de dados (eu) consegue ver tudo, e **essas leituras não ficam registradas**. Proponho avisar a academia antes e anotar cada acesso.
 
 **O que pode ficar para depois do piloto, se você concordar**

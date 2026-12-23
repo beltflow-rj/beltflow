@@ -81,7 +81,7 @@ Academia: ______________________________
 2. **Papéis na LGPD** (seção 6): academia controladora e BeltFlow operadora. Falta um acordo de tratamento de dados à parte, ou este termo basta para o piloto?
 3. **Base legal para dados de menores** e o que registrar da ciência do responsável (`docs/legal/DATA_INVENTORY.md`, seção 7, item 3).
 4. **Prazos** em branco: aviso de incidente, atendimento ao titular, exclusão depois da saída, vida das cópias de segurança.
-5. **O que não pode ser apagado** na exclusão (por exemplo, registros de pagamento) e por quanto tempo fica. **Atenção ao prazo da seção 7:** o sistema já apaga os dados de **um aluno** a pedido, mas ainda não tem ferramenta para apagar **uma academia inteira**. Antes de assinar um prazo, a BeltFlow precisa construí-la ou combinar um prazo que dê tempo para isso.
+5. **O que não pode ser apagado** na exclusão (por exemplo, registros de pagamento) e por quanto tempo fica. **Prazo da seção 7:** o sistema apaga os dados de um aluno a pedido e, com o contrato encerrado, os de uma academia inteira. É um passo feito à mão pela BeltFlow. Ficam o nome da academia e as faturas dela com a BeltFlow.
 6. **Transferência internacional:** Supabase, Vercel e Resend são empresas estrangeiras, mesmo com servidores em São Paulo.
 7. **Limite de responsabilidade** num piloto gratuito e em teste.
 8. **Uso dos resultados** da academia para medir o próprio produto: precisa de autorização à parte?
