@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #33) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #34) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma: R1 a R19 e D-10d-1 a D-10d-9 confirmadas em 22/12/2026 ("Confirmo todas"), e P3 e P7 decididas e feitas. Ficam as perguntas P1, P2, P4, P5 e P6, em `docs/DECISIONS.md`; nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `feature/photo-removal-and-approver-name` (sai do `develop` em `eaa3f43`): foto na academia suspensa (P7), nome atual no certificado (P3), migration `20270101001300` e esta memória. Espera o "pode" para enviar. Relatório curto na seção 12.
+**Trabalho local, sem push:** só a atualização desta memória, na branch `docs/memory-pr34`. Pode ir junto com o próximo PR: crie a branch nova a partir dela.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -609,3 +609,4 @@
   - verificação: 4.558 asserções pgTAP, as 1.052 sabotagens e as 284 mutações pegas, unitários, tipos, lint e build verdes, e as jornadas de certificado, portal, graduação, aluno e suspensão no navegador.
 - **Armadilha dos testes:** o seed tem um aluno de "17 anos e 364 dias". No dia seguinte ao `npm run db:reset` ele faz 18 e a jornada P3 do portal falha: não é defeito, é só refazer o seed.
 - **O servidor de teste caiu mais uma vez** (23/12, conexão recusada no meio de uma jornada, sem erro no registro); a repetição passou. Causa ainda não descoberta.
+- **23/12/2026 (madrugada):** "Pode mergear o #34": PR #34 (foto na academia suspensa e nome atual no certificado) mergeado (`3bc26cb`), CI verde.
