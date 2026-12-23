@@ -458,7 +458,7 @@ Contrato `docs/sprints/sprint-09/CONTRACT_09A.md`; revisões e as decisões da r
 | Vencimento | Padrão no dia seguinte ao fim do teste (até 28); fatura gerada depois do dia de vencimento vence em hoje + 7 dias |
 | Fatura cancelada | Não trava o mês: dá para emitir de novo |
 | Plano | Só a versão atual pode ser escolhida; na 09a todos os planos incluem todos os recursos (a tela diz isso) e o Elite soma o suporte prioritário |
-| LGPD na suspensa | Os cinco pedidos de titular continuam funcionando; descartar spam não |
+| LGPD na suspensa | Os seis pedidos de titular continuam funcionando; descartar spam não |
 | Autor apagado | Os registros imutáveis aceitam só o autor indo para nulo quando a conta é apagada (vale também para `lead_events` e `student_status_events`) |
 | Histórico do dono | Sem linha vazia nem linha dupla da suspensão; motivo da suspensão com o rótulo |
 | Relógio de teste | `private.platform_today()` aceita `beltflow.test_today` só em sessões `postgres`/`supabase_admin` (pgTAP e scripts); a API nunca usa |
@@ -546,7 +546,7 @@ Detalhes em `docs/sprints/SPRINT_10B.md`.
 | Arquivos do Storage | Fora do backup do banco; no piloto, baixar pelo painel uma vez por mês; rotina automática depois |
 | Logotipo dos e-mails | PNG de 400 px gerado do SVG oficial (a exportação PNG de `brand/exports/png/` estava quebrada; refeita em 22/12/2026 com `npm run brand:png`) |
 
-## Revisão geral antes do piloto (decisões tomadas sem o fundador, 22/12/2026, **para o fundador confirmar**)
+## Revisão geral antes do piloto (decisões tomadas sem o fundador, 22/12/2026, **confirmadas pelo fundador no mesmo dia**)
 O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir permissão para nada"). Relatório e a tabela dos achados: `docs/sprints/PRE_PILOT_REVIEW.md`. **As que mudam o que o mestre e a equipe veem** vêm primeiro.
 
 | # | Tema | Decisão | Por quê | Se você disser não |
@@ -605,12 +605,12 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 | Corrigir o parentesco | Desfaz a conferência daquele vínculo: no portal, a pessoa deixa de ver aquele aluno até a academia conferir de novo |
 | Graus na branca e nas infantis | De 0 a 10 em todo formulário, o limite do banco. O app aceitava só 4, e a ficha importada com 5 graus travava |
 | Cópias de segurança no computador do fundador | Prazo **proposto** de 30 dias (`docs/OPERATIONS.md`) |
-| Academia suspensa | Não dá para tirar a foto (continua como a 09a decidiu), e desvincular o único responsável legal de um menor ativo ou com foto exige reativar antes |
+| Academia suspensa | Dá para tirar a foto, mas não enviar nem trocar (P7, decidida em 22/12/2026). Desvincular o único responsável legal de um menor **ativo** exige reativar antes; de um menor com foto, basta tirar a foto |
 | Exportação | A tela e o LEIAME listam tudo o que não vai no arquivo; CSV novo fica para você decidir. A hora dos arquivos usa o fuso da academia, nunca o do servidor |
 | Quarentena do site | "Descartar todos" não é pedido de titular e segue a regra de somente leitura da suspensa. Apagar **um** interessado e desvincular responsável continuam valendo |
 | Ligação errada com um plano | Anula-se, não se apaga nem se edita: a linha fica com quem, quando e motivo. Só sem mensalidade viva, para nenhum valor cobrado ou recebido apontar para uma ligação anulada. Anular não reabre o plano que a troca encerrou |
 | Último dia de um plano encerrado | Só se antecipa, nunca para antes de um mês já cobrado. Para o aluno ficar mais tempo, liga-se de novo a partir do dia seguinte. A tela só oferece a correção no último plano encerrado e sem plano atual, para não abrir um mês sem plano no meio. As datas continuam sem teto: dá para agendar uma troca mais à frente |
-| Nome que assina o certificado | Continua sendo a cópia do dia da graduação (P3). O nome aparece antes de aprovar e de confirmar. Para corrigir um nome errado: acertar a ficha em Professores, anular a graduação e aprovar de novo |
+| Nome que assina o certificado | O nome atual da ficha da mesma pessoa, também nos já emitidos (P3, decidida em 22/12/2026). O nome aparece antes de aprovar e de confirmar. Para corrigir um nome errado, o dono acerta a ficha em Professores |
 | Certificado com o serviço de arquivos fora do ar | Abre uma página pedindo para tentar em alguns minutos, em vez de sair sem o logotipo da academia |
 | Data da graduação no passado | Os destinos, a idade e os selos são os daquela data. O botão espera a conferência; sem resposta, avisa e deixa seguir, e o banco confere no envio |
 | Parentesco na planilha | Vale só para quem está na coluna "Responsável". Quem vem das colunas da mãe ou do pai entra como "Responsável legal": o parentesco de uma pessoa não vai para a ficha com o nome ou o telefone de outra |
@@ -630,7 +630,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 | Funções abertas pela API | A lista esperada é um arquivo do repositório (`docs/SECURITY_ADVISOR.md`), gerado do banco. O CI compara a cada PR: função aberta por engano aparece pelo nome, e função nova pede regravar o arquivo |
 | Função nova que grava | Só passa no CI com um teste em que alguém de outra academia é recusado. Quem cobra é o catálogo do banco, não a lembrança de quem escreveu |
 
-**Perguntas que ficaram para você** (nada foi feito; o app segue como está):
+**Perguntas que ficaram para você** (P3 e P7 foram decididas e feitas em 22/12/2026, ver "Decisões do fundador de 22/12/2026"; nas outras, o app segue como está):
 | # | Pergunta | Hoje | Minha recomendação |
 |---|---|---|---|
 | P1 | **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum | Nada | Aceite na tela do convite, com o texto do advogado. No piloto, em papel |
@@ -641,7 +641,7 @@ O fundador autorizou seguir sem perguntar ("siga todo o trabalho! sem me pedir p
 | P6 | **Mais arquivos na exportação** (campeonatos, avisos, histórico) | A tela e o LEIAME dizem o que não vai | Depois do piloto, se a academia pedir |
 | P7 | **Tirar a foto de um aluno com a academia suspensa.** Pode ser um pedido do responsável (LGPD) | Recusado; a equipe BeltFlow precisa reativar antes | Aceitar **só a remoção** da foto na suspensa, como já acontece com desvincular o responsável. Mudança pequena no banco |
 
-## Sprint 10d — Turma, plano e faixa a partir da planilha (decisões tomadas sem o fundador, 22/12/2026, **para o fundador confirmar**)
+## Sprint 10d — Turma, plano e faixa a partir da planilha (decisões tomadas sem o fundador, 22/12/2026, **confirmadas pelo fundador no mesmo dia**)
 O fundador foi dormir com "siga todo o trabalho! sem me pedir permissão para nada", depois de ler que esta sprint seguiria com as opções recomendadas no plano (`docs/sprints/SPRINT_10D_PLAN.md`). Relatório: `docs/sprints/SPRINT_10D.md`.
 
 | # | Tema | Decisão | Por quê | Se você disser não |
@@ -678,3 +678,17 @@ Da **importação**:
 | Desconto e bolsa | A tela lista quem tem valor diferente do preço do plano. Antes de gerar as mensalidades, anule a ligação na ficha e ligue de novo com o desconto |
 | Administrador | Importa turma, faixa e datas. Plano, só o dono liga |
 | Grau sem data | A data do último grau só entra se o grau da planilha for igual ao da ficha |
+
+## Decisões do fundador de 22/12/2026 (fim da tarde)
+| Assunto | Decisão |
+|---|---|
+| R1 a R19 e D-10d-1 a D-10d-9 | **"Confirmo todas"** |
+| P7, foto com a academia suspensa | **Liberar só a remoção.** Dono, administrador e professor tiram a foto; enviar e trocar continuam recusados. O arquivo só pode ser apagado depois que nenhum aluno usa a foto |
+| P3, nome no certificado | **Usar o nome atual da ficha da mesma pessoa**, também nos certificados já emitidos, com a faixa e o grau do dia |
+| Legenda do carrossel de 23/12 | A frase "Foi ouvindo um mestre falar dessas perguntas que a BeltFlow começou" é verdadeira e fica |
+
+**Escolhas técnicas para cumprir a P3** (migration `20270101001300`):
+- A "mesma pessoa" é a mesma conta que aprovou, pela ficha ligada ao acesso dela, ativa ou não. Nunca pela semelhança do nome. Sem ficha ligada, vale o nome gravado no dia.
+- O retrato do certificado e o histórico da graduação não mudam. O nome é trocado na leitura: no PDF da equipe, no do portal e na lista "Certificados por data". A ficha do aluno e a linha do tempo do portal são o histórico e continuam com o nome do dia.
+- **Só o dono** troca o nome ou o acesso da ficha de quem já aprovou alguma graduação, mesmo que a pessoa não aprove mais. Sem isso, o administrador poderia mudar a assinatura de certificados antigos. Faixa, grau e "ativa" continuam com o administrador.
+- **Quem saiu da equipe:** a ficha guarda a ligação com o acesso antigo, e o dono ainda corrige o nome. Antes, salvar a ficha desfazia a ligação, e o certificado voltaria ao nome do dia. Se o dono escolher "Sem acesso ao painel", ou se a **conta** da pessoa for apagada no painel do Supabase, vale de novo o nome gravado no dia.

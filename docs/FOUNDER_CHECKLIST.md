@@ -20,15 +20,11 @@
 
 ## O que decidir comigo
 
-- **As decisões tomadas sem você**, em `docs/DECISIONS.md` (revisão geral antes do piloto e Sprint 10d). Se alguma não servir, eu mudo.
-- **Sete perguntas que a revisão deixou para você** (`docs/DECISIONS.md`, P1 a P7). Nenhuma trava o piloto. Diga só as que quer mudar; nas outras, vale a minha sugestão:
+- **Cinco perguntas que a revisão deixou para você** (`docs/DECISIONS.md`; as outras duas, foto e nome no certificado, você já respondeu). Nenhuma trava o piloto. Diga só as que quer mudar; nas outras, vale a minha sugestão:
   1. **Termos para a equipe.** Professor e recepção criam conta sem ver termo nenhum. Sugestão: em papel no piloto; o aceite na tela do convite, quando o advogado mandar o texto.
   2. **Desfazer uma importação inteira.** Não existe. Sugestão: importar três alunos primeiro, conferir, e fazer o "desfazer" depois do piloto.
-  3. **Nome que assina o certificado.** Fica como era no dia da graduação, regra que você aprovou. Corrigir a ficha do professor não muda os antigos. Sugestão: passar a usar o nome atual, com a faixa e o grau do dia.
-  4. **Sistema mensal de graus infantis**, o terceiro que a IBJJF sugere. Sugestão: perguntar ao mestre se ele usa.
-  5. **Novo aceite quando os termos do portal mudarem.** Sugestão: decidir com o advogado.
-  6. **Campeonatos, avisos e histórico na exportação.** Hoje a tela diz que não vão. Sugestão: depois do piloto, se a academia pedir.
-  7. **Tirar a foto de um aluno com a academia suspensa.** Hoje é recusado, e pode ser um pedido do responsável. Sugestão: aceitar só a remoção. É uma mudança pequena.
+  3. **Sistema mensal de graus infantis**, o terceiro que a IBJJF sugere. Sugestão: perguntar ao mestre se ele usa.
+  4. **Novo aceite quando os termos do portal mudarem.** Sugestão: decidir com o advogado.
+  5. **Campeonatos, avisos e histórico na exportação.** Hoje a tela diz que não vão. Sugestão: depois do piloto, se a academia pedir.
 - **Prazo das cópias de segurança** no seu computador: propus 30 dias. O disco dele é cifrado (BitLocker)? O advogado vai perguntar.
 - **Apagar uma academia inteira**, quando um contrato terminar: ainda não existe ferramenta para isso. Sugestão: fazer depois do piloto. Se o piloto acabar antes, faço com você, passo a passo, com uma cópia antes.
-- **Legenda do carrossel de 23/12:** a frase "Foi ouvindo um mestre falar dessas perguntas que a BeltFlow começou" é verdade? Se não, há uma versão neutra.
