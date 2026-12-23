@@ -355,7 +355,7 @@ export async function removePhotoAction(
   const id = uuidSchema.safeParse(studentId);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   const supabase = await createClient();
-  // Limpar é sempre permitido (inclusive para menor sem responsável legal). A RPC devolve o
+  // Limpar é sempre permitido (inclusive para menor sem responsável legal e na academia suspensa). A RPC devolve o
   // caminho que estava gravado; só depois disso a policy deixa apagar o arquivo.
   const { data: previous, error } = await supabase.rpc("set_student_photo", {
     p_student_id: id.data,
@@ -536,12 +536,12 @@ export async function unlinkGuardianAction(
     };
   }
   if (error?.message === "minor_photo_requires_guardian") {
-    // Idem: a mensagem padrão é a de quem está enviando a foto. Suspensa, a academia não remove a
-    // foto nem vincula outro responsável; quem destrava é a equipe BeltFlow.
+    // Idem: a mensagem padrão é a de quem está enviando a foto. Tirar a foto vale também com a
+    // academia suspensa.
     return {
       status: "error",
       message:
-        "Este é o único responsável legal de um aluno menor com foto. Remova a foto do aluno antes de desvincular. Se a academia estiver suspensa, fale com a equipe BeltFlow.",
+        "Este é o único responsável legal de um aluno menor com foto. Remova a foto do aluno antes de desvincular.",
     };
   }
   if (error) return { status: "error", message: translateDbError(error) };

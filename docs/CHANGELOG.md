@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado — Foto na academia suspensa e nome no certificado
+> 22/12/2026. Decisões do fundador (P3 e P7) em `docs/DECISIONS.md`. Migration `20270101001300_photo_removal_and_approver_name.sql`.
+### Mudou
+- **Certificado:** o nome de quem aprovou acompanha a ficha em Professores, também nos já emitidos. A faixa e o grau continuam os do dia.
+- **Foto do aluno:** com a academia suspensa, dá para tirar a foto (pedido do titular). Enviar e trocar continuam bloqueados.
+- **Ficha de quem já aprovou graduações:** só o dono troca o nome ou o acesso ao painel.
+- **Ficha de quem saiu da equipe:** salvar não desfaz mais a ligação com o acesso antigo.
+- **PDF que não sai** por causa de um nome: a mensagem agora cita também o de quem aprovou.
+
 ## Não lançado — Sprint 10d: turma, plano e faixa pela planilha
 > 22/12/2026. Relatório: `docs/sprints/SPRINT_10D.md`. Decisões D-10d-1 a D-10d-9 em `docs/DECISIONS.md`.
 ### Adicionado

@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #32) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #33) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | R1 a R19, D-10d-1 a D-10d-9 e as perguntas P1 a P7, em `docs/DECISIONS.md`. Nenhuma trava o piloto |
+| Decisões para confirmar | Nenhuma: R1 a R19 e D-10d-1 a D-10d-9 confirmadas em 22/12/2026 ("Confirmo todas"), e P3 e P7 decididas e feitas. Ficam as perguntas P1, P2, P4, P5 e P6, em `docs/DECISIONS.md`; nenhuma trava o piloto |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, apagar uma academia inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Trabalho local, sem push:** branch `docs/memory-pr32` (sai do `develop` em `fef5903`): pacote do advogado em `docs/legal/lawyer/`, inventário de dados atualizado e esta memória. Espera o "pode" para enviar.
+**Trabalho local, sem push:** branch `feature/photo-removal-and-approver-name` (sai do `develop` em `eaa3f43`): foto na academia suspensa (P7), nome atual no certificado (P3), migration `20270101001300` e esta memória. Espera o "pode" para enviar. Relatório curto na seção 12.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -54,7 +54,7 @@
 
 ### 0.3b Carrosséis e vídeos (outra sessão, `feature/social-kit`)
 - Pasta `C:\Users\lucas\beltflow-social`, commits só locais. A sessão "Integrar o manual social do Instagram" cuida disso.
-- **Carrossel de 23/12:** pronto em `C:\Users\lucas\Downloads\CARROSSEL 23-12 - FIXAR`. Falta o fundador confirmar a frase da legenda: "Foi ouvindo um mestre falar dessas perguntas que a BeltFlow começou"; a versão neutra é "Foi de uma conversa com um mestre que a BeltFlow começou". Quem publica é ele.
+- **Carrossel de 23/12:** pronto em `C:\Users\lucas\Downloads\CARROSSEL 23-12 - FIXAR`. A frase da legenda ("Foi ouvindo um mestre falar dessas perguntas que a BeltFlow começou") foi confirmada pelo fundador em 22/12. Quem publica é ele.
 - **Skill `beltflow-historinha`:** teasers animados com o Beltinho, de 10 a 60 segundos.
 - **Teaser "De quem é esse chinelo?" (15 s):** guia em `C:\Users\lucas\Downloads\TEASER 2 - CHINELO\GUIA.pdf`. O fundador gera as 7 imagens, começando pelo chinelo com teia e a aranhinha, e manda para conferir naquela sessão.
 - Quando essa branch for para o `develop`, pode dar conflito neste arquivo: vale a versão do `develop`, mais o que for de social.
@@ -147,7 +147,7 @@
 - **Branch:** `feature/sprint-10d-batch-enrollment` (a mesma da revisão). Plano `docs/sprints/SPRINT_10D_PLAN.md`, contrato `docs/sprints/sprint-10d/CONTRACT_10D.md`, relatório `docs/sprints/SPRINT_10D.md`.
 - **O que faz:** a planilha aceita Turma, Plano, Vencimento, "Na faixa desde" e "Último grau em"; a etapa "Turmas e planos" liga cada nome uma vez; reenviar completa só o que falta; a tela **Graduações → Conferir faixas** confirma até 50 alunos de uma vez, marcados um a um pelo mestre.
 - **Banco:** `20270101001000_starting_belt_batch.sql` (tabela `student_declared_belt_dates`, `starting_belt_queue`, `confirm_starting_belts`) e `20270101001100_import_classes_plans.sql` (`import_students` com turma, plano e datas). pgTAP 60 e 61.
-- **Decisões:** D-10d-1 a D-10d-9 (`docs/DECISIONS.md`), para o fundador confirmar.
+- **Decisões:** D-10d-1 a D-10d-9 (`docs/DECISIONS.md`), confirmadas em 22/12/2026.
 - **Medido:** a planilha do teste (6 alunos) leva no máximo 12 toques fixos mais um por aluno; mil linhas em 2 a 3 s na mediana, com uma gravação isolada de 12 s sem causa achada. Repetir na nuvem (10b-2).
 - **Pendências pequenas:** apagar uma academia inteira não tem ferramenta; três avisos de estrutura do axe (relatório da revisão).
 
@@ -158,7 +158,7 @@
 2. **Advogado:** A mensagem pronta e os três anexos em Word estão em `docs/legal/lawyer/` (`MESSAGE.md`). Origem: `docs/legal/DATA_INVENTORY.md`, textos do portal, ciência do cadastro, aviso do site e termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`).
 3. **Mestre:** data do primeiro dia, planilha, regras de graduação, números de hoje e qual celular ele e os professores usam (iPhone com iOS 16.4 ou mais novo).
 4. **Data da subida**, com 3 a 4 horas livres. Perto dela: Supabase (duas organizações, uma Pro e uma Free), Vercel Pro e repositório privado.
-5. **Decisões:** confirmar R1 a R19 e D-10d-1 a D-10d-9; responder P1 a P7 (`docs/DECISIONS.md`). As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
+5. **Decisões:** responder P1, P2, P4, P5 e P6 (`docs/DECISIONS.md`); nas que ele não mudar, vale a sugestão. R1 a R19 e D-10d-1 a D-10d-9 foram confirmadas em 22/12. As anteriores ele já confirmou em 21/12 ("Confirmo todas", `docs/PENDING_DECISIONS.md`).
 6. **LGPD:** prazo de 30 dias das cópias, se o disco do computador é cifrado, e se as maquetes de `docs/design/referencias-v2/` não mostram pessoas reais.
 7. **Marca e Instagram:** foto de perfil, resposta do direct e as duas frases de LGPD (`brand/social/instagram/PERFIL.md`); exemplos dos próximos modelos de certificado; destino dos arquivos pesados do Beltinho.
 8. **Fora da BeltFlow:** Habblaud (`npm run mod:install` e `codex:install` em `C:\Users\lucas\habblaud`); o Claude não roda, porque mexe em permissões.
@@ -298,7 +298,7 @@
   - `instructors`: com ou sem acesso; ligação só a membro owner, admin ou instructor da mesma academia.
 - **RPCs da Sprint 02 (14):**
   - `create_student`, `update_student`, `change_student_status`, `set_student_archived`;
-  - `set_student_photo`: devolve o caminho anterior; exige caminho `academia/aluno/<uuid>.jpg` com o objeto existente; menor precisa de responsável legal;
+  - `set_student_photo`: devolve o caminho anterior; tirar a foto vale também na academia suspensa (`20270101001300`); exige caminho `academia/aluno/<uuid>.jpg` com o objeto existente; menor precisa de responsável legal;
   - `add_student_note`;
   - `create_guardian`, `update_guardian`, `link_guardian`, `unlink_guardian`, **`create_and_link_guardian`** (atômica);
   - `save_instructor`, `update_academy_settings`, **`student_status_reasons`**.
@@ -600,3 +600,12 @@
 - **22/12/2026 (fim da tarde):** "Segue o trabalho": ensaio no computador das partes da 10b-2 que não dependem da nuvem, tudo verde (tabela em `docs/sprints/SPRINT_10B.md`). Dois consertos: o total no fim do `restore-local.mjs` e o texto do `PR_MAIN.md`. Não sobrou pendência de código que valha mexer antes do piloto.
 - **22/12/2026 (fim da tarde):** "Pode mergear o #32": PR #32 (ensaio do dia da subida) mergeado (`fef5903`), CI verde.
 - **22/12/2026 (fim da tarde):** "Pode escrever": pacote do advogado em `docs/legal/lawyer/`: mensagem (WhatsApp e e-mail) e três anexos em Word, gerados por `build.mjs` a partir dos documentos e dos textos do app. O inventário ganhou a tabela `student_declared_belt_dates` da 10d, que faltava, e as contagens foram conferidas no banco. Mudou um texto legal ou o inventário: rode o `build.mjs` de novo antes de mandar. Quem envia é o fundador.
+- **22/12/2026 (fim da tarde):** "Pode mergear o #33": PR #33 (pacote do advogado e inventário atualizado) mergeado (`eaa3f43`), CI verde.
+- **22 e 23/12/2026:** "Siga o trabalho": o fundador confirmou R1 a R19 e D-10d-1 a D-10d-9, confirmou a frase da legenda e decidiu P3 e P7, feitas na `feature/photo-removal-and-approver-name` (migration `20270101001300`):
+  - com a academia suspensa, a equipe **tira** a foto do aluno; enviar e trocar continuam recusados;
+  - o certificado sai com o **nome atual da ficha** de quem aprovou, também os já emitidos (`certificate_approver_names`, `private.current_approver_name`); retrato, histórico, faixa e grau não mudam;
+  - só o dono troca o nome ou o acesso da ficha de quem **já aprovou**; a ficha de quem saiu da equipe mantém a ligação com o acesso antigo;
+  - um revisor separado achou que, para quem saiu, o nome não se corrigia e salvar a ficha desfazia a ligação: corrigido no banco e na tela, com teste.
+  - verificação: 4.558 asserções pgTAP, as 1.052 sabotagens e as 284 mutações pegas, unitários, tipos, lint e build verdes, e as jornadas de certificado, portal, graduação, aluno e suspensão no navegador.
+- **Armadilha dos testes:** o seed tem um aluno de "17 anos e 364 dias". No dia seguinte ao `npm run db:reset` ele faz 18 e a jornada P3 do portal falha: não é defeito, é só refazer o seed.
+- **O servidor de teste caiu mais uma vez** (23/12, conexão recusada no meio de uma jornada, sem erro no registro); a repetição passou. Causa ainda não descoberta.

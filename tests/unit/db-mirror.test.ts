@@ -1399,6 +1399,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
     revoke_certificate: "graduationApproverRole",
     // Lista de certificados: dono, admin e professor (o financeiro não, D-S4-13).
     certificate_candidates: "seeCertificates",
+    certificate_approver_names: "seeCertificates",
     // Modelo do certificado: só o dono (D-S6-3). set_degree_certificates é só do Super Admin.
     save_certificate_settings: "editCertificateSettings",
     // Sprint 06b. Histórico de alterações e as pessoas do filtro: só o dono (D-S6-4).
@@ -3536,7 +3537,7 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
     for (const rpc of Object.keys(EXCEPTIONS)) expect(publicWriters, rpc).toContain(rpc);
   });
 
-  it("só os cinco pedidos de titular usam a porta sem o guarda (BD-B7)", () => {
+  it("só os seis pedidos de titular usam a porta sem o guarda (BD-B7)", () => {
     const privacy = [...functions]
       .filter(
         ([name, sql]) =>
@@ -3549,8 +3550,13 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
       "revoke_portal_access",
       "revoke_portal_invitation",
       "set_contact_opt_out",
+      "set_student_photo",
       "unlink_guardian",
     ]);
+    // A foto: a porta do titular só para tirar; enviar ou trocar passa pelo guarda.
+    expect(fn("public.set_student_photo")).toMatch(
+      /if\s+p_path\s+is\s+null\s+then\s+perform\s+private\.require_privacy_role\([^;]*;\s*else\s+perform\s+private\.require_role\(/i,
+    );
     expect(fn("private.require_privacy_role")).toMatch(/raise\s+exception\s+'forbidden'/i);
     expect(fn("private.require_privacy_role")).not.toMatch(/require_writable_academy/i);
   });
@@ -3579,7 +3585,6 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
   it.each([
     ["public.academies", "academies_update"],
     ["storage.objects", "student_photos_insert"],
-    ["storage.objects", "student_photos_delete"],
     ["storage.objects", "academy_assets_insert"],
     ["storage.objects", "academy_assets_delete"],
   ])("a policy de escrita direta %s:%s chama o guarda depois do papel", (table, name) => {
@@ -3592,6 +3597,13 @@ describe("guarda de escrita da academia suspensa (Sprint 09a)", () => {
       ) ?? [];
     expect(clauses.length, `${name}: sem USING nem WITH CHECK`).toBeGreaterThan(0);
     expect(guarded.length, `${name}: cláusula sem o guarda`).toBe(clauses.length);
+  });
+
+  it("apagar arquivo de foto não chama o guarda: exige o papel e que nenhum aluno use a foto", () => {
+    const sql = policy("storage.objects", "student_photos_delete");
+    expect(sql).not.toMatch(/require_writable_academy/i);
+    expect(sql).toMatch(/and\s+private\.has_academy_role\(/i);
+    expect(sql).toMatch(/and\s+not\s+private\.is_current_student_photo\(name\)/i);
   });
 
   it("as tabelas da cobrança não têm grant direto nem policy (leitura e escrita só pelas funções)", () => {

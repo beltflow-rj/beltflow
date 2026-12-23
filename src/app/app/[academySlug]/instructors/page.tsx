@@ -171,14 +171,20 @@ export default async function InstructorsPage({
                               belt: i.belt ?? "",
                               // Grau 0 no banco é "sem grau".
                               degree: i.degree ? String(i.degree) : "",
-                              membershipId: i.membershipId && accessLabel ? i.membershipId : "",
+                              membershipId: i.membershipId ?? "",
                               active: i.active,
                             }}
-                            // Opções: acessos livres + o acesso que já é deste professor.
-                            members={members.filter(
-                              (m) => !linked.has(m.id) || m.id === i.membershipId,
-                            )}
-                            // Vínculo com acesso que saiu da lista (suspenso, removido ou agora Financeiro).
+                            // Opções: acessos livres + o acesso que já é deste professor, mesmo o que saiu
+                            // da lista (suspenso, removido ou agora Financeiro): sem ele, salvar a ficha
+                            // desfaria a ligação, e os certificados voltariam ao nome do dia.
+                            members={[
+                              ...(i.membershipId && !accessLabel
+                                ? [{ id: i.membershipId, label: accessText(i.membershipId) }]
+                                : []),
+                              ...members.filter(
+                                (m) => !linked.has(m.id) || m.id === i.membershipId,
+                              ),
+                            ]}
                             staleLink={Boolean(i.membershipId) && !accessLabel}
                           />
                         </div>

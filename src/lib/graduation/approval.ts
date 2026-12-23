@@ -446,7 +446,7 @@ export function approverProfileHelp(role: AcademyRole): string {
 
 /**
  * O que fazer antes de gravar se o nome de quem assina estiver errado: o registro guarda a cópia do
- * dia (S4-SEC-01), e corrigir a ficha depois não muda o histórico nem o certificado.
+ * dia (S4-SEC-01), e corrigir a ficha depois muda só o nome no certificado, não o histórico.
  */
 export function signerHelp(role: AcademyRole): string {
   return role === "owner"

@@ -47,8 +47,8 @@ describe("unlinkGuardianAction", () => {
     expect(state.status).toBe("error");
     expect(state.message).not.toBe(translateDbError({ message: "minor_photo_requires_guardian" }));
     expect(state.message).toContain("Remova a foto do aluno antes de desvincular.");
-    // Na suspensa o banco também recusa remover a foto: a saída é a equipe BeltFlow.
-    expect(state.message).toMatch(/suspensa, fale com a equipe BeltFlow\.$/);
+    // Tirar a foto vale também na suspensa: não é preciso chamar a equipe BeltFlow.
+    expect(state.message).not.toContain("suspensa");
     expect(mocks.revalidated).toEqual([]);
   });
 

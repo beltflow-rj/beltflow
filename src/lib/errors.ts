@@ -136,7 +136,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   subscription_has_invoices:
     "Este plano já tem mensalidade gerada depois dessa data. Escolha uma data dentro do último mês cobrado ou cancele a mensalidade antes.",
   approver_profile_owner_only:
-    "Só o dono pode mudar a ficha de quem aprova graduações (o dono e os professores com a marca).",
+    "Só o dono pode mudar a ficha de quem aprova graduações, e o nome e o acesso de quem já aprovou alguma.",
   // Sprint 06a — certificados
   certificate_not_eligible:
     "Esta graduação não gera certificado. Só a troca de faixa gera; o grau gera só se a academia pediu isso à BeltFlow. Graduação anulada não gera.",
@@ -361,10 +361,10 @@ export const GENERIC_ERROR = "Não foi possível concluir a ação. Tente de nov
  * letra que a fonte do certificado não desenha (CertificateGlyphError, src/lib/certificates/render.ts).
  */
 export const CERTIFICATE_GLYPH_ERROR =
-  "Não foi possível gerar o PDF: algum nome ou texto do certificado tem um caractere que a fonte não tem. Revise a grafia (o nome do aluno, da academia ou o texto do modelo) e tente de novo.";
+  "Não foi possível gerar o PDF: algum nome ou texto do certificado tem um caractere que a fonte não tem. Revise a grafia (o nome do aluno, de quem aprovou, da academia ou o texto do modelo) e tente de novo.";
 
 export const CERTIFICATE_LAYOUT_ERROR =
-  "Não foi possível gerar o PDF: algum nome ou texto do certificado não coube no modelo. Encurte o texto do modelo ou revise a grafia e tente de novo.";
+  "Não foi possível gerar o PDF: algum nome ou texto do certificado não coube no modelo. Encurte o texto do modelo ou revise os nomes do aluno e de quem aprovou e tente de novo.";
 
 /** A ação nem chegou a uma resposta do servidor (sem conexão, servidor fora, tempo esgotado). */
 export const NETWORK_ERROR =

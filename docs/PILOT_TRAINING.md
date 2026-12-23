@@ -13,7 +13,7 @@ Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe e
 ## 1. Mestre (dono)
 A ordem importa: cada passo usa o anterior.
 1. **Configurações:** telefone, cidade, UF e fuso da academia, e a regra de graduação.
-2. **Professores:** a ficha dele, com faixa e grau, e o nome dele em "Acesso ao painel". Sem essa ligação ele não aprova graduação. Confira com ele a grafia do nome **antes da primeira aprovação**: é o que sai impresso na assinatura dos certificados, e não muda depois.
+2. **Professores:** a ficha dele, com faixa e grau, e o nome dele em "Acesso ao painel". Sem essa ligação ele não aprova graduação. Confira com ele a grafia do nome **antes da primeira aprovação**: é o que sai impresso na assinatura dos certificados. Se passar errado, o dono corrige a ficha, e os já emitidos passam a sair certos (o que já foi impresso ou baixado, não).
 3. **Turmas** e horários.
 4. **Financeiro → Planos.**
 5. **Alunos → Importar planilha:**

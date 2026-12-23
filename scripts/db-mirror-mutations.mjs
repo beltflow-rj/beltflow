@@ -69,6 +69,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101000910_privacy.sql",
   "supabase/migrations/20270101000920_graduation_rules.sql",
   "supabase/migrations/20270101001100_import_classes_plans.sql",
+  "supabase/migrations/20270101001300_photo_removal_and_approver_name.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -121,7 +122,8 @@ const MIGRATIONS = [
 // M42, M43 e P03 mutam a versão em vigor, nela. SQLROLL recria
 // portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQL10DI
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
-// guardas dos registros e a conversão (G20, C12, L04); SQLGRAD, step_criteria (G32).
+// guardas dos registros e a conversão (G20, L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
+// certificate_candidates e set_student_photo (C12, C25).
 const [
   SQL,
   SQL04,
@@ -164,6 +166,7 @@ const [
   SQLPRIV,
   SQLGRAD,
   SQL10DI,
+  SQLPHOTO,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -638,9 +641,15 @@ const MUTATIONS = [
   ],
   [
     "C12 candidatos (versão em vigor) sem o professor",
-    SQLPRIV,
-    "certifiable boolean)\nlanguage plpgsql stable security definer set search_path = ''\nas $$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]",
-    "certifiable boolean)\nlanguage plpgsql stable security definer set search_path = ''\nas $$\nbegin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]",
+    SQLPHOTO,
+    "begin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_from is null",
+    "begin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_from is null",
+  ],
+  [
+    "C25 a suspensa também troca a foto",
+    SQLPHOTO,
+    "  if p_path is null then\n    -- Pedido de titular",
+    "  if true then\n    -- Pedido de titular",
   ],
   [
     "C13 contador aberto à API",

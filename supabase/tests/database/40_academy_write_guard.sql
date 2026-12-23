@@ -115,8 +115,11 @@ select is((select array_agg(schemaname || '.' || tablename || '.' || policyname 
            where schemaname in ('public', 'storage') and cmd <> 'SELECT'
              and coalesce(qual, '') || coalesce(with_check, '') !~ 'require_writable_academy'
              and coalesce(qual, '') || coalesce(with_check, '') !~ 'is_platform_admin'
-             and (schemaname, tablename, policyname) <> ('public', 'profiles', 'profiles_update_self')),
-  null::text[], 'A9: toda policy de escrita em public e storage chama o guarda (salvo as só da plataforma e a da própria conta)');
+             and (schemaname, tablename, policyname) not in (
+               ('public', 'profiles', 'profiles_update_self'),
+               -- P7 (LGPD): o arquivo de uma foto que ninguém usa mais sai também na suspensa (63_photo_removal...).
+               ('storage', 'objects', 'student_photos_delete'))),
+  null::text[], 'A9: toda policy de escrita em public e storage chama o guarda (salvo as só da plataforma, a da própria conta e a de apagar foto sem uso)');
 select is((select array_agg(o.oid::regprocedure::text order by o.oid::regprocedure::text) from writer_order o
            where o.s = 'public' and o.guard_at is not null and o.write_at is not null and o.write_at < o.guard_at
              and o.oid not in (select fn::oid from guard_exceptions)),
@@ -124,8 +127,9 @@ select is((select array_agg(o.oid::regprocedure::text order by o.oid::regprocedu
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public'
              and regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') ~ 'private\.require_privacy_role\s*\('),
-  array['delete_lead', 'revoke_portal_access', 'revoke_portal_invitation', 'set_contact_opt_out', 'unlink_guardian'],
-  'A11 (BD-B7): só os cinco pedidos de titular usam a porta sem o guarda (e todos estão nas exceções)');
+  array['delete_lead', 'revoke_portal_access', 'revoke_portal_invitation', 'set_contact_opt_out', 'set_student_photo',
+        'unlink_guardian'],
+  'A11 (BD-B7): só os seis pedidos de titular usam a porta sem o guarda (set_student_photo, só para tirar a foto)');
 select ok((select p.prosrc !~ 'require_writable_academy' and p.prosrc ~ 'raise exception ''forbidden'''
            from pg_proc p where p.oid = 'private.require_privacy_role(uuid, public.academy_role[])'::regprocedure)
           and exists (select 1 from writers w where w.oid = 'public.audit_feed(uuid, date, date, uuid, text, text)'::regprocedure),

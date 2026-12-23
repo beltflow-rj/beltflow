@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001200`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001300`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 1
@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 153
+## Funções abertas a quem entrou: 154
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -34,6 +34,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.cancel_invoice(p_invoice_id uuid, p_reason text)`
 - `public.cancel_platform_invoice(p_invoice_id uuid, p_reason text)`
 - `public.cancel_session(p_session_id uuid, p_reason text)`
+- `public.certificate_approver_names(p_academy_id uuid, p_certificate_ids uuid[])`
 - `public.certificate_candidates(p_academy_id uuid, p_from date, p_to date, p_student_id uuid)`
 - `public.change_member_role(p_membership_id uuid, p_role public.academy_role)`
 - `public.change_student_status(p_student_id uuid, p_to public.student_status, p_reason text)`
