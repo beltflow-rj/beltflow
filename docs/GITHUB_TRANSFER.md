@@ -2,7 +2,9 @@
 
 > Pedido do fundador em 23/12/2026. **Nada foi transferido ainda.** Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
 
-> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). Falta ele assinar o Pro e **apagar o repositório `beltflow` vazio que criou nela**: com o mesmo nome lá, o GitHub recusa a transferência. Apagar só o de `beltflow-rj`, nunca o `vertionstack-art/beltflow`.
+> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). O repositório vazio que ele tinha criado nela foi apagado, e o nome `beltflow` está livre lá. **Falta transferir (passos 3 e 4).** Nunca apagar o `vertionstack-art/beltflow`: a transferência já o tira de lá.
+>
+> **Conta gratuita por enquanto** (decisão dele: "vamos usar gratuita a conta do github por enqaunto"). Ele foi avisado da regra da conta única, abaixo. Na gratuita, dá para proteger as branches só com o repositório público. O Pro entra **antes** de tornar o repositório privado, o que vem antes de qualquer dado de aluno.
 
 ## Antes de criar a conta: uma regra do GitHub
 Os termos do GitHub (seção B.3) permitem **só uma conta gratuita por pessoa ou empresa**, e o fundador já tem uma. Dois caminhos ficam dentro da regra:
@@ -27,7 +29,7 @@ O plano Pro já estava na lista do piloto (`docs/FOUNDER_CHECKLIST.md`, item 8).
 ## Passo a passo
 
 ### Preparar
-1. **Você:** criar a conta com o e-mail da BeltFlow, ligar a verificação em duas etapas, guardar os códigos de recuperação fora do computador e assinar o Pro. Mandar ao Claude só o **nome de usuário**.
+1. **Você:** criar a conta com o e-mail da BeltFlow, ligar a verificação em duas etapas, guardar os códigos de recuperação fora do computador e, quando o repositório for ficar privado, assinar o Pro. Mandar ao Claude só o **nome de usuário**.
 2. **Claude:** conferir que não há PR aberto nem trabalho pela metade, e avisar as outras sessões para não enviar nada.
 
 ### Transferir

@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #41) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #42) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** a branch `docs/test-environment` (sai do `develop` em `b22214c`) traz a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): ele criou a conta `beltflow-rj`; falta apagar o repositório vazio de mesmo nome que está nela, assinar o Pro e transferir. Nada foi transferido. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
+**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): ele criou a conta `beltflow-rj` (gratuita por enquanto) e o nome `beltflow` está livre nela. **Falta ele transferir**; depois, passos 5 a 10 do roteiro. A branch `docs/github-account` é só local: vira o primeiro PR na conta nova, com a troca do endereço nos documentos. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
