@@ -2,7 +2,7 @@
 
 Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe em 10 a 20 minutos. Use a academia real só depois da autorização de dados (`docs/PILOT.md`); para ensaiar, use a Academia Demo do ambiente de teste.
 
-**Para imprimir** (`docs/guides/`): um guia de duas páginas para o mestre, um para os professores e um para o financeiro, e a folha para preencher na conversa com o mestre.
+**Para imprimir** (`docs/guides/`): um guia de duas páginas para o mestre, um para os professores e um para o financeiro, uma página para alunos e responsáveis, e a folha para preencher na conversa com o mestre.
 
 ## Antes do dia
 - Entrevista com o mestre feita (`docs/PILOT.md`) e os números de hoje anotados: frequência, inadimplência, retenção, matrículas e tempo administrativo.
@@ -50,8 +50,9 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 
 ## 4. Aluno e responsável (portal)
 1. Convite do portal e o primeiro acesso. O BeltFlow não manda o convite por e-mail: quem cria copia o link e envia.
-2. O que o aluno vê: frequência, faixa, certificados e mensalidades.
-3. Convide em grupos, turma por turma. O envio de e-mails tem limite por hora e, no plano gratuito do Resend, 100 por dia.
+2. O que o aluno vê: frequência, faixa, certificados, mensalidades, campeonatos e horários.
+3. **Responsável:** depois que ele aceita o convite, a academia precisa conferir o vínculo na ficha do aluno. Antes disso ele entra e não vê nada: avise o mestre.
+4. Convide em grupos, turma por turma. O envio de e-mails tem limite por hora e, no plano gratuito do Resend, 100 por dia.
 
 ## Acompanhamento
 - Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.

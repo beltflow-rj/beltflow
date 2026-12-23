@@ -5,6 +5,7 @@
 | `guia-mestre` | Mestre (dono) | 2 |
 | `guia-professor` | Professor | 2 |
 | `guia-financeiro` | Financeiro | 2 |
+| `guia-portal` | Aluno adulto e responsável legal | 1 |
 | `folha-conversa-mestre` | Fundador, para escrever à mão na conversa com o mestre | 2 |
 
 Cada um tem o `.html` (o texto, para editar) e o `.pdf` (para imprimir).
@@ -14,7 +15,7 @@ Papel A4, em pé, tamanho real (100%). Funciona em preto e branco. Dá para usar
 
 ## Mudar o texto
 1. Edite o `.html`. O visual fica em `guides.css`.
-2. Na raiz do repositório, rode `node docs/guides/render.mjs`.
+2. Na raiz do repositório, rode `node docs/guides/render.mjs`. Para gerar só um, coloque o nome no fim: `node docs/guides/render.mjs guia-portal`.
 3. Abra os PDFs e olhe todas as páginas.
 
 O `render.mjs` não gera o PDF, e avisa, se o texto passar do rodapé, se faltar uma imagem ou se a fonte não carregar.
