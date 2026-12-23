@@ -693,7 +693,7 @@ Da **importação**:
 - **Só o dono** troca o nome ou o acesso da ficha de quem já aprovou alguma graduação, mesmo que a pessoa não aprove mais. Sem isso, o administrador poderia mudar a assinatura de certificados antigos. Faixa, grau e "ativa" continuam com o administrador.
 - **Quem saiu da equipe:** a ficha guarda a ligação com o acesso antigo, e o dono ainda corrige o nome. Antes, salvar a ficha desfazia a ligação, e o certificado voltaria ao nome do dia. Se o dono escolher "Sem acesso ao painel", ou se a **conta** da pessoa for apagada no painel do Supabase, vale de novo o nome gravado no dia.
 
-## Apagar uma academia inteira (decisões tomadas sem o fundador, 23/12/2026, **para o fundador confirmar**)
+## Apagar uma academia inteira (E1 a E6, tomadas sem o fundador na madrugada de 23/12/2026 e **confirmadas por ele no mesmo dia**: "Confirmo todas")
 Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto promete apagar os dados da academia que sair, e a revisão já dizia que a ferramenta precisa existir antes desse prazo. O fundador foi dormir com "aprove tudo, faça tudo".
 | # | Assunto | Escolha | Por quê |
 |---|---|---|---|
