@@ -19,7 +19,7 @@
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): ele criou a conta `beltflow-rj` (gratuita por enquanto) e o nome `beltflow` está livre nela. **Falta ele transferir**; depois, passos 5 a 10 do roteiro. A branch `docs/github-account` é só local: vira o primeiro PR na conta nova, com a troca do endereço nos documentos. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
+**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): **transferido em 23/12/2026 para `beltflow-rj`** (gratuita por enquanto), com as branches e os 42 PRs, e este computador já usa a conta nova. O primeiro PR lá, da branch `docs/github-account`, testa o CI. Faltam os passos 8 a 10: remover a conta antiga, tornar privado (com o Pro) e proteger as branches. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
@@ -203,12 +203,14 @@
 - **Ultracode:** quando ligado, use Workflows com agentes (construção em paralelo com arquivos disjuntos, revisão adversarial, verificação). Veja as armadilhas na seção 10.
 
 ## 3. Ambiente local (máquina do fundador, Windows 11)
-- **Repositório:** `C:\Users\lucas\beltflow`, remoto `https://github.com/vertionstack-art/beltflow`.
+- **Repositório:** `C:\Users\lucas\beltflow`, remoto `https://github.com/beltflow-rj/beltflow` (transferido em 23/12/2026; o endereço antigo redireciona).
   - Está **público** por decisão do fundador (D11). Tornar privado antes do piloto com dados reais.
 - **Ferramentas:** Node 24.15 com npm, Docker 29 (obrigatório para o Supabase local), GitHub CLI, Python 3.14 (geradores da marca).
   - Adobe Illustrator 2027 e Photoshop 2027 instalados, automatizáveis por COM e ExtendScript.
 - **Contas do GitHub CLI:**
-  - Ativa: `vertionstack-art` (dona do repositório, permissão de admin).
+  - Ativa: `beltflow-rj` (dona do repositório). Os commits saem com o nome e o e-mail "noreply" dela, só nesta pasta e nas ligadas a ela.
+  - `vertionstack-art` era a dona até 23/12/2026 e continua logada. **Não usar mais na BeltFlow.**
+  - **Armadilha:** o app do Claude tem uma cópia própria da configuração do GitHub CLI. Uma conta que entra pelo terminal do Windows não aparece nele sozinha: o token está no cofre do Windows, mas falta o nome em `hosts.yml`.
   - `telesouttax` também está logada, mas só tem leitura no repositório. **É de outra empresa: não usar na BeltFlow.**
 - **Supabase local** nas portas **55321 a 55329** (API 55321, banco 55322, Studio 55323, Mailpit 55324).
   - Já existe outro stack do fundador ("vertion_*") nas portas 54321 e 54322. **Não mexer nele.**

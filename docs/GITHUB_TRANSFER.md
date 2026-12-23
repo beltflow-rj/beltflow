@@ -1,8 +1,8 @@
 # Levar o repositório para a conta da BeltFlow no GitHub
 
-> Pedido do fundador em 23/12/2026. **Nada foi transferido ainda.** Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
+> Pedido do fundador em 23/12/2026. **Transferido no mesmo dia:** passos 1 a 6 feitos. Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
 
-> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). O repositório vazio que ele tinha criado nela foi apagado, e o nome `beltflow` está livre lá. **Falta transferir (passos 3 e 4).** Nunca apagar o `vertionstack-art/beltflow`: a transferência já o tira de lá.
+> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). O repositório vazio que ele tinha criado nela foi apagado, e o nome `beltflow` está livre lá. O código, as branches e os 42 PRs chegaram. **Faltam os passos 8 a 10.** Não criar outro `beltflow` na conta antiga.
 >
 > **Conta gratuita por enquanto** (decisão dele: "vamos usar gratuita a conta do github por enqaunto"). Ele foi avisado da regra da conta única, abaixo. Na gratuita, dá para proteger as branches só com o repositório público. O Pro entra **antes** de tornar o repositório privado, o que vem antes de qualquer dado de aluno.
 
