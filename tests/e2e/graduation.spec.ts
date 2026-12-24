@@ -386,6 +386,13 @@ test.describe("Sprint 04 — critérios numa academia criada pelo teste", () => 
     await page.getByRole("tab", { name: "Infantil" }).click();
     const kidsPanel = page.getByRole("tabpanel", { name: "Infantil" });
     await waitForHydration(kidsPanel.getByRole("button", { name: "Salvar critérios" }));
+    // Na tela mais estreita (320 px), os botões da sugestão quebram a linha e cabem no cartão.
+    if (isMobile) {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height: size.height });
+      await expectNoHorizontalScroll(page);
+      await page.setViewportSize(size);
+    }
     await kidsPanel.getByRole("button", { name: "Salvar critérios" }).click();
     await expect(kidsPanel.getByText(NOT_REVIEWED_TEXT)).toHaveCount(0);
 
@@ -475,7 +482,10 @@ test.describe("Sprint 04 — aprovação no celular", () => {
     const finalConfirm = page.getByRole("button", { name: "Confirmar faixa atual" });
     if (isMobile) await expectTapTarget(finalConfirm);
     await finalConfirm.click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
+    // A volta diz que gravou, na própria seção, e o aviso não fica no endereço.
+    const confirmed = graduationSection(page).getByText("Faixa atual confirmada.");
+    await expect(confirmed).toBeInViewport();
 
     // Ficha: faixa atual confirmada (sem "declarada") e o ponto de partida no histórico.
     const section = graduationSection(page);
@@ -503,7 +513,8 @@ test.describe("Sprint 04 — aprovação no celular", () => {
     const finalApprove = page.getByRole("button", { name: "Aprovar graduação" });
     if (isMobile) await expectTapTarget(finalApprove);
     await finalApprove.click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
+    await expect(graduationSection(page).getByText(/^Graduação aprovada\./)).toBeInViewport();
 
     // A faixa atual é a mesma no cabeçalho, na seção e na lista (A8).
     await expect(page.getByRole("main").getByText("Roxa", { exact: true }).first()).toBeVisible();
@@ -852,7 +863,7 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
     const finalButton = page.getByRole("button", { name: "Aprovar graduação" });
     await expect(finalButton).toHaveAccessibleDescription(/não pode ser editado/);
     await finalButton.click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
 
     const history = graduationSection(page).getByRole("listitem").filter({ hasText: reason });
     await expect(history).toContainText("Fora da regra da IBJJF");
@@ -906,7 +917,7 @@ test.describe("Sprint 04 — justificativa e data passada", () => {
       page.getByText(`${name} passa de Azul para Roxa em ${formatDateBR(pastDate)}.`),
     ).toBeVisible();
     await page.getByRole("button", { name: "Aprovar graduação" }).click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
 
     const history = graduationSection(page).getByRole("listitem").filter({ hasText: reason });
     await expect(history).toContainText(formatDateBR(pastDate));
@@ -997,7 +1008,7 @@ test.describe("Revisão antes do piloto — data de outro ano e exceção oficia
       ),
     ).toBeVisible();
     await approve.click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
     const { data } = await owner
       .from("graduations")
       .select("graduated_on, degree, within_official, within_academy, justification")
@@ -1072,7 +1083,7 @@ test.describe("Revisão antes do piloto — data de outro ano e exceção oficia
       page.getByText("Exceção declarada: Campeão mundial adulto na faixa atual."),
     ).toBeVisible();
     await approve.click();
-    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}$`));
+    await expect(page).toHaveURL(new RegExp(`${studentUrl(studentId)}#graduacao$`));
     await expect(graduationSection(page)).toContainText(
       "Exceção oficial declarada: Campeão mundial adulto na faixa atual.",
     );
@@ -1504,6 +1515,52 @@ test.describe("Sprint 04 — card do início", () => {
       shortcuts.getByRole("link", { name: `Faixa a confirmar (${counts.to_confirm})` }),
     ).toBeVisible();
     if (isMobile) await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe("Fim da trilha infantil antes dos 16", () => {
+  test("a aluna sem passo à frente aparece na lista, na ficha e na aprovação, sem beco sem saída", async ({
+    page,
+  }) => {
+    const name = `E2E Grad Sem Passo ${uniqueSuffix()}`;
+    const year = Number(todayInAcademy().slice(0, 4));
+    const opens = `A passagem para o adulto abre em ${year + 1}, o ano em que o aluno faz 16.`;
+    const since = addMonthsIso(todayInAcademy(), -10);
+    const owner = await supabaseAs(DEMO.owner);
+    const approver = await supabaseAs(APPROVER);
+    const systems = await approver
+      .from("belt_levels")
+      .select("max_degrees")
+      .eq("academy_id", DEMO_ACADEMY_ID)
+      .eq("belt", "green_black")
+      .single();
+    expect(systems.error).toBeNull();
+    const degree = systems.data!.max_degrees;
+    const studentId = await createStudent(owner, {
+      name,
+      belt: "green_black",
+      degree,
+      birthDate: `${year - 15}-04-04`,
+      status: "experimental",
+    });
+    await confirmBelt(approver, DEMO_ACADEMY_ID, studentId, "kids", "green_black", degree, since);
+
+    await loginAs(page, DEMO.owner);
+    await page.goto(`${graduationUrl()}?q=${encodeURIComponent(name)}`);
+    const card = studentCard(page, "Sem passo à frente", name);
+    await expect(card).toContainText(opens);
+    await expect(card.getByRole("link", { name: /^Avaliar/ })).toHaveCount(0);
+
+    await page.goto(studentUrl(studentId));
+    const section = graduationSection(page);
+    await expect(section).toContainText(opens);
+    await expect(section.getByRole("link", { name: "Aprovar graduação" })).toHaveCount(0);
+
+    await page.goto(`${DEMO_BASE}/graduation/${studentId}/approve`);
+    const main = page.getByRole("main");
+    await expect(main).toContainText(opens);
+    await expect(main).toContainText("15 anos");
+    await expect(main).not.toContainText("Não informad");
   });
 });
 

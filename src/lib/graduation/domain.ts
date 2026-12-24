@@ -12,6 +12,8 @@ export type Situation =
   | "no_criterion"
   | "not_yet"
   | "registration_only"
+  /** Faixa confirmada, sem passo à frente na trilha (o fim da infantil antes dos 16). */
+  | "no_step"
   | "to_confirm"
   | "not_graduable";
 
@@ -68,13 +70,14 @@ export type EligibilityRow = {
   yearAge: number;
 };
 
-/** As cinco listas da tela Graduação, na ordem em que aparecem. */
+/** As listas da tela Graduação, na ordem em que aparecem ("sem passo à frente" só com alunos). */
 export const GRADUATION_LISTS = [
   "adult_transition",
   "ready",
   "near",
   "no_criterion",
   "to_confirm",
+  "no_step",
 ] as const;
 export type GraduationList = (typeof GRADUATION_LISTS)[number];
 
@@ -84,6 +87,7 @@ export const GRADUATION_LIST_LABELS: Record<GraduationList, string> = {
   near: "Próximos",
   no_criterion: "Sem critério definido",
   to_confirm: "Faixa a confirmar",
+  no_step: "Sem passo à frente",
 };
 
 /** Um cartão por aluno, com todos os passos dele (regra 3). */
@@ -96,7 +100,8 @@ export type StudentCard = {
 
 /**
  * Lista do aluno pelo MELHOR estado entre os passos: passagem para o adulto, pronto, próximo e
- * sem critério definido, nessa ordem; "a confirmar" quando não há faixa. "Ainda não", só registro
+ * sem critério definido, nessa ordem; "a confirmar" quando não há faixa e "sem passo à frente" no
+ * fim da trilha infantil. "Ainda não", só registro
  * e fora das listas não entram em nenhuma (aparecem só na ficha).
  */
 export function studentList(steps: readonly EligibilityRow[]): GraduationList | null {
@@ -104,7 +109,7 @@ export function studentList(steps: readonly EligibilityRow[]): GraduationList | 
   if (steps.some((s) => s.stepKind === "adult_transition" && s.situation === "ready")) {
     return "adult_transition";
   }
-  for (const list of ["ready", "near", "no_criterion"] as const) {
+  for (const list of ["ready", "near", "no_criterion", "no_step"] as const) {
     if (steps.some((s) => s.situation === list)) return list;
   }
   return null;
@@ -170,12 +175,24 @@ export const SITUATION_LABELS: Record<Situation, string> = {
   no_criterion: "Sem critério definido",
   not_yet: "Ainda não",
   registration_only: "Só registro",
+  no_step: "Sem passo à frente",
   to_confirm: "Faixa a confirmar",
   not_graduable: "Fora das listas",
 };
 
 /** Dica do passo "sem critério definido" (o dono define em Critérios de graduação). */
 export const NO_CRITERION_HINT = "A academia ainda não definiu tempo nem aulas para este passo.";
+
+/**
+ * Por que não há passo à frente. No infantil, a passagem para o adulto abre no ano em que o aluno faz
+ * 16 (regra 5): "Não há mais passo na trilha infantil. A passagem para o adulto abre em 2027, o ano em
+ * que o aluno faz 16." É só a explicação: quem calcula é o banco.
+ */
+export function noStepText(track: BeltTrack | null, birthDate: string): string {
+  if (track !== "kids") return "Não há passo à frente para registrar nesta trilha.";
+  const year = Number(birthDate.slice(0, 4)) + 16;
+  return `Não há mais passo na trilha infantil. A passagem para o adulto abre em ${year}, o ano em que o aluno faz 16.`;
+}
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;

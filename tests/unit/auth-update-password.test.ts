@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => {
   mocks.redirect = vi.fn((url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), {

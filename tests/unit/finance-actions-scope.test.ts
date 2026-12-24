@@ -807,7 +807,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
 });
 
 describe("revalidação com o slug canônico", () => {
-  it("pagamento revalida o financeiro, os planos, o início e a ficha do aluno", async () => {
+  it("pagamento revalida o financeiro, os planos, o início, Ações e a ficha do aluno", async () => {
     await actions.recordPaymentAction(
       "ACADEMIA-A",
       INVOICE_ID,
@@ -820,6 +820,7 @@ describe("revalidação com o slug canônico", () => {
         "/app/academia-a/finance",
         "/app/academia-a/finance/plans",
         "/app/academia-a",
+        "/app/academia-a/actions",
         `/app/academia-a/students/${STUDENT_ID}`,
       ]),
     );

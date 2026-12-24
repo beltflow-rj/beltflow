@@ -21,6 +21,10 @@ function linkError(forNewPassword: boolean): string {
     : "Este link já foi usado ou venceu. Se você já confirmou o e-mail, entre com a sua senha. Se ainda não, use Esqueci minha senha para receber outro link e criar uma senha nova.";
 }
 
+/** O envio que chegou sem sessão (requireUser): sem isto, a pessoa acharia que foi salvo. */
+const SESSION_ENDED =
+  "Sua sessão terminou. Se você estava enviando algo, não foi salvo: entre e envie de novo.";
+
 /**
  * A frase do login. Quem vem do convite do portal (aluno ou responsável) não tem "painel": a frase
  * diz qual e-mail usar. Quem volta ao portal vê uma frase neutra.
@@ -53,7 +57,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <CardContent className="grid gap-4">
         <LoginForm
           next={next}
-          initialError={params.error === "link" ? linkError(destination !== next) : undefined}
+          initialError={
+            params.error === "link"
+              ? linkError(destination !== next)
+              : params.error === "session"
+                ? SESSION_ENDED
+                : undefined
+          }
         />
         <div className="flex flex-wrap justify-between gap-x-4 text-sm">
           <Link className={authLinkClass} href={`/forgot-password?${query}`}>

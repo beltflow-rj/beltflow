@@ -142,6 +142,25 @@ export function onlyDigits(value: string | null | undefined): string {
   return (value ?? "").replace(/\D/g, "");
 }
 
+/**
+ * Os dígitos de um telefone como o app guarda e disca: sem o zero de discagem antes do DDD
+ * ("021 98888-7777" vira 21988887777). Nenhum DDD começa com zero. A regra é uma só para o
+ * cadastro, a planilha, o site e os links.
+ */
+export function phoneDigits(value: string | null | undefined): string {
+  return onlyDigits(value).replace(/^0(?=\d{10,11}$)/, "");
+}
+
+/**
+ * Completa o 55 num número brasileiro escrito só com o DDD (fixo, ou celular com o 9). O que já tem
+ * DDI, inclusive de outro país, fica como está; começar com "+" diz que o DDI está lá (+56 9 1234 5678
+ * tem os mesmos 11 dígitos de um celular brasileiro). Só ao salvar: o guardado já é o número inteiro.
+ */
+export function withBrazilCode(value: string | null | undefined): string {
+  if (value?.trim().startsWith("+")) return onlyDigits(value);
+  return phoneDigits(value).replace(/^(?=[1-9]{2}(?:9\d{8}|\d{8})$)/, "55");
+}
+
 /** Separa o +55 de um número com DDI (12 ou 13 dígitos começando com 55). */
 function splitCountryCode(digits: string): { country: boolean; local: string } {
   const country = (digits.length === 12 || digits.length === 13) && digits.startsWith("55");
@@ -150,7 +169,7 @@ function splitCountryCode(digits: string): { country: boolean; local: string } {
 
 /** Formata telefone BR para exibição: (21) 99999-0000, (21) 3333-4444 ou +55 (21) 99999-0000. */
 export function formatPhoneBR(value: string | null | undefined): string {
-  const d = onlyDigits(value);
+  const d = phoneDigits(value);
   const { country, local } = splitCountryCode(d);
   const prefix = country ? "+55 " : "";
   if (local.length === 11)
@@ -196,7 +215,7 @@ export function maskPhoneEdit(value: string, caret: number): { value: string; ca
  * qualquer aparelho. Devolve null quando não há número completo para discar.
  */
 export function phoneHref(value: string | null | undefined): string | null {
-  const { local } = splitCountryCode(onlyDigits(value));
+  const { local } = splitCountryCode(phoneDigits(value));
   if (local.length !== 10 && local.length !== 11) return null;
   return `tel:+55${local}`;
 }

@@ -110,9 +110,9 @@ export function SiteContentForm({
           label="WhatsApp da academia"
           type="tel"
           inputMode="numeric"
-          maxLength={15}
+          maxLength={20}
           defaultValue={values.whatsapp}
-          hint="Só números, com o DDI e o DDD. Ex.: 5521999990000"
+          hint="Com o DDD. Ex.: 21999990000. O 55 do Brasil entra sozinho."
           errors={err("whatsapp")}
         />
         <Field

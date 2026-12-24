@@ -8,7 +8,12 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { StatusPill } from "@/components/app/status-pill";
 import { SiteContentForm } from "@/components/site-settings/site-content-form";
-import { publicSitePath, SITE_STATE_LABELS, siteState } from "@/components/site-settings/view";
+import {
+  publicSitePath,
+  SITE_STATE_LABELS,
+  siteState,
+  whatsappField,
+} from "@/components/site-settings/view";
 import { platformSaveAcademySiteAction } from "@/features/site/actions";
 import { checkPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { getPlatformAcademySite } from "@/lib/data/site";
@@ -77,7 +82,7 @@ export default async function PlatformAcademySitePage({
                 headline: site?.headline ?? "",
                 about: site?.about ?? "",
                 addressLine: site?.addressLine ?? "",
-                whatsapp: site?.whatsapp ?? "",
+                whatsapp: whatsappField(site?.whatsapp),
                 instagram: site?.instagram ?? "",
                 contactEmail: site?.contactEmail ?? "",
               }}

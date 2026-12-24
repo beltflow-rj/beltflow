@@ -742,3 +742,13 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | T3 | A versão antiga se chama **Azul** | "Padrão" confundiria, já que o padrão é o Claro |
 
 Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". O site público fica sempre no Claro e não lê o cookie; os certificados não mudam.
+
+## Correções do ensaio (24/12/2026, tomadas sem o fundador, que pediu para seguir sem perguntar; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| N1 | O nome é obrigatório no aceite do convite quando a conta não tem um | Sem nome, ninguém sabe quem é quem na Equipe, na chamada e nos pagamentos |
+| N2 | Sessão encerrada no meio de um envio: a tela avisa, e o digitado não é guardado | Guardar dado de aluno no navegador é pior que digitar de novo |
+| N3 | Aula experimental fora do dia da turma: avisa, sem bloquear | Existe aula extra |
+| N4 | Chamada aberta confere o banco a cada 45 s, por uma leitura à parte (`GET .../marks`), e não por `router.refresh()` | Com a rede ruim do tatame, o refresh que falha recarrega a aba e pode perder marcação |
+| N5 | A lista "Sem passo à frente" só mostra o aluno e o ano da passagem para o adulto | O sistema não sugere nem decide promoção |
+| N6 | O 55 entra sozinho no WhatsApp do site; começar com "+" diz que o DDI já está lá | O link abria a conversa com outro número |

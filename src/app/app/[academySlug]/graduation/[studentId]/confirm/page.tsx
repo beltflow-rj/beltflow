@@ -97,12 +97,14 @@ export default async function ConfirmBeltPage({
         <Notice>
           <p>{translateDbError({ message: "belt_already_confirmed" })}</p>
         </Notice>
-        <Button asChild className="h-11 w-fit rounded-full px-5">
-          <Link href={approveGraduationPath(academy.slug, student.id)}>
-            <BadgeCheck aria-hidden />
-            Aprovar graduação
-          </Link>
-        </Button>
+        {situation === "no_step" ? null : (
+          <Button asChild className="h-11 w-fit rounded-full px-5">
+            <Link href={approveGraduationPath(academy.slug, student.id)}>
+              <BadgeCheck aria-hidden />
+              Aprovar graduação
+            </Link>
+          </Button>
+        )}
       </div>
     );
   }

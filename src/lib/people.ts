@@ -1,6 +1,9 @@
 // Nomes de pessoas na interface (design v2): iniciais do avatar e o nome da saudação. Sem
 // dependência de servidor, testado em tests/unit/people.test.ts.
 
+/** No lugar do nome de quem está na equipe e ainda não preencheu o próprio. */
+export const UNNAMED = "Sem nome";
+
 /** Iniciais do primeiro e do último nome, ignorando o que não começa com letra ("(fictício)"). */
 export function initials(name: string): string {
   const words = name.split(/\s+/).filter((w) => /^\p{L}/u.test(w));

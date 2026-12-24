@@ -119,9 +119,9 @@ reset role;
 create temporary table measured (metric text, numerator numeric, denominator numeric, value numeric, window_start date, window_end date, data_purged boolean) on commit drop;
 grant all on measured to authenticated;
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
-insert into measured select * from public.academy_results(pg_temp.a(), date_trunc('month', now())::date);
+insert into measured select * from public.academy_results(pg_temp.a(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date);
 select public.save_reported_baseline(pg_temp.a(), 'dezembro de 2026', 'caderno', 62.5, 15, null, null, 5, 100, 8, 10, 4, p_seen_at => now());
-select results_eq($$ select r.* from public.academy_results(pg_temp.a(), date_trunc('month', now())::date) r $$, $$ select * from measured $$,
+select results_eq($$ select r.* from public.academy_results(pg_temp.a(), date_trunc('month', now() at time zone 'America/Sao_Paulo')::date) r $$, $$ select * from measured $$,
   'G1: academy_results é o mesmo, com os informados e sem');
 
 -- H. A exportação leva -------------------------------------------------------------------------

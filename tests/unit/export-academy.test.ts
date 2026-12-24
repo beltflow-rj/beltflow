@@ -186,6 +186,9 @@ describe("buildAcademyExport", () => {
     expect(readme).toContain("19/12/2026");
     expect(readme).toContain("alunos.csv");
     expect(readme).toContain("(1 linha)");
+    // turmas.csv traz o dia como número (ensaio, site-9).
+    expect(readme).toContain("Dia da semana, nos horários das turmas: 0 = domingo, 1 = segunda");
+    expect(readme).toContain("6 = sábado");
     for (const { text } of EXPORT_EXCLUDED) expect(readme).toContain(`\r\n- ${text}\r\n`);
   });
 

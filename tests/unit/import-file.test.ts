@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   chosenFileProblem,
+  IMPORT_FILE_EMPTY,
   IMPORT_FILE_MAX_BYTES,
   IMPORT_FILE_REQUIRED,
   IMPORT_FILE_TOO_LARGE,
@@ -31,6 +32,11 @@ describe("chosenFileProblem", () => {
   it("a planilha do Excel sem exportar: diz como salvar em CSV, seja do tamanho que for", () => {
     for (const name of ["alunos.xlsx", "ALUNOS.XLS"])
       expect(chosenFileProblem({ name, size: 5_600_000 })).toBe(IMPORT_FILE_XLSX);
+  });
+
+  it("a planilha de 0 bytes está vazia, e não por escolher (ensaio, abuso-4)", () => {
+    expect(chosenFileProblem({ name: "vazio.csv", size: 0 })).toBe(IMPORT_FILE_EMPTY);
+    expect(chosenFileProblem({ name: "vazio.xlsx", size: 0 })).toBe(IMPORT_FILE_XLSX);
   });
 
   it("um CSV comum pode ir", () => {

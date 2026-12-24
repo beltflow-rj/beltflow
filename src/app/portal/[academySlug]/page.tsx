@@ -22,7 +22,11 @@ export default async function PortalHomePage({
       linkStudentId={portal.students.length > 1 ? portal.student.studentId : null}
       relation={portal.student.relation}
       academyName={portal.academy.name}
-      accountName={portal.user.fullName || portal.student.studentName}
+      // Conta sem nome: o nome do aluno só serve quando a conta é dele. Para o responsável, só "Oss!".
+      accountName={
+        portal.user.fullName ||
+        (portal.student.relation === "self" ? portal.student.studentName : "")
+      }
       overview={overview}
       // O portal não lê o fuso da academia; o tempo na faixa é em meses, e o fuso padrão do app
       // (America/Sao_Paulo) erra no máximo um dia perto da meia-noite.

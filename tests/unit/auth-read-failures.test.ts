@@ -13,14 +13,17 @@ vi.hoisted(() => {
   });
 });
 
-const jar = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
+const jar = vi.hoisted(() => ({
+  cookies: new Map<string, string>(),
+  headers: {} as Record<string, string>,
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     getAll: () => [...jar.cookies].map(([name, value]) => ({ name, value })),
     set: () => {},
   }),
-  headers: async () => new Headers(),
+  headers: async () => new Headers(jar.headers),
 }));
 
 import AcademiesPage from "@/app/app/page";
@@ -81,6 +84,7 @@ const toLogin = { digest: expect.stringContaining("/login") };
 
 beforeEach(() => {
   jar.cookies.clear();
+  jar.headers = {};
   signedIn();
   stubNetwork();
 });
@@ -90,6 +94,31 @@ describe("a sessão", () => {
     jar.cookies.clear();
     expect(await getCurrentUser()).toBeNull();
     await expect(requireUser("/app")).rejects.toMatchObject(toLogin);
+  });
+
+  // Antes: o cadastro enviado sem sessão virava o login comum, e a pessoa podia achar que salvou.
+  it.each([
+    ["/app/academia-a/students/new", "/app/academia-a/students/new"],
+    // Fora do destino pedido, ou com cara de outro site, vale o destino pedido.
+    ["/app/academia-a2/students", "/app/academia-a"],
+    ["//evil.example/app/academia-a/x", "/app/academia-a"],
+    ["https://evil.example/app/academia-a/x", "/app/academia-a"],
+    ["/app/academia-a/../../platform", "/app/academia-a"],
+    ["", "/app/academia-a"],
+  ])("envio sem sessão a partir de %j: o login avisa e volta para %s", async (page, next) => {
+    jar.cookies.clear();
+    jar.headers = { "next-action": "abc", "x-beltflow-pathname": page };
+    await expect(requireAcademy("academia-a")).rejects.toMatchObject({
+      digest: expect.stringContaining(`;/login?next=${encodeURIComponent(next)}&error=session;`),
+    });
+  });
+
+  it("abrir a página sem sessão não é envio: o login de sempre", async () => {
+    jar.cookies.clear();
+    jar.headers = { "x-beltflow-pathname": "/app/academia-a/students/new" };
+    await expect(requireAcademy("academia-a")).rejects.toMatchObject({
+      digest: expect.stringContaining(`;/login?next=${encodeURIComponent("/app/academia-a")};`),
+    });
   });
 
   it("sessão recusada pelo serviço (encerrada em outro aparelho): também é não ter sessão", async () => {

@@ -7,10 +7,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   record: vi.fn(async () => ({ ok: true as const, saved: 1, at: 5 })),
+  requireAcademy: vi.fn(async () => ({
+    academy: { id: "academy-1" },
+    membership: { role: "instructor" },
+    user: { id: "u" },
+  })),
+  getSessionRoll: vi.fn(),
 }));
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
 
-const { MARKS_BODY_MAX_BYTES, POST } =
+vi.mock("@/lib/data/academies", () => ({ requireAcademy: mocks.requireAcademy }));
+vi.mock("@/lib/data/attendance", () => ({ getSessionRoll: mocks.getSessionRoll }));
+
+const { GET, MARKS_BODY_MAX_BYTES, POST } =
   await import("@/app/app/[academySlug]/attendance/[sessionId]/marks/route");
 
 const SESSION = "eeeeeeee-0000-4000-8000-000000000001";
@@ -28,6 +37,8 @@ function request(headers: Record<string, string>, payload: string = JSON.stringi
 
 beforeEach(() => {
   mocks.record.mockClear();
+  mocks.requireAcademy.mockClear();
+  mocks.getSessionRoll.mockReset();
 });
 
 describe("POST .../attendance/[sessionId]/marks", () => {
@@ -89,5 +100,46 @@ describe("POST .../attendance/[sessionId]/marks", () => {
     const undeclared = await POST(request(headers, big), { params });
     expect(undeclared.status).toBe(413);
     expect(mocks.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET .../attendance/[sessionId]/marks (a tela aberta confere o banco)", () => {
+  const read = (headers: Record<string, string> = {}) =>
+    GET(new NextRequest(URL_, { headers: { host: "localhost:3000", ...headers } }), { params });
+
+  it("devolve só as listas, o status e o instante, com a academia da URL e o papel, sem cache", async () => {
+    const groups = { main: [{ studentId: "s" }], onLeave: [], dropIns: [], others: [] };
+    mocks.getSessionRoll.mockResolvedValue({
+      ...groups,
+      renderedAt: 7,
+      session: { status: "open" },
+      instructorOptions: [{ id: "i" }],
+    });
+    const response = await read({ "sec-fetch-site": "same-origin" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ userId: "u", renderedAt: 7, status: "open", groups });
+    expect(mocks.requireAcademy).toHaveBeenCalledWith("academia-demo");
+    expect(mocks.getSessionRoll).toHaveBeenCalledWith("academy-1", SESSION, {
+      role: "instructor",
+    });
+  });
+
+  it("aula de outra academia, ou papel que não vê presenças: 404, sem dados", async () => {
+    mocks.getSessionRoll.mockResolvedValue(null);
+    const response = await read();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toBeNull();
+  });
+
+  it("de outro site: recusa sem ler", async () => {
+    expect((await read({ "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect(mocks.getSessionRoll).not.toHaveBeenCalled();
+  });
+
+  it("sem acesso à academia (requireAcademy): o erro dele passa, e nada é lido", async () => {
+    mocks.requireAcademy.mockRejectedValueOnce(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
+    await expect(read()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK");
+    expect(mocks.getSessionRoll).not.toHaveBeenCalled();
   });
 });

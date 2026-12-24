@@ -123,13 +123,71 @@ describe("homeHighlight", () => {
   });
 
   it("todas as aulas já passaram: leva à frequência", () => {
-    const view = run("owner", [slot("Manhã", "2026-12-19T10:00:00Z", "07:00")]);
+    const closed = slot("Manhã", "2026-12-19T10:00:00Z", "07:00", {
+      action: "review",
+      session: { id: "s1", status: "closed", cancelReason: null },
+    });
+    const view = run("owner", [closed]);
     expect(view.action).toEqual({
       kind: "link",
       href: paths.attendance,
       label: "Ver a frequência",
     });
     expect(view.description).toBe("A aula de hoje já passou. Confira como ficou a chamada.");
+  });
+
+  it("aula da noite com a chamada já fechada: não diz que as aulas já passaram", () => {
+    const session = { id: "s1", status: "closed" as const, cancelReason: null };
+    const past = slot("Manhã", "2026-12-19T10:00:00Z", "07:00", { action: "review", session });
+    const night = slot("Noite", "2026-12-19T22:00:00Z", "19:00", { action: "review", session });
+    expect(run("owner", [past, night]).description).toBe(
+      "As chamadas de hoje já foram feitas. Confira como ficaram.",
+    );
+    expect(run("owner", [night]).description).toBe(
+      "A chamada de hoje já foi feita. Confira como ficou.",
+    );
+  });
+
+  it("academia somente leitura: diz o que faltou, sem pedir o que ninguém consegue fazer", () => {
+    const missed = slot("Kids", "2026-12-19T12:00:00Z", "09:00");
+    expect(
+      homeHighlight({
+        role: "owner",
+        fullName: "",
+        slots: [missed],
+        now: NOW,
+        paths,
+        readOnly: true,
+      }).description,
+    ).toBe("A aula de Kids das 09:00 ficou sem chamada.");
+  });
+
+  it("aula que terminou sem chamada: o destaque diz qual, e leva à frequência", () => {
+    const missed = slot("Kids", "2026-12-19T12:00:00Z", "09:00");
+    const night = slot("Noite", "2026-12-19T22:00:00Z", "19:00", {
+      action: "review",
+      session: { id: "s1", status: "closed", cancelReason: null },
+    });
+    const view = run("instructor", [missed, night]);
+    expect(view.description).toBe(
+      "A aula de Kids das 09:00 ficou sem chamada. Abra a chamada para registrar quem treinou.",
+    );
+    expect(view.action).toMatchObject({ kind: "link", href: paths.attendance });
+    const other = slot("Manhã", "2026-12-19T10:00:00Z", "07:00");
+    expect(run("owner", [other, missed]).description).toBe(
+      "2 aulas de hoje ficaram sem chamada. Abra as chamadas para registrar quem treinou.",
+    );
+  });
+
+  it("todas as aulas canceladas: diz isso, e não que as chamadas foram feitas", () => {
+    const cancelled = slot("Noite", "2026-12-19T22:00:00Z", "19:00", {
+      action: "view",
+      session: { id: "s1", status: "cancelled", cancelReason: "Feriado" },
+    });
+    expect(run("owner", [cancelled]).description).toBe("A aula de hoje foi cancelada.");
+    expect(run("owner", [cancelled, cancelled]).description).toBe(
+      "As aulas de hoje foram canceladas.",
+    );
   });
 
   it("sem aula na grade: turmas para quem gerencia, alunos para o professor", () => {

@@ -4,6 +4,7 @@ import {
   formatWhatsapp,
   normalizeInstagram,
   normalizeWhatsapp,
+  whatsappField,
   publicSitePath,
   siteChecklist,
   siteState,
@@ -66,6 +67,19 @@ describe("siteChecklist", () => {
 describe("normalização do editor", () => {
   it("WhatsApp: só os dígitos", () => {
     expect(normalizeWhatsapp("+55 (21) 99999-0000")).toBe("5521999990000");
+  });
+  it("WhatsApp só com o DDD ganha o 55 (ensaio, site-1); o de outro país fica como está", () => {
+    expect(normalizeWhatsapp("21999990000")).toBe("5521999990000");
+    expect(normalizeWhatsapp("(21) 3333-4444")).toBe("552133334444");
+    expect(normalizeWhatsapp("021 99999-0000")).toBe("5521999990000");
+    // O DDD 55 (Santa Maria) não é o código do Brasil.
+    expect(normalizeWhatsapp("55999990000")).toBe("5555999990000");
+    expect(normalizeWhatsapp("+1 415 555-0100")).toBe("14155550100");
+    expect(normalizeWhatsapp("+56 9 1234 5678")).toBe("56912345678");
+    expect(normalizeWhatsapp(whatsappField("56912345678"))).toBe("56912345678");
+    expect(whatsappField("21 9")).toBe("21 9");
+    expect(whatsappField(null)).toBe("");
+    expect(normalizeWhatsapp("999990000")).toBe("999990000");
   });
   it("Instagram: só o usuário", () => {
     expect(normalizeInstagram("@academia.demo")).toBe("academia.demo");

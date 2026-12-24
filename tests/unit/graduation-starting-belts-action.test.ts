@@ -58,7 +58,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { confirmStartingBeltAction, confirmStartingBeltsAction } =
+const { approveGraduationAction, confirmStartingBeltAction, confirmStartingBeltsAction } =
   await import("@/features/graduation/actions");
 
 const line = (n: number, over: Record<string, unknown> = {}) => ({
@@ -213,8 +213,10 @@ describe("confirmStartingBeltAction (página individual)", () => {
     return confirmStartingBeltAction(ACADEMY.slug, student(1), { status: "idle" }, data);
   }
 
-  it("sem ter vindo da lista, volta para a ficha", async () => {
-    await expect(confirmOne()).rejects.toThrow(`REDIRECT /app/academia/students/${student(1)}`);
+  it("sem ter vindo da lista, volta para a ficha, na seção Graduação, com o aviso", async () => {
+    await expect(confirmOne()).rejects.toThrow(
+      `REDIRECT /app/academia/students/${student(1)}?graduacao=confirmada#graduacao`,
+    );
     expect(mocks.revalidated).toContain(LIST);
   });
 
@@ -230,5 +232,18 @@ describe("confirmStartingBeltAction (página individual)", () => {
       await expect(confirmOne({ lista })).rejects.toThrow(
         `REDIRECT /app/academia/students/${student(1)}`,
       );
+  });
+});
+
+describe("approveGraduationAction", () => {
+  it("aprovou: volta para a ficha, na seção Graduação, com o aviso e sem dado do aluno", async () => {
+    const data = new FormData();
+    data.set("levelId", LEVEL);
+    data.set("degree", "0");
+    data.set("graduatedOn", "2026-12-01");
+    await expect(
+      approveGraduationAction(ACADEMY.slug, student(1), { status: "idle" }, data),
+    ).rejects.toThrow(`REDIRECT /app/academia/students/${student(1)}?graduacao=aprovada#graduacao`);
+    expect(mocks.rpcCalls.map(([name]) => name)).toEqual(["approve_graduation"]);
   });
 });

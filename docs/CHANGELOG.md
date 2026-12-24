@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Correções do ensaio
+> 24/12/2026. Relatório: `docs/sprints/REHEARSAL_24_12.md`. Migration `20270101001800_rehearsal_fixes.sql`.
+### Corrigido
+- **40 problemas** achados usando o app em todos os papéis. Os maiores: conta sem nome, quem pagou continuava como devedor por até 10 minutos, dois aparelhos na mesma chamada, graduação aprovada sem confirmação, telefone com zero antes do DDD e sessão encerrada no meio do cadastro.
+### Adicionado
+- **`docs/TEST_SCRIPT.md`:** roteiro de cerca de 1 hora para o fundador testar o app no ar.
+
 ## Não lançado — Sprint 13: três versões visuais
 > 24/12/2026. Relatório: `docs/sprints/SPRINT_13.md`. Sem migration.
 ### Adicionado

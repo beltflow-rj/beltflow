@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { StudentCertificates } from "@/components/certificates/view";
-import type { GraduationRecord } from "@/lib/data/graduation";
+import type { CurrentBelt, DeclaredBeltDates, GraduationRecord } from "@/lib/data/graduation";
+import type { EligibilityRow } from "@/lib/graduation/domain";
 
 // A seção Graduação da ficha entrega à anulação o que ela vai desfazer (revisão antes do piloto):
 // a confirmação da faixa de entrada volta para "Faixa a confirmar", e um certificado valendo é
@@ -21,6 +22,8 @@ vi.mock("@/lib/data/academies", () => ({
     user: { id: "u1" },
   }),
 }));
+const readDates = vi.hoisted(() => vi.fn<() => Promise<DeclaredBeltDates | null>>());
+vi.mock("@/lib/data/graduation", () => ({ getDeclaredBeltDates: readDates }));
 const seen = vi.hoisted(() => [] as { startingPoint?: boolean; hasCertificate?: boolean }[]);
 vi.mock("../../src/app/app/[academySlug]/students/[studentId]/void-graduation", () => ({
   VoidGraduation: (props: { startingPoint?: boolean; hasCertificate?: boolean }) => {
@@ -66,21 +69,22 @@ const certificate = (revokedAt: string | null) =>
 async function section(
   history: GraduationRecord[],
   certificates: StudentCertificates | null = null,
+  { rows = [], current = null }: { rows?: EligibilityRow[]; current?: CurrentBelt | null } = {},
 ): Promise<string> {
   return renderToStaticMarkup(
     await GraduationSection({
       slug: "academia-demo",
       studentId: "s1",
       status: "active",
-      rows: [],
+      rows,
       history,
-      current: null,
+      current,
       declaredBelt: null,
       declaredDegree: null,
       today: "2026-12-22",
       timeZone: "America/Sao_Paulo",
       canApprove: true,
-      voidableId: history[0]!.id,
+      voidableId: history[0]?.id ?? null,
       certificates,
     }),
   );
@@ -136,5 +140,76 @@ describe("histórico: a exceção declarada com o nome que o mestre marcou", () 
     expect(EXCEPTION.exec(purple)?.[1]).toBe(
       "Foi faixa cinza, amarela ou laranja no infantil (antes do app)",
     );
+  });
+});
+
+describe("sem próximo passo calculado: a ficha diz o que sabe", () => {
+  const row = (over: Partial<EligibilityRow>): EligibilityRow => ({
+    studentId: "s1",
+    fullName: "Olga Fictícia",
+    status: "active",
+    birthDate: "2011-04-04",
+    declaredBelt: "green_black",
+    declaredDegree: 3,
+    track: null,
+    belt: null,
+    degree: null,
+    beltSince: null,
+    lastGraduatedOn: null,
+    stepKind: null,
+    targetLevelId: null,
+    targetBelt: null,
+    targetDegree: null,
+    situation: "to_confirm",
+    withinOfficial: null,
+    withinAcademy: null,
+    criteria: [],
+    reductions: [],
+    warnings: [],
+    yearAge: 15,
+    ...over,
+  });
+
+  it("fim da trilha infantil: a data, a idade e quando abre a passagem, sem Aprovar graduação", async () => {
+    readDates.mockClear();
+    const html = await section([], null, {
+      current: { track: "kids", belt: "green_black", degree: 3 },
+      rows: [
+        row({
+          situation: "no_step",
+          track: "kids",
+          belt: "green_black",
+          degree: 3,
+          beltSince: "2025-10-01",
+          lastGraduatedOn: "2026-09-01",
+        }),
+      ],
+    });
+    expect(html).toContain("desde 01/10/2025");
+    expect(html).toContain("A passagem para o adulto abre em 2027, o ano em que o aluno faz 16.");
+    expect(html).toContain("Idade no ano: 15.");
+    expect(html).not.toContain("Aprovar graduação");
+    expect(readDates).not.toHaveBeenCalled();
+  });
+
+  it("faixa a confirmar: as datas da planilha, a confirmar", async () => {
+    readDates.mockResolvedValueOnce({ beltSince: "2025-03-15", degreeSince: null });
+    expect(await section([], null, { rows: [row({})] })).toContain(
+      "Pela planilha: na faixa desde 15/03/2025. A confirmar.",
+    );
+    readDates.mockResolvedValueOnce({ beltSince: "2025-03-15", degreeSince: "2026-01-10" });
+    expect(await section([], null, { rows: [row({})] })).toContain(
+      "Pela planilha: na faixa desde 15/03/2025, último grau em 10/01/2026. A confirmar.",
+    );
+  });
+
+  it("sem data na planilha, ou se a leitura falhar, a seção continua igual", async () => {
+    readDates.mockResolvedValueOnce(null);
+    const html = await section([], null, { rows: [row({})] });
+    expect(html).toContain("Confirmar faixa atual");
+    expect(html).not.toContain("Pela planilha");
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    readDates.mockRejectedValueOnce(new Error("Falha ao carregar as datas da planilha."));
+    expect(await section([], null, { rows: [row({})] })).toBe(html);
   });
 });

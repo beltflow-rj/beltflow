@@ -127,6 +127,7 @@ const EMPTY_LIST_TEXT: Record<GraduationList, string> = {
   near: "Nenhum aluno perto do próximo passo agora.",
   no_criterion: "Nenhum aluno sem critério definido.",
   to_confirm: "Nenhuma faixa para confirmar.",
+  no_step: "Nenhum aluno sem passo à frente.",
 };
 
 /**

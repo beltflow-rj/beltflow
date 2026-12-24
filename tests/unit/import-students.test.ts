@@ -36,6 +36,7 @@ import {
   normalizeImportStatus,
   normalizeLabel,
   unusedColumns,
+  normalizeImportPhone,
 } from "@/lib/import/students";
 import { BELTS, RELATIONSHIP_LABELS } from "@/lib/students/domain";
 
@@ -473,6 +474,8 @@ describe("prévia: faixa, situação, responsável e erros (UX-A3, UX-B3)", () =
       guardian: "Carla Lopes (responsável legal)",
       guardianContact: "(21) 3333-4444, carla@exemplo.test",
     });
+    // Com o zero antes do DDD, a planilha entra com o número que disca (ensaio, abuso-2).
+    expect(normalizeImportPhone("021 980031021")).toBe("21980031021");
     // Coluna errada no telefone: a pessoa vê o que ia para a ficha.
     expect(importRowDetails({ phone: "12345678901234" }).phone).toBe("12345678901234");
   });
@@ -690,6 +693,26 @@ describe("unusedColumns", () => {
   it("no modelo não sobra nenhuma", () => {
     const template = parseCsv(importTemplateCsv());
     expect(unusedColumns(template, autoMapColumns(template.headers))).toEqual([]);
+  });
+});
+
+describe("telefone com +55 numa linha com outro erro (ensaio, abuso-3)", () => {
+  const messages = (extra: ImportRow) =>
+    importRowMessages(
+      { full_name: "Ana Souza", birth_date: "27/3/01", ...extra },
+      { outcome: "error", errorKey: "import_birth_date_invalid", errorMessage: "Data inválida." },
+      "2026-12-22",
+    );
+
+  it("não acusa o telefone que o app aceita, do aluno nem do responsável", () => {
+    expect(messages({ phone: "5521980261182" })).toEqual(["Data inválida."]);
+    expect(messages({ guardian_full_name: "Carla", guardian_phone: "5521980261182" })).toEqual([
+      "Data inválida.",
+    ]);
+  });
+
+  it("o curto demais continua acusado", () => {
+    expect(messages({ phone: "980261182" })).toHaveLength(2);
   });
 });
 

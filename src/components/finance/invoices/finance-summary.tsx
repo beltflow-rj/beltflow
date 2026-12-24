@@ -30,7 +30,7 @@ export function summaryHighlight(s: FinanceSummary): {
   if (s.openCents > 0) {
     return {
       pose: "piscada",
-      text: `Faltam ${formatBRL(s.openCents)} a receber, nada vencido até hoje.`,
+      text: `Faltam ${formatBRL(s.openCents)} a receber. Nenhuma mensalidade deste mês venceu até hoje.`,
       overdue: false,
     };
   }
@@ -47,6 +47,25 @@ export function summaryHighlight(s: FinanceSummary): {
 function Dot({ className }: { className: string }) {
   return (
     <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", className)} />
+  );
+}
+
+/**
+ * Valor do destaque numa linha só: "R$" nunca se separa do número. Ao lado do Beltinho, um valor
+ * comprido diminui até caber na largura do título (0,53em por letra, na Manrope do título).
+ */
+export function HighlightAmount({ cents }: { cents: number }) {
+  const text = formatBRL(cents);
+  const widthEm = (text.length * 0.53).toFixed(2);
+  return (
+    <span className="@container block">
+      <span
+        className="block whitespace-nowrap tabular-nums"
+        style={{ fontSize: `clamp(1.125rem, calc(100cqi / ${widthEm}), 1em)` }}
+      >
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -129,7 +148,7 @@ export function FinanceSummaryView({
     <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
       <HighlightCard
         eyebrow={`Recebido em ${monthLabel}`}
-        title={<span className="tabular-nums">{formatBRL(s.receivedCents)}</span>}
+        title={<HighlightAmount cents={s.receivedCents} />}
         description={
           <>
             {percent ? (

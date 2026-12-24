@@ -9,6 +9,7 @@ import {
   WEEKDAY_SHORT_LABELS,
   type Weekday,
 } from "@/lib/classes/domain";
+import { onlyDigits } from "@/lib/students/domain";
 
 // Dados e textos de exibição do site público da academia (/a/[slug]). Sem dependência de servidor;
 // testado em tests/unit/site-view.test.ts. Nada aqui fala de professor, número de alunos ou preço
@@ -52,9 +53,12 @@ export type SiteView = {
 
 // ------------------------------------------------------------------ contatos
 
-/** Só os dígitos de um telefone; nulo quando não dá um número plausível (10 a 15 dígitos). */
+/**
+ * Só os dígitos do WhatsApp guardado, já com o DDI (normalizeWhatsapp); nulo quando não dá um número
+ * plausível (10 a 15 dígitos).
+ */
 export function phoneDigits(raw: string | null | undefined): string | null {
-  const digits = (raw ?? "").replace(/\D/g, "");
+  const digits = onlyDigits(raw);
   return digits.length >= 10 && digits.length <= 15 ? digits : null;
 }
 

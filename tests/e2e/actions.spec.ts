@@ -163,6 +163,12 @@ test.describe("Sprint 08a — Ações", () => {
       note: "Liguei duas vezes à tarde.",
     });
 
+    // Registrado, o formulário dá lugar à confirmação: um segundo toque não grava outro contato.
+    await expect(card.getByText("Contato registrado.")).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await card.getByRole("button", { name: "Fechar" }).click();
+    await expect(open).toBeVisible();
+
     await page.goto(alertUrl(id));
     const history = cardByTitle(page, "Histórico");
     await expect(history).toContainText("Contato por Telefone: Não atendeu.");

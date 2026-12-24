@@ -176,6 +176,7 @@ describe("textos", () => {
           near: 4,
           no_criterion: 40,
           to_confirm: 5,
+          no_step: 1,
         },
         "demo",
       ),
@@ -199,6 +200,7 @@ describe("textos", () => {
         near: 0,
         no_criterion: 0,
         to_confirm: 0,
+        no_step: 0,
       },
       "demo",
     );
@@ -216,6 +218,7 @@ describe("textos", () => {
           near: 0,
           no_criterion: 0,
           to_confirm: 0,
+          no_step: 0,
         },
         "demo",
       )[0]?.text,

@@ -2527,7 +2527,7 @@ const ACTIONS = [
     replaceInFunction(
       "S319",
       "public.refresh_academy_alerts(uuid, boolean)",
-      "where s.academy_id = p_academy_id and s.updated_at is not distinct from v_set.updated_at;",
+      "where s.academy_id = p_academy_id and s.xmin = v_version;",
       "where s.academy_id = p_academy_id;",
     ),
   ],

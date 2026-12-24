@@ -18,6 +18,7 @@ import {
 } from "@/lib/data/graduation";
 import { getAcademySettings, getStudent } from "@/lib/data/students";
 import { classSummaryItems, currentRank, signerHelp, stepsOnDate } from "@/lib/graduation/approval";
+import { noStepText } from "@/lib/graduation/domain";
 import { rulesPathForTrack, studentMetaLine } from "@/lib/graduation/list-view";
 import { confirmBeltPath } from "@/lib/graduation/paths";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
@@ -115,8 +116,8 @@ export default async function ApproveGraduationPage({
     );
   }
 
-  // Faixa atual: vem nas linhas da elegibilidade; sem passo calculado (fim da trilha infantil
-  // antes dos 16, por exemplo), vem de student_belts.
+  // Faixa atual: vem nas linhas da elegibilidade, também na de quem está sem passo à frente (fim da
+  // trilha infantil antes dos 16); sem ela, de student_belts.
   const current = currentRank(rows) ?? (await getStudentBelts(academy.id)).get(student.id);
   if (!current) notFound();
 
@@ -175,7 +176,7 @@ export default async function ApproveGraduationPage({
           <CardContent>
             {initial.options.length === 0 ? (
               <Notice>
-                <p>Não há passo à frente para registrar nesta trilha.</p>
+                <p>{noStepText(current.track, student.birthDate)}</p>
               </Notice>
             ) : (
               <ApproveForm

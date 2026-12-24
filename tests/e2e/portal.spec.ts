@@ -409,8 +409,9 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       // 5. O acesso cai na hora: a próxima página do portal já é 404.
       await expectPortal404(page, portalUrl());
       await expectPortal404(page, portalUrl(DEMO_SLUG, "certificados"));
-      // E a entrada do portal dá um aviso neutro (não o texto do responsável à espera).
-      await page.goto("/portal");
+      // E "Voltar ao portal" leva a um aviso neutro (não ao mesmo 404 nem ao texto do responsável à
+      // espera).
+      await page.getByRole("link", { name: "Voltar ao portal" }).click();
       await expect(
         page.getByRole("heading", { level: 1, name: "Esta conta não tem acesso ao portal agora" }),
       ).toBeVisible();

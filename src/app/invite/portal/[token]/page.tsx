@@ -152,7 +152,10 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
             <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
           ) : null}
           <PortalTermsPanel />
-          <AcceptPortalInvitationForm token={parsed.data} />
+          <AcceptPortalInvitationForm
+            token={parsed.data}
+            needsName={!user.fullName && !otherAccount}
+          />
         </div>
       );
     }

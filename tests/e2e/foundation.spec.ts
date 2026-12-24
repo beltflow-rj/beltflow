@@ -14,6 +14,21 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     await expect(formAlert(page)).toContainText("E-mail ou senha inválidos");
   });
 
+  test("Plataforma: a tabela Academias cabe inteira em 1366 e em 1536 px", async ({ page }) => {
+    await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password);
+    await page.goto("/platform");
+    const table = page
+      .locator('[data-slot="table-container"]')
+      .filter({ has: page.getByRole("link", { name: /^Ver assinatura/ }) });
+    for (const width of [1366, 1536]) {
+      await page.setViewportSize({ width, height: 768 });
+      // "Ver assinatura" aparecia cortado na borda do cartão.
+      await expect
+        .poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(0);
+    }
+  });
+
   test("open redirect é bloqueado no parâmetro next", async ({ page }) => {
     await signIn(page, SUPER_ADMIN.email, SUPER_ADMIN.password, { next: "//evil.example.com" });
     // Continua no próprio app (a origem do PLAYWRIGHT_BASE_URL), nunca no evil.example.com.
@@ -33,10 +48,16 @@ test.describe("Fundação — fluxo completo do piloto", () => {
     await page.goto("/platform");
     await page.getByLabel("Nome da academia").fill(academyName);
     await expect(page.getByLabel("Identificador na URL")).toHaveValue(slug);
+    // Identificador mexido à mão: o próximo cadastro não pode herdá-lo (conferido logo abaixo).
+    await page.getByLabel("Identificador na URL").fill(`${slug}-x`);
+    await page.getByLabel("Identificador na URL").fill(slug);
     await page.getByLabel("E-mail do dono (mestre)").fill(ownerEmail);
     await page.getByRole("button", { name: "Criar academia" }).click();
     const inviteUrl = await page.getByLabel(/Convite de dono/).inputValue();
     expect(inviteUrl).toMatch(/\/invite\/[A-Za-z0-9_-]{43}$/);
+    await expect(page.getByLabel("Identificador na URL")).toHaveValue("");
+    await page.getByLabel("Nome da academia").fill("Outra Academia");
+    await expect(page.getByLabel("Identificador na URL")).toHaveValue("outra-academia");
     // A primeira célula da linha (nome e slug). Desde a 07b a linha também tem o link "Editar site de
     // <academia>", cuja célula carrega o nome no rótulo acessível.
     await expect(page.getByRole("cell", { name: `${academyName} ${slug}` })).toBeVisible();

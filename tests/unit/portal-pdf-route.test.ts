@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { notFound, redirect } from "next/navigation";
 import { NextRequest } from "next/server";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +45,7 @@ const SNAPSHOT: CertificateSnapshot = {
 
 const mocks = vi.hoisted(() => ({
   portalMember: true,
+  signedOut: false,
   snapshot: null as CertificateSnapshot | null,
   logo: null as Uint8Array | null,
   logoDown: false,
@@ -51,20 +53,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error("NEXT_NOT_FOUND");
-  },
-  redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT ${url}`);
-  },
-  unstable_rethrow: (error: unknown) => {
-    if (error instanceof Error && error.message.startsWith("NEXT_")) throw error;
-  },
-}));
 vi.mock("@/lib/auth/portal", () => ({
   requirePortal: async (slug: string) => {
-    if (!mocks.portalMember || slug !== ACADEMY.slug) throw new Error("NEXT_NOT_FOUND");
+    if (mocks.signedOut) redirect("/login");
+    if (!mocks.portalMember || slug !== ACADEMY.slug) notFound();
     return {
       user: { id: "u", email: "aluno@beltflow.test", fullName: "Aluno" },
       academy: { slug: ACADEMY.slug, name: ACADEMY.name },
@@ -124,8 +116,17 @@ const openTeam = () =>
     params(ACADEMY.slug, CERTIFICATE_ID),
   );
 
+/** 404 com a frase das outras telas: a aba do PDF nunca fica em branco (e nunca vai para cache). */
+async function expectNotFoundPage(response: Response) {
+  expect(response.status).toBe(404);
+  expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.text()).toContain("A página não existe ou você não tem acesso a ela.");
+}
+
 beforeEach(async () => {
   mocks.portalMember = true;
+  mocks.signedOut = false;
   mocks.snapshot = SNAPSHOT;
   mocks.snapshotCalls = [];
   mocks.logoDown = false;
@@ -171,7 +172,7 @@ describe("PDF do certificado pelo portal (P7)", () => {
 
   it("cancelado, de outro aluno ou de outra academia (snapshot ausente): 404", async () => {
     mocks.snapshot = null;
-    await expect(openPortal()).rejects.toThrow("NEXT_NOT_FOUND");
+    await expectNotFoundPage(await openPortal());
   });
 
   it("Storage fora do ar: 503 com a página de aviso, nunca um PDF sem logo", async () => {
@@ -187,15 +188,20 @@ describe("PDF do certificado pelo portal (P7)", () => {
   });
 
   it("id desconhecido: 404", async () => {
-    await expect(openPortal(ACADEMY.slug, "99999999-0000-4000-8000-000000000001")).rejects.toThrow(
-      "NEXT_NOT_FOUND",
+    await expectNotFoundPage(
+      await openPortal(ACADEMY.slug, "99999999-0000-4000-8000-000000000001"),
     );
   });
 
   it("conta sem ninguém visível na academia do slug: 404 antes de procurar o certificado", async () => {
     mocks.portalMember = false;
-    await expect(openPortal()).rejects.toThrow("NEXT_NOT_FOUND");
-    await expect(openPortal("academia-b")).rejects.toThrow("NEXT_NOT_FOUND");
+    await expectNotFoundPage(await openPortal());
+    await expectNotFoundPage(await openPortal("academia-b"));
     expect(mocks.snapshotCalls).toEqual([]);
+  });
+
+  it("sessão que acabou: segue para o login, sem virar 404", async () => {
+    mocks.signedOut = true;
+    await expect(openPortal()).rejects.toThrow("NEXT_REDIRECT");
   });
 });

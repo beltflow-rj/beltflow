@@ -6,12 +6,14 @@ import { BeltInfo } from "@/components/students/belt-chip";
 import { studentPath } from "@/lib/classes/paths";
 import {
   type EligibilityRow,
+  noStepText,
   stepLabel,
   type StudentCard,
   stepWarnings,
 } from "@/lib/graduation/domain";
 import { approverAction, cardSteps, rulesPathForTrack } from "@/lib/graduation/list-view";
 import { approveGraduationPath, confirmBeltPath } from "@/lib/graduation/paths";
+import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
 import { SituationBadge, StepDetails } from "./criteria";
@@ -136,6 +138,15 @@ export function GraduationStudentCard({
           <p className="text-muted-foreground text-sm">
             Confirme a faixa atual antes de avaliar o próximo passo.
           </p>
+        ) : card.list === "no_step" ? (
+          <div className="grid gap-1.5 text-sm">
+            <p>{noStepText(first.track, first.birthDate)}</p>
+            {first.beltSince ? (
+              <p className="text-muted-foreground">
+                Na faixa desde {formatDateBR(first.beltSince)}. Idade no ano: {first.yearAge}.
+              </p>
+            ) : null}
+          </div>
         ) : null}
         {hidden ? (
           <p className="text-sm">

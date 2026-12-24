@@ -15,7 +15,12 @@ import {
 } from "@/lib/data/graduation";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
-import { graduationPath, graduationRulesPath, startingBeltsPath } from "@/lib/graduation/paths";
+import {
+  graduationDonePath,
+  graduationPath,
+  graduationRulesPath,
+  startingBeltsPath,
+} from "@/lib/graduation/paths";
 import {
   beltsConfirmedText,
   pageParam,
@@ -105,7 +110,8 @@ function graduationFieldError(
 
 /**
  * Aprova a graduação de um aluno (approve_graduation). Bind: (slug, studentId). Campos:
- * APPROVE_FIELDS e `exceptions` (vários valores). Sucesso: volta para a ficha do aluno.
+ * APPROVE_FIELDS e `exceptions` (vários valores). Sucesso: volta para a ficha do aluno, na seção
+ * Graduação, com o aviso.
  */
 export async function approveGraduationAction(
   slug: string,
@@ -151,13 +157,13 @@ export async function approveGraduationAction(
     );
   }
   revalidateGraduationViews(academy.slug, student.data);
-  redirect(studentPath(academy.slug, student.data));
+  redirect(graduationDonePath(academy.slug, student.data, "aprovada"));
 }
 
 /**
  * Confirma a faixa atual, o ponto de partida (confirm_starting_belt). Bind: (slug, studentId).
- * Sucesso: volta para a ficha do aluno ou, com o campo `lista` (o número da página, nunca um
- * endereço), para "Conferir faixas".
+ * Sucesso: volta para a ficha do aluno (seção Graduação, com o aviso) ou, com o campo
+ * `lista` (o número da página, nunca um endereço), para "Conferir faixas".
  */
 export async function confirmStartingBeltAction(
   slug: string,
@@ -211,7 +217,9 @@ export async function confirmStartingBeltAction(
   revalidateGraduationViews(academy.slug, student.data);
   const listPage = pageParam(formData.get("lista"));
   redirect(
-    listPage ? startingBeltsPath(academy.slug, listPage) : studentPath(academy.slug, student.data),
+    listPage
+      ? startingBeltsPath(academy.slug, listPage)
+      : graduationDonePath(academy.slug, student.data, "confirmada"),
   );
 }
 

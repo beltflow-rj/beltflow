@@ -52,8 +52,9 @@ As 63 migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que
 **O check "Vercel" nos PRs** é, desde 24/12/2026, do projeto da própria BeltFlow (conta nova). Ele falha enquanto faltarem as variáveis do passo 2: sem elas, o build para em `src/lib/env.ts` (reproduzido no computador; o registro da Vercel não foi lido). Não impede o merge.
 
 ### 5. Primeiro uso
+**Roteiro completo, com caixinhas para marcar:** `docs/TEST_SCRIPT.md`.
 1. Abra o endereço da prévia, entre com a sua conta e crie a academia de teste na Plataforma, com o e-mail do "mestre". Copie o link do convite.
-2. Numa janela anônima, abra o link, entre como mestre e aceite. Em **Minha conta**, preencha o nome: conta criada no painel nasce sem ele.
+2. Numa janela anônima, abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome (a tela pede, porque conta criada no painel nasce sem ele) e aceite.
 3. Crie as turmas **Adulto Noite** e **Infantil** e os planos **Adulto mensal** e **Infantil mensal**.
 4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 10 alunos inventados.
 5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.

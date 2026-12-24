@@ -26,6 +26,7 @@ import {
   maxDegree,
   normalizeSearch,
   onlyDigits,
+  phoneDigits,
   phoneHref,
   detectImageType,
   studentReturnPath,
@@ -298,12 +299,34 @@ describe("onlyDigits e formatPhoneBR", () => {
   });
 });
 
+describe("phoneDigits (o zero antes do DDD sai)", () => {
+  it.each([
+    ["021 98888-7777", "21988887777"],
+    ["(021) 3333-4444", "2133334444"],
+    ["+55 (21) 98888-7777", "5521988887777"],
+    ["21988887777", "21988887777"],
+    // Curto ou comprido demais: não é um DDD com zero, e quem valida recusa.
+    ["0988887777", "0988887777"],
+    ["0152198888777", "0152198888777"],
+    [null, ""],
+  ])("%j vira %j", (input, expected) => {
+    expect(phoneDigits(input)).toBe(expected);
+  });
+
+  it("a ficha gravada com o zero aparece com a máscara", () => {
+    expect(formatPhoneBR("021980031021")).toBe("(21) 98003-1021");
+  });
+});
+
 describe("phoneHref (link tel: internacional)", () => {
   it.each([
     ["21999990000", "tel:+5521999990000"],
     ["(21) 3333-4444", "tel:+552133334444"],
     ["+55 (21) 99999-0000", "tel:+5521999990000"],
     ["552133334444", "tel:+552133334444"],
+    // O zero de discagem antes do DDD (ensaio, abuso-2).
+    ["021980031021", "tel:+5521980031021"],
+    ["02133334444", "tel:+552133334444"],
   ])("%j vira %j", (input, expected) => {
     expect(phoneHref(input)).toBe(expected);
   });

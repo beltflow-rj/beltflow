@@ -57,6 +57,12 @@ export function PortalInvoices({ invoices }: { invoices: readonly PortalInvoice[
                     </dd>
                   </div>
                 </dl>
+                {invoice.status === "partial" ? (
+                  <p className="text-muted-foreground text-sm tabular-nums">
+                    Já pago {formatBRL(invoice.paidCents)}; falta{" "}
+                    {formatBRL(Math.max(invoice.amountCents - invoice.paidCents, 0))}.
+                  </p>
+                ) : null}
                 {invoice.payments.length > 0 ? (
                   <div className="border-border/80 grid gap-2 border-t pt-3">
                     <h3 className="text-muted-foreground text-sm font-bold">

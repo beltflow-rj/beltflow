@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { graduationHighlight } from "@/app/app/[academySlug]/graduation/highlight";
+import { GraduationStudentCard } from "@/app/app/[academySlug]/graduation/student-card";
 import { beltDistribution } from "@/components/graduation/belt-distribution";
 import type { EligibilityRow, GraduationList, StudentCard } from "@/lib/graduation/domain";
 
@@ -10,6 +13,7 @@ const zero: Record<GraduationList, number> = {
   near: 0,
   no_criterion: 0,
   to_confirm: 0,
+  no_step: 0,
 };
 
 describe("graduationHighlight (cartão de destaque da tela Graduações)", () => {
@@ -69,5 +73,34 @@ describe("beltDistribution (Alunos por faixa)", () => {
       ["Branca", 1],
       ["Roxa", 2],
     ]);
+  });
+});
+
+describe("cartão de quem está sem passo à frente", () => {
+  it("explica a passagem, com a data e a idade, e leva à ficha, não à aprovação", () => {
+    const step = {
+      studentId: "s1",
+      birthDate: "2011-04-04",
+      track: "kids",
+      belt: "green_black",
+      degree: 3,
+      beltSince: "2025-10-01",
+      stepKind: null,
+      situation: "no_step",
+      yearAge: 15,
+    } as EligibilityRow;
+    const html = renderToStaticMarkup(
+      createElement(GraduationStudentCard, {
+        slug: "demo",
+        card: { studentId: "s1", fullName: "Olga Fictícia", list: "no_step", steps: [step] },
+        canApprove: true,
+        canEditRules: true,
+        meta: "15 anos",
+      }),
+    );
+    expect(html).toContain("A passagem para o adulto abre em 2027, o ano em que o aluno faz 16.");
+    expect(html).toContain("Na faixa desde 01/10/2025. Idade no ano: 15.");
+    expect(html).toContain("Ver aluno");
+    expect(html).not.toContain("/approve");
   });
 });

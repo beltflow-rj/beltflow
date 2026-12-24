@@ -13,7 +13,7 @@ import {
   PREFERRED_PERIODS,
 } from "@/components/site/lead-form-schema";
 import { stampIsHuman } from "@/lib/public/form-stamp";
-import { onlyDigits } from "@/lib/students/domain";
+import { phoneDigits } from "@/lib/students/domain";
 
 // Sprint 07b, seção 4.3 do plano — a validação do SERVIDOR do formulário "Agendar aula
 // experimental" (a rota POST /a/<slug>/interesse). Os nomes dos campos, os limites e os códigos
@@ -70,7 +70,7 @@ export function publicLeadSchema(consentVersion: string) {
         .max(LEAD_NAME_MAX, { error: `O nome pode ter até ${LEAD_NAME_MAX} letras.` }),
       phone: optionalText(40, "Confira o telefone, com o DDD.")
         .refine((v) => v === "" || isPlausiblePhone(v), { error: "Confira o telefone, com o DDD." })
-        .transform((v) => onlyDigits(v)),
+        .transform((v) => phoneDigits(v)),
       email: optionalText(LEAD_EMAIL_MAX, "Confira o e-mail.")
         .transform((v) => v.toLowerCase())
         .refine((v) => v === "" || z.email().safeParse(v).success, { error: "Confira o e-mail." }),
@@ -155,7 +155,11 @@ export function isMinorSelfSubmission(fields: Record<string, string>): boolean {
  * a errada), menos de 3 s, mais de 24 h, ou no futuro (src/lib/public/form-stamp.ts). A rota
  * responde como sucesso e não grava.
  */
-export function looksAutomated(fields: Record<string, string>, now: number, secret: string): boolean {
+export function looksAutomated(
+  fields: Record<string, string>,
+  now: number,
+  secret: string,
+): boolean {
   if ((fields.hp_field ?? "").trim() !== "") return true;
   return !stampIsHuman(fields.started_at, fields.started_sig, now, secret);
 }

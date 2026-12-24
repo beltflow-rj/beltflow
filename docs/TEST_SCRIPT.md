@@ -1,0 +1,49 @@
+# Roteiro de testes do fundador
+
+> Para usar no app de teste (`docs/TEST_ENVIRONMENT.md`), com o computador e o celular. Cerca de 1 hora; dá para parar entre as partes. **Só dados inventados.**
+> Achou algo estranho? Tire um print, anote o número do passo e siga em frente.
+
+**Antes:** no painel do `beltflow-dev`, em **Authentication → Users → Add user**, crie três contas, com **Auto Confirm User** marcado: `mestre@academia.test`, `professor@academia.test` e `aluna@academia.test`. Nada é enviado a esses e-mails. Guarde as senhas.
+
+**Uma pessoa por janela:** você no navegador normal, o mestre numa janela anônima, o professor no celular. Duas contas no mesmo navegador se atrapalham.
+
+## 1. Você cria a academia (computador, 5 min)
+- [ ] 1.1 **Plataforma:** em Nova academia, nome "Academia Teste" e e-mail do dono `mestre@academia.test`. Toque em **Criar academia** e copie o link.
+
+## 2. O mestre arruma a casa (janela anônima, 20 min)
+- [ ] 2.1 Abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome e aceite.
+- [ ] 2.2 **Turmas → Nova turma:** "Adulto Noite" e "Infantil", as duas **com aula no dia de hoje**, para testar a chamada.
+- [ ] 2.3 **Financeiro → Planos → Novo plano:** "Adulto mensal" e "Infantil mensal", com o preço que quiser.
+- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Entram **10 alunos**.
+- [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
+- [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
+- [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
+- [ ] 2.8 **Financeiro:** gere as mensalidades do mês que vem, registre um pagamento e confira se o total mudou.
+- [ ] 2.9 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
+
+## 3. O professor dá aula (celular, 10 min)
+- [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.
+- [ ] 3.2 **Frequência → Abrir chamada:** marque uns presentes, uma falta e uma justificada.
+- [ ] 3.3 Deixe a mesma chamada aberta no computador, como mestre, e mude a marcação de um aluno. Em até um minuto o celular mostra a mudança.
+- [ ] 3.4 Desligue a internet do celular, marque um aluno e ligue de novo. A marcação tem de ser gravada.
+- [ ] 3.5 **Fechar chamada.** Como mestre, veja a frequência na Visão geral.
+- [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
+
+## 4. A aluna entra no portal (celular, 5 min)
+- [ ] 4.1 Como mestre, abra a ficha de "Ana Fictícia Moura", ponha o e-mail `aluna@academia.test` e, em **Acesso ao portal**, crie o convite e copie o link.
+- [ ] 4.2 Saia da conta do professor no celular, abra o link, entre como aluna e aceite os termos.
+- [ ] 4.3 Passe pelas abas: presença, faixa e mensalidade batem com o que o mestre vê?
+
+## 5. O resto (computador, 15 min)
+- [ ] 5.1 **Graduações:** aprove um grau para alguém e emita o certificado. Abra o PDF.
+- [ ] 5.2 **Configurações → Site da academia:** publique, abra o endereço e peça uma aula experimental, com nome inventado. Veja o pedido em **Interessados**.
+- [ ] 5.3 **Ações, Resultados e Campeonatos:** passe os olhos. Dá para entender o que cada tela quer?
+- [ ] 5.4 **Minha conta → Aparência:** Claro, Escuro e Azul.
+
+## O que mais ajuda saber
+1. Onde você parou para pensar "e agora?".
+2. Que palavra o mestre não usaria.
+3. O que faltou, e o que está sobrando.
+4. Alguma tela demorou?
+
+**Não funciona aqui, e é esperado:** criar conta pelo app, "Esqueci minha senha" e qualquer e-mail. Abrir o app fora do seu navegador pede o login da Vercel.

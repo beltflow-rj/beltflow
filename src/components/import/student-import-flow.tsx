@@ -1038,6 +1038,8 @@ function linksSentence(data: ImportPreviewData): string {
   return sentences.join(" ");
 }
 
+const NOTHING_TO_IMPORT = "Nada a importar: nenhum aluno novo e nada a completar nesta planilha.";
+
 /** A última etapa antes de gravar: a prévia e a confirmação (exportada para o teste). */
 export function PreviewStep({
   data,
@@ -1055,6 +1057,7 @@ export function PreviewStep({
   const { message } = useFormError(commitError ?? initialActionState);
   const counts = data.counts;
   const empty = data.rows.length === 0;
+  const nothing = counts.toCreate + counts.completed === 0;
   const links = linksSentence(data);
 
   return (
@@ -1075,10 +1078,16 @@ export function PreviewStep({
               {links}
             </p>
           ) : null}
-          <p className="text-muted-foreground text-sm">
+          {/* Sem nada para confirmar, "Nada a importar" vem já aqui, no lugar do convite. */}
+          <p
+            className="text-muted-foreground text-sm"
+            data-import-nothing={nothing && !empty ? "" : undefined}
+          >
             {empty
               ? "Escreva os alunos embaixo do cabeçalho do modelo e envie de novo."
-              : "Nada foi gravado ainda. Confira as linhas e confirme."}
+              : nothing
+                ? NOTHING_TO_IMPORT
+                : "Nada foi gravado ainda. Confira as linhas e confirme."}
           </p>
         </div>
 
@@ -1099,7 +1108,7 @@ export function PreviewStep({
           ) : null}
           {message}
           <div className="flex flex-wrap items-center gap-3">
-            {counts.toCreate + counts.completed > 0 ? (
+            {!nothing ? (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -1110,11 +1119,11 @@ export function PreviewStep({
                   {importLabel(counts)}
                 </PendingButton>
               </form>
-            ) : (
+            ) : empty ? (
               <p className="text-sm font-semibold text-pretty" data-import-nothing>
-                Nada a importar: nenhum aluno novo e nada a completar nesta planilha.
+                {NOTHING_TO_IMPORT}
               </p>
-            )}
+            ) : null}
             {empty ? null : (
               <Button
                 type="button"

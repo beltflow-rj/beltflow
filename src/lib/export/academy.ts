@@ -541,6 +541,8 @@ export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, num
     "Brasília), a competência das mensalidades em mm/aaaa e os valores em reais (19,90 = R$ 19,90).",
     "Situação, faixa, parentesco e forma de pagamento aparecem com o código do sistema",
     "(ex.: active = ativo, blue = azul), o mesmo em todas as exportações.",
+    "Dia da semana, nos horários das turmas: 0 = domingo, 1 = segunda-feira, 2 = terça-feira,",
+    "3 = quarta-feira, 4 = quinta-feira, 5 = sexta-feira e 6 = sábado.",
     "",
     "Segurança: uma célula que começaria com =, +, - ou @ ganhou um apóstrofo (') na frente, para",
     "a planilha não tratar o texto como fórmula.",

@@ -90,8 +90,8 @@ export function CertificateStep({
         <p className="text-muted-foreground text-sm">Sem certificado emitido.</p>
       ) : null}
       {/* "Baixar certificado" e "Cancelar certificado" lado a lado. O cancelamento fica sempre na
-          mesma posição e com a mesma chave: depois de cancelar (a página recarrega sem o ativo), a
-          confirmação "Certificado cancelado." continua na tela. */}
+          mesma posição, com o certificado como chave: depois de cancelar (a página recarrega sem o
+          ativo), a confirmação "Certificado cancelado." continua na tela; emitido outro, ela sai. */}
       <div className="flex flex-wrap items-start gap-2 empty:hidden">
         {active ? (
           <DownloadCertificate
@@ -102,7 +102,7 @@ export function CertificateStep({
         ) : null}
         {active && canRevoke ? (
           <RevokeCertificate
-            key={graduationId}
+            key={active.id}
             slug={slug}
             certificateId={active.id}
             label={`nº ${active.number} de ${studentLabel}`}
@@ -110,7 +110,7 @@ export function CertificateStep({
           />
         ) : !active && revoked[0] ? (
           <RevokeCertificate
-            key={graduationId}
+            key={revoked[0].id}
             slug={slug}
             certificateId={revoked[0].id}
             label={`nº ${revoked[0].number} de ${studentLabel}`}
@@ -118,8 +118,10 @@ export function CertificateStep({
           />
         ) : null}
       </div>
+      {/* A chave é o último cancelado: ao cancelar o que acabou de sair, o "emitido" dele sai. */}
       {canIssue ? (
         <IssueCertificate
+          key={revoked[0]?.id ?? "none"}
           slug={slug}
           graduationId={graduationId}
           label={studentLabel}

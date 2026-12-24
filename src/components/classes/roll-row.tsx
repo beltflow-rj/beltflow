@@ -53,10 +53,11 @@ export function rollControlId(studentId: string, control: AttendanceStatus | "re
 
 /**
  * Base dos botões grandes da chamada: no celular, 56 px de altura com o ícone em cima do texto; a
- * partir de 640 px, ícone e texto lado a lado (48 px), como na referência da chamada.
+ * partir de 640 px, ícone e texto lado a lado (48 px), como na referência da chamada. Abaixo de
+ * 360 px, a letra diminui para "Justificada" caber inteira numa linha.
  */
 const TAP =
-  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-[background-color,border-color,color,transform] duration-120 ease-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 sm:min-h-12 sm:flex-row sm:gap-1.5 sm:px-2";
+  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-[background-color,border-color,color,transform] duration-120 ease-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 sm:min-h-12 sm:flex-row sm:gap-1.5 sm:px-2 max-[359px]:px-0 max-[359px]:text-xs";
 
 /** Iniciais do primeiro e do último nome, ignorando o que não começa com letra ("(fictício)"). */
 function initials(name: string): string {

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   role: "owner" as string,
   profile: null as object | null,
   situation: "to_confirm" as string,
+  row: {} as Partial<EligibilityRow>,
 }));
 
 const STUDENT = "22222222-0000-4000-8000-000000000002";
@@ -66,6 +67,7 @@ vi.mock("@/lib/data/graduation", () => ({
       reductions: [],
       warnings: [],
       yearAge: 30,
+      ...mocks.row,
     },
   ],
   getBeltSystems: async () => [
@@ -113,6 +115,7 @@ async function read(Page: (typeof PAGES)[number][1], role: string, situation: st
 
 beforeEach(() => {
   mocks.profile = null;
+  mocks.row = {};
 });
 
 describe.each(PAGES)("%s: a ficha de professor de quem lê", (_, Page, situation) => {
@@ -133,5 +136,40 @@ describe.each(PAGES)("%s: a ficha de professor de quem lê", (_, Page, situation
     expect(await read(Page, "instructor", situation)).toContain(
       "Se estiver errado, peça antes ao dono para corrigir a sua ficha em Professores.",
     );
+  });
+});
+
+describe("fim da trilha infantil antes dos 16 (sem passo à frente)", () => {
+  beforeEach(() => {
+    mocks.profile = { fullName: "Mestre Fictício", belt: "black", degree: 3, active: true };
+    mocks.row = {
+      birthDate: "2011-04-04",
+      track: "kids",
+      belt: "green_black",
+      degree: 3,
+      beltSince: "2025-10-01",
+      lastGraduatedOn: "2026-09-01",
+      stepKind: null,
+      targetLevelId: null,
+      targetBelt: null,
+      targetDegree: null,
+      yearAge: 15,
+    };
+  });
+
+  it("aprovar mostra a faixa, as datas e a idade, e diz quando abre a passagem", async () => {
+    const text = await read(ApprovePage, "owner", "no_step");
+    expect(text).toContain("Na faixa desde 01/10/2025");
+    expect(text).toContain("Última graduação 01/09/2026");
+    expect(text).toContain("15 anos");
+    expect(text).not.toContain("Não informad");
+    expect(text).toContain(
+      "Não há mais passo na trilha infantil. A passagem para o adulto abre em",
+    );
+  });
+
+  it("confirmar não oferece Aprovar graduação", async () => {
+    expect(await read(ConfirmPage, "owner", "no_step")).not.toContain("Aprovar graduação");
+    expect(await read(ConfirmPage, "owner", "ready")).toContain("Aprovar graduação");
   });
 });

@@ -49,6 +49,7 @@ export default async function EditChampionshipPage({
         title="Dados do evento"
       >
         <ChampionshipForm
+          ownEvent
           action={saveAcademyChampionshipAction.bind(null, academy.slug, championship.id)}
           defaults={toChampionshipDefaults(championship)}
           submitLabel="Salvar evento"

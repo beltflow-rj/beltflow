@@ -36,11 +36,11 @@ export function TemplateThumbnail({ template, color }: { template: TemplateKey; 
         </>
       ) : (
         <>
-          <rect x="40" y="40" width="100" height="9" rx="2" fill={color} />
-          <rect x="40" y="70" width="200" height="16" rx="2" className="fill-foreground/80" />
-          <rect x="40" y="104" width="150" height="5" rx="2" className={line} />
-          <rect x="40" y="114" width="120" height="5" rx="2" className={line} />
-          <rect x="40" y="170" width="61" height="1.5" className="fill-foreground/60" />
+          <rect x="98.5" y="40" width="100" height="9" rx="2" fill={color} />
+          <rect x="48.5" y="70" width="200" height="16" rx="2" className="fill-foreground/80" />
+          <rect x="73.5" y="104" width="150" height="5" rx="2" className={line} />
+          <rect x="88.5" y="114" width="120" height="5" rx="2" className={line} />
+          <rect x="118" y="170" width="61" height="1.5" className="fill-foreground/60" />
         </>
       )}
     </svg>

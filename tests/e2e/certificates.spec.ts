@@ -225,7 +225,8 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     await waitForHydration(issue);
     await issue.click();
     await section.getByRole("button", { name: "Confirmar emissão" }).click();
-    await expect(section.getByRole("status").filter({ hasText: ISSUED_ONE })).toBeVisible();
+    // Só o aviso da emissão: o do cancelamento anterior sai, para não parecer que é deste.
+    await expect(section.getByRole("status")).toHaveText(ISSUED_ONE);
     const all = await certificatesOf(owner, graduationId);
     expect(all).toHaveLength(2);
     expect(all[0]!.id).toBe(firstId);

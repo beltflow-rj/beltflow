@@ -66,7 +66,7 @@ export default async function UndoImportPage({
           <SectionCard
             title={
               gone.length === 0
-                ? "Ninguém mais para sair"
+                ? "Ninguém para sair"
                 : gone.length === 1
                   ? "1 aluno vai sair"
                   : `${gone.length} alunos vão sair`

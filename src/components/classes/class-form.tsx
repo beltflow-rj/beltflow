@@ -265,11 +265,14 @@ export function ClassForm({
                   Nenhum professor ativo. Cadastre em{" "}
                   <Link
                     href={instructorsHref}
+                    target="_blank"
+                    rel="noopener"
                     className="text-primary font-semibold underline-offset-4 hover:underline"
                   >
                     Professores
-                  </Link>
-                  .
+                  </Link>{" "}
+                  (abre em outra aba). Dá para salvar a turma assim e escolher o professor depois,
+                  em Editar turma.
                 </>
               ) : (
                 "Vem marcado ao abrir a chamada. Dá para trocar em cada aula."

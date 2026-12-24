@@ -138,7 +138,10 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
             {emailMatchesHint(user.email, preview.email_hint) ? null : (
               <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
             )}
-            <AcceptInvitationForm token={parsed.data} />
+            <AcceptInvitationForm
+              token={parsed.data}
+              needsName={!user.fullName && emailMatchesHint(user.email, preview.email_hint)}
+            />
           </div>
         </>
       );

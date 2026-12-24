@@ -97,7 +97,10 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
   });
   const { register, control, formState, getValues, reset } = form;
   const { fields } = useFieldArray({ control, name: "levels" });
-  const [filled, setFilled] = useState<KidsSuggestion | null>(null);
+  // A sugestão preenchida e a resposta que estava na tela naquela hora: quando uma gravação nova dá
+  // certo, o "Nada foi salvo ainda" sai.
+  const [filled, setFilled] = useState<{ system: KidsSuggestion; at: ActionState } | null>(null);
+  const unsaved = filled && (state.status !== "success" || filled.at === state) ? filled : null;
 
   // Salvou: o que está na tela passa a ser o valor salvo (some o aviso de alteração pendente).
   useEffect(() => {
@@ -114,7 +117,7 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
       { levels: applyKidsSuggestion(getValues("levels"), system) },
       { keepDefaultValues: true },
     );
-    setFilled(system);
+    setFilled({ system, at: state });
   }
 
   const L = GRADUATION_LIMITS;
@@ -150,7 +153,7 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
                 key={system}
                 type="button"
                 variant="outline"
-                className="h-auto min-h-11 px-4 py-2 text-left whitespace-normal"
+                className="h-auto min-h-11 max-w-full shrink px-4 py-2 text-left whitespace-normal"
                 onClick={() => fillSuggestion(system)}
               >
                 <Wand2 aria-hidden />
@@ -159,8 +162,8 @@ export function BeltSystemForm({ slug, systemId, track, defaults }: Props) {
             ))}
           </div>
           <p role="status" className="text-sm font-medium empty:hidden">
-            {filled
-              ? `Sugestão ${KIDS_SUGGESTION_LABELS[filled]} preenchida. Nada foi salvo ainda: confira as faixas e salve.`
+            {unsaved
+              ? `Sugestão ${KIDS_SUGGESTION_LABELS[unsaved.system]} preenchida. Nada foi salvo ainda: confira as faixas e salve.`
               : null}
           </p>
         </div>

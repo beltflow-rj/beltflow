@@ -291,3 +291,10 @@ describe("professor sem ficha ligada ao acesso", () => {
     expect(text(await open())).not.toContain("Não vê em Ações");
   });
 });
+
+it("quem está sem nome: a Equipe diz como resolver, e só quando há alguém assim", async () => {
+  const HOW = "Peça para a pessoa entrar no app, abrir Minha conta e preencher.";
+  expect(text(await open())).not.toContain(HOW);
+  mocks.team = [member("prof", "Sem nome", "instructor")];
+  expect(text(await open())).toContain(HOW);
+});

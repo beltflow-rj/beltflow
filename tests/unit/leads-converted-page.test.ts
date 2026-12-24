@@ -11,7 +11,7 @@ import type { LeadDetailData } from "@/components/leads/types";
 const LEAD = "77777777-0000-4000-8000-000000000001";
 const STUDENT = "22222222-0000-4000-8000-000000000001";
 
-const mocks = vi.hoisted(() => ({ lead: {} as object }));
+const mocks = vi.hoisted(() => ({ lead: {} as object, classes: [] as object[] }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({
@@ -29,7 +29,7 @@ vi.mock("@/lib/data/actions", () => ({
   leadAlerts: async () => [],
   getMessageTemplates: async () => [],
 }));
-vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => [] }));
+vi.mock("@/lib/data/classes", () => ({ listTrialClassOptions: async () => mocks.classes }));
 vi.mock("@/lib/data/leads", () => ({
   getLead: async () => mocks.lead,
   listLeadEvents: async () => [],
@@ -85,6 +85,45 @@ const ERASED = "foram apagados quando a pessoa virou aluno";
 
 beforeEach(() => {
   mocks.lead = lead({});
+  mocks.classes = [];
+});
+
+describe("aula experimental na ficha (ensaio, site-3)", () => {
+  // 25/12/2026 é sexta-feira; a turma só tem aula segunda e quinta.
+  const night = {
+    id: "c1",
+    name: "Adulto noite",
+    schedules: [
+      { weekday: 1, startTime: "20:00", endTime: "21:00" },
+      { weekday: 4, startTime: "20:00", endTime: "21:00" },
+    ],
+  };
+  const scheduled = (trialOn: string) =>
+    lead({ stage: "trial_scheduled", trialOn, trialClassId: "c1", trialClassName: "Adulto noite" });
+
+  it("a escolha da turma mostra os dias e horários", async () => {
+    mocks.classes = [night];
+    const html = renderToStaticMarkup(await LeadPage(props));
+    expect(html).toContain("Adulto noite (Seg e Qui, 20:00–21:00)");
+    expect(html).not.toContain("Esta turma não tem aula neste dia");
+  });
+
+  it("a aula marcada mostra o horário do dia", async () => {
+    mocks.classes = [night];
+    mocks.lead = scheduled("2099-12-24"); // quinta-feira
+    const html = renderToStaticMarkup(await LeadPage(props));
+    expect(html).toContain("24/12/2099, Adulto noite, 20:00–21:00");
+    expect(html).not.toContain("Esta turma não tem aula neste dia");
+  });
+
+  it("num dia fora da grade, avisa sem impedir", async () => {
+    mocks.classes = [night];
+    mocks.lead = scheduled("2099-12-25"); // sexta-feira
+    const html = renderToStaticMarkup(await LeadPage(props));
+    expect(html).toContain("Esta turma não tem aula neste dia (sexta-feira).");
+    const button = html.slice(0, html.indexOf("Remarcar aula")).split("<button").pop();
+    expect(button).not.toContain('disabled=""');
+  });
 });
 
 describe("ficha do interessado", () => {
