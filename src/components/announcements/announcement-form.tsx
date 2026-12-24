@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useActionState, useCallback, useId, useState } from "react";
+import { type ReactNode, useActionState, useCallback, useId, useRef, useState } from "react";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { AnnouncementItem } from "@/components/portal/announcement-list";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { type ActionState, formKey, initialActionState, settleFormAction } from 
 import { cn } from "@/lib/utils";
 
 const optionClass =
-  "has-[:checked]:border-primary has-[:checked]:bg-primary/5 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm font-medium transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60";
+  "has-[:checked]:border-primary has-[:checked]:bg-primary/5 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm font-medium transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[[aria-invalid=true]]:border-destructive";
 
 const NUMBER = new Intl.NumberFormat("pt-BR");
 
@@ -51,12 +51,13 @@ function OptionGroup({
   return (
     <fieldset className="grid min-w-0 gap-2">
       <legend className="mb-1.5 text-sm leading-none font-medium">{legend}</legend>
-      {children}
+      {/* Antes das opções: com muitas turmas no celular, depois delas o erro ficava fora da tela. */}
       {errors?.length ? (
         <p id={errorId} className="text-destructive text-xs">
           {errors.join(" ")}
         </p>
       ) : null}
+      {children}
     </fieldset>
   );
 }
@@ -99,9 +100,16 @@ export function AnnouncementForm({
   const [draft, setDraft] = useState(defaults);
   // Também quando o formulário monta (e remonta, depois de um erro): o que a pessoa marcou antes de a página
   // carregar inteira, ou digitou durante o envio, não dispara onChange.
-  const read = useCallback((form: HTMLFormElement | null) => {
-    if (form) setDraft(announcementValues(new FormData(form)));
+  const form = useRef<HTMLFormElement | null>(null);
+  const mounted = useCallback((node: HTMLFormElement | null) => {
+    form.current = node;
+    if (node) setDraft(announcementValues(new FormData(node)));
   }, []);
+  // O formulário remonta a cada erro, e o foco se perderia: vai para o primeiro campo com erro, ou para a mensagem.
+  const { message } = useFormError(
+    state,
+    () => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
+  );
   const values = state.status === "error" ? { ...defaults, ...state.values } : defaults;
   const errors = state.fieldErrors ?? {};
   const marked = (ids: string) => ids.split(",");
@@ -112,7 +120,7 @@ export function AnnouncementForm({
   return (
     <form
       key={formKey(state)}
-      ref={read}
+      ref={mounted}
       action={formAction}
       onChange={(event) => setDraft(announcementValues(new FormData(event.currentTarget)))}
       noValidate
@@ -120,7 +128,7 @@ export function AnnouncementForm({
     >
       <input type="hidden" name="seenAt" value={seen} />
       <div className="grid min-w-0 content-start gap-5">
-        <FormMessage state={state} />
+        {message}
         <Field
           name="title"
           label="Título"
@@ -191,7 +199,8 @@ export function AnnouncementForm({
                     defaultChecked={marked(values.classIds).includes(c.id)}
                     aria-invalid={errors.classIds ? true : undefined}
                     aria-describedby={errors.classIds ? "classes-error" : undefined}
-                    className="accent-primary size-4 shrink-0"
+                    // A tela rola até a primeira turma: sobra lugar para o nome do grupo e para o erro.
+                    className="accent-primary size-4 shrink-0 aria-invalid:scroll-mt-20"
                   />
                   <span className="min-w-0 wrap-anywhere">
                     {c.name}
@@ -237,6 +246,11 @@ export function AnnouncementForm({
             }}
           />
         </div>
+        {forClasses && chosen.length > 0 && chosen.every((c) => c.archived) ? (
+          <p className="text-xs font-semibold">
+            Assim ninguém vê: só há turma arquivada escolhida.
+          </p>
+        ) : null}
         {forClasses && chosen.length > 1 ? (
           <p className="text-muted-foreground text-xs">Cada aluno vê só o nome das turmas dele.</p>
         ) : null}

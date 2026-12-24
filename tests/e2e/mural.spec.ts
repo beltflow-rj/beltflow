@@ -113,7 +113,7 @@ test.describe("Mural: a equipe", () => {
     expect(changed.error, changed.error?.message).toBeNull();
     await title.fill("Por cima");
     await page.getByRole("button", { name: "Salvar recado" }).click();
-    await expect(page.getByText("Outra pessoa mudou este recado")).toBeVisible();
+    await expect(page.getByText("Este recado mudou em outra aba ou por outra pessoa.")).toBeVisible();
     await expect(title).toHaveValue("Por cima");
 
     // Tirar do mural, em dois passos: some na hora e fica guardado entre os antigos.
@@ -257,7 +257,7 @@ test("portal: cada aluno vê os da academia toda e os da turma dele, até serem 
     expiresOn: week,
   });
   await page.goto(home);
-  const full = main.getByRole("link", { name: "Ler o recado inteiro: Exame de faixa" });
+  const full = main.getByRole("link", { name: /^Ler o recado inteiro.*Exame de faixa$/ });
   await expectTapTarget(full);
   const shown = main.getByText(lines[0]!);
   expect((await shown.boundingBox())!.height).toBeLessThan(140);

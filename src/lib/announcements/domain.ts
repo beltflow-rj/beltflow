@@ -78,6 +78,16 @@ export function announcementState(
   return a.expiresOn >= today ? "live" : "ended";
 }
 
+/** Só para turmas arquivadas: conta como valendo, mas ninguém o vê no portal. */
+export function reachesNobody(a: Pick<Announcement, "audience" | "classes">): boolean {
+  return a.audience === "classes" && a.classes.every((c) => c.archived);
+}
+
+/** "a turma dele está arquivada" ou "as turmas dele estão arquivadas". */
+export function archivedClassesText(a: Pick<Announcement, "classes">): string {
+  return a.classes.length === 1 ? "a turma dele está arquivada" : "as turmas dele estão arquivadas";
+}
+
 /** O primeiro e o último dia que "Vale até" aceita, e o que já vem preenchido. */
 export function expiryRange(today: string): { min: string; max: string; initial: string } {
   return {

@@ -12,8 +12,9 @@ import { createClient } from "@/lib/supabase/server";
 
 const LOAD_ERROR = "Falha ao carregar os recados.";
 
-/** Quantos terminados ou tirados a página mostra, os mais novos. A exportação leva todos. */
-export const PAST_ANNOUNCEMENTS_LIMIT = 30;
+/** Quantos a página mostra dos que terminaram, que ainda podem voltar, e dos tirados. A exportação leva todos. */
+export const ENDED_ANNOUNCEMENTS_LIMIT = 30;
+export const WITHDRAWN_ANNOUNCEMENTS_LIMIT = 10;
 
 // Há duas chaves de announcements para profiles: o autor é a de quem publicou.
 const COLUMNS =
@@ -72,23 +73,34 @@ export async function listLiveAnnouncements(
   return parseRows(rowSchema, data, LOAD_ERROR);
 }
 
-/** Os que já terminaram ou foram tirados: os mais novos, e quantos há ao todo. */
+/** Os últimos que terminaram, depois os últimos tirados, e quantos há ao todo. */
 export async function listPastAnnouncements(
   academyId: string,
   today: string,
 ): Promise<{ items: Announcement[]; total: number }> {
   const supabase = await createClient();
-  const { data, error, count } = await supabase
-    .from("announcements")
-    .select(COLUMNS, { count: "exact" })
-    .eq("academy_id", academyId)
-    .or(`withdrawn_at.not.is.null,expires_on.lt.${today}`)
-    .order("published_at", { ascending: false })
-    .order("id")
-    .limit(PAST_ANNOUNCEMENTS_LIMIT);
-  if (error) throw new Error(LOAD_ERROR);
-  const items = parseRows(rowSchema, data, LOAD_ERROR);
-  return { items, total: count ?? items.length };
+  const past = () =>
+    supabase.from("announcements").select(COLUMNS, { count: "exact" }).eq("academy_id", academyId);
+  const [ended, withdrawn] = await Promise.all([
+    past()
+      .is("withdrawn_at", null)
+      .lt("expires_on", today)
+      .order("expires_on", { ascending: false })
+      .order("published_at", { ascending: false })
+      .order("id")
+      .limit(ENDED_ANNOUNCEMENTS_LIMIT),
+    past()
+      .not("withdrawn_at", "is", null)
+      .order("withdrawn_at", { ascending: false })
+      .order("id")
+      .limit(WITHDRAWN_ANNOUNCEMENTS_LIMIT),
+  ]);
+  if (ended.error || withdrawn.error) throw new Error(LOAD_ERROR);
+  const items = parseRows(rowSchema, [...ended.data, ...withdrawn.data], LOAD_ERROR);
+  return {
+    items,
+    total: (ended.count ?? ended.data.length) + (withdrawn.count ?? withdrawn.data.length),
+  };
 }
 
 /** Um recado desta academia, valendo ou não. null: id inválido, inexistente ou de outra academia. */

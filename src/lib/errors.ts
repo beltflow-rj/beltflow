@@ -254,7 +254,7 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Revise o modelo: até 500 caracteres, sem caracteres especiais invisíveis.",
   // Sprint 12: os números de antes. A tela confere antes; isto é para quando algo escapa.
   baseline_changed:
-    "Outra pessoa mudou estes números enquanto a página estava aberta. Recarregue para ver os de agora.",
+    "Outra pessoa mudou estes números enquanto a página estava aberta. Anote os seus e recarregue para ver os de agora.",
   baseline_empty: "Preencha pelo menos um número.",
   baseline_invalid:
     "Revise os números: porcentagem de 0 a 100, horas de 0 a 168, e a parte nunca maior que o total.",
@@ -263,9 +263,9 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Revise o recado: título de 3 a 80 caracteres e texto de até 1.000, sem caracteres especiais invisíveis.",
   announcement_expiry: "Escolha até quando o recado vale: de hoje a 90 dias à frente.",
   announcement_class_invalid:
-    "Uma das turmas escolhidas não pode receber este recado. Ela pode ter sido arquivada. Recarregue a página e escolha de novo.",
+    "Uma das turmas marcadas foi arquivada enquanto a página estava aberta. Desmarque essa turma. Se não souber qual é, copie o texto antes de recarregar a página.",
   announcement_changed:
-    "Outra pessoa mudou este recado enquanto a página estava aberta. Recarregue para ver o de agora.",
+    "Este recado mudou em outra aba ou por outra pessoa. Copie o que você escreveu antes de recarregar para ver o de agora.",
   announcement_not_found: "Recado não encontrado. Ele pode ter sido tirado do mural.",
   announcement_limit: "O mural já tem 20 recados valendo. Tire um deles antes de publicar outro.",
   results_invalid_month: "Escolha um mês válido.",

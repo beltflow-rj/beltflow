@@ -161,14 +161,17 @@ describe("publicar e editar", () => {
       RECADO,
     );
     expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({ p_id: RECADO, p_seen_at: seenAt });
-    expect(state.message).toContain("Outra pessoa mudou este recado");
+    // Recarregar apaga o que foi digitado: a frase avisa antes.
+    expect(state.message).toMatch(
+      /mudou em outra aba ou por outra pessoa\. Copie o que você escreveu/,
+    );
     expect(state.values).toEqual({ ...TYPED, audience: "classes", classIds: `${ADULTS},${KIDS}` });
     expect(mocks.revalidated).toEqual([]);
   });
 
   it.each([
     ["announcement_expiry", "expiresOn", "Escolha até quando o recado vale"],
-    ["announcement_class_invalid", "classIds", "Uma das turmas escolhidas não pode receber"],
+    ["announcement_class_invalid", "classIds", "Uma das turmas marcadas foi arquivada"],
   ])("a recusa %s aparece no campo", async (key, field, says) => {
     refuse(key);
     const state = await save(TYPED);

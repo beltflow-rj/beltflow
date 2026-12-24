@@ -14,7 +14,9 @@ import {
   ANNOUNCEMENT_AUDIENCE_LABELS,
   announcementShareText,
   announcementState,
+  archivedClassesText,
   expiryText,
+  reachesNobody,
 } from "@/lib/announcements/domain";
 import { formatDateBR, formatDateTimeBR, todayIn } from "@/lib/students/domain";
 
@@ -64,6 +66,11 @@ export function AnnouncementCard({
             {a.title}
           </h3>
           {ended ? <StatusPill tone="inactive">{ended}</StatusPill> : null}
+          {state === "live" && reachesNobody(a) ? (
+            <StatusPill tone="paused" className="whitespace-normal">
+              Ninguém vê: {archivedClassesText(a)}
+            </StatusPill>
+          ) : null}
           <ul className="grid gap-1 font-semibold">
             <Line icon={<Users aria-hidden />}>
               <span className="sr-only">Para: </span>

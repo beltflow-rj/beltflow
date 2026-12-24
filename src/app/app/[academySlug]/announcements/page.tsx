@@ -16,8 +16,10 @@ import {
   type Announcement,
   ANNOUNCEMENT_DONE_PARAM,
   ANNOUNCEMENT_LIVE_MAX,
+  archivedClassesText,
   editAnnouncementPath,
   newAnnouncementPath,
+  reachesNobody,
 } from "@/lib/announcements/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { listLiveAnnouncements, listPastAnnouncements } from "@/lib/data/announcements";
@@ -126,9 +128,11 @@ export default async function AnnouncementsPage({
         <DoneNotice
           param={ANNOUNCEMENT_DONE_PARAM}
           text={
-            done.editedAt
-              ? "Recado salvo. O portal já mostra a versão nova."
-              : "Recado publicado. Ele já aparece no portal."
+            reachesNobody(done)
+              ? `Recado salvo, mas ninguém vê no portal: ${archivedClassesText(done)}.`
+              : done.editedAt
+                ? "Recado salvo. O portal já mostra a versão nova."
+                : "Recado publicado. Ele já aparece no portal."
           }
         />
       ) : null}
@@ -177,7 +181,7 @@ export default async function AnnouncementsPage({
                 ? " O que terminou volta com um novo “Vale até”, em Editar. O tirado não volta."
                 : ""}
               {past.value.total > past.value.items.length
-                ? ` Aqui estão os ${past.value.items.length} mais novos; a exportação dos dados leva todos.`
+                ? ` Aqui estão os ${past.value.items.length} mais recentes; a exportação dos dados leva todos.`
                 : ""}
             </p>
             <ul className="grid items-start gap-4 xl:grid-cols-2">{past.value.items.map(card)}</ul>

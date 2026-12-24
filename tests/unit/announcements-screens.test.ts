@@ -22,6 +22,7 @@ const db = vi.hoisted(() => ({
   timezone: "America/Sao_Paulo",
   live: [] as Record<string, unknown>[],
   past: [] as Record<string, unknown>[],
+  withdrawn: [] as Record<string, unknown>[],
   pastTotal: null as number | null,
   classes: [] as Record<string, unknown>[],
   failing: [] as string[],
@@ -82,12 +83,21 @@ vi.mock("@/lib/supabase/server", () => ({
       db.calls.push(call);
       const has = (op: string) => call.ops.some(([name]) => name === op);
       const answer = () => {
-        const part = table === "announcements" ? (has("or") ? "past" : "live") : table;
+        const part =
+          table !== "announcements"
+            ? table
+            : has("lt")
+              ? "past"
+              : has("not")
+                ? "withdrawn"
+                : "live";
         if (db.failing.includes(part)) return { data: null, error: { message: "tempo esgotado" } };
         if (table === "academy_settings") return { data: { timezone: db.timezone }, error: null };
         if (table === "classes") return { data: db.classes, error: null, count: db.classes.length };
         if (part === "past")
           return { data: db.past, error: null, count: db.pastTotal ?? db.past.length };
+        if (part === "withdrawn")
+          return { data: db.withdrawn, error: null, count: db.withdrawn.length };
         return { data: has("maybeSingle") ? (db.live[0] ?? null) : db.live, error: null };
       };
       const query: Record<string, unknown> = {
@@ -98,7 +108,8 @@ vi.mock("@/lib/supabase/server", () => ({
         "eq",
         "is",
         "gte",
-        "or",
+        "lt",
+        "not",
         "order",
         "limit",
         "range",
@@ -117,7 +128,8 @@ const { default: NewAnnouncementPage } =
 const { default: EditAnnouncementPage } =
   await import("@/app/app/[academySlug]/announcements/[announcementId]/edit/page");
 const { default: AcademyLayout } = await import("@/app/app/[academySlug]/layout");
-const { getAnnouncement, PAST_ANNOUNCEMENTS_LIMIT } = await import("@/lib/data/announcements");
+const { ENDED_ANNOUNCEMENTS_LIMIT, getAnnouncement, WITHDRAWN_ANNOUNCEMENTS_LIMIT } =
+  await import("@/lib/data/announcements");
 
 const id = (n: number) => `33333333-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const row = (n: number, change: Row = {}): Row => ({
@@ -134,7 +146,7 @@ const row = (n: number, change: Row = {}): Row => ({
   announcement_classes: [],
   ...change,
 });
-const inClasses = (...classes: [string, string, string | null][]): Row => ({
+const inClasses = (...classes: (readonly [string, string, string | null])[]): Row => ({
   audience: "classes",
   announcement_classes: classes.map(([classId, name, archived_at]) => ({
     classes: { id: classId, name, archived_at },
@@ -187,6 +199,7 @@ beforeEach(() => {
     timezone: "America/Sao_Paulo",
     live: [],
     past: [],
+    withdrawn: [],
     pastTotal: null,
     classes: [{ id: ADULTS, name: "Adultos" }],
     failing: [],
@@ -237,17 +250,24 @@ describe("o menu e as portas", () => {
 });
 
 describe("a lista", () => {
-  it("pede só os da academia, os que valem hoje separados dos antigos", async () => {
+  it("pede só os da academia: os que valem hoje, os últimos que terminaram e os últimos tirados", async () => {
     await list();
-    const [live, past] = db.calls.filter(({ table }) => table === "announcements");
-    for (const { ops } of [live!, past!]) {
-      expect(ops).toContainEqual(["eq", "academy_id", ACADEMY_ID]);
-      expect(ops).toContainEqual(["order", "published_at", { ascending: false }]);
-    }
+    const calls = db.calls.filter(({ table }) => table === "announcements");
+    expect(calls).toHaveLength(3);
+    const [live, past, withdrawn] = calls;
+    for (const { ops } of calls) expect(ops).toContainEqual(["eq", "academy_id", ACADEMY_ID]);
+    const firstOrder = ({ ops }: Call) => ops.find(([op]) => op === "order");
+    expect(firstOrder(live!)).toEqual(["order", "published_at", { ascending: false }]);
     expect(live!.ops).toContainEqual(["is", "withdrawn_at", null]);
     expect(live!.ops).toContainEqual(["gte", "expires_on", "2026-12-24"]);
-    expect(past!.ops).toContainEqual(["or", "withdrawn_at.not.is.null,expires_on.lt.2026-12-24"]);
-    expect(past!.ops).toContainEqual(["limit", PAST_ANNOUNCEMENTS_LIMIT]);
+    // O que terminou há pouco é o que o mestre quer de volta: não pode cair do limite por ter sido publicado antes.
+    expect(firstOrder(past!)).toEqual(["order", "expires_on", { ascending: false }]);
+    expect(past!.ops).toContainEqual(["is", "withdrawn_at", null]);
+    expect(past!.ops).toContainEqual(["lt", "expires_on", "2026-12-24"]);
+    expect(past!.ops).toContainEqual(["limit", ENDED_ANNOUNCEMENTS_LIMIT]);
+    expect(firstOrder(withdrawn!)).toEqual(["order", "withdrawn_at", { ascending: false }]);
+    expect(withdrawn!.ops).toContainEqual(["not", "withdrawn_at", "is", null]);
+    expect(withdrawn!.ops).toContainEqual(["limit", WITHDRAWN_ANNOUNCEMENTS_LIMIT]);
   });
 
   it("título, para quem, até quando, texto e quem publicou, na hora da academia", async () => {
@@ -319,10 +339,8 @@ describe("a lista", () => {
   });
 
   it("terminados e tirados ficam recolhidos: o que terminou se edita, o tirado não", async () => {
-    db.past = [
-      row(1, { expires_on: "2026-12-20" }),
-      row(2, { withdrawn_at: "2026-12-23T02:00:00Z" }),
-    ];
+    db.past = [row(1, { expires_on: "2026-12-20" })];
+    db.withdrawn = [row(2, { withdrawn_at: "2026-12-23T02:00:00Z" })];
     const html = await list();
     expect(html).toMatch(/<details class="[^"]*">/);
     const text = seen(html);
@@ -333,7 +351,7 @@ describe("a lista", () => {
     expect(html).toContain(`${id(1)}/edit`);
     expect(html).not.toContain(`${id(2)}/edit`);
     expect(html).not.toMatch(/Copiar para o WhatsApp|Tirar do mural/);
-    expect(text).not.toContain("mais novos");
+    expect(text).not.toContain("mais recentes");
   });
 
   it("passou do que a página mostra: diz quantos há e onde estão todos", async () => {
@@ -341,7 +359,7 @@ describe("a lista", () => {
     db.pastTotal = 45;
     const text = seen(await list());
     expect(text).toContain("Já terminados ou tirados (45)");
-    expect(text).toContain("Aqui estão os 1 mais novos; a exportação dos dados leva todos.");
+    expect(text).toContain("Aqui estão os 1 mais recentes; a exportação dos dados leva todos.");
   });
 
   it("cada parte falha sozinha, e um formato estranho do banco é falha", async () => {
@@ -369,6 +387,19 @@ describe("a lista", () => {
     const html = await list();
     expect(html).not.toContain("Novo recado");
     expect(seen(html)).toContain("O mural está cheio: 20 recados valendo.");
+  });
+
+  it("só para turma arquivada: o cartão e o aviso dizem que ninguém vê", async () => {
+    const archived = [OLD, "Kids", "2026-12-20T12:00:00Z"] as const;
+    db.live = [row(1, inClasses(archived)), row(2, inClasses(archived, [ADULTS, "Adultos", null]))];
+    let text = seen(await list(null, { recado: id(1) }));
+    expect(text).toContain("Recado 1 Ninguém vê: a turma dele está arquivada");
+    expect(text.match(/Ninguém vê/g)).toHaveLength(1);
+    expect(text).toContain("Recado salvo, mas ninguém vê no portal: a turma dele está arquivada.");
+    expect(text).not.toContain("O portal já mostra");
+    db.live = [row(1, inClasses(archived, [id(9), "Infantil", "2026-12-20T12:00:00Z"]))];
+    text = seen(await list());
+    expect(text).toContain("Ninguém vê: as turmas dele estão arquivadas");
   });
 
   it("o aviso do que foi gravado só aparece para um recado que está valendo", async () => {
@@ -455,15 +486,29 @@ describe("editar", () => {
     expect(text).toContain("Turmas: Adultos e Kids Publicado em 24/12/2026 Editado em 24/12/2026");
     expect(text).toContain("Cada aluno vê só o nome das turmas dele.");
     expect(text).not.toContain("Este recado terminou");
+    expect(text).not.toContain("Ninguém vê este recado");
+  });
+
+  it("só para turma arquivada: diz que ninguém vê, e o que fazer", async () => {
+    db.live = [row(1, inClasses([OLD, "Kids", "2026-12-20T12:00:00Z"]))];
+    const text = seen(await edit());
+    expect(text).toContain("Ninguém vê este recado no portal: a turma dele está arquivada.");
+    expect(text).toContain("Assim ninguém vê: só há turma arquivada escolhida.");
   });
 
   it("o que terminou volta ao portal: diz isso, com um novo prazo já preenchido", async () => {
     db.live = [row(1, { expires_on: "2026-12-20" })];
     const html = await edit();
-    expect(seen(html)).toContain(
-      "Este recado terminou em 20/12/2026. Ao salvar, ele volta ao portal",
+    const text = seen(html);
+    expect(text).toContain(
+      "Este recado terminou em 20/12/2026. Ao salvar, ele volta ao alto do portal",
     );
     expect(input(html, "expiresOn")).toContain('value="2026-12-31"');
+    // É publicar de novo: a prévia mostra a data de hoje, sem "Editado em".
+    expect(text).toContain("Publicado em 24/12/2026 Vale até 31/12/2026");
+    expect(text).not.toContain("Editado em");
+    expect(text).toContain("Publicar de novo");
+    expect(text).not.toContain("Salvar recado");
   });
 
   it("tirado do mural, inexistente ou de outra academia: 404", async () => {

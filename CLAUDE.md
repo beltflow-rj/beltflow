@@ -42,7 +42,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - **Sprint 12 (os números de antes), aprovada em 24/12/2026:** concluída, em `develop` (`docs/sprints/SPRINT_12.md`).
 - **Sprint 13 (três versões visuais: Claro, Escuro e Azul), aprovada em 24/12/2026:** concluída, em `develop` (`docs/sprints/SPRINT_13.md`).
 - **Ensaio do app inteiro (24/12/2026):** 40 problemas achados e corrigidos (`docs/sprints/REHEARSAL_24_12.md`). O roteiro do fundador é `docs/TEST_SCRIPT.md`; as decisões N1 a N6 (`docs/DECISIONS.md`) esperam a confirmação dele.
-- **Sprint 14 (Mural de recados), 24/12/2026:** construída a pedido dele ("Siga construindo"); decisões M1 a M6 a confirmar (`docs/sprints/SPRINT_14.md`).
+- **Sprint 14 (Mural de recados), 24/12/2026:** construída a pedido dele ("Siga construindo"); no PR #59; decisões M1 a M8 a confirmar (`docs/sprints/SPRINT_14.md`).
 - **WhatsApp automático: em stand-by** desde 24/12/2026, porque ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md`.
 - **App no ar para o fundador testar** (24/12/2026, só dados fictícios): prévia do `develop` na Vercel com o banco `beltflow-dev`. Passos em `docs/TEST_ENVIRONMENT.md`; migration nova no `develop` pede aplicar lá também, com o "pode" dele.
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.

@@ -33,8 +33,8 @@ export function announcementCut(body: string): "everywhere" | "mobile" | null {
  * Um recado do Mural: o título, as turmas (quando não é para a academia toda), as datas e o texto inteiro.
  * É texto simples: HTML e link aparecem como foram escritos, e só a quebra de linha conta. O wrap-anywhere
  * quebra a palavra comprida e o link colado, que no celular passariam do cartão.
- * Com `fullHref`, o comprido mostra só o começo e o link para o resto: no Início, três recados inteiros punham a
- * mensalidade a duas telas de distância.
+ * Com `fullHref`, o comprido mostra só o começo e o link para o resto: no Início do celular, três recados inteiros
+ * punham a mensalidade a mais de quatro telas de distância.
  */
 export function AnnouncementItem({
   announcement,

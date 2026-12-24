@@ -38,7 +38,11 @@ it("copia; quando o navegador recusa, a frase aparece na tela, e não só para o
   expect(said().getAttribute("class")).not.toContain("sr-only");
 
   writeText.mockResolvedValue(undefined);
+  button().offsetWidth = 214;
+  expect(props(button()).style).toBeUndefined();
   await tap();
+  // Se o botão encolhesse, o vizinho ficaria debaixo do dedo.
+  expect(props(button()).style).toEqual({ minWidth: 214 });
   expect(writeText).toHaveBeenLastCalledWith("texto");
   expect(button().textContent).toBe("Copiado");
   expect(said().textContent).toBe("Recado copiado.");

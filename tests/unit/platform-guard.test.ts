@@ -48,6 +48,9 @@ vi.mock("@/lib/supabase/server", () => {
   };
 });
 
+// A primeira abertura de cada página a compila: com a máquina ocupada, passava dos 5 segundos.
+vi.setConfig({ testTimeout: 60_000 });
+
 const PLATFORM = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../src/app/platform",

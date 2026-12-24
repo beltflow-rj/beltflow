@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarClock, Megaphone } from "lucide-react";
+import { ArrowLeft, CalendarClock, Megaphone, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,7 +8,13 @@ import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { saveAnnouncementAction } from "@/features/announcements/actions";
-import { announcementsPath, announcementState, expiryRange } from "@/lib/announcements/domain";
+import {
+  announcementsPath,
+  announcementState,
+  archivedClassesText,
+  expiryRange,
+  reachesNobody,
+} from "@/lib/announcements/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAnnouncement } from "@/lib/data/announcements";
 import { listClassOptions } from "@/lib/data/classes";
@@ -48,14 +54,27 @@ export default async function EditAnnouncementPage({
       </Link>
       <PageHeader
         title="Editar recado"
-        description="Quem lê vê a versão nova e a data da edição. A data de publicação continua a mesma."
+        description={
+          ended
+            ? "Ao salvar, o recado é publicado de novo, com a data de hoje."
+            : "Quem lê vê a versão nova e a data da edição. A data de publicação continua a mesma."
+        }
       />
       {ended ? (
         <p className="bg-info-soft flex max-w-5xl items-start gap-2 rounded-2xl px-4 py-3 text-sm text-pretty">
           <CalendarClock className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Este recado terminou em {formatDateBR(announcement.expiresOn)}. Ao salvar, ele volta ao
-            portal até o dia escolhido em “Vale até”.
+            alto do portal, até o dia escolhido em “Vale até”.
+          </span>
+        </p>
+      ) : null}
+      {reachesNobody(announcement) ? (
+        <p className="bg-warning-soft flex max-w-5xl items-start gap-2 rounded-2xl px-4 py-3 text-sm text-pretty">
+          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Ninguém vê este recado no portal: {archivedClassesText(announcement)}. Escolha outra
+            turma ou toda a academia.
           </span>
         </p>
       ) : null}
@@ -73,12 +92,13 @@ export default async function EditAnnouncementPage({
           // A turma arquivada continua valendo só no recado que já a tinha.
           classes={[...active, ...announcement.classes.filter((c) => c.archived)]}
           expiry={expiry}
-          published={{
-            publishedAt: announcement.publishedAt,
-            editedAt: new Date().toISOString(),
-          }}
-          submitLabel="Salvar recado"
-          pendingLabel="Salvando…"
+          published={
+            ended
+              ? { publishedAt: new Date().toISOString(), editedAt: null }
+              : { publishedAt: announcement.publishedAt, editedAt: new Date().toISOString() }
+          }
+          submitLabel={ended ? "Publicar de novo" : "Salvar recado"}
+          pendingLabel={ended ? "Publicando…" : "Salvando…"}
           cancelHref={listHref}
         />
       </SectionCard>
