@@ -49,6 +49,7 @@ supabase/ migrations/, tests/database/, seed.sql, config.jsonc
 tests/ unit/ (Vitest), e2e/ (Playwright; playwright.webkit.config.ts roda os de celular no motor do Safari)
 scripts/ db-mirror-mutations.mjs, pgtap-sabotage.mjs   # provam que os testes pegam erros (sabotagens novas em sabotages/)
          db-clones.mjs                              # cópias do banco local, para testar em paralelo
+         db-clock.mjs                               # testes do banco com o calendário adiantado
          scan-secrets.mjs                           # procura chaves em todos os commits (roda no CI)
          security-advisor.mjs                       # lista das funções abertas pela API (o CI compara com o banco)
 .github/workflows/ci.yml
