@@ -202,7 +202,9 @@ test.describe("Sprint 06a — certificado pela ficha do aluno", () => {
     // Motivo curto demais: o banco e o formulário recusam (3 a 300 caracteres).
     await form.getByLabel("Motivo do cancelamento").fill("ab");
     await form.getByRole("button", { name: "Confirmar cancelamento" }).click();
-    await expect(form.getByText(/3 a 300 caracteres|pelo menos 3/).first()).toBeVisible();
+    // A dica do campo já diz "3 a 300 caracteres": só o campo marcado prova que a recusa chegou.
+    await expect(form.getByLabel("Motivo do cancelamento")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByText("(de 3 a 300 caracteres)")).toBeVisible();
     expect((await certificatesOf(owner, graduationId))[0]!.revoked_at).toBeNull();
 
     const reason = `Nome digitado errado (${letterSuffix()}).`;
