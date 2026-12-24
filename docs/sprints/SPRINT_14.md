@@ -18,12 +18,12 @@
 ## Verificação
 | O quê | Resultado (24/12/2026) |
 |---|---|
-| Testes unitários | @@UNIT@@ |
-| Testes do banco | @@PGTAP@@ |
-| Sabotagens do banco | @@SAB@@ |
+| Testes unitários | 5.406 passaram, 2 pulados, nenhuma falha (227 arquivos) |
+| Testes do banco | 4.884 verificações em 69 arquivos, nenhuma falha; 133 são do Mural |
+| Sabotagens do banco | as 64 do Mural são pegas, e as 1.218 do projeto se aplicam |
 | Mutações do app | 296, nenhuma escapou |
 | Duas pessoas ao mesmo tempo | 9 de 9 (`supabase/tests/concurrency/announcements.mjs`) |
-| Navegador, a suíte inteira | @@E2E@@ |
+| Navegador, a suíte inteira | 299 passaram e 21 pulados de propósito, no computador e no celular. Correu em partes: o servidor de teste, no Windows, caiu três vezes, e os testes atingidos passaram ao repetir |
 | Contraste nas três versões | 402 medidas na Demo e 42 telas do Mural com recado de verdade, nenhum problema |
 | Roteiro de exclusão a pedido | o passo 7 acha o nome com e sem acento e limpa as cópias (`scripts/verify-production-sql.mjs`) |
 

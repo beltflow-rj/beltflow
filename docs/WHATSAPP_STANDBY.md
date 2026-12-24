@@ -11,7 +11,7 @@ Conta para uma academia de 100 alunos, só mensalidade: 140 mensagens por mês (
 | Caminho | Por academia, por mês | Risco de bloqueio | O que pede |
 |---|---|---|---|
 | **API oficial, com o número que a academia já usa** (a Meta chama de coexistência) | cerca de R$ 5 | Baixo. A Meta avisa, limita por etapas, e dá para recorrer | A BeltFlow aprovada pela Meta como Tech Provider; a academia no WhatsApp **Business** |
-| **API oficial, com número alugado** (ex.: Salvy, R$ 29,90 por número, sem fidelidade) | cerca de R$ 35 | Baixo | O mesmo cadastro na Meta. As respostas caem no nosso sistema |
+| **API oficial, com número alugado** (ex.: Salvy, R$ 29,90 por número, sem fidelidade; preço não conferido, veja as fontes) | cerca de R$ 35 | Baixo | O mesmo cadastro na Meta. As respostas caem no nosso sistema |
 | **Parceiro oficial pronto** (ex.: 360dialog, € 49 por número; no plano para plataformas, € 250 com 5 números e € 49 do sexto em diante) | mais de R$ 295 | Baixo | Contrato com o parceiro. Mais 4% se pagar com cartão |
 | **Evolution por QR code** | servidor de R$ 50 a R$ 106, para várias academias | **Alto**: fere os termos do WhatsApp em qualquer volume | Servidor ligado sempre, e o número pode cair |
 
@@ -35,7 +35,7 @@ Por mensagem entregue, sem impostos: utilidade R$ 0,035, serviço R$ 0,035 (as p
 
 ## O que hoje impede, e teria de mudar
 - **D-S8-4** (20/12/2026): nenhuma mensagem sai sem a pessoa apertar enviar. `docs/OUTCOMES.md` e `docs/PRD.md` dizem o mesmo.
-- **Textos que prometem que nada sai sozinho:** a tela Ações → Prazos e mensagens, a ficha do interessado, o guia do financeiro, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/legal/DATA_INVENTORY.md` (4.11) e `docs/legal/lawyer/build.mjs`. Mudam no mesmo PR que ligar o envio, nunca antes.
+- **Textos que prometem que nada sai sozinho:** a tela Ações → Prazos e mensagens, a ficha do interessado, a tela Novo recado (`src/app/app/[academySlug]/announcements/new/page.tsx`, "O BeltFlow não manda mensagem"), o guia do financeiro, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/legal/DATA_INVENTORY.md` (4.10, 4.10d, 4.10g e 4.14) e `docs/legal/lawyer/build.mjs`. Mudam no mesmo PR que ligar o envio, nunca antes.
 - **Termo do piloto:** autorizar o envio em nome da academia e nomear o provedor. O pacote do advogado ainda não saiu: é mais barato incluir a pergunta antes.
 
 ## Desenho pensado
@@ -50,11 +50,11 @@ Por mensagem entregue, sem impostos: utilidade R$ 0,035, serviço R$ 0,035 (as p
 1. **Do fundador:** qual caminho, e se a BeltFlow tem CNPJ (a Meta verifica a empresa).
 2. **Do fundador:** o atraso sai sozinho ou com um toque por dia? Recomendação: um toque durante o piloto, para não cobrar quem pagou ontem e ainda não foi lançado.
 3. **Do fundador:** quem paga as mensagens, a academia com o próprio cartão ou a BeltFlow?
-4. **Do advogado:** as oito perguntas sobre base legal, texto de autorização, horário e papéis.
+4. **Do advogado:** três perguntas, no fim de `docs/research/WHATSAPP_24_12_2026.md` ("Perguntas"): se a ciência do cadastro basta ou se cada pessoa precisa autorizar; se a regra do Rio sobre o horário das ligações de cobrança vale para mensagem; e se o lembrete é "documento de cobrança" do CDC, que leva nome, endereço e CPF ou CNPJ da academia.
 5. **Da empresa do número:** em nome de quem fica a linha, e se dá para levar o número embora. O site principal da Salvy não abriu na pesquisa.
 
 ## Fontes principais (lidas em 24/12/2026)
-**Tudo, com a conferência de cada afirmação:** `docs/research/WHATSAPP_24_12_2026.md` (256 afirmações, 250 confirmadas por um segundo leitor; as outras 6 levam a correção).
+**Tudo, com a conferência de cada afirmação:** `docs/research/WHATSAPP_24_12_2026.md` (256 afirmações, 250 confirmadas por um segundo leitor; as outras 6 levam a correção). **Menos o número alugado:** ele e o preço dele não estão nessa pesquisa nem passaram pela conferência. A única fonte é o último link desta lista, e os dois pedem pesquisa nova quando o fundador retomar.
 
 - Preços: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
 - Categorias: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization

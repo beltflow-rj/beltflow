@@ -799,7 +799,6 @@ Contrato: `docs/sprints/sprint-10d/CONTRACT_10D.md`. Não destrutiva.
   - Pelo PostgREST, `announcements` tem duas chaves para `profiles`: o nome do autor pede `profiles!announcements_created_by_fkey`.
   - pgTAP `68_announcements.sql` (133 asserções), sabotagens S1139 a S1202 e conexões de verdade em `supabase/tests/concurrency/announcements.mjs`.
 - `import_students` roda com `enable_seqscan = off`: num banco sem estatísticas, a varredura inteira passava do corte de 8 s. Quem recriar a função mantém a linha (A5b do teste 61 confere).
-- `private.audit_subject` foi recriada na `20270101001000`: quem recriar depois parte desse corpo.
 - pgTAP `60_starting_belt_batch.sql` e `61_import_classes_plans.sql`; sabotagens S740 a S799; duas conexões em `supabase/tests/concurrency/starting_belt_batch.mjs`.
 
 ## Planejamento original (proposta para as próximas sprints)

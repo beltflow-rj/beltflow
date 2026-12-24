@@ -5,7 +5,7 @@
 
 ## Para testar já, sem pagar nada
 
-As contas do GitHub, da Vercel e do Supabase já existem (24/12/2026), no plano gratuito, e isso basta para testar. Com elas, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026; o repositório já mudou de conta, então é só dizer quando quiser. A tabela abaixo é o que falta para o **piloto**.
+**O app já está no ar só para você, com dados fictícios, desde 24/12/2026.** As contas gratuitas do GitHub, da Vercel e do Supabase bastam para isso, e não depende do domínio. O roteiro para testar, com caixinhas para marcar, é o `docs/TEST_SCRIPT.md`; como o ambiente foi montado está em `docs/TEST_ENVIRONMENT.md`. A tabela abaixo é o que falta para o **piloto**.
 
 **Com datas:** `docs/PILOT_CALENDAR.md` põe esta lista em ordem, contada a partir do primeiro dia do piloto. Primeiro dia: **segunda, 15/02/2027**, escolhido por você em 24/12/2026. Falta o mestre confirmar. **Os dois primeiros prazos são até 04/01:** advogado e domínio.
 
@@ -19,14 +19,15 @@ As contas do GitHub, da Vercel e do Supabase já existem (24/12/2026), no plano 
 | 4 | **Conversa com o mestre** (folha para imprimir e preencher: `docs/guides/folha-conversa-mestre.pdf`): a data do primeiro dia, a planilha de alunos, as regras de graduação dele, os números de hoje (frequência, inadimplência, matrículas, horas de administração) e qual celular ele e os professores usam no tatame (iPhone precisa do iOS 16.4 ou mais novo) | Sem os números de antes não dá para mostrar o resultado depois | Nada | A planilha está com você e os números, anotados |
 | 4b | **Material do cadastro:** mandar ao mestre a mensagem de `docs/ASSISTED_SETUP.md`, com o link da pasta no Google Drive da BeltFlow. Só depois do termo assinado e do BitLocker ligado | A BeltFlow cadastra a academia no lugar dele | Nada | Tudo na pasta, e a confirmação dele por escrito |
 | 5 | **Subida em 05/02 (sexta)**, com 3 a 4 horas livres | Tudo o que é da nuvem se encaixa nela | Nada | As horas estão reservadas na sua agenda |
-| 6 | **Supabase:** a conta existe. Faltam duas organizações da BeltFlow, uma Pro com o `beltflow-prod` e uma Free com o `beltflow-dev` | Pode ser na semana da subida | US$ 25 por mês a Pro; a Free pausa sozinha depois de uma semana sem uso | Os dois projetos em São Paulo |
+| 6 | **Supabase:** a conta, as duas organizações e o `beltflow-dev`, de teste, já existem. Falta passar a organização **beltflow** para o Pro e criar nela o `beltflow-prod` | Na semana da subida | US$ 25 por mês a Pro; a de teste continua gratuita e pausa sozinha depois de uma semana sem uso | O `beltflow-prod` aparece em São Paulo, na organização Pro |
 | 7 | **Vercel Pro** | Os termos da Vercel só permitem o plano gratuito para uso pessoal ou não comercial | US$ 20 por mês por pessoa que publica | O plano aparece como Pro |
-| 8 | **GitHub:** o repositório já está na `beltflow-rj`, com as branches protegidas. Falta assinar o Pro e **depois** tornar o repositório privado: sem o Pro, a proteção para de valer. Verificação em duas etapas: ligada no Gmail, na Vercel e no Supabase (dito pelo fundador, 24/12/2026); **no GitHub ele deixou para depois**, e ela entra aqui, antes do dado de aluno | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
+| 8 | **GitHub:** o repositório já está na `beltflow-rj`, com as branches protegidas. Falta assinar o Pro e **depois** tornar o repositório privado: sem o Pro, a proteção para de valer. No mesmo dia, confira a verificação em duas etapas em todas as contas da BeltFlow: Gmail, GitHub, Vercel e Supabase | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
 | 9 | **BitLocker** no seu computador, com a chave de recuperação guardada fora dele. Passo a passo: `docs/CLOUD_RUNBOOK.md`, passo 0.8 | A cópia de segurança com dados reais fica nesse disco | Nada | O Windows mostra o C: com o BitLocker ativado |
 
 **Total por mês, fora domínio e GitHub:** cerca de US$ 45, ou US$ 65 no mês dos convites.
 
 ## O que decidir comigo
 
+- **16 decisões de 24/12/2026 esperam o seu "confirmo"**, com o motivo de cada uma em `docs/DECISIONS.md`. **N1 a N6** são as correções do ensaio do app, como o nome obrigatório no convite e o 55 que entra sozinho no WhatsApp do site. **M1 a M10** são o Mural de recados: quem escreve, até quando vale, o que o aluno vê e o que fica no histórico. Eu decidi porque você pediu para seguir sem perguntar; discordou de alguma, diga o número.
 - **Nada em aberto da revisão:** você respondeu as cinco perguntas e o prazo das cópias (30 dias) em 23/12/2026 (`docs/DECISIONS.md`, "Decisões do fundador de 23/12/2026"). Duas seguem com outras pessoas: os graus infantis mensais, com o mestre, e o novo aceite dos termos, com o advogado.
 - **Apagar uma academia inteira**, quando um contrato terminar: a ferramenta existe desde 23/12/2026 (`docs/OPERATIONS.md`, seção 10). Falta o advogado dizer em quanto tempo e o que você guarda. Ficam o nome da academia e as faturas dela com a BeltFlow.

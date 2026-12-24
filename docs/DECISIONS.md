@@ -11,7 +11,7 @@ Formato: data, contexto, alternativas, escolha, motivo, consequências e aprova�
 | ID | Decisão | Alternativas | Motivo | Consequência |
 |---|---|---|---|---|
 | D1 | Repositório mantém o nome `beltflow` (não `beltflow-platform`) | Renomear | Já criado; nome curto | Docs atualizados |
-| D2 | Conta de escrita no GitHub | — | **Pendente**: a conta `telesouttax` tem só leitura em `vertionstack-art/beltflow` | Sem push até resolver |
+| D2 | Conta de escrita no GitHub | — | **Pendente**: a conta logada nesta máquina, de outra empresa, tem só leitura no repositório | Sem push até resolver |
 | D3 | npm como gerenciador de pacotes | pnpm | Já instalado; sem dependência extra | `package-lock.json` versionado |
 | D4 | Login somente e-mail + senha no MVP | Magic link, Google | Menor superfície; uso simples | Senha ≥ 10 com letras e números; confirmação de e-mail obrigatória |
 | D5 | Piloto sem autocadastro de academia: Super Admin cria academia + convite do dono | Autosserviço | Controle no piloto; sem cobrança ainda | `create_academy` exige `platform_admins` |

@@ -17,7 +17,7 @@ Abra o [manual ilustrado](01_Manual/Beltinho_Manual.pdf) para conhecer o desenho
 
 ## Como o personagem foi criado
 
-As ilustrações iniciais foram geradas em 3D estilizado a partir das referências visuais e da direção de Lucas Teles. Entre três conceitos, Lucas escolheu o monstrinho laranja. A arte frontal orientou as pranchas de ângulos, vistas e expressões. Removemos o fundo das pranchas e separamos as poses. Por ser uma remoção assistida por geração de imagem, há pequenas variações de textura e contorno em relação aos originais.
+As ilustrações iniciais foram geradas em 3D estilizado a partir das referências visuais e da direção do fundador. Entre três conceitos, ele escolheu o monstrinho laranja. A arte frontal orientou as pranchas de ângulos, vistas e expressões. Removemos o fundo das pranchas e separamos as poses. Por ser uma remoção assistida por geração de imagem, há pequenas variações de textura e contorno em relação aos originais.
 
 Os SVGs foram redesenhados com curvas, elipses, degradês e grupos independentes. A cena do Blender foi modelada de novo a partir das vistas. A geometria, a textura e a iluminação têm pequenas diferenças em relação às ilustrações. Para reproduzir exatamente a arte aprovada, consulte o PNG com fundo em 06_Originais. A subpasta Processo guarda os dois conceitos descartados e a prancha anterior à correção da ponteira.
 

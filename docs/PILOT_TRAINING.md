@@ -53,7 +53,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 
 ## 4. Aluno e responsável (portal)
 1. Convite do portal e o primeiro acesso. O BeltFlow não manda o convite por e-mail: quem cria copia o link e envia.
-2. O que o aluno vê: frequência, faixa, certificados, mensalidades, campeonatos e horários.
+2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
 3. **Responsável:** depois que ele aceita o convite, a academia precisa conferir o vínculo na ficha do aluno. Antes disso ele entra e não vê nada: avise o mestre.
 4. Convide em grupos, turma por turma. O envio de e-mails tem limite por hora e, no plano gratuito do Resend, 100 por dia.
 
