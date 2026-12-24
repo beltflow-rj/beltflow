@@ -82,6 +82,29 @@ describe("lista esperada do Security Advisor", () => {
     ).toEqual([`${AUTHENTICATED} public.academy_results(p_academy_id uuid)`]);
   });
 
+  it("na nuvem, os parâmetros vêm só no texto do aviso; sem eles, a comparação para", () => {
+    const cloud = (detail?: string) => ({
+      name: AUTHENTICATED,
+      detail,
+      metadata: { schema: "public", name: "academy_results" },
+    });
+    const known = groupRows([`${AUTHENTICATED}|public.academy_results(p_academy_id uuid)`]);
+    const found = (detail?: string) =>
+      compareAdvisors(known, parseAdvisors(JSON.stringify([cloud(detail)]))).unexpected;
+    const text = (signature: string, tick = "`") =>
+      `Function ${tick}${signature}${tick} can be executed by the \`authenticated\` role`;
+
+    expect(found(text("public.academy_results(p_academy_id uuid)"))).toEqual([]);
+    expect(found(text("public.academy_results(p_academy_id uuid)", "\\`"))).toEqual([]);
+    // Outra assinatura, texto de outra função, formato novo ou aviso sem texto: nunca passa em silêncio.
+    expect(found(text("public.academy_results(p_month date)"))).toEqual([
+      `${AUTHENTICATED} public.academy_results(p_month date)`,
+    ]);
+    for (const detail of [text("public.outra(p_academy_id uuid)"), "Formato novo", undefined]) {
+      expect(found(detail)).toEqual([`${AUTHENTICATED} public.academy_results`]);
+    }
+  });
+
   it("tipo de aviso que o projeto não tem também para, mesmo sem objeto", () => {
     expect(compare([...panel, lint("security_definer_view", "public.v")]).unexpected).toEqual([
       "security_definer_view public.v",

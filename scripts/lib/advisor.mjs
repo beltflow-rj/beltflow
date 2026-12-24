@@ -82,6 +82,16 @@ export function parseDoc(text) {
 const NO_OBJECT = "(sem objeto)";
 
 /**
+ * Na nuvem, os parâmetros vêm só no texto do aviso ("Function `public.f(p_id uuid)` can be..."), sem
+ * `metadata.arguments` (visto no beltflow-dev em 24/12/2026). Sem achar, volta vazio: o nome sozinho não
+ * está na lista, e a comparação para.
+ */
+function signatureInDetail(detail, object) {
+  const quoted = /^Function \\?`([^`\\]+)\\?`/.exec(typeof detail === "string" ? detail : "")?.[1];
+  return quoted?.startsWith(`${object}(`) ? quoted.slice(object.length) : "";
+}
+
+/**
  * A saída de `supabase db advisors --type security --level info -o json` (ou o { lints: [...] } da API),
  * em { tipo: [objetos] }.
  */
@@ -94,8 +104,10 @@ export function parseAdvisors(text) {
     if (typeof lint?.name !== "string") throw new Error("aviso sem nome no arquivo");
     const { schema, name, arguments: args } = lint.metadata ?? {};
     // Função aberta vem com os parâmetros: duas versões com o mesmo nome são duas portas.
-    const signature = typeof args === "string" ? `(${args})` : "";
-    (found[lint.name] ??= []).push(schema && name ? `${schema}.${name}${signature}` : NO_OBJECT);
+    const object = `${schema}.${name}`;
+    const signature =
+      typeof args === "string" ? `(${args})` : signatureInDetail(lint.detail, object);
+    (found[lint.name] ??= []).push(schema && name ? `${object}${signature}` : NO_OBJECT);
   }
   for (const name of Object.keys(found)) found[name] = unique(found[name]);
   return found;

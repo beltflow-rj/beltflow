@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Banco de teste na nuvem
+> 24/12/2026. Roteiro: `docs/TEST_ENVIRONMENT.md`.
+### Corrigido
+- **`security-advisor.mjs --compare`** não reconhecia as funções no formato que a nuvem manda e acusava todas como fora da lista. No dia da subida, isso faria parar sem motivo.
+
 ## Não lançado — Sprint 12: os números de antes
 > 24/12/2026. Relatório: `docs/sprints/SPRINT_12.md`. Migration `20270101001700_reported_baselines.sql`.
 ### Adicionado

@@ -27,7 +27,10 @@
 2. **Feito em 24/12/2026:** projeto **`beltflow-dev`**, na organização **BeltFlow Teste** (Free). A organização **beltflow** fica vazia até o `beltflow-prod`, na semana da subida: assim o teste continua grátis quando ela virar Pro. Pedido: região **South America (São Paulo)**, **"Grant API access to new tables automatically" desligada**, sem ligar o GitHub (a ligação poderia aplicar mudanças no banco sem conferência). Região conferida na lista de projetos do CLI; o primeiro projeto nasceu em Oregon, porque o campo vem em "Americas", e foi apagado vazio e refeito.
 3. Anote o **ref** do projeto: o código em `https://<ref>.supabase.co`. Ele não é segredo.
 
-### 2. Banco (você, no seu terminal; Claude confere a saída)
+### 2. Banco: **feito em 24/12/2026**
+As 63 migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que o fundador fez no terminal e a pedido dele ("vc faz tudo"). Conferido por consulta só de leitura: 55 tabelas, todas com RLS, nenhum acesso de tabela para quem não entrou, 3 pastas de arquivos, nenhum usuário, e o Security Advisor igual à lista esperada.
+
+**Para as próximas migrations.** Rede sem IPv6, como a do fundador: `db push --remote=<ref>` para com "IPv6 is not supported on your current network". O que funcionou, sem senha: copiar `config.jsonc`, `migrations/` e `templates/` para uma pasta temporária, `npx supabase link --workdir <pasta> --project-ref <ref>` e `db push --workdir <pasta> --remote=<ref> --skip-vault`, primeiro com `--dry-run`. A ligação fica só na cópia. Os passos originais:
 1. `npx supabase login`, com a conta da BeltFlow, e `npx supabase projects list`: só pode aparecer o `beltflow-dev`. Apareceu projeto de outra empresa: `npx supabase logout` e entre com a certa.
 2. `npx supabase db push --remote=<ref> --dry-run`, conferimos a lista, e então `npx supabase db push --remote=<ref>`. **Sem `link`:** a pasta só se liga à produção.
 3. `npx supabase logout`.
