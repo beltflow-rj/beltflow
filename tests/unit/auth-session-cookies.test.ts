@@ -419,7 +419,7 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
 
   it("no site HTTPS (Vercel), a sessão e a expiração no Sair saem com Secure; no local (HTTP), sem", async () => {
     // Antes: { httpOnly: true } só, e o @supabase/ssr não liga o Secure sozinho.
-    process.env.NEXT_PUBLIC_SITE_URL = "https://beltflow-theta.vercel.app";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://beltflow-wheat.vercel.app";
     vi.resetModules();
     jar.cookies = new Map();
     stubNetwork(204);
@@ -438,11 +438,11 @@ describe("cookies de sessão Secure em HTTPS (security-SEC3-AUTH-04)", () => {
     for (const cookie of written) expect(cookie.options).toMatchObject({ secure: true });
     const { POST } = await import("@/app/auth/sign-out/route");
     const response = await POST(
-      new NextRequest("https://beltflow-theta.vercel.app/auth/sign-out", {
+      new NextRequest("https://beltflow-wheat.vercel.app/auth/sign-out", {
         method: "POST",
         headers: {
-          origin: "https://beltflow-theta.vercel.app",
-          host: "beltflow-theta.vercel.app",
+          origin: "https://beltflow-wheat.vercel.app",
+          host: "beltflow-wheat.vercel.app",
           cookie: `${COOKIE}=${sessionCookie()}`,
         },
       }),

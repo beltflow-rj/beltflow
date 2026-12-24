@@ -1,7 +1,7 @@
 # Configuração de GitHub, Supabase e Vercel
 
 > **Sprint 10b (21/12/2026):** o roteiro completo do dia da subida, na ordem e com quem faz cada passo, está em `docs/CLOUD_RUNBOOK.md`. Este arquivo continua como a referência dos itens soltos; quando os dois divergirem, vale o roteiro.
-Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (https://beltflow-theta.vercel.app/), mas ainda não criou o Supabase.** Decisão do fundador: o Supabase na nuvem só será criado depois que tudo estiver redondo (de preferência uma semana antes do piloto, para testar e-mails, links de login, desempenho no celular e backup no ambiente real). Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
+Situação em 24/12/2026: **o projeto da BeltFlow na Vercel é https://beltflow-wheat.vercel.app/, numa conta nova; a conta do Supabase existe, sem projeto confirmado.** Decisão do fundador: o Supabase na nuvem só será criado depois que tudo estiver redondo (de preferência uma semana antes do piloto, para testar e-mails, links de login, desempenho no celular e backup no ambiente real). Tudo roda no Supabase local até lá. **Regra:** a BeltFlow usa só contas e projetos próprios; nunca recursos de outras empresas do fundador (projetos, times, contas, chaves ou conectores). Veja a seção Vercel para o que falta. Os demais passos não foram executados; cada um exige ação/aprovação do fundador. **Nunca cole chaves no chat**; coloque-as apenas em `.env.local` (local) e nas variáveis de ambiente da Vercel.
 
 ## GitHub (`beltflow-rj/beltflow`)
 1. Usar só a conta `beltflow-rj` (dona do repositório desde 23/12/2026, `docs/GITHUB_TRANSFER.md`) nesta máquina. As contas `vertionstack-art` e `telesouttax`, também logadas no GitHub CLI, são de outras empresas: não usá-las na BeltFlow.
@@ -31,18 +31,20 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 13. Sprint 10a (pronto para o piloto): depois de subir, conferir na produção que a CSP está ativa (cabeçalho `Content-Security-Policy` com `nonce`, nunca o `-Report-Only`; a variável `CSP_MODE` não deve existir na produção) e abrir um PDF de certificado, o site público e uma importação de teste. Fazer uma restauração de verdade do backup num projeto de teste e anotar o resultado em `docs/OPERATIONS.md`. Conferir os limites do Supabase Auth (login, cadastro, recuperação de senha) no painel. O limite de corpo das Server Actions é 3 MB (`next.config.ts`), por causa da importação.
 
 ## Vercel
-> **Situação em 18/12/2026, tarde:**
-> - **O fundador criou o projeto da BeltFlow na Vercel: https://beltflow-theta.vercel.app/**
+> **24/12/2026: o fundador trocou a conta da Vercel.** O projeto, importado do GitHub, é https://beltflow-wheat.vercel.app/. O endereço antigo (`beltflow-theta`) saiu do ar. As variáveis de ambiente e as configurações do painel não passam de uma conta para a outra: tudo abaixo se faz na conta nova.
+>
+> **Situação em 18/12/2026, tarde (endereço atualizado):**
+> - **O fundador criou o projeto da BeltFlow na Vercel: https://beltflow-wheat.vercel.app/**
 > - Conferido por fora (só leitura da URL pública): o projeto publica o `main`, que ainda só tem o kit de planejamento, como arquivos estáticos. A raiz `/` dá 404 (`NOT_FOUND`), e `/docs/PRD.md` abre. O app ainda não está lá.
 > - Antes disso, os PRs já mostravam um check "Vercel" vindo de um projeto `vertion-stack/beltflow` ligado ao repositório, com builds falhando. Se ele não for o mesmo projeto, o fundador confere e desliga o que sobrar. O Claude não mexe em projetos da Vercel.
 > - **Para o app rodar nessa URL** (passos abaixo, todos com ação ou aprovação do fundador):
 >   1. criar o Supabase próprio da BeltFlow (`beltflow-dev`): a conta existe desde 24/12/2026, falta o projeto;
->   2. configurar na Vercel as seis variáveis do passo 2, com `NEXT_PUBLIC_SITE_URL=https://beltflow-theta.vercel.app`. Sem as três `NEXT_PUBLIC_`, o build do app falha: o `src/lib/env.ts` valida as variáveis assim que é carregado;
+>   2. configurar na Vercel as seis variáveis do passo 2, com `NEXT_PUBLIC_SITE_URL=https://beltflow-wheat.vercel.app`. Sem as três `NEXT_PUBLIC_`, o build do app falha: o `src/lib/env.ts` valida as variáveis assim que é carregado;
 >   3. conferir o Framework Preset (Next.js), porque o projeto foi importado quando o `main` não tinha app;
 >   4. levar o app ao `main` (promover o `develop`, com autorização) ou apontar a produção da Vercel para outra branch;
 >   5. no Supabase, colocar a URL da Vercel em Authentication → URL Configuration e aplicar as migrations (com autorização).
 
-1. Projeto próprio da BeltFlow na Vercel: **criado pelo fundador** (https://beltflow-theta.vercel.app/). Conferir framework Next.js. A versão do Node vem do `package.json` (`24.x`), que vale mais que o painel: o log do build mostra "Node.js 24". Região de funções: `gru1` (São Paulo).
+1. Projeto próprio da BeltFlow na Vercel: **criado pelo fundador** (https://beltflow-wheat.vercel.app/). Conferir framework Next.js. A versão do Node vem do `package.json` (`24.x`), que vale mais que o painel: o log do build mostra "Node.js 24". Região de funções: `gru1` (São Paulo).
 2. Variáveis de ambiente (Preview e Production separadas): `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Desde a Sprint 07b, também (só no servidor, nunca `NEXT_PUBLIC_`): `SUPABASE_SECRET_KEY` (chave de serviço, usada só por `src/lib/public/lead-intake.ts`, ADR-0010) e `LEAD_IP_HMAC_SECRET` (segredo aleatório de 32+ caracteres para o HMAC do IP do formulário), e `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (32 bytes em base64, a chave interna dos formulários do Next). O cabeçalho de IP usado é o `x-real-ip`, que a Vercel sobrescreve (`docs/DECISIONS.md`, revisão da 07b).
 3. Preview nunca aponta para o banco de produção.
 4. Deploy de produção somente com aprovação. Plano Pro antes de uso comercial (Hobby é não comercial).

@@ -20,8 +20,8 @@ Leva ao `main` tudo o que está no `develop`, para a Vercel publicar a primeira 
 - [ ] CI deste PR verde (`Lint, typecheck, unit tests, build` e `Database`).
 
 ### Depois do merge
-- [ ] `npm run cloud:smoke -- https://beltflow-theta.vercel.app` verde.
-- [ ] Com o site da academia de teste publicado (roteiro, 6.7): `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug>` verde, com o formulário do site conferido.
+- [ ] `npm run cloud:smoke -- https://beltflow-wheat.vercel.app` verde.
+- [ ] Com o site da academia de teste publicado (roteiro, 6.7): `npm run cloud:smoke -- https://beltflow-wheat.vercel.app --site <slug>` verde, com o formulário do site conferido.
 - [ ] Proteção das branches `main` e `develop` aplicada (`docs/CLOUD_RUNBOOK.md`, seção 8).
 
 ### Voltar atrás

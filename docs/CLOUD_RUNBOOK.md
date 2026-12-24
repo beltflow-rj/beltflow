@@ -43,7 +43,7 @@
 2. Preencher, copiando do painel do Supabase (`beltflow-prod`, Project Settings → API Keys / Data API) e gerando o segredo do HMAC:
 
 ```
-NEXT_PUBLIC_SITE_URL=https://beltflow-theta.vercel.app
+NEXT_PUBLIC_SITE_URL=https://beltflow-wheat.vercel.app
 NEXT_PUBLIC_SUPABASE_URL=https://<ref-do-beltflow-prod>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 SUPABASE_SECRET_KEY=sb_secret_...
@@ -73,7 +73,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 | # | Onde (painel do `beltflow-prod`) | O que pôr |
 |---|---|---|
-| 3.1 | Authentication → URL Configuration | Site URL: `https://beltflow-theta.vercel.app`, **sem barra no fim** e igual à `NEXT_PUBLIC_SITE_URL`: os três e-mails montam o link com ela, e com outro endereço a pessoa perde o convite no caminho. Redirect URLs: `https://beltflow-theta.vercel.app/auth/confirm**` |
+| 3.1 | Authentication → URL Configuration | Site URL: `https://beltflow-wheat.vercel.app`, **sem barra no fim** e igual à `NEXT_PUBLIC_SITE_URL`: os três e-mails montam o link com ela, e com outro endereço a pessoa perde o convite no caminho. Redirect URLs: `https://beltflow-wheat.vercel.app/auth/confirm**` |
 | 3.2 | Authentication → Sign In / Providers → Email | Confirmação de e-mail obrigatória; "secure email change" ligado; "secure password change" ligado; senha mínima 10, com letras e dígitos; validade do link de e-mail (email OTP expiration) em **3600 segundos**, a 1 hora que os guias dizem; proteção contra senhas vazadas (leaked password protection) **ligada**, que é do plano Pro. O login por telefone fica desligado, mas "Confirm phone" fica **ligado**: sem ele, o Supabase responde "já cadastrado" a quem consultar a API com o e-mail de outra pessoa. Se houver a opção que exige a **senha atual** para trocar a senha (require current password), ela fica **desligada**: o app não pede a senha atual, e com ela ligada trocar a senha em Minha conta falha |
 | 3.3 | Authentication → Sessions (ou JWT settings) | Prazo do token de acesso: **1800 segundos** (30 min, D-10b-3) |
 | 3.4 | Authentication → Emails → SMTP Settings | Servidor `smtp.resend.com`, porta `465`, usuário `resend`; a senha é a chave do Resend, colada só ali. Remetente no domínio verificado (ex.: `nao-responda@<domínio>`), nome "BeltFlow". O intervalo mínimo entre dois e-mails para a mesma pessoa fica em **60 segundos**, e nunca abaixo de 10: o app reconhece o cadastro repetido por um intervalo maior que 10 s |
@@ -109,7 +109,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 | # | Quem | Passo | Esperado |
 |---|---|---|---|
-| 6.1 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app` | "Produção conferida.", com o aviso de que o formulário do site não foi conferido (é o 6.7) |
+| 6.1 | Claude | `npm run cloud:smoke -- https://beltflow-wheat.vercel.app` | "Produção conferida.", com o aviso de que o formulário do site não foi conferido (é o 6.7) |
 | 6.2 | Você | Criar a sua conta no app, pelo cadastro, com o seu e-mail. **Abra o link do e-mail em OUTRO aparelho** (cadastro no computador, link no celular) | O e-mail em português chega pelo domínio da BeltFlow. O link abre uma página do app com um botão; é o toque no botão que confirma, nos dois aparelhos |
 | 6.3 | Você | No SQL Editor, rodar `supabase/production/02_first_super_admin.sql` com o seu e-mail nos dois lugares indicados (não salvar o arquivo com ele) | A conferência lista o seu e-mail e o id; confira que é a sua conta antes de seguir |
 | 6.4 | Você | "Esqueci minha senha" na tela de entrada; abra o link no celular. Repita a partir de um convite aberto sem sessão | O e-mail chega e a senha nova funciona, também abrindo em outro aparelho (mesma observação do 6.2). Vindo do convite, "Voltar ao convite" leva de volta a ele |
@@ -117,7 +117,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 | 6.5 | Você e Claude | Plataforma → criar a academia do piloto com o e-mail do mestre, copiar o link do convite na hora e mandar a ele; ele aceita. Perdeu o link ou errou o e-mail: "Gerar novo convite" na mesma tela | O mestre entra na academia dele |
 | 6.5b | Você | Plataforma → Assinaturas → a academia → **Colocar em piloto**, com a data do fim. Academia nova nasce "Em teste", no plano de 50 alunos: sem este passo o mestre vê aviso de teste e de limite, e ela entra na fila de faturas | A situação aparece como "Piloto", com a data |
 | 6.6 | Você e Claude | Numa academia de teste: cadastrar um aluno fictício, com foto, aprovar uma graduação, gerar o certificado em PDF, publicar o site, importar uma planilha pequena fictícia, convidar um responsável para o portal e baixar a exportação (a hora dos arquivos dentro do ZIP tem de ser a mesma do LEIAME, no horário de São Paulo). Abrir o endereço da foto do aluno como professor (aparece), como financeiro (página não encontrada) e numa janela sem login (não aparece). **Pelo celular, enviar o formulário do site de teste** | Tudo funciona. O contato do formulário aparece em Interessados: é o único lugar que usa a chave secreta (o 6.7 confere de novo, sem gravar) |
-| 6.7 | Claude | `npm run cloud:smoke -- https://beltflow-theta.vercel.app --site <slug-do-site-de-teste>` | "Produção conferida.", com "ok site <slug>: formulário assinado pelo servidor" e "ok o formulário do site chega ao banco". O script manda um envio fictício só, para um endereço que não existe: o banco recusa e nada é gravado. Se falhar com 503, procure `lead intake:` em Vercel → Logs (`docs/OPERATIONS.md`, seção 2) |
+| 6.7 | Claude | `npm run cloud:smoke -- https://beltflow-wheat.vercel.app --site <slug-do-site-de-teste>` | "Produção conferida.", com "ok site <slug>: formulário assinado pelo servidor" e "ok o formulário do site chega ao banco". O script manda um envio fictício só, para um endereço que não existe: o banco recusa e nada é gravado. Se falhar com 503, procure `lead intake:` em Vercel → Logs (`docs/OPERATIONS.md`, seção 2) |
 | 6.8 | Você | Plataforma → Ver assinatura da academia de teste → **Encerrar contrato**, com o motivo. Academia não se apaga nem se arquiva. Encerrar é definitivo: se quiser usar a mesma em outros testes, use **Suspender** | "Encerrada" em Assinaturas e "Suspensa" na lista da Plataforma, onde ela continua aparecendo. Fica fora da receita e de "Gerar faturas", e `/a/<slug>` responde 404 |
 
 **Voltar atrás:** nada desta seção mexe em dado real.
