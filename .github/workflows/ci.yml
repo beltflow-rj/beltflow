@@ -40,7 +40,15 @@ jobs:
       - run: npm run test
       # Prova que o db-mirror pega divergências SQL ↔ TypeScript (numa cópia temporária, sem banco).
       - name: db-mirror mutation test
-        run: node scripts/db-mirror-mutations.mjs
+        # Quatro partes ao mesmo tempo, cada uma na sua cópia. Todas precisam passar.
+        run: |
+          pids=()
+          for part in 1 2 3 4; do
+            node scripts/db-mirror-mutations.mjs --shard=$part/4 & pids+=($!)
+          done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit $failed
       - run: npm run build
 
   database:

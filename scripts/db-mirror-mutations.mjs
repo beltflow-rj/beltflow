@@ -1843,6 +1843,7 @@ function sandbox() {
     "tests/unit/db-mirror.test.ts",
     "tests/unit/audit-map.test.ts",
     "vitest.config.mts",
+    "tests/shift-clock.ts",
     "package.json",
   ]) {
     cpSync(path.join(ROOT, item), path.join(dir, item), { recursive: true });

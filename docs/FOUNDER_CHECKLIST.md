@@ -5,13 +5,13 @@
 
 ## Para testar já, sem pagar nada
 
-Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026: antes, o repositório muda de conta. A tabela abaixo é o que falta para o **piloto**.
+Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026; o repositório já mudou de conta, então é só dizer quando quiser. A tabela abaixo é o que falta para o **piloto**.
 
 ## Em ordem de urgência
 
 | # | O quê | Por que agora | Quanto custa | Pronto quando |
 |---|---|---|---|---|
-| 1 | **Domínio** da BeltFlow (registro.br ou outro) e o acesso ao DNS dele | Sem domínio não sai e-mail de cadastro nem de senha, e a verificação pode levar dias | Cerca de R$ 40 por ano no `.com.br` (a página que li é antiga; confira) | Você consegue criar um registro no DNS |
+| 1 | **Domínio** da BeltFlow (na Hostinger, como você quer, ou no registro.br) e o acesso ao DNS dele. Só o domínio, sem hospedagem. Mande o nome e o preço da renovação antes de pagar | Sem domínio não sai e-mail de cadastro nem de senha, e a verificação pode levar dias | Cerca de R$ 40 por ano no `.com.br` (a página que li é antiga; confira) | Você consegue criar um registro no DNS |
 | 2 | **Resend:** conta da BeltFlow e o domínio verificado, de preferência um subdomínio só para envio | Depende do item 1 | Gratuito até 100 e-mails por dia. No mês dos convites do portal, o Pro: US$ 20 | O Resend mostra o domínio como verificado |
 | 3 | **Advogado:** mensagem pronta e anexos em Word em `docs/legal/lawyer/` (comece pelo `MESSAGE.md`). Eles juntam `docs/legal/DATA_INVENTORY.md`, os textos do portal, a ciência do cadastro, o aviso do site e o rascunho do termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`) | É o que mais demora e não depende de mim | Honorários | O ok dele, ou o risco aceito por você, por escrito |
 | 4 | **Conversa com o mestre** (folha para imprimir e preencher: `docs/guides/folha-conversa-mestre.pdf`): a data do primeiro dia, a planilha de alunos, as regras de graduação dele, os números de hoje (frequência, inadimplência, matrículas, horas de administração) e qual celular ele e os professores usam no tatame (iPhone precisa do iOS 16.4 ou mais novo) | Sem os números de antes não dá para mostrar o resultado depois | Nada | A planilha está com você e os números, anotados |
@@ -19,7 +19,7 @@ Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para 
 | 5 | **Data da subida**, uma semana antes do primeiro dia, com 3 a 4 horas livres | Tudo o que é da nuvem se encaixa nela | Nada | Data marcada |
 | 6 | **Supabase:** duas organizações da BeltFlow, uma Pro com o `beltflow-prod` e uma Free com o `beltflow-dev` | Pode ser na semana da subida | US$ 25 por mês a Pro; a Free pausa sozinha depois de uma semana sem uso | Os dois projetos em São Paulo |
 | 7 | **Vercel Pro** | Os termos da Vercel só permitem o plano gratuito para uso pessoal ou não comercial | US$ 20 por mês por pessoa que publica | O plano aparece como Pro |
-| 8 | **GitHub:** levar o repositório para a conta da BeltFlow (`docs/GITHUB_TRANSFER.md`), repositório privado e o plano que permite proteger as branches | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
+| 8 | **GitHub:** o repositório já está na `beltflow-rj`, com as branches protegidas. Falta assinar o Pro e **depois** tornar o repositório privado: sem o Pro, a proteção para de valer. E ligar a verificação em duas etapas na conta e no Gmail | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |
 | 9 | **BitLocker** no seu computador, com a chave de recuperação guardada fora dele. Passo a passo: `docs/CLOUD_RUNBOOK.md`, passo 0.8 | A cópia de segurança com dados reais fica nesse disco | Nada | O Windows mostra o C: com o BitLocker ativado |
 
 **Total por mês, fora domínio e GitHub:** cerca de US$ 45, ou US$ 65 no mês dos convites.

@@ -2,17 +2,17 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 23/12/2026 — PRs #38 a #40 registrados e cadastro feito pela BeltFlow ensaiado no navegador. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 24/12/2026 — PRs #44 e #45 registrados e virada do mês e do ano testada. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
-## 0. Onde paramos (leia primeiro) — 23/12/2026
+## 0. Onde paramos (leia primeiro) — 24/12/2026
 
 **Em uma frase:** o sistema está pronto para o piloto e só roda no computador; falta colocá-lo na nuvem, com o fundador.
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #43) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #45) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
@@ -228,13 +228,13 @@
 - **Verificar:** `npm run check` (lint, typecheck, unit e build), `npm run test:db`, `npm run test:e2e` (sobe ou reaproveita o servidor na porta 3000) e `npm run test:e2e:safari` (os testes de celular no motor do Safari, `playwright.webkit.config.ts`).
 
 ## 4. Estado do Git e do GitHub
-- **Hoje:** o mapa das branches está na seção 0.1. Nenhum PR de código fica aberto depois do #29.
+- **Hoje:** o mapa das branches está na seção 0.1. Nenhum PR fica aberto entre uma tarefa e outra.
 - **PRs mergeados em `develop`:** #1 Sprint 01; #2 identidade v3; #3 memória; #4 Sprint 02; #5 Sprint 03; #6 Sprint 04; #7 defesa da chamada; #8 Sprint 05; #9 06a; #10 06b; #11 design v2; #12 07a; #13 07b; #14 08a; #15 08b; #17 09a; #19 10a; #21 10c; #23 10b-1; #25 imagens da marca; #27 revisão antes do piloto e 10d (`223a87f`); #29 mensagem da planilha que passa do limite de tempo (`8e0d7c9`). Os pares #16, #18, #20, #22, #24, #26 e #28 são só memória.
 - **Commits de cada sprint:** no `git log` e nos relatórios de `docs/sprints/`.
 - **CI** (`.github/workflows/ci.yml`): `app` (procura de segredos, lint, tipos, unitários, mutações do espelho e build) e `database` (migrations, pgTAP, lista do Security Advisor, sabotagens e lint do banco).
 - **Antes de todo push:** `node scripts/scan-secrets.mjs`. O repositório é público.
 - **Vercel:** https://beltflow-theta.vercel.app/ é o projeto da BeltFlow e publica o `main`, que ainda só tem o kit. O Claude não mexe na Vercel.
-- **Pendências no GitHub** (com o fundador, na 10b-2): repositório privado, proteção de `main` e `develop` e Dependabot alerts. Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI.
+- **Pendências no GitHub** (com o fundador, na 10b-2): repositório privado (com o Pro antes, senão a proteção das branches para de valer) e Dependabot alerts. Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI.
 
 ## 5. Arquitetura
 - **Stack:** Next.js 16.5 (App Router, Turbopack), React 19.3, TypeScript 5 strict, Tailwind 4, shadcn/ui (radix-nova), Zod 4, React Hook Form 7.93, Supabase (`@supabase/ssr` 0.12, Postgres 17), `sharp` 0.35 (fotos), Vitest 5, Playwright 1.66.
@@ -627,3 +627,4 @@
 - **23/12/2026:** o roteiro do cadastro feito pela BeltFlow foi ensaiado inteiro pelas telas, com 4 alunos fictícios: convite, cadastros, fotos, página, planilha dos dois lados, desconto, faixas, mensalidades e remoção do acesso. Nenhum defeito no app; o roteiro ganhou dois detalhes (ligar as turmas na página e escolher o plano de quem tem desconto). Virou o teste `tests/e2e/assisted-setup.spec.ts`, que passou 4 vezes seguidas no Chromium. Unitários: 5.004 passaram, 2 pulados. PR #41 mergeado (`b22214c`), CI verde.
 - **Armadilha (23/12/2026):** das 21h à meia-noite de Brasília, `current_date` no banco (UTC) já é o dia seguinte. O pgTAP 64 usava isso como "hoje" e falhou no CI do PR #44 às 21h45. Corrigido no teste; o app já usava `private.today_in`. Em teste que registra pagamento, presença ou qualquer data que não pode ser futura, use `(now() at time zone 'America/Sao_Paulo')::date`.
 - **Queda do servidor, parte 2 (23/12/2026):** numa primeira rodada do Safari o servidor sumiu sozinho, sem outra rodada por perto e sem registro, e duas jornadas falharam por falta dele. Repetida com vigia, a suíte inteira passou e ele ficou de pé, com a memória estável. O reaproveitamento corrigido no PR #35 era uma causa; **esta outra continua desconhecida.** Nas rodadas longas, use `node scripts/watch-server.mjs 3100 <arquivo>`: ele grava o código de saída.
+- **24/12/2026:** PR #44 (`f69157a`) e PR #45 (`384f9ab`) mergeados em 23/12, CI verde. **Virada do calendário testada**, porque o piloto pode começar em janeiro: 31/12 às 23h30, 1º/01 à 0h30, 31/01 às 22h, 28/02 e 29/02/2028. Em cada data passaram os 5.006 unitários e as 4.599 asserções do banco, com o seed refeito naquele dia. Ferramentas: `scripts/db-clock.mjs` e `BELTFLOW_TEST_NOW` (`tests/shift-clock.ts`). Prova de que pega erro: com o pgTAP 64 antigo, falha às 22h e passa ao meio-dia. **Três viradas com os mesmos dados** (`db-clock.mjs --months`, `scripts/clock/months.sql`): de 28/12 a 1º/03, com mensalidades, pagamento atrasado, chamada, avisos, resultados e faturas da BeltFlow, 45 de 45; um erro de fuso plantado faz 9 falharem. Nenhum defeito no app. Não cobre as jornadas no navegador. **Armadilha:** `supabase test db` roda tudo o que está em `supabase/tests`, então roteiro que pede outro relógio mora em `scripts/clock/`; e arquivo novo citado no `vitest.config.mts` precisa entrar na cópia de `scripts/db-mirror-mutations.mjs` (o CI do PR #46 falhou por isso). As mutações do CI agora rodam em quatro partes ao mesmo tempo (`--shard=1/4`).

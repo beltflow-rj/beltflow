@@ -1,5 +1,13 @@
 # Changelog
 
+## Não lançado — Testes com o calendário adiantado
+> 24/12/2026. Sem mudança no app.
+### Adicionado
+- **`node scripts/db-clock.mjs <data>`** e **`BELTFLOW_TEST_NOW`**: rodam os testes do banco e os unitários como se fosse outro dia, para achar o que quebra na virada do mês, do ano ou em 29 de fevereiro. Nada quebrou nas cinco datas testadas.
+- **`node scripts/db-clock.mjs --months`**: os mesmos dados de 28/12 a 1º/03, com mensalidades, chamada, avisos e faturas.
+### Mudou
+- **CI:** as mutações do espelho rodam em quatro partes ao mesmo tempo.
+
 ## Não lançado — Ambiente de teste
 > 23/12/2026. Proposta adiada: `docs/TEST_ENVIRONMENT.md`. Sem mudança no app.
 ### Adicionado
