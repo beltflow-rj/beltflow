@@ -13,7 +13,7 @@
 | Assunto | Situação |
 |---|---|
 | Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #48) |
-| Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, escolhido por ele em 24/12; falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
+| Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |

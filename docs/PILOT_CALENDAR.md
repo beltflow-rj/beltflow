@@ -1,12 +1,17 @@
 # Calendário do piloto
 
-> **O fundador escolheu 15/02/2027 em 24/12/2026** ("Pode ser 15/02"). Falta o mestre confirmar, na conversa até 18/01, e o advogado caber no prazo. Se a data mudar, tudo anda junto: vale a primeira coluna, e a segunda é refeita.
+> **O fundador escolheu 15/02/2027 em 24/12/2026** ("Pode ser 15/02") **como data limite:** "se conseguirmos lançar antes vamos pra cima". Falta o mestre confirmar, na conversa até 18/01, e o advogado caber no prazo. Se a data mudar, tudo anda junto: vale a primeira coluna, e a segunda é refeita.
 > Junta num lugar só os prazos que estavam em `docs/FOUNDER_CHECKLIST.md`, `docs/CLOUD_RUNBOOK.md`, `docs/ASSISTED_SETUP.md` e `docs/PILOT_TRAINING.md`. O passo a passo de cada linha continua neles.
 
 ## Primeiro dia: segunda, 15/02/2027
 - **Por quê:** o Carnaval é em 09/02. O cadastro inicial cai na semana dele, quando o tatame costuma estar parado, e o primeiro dia é na segunda seguinte, com a turma de volta.
 - **Antes disso é apertado.** Para começar em 25/01, o advogado teria de devolver tudo até 04/01, no meio das festas.
 - **O que não sei:** quanto tempo o advogado leva. Supus três semanas, contadas de 04/01. Se ele pedir mais, a data anda junto.
+
+## Para começar antes
+- **O que manda é o termo assinado.** Do termo assinado ao primeiro dia são duas semanas: subida, cadastro e treino. Com a conversa e o domínio já resolvidos, cada semana que o advogado ganhar adianta o piloto em uma semana.
+- **O que dá para adiantar sem esperar ninguém:** mandar o pacote ao advogado, comprar o domínio, conversar com o mestre, ligar o BitLocker e ensaiar com dados fictícios (`docs/TEST_ENVIRONMENT.md`).
+- **O que não se corta para ganhar tempo:** termo assinado, aviso aos alunos e as quatro condições para dado real.
 
 ## Passo a passo
 | Quando | Data | Quem | O quê | Por que nesta hora |

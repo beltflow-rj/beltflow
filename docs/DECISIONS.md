@@ -727,4 +727,4 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | Envio de várias fotos de uma vez e preço da implantação | **Depois do piloto**, com o tempo medido na primeira academia |
 
 ## Data do piloto (24/12/2026)
-- **Primeiro dia: segunda, 15/02/2027** ("Pode ser 15/02"), depois do Carnaval, com a subida para a nuvem em 05/02. Depende da confirmação do mestre e do prazo do advogado. Os prazos estão em `docs/PILOT_CALENDAR.md`.
+- **Primeiro dia: segunda, 15/02/2027** ("Pode ser 15/02"), depois do Carnaval, com a subida para a nuvem em 05/02. É a **data limite**: dando para começar antes, começa. Depende da confirmação do mestre e do prazo do advogado. Os prazos estão em `docs/PILOT_CALENDAR.md`.
