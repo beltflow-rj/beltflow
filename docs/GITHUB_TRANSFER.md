@@ -2,7 +2,7 @@
 
 > Pedido do fundador em 23/12/2026. **Transferido no mesmo dia:** passos 1 a 6 feitos. Regras conferidas nas páginas oficiais do GitHub e da Vercel nesse dia.
 
-> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). O repositório vazio que ele tinha criado nela foi apagado, e o nome `beltflow` está livre lá. O código, as branches e os 42 PRs chegaram. O PR #43 passou no CI da conta nova e foi mergeado, e a proteção das branches foi ligada (passo 10). **Faltam o passo 8 (remover a conta antiga) e o 9 (privado, com o Pro).** Não criar outro `beltflow` na conta antiga.
+> **Situação em 23/12/2026, à noite:** o fundador criou a conta `beltflow-rj` (caminho A). O repositório vazio que ele tinha criado nela foi apagado, e o nome `beltflow` está livre lá. O código, as branches e os 42 PRs chegaram. O PR #43 passou no CI da conta nova e foi mergeado, e a proteção das branches foi ligada (passo 10). O fundador removeu a conta antiga (passo 8). **Falta só o 9 (privado, com o Pro), antes dos dados reais.** Não criar outro `beltflow` na conta antiga.
 >
 > **Conta gratuita por enquanto** (decisão dele: "vamos usar gratuita a conta do github por enqaunto"). Ele foi avisado da regra da conta única, abaixo. Na gratuita, dá para proteger as branches só com o repositório público. O Pro entra **antes** de tornar o repositório privado, o que vem antes de qualquer dado de aluno.
 
