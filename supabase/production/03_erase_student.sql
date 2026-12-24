@@ -61,3 +61,23 @@ delete from auth.audit_log_entries l
 where l.payload ->> 'actor_id' = 'TROQUE-PELO-ID-DA-CONTA'
   and not exists (select 1 from auth.users u where u.id::text = 'TROQUE-PELO-ID-DA-CONTA');
 */
+
+-- Passo 6. Só se o aluno saiu ao desfazer uma importação de planilha: a ficha não existe mais, os passos 1 e 2
+-- dizem "Nenhum aluno com este id", mas o Histórico guarda a cópia. A lista de quem saiu (alunos e responsáveis),
+-- para achar o id pelo nome; troque TROQUE-PELO-ENDERECO pelo endereço curto da academia.
+/*
+select l.created_at, l.entity, l.entity_id, l.old_data ->> 'full_name' as nome, l.old_data ->> 'birth_date' as nascimento
+from public.audit_logs l
+join public.academies a on a.id = l.academy_id
+where a.slug = 'TROQUE-PELO-ENDERECO' and l.entity in ('students', 'guardians') and l.action = 'delete'
+order by nome;
+*/
+-- Tirar os dados pessoais dessas cópias. Uma vez para o aluno e uma para cada responsável que também pediu:
+-- troque TROQUE-PELO-ID-APAGADO, nos três lugares, pelo entity_id da lista. A resposta é quantas linhas mudaram.
+/*
+select private.erase_audit_rows(array(
+  select l.id from public.audit_logs l
+  where l.entity_id = 'TROQUE-PELO-ID-APAGADO'
+     or coalesce(l.new_data, l.old_data) ->> 'student_id' = 'TROQUE-PELO-ID-APAGADO'
+     or coalesce(l.new_data, l.old_data) ->> 'guardian_id' = 'TROQUE-PELO-ID-APAGADO'));
+*/

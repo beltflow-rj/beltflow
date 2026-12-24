@@ -1502,6 +1502,8 @@ describe("regras das RPCs = regras do TypeScript", () => {
   const SPRINT_10A_RPC_PERMISSION: Record<string, Permission> = {
     // Importar alunos (prévia e gravação): dono e admin.
     import_students: "importStudents",
+    // Sprint 11b (D-S11-4): quem importa desfaz.
+    undo_student_import: "importStudents",
     // Exportar os dados da academia: só o dono (também na suspensa).
     export_academy_data: "exportAcademyData",
     // Fale com a BeltFlow: qualquer membro ativo manda e vê as próprias mensagens.

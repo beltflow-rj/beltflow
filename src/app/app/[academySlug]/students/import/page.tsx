@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,8 +10,10 @@ import {
   previewStudentImportAction,
 } from "@/features/students/import-actions";
 import { requireAcademy } from "@/lib/data/academies";
+import { listRecentImports } from "@/lib/data/student-import-undo";
 import { IMPORT_TEMPLATE_FILENAME, importTemplateCsv } from "@/lib/import/students";
 import { can, canApproveGraduation } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 
 export const metadata: Metadata = { title: "Importar planilha" };
 
@@ -32,6 +34,9 @@ export default async function StudentImportPage({
   if (!can.importStudents(membership.role)) notFound();
 
   const studentsHref = `/app/${academy.slug}/students`;
+  // O atalho é um extra: sem conseguir ler as importações, a tela de importar abre igual.
+  const recent = await loadSection(listRecentImports(academy.id));
+  const canUndo = recent.ok && recent.value.length > 0;
   const templateHref = `data:text/csv;charset=utf-8,${encodeURIComponent(importTemplateCsv())}`;
 
   return (
@@ -57,6 +62,17 @@ export default async function StudentImportPage({
         linksPlans={can.manageFinance(membership.role)}
         approvesBelts={canApproveGraduation(membership.role, membership.permissions)}
       />
+      {canUndo ? (
+        <p className="text-sm">
+          <Link
+            href={`${studentsHref}/import/undo`}
+            className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+          >
+            <Undo2 className="size-4" aria-hidden />
+            Desfazer uma importação recente
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

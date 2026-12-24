@@ -41,7 +41,7 @@
 2. **Configurações:** telefone, cidade, UF e fuso.
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
 4. **Turmas** e horários.
-5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Os planos ficam de fora nesta hora, e a tela avisa.
+5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
 8. Anote quanto tempo levou cada parte.

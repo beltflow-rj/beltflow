@@ -1373,14 +1373,14 @@ isOneToOne: false
                   ]
                 },"student_imports": {
                   Row: {
-                    "academy_id": string,"class_count": number,"completed_count": number,"created_at": string,"created_by": string | null,"created_count": number,"error_count": number,"id": string,"inactive_minor_count": number,"notice_version": string,"plan_count": number,"skipped_count": number
+                    "academy_id": string,"class_count": number,"completed_count": number,"created_at": string,"created_by": string | null,"created_count": number,"error_count": number,"id": string,"inactive_minor_count": number,"notice_version": string,"plan_count": number,"skipped_count": number,"undone_at": string | null,"undone_by": string | null,"undone_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "academy_id": string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count": number,"error_count": number,"id"?: string,"inactive_minor_count": number,"notice_version": string,"plan_count"?: number,"skipped_count": number
+                    "academy_id": string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count": number,"error_count": number,"id"?: string,"inactive_minor_count": number,"notice_version": string,"plan_count"?: number,"skipped_count": number,"undone_at"?: string | null,"undone_by"?: string | null,"undone_count"?: number
                   }
                   Update: {
-                    "academy_id"?: string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count"?: number,"error_count"?: number,"id"?: string,"inactive_minor_count"?: number,"notice_version"?: string,"plan_count"?: number,"skipped_count"?: number
+                    "academy_id"?: string,"class_count"?: number,"completed_count"?: number,"created_at"?: string,"created_by"?: string | null,"created_count"?: number,"error_count"?: number,"id"?: string,"inactive_minor_count"?: number,"notice_version"?: string,"plan_count"?: number,"skipped_count"?: number,"undone_at"?: string | null,"undone_by"?: string | null,"undone_count"?: number
                   }
                   Relationships: [
                     {
@@ -1392,6 +1392,12 @@ isOneToOne: false
     },{
       foreignKeyName: "student_imports_created_by_fkey"
       columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "student_imports_undone_by_fkey"
+      columns: ["undone_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -2163,6 +2169,11 @@ isOneToOne: false
                            },
 "suspend_academy":
 { Args: { "p_academy_id": string,"p_note"?: string,"p_reason_code": string }; Returns: undefined
+                           },
+"undo_student_import":
+{ Args: { "p_academy_id": string,"p_commit"?: boolean,"p_confirmed"?: (string)[],"p_import_id": string }; Returns: {
+              "full_name": string,"outcome": string,"reason": string,"registration_number": number,"student_id": string
+            }[]
                            },
 "unenroll_student":
 { Args: { "p_class_id": string,"p_student_id": string }; Returns: undefined

@@ -96,7 +96,8 @@ Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a 
    - um **nome digitado em outro lugar**: motivo de aula cancelada, campeonato, site, plano, observação de outro aluno, Fale com a BeltFlow ou convite de equipe;
    - as **cópias de segurança**: saem no prazo delas (30 dias as do computador, 7 dias as do Supabase). Se uma for restaurada, apague de novo.
 7. **Conferir** com o passo 3 do arquivo. Se o pedido incluir um responsável que ficou sem aluno, o passo 4.
-8. **Responder** à academia dizendo o que foi apagado, o que ficou sem nome e até quando as cópias existem.
+8. **O aluno já tinha saído** porque a academia desfez uma importação de planilha: os passos 1 e 2 não acham a ficha. Use o **passo 6** do arquivo, que tira o nome dele das cópias do Histórico.
+9. **Responder** à academia dizendo o que foi apagado, o que ficou sem nome e até quando as cópias existem.
 
 **Fichas repetidas do mesmo responsável**, criadas antes da revisão de 22/12/2026, não se juntam sozinhas. Para juntar: vincule o aluno à ficha certa pela tela e desvincule a repetida.
 

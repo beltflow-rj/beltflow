@@ -9,6 +9,7 @@ import {
   ListChecks,
   Repeat,
   RotateCcw,
+  Undo2,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -1428,6 +1429,14 @@ export function Result({
           <RotateCcw aria-hidden />
           Importar outra planilha
         </Button>
+        {counts.toCreate > 0 ? (
+          <Button asChild variant="ghost" className="h-11 rounded-full px-4">
+            <Link href={`${studentsHref}/import/undo`}>
+              <Undo2 aria-hidden />
+              Desfazer a importação
+            </Link>
+          </Button>
+        ) : null}
       </div>
       <SectionCard icon={<ListChecks />} title="Linha por linha">
         <RowList rows={rows} results={results} data={data} done />
