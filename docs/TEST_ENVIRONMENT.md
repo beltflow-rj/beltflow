@@ -24,7 +24,7 @@
 
 ### 1. Supabase (você)
 1. A conta já existe (24/12/2026). Confira que ela usa o e-mail da BeltFlow. A verificação em duas etapas já está ligada (dito pelo fundador, 24/12/2026).
-2. **Feito em 24/12/2026:** projeto **`beltflow-dev`**, na organização **BeltFlow Teste** (Free). A organização **beltflow** fica vazia até o `beltflow-prod`, na semana da subida: assim o teste continua grátis quando ela virar Pro. Pedido: região **South America (São Paulo)**, **"Grant API access to new tables automatically" desligada**, sem ligar o GitHub (a ligação poderia aplicar mudanças no banco sem conferência). Falta conferir a região no painel.
+2. **Feito em 24/12/2026:** projeto **`beltflow-dev`**, na organização **BeltFlow Teste** (Free). A organização **beltflow** fica vazia até o `beltflow-prod`, na semana da subida: assim o teste continua grátis quando ela virar Pro. Pedido: região **South America (São Paulo)**, **"Grant API access to new tables automatically" desligada**, sem ligar o GitHub (a ligação poderia aplicar mudanças no banco sem conferência). Região conferida na lista de projetos do CLI; o primeiro projeto nasceu em Oregon, porque o campo vem em "Americas", e foi apagado vazio e refeito.
 3. Anote o **ref** do projeto: o código em `https://<ref>.supabase.co`. Ele não é segredo.
 
 ### 2. Banco (você, no seu terminal; Claude confere a saída)
