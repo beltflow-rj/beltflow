@@ -97,7 +97,7 @@ export function SiteFooter({ slug }: { slug: string }) {
         </Link>
         <p className="text-muted-foreground inline-flex items-center gap-2">
           Feito com
-          <Logo height={18} />
+          <Logo height={18} reload />
         </p>
       </div>
     </footer>

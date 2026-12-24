@@ -69,7 +69,7 @@ function CandidateRow({
   // certificateId é o ativo, ou (revoked) o último cancelado: só o ativo se baixa aqui.
   const activeId = candidate.revoked ? null : candidate.certificateId;
   return (
-    <li className="bg-background/60 ring-foreground/[0.06] grid content-start gap-3 rounded-2xl p-4 ring-1 sm:p-5">
+    <li className="bg-muted/50 ring-foreground/[0.06] grid content-start gap-3 rounded-2xl p-4 ring-1 sm:p-5">
       <div className="flex min-w-0 items-center gap-3">
         <InitialsAvatar name={candidate.studentName} className="size-11" />
         <div className="grid min-w-0">

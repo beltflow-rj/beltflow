@@ -46,7 +46,7 @@ export default async function ClassesPage({
       />
 
       {classes.length === 0 ? (
-        <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
+        <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
           <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
           <p className="mt-2 font-bold">
             {archived ? "Nenhuma turma arquivada." : "Nenhuma turma cadastrada ainda."}
@@ -68,7 +68,7 @@ export default async function ClassesPage({
               <li key={c.id} className="min-w-0">
                 <Link
                   href={classPath(academy.slug, c.id)}
-                  className="group bg-card shadow-card focus-visible:ring-ring/50 ease-brand hover:shadow-raised grid h-full min-w-0 content-start gap-4 rounded-(--radius-card) p-5 transition-[box-shadow,transform] duration-150 outline-none focus-visible:ring-3 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 sm:p-6"
+                  className="group bg-card shadow-card ring-foreground/[0.06] focus-visible:ring-ring/50 ease-brand hover:shadow-raised grid h-full min-w-0 content-start gap-4 rounded-(--radius-card) p-5 ring-1 transition-[box-shadow,transform] duration-150 outline-none focus-visible:ring-3 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 sm:p-6"
                 >
                   <span className="flex min-w-0 items-start gap-3">
                     <StatIcon tone="navy">

@@ -55,7 +55,10 @@ const NO_HEALTH_DATA_HINT = "Não escreva dados de saúde.";
 const pillLink =
   "focus-visible:ring-ring/50 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors duration-150 outline-none focus-visible:ring-3 [&_svg]:size-4 [&_svg]:shrink-0";
 /** O botão principal do cartão: azul-marinho (o laranja fica para a ação principal da tela). */
-const primaryLink = cn(pillLink, "bg-primary text-primary-foreground hover:bg-(--navy-deep)");
+const primaryLink = cn(
+  pillLink,
+  "bg-primary text-primary-foreground hover:bg-(--navy-deep) dark:hover:bg-brand/85",
+);
 const menuItem =
   "text-foreground data-[highlighted]:bg-muted flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm font-semibold outline-none select-none [&_svg]:text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0";
 

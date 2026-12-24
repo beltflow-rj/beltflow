@@ -13,7 +13,7 @@ Space Grotesk para títulos, Inter para UI. Premium, esportivo, minimalista, res
 Dashboard mestre: alunos ativos, receita prevista/recebida, inadimplência, frequência, gráfico de crescimento, central de ações. Aluno: faixa visual e graus, tempo, treinos, presença, horários, certificados e mensalidades. Responsável: seletor de filhos. Certificado: logo, título, nome, graduação, data, assinaturas, QR opcional; modelo A4 configurável. Site público: hero, CTA aula experimental, modalidades Kids/adultos/iniciantes, equipe, fotos, horários, endereço e formulário. CRM: funil e histórico. Avaliação: barras individuais sem ranking público. Super Admin: métricas e academias. Dados demonstrativos apenas em ambiente de demonstração.
 
 ## Implementação (Sprint 01)
-Tokens em `src/app/globals.css`; tema escuro segue `prefers-color-scheme`. Contraste medido (WCAG 2.x):
+Tokens em `src/app/globals.css`; desde a Sprint 13, três versões escolhidas pela pessoa (`docs/design/DESIGN_V2.md`); a tabela abaixo é da Sprint 01, histórica. Contraste medido (WCAG 2.x):
 | Uso | Cores | Contraste | Resultado |
 |---|---|---|---|
 | Primário modo claro (botão) | branco sobre `#B93E22` (Energia profunda) | 5,56:1 | AA |
@@ -22,7 +22,7 @@ Tokens em `src/app/globals.css`; tema escuro segue `prefers-color-scheme`. Contr
 | Texto secundário claro | `#5F5F5F` sobre Kimono | 5,84:1 | AA (Neutro `#858585` = 3,37:1, reprovado) |
 | Texto secundário escuro | `#A3A3A3` sobre Tatame | 7,54:1 | AAA |
 Acessibilidade aplicada: link "Pular para o conteúdo", foco visível global, labels associados, erros com `aria-invalid`/`aria-describedby`, mensagens com ícone + texto (não só cor), alvos de toque ≥ 40–44 px, `lang="pt-BR"`. Verificado por teste E2E: nenhuma página com rolagem horizontal em celular (Pixel 7).
-Toggle manual claro/escuro: pendente (hoje segue o sistema operacional).
+Escolha manual: Minha conta → Aparência (Sprint 13).
 
 ## Identidade v3 (18/12/2026), substitui o que está acima
 A identidade oficial é a v3 (rota Fluxo, tema Tatame azul). Fonte da verdade: `brand/BRAND.md`, o manual `brand/exports/beltflow-manual-de-marca-v3.pdf` e a skill `.claude/skills/beltflow-brand/`. Os tokens Tatame, Energia e Kimono e o wordmark "BELT/FLOW" descritos acima estão obsoletos.

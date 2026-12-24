@@ -233,7 +233,7 @@ export default async function AttendancePage({
               Aulas dos últimos {OPEN_SESSIONS_DAYS} dias que ainda não foram fechadas.
             </p>
           </div>
-          <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y rounded-(--radius-card)">
+          <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 min-w-0 divide-y rounded-(--radius-card) ring-1">
             {openSessions.map((item) => (
               <OpenSessionRow key={item.sessionId} slug={slug} item={item} today={today} />
             ))}
@@ -246,7 +246,7 @@ export default async function AttendancePage({
           {formatDayHeading(view.date, today)}
         </h2>
         {slots.length === 0 ? (
-          <div className="bg-card shadow-card grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center">
+          <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
             <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
             <p className="mt-2 font-bold">
               {emptyReason === "schedules_start_later" && !noClasses

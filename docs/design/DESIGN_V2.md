@@ -2,6 +2,9 @@
 
 **Fonte da direção:** as 5 telas que o fundador mandou em 19/12/2026 (`docs/design/referencias-v2/`), descritas por ele como "as melhores referências de design", e o kit do mascote Beltinho (`brand/mascot/beltinho/`, manual 1.0). A direção é **fixada pelo fundador**: o app segue essas telas. Substitui a proposta v1 (`docs/design/proposta/`), que o revisor mandou refazer.
 
+## Três versões visuais (Sprint 13, 24/12/2026)
+A pessoa escolhe em Minha conta → Aparência: **Claro** (branco, o padrão), **Escuro** (grafite) ou **Azul** (o azul-marinho que o modo escuro do aparelho mostrava). As cores ficam em `src/app/globals.css`, por `data-theme`; o modo do sistema não decide mais. `dark:` vale no Escuro e no Azul. Cor nova: pôr nas três e deixar `tests/unit/design-v2-contrast.test.ts` passar; depois, `node docs/design/temas/check.mjs` mede as telas de verdade. Onde este documento diz "tema escuro para depois", vale esta seção.
+
 ## O que as referências definem
 | Elemento | Como é | Onde aparece |
 |---|---|---|
@@ -40,7 +43,7 @@ A fundação do v2 está no código. As próximas frentes aplicam o v2 tela a te
 ### Tokens (`src/app/globals.css`)
 | Token (classe Tailwind) | Valor (claro) | Uso |
 |---|---|---|
-| `bg-background` | névoa #F4F6F9 | fundo do app |
+| `bg-background` | branco #FFFFFF (era a névoa #F4F6F9 até a Sprint 13) | fundo do app |
 | `bg-card` + `rounded-(--radius-card)` + `shadow-card` | branco, 24 px, sombra suave com deslocamento | todo `Card` (o componente já aplica) |
 | `shadow-raised` | sombra maior | cartão de destaque, folha do celular |
 | `bg-brand` | azul tatame #1B3A6B | acentos pequenos: botão do destaque, selos, abas, dia escolhido, rótulo do destaque |
@@ -97,9 +100,9 @@ O fundador pediu que as partes escuras ficassem brancas, "com traços", para um 
 | `HighlightCard` (tom `orange`) | laranja escuro, texto branco | do branco ao laranja bem claro (#FDE6DC), contorno #F3CDBD, linhas em laranja a 10%; rótulo em `text-action-ink` (4,6:1); mesmo botão azul-marinho |
 | `NavLink` ativo | pílula azul-marinho cheia, texto branco | pílula azul bem clara (#E8EEF7) com contorno fino de 1 px, texto e ícone em azul tatame (9,7:1, negrito) e um traço vertical curto (3 × 20 px) à esquerda |
 | `AuthFrame` (painel da marca) | azul-marinho com texto branco | o mesmo claro do destaque, com borda à direita (computador) ou embaixo (celular); logotipo azul; slogan em tinta e frase em cinza |
-| Página inicial (`/`) | azul tatame chapado | névoa com o grafismo névoa (`public/brand/beltflow-grafismo-nevoa.svg`), título em tinta, "Entrar" em azul-marinho e "Criar conta" em contorno |
+| Página inicial (`/`) | azul tatame chapado | fundo do app (branco desde a Sprint 13) com o grafismo névoa (`public/brand/beltflow-grafismo-nevoa.svg`), título em tinta, "Entrar" em azul-marinho e "Criar conta" em contorno |
 
-Ficam azuis (pequenos, ajudam a leitura): o dia escolhido na faixa de dias, as abas e filtros escolhidos, o avatar de iniciais `brand`, a barrinha da aula aberta. Contraste dos pares novos em `tests/unit/design-v2-contrast.test.ts`. No tema escuro, as superfícies claras viram o azul-noite (#121E33 a #172A48), com o texto claro de sempre. Capturas em `docs/design/v2-implementation/claro/` (`capture.mjs`).
+Ficam azuis (pequenos, ajudam a leitura): o dia escolhido na faixa de dias, as abas e filtros escolhidos, o avatar de iniciais `brand`, a barrinha da aula aberta. Contraste dos pares novos em `tests/unit/design-v2-contrast.test.ts`. Na versão Azul, as superfícies claras viram o azul-noite (#121E33 a #172A48); no Escuro, o grafite (#1F2125 a #2A2D32), com o texto claro de sempre. Capturas em `docs/design/v2-implementation/claro/` (`capture.mjs`).
 
 ### Decisões desta fundação
 - O menu tem três grupos: **Academia** (Visão geral, Alunos, Turmas, Frequência, Graduações, Financeiro), **Ferramentas** (Certificados) e **Configurações** (Professores, Equipe, Configurações). As permissões são as de antes (`can.*`); Certificados segue `can.seeCertificates`. Com Certificados à vista, o item Graduações não acende dentro de `/graduation/certificates`.

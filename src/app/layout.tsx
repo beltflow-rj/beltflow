@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 
 import { UnsavedRollsGuard } from "@/components/classes/unsaved-rolls-guard";
+import { THEME_COLOR } from "@/lib/theme";
+import { currentTheme } from "@/lib/theme-server";
 
 import "./globals.css";
 
@@ -20,16 +22,18 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f6f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1424" },
-  ],
-};
+/** A barra do navegador no celular, na cor de fundo da versão escolhida. */
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: THEME_COLOR[await currentTheme()] };
+}
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} h-full antialiased`}>
+    <html
+      lang="pt-BR"
+      data-theme={await currentTheme()}
+      className={`${manrope.variable} h-full antialiased`}
+    >
       <body className="flex min-h-full flex-col">
         <a
           href="#conteudo"

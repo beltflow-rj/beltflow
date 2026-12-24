@@ -118,7 +118,7 @@ export default async function RollPage({
     <>
       {/* No computador, os dados da aula ficam num cartão à esquerda da lista; no celular, sem a
           moldura, para "Marcar todos presentes" e o primeiro aluno aparecerem sem rolar. */}
-      <header className="lg:bg-card lg:shadow-card grid min-w-0 gap-2 sm:gap-3 lg:rounded-(--radius-card) lg:p-6">
+      <header className="lg:bg-card lg:shadow-card lg:ring-foreground/[0.06] grid min-w-0 gap-2 sm:gap-3 lg:rounded-(--radius-card) lg:p-6 lg:ring-1">
         <div className="min-w-0">
           <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.025em] break-words sm:text-[2rem] sm:leading-[1.1]">
             {roll.class.name}

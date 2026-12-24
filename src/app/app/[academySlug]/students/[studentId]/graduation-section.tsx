@@ -51,7 +51,7 @@ import { VoidGraduation } from "./void-graduation";
 
 function Step({ row, rulesHref }: { row: EligibilityRow; rulesHref: string | null }) {
   return (
-    <li className="bg-background/60 ring-foreground/[0.06] grid gap-2 rounded-2xl p-4 ring-1">
+    <li className="bg-muted/50 ring-foreground/[0.06] grid gap-2 rounded-2xl p-4 ring-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{stepLabel(row)}</p>
         <SituationBadge situation={row.situation} />
@@ -276,7 +276,7 @@ export async function GraduationSection({
       ) : null}
 
       {registrationOnly && beltSince ? (
-        <div className="bg-background/60 ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 text-sm ring-1">
+        <div className="bg-muted/50 ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 text-sm ring-1">
           <p>
             Na faixa há {durationText(fullMonthsBetween(beltSince, today))}. Idade no ano:{" "}
             {registrationOnly.yearAge}.

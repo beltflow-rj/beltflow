@@ -4,7 +4,7 @@
 - **Arquivos** (`brand/logo/`):
   - `beltflow-logo-azul.svg`: principal, sobre fundo claro.
   - `beltflow-logo-branco.svg`: sobre azul tatame ou foto escura.
-  - `beltflow-logo-azul-claro.svg`: modo escuro do app.
+  - `beltflow-logo-azul-claro.svg`: versões Escuro e Azul do app.
   - `beltflow-logo-tinta.svg`: uma cor, para documentos e carimbo.
   - `beltflow-logo-slogan-*.svg`: com o slogan.
   - `beltflow-simbolo-*.svg`, `beltflow-icone-app*.svg`, `beltflow-favicon.svg`, `beltflow-patch-*.svg`.

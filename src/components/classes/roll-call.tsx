@@ -593,7 +593,7 @@ export function RollCall({
             ) : null}
           </div>
           {mainRows.length === 0 ? (
-            <div className="bg-card shadow-card rounded-(--radius-card) p-6 text-center">
+            <div className="bg-card shadow-card ring-foreground/[0.06] rounded-(--radius-card) p-6 text-center ring-1">
               <p className="font-semibold">Nenhum aluno matriculado nesta turma na data da aula.</p>
               {canEdit ? (
                 <p className="text-muted-foreground mt-1 text-sm">
@@ -607,7 +607,7 @@ export function RollCall({
               ) : null}
             </div>
           ) : (
-            <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+            <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card) ring-1">
               {rowList(mainRows)}
             </ul>
           )}
@@ -638,7 +638,7 @@ export function RollCall({
               </p>
             </div>
             {dropInRows.length > 0 ? (
-              <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+              <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card) ring-1">
                 {rowList(dropInRows)}
               </ul>
             ) : null}
@@ -670,7 +670,7 @@ export function RollCall({
                 continua valendo na frequência.
               </p>
             </div>
-            <ul className="bg-card shadow-card divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card)">
+            <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 min-w-0 divide-y overflow-hidden rounded-(--radius-card) ring-1">
               {rowList(otherRows)}
             </ul>
           </section>
@@ -771,7 +771,7 @@ function OnLeaveGroup({
   return (
     <details
       ref={ref}
-      className="group bg-card shadow-card min-w-0 overflow-hidden rounded-(--radius-card)"
+      className="group bg-card shadow-card ring-foreground/[0.06] min-w-0 overflow-hidden rounded-(--radius-card) ring-1"
     >
       {/* Sem o marcador padrão (some com display flex em alguns navegadores): a seta mostra que abre. */}
       <summary
@@ -928,7 +928,10 @@ function CloseRollControl({
   }
 
   return (
-    <form action={action} className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5">
+    <form
+      action={action}
+      className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1"
+    >
       {message}
       <div id={descriptionId} className="grid gap-1 text-sm">
         <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
@@ -1041,7 +1044,7 @@ function ClearMarksControl({
   }
 
   return (
-    <div className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5">
+    <div className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1">
       <div id={descriptionId} className="grid gap-1 text-sm">
         <p className="font-semibold">{clearMarksText(count)}</p>
         <p>
@@ -1141,7 +1144,10 @@ function ReopenSessionControl({
   }
 
   return (
-    <form action={action} className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5">
+    <form
+      action={action}
+      className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1"
+    >
       {message}
       <p id={descriptionId} className="text-sm">
         A aula volta a ficar aberta, para você fazer a chamada. O motivo do cancelamento sai dela.
@@ -1214,7 +1220,7 @@ function CancelSessionControl({
     <form
       action={action}
       noValidate
-      className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5"
+      className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1"
     >
       {message}
       <p className="text-sm">

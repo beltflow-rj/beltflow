@@ -120,7 +120,7 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
             {contacts.length > 0 ? (
               <aside
                 aria-labelledby="contato"
-                className="bg-card shadow-card grid gap-4 rounded-(--radius-card) p-5 sm:p-6"
+                className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1 sm:p-6"
               >
                 <h2 id="contato" className="text-lg font-extrabold tracking-[-0.01em]">
                   Onde estamos e contato
@@ -167,7 +167,7 @@ export default async function AcademySitePage({ params, searchParams }: PageProp
               Deixe o seu contato e a academia fala com você para combinar o dia.
             </p>
           </div>
-          <div className="bg-card shadow-card rounded-(--radius-card) p-5 sm:p-8">
+          <div className="bg-card shadow-card ring-foreground/[0.06] rounded-(--radius-card) p-5 ring-1 sm:p-8">
             <LeadForm
               slug={site.slug}
               classOptions={classOptions(site.classes)}

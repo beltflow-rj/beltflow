@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Sprint 13: três versões visuais
+> 24/12/2026. Relatório: `docs/sprints/SPRINT_13.md`. Sem migration.
+### Adicionado
+- **Minha conta → Aparência:** Claro, Escuro e Azul, para equipe, alunos, responsáveis e Plataforma. A troca vale na hora e fica guardada no aparelho.
+### Mudou
+- **O Claro ficou branco de verdade** e é o que aparece para quem nunca escolheu. O modo do aparelho não decide mais.
+
 ## Não lançado — Banco de teste na nuvem
 > 24/12/2026. Roteiro: `docs/TEST_ENVIRONMENT.md`.
 ### Corrigido

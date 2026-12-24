@@ -2,8 +2,19 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Tema escuro segue a preferência do sistema operacional (sem script no cliente). */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/*
+ * Três versões visuais (Sprint 13): Claro, Escuro e Azul, em `data-theme` (src/lib/theme.ts). O servidor
+ * escreve o atributo no <html> a partir da escolha guardada no aparelho; o modo do sistema não decide mais.
+ * `dark:` vale nas duas versões de fundo escuro, sem somar peso (:where): foco e "aberto" continuam
+ * vencendo. No papel (impressão) vale sempre o Claro.
+ */
+@custom-variant dark {
+  @media screen {
+    &:where([data-theme="dark"] *, [data-theme="blue"] *) {
+      @slot;
+    }
+  }
+}
 
 /*
  * Tokens da identidade v3, tema "Tatame azul" (brand/tokens/beltflow-tokens.json).
@@ -79,9 +90,12 @@
   --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-:root {
+/* Claro: a versão de quem nunca escolheu. Fundo branco (era a névoa #f4f6f9 até a Sprint 13). */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
   --brand: #1b3a6b;
-  --background: #f4f6f9;
+  --background: #ffffff;
   --foreground: #0e1726;
   --card: #ffffff;
   --card-foreground: #0e1726;
@@ -89,17 +103,17 @@
   --popover-foreground: #0e1726;
   --primary: #1b3a6b;
   --primary-foreground: #ffffff;
-  --secondary: #e7ecf3;
+  --secondary: #f0f3f7;
   --secondary-foreground: #0e1726;
-  --muted: #e7ecf3;
+  --muted: #f0f3f7;
   --muted-foreground: #4a5568;
-  --accent: #e7ecf3;
+  --accent: #f0f3f7;
   --accent-foreground: #0e1726;
   --destructive: #b42318;
   --success: #1f7a3d;
   --warning: #9a6a12;
   --info: #1f5fc7;
-  --border: #d5dbe4;
+  --border: #dfe4eb;
   --input: #c3ccd8;
   --ring: #1b3a6b;
   --radius: 0.75rem;
@@ -112,8 +126,8 @@
    * branco ou névoa usa --action-ink #B8401C (5,54:1 no branco, 5,12:1 na névoa).
    * Design v2 "claro" (pedido do fundador, 19/12/2026): os blocos grandes deixam de ser azul-marinho
    * chapado e ficam claros, com contorno e linhas finas. Destaque: degradê do branco (--highlight) ao
-   * azul bem claro (--highlight-tint #E6EEFA), borda --highlight-border e linhas --highlight-line.
-   * Texto: tinta #0E1726 (15,4:1 no tint), cinza #4A5568 (6,4:1) e o rótulo azul tatame (9,6:1).
+   * azul bem claro (--highlight-tint #F3F7FD), borda --highlight-border e linhas --highlight-line.
+   * Contraste em tests/unit/design-v2-contrast.test.ts.
    * Tom laranja: branco a --highlight-warm #FDE6DC, rótulo --action-ink (4,6:1). O azul-marinho
    * (--brand, --navy-deep) fica nos acentos pequenos: botão, selo, dia escolhido. O verde de presença e pago é o --success #1F7A3D (5,4:1 no branco).
    */
@@ -123,19 +137,19 @@
   --action-ink: #b8401c;
   --action-soft: #fdece7;
   --navy-deep: #0f2548;
-  --brand-soft: #e8eef7;
+  --brand-soft: #eef3fb;
   --success-soft: #e5f3ea;
   --warning-soft: #fbf1dc;
   --info-soft: #e7effb;
   --sidebar: #ffffff;
   --sidebar-foreground: #0e1726;
-  /* Item ativo: pílula azul bem clara com contorno fino e texto azul tatame (9,7:1). */
-  --sidebar-active: #e8eef7;
+  /* Item ativo: pílula azul bem clara com contorno fino e texto azul tatame. */
+  --sidebar-active: #eef3fb;
   --sidebar-active-foreground: #1b3a6b;
-  --sidebar-active-border: #d3deef;
+  --sidebar-active-border: #dbe5f3;
   --highlight: #ffffff;
-  --highlight-tint: #e6eefa;
-  --highlight-border: #d3deef;
+  --highlight-tint: #f3f7fd;
+  --highlight-border: #dfe6f0;
   --highlight-line: #1b3a6b14;
   --highlight-warm: #fde6dc;
   --highlight-warm-border: #f3cdbd;
@@ -144,8 +158,11 @@
   --elevation-raised: 0 2px 4px rgb(14 23 38 / 0.06), 0 20px 40px -18px rgb(14 23 38 / 0.22);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Azul: o azul-marinho que o app mostrava no modo escuro do aparelho. O Escuro parte dele e troca os fundos. */
+@media screen {
+  [data-theme="blue"],
+  [data-theme="dark"] {
+    color-scheme: dark;
     --brand: #8fb3ee;
     --background: #0b1424;
     --foreground: #e6ecf5;
@@ -169,7 +186,6 @@
     --input: #2c3d5c;
     --ring: #8fb3ee;
 
-    /* Design v2: o tema escuro de verdade fica para depois; aqui só o mínimo para nada sumir. */
     --action: #e45735;
     --action-hover: #c94a26;
     --action-foreground: #ffffff;
@@ -197,13 +213,49 @@
   }
 }
 
+/* Escuro: grafite, sem azul no fundo (referência do Financeiro em docs/design/referencias-v2/). */
+@media screen {
+  [data-theme="dark"] {
+    --brand: #a9c4f0;
+    --background: #17181b;
+    --foreground: #eeeff1;
+    --card: #1f2125;
+    --card-foreground: #eeeff1;
+    --popover: #1f2125;
+    --popover-foreground: #eeeff1;
+    --primary: #a9c4f0;
+    --primary-foreground: #17181b;
+    --secondary: #2a2d32;
+    --secondary-foreground: #eeeff1;
+    --muted: #2a2d32;
+    --muted-foreground: #b4b8bf;
+    --accent: #2a2d32;
+    --accent-foreground: #eeeff1;
+    --info: #a9c4f0;
+    --border: #33363c;
+    --input: #484c54;
+    --ring: #a9c4f0;
+    --navy-deep: #111214;
+    --brand-soft: #2a2d32;
+    --info-soft: #262c36;
+    --sidebar: #1f2125;
+    --sidebar-foreground: #eeeff1;
+    --sidebar-active: #3a3e45;
+    --sidebar-active-foreground: #eeeff1;
+    --sidebar-active-border: #5a5f68;
+    --highlight: #1f2125;
+    --highlight-tint: #2a2d32;
+    --highlight-border: #3d4046;
+    --highlight-line: #ffffff0d;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   html {
     @apply font-sans;
-    color-scheme: light dark;
   }
   body {
     @apply bg-background text-foreground;

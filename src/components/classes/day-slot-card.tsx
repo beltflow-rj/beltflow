@@ -121,7 +121,7 @@ export function DaySlotCard({ slug, slot }: { slug: string; slot: DaySlot }) {
     : "Sem professor";
   const state: SlotState = slot.session?.status ?? "not_open";
   return (
-    <li className="bg-card shadow-card grid min-w-0 content-start gap-4 rounded-(--radius-card) p-5 sm:p-6">
+    <li className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 content-start gap-4 rounded-(--radius-card) p-5 ring-1 sm:p-6">
       <div className="flex min-w-0 items-stretch gap-3.5">
         <p className="shrink-0 pt-0.5 whitespace-nowrap tabular-nums">
           <span className="text-xl leading-7 font-extrabold tracking-[-0.02em]">

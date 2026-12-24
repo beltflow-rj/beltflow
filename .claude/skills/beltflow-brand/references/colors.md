@@ -2,10 +2,11 @@
 | Token | Hex | Uso |
 |---|---|---|
 | azul-tatame | #1B3A6B | cor da marca, botão principal, fundo de destaque |
-| azul-claro | #8FB3EE | marca e botão principal no modo escuro |
+| azul-claro | #8FB3EE | marca e botão principal na versão Azul (no Escuro: #A9C4F0) |
 | tinta | #0E1726 | texto principal |
-| noite | #0B1424 | fundo no modo escuro |
-| névoa | #F4F6F9 | fundo no modo claro |
+| noite | #0B1424 | fundo da versão Azul |
+| grafite | #17181B | fundo da versão Escuro do app |
+| névoa | #F4F6F9 | fundo de apoio em peças da marca; no app, o Claro usa branco desde a Sprint 13 |
 | branco | #FFFFFF | cartões, texto sobre azul |
 | cinza-texto | #4A5568 | texto secundário no claro (no escuro: #A9B6CC) |
 | borda | #D5DBE4 | bordas no claro (no escuro: #22314D) |

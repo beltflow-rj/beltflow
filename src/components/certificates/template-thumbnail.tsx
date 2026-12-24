@@ -7,7 +7,12 @@ import type { TemplateKey } from "@/lib/certificates/types";
 export function TemplateThumbnail({ template, color }: { template: TemplateKey; color: string }) {
   const line = "fill-muted-foreground/40";
   return (
-    <svg viewBox="0 0 297 210" className="bg-background w-full rounded border" aria-hidden>
+    <svg
+      data-theme="light"
+      viewBox="0 0 297 210"
+      className="bg-background w-full rounded border"
+      aria-hidden
+    >
       {template === "classic" ? (
         <>
           <rect x="10" y="10" width="277" height="190" fill="none" stroke={color} strokeWidth="3" />

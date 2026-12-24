@@ -1,6 +1,6 @@
 # Sprint 13 — três versões visuais (plano)
 
-> Pedido do fundador em 24/12/2026: "deixar o mais claro, usar mais branco, está quase tudo azul (...) criar 3 versões visuais pro usuário escolher, a escura, a clara e padrão que é essa atual". **Espera a aprovação dele.** Nada construído.
+> Pedido do fundador em 24/12/2026: "deixar o mais claro, usar mais branco, está quase tudo azul (...) criar 3 versões visuais pro usuário escolher, a escura, a clara e padrão que é essa atual". **Aprovado em 24/12/2026 com todas as recomendações.** Relatório: `docs/sprints/SPRINT_13.md`.
 
 ## O que foi descoberto
 O app já tem um tema claro e um escuro, e escolhe sozinho pelo modo do aparelho. O Windows do fundador está no modo escuro: ele vê o escuro mínimo, azul-marinho, que o Design v2 deixou para depois. O claro que ele pediu em 19/12/2026 existe, mas nunca aparece para quem usa o aparelho no modo escuro.

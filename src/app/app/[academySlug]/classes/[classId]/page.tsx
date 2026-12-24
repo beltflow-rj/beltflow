@@ -177,19 +177,19 @@ export default async function ClassPage({
           </div>
         ) : null}
         <ul className="flex min-w-0 flex-wrap gap-2 text-sm">
-          <li className="bg-card shadow-card flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2">
+          <li className="bg-card shadow-card ring-foreground/[0.06] flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2 ring-1">
             <CalendarDays className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="min-w-0 tabular-nums">
               <ScheduleSummary schedules={cls.schedules} />
             </span>
           </li>
-          <li className="bg-card shadow-card flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2">
+          <li className="bg-card shadow-card ring-foreground/[0.06] flex min-w-0 items-start gap-2 rounded-2xl px-3.5 py-2 ring-1">
             <User className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="min-w-0 break-words">
               {instructor ? `Professor padrão: ${instructor}` : "Sem professor padrão"}
             </span>
           </li>
-          <li className="bg-card shadow-card flex items-start gap-2 rounded-2xl px-3.5 py-2">
+          <li className="bg-card shadow-card ring-foreground/[0.06] flex items-start gap-2 rounded-2xl px-3.5 py-2 ring-1">
             <Users className="text-brand mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="tabular-nums">{formatEnrollmentCount(training, cls.capacity)}</span>
           </li>
