@@ -1,4 +1,5 @@
-// Foto na academia suspensa e nome atual no certificado (20270101001300, S966 a S981).
+// Foto na academia suspensa e nome atual no certificado (20270101001300, S966 a S981), e foto do
+// aluno arquivado (20270101001600, S1100 e S1101).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 const PHOTO = "public.set_student_photo(uuid, text)";
@@ -25,6 +26,19 @@ export const sabotages = [
       PHOTO,
       `private.require_privacy_role(v_s.academy_id, ${ROLES})`,
       "private.require_privacy_role(v_s.academy_id, enum_range(null::public.academy_role))",
+    ),
+  ],
+  [
+    "S1100 o aluno arquivado recebe foto pela ficha",
+    replaceInFunction("S1100", PHOTO, "if v_s.archived_at is not null then", "if false then"),
+  ],
+  [
+    "S1101 o arquivado não consegue mais tirar a foto",
+    replaceInFunction(
+      "S1101",
+      PHOTO,
+      "  -- Limpar (null) é sempre permitido.",
+      "  if v_s.archived_at is not null then raise exception 'student_archived'; end if;",
     ),
   ],
   [

@@ -71,6 +71,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001100_import_classes_plans.sql",
   "supabase/migrations/20270101001300_photo_removal_and_approver_name.sql",
   "supabase/migrations/20270101001400_erase_academy.sql",
+  "supabase/migrations/20270101001600_archived_student_photo.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -124,7 +125,7 @@ const MIGRATIONS = [
 // portal_overview, student_attendance_summary e academy_attendance_rate: P10, S04, S26, S37 e F06. SQL10DI
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
 // conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
-// certificate_candidates e set_student_photo (C12, C25). SQLERASE recria os guardas (G20).
+// certificate_candidates (C12). SQLERASE recria os guardas (G20). SQLARCH recria set_student_photo (C25).
 const [
   SQL,
   SQL04,
@@ -169,6 +170,7 @@ const [
   SQL10DI,
   SQLPHOTO,
   SQLERASE,
+  SQLARCH,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -649,7 +651,7 @@ const MUTATIONS = [
   ],
   [
     "C25 a suspensa também troca a foto",
-    SQLPHOTO,
+    SQLARCH,
     "  if p_path is null then\n    -- Pedido de titular",
     "  if true then\n    -- Pedido de titular",
   ],

@@ -9,7 +9,8 @@
 //   - 03_erase_student.sql: como está, só mostra a prévia; a linha comentada apaga os dados do aluno, e
 //     as do passo 4, os do responsável sem aluno.
 //   - 04_erase_academy.sql: como está, só mostra a prévia; os passos comentados apagam uma academia com o
-//     contrato encerrado, e as contas de login que só ela usava.
+//     contrato encerrado, e as contas de login que só ela usava;
+//   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada.
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -21,6 +22,8 @@ const schedules = readFileSync(path.join(DIR, "01_schedules.sql"), "utf8");
 const superAdmin = readFileSync(path.join(DIR, "02_first_super_admin.sql"), "utf8");
 const erasure = readFileSync(path.join(DIR, "03_erase_student.sql"), "utf8");
 const academyErasure = readFileSync(path.join(DIR, "04_erase_academy.sql"), "utf8");
+
+const orphanPhotos = readFileSync(path.join(DIR, "05_orphan_photos.sql"), "utf8");
 
 const JOBS = {
   "beltflow-anonymize-leads": {
@@ -195,6 +198,44 @@ try {
 check(contract, "com o contrato valendo, o arquivo para com erro");
 check(inRollback("", academyErasure) === "", "com o endereço por trocar, nada acontece");
 check(psql(students).trim() === total, "a academia continua como estava no banco local");
+
+// 6. Fotos sem dono: uma linha por motivo; a foto em uso e a recém-enviada ficam de fora.
+const noPhoto = psql(
+  "select academy_id || '/' || id from public.students where photo_path is null order by id limit 1;",
+).trim();
+const withPhoto = psql(
+  `select academy_id || '/' || id from public.students where academy_id || '/' || id <> '${noPhoto}' order by id limit 1;`,
+).trim();
+const academyId = noPhoto.split("/")[0];
+const ghost = "6b000000-0000-4000-8000-00000000d1d1";
+const photos = {
+  [`${noPhoto}/sem-foto.jpg`]: "aluno sem foto na ficha",
+  [`${withPhoto}/antiga.jpg`]: "a ficha usa outra foto",
+  [`${academyId}/${ghost}/a.jpg`]: "aluno apagado",
+  [`${ghost}/${ghost}/a.jpg`]: "academia apagada",
+};
+const listed = inRollback(
+  `insert into storage.objects (bucket_id, name, created_at) values
+    ${[...Object.keys(photos), `${withPhoto}/em-uso.jpg`]
+      .map((name) => `('student-photos', '${name}', now() - interval '2 days')`)
+      .join(", ")}, ('student-photos', '${noPhoto}/recente.jpg', now() - interval '1 hour');
+  update public.students set photo_path = '${withPhoto}/em-uso.jpg' where id = '${withPhoto.split("/")[1]}';`,
+  orphanPhotos,
+);
+check(
+  Object.entries(photos).every(([name, reason]) =>
+    listed.split("\n").some((line) => line.startsWith(`${name}|`) && line.endsWith(`|${reason}`)),
+  ),
+  "as fotos sem dono aparecem, cada uma com o motivo",
+);
+check(
+  !listed.includes("em-uso.jpg") && !listed.includes("recente.jpg"),
+  "a foto em uso e a enviada há uma hora ficam de fora",
+);
+check(
+  !/\b(insert|update|delete|drop|alter|truncate)\b/i.test(orphanPhotos.replace(/--.*$/gm, "")),
+  "o arquivo das fotos sem dono só lê",
+);
 
 // Nada ficou gravado.
 // Sem o pg_cron instalado no local, a própria extensão saiu com o rollback.

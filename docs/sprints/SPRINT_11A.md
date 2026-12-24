@@ -27,6 +27,6 @@ Alunos → **Enviar fotos** (`/app/<slug>/students/photos`), para dono, administ
 - Aparelhos de verdade. Duzentas fotos grandes num iPhone antigo podem pesar: comece com lotes menores.
 - Fotos HEIC do iPhone: o seletor pede JPG, PNG ou WebP. No aparelho o Safari costuma converter; do computador, a tela recusa o que não consegue ler.
 
-## Pendente, pequeno
-- A função do banco `set_student_photo` ainda aceita foto em aluno arquivado pela ficha. A tela nova recusa.
-- Arquivo que sobe e o servidor cai antes de gravar na ficha fica sem dono no Storage (já era assim na ficha).
+## Pendências resolvidas depois (24/12/2026)
+- `set_student_photo` recusa foto nova em aluno arquivado, também pela ficha (`20270101001600_archived_student_photo.sql`).
+- Arquivo que sobe e o servidor cai antes de gravar na ficha ainda fica sem dono no Storage, mas agora aparece em `supabase/production/05_orphan_photos.sql`, para apagar no painel uma vez por mês.

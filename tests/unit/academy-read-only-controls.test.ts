@@ -226,12 +226,12 @@ describe("Descartar todos da quarentena (D5)", () => {
 });
 
 describe("Foto do aluno (D5)", () => {
-  const photo = () =>
+  const photo = (uploadBlocked: "archived" | "minor" | null = null) =>
     createElement(StudentPhotoForm, {
       slug: "academia-demo",
       studentId: "22222222-0000-4000-8000-000000000002",
       hasPhoto: true,
-      uploadBlocked: false,
+      uploadBlocked,
       maxBytes: 900_000,
       accept: "image/jpeg",
     });
@@ -255,6 +255,22 @@ describe("Foto do aluno (D5)", () => {
       // O único aviso é o do envio.
       expect(notices(html), kind).toBe(1);
     }
+  });
+
+  it("arquivado ou menor sem responsável legal: diz o que falta, sem oferecer o envio, e a remoção fica", () => {
+    const reasons = {
+      archived: "Desarquive antes de enviar",
+      minor: "vincule antes um responsável legal",
+    };
+    for (const blocked of ["archived", "minor"] as const) {
+      secondStep.open = false;
+      const html = render(null, photo(blocked));
+      expect(html, blocked).toContain(reasons[blocked]);
+      expect(html, blocked).not.toContain("Escolher foto");
+      expect(submits(html), blocked).toEqual([]);
+      expect(html, blocked).toContain("Remover foto");
+    }
+    secondStep.open = true;
   });
 
   it("academia que grava: Enviar foto, sem o aviso", () => {
