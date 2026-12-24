@@ -32,7 +32,7 @@ export type BillingAcademy = {
 };
 
 /** Conta nova confirmada pelo Mailpit (senha PASSWORD). */
-async function confirmedAccount(email: string, fullName: string) {
+export async function confirmedAccount(email: string, fullName: string) {
   const signUp = await supabaseAnon().auth.signUp({
     email,
     password: PASSWORD,

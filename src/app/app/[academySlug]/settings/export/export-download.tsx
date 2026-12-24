@@ -50,7 +50,7 @@ export function ExportDownload({
   // Mostrado o aviso da URL, o parâmetro sai dela.
   useEffect(() => {
     if (initialError && window.location.search.includes("erro="))
-      window.history.replaceState(window.history.state, "", pathname);
+      window.history.replaceState(null, "", pathname); // null: ver done-notice.tsx
   }, [initialError, pathname]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {

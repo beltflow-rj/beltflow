@@ -123,7 +123,8 @@ describe("aviso depois de aprovar ou de confirmar a faixa", () => {
   it("recebe o foco e sai do endereço, que continua na seção", async () => {
     const replaceState = vi.fn();
     const before = { ...window.location };
-    Object.assign(window, { history: { state: null, replaceState } });
+    // O estado do Next no histórico: devolvê-lo mudaria só a barra, e a próxima ação traria o aviso de volta.
+    Object.assign(window, { history: { state: { __NA: true }, replaceState } });
     window.location.href =
       "https://localhost/app/academia/students/s1?graduacao=aprovada#graduacao";
     try {

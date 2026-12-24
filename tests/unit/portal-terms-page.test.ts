@@ -56,7 +56,8 @@ describe("Termos e privacidade", () => {
     for (const { label, notice, termsOfUse, privacyPolicy } of Object.values(PORTAL_TERMS))
       for (const line of [label, notice, ...termsOfUse.paragraphs, ...privacyPolicy.paragraphs])
         expect(text).toContain(line);
-    expect(text).toMatch(/Versão em vigor .* Versões anteriores \(1\)/);
+    const before = Object.keys(PORTAL_TERMS).length - 1;
+    expect(text).toMatch(new RegExp(`Versão em vigor .* Versões anteriores \\(${before}\\)`));
   });
 
   it("sem sessão, o login volta para a própria página", async () => {

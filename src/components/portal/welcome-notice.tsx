@@ -22,11 +22,8 @@ export function WelcomeNotice({ text }: { text: string }) {
     if (!flagged) return;
     const url = new URL(window.location.href);
     url.searchParams.delete(WELCOME_PARAM);
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
+    // null: ver done-notice.tsx.
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }, [flagged]);
 
   if (shownAt === null || shownAt !== pathname) return null;

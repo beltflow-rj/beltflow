@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { PORTAL_TERMS_VERSION } from "@/components/portal/terms";
 import {
+  dayOfInstant,
   emailMatchesHint,
+  formatAnnouncementClasses,
   formatClassCount,
   formatDueOn,
   formatRate,
@@ -110,6 +112,21 @@ describe("portal: textos", () => {
     expect(hhmm("19:00:00")).toBe("19:00");
     expect(endTimeOf("19:00:00", 90)).toBe("20:30");
     expect(endTimeOf("23:30", 60)).toBe("00:30");
+  });
+
+  it("o dia de um recado é o do Brasil, não o do servidor", () => {
+    expect(dayOfInstant("2026-12-25T02:59:59.123456+00:00")).toBe("2026-12-24");
+    expect(dayOfInstant("2026-12-25T03:00:00+00:00")).toBe("2026-12-25");
+  });
+
+  it("nomeia as turmas de um recado; o da academia toda não tem turma", () => {
+    expect(formatAnnouncementClasses(null)).toBeNull();
+    expect(formatAnnouncementClasses([])).toBeNull();
+    expect(formatAnnouncementClasses(["Kids"])).toBe("Turma: Kids");
+    expect(formatAnnouncementClasses(["Adultos", "Kids"])).toBe("Turmas: Adultos e Kids");
+    expect(formatAnnouncementClasses(["Adultos", "Kids", "No-gi"])).toBe(
+      "Turmas: Adultos, Kids e No-gi",
+    );
   });
 
   it("marca a mensalidade vencida como o banco diz", () => {
