@@ -74,6 +74,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001600_archived_student_photo.sql",
   "supabase/migrations/20270101001700_reported_baselines.sql",
   "supabase/migrations/20270101001800_rehearsal_fixes.sql",
+  "supabase/migrations/20270101001900_announcements.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -128,7 +129,8 @@ const MIGRATIONS = [
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
 // conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
 // certificate_candidates (C12). SQLERASE recria os guardas (G20). SQLARCH recria set_student_photo (C25).
-// SQLBASE (Sprint 12) cria os números de antes (N01 a N03) e recria a exportação.
+// SQLBASE (Sprint 12) cria os números de antes (N01 a N03).
+// SQLMURAL (Sprint 14) cria o Mural (N04 a N12) e recria a exportação (M73).
 const [
   SQL,
   SQL04,
@@ -176,12 +178,14 @@ const [
   SQLARCH,
   SQLBASE,
   SQLREH,
+  SQLMURAL,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
 const ROLES = "src/lib/permissions/roles.ts";
 const VALID = "src/lib/validations/classes.ts";
 const ERRORS = "src/lib/errors.ts";
+const MURAL = "src/lib/announcements/domain.ts";
 const TYPES = "src/types/database.ts";
 const OFFICIAL = "src/lib/graduation/official-rules.ts";
 
@@ -671,6 +675,55 @@ const MUTATIONS = [
     SQLBASE,
     "('reported_baselines', 'updated_by', 'Alterado por', false, false, 'text', null),",
     "('reported_baselines', 'updated_by', 'Alterado por', true, true, 'text', null),",
+  ],
+  [
+    "N04 o professor publica no mural",
+    SQLMURAL,
+    "begin\n  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  v_today",
+    "begin\n  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  v_today",
+  ],
+  [
+    "N05 a tela do mural só para o dono",
+    ROLES,
+    "manageAnnouncements: (r: AcademyRole) => MANAGERS.includes(r)",
+    'manageAnnouncements: (r: AcademyRole) => r === "owner"',
+  ],
+  [
+    "N06 o Histórico mostra o texto do recado",
+    SQLMURAL,
+    "('announcements', 'body', 'Texto', false, true, 'text', null),",
+    "('announcements', 'body', 'Texto', true, true, 'text', null),",
+  ],
+  [
+    "N07 o financeiro deixa de ler o mural",
+    SQLMURAL,
+    "create policy announcements_select on public.announcements for select to authenticated\n  using (private.is_academy_member(academy_id));",
+    "create policy announcements_select on public.announcements for select to authenticated\n  using (private.has_academy_role(academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]));",
+  ],
+  [
+    "N08 o portal dos recados não confere a conta",
+    SQLMURAL,
+    "v_academy uuid := private.portal_resolve(p_academy_slug, p_student_id);",
+    "v_academy uuid := (select a.id from public.academies a where a.slug = p_academy_slug);",
+  ],
+  [
+    "N09 título do recado de até 120 no banco",
+    SQLMURAL,
+    "char_length(title) between 3 and 80",
+    "char_length(title) between 3 and 120",
+  ],
+  [
+    "N10 recado de até 60 dias no banco",
+    SQLMURAL,
+    "p_expires_on > v_today + 90",
+    "p_expires_on > v_today + 60",
+  ],
+  ["N11 até 30 recados valendo no banco", SQLMURAL, ">= 20 then", ">= 30 then"],
+  [
+    "N12 recado de até 2.000 caracteres na tela",
+    MURAL,
+    "export const ANNOUNCEMENT_BODY_MAX = 1000;",
+    "export const ANNOUNCEMENT_BODY_MAX = 2000;",
   ],
   [
     "C25 a suspensa também troca a foto",
@@ -1796,7 +1849,7 @@ const MUTATIONS = [
   // exportação ao admin tem de ser pego pela comparação com can.exportAcademyData.
   [
     "M73 o admin exporta os dados da academia",
-    SQLBASE,
+    SQLMURAL,
     "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
   ],

@@ -245,6 +245,70 @@ isOneToOne: false
       referencedColumns: ["academy_id","id"]
     }
                   ]
+                },"announcement_classes": {
+                  Row: {
+                    "academy_id": string,"announcement_id": string,"class_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"announcement_id": string,"class_id": string
+                  }
+                  Update: {
+                    "academy_id"?: string,"announcement_id"?: string,"class_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "announcement_classes_academy_id_announcement_id_fkey"
+      columns: ["academy_id","announcement_id"]
+isOneToOne: false
+      referencedRelation: "announcements"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "announcement_classes_academy_id_class_id_fkey"
+      columns: ["academy_id","class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["academy_id","id"]
+    },{
+      foreignKeyName: "announcement_classes_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"announcements": {
+                  Row: {
+                    "academy_id": string,"audience": string,"body": string,"created_at": string,"created_by": string | null,"edited_at": string | null,"expires_on": string,"id": string,"published_at": string,"title": string,"updated_at": string,"updated_by": string | null,"withdrawn_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"audience": string,"body": string,"created_at"?: string,"created_by"?: string | null,"edited_at"?: string | null,"expires_on": string,"id"?: string,"published_at"?: string,"title": string,"updated_at"?: string,"updated_by"?: string | null,"withdrawn_at"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"audience"?: string,"body"?: string,"created_at"?: string,"created_by"?: string | null,"edited_at"?: string | null,"expires_on"?: string,"id"?: string,"published_at"?: string,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"withdrawn_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "announcements_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: false
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "announcements_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "announcements_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"attendance": {
                   Row: {
                     "academy_id": string,"drop_in": boolean,"id": string,"recorded_at": string,"recorded_by": string | null,"session_id": string,"status": Database["public"]['Enums']["attendance_status"],"student_id": string
@@ -1972,6 +2036,11 @@ isOneToOne: false
               "academy_id": string,"academy_name": string,"academy_slug": string,"author_email": string,"author_name": string,"body": string,"created_at": string,"id": string,"kind": string,"page_path": string,"status": string,"status_changed_at": string
             }[]
                            },
+"portal_announcements":
+{ Args: { "p_academy_slug": string,"p_student_id": string }; Returns: {
+              "body": string,"class_names": (string)[],"edited_at": string,"expires_on": string,"id": string,"published_at": string,"title": string
+            }[]
+                           },
 "portal_attendance":
 { Args: { "p_academy_slug": string,"p_from": string,"p_student_id": string,"p_to": string }; Returns: {
               "class_name": string,"session_date": string,"starts_at": string,"status": Database["public"]['Enums']["attendance_status"]
@@ -2086,6 +2155,9 @@ isOneToOne: false
                            },
 "save_alert_settings":
 { Args: { "p_academy_id": string,"p_settings": Json }; Returns: undefined
+                           },
+"save_announcement":
+{ Args: { "p_academy_id": string,"p_body"?: string,"p_class_ids"?: (string)[],"p_expires_on"?: string,"p_id"?: string,"p_seen_at"?: string,"p_title"?: string }; Returns: string
                            },
 "save_belt_system":
 { Args: { "p_levels": Json,"p_system_id": string }; Returns: undefined
@@ -2242,6 +2314,9 @@ isOneToOne: false
                            },
 "void_subscription":
 { Args: { "p_reason": string,"p_subscription_id": string }; Returns: undefined
+                           },
+"withdraw_announcement":
+{ Args: { "p_academy_id": string,"p_id": string }; Returns: undefined
                            }
           }
           Enums: {

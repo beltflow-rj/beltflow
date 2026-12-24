@@ -30,6 +30,7 @@ export const EXPORT_FILE_NAMES = [
   "certificados.csv",
   "interessados.csv",
   "numeros-de-antes.csv",
+  "recados.csv",
   "LEIAME.txt",
 ];
 

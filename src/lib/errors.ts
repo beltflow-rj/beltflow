@@ -258,6 +258,16 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   baseline_empty: "Preencha pelo menos um número.",
   baseline_invalid:
     "Revise os números: porcentagem de 0 a 100, horas de 0 a 168, e a parte nunca maior que o total.",
+  // Sprint 14: o Mural (20270101001900_announcements.sql)
+  announcement_invalid:
+    "Revise o recado: título de 3 a 80 caracteres e texto de até 1.000, sem caracteres especiais invisíveis.",
+  announcement_expiry: "Escolha até quando o recado vale: de hoje a 90 dias à frente.",
+  announcement_class_invalid:
+    "Uma das turmas escolhidas não pode receber este recado. Ela pode ter sido arquivada. Recarregue a página e escolha de novo.",
+  announcement_changed:
+    "Outra pessoa mudou este recado enquanto a página estava aberta. Recarregue para ver o de agora.",
+  announcement_not_found: "Recado não encontrado. Ele pode ter sido tirado do mural.",
+  announcement_limit: "O mural já tem 20 recados valendo. Tire um deles antes de publicar outro.",
   results_invalid_month: "Escolha um mês válido.",
   results_invalid_metric: "Indicador desconhecido. Atualize a página.",
   // Sprint 08b — campeonatos (20261229000100_championships.sql)

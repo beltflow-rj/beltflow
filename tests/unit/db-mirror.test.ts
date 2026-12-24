@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  addDaysIso,
   ATTENDANCE_RATE_DAYS,
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_SHORT_LABELS,
@@ -117,6 +118,15 @@ import {
   TEMPLATE_KINDS,
 } from "@/lib/actions/domain";
 import { UNSAFE_CHAR_RANGES } from "@/lib/actions/messages";
+import { announcementSchema } from "@/features/announcements/schemas";
+import {
+  ANNOUNCEMENT_AUDIENCES,
+  ANNOUNCEMENT_BODY_MAX,
+  ANNOUNCEMENT_LIVE_MAX,
+  ANNOUNCEMENT_MAX_DAYS,
+  ANNOUNCEMENT_TITLE_MAX,
+  ANNOUNCEMENT_TITLE_MIN,
+} from "@/lib/announcements/domain";
 import { CHAMPIONSHIP_UNSAFE_CHAR_RANGES, MEASURED_WEIGHT_UNITS } from "@/lib/championships/domain";
 import {
   DISCOUNT_PERCENT_MAX,
@@ -1266,6 +1276,50 @@ describe("limites dos CHECKs = limites do Zod", () => {
     expect(accepts("")).toBe(false);
     expect(accepts("   ")).toBe(false);
   });
+
+  it("Mural (Sprint 14): título, texto, público, prazo e quantos valem ao mesmo tempo", () => {
+    const sql = checkSql("announcements");
+    const length = (column: string) => {
+      const pattern = new RegExp(
+        String.raw`char_length\(\s*${column}\s*\)\s+between\s+(\d+)\s+and\s+(\d+)`,
+        "i",
+      );
+      const found = find(sql, pattern, `o CHECK de announcements.${column}`);
+      return [Number(group(found, 1)), Number(group(found, 2))];
+    };
+    expect(length("title")).toEqual([ANNOUNCEMENT_TITLE_MIN, ANNOUNCEMENT_TITLE_MAX]);
+    expect(length("body")).toEqual([1, ANNOUNCEMENT_BODY_MAX]);
+    expect(quoted(group(find(sql, /audience\s+in\s*\(([^)]*)\)/i, "o CHECK do público")))).toEqual([
+      ...ANNOUNCEMENT_AUDIENCES,
+    ]);
+    const save = fn("public.save_announcement");
+    const days = find(save, /p_expires_on\s*>\s*v_today\s*\+\s*(\d+)/i, "o prazo do recado");
+    expect(Number(group(days))).toBe(ANNOUNCEMENT_MAX_DAYS);
+    const live = find(
+      save,
+      />=\s*(\d+)\s+then\s+raise\s+exception\s+'announcement_limit'/i,
+      "o limite de recados valendo",
+    );
+    expect(Number(group(live))).toBe(ANNOUNCEMENT_LIVE_MAX);
+
+    const today = "2026-12-24";
+    const form = { title: "Exame", body: "x", audience: "all", classIds: "", expiresOn: today };
+    const accepts = (change: Partial<typeof form>) =>
+      announcementSchema(today).safeParse({ ...form, ...change }).success;
+    const emoji = "\u{1F94B}";
+    for (const [field, max] of [
+      ["title", ANNOUNCEMENT_TITLE_MAX],
+      ["body", ANNOUNCEMENT_BODY_MAX],
+    ] as const) {
+      expect(accepts({ [field]: ` ${emoji.repeat(max)} ` }), field).toBe(true);
+      expect(accepts({ [field]: "a".repeat(max + 1) }), field).toBe(false);
+    }
+    expect(accepts({ title: "a".repeat(ANNOUNCEMENT_TITLE_MIN) })).toBe(true);
+    expect(accepts({ title: ` ${"a".repeat(ANNOUNCEMENT_TITLE_MIN - 1)} ` })).toBe(false);
+    expect(accepts({ expiresOn: addDaysIso(today, ANNOUNCEMENT_MAX_DAYS) })).toBe(true);
+    expect(accepts({ expiresOn: addDaysIso(today, ANNOUNCEMENT_MAX_DAYS + 1) })).toBe(false);
+    expect(accepts({ expiresOn: addDaysIso(today, -1) })).toBe(false);
+  });
 });
 
 describe("regras das RPCs = regras do TypeScript", () => {
@@ -1507,6 +1561,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
     // Sprint 12 (D-S12-2): os números de antes, dono e admin.
     save_reported_baseline: "editReportedBaseline",
     clear_reported_baseline: "editReportedBaseline",
+    // Sprint 14 (M2): o Mural, dono e admin. portal_announcements é da conta do portal (PORTAL_READ).
+    save_announcement: "manageAnnouncements",
+    withdraw_announcement: "manageAnnouncements",
     // Exportar os dados da academia: só o dono (também na suspensa).
     export_academy_data: "exportAcademyData",
     // Fale com a BeltFlow: qualquer membro ativo manda e vê as próprias mensagens.
@@ -2006,6 +2063,7 @@ describe("regras das RPCs = regras do TypeScript", () => {
       "portal_certificates",
       "portal_certificate_snapshot",
       "portal_schedule",
+      "portal_announcements",
     ];
     const PORTAL_INVITE = ["get_portal_invitation_preview", "accept_portal_invitation"];
 
@@ -2030,6 +2088,14 @@ describe("regras das RPCs = regras do TypeScript", () => {
         expect(fn(`public.${rpc}`)).toMatch(/private\.(portal_resolve|portal_can_see_student)\(/i);
       },
     );
+  });
+
+  it("RLS do Mural = can.seeAnnouncements: a equipe inteira, sem lista de papéis (Sprint 14)", () => {
+    for (const table of ["announcements", "announcement_classes"])
+      expect(policy(`public.${table}`, `${table}_select`)).toMatch(
+        /using\s*\(\s*private\.is_academy_member\(\s*academy_id\s*\)\s*\)\s*$/i,
+      );
+    expect(rolesFor("seeAnnouncements")).toEqual([...ROLES].sort());
   });
 
   it("RLS de observações = can.seeNotes", () => {

@@ -370,6 +370,9 @@ describe("mapa do histórico de alterações (private.audit_field_map)", () => {
       "academy_sites.whatsapp",
       "academy_sites.contact_email",
       "academy_sites.address_line",
+      // Sprint 14: o recado é texto livre.
+      "announcements.title",
+      "announcements.body",
     ])
       expect(fieldMap.get(key)?.showValue, key).toBe(false);
   });

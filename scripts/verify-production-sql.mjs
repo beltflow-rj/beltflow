@@ -7,7 +7,7 @@
 //   - 02_first_super_admin.sql: com um e-mail confirmado, vira Super Admin; com um e-mail que não
 //     existe, não grava nada;
 //   - 03_erase_student.sql: como está, só mostra a prévia; a linha comentada apaga os dados do aluno, e
-//     as do passo 4, os do responsável sem aluno.
+//     as do passo 4, os do responsável sem aluno; as do passo 7 acham o nome num recado do Mural e o tiram de lá;
 //   - 04_erase_academy.sql: como está, só mostra a prévia; os passos comentados apagam uma academia com o
 //     contrato encerrado, e as contas de login que só ela usava;
 //   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada.
@@ -128,9 +128,9 @@ const guardianSql = `insert into public.guardians (id, academy_id, full_name, em
 const forIds = erasure
   .replaceAll("TROQUE-PELO-ID-DO-ALUNO", studentId)
   .replaceAll("TROQUE-PELO-ID-DO-RESPONSAVEL", guardianId);
-const [eraseStudent, studentCheck, guardianList, guardianPreview, eraseGuardian] = [
-  ...forIds.matchAll(/\/\*\n([\s\S]*?)\*\//g),
-].map((match) => match[1]);
+const steps = [...forIds.matchAll(/\/\*\n([\s\S]*?)\*\//g)].map((match) => match[1]);
+const [eraseStudent, studentCheck, guardianList, guardianPreview, eraseGuardian] = steps;
+const [boardList, boardErase] = steps.slice(-2);
 const nameQuery = `select full_name from public.students where id = '${studentId}';`;
 const guardianQuery = `select count(*) from public.guardians where id = '${guardianId}';`;
 const studentName = psql(nameQuery).trim();
@@ -155,6 +155,33 @@ check(
   inRollback(`${guardianSql}\n${guardianPreview}`, guardianQuery) === "1" &&
     inRollback(`${guardianSql}\n${eraseGuardian}`, guardianQuery) === "0",
   "o passo 4 mostra a prévia do responsável e depois apaga",
+);
+// O recado que cita o aluno, já corrigido pela academia: o nome só sobra no Histórico, e o passo 7 tem de achar.
+const noteId = "6c000000-0000-4000-8000-00000000d1d1";
+const NAME = "Fulano Citado No Mural";
+const noteSql = `insert into public.announcements (id, academy_id, title, body, audience, expires_on) select '${noteId}', academy_id, 'Parabéns', '${NAME}, faixa azul', 'all', current_date + 1 from public.students where id = '${studentId}';
+update public.announcements set body = 'Parabéns ao graduado' where id = '${noteId}';`;
+const academyOf = psql(
+  `select a.slug from public.academies a join public.students s on s.academy_id = a.id where s.id = '${studentId}';`,
+).trim();
+const forNote = (sql) =>
+  sql
+    .replaceAll("TROQUE-PELO-ENDERECO", academyOf)
+    .replaceAll("TROQUE-PELO-NOME", "citado no mural")
+    .replaceAll("TROQUE-PELO-ID-DO-RECADO", noteId);
+const copies = `select count(*) from public.audit_logs where entity_id = '${noteId}' and concat(old_data::text, new_data::text) like '%${NAME}%';`;
+check(
+  inRollback(noteSql, forNote(boardList)).startsWith(`${noteId}|`) &&
+    inRollback(noteSql, copies) !== "0",
+  "o passo 7 acha o nome num recado do Mural, mesmo já corrigido",
+);
+check(
+  inRollback(`${noteSql}\n${forNote(boardErase)}`, copies) === "0" &&
+    inRollback(
+      `${noteSql}\n${forNote(boardErase)}`,
+      `select title || '|' || body from public.announcements where id = '${noteId}';`,
+    ) === "Removido a pedido|Removido a pedido",
+  "o passo 7 tira o texto do recado e as cópias do Histórico",
 );
 let wrongId = false;
 try {

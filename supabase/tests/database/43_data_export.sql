@@ -97,6 +97,8 @@ update public.students set photo_path = pg_temp.id('A') || '/' || pg_temp.id('ad
 where id = pg_temp.id('adult_A');
 
 insert into public.reported_baselines (academy_id, new_enrollments) values (pg_temp.id('A'), 5), (pg_temp.id('B'), 9);
+insert into public.announcements (academy_id, title, body, audience, expires_on) values
+  (pg_temp.id('A'), 'Recado Exclusivo A', 'x', 'all', current_date), (pg_temp.id('B'), 'Recado Exclusivo B', 'x', 'all', current_date);
 
 create temporary table out (name text primary key, data jsonb) on commit drop;
 grant all on out to authenticated;
@@ -108,11 +110,11 @@ select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into out select 'A', public.export_academy_data(pg_temp.id('A'));
 reset role;
 select is((select array_agg(k order by k) from out, jsonb_object_keys(data) k where name = 'A'),
-  array['attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'payments',
+  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'payments',
         'reported_baselines', 'student_guardians', 'students'],
   'A1: um array por assunto (e o meta com a academia e a data)');
 select is((select array_agg(k order by k) from out, jsonb_each(data) e(k, v) where name = 'A' and k <> 'meta' and jsonb_typeof(v) = 'array'),
-  array['attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'payments',
+  array['announcements', 'attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'payments',
         'reported_baselines', 'student_guardians', 'students'], 'A2: todo assunto é um array de linhas');
 select is((select data -> 'meta' ->> 'academy_slug' from out where name = 'A'), 'exp-a', 'A3: o meta diz a academia');
 -- Linha a linha: os ids exportados são exatamente os da A.
@@ -150,7 +152,8 @@ select is((select count(*) from (
              select id from public.graduations where academy_id = pg_temp.id('B') union all
              select id from public.invoices where academy_id = pg_temp.id('B') union all
              select id from public.payments where academy_id = pg_temp.id('B') union all
-             select id from public.leads where academy_id = pg_temp.id('B')) b
+             select id from public.leads where academy_id = pg_temp.id('B') union all
+             select id from public.announcements where academy_id = pg_temp.id('B')) b
            where position(b.id::text in (select data::text from out where name = 'A')) > 0), 0::bigint,
   'A16: nenhum id da B no arquivo da A');
 select ok((select data::text !~ 'Exclusiv[oa] B|REF-B|Mensal B' from out where name = 'A'),

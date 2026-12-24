@@ -123,6 +123,9 @@ export const can = {
   seeOnboarding: (r: AcademyRole) => MANAGERS.includes(r),
   // Sprint 12 (D-S12-2): save_reported_baseline, clear_reported_baseline e a leitura da tabela (RLS).
   editReportedBaseline: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 14 (M2): save_announcement e withdraw_announcement; a leitura é da equipe inteira (RLS).
+  manageAnnouncements: (r: AcademyRole) => MANAGERS.includes(r),
+  seeAnnouncements: (r: AcademyRole) => EVERY_ROLE.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */

@@ -93,7 +93,7 @@ Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a 
 6. **O que o banco não alcança**, e a função avisa:
    - a **foto** e os PDFs de certificado que já foram baixados: a foto, em Storage; o PDF baixado está com quem baixou;
    - a **conta de login** do aluno ou do responsável, se ela não for usada em outra academia: Authentication → Users → apagar. Depois, o **passo 5** do arquivo tira o nome e o e-mail dela do registro de acessos do Supabase;
-   - um **nome digitado em outro lugar**: motivo de aula cancelada, campeonato, site, plano, observação de outro aluno, Fale com a BeltFlow ou convite de equipe;
+   - um **nome digitado em outro lugar**: motivo de aula cancelada, campeonato, site, plano, observação de outro aluno, Fale com a BeltFlow ou convite de equipe. **Num recado do Mural**, também nos terminados, nos tirados e nos já corrigidos: o **passo 7** do arquivo acha pelo nome e limpa o recado e as cópias do Histórico;
    - as **cópias de segurança**: saem no prazo delas (30 dias as do computador, 7 dias as do Supabase). Se uma for restaurada, apague de novo.
 7. **Conferir** com o passo 3 do arquivo. Se o pedido incluir um responsável que ficou sem aluno, o passo 4.
 8. **O aluno já tinha saído** porque a academia desfez uma importação de planilha: os passos 1 e 2 não acham a ficha. Use o **passo 6** do arquivo, que tira o nome dele das cópias do Histórico.

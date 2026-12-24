@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001800`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001900`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 1
@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 157
+## Funções abertas a quem entrou: 160
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -95,6 +95,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.platform_save_academy_site(p_slug text, p_headline text, p_about text, p_address_line text, p_whatsapp text, p_instagram text, p_contact_email text, p_logo_path text, p_privacy_text_version text)`
 - `public.platform_save_championship(p_championship_id uuid, p_payload jsonb)`
 - `public.platform_support_messages(p_status text)`
+- `public.portal_announcements(p_academy_slug text, p_student_id uuid)`
 - `public.portal_attendance(p_academy_slug text, p_student_id uuid, p_from date, p_to date)`
 - `public.portal_certificate_snapshot(p_academy_slug text, p_certificate_id uuid)`
 - `public.portal_certificates(p_academy_slug text, p_student_id uuid)`
@@ -123,6 +124,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.revoke_portal_invitation(p_invitation_id uuid)`
 - `public.save_academy_championship(p_academy_id uuid, p_championship_id uuid, p_payload jsonb)`
 - `public.save_alert_settings(p_academy_id uuid, p_settings jsonb)`
+- `public.save_announcement(p_academy_id uuid, p_id uuid, p_title text, p_body text, p_class_ids uuid[], p_expires_on date, p_seen_at timestamp with time zone)`
 - `public.save_belt_system(p_system_id uuid, p_levels jsonb)`
 - `public.save_certificate_settings(p_academy_id uuid, p_template_key text, p_accent_color text, p_title text, p_body text, p_lineage_line text, p_extra_signatures jsonb, p_logo_path text)`
 - `public.save_class(p_academy_id uuid, p_class_id uuid, p_name text, p_audience public.class_audience, p_min_age smallint, p_max_age smallint, p_default_instructor_id uuid, p_capacity smallint, p_schedules jsonb)`
@@ -170,6 +172,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.void_graduation(p_graduation_id uuid, p_reason text)`
 - `public.void_platform_payment(p_payment_id uuid, p_reason text)`
 - `public.void_subscription(p_subscription_id uuid, p_reason text)`
+- `public.withdraw_announcement(p_academy_id uuid, p_id uuid)`
 
 ## Tabelas com RLS e sem policy: 21
 

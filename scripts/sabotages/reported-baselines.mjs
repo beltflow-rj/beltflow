@@ -22,8 +22,8 @@ export const sabotages = [
   inSave(
     "S1105",
     "grava sem conferir quem é",
-    "perform private.require_role(",
-    "perform coalesce(",
+    "perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
+    "",
   ),
   [
     "S1106 qualquer papel apaga",

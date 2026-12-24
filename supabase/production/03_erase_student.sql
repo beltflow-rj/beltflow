@@ -8,8 +8,8 @@
 --   - Em Interessados, procure a pessoa pelo telefone e pelo e-mail, e use "Excluir dados deste
 --     interessado". A função só alcança o interessado que virou este aluno.
 -- O que a função não procura, porque o banco não sabe de quem é: o nome digitado no motivo de uma aula
--- cancelada, num campeonato, no site, num plano, na observação de outro aluno, em Fale com a BeltFlow ou
--- num convite para a equipe.
+-- cancelada, num campeonato, no site, num plano, na observação de outro aluno, em Fale com a BeltFlow,
+-- num convite para a equipe ou num recado do Mural (passo 7).
 -- As cópias de segurança guardam os dados até vencerem. Se uma for restaurada, apague de novo.
 -- =============================================================================
 
@@ -80,4 +80,30 @@ select private.erase_audit_rows(array(
   where l.entity_id = 'TROQUE-PELO-ID-APAGADO'
      or coalesce(l.new_data, l.old_data) ->> 'student_id' = 'TROQUE-PELO-ID-APAGADO'
      or coalesce(l.new_data, l.old_data) ->> 'guardian_id' = 'TROQUE-PELO-ID-APAGADO'));
+*/
+
+-- Passo 7. O nome escrito num recado do Mural. Texto livre não diz de quem fala: procure pelo nome, também nos recados
+-- terminados, nos tirados e nos que a academia já corrigiu, porque o Histórico guarda o texto antigo. Troque
+-- TROQUE-PELO-ENDERECO pelo endereço curto da academia e TROQUE-PELO-NOME pelo nome ou pelo sobrenome. Leia cada linha:
+-- um homônimo também aparece.
+/*
+select l.entity_id as recado, max(l.created_at) as ultima_copia,
+       string_agg(distinct concat_ws(' | ', t.row ->> 'title', t.row ->> 'body'), E'\n') as textos
+from public.audit_logs l
+join public.academies a on a.id = l.academy_id
+cross join lateral (values (l.old_data), (l.new_data)) t(row)
+where a.slug = 'TROQUE-PELO-ENDERECO' and l.entity = 'announcements'
+  and concat_ws(' ', t.row ->> 'title', t.row ->> 'body') ilike '%TROQUE-PELO-NOME%'
+group by l.entity_id
+order by ultima_copia desc;
+*/
+-- Tirar o texto do recado e as cópias dele no Histórico, um recado por vez: troque TROQUE-PELO-ID-DO-RECADO, nos dois
+-- lugares, pelo id da lista. A ordem importa, porque a troca do texto também vai para o Histórico. A resposta é quantas
+-- cópias mudaram. O recado que ainda vale continua no portal com "Removido a pedido": peça à academia para tirar.
+/*
+update public.announcements set title = 'Removido a pedido', body = 'Removido a pedido', updated_at = now()
+where id = 'TROQUE-PELO-ID-DO-RECADO';
+select private.erase_audit_rows(array(
+  select l.id from public.audit_logs l
+  where l.entity = 'announcements' and l.entity_id = 'TROQUE-PELO-ID-DO-RECADO'));
 */

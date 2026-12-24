@@ -183,6 +183,7 @@ describe("buildAcademyExport", () => {
     );
     const readme = fileText(built.zip, EXPORT_README_FILE);
     expect(readme).toContain("Academia: Academia Sintética");
+    expect(readme).toContain("all = toda a academia e classes = só as turmas escolhidas");
     expect(readme).toContain("19/12/2026");
     expect(readme).toContain("alunos.csv");
     expect(readme).toContain("(1 linha)");
@@ -190,6 +191,26 @@ describe("buildAcademyExport", () => {
     expect(readme).toContain("Dia da semana, nos horários das turmas: 0 = domingo, 1 = segunda");
     expect(readme).toContain("6 = sábado");
     for (const { text } of EXPORT_EXCLUDED) expect(readme).toContain(`\r\n- ${text}\r\n`);
+  });
+
+  it("recados.csv: as turmas numa célula só, e a quebra de linha do texto continua", () => {
+    const csv = subjectCsv("announcements", [
+      {
+        id: "r1",
+        title: "=Exame de faixa",
+        body: "Dia 20.\nTragam o kimono; e água.",
+        audience: "classes",
+        class_names: ["Adultos", "Kids"],
+        published_at: "2026-12-20T02:30:00Z",
+        expires_on: "2027-01-20",
+        edited_at: null,
+        withdrawn_at: null,
+      },
+    ]);
+    expect(csv).toBe(
+      "\uFEFFTítulo;Texto;Público;Turmas;Publicado em;Vale até;Editado em;Tirado do mural em;Identificador\r\n" +
+        '\'=Exame de faixa;"Dia 20.\nTragam o kimono; e água.";classes;Adultos | Kids;19/12/2026 23:30;20/01/2027;;;r1\r\n',
+    );
   });
 
   it("coluna que o banco mandar fora da lista vai no fim, sem sumir", () => {
@@ -224,7 +245,7 @@ describe("buildAcademyExport", () => {
     expect(fileText(built.zip, EXPORT_README_FILE)).toContain(
       "Data da exportação: 19/12/2026, 23:30 (horário de Brasília)",
     );
-    expect(fileTimes(built.zip)).toEqual(Array(12).fill("19/12/2026, 23:30"));
+    expect(fileTimes(built.zip)).toEqual(Array(13).fill("19/12/2026, 23:30"));
   });
 
   it.each([
@@ -347,7 +368,8 @@ describe.skipIf(exportSql === null)("colunas do banco", () => {
       expect(columns.some((key) => /(^|_)(id|name)$/.test(key))).toBe(false);
       return;
     }
-    if (subject !== "student_guardians") expect(columns[0]).toMatch(/^(full_|student_)?name$/);
+    if (subject !== "student_guardians")
+      expect(columns[0]).toMatch(/^((full_|student_)?name|title)$/);
     const firstId = columns.findIndex((key) => /(^|_)id$/.test(key));
     expect(columns.slice(firstId).every((key) => /(^|_)id$/.test(key))).toBe(true);
   });
@@ -408,6 +430,7 @@ describe("o que não vem no arquivo", () => {
 
   // Sem conteúdo próprio para a academia, uma a uma.
   const NOTHING_TO_SAY = [
+    "announcement_classes", // as turmas do recado vão em recados.csv
     "academy_counters", // o próximo número de matrícula
     "attendance_mark_clock", // só ordena as marcações da chamada
     "certificate_counters", // o próximo número de certificado
