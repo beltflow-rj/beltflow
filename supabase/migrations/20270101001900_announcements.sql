@@ -69,6 +69,7 @@ create policy announcement_classes_select on public.announcement_classes for sel
 -- -----------------------------------------------------------------------------
 -- p_id nulo cria. p_class_ids nulo ou vazio: a academia toda. p_seen_at: o updated_at do recado que a pessoa abriu;
 -- se outra pessoa gravou nesse meio-tempo, nada muda. A turma arquivada só continua valendo no recado que já a tinha.
+-- O recado terminado que volta é publicado de novo: com a data e o autor de agora, no alto da lista de quem lê.
 create function public.save_announcement(
   p_academy_id uuid, p_id uuid default null, p_title text default null, p_body text default null,
   p_class_ids uuid[] default null, p_expires_on date default null, p_seen_at timestamptz default null)
@@ -84,6 +85,8 @@ declare
   v_body text := btrim(replace(p_body, E'\r\n', E'\n'), E' \n');
   v_class_ids uuid[] := coalesce(p_class_ids, '{}'::uuid[]);
   v_audience text := case when cardinality(v_class_ids) = 0 then 'all' else 'classes' end;
+  v_old_class_ids uuid[];
+  v_again boolean;  -- terminado que volta
 begin
   perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);
   v_today := private.today_in(p_academy_id);
@@ -110,6 +113,17 @@ begin
     raise exception 'announcement_class_invalid';
   end if;
 
+  if p_id is not null then
+    v_old_class_ids := array(select ac.class_id from public.announcement_classes ac
+                             where ac.academy_id = p_academy_id and ac.announcement_id = p_id);
+    -- Salvar sem mudar nada não é edição: quem lê não vê "Editado em" à toa.
+    if (v_old.title, v_old.body, v_old.audience, v_old.expires_on) is not distinct from (v_title, v_body, v_audience, p_expires_on)
+       and v_class_ids <@ v_old_class_ids and v_old_class_ids <@ v_class_ids then
+      return p_id;
+    end if;
+    v_again := v_old.expires_on < v_today;
+  end if;
+
   if (select count(*) from public.announcements an
       where an.academy_id = p_academy_id and an.withdrawn_at is null and an.expires_on >= v_today
         and an.id is distinct from p_id) >= 20 then
@@ -124,7 +138,10 @@ begin
     else
       update public.announcements an set
         title = v_title, body = v_body, audience = v_audience, expires_on = p_expires_on,
-        edited_at = now(), updated_by = (select auth.uid()), updated_at = now()
+        published_at = case when v_again then now() else an.published_at end,
+        created_by = case when v_again then (select auth.uid()) else an.created_by end,
+        edited_at = case when v_again then null else now() end,
+        updated_by = (select auth.uid()), updated_at = now()
       where an.id = p_id and an.academy_id = p_academy_id;
     end if;
   exception when check_violation or not_null_violation then
@@ -197,7 +214,7 @@ revoke all on function public.portal_announcements(text, uuid) from public, anon
 grant execute on function public.portal_announcements(text, uuid) to authenticated;
 
 -- -----------------------------------------------------------------------------
--- Histórico de alterações: o título e o texto aparecem só como alterados
+-- Histórico de alterações: o título diz de qual recado se trata; o texto aparece só como alterado
 -- -----------------------------------------------------------------------------
 insert into private.audit_entities (entity, kind, label, noun) values
   ('announcements', 'settings', 'Recado do mural', 'um recado do mural'),
@@ -226,7 +243,8 @@ insert into private.audit_field_map (entity, column_name, label, show_value, lis
   ('announcement_classes', 'announcement_id', 'Recado', false, false, 'text', null),
   ('announcement_classes', 'class_id', 'Turma', false, false, 'text', null);
 
--- "Sobre quem" (o nome da turma) e a frase de cada mudança: os corpos em vigor, com as duas tabelas novas.
+-- "Sobre quem" (o título do recado; na turma, o nome dela e o recado) e a frase de cada mudança: os corpos em vigor,
+-- com as duas tabelas novas.
 create or replace function private.audit_subject(p_academy_id uuid, p_entity text, p_data jsonb)
 returns text
 language plpgsql stable security definer set search_path = ''
@@ -268,9 +286,17 @@ begin
               where g.id = (p_data ->> 'id')::uuid and g.academy_id = p_academy_id);
     when p_entity = 'classes' then
       return (select c.name from public.classes c where c.id = (p_data ->> 'id')::uuid and c.academy_id = p_academy_id);
-    when p_entity in ('class_schedules', 'class_sessions', 'announcement_classes') then
+    when p_entity in ('class_schedules', 'class_sessions') then
       return (select c.name from public.classes c
               where c.id = (p_data ->> 'class_id')::uuid and c.academy_id = p_academy_id);
+    when p_entity = 'announcements' then
+      return (select an.title from public.announcements an
+              where an.id = (p_data ->> 'id')::uuid and an.academy_id = p_academy_id);
+    when p_entity = 'announcement_classes' then
+      return (select c.name || ', em "' || an.title || '"' from public.classes c
+              join public.announcements an on an.academy_id = c.academy_id
+              where c.id = (p_data ->> 'class_id')::uuid and an.id = (p_data ->> 'announcement_id')::uuid
+                and c.academy_id = p_academy_id);
     when p_entity = 'membership_plans' then
       return (select pl.name from public.membership_plans pl
               where pl.id = (p_data ->> 'id')::uuid and pl.academy_id = p_academy_id);
@@ -455,6 +481,9 @@ begin
       if p_action = 'insert' then return 'publicou um recado no mural'; end if;
       if p_action = 'update' and (p_old ->> 'withdrawn_at') is null and (p_new ->> 'withdrawn_at') is not null then
         return 'tirou um recado do mural';
+      end if;
+      if p_action = 'update' and (p_old ->> 'published_at') is distinct from (p_new ->> 'published_at') then
+        return 'publicou de novo um recado do mural';
       end if;
     when 'announcement_classes' then
       if p_action = 'insert' then return 'incluiu uma turma em um recado'; end if;

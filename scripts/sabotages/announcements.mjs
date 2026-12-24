@@ -1,4 +1,4 @@
-// Sprint 14: o Mural de recados (20270101001900, S1139 a S1188).
+// Sprint 14: o Mural de recados (20270101001900, S1139 a S1199).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "14-mural";
@@ -7,6 +7,7 @@ export const files = ["68_announcements"];
 const SAVE = "public.save_announcement(uuid, uuid, text, text, uuid[], date, timestamptz)";
 const WITHDRAW = "public.withdraw_announcement(uuid, uuid)";
 const PORTAL = "public.portal_announcements(text, uuid)";
+const SUBJECT = "private.audit_subject(uuid, text, jsonb)";
 const ROLES = "array['owner', 'admin']";
 const inside = (signature) => (id, text, from, to) => [
   `${id} ${text}`,
@@ -151,7 +152,62 @@ export const sabotages = [
     "and an.withdrawn_at is null for update",
     "for update",
   ),
-  inSave("S1171", "editar não marca a edição", "edited_at = now(), ", ""),
+  inSave(
+    "S1171",
+    "editar não marca a edição",
+    "edited_at = case when v_again then null else now() end,",
+    "",
+  ),
+  // O terminado que volta é publicado de novo.
+  inSave(
+    "S1189",
+    "o terminado que volta fica no fim da lista",
+    "published_at = case when v_again then now() else an.published_at end,",
+    "",
+  ),
+  inSave(
+    "S1190",
+    "o terminado que volta fica com o autor antigo",
+    "created_by = case when v_again then (select auth.uid()) else an.created_by end,",
+    "",
+  ),
+  inSave(
+    "S1191",
+    "o terminado que volta aparece como editado",
+    "case when v_again then null else now() end",
+    "now()",
+  ),
+  inSave(
+    "S1192",
+    "toda correção vira publicação nova",
+    "v_again := v_old.expires_on < v_today;",
+    "v_again := true;",
+  ),
+  // Salvar sem mudar nada.
+  inSave(
+    "S1193",
+    "salvar sem mudar nada vira edição",
+    "and v_class_ids <@ v_old_class_ids and v_old_class_ids <@ v_class_ids then",
+    "and false then",
+  ),
+  inSave(
+    "S1194",
+    "tirar uma turma não é gravado",
+    " and v_old_class_ids <@ v_class_ids then",
+    " then",
+  ),
+  inSave(
+    "S1195",
+    "incluir uma turma não é gravado",
+    "and v_class_ids <@ v_old_class_ids and",
+    "and",
+  ),
+  inSave(
+    "S1196",
+    "mudar só o texto não é gravado",
+    "(v_old.title, v_old.body,",
+    "(v_old.title, v_body,",
+  ),
   inSave(
     "S1172",
     "a turma tirada continua no recado",
@@ -214,6 +270,33 @@ export const sabotages = [
   [
     "S1186 as turmas do recado mudam sem registro",
     "drop trigger announcement_classes_audit on public.announcement_classes;",
+  ],
+  [
+    "S1197 o Histórico diz o título do recado de outra academia",
+    replaceInFunction(
+      "S1197",
+      SUBJECT,
+      "an.id = (p_data ->> 'id')::uuid and an.academy_id = p_academy_id",
+      "an.id = (p_data ->> 'id')::uuid",
+    ),
+  ],
+  [
+    "S1198 e o da turma dele",
+    replaceInFunction(
+      "S1198",
+      SUBJECT,
+      "and an.id = (p_data ->> 'announcement_id')::uuid\n                and c.academy_id = p_academy_id",
+      "and an.id = (p_data ->> 'announcement_id')::uuid",
+    ),
+  ],
+  [
+    "S1199 o Histórico não diz que o terminado voltou",
+    replaceInFunction(
+      "S1199",
+      "private.audit_action_text(text, text, jsonb, jsonb)",
+      "return 'publicou de novo um recado do mural';",
+      "return 'alterou um recado do mural';",
+    ),
   ],
   [
     "S1187 a exportação leva os recados de todas as academias",

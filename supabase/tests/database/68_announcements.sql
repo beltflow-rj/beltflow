@@ -3,7 +3,7 @@
 --   F. o limite de 20; G. o portal: quem vê o quê; H. o fuso da academia; I. tirar do mural; J. exportação;
 --   K. Histórico; L. academia suspensa.
 begin;
-select plan(113);
+select plan(128);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'mural.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'mural.dono.b@beltflow.test');
@@ -219,14 +219,35 @@ select set_eq($$ select l.action, private.audit_subject(l.academy_id, l.entity, 
       private.audit_action_text(l.entity, l.action, l.old_data, l.new_data)
     from public.audit_logs l where l.entity = 'announcement_classes'
       and coalesce(l.new_data, l.old_data) ->> 'announcement_id' = pg_temp.id('adultos')::text $$,
-  $$ values ('insert', 'Adultos', 'incluiu uma turma em um recado'), ('insert', 'Kids', 'incluiu uma turma em um recado'),
-      ('delete', 'Adultos', 'tirou uma turma de um recado'), ('insert', 'Competição', 'incluiu uma turma em um recado') $$,
-  'K1: só as turmas que mudaram, com o nome de cada uma');
+  $$ values ('insert', 'Adultos, em "Exame de faixa"', 'incluiu uma turma em um recado'), ('insert', 'Kids, em "Exame de faixa"', 'incluiu uma turma em um recado'),
+      ('delete', 'Adultos, em "Exame de faixa"', 'tirou uma turma de um recado'), ('insert', 'Competição, em "Exame de faixa"', 'incluiu uma turma em um recado') $$,
+  'K1: só as turmas que mudaram, com o nome de cada uma e o do recado');
 update public.classes set archived_at = null where id = pg_temp.class('2');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select public.save_announcement(pg_temp.a(), pg_temp.id('adultos'), 'Exame de faixa', 'Dia 20.',
   array[pg_temp.class('1'), pg_temp.class('2')], pg_temp.today(), now());
+-- Salvar sem mudar nada não é edição. Cada tentativa se desfaz sozinha.
+insert into ids select 'kids', public.save_announcement(pg_temp.a(), null, 'Aulão', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('3')], pg_temp.today() + 3);
+create function pg_temp.is_edit(p_title text, p_body text, p_class_ids uuid[], p_days integer) returns boolean language plpgsql as $$
+declare v_edited boolean;
+begin
+  perform public.save_announcement(pg_temp.a(), pg_temp.id('kids'), p_title, p_body, p_class_ids, pg_temp.today() + p_days, now());
+  select an.edited_at is not null into v_edited from public.announcements an where an.id = pg_temp.id('kids');
+  raise exception using errcode = 'BF000', message = v_edited::text;
+exception when sqlstate 'BF000' then return sqlerrm::boolean;
+end $$;
+select is(pg_temp.is_edit(v.title, v.body, v.class_ids, v.days), v.edited, 'E8: ' || v.label) from (values
+  ('Aulão', 'Às 18h.', array[pg_temp.class('3'), pg_temp.class('1')], 3, false, 'nada mudou, só a ordem das turmas'),
+  (' Aulão ', E'Às 18h.\r\n', array[pg_temp.class('1'), pg_temp.class('3')], 3, false, 'só espaço nas pontas'),
+  ('Aulão!', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('3')], 3, true, 'o título mudou'),
+  ('Aulão', 'Às 19h.', array[pg_temp.class('1'), pg_temp.class('3')], 3, true, 'o texto mudou'),
+  ('Aulão', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('3')], 4, true, 'o último dia mudou'),
+  ('Aulão', 'Às 18h.', array[pg_temp.class('1')], 3, true, 'saiu uma turma'),
+  ('Aulão', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('2'), pg_temp.class('3')], 3, true, 'entrou uma turma'),
+  ('Aulão', 'Às 18h.', null, 3, true, 'virou para a academia toda')
+) v (title, body, class_ids, days, edited, label);
 reset role;
+delete from public.announcements where id = pg_temp.id('kids');
 
 -- G. O portal ------------------------------------------------------------------------------------
 -- Um vencido ontem, um tirado e um de turma arquivada em que a aluna continua matriculada.
@@ -323,6 +344,17 @@ select throws_ok($$ select public.save_announcement(pg_temp.a(), pg_temp.id('tod
   'announcement_not_found', 'I5: o tirado não se edita');
 select throws_ok($$ select public.withdraw_announcement(pg_temp.a(), gen_random_uuid()) $$, 'P0001', 'announcement_not_found', 'I6: id que não existe');
 reset role;
+-- O terminado que volta é publicado de novo. Os outros são de um minuto antes: na transação, now() não anda.
+update public.announcements set published_at = published_at - interval '1 minute' where academy_id = pg_temp.a();
+update public.announcements set edited_at = now() - interval '10 days', created_by = '44444444-4444-4444-8444-444444444444'
+  where id = 'a5000000-0000-4000-8000-000000000001';
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+select lives_ok($$ select public.save_announcement(pg_temp.a(), 'a5000000-0000-4000-8000-000000000001', 'Vencido', 'x', null, pg_temp.today() + 5,
+  (select updated_at from public.announcements where id = 'a5000000-0000-4000-8000-000000000001')) $$, 'I7: o terminado volta, com outro último dia');
+select results_eq($$ select published_at = now(), edited_at, created_by from public.announcements where id = 'a5000000-0000-4000-8000-000000000001' $$,
+  $$ values (true, null::timestamptz, '11111111-1111-4111-8111-111111111111'::uuid) $$, 'I8: com a data e o autor de agora, e sem "Editado em"');
+reset role;
+select ok(pg_temp.sees('1', '1') like 'Vencido | %', 'I9: e no alto da lista do portal');
 
 -- J. A exportação -----------------------------------------------------------------------------------
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -336,11 +368,18 @@ select is((select r -> 'class_names' from exported, jsonb_array_elements(rows) r
 -- K. Histórico --------------------------------------------------------------------------------------
 select set_eq($$ select distinct private.audit_action_text(l.entity, l.action, l.old_data, l.new_data) from public.audit_logs l
     where l.entity = 'announcements' and l.entity_id = pg_temp.id('todos')::text and l.actor_id is not null $$,
-  $$ values ('publicou um recado no mural'), ('alterou um recado do mural'), ('tirou um recado do mural') $$, 'K2: as frases de publicar, mudar e tirar');
+  $$ values ('publicou um recado no mural'), ('alterou um recado do mural'), ('publicou de novo um recado do mural'), ('tirou um recado do mural') $$,
+  'K2: as frases de publicar, mudar, publicar de novo e tirar');
 select results_eq($$ select c ->> 'field', (c ->> 'shown')::boolean, c ->> 'to' from jsonb_array_elements(private.audit_changes('announcements', 'insert', null,
     '{"title": "Título secreto", "body": "Texto secreto", "audience": "classes", "expires_on": "2027-01-20", "created_by": "x"}', 'America/Sao_Paulo')) c order by 1 $$,
   $$ values ('Para quem', true, 'Turmas escolhidas'), ('Texto', false, null), ('Título', false, null), ('Vale até', true, '20/01/2027') $$,
   'K3: o título e o texto só como alterados; para quem e até quando, com o valor');
+select is(private.audit_subject(v.academy, v.entity, v.data), v.expected, 'K4: ' || v.label) from (values
+  (pg_temp.a(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos'), 'title', 'Título antigo'), 'Exame de faixa', 'a linha diz de qual recado se trata'),
+  (pg_temp.b(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos')), null, 'nunca o de outra academia'),
+  (pg_temp.b(), 'announcement_classes', jsonb_build_object('announcement_id', pg_temp.id('adultos'), 'class_id', pg_temp.class('1')), null, 'nem pela turma'),
+  (pg_temp.b(), 'announcement_classes', jsonb_build_object('announcement_id', pg_temp.id('adultos'), 'class_id', pg_temp.class('5')), null, 'nem com uma turma dela')
+) v (academy, entity, data, expected, label);
 
 -- L. Academia suspensa ------------------------------------------------------------------------------
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
