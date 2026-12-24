@@ -40,7 +40,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile)\.spec\.ts/,
+        /(responsive|tap-targets|photo-batch|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile)\.spec\.ts/,
     },
   ],
   webServer: running

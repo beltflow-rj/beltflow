@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileUp,
+  Images,
   Search,
   TriangleAlert,
 } from "lucide-react";
@@ -176,6 +177,17 @@ export default async function StudentsPage({
                   <Link href={`${base}/import`}>
                     <FileUp aria-hidden />
                     Importar planilha
+                  </Link>
+                </Button>
+              </WritableOnly>
+            ) : null}
+            {/* Enviar fotos (Sprint 11a): quem troca a foto na ficha. */}
+            {can.editStudents(membership.role) ? (
+              <WritableOnly>
+                <Button asChild variant="outline" className="bg-card h-12 rounded-full px-5">
+                  <Link href={`${base}/photos`}>
+                    <Images aria-hidden />
+                    Enviar fotos
                   </Link>
                 </Button>
               </WritableOnly>

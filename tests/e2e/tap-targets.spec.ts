@@ -260,6 +260,7 @@ test("app da academia: dono", async ({ page }) => {
     `${student}/edit`,
     `${DEMO_BASE}/students/new`,
     `${DEMO_BASE}/students/import`,
+    `${DEMO_BASE}/students/photos`,
     `${DEMO_BASE}/classes`,
     klass,
     `${klass}/edit`,

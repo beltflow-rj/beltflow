@@ -728,3 +728,7 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 
 ## Data do piloto (24/12/2026)
 - **Primeiro dia: segunda, 15/02/2027** ("Pode ser 15/02"), depois do Carnaval, com a subida para a nuvem em 05/02. É a **data limite**: dando para começar antes, começa. Depende da confirmação do mestre e do prazo do advogado. Os prazos estão em `docs/PILOT_CALENDAR.md`.
+
+## Sprint 11 — cadastro mais rápido (24/12/2026)
+- **"Aprovo com todas"** (fundador): D-S11-1 fazer as duas partes agora, antes do piloto (muda o "depois do piloto" de 23/12 para P2 e para as várias fotos); D-S11-2 fotos primeiro; D-S11-3 dono, administrador e professor enviam fotos; D-S11-4 dono e administrador desfazem importação; D-S11-5 em até 7 dias.
+- **Decidido na construção da 11a, dentro do plano:** até 200 fotos por vez; nome incompleto só sugere, nunca liga sozinho; duas fotos para o mesmo aluno param as duas; quem ganhou foto com a tela aberta não é trocado sem a pessoa marcar; três falhas seguidas param o envio.

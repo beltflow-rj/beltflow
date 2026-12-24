@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 
+import { getCurrentUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import {
   findGuardianByEmail,
@@ -36,6 +37,10 @@ import {
   guardianLinkedMessage,
 } from "@/lib/students/guardian-messages";
 import { reencodePhoto } from "@/lib/students/photo";
+import {
+  PHOTO_ALREADY_THERE_MESSAGE,
+  PHOTO_SESSION_ENDED_MESSAGE,
+} from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 import {
   createStudentSchema,
@@ -280,11 +285,51 @@ export async function addNoteAction(
   return { status: "success", message: "Observação registrada." };
 }
 
+/** O Storage recusa gravar por cima (upsert: false) quando o arquivo já existe. */
+function isDuplicateUpload(error: { message: string; statusCode?: string }): boolean {
+  return error.statusCode === "409" || /already exists/i.test(error.message);
+}
+
 export async function uploadPhotoAction(
   slug: string,
   studentId: string,
   _prev: ActionState,
   formData: FormData,
+): Promise<ActionState> {
+  const result = await savePhoto(slug, studentId, formData);
+  if (result.status === "success") revalidatePath(studentsPath(slug, studentId));
+  return result;
+}
+
+/**
+ * Uma foto do lote (Alunos → Enviar fotos, Sprint 11a): as mesmas conferências da ficha, com diferenças.
+ * - Sem `replace`, quem já tem foto não é trocado, mesmo que ela chegue no meio do envio.
+ * - `photoId` nasce na tela e dá nome ao arquivo: reenviar uma foto cuja resposta se perdeu reconhece a
+ *   que já está na ficha, em vez de gravar outra ou de confundir com a de outra pessoa.
+ * - Sessão acabada volta como resposta: o redirect jogaria fora as fotos e as escolhas da tela.
+ * - Não revalida: cada resposta traria de volta a tela inteira, com todos os alunos. As páginas da
+ *   academia são montadas a cada visita, então a ficha já abre com a foto nova.
+ */
+export async function uploadBatchPhotoAction(
+  slug: string,
+  studentId: string,
+  photoId: string,
+  replace: boolean,
+  formData: FormData,
+): Promise<ActionState> {
+  if (!(await getCurrentUser())) return { status: "error", message: PHOTO_SESSION_ENDED_MESSAGE };
+  const name = uuidSchema.safeParse(photoId);
+  if (!name.success) return { status: "error", message: "Foto inválida." };
+  return savePhoto(slug, studentId, formData, {
+    batch: { photoId: name.data, replace: replace === true },
+  });
+}
+
+async function savePhoto(
+  slug: string,
+  studentId: string,
+  formData: FormData,
+  { batch }: { batch?: { photoId: string; replace: boolean } } = {},
 ): Promise<ActionState> {
   const { academy, membership } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
@@ -306,6 +351,28 @@ export async function uploadPhotoAction(
     return { status: "error", message: "Use uma foto JPG, PNG ou WebP." };
   }
 
+  // Nome novo a cada foto (sem upsert): nenhuma é sobrescrita.
+  const path = `${academy.id}/${id.data}/${batch?.photoId ?? randomUUID()}.jpg`;
+  const supabase = await createClient();
+  if (batch) {
+    const { data: current, error: currentError } = await supabase
+      .from("students")
+      .select("photo_path, archived_at")
+      .eq("academy_id", academy.id)
+      .eq("id", id.data)
+      .maybeSingle();
+    if (currentError) return { status: "error", message: GENERIC_ERROR };
+    // A tela pode estar aberta há muito tempo: o aluno arquivado (ou apagado a pedido) não recebe foto.
+    if (!current || current.archived_at)
+      return {
+        status: "error",
+        message: "Este aluno não está mais na lista. Recarregue a página.",
+      };
+    if (current.photo_path === path) return { status: "success", message: "Foto atualizada." };
+    if (current.photo_path && !batch.replace)
+      return { status: "error", message: PHOTO_ALREADY_THERE_MESSAGE };
+  }
+
   // O servidor regrava a imagem (orientação aplicada, até 800 px, sem EXIF nem GPS): o que vai
   // para o bucket é sempre um JPEG gerado aqui, nunca os bytes enviados.
   let jpeg: Buffer;
@@ -315,13 +382,11 @@ export async function uploadPhotoAction(
     return { status: "error", message: PHOTO_UNREADABLE_MESSAGE };
   }
 
-  // Nome novo a cada envio (sem upsert): nenhuma foto é sobrescrita.
-  const path = `${academy.id}/${id.data}/${randomUUID()}.jpg`;
-  const supabase = await createClient();
   const upload = await supabase.storage
     .from(PHOTO_BUCKET)
     .upload(path, jpeg, { contentType: "image/jpeg", upsert: false });
-  if (upload.error)
+  // No lote, o arquivo pode ter subido num envio que caiu antes de chegar à ficha: segue com ele.
+  if (upload.error && !(batch && isDuplicateUpload(upload.error)))
     return {
       status: "error",
       message: await storageUploadErrorMessage(
@@ -341,8 +406,19 @@ export async function uploadPhotoAction(
     await removePhotoFile(supabase, path);
     return { status: "error", message: translateDbError(error) };
   }
-  if (previous && previous !== path) await removePhotoFile(supabase, previous);
-  revalidatePath(studentsPath(slug, id.data));
+  if (previous && previous !== path) {
+    if (batch && !batch.replace) {
+      // Outra pessoa pôs uma foto entre a conferência e a gravação: a dela volta, e sai a do lote.
+      const undo = await supabase.rpc("set_student_photo", {
+        p_student_id: id.data,
+        p_path: previous,
+      });
+      if (undo.error) return { status: "error", message: GENERIC_ERROR };
+      await removePhotoFile(supabase, path);
+      return { status: "error", message: PHOTO_ALREADY_THERE_MESSAGE };
+    }
+    await removePhotoFile(supabase, previous);
+  }
   return { status: "success", message: "Foto atualizada." };
 }
 

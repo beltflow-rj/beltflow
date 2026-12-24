@@ -1,6 +1,6 @@
 # Plano da Sprint 11 — Cadastro mais rápido
 
-> **Proposta de 24/12/2026, esperando o fundador.** Ele pediu para continuar construindo enquanto o advogado e o domínio andam. As duas partes estavam marcadas para depois do piloto (`docs/DECISIONS.md`, 23/12/2026); trazê-las para antes é decisão dele.
+> **Aprovado pelo fundador em 24/12/2026 com todas as recomendações** ("Aprovo com todas"). Ele pediu para continuar construindo enquanto o advogado e o domínio andam. As duas partes estavam marcadas para depois do piloto (`docs/DECISIONS.md`, 23/12/2026); trazê-las para antes foi decisão dele.
 
 **Por que estas duas:** as duas encurtam o cadastro inicial, que no piloto é da BeltFlow (`docs/ASSISTED_SETUP.md`), e são o que ainda se faz de um em um ou não tem volta. Nenhuma depende da nuvem, do advogado ou do domínio, e nenhuma segura a data do piloto: se não ficarem prontas, o roteiro de hoje continua valendo.
 

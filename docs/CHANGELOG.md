@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Sprint 11a: várias fotos de uma vez
+> 24/12/2026. Plano: `docs/sprints/SPRINT_11_PLAN.md`. Sem migration.
+### Adicionado
+- **Alunos → Enviar fotos:** até 200 fotos por vez, ligadas ao aluno pelo nome do arquivo ou pela matrícula, com a miniatura para conferir antes. Na dúvida, a pessoa escolhe; sem reconhecimento de rosto.
+
 ## Não lançado — Testes com o calendário adiantado
 > 24/12/2026. Sem mudança no app.
 ### Adicionado

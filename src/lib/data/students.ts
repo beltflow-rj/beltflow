@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
 import { nameKey, normalizeSearch } from "@/lib/students/domain";
+import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
 // DAL de alunos, responsáveis e configurações. Todas as consultas rodam com a sessão do
@@ -302,6 +303,47 @@ export async function getStudent(
         }))
       : null,
   };
+}
+
+const PHOTO_TARGETS_PAGE = 1000;
+
+/**
+ * Os alunos que podem receber foto em lote (Sprint 11a): todos os não arquivados, por nome. Para o
+ * navegador vai só nome, matrícula, se já tem foto e se falta o responsável legal: a data de nascimento e o
+ * caminho do arquivo ficam aqui. A API devolve no máximo uma página por chamada: pede até acabar.
+ */
+export async function listPhotoTargets(academyId: string, today: string): Promise<PhotoTarget[]> {
+  const supabase = await createClient();
+  const targets: PhotoTarget[] = [];
+  for (let from = 0; ; from += PHOTO_TARGETS_PAGE) {
+    const { data, error } = await supabase
+      .from("students")
+      .select(
+        "id, full_name, registration_number, birth_date, photo_path, student_guardians(is_legal_guardian)",
+      )
+      .eq("academy_id", academyId)
+      .is("archived_at", null)
+      .order("full_name")
+      .order("registration_number")
+      .range(from, from + PHOTO_TARGETS_PAGE - 1);
+    if (error) throw new Error("Falha ao carregar alunos.");
+    for (const s of data) {
+      targets.push({
+        id: s.id,
+        fullName: s.full_name,
+        registrationNumber: s.registration_number,
+        hasPhoto: s.photo_path !== null,
+        needsGuardian: photoNeedsGuardian(
+          {
+            birthDate: s.birth_date,
+            hasLegalGuardian: s.student_guardians.some((g) => g.is_legal_guardian),
+          },
+          today,
+        ),
+      });
+    }
+    if (data.length < PHOTO_TARGETS_PAGE) return targets;
+  }
 }
 
 /**
