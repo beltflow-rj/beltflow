@@ -32,6 +32,7 @@ import {
   teamPdfUrl,
   uniqueEmail,
 } from "./portal-helpers";
+import { psql } from "./site-helpers";
 
 // Sprint 07a — portais do aluno e do responsável (plano, seção 9: P1, P2, P3, P4 e P7).
 // P1 e P2 rodam nos dois projetos (desktop e mobile); o resto, só no desktop (o celular tem o
@@ -251,6 +252,16 @@ test.describe("P2 — o responsável vê só os filhos menores com vínculo conf
 
 test.describe("P3 — menor não recebe convite", () => {
   test.skip(({ isMobile }) => isMobile, "Telas da equipe: roda no desktop.");
+
+  // O seed calcula as idades no dia em que roda: no dia seguinte o Rui já teria 18 anos completos.
+  test.beforeAll(() => {
+    psql(
+      `update public.students s set birth_date = (t.today - interval '18 years')::date + t.days
+         from (select (now() at time zone 'America/Sao_Paulo')::date as today, id, days
+                 from (values ('${SEED_STUDENTS.rui}'::uuid, 1), ('${SEED_STUDENTS.caio}'::uuid, 0)) v (id, days)) t
+        where s.id = t.id`,
+    );
+  });
 
   test("a ficha do menor não oferece o convite e o banco recusa; com 18 anos completos, oferece", async ({
     page,
