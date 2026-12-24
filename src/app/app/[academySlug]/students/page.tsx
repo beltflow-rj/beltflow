@@ -227,7 +227,7 @@ export default async function StudentsPage({
         </form>
 
         {/* Os filtros rolam dentro da própria faixa no celular: a página não rola na horizontal. */}
-        <nav aria-label="Filtrar por status" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <nav aria-label="Filtrar por status" className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           {filters.map((f) => (
             <FilterPill
               key={f.label}
@@ -242,7 +242,7 @@ export default async function StudentsPage({
         {seePortal ? (
           <nav
             aria-label="Filtrar por acesso ao portal"
-            className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
+            className="relative -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
           >
             <span className="text-muted-foreground shrink-0 pr-1 text-sm font-semibold">
               Acesso ao portal

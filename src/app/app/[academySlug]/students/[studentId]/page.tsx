@@ -439,7 +439,7 @@ export default async function StudentPage({
         </div>
         <nav aria-label="Seções da ficha" className="border-border/70 border-t">
           {/* Rola dentro da própria faixa no celular: a página não rola na horizontal. */}
-          <ul className="flex gap-1.5 overflow-x-auto px-3 py-2.5 sm:px-6">
+          <ul className="relative flex gap-1.5 overflow-x-auto px-3 py-2.5 sm:px-6">
             {sections.map((section) => (
               <li key={section.id} className="shrink-0">
                 <a

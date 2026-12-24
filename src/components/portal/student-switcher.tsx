@@ -63,7 +63,7 @@ export function StudentSwitcher({ students }: { students: readonly SwitcherStude
       </span>
       <ul
         ref={listRef}
-        className="flex min-w-0 snap-x scroll-px-0.5 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain px-0.5 py-0.5 [&::-webkit-scrollbar]:hidden"
+        className="relative flex min-w-0 snap-x scroll-px-0.5 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain px-0.5 py-0.5 [&::-webkit-scrollbar]:hidden"
       >
         {students.map((student) => {
           const active = current?.studentId === student.studentId;

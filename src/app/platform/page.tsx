@@ -235,7 +235,7 @@ export default async function PlatformPage() {
                   </CardDescription>
                 ) : null}
               </CardHeader>
-              <CardContent className="overflow-x-auto">
+              <CardContent className="relative overflow-x-auto">
                 {list.length === 0 ? (
                   <p className="text-muted-foreground text-sm">Nenhuma academia cadastrada.</p>
                 ) : (

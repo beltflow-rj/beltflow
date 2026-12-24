@@ -199,7 +199,7 @@ export default async function LeadsPage({
         </SectionCard>
       ) : null}
 
-      <nav aria-label="Filtrar por etapa" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <nav aria-label="Filtrar por etapa" className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         <StagePill href={href({})} active={!stage} count={openCount}>
           Em andamento
         </StagePill>
