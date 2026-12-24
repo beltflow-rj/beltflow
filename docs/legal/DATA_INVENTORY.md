@@ -409,7 +409,7 @@ Resumo de `docs/SECURITY.md` (cada controle tem teste ou revisão citados lá):
 11. **Prova dos testes:** sabotagens propositais do banco e mutações do código, que os testes pegam (`scripts/pgtap-sabotage.mjs`, `scripts/db-mirror-mutations.mjs`), e revisões de segurança independentes a cada sprint.
 12. **Cópia e restauração ensaiadas:** testadas no computador, com dados inventados. No ensaio do programa que copia a nuvem, em 21/12/2026, 97 tabelas e 3.143 linhas voltaram iguais (`docs/OPERATIONS.md`, seção 1). O teste com a nuvem de verdade é no dia da subida.
 
-**Pendências já conhecidas** (`docs/SECURITY.md`): credencial de acesso copiada vale até vencer, mesmo depois do "Sair" (1 h no local, 30 min na produção); cadastro público aberto sem CAPTCHA; verificação em duas etapas desligada; revisão humana de segurança antes do piloto. Deste inventário: a cópia no computador do fundador não é cifrada pelo programa, e falta conferir se o disco é.
+**Pendências já conhecidas** (`docs/SECURITY.md`): credencial de acesso copiada vale até vencer, mesmo depois do "Sair" (1 h no local, 30 min na produção); cadastro público aberto sem CAPTCHA; verificação em duas etapas desligada; revisão humana de segurança antes do piloto. Deste inventário: a cópia no computador do fundador não é cifrada pelo programa, e o disco ainda precisa ser cifrado (BitLocker, item 17 da seção 7).
 
 ## 7. Lacunas e decisões para o jurídico (em ordem de prioridade)
 
@@ -440,7 +440,7 @@ Resumo de `docs/SECURITY.md` (cada controle tem teste ou revisão citados lá):
 
 ### Falhas de privacidade encontradas no código
 
-As três primeiras estavam abertas na primeira versão deste documento (19/12/2026) e foram corrigidas no mesmo dia; ficam aqui como histórico. A quarta é um aviso e continua valendo. Nenhuma expunha dados entre academias.
+As três primeiras estavam abertas na primeira versão deste documento (19/12/2026) e foram corrigidas no mesmo dia; ficam aqui como histórico. A quarta foi resolvida em 23/12/2026. Nenhuma expunha dados entre academias.
 
 1. **O aviso do motivo de situação mandava dado de saúde para as observações.** Corrigida na tela (`status-form.tsx` e `note-form.tsx`, em `src/app/app/[academySlug]/students/[studentId]/`): os dois campos agora dizem que o texto não pode ser apagado e pedem para não registrar dados de saúde. Continua valendo que observação não se edita nem se apaga (itens 1 e 5 acima).
 2. **A regra "foto de menor só com responsável legal" só valia no envio da foto.** Corrigida na migration `20261223000500_minor_photo_guardian.sql`: o banco recusa tirar o único responsável legal de um menor com foto, e recusa a troca da data de nascimento que deixaria um menor com foto e sem responsável.

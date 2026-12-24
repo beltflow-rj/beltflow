@@ -159,7 +159,7 @@ function convert(markdown, { width, tableSize }) {
       format: ordered ? d.LevelFormat.DECIMAL : d.LevelFormat.BULLET,
       text: ordered ? `%${level + 1}.` : "•",
       alignment: d.AlignmentType.LEFT,
-      style: { paragraph: { indent: { left: 460 * (level + 1), hanging: 320 } } },
+      style: { paragraph: { indent: { left: 460 * (level + 1), hanging: 440 } } },
     }));
   const HEADINGS = [null, "TITLE", "HEADING_1", "HEADING_2", "HEADING_3"];
 
@@ -212,6 +212,8 @@ function convert(markdown, { width, tableSize }) {
           const row = (cells, header) =>
             new d.TableRow({
               tableHeader: header,
+              // Uma linha não se parte entre duas páginas.
+              cantSplit: true,
               children: cells.map(
                 (cell, c) =>
                   new d.TableCell({
