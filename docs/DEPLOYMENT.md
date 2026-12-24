@@ -7,7 +7,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 1. Usar só a conta `beltflow-rj` (dona do repositório desde 23/12/2026, `docs/GITHUB_TRANSFER.md`) nesta máquina. As contas `vertionstack-art` e `telesouttax`, também logadas no GitHub CLI, são de outras empresas: não usá-las na BeltFlow.
 2. Publicar as branches (após aprovação): `main` (produção), `develop` (integração), `feature/*`.
 3. Tornar o repositório **privado** antes de dados reais/piloto (D11).
-4. Proteção de `main` e `develop`: exigir PR, CI verde (`App` e `Database`), sem force-push. Em repositório privado de conta pessoal isso exige GitHub Pro.
+4. Proteção de `main` e `develop`: exigir PR, CI verde (`App` e `Database`), sem force-push. **Ligada em 23/12/2026.** Em repositório privado de conta pessoal isso exige GitHub Pro.
 5. Ativar Dependabot alerts. O Secret scanning do GitHub só existe em repositório público (ou no plano Enterprise): no privado, quem procura chave é o CI.
 
 ## Supabase (projeto remoto)

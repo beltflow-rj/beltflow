@@ -12,14 +12,14 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #42) |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #43) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, na data marcada, uma semana antes do piloto |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
 | Depois do piloto | 09b (pagamento online), desfazer uma importação inteira, tema escuro com desenho próprio |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): **transferido em 23/12/2026 para `beltflow-rj`** (gratuita por enquanto), com as branches e os 42 PRs, e este computador já usa a conta nova. O primeiro PR lá, da branch `docs/github-account`, testa o CI. Faltam os passos 8 a 10: remover a conta antiga, tornar privado (com o Pro) e proteger as branches. Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
+**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): **transferido em 23/12/2026 para `beltflow-rj`** (gratuita por enquanto), com as branches e os 42 PRs, e este computador já usa a conta nova. O primeiro PR lá, o #43 (merge `a03abbe`), passou no CI, e o check "Vercel" externo não apareceu mais. **`main` e `develop` estão protegidos:** só entram por PR com os dois checks verdes, também para o dono, sem force-push nem exclusão. Faltam o fundador remover a conta `vertionstack-art` do repositório e, antes dos dados reais, assinar o Pro e tornar privado. A branch `docs/branch-protection` registra isto; só local, espera o "pode". Do fundador faltam duas respostas: o serviço da pasta privada e se 7 dias para apagar o que foi recebido está bom.
 
 **Autorização:** push, PR, merge e deploy só com o "pode" do fundador, a cada vez.
 
