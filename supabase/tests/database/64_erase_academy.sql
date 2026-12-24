@@ -40,7 +40,8 @@ declare
   v_owner uuid := pg_temp.id('dono_' || p);
   v_student uuid; v_other uuid; v_class uuid; v_session uuid; v_plan uuid; v_invoice uuid; v_grad uuid;
   v_lead uuid; v_camp uuid; v_entry uuid; v_alert uuid; v_white uuid; v_blue uuid; v_member uuid; v_token text;
-  v_today date := current_date;
+  -- O "hoje" da academia, não o do servidor (UTC): das 21h à meia-noite de Brasília eles são dias diferentes.
+  v_today date := (now() at time zone 'America/Sao_Paulo')::date;
 begin
   insert into public.academies (id, name, slug) values (v_a, 'Academia ' || p_mark, 'fim-' || lower(p));
   insert into public.platform_subscriptions (academy_id, plan_id, stored_status, started_on, due_day, price_cents)
