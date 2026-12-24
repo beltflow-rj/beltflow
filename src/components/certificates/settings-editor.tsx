@@ -267,7 +267,7 @@ export function CertificateSettingsEditor({
                 )}
               >
                 <span
-                  className="flex size-8 items-center justify-center rounded-full"
+                  className="ring-foreground/25 flex size-8 items-center justify-center rounded-full ring-1"
                   style={{ backgroundColor: c.hex }}
                 >
                   {selected ? <Check className="size-4 text-white" aria-hidden /> : null}

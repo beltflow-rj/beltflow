@@ -40,7 +40,7 @@ export default async function SiteThanksPage({ params }: PageProps<"/a/[slug]/ob
       >
         <section
           aria-labelledby="obrigado"
-          className="bg-card shadow-card grid w-full max-w-2xl gap-5 rounded-(--radius-card) p-6 sm:p-10"
+          className="bg-card shadow-card ring-foreground/[0.06] grid w-full max-w-2xl gap-5 rounded-(--radius-card) p-6 ring-1 sm:p-10"
         >
           <span className="bg-success-soft text-success inline-flex size-12 items-center justify-center rounded-2xl">
             <CircleCheck className="size-7" aria-hidden />

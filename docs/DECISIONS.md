@@ -733,3 +733,12 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 - **"Aprovo com todas"** (fundador): D-S11-1 fazer as duas partes agora, antes do piloto (muda o "depois do piloto" de 23/12 para P2 e para as várias fotos); D-S11-2 fotos primeiro; D-S11-3 dono, administrador e professor enviam fotos; D-S11-4 dono e administrador desfazem importação; D-S11-5 em até 7 dias.
 - **"Aprovo com todas"** (fundador, 24/12/2026, plano da Sprint 12): D-S12-1 os números de antes entram agora, antes do piloto; D-S12-2 dono e administrador preenchem; D-S12-3 as horas de administração entram, digitadas antes e depois.
 - **Decidido na construção da 11a, dentro do plano:** até 200 fotos por vez; nome incompleto só sugere, nunca liga sozinho; duas fotos para o mesmo aluno param as duas; quem ganhou foto com a tela aberta não é trocado sem a pessoa marcar; três falhas seguidas param o envio.
+
+## Sprint 13 — três versões visuais (24/12/2026, "Aprovo com todas")
+| # | Decisão | Por quê |
+|---|---|---|
+| T1 | Quem nunca escolheu vê o **Claro**, em qualquer aparelho | O app seguia o modo do sistema, e o fundador, no modo escuro, nunca tinha visto o claro que pediu em 19/12. Todos veem o mesmo app no primeiro dia |
+| T2 | A escolha fica **no aparelho**, num cookie | Vale também na tela de entrada, a página já sai na cor certa e não pede migration. Custo: escolher uma vez em cada aparelho |
+| T3 | A versão antiga se chama **Azul** | "Padrão" confundiria, já que o padrão é o Claro |
+
+Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". O site público fica sempre no Claro e não lê o cookie; os certificados não mudam.

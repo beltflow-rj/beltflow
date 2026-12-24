@@ -15,7 +15,11 @@ export function SitePreview({ site }: { site: Omit<SiteView, "slug"> }) {
   const contacts = siteContactItems(site).map((item) => ({ ...item, href: undefined }));
   const days = groupSiteSchedule(site.classes);
   return (
-    <div className="ring-border bg-background grid gap-6 rounded-2xl p-5 ring-1 sm:p-6">
+    // O site é sempre Claro: a prévia também, em qualquer versão escolhida (Sprint 13).
+    <div
+      data-theme="light"
+      className="ring-border bg-background text-foreground grid gap-6 rounded-2xl p-5 ring-1 sm:p-6"
+    >
       <div className="flex items-center gap-3">
         <AcademyLogo url={site.logoUrl} name={site.academyName} size={56} />
         <div className="grid min-w-0 gap-0.5">
@@ -66,7 +70,7 @@ export function SitePreview({ site }: { site: Omit<SiteView, "slug"> }) {
       {contacts.length > 0 ? (
         <div className="grid gap-3">
           <p className="font-extrabold">Onde estamos e contato</p>
-          <div className="bg-card shadow-card rounded-(--radius-card) p-5">
+          <div className="bg-card shadow-card ring-foreground/[0.06] rounded-(--radius-card) p-5 ring-1">
             <SiteContactList items={contacts} />
           </div>
         </div>

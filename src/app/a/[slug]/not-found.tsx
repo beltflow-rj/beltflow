@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { Logo } from "@/components/brand/logo";
 import { ErrorScene } from "@/components/errors/error-scene";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,14 +11,16 @@ import { cn } from "@/lib/utils";
 export default function AcademySiteNotFound() {
   return (
     <div className="flex flex-1 flex-col px-4 py-6 sm:px-8 sm:py-8">
-      <Logo height={26} />
+      <Logo height={26} reload />
       <main id="conteudo" className="flex flex-1 items-center justify-center py-10">
         <ErrorScene
           pose="duvida"
           title="Página não encontrada"
           text="O endereço pode estar errado, ou a página da academia não está no ar agora."
           actions={
-            <Link
+            // Recarrega de propósito: o site é sempre Claro, e fora dele vale a versão da pessoa (Sprint 13).
+            // eslint-disable-next-line @next/next/no-html-link-for-pages
+            <a
               href="/"
               className={cn(
                 buttonVariants({ variant: "outline" }),
@@ -28,7 +28,7 @@ export default function AcademySiteNotFound() {
               )}
             >
               Conheça a BeltFlow
-            </Link>
+            </a>
           }
           className="max-w-3xl"
         />

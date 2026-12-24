@@ -1,6 +1,7 @@
 # App no ar para o fundador testar, antes do piloto
 
 > Pedido do fundador em 23/12/2026: ficar com a Vercel e deixar o app no ar para ele ir testando, antes de comercializar. **Adiado por ele no mesmo dia** ("ainda nao vou subri nada na vercel"): primeiro o repositório muda de conta (`docs/GITHUB_TRANSFER.md`). Só começa com o "pode" dele.
+> **No ar desde 24/12/2026:** passos 1 a 4 feitos, e o fundador entrou no app. Falta o passo 5.
 > É a prévia que o `docs/CLOUD_RUNBOOK.md` já previa (4.3 e 4.3b), adiantada. A produção (`main`, `beltflow-prod`) continua para a semana antes do piloto.
 
 ## Como fica

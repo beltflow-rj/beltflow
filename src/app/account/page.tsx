@@ -12,8 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getPortalAccount, type PortalAccount } from "@/lib/auth/portal";
 import { isPlatformAdmin, requireUser } from "@/lib/auth/session";
 import { getMyAcademies } from "@/lib/data/academies";
+import { currentTheme } from "@/lib/theme-server";
 
 import { ProfileForm } from "./profile-form";
+import { ThemePicker } from "./theme-picker";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
@@ -35,14 +37,17 @@ async function portalOnlyAccount(): Promise<PortalAccount | null> {
   }
 }
 
-/** Minha conta (design v2): os dados pessoais e, ao lado, a segurança (troca de senha). */
+/** Minha conta (design v2): os dados pessoais, a segurança (troca de senha) e a aparência. */
 export default async function AccountPage() {
   const user = await requireUser("/account");
   const portal = await portalOnlyAccount();
 
   const content = (
     <div className="grid gap-6 lg:gap-8">
-      <PageHeader title="Minha conta" description="Seu nome no BeltFlow e a sua senha." />
+      <PageHeader
+        title="Minha conta"
+        description="Seu nome no BeltFlow, a sua senha e as cores do app."
+      />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:max-w-5xl">
         <Card>
@@ -78,6 +83,20 @@ export default async function AccountPage() {
                 Alterar senha
               </Link>
             </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">Aparência</h2>
+            </CardTitle>
+            <CardDescription>
+              Escolha as cores do app. Vale só neste aparelho: no celular, escolha de novo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ThemePicker current={await currentTheme()} />
           </CardContent>
         </Card>
       </div>

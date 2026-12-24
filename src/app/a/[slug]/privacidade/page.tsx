@@ -61,7 +61,7 @@ export default async function SitePrivacyPage({ params }: PageProps<"/a/[slug]/p
             <h2 id="contatos" className="text-xl font-extrabold tracking-[-0.01em]">
               Contatos da academia
             </h2>
-            <div className="bg-card shadow-card rounded-(--radius-card) p-5 sm:p-6">
+            <div className="bg-card shadow-card ring-foreground/[0.06] rounded-(--radius-card) p-5 ring-1 sm:p-6">
               <SiteContactList items={contacts} />
             </div>
           </section>

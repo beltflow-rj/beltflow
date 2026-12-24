@@ -77,7 +77,7 @@ export function SiteSchedule({ days }: { days: SiteScheduleDay[] }) {
           >
             <section
               aria-labelledby={`dia-${day.weekday}-titulo`}
-              className="bg-card shadow-card h-full rounded-(--radius-card) p-5 sm:p-6"
+              className="bg-card shadow-card ring-foreground/[0.06] h-full rounded-(--radius-card) p-5 ring-1 sm:p-6"
             >
               <h3
                 id={`dia-${day.weekday}-titulo`}
