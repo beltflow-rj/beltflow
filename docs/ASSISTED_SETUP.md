@@ -24,8 +24,8 @@
 2. **Use uma conta só para isso**, diferente da conta da Plataforma. Se uma vazar, a outra continua protegida.
 3. **O acesso é temporário.** Terminou, o mestre remove você em Equipe.
 4. **Os dados não passam por IA.** Quem abre a planilha e as fotos é você. No chat com o Claude, só dúvidas e exemplos inventados.
-5. **Nada por grupo de WhatsApp.** O mestre põe tudo numa pasta privada, combinada antes, que só vocês dois abrem.
-6. **Apague o que recebeu** quando o mestre conferir, em até 7 dias: a pasta, os downloads e a lixeira. *(Prazo proposto; o advogado pode mudar.)*
+5. **Nada por grupo de WhatsApp.** O mestre põe tudo numa pasta do **Google Drive da BeltFlow**, compartilhada só com o e-mail dele (acesso geral **Restrito**, nunca "qualquer pessoa com o link").
+6. **Apague o que recebeu** em até **7 dias** depois que o mestre conferir: os downloads, a pasta e as lixeiras. *(Prazo aprovado pelo fundador; o advogado pode mudar.)* **No Drive, o arquivo é de quem enviou:** você não consegue apagar de vez o que o mestre pôs lá. Ele apaga os dele, e a lixeira do Drive guarda por 30 dias, então os dois precisam usar **"Excluir definitivamente"**.
 
 ## Passo a passo
 
@@ -33,7 +33,7 @@
 - [ ] Termo do piloto assinado, já dizendo que a BeltFlow faz o cadastro.
 - [ ] O mestre respondeu **por escrito** que avisou os alunos e os responsáveis, e que tem autorização para as fotos que vai mandar. A importação pede essa confirmação, e você só pode marcar com a resposta dele em mãos.
 - [ ] BitLocker ligado no seu computador (`docs/CLOUD_RUNBOOK.md`, passo 0.8).
-- [ ] Pasta privada criada e a mensagem abaixo enviada.
+- [ ] Pasta criada no Google Drive da BeltFlow, com verificação em duas etapas na conta, compartilhada só com o mestre, e a mensagem abaixo enviada. A conta gratuita tem 15 GB, somando Gmail e fotos; o que o mestre envia ocupa o espaço dele.
 
 ### 2. Sozinho, com o acesso de Administrador
 1. O mestre cria o convite em **Equipe**, com o papel Administrador, e manda o link para você. Vale 7 dias.
@@ -58,7 +58,9 @@
 ### 4. Fechar
 - [ ] O mestre confirmou que os cadastros estão certos.
 - [ ] O mestre removeu o seu acesso em **Equipe**. Peça para ele abrir a lista e ver que você saiu.
-- [ ] Planilha e fotos apagadas da pasta, dos downloads e da lixeira.
+- [ ] Você apagou os seus downloads e esvaziou a lixeira do computador.
+- [ ] O mestre apagou da pasta o que ele enviou e usou "Excluir definitivamente" na lixeira do Drive dele. Faça junto com ele, na hora da conferência.
+- [ ] A pasta foi apagada.
 - [ ] Tempo gasto anotado.
 
 **Depois disso**, aluno novo é com a academia. Se precisar de você de novo, o mestre cria outro convite.
@@ -86,8 +88,9 @@
 >
 > Antes de mandar, me responde aqui: "Avisei os alunos e os responsáveis de que os dados vão para o BeltFlow, e tenho autorização para as fotos."
 >
-> Depois a gente senta junto para você conferir, confirmar as faixas e fechar os planos. As faixas só você confirma.
+> Depois a gente senta junto para você conferir, confirmar as faixas e fechar os planos. As faixas só você confirma. No fim, a gente apaga os arquivos dessa pasta.
 
 ## Depois do piloto
 - **Envio de várias fotos de uma vez:** só se o tempo anotado mostrar que vale. Precisa de plano próprio.
+- **Plano pago do Google:** o fundador pensa em assinar para ter mais espaço. Prefira o **Google Workspace** ao Google One: o contrato de tratamento de dados do Google é o dos serviços para empresas (https://cloud.google.com/terms/data-processing-addendum), e a página não fala da conta pessoal. Se o advogado exigir esse contrato, o Workspace entra **antes** do piloto.
 - **Preço:** com o tempo da primeira academia, decidir se a implantação entra no plano ou é cobrada à parte.
