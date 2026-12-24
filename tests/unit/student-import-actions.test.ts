@@ -70,6 +70,7 @@ vi.mock("@/lib/data/students", () => ({
     return { timezone: mocks.timezone, phone: null, city: null, state: null };
   },
 }));
+vi.mock("@/lib/data/student-import-undo", () => ({ undoStudentImport: vi.fn() }));
 vi.mock("@/lib/data/student-import", () => {
   const run =
     (commit: boolean) =>

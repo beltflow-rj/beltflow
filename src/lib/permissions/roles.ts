@@ -411,6 +411,7 @@ export function alertKindsForMembership(
 // docs/sprints/sprint-10/CONTRACT_10A.md, seção 1; plano, seções 3 a 6, D-S10-3):
 //   importStudents      import_students (prévia e gravação)                    dono, admin; a
 //                       academia suspensa recusa as duas (guarda de escrita da 09a)
+//                       undo_student_import (Sprint 11b, D-S11-4)               dono, admin
 //   exportAcademyData   export_academy_data                                    dono; funciona na
 //                       academia suspensa (o dado é dela)
 //   sendSupportMessage  send_support_message, my_support_messages              todos os papéis;

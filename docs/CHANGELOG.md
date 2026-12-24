@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Sprint 11b: desfazer uma importação
+> 24/12/2026. Relatório: `docs/sprints/SPRINT_11B.md`. Migration `20270101001500_undo_student_import.sql`.
+### Adicionado
+- **Desfazer a importação** de planilha em até 7 dias, para dono e administrador, com a lista de quem sai e de quem fica e por quê. Só sai o aluno que ninguém usou nem mudou.
+
 ## Não lançado — Sprint 11a: várias fotos de uma vez
 > 24/12/2026. Plano: `docs/sprints/SPRINT_11_PLAN.md`. Sem migration.
 ### Adicionado

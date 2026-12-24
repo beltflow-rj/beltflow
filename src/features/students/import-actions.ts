@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import {
   csvErrorMessage,
@@ -40,7 +41,9 @@ import { listClassOptions } from "@/lib/data/classes";
 import { getFinanceSettings, listPlans } from "@/lib/data/finance";
 import { getBeltSystems } from "@/lib/data/graduation";
 import { commitStudentImport, previewStudentImport } from "@/lib/data/student-import";
+import { undoStudentImport } from "@/lib/data/student-import-undo";
 import { getAcademySettings } from "@/lib/data/students";
+import { GENERIC_ERROR } from "@/lib/errors";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState } from "@/lib/forms";
 import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
@@ -73,6 +76,8 @@ import {
   prepareImportRows,
   unusedColumns,
 } from "@/lib/import/students";
+import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
+import { uuidSchema } from "@/lib/validations/schemas";
 import { can } from "@/lib/permissions/roles";
 import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
@@ -445,5 +450,38 @@ export async function commitStudentImportAction(
     status: "success",
     message: `${importedText(counts)}.`,
     data: { rows, preview, counts },
+  };
+}
+
+const undoConfirmedSchema = z.array(uuidSchema).min(1).max(1000);
+
+/**
+ * Desfaz uma importação (Sprint 11b): o banco confere o papel, o prazo de 7 dias e, aluno por aluno, se
+ * alguém já o usou. O que volta é o que ele apagou de fato, e não o que a prévia da tela dizia.
+ */
+export async function undoStudentImportAction(
+  slug: string,
+  importId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.importStudents(membership.role)) return { status: "error", message: IMPORT_FORBIDDEN };
+  const confirmed = parseJsonField(formData.get(UNDO_CONFIRMED_FIELD), undoConfirmedSchema);
+  if (!confirmed) return { status: "error", message: GENERIC_ERROR };
+  const result = await undoStudentImport(academy.id, importId, confirmed);
+  // Também na recusa: a lista da tela pode ter ficado velha, e a frase manda olhar de novo.
+  revalidatePath(`/app/${slug}/students/import/undo`, "layout");
+  if (!result.ok) return { status: "error", message: result.message };
+  const removed = result.rows.filter((row) => row.reason === null).length;
+  if (removed === 0)
+    return {
+      status: "error",
+      message: "Nenhum aluno foi apagado. Veja abaixo por que cada um fica.",
+    };
+  revalidateImported(slug);
+  return {
+    status: "success",
+    message: `${removed === 1 ? "1 aluno apagado" : `${removed} alunos apagados`}. Você pode importar a planilha corrigida.`,
   };
 }

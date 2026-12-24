@@ -342,6 +342,11 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
   import_due_day_invalid: "Vencimento inválido. Use um dia de 1 a 31.",
   import_belt_dates_invalid:
     "Data da faixa inválida. Use dd/mm/aaaa, nunca no futuro nem antes do nascimento, e o último grau depois da entrada na faixa.",
+  // Sprint 11b: desfazer uma importação (20270101001500_undo_student_import.sql).
+  import_undo_changed:
+    "A lista mudou desde que você abriu a tela, e nada foi apagado. Confira quem sai e confirme de novo.",
+  import_undo_expired:
+    "Esta importação tem mais de 7 dias e não pode mais ser desfeita. Corrija ou arquive os alunos pela ficha.",
   // Outcome `duplicate` com turma ou plano na linha, mas a ficha está inativa, cancelada ou arquivada.
   import_duplicate_inactive:
     "Já cadastrado e inativo: a turma e o plano ficam para quando ele voltar (pulado).",

@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001300`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001500`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 1
@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 154
+## Funções abertas a quem entrou: 155
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -155,6 +155,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.student_status_reasons(p_student_id uuid)`
 - `public.subscribe_student(p_student_id uuid, p_plan_id uuid, p_starts_on date, p_discount_kind public.discount_kind, p_discount_value integer, p_due_day smallint, p_notes text)`
 - `public.suspend_academy(p_academy_id uuid, p_reason_code text, p_note text)`
+- `public.undo_student_import(p_academy_id uuid, p_import_id uuid, p_commit boolean, p_confirmed uuid[])`
 - `public.unenroll_student(p_class_id uuid, p_student_id uuid)`
 - `public.unlink_guardian(p_student_id uuid, p_guardian_id uuid)`
 - `public.update_academy_settings(p_academy_id uuid, p_name text, p_timezone text, p_phone text, p_city text, p_state text)`
