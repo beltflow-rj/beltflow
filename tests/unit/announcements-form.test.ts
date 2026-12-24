@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AnnouncementForm } from "@/components/announcements/announcement-form";
+import { WithdrawControl } from "@/components/announcements/withdraw-control";
 import type { ActionState } from "@/lib/forms";
 
 // Sprint 14 — o formulário do recado montado de verdade, sem navegador.
@@ -104,6 +105,41 @@ describe("escrever um recado", () => {
 
     answer = { status: "error", message: "Este recado mudou.", values: BLANK };
     await form.send();
+    expect(doc.activeElement.textContent).toBe("Este recado mudou.");
+  });
+
+  it("a prévia mostra o que ficou nos campos depois de cada resposta, também no segundo erro igual", async () => {
+    // Sem mudar a mensagem nem os valores, o formulário não remonta: o React só devolve os campos ao enviado.
+    fields({ ...BLANK, title: "Treino às 7h" });
+    const error: ActionState = { status: "error", message: "Sem resposta.", values: BLANK };
+    const form = await open(async () => ({ ...error }));
+    await form.send();
+    fields({ ...BLANK, title: "Treino às 8h" });
+    await form.send();
+    expect(form.text()).toContain("Treino às 8h");
+    expect(form.text()).not.toContain("Treino às 7h");
+  });
+});
+
+describe("tirar do mural", () => {
+  it("no erro, o foco vai para a mensagem: o botão fica parado durante o envio e o perderia", async () => {
+    const box = doc.createElement("div");
+    doc.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () =>
+      root!.render(
+        createElement(WithdrawControl, {
+          announcementId: "r1",
+          title: "Treino",
+          action: async () => ({ status: "error" as const, message: "Este recado mudou." }),
+        }),
+      ),
+    );
+    const button = box.all().find((el: { localName: string }) => el.localName === "button");
+    await act(async () => void props(button).onClick({}));
+    await act(async () =>
+      startTransition(() => props(box.all().find(isForm)).action(new FormData())),
+    );
     expect(doc.activeElement.textContent).toBe("Este recado mudou.");
   });
 });

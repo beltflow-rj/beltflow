@@ -11,12 +11,24 @@
 ## Regras no banco
 - O portal só lê por `portal_announcements`, que confere quem é a pessoa, o vínculo e a matrícula de hoje. Outra academia, turma de outro aluno e responsável não conferido não veem.
 - Vence no fim do dia escolhido, no fuso da academia. No máximo 20 recados valendo ao mesmo tempo.
-- Duas pessoas editando: quem abriu antes não grava por cima.
+- Duas pessoas editando: quem abriu antes não grava por cima, nem tira do mural o recado que já mudou.
 - Salvar sem mudar nada não marca o recado como editado.
 - Academia suspensa lê e não escreve.
 
 ## Verificação
-VERIFICACAO
+| O quê | Resultado (24/12/2026) |
+|---|---|
+| Testes unitários | @@UNIT@@ |
+| Testes do banco | @@PGTAP@@ |
+| Sabotagens do banco | @@SAB@@ |
+| Mutações do app | 296, nenhuma escapou |
+| Duas pessoas ao mesmo tempo | 9 de 9 (`supabase/tests/concurrency/announcements.mjs`) |
+| Navegador, a suíte inteira | @@E2E@@ |
+| Contraste nas três versões | 402 medidas na Demo e 42 telas do Mural com recado de verdade, nenhum problema |
+| Roteiro de exclusão a pedido | o passo 7 acha o nome com e sem acento e limpa as cópias (`scripts/verify-production-sql.mjs`) |
+
+- **Usado por agentes** como equipe e como família, no computador, no celular e no motor do Safari: 14 pontos achados, todos corrigidos e conferidos por um terceiro no app novo.
+- **Revisado duas vezes** por quem não escreveu. A segunda revisão achou, entre outros, que o passo 7 não ignorava acento e que "Tirar do mural" numa página velha tirava o recado que outra pessoa tinha acabado de mudar.
 
 ## Limites
 - Só no app: sem e-mail, notificação nem WhatsApp automático (`docs/WHATSAPP_STANDBY.md`).

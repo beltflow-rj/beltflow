@@ -55,7 +55,10 @@ const form = (values: Typed) => {
 };
 const save = (values: Typed, id: string | null = null) =>
   saveAnnouncementAction("academia-a", id, { status: "idle" }, form(values));
-const withdraw = (id = RECADO) => withdrawAnnouncementAction("academia-a", id, { status: "idle" });
+/** Com os microssegundos do banco: passar por Date os perderia, e nada seria tirado. */
+const SEEN = "2026-12-24T15:00:00.123456+00:00";
+const withdraw = (id = RECADO) =>
+  withdrawAnnouncementAction("academia-a", id, SEEN, { status: "idle" });
 const refuse = (message: string) => mocks.rpc.mockResolvedValue({ data: null, error: { message } });
 
 beforeEach(() => {
@@ -207,8 +210,18 @@ describe("tirar do mural", () => {
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("withdraw_announcement", {
       p_academy_id: ACADEMY_ID,
       p_id: RECADO,
+      p_seen_at: SEEN,
     });
     expect(mocks.revalidated).toEqual([["/app/academia-a/announcements", "layout"]]);
+  });
+
+  it("o recado mudou depois que a página abriu: não tira, e diz para conferir", async () => {
+    refuse("announcement_changed");
+    const { status, message } = await withdraw();
+    expect(status).toBe("error");
+    expect(message).toContain("Recarregue para ver o de agora antes de tirar.");
+    expect(message).not.toContain("o que você escreveu");
+    expect(mocks.revalidated).toEqual([]);
   });
 
   it("a recusa do banco sai em português", async () => {

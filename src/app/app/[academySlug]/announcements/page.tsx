@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AnnouncementCard } from "@/components/announcements/announcement-card";
+import { EmptyBoardText } from "@/components/announcements/empty-board-text";
 import { WithdrawControl } from "@/components/announcements/withdraw-control";
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { Beltinho } from "@/components/app/beltinho";
 import { DoneNotice } from "@/components/app/done-notice";
 import { LinkPending } from "@/components/app/link-pending";
@@ -22,7 +24,12 @@ import {
   reachesNobody,
 } from "@/lib/announcements/domain";
 import { requireAcademy } from "@/lib/data/academies";
-import { listLiveAnnouncements, listPastAnnouncements } from "@/lib/data/announcements";
+import {
+  ENDED_ANNOUNCEMENTS_LIMIT,
+  listLiveAnnouncements,
+  listPastAnnouncements,
+  WITHDRAWN_ANNOUNCEMENTS_LIMIT,
+} from "@/lib/data/announcements";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
@@ -48,9 +55,7 @@ function EmptyBoard({ canManage }: { canManage: boolean }) {
       <div className="grid max-w-[50ch] gap-1.5">
         <p className="text-lg font-extrabold tracking-[-0.01em]">Nenhum recado valendo agora.</p>
         <p className="text-muted-foreground text-pretty">
-          {canManage
-            ? "Sábado sem treino, exame de faixa, mudança de horário: escreva aqui, e o recado fica no portal até o dia que você escolher."
-            : "Quando o dono ou um administrador publicar um recado, ele aparece aqui."}
+          <EmptyBoardText canManage={canManage} />
         </p>
       </div>
     </Card>
@@ -93,7 +98,7 @@ export default async function AnnouncementsPage({
           <WithdrawControl
             announcementId={a.id}
             title={a.title}
-            action={withdrawAnnouncementAction.bind(null, academy.slug, a.id)}
+            action={withdrawAnnouncementAction.bind(null, academy.slug, a.id, a.updatedAt)}
           />
         ) : null
       }
@@ -120,9 +125,12 @@ export default async function AnnouncementsPage({
         </p>
       )}
       {canManage && full ? (
-        <p className="bg-info-soft rounded-2xl px-4 py-3 text-sm">
-          O mural está cheio: {ANNOUNCEMENT_LIVE_MAX} recados valendo. Tire um para publicar outro.
-        </p>
+        <WritableOnly>
+          <p className="bg-info-soft rounded-2xl px-4 py-3 text-sm">
+            O mural está cheio: {ANNOUNCEMENT_LIVE_MAX} recados valendo. Tire um para publicar
+            outro.
+          </p>
+        </WritableOnly>
       ) : null}
       {done ? (
         <DoneNotice
@@ -130,9 +138,8 @@ export default async function AnnouncementsPage({
           text={
             reachesNobody(done)
               ? `Recado salvo, mas ninguém vê no portal: ${archivedClassesText(done)}.`
-              : done.editedAt
-                ? "Recado salvo. O portal já mostra a versão nova."
-                : "Recado publicado. Ele já aparece no portal."
+              : // Serve para o novo, o corrigido, o que voltou e o salvo sem nenhuma mudança.
+                "Recado no ar. O portal já mostra esta versão."
           }
         />
       ) : null}
@@ -177,11 +184,18 @@ export default async function AnnouncementsPage({
             </summary>
             <p className="text-muted-foreground mt-1 mb-3 text-sm text-pretty">
               Ninguém vê estes no portal.
-              {canManage
-                ? " O que terminou volta com um novo “Vale até”, em Editar. O tirado não volta."
-                : ""}
+              {canManage ? (
+                <WritableOnly>
+                  {" "}
+                  O que terminou volta com um novo “Vale até”, em Editar. O tirado não volta.
+                </WritableOnly>
+              ) : null}
               {past.value.total > past.value.items.length
-                ? ` Aqui estão os ${past.value.items.length} mais recentes; a exportação dos dados leva todos.`
+                ? ` Aqui aparecem só os ${ENDED_ANNOUNCEMENTS_LIMIT} últimos que terminaram e os ${WITHDRAWN_ANNOUNCEMENTS_LIMIT} últimos tirados; ${
+                    can.exportAcademyData(membership.role)
+                      ? "a exportação dos dados leva todos."
+                      : "o dono pode exportar todos."
+                  }`
                 : ""}
             </p>
             <ul className="grid items-start gap-4 xl:grid-cols-2">{past.value.items.map(card)}</ul>

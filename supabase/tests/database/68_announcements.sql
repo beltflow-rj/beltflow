@@ -3,7 +3,7 @@
 --   F. o limite de 20; G. o portal: quem vê o quê; H. o fuso da academia; I. tirar do mural; J. exportação;
 --   K. Histórico; L. academia suspensa.
 begin;
-select plan(128);
+select plan(133);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'mural.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'mural.dono.b@beltflow.test');
@@ -85,7 +85,7 @@ from unnest(array['public.announcements', 'public.announcement_classes']) t;
 select ok(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
           and not has_function_privilege('service_role', f, 'execute'), 'A4: só quem entrou executa ' || split_part(f, '(', 1))
 from unnest(array['public.save_announcement(uuid, uuid, text, text, uuid[], date, timestamptz)',
-  'public.withdraw_announcement(uuid, uuid)', 'public.portal_announcements(text, uuid)']) f;
+  'public.withdraw_announcement(uuid, uuid, timestamptz)', 'public.portal_announcements(text, uuid)']) f;
 
 -- C. Publicar --------------------------------------------------------------------------------
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -333,7 +333,10 @@ select throws_ok($$ select public.save_announcement(pg_temp.a(), 'a5000000-0000-
   'F4: renovar um vencido também conta');
 
 -- I. Tirar do mural ----------------------------------------------------------------------------------
-select lives_ok($$ select public.withdraw_announcement(pg_temp.a(), pg_temp.id('todos')) $$, 'I1: o dono tira');
+select throws_ok(format('select public.withdraw_announcement(pg_temp.a(), pg_temp.id(''todos''), %L)', v.seen), 'P0001', 'announcement_changed', 'I0: ' || v.label)
+from (values (null::timestamptz, 'sem dizer a versão que a página mostrava, não tira'),
+  (now() - interval '1 second', 'nem pela página velha, com o recado já mudado')) v (seen, label);
+select lives_ok($$ select public.withdraw_announcement(pg_temp.a(), pg_temp.id('todos'), now()) $$, 'I1: o dono tira');
 reset role;
 select ok(pg_temp.sees('1', '1') not like '%Sábado%', 'I2: some do portal na hora');
 update public.announcements set withdrawn_at = now() - interval '1 day' where id = pg_temp.id('todos');
@@ -375,11 +378,18 @@ select results_eq($$ select c ->> 'field', (c ->> 'shown')::boolean, c ->> 'to' 
   $$ values ('Para quem', true, 'Turmas escolhidas'), ('Texto', false, null), ('Título', false, null), ('Vale até', true, '20/01/2027') $$,
   'K3: o título e o texto só como alterados; para quem e até quando, com o valor');
 select is(private.audit_subject(v.academy, v.entity, v.data), v.expected, 'K4: ' || v.label) from (values
-  (pg_temp.a(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos'), 'title', 'Título antigo'), 'Exame de faixa', 'a linha diz de qual recado se trata'),
+  (pg_temp.a(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos'), 'title', 'Título antigo'), 'hoje "Exame de faixa"', 'a linha diz de qual recado se trata, e que o título mudou'),
   (pg_temp.b(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos')), null, 'nunca o de outra academia'),
   (pg_temp.b(), 'announcement_classes', jsonb_build_object('announcement_id', pg_temp.id('adultos'), 'class_id', pg_temp.class('1')), null, 'nem pela turma'),
-  (pg_temp.b(), 'announcement_classes', jsonb_build_object('announcement_id', pg_temp.id('adultos'), 'class_id', pg_temp.class('5')), null, 'nem com uma turma dela')
+  (pg_temp.b(), 'announcement_classes', jsonb_build_object('announcement_id', pg_temp.id('adultos'), 'class_id', pg_temp.class('5')), null, 'nem com uma turma dela'),
+  (pg_temp.a(), 'announcements', jsonb_build_object('id', pg_temp.id('adultos'), 'title', 'Exame de faixa'), 'Exame de faixa', 'sem "hoje" quando o título era o mesmo'),
+  (pg_temp.a(), 'announcements', private.audit_without_personal_data('announcements', jsonb_build_object('id', pg_temp.id('adultos'), 'title', 'Com nome')), null,
+    'a linha limpa a pedido não diz de qual recado era')
 ) v (academy, entity, data, expected, label);
+select is(private.audit_action_text('announcements', 'update',
+    private.audit_without_personal_data('announcements', '{"title": "Velho", "published_at": "2026-12-01T10:00:00Z", "expires_on": "2026-12-05"}'),
+    private.audit_without_personal_data('announcements', '{"title": "Novo", "published_at": "2026-12-20T10:00:00Z", "expires_on": "2026-12-30"}')),
+  'publicou de novo um recado do mural', 'K5: depois de uma limpeza a pedido, a frase continua dizendo o que aconteceu');
 
 -- L. Academia suspensa ------------------------------------------------------------------------------
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');

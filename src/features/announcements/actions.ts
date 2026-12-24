@@ -75,9 +75,11 @@ export async function saveAnnouncementAction(
   redirect(announcementDonePath(academy.slug, data));
 }
 
+/** `seenAt`: a versão que a página mostrava. Tirar não tem volta: se o recado mudou, a pessoa confere antes. */
 export async function withdrawAnnouncementAction(
   slug: string,
   announcementId: string,
+  seenAt: string,
   _prev: ActionState,
 ): Promise<ActionState> {
   const { academy, membership } = await requireAcademy(slug);
@@ -87,7 +89,14 @@ export async function withdrawAnnouncementAction(
   const { error } = await supabase.rpc("withdraw_announcement", {
     p_academy_id: academy.id,
     p_id: announcementId,
+    p_seen_at: seenAt,
   });
+  if (error?.message === "announcement_changed")
+    return {
+      status: "error",
+      message:
+        "Este recado mudou depois que a página abriu. Recarregue para ver o de agora antes de tirar.",
+    };
   if (error) return { status: "error", message: translateDbError(error) };
   revalidatePath(announcementsPath(academy.slug), "layout");
   return { status: "success", message: "Recado tirado do mural. Ele já não aparece no portal." };

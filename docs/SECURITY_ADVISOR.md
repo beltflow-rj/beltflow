@@ -172,7 +172,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.void_graduation(p_graduation_id uuid, p_reason text)`
 - `public.void_platform_payment(p_payment_id uuid, p_reason text)`
 - `public.void_subscription(p_subscription_id uuid, p_reason text)`
-- `public.withdraw_announcement(p_academy_id uuid, p_id uuid)`
+- `public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamp with time zone)`
 
 ## Tabelas com RLS e sem policy: 21
 

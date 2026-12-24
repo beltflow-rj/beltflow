@@ -156,32 +156,40 @@ check(
     inRollback(`${guardianSql}\n${eraseGuardian}`, guardianQuery) === "0",
   "o passo 4 mostra a prévia do responsável e depois apaga",
 );
-// O recado que cita o aluno, já corrigido pela academia: o nome só sobra no Histórico, e o passo 7 tem de achar.
-const noteId = "6c000000-0000-4000-8000-00000000d1d1";
-const NAME = "Fulano Citado No Mural";
-const noteSql = `insert into public.announcements (id, academy_id, title, body, audience, expires_on) select '${noteId}', academy_id, 'Parabéns', '${NAME}, faixa azul', 'all', current_date + 1 from public.students where id = '${studentId}';
-update public.announcements set body = 'Parabéns ao graduado' where id = '${noteId}';`;
+// Dois recados citam o aluno: um que a academia já corrigiu, com o nome só no Histórico, e um que ainda o traz, sem
+// acento. O passo 7 acha os dois procurando com acento e em minúsculas, limpa as cópias e só troca o texto que ainda cita.
+const OLD_NOTE = "6c000000-0000-4000-8000-00000000d1d1";
+const NOW_NOTE = "6c000000-0000-4000-8000-00000000d1d2";
+const noteSql = `insert into public.announcements (id, academy_id, title, body, audience, expires_on)
+select v.id, s.academy_id, 'Parabéns', v.body, 'all', current_date + 1 from public.students s,
+  (values ('${OLD_NOTE}'::uuid, 'João Citação, faixa azul'), ('${NOW_NOTE}'::uuid, 'JOAO CITACAO, faixa azul')) v (id, body)
+where s.id = '${studentId}';
+update public.announcements set body = 'Exame no sábado' where id = '${OLD_NOTE}';`;
 const academyOf = psql(
   `select a.slug from public.academies a join public.students s on s.academy_id = a.id where s.id = '${studentId}';`,
 ).trim();
-const forNote = (sql) =>
+const forNote = (sql, id = "") =>
   sql
     .replaceAll("TROQUE-PELO-ENDERECO", academyOf)
-    .replaceAll("TROQUE-PELO-NOME", "citado no mural")
-    .replaceAll("TROQUE-PELO-ID-DO-RECADO", noteId);
-const copies = `select count(*) from public.audit_logs where entity_id = '${noteId}' and concat(old_data::text, new_data::text) like '%${NAME}%';`;
+    .replaceAll("TROQUE-PELO-NOME", "joão citação")
+    .replaceAll("TROQUE-PELO-ID-DO-RECADO", id);
+const eraseNotes = [OLD_NOTE, NOW_NOTE].map((id) => forNote(boardErase, id)).join("\n");
 check(
-  inRollback(noteSql, forNote(boardList)).startsWith(`${noteId}|`) &&
-    inRollback(noteSql, copies) !== "0",
-  "o passo 7 acha o nome num recado do Mural, mesmo já corrigido",
+  inRollback(noteSql, forNote(boardList)) ===
+    `${NOW_NOTE}|t|Parabéns | JOAO CITACAO, faixa azul|Parabéns | JOAO CITACAO, faixa azul\n` +
+      `${OLD_NOTE}|f|Parabéns | Exame no sábado|Parabéns | João Citação, faixa azul`,
+  "o passo 7 acha o nome num recado do Mural, com ou sem acento, mesmo já corrigido",
 );
 check(
-  inRollback(`${noteSql}\n${forNote(boardErase)}`, copies) === "0" &&
-    inRollback(
-      `${noteSql}\n${forNote(boardErase)}`,
-      `select title || '|' || body from public.announcements where id = '${noteId}';`,
-    ) === "Removido a pedido|Removido a pedido",
-  "o passo 7 tira o texto do recado e as cópias do Histórico",
+  inRollback(`${noteSql}\n${eraseNotes}`, forNote(boardList)) === "",
+  "o passo 7 limpa o recado e as cópias do Histórico: a lista volta vazia",
+);
+check(
+  inRollback(
+    `${noteSql}\n${eraseNotes}`,
+    `select string_agg(title || '|' || body, ' ' order by id) from public.announcements where id in ('${OLD_NOTE}', '${NOW_NOTE}');`,
+  ) === "Parabéns|Exame no sábado Removido a pedido|Removido a pedido",
+  "o passo 7 deixa em paz o recado de hoje que não cita mais a pessoa",
 );
 let wrongId = false;
 try {

@@ -11,7 +11,12 @@ import {
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
-import { createMuralAcademy, muralUrl, publishAnnouncement } from "./mural-helpers";
+import {
+  createMuralAcademy,
+  muralUrl,
+  publishAnnouncement,
+  withdrawAnnouncement,
+} from "./mural-helpers";
 import { reactivateIfSuspended, suspendAcademy } from "./pilot-helpers";
 import { loginAs, portalUrl } from "./portal-helpers";
 
@@ -63,10 +68,10 @@ test.describe("Mural: a equipe", () => {
     await page.getByRole("button", { name: "Publicar recado" }).click();
 
     // De volta ao mural, com o aviso, que não volta ao recarregar.
-    await expect(page.getByText("Recado publicado. Ele já aparece no portal.")).toBeVisible();
+    await expect(page.getByText("Recado no ar. O portal já mostra esta versão.")).toBeVisible();
     await expect(page).toHaveURL(mural);
     await page.reload();
-    await expect(page.getByText("Recado publicado.")).toHaveCount(0);
+    await expect(page.getByText("Recado no ar.")).toHaveCount(0);
     const card = recadoCard(page, "Treino de competição");
     await expect(card).toContainText("Turma: Competição");
     await expect(card).toContainText("Mestre Assinatura");
@@ -91,7 +96,7 @@ test.describe("Mural: a equipe", () => {
     await expect(page.getByRole("checkbox", { name: "Competição" })).toBeChecked();
     await title.fill("Treino de sábado");
     await page.getByRole("button", { name: "Salvar recado" }).click();
-    await expect(page.getByText("Recado salvo. O portal já mostra a versão nova.")).toBeVisible();
+    await expect(page.getByText("Recado no ar. O portal já mostra esta versão.")).toBeVisible();
     await expect(recadoCard(page, "Treino de sábado")).toContainText("Editado em");
 
     // Outra pessoa muda o recado enquanto o formulário está aberto: ninguém grava por cima.
@@ -113,7 +118,9 @@ test.describe("Mural: a equipe", () => {
     expect(changed.error, changed.error?.message).toBeNull();
     await title.fill("Por cima");
     await page.getByRole("button", { name: "Salvar recado" }).click();
-    await expect(page.getByText("Este recado mudou em outra aba ou por outra pessoa.")).toBeVisible();
+    await expect(
+      page.getByText("Este recado mudou em outra aba ou por outra pessoa."),
+    ).toBeVisible();
     await expect(title).toHaveValue("Por cima");
 
     // Tirar do mural, em dois passos: some na hora e fica guardado entre os antigos.
@@ -138,7 +145,9 @@ test.describe("Mural: a equipe", () => {
     await expectNotFound(page);
   });
 
-  test("o aviso de publicado sai quando a pessoa tira outro recado", async ({ page }) => {
+  test("o aviso de publicado não volta: nem tirando outro recado, nem no Voltar", async ({
+    page,
+  }) => {
     const academy = await createMuralAcademy(uniqueSuffix());
     const mural = muralUrl(academy.slug);
     await publishAnnouncement(academy, {
@@ -153,7 +162,7 @@ test.describe("Mural: a equipe", () => {
     await title.fill("Recado novo");
     await page.getByLabel("Recado", { exact: true }).fill("Começa às 7h.");
     await page.getByRole("button", { name: "Publicar recado" }).click();
-    const published = page.getByText("Recado publicado. Ele já aparece no portal.");
+    const published = page.getByText("Recado no ar. O portal já mostra esta versão.");
     await expect(published).toBeVisible();
     await expect(page).toHaveURL(mural);
 
@@ -163,6 +172,23 @@ test.describe("Mural: a equipe", () => {
     await expect(page.getByText("Recado tirado do mural.")).toBeVisible();
     await expect(published).toHaveCount(0);
     await expect(page).toHaveURL(mural);
+
+    // Corrige, vê o aviso, abre outra tela e volta: a página guardada tinha o aviso dentro.
+    await recadoCard(page, "Recado novo")
+      .getByRole("link", { name: /^Editar/ })
+      .click();
+    await waitForHydration(title);
+    await title.fill("Recado novinho");
+    await page.getByRole("button", { name: "Salvar recado" }).click();
+    await expect(published).toBeVisible();
+    await expect(page).toHaveURL(mural);
+    await recadoCard(page, "Recado novinho")
+      .getByRole("link", { name: /^Editar/ })
+      .click();
+    await expect(page.getByRole("heading", { level: 1, name: "Editar recado" })).toBeVisible();
+    await page.goBack();
+    await expect(recadoCard(page, "Recado novinho")).toBeVisible();
+    await expect(published).toHaveCount(0);
   });
 
   test("o professor lê e copia, sem escrever; a academia suspensa também", async ({ page }) => {
@@ -266,13 +292,7 @@ test("portal: cada aluno vê os da academia toda e os da turma dele, até serem 
   await expect(main.getByText(lines.at(-1)!)).toBeInViewport();
 
   // Tirados, somem na hora; sem recado, o Início fica sem o bloco.
-  for (const id of [all, forClass, long]) {
-    const { error } = await academy.owner.rpc("withdraw_announcement", {
-      p_academy_id: academy.academyId,
-      p_id: id,
-    });
-    expect(error, error?.message).toBeNull();
-  }
+  for (const id of [all, forClass, long]) await withdrawAnnouncement(academy, id);
   await page.goto(home);
   await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(main.getByText("Recados da academia")).toHaveCount(0);

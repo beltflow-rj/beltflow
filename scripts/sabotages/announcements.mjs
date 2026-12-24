@@ -1,11 +1,11 @@
-// Sprint 14: o Mural de recados (20270101001900, S1139 a S1199).
+// Sprint 14: o Mural de recados (20270101001900, S1139 a S1202).
 import { replaceInFunction } from "../lib/sabotage.mjs";
 
 export const sprint = "14-mural";
 export const files = ["68_announcements"];
 
 const SAVE = "public.save_announcement(uuid, uuid, text, text, uuid[], date, timestamptz)";
-const WITHDRAW = "public.withdraw_announcement(uuid, uuid)";
+const WITHDRAW = "public.withdraw_announcement(uuid, uuid, timestamptz)";
 const PORTAL = "public.portal_announcements(text, uuid)";
 const SUBJECT = "private.audit_subject(uuid, text, jsonb)";
 const ROLES = "array['owner', 'admin']";
@@ -217,8 +217,14 @@ export const sabotages = [
   inWithdraw(
     "S1173",
     "tirar de novo muda a data",
-    "and an.academy_id = p_academy_id and an.withdrawn_at is null",
-    "and an.academy_id = p_academy_id",
+    "if v_old.withdrawn_at is not null then return; end if;",
+    "if v_old.withdrawn_at is not null then p_seen_at := v_old.updated_at; end if;",
+  ),
+  inWithdraw(
+    "S1200",
+    "a página velha tira o recado que outra pessoa mudou",
+    "if v_old.updated_at is distinct from p_seen_at then",
+    "if false then",
   ),
   // O portal.
   inPortal(
@@ -288,6 +294,19 @@ export const sabotages = [
       "and an.id = (p_data ->> 'announcement_id')::uuid\n                and c.academy_id = p_academy_id",
       "and an.id = (p_data ->> 'announcement_id')::uuid",
     ),
+  ],
+  [
+    "S1201 a linha antiga do Histórico afirma o título de agora",
+    replaceInFunction(
+      "S1201",
+      SUBJECT,
+      "when an.title = coalesce(p_data ->> 'title', an.title) then",
+      "when true then",
+    ),
+  ],
+  [
+    "S1202 depois de uma limpeza a pedido, o publicado de novo vira alterado",
+    "update private.audit_field_map set show_value = false where entity = 'announcements' and column_name = 'published_at';",
   ],
   [
     "S1199 o Histórico não diz que o terminado voltou",

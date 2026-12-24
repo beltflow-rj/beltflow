@@ -71,8 +71,8 @@ select case n when 1 then '${edited}'::uuid when 2 then '${withdrawn}'::uuid els
 commit;`);
 const today = psqlSync(`select private.today_in('${academy}')`);
 const seen = psqlSync(`select updated_at from public.announcements where id = '${edited}'`);
-const save = (id, title) =>
-  `select 'gravou ' || (public.save_announcement('${academy}', ${id ? `'${id}'` : "null"}, '${title}', 'x', null, '${today}', '${seen}') is not null);\n`;
+const save = (id, title, version = seen) =>
+  `select 'gravou ' || (public.save_announcement('${academy}', ${id ? `'${id}'` : "null"}, '${title}', 'x', null, '${today}', '${version}') is not null);\n`;
 const titleOf = (id) => psqlSync(`select title from public.announcements where id = '${id}'`);
 
 let problems = 0;
@@ -93,11 +93,20 @@ function check(label, ok, detail) {
 }
 {
   const [first, second] = await together(
-    `select public.withdraw_announcement('${academy}', '${withdrawn}') \\g /dev/null\n`,
+    `select public.withdraw_announcement('${academy}', '${withdrawn}', '${seen}') \\g /dev/null\n`,
     save(withdrawn, "De volta"),
   );
   check("C1 tirar do mural grava", first === "", first);
   check("C2 a edição não o acha mais", second.includes("announcement_not_found"), second);
+}
+{
+  const later = psqlSync(`select updated_at from public.announcements where id = '${edited}'`);
+  const [first, second] = await together(
+    save(edited, "Corrigido agora", later),
+    `select public.withdraw_announcement('${academy}', '${edited}', '${later}');\n`,
+  );
+  check("D1 a correção grava", first === "gravou true", first);
+  check("D2 quem ia tirar é avisado", second.includes("announcement_changed"), second);
 }
 console.log(problems ? `${problems} problema(s).` : "Ninguém gravou por cima de ninguém.");
 process.exitCode = problems ? 1 : 0;

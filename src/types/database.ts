@@ -2316,7 +2316,7 @@ isOneToOne: false
 { Args: { "p_reason": string,"p_subscription_id": string }; Returns: undefined
                            },
 "withdraw_announcement":
-{ Args: { "p_academy_id": string,"p_id": string }; Returns: undefined
+{ Args: { "p_academy_id": string,"p_id": string,"p_seen_at"?: string }; Returns: undefined
                            }
           }
           Enums: {

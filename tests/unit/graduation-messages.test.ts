@@ -14,6 +14,10 @@ import { graduationNoticeText } from "@/lib/graduation/student-view";
 // Ensaio do app: o que a tela diz depois de gravar na graduação e nos certificados. Os componentes
 // são os reais, montados sem navegador; só as Server Actions são trocadas.
 
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URL(window.location.href).searchParams,
+}));
 vi.mock("@/features/certificates/actions", () => ({
   issueCertificateAction: async () => ({
     status: "success",
@@ -132,6 +136,13 @@ describe("aviso depois de aprovar ou de confirmar a faixa", () => {
       expect(replaceState).toHaveBeenCalledWith(null, "", "/app/academia/students/s1#graduacao");
       expect(doc.activeElement.getAttribute("role")).toBe("status");
       expect(doc.activeElement.textContent).toBe("Graduação aprovada.");
+
+      // O Voltar do navegador traz a página guardada, com o aviso dentro, mas sem o parâmetro no endereço.
+      window.location.href = "https://localhost/app/academia/students/s1#graduacao";
+      await act(async () => root!.unmount());
+      await mount(createElement(GraduationNotice, { text: "Graduação aprovada." }));
+      expect(box.textContent).toBe("");
+      expect(replaceState).toHaveBeenCalledTimes(1);
     } finally {
       window.location.href = before.href;
     }

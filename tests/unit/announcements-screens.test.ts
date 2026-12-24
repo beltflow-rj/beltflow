@@ -19,6 +19,7 @@ type Call = { table: string; ops: unknown[][] };
 const db = vi.hoisted(() => ({
   role: "owner" as string,
   pathname: "",
+  search: {} as Record<string, string>,
   timezone: "America/Sao_Paulo",
   live: [] as Record<string, unknown>[],
   past: [] as Record<string, unknown>[],
@@ -52,6 +53,7 @@ vi.mock("next/navigation", async (original) => ({
   },
   unstable_rethrow: () => {},
   usePathname: () => db.pathname,
+  useSearchParams: () => new URLSearchParams(db.search),
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ [PATHNAME_HEADER]: db.pathname }),
@@ -163,11 +165,13 @@ const render = (node: ReactNode, kind: AcademyReadOnlyKind = null) =>
       node,
     ),
   );
-const list = async (kind: AcademyReadOnlyKind = null, search: Row = {}) =>
-  render(
+const list = async (kind: AcademyReadOnlyKind = null, search: Row = {}) => {
+  db.search = Object.fromEntries(Object.entries(search).map(([k, v]) => [k, String(v)]));
+  return render(
     await AnnouncementsPage({ params: params(), searchParams: Promise.resolve(search) as never }),
     kind,
   );
+};
 const write = async (kind: AcademyReadOnlyKind = null) =>
   render(await NewAnnouncementPage({ params: params(), searchParams: params() }), kind);
 const edit = async () =>
@@ -323,9 +327,16 @@ describe("a lista", () => {
   it("academia suspensa: lê e copia, sem nenhum botão de gravar", async () => {
     db.live = [row(1)];
     db.past = [row(2, { expires_on: "2026-12-20" })];
-    const html = await list("suspended");
+    let html = await list("suspended");
     expect(html).toContain("Copiar para o WhatsApp");
-    expect(html).not.toMatch(/Novo recado|\/edit"|Tirar do mural/);
+    // Nem o botão, nem a frase que manda usá-lo.
+    expect(html).not.toMatch(/Novo recado|\/edit"|Tirar do mural|em Editar/);
+    db.live = Array.from({ length: 20 }, (_, n) => row(n + 1));
+    expect(await list("suspended")).not.toContain("Tire um para publicar outro");
+    db.live = [];
+    html = await list("suspended");
+    expect(html).toContain("Escrever recados volta a funcionar quando a academia for reativada.");
+    expect(html).not.toContain("escreva aqui");
   });
 
   it("vazio: o Beltinho e o próximo passo de cada um", async () => {
@@ -351,15 +362,22 @@ describe("a lista", () => {
     expect(html).toContain(`${id(1)}/edit`);
     expect(html).not.toContain(`${id(2)}/edit`);
     expect(html).not.toMatch(/Copiar para o WhatsApp|Tirar do mural/);
-    expect(text).not.toContain("mais recentes");
+    expect(text).not.toContain("últimos tirados");
   });
 
   it("passou do que a página mostra: diz quantos há e onde estão todos", async () => {
     db.past = [row(1, { expires_on: "2026-12-20" })];
     db.pastTotal = 45;
-    const text = seen(await list());
-    expect(text).toContain("Já terminados ou tirados (45)");
-    expect(text).toContain("Aqui estão os 1 mais recentes; a exportação dos dados leva todos.");
+    for (const role of ALL) {
+      db.role = role;
+      const text = seen(await list());
+      expect(text).toContain("Já terminados ou tirados (45)");
+      expect(text).toContain(
+        "Aqui aparecem só os 30 últimos que terminaram e os 10 últimos tirados;",
+      );
+      // Só o dono exporta: para os outros, a tela da exportação é 404.
+      expect(text.includes("a exportação dos dados leva todos."), role).toBe(role === "owner");
+    }
   });
 
   it("cada parte falha sozinha, e um formato estranho do banco é falha", async () => {
@@ -404,10 +422,13 @@ describe("a lista", () => {
 
   it("o aviso do que foi gravado só aparece para um recado que está valendo", async () => {
     db.live = [row(1), row(2, { edited_at: "2026-12-24T15:00:00Z" })];
-    expect(await list(null, { recado: id(1) })).toContain("Recado publicado.");
-    expect(await list(null, { recado: id(2) })).toContain("Recado salvo.");
+    // O mesmo texto para o novo, o corrigido e o salvo sem mudar nada: em todos é verdade.
+    for (const recado of [id(1), id(2)])
+      expect(await list(null, { recado })).toContain(
+        "Recado no ar. O portal já mostra esta versão.",
+      );
     for (const recado of [undefined, "publicado", id(3), [id(1)]])
-      expect(await list(null, { recado })).not.toMatch(/Recado (publicado|salvo)\./);
+      expect(await list(null, { recado })).not.toContain("Recado no ar.");
   });
 });
 

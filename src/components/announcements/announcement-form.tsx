@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useActionState, useCallback, useId, useRef, useState } from "react";
+import { type ReactNode, useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { Field, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
@@ -98,13 +98,12 @@ export function AnnouncementForm({
   // outra pessoa, mas os campos continuam os da abertura.
   const [seen] = useState(seenAt);
   const [draft, setDraft] = useState(defaults);
-  // Também quando o formulário monta (e remonta, depois de um erro): o que a pessoa marcou antes de a página
-  // carregar inteira, ou digitou durante o envio, não dispara onChange.
-  const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useCallback((node: HTMLFormElement | null) => {
-    form.current = node;
-    if (node) setDraft(announcementValues(new FormData(node)));
-  }, []);
+  // A prévia mostra o que está nos campos, também quando eles mudam sem onChange: o que a pessoa marcou antes de a
+  // página carregar inteira, e a volta ao que foi enviado, depois de cada resposta com erro.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (form.current) setDraft(announcementValues(new FormData(form.current)));
+  }, [state]);
   // O formulário remonta a cada erro, e o foco se perderia: vai para o primeiro campo com erro, ou para a mensagem.
   const { message } = useFormError(
     state,
@@ -120,7 +119,7 @@ export function AnnouncementForm({
   return (
     <form
       key={formKey(state)}
-      ref={mounted}
+      ref={form}
       action={formAction}
       onChange={(event) => setDraft(announcementValues(new FormData(event.currentTarget)))}
       noValidate

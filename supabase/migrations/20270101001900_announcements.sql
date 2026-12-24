@@ -158,17 +158,23 @@ begin
 end;
 $$;
 
--- Tirado, some do portal na hora e não volta: para publicar de novo, um recado novo. Repetir não é erro.
-create function public.withdraw_announcement(p_academy_id uuid, p_id uuid)
+-- Tirado, some do portal na hora e não volta: para publicar de novo, um recado novo. Repetir não é erro. p_seen_at: o
+-- updated_at do recado que a página mostrava. Sem ele, uma página velha tiraria, sem volta, o recado que outra pessoa
+-- acabou de corrigir ou de publicar de novo.
+create function public.withdraw_announcement(p_academy_id uuid, p_id uuid, p_seen_at timestamptz default null)
 returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
+declare
+  v_old public.announcements;
 begin
   perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);
-  perform 1 from public.announcements an where an.id = p_id and an.academy_id = p_academy_id for update;
+  select * into v_old from public.announcements an where an.id = p_id and an.academy_id = p_academy_id for update;
   if not found then raise exception 'announcement_not_found'; end if;
+  if v_old.withdrawn_at is not null then return; end if;
+  if v_old.updated_at is distinct from p_seen_at then raise exception 'announcement_changed'; end if;
   update public.announcements an set withdrawn_at = now(), updated_by = (select auth.uid()), updated_at = now()
-  where an.id = p_id and an.academy_id = p_academy_id and an.withdrawn_at is null;
+  where an.id = p_id and an.academy_id = p_academy_id;
 end;
 $$;
 
@@ -208,8 +214,9 @@ $$;
 revoke all on function public.save_announcement(uuid, uuid, text, text, uuid[], date, timestamptz)
   from public, anon, authenticated, service_role;
 grant execute on function public.save_announcement(uuid, uuid, text, text, uuid[], date, timestamptz) to authenticated;
-revoke all on function public.withdraw_announcement(uuid, uuid) from public, anon, authenticated, service_role;
-grant execute on function public.withdraw_announcement(uuid, uuid) to authenticated;
+revoke all on function public.withdraw_announcement(uuid, uuid, timestamptz)
+  from public, anon, authenticated, service_role;
+grant execute on function public.withdraw_announcement(uuid, uuid, timestamptz) to authenticated;
 revoke all on function public.portal_announcements(text, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.portal_announcements(text, uuid) to authenticated;
 
@@ -232,7 +239,8 @@ insert into private.audit_field_map (entity, column_name, label, show_value, lis
   ('announcements', 'body', 'Texto', false, true, 'text', null),
   ('announcements', 'audience', 'Para quem', true, true, 'enum', 'announcement_audience'),
   ('announcements', 'expires_on', 'Vale até', true, true, 'date', null),
-  ('announcements', 'published_at', 'Publicado em', false, false, 'datetime', null),
+  -- Com o valor, e fora da lista: é por ele que a frase diz "publicou de novo", também depois de uma limpeza a pedido.
+  ('announcements', 'published_at', 'Publicado em', true, false, 'datetime', null),
   ('announcements', 'edited_at', 'Editado em', false, false, 'datetime', null),
   ('announcements', 'withdrawn_at', 'Tirado do mural em', true, true, 'datetime', null),
   ('announcements', 'created_by', 'Publicado por', false, false, 'text', null),
@@ -290,7 +298,11 @@ begin
       return (select c.name from public.classes c
               where c.id = (p_data ->> 'class_id')::uuid and c.academy_id = p_academy_id);
     when p_entity = 'announcements' then
-      return (select an.title from public.announcements an
+      -- O título de agora. Se na época era outro, "hoje" avisa: a linha antiga não diz que alguém publicou o que ainda
+      -- não existia, nem mostra de novo o que a academia corrigiu.
+      return (select case when an.title = coalesce(p_data ->> 'title', an.title) then an.title
+                          else 'hoje "' || an.title || '"' end
+              from public.announcements an
               where an.id = (p_data ->> 'id')::uuid and an.academy_id = p_academy_id);
     when p_entity = 'announcement_classes' then
       return (select c.name || ', em "' || an.title || '"' from public.classes c

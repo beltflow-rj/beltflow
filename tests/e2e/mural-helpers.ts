@@ -108,6 +108,19 @@ export async function createMuralAcademy(id: string): Promise<MuralAcademy> {
   return { ...academy, owner, instructorEmail, classes, students };
 }
 
+/** Tira pela API, como o dono, na versão de agora. */
+export async function withdrawAnnouncement({ owner, academyId }: MuralAcademy, id: string) {
+  const { updated_at } = ok(
+    await owner.from("announcements").select("updated_at").eq("id", id).single(),
+  );
+  const { error } = await owner.rpc("withdraw_announcement", {
+    p_academy_id: academyId,
+    p_id: id,
+    p_seen_at: updated_at,
+  });
+  expect(error, error?.message).toBeNull();
+}
+
 /** Publica pela API, como o dono. Devolve o id do recado. */
 export async function publishAnnouncement(
   { owner, academyId }: MuralAcademy,

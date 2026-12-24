@@ -13,7 +13,8 @@
 -- As cópias de segurança guardam os dados até vencerem. Se uma for restaurada, apague de novo.
 -- =============================================================================
 
--- Passo 1. A prévia. Não grava nada. Confira na primeira linha o nome, a matrícula e a academia.
+-- Passo 1. A prévia. Não grava nada. Confira na primeira linha o nome, a matrícula e a academia. Anote à parte o nome do
+-- aluno e o do responsável: o passo 2 tira o nome de todo lugar, e o passo 7 precisa dele. No fim, jogue a anotação fora.
 select * from private.erase_student('TROQUE-PELO-ID-DO-ALUNO');
 
 -- Passo 2. Apagar. Não tem volta. Selecione só a linha entre as marcas de comentário e rode.
@@ -82,27 +83,41 @@ select private.erase_audit_rows(array(
      or coalesce(l.new_data, l.old_data) ->> 'guardian_id' = 'TROQUE-PELO-ID-APAGADO'));
 */
 
--- Passo 7. O nome escrito num recado do Mural. Texto livre não diz de quem fala: procure pelo nome, também nos recados
--- terminados, nos tirados e nos que a academia já corrigiu, porque o Histórico guarda o texto antigo. Troque
--- TROQUE-PELO-ENDERECO pelo endereço curto da academia e TROQUE-PELO-NOME pelo nome ou pelo sobrenome. Leia cada linha:
--- um homônimo também aparece.
+-- Passo 7. O nome escrito num recado do Mural. Texto livre não diz de quem fala: procure pelo nome e, depois, pelo
+-- sobrenome, também nos recados terminados, nos tirados e nos que a academia já corrigiu, porque o Histórico guarda o
+-- texto antigo. Acento e maiúscula não importam; apelido e nome escrito errado, sim. Troque TROQUE-PELO-ENDERECO pelo
+-- endereço curto da academia e TROQUE-PELO-NOME pelo que procura. Leia cada linha: um homônimo também aparece.
+-- cita_hoje diz se o recado de hoje ainda traz o nome; onde_aparece mostra os textos em que ele está.
 /*
-select l.entity_id as recado, max(l.created_at) as ultima_copia,
-       string_agg(distinct concat_ws(' | ', t.row ->> 'title', t.row ->> 'body'), E'\n') as textos
-from public.audit_logs l
-join public.academies a on a.id = l.academy_id
-cross join lateral (values (l.old_data), (l.new_data)) t(row)
-where a.slug = 'TROQUE-PELO-ENDERECO' and l.entity = 'announcements'
-  and concat_ws(' ', t.row ->> 'title', t.row ->> 'body') ilike '%TROQUE-PELO-NOME%'
-group by l.entity_id
-order by ultima_copia desc;
+with alvo as (
+  select a.id as academy_id, '%' || private.normalize_search('TROQUE-PELO-NOME') || '%' as nome
+  from public.academies a where a.slug = 'TROQUE-PELO-ENDERECO'
+), textos as (
+  select l.entity_id as recado, concat_ws(' | ', t.row ->> 'title', t.row ->> 'body') as texto
+  from alvo
+  join public.audit_logs l on l.academy_id = alvo.academy_id and l.entity = 'announcements'
+  cross join lateral (values (l.old_data), (l.new_data)) t(row)
+  union
+  select an.id::text, an.title || ' | ' || an.body
+  from alvo join public.announcements an on an.academy_id = alvo.academy_id
+)
+select x.recado, coalesce(private.normalize_search(an.title || ' | ' || an.body) like alvo.nome, false) as cita_hoje,
+       an.title || ' | ' || an.body as texto_de_hoje, string_agg(x.texto, E'\n' order by x.texto) as onde_aparece
+from alvo
+join textos x on private.normalize_search(x.texto) like alvo.nome
+left join public.announcements an on an.id::text = x.recado
+group by x.recado, an.title, an.body, alvo.nome
+order by cita_hoje desc, x.recado;
 */
--- Tirar o texto do recado e as cópias dele no Histórico, um recado por vez: troque TROQUE-PELO-ID-DO-RECADO, nos dois
--- lugares, pelo id da lista. A ordem importa, porque a troca do texto também vai para o Histórico. A resposta é quantas
--- cópias mudaram. O recado que ainda vale continua no portal com "Removido a pedido": peça à academia para tirar.
+-- Tirar o nome, um recado por vez: troque TROQUE-PELO-NOME pelo mesmo nome e TROQUE-PELO-ID-DO-RECADO, nos dois
+-- lugares, pelo id da lista. O texto de hoje só muda se ainda citar a pessoa: o mesmo recado pode ter voltado ao mural
+-- com outro assunto. As cópias do Histórico são limpas sempre. A ordem importa, porque a troca do texto também vai para
+-- o Histórico. A resposta é quantas cópias mudaram. O recado que ainda vale continua no portal com "Removido a pedido":
+-- peça à academia para tirar. No fim, rode a lista de novo: ela tem de voltar vazia.
 /*
 update public.announcements set title = 'Removido a pedido', body = 'Removido a pedido', updated_at = now()
-where id = 'TROQUE-PELO-ID-DO-RECADO';
+where id = 'TROQUE-PELO-ID-DO-RECADO'
+  and private.normalize_search(title || ' | ' || body) like '%' || private.normalize_search('TROQUE-PELO-NOME') || '%';
 select private.erase_audit_rows(array(
   select l.id from public.audit_logs l
   where l.entity = 'announcements' and l.entity_id = 'TROQUE-PELO-ID-DO-RECADO'));

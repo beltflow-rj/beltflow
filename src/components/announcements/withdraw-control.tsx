@@ -4,7 +4,7 @@ import { PinOff } from "lucide-react";
 import { useActionState } from "react";
 
 import { useReportRow } from "@/components/app/row-results";
-import { FormMessage } from "@/components/forms/form-parts";
+import { useFormError } from "@/components/forms/form-parts";
 import { ConfirmAction } from "@/components/portal-access/confirm-action";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
@@ -24,6 +24,7 @@ export function WithdrawControl({
     report(announcementId, next);
     return next;
   }, initialActionState);
+  const { message } = useFormError(state);
   return (
     <>
       <ConfirmAction
@@ -36,9 +37,7 @@ export function WithdrawControl({
         <PinOff aria-hidden />
         Tirar do mural
       </ConfirmAction>
-      <div className="w-full empty:hidden">
-        <FormMessage state={state} />
-      </div>
+      <div className="w-full empty:hidden">{message}</div>
     </>
   );
 }
