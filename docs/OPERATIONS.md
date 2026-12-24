@@ -124,3 +124,10 @@ Só depois de encerrado o contrato, e só a pedido ou no prazo do termo. **Não 
 **O que fica:** o nome e o endereço da academia no sistema, e a assinatura dela com a BeltFlow (faturas, pagamentos e o histórico do contrato). O endereço não pode ser usado por outra academia.
 
 **O que a função não alcança:** o nome da academia ou de alguém dela escrito nas anotações da assinatura; o que já foi baixado, impresso ou mandado por WhatsApp; e os registros técnicos do Supabase, da Vercel e do Resend, que vencem sozinhos.
+
+## 11. Fotos sem dono (uma vez por mês)
+Uma foto pode ficar guardada sem estar em nenhuma ficha: o servidor caiu no meio do envio, ou o Storage não respondeu na hora de apagar a antiga. Ninguém a vê no app, mas é dado pessoal parado.
+
+1. No SQL Editor, rodar `supabase/production/05_orphan_photos.sql`. Ele só lê, e não mostra envios de menos de um dia. Lista vazia: acabou.
+2. Para cada linha, em Storage → `student-photos`, seguir o caminho (pasta da academia, pasta do aluno, arquivo) e apagar o arquivo. **Nunca por SQL:** a linha some e o arquivo fica.
+3. Rodar de novo: a lista tem de voltar vazia.

@@ -4,7 +4,7 @@
 -- B. Só o dono troca o nome ou o acesso da ficha de quem já aprovou. C. Isolamento e papéis.
 -- D. Foto na academia suspensa: tirar vale, enviar e trocar não.
 begin;
-select plan(46);
+select plan(51);
 
 -- O Storage novo só deixa apagar por SQL com esta chave; a policy é que está em teste.
 select set_config('storage.allow_delete_query', 'true', true);
@@ -187,6 +187,26 @@ insert into paths select v, pg_temp.id('A') || '/' || pg_temp.id('ana') || '/' |
 insert into paths select 'caio', pg_temp.id('A') || '/' || pg_temp.id('caio') || '/' || gen_random_uuid() || '.jpg';
 insert into storage.objects (bucket_id, name) select 'student-photos', path from paths;
 update public.students set photo_path = (select path from paths where name = 'atual') where id = pg_temp.id('ana');
+update public.students set photo_path = (select path from paths where name = 'caio') where id = pg_temp.id('caio');
+-- E. Aluno arquivado (20270101001600): não recebe foto, mas ela pode sair.
+insert into paths select 'arquivado', pg_temp.id('A') || '/' || pg_temp.id('caio') || '/' || gen_random_uuid() || '.jpg';
+insert into storage.objects (bucket_id, name) select 'student-photos', path from paths where name = 'arquivado';
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+select public.set_student_archived(pg_temp.id('caio'), true);
+select throws_ok($$ select public.set_student_photo(pg_temp.id('caio'), (select path from paths where name = 'arquivado')) $$,
+  'P0001', 'student_archived', 'E1: aluno arquivado não recebe foto nova, nem do dono');
+select is((select photo_path from public.students where id = pg_temp.id('caio')), (select path from paths where name = 'caio'),
+  'E2: e a que ele tinha continua');
+select is(public.set_student_photo(pg_temp.id('caio'), null), (select path from paths where name = 'caio'),
+  'E3: tirar a foto do arquivado vale');
+select public.set_student_archived(pg_temp.id('caio'), false);
+select lives_ok($$ select public.set_student_photo(pg_temp.id('caio'), (select path from paths where name = 'arquivado')) $$,
+  'E4: desarquivado, volta a receber');
+reset role;
+select tests.authenticate_as('22222222-2222-4222-8222-222222222222');
+select throws_ok($$ select public.set_student_photo(pg_temp.id('caio'), (select path from paths where name = 'arquivado')) $$,
+  'P0001', 'forbidden', 'E5: o dono de outra academia é recusado pelo papel, sem saber do arquivo');
+reset role;
 update public.students set photo_path = (select path from paths where name = 'caio') where id = pg_temp.id('caio');
 select tests.authenticate_as('99999999-9999-4999-8999-999999999999');
 select public.suspend_academy(pg_temp.id('A'), 'non_payment', null);

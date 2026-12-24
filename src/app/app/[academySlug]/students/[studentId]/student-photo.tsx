@@ -27,10 +27,11 @@ type Props = {
   studentId: string;
   hasPhoto: boolean;
   /**
-   * Menor sem responsável legal: o banco recusa a foto (minor_photo_requires_guardian). A tela
-   * não oferece um envio fadado ao erro; explica o que falta e mantém só a remoção.
+   * O banco recusa a foto de aluno arquivado (student_archived) e de menor sem responsável legal
+   * (minor_photo_requires_guardian). A tela não oferece um envio fadado ao erro; explica o que falta
+   * e mantém só a remoção.
    */
-  uploadBlocked: boolean;
+  uploadBlocked: "archived" | "minor" | null;
   /** Limites vindos do servidor (PHOTO_MAX_BYTES e PHOTO_TYPES), que revalida tudo no envio. */
   maxBytes: number;
   accept: string;
@@ -136,7 +137,9 @@ export function StudentPhotoForm({
         <div className="grid gap-1.5">
           <h3 className="text-sm leading-none font-medium">Foto do aluno</h3>
           <p className="text-muted-foreground text-sm">
-            Para guardar a foto de um menor, vincule antes um responsável legal.
+            {uploadBlocked === "archived"
+              ? "Aluno arquivado não recebe foto nova. Desarquive antes de enviar."
+              : "Para guardar a foto de um menor, vincule antes um responsável legal."}
           </p>
         </div>
         {removeControl ? (

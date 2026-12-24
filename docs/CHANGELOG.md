@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Pontas soltas das fotos
+> 24/12/2026. Migration `20270101001600_archived_student_photo.sql`.
+### Mudou
+- **Aluno arquivado não recebe foto nova**, nem pela ficha: a tela diz para desarquivar antes. Tirar a foto continua valendo.
+### Adicionado
+- **`supabase/production/05_orphan_photos.sql`**: lista as fotos que ficaram guardadas sem dono, sem apagar nada (`docs/OPERATIONS.md`, seção 11).
+
 ## Não lançado — Sprint 11b: desfazer uma importação
 > 24/12/2026. Relatório: `docs/sprints/SPRINT_11B.md`. Migration `20270101001500_undo_student_import.sql`.
 ### Adicionado

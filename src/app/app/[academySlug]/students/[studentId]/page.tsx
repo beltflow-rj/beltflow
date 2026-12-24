@@ -538,13 +538,15 @@ export default async function StudentPage({
             ) : null}
             {canEdit ? (
               <div className="border-border/70 border-t pt-5">
-                {/* Menor sem responsável legal: o banco recusa a foto (minor_photo_requires_guardian),
-                    então a tela não oferece o envio e explica o que falta. */}
+                {/* Arquivado ou menor sem responsável legal: o banco recusa a foto (student_archived e
+                    minor_photo_requires_guardian), então a tela não oferece o envio e diz o que falta. */}
                 <StudentPhotoForm
                   slug={academy.slug}
                   studentId={student.id}
                   hasPhoto={student.photoUrl !== null}
-                  uploadBlocked={minor && !hasLegal}
+                  uploadBlocked={
+                    student.archived ? "archived" : minor && !hasLegal ? "minor" : null
+                  }
                   maxBytes={PHOTO_MAX_BYTES}
                   accept={PHOTO_TYPES.join(",")}
                 />

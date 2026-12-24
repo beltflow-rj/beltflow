@@ -116,6 +116,23 @@ test.describe("foto e assinatura", () => {
         .single();
       const path = before.data!.photo_path!;
 
+      // Arquivada (20270101001600): a ficha diz o que falta, sem oferecer o envio; tirar a foto continua lá.
+      for (const archived of [true, false]) {
+        const { error } = await owner.rpc("set_student_archived", {
+          p_student_id: created.data as string,
+          p_archived: archived,
+        });
+        expect(error, error?.message).toBeNull();
+        await page.goto(ficha);
+        await expect(page.getByText("Aluno arquivado não recebe foto nova.")).toHaveCount(
+          archived ? 1 : 0,
+        );
+        await expect(page.getByRole("button", { name: "Enviar foto" })).toHaveCount(
+          archived ? 0 : 1,
+        );
+        await expect(page.getByRole("button", { name: "Remover foto" })).toBeVisible();
+      }
+
       await suspendAcademy(academy.academyId);
       await page.goto(ficha);
       await expect(photo).toBeVisible();

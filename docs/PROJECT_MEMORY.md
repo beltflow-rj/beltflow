@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 24/12/2026 — PRs #44 a #46 registrados e virada do mês e do ano testada. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 24/12/2026 — Sprint 11 concluída (PR #51) e pontas soltas das fotos. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
@@ -12,7 +12,7 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11a e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #50); 11b no PR seguinte |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #51) |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
@@ -634,3 +634,5 @@
 - **24/12/2026:** o fundador pediu para continuar construindo. Plano da **Sprint 11 (várias fotos de uma vez e desfazer importação)** em `docs/sprints/SPRINT_11_PLAN.md`: **aprovado no mesmo dia com todas as recomendações.**
 - **24/12/2026:** PR #49 mergeado (`8b299fe`). **Sprint 11a construída** (Alunos → Enviar fotos): relatório `docs/sprints/SPRINT_11A.md`. Próxima: **11b, desfazer importação**. Desenho pensado: guardar numa tabela interna quais alunos (e responsáveis novos) vieram de cada importação; uma função com prévia e confirmação, dono e administrador, 7 dias; travar as fichas em ordem de id antes de conferir o uso; `updated_at <> created_at` indica ficha corrigida à mão.
 - **24/12/2026:** PR #50 (Sprint 11a, várias fotos) mergeado (`048e708`), CI verde. **Sprint 11b construída** (desfazer importação): relatório `docs/sprints/SPRINT_11B.md`; o desenho mudou do pensado: sem tabela nova, os alunos são achados pelo instante e pelo motivo do evento de nascimento. Aplicar as migrations pede o banco limpo (`npm run db:reset`). O servidor de teste caiu sozinho mais uma vez, sem nada no registro; com `scripts/watch-server.mjs` a mesma rodada passou inteira.
+- **24/12/2026:** PR #51 (Sprint 11b) mergeado (`5a31631`), CI verde: **Sprint 11 concluída.** Depois, as duas pendências da 11a (branch `feature/photo-loose-ends`): aluno arquivado não recebe foto nova nem pela ficha (`20270101001600_archived_student_photo.sql`; tirar vale), e `supabase/production/05_orphan_photos.sql` lista as fotos sem dono, só leitura, uma vez por mês (`docs/OPERATIONS.md`, seção 11). Números: 4.651 asserções no banco, 1.117 sabotagens que se aplicam (as 18 do grupo da foto pegas aqui), 284 mutações sem escape.
+- **24/12/2026:** proposta da **Sprint 12 (os números de antes)** em `docs/sprints/SPRINT_12_PLAN.md`: a coluna "Antes do BeltFlow" dos Resultados fica quase vazia numa academia nova, porque os números de hoje só existem na folha do mestre. **Espera a aprovação do fundador;** nada construído.
