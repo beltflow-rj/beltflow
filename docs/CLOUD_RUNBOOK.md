@@ -136,6 +136,8 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 8. Proteção das branches (você, no GitHub)
 
+> **Ligada em 23/12/2026** nas duas, também para o dono, sem exigir aprovação de outra pessoa. No dia, só conferir que continua ligada: com o repositório privado, ela depende do GitHub Pro. Falta o Dependabot.
+
 Settings → Branches (ou Rules → Rulesets), para `main` e para `develop`:
 - exigir pull request antes do merge;
 - exigir os checks `Lint, typecheck, unit tests, build` e `Database (migrations + pgTAP RLS tests)` verdes;
