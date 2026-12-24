@@ -30,6 +30,7 @@
 ## Passo a passo
 
 ### 1. Antes de receber qualquer dado
+- [ ] As quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md` cumpridas: produção conferida, cópia restaurada num teste, repositório privado e exclusão ensaiada.
 - [ ] Termo do piloto assinado, já dizendo que a BeltFlow faz o cadastro.
 - [ ] O mestre respondeu **por escrito** que avisou os alunos e os responsáveis, e que tem autorização para as fotos que vai mandar. A importação pede essa confirmação, e você só pode marcar com a resposta dele em mãos.
 - [ ] BitLocker ligado no seu computador (`docs/CLOUD_RUNBOOK.md`, passo 0.8).
@@ -60,7 +61,7 @@
 - [ ] O mestre removeu o seu acesso em **Equipe**. Peça para ele abrir a lista e ver que você saiu.
 - [ ] Você apagou os seus downloads e esvaziou a lixeira do computador.
 - [ ] O mestre apagou da pasta o que ele enviou e usou "Excluir definitivamente" na lixeira do Drive dele. Faça junto com ele, na hora da conferência.
-- [ ] A pasta foi apagada.
+- [ ] Depois que o mestre apagou os dele, você apagou a pasta e usou "Excluir definitivamente" na lixeira do Drive da BeltFlow.
 - [ ] Tempo gasto anotado.
 
 **Depois disso**, aluno novo é com a academia. Se precisar de você de novo, o mestre cria outro convite.
