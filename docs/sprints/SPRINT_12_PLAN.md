@@ -1,6 +1,6 @@
 # Plano da Sprint 12 — Os números de antes
 
-> **Proposta de 24/12/2026. Espera a aprovação do fundador.** Nada foi construído.
+> **Aprovado pelo fundador em 24/12/2026 com todas as recomendações** ("Aprovo com todas"). Relatório: `docs/sprints/SPRINT_12.md`.
 
 **O problema:** a tela Resultados mostra cada número do mês ao lado de "Antes do BeltFlow". Esse "antes" vem do próprio banco, no mês anterior ao começo do uso. Numa academia nova não há nada lá: no piloto, a comparação vai dizer "sem dados" em quase tudo (só as matrículas vindas da planilha com data aparecem). Os números de hoje o mestre dá na conversa, e eles ficam só na folha de papel (`docs/guides/folha-conversa-mestre.pdf`).
 

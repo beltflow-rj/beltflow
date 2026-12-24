@@ -1307,6 +1307,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"reported_baselines": {
+                  Row: {
+                    "academy_id": string,"active_students": number | null,"admin_hours": number | null,"admin_hours_now": number | null,"admin_hours_now_on": string | null,"attendance_rate": number | null,"created_at": string,"delinquency_rate": number | null,"due_count": number | null,"left_students": number | null,"new_enrollments": number | null,"overdue_count": number | null,"period": string | null,"source": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "academy_id": string,"active_students"?: number | null,"admin_hours"?: number | null,"admin_hours_now"?: number | null,"admin_hours_now_on"?: string | null,"attendance_rate"?: number | null,"created_at"?: string,"delinquency_rate"?: number | null,"due_count"?: number | null,"left_students"?: number | null,"new_enrollments"?: number | null,"overdue_count"?: number | null,"period"?: string | null,"source"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "academy_id"?: string,"active_students"?: number | null,"admin_hours"?: number | null,"admin_hours_now"?: number | null,"admin_hours_now_on"?: string | null,"attendance_rate"?: number | null,"created_at"?: string,"delinquency_rate"?: number | null,"due_count"?: number | null,"left_students"?: number | null,"new_enrollments"?: number | null,"overdue_count"?: number | null,"period"?: string | null,"source"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reported_baselines_academy_id_fkey"
+      columns: ["academy_id"]
+isOneToOne: true
+      referencedRelation: "academies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reported_baselines_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"student_declared_belt_dates": {
                   Row: {
                     "academy_id": string,"belt_since": string | null,"created_at": string,"created_by": string | null,"degree_since": string | null,"id": string,"student_id": string,"updated_at": string
@@ -1724,6 +1750,9 @@ isOneToOne: false
 "clear_competition_result":
 { Args: { "p_academy_id": string,"p_entry_id": string }; Returns: undefined
                            },
+"clear_reported_baseline":
+{ Args: { "p_academy_id": string }; Returns: undefined
+                           },
 "close_session":
 { Args: { "p_session_id": string }; Returns: number
                            },
@@ -2084,6 +2113,9 @@ isOneToOne: false
                            },
 "save_platform_settings":
 { Args: { "p_payload": Json }; Returns: undefined
+                           },
+"save_reported_baseline":
+{ Args: { "p_academy_id": string,"p_active_students"?: number,"p_admin_hours"?: number,"p_admin_hours_now"?: number,"p_attendance_rate"?: number,"p_delinquency_rate"?: number,"p_due_count"?: number,"p_left_students"?: number,"p_new_enrollments"?: number,"p_overdue_count"?: number,"p_period"?: string,"p_seen_at"?: string,"p_source"?: string }; Returns: undefined
                            },
 "send_support_message":
 { Args: { "p_academy_id": string,"p_body": string,"p_kind": string,"p_page_path": string }; Returns: string

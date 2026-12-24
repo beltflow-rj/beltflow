@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado — Sprint 12: os números de antes
+> 24/12/2026. Relatório: `docs/sprints/SPRINT_12.md`. Migration `20270101001700_reported_baselines.sql`.
+### Adicionado
+- **Resultados → Números de antes:** a academia informa como ia antes do BeltFlow, e cada número aparece ao lado do medido, sempre como "informado pela academia". Dono e administrador.
+- **Exportação:** `numeros-de-antes.csv`.
+### Mudou
+- **Folha da conversa com o mestre:** pede também quantas mensalidades venceram no mês.
+- **Histórico:** número com casa decimal aparece com vírgula.
+
 ## Não lançado — Pontas soltas das fotos
 > 24/12/2026. Migration `20270101001600_archived_student_photo.sql`.
 ### Mudou

@@ -72,6 +72,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001300_photo_removal_and_approver_name.sql",
   "supabase/migrations/20270101001400_erase_academy.sql",
   "supabase/migrations/20270101001600_archived_student_photo.sql",
+  "supabase/migrations/20270101001700_reported_baselines.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -126,6 +127,7 @@ const MIGRATIONS = [
 // recria import_students (M62, M68, M77 a M79); SQLINV, os RPCs da mensalidade (F01, F02); SQLPRIV, os
 // conversão (L04); SQLGRAD, step_criteria (G32). SQLPHOTO recria
 // certificate_candidates (C12). SQLERASE recria os guardas (G20). SQLARCH recria set_student_photo (C25).
+// SQLBASE (Sprint 12) cria os números de antes (N01 a N03) e recria a exportação.
 const [
   SQL,
   SQL04,
@@ -171,6 +173,7 @@ const [
   SQLPHOTO,
   SQLERASE,
   SQLARCH,
+  SQLBASE,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -648,6 +651,24 @@ const MUTATIONS = [
     SQLPHOTO,
     "begin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if p_from is null",
     "begin\n  perform private.require_read_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if p_from is null",
+  ],
+  [
+    "N01 o professor grava os números de antes",
+    SQLBASE,
+    "begin\n  perform private.require_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);\n  if num_nonnulls(",
+    "begin\n  perform private.require_role(p_academy_id, array['owner', 'admin', 'instructor']::public.academy_role[]);\n  if num_nonnulls(",
+  ],
+  [
+    "N02 a tela dos números de antes só para o dono",
+    ROLES,
+    "editReportedBaseline: (r: AcademyRole) => MANAGERS.includes(r)",
+    'editReportedBaseline: (r: AcademyRole) => r === "owner"',
+  ],
+  [
+    "N03 o Histórico mostra o id de quem informou",
+    SQLBASE,
+    "('reported_baselines', 'updated_by', 'Alterado por', false, false, 'text', null),",
+    "('reported_baselines', 'updated_by', 'Alterado por', true, true, 'text', null),",
   ],
   [
     "C25 a suspensa também troca a foto",
@@ -1773,7 +1794,7 @@ const MUTATIONS = [
   // exportação ao admin tem de ser pego pela comparação com can.exportAcademyData.
   [
     "M73 o admin exporta os dados da academia",
-    SQL10A,
+    SQLBASE,
     "perform private.require_unguarded_role(p_academy_id, array['owner']::public.academy_role[]);",
     "perform private.require_unguarded_role(p_academy_id, array['owner', 'admin']::public.academy_role[]);",
   ],

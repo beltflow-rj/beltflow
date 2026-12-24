@@ -23,6 +23,7 @@ import {
   type MetricResult,
   type ResultMetric,
 } from "@/lib/actions/metrics";
+import { REPORTED_LABEL, type ReportedValue } from "@/lib/actions/reported-baseline";
 
 import { hasMetricValue, hasValueBeforeStart, monthTitle, windowText } from "./view";
 
@@ -43,7 +44,8 @@ const ICONS: Record<ResultMetric, { icon: ReactNode; tone: StatTone }> = {
  * "Como é calculado" que abre e fecha (o cartão não vira uma página de texto). Com a linha de base,
  * o mesmo número do mês de antes do BeltFlow ao lado. Nos meses de antes, ao lado ou aberto, o
  * indicador sem registro diz "sem dados", nunca zero. "Ver os registros" abre a lista exata que forma
- * o número. Nenhuma cor diz "melhorou": a comparação é só lado a lado.
+ * o número. O que a academia informou (`reported`, Sprint 12) vai em linha própria, com esse rótulo: nunca toma o
+ * lugar do medido; só dispensa o "sem dados". Nenhuma cor diz "melhorou": a comparação é só lado a lado.
  */
 export function MetricCard({
   result,
@@ -51,6 +53,7 @@ export function MetricCard({
   rowsHref,
   inProgress = false,
   beforeStart = false,
+  reported = null,
 }: {
   /** `dataPurged`: os avisos do mês já passaram da guarda de 13 meses (getResults). */
   result: MetricResult & { dataPurged?: boolean };
@@ -60,12 +63,18 @@ export function MetricCard({
   beforeStart?: boolean;
   /** O mesmo indicador no mês da linha de base (mês anterior ao início do piloto). */
   baseline?: { month: string; result: MetricResult | null } | null;
+  /** O número de antes informado pela academia, com o período e a origem que ela deu. */
+  reported?: (ReportedValue & { period: string | null; source: string | null }) | null;
   rowsHref: string;
 }) {
   const info = METRIC_INFO[result.metric];
   const { icon, tone } = ICONS[result.metric];
   const noRecord = beforeStart && !hasValueBeforeStart(result);
   const detail = noRecord ? "Nada registrado no BeltFlow neste mês." : formatMetricDetail(result);
+  const measuredBefore =
+    baseline?.result && hasValueBeforeStart(baseline.result)
+      ? formatMetricValue(baseline.result)
+      : null;
   const headingId = `metrica-${result.metric}`;
   const period = `${windowText(result.windowStart, result.windowEnd)}${inProgress ? " (mês em andamento)" : ""}. ${info.window}`;
   // No bloco que abre e fecha, o título "Como é calculado" já está no botão: o termo fica só para
@@ -117,18 +126,36 @@ export function MetricCard({
         ) : null}
       </div>
 
-      {baseline ? (
+      {baseline && (measuredBefore !== null || !reported) ? (
         <dl className="bg-muted/60 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-sm">
           <dt className="text-muted-foreground">Antes do BeltFlow</dt>
           <dd className="font-bold tabular-nums">
-            {baseline.result && hasValueBeforeStart(baseline.result)
-              ? formatMetricValue(baseline.result)
-              : "sem dados"}
+            {measuredBefore ?? "sem dados"}
             <span className="text-muted-foreground font-normal">
               {" "}
               ({monthTitle(baseline.month).toLocaleLowerCase("pt-BR")})
             </span>
           </dd>
+        </dl>
+      ) : null}
+      {reported ? (
+        <dl
+          data-reported={result.metric}
+          className="border-border grid gap-0.5 rounded-xl border border-dashed px-3 py-2 text-sm"
+        >
+          <dt className="text-muted-foreground">{REPORTED_LABEL}</dt>
+          <dd className="min-w-0 font-bold wrap-anywhere tabular-nums">
+            {reported.value}
+            {reported.period ? (
+              <span className="text-muted-foreground font-normal"> ({reported.period})</span>
+            ) : null}
+          </dd>
+          {reported.detail ? (
+            <dd className="text-muted-foreground text-pretty">{reported.detail}</dd>
+          ) : null}
+          {reported.source ? (
+            <dd className="text-muted-foreground wrap-anywhere">De onde saiu: {reported.source}</dd>
+          ) : null}
         </dl>
       ) : null}
 

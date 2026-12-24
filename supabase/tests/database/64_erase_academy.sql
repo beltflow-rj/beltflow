@@ -101,6 +101,7 @@ begin
   insert into public.academy_sites (academy_id, headline, privacy_text_version) values (v_a, p_mark || ' site', 'v1');
   insert into public.student_imports (academy_id, created_count, inactive_minor_count, skipped_count, error_count, notice_version) values (v_a, 1, 0, 0, 0, 'v1');
   insert into public.data_exports (academy_id, exported_by) values (v_a, v_owner);
+  insert into public.reported_baselines (academy_id, source, new_enrollments) values (v_a, p_mark || ' caderno', 1);
   insert into private.action_rate_limits (bucket, key, window_start, count) values ('invitation', v_a, now(), 1)
     on conflict do nothing;
   insert into storage.objects (bucket_id, name) values

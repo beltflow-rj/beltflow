@@ -241,6 +241,7 @@ Só pagamento **manual**: não há intermediador de pagamento, cartão, boleto n
 | Arquivo exportado (.zip) | Não fica no servidor: é gerado na hora e baixado pelo Dono | Alunos, responsáveis, interessados, equipe | Portabilidade e saída da academia (LGPD) | Só o Dono | Direito do titular / execução de contrato | Fora da BeltFlow, sob a guarda da academia | O que vai e o que não vai está em 4.14 |
 | Registro da exportação (quem e quando) | `data_exports` | Dono | Histórico e limite de 3 por hora | Dono | Legítimo interesse | Imutável | — |
 | Mensagens do "Fale com a BeltFlow" (tipo, texto livre até 2000, página de origem, situação) | `support_messages` | Pessoa da equipe da academia | Suporte e feedback do piloto | O autor vê as próprias; a Equipe BeltFlow vê todas, com o nome e o **e-mail de acesso** do autor para responder. O Dono não vê as dos outros | Legítimo interesse / execução de contrato | Sem prazo definido ainda (definir com o advogado) | A tela diz "Não escreva dados de alunos aqui. Nada de nome completo, telefone, documento ou saúde."; o texto livre pode conter mesmo assim. A página de origem pode trazer o código de uma ficha |
+| Números de antes do BeltFlow (frequência, inadimplência, alunos ativos, saídas, matrículas e horas de administração, em totais), com o período e a origem em texto livre curto | `reported_baselines` | Pessoa da equipe que informou | Comparar os resultados da academia | Dono e Admin | Legítimo interesse | Enquanto a academia usar; o Dono ou o Admin apaga na tela | Só totais; a tela pede para não escrever nomes de alunos na origem. O texto livre aparece no histórico só como alterado |
 | Primeiros passos dispensados | `onboarding_dismissals` | Pessoa da equipe | Preferência de tela | A própria pessoa | Legítimo interesse | Enquanto a conta existir | — |
 | Contadores do limite de tentativas | `private.action_rate_limits` | Academia ou pessoa (só o código) | Segurança | Ninguém pela API | Legítimo interesse | A última contagem de cada academia ou pessoa fica até o próximo uso | Sem IP |
 
@@ -368,6 +369,7 @@ As 59 tabelas do banco da BeltFlow, para o advogado ver que cada uma foi olhada.
 | `portal_invitations` | E-mail do cadastro, conta que aceitou, versão dos termos, quem criou e quem revogou | Dono, Admin e Prof., sem o código do convite | Sim, sem o código | 4.10b |
 | `profiles` | Nome de quem tem conta | A própria pessoa e os colegas de equipe | Não | 4.1 |
 | `public_rate_limits` | Código do IP do visitante | Ninguém | Não | 4.10c |
+| `reported_baselines` | Quem informou, e a origem dos números em texto livre | Dono e Admin | Sim | 4.10g |
 | `student_guardians` | Quem é responsável por quem, parentesco, quem vinculou e quem conferiu | Membros | Sim | 4.5 e 4.10b |
 | `student_declared_belt_dates` | Datas da faixa e do grau declarados, autor | Dono, Admin e Prof. | Sim | 4.4 |
 | `student_imports` | Quem importou, com as contagens | Dono e Admin | Sim | 4.10g |

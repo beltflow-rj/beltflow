@@ -221,7 +221,7 @@ describe("buildAcademyExport", () => {
     expect(fileText(built.zip, EXPORT_README_FILE)).toContain(
       "Data da exportação: 19/12/2026, 23:30 (horário de Brasília)",
     );
-    expect(fileTimes(built.zip)).toEqual(Array(11).fill("19/12/2026, 23:30"));
+    expect(fileTimes(built.zip)).toEqual(Array(12).fill("19/12/2026, 23:30"));
   });
 
   it.each([
@@ -339,7 +339,11 @@ describe.skipIf(exportSql === null)("colunas do banco", () => {
 
   it.each(EXPORT_SUBJECTS)("%s: o nome vem primeiro e os identificadores no fim", (subject) => {
     const columns = EXPORT_SUBJECT_COLUMNS[subject];
-    // Os vínculos só têm os identificadores do aluno e do responsável, sem nome.
+    // Os vínculos só têm os identificadores do aluno e do responsável; os números de antes são da academia inteira.
+    if (subject === "reported_baselines") {
+      expect(columns.some((key) => /(^|_)(id|name)$/.test(key))).toBe(false);
+      return;
+    }
     if (subject !== "student_guardians") expect(columns[0]).toMatch(/^(full_|student_)?name$/);
     const firstId = columns.findIndex((key) => /(^|_)id$/.test(key));
     expect(columns.slice(firstId).every((key) => /(^|_)id$/.test(key))).toBe(true);

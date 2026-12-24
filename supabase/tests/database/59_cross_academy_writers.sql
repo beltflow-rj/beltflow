@@ -226,6 +226,7 @@ insert into tested_elsewhere values
   ('update_student', '06_students_isolation'), ('create_and_link_guardian', '10_guardian_create_and_link'),
   ('set_student_photo', '11_security_hardening'), ('import_students', '42_student_import'),
   ('undo_student_import', '65_undo_student_import'),
+  ('save_reported_baseline', '66_reported_baselines'), ('clear_reported_baseline', '66_reported_baselines'),
   ('cancel_session', '12_classes_isolation'), ('close_session', '12_classes_isolation'),
   ('enroll_student', '12_classes_isolation'), ('open_session', '12_classes_isolation'),
   ('record_attendance', '12_classes_isolation'), ('save_class', '12_classes_isolation'),

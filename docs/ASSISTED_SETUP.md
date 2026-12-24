@@ -44,7 +44,8 @@
 5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
-8. Anote quanto tempo levou cada parte.
+8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio.
+9. Anote quanto tempo levou cada parte.
 
 ### 3. Junto com o mestre, na conta dele
 1. **Professores:** conferir a grafia do nome, a faixa e o grau dele e de quem mais aprova graduação, e ligar cada ficha ao acesso ao painel. Sem isso ele não confirma faixa. A dos outros aprovadores é ligada depois que eles aceitarem o convite.

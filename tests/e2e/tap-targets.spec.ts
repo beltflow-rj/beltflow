@@ -277,6 +277,7 @@ test("app da academia: dono", async ({ page }) => {
     `${DEMO_BASE}/actions`,
     ...(alert ? [alert] : []),
     `${DEMO_BASE}/results`,
+    `${DEMO_BASE}/results/before`,
     ...(metric ? [metric] : []),
     `${DEMO_BASE}/championships`,
     `${DEMO_BASE}/championships/new`,
