@@ -23,6 +23,9 @@ export const resultsMonthPath = (slug: string, month?: string) =>
 export const resultRowsPath = (slug: string, metric: ResultMetric, month: string, page = 1) =>
   `/app/${slug}/results/${metric}?month=${month.slice(0, 7)}${page > 1 ? `&page=${page}` : ""}`;
 
+/** A folha dos números de antes (Sprint 12). */
+export const baselinePath = (slug: string) => `/app/${slug}/results/before`;
+
 /** O primeiro dia do mês de uma data AAAA-MM-DD ("2026-12-20" → "2026-12-01"). */
 export function monthOf(isoDate: string): string {
   return `${isoDate.slice(0, 7)}-01`;

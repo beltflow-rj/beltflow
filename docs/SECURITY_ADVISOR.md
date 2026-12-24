@@ -1,6 +1,6 @@
 # O que o Security Advisor do Supabase deve mostrar
 
-> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001600`.
+> **Arquivo gerado**, não edite à mão: `node scripts/security-advisor.mjs --write`, com o banco local em dia. Banco até a migration `20270101001700`.
 > **Para que serve:** no dia da subida, o painel lista mais de cem avisos. Quase todos são o desenho do app. O que importa é um nome **fora** desta lista. Como comparar: `docs/CLOUD_RUNBOOK.md`, passo 2.6.
 
 ## Função aberta a quem não entrou: 1
@@ -9,7 +9,7 @@ Aviso `anon_security_definer_function_executable`. Só o site público da academ
 
 - `public.public_site(p_slug text)`
 
-## Funções abertas a quem entrou: 155
+## Funções abertas a quem entrou: 157
 
 Aviso `authenticated_security_definer_function_executable`. São as portas do app. Cada uma confere por dentro quem chamou, a academia e o papel, e tem teste negativo no pgTAP.
 
@@ -39,6 +39,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.change_member_role(p_membership_id uuid, p_role public.academy_role)`
 - `public.change_student_status(p_student_id uuid, p_to public.student_status, p_reason text)`
 - `public.clear_competition_result(p_academy_id uuid, p_entry_id uuid)`
+- `public.clear_reported_baseline(p_academy_id uuid)`
 - `public.close_session(p_session_id uuid)`
 - `public.confirm_starting_belt(p_student_id uuid, p_level_id uuid, p_degree smallint, p_belt_since date, p_degree_since date, p_prior_kids_belt public.belt_color, p_notes text, p_justification text)`
 - `public.confirm_starting_belts(p_academy_id uuid, p_rows jsonb)`
@@ -131,6 +132,7 @@ Aviso `authenticated_security_definer_function_executable`. São as portas do ap
 - `public.save_message_template(p_academy_id uuid, p_kind text, p_body text)`
 - `public.save_platform_plan(p_code text, p_payload jsonb)`
 - `public.save_platform_settings(p_payload jsonb)`
+- `public.save_reported_baseline(p_academy_id uuid, p_period text, p_source text, p_attendance_rate numeric, p_delinquency_rate numeric, p_overdue_count integer, p_due_count integer, p_new_enrollments integer, p_active_students integer, p_left_students integer, p_admin_hours numeric, p_admin_hours_now numeric, p_seen_at timestamp with time zone)`
 - `public.send_support_message(p_academy_id uuid, p_kind text, p_body text, p_page_path text)`
 - `public.set_academy_plan(p_academy_id uuid, p_plan_id uuid, p_reason text)`
 - `public.set_class_archived(p_class_id uuid, p_archived boolean)`

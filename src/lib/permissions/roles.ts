@@ -121,6 +121,8 @@ export const can = {
   exportAcademyData: (r: AcademyRole) => r === "owner",
   sendSupportMessage: (r: AcademyRole) => EVERY_ROLE.includes(r),
   seeOnboarding: (r: AcademyRole) => MANAGERS.includes(r),
+  // Sprint 12 (D-S12-2): save_reported_baseline, clear_reported_baseline e a leitura da tabela (RLS).
+  editReportedBaseline: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */

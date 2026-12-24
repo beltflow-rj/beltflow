@@ -96,6 +96,8 @@ insert into public.attendance (academy_id, session_id, student_id, status) value
 update public.students set photo_path = pg_temp.id('A') || '/' || pg_temp.id('adult_A') || '/foto-secreta.jpg'
 where id = pg_temp.id('adult_A');
 
+insert into public.reported_baselines (academy_id, new_enrollments) values (pg_temp.id('A'), 5), (pg_temp.id('B'), 9);
+
 create temporary table out (name text primary key, data jsonb) on commit drop;
 grant all on out to authenticated;
 
@@ -107,11 +109,11 @@ insert into out select 'A', public.export_academy_data(pg_temp.id('A'));
 reset role;
 select is((select array_agg(k order by k) from out, jsonb_object_keys(data) k where name = 'A'),
   array['attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'meta', 'payments',
-        'student_guardians', 'students'],
+        'reported_baselines', 'student_guardians', 'students'],
   'A1: um array por assunto (e o meta com a academia e a data)');
 select is((select array_agg(k order by k) from out, jsonb_each(data) e(k, v) where name = 'A' and k <> 'meta' and jsonb_typeof(v) = 'array'),
   array['attendance', 'certificates', 'classes', 'graduations', 'guardians', 'invoices', 'leads', 'payments',
-        'student_guardians', 'students'], 'A2: todo assunto é um array de linhas');
+        'reported_baselines', 'student_guardians', 'students'], 'A2: todo assunto é um array de linhas');
 select is((select data -> 'meta' ->> 'academy_slug' from out where name = 'A'), 'exp-a', 'A3: o meta diz a academia');
 -- Linha a linha: os ids exportados são exatamente os da A.
 select set_eq($$ select (r ->> 'id')::uuid from out, jsonb_array_elements(data -> 'students') r where name = 'A' $$,

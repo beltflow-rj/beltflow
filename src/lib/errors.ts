@@ -252,6 +252,12 @@ const DB_ERROR_MESSAGES: Record<string, string> = {
     "Revise a configuração: dias de 1 a 90, horas de 1 a 168, percentual de 10 a 90, semanas de 2 a 12 e início do piloto até hoje.",
   message_template_invalid:
     "Revise o modelo: até 500 caracteres, sem caracteres especiais invisíveis.",
+  // Sprint 12: os números de antes. A tela confere antes; isto é para quando algo escapa.
+  baseline_changed:
+    "Outra pessoa mudou estes números enquanto a página estava aberta. Recarregue para ver os de agora.",
+  baseline_empty: "Preencha pelo menos um número.",
+  baseline_invalid:
+    "Revise os números: porcentagem de 0 a 100, horas de 0 a 168, e a parte nunca maior que o total.",
   results_invalid_month: "Escolha um mês válido.",
   results_invalid_metric: "Indicador desconhecido. Atualize a página.",
   // Sprint 08b — campeonatos (20261229000100_championships.sql)

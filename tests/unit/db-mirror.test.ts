@@ -1504,6 +1504,9 @@ describe("regras das RPCs = regras do TypeScript", () => {
     import_students: "importStudents",
     // Sprint 11b (D-S11-4): quem importa desfaz.
     undo_student_import: "importStudents",
+    // Sprint 12 (D-S12-2): os números de antes, dono e admin.
+    save_reported_baseline: "editReportedBaseline",
+    clear_reported_baseline: "editReportedBaseline",
     // Exportar os dados da academia: só o dono (também na suspensa).
     export_academy_data: "exportAcademyData",
     // Fale com a BeltFlow: qualquer membro ativo manda e vê as próprias mensagens.

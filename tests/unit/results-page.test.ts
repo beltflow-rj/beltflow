@@ -17,6 +17,7 @@ const ACADEMY_ID = "11111111-0000-4000-8000-000000000001";
 const mocks = vi.hoisted(() => ({
   pilotStartedOn: null as string | null,
   byMonth: new Map<string, unknown[]>(),
+  informed: null as unknown,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -36,6 +37,9 @@ vi.mock("@/lib/data/students", () => ({
 }));
 vi.mock("@/lib/data/actions", () => ({
   getAlertSettings: async () => ({ pilotStartedOn: mocks.pilotStartedOn }),
+}));
+vi.mock("@/lib/data/reported-baseline", () => ({
+  getReportedBaseline: async () => mocks.informed,
 }));
 vi.mock("@/lib/data/results", () => ({
   getResults: async (_academyId: string, month: string) => mocks.byMonth.get(month) ?? [],
@@ -83,6 +87,7 @@ const label = (metric: ResultMetric) => METRIC_INFO[metric].label;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-10T15:00:00Z") });
   mocks.pilotStartedOn = "2027-01-11";
+  mocks.informed = null;
   mocks.byMonth = new Map([
     ["2026-12-01", monthOf("2026-12")],
     ["2027-01-01", monthOf("2027-01")],
@@ -125,6 +130,64 @@ describe("ao lado de cada número, o mês de antes do BeltFlow", () => {
       "Avaliações realizadas 0 Nenhuma graduação aprovada no mês.",
     );
     expect(seen.paid_after_reminder).toContain("Recebido após lembrete R$ 0,00");
+  });
+});
+
+describe("os números informados pela academia (Sprint 12)", () => {
+  const informed = {
+    updatedAt: "2027-01-20T12:00:00+00:00",
+    period: "novembro de 2026",
+    source: null,
+    attendanceRate: 62.5,
+    delinquencyRate: null,
+    overdueCount: null,
+    dueCount: null,
+    newEnrollments: 5,
+    activeStudents: null,
+    leftStudents: null,
+    adminHours: 10,
+    adminHoursNow: null,
+    adminHoursNowOn: null,
+  };
+  const REPORTED = "Antes, informado pela academia";
+
+  it("sem medida de antes, aparece o informado no lugar do sem dados, com o rótulo e o período", async () => {
+    mocks.informed = informed;
+    const seen = await cards("2027-01");
+    expect(seen.attendance_rate).toContain(`${REPORTED} 62,5% (novembro de 2026)`);
+    expect(seen.attendance_rate).not.toContain("Antes do BeltFlow sem dados");
+    expect(seen.retention).toContain("Antes do BeltFlow sem dados");
+    expect(seen.retention).not.toContain(REPORTED);
+  });
+
+  it("com os dois, o medido continua como estava, e o informado vai separado", async () => {
+    mocks.informed = informed;
+    mocks.byMonth.set("2026-12-01", monthOf("2026-12", { new_enrollments: { numerator: 3 } }));
+    const seen = await cards("2027-01");
+    expect(seen.new_enrollments).toContain(
+      `Antes do BeltFlow 3 (dezembro de 2026) ${REPORTED} 5 (novembro de 2026)`,
+    );
+  });
+
+  it("o número do mês não muda", async () => {
+    mocks.informed = informed;
+    expect((await cards("2027-01")).new_enrollments).toContain("Novas matrículas 0 ");
+  });
+
+  it("abrindo um mês de antes, o informado não aparece como se fosse dele", async () => {
+    mocks.informed = informed;
+    for (const text of Object.values(await cards("2026-12"))) expect(text).not.toContain(REPORTED);
+  });
+
+  it("sem a data de início também vale: é de antes do mesmo jeito", async () => {
+    mocks.informed = informed;
+    mocks.pilotStartedOn = null;
+    expect((await cards("2027-01")).attendance_rate).toContain(`${REPORTED} 62,5%`);
+  });
+
+  it("diz de onde o número saiu, quando a academia contou", async () => {
+    mocks.informed = { ...informed, source: "caderno do mestre" };
+    expect((await cards("2027-01")).attendance_rate).toContain("De onde saiu: caderno do mestre");
   });
 });
 

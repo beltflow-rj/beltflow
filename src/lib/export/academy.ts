@@ -22,6 +22,7 @@ export const EXPORT_SUBJECTS = [
   "payments",
   "certificates",
   "leads",
+  "reported_baselines",
 ] as const;
 export type ExportSubject = (typeof EXPORT_SUBJECTS)[number];
 
@@ -52,6 +53,10 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
     description: "Lista dos certificados emitidos (número, aluno, data e tipo; sem os PDFs).",
   },
   leads: { file: "interessados.csv", description: "Interessados e a etapa de cada um." },
+  reported_baselines: {
+    file: "numeros-de-antes.csv",
+    description: "Os números de antes do BeltFlow, informados pela academia.",
+  },
 };
 
 /**
@@ -215,6 +220,18 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   suspected_spam: "Suspeita de spam",
   converted_student_id: "Aluno criado",
   anonymized_at: "Anonimizado em",
+  period: "De quando são os números",
+  attendance_rate: "Frequência (%)",
+  delinquency_rate: "Inadimplência (%)",
+  overdue_count: "Mensalidades sem pagar",
+  due_count: "Mensalidades que venceram",
+  new_enrollments: "Matrículas novas por mês",
+  active_students: "Alunos ativos",
+  left_students: "Alunos que saíram por mês",
+  admin_hours: "Horas de administração por semana (antes)",
+  admin_hours_now: "Horas de administração por semana (com o BeltFlow)",
+  admin_hours_now_on: "Horas com o BeltFlow informadas em",
+  updated_at: "Atualizado em",
 };
 
 /**
@@ -317,6 +334,21 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "invoice_id",
     "id",
   ],
+  reported_baselines: [
+    "period",
+    "source",
+    "attendance_rate",
+    "delinquency_rate",
+    "overdue_count",
+    "due_count",
+    "new_enrollments",
+    "active_students",
+    "left_students",
+    "admin_hours",
+    "admin_hours_now",
+    "admin_hours_now_on",
+    "updated_at",
+  ],
   certificates: [
     "student_name",
     "number",
@@ -390,6 +422,9 @@ export function centsToReais(cents: number): string {
  * no horário de Brasília, a competência em mm/aaaa e os centavos em reais ("150,00").
  */
 export function exportValue(key: string, value: unknown): unknown {
+  // Porcentagens e horas informadas (Sprint 12): a planilha em português só lê o decimal com vírgula.
+  if (typeof value === "number" && /(_rate|^admin_hours|^admin_hours_now)$/.test(key))
+    return String(value).replace(".", ",");
   if (/_cents$/.test(key)) {
     const cents = typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : value;
     return typeof cents === "number" && Number.isFinite(cents) ? centsToReais(cents) : value;
