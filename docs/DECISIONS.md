@@ -752,3 +752,18 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | N4 | Chamada aberta confere o banco a cada 45 s, por uma leitura à parte (`GET .../marks`), e não por `router.refresh()` | Com a rede ruim do tatame, o refresh que falha recarrega a aba e pode perder marcação |
 | N5 | A lista "Sem passo à frente" só mostra o aluno e o ano da passagem para o adulto | O sistema não sugere nem decide promoção |
 | N6 | O 55 entra sozinho no WhatsApp do site; começar com "+" diz que o DDI já está lá | O link abria a conversa com outro número |
+
+## Sprint 14 — Mural de recados (24/12/2026, tomadas sem o fundador, que pediu para seguir construindo; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| M1 | O nome é **Mural**, e cada item é um **recado** | "Aviso" já é o nome dos itens de Ações |
+| M2 | Só dono e administrador escrevem; professor e financeiro leem | Fala em nome da academia |
+| M3 | Todo recado tem fim: 7 dias por padrão, até 90 | Mural velho ninguém lê |
+| M4 | Só no app: nada sai por e-mail, notificação nem WhatsApp automático | Mensagem em massa pede consentimento e canal próprios |
+| M5 | A tela pede para não escrever nome, dinheiro nem saúde de ninguém | Todos os alunos leem, e o texto fica no histórico |
+| M6 | Não mostra quem leu | Seria mais um dado sobre o aluno, sem uso combinado com o mestre |
+| M7 | No portal, os recados vêm antes da mensalidade. Do comprido aparece só o começo, com "Ler o recado inteiro" | "Sábado não tem treino" perde o sentido se ninguém vir. **Custo:** com recado valendo, a mensalidade pode sair da primeira tela no celular (critério P8 da Sprint 07) |
+| M8 | Termos do portal em versão provisória nova (`provisorio-4`), que cita os recados | A versão anterior dizia que o portal só mostra treinos e "nada de outros alunos". O advogado revisa o texto junto com o resto |
+
+## WhatsApp automático: em stand-by (24/12/2026)
+O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.

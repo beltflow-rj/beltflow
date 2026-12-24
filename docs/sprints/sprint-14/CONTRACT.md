@@ -16,6 +16,7 @@
 - Menu: **Mural**, no grupo Academia, depois de Frequência.
 - Portal: `src/app/portal/[academySlug]/recados/page.tsx` e o bloco "Recados da academia" no alto do Início, logo depois do destaque, com até 3 e "Ver todos". Sem recado, o bloco não aparece. Se a leitura falhar, o resto do Início continua.
 - Arquivo da exportação: `recados.csv`.
+- **Mudou na revisão:** no Início, o recado com mais de quatro linhas de celular aparece cortado, com "Ler o recado inteiro", que leva a ele na página (`#recado-<id>`). A página mostra sempre inteiro. Cada recado diz também até quando vale.
 
 ## Tipos do app
 ```ts

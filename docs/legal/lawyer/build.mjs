@@ -80,7 +80,9 @@ ${paragraphs(current.termsOfUse.paragraphs)}
 ### ${current.privacyPolicy.title}
 
 ${paragraphs(current.privacyPolicy.paragraphs)}
-**Dúvida:** o texto não cita o IP e o navegador, que o serviço de login pode guardar.
+**Dúvidas:**
+- o texto não cita o IP e o navegador, que o serviço de login pode guardar;
+- o portal mostra recados que a academia escreve em texto livre, para todos ou para uma turma. A tela pede para não citar ninguém, mas um recado pode falar de outro aluno ("parabéns ao Fulano"). A frase "o texto dos recados é da academia" basta?
 
 ## 2. Ciência no cadastro do aluno
 

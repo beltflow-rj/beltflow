@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado — Sprint 14: Mural de recados
+> 24/12/2026. Relatório: `docs/sprints/SPRINT_14.md`. Migration `20270101001900_announcements.sql`.
+### Adicionado
+- **Mural:** a academia escreve recados para todos ou para turmas escolhidas, com data para sair do ar. O aluno e o responsável leem no Início do portal.
+- **Copiar para o WhatsApp:** o texto pronto para colar no grupo da turma.
+- **Exportação:** `recados.csv`.
+### Mudou
+- **Planilha de alunos fictícios:** telefones com DDD 20, que não existe. Os de antes, com (21), podiam ser de alguém.
+
 ## Não lançado — Correções do ensaio
 > 24/12/2026. Relatório: `docs/sprints/REHEARSAL_24_12.md`. Migration `20270101001800_rehearsal_fixes.sql`.
 ### Corrigido

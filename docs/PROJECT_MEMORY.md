@@ -2,24 +2,27 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 24/12/2026 — **app no ar no ambiente de teste** (só dados fictícios) e Sprint 13 (três versões visuais) concluída; contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito, com a verificação em duas etapas ligada em todas menos no GitHub. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 24/12/2026 — **app no ar no ambiente de teste** (só dados fictícios), 40 problemas do ensaio corrigidos e Sprint 14 (Mural de recados) construída; contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito, com a verificação em duas etapas ligada em todas menos no GitHub. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
 ## 0. Onde paramos (leia primeiro) — 24/12/2026
 
-**Em uma frase:** o sistema está pronto para o piloto e só roda no computador; falta colocá-lo na nuvem, com o fundador.
+**Em uma frase:** o sistema está pronto para o piloto e está no ar só para teste, com dados fictícios; falta a subida de verdade, com o fundador.
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #57), inclusive as Sprints 12 e 13 |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #58), inclusive as Sprints 12 e 13 e as correções do ensaio. **Sprint 14 (Mural de recados)** no PR #59 |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
-| Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
+| Decisões para confirmar | **N1 a N6** (ensaio do app) e **M1 a M8** (Mural), em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
+| Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
 | Depois do piloto | 09b (pagamento online) |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
 
-**Em andamento:** o PR #42 (merge `2492022`) trouxe a proposta do **app no ar para o fundador testar** (`docs/TEST_ENVIRONMENT.md`): prévia do `develop` na Vercel gratuita e `beltflow-dev` no Supabase gratuito, só com dados fictícios, sem domínio nem Resend. Ele decidiu ficar com a Vercel, mas **adiou publicar**. Antes, quer **levar o repositório para uma conta da BeltFlow** (`docs/GITHUB_TRANSFER.md`): **transferido em 23/12/2026 para `beltflow-rj`** (gratuita por enquanto), com as branches e os 42 PRs, e este computador já usa a conta nova. O primeiro PR lá, o #43 (merge `a03abbe`), passou no CI, e o check "Vercel" externo não apareceu mais. **`main` e `develop` estão protegidos:** só entram por PR com os dois checks verdes, também para o dono, sem force-push nem exclusão. O fundador removeu a `vertionstack-art` do repositório: só a `beltflow-rj` tem acesso. Falta, antes dos dados reais, assinar o Pro e tornar privado. Registrado no PR #44. O pacote do advogado está completo e atualizado: falta o fundador mandar.
+**App de teste:** cada merge no `develop` publica a prévia na Vercel, com o banco `beltflow-dev`. **Migration nova pede aplicar nele antes do merge, com o "pode" do fundador** (`docs/TEST_ENVIRONMENT.md`). Já tem uma academia, ainda sem alunos. O roteiro para ele testar é o `docs/TEST_SCRIPT.md`; em 24/12 pediu para seguir construindo e testar depois.
+
+**Repositório:** `beltflow-rj/beltflow`, público e gratuito por enquanto. `main` e `develop` só aceitam PR com os dois checks verdes, sem force-push nem exclusão. Antes de dado real: GitHub Pro, repositório privado e a verificação em duas etapas do GitHub. O pacote do advogado está completo; falta o fundador mandar.
 
 **Autorização (mudou em 23/12/2026):** push, PR, Auto-fix e merge no `develop` são feitos sem pedir, com os dois checks verdes. O `main`, o deploy, a nuvem, apagar, acessos, gastos e decisões de produto continuam com o "pode" do fundador. Texto completo no `CLAUDE.md`.
 
@@ -38,7 +41,7 @@
 
 - **Fora do Git, de propósito:** `.impeccable/`, `brand/social/BeltFlow_Social/`, `.env.local` e `backups/`. Nunca adicionar.
 - **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`.
-- **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 6 minutos) e `Database` (uns 9, com as 1.036 sabotagens em paralelo desde o PR #31). O check "Vercel" é, desde 24/12/2026, do projeto da própria BeltFlow: falha até as variáveis entrarem na Vercel (`docs/TEST_ENVIRONMENT.md`) e não impede o merge.
+- **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 7 minutos) e `Database` (uns 12, com as sabotagens em paralelo). O check "Vercel" é o da prévia da BeltFlow; não impede o merge.
 - **Merge:** `gh pr merge N --merge --match-head-commit <sha>`, só com os dois checks verdes.
 
 > As seções 0.2 a 0.4i contam cada entrega na ordem em que saiu. São **histórico**: o que vale hoje está acima.
@@ -644,3 +647,6 @@
 - **24/12/2026:** **primeiro banco da BeltFlow na nuvem.** O fundador fez o `supabase login` no terminal e pediu "vc faz tudo": o Claude aplicou as 63 migrations no `beltflow-dev` (ensaio conferido antes, pela cópia temporária ligada, porque a rede dele não tem IPv6) e conferiu só lendo: 55 tabelas com RLS, sem usuário nenhum, Security Advisor igual à lista (179 itens). O `--compare` acusava tudo por causa do formato da nuvem; corrigido e testado. **Falta:** contas e regras de login no painel, variáveis na Vercel e o primeiro uso (`docs/TEST_ENVIRONMENT.md`, passos 3 a 5); depois, `npx supabase logout`. Agora, migration nova no `develop` pede aplicar também no `beltflow-dev`, com o "pode" dele.
 - **24/12/2026:** PR #56 mergeado (`ea93214`). **App no ar para o fundador testar:** prévia do `develop` na Vercel, fechada pelo login dela (o endereço não fica aqui enquanto o repositório for público). Ele criou a conta no painel do `beltflow-dev`, fechou os cadastros, importou as seis variáveis na Vercel (só Preview; Next.js, São Paulo) e **entrou no app**. O Claude tornou a conta dele Super Admin com `supabase/production/02_first_super_admin.sql`. As variáveis ficam em `.env.preview.local`, fora do Git. **Falta:** criar a academia de teste e importar `docs/test-data/alunos-ficticios.csv` (`docs/TEST_ENVIRONMENT.md`, passo 5), depois `npx supabase logout`.
 - **24/12/2026:** **Sprint 13 (três versões visuais)** aprovada com todas e integrada pelo PR #57 (merge `dbbc5d4`), CI verde; já está no app de teste: `docs/sprints/SPRINT_13.md`. Causa do pedido: o app seguia o modo do aparelho, e o Windows do fundador está no escuro; ele nunca via o claro. Agora a escolha é um cookie (`src/lib/theme.ts`), o servidor põe `data-theme` no `<html>` e o padrão é o Claro, com fundo branco. Cor nova pede as três versões e o `design-v2-contrast.test.ts`. As capturas antigas do design (`docs/design/v2-implementation/`) mostram a névoa no fundo.
+- **24/12/2026:** **ensaio do app inteiro.** O fundador foi treinar e mandou seguir sem pedir; agentes usaram o sistema em todos os papéis e acharam **40 problemas**, corrigidos no PR #58 (merge `09c11d0`), CI verde: `docs/sprints/REHEARSAL_24_12.md`. A migration `20270101001800` foi aplicada também no `beltflow-dev`, que tem 64. O roteiro para ele testar é o `docs/TEST_SCRIPT.md`. Decisões N1 a N6 a confirmar.
+- **24/12/2026:** **WhatsApp automático em stand-by,** por escolha dele ("estou resolvendo isso"). Pesquisa e riscos: `docs/WHATSAPP_STANDBY.md` e `docs/research/WHATSAPP_24_12_2026.md`.
+- **24/12/2026:** **Sprint 14 (Mural de recados)** construída a pedido dele ("Siga construindo nao quero fazer teste agora"): relatório `docs/sprints/SPRINT_14.md`, decisões M1 a M8 a confirmar. Armadilhas achadas nela: (1) para tirar um parâmetro do endereço, `history.replaceState(null, ...)`, nunca com `window.history.state`: o roteador do Next guardava o endereço antigo e o aviso voltava na ação seguinte; (2) faixa que rola de lado precisa de `relative`, senão o texto só para leitor de tela alarga a página no iPhone (`tests/unit/side-scroll.test.ts`); (3) texto livre novo que possa citar alguém entra no roteiro de exclusão (`supabase/production/03_erase_student.sql`, passo 7) e no inventário; (4) o que o portal passa a mostrar pede versão nova dos termos (`src/components/portal/terms.ts`).
