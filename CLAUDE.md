@@ -37,6 +37,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
   - `main` ainda só tem o kit de planejamento.
   - Vercel: o projeto da BeltFlow (https://beltflow-theta.vercel.app/) publica o `main`, que ainda só tem o kit de planejamento. Os PRs também mostravam um check "Vercel" falhando, de um projeto `vertion-stack/beltflow`: o fundador confere; o Claude não mexe na Vercel (ver `docs/DEPLOYMENT.md`).
   - `feature/brand-identity-v2` é histórico descartado (só local).
+- **Datas do piloto** (fundador, 24/12/2026; falta o mestre confirmar): subida em 05/02/2027 e primeiro dia em 15/02/2027. Prazos em `docs/PILOT_CALENDAR.md`.
 - **Marca:** identidade v3 aprovada. Antes de qualquer trabalho visual ou de texto da marca, use a skill `beltflow-brand` (`.claude/skills/beltflow-brand/`). Nunca redesenhe o logotipo: use `src/components/brand/logo.tsx` e `brand/logo/`.
 
 ## Como retomar o projeto (nova sessão)

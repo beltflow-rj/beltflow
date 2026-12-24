@@ -1,15 +1,15 @@
 # Calendário do piloto
 
-> Proposta de 24/12/2026. **A data ainda não foi marcada:** é o fundador quem decide, com o mestre. Trocou a data, tudo anda junto: a primeira coluna é a que vale, e a segunda é só o exemplo.
+> **O fundador escolheu 15/02/2027 em 24/12/2026** ("Pode ser 15/02"). Falta o mestre confirmar, na conversa até 18/01, e o advogado caber no prazo. Se a data mudar, tudo anda junto: vale a primeira coluna, e a segunda é refeita.
 > Junta num lugar só os prazos que estavam em `docs/FOUNDER_CHECKLIST.md`, `docs/CLOUD_RUNBOOK.md`, `docs/ASSISTED_SETUP.md` e `docs/PILOT_TRAINING.md`. O passo a passo de cada linha continua neles.
 
-## Data sugerida: segunda, 15/02/2027
+## Primeiro dia: segunda, 15/02/2027
 - **Por quê:** o Carnaval é em 09/02. O cadastro inicial cai na semana dele, quando o tatame costuma estar parado, e o primeiro dia é na segunda seguinte, com a turma de volta.
 - **Antes disso é apertado.** Para começar em 25/01, o advogado teria de devolver tudo até 04/01, no meio das festas.
 - **O que não sei:** quanto tempo o advogado leva. Supus três semanas, contadas de 04/01. Se ele pedir mais, a data anda junto.
 
 ## Passo a passo
-| Quando | Se for 15/02 | Quem | O quê | Por que nesta hora |
+| Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
 | 42 dias antes | 04/01 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`) | Trava tudo o que tem dado real |
 | 42 dias antes | 04/01 (seg) | Você | Comprar o domínio | Trava o Resend |
