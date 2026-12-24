@@ -200,7 +200,7 @@ export function AnnouncementForm({
                     aria-invalid={errors.classIds ? true : undefined}
                     aria-describedby={errors.classIds ? "classes-error" : undefined}
                     // A tela rola até a primeira turma: sobra lugar para o nome do grupo e para o erro.
-                    className="accent-primary size-4 shrink-0 aria-invalid:scroll-mt-20"
+                    className="accent-primary size-4 shrink-0 aria-invalid:scroll-mt-28"
                   />
                   <span className="min-w-0 wrap-anywhere">
                     {c.name}

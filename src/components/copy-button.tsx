@@ -30,7 +30,7 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(value);
       setFailed(false);
-      setWidth((before) => before ?? button.current?.offsetWidth);
+      setWidth(button.current?.offsetWidth);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {

@@ -210,13 +210,13 @@ describe("Início", () => {
   });
 
   it("o que só passa das quatro linhas no celular fica inteiro, e sem link, nas telas largas", async () => {
-    for (const letters of [161, 288]) {
+    for (const letters of [161, 336]) {
       db.announcements[LIA] = [announcement(1, { body: "a".repeat(letters) })];
       const html = await home();
       expect(html, `${letters}`).toContain("max-md:line-clamp-4");
       expect(html, `${letters}`).toMatch(/class="[^"]*md:hidden[^"]*">Ler o recado inteiro/);
     }
-    db.announcements[LIA] = [announcement(1, { body: "a".repeat(289) })];
+    db.announcements[LIA] = [announcement(1, { body: "a".repeat(337) })];
     const html = await home();
     expect(html).not.toContain("max-md:line-clamp-4");
     expect(html).not.toMatch(/class="[^"]*md:hidden[^"]*">Ler o recado inteiro/);

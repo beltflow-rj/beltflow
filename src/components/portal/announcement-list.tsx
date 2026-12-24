@@ -19,13 +19,13 @@ function Day({ at }: { at: string }) {
 export const announcementAnchor = (id: string) => `recado-${id}`;
 
 /**
- * Onde o texto passa das quatro linhas que o Início mostra. Conta 40 letras por linha no celular e 72 nas telas
+ * Onde o texto passa das quatro linhas que o Início mostra. Conta 40 letras por linha no celular e 84 nas telas
  * largas, menos do que cabe: assim o link pode sobrar num texto que coube, mas nunca falta num texto cortado.
  */
 export function announcementCut(body: string): "everywhere" | "mobile" | null {
   const lines = (letters: number) =>
     body.split("\n").reduce((sum, line) => sum + Math.ceil(line.length / letters || 1), 0);
-  if (lines(72) > 4) return "everywhere";
+  if (lines(84) > 4) return "everywhere";
   return lines(40) > 4 ? "mobile" : null;
 }
 
