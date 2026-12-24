@@ -143,7 +143,7 @@ describe("cloud-preflight", () => {
 
       // Só a URL é a da produção, com outra caixa: o resto está certo.
       const prodUrl = await run("cloud-preflight.mjs", [
-        ...envFile(DEV, "https://BeltFlow-Theta.vercel.app"),
+        ...envFile(DEV, "https://BeltFlow-Wheat.vercel.app"),
         ...["--preview", DEV, "--skip-migrations"],
       ]);
       expect(prodUrl.out).toContain("FALHOU URL da prévia");

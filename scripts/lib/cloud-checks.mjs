@@ -38,7 +38,7 @@ function isHttpsUrl(value) {
 }
 
 /** URL de produção da BeltFlow na Vercel (CLAUDE.md). Uma URL de prévia não passa sem --preview. */
-export const PRODUCTION_SITE_URL = "https://beltflow-theta.vercel.app";
+export const PRODUCTION_SITE_URL = "https://beltflow-wheat.vercel.app";
 
 /** Só o endereço de uma URL, em minúsculas e sem porta nem caminho; undefined se não é uma URL. */
 function hostOf(value) {

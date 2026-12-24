@@ -22,7 +22,7 @@ import {
 // scripts inteiros rodam em cloud-scripts.test.ts.
 
 const GOOD = {
-  NEXT_PUBLIC_SITE_URL: "https://beltflow-theta.vercel.app",
+  NEXT_PUBLIC_SITE_URL: "https://beltflow-wheat.vercel.app",
   NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ficticiaDeTeste1234567890",
   SUPABASE_SECRET_KEY: "sb_secret_ficticiaDeTeste0987654321abcd",
@@ -144,7 +144,7 @@ describe("checkCloudEnv", () => {
     // O mesmo endereço escrito de outro jeito também abre a produção.
     for (const url of [
       PRODUCTION_SITE_URL,
-      "https://BeltFlow-Theta.vercel.app",
+      "https://BeltFlow-Wheat.vercel.app",
       `${PRODUCTION_SITE_URL}:443`,
       `${PRODUCTION_SITE_URL}.`,
       `${PRODUCTION_SITE_URL}/login`,

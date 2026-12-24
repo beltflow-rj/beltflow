@@ -2,7 +2,7 @@
 
 > **Para que serve:** é o ponto de retomada. Num chat novo ou depois de um `/clear`, leia este arquivo e o `CLAUDE.md` antes de qualquer coisa.
 > **Regra do fundador:** toda vez que algo for construído, mudado ou atualizado, este arquivo é atualizado no fim da tarefa.
-> **Última atualização:** 24/12/2026 — Sprint 12 concluída (PR #53); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
+> **Última atualização:** 24/12/2026 — Sprint 12 concluída (PR #53); contas de GitHub, Vercel e Supabase da BeltFlow criadas, no plano gratuito, com a verificação em duas etapas ligada em todas menos no GitHub. A última revisão completa deste arquivo foi em 22/12/2026. Todo o código planejado para antes do piloto está em `develop`. **O que falta é a 10b-2 (o dia da subida para a nuvem)**, que depende da lista do fundador.
 
 ---
 
@@ -12,7 +12,7 @@
 
 | Assunto | Situação |
 |---|---|
-| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #53), inclusive a Sprint 12 |
+| Código | Sprints 01 a 10a, 10b-1, 10c, 10d, 11 (a e b) e a revisão geral antes do piloto, todas em `develop` (PRs #1 a #54), inclusive a Sprint 12 |
 | Próximo passo | **10b-2, o dia da subida:** `docs/CLOUD_RUNBOOK.md`. Só com o fundador, em **05/02/2027**. Primeiro dia do piloto: **15/02/2027**, **data limite** escolhida por ele em 24/12 ("se conseguirmos lançar antes vamos pra cima"); falta o mestre confirmar (`docs/PILOT_CALENDAR.md`) |
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | Nenhuma. As últimas, E1 a E6 (apagar uma academia), ele confirmou em 23/12/2026. As cinco perguntas da revisão também foram respondidas nesse dia |
@@ -191,7 +191,7 @@
   - Depois: lint, typecheck, testes, build, revisão de segurança, documentação e relatório.
 - **Nunca sem autorização expressa:** push, merge ou deploy.
 - **Proibido sempre:** segredos no chat ou no repositório, dados reais de alunos em IA, funcionalidade fictícia, botão inerte (nem botão fadado ao erro).
-- **Contas e nuvem (18/12/2026):** a BeltFlow usa só contas e projetos próprios. **Nunca** usar projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow existe (https://beltflow-theta.vercel.app/); a conta do Supabase existe desde 24/12/2026, sem projeto confirmado: até lá, tudo é local.
+- **Contas e nuvem (18/12/2026):** a BeltFlow usa só contas e projetos próprios. **Nunca** usar projetos, times, contas, chaves ou conectores de outras empresas do fundador. A Vercel da BeltFlow existe (https://beltflow-wheat.vercel.app/); a conta do Supabase existe desde 24/12/2026, sem projeto confirmado: até lá, tudo é local.
 - **Arquivos (18/12/2026):** todos os arquivos do projeto ficam no repositório. Contratos, relatórios e capturas vão para `docs/`; nada importante fica só em pastas temporárias.
 - **Graduação:** sempre aprovada por humano autorizado.
 - **Commits:** pequenos, migrations versionadas (nunca editar migration já commitada; criar uma nova), `develop` para integração, feature branches.
@@ -233,7 +233,7 @@
 - **Commits de cada sprint:** no `git log` e nos relatórios de `docs/sprints/`.
 - **CI** (`.github/workflows/ci.yml`): `app` (procura de segredos, lint, tipos, unitários, mutações do espelho e build) e `database` (migrations, pgTAP, lista do Security Advisor, sabotagens e lint do banco).
 - **Antes de todo push:** `node scripts/scan-secrets.mjs`. O repositório é público.
-- **Vercel:** https://beltflow-theta.vercel.app/ é o projeto da BeltFlow e publica o `main`, que ainda só tem o kit. O Claude não mexe na Vercel.
+- **Vercel:** https://beltflow-wheat.vercel.app/ é o projeto da BeltFlow (conta nova desde 24/12/2026; o antigo `beltflow-theta` saiu do ar) e publica o `main`, que ainda só tem o kit. O Claude não mexe na Vercel.
 - **Pendências no GitHub** (com o fundador, na 10b-2): repositório privado (com o Pro antes, senão a proteção das branches para de valer) e Dependabot alerts. Secret scanning não existe em repositório privado de conta pessoal: quem procura chaves é o CI.
 
 ## 5. Arquitetura
@@ -638,3 +638,5 @@
 - **24/12/2026:** proposta da **Sprint 12 (os números de antes)** em `docs/sprints/SPRINT_12_PLAN.md`: a coluna "Antes do BeltFlow" dos Resultados fica quase vazia numa academia nova, porque os números de hoje só existem na folha do mestre. **Espera a aprovação do fundador;** nada construído.
 - **24/12/2026:** PR #52 mergeado (`eba372c`), CI verde. O fundador aprovou a Sprint 12 ("Aprovo com todas"), e ela foi **construída** na `feature/sprint-12-baseline`: Resultados → Números de antes, tabela `reported_baselines` (`20270101001700`), relatório `docs/sprints/SPRINT_12.md`. O informado nunca se mistura com o medido. A folha impressa do mestre mudou: **imprimir a versão deste dia.** O anexo 3 do advogado também foi regerado. Armadilhas: assunto novo na exportação mexe no pgTAP 43, no `export-academy.test.ts` e no `pilot-helpers.ts`; recriar uma função pede apontar as mutações dela para a migration nova (M73).
 - **24/12/2026:** PR #53 mergeado (`b14708a`), CI verde: **Sprint 12 concluída.** O fundador avisou que já tem as contas da BeltFlow no GitHub, na Vercel e no Supabase, todas no plano gratuito "por enquanto". Isso basta para o app no ar com dados fictícios (`docs/TEST_ENVIRONMENT.md`), que espera ele criar o projeto `beltflow-dev`; **não basta para o piloto** (Vercel Pro, Supabase Pro e GitHub Pro).
+- **24/12/2026:** PR #54 mergeado (`9f167f7`), só documentos. O fundador ligou a verificação em duas etapas no **Gmail, na Vercel e no Supabase**. **No GitHub, não:** "nao precisa por enquanto", escolha dele; volta antes de entrar dado de aluno (`docs/FOUNDER_CHECKLIST.md`, item 8). Advogado e conversa com o mestre também ficaram para depois, por escolha dele: cada semana de atraso do advogado empurra o piloto (`docs/PILOT_CALENDAR.md`). Próximo passo dele: criar o projeto `beltflow-dev`.
+- **24/12/2026:** o fundador **trocou a conta da Vercel**. Endereço novo: https://beltflow-wheat.vercel.app/, com o projeto importado do GitHub; o `beltflow-theta` responde `DEPLOYMENT_NOT_FOUND`. O endereço mudou nos documentos, em `scripts/lib/cloud-checks.mjs` (`PRODUCTION_SITE_URL`) e nos testes. Relatórios antigos ficaram como estavam.
