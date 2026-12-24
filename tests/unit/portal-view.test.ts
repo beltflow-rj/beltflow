@@ -69,7 +69,7 @@ describe("portal: caminhos e abas", () => {
 
 describe("portal: textos", () => {
   it("saúda pelo primeiro nome", () => {
-    expect(portalGreeting("Lucas Teles")).toBe("Oss, Lucas!");
+    expect(portalGreeting("Rafael Prado")).toBe("Oss, Rafael!");
     expect(portalGreeting("(fictício) Ana")).toBe("Oss, Ana!");
     expect(portalGreeting("")).toBe("Oss!");
   });

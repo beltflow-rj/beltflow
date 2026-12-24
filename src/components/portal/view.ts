@@ -81,7 +81,7 @@ export function firstName(fullName: string): string {
   return fullName.split(/\s+/).find((w) => /^\p{L}/u.test(w)) ?? "";
 }
 
-/** "Oss, Lucas!" com o primeiro nome; sem nome, "Oss!". */
+/** "Oss, Rafael!" com o primeiro nome; sem nome, "Oss!". */
 export function portalGreeting(fullName: string): string {
   const first = firstName(fullName);
   return first ? `Oss, ${first}!` : "Oss!";
