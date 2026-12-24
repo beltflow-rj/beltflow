@@ -1,0 +1,36 @@
+# Calendário do piloto
+
+> Proposta de 24/12/2026. **A data ainda não foi marcada:** é o fundador quem decide, com o mestre. Trocou a data, tudo anda junto: a primeira coluna é a que vale, e a segunda é só o exemplo.
+> Junta num lugar só os prazos que estavam em `docs/FOUNDER_CHECKLIST.md`, `docs/CLOUD_RUNBOOK.md`, `docs/ASSISTED_SETUP.md` e `docs/PILOT_TRAINING.md`. O passo a passo de cada linha continua neles.
+
+## Data sugerida: segunda, 15/02/2027
+- **Por quê:** o Carnaval é em 09/02. O cadastro inicial cai na semana dele, quando o tatame costuma estar parado, e o primeiro dia é na segunda seguinte, com a turma de volta.
+- **Antes disso é apertado.** Para começar em 25/01, o advogado teria de devolver tudo até 04/01, no meio das festas.
+- **O que não sei:** quanto tempo o advogado leva. Supus três semanas, contadas de 04/01. Se ele pedir mais, a data anda junto.
+
+## Passo a passo
+| Quando | Se for 15/02 | Quem | O quê | Por que nesta hora |
+|---|---|---|---|---|
+| 42 dias antes | 04/01 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`) | Trava tudo o que tem dado real |
+| 42 dias antes | 04/01 (seg) | Você | Comprar o domínio | Trava o Resend |
+| 28 dias antes | 18/01 (seg) | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele | Trava os números de antes e a data |
+| 21 dias antes | 25/01 (seg) | Advogado | Termo do piloto, termo da equipe e textos corrigidos | Trava a assinatura |
+| 21 dias antes | 25/01 (seg) | Você e Claude | Resend criado e domínio verificado no DNS | Trava os e-mails de cadastro |
+| 14 dias antes | 01/02 (seg) | Claude | Textos do advogado no app, testados | Entram antes da subida |
+| 14 dias antes | 01/02 (seg) | Você e o mestre | Termo assinado. O mestre começa a avisar alunos e responsáveis, com o texto aprovado | Sem isso ele não manda nenhum dado |
+| 14 dias antes | 01/02 (seg) | Você | BitLocker ligado; GitHub Pro e, depois, repositório privado | Condições para dado real |
+| 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada e exclusão ensaiada | Trava o cadastro |
+| 9 dias antes | 06/02 (sáb) | O mestre | Aceita o convite, confirma por escrito que avisou todos e põe a planilha e as fotos na pasta | — |
+| 9 dias antes | 06/02 (sáb) | Você | Começar o cadastro inicial (`docs/ASSISTED_SETUP.md`): três alunos primeiro, depois todos | Cinco dias de folga |
+| 3 dias antes | 12/02 (sex) | Você e o mestre | Sentar juntos: faixas, planos, critérios, página. Ele remove o seu acesso | Só ele confirma faixa |
+| 3 dias antes | 12/02 (sex) | Você e a equipe | Termo da equipe assinado, convites aceitos e treino de professores e financeiro (`docs/PILOT_TRAINING.md`) | — |
+| **O primeiro dia** | 15/02 (seg) | Todos | Primeira chamada no BeltFlow, com você no tatame. O controle antigo continua em paralelo | — |
+| 4 dias depois | 19/02 (sex) | Você e o mestre | Primeira conversa semanal, e apagar juntos a planilha e as fotos recebidas | Vence o prazo de 7 dias |
+| 7 dias depois | 22/02 (seg) | O mestre | Convidar alunos e responsáveis para o portal, turma por turma | Depois que a chamada pegou o ritmo |
+| 28 dias depois | 15/03 (seg) | Você e o mestre | Fim das 4 semanas: comparar com os números de antes e decidir se continua | — |
+
+## Se atrasar
+- **Advogado, domínio ou termo atrasou:** a data anda. Dado de aluno nunca entra antes do termo assinado e das quatro condições da seção 9 do `docs/CLOUD_RUNBOOK.md`.
+- **O cadastro atrasou:** dá para começar por uma turma só, com as outras no controle antigo.
+- **O portal atrasou:** não segura o começo. A academia usa o sistema sem ele.
+- **Mensalidades:** na importação, "a partir do mês que vem" já vem marcado. Começando em fevereiro, a primeira cobrança pelo sistema é a de março.

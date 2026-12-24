@@ -7,6 +7,8 @@
 
 Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026; o repositório já mudou de conta, então é só dizer quando quiser. A tabela abaixo é o que falta para o **piloto**.
 
+**Com datas:** `docs/PILOT_CALENDAR.md` põe esta lista em ordem, contada a partir do primeiro dia do piloto. Sugestão: segunda, 15/02/2027, depois do Carnaval. Falta você e o mestre confirmarem.
+
 ## Em ordem de urgência
 
 | # | O quê | Por que agora | Quanto custa | Pronto quando |
