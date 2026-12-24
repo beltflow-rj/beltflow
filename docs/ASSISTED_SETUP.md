@@ -14,7 +14,7 @@
 | Dados da academia, turmas, horários, professores | BeltFlow | O administrador pode |
 | Conferir e ligar ao acesso a ficha de quem aprova graduação, inclusive a do mestre | **Mestre**, com você ao lado | Só o dono pode: é o nome que sai no certificado |
 | Alunos, responsáveis, turma e faixa informada | BeltFlow, por planilha | O administrador importa até 1.000 alunos por vez |
-| Fotos | BeltFlow, uma a uma na ficha | Ainda não há envio de várias |
+| Fotos | BeltFlow, até 200 de uma vez em Alunos → Enviar fotos | O arquivo leva o nome completo do aluno ou a matrícula |
 | Planos, regra de graduação e o plano de cada aluno | **Mestre**, com você ao lado | O administrador não grava dinheiro nem a regra |
 | Confirmar a faixa de cada aluno | **Só o mestre** | É a assinatura dele. Ninguém da BeltFlow confirma por ele |
 | Mensalidades do mês | Mestre ou financeiro | Cobrar é decisão da academia |
@@ -42,7 +42,7 @@
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
 4. **Turmas** e horários.
 5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. Os planos ficam de fora nesta hora, e a tela avisa.
-6. **Fotos:** na ficha de cada aluno. JPEG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
+6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
 8. Anote quanto tempo levou cada parte.
 
@@ -80,7 +80,7 @@
 > **2. Turmas:** nome, dias, horários e professor.
 > **3. Planos:** nome e valor. E quem tem desconto ou bolsa.
 > **4. Professores:** nome como sai no certificado, faixa e grau, e quem aprova graduação.
-> **5. Fotos dos alunos** (se quiser usar): uma por aluno, com o nome dele no arquivo. Só de quem autorizou; de menor, só com autorização do responsável.
+> **5. Fotos dos alunos** (se quiser usar): uma por aluno, com o nome completo dele no arquivo. Só de quem autorizou; de menor, só com autorização do responsável.
 > **6. Página da academia:** logo, endereço, WhatsApp, Instagram e um texto curto sobre a academia.
 >
 > Coloca tudo nesta pasta, que só nós dois abrimos: [link]
@@ -92,6 +92,5 @@
 > Depois a gente senta junto para você conferir, confirmar as faixas e fechar os planos. As faixas só você confirma. No fim, a gente apaga os arquivos dessa pasta.
 
 ## Depois do piloto
-- **Envio de várias fotos de uma vez:** só se o tempo anotado mostrar que vale. Precisa de plano próprio.
 - **Plano pago do Google:** o fundador pensa em assinar para ter mais espaço. Prefira o **Google Workspace** ao Google One: o contrato de tratamento de dados do Google é o dos serviços para empresas (https://cloud.google.com/terms/data-processing-addendum), e a página não fala da conta pessoal. Se o advogado exigir esse contrato, o Workspace entra **antes** do piloto.
 - **Preço:** com o tempo da primeira academia, decidir se a implantação entra no plano ou é cobrada à parte.
