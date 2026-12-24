@@ -44,6 +44,7 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 08a Ações e Resultados | Concluída e integrada em `develop` (PR #14, CI verde) | 20/12/2026 | `docs/sprints/SPRINT_08A.md` |
 | 08b Campeonatos | Concluída e integrada em `develop` (PR #15, CI verde) | 20/12/2026 | `docs/sprints/SPRINT_08B.md` |
 | 09a Assinaturas com cobrança manual | Concluída e integrada em `develop` (PR #17, CI verde) | 20/12/2026 | `docs/sprints/SPRINT_09A.md` |
+| 11 Cadastro mais rápido (fotos em lote e desfazer importação) | Plano proposto, esperando aprovação | — | `docs/sprints/SPRINT_11_PLAN.md` |
 | 09b Pagamento online | Depois do piloto | — | `docs/sprints/SPRINT_09_PLAN.md` |
 | 10a Pronto para o piloto | Concluída e integrada em `develop` (PR #19, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10A.md` |
 | 10c Ajustes antes do piloto | Concluída e integrada em `develop` (PR #21, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10C.md` |
