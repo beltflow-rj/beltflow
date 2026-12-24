@@ -36,7 +36,7 @@ Situação em 18/12/2026: **o fundador criou o projeto da BeltFlow na Vercel (ht
 > - Conferido por fora (só leitura da URL pública): o projeto publica o `main`, que ainda só tem o kit de planejamento, como arquivos estáticos. A raiz `/` dá 404 (`NOT_FOUND`), e `/docs/PRD.md` abre. O app ainda não está lá.
 > - Antes disso, os PRs já mostravam um check "Vercel" vindo de um projeto `vertion-stack/beltflow` ligado ao repositório, com builds falhando. Se ele não for o mesmo projeto, o fundador confere e desliga o que sobrar. O Claude não mexe em projetos da Vercel.
 > - **Para o app rodar nessa URL** (passos abaixo, todos com ação ou aprovação do fundador):
->   1. criar o Supabase próprio da BeltFlow (`beltflow-dev`), que ainda não existe;
+>   1. criar o Supabase próprio da BeltFlow (`beltflow-dev`): a conta existe desde 24/12/2026, falta o projeto;
 >   2. configurar na Vercel as seis variáveis do passo 2, com `NEXT_PUBLIC_SITE_URL=https://beltflow-theta.vercel.app`. Sem as três `NEXT_PUBLIC_`, o build do app falha: o `src/lib/env.ts` valida as variáveis assim que é carregado;
 >   3. conferir o Framework Preset (Next.js), porque o projeto foi importado quando o `main` não tinha app;
 >   4. levar o app ao `main` (promover o `develop`, com autorização) ou apontar a produção da Vercel para outra branch;

@@ -23,7 +23,7 @@
 ## Passo a passo (cerca de 1 hora)
 
 ### 1. Supabase (você)
-1. Crie a conta com o e-mail da BeltFlow e ligue a verificação em duas etapas.
+1. A conta já existe (24/12/2026). Confira que ela usa o e-mail da BeltFlow e ligue a verificação em duas etapas.
 2. Crie uma organização no plano **Free** e, nela, o projeto **`beltflow-dev`**, região **South America (São Paulo)**, com **"Automatically expose new tables" desligada**. Guarde a senha do banco num gerenciador de senhas.
 3. Anote o **ref** do projeto: o código em `https://<ref>.supabase.co`. Ele não é segredo.
 
