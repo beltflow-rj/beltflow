@@ -403,6 +403,23 @@ export function ContactForm({
   );
   const noteId = useId();
   const values = state.status === "error" ? state.values : undefined;
+  // Registrado: só a confirmação. O formulário aberto, de volta ao padrão, parecia outro contato, e
+  // um segundo toque gravava um que não existiu.
+  if (state.status === "success" && onCancel)
+    return (
+      <div className="bg-muted/50 grid gap-3 rounded-2xl p-4">
+        <FormMessage state={state} />
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 w-fit rounded-full"
+          autoFocus
+          onClick={onCancel}
+        >
+          Fechar
+        </Button>
+      </div>
+    );
   return (
     <form
       action={formAction}
@@ -422,7 +439,7 @@ export function ContactForm({
         name="outcome"
         legend="Como foi"
         options={OUTCOME_OPTIONS}
-        defaultValue={(values?.outcome as (typeof ALERT_OUTCOMES)[number]) || "reached"}
+        defaultValue={(values?.outcome as (typeof ALERT_OUTCOMES)[number]) || undefined}
         errors={state.fieldErrors?.outcome}
       />
       {withNote ? (

@@ -27,8 +27,8 @@ export function safePdfFilename(name: string): string {
   return `${base}.pdf`;
 }
 
-/** Página curta, em português, para o PDF que não pôde ser gerado (abre na aba do PDF). */
-function pdfErrorPage(message: string, status: 422 | 503): Response {
+/** Página curta, em português, para o PDF que não pôde ser aberto (aparece na aba do PDF). */
+export function pdfErrorPage(message: string, status: 404 | 422 | 503): Response {
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Certificado indisponível</title></head>

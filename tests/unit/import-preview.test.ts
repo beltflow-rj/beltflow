@@ -335,6 +335,9 @@ describe("a prévia com turma e plano", () => {
       "Nada a importar: nenhum aluno novo e nada a completar nesta planilha.",
     );
     expect(again).not.toContain('type="submit"');
+    // Uma vez só, no alto, sem o convite para confirmar (ensaio, PD-7).
+    expect(again.split("Nada a importar")).toHaveLength(2);
+    expect(again).not.toContain("Nada foi gravado ainda");
   });
 
   it("só completar tem o próprio botão", () => {

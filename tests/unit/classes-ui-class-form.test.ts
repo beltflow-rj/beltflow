@@ -85,6 +85,14 @@ describe("ClassForm: a turma que a tela mostrou vai junto na edição", () => {
     kept.version = null;
   });
 
+  // Na mesma aba, voltar de Professores trazia o formulário vazio.
+  it("sem professor ativo, Professores abre em outra aba e o digitado fica", () => {
+    const html = render({ mode: "create" });
+    const link = /<a [^>]*href="\/instructors"[^>]*>/.exec(html)?.[0];
+    expect(link).toContain('target="_blank"');
+    expect(html).toContain("(abre em outra aba)");
+  });
+
   it("num campo oculto, para saveClassAction recusar a tela velha", () => {
     expect(seen(render({ mode: "edit", version: classVersion(cls) }))).toBe(classVersion(cls));
   });

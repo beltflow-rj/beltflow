@@ -58,7 +58,13 @@ async function todaySlots(
   academyId: string,
   role: AcademyRole,
   now: Date,
-): Promise<{ date: string; slots: DaySlot[]; shown: DaySlot[]; openBefore: number }> {
+): Promise<{
+  date: string;
+  slots: DaySlot[];
+  shown: DaySlot[];
+  openBefore: number;
+  readOnly: boolean;
+}> {
   const { timezone } = await getAcademySettings(academyId);
   const date = todayIn(timezone, now);
   const [{ slots }, openBefore] = await Promise.all([
@@ -69,13 +75,18 @@ async function todaySlots(
       : null,
   ]);
   const open = openBefore?.ok ? openBefore.value.length : 0;
+  // Só pergunta quando o texto depende disso: há chamada por abrir ou por fechar.
+  const readOnly =
+    (open > 0 || slots.some((slot) => slot.action === "open")) &&
+    (await isAcademyReadOnly(academyId));
   // No card, primeiro o que pede ação agora (chamada aberta, aula acontecendo ou por vir); as
   // aulas que já passaram ficam para o "Ver todas" quando não cabem.
   return {
     date,
     slots,
     shown: pickHomeSlots(slots, now, HOME_SLOTS),
-    openBefore: open > 0 && (await isAcademyReadOnly(academyId)) ? 0 : open,
+    openBefore: readOnly ? 0 : open,
+    readOnly,
   };
 }
 
@@ -144,6 +155,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     },
     alerts: openAlerts?.ok ? openAlerts.value : null,
     openSessions: today.openBefore,
+    readOnly: today.readOnly,
   });
   const highlightAction =
     highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (
@@ -183,6 +195,18 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           ) : null
         }
       />
+
+      {user.fullName ? null : (
+        <p className="border-border/80 bg-card rounded-2xl border p-4 text-base text-pretty">
+          Falta o seu nome. Sem ele, a equipe não sabe quem é você no app.{" "}
+          <Link
+            href="/account"
+            className="text-brand focus-visible:ring-ring/50 inline-flex min-h-11 items-center rounded-full font-bold underline underline-offset-4 outline-none focus-visible:ring-3"
+          >
+            Preencher em Minha conta
+          </Link>
+        </p>
+      )}
 
       {leads?.ok ? (
         <LeadsSpamNotice

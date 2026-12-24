@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // tem por onde entrar.
 
 const mocks = vi.hoisted(() => ({
-  user: null as { id: string; email: string } | null,
+  user: null as { id: string; email: string; fullName: string } | null,
   rpcCalls: [] as string[],
   preview: null as Record<string, unknown> | null,
   error: null as { message: string } | null,
@@ -124,7 +124,7 @@ const show = (name: string, status: string, over: Record<string, unknown> = {}) 
 
 describe("convite aberto com a conta conectada", () => {
   beforeEach(() => {
-    mocks.user = { id: "u1", email: "professora@beltflow.test" };
+    mocks.user = { id: "u1", email: "professora@beltflow.test", fullName: "Paula Prof" };
   });
 
   it("equipe: Aceitar convite, sem oferecer criar conta nem entrar", async () => {
@@ -133,6 +133,16 @@ describe("convite aberto com a conta conectada", () => {
     expect(mocks.rpcCalls).toEqual(["get_invitation_preview"]);
     expect(html).toContain("Aceitar convite");
     expect(html).not.toMatch(/Criar conta|Já tenho conta/);
+  });
+
+  // Conta criada no painel do Supabase nasce sem nome, e na Equipe a pessoa virava "Sem nome".
+  it.each(PAGES)("$name: conta sem nome, o aceite pede; com nome, não", async (p) => {
+    show(p.name, "pending");
+    expect(await open(p.page)).not.toContain("Seu nome");
+    mocks.user = { id: "u1", email: "professora@beltflow.test", fullName: "" };
+    const html = await open(p.page);
+    expect(html).toContain("Seu nome");
+    expect(html).toMatch(/<input[^>]*name="fullName"/);
   });
 
   it.each(PAGES)("$name: diz para quem o convite foi feito, não que foi enviado", async (p) => {
@@ -154,7 +164,7 @@ describe("convite aberto com a conta conectada", () => {
     show(p.name, "pending");
     expect(text(await open(p.page))).not.toContain("Este convite é para outro e-mail");
 
-    mocks.user = { id: "u2", email: "superadmin@beltflow.test" };
+    mocks.user = { id: "u2", email: "superadmin@beltflow.test", fullName: "Equipe" };
     const html = await open(p.page);
     expect(text(html)).toContain(
       "Este convite é para outro e-mail. Para aceitar, saia e entre (ou crie a conta) com o e-mail pr***@beltflow.test.",

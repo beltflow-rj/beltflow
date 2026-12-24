@@ -15,8 +15,6 @@ export function CreateAcademyForm() {
     settledAction(createAcademyAction, ["name", "slug", "ownerEmail"]),
     initialActionState,
   );
-  const [slug, setSlug] = useState("");
-  const [slugTouched, setSlugTouched] = useState(false);
   const { replaced } = useReplacedInvites();
   const created = state.status === "success" ? state.data : undefined;
   const linkReplaced = created !== undefined && replaced.includes(created.academyId);
@@ -41,39 +39,54 @@ export function CreateAcademyForm() {
         </>
       )}
       <form key={formKey} action={action} className="grid gap-4" noValidate>
-        <Field
-          name="name"
-          label="Nome da academia"
-          required
-          defaultValue={state.status === "error" ? state.values?.name : undefined}
-          onChange={(e) => {
-            if (!slugTouched) setSlug(suggestSlug(e.currentTarget.value));
-          }}
-          errors={state.fieldErrors?.name}
-        />
-        <Field
-          name="slug"
-          label="Identificador na URL"
-          required
-          value={slug || (state.status === "error" ? (state.values?.slug ?? "") : "")}
-          onChange={(e) => {
-            setSlugTouched(true);
-            setSlug(e.currentTarget.value);
-          }}
-          hint="Ex.: academia-sao-jorge. Não pode ser alterado depois."
-          errors={state.fieldErrors?.slug}
-        />
-        <Field
-          name="ownerEmail"
-          label="E-mail do dono (mestre)"
-          type="email"
-          inputMode="email"
-          required
-          defaultValue={state.status === "error" ? state.values?.ownerEmail : undefined}
-          errors={state.fieldErrors?.ownerEmail}
-        />
+        <AcademyFields state={state} />
         <SubmitButton pendingLabel="Criando…">Criar academia</SubmitButton>
       </form>
     </div>
+  );
+}
+
+/**
+ * Os campos, com o identificador sugerido pelo nome até alguém mexer nele. Ficam dentro do form, que
+ * troca de chave a cada academia criada: o próximo cadastro começa vazio, com a sugestão ligada.
+ */
+function AcademyFields({ state }: { state: CreateAcademyState }) {
+  const typed = state.status === "error" ? state.values : undefined;
+  const [slug, setSlug] = useState(typed?.slug ?? "");
+  const [slugTouched, setSlugTouched] = useState(slug !== suggestSlug(typed?.name ?? ""));
+  return (
+    <>
+      <Field
+        name="name"
+        label="Nome da academia"
+        required
+        defaultValue={typed?.name}
+        onChange={(e) => {
+          if (!slugTouched) setSlug(suggestSlug(e.currentTarget.value));
+        }}
+        errors={state.fieldErrors?.name}
+      />
+      <Field
+        name="slug"
+        label="Identificador na URL"
+        required
+        value={slug}
+        onChange={(e) => {
+          setSlugTouched(true);
+          setSlug(e.currentTarget.value);
+        }}
+        hint="Ex.: academia-sao-jorge. Não pode ser alterado depois."
+        errors={state.fieldErrors?.slug}
+      />
+      <Field
+        name="ownerEmail"
+        label="E-mail do dono (mestre)"
+        type="email"
+        inputMode="email"
+        required
+        defaultValue={typed?.ownerEmail}
+        errors={state.fieldErrors?.ownerEmail}
+      />
+    </>
   );
 }

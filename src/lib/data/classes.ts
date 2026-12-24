@@ -416,6 +416,31 @@ export async function listClassOptions(academyId: string): Promise<ClassOption[]
   return rows.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => byPtName(a.name, b.name));
 }
 
+/** As turmas NÃO arquivadas com a grade ativa, para marcar a aula experimental num dia que existe. */
+export async function listTrialClassOptions(
+  academyId: string,
+): Promise<(ClassOption & { schedules: ClassSchedule[] })[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("classes")
+        .select("id, name, class_schedules(id, weekday, starts_at, duration_minutes, active)", {
+          count: "exact",
+        })
+        .eq("academy_id", academyId)
+        .eq("class_schedules.active", true)
+        .is("archived_at", null)
+        .order("name")
+        .order("id")
+        .range(from, to),
+    CLASSES_ERROR,
+  );
+  return rows
+    .map((c) => ({ id: c.id, name: c.name, schedules: toSchedules(c.class_schedules) }))
+    .sort((a, b) => byPtName(a.name, b.name));
+}
+
 /** Professores ATIVOS para selects (professor padrão da turma, professor da aula). */
 export async function listInstructorOptions(academyId: string): Promise<InstructorOption[]> {
   const supabase = await createClient();

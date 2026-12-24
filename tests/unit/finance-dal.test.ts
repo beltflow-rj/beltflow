@@ -416,6 +416,32 @@ describe("getStudentFinance", () => {
     }
   });
 
+  // "Registrado por , 24/12/2026": a conta existe, só não tem nome. A removida continua null.
+  it("pagamento de quem não tem nome: diz isso; conta removida continua sem nome", async () => {
+    const unnamed = "aaaaaaaa-0000-4000-8000-000000000003";
+    const removed = "aaaaaaaa-0000-4000-8000-000000000004";
+    const payment = {
+      id: "pay1",
+      amount_cents: 5000,
+      paid_on: "2026-12-02",
+      method: "pix",
+      reference: null,
+      recorded_by: unnamed,
+      recorded_at: "2026-12-02T10:00:00Z",
+      reversed_by: removed,
+      reversed_at: "2026-12-03T10:00:00Z",
+      reversal_reason: "Engano",
+    };
+    mocks.results.students = { data: [{ status: "active", archived_at: null }], error: null };
+    mocks.results.invoices = { data: [{ ...invoiceRow(), payments: [payment] }], error: null };
+    mocks.results.profiles = { data: [{ id: unnamed, full_name: "" }], error: null };
+    const f = await dal.getStudentFinance(ACADEMY, STUDENT);
+    expect(f?.invoices[0]?.payments[0]).toMatchObject({
+      recordedByName: "Pessoa sem nome",
+      reversedByName: null,
+    });
+  });
+
   it("ligação anulada não é o plano atual, mesmo sem fim: vai para o histórico, com motivo e autor", async () => {
     const voider = "aaaaaaaa-0000-4000-8000-000000000002";
     mocks.results.students = { data: [{ status: "inactive", archived_at: null }], error: null };

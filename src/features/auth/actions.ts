@@ -82,9 +82,12 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
       ? "O serviço de login não respondeu. Espere alguns minutos e tente criar a conta de novo."
       : error.code === "weak_password"
         ? weakPasswordMessage(error)
-        : error.status === 429
-          ? "Muitas tentativas. Aguarde alguns minutos e tente de novo."
-          : "Não foi possível criar a conta. Confira o e-mail e tente de novo.";
+        : error.code === "signup_disabled"
+          ? // Vale para qualquer e-mail: não conta quem tem conta.
+            "O cadastro de contas novas está fechado. Se você já recebeu uma conta, use Entrar."
+          : error.status === 429
+            ? "Muitas tentativas. Aguarde alguns minutos e tente de novo."
+            : "Não foi possível criar a conta. Confira o e-mail e tente de novo.";
     return {
       status: "error",
       message,

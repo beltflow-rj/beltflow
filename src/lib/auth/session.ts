@@ -1,10 +1,13 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { isServiceDown } from "@/lib/auth/service-failure";
+import { PATHNAME_HEADER } from "@/lib/request-path";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/validations/schemas";
 
 export type CurrentUser = {
   id: string;
@@ -40,11 +43,26 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
+/**
+ * O login de quem ficou sem sessão. No meio de um envio (Server Action), a tela trocaria sem explicação:
+ * `error=session` faz o login dizer que nada foi salvo, e a pessoa volta para a página do formulário,
+ * e não só para a entrada da academia. O caminho vem do proxy, e só vale dentro do destino pedido.
+ */
+async function loginPath(nextPath?: string): Promise<string> {
+  const request = await headers();
+  const sending = request.has("next-action");
+  const page = sending ? safeNextPath(request.get(PATHNAME_HEADER), "") : "";
+  const next = nextPath && page.startsWith(`${nextPath}/`) ? page : nextPath;
+  const query = [
+    ...(next ? [`next=${encodeURIComponent(next)}`] : []),
+    ...(sending ? ["error=session"] : []),
+  ].join("&");
+  return query ? `/login?${query}` : "/login";
+}
+
 export async function requireUser(nextPath?: string): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) {
-    redirect(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login");
-  }
+  if (!user) redirect(await loginPath(nextPath));
   return user;
 }
 

@@ -26,9 +26,9 @@ export function NoteForm({ slug, studentId }: Props) {
         id="note-body"
         name="body"
         label="Nova observação"
-        hint="Fica na ficha e não pode ser editada nem apagada. Não registre dados de saúde."
+        // Sem maxLength: o navegador cortaria o texto colado sem avisar. Quem recusa é o servidor.
+        hint="Até 2.000 caracteres. Fica na ficha e não pode ser editada nem apagada. Não registre dados de saúde."
         required
-        maxLength={2000}
         rows={3}
         defaultValue={state.status === "error" ? (state.values?.body ?? "") : ""}
         errors={state.fieldErrors?.body}

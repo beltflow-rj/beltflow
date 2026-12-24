@@ -8,16 +8,18 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
+import { formatScheduleSummary } from "@/lib/classes/format";
 import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 
 import { ChoicePills } from "./choice-pills";
-import type { ClassOption, FormAction } from "./types";
+import type { FormAction, TrialClassOption } from "./types";
 import {
   LEAD_NOTE_MAX,
   LOST_REASON_LABELS,
   LOST_REASONS,
   type LeadStage,
   NO_HEALTH_DATA_HINT,
+  offScheduleText,
 } from "./view";
 
 /**
@@ -50,7 +52,8 @@ export function StageButton({
 
 /**
  * Agendar (ou remarcar) a aula experimental: a data (a partir de hoje, no fuso da academia) e a
- * turma. Vai para a etapa "Aula agendada".
+ * turma, com os dias e horários dela. Dia fora da grade só avisa: pode ser uma aula extra. Vai para
+ * a etapa "Aula agendada".
  */
 export function ScheduleTrialForm({
   action,
@@ -61,7 +64,7 @@ export function ScheduleTrialForm({
   rescheduling,
 }: {
   action: FormAction;
-  classes: ClassOption[];
+  classes: TrialClassOption[];
   today: string;
   defaultDate?: string | null;
   defaultClassId?: string | null;
@@ -72,9 +75,26 @@ export function ScheduleTrialForm({
     initialActionState,
   );
   const values = state.status === "error" ? state.values : undefined;
+  const [picked, setPicked] = useState({ date: defaultDate ?? "", classId: defaultClassId ?? "" });
+  const offSchedule = offScheduleText(
+    classes.find((c) => c.id === picked.classId),
+    picked.date,
+  );
   return (
     // A turma escolhida volta depois de um erro (remonta com os valores devolvidos).
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
+    <form
+      key={formKey(state)}
+      action={formAction}
+      onChange={(event) => {
+        const data = new FormData(event.currentTarget);
+        setPicked({
+          date: String(data.get("trialOn") ?? ""),
+          classId: String(data.get("trialClassId") ?? ""),
+        });
+      }}
+      noValidate
+      className="grid gap-4"
+    >
       <FormMessage state={state} />
       <input type="hidden" name="stage" value="trial_scheduled" />
       <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -99,11 +119,14 @@ export function ScheduleTrialForm({
           </option>
           {classes.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {`${c.name} (${formatScheduleSummary(c.schedules)})`}
             </option>
           ))}
         </SelectField>
       </div>
+      <p role="status" className="text-warning text-sm font-semibold empty:hidden">
+        {offSchedule}
+      </p>
       {classes.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           Nenhuma turma ativa para escolher. Crie ou desarquive uma turma antes de agendar.

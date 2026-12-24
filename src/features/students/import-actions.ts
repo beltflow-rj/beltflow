@@ -7,6 +7,7 @@ import {
   csvErrorMessage,
   IMPORT_CLASS_INVALID,
   IMPORT_FILE_AND_NOTICE_REQUIRED,
+  IMPORT_FILE_EMPTY,
   IMPORT_FILE_FIELD,
   IMPORT_FILE_NAME_FIELD,
   IMPORT_FILE_REQUIRED,
@@ -196,6 +197,8 @@ async function readTable(formData: FormData): Promise<TableRead> {
       fromFile: false,
     };
   }
+  // O campo sem arquivo também chega com 0 bytes, mas sem um nome de planilha.
+  if (file instanceof File && isCsvFile(file)) return { ok: false, message: IMPORT_FILE_EMPTY };
   return {
     ok: false,
     message: formData.has(IMPORT_TABLE_FIELD) ? IMPORT_INVALID : IMPORT_FILE_REQUIRED,
@@ -212,7 +215,9 @@ export async function previewStudentImportAction(
   if (!noticeConfirmed(formData)) {
     // Os dois avisos juntos quando faltam o arquivo e a ciência (UX-B3).
     const file = formData.get(IMPORT_FILE_FIELD);
-    const noFile = !(file instanceof File && file.size > 0) && !formData.has(IMPORT_TABLE_FIELD);
+    const noFile =
+      !(file instanceof File && (file.size > 0 || isCsvFile(file))) &&
+      !formData.has(IMPORT_TABLE_FIELD);
     return {
       status: "error",
       message: noFile ? IMPORT_FILE_AND_NOTICE_REQUIRED : IMPORT_NOTICE_REQUIRED,

@@ -146,7 +146,10 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
 
     // Agendar a aula experimental para hoje.
     await page.getByLabel("Data da aula").fill(today);
-    await page.getByLabel("Turma").selectOption({ label: "Adulto — Fundamentos" });
+    // A opção traz também os dias e horários da turma: "Adulto — Fundamentos (Seg, Qua e Sex, …)".
+    const classSelect = page.getByLabel("Turma");
+    const option = classSelect.locator("option", { hasText: /^Adulto — Fundamentos \(/ });
+    await classSelect.selectOption(await option.getAttribute("value"));
     const schedule = page.getByRole("button", { name: "Agendar aula" });
     await waitForHydration(schedule);
     await schedule.click();

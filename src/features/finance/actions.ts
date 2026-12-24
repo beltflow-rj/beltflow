@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { actionsPath } from "@/lib/actions/domain";
 import { isCalendarDate, todayIn } from "@/lib/classes/domain";
 import { homePath, ROUTE_FILES, studentPath } from "@/lib/classes/paths";
 import { requireAcademy } from "@/lib/data/academies";
@@ -78,11 +79,12 @@ const NOT_FOUND = translateDbError({ message: "not_found" });
 const STALE = translateDbError({ message: "stale_record" });
 const ALREADY_ENDED = translateDbError({ message: "subscription_ended" });
 
-/** O que mostra dinheiro: Financeiro, planos, início (painel) e, se houver, a ficha do aluno. */
+/** O que mostra dinheiro: Financeiro, planos, início (painel), Ações e, se houver, a ficha do aluno. */
 function revalidateFinanceViews(slug: string, studentId?: string | null) {
   revalidatePath(financePath(slug));
   revalidatePath(financePlansPath(slug));
   revalidatePath(homePath(slug));
+  revalidatePath(actionsPath(slug));
   if (studentId) revalidatePath(studentPath(slug, studentId));
 }
 

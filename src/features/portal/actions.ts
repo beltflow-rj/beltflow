@@ -13,11 +13,12 @@ import {
   readInvitationToken,
 } from "@/features/portal/form-data";
 import { WELCOME_PARAM } from "@/components/portal/view";
+import { readAccountName, saveAccountName } from "@/lib/auth/account-name";
 import { requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
 import { siteUrl } from "@/lib/env";
 import { translateDbError } from "@/lib/errors";
-import type { ActionState } from "@/lib/forms";
+import { type ActionState, formValues } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -191,7 +192,7 @@ export async function acceptPortalInvitationAction(
 ): Promise<ActionState> {
   const parsedToken = readInvitationToken(token);
   if (!parsedToken) return { status: "error", message: "Convite inválido." };
-  await requireUser(`/invite/portal/${parsedToken}`);
+  const user = await requireUser(`/invite/portal/${parsedToken}`);
 
   const terms = acceptTermsSchema.safeParse({
     accept: formData.get("accept_terms"),
@@ -201,14 +202,19 @@ export async function acceptPortalInvitationAction(
     return {
       status: "error",
       message: terms.error.issues[0]?.message ?? "Aceite os termos para continuar.",
+      values: formData.has("fullName") ? formValues(formData, ["fullName"]) : undefined,
     };
+
+  const name = readAccountName(formData);
+  if (name.error) return name.error;
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_portal_invitation", {
     p_token: parsedToken,
     p_terms_version: terms.data.version,
   });
-  if (error) return { status: "error", message: translateDbError(error) };
+  if (error) return { status: "error", message: translateDbError(error), values: name.values };
+  await saveAccountName(user, name.name);
 
   // Sempre a entrada do portal, que decide pelo que a conta vê agora (portal_contexts): o aluno
   // direto, a escolha entre vários, ou o aviso de espera do responsável ainda não conferido. Ir

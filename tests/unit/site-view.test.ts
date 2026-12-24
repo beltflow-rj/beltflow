@@ -45,6 +45,9 @@ const adults: SiteClass = {
 describe("contatos do site", () => {
   it("WhatsApp vira wa.me só com dígitos, sem texto pronto", () => {
     expect(whatsappHref("+55 (11) 91234-5678")).toBe("https://wa.me/5511912345678");
+    // Salvo sem o 55 antes da correção (ensaio, site-1): o link e o texto saem completos.
+    expect(whatsappHref("56912345678")).toBe("https://wa.me/56912345678");
+    expect(formatWhatsapp("56912345678")).toBe("+56912345678");
     expect(whatsappHref("123")).toBeNull();
     expect(whatsappHref(null)).toBeNull();
   });

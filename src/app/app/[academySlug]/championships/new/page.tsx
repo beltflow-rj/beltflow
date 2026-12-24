@@ -50,6 +50,7 @@ export default async function NewChampionshipPage({
         description="O link oficial é a fonte das datas e das regras: confira sempre por lá."
       >
         <ChampionshipForm
+          ownEvent
           action={saveAcademyChampionshipAction.bind(null, academy.slug, null)}
           defaults={EMPTY_CHAMPIONSHIP_DEFAULTS}
           submitLabel="Cadastrar evento"

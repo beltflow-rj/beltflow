@@ -10,6 +10,7 @@ import {
   groupByStudent,
   hasPartialData,
   listCounts,
+  noStepText,
   OFFICIAL_EXCEPTION_LABELS,
   reductionText,
   representedDegrees,
@@ -84,8 +85,9 @@ describe("groupByStudent e listCounts: contagens são de alunos, não de passos"
       row({ studentId: "a", stepKind: "belt", situation: "ready" }),
       row({ studentId: "b", situation: "near" }),
       row({ studentId: "c", situation: "to_confirm", stepKind: null }),
+      row({ studentId: "d", situation: "no_step", stepKind: null }),
     ]);
-    expect(cards.map((c) => c.studentId)).toEqual(["a", "b", "c"]);
+    expect(cards.map((c) => c.studentId)).toEqual(["a", "b", "c", "d"]);
     expect(cards[0]?.steps).toHaveLength(2);
     expect(listCounts(cards)).toEqual({
       adult_transition: 0,
@@ -93,7 +95,17 @@ describe("groupByStudent e listCounts: contagens são de alunos, não de passos"
       near: 1,
       no_criterion: 0,
       to_confirm: 1,
+      no_step: 1,
     });
+  });
+  it("sem passo à frente tem lista própria; no infantil, diz em que ano abre a passagem", () => {
+    expect(studentList([row({ stepKind: null, situation: "no_step" })])).toBe("no_step");
+    expect(noStepText("kids", "2011-04-04")).toBe(
+      "Não há mais passo na trilha infantil. A passagem para o adulto abre em 2027, o ano em que o aluno faz 16.",
+    );
+    expect(noStepText("adults", "1990-04-04")).toBe(
+      "Não há passo à frente para registrar nesta trilha.",
+    );
   });
 });
 

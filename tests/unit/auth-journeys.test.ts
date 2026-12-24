@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({
     getAll: () => [...mocks.cookies].map(([name, value]) => ({ name, value })),
     set: (name: string, value: string, options?: { maxAge?: number }) =>
@@ -492,6 +493,16 @@ describe("a senha de quem cadastrou o e-mail antes, sem confirmar", () => {
     send(EMAIL, "email_change", `${SITE}/auth/confirm?next=/account`);
     expect((await press(await visit(emailLink("email_change")))).path).toBe("/account");
     expect(auth.calls).not.toContain("PUT /user");
+  });
+
+  it("sessão que acabou no meio de um envio: o login diz que nada foi salvo", async () => {
+    const SAYS =
+      "Sua sessão terminou. Se você estava enviando algo, não foi salvo: entre e envie de novo.";
+    expect((await visit("/login?next=%2Fapp%2Fa&error=session")).html).toContain(SAYS);
+    // Só o motivo fixo vale: nenhum texto do endereço aparece na tela.
+    const other = await visit("/login?next=%2Fapp%2Fa&error=Ligue-para-nos");
+    expect(other.html).not.toContain(SAYS);
+    expect(other.html).not.toContain("Ligue-para-nos");
   });
 
   it("os textos mandam pedir a senha nova, e por ela a senha de antes também não vale", async () => {

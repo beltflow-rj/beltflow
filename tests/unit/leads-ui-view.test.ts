@@ -75,6 +75,8 @@ describe("links de contato (D-S7-12)", () => {
   it("WhatsApp só com os dígitos e o 55, sem texto pronto", () => {
     expect(whatsappHref("(21) 99999-0000")).toBe("https://wa.me/5521999990000");
     expect(whatsappHref("+55 21 99999-0000")).toBe("https://wa.me/5521999990000");
+    // Com o zero antes do DDD, gravado antes da correção (ensaio, abuso-2).
+    expect(whatsappHref("021999990000")).toBe("https://wa.me/5521999990000");
     expect(whatsappHref("12345")).toBeNull();
     expect(whatsappHref(null)).toBeNull();
     expect(whatsappHref("21999990000")).not.toContain("text=");

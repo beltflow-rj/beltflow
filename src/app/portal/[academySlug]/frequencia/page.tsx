@@ -31,9 +31,9 @@ export default async function PortalAttendancePage({
     <>
       <PortalPageTitle
         title="Frequência"
-        description="A sua presença nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada."
+        description="A sua presença nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada. Falta justificada não pesa na frequência."
         guardianDescription={(name) =>
-          `A presença de ${name} nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada.`
+          `A presença de ${name} nos treinos dos últimos 90 dias. O percentual conta só as aulas com a chamada fechada. Falta justificada não pesa na frequência.`
         }
         studentName={portal.student.studentName}
         forGuardian={portal.student.relation === "guardian"}

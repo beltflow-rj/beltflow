@@ -41,6 +41,7 @@ const SITUATION_STYLE: Record<Situation, { icon: LucideIcon; tone: string; pill:
   no_criterion: { icon: CircleDashed, tone: "text-warning", pill: "bg-warning-soft" },
   not_yet: { icon: CircleSlash, tone: "text-muted-foreground", pill: "bg-muted" },
   registration_only: { icon: Info, tone: "text-info", pill: "bg-info-soft" },
+  no_step: { icon: CircleSlash, tone: "text-muted-foreground", pill: "bg-muted" },
   to_confirm: { icon: CircleHelp, tone: "text-warning", pill: "bg-warning-soft" },
   not_graduable: { icon: CircleSlash, tone: "text-muted-foreground", pill: "bg-muted" },
 };

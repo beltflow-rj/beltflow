@@ -711,8 +711,8 @@ export async function getStudentFinance(
 /**
  * Nomes de quem registrou e estornou (payments.recorded_by/reversed_by não têm FK: o histórico
  * sobrevive à conta) e de quem anulou a ligação (voided_by, nulo se a conta for apagada). O RLS de
- * profiles só mostra quem divide academia com o usuário; quem saiu fica sem nome (a tela mostra
- * "conta removida" ou similar).
+ * profiles só mostra quem divide academia com o usuário; quem saiu fica fora do mapa (a tela
+ * mostra "conta removida" ou similar). Conta que ainda não tem nome não é conta removida.
  */
 async function profileNames(ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
@@ -724,7 +724,7 @@ async function profileNames(ids: readonly (string | null)[]): Promise<Map<string
     .in("id", unique)
     .limit(PAGE_ROWS);
   if (error) throw new Error(STUDENT_ERROR);
-  return new Map((data ?? []).map((p) => [p.id, p.full_name]));
+  return new Map((data ?? []).map((p) => [p.id, p.full_name || "Pessoa sem nome"]));
 }
 
 // ---------------------------------------------------------------- prévia da geração

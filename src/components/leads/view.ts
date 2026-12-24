@@ -1,4 +1,8 @@
-import { formatDateBR, onlyDigits } from "@/lib/students/domain";
+import { isCalendarDate, WEEKDAY_LABELS, weekdayOf } from "@/lib/classes/domain";
+import { formatTimeRange } from "@/lib/classes/format";
+import { formatDateBR, phoneDigits } from "@/lib/students/domain";
+
+import type { TrialClassOption } from "./types";
 
 // Apresentação do CRM de interessados (Sprint 07b): rótulos, filtros, "há quanto tempo", próxima
 // ação e os links de contato. Só texto e regra de tela: quem decide é o banco (as RPCs do CRM).
@@ -225,9 +229,33 @@ export function participantLine(lead: {
   return who ? `Para o filho ou filha: ${who}` : "Para o filho ou filha";
 }
 
+/** Os horários da turma no dia da semana dessa data ("19:00–20:30"), ou null sem data ou sem aula. */
+export function trialTimes(
+  option: Pick<TrialClassOption, "schedules"> | undefined,
+  date: string | null,
+): string | null {
+  if (!option || !date || !isCalendarDate(date)) return null;
+  const weekday = weekdayOf(date);
+  const times = option.schedules
+    .filter((s) => s.weekday === weekday)
+    .map((s) => formatTimeRange(s.startTime, s.endTime))
+    .sort();
+  return times.length > 0 ? times.join(" ou ") : null;
+}
+
+/** O aviso (nunca bloqueia: existe aula extra) de aula experimental num dia fora da grade. */
+export function offScheduleText(
+  option: Pick<TrialClassOption, "schedules"> | undefined,
+  date: string,
+): string | null {
+  if (!option || !isCalendarDate(date) || trialTimes(option, date)) return null;
+  const day = WEEKDAY_LABELS[weekdayOf(date)].toLocaleLowerCase("pt-BR");
+  return `Esta turma não tem aula neste dia (${day}). Troque a data, ou siga se for uma aula extra.`;
+}
+
 /** Link "Abrir WhatsApp" sem texto pronto (D-S7-12): só os dígitos, com o 55 do Brasil. */
 export function whatsappHref(phone: string | null | undefined): string | null {
-  const d = onlyDigits(phone);
+  const d = phoneDigits(phone);
   if (d.length === 10 || d.length === 11) return `https://wa.me/55${d}`;
   if (d.startsWith("55") && (d.length === 12 || d.length === 13)) return `https://wa.me/${d}`;
   return null;
@@ -235,7 +263,7 @@ export function whatsappHref(phone: string | null | undefined): string | null {
 
 /** Link "Ligar" (`tel:`), com o 55 do Brasil. Número incompleto não vira link. */
 export function telHref(phone: string | null | undefined): string | null {
-  const d = onlyDigits(phone);
+  const d = phoneDigits(phone);
   if (d.length === 10 || d.length === 11) return `tel:+55${d}`;
   if (d.startsWith("55") && (d.length === 12 || d.length === 13)) return `tel:+${d}`;
   return null;

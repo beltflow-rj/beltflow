@@ -175,7 +175,7 @@ function SidebarPanel({
           <span className="grid min-w-0">
             <span className="truncate text-[0.9375rem] font-bold">{name}</span>
             <span className="text-muted-foreground truncate text-[0.8125rem]">
-              {roleLabel ?? "Minha conta"}
+              {roleLabel ? `Minha conta · ${roleLabel}` : "Minha conta"}
             </span>
           </span>
         </Link>

@@ -8,6 +8,11 @@ export const approveGraduationPath = (slug: string, studentId: string) =>
 /** Confirmar a faixa atual (ponto de partida). */
 export const confirmBeltPath = (slug: string, studentId: string) =>
   `/app/${slug}/graduation/${studentId}/confirm`;
+/** O que acabou de ser gravado, em ?graduacao= na volta para a ficha (sem nenhum dado do aluno). */
+export type GraduationDone = "aprovada" | "confirmada";
+/** A ficha do aluno na seção Graduação, com o aviso do que foi gravado. */
+export const graduationDonePath = (slug: string, studentId: string, done: GraduationDone) =>
+  `/app/${slug}/students/${studentId}?graduacao=${done}#graduacao`;
 /** "Conferir faixas" (Sprint 10d): a lista de quem falta confirmar, da 2ª página em diante com ?pagina=. */
 export const startingBeltsPath = (slug: string, page = 1) =>
   `/app/${slug}/graduation/confirm${page > 1 ? `?pagina=${page}` : ""}`;

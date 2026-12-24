@@ -20,6 +20,9 @@ import {
 
 export const TRACK_LABELS = { kids: "Infantil", adults: "Adulto" } as const;
 
+/** O título de cada trilha: "trilha" pede o feminino, e a aba diz "Adulto". */
+export const TRACK_TITLES = { kids: "Trilha infantil", adults: "Trilha adulta" } as const;
+
 export const TRACK_INTRO = {
   kids: "Até 15 anos, pela idade no ano. Aos 16, o aluno passa para a trilha adulta.",
   adults: "A partir de 16 anos, pela idade no ano.",

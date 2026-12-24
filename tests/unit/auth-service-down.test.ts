@@ -156,7 +156,13 @@ describe("criar conta", () => {
     [0, "down", "O serviço de login não respondeu."],
     // Limite de pedidos: vem antes de o Supabase procurar a conta, igual para todo mundo.
     [429, refusal(429, "over_request_rate_limit"), "Muitas tentativas."],
-    [422, refusal(422, "signup_disabled"), "Não foi possível criar a conta."],
+    [422, refusal(422, "validation_failed"), "Não foi possível criar a conta."],
+    // Cadastros desligados no Supabase (ambiente de teste): não manda conferir um e-mail certo.
+    [
+      422,
+      refusal(422, "signup_disabled"),
+      "O cadastro de contas novas está fechado. Se você já recebeu uma conta, use Entrar.",
+    ],
   ] as const)(
     "recusado por motivo que não é da pessoa (%s): erro, com o que foi digitado, e o log",
     async (status, answer, message) => {

@@ -61,13 +61,30 @@ function openSessionsText(count: number): string {
     : `${count} chamadas de outros dias continuam abertas. Feche-as para as aulas contarem na frequência: quem ficou sem marcação leva falta.`;
 }
 
+/** Nenhuma chamada por abrir hoje. Só diz que as aulas já passaram quando todas terminaram. */
+function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
+  const one = slots.length === 1;
+  const held = slots.filter((slot) => slot.session?.status !== "cancelled");
+  if (held.length === 0) {
+    return one ? "A aula de hoje foi cancelada." : "As aulas de hoje foram canceladas.";
+  }
+  if (slots.some((slot) => endOf(slot) > nowMs)) {
+    return held.length === 1
+      ? "A chamada de hoje já foi feita. Confira como ficou."
+      : "As chamadas de hoje já foram feitas. Confira como ficaram.";
+  }
+  return one
+    ? "A aula de hoje já passou. Confira como ficou a chamada."
+    : `As ${slots.length} aulas de hoje já passaram. Confira como ficaram as chamadas.`;
+}
+
 /**
  * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta de hoje
  * (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
  * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
- * aula de hoje (ou a que está acontecendo) para abrir; sem aula por vir, a frequência do dia; sem
- * aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão leva
+ * aula de hoje (ou a que está acontecendo) para abrir; sem aula por abrir, as que terminaram sem
+ * chamada, ou a frequência do dia; sem aula na grade, as turmas (ou os alunos). O financeiro não faz chamada: sem aviso, o cartão leva
  * às mensalidades.
  */
 export function homeHighlight({
@@ -78,6 +95,7 @@ export function homeHighlight({
   paths,
   alerts = null,
   openSessions = 0,
+  readOnly = false,
 }: {
   role: AcademyRole;
   fullName: string;
@@ -88,6 +106,8 @@ export function homeHighlight({
   alerts?: HomeAlerts | null;
   /** Quantas chamadas de outros dias seguem abertas (as mesmas de "Chamadas em aberto"). */
   openSessions?: number;
+  /** Academia somente leitura: ninguém abre chamada, e o texto não pede. */
+  readOnly?: boolean;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   const takesAttendance = can.takeAttendance(role);
@@ -168,13 +188,25 @@ export function homeHighlight({
     };
   }
 
-  if (slots.length > 0) {
+  // Sem próxima, as que ainda dá para abrir já terminaram: ninguém fez a chamada delas.
+  const missed = slots.filter((slot) => slot.action === "open");
+  const [firstMissed] = missed;
+  if (firstMissed) {
     return {
       title,
       description:
-        slots.length === 1
-          ? "A aula de hoje já passou. Confira como ficou a chamada."
-          : `As ${slots.length} aulas de hoje já passaram. Confira como ficaram as chamadas.`,
+        missed.length === 1
+          ? `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.${readOnly ? "" : " Abra a chamada para registrar quem treinou."}`
+          : `${missed.length} aulas de hoje ficaram sem chamada.${readOnly ? "" : " Abra as chamadas para registrar quem treinou."}`,
+      action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
+      pose: "guarda",
+    };
+  }
+
+  if (slots.length > 0) {
+    return {
+      title,
+      description: dayDoneText(slots, nowMs),
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "oss",
     };

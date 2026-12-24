@@ -113,6 +113,22 @@ export function latestActiveGraduation<T extends Pick<GraduationRecord, "voidedA
 }
 
 /**
+ * A mensagem do ?graduacao= (graduationDonePath). Só vale se o último registro em vigor é daquele
+ * tipo: um endereço guardado ou digitado não diz que aprovou o que não existe.
+ */
+export function graduationNoticeText(
+  done: string | string[] | undefined,
+  latest: Pick<GraduationRecord, "kind"> | null,
+): string | null {
+  if (!latest) return null;
+  const startingPoint = latest.kind === "starting_point";
+  if (done === "aprovada" && !startingPoint)
+    return "Graduação aprovada. Ela já está no histórico, aqui embaixo.";
+  if (done === "confirmada" && startingPoint) return "Faixa atual confirmada.";
+  return null;
+}
+
+/**
  * A faixa que o aluno tinha quando o registro foi aprovado (exceptionLabel precisa dela): a do
  * registro que valia naquela hora, como em refresh_student_rank. Nem sempre é a linha de baixo: um
  * registro anulado depois ainda valia no dia, e um passo refeito com outra data muda de lugar na

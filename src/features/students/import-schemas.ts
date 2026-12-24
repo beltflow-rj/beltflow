@@ -84,6 +84,9 @@ export const IMPORT_CLASS_INVALID = translateDbError({ message: "import_class_in
 export const IMPORT_PLAN_INVALID = translateDbError({ message: "import_plan_invalid" });
 export const IMPORT_PLAN_FORBIDDEN = translateDbError({ message: "import_plan_forbidden" });
 
+/** Arquivo de 0 bytes (um download cortado, por exemplo). */
+export const IMPORT_FILE_EMPTY = "A planilha está vazia. Escolha outro arquivo.";
+
 /** A mensagem de cada erro do leitor de CSV. */
 export function csvErrorMessage(key: CsvErrorKey): string {
   switch (key) {
@@ -115,6 +118,7 @@ export { CSV_MAX_BYTES as IMPORT_FILE_MAX_BYTES, CSV_MAX_ROWS as IMPORT_MAX_ROWS
 export function chosenFileProblem(file: Pick<File, "name" | "size"> | null): string | null {
   if (!file) return IMPORT_FILE_REQUIRED;
   if (/\.xlsx?$/i.test(file.name)) return IMPORT_FILE_XLSX;
+  if (file.size === 0) return IMPORT_FILE_EMPTY;
   if (file.size > CSV_MAX_BYTES) return IMPORT_FILE_TOO_LARGE;
   return null;
 }

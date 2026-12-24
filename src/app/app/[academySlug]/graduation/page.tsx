@@ -56,6 +56,7 @@ const LIST_ANCHOR = {
   near: "proximos",
   no_criterion: "sem-criterio",
   to_confirm: "a-confirmar",
+  no_step: "sem-passo",
 } as const;
 
 export default async function GraduationPage({
@@ -90,8 +91,10 @@ export default async function GraduationPage({
   const cards = filterCards(groupByStudent(rows), { track, q });
   const counts = listCounts(cards);
   const filtered = Boolean(q || track);
-  // Com filtro ou busca, as listas vazias somem (B6).
-  const visibleLists = GRADUATION_LISTS.filter((list) => !filtered || counts[list] > 0);
+  // Com filtro ou busca, as listas vazias somem (B6). "Sem passo à frente" é rara: vazia, some sempre.
+  const visibleLists = GRADUATION_LISTS.filter(
+    (list) => (!filtered && list !== "no_step") || counts[list] > 0,
+  );
   // "Dados parciais" explicado uma vez só, no fim da página, se algum passo mostrado tiver.
   const partialData = cards.some(
     (card) => card.list !== "to_confirm" && cardSteps(card).steps.some(hasPartialData),

@@ -28,6 +28,41 @@ describe("planSchema", () => {
   });
 });
 
+describe("valor em reais: a mensagem diz o que está errado", () => {
+  const FORMAT =
+    "Escreva o valor só com números e vírgula nos centavos, com até 2 casas. Ex.: 180,50.";
+  const MAX = "O valor máximo é R$ 100.000,00.";
+  const ZERO = "Informe um valor maior que zero.";
+  const DISCOUNT = "Revise o desconto: percentual de 1 a 99, valor fixo maior que zero, ou bolsa.";
+  const messageOf = (result: { error?: { issues: { message: string }[] } }) =>
+    result.error?.issues.map((i) => i.message);
+  it.each([
+    ["180.50", FORMAT, FORMAT],
+    ["180,555", FORMAT, FORMAT],
+    ["abc", FORMAT, FORMAT],
+    ["1234567,89", MAX, MAX],
+    ["100.000,01", MAX, MAX],
+    ["0,00", ZERO, DISCOUNT],
+    ["-5", ZERO, DISCOUNT],
+    ["", ZERO, DISCOUNT],
+  ])("%s", (amount, message, discountMessage) => {
+    expect(messageOf(planSchema.safeParse({ name: "Plano", amount }))).toEqual([message]);
+    expect(
+      messageOf(paymentSchema.safeParse({ amount, paidOn: "2026-12-05", method: "pix" })),
+    ).toEqual([message]);
+    expect(
+      messageOf(
+        subscriptionSchema.safeParse({
+          planId: PLAN,
+          startsOn: "2026-12-01",
+          discountKind: "fixed",
+          discountAmount: amount,
+        }),
+      ),
+    ).toEqual([discountMessage]);
+  });
+});
+
 describe("subscriptionSchema: desconto pelo tipo", () => {
   const base = { planId: PLAN, startsOn: "2026-12-01", discountKind: "none", dueDay: "" };
   it("sem desconto e bolsa não levam valor", () => {

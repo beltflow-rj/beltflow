@@ -33,6 +33,12 @@ import { HighlightCard } from "@/components/app/highlight-card";
 import { RollCountsBar } from "@/components/classes/roll-counts";
 import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
+import {
+  fetchRollSnapshot,
+  ROLL_REFRESH_MS,
+  rollIsQuiet,
+  watchRoll,
+} from "@/components/classes/roll-refresh";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
 import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
 import {
@@ -226,6 +232,8 @@ export function RollCall({
     [sessionId],
   );
   const changed = useRef(false);
+  /** Quantos envios esta tela já pôs na fila: a leitura do banco cruzada com um deles não vale. */
+  const sends = useRef(0);
 
   // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
   // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
@@ -347,12 +355,57 @@ export function RollCall({
     };
   }, [router, sessionId]);
 
+  // Outra pessoa pode estar na mesma chamada, em outro aparelho: ao voltar para a aba e, com a
+  // chamada aberta à vista, de tempos em tempos, a tela busca o que o banco tem e mostra (o mesmo
+  // "rebase" do retrato da página). Só com nada a caminho, e a leitura cruzada com um toque é jogada
+  // fora: a marcação da pessoa nunca some. Aula fechada, cancelada ou reaberta em outro aparelho: a
+  // página inteira se atualiza (a leitura acabou de mostrar que há conexão).
+  const live = useRef({ locked, status });
+  useLayoutEffect(() => {
+    live.current = { locked, status };
+  });
+  const rollOpen = status === "open";
+  const checkNow = useRef<() => void>(() => {});
+  useEffect(() => {
+    const quiet = () => {
+      const roll = rollStore.getState(sessionId);
+      return roll && !live.current.locked && rollIsQuiet(roll) ? roll : null;
+    };
+    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido.
+    const stale = (quiet()?.snapshotAt ?? 0) > opening.current.renderedAt;
+    const watch = watchRoll(
+      async (signal) => {
+        if (!quiet()) return;
+        const before = sends.current;
+        const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal);
+        const roll = quiet();
+        if (signal.aborted || !snapshot || !roll || sends.current !== before) return;
+        if (snapshot.renderedAt <= roll.snapshotAt) return;
+        if (snapshot.status !== live.current.status) {
+          router.refresh();
+          return;
+        }
+        const { groups: fresh, renderedAt: readAt } = snapshot;
+        dispatch({
+          type: "rebase",
+          groups: fresh,
+          renderedAt: readAt,
+          cancelled: snapshot.status === "cancelled",
+        });
+      },
+      { everyMs: rollOpen ? ROLL_REFRESH_MS : null, now: stale },
+    );
+    checkNow.current = watch.check;
+    return watch.stop;
+  }, [router, slug, sessionId, userId, rollOpen, dispatch]);
+
   /**
    * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem
    * `seq`, a marcação é nova e ganha um seq novo da aba; com ele, é a mesma marcação de novo.
    */
   function send(entries: readonly MarkEntry[], request: number) {
     changed.current = true;
+    sends.current += 1;
     setPastCancel(cancel.state);
     rollStore.send(
       sessionId,
@@ -390,6 +443,8 @@ export function RollCall({
         dispatch({ type: "dismissFailure", studentId });
         return;
       case "none":
+        // Tocou no que a tela já mostra: se outro aparelho mudou, a tela mostra o valor do banco já.
+        checkNow.current();
         return;
     }
   }

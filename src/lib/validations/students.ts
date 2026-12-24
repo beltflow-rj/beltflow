@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { maxDegree, onlyDigits } from "@/lib/students/domain";
+import { maxDegree, phoneDigits } from "@/lib/students/domain";
 
 // Schemas compartilhados pelo cliente (React Hook Form) e pelo servidor (Server Actions).
 // Toda regra que o banco confere (CHECK, enum ou RPC) aparece aqui com mensagem própria,
@@ -82,13 +82,14 @@ export const optionalEmail = z
 const PHONE_MESSAGE = "Informe o telefone com DDD (10 ou 11 dígitos).";
 
 /**
- * Telefone opcional: aceita pontuação e +55 (fica só com os dígitos, 10 a 13).
+ * Telefone opcional: aceita pontuação e +55 (fica só com os dígitos, 10 a 13), e tira o zero
+ * antes do DDD.
  * Texto sem nenhum número ("não tem") é recusado, em vez de virar vazio em silêncio.
  */
 export const optionalPhone = z
   .string()
   .refine((v) => v.trim() === "" || /\d/.test(v), { error: PHONE_MESSAGE })
-  .transform((v) => onlyDigits(v))
+  .transform((v) => phoneDigits(v))
   .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), { error: PHONE_MESSAGE });
 
 const degreeField = z

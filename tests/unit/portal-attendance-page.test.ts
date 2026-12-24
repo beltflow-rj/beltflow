@@ -47,7 +47,7 @@ describe("Frequência no portal", () => {
       searchParams: Promise.resolve({}),
     });
     expect(renderToStaticMarkup(page)).toContain(
-      `${sentence} O percentual conta só as aulas com a chamada fechada.`,
+      `${sentence} O percentual conta só as aulas com a chamada fechada. Falta justificada não pesa na frequência.`,
     );
   });
 

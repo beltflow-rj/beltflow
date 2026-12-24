@@ -47,6 +47,7 @@ import {
   primaryLeadAction,
   stageTargets,
   timeAgo,
+  trialTimes,
   whatsappHref,
 } from "@/components/leads/view";
 import {
@@ -58,7 +59,7 @@ import {
 import { actionsPath } from "@/lib/actions/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { getMessageTemplates, leadAlerts } from "@/lib/data/actions";
-import { listClassOptions } from "@/lib/data/classes";
+import { listTrialClassOptions } from "@/lib/data/classes";
 import { getLead, listLeadEvents } from "@/lib/data/leads";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
@@ -95,7 +96,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
     getLead(academy.id, id.data),
     listLeadEvents(academy.id, id.data),
     getAcademySettings(academy.id),
-    listClassOptions(academy.id),
+    listTrialClassOptions(academy.id),
     // Ações (Sprint 08a): "Interessado sem atendimento" dele, no topo da ficha; falha sozinho.
     can.seeActions(role)
       ? loadSection(Promise.all([leadAlerts(academy.id, id.data), getMessageTemplates(academy.id)]))
@@ -104,6 +105,8 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
   if (!lead) notFound();
 
   const slug = academy.slug;
+  const trialClass = classes.find((c) => c.id === lead.trialClassId);
+  const trialTime = trialTimes(trialClass, lead.trialOn);
   const now = new Date();
   const today = todayIn(settings.timezone, now);
   const name = leadDisplayName(lead);
@@ -272,6 +275,7 @@ export default async function LeadPage({ params }: PageProps<"/app/[academySlug]
                 <Row label="Aula experimental">
                   {formatDateBR(lead.trialOn)}
                   {lead.trialClassName ? `, ${lead.trialClassName}` : ""}
+                  {trialTime ? `, ${trialTime}` : ""}
                 </Row>
               ) : null}
             </dl>

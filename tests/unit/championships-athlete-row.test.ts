@@ -29,6 +29,34 @@ const row = (linked?: boolean) =>
     } as Parameters<typeof AthleteRow>[0]),
   );
 
+describe("registrar resultado, com o evento começado (ensaio, site-7)", () => {
+  const started = (status: string, result: object | null = null) =>
+    renderToStaticMarkup(
+      createElement(AthleteRow, {
+        entry: { ...entry, status, result, canManage: true },
+        studentHref: "/app/a/students/s1",
+        resultsOpen: true,
+        manage: { save: act, remove: act, record: act, clear: act },
+      } as Parameters<typeof AthleteRow>[0]),
+    );
+  const HINT = "mude para Inscrito ou Confirmado";
+
+  it.each(["registered", "confirmed"])("%s registra", (status) => {
+    expect(started(status)).toContain("Registrar resultado");
+    expect(started(status)).not.toContain(HINT);
+  });
+  it("Interessado não registra, e a linha diz o que falta", () => {
+    expect(started("interested")).not.toContain("Registrar resultado");
+    expect(started("interested")).toContain(HINT);
+  });
+  it("quem já tem resultado continua podendo apagá-lo", () => {
+    const html = started("interested", { placement: "gold", notes: null });
+    expect(html).toContain("Apagar resultado");
+    expect(html).not.toContain("Mudar resultado");
+    expect(html).toContain(HINT);
+  });
+});
+
 describe("a inscrição que o professor não pode mudar", () => {
   it("com a ficha ligada, é aluno de outra turma", () => {
     expect(row()).toContain("Aluno de outra turma: só a equipe dele muda.");

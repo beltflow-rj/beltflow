@@ -86,8 +86,8 @@ export type DestinationOption = {
 export type Destinations = { options: DestinationOption[]; defaultDestination: string };
 
 /**
- * A faixa atual, pelas linhas da elegibilidade (a mesma em qualquer data). Null quando o banco não
- * devolveu passo nenhum (fim da trilha infantil antes dos 16): aí ela vem de student_belts.
+ * A faixa atual, pelas linhas da elegibilidade (a mesma em qualquer data, com ou sem passo à frente).
+ * Null quando nenhuma linha traz a faixa: aí ela vem de student_belts.
  */
 export function currentRank(rows: readonly EligibilityRow[]): CurrentRank | null {
   const first = rows[0];

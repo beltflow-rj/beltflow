@@ -10,12 +10,17 @@ import { certificatesOfGraduation, type StudentCertificates } from "@/components
 import { BeltChip } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { requireAcademy } from "@/lib/data/academies";
-import type { CurrentBelt, GraduationRecord } from "@/lib/data/graduation";
+import {
+  type CurrentBelt,
+  getDeclaredBeltDates,
+  type GraduationRecord,
+} from "@/lib/data/graduation";
 import {
   beltAndDegreeLabel,
   type EligibilityRow,
   exceptionLabel,
   hasPartialData,
+  noStepText,
   OFFICIAL_EXCEPTION_LABELS,
   stepLabel,
   stepWarnings,
@@ -33,6 +38,7 @@ import {
   TRACK_LABELS,
 } from "@/lib/graduation/student-view";
 import { can, canIssueCertificate, canRevokeCertificate } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import {
   BELT_LABELS,
   formatDateBR,
@@ -199,9 +205,19 @@ export async function GraduationSection({
     (r) => r.stepKind && r.stepKind !== "registration_only" && r.targetLevelId,
   );
   const registrationOnly = rows.find((r) => r.stepKind === "registration_only");
+  const noStep = rows.find((r) => r.situation === "no_step");
   const beltSince = first?.beltSince ?? null;
   // requireAcademy é cacheado por requisição: aqui não refaz a consulta da página.
-  const { membership, user } = await requireAcademy(slug);
+  const { academy, membership, user } = await requireAcademy(slug);
+  // As datas da planilha, até a faixa ser confirmada (depois, as do registro). Se a leitura falhar, a
+  // ficha só não as mostra.
+  const sheet = toConfirm ? await loadSection(getDeclaredBeltDates(academy.id, studentId)) : null;
+  const sheetDates = sheet?.ok
+    ? [
+        sheet.value?.beltSince ? `na faixa desde ${formatDateBR(sheet.value.beltSince)}` : null,
+        sheet.value?.degreeSince ? `último grau em ${formatDateBR(sheet.value.degreeSince)}` : null,
+      ].filter((text) => text !== null)
+    : [];
   const canIssue = canIssueCertificate(membership.role, membership.permissions);
   // Certificado do passo: emitir, baixar e cancelar nos certificáveis. Um certificado ativo num
   // passo que deixou de ser certificável (a academia desligou os graus) continua para baixar e
@@ -266,6 +282,11 @@ export async function GraduationSection({
             <SituationBadge situation="to_confirm" />
           </p>
         ) : null}
+        {sheetDates.length > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {`Pela planilha: ${sheetDates.join(", ")}. A confirmar.`}
+          </p>
+        ) : null}
       </div>
 
       {notGraduable ? (
@@ -284,6 +305,13 @@ export async function GraduationSection({
           <p className="text-muted-foreground">
             Da preta em diante, o BeltFlow só registra: a federação confere os anos de atividade.
           </p>
+        </div>
+      ) : null}
+
+      {noStep ? (
+        <div className="bg-muted/50 ring-foreground/[0.06] grid gap-1 rounded-2xl p-4 text-sm ring-1">
+          <p>{noStepText(noStep.track, noStep.birthDate)}</p>
+          <p className="text-muted-foreground">Idade no ano: {noStep.yearAge}.</p>
         </div>
       ) : null}
 
@@ -312,7 +340,7 @@ export async function GraduationSection({
                 Confirmar faixa atual
               </Link>
             </Button>
-          ) : current ? (
+          ) : current && !noStep ? (
             <Button asChild className="h-11 rounded-full px-5">
               <Link href={approveGraduationPath(slug, studentId)}>
                 <BadgeCheck aria-hidden />

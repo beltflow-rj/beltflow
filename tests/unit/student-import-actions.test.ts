@@ -98,6 +98,8 @@ const { commitStudentImportAction, previewStudentImportAction } =
   await import("@/features/students/import-actions");
 const {
   IMPORT_CLASS_INVALID,
+  IMPORT_FILE_EMPTY,
+  IMPORT_FILE_REQUIRED,
   IMPORT_INVALID,
   IMPORT_LINKS_REQUIRED,
   IMPORT_LINKS_UNAVAILABLE,
@@ -165,6 +167,25 @@ describe("previewStudentImportAction: o dia de hoje da academia", () => {
     expect(state.data?.rows).toEqual([]);
     expect(state.data?.today).toBe("2026-12-22");
   });
+});
+
+describe("previewStudentImportAction: planilha de 0 bytes (ensaio, abuso-4)", () => {
+  it("diz que está vazia", async () => {
+    expect(await preview("")).toEqual({ status: "error", message: IMPORT_FILE_EMPTY });
+  });
+
+  it.each(["", "undefined"])(
+    "campo sem arquivo (nome %j) continua pedindo o arquivo",
+    async (n) => {
+      const data = new FormData();
+      data.set("file", new File([], n));
+      data.set("dataNotice", "on");
+      expect(await previewStudentImportAction(ACADEMY.slug, initialActionState, data)).toEqual({
+        status: "error",
+        message: IMPORT_FILE_REQUIRED,
+      });
+    },
+  );
 });
 
 const SHEET =

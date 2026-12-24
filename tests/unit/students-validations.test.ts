@@ -135,6 +135,8 @@ describe("studentSchema: telefone", () => {
     ["21 3333-4444", "2133334444"],
     ["+55 21 3333-4444", "552133334444"],
     ["+55 (21) 99999-0000", "5521999990000"],
+    // O zero de discagem antes do DDD sai (ensaio, abuso-2).
+    ["021 98888-7777", "21988887777"],
     ["", ""],
   ])("%j vira %j", (phone, digits) => {
     expect(dataOf(studentSchema.safeParse({ ...student, phone })).phone).toBe(digits);

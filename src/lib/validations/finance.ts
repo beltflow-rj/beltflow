@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
 import { FINANCE_MESSAGES } from "@/lib/finance/form-data";
-import { parseBRLToCents } from "@/lib/finance/money";
+import { formatBRL, parseBRLToCents } from "@/lib/finance/money";
 
 // Schemas do financeiro (Sprint 05), para o cliente e para as Server Actions. Cada regra que o
 // banco confere (CHECK ou RPC de supabase/migrations/20261223000100_finance.sql) aparece aqui com
@@ -37,15 +37,32 @@ export const DISCOUNT_KINDS = ["none", "percent", "fixed", "scholarship"] as con
 export const PAYMENT_METHODS = ["pix", "cash", "card", "transfer", "other"] as const;
 export const INVOICE_STATUSES = ["open", "partial", "paid", "cancelled"] as const;
 
-/** Valor em reais digitado → centavos, de 1 centavo a R$ 100.000,00. */
+/**
+ * O que há de errado num valor em reais digitado, ou null se ele serve (de 1 centavo a
+ * R$ 100.000,00). `message` é a do campo vazio, zerado ou negativo. Ponto não vale como decimal:
+ * "1.234" é milhar.
+ */
+function amountProblem(text: string, message: string): string | null {
+  const cents = parseBRLToCents(text);
+  if (cents === null) {
+    return /^\s*(-|$)/.test(text)
+      ? message
+      : "Escreva o valor só com números e vírgula nos centavos, com até 2 casas. Ex.: 180,50.";
+  }
+  if (cents < L.amountMinCents) return message;
+  if (cents > L.amountMaxCents) return `O valor máximo é ${formatBRL(L.amountMaxCents)}.`;
+  return null;
+}
+
+/** Valor em reais digitado → centavos. */
 const money = (message: string) =>
   z.string({ error: message }).transform((v, ctx) => {
-    const cents = parseBRLToCents(v);
-    if (cents === null || cents < L.amountMinCents || cents > L.amountMaxCents) {
-      ctx.addIssue({ code: "custom", message });
+    const problem = amountProblem(v, message);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: problem });
       return z.NEVER;
     }
-    return cents;
+    return parseBRLToCents(v) as number;
   });
 
 const optionalText = (max: number, message: string) =>
@@ -116,16 +133,13 @@ export const subscriptionSchema = z
       }
       discountValue = n;
     } else if (v.discountKind === "fixed") {
-      const cents = parseBRLToCents(v.discountAmount ?? "");
-      if (cents === null || cents < L.amountMinCents || cents > L.amountMaxCents) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["discountAmount"],
-          message: dbMessage("invalid_discount"),
-        });
+      const text = v.discountAmount ?? "";
+      const problem = amountProblem(text, dbMessage("invalid_discount"));
+      if (problem) {
+        ctx.addIssue({ code: "custom", path: ["discountAmount"], message: problem });
         return z.NEVER;
       }
-      discountValue = cents;
+      discountValue = parseBRLToCents(text);
     }
     return {
       planId: v.planId,

@@ -299,6 +299,25 @@ test.describe("Sprint 02 — busca, professores e configurações", () => {
     await expectNotFound(page);
   });
 
+  test("sessão encerrada no meio do cadastro: o login avisa e volta ao cadastro", async ({
+    page,
+    context,
+  }) => {
+    await signIn(page, DEMO.owner, DEMO_PASSWORD);
+    await page.goto(`${BASE}/students/new`);
+    await page.getByLabel("Nome completo").fill(`Aluno Sem Sessão ${uniqueSuffix()}`);
+    await page.getByLabel("Data de nascimento").fill(birthDateYearsAgo(30));
+    await page.getByLabel(/Confirmo que o aluno/).check();
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Cadastrar aluno" }).click();
+
+    await expect(page.getByText(/^Sua sessão terminou\./)).toBeVisible();
+    await page.getByLabel("E-mail").fill(DEMO.owner);
+    await page.getByLabel("Senha").fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await expect(page).toHaveURL(new RegExp(`${BASE}/students/new$`));
+  });
+
   test("dono altera as configurações da academia", async ({ page }) => {
     await signIn(page, DEMO.owner, DEMO_PASSWORD);
     await page.goto(`${BASE}/settings`);

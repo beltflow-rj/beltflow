@@ -62,7 +62,7 @@ import {
   STUDENT_HISTORY_LIMIT,
 } from "@/lib/data/students";
 import { initials } from "@/lib/people";
-import { latestActiveGraduation } from "@/lib/graduation/student-view";
+import { graduationNoticeText, latestActiveGraduation } from "@/lib/graduation/student-view";
 import {
   allowedStatusTargets,
   can,
@@ -94,6 +94,7 @@ import { ClassesSection } from "./classes-section";
 import { EmailLink, PhoneLink } from "./contact-links";
 import { CurrentBeltChip } from "./current-belt";
 import { FinanceSection } from "./finance-section";
+import { GraduationNotice } from "./graduation-notice";
 import { GraduationSection } from "./graduation-section";
 import { GuardiansSection } from "./guardians-section";
 import { NoteForm } from "./note-form";
@@ -195,6 +196,7 @@ function Callout({ tone, children }: { tone: "info" | "warning"; children: React
 
 export default async function StudentPage({
   params,
+  searchParams,
 }: PageProps<"/app/[academySlug]/students/[studentId]">) {
   const { academySlug, studentId } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
@@ -318,6 +320,8 @@ export default async function StudentPage({
   const canApprove = canApproveGraduation(role, membership.permissions);
   const latest =
     graduation.ok && graduation.value ? latestActiveGraduation(graduation.value[1]) : null;
+  // Só na volta de "Aprovar graduação" e de "Confirmar faixa atual".
+  const graduationNotice = graduationNoticeText((await searchParams).graduacao, latest);
   const voidableId =
     latest && canVoidGraduation(role, membership.permissions, latest.approvedBy, user.id)
       ? latest.id
@@ -674,6 +678,7 @@ export default async function StudentPage({
 
           {showGraduation ? (
             <SectionCard id="graduacao" title="Graduação" icon={<Award />} tone="purple">
+              {graduationNotice ? <GraduationNotice text={graduationNotice} /> : null}
               {graduation.ok && graduation.value ? (
                 <GraduationSection
                   slug={academy.slug}

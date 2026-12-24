@@ -9,7 +9,7 @@ import {
   formatPhoneBR,
   type GuardianRelationship,
   isMinor,
-  onlyDigits,
+  phoneDigits,
   RELATIONSHIP_LABELS,
   STUDENT_STATUS_LABELS,
 } from "@/lib/students/domain";
@@ -563,10 +563,13 @@ export function normalizeImportDueDay(value: string): number | string | null {
   return isCalendarDay(date) ? Number(date.slice(8)) : text;
 }
 
-/** Telefone: só os dígitos (como no cadastro). Texto sem dígito segue como veio. */
+/**
+ * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
+ * veio.
+ */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
-  const digits = onlyDigits(text);
+  const digits = phoneDigits(text);
   return digits === "" ? text : digits;
 }
 
@@ -967,6 +970,8 @@ export function importGains(
 
 // ---------------------------------------------------------------------------- problemas da linha
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o +55. */
+const PHONE = /^\d{10,13}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));
@@ -1010,7 +1015,7 @@ export function importRowProblems(row: ImportRow, today: string | null = null): 
   if (email !== "" && !EMAIL.test(email))
     problems.push({ key: "import_email_invalid", message: "E-mail do aluno inválido." });
   const phone = text(row.phone);
-  if (phone !== "" && !/^\d{10,11}$/.test(phone))
+  if (phone !== "" && !PHONE.test(phone))
     problems.push({
       key: "import_phone_invalid",
       message: translateDbError({ message: "import_phone_invalid" }),
@@ -1094,7 +1099,7 @@ function guardianProblems(row: ImportRow): RowProblem[] {
       "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
     );
   if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
-  if (phone !== "" && !/^\d{10,11}$/.test(phone))
+  if (phone !== "" && !PHONE.test(phone))
     messages.push("Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).");
   return messages.map((message) => ({ key: "import_guardian_invalid", message }));
 }

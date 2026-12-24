@@ -2,6 +2,8 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { recordAttendance } from "@/features/attendance/record-attendance";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
+import { requireAcademy } from "@/lib/data/academies";
+import { getSessionRoll } from "@/lib/data/attendance";
 import { fromThisSite } from "@/lib/http/same-origin";
 
 /**
@@ -49,6 +51,33 @@ export async function POST(
   const own = (key: string) => (Object.hasOwn(fields, key) ? fields[key] : undefined);
   const { academySlug, sessionId } = await params;
   return reply(await recordAttendance(academySlug, sessionId, own("entries"), own("userId")));
+}
+
+/**
+ * O que o banco tem da chamada agora, para a tela aberta mostrar o que outro aparelho mudou
+ * (roll-refresh.ts). As mesmas regras da página: a academia vem do slug (requireAcademy) e o papel
+ * decide se vê as presenças (getSessionRoll devolve null, e a resposta é 404).
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ academySlug: string; sessionId: string }> },
+) {
+  const headers = { "Cache-Control": "no-store" };
+  if (!fromThisSite(request)) return NextResponse.json(null, { status: 403, headers });
+  const { academySlug, sessionId } = await params;
+  const { academy, membership, user } = await requireAcademy(academySlug);
+  const roll = await getSessionRoll(academy.id, sessionId, { role: membership.role });
+  if (!roll) return NextResponse.json(null, { status: 404, headers });
+  const { main, onLeave, dropIns, others } = roll;
+  return NextResponse.json(
+    {
+      userId: user.id,
+      renderedAt: roll.renderedAt,
+      status: roll.session.status,
+      groups: { main, onLeave, dropIns, others },
+    },
+    { headers },
+  );
 }
 
 function reply(result: RecordAttendanceResult, status = 200) {

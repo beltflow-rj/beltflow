@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Visão geral: as chamadas abertas de outros dias pedem para fechar, menos na academia somente
 // leitura (suspensa ou encerrada), em que o banco recusa o fechamento.
 
-const mocks = vi.hoisted(() => ({ readOnly: false }));
+const mocks = vi.hoisted(() => ({ readOnly: false, fullName: "Rafael Dono" }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: { id: "a", name: "Academia A", slug: "academia-a" },
     membership: { id: "m", role: "owner" },
-    user: { id: "u", email: "dono@beltflow.test", fullName: "Rafael Dono" },
+    user: { id: "u", email: "dono@beltflow.test", fullName: mocks.fullName },
   }),
   getTeam: async () => [],
 }));
@@ -65,6 +65,7 @@ const ASK = "2 chamadas de outros dias continuam abertas. Feche-as";
 
 beforeEach(() => {
   mocks.readOnly = false;
+  mocks.fullName = "Rafael Dono";
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -76,4 +77,12 @@ describe("chamadas abertas de outros dias no Início do dono", () => {
     mocks.readOnly = true;
     expect(await render()).not.toContain(ASK);
   });
+});
+
+it("quem entrou sem nome vê o aviso com o caminho; quem tem nome, não", async () => {
+  expect(await render()).not.toContain("Falta o seu nome");
+  mocks.fullName = "";
+  const html = await render();
+  expect(html).toContain("Falta o seu nome");
+  expect(html).toMatch(/<a[^>]*href="\/account"[^>]*>Preencher em Minha conta<\/a>/);
 });

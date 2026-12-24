@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { getTeamGraduationInfo, type MemberGraduationInfo } from "@/lib/data/graduation";
 import { getTeamInvitations } from "@/lib/data/invitations";
+import { UNNAMED } from "@/lib/people";
 import {
   assignableRoles,
   can,
@@ -159,7 +160,13 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
               : `${team.length} pessoas com acesso ao painel desta academia, ${activeCount} ${activeCount === 1 ? "ativa" : "ativas"}.`}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-4">
+          {team.some((m) => m.fullName === UNNAMED) ? (
+            <p className="text-muted-foreground text-sm text-pretty">
+              Quem aparece como “{UNNAMED}” ainda não preencheu o próprio nome. Peça para a pessoa
+              entrar no app, abrir Minha conta e preencher.
+            </p>
+          ) : null}
           <RowResults present={team.map((m) => m.id)}>
             <ul className="divide-border/70 divide-y">
               {team.map((m) => {

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { requireUser } from "@/lib/auth/session";
+import { UNNAMED } from "@/lib/people";
 import type { AcademyRole, MembershipStatus } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
 import { slugSchema } from "@/lib/validations/schemas";
@@ -91,7 +92,7 @@ export async function getTeam(academyId: string): Promise<TeamMember[]> {
   return (data ?? []).map((m) => ({
     id: m.id,
     userId: m.user_id,
-    fullName: m.profiles?.full_name || "Sem nome",
+    fullName: m.profiles?.full_name || UNNAMED,
     role: m.role,
     status: m.status,
     createdAt: m.created_at,

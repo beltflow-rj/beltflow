@@ -55,7 +55,7 @@ function Disclosure({
 /**
  * Um atleta da academia no evento: nome (leva à ficha), faixa, categoria, situação e resultado.
  * Para quem marca atletas e resultados (`manage`), os controles ficam no próprio lugar: registrar
- * ou mudar o resultado (a partir do primeiro dia do evento, nunca para quem desistiu), apagar o
+ * ou mudar o resultado (a partir do primeiro dia do evento, só Inscrito ou Confirmado), apagar o
  * resultado, editar a inscrição e remover (só sem resultado). O banco confere tudo de novo,
  * inclusive o professor só com os alunos das turmas dele.
  */
@@ -81,7 +81,10 @@ export function AthleteRow({
 }) {
   const result = entry.result;
   const prefix = `entry-${entry.id}`;
-  const canResult = resultsOpen && entry.status !== "withdrew";
+  // O banco só aceita resultado de Inscrito ou Confirmado. Quem já tem um continua podendo apagá-lo.
+  const canRecord = entry.status === "registered" || entry.status === "confirmed";
+  const canResult = resultsOpen && entry.status !== "withdrew" && (canRecord || result !== null);
+  const needsEnrollment = resultsOpen && entry.status === "interested";
   // O banco diz, inscrição por inscrição, quem pode mexer (o professor, só nos alunos das turmas
   // dele); sem a marca, só leitura.
   const controls = entry.canManage ? manage : null;
@@ -126,25 +129,36 @@ export function AthleteRow({
 
       {controls ? (
         <div className="flex min-w-0 flex-wrap items-start gap-2">
+          {needsEnrollment ? (
+            <p className="text-muted-foreground basis-full text-sm" data-result-needs-enrollment>
+              Para registrar o resultado, edite a inscrição e mude para Inscrito ou Confirmado.
+            </p>
+          ) : null}
           {canResult ? (
             <Disclosure
               icon={<Trophy aria-hidden />}
               label={
                 <>
-                  {result ? "Mudar resultado" : "Registrar resultado"}
+                  {!canRecord
+                    ? "Apagar resultado"
+                    : result
+                      ? "Mudar resultado"
+                      : "Registrar resultado"}
                   <span className="sr-only"> de {entry.studentName}</span>
                 </>
               }
               className="basis-full"
             >
               <div className="grid gap-2">
-                <ResultForm
-                  action={controls.record}
-                  idPrefix={prefix}
-                  placement={result?.placement ?? null}
-                  notes={result?.notes ?? null}
-                  athleteName={entry.studentName}
-                />
+                {canRecord ? (
+                  <ResultForm
+                    action={controls.record}
+                    idPrefix={prefix}
+                    placement={result?.placement ?? null}
+                    notes={result?.notes ?? null}
+                    athleteName={entry.studentName}
+                  />
+                ) : null}
                 {result ? (
                   <ClearResultForm action={controls.clear} athleteName={entry.studentName} />
                 ) : null}

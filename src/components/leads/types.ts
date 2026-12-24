@@ -71,3 +71,8 @@ export type LeadEventData = {
 
 /** Uma turma para escolher na aula experimental. */
 export type ClassOption = { id: string; name: string };
+
+/** A turma com a grade da semana, para quem marca a aula escolher um dia que ela tem. */
+export type TrialClassOption = ClassOption & {
+  schedules: { weekday: number; startTime: string; endTime: string }[];
+};

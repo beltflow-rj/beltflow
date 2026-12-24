@@ -49,6 +49,7 @@ export function ChampionshipForm({
   pendingLabel = "Salvando…",
   cancelHref,
   primary = true,
+  ownEvent = false,
 }: {
   action: FormAction;
   defaults: ChampionshipFormDefaults;
@@ -57,6 +58,8 @@ export function ChampionshipForm({
   cancelHref: string;
   /** Envio principal da tela (laranja). */
   primary?: boolean;
+  /** Evento da própria academia: pode não ter site, e a dica do link diz o que colar. */
+  ownEvent?: boolean;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(action, [...FIELDS]),
@@ -181,7 +184,11 @@ export function ChampionshipForm({
         autoComplete="off"
         required
         maxLength={OFFICIAL_URL_MAX}
-        hint="Começa com https://. O app só mostra o link: quem abre é a pessoa, numa aba nova."
+        hint={
+          ownEvent
+            ? "Começa com https://. Sem site? Cole o endereço do Instagram da academia ou do evento."
+            : "Começa com https://. O app só mostra o link: quem abre é a pessoa, numa aba nova."
+        }
         defaultValue={v("officialUrl")}
         errors={err("officialUrl")}
       />

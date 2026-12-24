@@ -14,7 +14,7 @@ import { loadSection } from "@/lib/sections";
 
 import { BeltSystemForm } from "./belt-system-form";
 import { BeltSystemReadOnly } from "./rules-read-only";
-import { BeltFlowChoice, NotReviewedNotice, TRACK_INTRO, TRACK_LABELS } from "./rules-parts";
+import { BeltFlowChoice, NotReviewedNotice, TRACK_INTRO, TRACK_TITLES } from "./rules-parts";
 import { RulesTabs } from "./rules-tabs";
 
 export const metadata: Metadata = { title: "Critérios de graduação" };
@@ -53,7 +53,7 @@ export default async function GraduationRulesPage({
       <section aria-labelledby={`heading-${track}`} className="grid gap-4">
         <div className="grid gap-1">
           <h2 id={`heading-${track}`} className="text-xl font-extrabold tracking-[-0.02em]">
-            Trilha {TRACK_LABELS[track].toLowerCase()}
+            {TRACK_TITLES[track]}
           </h2>
           <p className="text-muted-foreground text-sm">{TRACK_INTRO[track]}</p>
         </div>

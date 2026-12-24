@@ -73,6 +73,7 @@ const MIGRATIONS = [
   "supabase/migrations/20270101001400_erase_academy.sql",
   "supabase/migrations/20270101001600_archived_student_photo.sql",
   "supabase/migrations/20270101001700_reported_baselines.sql",
+  "supabase/migrations/20270101001800_rehearsal_fixes.sql",
 ];
 // SQL04P recria funções da SQL04 (vale a definição mais nova): mute a versão em vigor.
 // SQL04H recria refresh_student_rank e void_graduation (desempate do histórico).
@@ -174,6 +175,7 @@ const [
   SQLERASE,
   SQLARCH,
   SQLBASE,
+  SQLREH,
 ] = MIGRATIONS;
 const FOUNDATION = "supabase/migrations/20261218000100_foundation.sql";
 const DOMAIN = "src/lib/classes/domain.ts";
@@ -1219,7 +1221,7 @@ const MUTATIONS = [
   ],
   [
     "K07 refresh_academy_alerts sem o professor",
-    SQL08X,
+    SQLREH,
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'instructor', 'financial']::public.academy_role[]);",
     "v_role := private.require_role(p_academy_id, array['owner', 'admin', 'financial']::public.academy_role[]);",
   ],

@@ -25,6 +25,7 @@ import {
   weekdayOfIso,
   openAppMenu,
 } from "./helpers";
+import { otherSession } from "./portal-helpers";
 
 /** Mensagem de falha sem conexão (roll-state.ts). */
 const NETWORK_MESSAGE = "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
@@ -1392,6 +1393,90 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await context.setOffline(false);
     await signOut.click();
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("dois aparelhos na mesma chamada: a marcação que o outro mudou aparece ao voltar para a aba e, com a tela aberta, sozinha; a que está a caminho não some (professor-2)", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.clock.install();
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row, name, registration } = await firstRollRow(page);
+    const mark = (label: string) => row.getByRole("button", { name: label, exact: true });
+    await waitForHydration(mark("Presente"));
+    await mark("Presente").click();
+    await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+
+    const context = await otherSession(browser, testInfo);
+    try {
+      const other = await context.newPage();
+      await signIn(other, DEMO.owner, DEMO_PASSWORD);
+      await other.goto(rollUrl);
+      const otherRow = other
+        .getByRole("region", { name: "Alunos da turma" })
+        .getByRole("listitem")
+        .filter({ hasText: name })
+        .filter({ hasText: `Matrícula ${registration}` });
+      const otherMark = (label: string) =>
+        otherRow.getByRole("button", { name: label, exact: true });
+      await waitForHydration(otherMark("Falta"));
+      await expect(otherMark("Presente")).toHaveAttribute("aria-pressed", "true");
+      await otherMark("Falta").click();
+      await expect(otherRow.getByText("Salvo", { exact: true })).toBeVisible();
+
+      // Volta para a aba: a tela mostra o que o banco tem.
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(mark("Falta")).toHaveAttribute("aria-pressed", "true");
+      await expect(mark("Presente")).toHaveAttribute("aria-pressed", "false");
+
+      // Agora o toque em Presente grava de verdade, e o outro aparelho, com a tela aberta, o vê.
+      await mark("Presente").click();
+      await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+      await otherMark("Justificada").click();
+      await expect(otherRow.getByText("Salvo", { exact: true })).toBeVisible();
+      await page.clock.fastForward(46_000);
+      await expect(mark("Justificada")).toHaveAttribute("aria-pressed", "true");
+
+      // Com a marcação a caminho, a conferência não acontece, e a escolha continua na tela.
+      const saves = await holdSaves(page, rollUrl);
+      await mark("Falta").click();
+      await expect(row.getByText("Salvando…")).toBeVisible();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(mark("Falta")).toHaveAttribute("aria-pressed", "true");
+      saves.release("continue");
+      await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+      await expect(mark("Falta")).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      await context.close();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("em 320 px, Justificada aparece inteira numa linha só, também marcada (abuso-6)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row } = await firstRollRow(page);
+    const button = row.getByRole("button", { name: "Justificada", exact: true });
+    await waitForHydration(button);
+    const lines = () =>
+      button.getByText("Justificada", { exact: true }).evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      });
+    expect(await lines()).toBe(1);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(await lines()).toBe(1);
+    await expectTapTarget(button);
+    await expectNoHorizontalScroll(page);
   });
 
   test("aula cancelada: motivo inteiro no card e na chamada, sem contagens", async ({ page }) => {

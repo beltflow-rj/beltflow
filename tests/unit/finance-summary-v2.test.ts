@@ -1,6 +1,7 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { summaryHighlight } from "@/components/finance/invoices/finance-summary";
+import { HighlightAmount, summaryHighlight } from "@/components/finance/invoices/finance-summary";
 import { ringArcs } from "@/components/finance/invoices/received-ring";
 import type { FinanceSummary } from "@/lib/data/finance";
 
@@ -34,7 +35,10 @@ describe("destaque do resumo do mês", () => {
     const h = summaryHighlight({ ...base, overdueCents: 0, overdueCount: 0 });
     expect(h.pose).toBe("piscada");
     expect(h.overdue).toBe(false);
-    expect(h.text).toContain("Faltam R$ 300,00 a receber");
+    // Só fala do mês escolhido: pode haver vencidas de outros meses.
+    expect(h.text).toBe(
+      "Faltam R$ 300,00 a receber. Nenhuma mensalidade deste mês venceu até hoje.",
+    );
   });
   it("tudo pago: Oss", () => {
     const h = summaryHighlight({ ...base, openCents: 0, overdueCents: 0, overdueCount: 0 });
@@ -60,6 +64,14 @@ describe("destaque do resumo do mês", () => {
       text: "As mensalidades deste mês foram canceladas.",
       overdue: false,
     });
+  });
+});
+
+describe("valor do destaque", () => {
+  it("fica numa linha só e diminui para caber, conforme o tamanho do valor", () => {
+    const html = renderToStaticMarkup(HighlightAmount({ cents: 10_241_648 }));
+    expect(html).toMatch(/whitespace-nowrap[^>]*>R\$ 102\.416,48</);
+    expect(html).toContain("font-size:clamp(1.125rem, calc(100cqi / 6.89), 1em)");
   });
 });
 
