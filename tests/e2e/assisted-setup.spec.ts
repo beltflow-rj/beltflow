@@ -379,6 +379,8 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
       await waitForHydration(remove);
       await remove.click();
       await master.getByRole("button", { name: "Confirmar remoção" }).click();
+      // "Remover" some já no passo de confirmar: só a resposta diz que o acesso acabou.
+      await expect(master.getByText("O acesso foi encerrado imediatamente.")).toBeVisible();
       await expect(remove).toHaveCount(0);
       for (const path of ["", "/students", `/students/${idOf("Ana")}`]) {
         await helper.goto(`${base}${path}`);
