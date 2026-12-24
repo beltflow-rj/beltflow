@@ -8,7 +8,7 @@
 - `public.withdraw_announcement(p_academy_id uuid, p_id uuid) returns void`. Dono e administrador. Repetir não é erro.
 - `public.portal_announcements(p_academy_slug text, p_student_id uuid) returns table (id uuid, title text, body text, class_names text[], published_at timestamptz, edited_at timestamptz, expires_on date)`. As mesmas conferências das outras `portal_*`. Só os que valem hoje: não tirados, `expires_on >= hoje` no fuso da academia, e `all` ou de turma não arquivada com matrícula do aluno valendo hoje. `class_names`: só as turmas DESTE aluno entre as do recado; nulo para `all`. Mais novos primeiro.
 - Academia suspensa: escrita recusada pelo mecanismo que as outras gravações usam.
-- Entram em `private.erase_academy`, no mapa da auditoria (textos livres aparecem só como alterados), em `export_academy_data` (assunto `announcements`) e nos testes que listam assuntos, tabelas e funções.
+- Entram em `private.erase_academy`, no mapa da auditoria (o título identifica o recado; o texto aparece só como alterado), em `export_academy_data` (assunto `announcements`) e nos testes que listam assuntos, tabelas e funções.
 
 ## App
 - Domínio `src/lib/announcements/domain.ts`, dados `src/lib/data/announcements.ts`, ações `src/features/announcements/{schemas,actions}.ts`, telas `src/app/app/[academySlug]/announcements/` e `src/components/announcements/`.
@@ -17,6 +17,7 @@
 - Portal: `src/app/portal/[academySlug]/recados/page.tsx` e o bloco "Recados da academia" no alto do Início, logo depois do destaque, com até 3 e "Ver todos". Sem recado, o bloco não aparece. Se a leitura falhar, o resto do Início continua.
 - Arquivo da exportação: `recados.csv`.
 - **Mudou na revisão:** no Início, o recado com mais de quatro linhas de celular aparece cortado, com "Ler o recado inteiro", que leva a ele na página (`#recado-<id>`). A página mostra sempre inteiro. Cada recado diz também até quando vale.
+- **Mudou no uso como equipe:** salvar um recado terminado com um novo "Vale até" é publicar de novo (`published_at` e `created_by` de agora, `edited_at` nulo). Salvar sem mudar nada não grava. A página mostra primeiro os últimos 30 que terminaram, depois os últimos 10 tirados. Recado só de turma arquivada continua "valendo" e contando no limite, e a tela diz que ninguém vê.
 
 ## Tipos do app
 ```ts

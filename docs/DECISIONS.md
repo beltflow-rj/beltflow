@@ -764,6 +764,8 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | M6 | Não mostra quem leu | Seria mais um dado sobre o aluno, sem uso combinado com o mestre |
 | M7 | No portal, os recados vêm antes da mensalidade. Do comprido aparece só o começo, com "Ler o recado inteiro" | "Sábado não tem treino" perde o sentido se ninguém vir. **Custo:** com recado valendo, a mensalidade pode sair da primeira tela no celular (critério P8 da Sprint 07) |
 | M8 | Termos do portal em versão provisória nova (`provisorio-4`), que cita os recados | A versão anterior dizia que o portal só mostra treinos e "nada de outros alunos". O advogado revisa o texto junto com o resto |
+| M9 | Renovar um recado que já terminou é publicá-lo de novo: volta ao alto da lista, com a data e o autor de agora | Com a data antiga, ele voltava no fim da lista e não aparecia no Início do aluno |
+| M10 | O histórico de alterações, que só o dono vê, mostra o título do recado | Sem ele, três recados tirados viravam três linhas iguais. O texto continua aparecendo só como "alterado" |
 
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.

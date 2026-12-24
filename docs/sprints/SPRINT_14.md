@@ -1,9 +1,9 @@
 # Sprint 14 — Mural de recados
 
-> 24/12/2026. O fundador pediu para seguir construindo sem pedir permissão; plano em `docs/sprints/SPRINT_14_PLAN.md`, contrato em `docs/sprints/sprint-14/CONTRACT.md`. As decisões M1 a M8 esperam a confirmação dele. Migration `20270101001900_announcements.sql`.
+> 24/12/2026. O fundador pediu para seguir construindo sem pedir permissão; plano em `docs/sprints/SPRINT_14_PLAN.md`, contrato em `docs/sprints/sprint-14/CONTRACT.md`. As decisões M1 a M10 esperam a confirmação dele. Migration `20270101001900_announcements.sql`.
 
 ## O que entrou
-- **Mural**, no menu da academia. Dono e administrador escrevem o recado, escolhem se vale para a academia toda ou para algumas turmas, e até que dia vale. Podem editar e tirar do mural. Professor e financeiro leem.
+- **Mural**, no menu da academia. Dono e administrador escrevem o recado, escolhem se vale para a academia toda ou para algumas turmas, e até que dia vale. Podem editar, tirar do mural e publicar de novo o que terminou. Professor e financeiro leem.
 - **Portal:** o aluno e o responsável veem no Início até 3 recados que valem hoje, só os da academia toda e os das turmas daquele aluno, com a data em que cada um sai. Do comprido, o começo e "Ler o recado inteiro". "Ver todos" abre a página com o resto.
 - **Copiar para o WhatsApp:** o texto pronto para colar no grupo. O BeltFlow não envia nada.
 - Exportação (`recados.csv`), histórico de alterações e exclusão da academia incluem os recados.
@@ -12,6 +12,7 @@
 - O portal só lê por `portal_announcements`, que confere quem é a pessoa, o vínculo e a matrícula de hoje. Outra academia, turma de outro aluno e responsável não conferido não veem.
 - Vence no fim do dia escolhido, no fuso da academia. No máximo 20 recados valendo ao mesmo tempo.
 - Duas pessoas editando: quem abriu antes não grava por cima.
+- Salvar sem mudar nada não marca o recado como editado.
 - Academia suspensa lê e não escreve.
 
 ## Verificação
