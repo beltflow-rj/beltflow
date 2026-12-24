@@ -57,7 +57,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 | `node scripts/security-advisor.mjs --write` | depois de cada migration: regrava `docs/SECURITY_ADVISOR.md`, a lista das funções abertas pela API que o CI confere |
 | `node scripts/pgtap-sabotage.mjs --apply` | em segundos, diz se cada sabotagem do banco ainda se aplica; rode depois de recriar uma função |
 | `node scripts/db-clones.mjs template` e `sabotage` | molde do banco local e todas as sabotagens em cópias paralelas |
-| `node scripts/db-clock.mjs 2027-01-01T00:30:00-03:00` | os pgTAP com o calendário adiantado (aceita várias datas; precisa do molde). Nos unitários: `BELTFLOW_TEST_NOW=<data> npm test` |
+| `node scripts/db-clock.mjs 2027-01-01T00:30:00-03:00` | os pgTAP com o calendário adiantado (aceita várias datas; precisa do molde); com `--months`, os mesmos dados de dezembro a março. Nos unitários: `BELTFLOW_TEST_NOW=<data> npm test` |
 | `npx supabase gen types typescript --schema public > src/types/database.ts` | regenera tipos após migration |
 
 ## Convenções de código
