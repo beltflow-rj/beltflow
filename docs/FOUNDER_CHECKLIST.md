@@ -7,6 +7,8 @@
 
 Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para você, com alunos fictícios: `docs/TEST_ENVIRONMENT.md`. Não depende do domínio. Você adiou em 23/12/2026; o repositório já mudou de conta, então é só dizer quando quiser. A tabela abaixo é o que falta para o **piloto**.
 
+**Com datas:** `docs/PILOT_CALENDAR.md` põe esta lista em ordem, contada a partir do primeiro dia do piloto. Primeiro dia: **segunda, 15/02/2027**, escolhido por você em 24/12/2026. Falta o mestre confirmar. **Os dois primeiros prazos são até 04/01:** advogado e domínio.
+
 ## Em ordem de urgência
 
 | # | O quê | Por que agora | Quanto custa | Pronto quando |
@@ -16,7 +18,7 @@ Com o Supabase gratuito e a Vercel que você já tem, o app fica no ar só para 
 | 3 | **Advogado:** mensagem pronta e anexos em Word em `docs/legal/lawyer/` (comece pelo `MESSAGE.md`). Eles juntam `docs/legal/DATA_INVENTORY.md`, os textos do portal, a ciência do cadastro, o aviso do site e o rascunho do termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`) | É o que mais demora e não depende de mim | Honorários | O ok dele, ou o risco aceito por você, por escrito |
 | 4 | **Conversa com o mestre** (folha para imprimir e preencher: `docs/guides/folha-conversa-mestre.pdf`): a data do primeiro dia, a planilha de alunos, as regras de graduação dele, os números de hoje (frequência, inadimplência, matrículas, horas de administração) e qual celular ele e os professores usam no tatame (iPhone precisa do iOS 16.4 ou mais novo) | Sem os números de antes não dá para mostrar o resultado depois | Nada | A planilha está com você e os números, anotados |
 | 4b | **Material do cadastro:** mandar ao mestre a mensagem de `docs/ASSISTED_SETUP.md`, com o link da pasta no Google Drive da BeltFlow. Só depois do termo assinado e do BitLocker ligado | A BeltFlow cadastra a academia no lugar dele | Nada | Tudo na pasta, e a confirmação dele por escrito |
-| 5 | **Data da subida**, uma semana antes do primeiro dia, com 3 a 4 horas livres | Tudo o que é da nuvem se encaixa nela | Nada | Data marcada |
+| 5 | **Subida em 05/02 (sexta)**, com 3 a 4 horas livres | Tudo o que é da nuvem se encaixa nela | Nada | As horas estão reservadas na sua agenda |
 | 6 | **Supabase:** duas organizações da BeltFlow, uma Pro com o `beltflow-prod` e uma Free com o `beltflow-dev` | Pode ser na semana da subida | US$ 25 por mês a Pro; a Free pausa sozinha depois de uma semana sem uso | Os dois projetos em São Paulo |
 | 7 | **Vercel Pro** | Os termos da Vercel só permitem o plano gratuito para uso pessoal ou não comercial | US$ 20 por mês por pessoa que publica | O plano aparece como Pro |
 | 8 | **GitHub:** o repositório já está na `beltflow-rj`, com as branches protegidas. Falta assinar o Pro e **depois** tornar o repositório privado: sem o Pro, a proteção para de valer. E ligar a verificação em duas etapas na conta e no Gmail | Antes de entrar dado de aluno | O preço do GitHub Pro aparece na hora de assinar; não o achei na página oficial | O repositório aparece como "Private" |

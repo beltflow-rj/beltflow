@@ -725,3 +725,6 @@ Estava marcada para "depois do piloto". Foi adiantada porque o termo do piloto p
 | Cifra do disco | O fundador liga o BitLocker **antes do primeiro dado real**: é pré-requisito da cópia de segurança (`docs/CLOUD_RUNBOOK.md`, passo 0.8) |
 | Cadastro inicial feito pela BeltFlow | **Aprovado para o piloto, sem código novo.** O mestre convida uma pessoa da BeltFlow como Administrador; ela cadastra e ele retira o acesso no fim. Planos, regra e confirmação das faixas continuam com o mestre. Alternativa descartada: a Equipe BeltFlow poder entrar em qualquer academia, porque uma conta vazada abriria todas. Passo a passo: `docs/ASSISTED_SETUP.md` |
 | Envio de várias fotos de uma vez e preço da implantação | **Depois do piloto**, com o tempo medido na primeira academia |
+
+## Data do piloto (24/12/2026)
+- **Primeiro dia: segunda, 15/02/2027** ("Pode ser 15/02"), depois do Carnaval, com a subida para a nuvem em 05/02. É a **data limite**: dando para começar antes, começa. Depende da confirmação do mestre e do prazo do advogado. Os prazos estão em `docs/PILOT_CALENDAR.md`.
