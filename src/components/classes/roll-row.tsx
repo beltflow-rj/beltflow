@@ -51,12 +51,14 @@ export function rollControlId(studentId: string, control: AttendanceStatus | "re
 }
 
 /**
- * Base dos botões grandes da chamada: no celular, 56 px de altura com o ícone em cima do texto; a
- * partir de 640 px, ícone e texto lado a lado (48 px), como na referência da chamada. Abaixo de
- * 360 px, a letra diminui para "Justificada" caber inteira numa linha.
+ * Base dos botões grandes da chamada: 56 px de altura com o ícone em cima do texto; na linha larga
+ * (@2xl, 672 px), ícone e texto lado a lado (48 px), como na referência da chamada. Vale a largura da
+ * linha, e não a da tela: no computador, a lista divide a tela com o menu e os dados da aula. Na linha
+ * mais estreita (celular abaixo de 360 px, tablet deitado), a letra diminui para "Justificada" caber
+ * inteira.
  */
 const TAP =
-  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-[background-color,border-color,color,transform] duration-120 ease-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 sm:min-h-12 sm:flex-row sm:gap-1.5 sm:px-2 max-[359px]:px-0 max-[359px]:text-xs";
+  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-1.5 text-sm leading-tight font-semibold transition-[background-color,border-color,color,transform] duration-120 ease-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 @2xl:min-h-12 @2xl:flex-row @2xl:gap-1.5 @2xl:px-2 @max-[20.5rem]:px-0 @max-[20.5rem]:text-xs";
 
 /** Iniciais do primeiro e do último nome, ignorando o que não começa com letra ("(fictício)"). */
 function initials(name: string): string {
@@ -171,7 +173,7 @@ function RowBadges({ row }: { row: RollRow }) {
 }
 
 /**
- * Uma linha da chamada. Editável: três botões grandes (Presente, Falta, Justificada) com
+ * Uma linha da chamada: o nome em cima dos botões e, na linha larga (@2xl), ao lado deles. Editável: três botões grandes (Presente, Falta, Justificada) com
  * aria-pressed. O avulso só pode estar presente: mostra o selo "Presente" e o botão "Remover
  * avulso". Só leitura: o selo da marcação. A matrícula aparece em toda linha (nomes repetidos são
  * comuns) e entra na descrição dos botões para o leitor de tela. Falha: diz qual marcação não foi
@@ -240,98 +242,97 @@ export function RollRowItem({
   }, []);
 
   return (
-    <li
-      ref={itemRef}
-      className="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:gap-x-4 sm:px-5 sm:py-3.5"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <RollAvatar name={row.fullName} />
-        <div className="min-w-0 flex-1">
-          <p id={nameId} className="text-[0.9375rem] font-bold wrap-anywhere">
-            {row.fullName}
-          </p>
-          <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
-            <span id={registrationId} className="text-muted-foreground text-xs tabular-nums">
-              Matrícula {formatRegistration(row.registrationNumber)}
-            </span>
-            <RowBadges row={row} />
-            {editable ? <SyncIndicator row={row} /> : null}
-          </div>
-        </div>
-      </div>
-
-      {editable ? (
-        isDropIn ? (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex min-h-14 items-center justify-center">
-              {row.shown ? <AttendanceStatusBadge status={row.shown} /> : null}
+    <li ref={itemRef} className="@container">
+      <div className="grid gap-3 px-3 py-3 sm:px-5 sm:py-3.5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] @2xl:items-center @2xl:gap-x-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <RollAvatar name={row.fullName} />
+          <div className="min-w-0 flex-1">
+            <p id={nameId} className="text-[0.9375rem] font-bold wrap-anywhere">
+              {row.fullName}
+            </p>
+            <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+              <span id={registrationId} className="text-muted-foreground text-xs tabular-nums">
+                Matrícula {formatRegistration(row.registrationNumber)}
+              </span>
+              <RowBadges row={row} />
+              {editable ? <SyncIndicator row={row} /> : null}
             </div>
-            <button
-              id={rollControlId(row.studentId, "remove")}
-              type="button"
-              aria-describedby={markDescribedBy}
-              disabled={disabled}
-              onClick={() => onRemoveDropIn(row.studentId)}
-              className={cn(
-                TAP,
-                "bg-muted text-muted-foreground hover:text-foreground border-transparent",
-              )}
-            >
-              <UserMinus className="text-muted-foreground size-5 shrink-0" aria-hidden />
-              <span className="max-w-full break-words">Remover avulso</span>
-            </button>
           </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-2">
-            {ATTENDANCE_STATUSES.map((status) => (
-              <MarkButton
-                key={status}
-                id={rollControlId(row.studentId, status)}
-                status={status}
-                pressed={row.shown === status}
-                unsaved={failure?.status === status}
-                unconfirmed={unsure || failure?.status === status}
-                disabled={disabled}
-                describedBy={markDescribedBy}
-                onClick={() => onMark(row.studentId, status)}
-              />
-            ))}
-          </div>
-        )
-      ) : row.shown || showNoMark ? (
-        <div className="sm:justify-self-end">
-          {row.shown ? <AttendanceStatusBadge status={row.shown} /> : <NoMarkBadge />}
         </div>
-      ) : null}
 
-      {failure ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:col-span-2">
-          <p
-            id={failureId}
-            className="text-destructive flex min-w-0 flex-1 basis-48 items-start gap-1.5 text-sm"
-          >
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="wrap-anywhere">
-              <span className="font-semibold">{failureTitle(failure, row.group)}</span>
-              {reason ? ` ${reason}` : null}
-            </span>
-          </p>
-          {editable ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 px-4"
-              data-retry={row.studentId}
-              aria-describedby={`${describedBy} ${failureId}`}
-              disabled={disabled}
-              onClick={() => onRetry(row.studentId)}
+        {editable ? (
+          isDropIn ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex min-h-14 items-center justify-center">
+                {row.shown ? <AttendanceStatusBadge status={row.shown} /> : null}
+              </div>
+              <button
+                id={rollControlId(row.studentId, "remove")}
+                type="button"
+                aria-describedby={markDescribedBy}
+                disabled={disabled}
+                onClick={() => onRemoveDropIn(row.studentId)}
+                className={cn(
+                  TAP,
+                  "bg-muted text-muted-foreground hover:text-foreground border-transparent",
+                )}
+              >
+                <UserMinus className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                <span className="max-w-full break-words">Remover avulso</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              {ATTENDANCE_STATUSES.map((status) => (
+                <MarkButton
+                  key={status}
+                  id={rollControlId(row.studentId, status)}
+                  status={status}
+                  pressed={row.shown === status}
+                  unsaved={failure?.status === status}
+                  unconfirmed={unsure || failure?.status === status}
+                  disabled={disabled}
+                  describedBy={markDescribedBy}
+                  onClick={() => onMark(row.studentId, status)}
+                />
+              ))}
+            </div>
+          )
+        ) : row.shown || showNoMark ? (
+          <div className="@2xl:justify-self-end">
+            {row.shown ? <AttendanceStatusBadge status={row.shown} /> : <NoMarkBadge />}
+          </div>
+        ) : null}
+
+        {failure ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 @2xl:col-span-2">
+            <p
+              id={failureId}
+              className="text-destructive flex min-w-0 flex-1 basis-48 items-start gap-1.5 text-sm"
             >
-              <RotateCcw aria-hidden />
-              Tentar de novo
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="wrap-anywhere">
+                <span className="font-semibold">{failureTitle(failure, row.group)}</span>
+                {reason ? ` ${reason}` : null}
+              </span>
+            </p>
+            {editable ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 px-4"
+                data-retry={row.studentId}
+                aria-describedby={`${describedBy} ${failureId}`}
+                disabled={disabled}
+                onClick={() => onRetry(row.studentId)}
+              >
+                <RotateCcw aria-hidden />
+                Tentar de novo
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </li>
   );
 }

@@ -121,6 +121,14 @@ function unsavedNotice(page: Page, className: string) {
   return page.getByRole("alert").filter({ hasText: `Chamada de ${className}` });
 }
 
+/** Em quantas linhas o texto aparece. */
+const linesOf = (text: Locator) =>
+  text.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  });
+
 /**
  * O controle aparece inteiro na tela SEM rolar (a página está no topo): "Chamada em dez segundos"
  * começa sem precisar procurar o botão nem o primeiro aluno.
@@ -1483,20 +1491,37 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const { row } = await firstRollRow(page);
     const button = row.getByRole("button", { name: "Justificada", exact: true });
     await waitForHydration(button);
-    const lines = () =>
-      button.getByText("Justificada", { exact: true }).evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return range.getClientRects().length;
-      });
-    expect(await lines()).toBe(1);
+    const label = button.getByText("Justificada", { exact: true });
+    expect(await linesOf(label)).toBe(1);
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(await lines()).toBe(1);
+    expect(await linesOf(label)).toBe(1);
     await expectTapTarget(button);
     await expectNoHorizontalScroll(page);
     // Salva antes do fim: senão, ela chega depois de a limpeza ler as marcações e segura o cancelamento.
     await expect(row.getByText("Salvo", { exact: true })).toBeVisible();
+  });
+
+  test("no tablet deitado e no notebook, o nome do aluno cabe na linha, sem passar por baixo dos botões", async ({
+    page,
+  }) => {
+    await signIn(page, DEMO.instructor, DEMO_PASSWORD);
+    await page.goto(`${DEMO_BASE}/attendance`);
+    await openFreshExtraSessionForTest(page, CLASS_NAME);
+    const { row, name } = await firstRollRow(page);
+    // A lista divide a tela com o menu e os dados da aula. Antes: uma letra por linha a 1024 px, e
+    // quatro linhas a 1280 px.
+    for (const width of [1024, 1180, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const text = (await row.getByText(name, { exact: true }).boundingBox())!;
+      const button = (await row.getByRole("button", { name: "Presente" }).boundingBox())!;
+      expect(text.width, `largura do nome a ${width} px`).toBeGreaterThan(150);
+      const beside = text.x + text.width <= button.x;
+      const above = text.y + text.height <= button.y;
+      expect(beside || above, `nome e botões separados a ${width} px`).toBe(true);
+      expect(await linesOf(row.getByText("Justificada")), `Justificada a ${width} px`).toBe(1);
+    }
+    await expectNoHorizontalScroll(page);
   });
 
   test("aula cancelada: motivo inteiro no card e na chamada, sem contagens", async ({ page }) => {
