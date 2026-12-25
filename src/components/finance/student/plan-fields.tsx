@@ -138,7 +138,7 @@ export function PlanFields({
             ) : (
               <>
                 Valor previsto da mensalidade:{" "}
-                <strong className="tabular-nums">{formatBRL(preview)}</strong>
+                <strong className="whitespace-nowrap tabular-nums">{formatBRL(preview)}</strong>
               </>
             )}
           </p>

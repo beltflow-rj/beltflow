@@ -155,6 +155,27 @@ describe("StudentForm", () => {
   });
 });
 
+describe("ficha com outro nome e o mesmo responsável", () => {
+  it("diz qual é e pede a confirmação, sem supor quem é o responsável", async () => {
+    const { RepeatedNotice } = await import("@/components/students/repeated-notice");
+    const html = renderToStaticMarkup(
+      createElement(RepeatedNotice, {
+        records: {
+          key: "a",
+          students: [{ href: "/x/a", name: "Theo Alves", details: "ativo", sameGuardian: true }],
+          guardian: null,
+        },
+      }),
+    );
+    expect(html).toContain(
+      "Já existe Theo Alves, com o mesmo nascimento e a mesma pessoa como responsável. Se forem gêmeos, confirme.",
+    );
+    expect(html).not.toContain("Mesmo nome e mesma data");
+    expect(element(html, "a", 'href="/x/a"')).toContain('target="_blank"');
+    expect(html).toContain("Já conferi, pode cadastrar");
+  });
+});
+
 describe("StudentForm: os blocos do cadastro", () => {
   type Props = Parameters<typeof StudentForm>[0];
   type Setup = NonNullable<Props["enrollment"]>;
@@ -241,6 +262,8 @@ describe("StudentForm: os blocos do cadastro", () => {
       discountKind: "scholarship",
     });
     expect(sends(chosen, "startsOn")).toBe(true);
+    // "R$" e o número não se separam em duas linhas.
+    expect(chosen).toMatch(/<strong class="[^"]*whitespace-nowrap[^"]*">R\$ 0,00</);
     expect(chosen).toContain("Bolsa integral");
     // As observações são só da ficha.
     expect(sends(chosen, "notes")).toBe(false);
