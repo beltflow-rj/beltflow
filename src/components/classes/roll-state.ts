@@ -1628,14 +1628,6 @@ export function retryEntry(row: RollRow): MarkEntry | null {
     : { studentId, status };
 }
 
-/** Marcações para "Tentar todas" (retryAllRows). */
-export function retryEntries(state: RollState): MarkEntry[] {
-  return retryAllRows(state).flatMap((row) => {
-    const entry = retryEntry(row);
-    return entry ? [entry] : [];
-  });
-}
-
 /**
  * A marcação que não foi salva, como o botão a chama: "Justificada". null apaga: "Remover avulso"
  * no avulso, "Desfazer marcação" nos outros grupos.

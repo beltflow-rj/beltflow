@@ -34,7 +34,7 @@ import {
   noticeOf,
   type OutboxEntry,
   refusedUnmarkedRows,
-  retryEntries,
+  retryAllRows,
   retryEntry,
   type RollEntry,
   type RollEvent,
@@ -90,6 +90,10 @@ const refused = (code = "correction_window_expired", error = "Recusado.") => ({
 function run(state: RollState, ...events: RollEvent[]): RollState {
   return events.reduce(rollReducer, state);
 }
+
+/** O que "Tentar todas" manda (RollCall: retry). */
+const retryEntries = (state: RollState) =>
+  retryAllRows(state).flatMap((failed) => retryEntry(failed) ?? []);
 
 function row(state: RollState, s: RollStudent) {
   const r = state.rows[s.studentId];
