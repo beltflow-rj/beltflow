@@ -25,7 +25,7 @@ export function SelectField({
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = errors?.length ? `${id}-error` : undefined;
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       <NativeSelect
         id={id}
@@ -61,7 +61,7 @@ export function CheckboxField({ name, label, errors, className, ...props }: Chec
   const id = props.id ?? `field-${name}`;
   const errorId = errors?.length ? `${id}-error` : undefined;
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       {/* min-h-11 e py-2: a linha inteira é área de toque de pelo menos 44 px. */}
       <label
         htmlFor={id}
