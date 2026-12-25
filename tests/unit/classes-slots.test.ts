@@ -9,6 +9,7 @@ import {
   emptyDayReason,
   isAttendanceDateAllowed,
   mergeDaySlots,
+  missedRollSlots,
   pickHomeSlots,
   resolveAttendanceDate,
   slotAction,
@@ -298,6 +299,37 @@ describe("mergeDaySlots", () => {
     });
     expect(slots).toHaveLength(1);
     expect(slots[0]?.session?.id).toBe("dddddddd-0000-4000-8000-000000000001");
+  });
+});
+
+describe("missedRollSlots (aulas da grade sem chamada)", () => {
+  const between = (from: string, to: string) =>
+    missedRollSlots({
+      from,
+      to,
+      timeZone: SP,
+      sessions: [session()],
+      schedules: [
+        schedule(),
+        schedule({ id: "cedo", startsAt: "07:00:00" }),
+        schedule({ id: "quinta", weekday: 4 }),
+      ],
+    }).map((s) => `${s.date} ${s.startTime}`);
+
+  it("as 'Não aberta' de cada dia do período, da mais recente para a mais antiga", () => {
+    expect(between("2026-12-10", FRIDAY)).toEqual([
+      // A das 19:00 de sexta tem chamada.
+      "2026-12-18 07:00",
+      "2026-12-17 19:00",
+      "2026-12-11 19:00",
+      "2026-12-11 07:00",
+      "2026-12-10 19:00",
+    ]);
+  });
+
+  it("os dois extremos entram; período que ainda não começou é vazio", () => {
+    expect(between("2026-12-17", "2026-12-17")).toEqual(["2026-12-17 19:00"]);
+    expect(between(FRIDAY, "2026-12-17")).toEqual([]);
   });
 });
 
