@@ -50,6 +50,11 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
           exit $failed
       - run: npm run build
+      # Quem está com o app aberto usa a versão no ar (o main) com o banco novo. No PR para o main, barra; nos
+      # outros, só avisa, no resumo: docs/CLOUD_RUNBOOK.md, seção 11.
+      - name: Live app against the new database
+        if: github.event_name == 'pull_request'
+        run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}
 
   database:
     name: Database (migrations + pgTAP RLS tests)
@@ -83,3 +88,6 @@ jobs:
           node scripts/db-clones.mjs sabotage
       - name: Schema lint
         run: npx supabase db lint --schema public,private --level warning --fail-on error
+      # O teste do app no ar só enxerga a migration por este arquivo.
+      - name: Generated types match the migrations
+        run: npx supabase gen types typescript --schema public | diff src/types/database.ts -

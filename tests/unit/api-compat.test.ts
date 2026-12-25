@@ -467,3 +467,19 @@ describe("api-compat.mjs", () => {
     TIMEOUT,
   );
 });
+
+describe("o CI confere", () => {
+  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+
+  it("nos PRs: para o main, barra; para os outros, avisa", () => {
+    expect(ci).toContain(
+      "run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}",
+    );
+  });
+
+  it("e o arquivo de tipos é o que as migrations geram: sem isso, o teste não vê a mudança", () => {
+    expect(ci).toContain(
+      "supabase gen types typescript --schema public | diff src/types/database.ts -",
+    );
+  });
+});
