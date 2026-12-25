@@ -217,16 +217,15 @@ describe("o que entra", () => {
     expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
   });
 
-  it("horário fora da grade, turma arquivada e o que entrou na grade depois da aula não aparecem", async () => {
+  it("horário fora da grade, turma arquivada e o que entrou na grade em outro dia não aparecem", async () => {
     const [monday, wednesday, friday] = db.tables.class_schedules as [Row, Row, Row];
     monday.active = false;
     friday.classes = { ...(friday.classes as Row), archived_at: LONG_AGO };
     expect(await days()).toEqual(["2026-12-23"]);
-    // Entrou em 23/12 às 23:00 de São Paulo, com a aula das 22:30 às 23:30 acontecendo. Em UTC já é dia 24.
-    wednesday.starts_at = "22:30:00";
-    wednesday.created_at = "2026-12-24T02:00:00+00:00";
+    // Entrou em 23/12 às 23:59 de São Paulo, depois da aula das 19:00. Em UTC já é dia 24.
+    wednesday.created_at = "2026-12-24T02:59:59+00:00";
     expect(await days()).toEqual(["2026-12-23"]);
-    wednesday.created_at = "2026-12-24T02:30:00+00:00";
+    wednesday.created_at = "2026-12-24T03:00:00+00:00";
     expect(await days()).toEqual([]);
   });
 

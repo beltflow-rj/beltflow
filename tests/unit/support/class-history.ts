@@ -70,13 +70,16 @@ export class ClassHistory {
 
   /**
    * A hora em que a aula foi na sexta: a primeira que acabou com ela na grade; senão, se ela seguiu na grade até lá, a
-   * última que ainda podia ser quando entrou. A que entrou já começada, e em que não houve aula, não conta.
+   * última que ainda podia ser quando entrou. A que entrou já começada, e em que não houve aula, não conta. A cadastrada
+   * na própria sexta, depois de acabar, foi na hora em que estava na grade no fim do dia.
    */
   static hourOn({ stays, denied }: Lesson): number | null {
     const isDenied = (stay: Stay) => denied.includes(stay.start);
     const held = stays.find((s) => !isDenied(s) && s.from < end(s) && s.to > end(s));
     if (held) return held.start;
     const last = stays.findLast((s) => s.from < end(s) && !(isDenied(s) && s.start < s.from));
+    const late = stays.find((s) => isFriday(s.from) && s.from >= end(s) && s.to >= DAY);
+    if (!last && late && denied.length === 0) return late.start;
     if (!last || isDenied(last) || last.to > end(last)) return null;
     const goesOn = stays.some((s) => s !== last && s.from <= end(last) && s.to > end(last));
     return goesOn ? last.start : null;

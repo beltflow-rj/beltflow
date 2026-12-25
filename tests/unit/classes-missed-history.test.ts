@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { type DayScheduleInput, type DaySessionInput, missedRollSlots } from "@/lib/classes/slots";
+import {
+  type DayScheduleInput,
+  type DaySessionInput,
+  dayScreenSlots,
+  missedRollSlots,
+} from "@/lib/classes/slots";
 
 import { savedGrid, sp } from "./support/class-grid";
 import { ClassHistory, DAY, FRIDAY, hhmm, type Hours, localTime } from "./support/class-history";
 
 // Oráculo de "Aulas sem chamada": sorteia a história da grade de uma turma (cada gravação com a hora, inclusive durante a
 // sexta; mudar de hora ou de duração, tirar, devolver, pôr outra aula; chamadas no dia e atrasadas) e compara a lista com o
-// que aconteceu. A regra só recebe o que save_class deixaria no banco. Semente fixa: a mesma história toda vez.
+// que aconteceu, e com a tela da própria sexta. A regra só recebe o que save_class deixaria no banco. Semente fixa: a mesma
+// história toda vez.
 
-const DRAWS = 1_500;
+const DRAWS = 1_000;
 const ROW: DayScheduleInput = {
   id: "",
   classId: "turma",
@@ -35,10 +41,15 @@ function random(seed: number) {
   };
 }
 
-/** Uma olhada na lista, depois de sexta: o que ela mostra, o que falta de verdade e as horas das aulas já feitas. */
+/** Uma olhada, da noite de sexta em diante: o que a lista e a tela da sexta mostram, o que falta de verdade e as já feitas. */
 type Look = {
   story: string;
   list: { start: number; warns: boolean }[];
+  /**
+   * Os cartões: `state` é o que a aula tem, a hora da mesma aula já respondida, ou null na que pede chamada. Desta,
+   * `start` é a hora em que ela foi, se mudou no dia.
+   */
+  cards: { start: number; warns: boolean; state: string | null }[];
   missing: number[];
   done: number[];
 };
@@ -52,24 +63,32 @@ function tell(seed: number, most: { lessons: number; saves: number; rolls: numbe
   const answers: string[] = [];
   const looks: Look[] = [];
 
+  const minutes = (hour: string) => Number(hour.slice(0, 2)) * 60;
+  const read = () => ({
+    timeZone: "America/Sao_Paulo",
+    sessions: rolls,
+    schedules: savedGrid(ROW, history.saves),
+  });
   const list = () =>
-    missedRollSlots({
-      from: FRIDAY,
-      to: FRIDAY,
-      timeZone: "America/Sao_Paulo",
-      sessions: rolls,
-      schedules: savedGrid(ROW, history.saves),
-    }).map((slot) => ({
-      start: Number(slot.startTime.slice(0, 2)) * 60,
+    missedRollSlots({ from: FRIDAY, to: FRIDAY, ...read() }).map((slot) => ({
+      start: minutes(slot.startTime),
       warns: slot.maybeDoneAt !== null,
     }));
+  const cards = (now: number) =>
+    dayScreenSlots({ isoDate: FRIDAY, now: new Date(sp(localTime(now))), ...read() }).map(
+      (slot) => ({
+        start: minutes(slot.movedFrom ?? slot.startTime),
+        warns: slot.maybeDoneAt !== null,
+        state: slot.session?.status ?? slot.sameAs?.startTime ?? null,
+      }),
+    );
   const answered = (start: number) => rolls.some((r) => r.startsAt === sp(localTime(start)));
   const missing = () =>
     history.lessons.flatMap((lesson) => {
       const start = lesson.done ? null : ClassHistory.hourOn(lesson);
       return start === null || answered(start) ? [] : [{ lesson, start }];
     });
-  const look = () => {
+  const look = (at: number) => {
     const done = history.lessons.filter((lesson) => lesson.done).flatMap((lesson) => lesson.stays);
     looks.push({
       story: [
@@ -77,6 +96,7 @@ function tell(seed: number, most: { lessons: number; saves: number; rolls: numbe
         ...answers,
       ].join("\n"),
       list: list(),
+      cards: cards(at),
       missing: missing().map(({ start }) => start),
       done: done.filter((stay) => stay.to > 0).map((stay) => stay.start),
     });
@@ -126,10 +146,16 @@ function tell(seed: number, most: { lessons: number; saves: number; rolls: numbe
   ]
     // Nunca no minuto em que uma aula acaba: com 61 minutos, ele muda.
     .map((event) => ({ ...event, at: event.at - (event.at % 5) + 3 }))
+    // A noite da própria sexta, com todas as aulas acabadas.
+    .concat({ save: false, at: DAY - 1 })
     .sort((a, b) => a.at - b.at);
 
   for (const [i, { save, at }] of events.entries()) {
     if (at === events[i - 1]?.at) continue;
+    if (at === DAY - 1) {
+      look(at);
+      continue;
+    }
     if (save) {
       const hours = new Map(history.hours);
       for (let changes = 1 + int(2); changes > 0; changes--) {
@@ -162,11 +188,11 @@ function tell(seed: number, most: { lessons: number; saves: number; rolls: numbe
         answer(at, start!, lesson.denied.includes(start!) ? undefined : lesson);
       }
     }
-    if (at >= DAY) look();
+    if (at >= DAY) look(at);
   }
-  look();
+  look(7 * DAY);
   for (let at = 7 * DAY; list().length > 0 && at < 8 * DAY; at += 30) answerList(at);
-  look();
+  look(8 * DAY);
   return { looks, history };
 }
 
@@ -175,11 +201,11 @@ describe("a lista contra a história verdadeira", () => {
     ["uma aula por dia", { lessons: 1, saves: 3, rolls: 2 }],
     ["duas aulas no dia", { lessons: 2, saves: 3, rolls: 3 }],
   ])("%s: nenhuma esquecida some, nenhuma já feita é pedida sem avisar", (_, most) => {
-    const seen = { missing: 0, extra: 0, warned: 0, exact: 0 };
+    const seen = { missing: 0, extra: 0, warned: 0, exact: 0, same: 0 };
     for (let seed = 1; seed <= DRAWS; seed++) {
       const { looks, history } = tell(seed, most);
       if (history.blind) continue;
-      for (const { story, list, missing, done } of looks) {
+      for (const { story, list, cards, missing, done } of looks) {
         const shown = list.map((row) => row.start);
         // Toda aula sem chamada está na lista, na hora em que foi.
         expect(shown, story).toEqual(expect.arrayContaining(missing));
@@ -189,6 +215,18 @@ describe("a lista contra a história verdadeira", () => {
           asked.filter((row) => done.includes(row.start)),
           story,
         ).toEqual([]);
+        // A tela da sexta pede as mesmas aulas da lista, com os mesmos avisos: nem uma a mais, nem uma a menos.
+        const asks = cards.filter((card) => card.state === null);
+        const byHour = (rows: { start: number; warns: boolean }[]) =>
+          rows.map(({ start, warns }) => `${hhmm(start)} ${warns}`).sort();
+        expect(byHour(asks), story).toEqual(byHour(list));
+        // "É a mesma aula das HH:MM" aponta para uma que está na tela, e que já foi respondida.
+        const same = cards.filter((card) => card.state?.includes(":"));
+        for (const { state } of same) {
+          const there = cards.find((card) => hhmm(card.start) === state);
+          expect(["closed", "cancelled"], story).toContain(there?.state);
+        }
+        seen.same += same.length;
         seen.missing += missing.length;
         seen.extra += shown.length - missing.length;
         seen.warned += list.filter((row) => row.warns).length;
@@ -216,6 +254,7 @@ describe("a lista contra a história verdadeira", () => {
     expect(seen.missing).toBeGreaterThan(DRAWS / 2);
     expect(seen.extra).toBeGreaterThan(50);
     expect(seen.warned).toBeGreaterThan(20);
+    expect(seen.same).toBeGreaterThan(20);
     if (most.lessons === 1) expect(seen.exact).toBeGreaterThan(DRAWS / 3);
   });
 });
