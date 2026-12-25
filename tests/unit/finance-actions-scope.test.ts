@@ -139,35 +139,45 @@ beforeEach(() => {
 /** Chama cada ação com dados válidos. */
 const ALL = {
   settings: () =>
-    actions.updateFinanceSettingsAction("academia-a", idle, form({ defaultDueDay: "5" })),
+    actions.updateFinanceSettingsAction("academia-a", "u", idle, form({ defaultDueDay: "5" })),
   savePlan: () =>
     actions.saveMembershipPlanAction(
       "academia-a",
       null,
+      "u",
       idle,
       form({ name: "Adulto", amount: "180,00" }),
     ),
-  archivePlan: () => actions.setPlanArchivedAction("academia-a", PLAN_ID, true, idle),
+  archivePlan: () => actions.setPlanArchivedAction("academia-a", PLAN_ID, true, "u", idle),
   subscribe: () =>
     actions.subscribeStudentAction(
       "academia-a",
       STUDENT_ID,
+      "u",
       idle,
       form({ planId: PLAN_ID, discountKind: "none" }),
     ),
-  endSubscription: () => actions.endSubscriptionAction("academia-a", SUB_ID, idle, form({})),
+  endSubscription: () => actions.endSubscriptionAction("academia-a", SUB_ID, "u", idle, form({})),
   correctEnd: () =>
     actions.correctSubscriptionEndAction(
       "academia-a",
       SUB_ID,
+      "u",
       idle,
       form({ endsOn: "2026-12-31" }),
     ),
   voidSubscription: () =>
-    actions.voidSubscriptionAction("academia-a", SUB_ID, idle, form({ reason: "Plano errado" })),
+    actions.voidSubscriptionAction(
+      "academia-a",
+      SUB_ID,
+      "u",
+      idle,
+      form({ reason: "Plano errado" }),
+    ),
   generate: () =>
     actions.generateInvoicesAction(
       "academia-a",
+      "u",
       idle,
       form({ competence: competenceMonth(competenceOf(today())) }),
     ),
@@ -241,6 +251,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
       await actions.saveMembershipPlanAction(
         "academia-a",
         PLAN_ID,
+        "u",
         idle,
         form({ name: "Adulto", amount: "180" }),
       ),
@@ -265,14 +276,16 @@ describe("escopo: id de outra academia não chega à RPC", () => {
   });
 
   it("id que não é UUID: 'não encontrado' sem consultar", async () => {
-    expect(await actions.setPlanArchivedAction("academia-a", "x", true, idle)).toEqual({
+    expect(await actions.setPlanArchivedAction("academia-a", "x", true, "u", idle)).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
     expect(
       await actions.recordPaymentAction("academia-a", "1 or 1=1", "u", idle, form({ amount: "1" })),
     ).toEqual({ status: "error", message: NOT_FOUND });
-    expect(await actions.saveMembershipPlanAction("academia-a", "nope", idle, form({}))).toEqual({
+    expect(
+      await actions.saveMembershipPlanAction("academia-a", "nope", "u", idle, form({})),
+    ).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
@@ -280,6 +293,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
       await actions.correctSubscriptionEndAction(
         "academia-a",
         "1 or 1=1",
+        "u",
         idle,
         form({ endsOn: "2026-12-31" }),
       ),
@@ -289,6 +303,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
       await actions.voidSubscriptionAction(
         "academia-a",
         "",
+        "u",
         idle,
         form({ reason: "Plano errado" }),
       ),
@@ -312,6 +327,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
         "academia-a",
         PLAN_ID,
         "true" as unknown as boolean,
+        "u",
         idle,
       ),
     ).toEqual({ status: "error", message: NOT_FOUND });
@@ -320,7 +336,7 @@ describe("escopo: id de outra academia não chega à RPC", () => {
 
 describe("editar o plano com a tela velha", () => {
   const save = (fields: Record<string, string>) =>
-    actions.saveMembershipPlanAction("academia-a", PLAN_ID, idle, form(fields));
+    actions.saveMembershipPlanAction("academia-a", PLAN_ID, "u", idle, form(fields));
 
   it("com a versão que a tela leu, salva", async () => {
     const state = await save({ name: "Adulto", amount: "180,00", updatedAt: "v1" });
@@ -366,6 +382,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     await actions.saveMembershipPlanAction(
       "academia-a",
       null,
+      "u",
       idle,
       form({ name: "Plano", amount }),
     );
@@ -384,6 +401,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
       const result = await actions.saveMembershipPlanAction(
         "academia-a",
         null,
+        "u",
         idle,
         form({ name: "Plano", amount }),
       );
@@ -463,6 +481,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     await actions.subscribeStudentAction(
       "academia-a",
       STUDENT_ID,
+      "u",
       idle,
       form({
         planId: PLAN_ID,
@@ -484,6 +503,7 @@ describe("dinheiro: reais em texto viram centavos inteiros", () => {
     await actions.subscribeStudentAction(
       "academia-a",
       STUDENT_ID,
+      "u",
       idle,
       form({
         planId: PLAN_ID,
@@ -532,6 +552,7 @@ describe("datas no fuso da academia", () => {
     const bad = await actions.endSubscriptionAction(
       "academia-a",
       SUB_ID,
+      "u",
       idle,
       form({ endsOn: "2026-02-30" }),
     );
@@ -554,6 +575,7 @@ describe("datas no fuso da academia", () => {
       const bad = await actions.correctSubscriptionEndAction(
         "academia-a",
         SUB_ID,
+        "u",
         idle,
         form({ endsOn }),
       );
@@ -568,7 +590,12 @@ describe("datas no fuso da academia", () => {
   it("gerar: aceita até o mês seguinte; dois meses à frente ou formato errado ficam no campo", async () => {
     const next = competenceMonth(addMonths(competenceOf(today()), 1));
     mocks.rpc.mockResolvedValue({ data: 3, error: null });
-    const ok = await actions.generateInvoicesAction("academia-a", idle, form({ competence: next }));
+    const ok = await actions.generateInvoicesAction(
+      "academia-a",
+      "u",
+      idle,
+      form({ competence: next }),
+    );
     expect(ok).toMatchObject({
       status: "success",
       data: { created: 3, competence: `${next}-01` },
@@ -582,7 +609,12 @@ describe("datas no fuso da academia", () => {
     mocks.rpc.mockClear();
     const tooLate = competenceMonth(addMonths(competenceOf(today()), 2));
     for (const competence of [tooLate, "2026-13", "2026-1", "", "1999-12"]) {
-      const result = await actions.generateInvoicesAction("academia-a", idle, form({ competence }));
+      const result = await actions.generateInvoicesAction(
+        "academia-a",
+        "u",
+        idle,
+        form({ competence }),
+      );
       expect(result.status).toBe("error");
       expect(result.fieldErrors?.competence?.length).toBe(1);
     }
@@ -599,7 +631,7 @@ describe("gerar de novo: só para quem a tela mostrou", () => {
   const again = (...ids: string[]) => {
     const data = form({ competence: competenceMonth(competenceOf(today())) });
     for (const id of ids) data.append("cancelledInvoice", id);
-    return actions.generateInvoicesAction("academia-a", idle, data);
+    return actions.generateInvoicesAction("academia-a", "u", idle, data);
   };
   beforeEach(() => mocks.rpc.mockResolvedValue({ data: 2, error: null }));
 
@@ -636,7 +668,7 @@ describe("gerar: só a conta que a pessoa confirmou", () => {
   const confirm = (shownTotal: string, ...cancelledIds: string[]) => {
     const data = form({ competence: competenceMonth(competenceOf(today())), shownTotal });
     for (const id of cancelledIds) data.append("cancelledInvoice", id);
-    return actions.generateInvoicesAction("academia-a", idle, data);
+    return actions.generateInvoicesAction("academia-a", "u", idle, data);
   };
   beforeEach(() => {
     mocks.rpc.mockResolvedValue({ data: 2, error: null });
@@ -724,7 +756,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
   it("desarquivar com nome repetido tem mensagem própria; plano em uso é geral", async () => {
     rpcError("plan_name_taken");
     expect(
-      (await actions.setPlanArchivedAction("academia-a", PLAN_ID, false, idle)).message,
+      (await actions.setPlanArchivedAction("academia-a", PLAN_ID, false, "u", idle)).message,
     ).toMatch(/Renomeie um deles/);
     rpcError("plan_in_use");
     expect((await ALL.archivePlan()).message).toBe(
@@ -737,6 +769,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     const pct = await actions.subscribeStudentAction(
       "academia-a",
       STUDENT_ID,
+      "u",
       idle,
       form({ planId: PLAN_ID, discountKind: "percent", discountPercent: "10" }),
     );
@@ -802,6 +835,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     const ok = await actions.voidSubscriptionAction(
       "academia-a",
       SUB_ID,
+      "u",
       idle,
       form({ reason: "  Bolsa por engano \n" }),
     );
@@ -815,6 +849,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     const short = await actions.voidSubscriptionAction(
       "academia-a",
       SUB_ID,
+      "u",
       idle,
       form({ reason: " ab " }),
     );
@@ -875,6 +910,7 @@ describe("erros do banco: chave traduzida, no campo certo", () => {
     for (const defaultDueDay of ["0", "32", "", "dez", "1.5"]) {
       const result = await actions.updateFinanceSettingsAction(
         "academia-a",
+        "u",
         idle,
         form({ defaultDueDay }),
       );
@@ -930,6 +966,12 @@ describe("revalidação com o slug canônico", () => {
 describe("cada um com a sua conta (Sprint 18a)", () => {
   // Alguém entrou com a própria conta noutra aba: a tela aberta por "u" agora manda com a sessão de "outra".
   const REASON = { reason: "Lançado duas vezes" };
+  const LAST_DAY = { endsOn: "2026-12-31" };
+  const PLAN = { name: "Adulto", amount: "180,00", description: "3 treinos por semana" };
+  const SUBSCRIPTION = {
+    ...{ planId: PLAN_ID, startsOn: "2026-12-01", discountKind: "percent", discountPercent: "10" },
+    ...{ discountAmount: "", dueDay: "10", notes: "Irmão do Theo" },
+  };
   const PAYMENT = { amount: "150,00", paidOn: "2026-12-10", method: "cash", reference: "Recibo 3" };
   const sends = {
     "o pagamento não foi registrado": [
@@ -944,6 +986,44 @@ describe("cada um com a sua conta (Sprint 18a)", () => {
       () => actions.cancelInvoiceAction("academia-a", INVOICE_ID, "u", idle, form(REASON)),
       REASON,
     ],
+    "as mensalidades não foram geradas": [
+      () =>
+        actions.generateInvoicesAction("academia-a", "u", idle, form({ competence: "2026-12" })),
+      { competence: "2026-12" },
+    ],
+    "o plano do aluno não foi salvo": [
+      () => actions.subscribeStudentAction("academia-a", STUDENT_ID, "u", idle, form(SUBSCRIPTION)),
+      SUBSCRIPTION,
+    ],
+    "o plano do aluno não foi encerrado": [
+      () => actions.endSubscriptionAction("academia-a", SUB_ID, "u", idle, form(LAST_DAY)),
+      LAST_DAY,
+    ],
+    "o último dia do plano não foi corrigido": [
+      () => actions.correctSubscriptionEndAction("academia-a", SUB_ID, "u", idle, form(LAST_DAY)),
+      LAST_DAY,
+    ],
+    "a ligação não foi anulada": [
+      () => actions.voidSubscriptionAction("academia-a", SUB_ID, "u", idle, form(REASON)),
+      REASON,
+    ],
+    "o plano não foi salvo": [
+      () => actions.saveMembershipPlanAction("academia-a", PLAN_ID, "u", idle, form(PLAN)),
+      PLAN,
+    ],
+    "o plano não foi arquivado": [
+      () => actions.setPlanArchivedAction("academia-a", PLAN_ID, true, "u", idle),
+      undefined,
+    ],
+    "o plano não foi desarquivado": [
+      () => actions.setPlanArchivedAction("academia-a", PLAN_ID, false, "u", idle),
+      undefined,
+    ],
+    "o vencimento padrão não foi salvo": [
+      () =>
+        actions.updateFinanceSettingsAction("academia-a", "u", idle, form({ defaultDueDay: "5" })),
+      { defaultDueDay: "5" },
+    ],
   } as const;
 
   it("recusa a sessão de outra conta, com Entrar de novo e o que foi digitado, sem gravar", async () => {
@@ -953,7 +1033,7 @@ describe("cada um com a sua conta (Sprint 18a)", () => {
         status: "error",
         message: `Outra conta entrou neste aparelho, e ${undone}. Toque em Entrar de novo para voltar à sua conta.`,
         code: "session_changed",
-        values,
+        ...(values && { values }),
       });
     }
     expect(mocks.rpc).not.toHaveBeenCalled();

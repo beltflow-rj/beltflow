@@ -3,6 +3,7 @@
 import { Archive, ArchiveRestore } from "lucide-react";
 import { useActionState } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { ConfirmStep } from "@/components/classes/class-confirm-step";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { setPlanArchivedAction } from "@/features/finance/actions";
@@ -19,9 +20,10 @@ type Props = { slug: string; planId: string; planName: string; archived: boolean
  * Desarquivar com o nome já usado por outro plano ativo também volta com a instrução.
  */
 export function PlanArchiveControl({ slug, planId, planName, archived }: Props) {
+  const userId = useOpenedBy();
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction((prev, formData) =>
-      setPlanArchivedAction(slug, planId, formData.get("intent") === "archive", prev),
+      setPlanArchivedAction(slug, planId, formData.get("intent") === "archive", userId, prev),
     ),
     initialActionState,
   );

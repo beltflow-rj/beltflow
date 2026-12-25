@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { FINANCE_SETTINGS_FIELDS } from "@/lib/finance/form-data";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -11,14 +12,15 @@ import { DUE_DAY_HINT } from "./plan-view";
 
 type Props = {
   /** updateFinanceSettingsAction com o slug no bind. */
-  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  action: (userId: string, prev: ActionState, formData: FormData) => Promise<ActionState>;
   defaultDueDay: number;
 };
 
 /** Vencimento padrão da academia (D-S5-4). Só é renderizado para dono e financeiro. */
 export function DueDayForm({ action, defaultDueDay }: Props) {
+  const userId = useOpenedBy();
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    settledAction(action, FINANCE_SETTINGS_FIELDS),
+    settledAction(action.bind(null, userId), FINANCE_SETTINGS_FIELDS),
     initialActionState,
   );
   // Depois de um erro, o campo volta com o que foi digitado; depois do sucesso, com o valor salvo

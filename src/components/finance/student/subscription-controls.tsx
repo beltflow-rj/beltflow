@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import {
   Field,
   FormFields,
@@ -105,16 +106,17 @@ export function SubscriptionControls({
   canSubscribe,
   plansHref,
 }: Props) {
+  const userId = useOpenedBy();
   const [subState, subAction, subPending, subSent] = useAttemptAction(
-    subscribeStudentAction.bind(null, slug, studentId),
+    subscribeStudentAction.bind(null, slug, studentId, userId),
     SUBSCRIPTION_FIELDS,
   );
   const [endState, endAction, endPending, endSent] = useAttemptAction(
-    endSubscriptionAction.bind(null, slug, current?.id ?? ""),
+    endSubscriptionAction.bind(null, slug, current?.id ?? "", userId),
     END_SUBSCRIPTION_FIELDS,
   );
   const [voidState, voidAction, voidPending, voidSent] = useAttemptAction(
-    voidSubscriptionAction.bind(null, slug, current?.id ?? ""),
+    voidSubscriptionAction.bind(null, slug, current?.id ?? "", userId),
     REASON_FIELDS,
   );
   const states = { subscribe: subState, end: endState, void: voidState };

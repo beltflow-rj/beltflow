@@ -43,6 +43,12 @@ vi.mock("@/features/finance/actions", () => ({
   recordPaymentAction: keeps("pagamento", 2),
   reversePaymentAction: keeps("estorno", 2),
   cancelInvoiceAction: keeps("cancelamento", 2),
+  generateInvoicesAction: keeps("gerar", 1),
+  subscribeStudentAction: keeps("começar plano", 2),
+  endSubscriptionAction: keeps("encerrar plano", 2),
+  correctSubscriptionEndAction: keeps("corrigir último dia", 2),
+  voidSubscriptionAction: keeps("anular ligação", 2),
+  setPlanArchivedAction: keeps("arquivar plano", 3),
 }));
 
 const { OpenedByProvider } = await import("@/components/app/opened-by");

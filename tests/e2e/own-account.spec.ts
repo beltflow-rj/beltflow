@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { competenceOf } from "@/lib/finance/domain";
 
@@ -188,6 +188,141 @@ test("dinheiro: registrar, estornar, cancelar e vários pagamentos nunca saem no
   await sheet.getByRole("button", { name: "Registrar 1 pagamento" }).click();
   await expect(page.getByText(/^1 pagamento registrado/)).toBeVisible();
   expect((await payments()).map((p) => p.recorded_by)).toEqual([ownerId, ownerId]);
+});
+
+test("planos: ligar, encerrar, anular, gerar, salvar e arquivar nunca saem no nome de quem entrou depois", async ({
+  page,
+  context,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createRollAcademy(id);
+  const financial = await addMember(academy, "financial");
+  const base = `/app/${academy.slug}`;
+  await charged(academy, [`Theo ${id}`]);
+  const { id: bia } = await createStudent(academy.owner, `Bia ${id}`, {
+    ...{ academyId: academy.academyId, track: false },
+  });
+  // Ligado depois de o mês ser gerado: dá para anular, e há o que gerar.
+  const { id: caio } = await createStudent(academy.owner, `Caio ${id}`, {
+    ...{ academyId: academy.academyId, track: false },
+  });
+  const mensal = await academy.owner
+    .from("membership_plans")
+    .select("id")
+    .eq("academy_id", academy.academyId)
+    .single();
+  const linked = await academy.owner.rpc("subscribe_student", {
+    ...{ p_student_id: caio, p_plan_id: mensal.data!.id, p_starts_on: todayInAcademy() },
+    ...{ p_discount_kind: "none" as const, p_discount_value: noNumber, p_due_day: noNumber },
+    p_notes: none,
+  });
+  expect(linked.error, linked.error?.message).toBeNull();
+  // Um plano sem ninguém, para arquivar.
+  const spare = await academy.owner.rpc("save_membership_plan", {
+    ...{ p_academy_id: academy.academyId, p_plan_id: none, p_name: "Avulso" },
+    ...{ p_amount_cents: 5000, p_description: none },
+  });
+  expect(spare.error, spare.error?.message).toBeNull();
+  const rows = async () => {
+    const of = <T>({ data }: { data: T }) => data;
+    const [plans, subscriptions, invoices, settings] = await Promise.all([
+      academy.owner.from("membership_plans").select("*").eq("academy_id", academy.academyId),
+      academy.owner
+        .from("student_subscriptions")
+        .select("*")
+        .eq("academy_id", academy.academyId)
+        .order("id"),
+      academy.owner.from("invoices").select("id").eq("academy_id", academy.academyId).order("id"),
+      academy.owner.from("academy_settings").select("*").eq("academy_id", academy.academyId),
+    ]);
+    return [of(plans), of(subscriptions), of(invoices), of(settings)];
+  };
+  const before = await rows();
+  const visit = async (path: string, ready: Locator) => {
+    await context.clearCookies();
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(path);
+    await waitForHydration(ready);
+    await enterElsewhere(context, financial);
+  };
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const form = (name: string | RegExp) => page.getByRole("form", { name });
+
+  await visit(studentUrl(bia, base), button("Ligar a um plano"));
+  await button("Ligar a um plano").click();
+  await form("Ligar a um plano").getByLabel("Plano").selectOption({ index: 1 });
+  await form("Ligar a um plano").getByLabel("Observações (opcional)").fill("Irmã do Theo");
+  await form("Ligar a um plano").getByRole("button", { name: "Ligar ao plano" }).click();
+  await expect(page.getByText(refusal("o plano do aluno não foi salvo"))).toBeVisible();
+  await expect(page.getByLabel("Observações (opcional)")).toHaveValue("Irmã do Theo");
+  await expect(page.getByLabel("Plano", { exact: true })).not.toHaveValue("");
+
+  await visit(studentUrl(caio, base), button("Encerrar plano"));
+  await button("Encerrar plano").click();
+  await form("Encerrar plano").getByLabel("Último dia do plano").fill(todayInAcademy());
+  await button("Confirmar encerramento").click();
+  await expect(page.getByText(refusal("o plano do aluno não foi encerrado"))).toBeVisible();
+  await form("Encerrar plano").getByRole("button", { name: "Cancelar" }).click();
+  await button("Anular ligação: Mensal").click();
+  await page.getByLabel("Motivo da anulação").fill("Ligado no aluno errado");
+  await button("Confirmar anulação").click();
+  await expect(page.getByText(refusal("a ligação não foi anulada"))).toBeVisible();
+  await expect(page.getByLabel("Motivo da anulação")).toHaveValue("Ligado no aluno errado");
+
+  await visit(`${base}/finance`, button(/^Gerar mensalidades de/));
+  await button(/^Gerar mensalidades de/).click();
+  await button("Confirmar geração").click();
+  await expect(page.getByText(refusal("as mensalidades não foram geradas"))).toBeVisible();
+
+  await visit(`${base}/finance/plans/${spare.data}`, button("Salvar plano"));
+  await page.getByLabel("Valor mensal (R$)").fill("60,00");
+  await button("Salvar plano").click();
+  await expect(page.getByText(refusal("o plano não foi salvo"))).toBeVisible();
+  await expect(page.getByLabel("Valor mensal (R$)")).toHaveValue("60,00");
+
+  await visit(`${base}/finance/plans`, button("Arquivar o plano Avulso"));
+  await button("Arquivar o plano Avulso").click();
+  await button("Confirmar arquivamento").click();
+  await expect(page.getByText(refusal("o plano não foi arquivado"))).toBeVisible();
+  await page.getByLabel("Dia de vencimento padrão").fill("7");
+  await button("Salvar vencimento").click();
+  await expect(page.getByText(refusal("o vencimento padrão não foi salvo"))).toBeVisible();
+  await expect(page.getByLabel("Dia de vencimento padrão")).toHaveValue("7");
+  expect(await rows()).toEqual(before);
+
+  // A conta que abriu a tela continua gravando.
+  await context.clearCookies();
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`${base}/finance/plans`);
+  await waitForHydration(button("Salvar vencimento"));
+  await page.getByLabel("Dia de vencimento padrão").fill("7");
+  await button("Salvar vencimento").click();
+  await expect(page.getByText("Vencimento padrão salvo.")).toBeVisible();
+});
+
+test("vários pagamentos: as marcas de quem abriu a aba não somem, nem passam para quem entrou depois", async ({
+  page,
+  context,
+}) => {
+  const id = uniqueSuffix();
+  const academy = await createRollAcademy(id);
+  const financial = await addMember(academy, "financial");
+  await charged(academy, [`Theo ${id}`, `Bia ${id}`]);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`/app/${academy.slug}/finance/payments`);
+  const box = page.getByRole("checkbox", { name: new RegExp(`Bia ${id}`) });
+  await waitForHydration(page.getByRole("button", { name: "Conferir" }));
+  await box.check();
+  await page.getByRole("main").getByRole("link", { name: "Financeiro", exact: true }).click();
+  await expect(page).toHaveURL(/\/finance$/);
+  await enterElsewhere(context, financial);
+  await page.getByRole("link", { name: "Registrar vários pagamentos" }).click();
+  await expect(page.getByText("Suas marcas de antes continuam aqui.")).toBeVisible();
+  await expect(box).toBeChecked();
+  // Quem entrou depois abre a tela dele: sem marca nenhuma.
+  await page.reload();
+  await waitForHydration(page.getByRole("button", { name: "Conferir" }));
+  await expect(box).not.toBeChecked();
 });
 
 test("chamada: abrir, aula extra e Não houve aula nunca saem no nome de quem entrou depois", async ({

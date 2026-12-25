@@ -4,6 +4,7 @@ import { Undo2 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useId, useRef } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -130,7 +131,7 @@ export function VoidPastSubscription({
   voided: boolean;
 }) {
   const [state, formAction, pending, sent] = useAttemptAction(
-    voidSubscriptionAction.bind(null, slug, subscriptionId),
+    voidSubscriptionAction.bind(null, slug, subscriptionId, useOpenedBy()),
     REASON_FIELDS,
   );
   const reasonId = `field-void-plan-${subscriptionId}`;

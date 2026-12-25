@@ -64,7 +64,7 @@ vi.mock("@/features/finance/actions", () => ({
     if (server.script[0] === "hang-lose") return lost();
     return { status: "error", message: "Já está paga." };
   },
-  generateInvoicesAction: async (_slug: string, _prev: unknown, fd: FormData) => {
+  generateInvoicesAction: async (_slug: string, _by: string, _prev: unknown, fd: FormData) => {
     server.generated.push(fd.getAll("cancelledInvoice") as string[]);
     if (server.stale) return { status: "error", message: "A lista mudou." };
     return { status: "success", message: "1 mensalidade gerada." };
