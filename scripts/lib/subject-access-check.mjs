@@ -17,9 +17,9 @@ const privacyTest = read("tests", "database", "57_privacy.sql");
 const SCENARIO_END = "-- Como estava antes.";
 const MARK = /qzmarca/i;
 
-const ACADEMY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+export const ACADEMY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_ACADEMY = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const OWNER = "11111111-1111-4111-8111-111111111111";
+export const OWNER = "11111111-1111-4111-8111-111111111111";
 const MOTHER_ACCOUNT = "8a000000-0000-4000-8000-000000000001";
 const FATHER_ACCOUNT = "55555555-5555-4555-8555-555555555555";
 const CLASS = "c1000000-0000-4000-8000-000000000001";
@@ -142,12 +142,14 @@ commit;
 -- O retrato de cada linha do banco, para saber o que a exclusão muda.
 create schema probe;
 create table probe.before (tbl text, rec jsonb);
-do $$ declare t text; begin
+create function probe.take() returns void language plpgsql as $$ declare t text; begin
+  truncate probe.before;
   for t in select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname in ('public', 'private', 'auth', 'storage') and c.relkind in ('r', 'p') loop
     execute format('insert into probe.before select %L, to_jsonb(x) from %s x', t, t);
   end loop;
 end $$;
+select probe.take();
 create function probe.changed() returns setof probe.before language plpgsql as $$ declare t text; begin
   for t in select distinct b.tbl from probe.before b loop
     return query execute format('select b.* from probe.before b where b.tbl = %L
@@ -310,11 +312,12 @@ export function checkSubjectAccess(check, database) {
 
   // O que a exclusão apaga ou limpa está na lista, linha por linha: roda os passos 2, 5 e 7 do 03 e o que é no painel.
   const steps = [...erasure.matchAll(/\/\*\n([\s\S]*?)\*\//g)].map((match) => match[1]);
+  const boardErase = steps.find((step) => step.includes("TROQUE-PELO-ID-DO-RECADO"));
   const erase = [
     steps[0],
     `delete from auth.users where id = '${MOTHER_ACCOUNT}';`,
     steps[5],
-    ...NOTES.slice(0, 2).map((id) => steps.at(-1).replaceAll("TROQUE-PELO-ID-DO-RECADO", id)),
+    ...NOTES.slice(0, 2).map((id) => boardErase.replaceAll("TROQUE-PELO-ID-DO-RECADO", id)),
   ]
     .join("\n")
     .replaceAll("TROQUE-PELO-ID-DO-ALUNO", kid)

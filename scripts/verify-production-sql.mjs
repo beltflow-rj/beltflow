@@ -156,7 +156,8 @@ const forIds = erasure
   .replaceAll("TROQUE-PELO-ID-DO-RESPONSAVEL", guardianId);
 const steps = [...forIds.matchAll(/\/\*\n([\s\S]*?)\*\//g)].map((match) => match[1]);
 const [eraseStudent, studentCheck, guardianList, guardianPreview, eraseGuardian] = steps;
-const [boardList, boardErase] = steps.slice(-2);
+const boardErase = steps.find((step) => step.includes("TROQUE-PELO-ID-DO-RECADO"));
+const boardList = steps[steps.indexOf(boardErase) - 1];
 const nameQuery = `select full_name from public.students where id = '${studentId}';`;
 const guardianQuery = `select count(*) from public.guardians where id = '${guardianId}';`;
 const studentName = psql(nameQuery).trim();
