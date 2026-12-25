@@ -25,8 +25,10 @@ const AFFECTS = {
     /^brand\/(?:logo|fonts|exports\/png)\//.test(path),
   database: (path) =>
     /^(?:supabase|scripts)\//.test(path) ||
-    // A versão do Supabase vem do package-lock. A lista do Security Advisor é comparada com o banco.
-    /^(?:package(?:-lock)?\.json|\.nvmrc|docs\/SECURITY_ADVISOR\.md)$/.test(path) ||
+    // A versão do Supabase vem do package-lock. A lista do Security Advisor e os tipos saem do banco.
+    /^(?:package(?:-lock)?\.json|\.nvmrc)$/.test(path) ||
+    path === "docs/SECURITY_ADVISOR.md" ||
+    path === "src/types/database.ts" ||
     path === ".github/workflows/ci.yml",
   browser: (path) =>
     !DOCUMENT.test(path) ||

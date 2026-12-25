@@ -49,6 +49,8 @@ describe("que arquivo interessa a cada trabalho", () => {
     ["package-lock.json", ["app", "database", "browser"]],
     ["package.json", ["app", "database", "browser"]],
     [".nvmrc", ["app", "database", "browser"]],
+    // Gerado do banco.
+    ["src/types/database.ts", ["app", "database", "browser"]],
     [DOCUMENT, []],
     ["CLAUDE.md", []],
     [".claude/skills/beltflow-brand/SKILL.md", []],
@@ -552,6 +554,14 @@ describe("os arquivos de .github/workflows", () => {
     expect(loose.join("\n")).not.toMatch(/\bif:/);
     // Guardar o cache sem ter instalado nada faz o setup-node terminar em erro.
     expect(loose[0]).toContain("cache: ${{ steps.plan.outputs.run != 'false' && 'npm' || '' }}");
+  });
+
+  it.each(["app", "database"] as const)("%s: o arquivo que um passo cita faz ele rodar", (id) => {
+    const words = job(ci, id).steps.flatMap((step) => step.split(/[\s'"]+/));
+    const files = words.filter((word) => word.includes("/") && existsSync(join(ROOT, word)));
+    expect(files).toContain("scripts/ci-plan.mjs");
+    // Falhou aqui? Ponha a linha do arquivo em AFFECTS (scripts/lib/ci-plan.mjs).
+    expect(files.filter((path) => !affects(id, path))).toEqual([]);
   });
 
   it("a suíte do navegador: PR para o develop e o main, etiqueta e pedido à mão, sem filtro por cima", () => {
