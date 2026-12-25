@@ -157,6 +157,8 @@ const cliCalls = (): string[][] => {
 
 describe("cloud-preflight", () => {
   const PREVIEW_URL = "https://beltflow-git-develop-x.vercel.app";
+  /** O fim da conferência sem as migrations, que o passo 2.2 do roteiro espera. */
+  const CHECKED = "Variáveis certas. Falta conferir as migrations (passo 2.4).";
   /** Onde o roteiro manda criar o arquivo de produção (decisão K5). */
   const place = () => join(home, "beltflow-copias", ".env.cloud.local");
 
@@ -413,6 +415,22 @@ describe("cloud-preflight", () => {
   );
 
   it(
+    "o arquivo certo, escrito de qualquer jeito, passa; sem as migrations, ainda não é para publicar",
+    async () => {
+      link(PROD);
+      envFile(PROD, PRODUCTION_SITE_URL);
+      for (const folder of spellings(dirname(place()))) {
+        const args = ["--env-file", `${folder}/.env.cloud.local`, "--skip-migrations"];
+        const { code, out } = await npmRun("cloud:preflight", args);
+        expect(out, folder).toContain(CHECKED);
+        expect(out).not.toContain("Pronto para publicar.");
+        expect(code).toBe(0);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "o modelo do roteiro, sem preencher, não passa",
     async () => {
       link(PROD);
@@ -459,7 +477,7 @@ describe("cloud-preflight", () => {
           expectRefusal(await check(project, file), "Este arquivo está na pasta do projeto", file);
         }
         const { code, out } = await check(project, place());
-        expect(out).toContain("Pronto para publicar.");
+        expect(out).toContain(CHECKED);
         expect(code).toBe(0);
       }
     },

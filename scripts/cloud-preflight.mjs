@@ -225,7 +225,8 @@ if (!skipMigrations) {
   }
 }
 
-console.log(
-  `\n${problems === 0 ? "Pronto para publicar." : `${problems} problema(s): não publique ainda.`}`,
-);
+const passed = skipMigrations
+  ? "Variáveis certas. Falta conferir as migrations (passo 2.4)."
+  : "Pronto para publicar.";
+console.log(`\n${problems === 0 ? passed : `${problems} problema(s): não publique ainda.`}`);
 if (problems > 0) process.exitCode = 1;
