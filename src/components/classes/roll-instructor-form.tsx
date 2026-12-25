@@ -4,6 +4,7 @@ import { UserRoundPen } from "lucide-react";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { useOpenedBy } from "@/components/app/opened-by";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
@@ -45,8 +46,16 @@ function BackButton({ onClick }: { onClick: () => void }) {
  * formulário, com o professor escolhido (settleFormAction), e recebe o foco; "Voltar" dispensa o
  * erro (useFormError). Monte com key={sessionId}.
  */
-export function RollInstructorForm({ slug, sessionId, instructor, options, canChange }: Props) {
+export function RollInstructorForm({
+  slug,
+  sessionId,
+  instructor,
+  options,
+  canChange: mayChange,
+}: Props) {
   const userId = useOpenedBy();
+  // Academia suspensa ou encerrada: só o nome.
+  const canChange = !useAcademyReadOnly() && mayChange;
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(

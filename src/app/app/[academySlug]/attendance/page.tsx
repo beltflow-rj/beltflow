@@ -13,6 +13,7 @@ import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip"
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { MissedRolls } from "@/components/classes/missed-rolls";
+import { RollLinkLabel } from "@/components/classes/roll-link-label";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,9 @@ function OpenSessionRow({
         >
           <Link href={rollPath(slug, item.sessionId)}>
             {item.action === "continue" ? <ClipboardList aria-hidden /> : <Eye aria-hidden />}
-            {item.action === "continue" ? "Continuar chamada" : "Ver chamada"}
+            <RollLinkLabel>
+              {item.action === "continue" ? "Continuar chamada" : "Ver chamada"}
+            </RollLinkLabel>
             <span className="sr-only">
               : {item.className}, {when}
             </span>
@@ -189,7 +192,8 @@ export default async function AttendancePage({
       />
     ) : highlight?.action?.kind === "continue" ? (
       <HighlightLink href={rollPath(slug, highlight.action.sessionId)}>
-        Continuar chamada<span className="sr-only">: {highlight.action.context}</span>
+        <RollLinkLabel>Continuar chamada</RollLinkLabel>
+        <span className="sr-only">: {highlight.action.context}</span>
       </HighlightLink>
     ) : null;
   const extraSession = takesAttendance && classOptions.length > 0;

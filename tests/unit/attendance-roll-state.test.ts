@@ -2280,6 +2280,11 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       "Agora esta chamada está só para consulta: nada mais é salvo por aqui.",
     );
     expect(names(run(s, read({})))).toEqual(["Ana"]);
+    // O aluno que outra pessoa mudou, ou a chamada fechada: sem "Tentar de novo" na tela, o texto não manda tocar nele.
+    const other = run(parked(ana, "absent"), read({ Ana: "present" }, { canSend: false }));
+    expect(reason(other, ana)).toBe(
+      "Agora esta chamada está só para consulta: nada mais é salvo por aqui.",
+    );
     // A recusa do banco continua com o motivo dela.
     const refusal = { result: refused("academy_suspended", "A academia está suspensa.") };
     const told = run(parked(ana, "absent", tapped(), refusal), read({}, { canSend: false }));

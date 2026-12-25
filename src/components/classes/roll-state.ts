@@ -192,6 +192,9 @@ export type RollFailure = {
  */
 export type LostMark = { studentId: string; fullName: string | null; status: AttendanceStatus };
 
+/** A recusa da academia suspensa ou encerrada. */
+export const SUSPENDED_CODE = "academy_suspended";
+
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
 export const SIGN_IN_CODES: readonly string[] = ["not_authenticated", "session_changed"];
 
@@ -2005,8 +2008,11 @@ export function failureReason(situation: Situation, row: RollRow): string {
   const failure = noticeOf(row);
   if (!failure) return "";
   const { message, unsure, system } = failure;
-  if (system === "changed") return changedText(failure, row);
-  if (system === "closed") return CLOSED_BEFORE;
+  if (system === "changed" || system === "closed") {
+    // Sem o botão na tela, nada de mandar tentar de novo.
+    if (!situation.canSend) return READ_ONLY;
+    return system === "changed" ? changedText(failure, row) : CLOSED_BEFORE;
+  }
   // A recusa do banco traz o próprio motivo.
   if (!unsure) return message;
   if (situation.denied) return DENIED[situation.denied];

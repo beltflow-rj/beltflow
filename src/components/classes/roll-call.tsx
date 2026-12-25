@@ -96,6 +96,7 @@ import {
   type RollGroupsInput,
   type RollRow,
   rollSync,
+  SUSPENDED_CODE,
   rowsLayout,
   rowsToResend,
   someMainMarked,
@@ -241,9 +242,9 @@ export function RollCall({
   renderedAt,
   changedAt,
   status,
-  canEdit,
-  canClose,
-  canCancel,
+  canEdit: mayEdit,
+  canClose: mayClose,
+  canCancel: mayCancel,
   canReopen,
   main,
   onLeave,
@@ -263,9 +264,12 @@ export function RollCall({
     () => ({ main, onLeave, dropIns, others }),
     [main, onLeave, dropIns, others],
   );
-  // Academia suspensa ou encerrada (09a): nada pode ser gravado.
+  // Academia suspensa ou encerrada (09a): nada pode ser gravado, e a chamada fica só para ver.
   const readOnly = useAcademyReadOnly();
-  const canSend = canEdit && !readOnly;
+  const canEdit = mayEdit && !readOnly;
+  const canClose = mayClose && !readOnly;
+  const canCancel = mayCancel && !readOnly;
+  const canSend = canEdit;
   const cancelled = status === "cancelled";
   const closed = status === "closed";
   const page = { renderedAt, cancelled, closed, canSend, changedAt };
@@ -449,6 +453,12 @@ export function RollCall({
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
+  // A academia foi suspensa com a chamada aberta: a página se atualiza, e os botões que gravam saem da tela.
+  const suspended =
+    !readOnly && Object.values(state.rows).some((row) => row.failure?.code === SUSPENDED_CODE);
+  useEffect(() => {
+    if (suspended) live.current.router.refresh();
+  }, [suspended]);
   /** As falhas que o quadro acima da lista mostra: as de aviso aberto. */
   const notices = failureSummary(state, true);
 
@@ -845,7 +855,7 @@ export function RollCall({
   const otherRows = groupRows(state, "others");
   const onLeaveFailed = groupFailedCount(state, "onLeave");
   const showCancel = canCancel && !hasAnyMark(state);
-  const clearable = canEdit && !readOnly ? clearableRows(state).length : 0;
+  const clearable = canEdit ? clearableRows(state).length : 0;
   const cleared = canEdit && undone?.groups === groups ? clearStatus(state) : null;
   // O rodapé mostra o resultado de "Fechar chamada" e "Cancelar aula" quando deu certo; o erro
   // fica no formulário de cada um. O de cancelar só vale com a aula cancelada (ela pode reabrir), e
@@ -998,6 +1008,8 @@ export function RollCall({
               ) : (
                 <MarkAllDone ref={markAllDoneRef} counts={mainSaveCounts(state)} />
               )
+            ) : mayEdit ? (
+              <ReadOnlyNotice />
             ) : null}
           </div>
           {mainRows.length === 0 ? (
@@ -1008,7 +1020,7 @@ export function RollCall({
                   Quem treinou sem matrícula entra como avulso, logo abaixo.
                 </p>
               ) : null}
-              {enrollHref ? (
+              {enrollHref && !readOnly ? (
                 <Button asChild variant="outline" className="mt-4 h-11">
                   <Link href={enrollHref}>Matricular alunos na turma</Link>
                 </Button>
@@ -1083,7 +1095,7 @@ export function RollCall({
           </section>
         ) : null}
 
-        {notice}
+        {readOnly ? null : notice}
 
         {showFooter ? (
           <section
@@ -1327,8 +1339,6 @@ function CloseRollControl({
   const [held, setHeld] = useState<{ why: CloseHeld } | null>(null);
   const descriptionId = useId();
   const { message, dismiss } = useFormError(state);
-  // Academia suspensa ou encerrada (09a): o aviso no lugar de "Fechar chamada".
-  const readOnly = useAcademyReadOnly();
 
   // O botão parou enquanto a tela salvava, e perdeu o foco: ele vai para o que ainda falta.
   useEffect(() => {
@@ -1376,7 +1386,6 @@ function CloseRollControl({
     triggerRef.current?.focus();
   }
 
-  if (readOnly) return <ReadOnlyNotice />;
   // Só enquanto ainda falta: o que ficou parado pode ter saído sozinho com a confirmação aberta.
   const why = onConfirm ? (held?.why ?? null) : null;
   const unsavedText = failures ? closeFailureText(failures, why) : closeHeldText(why);

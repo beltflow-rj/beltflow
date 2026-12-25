@@ -5,9 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { useOpenedBy } from "@/components/app/opened-by";
 import { leaveQuestion, leavingTo, OFFLINE_LEAVE_QUESTION } from "@/components/classes/leave-guard";
 import { markSpots, rollTouches } from "@/components/classes/roll-refresh";
+import { unsavedText } from "@/components/classes/roll-state";
 import {
   type LeftRoll,
   leftRollsOf,
@@ -125,6 +127,8 @@ function RollName({ label }: { label: RollLabel }) {
 export function FailedRoll({ roll }: { roll: LeftRoll }) {
   const { label } = roll;
   const { listed, more } = noticeMarks(roll.failed);
+  // Academia suspensa ou encerrada: nada sai agora, e as marcações continuam guardadas.
+  const readOnly = useAcademyReadOnly();
   return (
     <div role="alert" className="border-destructive/40 grid gap-3 rounded-xl border p-3 text-sm">
       <div className="flex items-start gap-1.5">
@@ -133,7 +137,9 @@ export function FailedRoll({ roll }: { roll: LeftRoll }) {
           <p className="text-destructive font-semibold wrap-anywhere">
             Chamada de <RollName label={label} />
           </p>
-          {roll.stored ? <p>{storedMarksText(roll.stored)}</p> : null}
+          {roll.stored ? (
+            <p>{readOnly ? unsavedText(0, roll.stored) : storedMarksText(roll.stored)}</p>
+          ) : null}
           {listed.length > 0 ? (
             <ul className="grid gap-1">
               {listed.map((mark) => (

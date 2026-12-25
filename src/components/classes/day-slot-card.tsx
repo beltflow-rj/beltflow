@@ -14,6 +14,7 @@ import { LinkPending } from "@/components/app/link-pending";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { MaybeDone } from "@/components/classes/maybe-done";
 import { RollPill } from "@/components/classes/roll-badges";
+import { RollLinkLabel } from "@/components/classes/roll-link-label";
 import { SessionStatusBadge, type SlotState } from "@/components/classes/session-status-badge";
 import { WindowExpired } from "@/components/classes/window-expired";
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,7 @@ export function DaySlotAction({
         >
           <Link href={rollPath(slug, slot.session.id)}>
             <Icon aria-hidden />
-            {label}
+            <RollLinkLabel>{label}</RollLinkLabel>
             <span className="sr-only">: {context}</span>
             <LinkPending />
           </Link>

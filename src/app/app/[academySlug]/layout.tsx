@@ -257,7 +257,9 @@ export default async function AcademyLayout({
           {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
               página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
           {can.seeAttendanceDetails(membership.role) ? (
-            <UnsavedRollsNotice slug={academy.slug} />
+            <AcademyReadOnlyProvider kind={readOnly}>
+              <UnsavedRollsNotice slug={academy.slug} />
+            </AcademyReadOnlyProvider>
           ) : null}
         </>
       }
