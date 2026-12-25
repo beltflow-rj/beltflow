@@ -6,6 +6,9 @@
 export const financePath = (slug: string, month?: string) =>
   month ? `/app/${slug}/finance?month=${month}` : `/app/${slug}/finance`;
 
+/** Vários pagamentos de uma vez. */
+export const batchPaymentsPath = (slug: string) => `/app/${slug}/finance/payments`;
+
 /** Planos de mensalidade. */
 export const financePlansPath = (slug: string) => `/app/${slug}/finance/plans`;
 

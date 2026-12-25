@@ -9,9 +9,9 @@ type Props = {
   open: boolean;
   /** Fechou por "Fechar", Esc ou o botão Voltar do formulário: quem abriu devolve o foco. */
   onClose: () => void;
-  title: string;
+  title: ReactNode;
   /** Contexto curto (aluno, mês, valores), lido junto com o título. */
-  description: ReactNode;
+  description?: ReactNode;
   children: ReactNode;
   /** Não deixa fechar (ex.: durante o envio). */
   locked?: boolean;
@@ -44,7 +44,7 @@ export function FinanceSheet({ open, onClose, title, description, children, lock
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      aria-describedby={descriptionId}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
       onCancel={(event) => {
         if (locked) event.preventDefault();
@@ -58,9 +58,11 @@ export function FinanceSheet({ open, onClose, title, description, children, lock
               <h2 id={titleId} className="text-lg font-semibold">
                 {title}
               </h2>
-              <div id={descriptionId} className="text-muted-foreground mt-1 text-sm">
-                {description}
-              </div>
+              {description ? (
+                <div id={descriptionId} className="text-muted-foreground mt-1 text-sm">
+                  {description}
+                </div>
+              ) : null}
             </div>
             <Button
               type="button"

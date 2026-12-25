@@ -1,10 +1,12 @@
 import "server-only";
 
+import { daysBetween } from "@/lib/billing/domain";
 import { todayIn } from "@/lib/classes/domain";
 import { statusOn } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
+import type { PendingInvoice } from "@/lib/finance/batch-payments";
 import {
   addMonths,
   AWAY_STATUSES,
@@ -12,7 +14,6 @@ import {
   competenceOf,
   type DiscountKind,
   type GenerationPreview,
-  type GenerationStudent,
   type InvoiceDisplayStatus,
   invoiceDisplayStatus,
   type InvoiceFilter,
@@ -22,6 +23,7 @@ import {
   isOverdue,
   type PaymentMethod,
   previewGeneration,
+  type StudentsWithoutPlan,
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
 import { fetchAllRows, PAGE_ROWS } from "@/lib/paging";
@@ -315,6 +317,105 @@ export async function listInvoices(
         a.registrationNumber - b.registrationNumber,
     );
   return { competence, today, items };
+}
+
+// ---------------------------------------------------------------- vários pagamentos de uma vez
+
+/**
+ * As mensalidades que faltam receber, em aberto e parciais, de todos os meses, também de quem se afastou,
+ * saiu ou foi arquivado: a dívida continua. Por nome e, no mesmo aluno, da mais antiga para a mais nova.
+ * Lê todas as páginas (fetchAllRows). Só para quem registra (dono e financeiro).
+ */
+export async function listPendingInvoices(academyId: string): Promise<PendingInvoice[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("invoices")
+        .select(
+          "id, student_id, competence, due_on, status, amount_cents, paid_cents, students!inner(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))",
+          { count: "exact" },
+        )
+        .eq("academy_id", academyId)
+        .in("status", ["open", "partial"])
+        .order("id")
+        .range(from, to),
+    INVOICES_ERROR,
+  );
+  return rows
+    .map((r) => ({
+      id: r.id,
+      studentId: r.student_id,
+      studentName: r.students.full_name,
+      registrationNumber: r.students.registration_number,
+      guardians: r.students.student_guardians
+        .map((g) => ({ legal: g.is_legal_guardian, name: g.guardians.full_name }))
+        .sort((a, b) => Number(b.legal) - Number(a.legal) || byPtName(a.name, b.name))
+        .map((g) => g.name),
+      competence: r.competence,
+      dueOn: r.due_on,
+      balanceCents: balanceCents(r.status, r.amount_cents, r.paid_cents),
+    }))
+    .sort(
+      (a, b) =>
+        byPtName(a.studentName, b.studentName) ||
+        a.registrationNumber - b.registrationNumber ||
+        a.competence.localeCompare(b.competence) ||
+        a.dueOn.localeCompare(b.dueOn) ||
+        a.id.localeCompare(b.id),
+    );
+}
+
+export type BatchInvoice = {
+  id: string;
+  status: InvoiceStatus;
+  balanceCents: number;
+  /** O pagamento que já entrou com o número deste envio, se há um. */
+  sent: {
+    amountCents: number;
+    paidOn: string;
+    method: PaymentMethod;
+    reversed: boolean;
+  } | null;
+};
+
+/** As mensalidades de um envio que são desta academia, com o que ele já tinha gravado em cada uma. */
+export async function invoicesForBatch(
+  academyId: string,
+  invoiceIds: readonly string[],
+  requestId: string,
+): Promise<Map<string, BatchInvoice>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("invoices")
+    .select(
+      "id, status, amount_cents, paid_cents, payments(amount_cents, paid_on, method, reversed_at)",
+    )
+    .eq("academy_id", academyId)
+    .in("id", [...invoiceIds])
+    .eq("payments.request_id", requestId);
+  if (error) throw new Error("Falha ao conferir o registro.");
+  return new Map(
+    data.map((i) => {
+      const sent = i.payments[0];
+      return [
+        i.id,
+        {
+          id: i.id,
+          status: i.status,
+          balanceCents: balanceCents(i.status, i.amount_cents, i.paid_cents),
+          sent: sent
+            ? {
+                amountCents: sent.amount_cents,
+                paidOn: sent.paid_on,
+                method: sent.method,
+                reversed: sent.reversed_at !== null,
+              }
+            : null,
+        },
+      ];
+    }),
+  );
 }
 
 // ---------------------------------------------------------------- planos
@@ -857,25 +958,28 @@ export async function previewInvoiceGeneration(
 }
 
 /**
- * Alunos ativos e não arquivados que ficam sem mensalidade porque ninguém ligou um plano: nenhuma
- * ligação não anulada está aberta ou termina de `competence` em diante. Plano que ainda vai começar
+ * Alunos não arquivados que ficam sem mensalidade porque ninguém ligou um plano, ativos e experimentais:
+ * nenhuma ligação não anulada está aberta ou termina de `competence` em diante. Plano que ainda vai começar
  * conta, e bolsa também é plano. Quem separa é o banco (recurso embutido vazio): não vêm nem os alunos
- * com plano nem as ligações deles. Só para quem gera (dono e financeiro): a quem não lê as ligações, o
- * RLS as esconde, e todos pareceriam sem plano.
+ * com plano nem as ligações deles. `today` é o dia da academia: os experimentais trazem há quantos dias
+ * entraram, pela data de matrícula. Só para quem gera (dono e financeiro): a quem não lê as ligações, o
+ * RLS as esconde, e todos pareceriam sem plano. Presença e observação o financeiro não lê, e por isso não
+ * entram aqui.
  */
-export async function listActiveWithoutPlan(
+export async function listWithoutPlan(
   academyId: string,
   competence: string,
-): Promise<GenerationStudent[]> {
+  today: string,
+): Promise<StudentsWithoutPlan> {
   if (!isCompetence(competence)) throw new Error(WITHOUT_PLAN_ERROR);
   const supabase = await createClient();
   const rows = await fetchAllRows(
     (from, to) =>
       supabase
         .from("students")
-        .select("id, full_name, status, student_subscriptions()", { count: "exact" })
+        .select("id, full_name, status, enrolled_on, student_subscriptions()", { count: "exact" })
         .eq("academy_id", academyId)
-        .eq("status", "active")
+        .in("status", ["active", "experimental"])
         .is("archived_at", null)
         .is("student_subscriptions.voided_at", null)
         .or(`ends_on.is.null,ends_on.gte.${competence}`, {
@@ -886,9 +990,22 @@ export async function listActiveWithoutPlan(
         .range(from, to),
     WITHOUT_PLAN_ERROR,
   );
-  return rows
-    .map((s) => ({ id: s.id, name: s.full_name, status: s.status }))
-    .sort((a, b) => byPtName(a.name, b.name) || a.id.localeCompare(b.id));
+  const students = rows
+    .map((s) => ({
+      student: { id: s.id, name: s.full_name, status: s.status },
+      days: Math.max(0, daysBetween(s.enrolled_on, today)),
+    }))
+    .sort(
+      (a, b) =>
+        byPtName(a.student.name, b.student.name) || a.student.id.localeCompare(b.student.id),
+    );
+  return {
+    active: students.filter((s) => s.student.status === "active").map((s) => s.student),
+    trial: students
+      .filter((s) => s.student.status === "experimental")
+      .map(({ student, days }) => ({ ...student, days }))
+      .sort((a, b) => b.days - a.days),
+  };
 }
 
 // ---------------------------------------------------------------- escopo (Server Actions)

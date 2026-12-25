@@ -78,11 +78,16 @@ export function trackPlan(planId: string) {
   createdPlans.add(planId);
 }
 
-/** Cadastra um aluno adulto ativo na Academia Demo (como o app) e devolve id e matrícula. */
+/** Cadastra um aluno adulto na Academia Demo (como o app), ativo e de hoje, e devolve id e matrícula. */
 export async function createStudent(
   owner: Client,
   name: string,
-  opts: { academyId?: string; track?: boolean } = {},
+  opts: {
+    academyId?: string;
+    track?: boolean;
+    status?: "active" | "experimental";
+    enrolledOn?: string;
+  } = {},
 ): Promise<{ id: string; registration: number }> {
   const academyId = opts.academyId ?? DEMO_ACADEMY_ID;
   const { data, error } = await owner.rpc("create_student", {
@@ -91,8 +96,8 @@ export async function createStudent(
     p_birth_date: "1991-03-12",
     p_email: null as unknown as string,
     p_phone: null as unknown as string,
-    p_status: "active",
-    p_enrolled_on: todayInAcademy(),
+    p_status: opts.status ?? "active",
+    p_enrolled_on: opts.enrolledOn ?? todayInAcademy(),
     p_declared_belt: null as unknown as Database["public"]["Enums"]["belt_color"],
     p_declared_degree: null as unknown as number,
     p_notice_version: "e2e-v1",
