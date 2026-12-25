@@ -88,6 +88,8 @@ const PILLS: Record<PortalSituation, [StatusTone, LucideIcon]> = {
   inactive: ["paused", UserRoundX],
   self: ["info", UserRound],
 };
+/** O responsável conferido e sem convite: o que já foi feito, com o ícone da conferência. */
+const VERIFIED_PILL: (typeof PILLS)["ready"] = ["active", ShieldCheck];
 
 /** No celular, o botão toma a largura do cartão; um nome comprido quebra a linha. */
 const WIDE = "h-auto min-h-11 w-full py-2 wrap-anywhere whitespace-normal sm:w-fit";
@@ -103,11 +105,20 @@ function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
         <div className="grid gap-0.5">
           <p className="text-[0.9375rem] font-bold wrap-anywhere">{card.name}</p>
           {card.relation.map((line) => (
-            <p key={line} className="text-muted-foreground text-sm wrap-anywhere">
+            // A lista segue o nome da criança: é ele que se procura na porta do treino.
+            <p
+              key={line}
+              className={cn(
+                "text-sm wrap-anywhere",
+                card.kind === "guardian" ? "font-semibold" : "text-muted-foreground",
+              )}
+            >
               {line}
             </p>
           ))}
-          {card.email ? <p className="text-sm wrap-anywhere">{card.email}</p> : null}
+          {card.email ? (
+            <p className="text-muted-foreground text-sm wrap-anywhere">{card.email}</p>
+          ) : null}
         </div>
         {children}
       </div>
@@ -223,7 +234,8 @@ function PersonCard({
       <LinkPending />
     </Link>
   );
-  const [tone, icon] = PILLS[situation];
+  const [tone, icon] =
+    situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
 
   return (
@@ -446,10 +458,17 @@ export function PortalWaiting({
   );
 }
 
+/** O que falta fazer, na ordem da tela: o passo de agora, o seguinte e quem não anda sem um acerto no cadastro. */
+const TO_DO = [
+  ["verify", "Falta conferir"],
+  ["invite", "Falta convidar"],
+  ["fix", "Precisa de acerto"],
+] as const;
+
 /**
- * As pessoas de uma turma: por fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que alguém mexeu
- * fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens seguem a situação
- * de agora.
+ * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que
+ * alguém mexeu fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens
+ * seguem a situação de agora.
  */
 export function PortalInvites({
   cards,
@@ -484,7 +503,9 @@ export function PortalInvites({
         onAct={() => setHeld((all) => ({ ...all, [card.key]: group }))}
       />
     ));
-  const todo = cardsOf("todo");
+  const todo = TO_DO.map(([group, title]) => [group, title, cardsOf(group)] as const).filter(
+    ([, , groupCards]) => groupCards.length > 0,
+  );
   const open = cardsOf("open");
   const inside = inGroup("in");
 
@@ -498,13 +519,14 @@ export function PortalInvites({
       >
         <div className="grid min-w-0 gap-6">
           <LooseLinks links={loose} />
-          {todo.length > 0 ? (
-            <Group title="Por fazer" count={count("todo")}>
-              {todo}
+          {todo.map(([group, title, groupCards]) => (
+            <Group key={group} title={title} count={count(group)}>
+              {groupCards}
             </Group>
-          ) : (
+          ))}
+          {todo.length === 0 ? (
             <p className="text-muted-foreground text-sm wrap-anywhere">{nobodyText}</p>
-          )}
+          ) : null}
           {open.length > 0 ? (
             <Group title="Convite aberto" count={count("open")}>
               {open}

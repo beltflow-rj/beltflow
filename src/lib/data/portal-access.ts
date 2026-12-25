@@ -434,7 +434,7 @@ export async function countGuardiansWaiting(
  */
 export async function getInviteContact(
   academyId: string,
-  person: Pick<PortalPerson, "kind" | "id" | "children">,
+  person: Pick<PortalPerson, "kind" | "id"> & { children: readonly { id: string }[] },
 ): Promise<InviteContact | null> {
   const supabase = await createClient();
   const [own, children] = await Promise.all([

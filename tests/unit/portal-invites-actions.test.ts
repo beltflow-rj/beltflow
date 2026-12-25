@@ -207,7 +207,7 @@ describe("Confirmar vínculo, com o que estava na tela", () => {
     mocks.students = [kid(THEO, "Theo Almeida"), kid(NINA, "Nina Almeida")];
     expect(await ask()).toEqual({
       status: "success",
-      message: "Vínculo confirmado. Agora crie o convite.",
+      message: "Vínculo confirmado. Já dá para criar o convite.",
     });
     expect(mocks.asked).toEqual([["people", ACADEMY.id]]);
     expect(mocks.rpcs).toEqual([

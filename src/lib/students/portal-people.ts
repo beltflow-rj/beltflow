@@ -47,8 +47,8 @@ export type PortalPerson = {
   id: string;
   name: string;
   email: string | null;
-  /** Todos os filhos menores, mesmo os de outra turma. Vazio para o aluno. */
-  children: PortalChild[];
+  /** Todos os filhos menores, mesmo os de outra turma, cada um com as turmas dele. Vazio para o aluno. */
+  children: (PortalChild & { classIds: string[] })[];
   /** As turmas em que a pessoa aparece: as do aluno, ou as dos filhos que treinam. */
   classIds: string[];
   /** Conta nas turmas e no total. Sem isto, aparece só enquanto espera a conferência. */
@@ -101,8 +101,16 @@ export type PortalInvitationSource = Omit<PortalInvitation, "own"> & {
 
 export type PortalViewer = { id: string; email: string };
 
+const compareNames = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
+
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) =>
-  a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }) || (a.id < b.id ? -1 : 1);
+  compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1);
+
+type Named = Pick<PortalPerson, "id" | "name" | "children">;
+
+/** Quem está na porta do treino conhece a criança: o cartão do responsável segue o nome dela, e o do adulto, o dele. */
+const byChild = (a: Named, b: Named) =>
+  compareNames(a.children[0]?.name ?? a.name, b.children[0]?.name ?? b.name) || byName(a, b);
 
 export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:${id}`;
 
@@ -157,6 +165,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
         name: s.name,
         relationship: g.relationship,
         verified: g.verified,
+        classIds: own.classIds,
       });
       if (trains) {
         person.listed = true;
@@ -165,7 +174,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
     }
   }
   for (const g of guardians.values()) people.push({ ...g, children: g.children.sort(byName) });
-  return people.sort(byName);
+  return people.sort(byChild);
 }
 
 function situationOf(
@@ -187,8 +196,8 @@ function situationOf(
 }
 
 /**
- * Uma pessoa por cartão, por nome: o aluno adulto, cada responsável legal de criança (irmãos no mesmo cartão) e a
- * criança sem responsável legal. A criança nunca aparece como quem falta entrar: ela não tem conta.
+ * Uma pessoa por cartão, na ordem do nome da criança: o aluno adulto, cada responsável legal de criança (irmãos no mesmo
+ * cartão) e a criança sem responsável legal. A criança nunca aparece como quem falta entrar: ela não tem conta.
  */
 export function portalPeople(
   source: {
@@ -249,16 +258,29 @@ export function portalPeople(
 }
 
 // ---------------------------------------------------------------------------- grupos e contagens
-export type PortalGroup = "waiting" | "todo" | "open" | "in";
+/** O que falta: conferir ("verify"), convidar ("invite") ou resolver antes o que impede ("fix"). */
+export type PortalGroup = "verify" | "invite" | "fix" | "waiting" | "open" | "in";
 
-export function portalGroup(situation: PortalSituation): PortalGroup {
-  return situation === "waiting" || situation === "open" || situation === "in" ? situation : "todo";
-}
+const GROUP_OF: Record<PortalSituation, PortalGroup> = {
+  waiting: "waiting",
+  unverified: "verify",
+  ready: "invite",
+  expired: "invite",
+  no_email: "fix",
+  same_email: "fix",
+  no_guardian: "fix",
+  inactive: "fix",
+  self: "fix",
+  open: "open",
+  in: "in",
+};
+
+export const portalGroup = (situation: PortalSituation): PortalGroup => GROUP_OF[situation];
 
 export type PortalCounts = Record<PortalGroup, number> & { total: number };
 
 /** Do que ainda falta fazer ao que está pronto. */
-const GROUPS: readonly PortalGroup[] = ["todo", "waiting", "open", "in"];
+const GROUPS: readonly PortalGroup[] = ["verify", "invite", "fix", "waiting", "open", "in"];
 
 /**
  * Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. Quem treina e é responsável tem dois
@@ -273,22 +295,47 @@ export function countPortalPeople(people: readonly PortalPerson[]): PortalCounts
     const other = groups.get(who);
     if (!other || GROUPS.indexOf(group) < GROUPS.indexOf(other)) groups.set(who, group);
   }
-  const counts: PortalCounts = { total: groups.size, waiting: 0, todo: 0, open: 0, in: 0 };
+  const counts = { total: groups.size, verify: 0, invite: 0, fix: 0, waiting: 0, open: 0, in: 0 };
   for (const group of groups.values()) counts[group]++;
   return counts;
 }
 
-/** "24 pessoas. 6 já entraram, 4 com convite aberto, 14 por fazer." O que é zero não aparece. */
+/** Os dois passos que a pessoa dá nesta tela, com quantos faltam em cada um. */
+const missing = (c: PortalCounts) =>
+  [
+    c.verify > 0 ? `conferir ${c.verify}` : null,
+    c.invite > 0 ? `convidar ${c.invite}` : null,
+  ].filter((part) => part !== null);
+
+/**
+ * "24 pessoas. 5 já entraram, 4 com convite aberto, 1 precisa de acerto. Falta conferir 9 e convidar 5." O que é zero
+ * não aparece.
+ */
 export function portalSummary(c: PortalCounts): string {
-  const parts = [
+  const others = [
     c.in > 0 ? `${c.in} já ${c.in === 1 ? "entrou" : "entraram"}` : null,
     c.waiting > 0
       ? `${c.waiting} ${c.waiting === 1 ? "entrou e espera" : "entraram e esperam"} você`
       : null,
     c.open > 0 ? `${c.open} com convite aberto` : null,
-    c.todo > 0 ? `${c.todo} por fazer` : null,
+    c.fix > 0 ? `${c.fix} ${c.fix === 1 ? "precisa" : "precisam"} de acerto` : null,
   ].filter((part) => part !== null);
-  return `${c.total === 1 ? "1 pessoa" : `${c.total} pessoas`}. ${parts.join(", ")}.`;
+  const left = missing(c);
+  return [
+    c.total === 1 ? "1 pessoa" : `${c.total} pessoas`,
+    ...(others.length > 0 ? [others.join(", ")] : []),
+    ...(left.length > 0 ? [`Falta ${left.join(" e ")}`] : []),
+  ]
+    .map((sentence) => `${sentence}.`)
+    .join(" ");
+}
+
+/** O que a pílula da turma diz dela: "Conferir 9, convidar 5". */
+export function portalTabText(c: PortalCounts): string {
+  const left = missing(c).join(", ");
+  if (left) return left.charAt(0).toLocaleUpperCase("pt-BR") + left.slice(1);
+  if (c.fix > 0) return `Acertar ${c.fix}`;
+  return c.total > 0 ? "Todos com convite" : "Ninguém";
 }
 
 /** A pílula de quem não está em nenhuma turma. */
@@ -296,16 +343,21 @@ export const NO_CLASS = "none";
 
 export type PortalTab = { id: string; name: string; counts: PortalCounts };
 
+/** As pessoas da pílula. O filho que treina nesta turma vem antes do irmão de outra: é por ele que se procura aqui. */
 export function portalPeopleIn(people: readonly PortalPerson[], tab: string): PortalPerson[] {
-  return people.filter(
-    (p) => p.listed && (tab === NO_CLASS ? p.classIds.length === 0 : p.classIds.includes(tab)),
-  );
+  const elsewhere = (c: PortalPerson["children"][number]) => (c.classIds.includes(tab) ? 0 : 1);
+  return people
+    .filter(
+      (p) => p.listed && (tab === NO_CLASS ? p.classIds.length === 0 : p.classIds.includes(tab)),
+    )
+    .map((p) => ({ ...p, children: p.children.toSorted((a, b) => elsewhere(a) - elsewhere(b)) }))
+    .sort(byChild);
 }
 
 /**
  * As pílulas: cada turma com alguém e, no fim, "Sem turma". `asked` é o que veio no endereço: a turma pedida aparece
  * mesmo vazia, porque pode ter esvaziado com a tela aberta. `selected` é ela ou, sem pedido que valha, a primeira com
- * gente por fazer; null sem ninguém na academia.
+ * alguém por conferir, convidar ou acertar; null sem ninguém na academia.
  */
 export function portalTabs(
   people: readonly PortalPerson[],
@@ -321,7 +373,7 @@ export function portalTabs(
     .filter((tab) => tab.counts.total > 0 || tab.id === asked);
   const selected =
     tabs.find((tab) => tab.id === asked) ??
-    tabs.find((tab) => tab.counts.todo > 0) ??
+    tabs.find(({ counts }) => counts.verify + counts.invite + counts.fix > 0) ??
     tabs[0] ??
     null;
   return { tabs, selected };
@@ -398,7 +450,9 @@ export function verifyQuestions(children: readonly PortalChild[]): VerifyQuestio
 
 /** O que dizer depois da conferência, com o passo que falta. `p` é a pessoa antes dela, e `asked`, os conferidos agora. */
 export function verifiedText(
-  p: Pick<PortalPerson, "name" | "children" | "hasAccount" | "invitation">,
+  p: Pick<PortalPerson, "name" | "hasAccount" | "invitation"> & {
+    children: readonly PortalChild[];
+  },
   asked: readonly Pick<PortalChild, "id">[],
   now: Date = new Date(),
 ): string {
@@ -410,7 +464,7 @@ export function verifiedText(
     return `Vínculo confirmado. ${p.name} já vê ${listNames(p.children.map((c) => c.name))} no portal.`;
   if (p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime())
     return "Vínculo confirmado. O convite que já estava aberto continua valendo.";
-  return "Vínculo confirmado. Agora crie o convite.";
+  return "Vínculo confirmado. Já dá para criar o convite.";
 }
 
 // ---------------------------------------------------------------------------- textos do cartão
@@ -454,18 +508,20 @@ export function openInvitationText(invitation: PortalInvitation, timeZone: strin
 
 /** A etiqueta do cartão. */
 export function portalLabel(
-  p: Pick<PortalPerson, "situation" | "invitation" | "sameEmailAs" | "former">,
+  p: Pick<PortalPerson, "kind" | "situation" | "invitation" | "sameEmailAs" | "former">,
   timeZone: string,
 ): string {
+  // O responsável só chega a estas duas situações depois de conferido, e o cartão diz isso.
+  const verified = p.kind === "guardian";
   switch (p.situation) {
     case "waiting":
       return "Entrou, falta conferir";
     case "unverified":
       return "Falta conferir";
     case "ready":
-      return "Sem convite";
+      return verified ? "Conferido, sem convite" : "Sem convite";
     case "expired":
-      return "Convite vencido";
+      return verified ? "Conferido, convite vencido" : "Convite vencido";
     case "open":
       return p.invitation ? openInvitationText(p.invitation, timeZone) : "Convite aberto";
     case "in":
@@ -554,7 +610,7 @@ export function toPortalCard(
   now: Date = new Date(),
 ): PortalCard {
   const group = portalGroup(p.situation);
-  const showEmail = p.kind !== "child" && (group === "waiting" || group === "todo");
+  const showEmail = p.kind !== "child" && group !== "open" && group !== "in";
   return {
     key: p.key,
     kind: p.kind,
@@ -564,7 +620,12 @@ export function toPortalCard(
     label: portalLabel(p, timeZone),
     relation: relationLines(p),
     email: showEmail ? p.email : null,
-    children: p.children,
+    children: p.children.map(({ id, name, relationship, verified }) => ({
+      id,
+      name,
+      relationship,
+      verified,
+    })),
     invitationId: p.situation === "open" ? (p.invitation?.id ?? null) : null,
     formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,
     notes: portalNotes(p, now),
@@ -623,7 +684,8 @@ export type InviteContact = { phone: string | null; optedOut: boolean };
 
 /** Por que o cartão não abre o WhatsApp; null quando abre. */
 export function inviteContactNote(contact: InviteContact, opensWhatsapp: boolean): string | null {
-  if (contact.optedOut) return "Pediu para não receber mensagens. Entregue o link pessoalmente.";
+  if (contact.optedOut)
+    return "Pediu para não receber mensagens. Combine com a pessoa por onde mandar o link.";
   if (opensWhatsapp) return null;
   const why = contact.phone
     ? "O telefone do cadastro não abre no WhatsApp"

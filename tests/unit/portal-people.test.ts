@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { verifyGuardianQuestion } from "@/components/portal-access/view";
 import {
   countPortalPeople,
+  inviteContactNote,
   inviteHour,
   inviteLimitReachedText,
   inviteLimitText,
@@ -13,6 +14,7 @@ import {
   INVITES_PER_HOUR,
   listNames,
   NO_CLASS,
+  type PortalCounts,
   portalFixLink,
   portalGroup,
   portalInvitesPath,
@@ -23,6 +25,7 @@ import {
   portalTabOf,
   type PortalStudentSource,
   portalTabs,
+  portalTabText,
   toPortalCard,
   verifiedText,
   verifyQuestions,
@@ -93,7 +96,7 @@ const card = (
 ) => toPortalCard(people(students, invitations, viewer)[0]!, TZ, NOW);
 
 describe("quem tem cartão", () => {
-  it("o adulto, cada responsável legal e, sem responsável, a criança; por nome, uma vez cada", () => {
+  it("o adulto, cada responsável legal e, sem responsável, a criança; uma vez cada", () => {
     const patricia = guardian("patricia", { name: "Patrícia Almeida" });
     const jorge = guardian("jorge", { name: "Jorge Almeida", relationship: "father" });
     const list = people([
@@ -105,11 +108,44 @@ describe("quem tem cartão", () => {
     expect(list.map((p) => [p.kind, p.name, p.children.map((c) => c.name)])).toEqual([
       ["student", "Álvaro Adulto", []],
       ["child", "Davi Sem Ninguém", []],
-      ["guardian", "Jorge Almeida", ["Theo Almeida"]],
       // Os dois filhos no mesmo cartão, mesmo em turmas diferentes.
       ["guardian", "Patrícia Almeida", ["Nina Almeida", "Theo Almeida"]],
+      ["guardian", "Jorge Almeida", ["Theo Almeida"]],
     ]);
-    expect(list.at(-1)!.classIds.sort()).toEqual([ADULTO, INFANTIL]);
+    expect(list[2]!.classIds.sort()).toEqual([ADULTO, INFANTIL]);
+  });
+
+  it("na ordem do nome da criança, que é quem se conhece na porta do treino; no adulto, o dele", () => {
+    const list = people([
+      child("Zoe Zanin", [guardian("a", { name: "Amália Zanin" })]),
+      child("ágata Abreu", [
+        guardian("z", { name: "Zélia Abreu" }),
+        guardian("b", { name: "Bento Abreu", relationship: "father" }),
+      ]),
+      adult("Marcos"),
+      child("Otto Sem Ninguém", []),
+    ]);
+    // A mãe e o pai da mesma criança, pelo nome deles.
+    expect(list.map((p) => p.name)).toEqual([
+      "Bento Abreu",
+      "Zélia Abreu",
+      "Marcos",
+      "Otto Sem Ninguém",
+      "Amália Zanin",
+    ]);
+  });
+
+  it("na turma, vale o filho que treina nela: o irmão de outra turma vem depois", () => {
+    const mae = guardian("mae");
+    const list = people([
+      child("Theo Souza", [mae], { classIds: [INFANTIL] }),
+      child("Ana Souza", [mae], { classIds: [ADULTO] }),
+      child("Lia Prado", [guardian("outra")], { classIds: [INFANTIL, ADULTO] }),
+    ]);
+    const kids = (tab: string) =>
+      portalPeopleIn(list, tab).map((p) => p.children.map((c) => c.name));
+    expect(kids(INFANTIL)).toEqual([["Lia Prado"], ["Theo Souza", "Ana Souza"]]);
+    expect(kids(ADULTO)).toEqual([["Ana Souza", "Theo Souza"], ["Lia Prado"]]);
   });
 
   it("a criança com responsável nunca aparece, nem com e-mail próprio", () => {
@@ -144,7 +180,7 @@ describe("quem tem cartão", () => {
     const list = people(linked);
     // Vincular não ativa ninguém: sem o cartão, ele e a mãe sumiam como se estivesse tudo feito.
     expect(list.map((p) => [p.kind, p.name, p.situation])).toEqual([["child", "Otto", "inactive"]]);
-    expect(countPortalPeople(list)).toMatchObject({ total: 1, todo: 1 });
+    expect(countPortalPeople(list)).toMatchObject({ total: 1, fix: 1 });
     expect(portalPeopleIn(list, NO_CLASS)).toHaveLength(1);
     const { label, notes, relation } = card(linked);
     expect([label, relation]).toEqual(["Falta ativar o aluno", ["Aluno menor de 18 anos"]]);
@@ -400,7 +436,8 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
     expect(verifiedText(person, [theo!], NOW)).toBe(
       "Vínculo com Theo confirmado. Falta conferir Davi.",
     );
-    expect(verifiedText(person, both, NOW)).toBe("Vínculo confirmado. Agora crie o convite.");
+    // Não manda criar: na semana de conferir, o convite pode ficar para o dia do calendário.
+    expect(verifiedText(person, both, NOW)).toBe("Vínculo confirmado. Já dá para criar o convite.");
     expect(verifiedText({ ...person, hasAccount: true }, both, NOW)).toBe(
       "Vínculo confirmado. Patrícia já vê Theo e Davi no portal.",
     );
@@ -428,15 +465,15 @@ describe("o mesmo e-mail no aluno e no responsável", () => {
   it("nomes diferentes: a conta abriria os dois, e o cartão manda conferir", () => {
     expect(notes("Beto Souza", "Ana Souza")).toEqual([
       [
-        "guardian",
-        [
-          "O e-mail é o mesmo de Beto Souza (aluno), e a mesma conta abre os dois cadastros. Confira se é a mesma pessoa.",
-        ],
-      ],
-      [
         "student",
         [
           "O e-mail é o mesmo de Ana Souza (responsável), e a mesma conta abre os dois cadastros. Confira se é a mesma pessoa.",
+        ],
+      ],
+      [
+        "guardian",
+        [
+          "O e-mail é o mesmo de Beto Souza (aluno), e a mesma conta abre os dois cadastros. Confira se é a mesma pessoa.",
         ],
       ],
     ]);
@@ -444,6 +481,10 @@ describe("o mesmo e-mail no aluno e no responsável", () => {
 });
 
 describe("turmas e total", () => {
+  const zero: PortalCounts = {
+    ...{ total: 0, verify: 0, invite: 0, fix: 0 },
+    ...{ waiting: 0, open: 0, in: 0 },
+  };
   const mae = guardian("mae");
   const students = [
     child("Theo", [mae], { classIds: [INFANTIL, ADULTO] }),
@@ -453,12 +494,12 @@ describe("turmas e total", () => {
 
   it("a mesma pessoa em duas turmas conta uma vez no total", () => {
     const list = people(students);
-    expect(countPortalPeople(list)).toEqual({ total: 3, waiting: 0, todo: 2, open: 0, in: 1 });
+    expect(countPortalPeople(list)).toEqual({ ...zero, total: 3, verify: 1, invite: 1, in: 1 });
     const { tabs } = portalTabs(list, CLASSES);
-    expect(tabs.map((t) => [t.name, t.counts.total, t.counts.todo])).toEqual([
-      ["Adulto Noite", 2, 1],
-      ["Infantil", 1, 1],
-      ["Sem turma", 1, 1],
+    expect(tabs.map((t) => [t.name, t.counts])).toEqual([
+      ["Adulto Noite", { ...zero, total: 2, verify: 1, in: 1 }],
+      ["Infantil", { ...zero, total: 1, verify: 1 }],
+      ["Sem turma", { ...zero, total: 1, invite: 1 }],
     ]);
     expect(portalPeopleIn(list, NO_CLASS).map((p) => p.name)).toEqual(["Paulo"]);
   });
@@ -473,28 +514,32 @@ describe("turmas e total", () => {
           child("Davi", [guardian("pai", { relationship: "father" })]),
         ]),
       );
-    const zero = { waiting: 0, todo: 0, open: 0, in: 0 };
     const conta = { profileId: "conta-da-ana" };
-    expect(total({}, {})).toEqual({ ...zero, total: 2, todo: 2 });
-    // Entrou como aluna, e falta convidar como responsável: ainda há o que fazer por ela.
-    expect(total(conta, {})).toEqual({ ...zero, total: 2, todo: 2 });
-    expect(total(conta, conta)).toEqual({ ...zero, total: 2, todo: 1, waiting: 1 });
+    // Convidar como aluna e conferir como responsável: conta no primeiro passo que falta.
+    expect(total({}, {})).toEqual({ ...zero, total: 2, verify: 2 });
+    expect(total({}, { verified: true })).toEqual({ ...zero, total: 2, verify: 1, invite: 1 });
+    // Entrou como aluna, e falta conferir como responsável: ainda há o que fazer por ela.
+    expect(total(conta, {})).toEqual({ ...zero, total: 2, verify: 2 });
+    expect(total(conta, conta)).toEqual({ ...zero, total: 2, verify: 1, waiting: 1 });
     expect(total(conta, { ...conta, verified: true })).toEqual({
       ...zero,
       total: 2,
-      todo: 1,
+      verify: 1,
       in: 1,
     });
     // O mesmo e-mail com outro nome são duas pessoas.
     expect(total({ name: "Beto Souza" }, {}).total).toBe(3);
   });
 
-  it("abre na primeira turma com gente por fazer, e a pedida ganha, mesmo vazia", () => {
+  it("abre na primeira turma com algo por fazer, e a pedida ganha, mesmo vazia", () => {
     const done = [adult("Rita", { profileId: "conta" }), child("Theo", [mae])];
     const selected = (asked?: string, extra = CLASSES) =>
       portalTabs(people(done), extra, asked).selected?.id;
     expect(selected()).toBe(INFANTIL);
     expect(selected(ADULTO)).toBe(ADULTO);
+    // Só acerto no cadastro também é algo por fazer.
+    const fix = [adult("Rita", { profileId: "conta" }), child("Sem Ninguém", [])];
+    expect(portalTabs(people(fix), CLASSES).selected?.id).toBe(INFANTIL);
     const vazia = { id: "vazia", name: "Vazia" };
     expect(selected("vazia", [...CLASSES, vazia])).toBe("vazia");
     expect(portalTabs(people(done), [...CLASSES, vazia]).tabs.map((t) => t.id)).toEqual([
@@ -509,26 +554,50 @@ describe("turmas e total", () => {
     expect(portalTabs([], CLASSES).selected).toBeNull();
   });
 
-  it("o resumo só diz o que existe, com o plural certo", () => {
-    const zero = { total: 0, waiting: 0, todo: 0, open: 0, in: 0 };
-    expect(portalSummary({ ...zero, total: 24, in: 6, open: 4, todo: 14 })).toBe(
-      "24 pessoas. 6 já entraram, 4 com convite aberto, 14 por fazer.",
+  it("o resumo diz quantos faltam conferir e convidar, e só o que existe, com o plural certo", () => {
+    expect(
+      portalSummary({ total: 27, verify: 9, invite: 5, fix: 2, waiting: 1, open: 4, in: 6 }),
+    ).toBe(
+      "27 pessoas. 6 já entraram, 1 entrou e espera você, 4 com convite aberto, 2 precisam de acerto. Falta conferir 9 e convidar 5.",
     );
-    expect(portalSummary({ ...zero, total: 2, in: 1, waiting: 1 })).toBe(
-      "2 pessoas. 1 já entrou, 1 entrou e espera você.",
+    expect(portalSummary({ ...zero, total: 49, verify: 39, invite: 10 })).toBe(
+      "49 pessoas. Falta conferir 39 e convidar 10.",
     );
-    expect(portalSummary({ ...zero, total: 1, todo: 1 })).toBe("1 pessoa. 1 por fazer.");
+    expect(portalSummary({ ...zero, total: 1, invite: 1 })).toBe("1 pessoa. Falta convidar 1.");
+    expect(portalSummary({ ...zero, total: 2, fix: 1, in: 1 })).toBe(
+      "2 pessoas. 1 já entrou, 1 precisa de acerto.",
+    );
     expect(portalSummary({ ...zero, total: 2, waiting: 2 })).toBe(
       "2 pessoas. 2 entraram e esperam você.",
     );
   });
 
-  it("cada situação tem um grupo", () => {
+  it("a pílula diz o próximo passo da turma", () => {
+    expect(portalTabText({ ...zero, total: 49, verify: 39, invite: 10 })).toBe(
+      "Conferir 39, convidar 10",
+    );
+    expect(portalTabText({ ...zero, total: 3, invite: 2, fix: 1 })).toBe("Convidar 2");
+    expect(portalTabText({ ...zero, total: 3, fix: 1, in: 2 })).toBe("Acertar 1");
+    expect(portalTabText({ ...zero, total: 3, open: 1, waiting: 1, in: 1 })).toBe(
+      "Todos com convite",
+    );
+    expect(portalTabText(zero)).toBe("Ninguém");
+  });
+
+  it("cada situação tem um grupo: conferir, convidar ou acertar antes", () => {
+    expect((["unverified", "ready", "expired"] as const).map(portalGroup)).toEqual([
+      "verify",
+      "invite",
+      "invite",
+    ]);
     expect(
-      (["waiting", "open", "in", "ready", "unverified", "self", "no_email"] as const).map(
-        portalGroup,
-      ),
-    ).toEqual(["waiting", "open", "in", "todo", "todo", "todo", "todo"]);
+      (["no_email", "same_email", "no_guardian", "inactive", "self"] as const).map(portalGroup),
+    ).toEqual(["fix", "fix", "fix", "fix", "fix"]);
+    expect((["waiting", "open", "in"] as const).map(portalGroup)).toEqual([
+      "waiting",
+      "open",
+      "in",
+    ]);
   });
 });
 
@@ -558,6 +627,19 @@ describe("o que vai para o navegador", () => {
     expect(card([child("Theo", [mae()])], [invite("guardian", "mae")]).email).toBeNull();
     expect(card([child("Theo", [mae({ profileId: "conta" })])]).email).toBeNull();
     expect(card([child("Theo", [], { email: "theo@exemplo.test" })]).email).toBeNull();
+  });
+
+  it("o responsável conferido e sem convite diz as duas coisas; o adulto não é conferido", () => {
+    const mae = child("Theo", [guardian("mae", { verified: true })]);
+    const expired = { expiresAt: NOW.toISOString() };
+    expect(card([mae]).label).toBe("Conferido, sem convite");
+    expect(card([mae], [invite("guardian", "mae", expired)]).label).toBe(
+      "Conferido, convite vencido",
+    );
+    expect(card([adult("Rita")]).label).toBe("Sem convite");
+    expect(card([adult("Rita")], [invite("student", "Rita", expired)]).label).toBe(
+      "Convite vencido",
+    );
   });
 
   it("convite aberto: desde quando e até quando, no fuso da academia", () => {
@@ -670,6 +752,16 @@ describe("30 convites por hora", () => {
       new Set([`${INVITES_PER_HOUR} por 1 hour`]),
     );
   });
+});
+
+it("quem não quer mensagens: combinar por onde, porque o link não dá para ditar", () => {
+  const note = (optedOut: boolean, phone: string | null = "21999990000") =>
+    inviteContactNote({ phone, optedOut }, phone !== null && !optedOut);
+  expect(note(true)).toBe(
+    "Pediu para não receber mensagens. Combine com a pessoa por onde mandar o link.",
+  );
+  expect(note(false)).toBeNull();
+  expect(note(false, null)).toContain("Sem telefone no cadastro");
 });
 
 it("nomes em português: vírgula e 'e'", () => {

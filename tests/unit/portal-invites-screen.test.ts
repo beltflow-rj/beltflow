@@ -151,11 +151,20 @@ const useLink = (scope: El) =>
     props(block).onClick({ target: { closest: () => block } });
   });
 const times = (text: string) => box.textContent.split(text).length - 1;
-const heading = (text: string) =>
+const headings = () =>
   box
     .all()
-    .find((e) => /^h[23]$/.test(e.localName) && e.textContent.startsWith(text))
-    ?.textContent.trim();
+    .filter((e) => /^h[23]$/.test(e.localName))
+    .map((e) => e.textContent.trim());
+const heading = (text: string) => headings().find((title) => title.startsWith(text));
+/** O grupo em que o cartão está. */
+const groupOf = (name: string) =>
+  box
+    .all()
+    .find((e) => e.localName === "section" && e.contains(person(name)))!
+    .all()
+    .find((e) => /^h[23]$/.test(e.localName))!
+    .textContent.trim();
 
 beforeEach(async () => {
   server.sent = [];
@@ -200,8 +209,8 @@ describe("o link criado", () => {
     const whatsapp = before.all().find((e) => e.localName === "a")!;
     expect(whatsapp.getAttribute("href")).toBe(LINK.whatsappHref);
     expect(whatsapp.getAttribute("target")).toBe("_blank");
-    // A contagem segue a situação de agora: três cartões à vista, dois por fazer.
-    expect(heading("Por fazer")).toBe("Por fazer 2");
+    // A contagem segue a situação de agora: três cartões à vista, dois por convidar.
+    expect(heading("Falta convidar")).toBe("Falta convidar 2");
     expect(before.parentNode.childNodes).toHaveLength(3);
     // O botão sumiu: o foco segue para o link.
     expect(before.contains(doc.activeElement)).toBe(true);
@@ -389,10 +398,58 @@ describe("o link criado", () => {
   });
 });
 
-describe("a conferência", () => {
-  const unverified = (name: string, children: PortalCard["children"]) =>
-    card(name, { situation: "unverified", label: "Falta conferir", children });
+const unverified = (name: string, children: PortalCard["children"]) =>
+  card(name, { situation: "unverified", label: "Falta conferir", children });
 
+describe("quem falta conferir e quem falta convidar", () => {
+  it("cada um no seu grupo, na ordem dos passos; quem não anda sem um acerto fica à parte", async () => {
+    await show([
+      card("Sem", { situation: "no_email", email: null }),
+      card("Aberto", { situation: "open", invitationId: "convite-1" }),
+      card("Vencido", { situation: "expired" }),
+      card("Pronta"),
+      card("Dono", { situation: "self" }),
+      unverified("Nova", [child("Theo")]),
+      card("Dentro", { situation: "in", email: null }),
+    ]);
+    expect(headings()).toEqual([
+      "Falta conferir 1",
+      "Falta convidar 2",
+      "Precisa de acerto 2",
+      "Convite aberto 1",
+      "Já entraram 1",
+    ]);
+    expect(["Nova", "Vencido", "Pronta", "Sem", "Dono"].map(groupOf)).toEqual([
+      "Falta conferir 1",
+      "Falta convidar 2",
+      "Falta convidar 2",
+      "Precisa de acerto 2",
+      "Precisa de acerto 2",
+    ]);
+  });
+
+  it("conferido, o cartão fica onde estava e só a contagem anda; na volta, está em Falta convidar", async () => {
+    const before = [unverified("Ana", [child("Theo")]), unverified("Bia", [child("Zoe")])];
+    const after = [card("Ana", { label: "Conferido, sem convite" }), before[1]!];
+    await show(before);
+    const place = person("Ana");
+    await tap("Ana", "Confirmar vínculo");
+    await send("Ana", { status: "success", message: "Vínculo confirmado." });
+    await show(after);
+    expect(person("Ana") === place).toBe(true);
+    expect(groupOf("Ana")).toBe("Falta conferir 1");
+    expect(place.parentNode.childNodes.indexOf(place)).toBe(0);
+    expect(place.textContent).toContain("Conferido, sem convite");
+    expect(controls("Ana")).toEqual(["Criar convite para Ana"]);
+    // Trocar de turma e voltar começa do zero, como recarregar.
+    await show([], "outra");
+    await show(after);
+    expect(groupOf("Ana")).toBe("Falta convidar 1");
+    expect(groupOf("Bia")).toBe("Falta conferir 1");
+  });
+});
+
+describe("a conferência", () => {
   it("irmãos: uma pergunta, com os nomes e o e-mail; sem conferir, não há como convidar", async () => {
     await show([unverified("Bia", [child("Nina"), child("Theo")])]);
     expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
@@ -400,7 +457,7 @@ describe("a conferência", () => {
     expect(person("Bia").textContent).toContain(
       "Você conferiu pessoalmente quem é esta pessoa, a relação com Nina e Theo e o e-mail Bia@exemplo.test?",
     );
-    await send("Bia", { status: "success", message: "Vínculo confirmado. Agora crie o convite." });
+    await send("Bia", { status: "success", message: "Vínculo confirmado." });
     expect(server.sent).toEqual([
       {
         op: "verify",
@@ -411,7 +468,6 @@ describe("a conferência", () => {
       },
     ]);
     await show([card("Bia")]);
-    expect(person("Bia").textContent).toContain("Vínculo confirmado. Agora crie o convite.");
     expect(controls("Bia")).toEqual(["Criar convite para Bia"]);
     expect(doc.activeElement.textContent).toContain("Vínculo confirmado.");
   });
