@@ -659,6 +659,9 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // A nova tentativa terminou de gravar antes de a conexão cair de novo (sem isso, a resposta
     // ainda chegando seria cortada no meio, e a fila esperaria por ela).
     await expect(page.getByText("Salvando…")).toHaveCount(0);
+    // Os avisos saíram agora, e as linhas subiram: um toque nesse instante ainda seria o que vinha a caminho
+    // da linha de antes, e a chamada não o conta (ROLL_JUMP_MS).
+    await page.waitForTimeout(700);
 
     // Trocar para Justificada sem conexão: a linha diz que a Justificada não foi salva, mostra o
     // que o banco tem (Presente) e marca a escolha perdida com borda tracejada.
@@ -1284,28 +1287,44 @@ test.describe("Sprint 03 — chamada no celular", () => {
     expect(bodies).toHaveLength(1);
 
     // Passa do tempo-limite. Antes: a presa continuava no ar por minutos, e fechar a chamada, incluir
-    // avulso e ler o banco esperavam por ela. Agora ela é cortada, e a seguinte sai e é salva.
+    // avulso e ler o banco esperavam por ela. Agora ela é cortada. A seguinte esperou demais para sair às
+    // cegas, e as duas esperam a tela ler o banco, que ainda não responde.
+    const reads = await blockReads(page, rollUrl);
     const cut = page.waitForEvent("requestfailed", (request) => request.url() === marksOf(rollUrl));
     await page.clock.fastForward(20_500);
     await cut;
-    await expect(second.getByText("Salvo", { exact: true })).toBeVisible();
+    await expect(first.getByText("Conferir", { exact: true })).toBeVisible();
+    // O aviso abre com a lista parada.
+    await page.clock.fastForward(3_100);
     await expect(first.getByText("Sem confirmação: Falta.")).toBeVisible();
+    await expect(second.getByText("Sem confirmação: Presente.")).toBeVisible();
     await expect(
-      page.getByText(`1 marcação está sem confirmação. ${WAITING_MESSAGE}`),
+      page.getByText(`2 marcações estão sem confirmação. ${WAITING_MESSAGE}`),
     ).toBeVisible();
     await expect(first.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Incluir avulso" })).toBeEnabled();
 
+    await page.waitForTimeout(700);
     await page.getByRole("button", { name: "Marcar restantes como presentes" }).click();
     // Sem o sinal verde enquanto a presa não tem confirmação (ux-UX3-04).
-    await expect(page.getByText("Resta salvar 1 marcação.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Restam 2 marcações para salvar.", { exact: true })).toBeVisible();
     await expect(page.getByText("Todos da lista têm marcação.")).toHaveCount(0);
-    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 1));
+    await expect(rollCount(page, "Presentes")).toHaveText(String(total - 2));
     const owner = await supabaseAs(DEMO.owner);
     const marksInDb = async () =>
       (await owner.from("attendance").select("status").eq("session_id", sessionIdOf(rollUrl)))
         .data ?? [];
-    await expect.poll(async () => (await marksInDb()).length).toBe(total - 1);
+    await expect.poll(async () => (await marksInDb()).length).toBe(total - 2);
+
+    // A leitura volta: as duas saem sozinhas.
+    await reads.restore();
+    await page.clock.fastForward(46_000);
+    await expect(absent).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await marksInDb()).length).toBe(total);
+    await expect(page.getByText("Salvando…")).toHaveCount(0);
+    await page.clock.fastForward(3_100);
+    await expect(page.getByText(/^(Não salvo|Sem confirmação):/)).toHaveCount(0);
+    await page.waitForTimeout(700);
 
     // A pessoa muda de ideia na linha presa: Presente sai na hora, com seq maior, e é salvo.
     await present.click();

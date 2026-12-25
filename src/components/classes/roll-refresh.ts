@@ -1,6 +1,7 @@
 import { marksPath } from "@/components/classes/roll-send";
 import {
   type Denial,
+  ROLL_FRESH_MS,
   type RollGroupsInput,
   type RollState,
   rollSync,
@@ -20,11 +21,6 @@ export const ROLL_REFRESH_MS = 45_000;
 /** Quanto tempo a leitura espera a resposta antes de desistir. */
 export const ROLL_REFRESH_TIMEOUT_MS = 10_000;
 /**
- * Quanto a leitura pode demorar para ainda liberar o envio sozinho. Enquanto ela não volta, outra pessoa
- * pode marcar o aluno, e a marcação parada passaria por cima.
- */
-export const ROLL_FRESH_MS = 2_000;
-/**
  * Com marcação parada, a leitura e o envio sozinhos esperam este tempo sem toque na lista: quando uma
  * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.
  */
@@ -34,6 +30,21 @@ export const ROLL_CALM_MS = 3_000;
  * dedo subir, e aí o navegador não avisa: sem o limite, a lista nunca mais ficaria parada.
  */
 const FINGER_MAX_MS = 30_000;
+/** Quanto tempo (ms) depois de as linhas andarem um toque ainda é o que já vinha a caminho da linha de antes. */
+export const ROLL_JUMP_MS = 600;
+
+/**
+ * Os botões que um toque perdido estragaria. Os que gravam na hora: as marcações, "Remover avulso", "Incluir" e
+ * "Marcar todos presentes". E "Entendi", que tira da tela a marcação que não entrou.
+ */
+export const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
+/** Um lugar na tela (DOMRect). */
+type Spot = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+/** Onde está agora cada um desses botões. */
+export function markSpots(): Map<Element, Spot> {
+  const buttons = [...document.querySelectorAll(MARK_BUTTONS)];
+  return new Map(buttons.map((button) => [button, button.getBoundingClientRect()]));
+}
 
 /**
  * Os toques na lista: o dedo, o mouse e o teclado. `waiting`: o toque é no botão que já está lendo o banco.
@@ -43,6 +54,8 @@ export function listTouches() {
   let touched = Number.NEGATIVE_INFINITY;
   /** O último toque, ou a página rolando: o embalo continua depois de o dedo subir. */
   let moved = Number.NEGATIVE_INFINITY;
+  let jumped = Number.NEGATIVE_INFINITY;
+  let spots: ReadonlyMap<Element, Spot> = new Map();
   let fingers = 0;
   function note(waiting = false) {
     moved = performance.now();
@@ -54,6 +67,12 @@ export function listTouches() {
   }
   return {
     note,
+    /** Outra chamada entrou na tela: o dedo que a de antes não viu subir não conta nela. */
+    reset() {
+      touched = moved = jumped = Number.NEGATIVE_INFINITY;
+      spots = new Map();
+      fingers = 0;
+    },
     /** Um dedo encostou ou subiu: quantos ficaram na tela. */
     hold(count: number, waiting = false) {
       fingers = count;
@@ -67,6 +86,29 @@ export function listTouches() {
     since: (instant: number) => touched > instant,
     /** Quanto falta (ms) para a lista ficar ROLL_CALM_MS sem toque. Com o dedo nela, falta tudo. */
     calmIn,
+    /**
+     * Quanto falta (ms) para mexer nas linhas com o que chegou em `arrived` (performance.now): a pausa conta
+     * também da chegada. O dedo já pode estar a caminho sem toque nenhum antes, como em quem acabou de
+     * desbloquear o celular.
+     */
+    settlesIn: (arrived: number) => Math.max(calmIn(), arrived + ROLL_CALM_MS - performance.now()),
+    /**
+     * As linhas vão andar agora sem ninguém ter tocado: um aviso abre ou sai, um aluno entra na lista.
+     * `before`: onde está, até este instante, cada botão que um toque perdido estragaria (markSpots).
+     */
+    jump(before: ReadonlyMap<Element, Spot>) {
+      jumped = performance.now();
+      spots = before;
+    },
+    /**
+     * O toque neste ponto já vinha a caminho de outra coisa quando elas andaram? Não, se o ponto já era deste
+     * botão: o toque é dele mesmo.
+     */
+    strays(button: Element, x: number, y: number): boolean {
+      if (performance.now() - jumped >= ROLL_JUMP_MS) return false;
+      const spot = spots.get(button);
+      return !spot || x < spot.left || x > spot.right || y < spot.top || y > spot.bottom;
+    },
     /** Espera a lista parar. */
     async calm() {
       for (let wait = calmIn(); wait > 0; wait = calmIn()) {
@@ -75,6 +117,12 @@ export function listTouches() {
     },
   };
 }
+
+/**
+ * Os toques na chamada que está na tela. Um lugar só, fora dela: o aviso do layout, em cima da lista, também
+ * a empurra (unsaved-rolls-notice.tsx).
+ */
+export const rollTouches = listTouches();
 
 /** O que o banco tem da chamada, lido no instante `renderedAt` do servidor. */
 export type RollSnapshot = {
@@ -127,7 +175,7 @@ export async function fetchRollSnapshot(
   return body.userId === userId ? body : "other_account";
 }
 
-/** As marcações paradas na tela. */
+/** As marcações paradas na tela, e as que ela ainda não sabe se valeram (needsReading). */
 export type ParkedMarks = {
   /** Há alguma? */
   waiting: () => boolean;
@@ -157,6 +205,28 @@ export type RollWatch = {
 
 /** Quantas leituras um botão faz, no máximo, quando elas cruzam com toques na lista. */
 const READ_ATTEMPTS = 3;
+/**
+ * As de "Tentar de novo" e "Tentar todas", que esperam a pessoa parar de marcar entre uma e outra. Com
+ * poucas, numa internet lenta, o botão parava calado, sem ter mandado nada.
+ */
+export const RETRY_ATTEMPTS = 50;
+
+/**
+ * Quanto "Marcar todos presentes" espera a leitura antes de marcar. Cobre o 3G lento; sem resposta, ele marca
+ * com o que a tela sabe: é o primeiro toque de quase toda chamada, e não pode ficar preso à internet.
+ */
+export const MARK_ALL_WAIT_MS = 3_000;
+
+/** O resultado de `read`, ou "unreachable" se ele não chega em `ms`. */
+export function readWithin(read: Promise<ReadResult>, ms: number): Promise<ReadResult> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve("unreachable"), ms);
+    void read.then((result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+  });
+}
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
@@ -165,9 +235,10 @@ const READ_ATTEMPTS = 3;
 export async function readWhenIdle(
   read: () => Promise<ReadResult>,
   idle: () => Promise<void>,
+  attempts = READ_ATTEMPTS,
 ): Promise<ReadResult> {
   let result: ReadResult = "crossed";
-  for (let i = 0; i < READ_ATTEMPTS && result === "crossed"; i += 1) {
+  for (let i = 0; i < attempts && result === "crossed"; i += 1) {
     await idle();
     result = await read();
   }
@@ -180,7 +251,8 @@ export async function readWhenIdle(
  * Depois da que vale, manda o que ficou parado (`parked`), uma vez. Com marcação parada e toque há
  * pouco na lista, espera a pausa antes de ler; com toque durante a leitura, espera e lê de novo,
  * porque ela já ficou velha para dizer que ninguém mudou os alunos. A que passou de ROLL_FRESH_MS
- * também: mostra o que veio e lê mais uma vez, e, se demorar de novo, o envio fica para a próxima.
+ * também: mostra o que veio e lê mais uma vez. Se demorar de novo, a internet é lenta assim, nenhuma
+ * leitura volta antes, e a segunda libera: senão, o que ficou parado nunca sairia sozinho.
  */
 export function watchRoll(
   read: (signal: AbortSignal) => Promise<ReadResult>,
@@ -224,7 +296,7 @@ export function watchRoll(
       const result = await run();
       if (stopped || waitForCalm()) return;
       if (result !== "shown" || !parked?.waiting()) return;
-      if (took <= ROLL_FRESH_MS) {
+      if (took <= ROLL_FRESH_MS || i > 0) {
         parked.send();
         return;
       }

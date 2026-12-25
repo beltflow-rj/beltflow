@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ROLL_SEND_TIMEOUT_MS } from "@/components/classes/roll-state";
 import {
+  closeRoll,
   marksPath,
   parseMarksResponse,
   postMarks,
@@ -162,6 +164,74 @@ describe("searchDropIns", () => {
       const replaced = expect(search(typed)).rejects.toThrow();
       typed.abort();
       await replaced;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("closeRoll", () => {
+  const close = () => closeRoll("academia-demo", SESSION);
+  const closed = { status: "success", message: "Chamada fechada.", data: { absences: 0 } };
+
+  it("fecha com um POST em JSON na mesma origem, e devolve o que a ação respondeu", async () => {
+    const mock = vi.fn(async () => new Response(JSON.stringify(closed)));
+    vi.stubGlobal("fetch", mock);
+    await expect(close()).resolves.toEqual(closed);
+    expect(mock).toHaveBeenCalledWith(
+      `/app/academia-demo/attendance/${SESSION}/close`,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        redirect: "manual",
+      }),
+    );
+  });
+
+  it("sem sessão, diz para entrar de novo; sem acesso, diz isso; fora do formato, rejeita (sem resposta)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ type: "opaqueredirect" })),
+    );
+    await expect(close()).resolves.toBe("signed_out");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 404 })),
+    );
+    await expect(close()).resolves.toEqual({
+      status: "error",
+      message: "Você não tem permissão para esta ação.",
+    });
+    for (const body of ["<html>erro</html>", "null", "{}", '{"status":"success"}']) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(body)),
+      );
+      await expect(close(), body).rejects.toThrow();
+    }
+  });
+
+  it("presa (Wi-Fi sem internet): é cortada em 20 segundos, e a tela volta a andar", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, { signal }: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+            }),
+        ),
+      );
+      let ended = false;
+      const stuck = expect(close().finally(() => (ended = true))).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(ROLL_SEND_TIMEOUT_MS - 1);
+      // Antes: "Fechando…" ficava na tela enquanto o navegador segurasse o pedido, por minutos.
+      expect(ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await stuck;
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

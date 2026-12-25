@@ -13,8 +13,10 @@ import {
   rollReducer,
   type RollState,
   SIGNED_IN_AGAIN,
+  stillGoing,
 } from "@/components/classes/roll-state";
 import {
+  LostMarks,
   MarkAllDone,
   type RetryStatus,
   RollFailureSummary,
@@ -125,6 +127,26 @@ describe("linha em dúvida: nada parece salvo quando não se sabe (ux-UX-R1-DUVI
     expect(html).toContain("Não salvo: Falta.");
     expect(button(html, "present")).not.toContain("border-dashed");
     expect(button(html, "absent")).toContain("border-dashed");
+  });
+
+  it("aceita numa resposta que não diz se valeu: nunca 'Salvo' antes de a leitura dizer", () => {
+    const again = { ...entry("absent", 2), seq: 7, resend: true };
+    const said = (saved: number) =>
+      renderRow(
+        run(
+          initRollState(
+            { main: [carla], onLeave: [], dropIns: [], others: [] },
+            { renderedAt: 1_000 },
+          ),
+          tap("absent", 2),
+          { type: "resolve", entries: [again], result: { ok: true, saved, at: 2_000 } },
+        ),
+      );
+    expect(said(1)).toContain("Salvo");
+    // Antes: a linha dizia "Salvo", e o banco, que tinha ignorado a repetida, estava vazio.
+    expect(said(0)).not.toContain("Salvo");
+    expect(said(0)).toContain("Salvando…");
+    expect(button(said(0), "absent")).toContain("border-dashed");
   });
 
   it("sem falha, a descrição dos botões é só o nome e a matrícula", () => {
@@ -245,6 +267,28 @@ describe("o que falta salvar, no lugar de Marcar todos presentes (ux-UX3-04)", (
   });
 });
 
+describe("a marcação parada de quem saiu da lista no sistema", () => {
+  const lost = (marks: Parameters<typeof LostMarks>[0]["marks"]) =>
+    renderToStaticMarkup(createElement(LostMarks, { marks, onDismiss: () => {} }));
+
+  it("diz o aluno e a marcação que não entrou, até a pessoa dispensar", () => {
+    const { studentId, fullName } = carla;
+    const html = lost([
+      { studentId, fullName, status: "present" },
+      { studentId: "outro", fullName: null, status: "excused" },
+    ]);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      "Carla Moraes (fictício) saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    );
+    expect(html).toContain(
+      "Um aluno saiu da lista no sistema. A sua marcação (Justificada) não entrou.",
+    );
+    expect(html).toContain("Entendi");
+    expect(lost([])).toBe("");
+  });
+});
+
 describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3)", () => {
   const present = { ...carla, mark: { status: "present" as const, dropIn: false } };
   const state = run(
@@ -329,6 +373,54 @@ describe("o aviso que sai sem um toque na linha: as linhas de baixo não andam d
         .replace(/aria-busy="\w+"/, "")
         .replace(/<svg[^>]*(refresh|loader|rotate).*?<\/svg>/s, "");
     expect(still(during)).toBe(still(before));
+  });
+
+  it("a que falhou depois do toque: só a borda tracejada e 'Conferir', no espaço fixo, até a lista parar", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const late = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+      type: "resolve",
+      entries: [{ ...entry("absent", 1), seq: 7, tap: { before: null, mine: [], at, sends: 0 } }],
+      result: unanswered,
+      now: at + 6_000,
+    });
+    const html = renderRow(late);
+    // Antes: o aviso e o "Tentar de novo" entravam aqui, e as linhas de baixo desciam.
+    expect(notice(html)).toBeUndefined();
+    expect(html).not.toContain("Tentar de novo");
+    expect(html).toContain("Conferir");
+    expect(button(html, "absent")).toContain("border-dashed");
+    expect(button(html, "absent")).not.toContain(failureId);
+    const still = renderRow(run(late, { type: "releasePlaces" }));
+    expect(notice(still)).toContain("Sem confirmação: Falta.");
+    expect(still).not.toContain("Conferir");
+  });
+
+  it("a que só esperou demais na fila continua em 'Salvando…': a tela lê o banco e a manda sozinha", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const waited = (status: AttendanceStatus | null) =>
+      run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+        type: "resolve",
+        entries: [
+          {
+            ...entry("absent", 1),
+            status,
+            seq: 7,
+            tap: { before: null, mine: [], at, sends: 0 },
+            unsent: true,
+          },
+        ],
+        result: unanswered,
+        now: at + 3_000,
+      });
+    const says = (state: RollState) =>
+      renderRow(state, { going: stillGoing(state, state.rows[carla.studentId]!) });
+    // Antes: "Conferir", em vermelho, em toda marcação que esperou mais de 2 segundos numa internet lenta.
+    expect(says(waited("absent"))).toContain("Salvando…");
+    expect(says(waited("absent"))).not.toContain("Conferir");
+    // Outra pessoa fechou a chamada: nada sai sozinho, e a pessoa precisa olhar.
+    expect(says({ ...waited("absent"), closed: true })).toContain("Conferir");
+    // Desfazer também não sai sozinho.
+    expect(says(waited(null))).toContain("Conferir");
   });
 
   it("salva: some da vista e do leitor de tela, e só guarda o lugar", () => {

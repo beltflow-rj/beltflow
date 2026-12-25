@@ -17,25 +17,31 @@ import {
   groupFailedCount,
   groupRows,
   hasAnyMark,
+  heldForCalm,
   initRollState,
   isAcademyPath,
   isEntryFailure,
   isNoop,
   isUnsure,
   leaveWarningCounts,
+  lostMarkText,
   mainFailedCount,
   mainSaveCounts,
   markAllDoneText,
   type MarkEntry,
   markTapAction,
+  needsReading,
   needsTabClock,
   NETWORK_ERROR,
   noticeIsOver,
   noticeOf,
+  noticeWaits,
   type OutboxEntry,
   refusedUnmarkedRows,
   retryAllRows,
   retryEntry,
+  ROLL_FRESH_MS,
+  ROLL_INSTANT_MS,
   type RollEntry,
   type RollEvent,
   rollCounts,
@@ -43,6 +49,7 @@ import {
   type RollState,
   removeDropInAction,
   rollSync,
+  rowsLayout,
   rowsToResend,
   someMainMarked,
   takeBatch,
@@ -1492,6 +1499,34 @@ describe("createRollSender: a requisição sem resposta é cortada (roll-R2, rol
     }
   });
 
+  it("a que esperou na fila mais de 2 segundos volta sem ter saído, e a que esperou menos sai", async () => {
+    let device = 0;
+    const { calls, send } = heldSend();
+    const sent: OutboxEntry[][] = [];
+    const sender = createRollSender(
+      send,
+      (batch, result) => sent.push(batch.map((e) => ({ ...e, error: !result.ok }))),
+      ...([undefined, undefined, undefined] as const),
+      () => device,
+    );
+    void sender.push([{ ...entry(ana, "present", 1), seq: 11 }]);
+    void sender.push([{ ...entry(bia, "absent", 2), seq: 12 }]);
+    device = 1;
+    void sender.push([{ ...entry(caio, "present", 3), seq: 13 }]);
+    // A primeira demora, e outra pessoa pode ter marcado a Bia nesse tempo.
+    device = ROLL_FRESH_MS + 1;
+    calls[0]!.respond({ ok: true, saved: 1 });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    // Antes: a da Bia saía junto, com o que a tela sabia no toque.
+    expect(calls[1]!.entries.map((e) => e.studentId)).toEqual([caio.studentId]);
+    expect(sent[1]).toEqual([{ ...entry(bia, "absent", 2), seq: 12, unsent: true, error: true }]);
+    // Outro toque no mesmo aluno recomeça a conta.
+    void sender.push([{ ...entry(bia, "excused", 4), seq: 14 }]);
+    calls[1]!.respond({ ok: true, saved: 1 });
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2]!.entries).toEqual([{ studentId: bia.studentId, status: "excused", seq: 14 }]);
+  });
+
   it("num envio recusado por UM aluno, a marcação que a pessoa já trocou não sai de novo nas partes", async () => {
     const { calls, send } = heldSend();
     const { list, onResult } = reports();
@@ -1923,6 +1958,22 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     expect(system(one)).toBe("same");
   });
 
+  it("a tela precisa ler o banco com marcação parada, e também com a aceita numa resposta que não diz se valeu", () => {
+    const start = initRollState(groups(), { renderedAt: T });
+    expect(needsReading(start)).toBe(false);
+    expect(needsReading(parked(ana, "absent"))).toBe(true);
+    const entries = [{ ...entry(ana, "absent", 1), seq: 40, resend: true }];
+    const sending = run(start, { type: "request", request: 1, entries });
+    expect(needsReading(sending)).toBe(false);
+    const answer = (saved: number) =>
+      run(sending, { type: "resolve", entries, result: { ok: true, saved, at: T + 1 } });
+    expect(needsReading(answer(1))).toBe(false);
+    // Aceita, mas o banco pode tê-la ignorado: a primeira tinha chegado, e alguém mudou o aluno depois.
+    const doubtful = run(answer(0), { type: "settleSaved" });
+    expect(needsReading(doubtful)).toBe(true);
+    expect(needsReading(run(doubtful, read({}, { renderedAt: T + 2 })))).toBe(false);
+  });
+
   it("a leitura pede o relógio da aba enquanto há marcação sem resposta", () => {
     expect(needsTabClock(parked(ana, "absent"))).toBe(true);
     const refusal = { result: refused("not_authenticated", "Sua sessão terminou.") };
@@ -2219,6 +2270,238 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     // A mais velha pedia o mesmo: chegar ou não dá no mesmo.
     gone.push(after({}, { mine: [{ status: "present", seq: 39 }] }));
     for (const s of gone) expect(row(s, ana)).toMatchObject({ sync: "idle", failure: null });
+  });
+});
+
+describe("a lista não anda debaixo do dedo: a falha que chega depois do toque espera a lista parar", () => {
+  const T = Date.parse("2027-02-17T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const caio = student("Caio", null, { studentStatus: "on_leave" });
+  const groups = { main: [ana, bia], onLeave: [caio], dropIns: [], others: [] };
+  const marked = [ana, bia, caio].map((s, i) => ({
+    ...entry(s, "present", 1),
+    seq: 40 + i,
+    tap: { before: null, mine: [], at: T, sends: 0 },
+  }));
+  const present = marked.map(({ studentId, status }) => ({ studentId, status }));
+  const sending = run(initRollState(groups, { renderedAt: T }), {
+    type: "request",
+    request: 1,
+    entries: present,
+  });
+  /** As marcações caem `after` milésimos depois do toque. */
+  const fell = (after: number, entries: OutboxEntry[] = marked, from = sending) =>
+    run(from, { type: "resolve", entries, result: fail(NETWORK_ERROR), now: T + after });
+
+  it("6 segundos depois: nenhum aviso abre, nem o de cima da lista nem o grupo recolhido; quando ela para, abrem todos", () => {
+    const s = fell(6_000);
+    // Antes: as linhas cresciam aqui, e a Falta mirada num aluno caía no de cima.
+    expect([ana, bia, caio].map((who) => noticeWaits(row(s, who)))).toEqual([true, true, true]);
+    expect(failureSummary(s, true)).toBeNull();
+    expect(groupFailedCount(s, "onLeave")).toBe(0);
+    // Quem fecha a chamada nesse instante já lê quantas são, e o lugar de "Marcar todos" também diz.
+    expect(failureSummary(s)).toMatchObject({ count: 3, retriable: 3 });
+    expect(markAllDoneText(mainSaveCounts(s))).toBe("Restam 2 marcações para salvar.");
+
+    const still = run(s, { type: "releasePlaces" });
+    expect([ana, bia, caio].some((who) => noticeWaits(row(still, who)))).toBe(false);
+    expect(failureSummary(still, true)).toEqual(failureSummary(s));
+    expect(groupFailedCount(still, "onLeave")).toBe(1);
+    expect(heldForCalm(still)).toBeNull();
+  });
+
+  it("a resposta na hora ao toque (sem conexão) abre já: ninguém mirou a linha seguinte", () => {
+    expect(noticeWaits(row(fell(ROLL_INSTANT_MS), ana))).toBe(false);
+    expect(failureSummary(fell(5), true)).toMatchObject({ count: 3 });
+    expect(noticeWaits(row(fell(ROLL_INSTANT_MS + 1), ana))).toBe(true);
+    // No mesmo envio, cada marcação conta do próprio toque.
+    const [first, second] = marked;
+    const later = { ...second!, tap: { ...second!.tap, at: T + 5_900 } };
+    const mixed = fell(6_000, [first!, later]);
+    expect([noticeWaits(row(mixed, ana)), noticeWaits(row(mixed, bia))]).toEqual([true, false]);
+    // O quadro de cima fala só do aviso aberto: se contasse os outros, cresceria.
+    expect(failureSummary(mixed, true)).toMatchObject({ count: 1 });
+  });
+
+  it("a tela sabe quando as linhas andam (rowsLayout): só quando um aviso abre, fecha ou muda de texto", () => {
+    const waiting = fell(6_000);
+    expect(rowsLayout(waiting)).toBe(rowsLayout(sending));
+    const open = run(waiting, { type: "releasePlaces" });
+    expect(rowsLayout(open)).not.toBe(rowsLayout(waiting));
+    // Indo de novo, com o aviso na tela: nada anda.
+    const again = run(open, { type: "request", request: 2, entries: present, keepPlace: true });
+    expect(rowsLayout(again)).toBe(rowsLayout(open));
+    expect(rowsLayout(run(open, { type: "denied", reason: "signed_out" }))).not.toBe(
+      rowsLayout(open),
+    );
+    const asks = { main: [{ ...ana, mark: { status: "absent" as const, dropIn: false } }, bia] };
+    const read = { type: "rebase" as const, renderedAt: T + 7_000 };
+    expect(rowsLayout(run(open, { ...read, groups }))).toBe(rowsLayout(open));
+    expect(rowsLayout(run(open, { ...read, groups: { ...groups, ...asks } }))).not.toBe(
+      rowsLayout(open),
+    );
+  });
+
+  it("cada falha que chega recomeça a pausa", () => {
+    const one = fell(3_000, [marked[0]!]);
+    const two = fell(5_000, [marked[1]!], one);
+    expect(heldForCalm(sending)).toBeNull();
+    expect(heldForCalm(one)).not.toBeNull();
+    expect(heldForCalm(two)).not.toBe(heldForCalm(one));
+  });
+
+  it("saindo de novo sozinha, o aviso que esperava continua esperando, e o aberto continua aberto; salva antes de abrir, não sobra nada", () => {
+    const again = marked.map((e) => ({ ...e, request: 2, resend: true }));
+    const resend = (s: RollState) =>
+      run(s, { type: "request", request: 2, entries: present, keepPlace: true });
+    const waiting = resend(fell(6_000));
+    expect(noticeWaits(row(waiting, ana))).toBe(true);
+    expect(noticeWaits(row(fell(9_000, again, waiting), ana))).toBe(true);
+    const open = resend(run(fell(6_000), { type: "releasePlaces" }));
+    expect(noticeWaits(row(open, ana))).toBe(false);
+    expect(noticeWaits(row(fell(90_000, again, open), ana))).toBe(false);
+    const saved = run(waiting, {
+      type: "resolve",
+      entries: again,
+      result: { ok: true, saved: 3, at: T + 7_000 },
+    });
+    expect(failureSummary(saved, true)).toBeNull();
+    expect(heldForCalm(saved)).toBe("");
+    expect(noticeOf(row(run(saved, { type: "releasePlaces" }), ana))).toBeNull();
+  });
+});
+
+describe("a lista não anda debaixo do dedo: os alunos só entram, saem ou trocam de lugar com ela parada", () => {
+  const T = Date.parse("2027-02-17T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const caio = student("Caio");
+  const aline = student("Aline", "present");
+  const marked = (s: RollStudent, status: AttendanceStatus): RollStudent => ({
+    ...s,
+    mark: { status, dropIn: false },
+  });
+  const lists = (main: RollStudent[], onLeave: RollStudent[] = []) => ({
+    main,
+    onLeave,
+    dropIns: [],
+    others: [],
+  });
+  const screen = initRollState(lists([ana, bia, caio]), { renderedAt: T });
+  const read = (groups: ReturnType<typeof lists>, over: Partial<RollEvent> = {}, at = T + 1_000) =>
+    ({ type: "rebase", groups, renderedAt: at, hold: true, ...over }) as RollEvent;
+  const still: RollEvent = { type: "releasePlaces" };
+  const main = (state: RollState) => groupRows(state, "main").map((r) => [r.fullName, r.shown]);
+
+  it("matricularam uma aluna: as marcações entram já, e a linha dela, quando a lista para", () => {
+    const s = run(screen, read(lists([aline, ana, marked(bia, "absent"), caio])));
+    // Antes: a linha da Aline entrava aqui, e o toque na Falta de um aluno caía no de cima.
+    expect(main(s)).toEqual([
+      ["Ana", null],
+      ["Bia", "absent"],
+      ["Caio", null],
+    ]);
+    expect(heldForCalm(s)).not.toBeNull();
+    const now = run(s, still);
+    expect(main(now)).toEqual([
+      ["Aline", "present"],
+      ["Ana", null],
+      ["Bia", "absent"],
+      ["Caio", null],
+    ]);
+    expect(heldForCalm(now)).toBeNull();
+    // Um toque no meio da espera continua valendo depois dela.
+    const tap = [{ studentId: caio.studentId, status: "absent" as const }];
+    const tapped = run(s, { type: "request", request: 1, entries: tap }, still);
+    expect(row(tapped, caio)).toMatchObject({ shown: "absent", sync: "pending" });
+  });
+
+  it("afastaram um aluno: ele continua no lugar dele até a lista parar", () => {
+    const away = { ...marked(bia, "present"), studentStatus: "on_leave" as const };
+    const s = run(screen, read(lists([ana, caio], [away])));
+    expect(main(s).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    expect(row(s, bia)).toMatchObject({ group: "main", shown: "present" });
+    const now = run(s, still);
+    expect(groupRows(now, "onLeave").map((r) => r.fullName)).toEqual(["Bia"]);
+    expect(row(now, bia)).toMatchObject({ group: "onLeave", shown: "present" });
+  });
+
+  it("a lista de um retrato mais velho que a tela não entra, nem fica esperando para sempre", () => {
+    const newer = run(screen, read(lists([ana, bia, caio]), {}, T + 5_000));
+    const closed = { closed: true } as Partial<RollEvent>;
+    const s = run(newer, read(lists([ana, caio]), closed, T + 2_000), still);
+    expect(main(s).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    expect(heldForCalm(s)).toBeNull();
+  });
+
+  /** A marcação da Bia falhou `after` milésimos depois do toque. */
+  const parkedBia = (
+    status: AttendanceStatus | null = "present",
+    result: RecordAttendanceResult = fail(NETWORK_ERROR),
+    after = 0,
+  ) =>
+    run(
+      screen,
+      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status }] },
+      {
+        type: "resolve",
+        entries: [
+          {
+            ...entry(bia, status, 1),
+            seq: 40,
+            tap: { before: null, mine: [], at: T, sends: 0 },
+          },
+        ],
+        result,
+        now: T + after,
+      },
+    );
+
+  it("inativaram um aluno: a linha fica sem marcação, como está no banco, e a parada dele não sai sozinha; quando ela sai, a tela diz que a marcação não entrou", () => {
+    const parked = run(parkedBia(), read(lists([ana, bia, caio])));
+    expect(rowsToResend(parked).map((r) => r.fullName)).toEqual(["Bia"]);
+    const s = run(parked, read(lists([ana, caio]), {}, T + 2_000));
+    expect(row(s, bia)).toMatchObject({ shown: null, saved: null, sync: "failed" });
+    expect(rowsToResend(s)).toEqual([]);
+    expect(s.lost).toEqual([]);
+    const gone = run(s, still);
+    expect(gone.rows[bia.studentId]).toBeUndefined();
+    // Antes: a linha sumia com a marcação, sem uma palavra.
+    expect(gone.lost.map(lostMarkText)).toEqual([
+      "Bia saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    ]);
+    expect(rowsLayout(run(gone, { type: "dismissLost" }))).not.toBe(rowsLayout(gone));
+    expect(run(gone, { type: "dismissLost" }).lost).toEqual([]);
+    // Uma leitura seguinte não o tira da tela, nem o repete.
+    expect(run(gone, read(lists([ana, caio]), {}, T + 3_000)).lost).toEqual(gone.lost);
+  });
+
+  it("não repete o que a pessoa já leu (a recusa na linha), nem fala do que ela pediu para apagar", () => {
+    const without = lists([ana, caio]);
+    const lost = (state: RollState) => run(state, read(without), still).lost.length;
+    expect(lost(parkedBia("present", refused()))).toBe(0);
+    // Recusada com o aviso ainda por abrir: a pessoa não chegou a ler.
+    expect(lost(parkedBia("present", refused(), 6_000))).toBe(1);
+    expect(lost(parkedBia(null))).toBe(0);
+    expect(lost(screen)).toBe(0);
+    // Aula cancelada: nenhuma marcação vale, e a página diz isso.
+    const cancelled = { cancelled: true } as Partial<RollEvent>;
+    expect(run(parkedBia(), read(without, cancelled)).lost).toEqual([]);
+  });
+
+  it("a mesma lista não espera nada; um retrato mais novo decide, e a aula cancelada ou a volta à chamada entram já", () => {
+    expect(run(screen, read(lists([ana, marked(bia, "absent"), caio]))).list).toBeNull();
+    const waiting = run(screen, read(lists([aline, ana, bia, caio])));
+    // Tiraram a Aline antes de a lista parar.
+    const undone = run(waiting, read(lists([ana, bia, caio]), {}, T + 2_000));
+    expect(undone.list).toBeNull();
+    expect(main(run(undone, still)).map(([name]) => name)).toEqual(["Ana", "Bia", "Caio"]);
+    for (const event of [
+      read(lists([ana, caio]), { cancelled: true } as Partial<RollEvent>),
+      { type: "restore", groups: lists([ana, caio]), renderedAt: T + 1_000 } as RollEvent,
+    ])
+      expect(main(run(screen, event)).map(([name]) => name)).toEqual(["Ana", "Caio"]);
   });
 });
 

@@ -28,12 +28,8 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/features/attendance/actions", () => {
   const action = async () => ({ status: "idle" });
-  return {
-    attendanceTabClockAction: action,
-    cancelSessionAction: action,
-    closeSessionAction: action,
-    reopenSessionAction: action,
-  };
+  // As únicas da chamada, e só no toque da pessoa: "Fechar chamada" e o relógio da aba têm caminho próprio.
+  return { cancelSessionAction: action, reopenSessionAction: action };
 });
 
 const { AcademyReadOnlyProvider, readOnlyNoticeText } =

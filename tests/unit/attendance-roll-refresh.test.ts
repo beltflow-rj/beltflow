@@ -5,8 +5,10 @@ import {
   listTouches,
   type ReadResult,
   readWhenIdle,
+  readWithin,
+  RETRY_ATTEMPTS,
   ROLL_CALM_MS,
-  ROLL_FRESH_MS,
+  ROLL_JUMP_MS,
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
@@ -17,6 +19,7 @@ import {
   initRollState,
   markTapAction,
   NETWORK_ERROR,
+  ROLL_FRESH_MS,
   rollReducer,
   type RollState,
 } from "@/components/classes/roll-state";
@@ -282,20 +285,21 @@ describe("watchRoll: a leitura lenta não libera o envio sozinho", () => {
     watch.stop();
   });
 
-  it("no limite, ainda vale; lenta outra vez, o envio fica para a próxima conferência", async () => {
+  it("no limite, ainda vale; lenta outra vez, a internet é lenta assim, e a segunda libera", async () => {
     const edge = slowReads(ROLL_FRESH_MS);
     edge.watch.check();
     await vi.advanceTimersByTimeAsync(ROLL_FRESH_MS);
     expect(edge.send).toHaveBeenCalledTimes(1);
     edge.watch.stop();
 
-    const { read, send, watch } = slowReads(2_001, 5_000, 200);
+    // No 3G lento, toda leitura leva pouco mais de 2 segundos.
+    const { read, send, watch } = slowReads(2_060, 2_060);
     watch.check();
-    await vi.advanceTimersByTimeAsync(ROLL_REFRESH_MS - 1);
-    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_060);
     expect(send).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(201);
-    expect(read).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2_060);
+    // Antes: nada saía nunca, e a tela seguia dizendo que o envio recomeça sozinho.
+    expect(read).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
     watch.stop();
   });
@@ -319,6 +323,37 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(calm).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(calm).toBe(true);
+  });
+
+  it("o que chega espera a pausa a partir da chegada, também sem toque nenhum antes: o dedo já pode estar a caminho", async () => {
+    const touches = listTouches();
+    const arrived = performance.now();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    expect(touches.settlesIn(arrived)).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(1_000);
+    touches.note();
+    expect(touches.settlesIn(arrived)).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(ROLL_CALM_MS);
+    expect(touches.settlesIn(arrived)).toBeLessThanOrEqual(0);
+  });
+
+  it("as linhas andaram sozinhas: por um instante, o toque que vinha para outro lugar não conta; o do próprio botão, sim", async () => {
+    const touches = listTouches();
+    const [ana, bia, aline] = [{}, {}, {}] as Element[];
+    const spot = (top: number) => ({ left: 0, right: 100, top, bottom: top + 56 });
+    // A Bia desceu, e a Ana ficou onde estava. A linha da Aline entrou agora.
+    const before = new Map([
+      [ana!, spot(100)],
+      [bia!, spot(245)],
+    ]);
+    expect(touches.strays(bia!, 50, 400)).toBe(false);
+    touches.jump(before);
+    await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS - 1);
+    expect(touches.strays(bia!, 50, 400)).toBe(true);
+    expect(touches.strays(aline!, 50, 260)).toBe(true);
+    expect(touches.strays(ana!, 50, 130)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(touches.strays(bia!, 50, 400)).toBe(false);
   });
 
   it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {
@@ -347,6 +382,17 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.calmIn()).toBe(1);
   });
 
+  it("outra chamada na tela começa parada, também com o dedo que a de antes não viu subir", () => {
+    const touches = listTouches();
+    touches.hold(1);
+    touches.jump(new Map());
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.reset();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    expect(touches.strays({} as Element, 0, 0)).toBe(false);
+    expect(touches.since(Number.NEGATIVE_INFINITY)).toBe(false);
+  });
+
   it("o dedo que não avisou que subiu (o botão saiu da tela debaixo dele) não segura o envio para sempre", async () => {
     const touches = listTouches();
     touches.hold(1);
@@ -372,6 +418,23 @@ describe("readWhenIdle: um botão lê o banco com a fila vazia", () => {
     steps.length = 0;
     await expect(readWhenIdle(read, idle)).resolves.toBe("crossed");
     expect(steps).toHaveLength(6);
+  });
+
+  it("Marcar todos presentes não fica preso à internet: sem a leitura no prazo, segue como sem resposta", async () => {
+    const slow = readWithin(
+      new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), 9_000)),
+      3_000,
+    );
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(slow).resolves.toBe("unreachable");
+    await expect(readWithin(Promise.resolve("refreshing"), 3_000)).resolves.toBe("refreshing");
+    expect(vi.getTimerCount()).toBe(1); // só a leitura lenta, que ainda vai voltar
+  });
+
+  it("Tentar todas espera a pessoa parar de marcar, e não desiste calado depois de 3 leituras", async () => {
+    let left = 5;
+    const read = async (): Promise<ReadResult> => (left-- > 0 ? "crossed" : "shown");
+    await expect(readWhenIdle(read, async () => {}, RETRY_ATTEMPTS)).resolves.toBe("shown");
   });
 });
 
