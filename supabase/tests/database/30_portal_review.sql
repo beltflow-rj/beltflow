@@ -12,7 +12,7 @@
 --   R6  frequência só do período recente (o período do app passa);
 --   R7  certificado (lista, PDF e logo) de graduação anulada some do portal;
 --   R8  o professor que é pai (ou o próprio aluno) sem conta ligada não decide: cannot_graduate_self;
---   R9  create_portal_invitation devolve expires_at (7 dias);
+--   R9  create_portal_invitation devolve expires_at (30 dias);
 --   R10 índice da policy do logo.
 -- Cada academia, usuário, aluno e responsável nasce aqui; nada depende do seed.
 begin;
@@ -337,8 +337,8 @@ select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 insert into vals select 'expires', expires_at::text from public.create_portal_invitation(
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'guardian', 'e3000000-0000-4000-8000-000000000004');
 reset role;
-select ok((select val::timestamptz between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days'
-           from vals where name = 'expires'), 'R9.1: create_portal_invitation devolve expires_at = agora + 7 dias');
+select ok((select val::timestamptz between now() + interval '30 days' - interval '1 minute' and now() + interval '30 days'
+           from vals where name = 'expires'), 'R9.1: create_portal_invitation devolve expires_at = agora + 30 dias');
 select is((select val::timestamptz from vals where name = 'expires'),
           (select expires_at from public.portal_invitations where guardian_id = 'e3000000-0000-4000-8000-000000000004'),
   'R9.2: a validade devolvida é a gravada');

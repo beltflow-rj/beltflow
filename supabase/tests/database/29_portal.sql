@@ -1,7 +1,7 @@
 -- Sprint 07a: portais do aluno e do responsável (migration 20261226000100; contrato
 -- docs/sprints/sprint-07/CONTRACT_07A.md; plano, seção 9, P1 a P5, P9 e P10).
 -- Estrutura, grants e RLS de portal_invitations; convite (token de 256 bits só em hash, uso
--- único, 7 dias, preso ao e-mail confirmado e ao e-mail do cadastro, revogável, menor recusado
+-- único, 30 dias, preso ao e-mail confirmado e ao e-mail do cadastro, revogável, menor recusado
 -- no convite e no aceite); conferência do vínculo (só dono e admin, ninguém confere o próprio,
 -- trigger que apaga a conferência ao mudar a relação ou a marca, e-mail do responsável trocado);
 -- convites revogados ao trocar e-mail e ao desvincular; visibilidade (P1 e P2: adulto com conta,
@@ -265,8 +265,8 @@ reset role;
 select is((select count(*)::int from public.portal_invitations i join t_tokens t on i.token_hash = private.hash_token(t.token)
            where i.academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and i.token_hash <> t.token and length(i.token_hash) = 64), 6,
   'C17: no banco só o SHA-256 de cada token');
-select ok((select bool_and(expires_at between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days')
-           from public.portal_invitations where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 'C18: validade de 7 dias');
+select ok((select bool_and(expires_at between now() + interval '30 days' - interval '1 minute' and now() + interval '30 days')
+           from public.portal_invitations where academy_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 'C18: validade de 30 dias');
 select is_empty($$ select 1 from public.audit_logs where entity = 'portal_invitations'
                    and (coalesce(new_data, '{}'::jsonb) ? 'token_hash' or coalesce(old_data, '{}'::jsonb) ? 'token_hash') $$,
   'C19: a auditoria do convite não guarda o hash');

@@ -196,11 +196,11 @@ export async function invitationsOf(owner: Client, id: string): Promise<boolean[
   return rows.map((row) => row.revoked_at === null);
 }
 
-/** Os 7 dias do convite aberto passaram. A data só muda por aqui, e só na academia do teste. */
+/** Os 30 dias do convite aberto passaram. A data só muda por aqui, e só na academia do teste. */
 export function expireInvitation(academyId: string, id: string) {
   psql(
     `update public.portal_invitations
-     set created_at = now() - interval '9 days', expires_at = now() - interval '2 days'
+     set created_at = now() - interval '32 days', expires_at = now() - interval '2 days'
      where academy_id = '${academyId}' and '${id}' in (student_id, guardian_id) and revoked_at is null;`,
   );
 }
