@@ -243,6 +243,7 @@ describe("o convite novo na tela", () => {
     });
     expect(html).toContain("Link do convite para certo@beltflow.test");
     expect(html).toContain(`value="${inviteUrl}"`);
+    expect(html).toContain("O link vale por 7 dias e só pode ser usado uma vez.");
     expect(html).toContain("O link não aparece de novo.");
     expect(show()).not.toContain("/invite/");
   });

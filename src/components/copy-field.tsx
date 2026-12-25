@@ -6,8 +6,9 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TEAM_INVITATION_DAYS } from "@/lib/invitations";
 
-/** Exibe um valor (ex.: link de convite) com botão de copiar. */
+/** O link do convite da equipe ou do dono, com o botão de copiar. */
 export function CopyField({ label, value }: { label: string; value: string }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
@@ -41,7 +42,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
       <p className="text-muted-foreground text-xs" aria-live="polite">
         {copied
           ? "Link copiado para a área de transferência."
-          : "O link vale por 7 dias e só pode ser usado uma vez."}
+          : `O link vale por ${TEAM_INVITATION_DAYS} dias e só pode ser usado uma vez.`}
       </p>
     </div>
   );

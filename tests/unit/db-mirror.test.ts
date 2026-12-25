@@ -42,6 +42,7 @@ import {
   PREFERRED_PERIODS,
 } from "@/components/site/lead-form-schema";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
+import { PORTAL_INVITATION_DAYS, TEAM_INVITATION_DAYS } from "@/lib/invitations";
 import { REVOKE_REASON_MAX, REVOKE_REASON_MIN } from "@/features/certificates/form-data";
 import {
   BELT_TRACKS,
@@ -1275,6 +1276,26 @@ describe("limites dos CHECKs = limites do Zod", () => {
     expect(SESSION_STATUSES).toContain(cancelled);
     expect(accepts("")).toBe(false);
     expect(accepts("   ")).toBe(false);
+  });
+
+  it("validade dos convites: o prazo que as telas dizem é o padrão em vigor no banco (Sprint 18b)", () => {
+    // O CREATE TABLE dá o primeiro padrão; vale o último ALTER COLUMN que o trocou.
+    const daysOf = (table: string) => {
+      const days = /default\s*\(?now\(\)\s*\+\s*interval\s*'(\d+) days'/i;
+      const changes = [
+        ...allSql.matchAll(
+          new RegExp(
+            `alter\\s+table\\s+public\\.${table}\\s+alter\\s+column\\s+expires_at\\s+set\\s+([^;]+);`,
+            "gi",
+          ),
+        ),
+      ];
+      const last = changes.at(-1);
+      const column = find(tableSql(table), /expires_at[^,]+/i, `${table}.expires_at`)[0];
+      return Number(group(find(last ? group(last) : column, days, `o prazo de ${table}`)));
+    };
+    expect(daysOf("portal_invitations")).toBe(PORTAL_INVITATION_DAYS);
+    expect(daysOf("academy_invitations")).toBe(TEAM_INVITATION_DAYS);
   });
 
   it("Mural (Sprint 14): título, texto, público, prazo e quantos valem ao mesmo tempo", () => {
