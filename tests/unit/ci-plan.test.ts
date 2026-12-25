@@ -333,7 +333,7 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
     ...{ ref: `refs/heads/${target}`, before: sha[before], after: sha[on] },
   });
 
-  async function plan(job: string, on: string, event: object, more: NodeJS.ProcessEnv = {}) {
+  async function plan(job: string, on: string, event: object, more: Record<string, string> = {}) {
     const file = (name: string) => join(base, name);
     writeFileSync(join(repo, "HEAD"), `${sha[on]}\n`);
     writeFileSync(file("event.json"), JSON.stringify({ repository: { private: true }, ...event }));
