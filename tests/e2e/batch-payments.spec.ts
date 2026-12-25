@@ -948,7 +948,9 @@ test.describe("as regras", () => {
     await screen.confirm.click();
     await answered;
     await expect(screen.sheet).toBeHidden();
-    await expect(page.getByRole("alert").filter({ hasText: "Sua sessão terminou" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Outra conta entrou" })).toContainText(
+      "Outra conta entrou neste aparelho, e os pagamentos não foram registrados. Toque em Entrar de novo para voltar à sua conta.",
+    );
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
     // Entrou de novo em outra aba: os cookies são os mesmos das duas.
