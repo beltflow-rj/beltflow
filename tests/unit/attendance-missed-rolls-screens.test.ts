@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcademyReadOnlyKind } from "@/components/app/academy-read-only";
 import { addDaysIso, todayIn } from "@/lib/classes/domain";
-import type { MissedRoll } from "@/lib/data/attendance";
+import type { DaySlot, MissedRoll } from "@/lib/data/attendance";
 import type { SectionResult } from "@/lib/sections";
 
 // Aulas sem chamada (Sprint 15), na tela: a seção da Frequência em cada situação, quem a recebe na página, e o que
@@ -17,9 +17,12 @@ const TODAY = "2026-12-24";
 
 const mocks = vi.hoisted(() => ({
   role: "owner",
+  readOnly: false,
   missed: vi.fn(),
   open: [] as unknown[],
+  openFails: false,
   slots: [] as unknown[],
+  classes: [] as unknown[],
   answer: { status: "idle" } as object,
 }));
 
@@ -48,10 +51,14 @@ vi.mock("@/lib/data/attendance", () => ({
     slots: mocks.slots,
     emptyReason: mocks.slots.length === 0 ? "no_schedule" : null,
   }),
-  listOpenSessionsBefore: async () => mocks.open,
+  listOpenSessionsBefore: async () => {
+    if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
+    return mocks.open;
+  },
   listMissedRolls: mocks.missed,
 }));
-vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => [] }));
+vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => mocks.classes }));
+vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => mocks.readOnly }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
@@ -68,6 +75,8 @@ const item = (over: Partial<MissedRoll> = {}): MissedRoll => ({
   sessionDate: "2026-12-23",
   startTime: "17:30",
   endTime: "18:30",
+  durationMinutes: 60,
+  offGrid: false,
   instructor: { id: "i1", fullName: "Rita Nogueira (fictícia)", active: true },
   action: "open",
   ...over,
@@ -116,6 +125,15 @@ describe("a seção", () => {
     expect(markup).toContain('name="sessionDate" value="2026-12-23"');
     // O nome da turma não é título: os testes da Demo contam os títulos das aulas de hoje.
     expect(markup).not.toContain("<h3");
+  });
+
+  it("horário que já saiu da grade: Abrir chamada vai como aula extra, na hora e na duração dele", () => {
+    const [openForm] = html([item({ offGrid: true, durationMinutes: 75 })]).split("</form>");
+    expect(openForm).toContain('name="startTime" value="17:30"');
+    expect(openForm).toContain('name="durationMinutes" value="75"');
+    expect(openForm).not.toContain('name="scheduleId"');
+    // Na grade, quem dá a hora é o horário.
+    expect(html([item()])).not.toMatch(/name="(startTime|durationMinutes)"/);
   });
 
   it("até 6 à vista; as demais, recolhidas", () => {
@@ -174,12 +192,51 @@ describe("a página da Frequência", () => {
       }),
     );
 
+  /** Aula do Infantil, neste dia e nesta hora, sem chamada. */
+  const daySlot = (over: Partial<DaySlot> = {}): DaySlot => ({
+    key: "s1",
+    classId: "turma-1",
+    className: "Infantil",
+    classArchived: false,
+    scheduleId: "horario-1",
+    isExtra: false,
+    date: today,
+    startTime: "07:00",
+    endTime: "08:00",
+    startsAt: `${today}T10:00:00+00:00`,
+    durationMinutes: 60,
+    instructor: null,
+    session: null,
+    enrolledCount: 0,
+    counts: null,
+    action: "open",
+    ...over,
+  });
+  const closed = (over: Partial<DaySlot> = {}) =>
+    daySlot({
+      session: { id: "s1", status: "closed", cancelReason: null },
+      action: "review",
+      ...over,
+    });
+  /** Aula sem chamada de tantos dias atrás. */
+  const missedOn = (ago: number, over: Partial<MissedRoll> = {}) =>
+    item({ key: `atras-${ago}`, sessionDate: addDaysIso(today, -ago), ...over });
+  /** O cartão de destaque, como marcação. */
+  const highlight = (markup: string) =>
+    /<section[^>]*data-slot="highlight-card".*?<\/section>/s.exec(markup)?.[0] ?? "";
+
   beforeEach(() => {
     mocks.role = "owner";
+    mocks.readOnly = false;
     mocks.open = [];
+    mocks.openFails = false;
     mocks.slots = [];
+    mocks.classes = [];
     mocks.missed.mockReset();
     mocks.missed.mockResolvedValue([item()]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("mostra a seção na tela de hoje para quem faz a chamada, depois das aulas de hoje", async () => {
@@ -211,10 +268,15 @@ describe("a página da Frequência", () => {
     expect(mocks.missed).not.toHaveBeenCalled();
   });
 
-  it("em outro dia, também não", async () => {
-    const markup = await page(addDaysIso(today, -1));
-    expect(markup).not.toMatch(/sem-chamada|Infantil/);
-    expect(mocks.missed).not.toHaveBeenCalled();
+  it("em outro dia, a seção não aparece; a lista é lida para o destaque, e só de quem faz a chamada", async () => {
+    const yesterday = addDaysIso(today, -1);
+    for (const role of ["owner", "admin", "instructor", "financial"]) {
+      mocks.role = role;
+      mocks.missed.mockClear();
+      expect(await page(yesterday), role).not.toMatch(/sem-chamada|Infantil/);
+      if (role === "financial") expect(mocks.missed).not.toHaveBeenCalled();
+      else expect(mocks.missed).toHaveBeenCalledExactlyOnceWith("academia", today, { role });
+    }
   });
 
   it("falha só ela: o resto da página continua", async () => {
@@ -226,45 +288,136 @@ describe("a página da Frequência", () => {
     error.mockRestore();
   });
 
-  it("com as chamadas de hoje fechadas, o destaque só diz que está em dia quando não falta nenhuma", async () => {
-    mocks.slots = [
-      {
-        key: "s1",
-        className: "Infantil",
-        date: today,
-        startTime: "07:00",
-        endTime: "08:00",
-        startsAt: `${today}T10:00:00+00:00`,
-        durationMinutes: 60,
-        instructor: null,
-        session: { id: "s1", status: "closed", cancelReason: null },
-        enrolledCount: 0,
-        counts: null,
-        action: "review",
-      },
+  it("com as chamadas do dia fechadas, o destaque só diz que está em dia quando não falta nenhuma", async () => {
+    const days: [date: string | undefined, title: string, href: string][] = [
+      [undefined, "Chamada de hoje fechada", "#aulas-sem-chamada"],
+      // A lista mora na tela de hoje: dos outros dias, o link leva até lá.
+      [
+        addDaysIso(today, -2),
+        "Chamada do dia fechada",
+        "/app/academia-a/attendance#aulas-sem-chamada",
+      ],
     ];
-    const LINK = /<a[^>]*href="#aulas-sem-chamada"[^>]*>Ver qual foi/;
-    const missing = await page();
-    expect(missing).not.toContain("Chamada em dia");
-    expect(textOf(missing)).toContain(
-      "Chamada de hoje fechada 1 aula de outro dia ficou sem chamada. Ver qual foi",
-    );
-    expect(missing).toMatch(LINK);
-
-    mocks.missed.mockResolvedValue([]);
-    expect(await page()).toContain("Chamada em dia");
-
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
-    expect(await page()).not.toContain("Chamada em dia");
-    error.mockRestore();
+    for (const [date, title, href] of days) {
+      mocks.role = "owner";
+      mocks.slots = [closed({ date: date ?? today })];
+      mocks.missed.mockResolvedValue([missedOn(3)]);
+      const missing = highlight(await page(date));
+      expect(textOf(missing)).toContain(
+        `${title} 1 aula de outro dia ficou sem chamada. Ver qual foi`,
+      );
+      expect(missing).toMatch(new RegExp(`<a[^>]*href="${href}"[^>]*>Ver qual foi`));
 
-    // Quem não vê a lista não fica sabendo dela pelo destaque.
+      mocks.missed.mockResolvedValue([]);
+      expect(textOf(highlight(await page(date)))).toContain("Chamada em dia");
+
+      mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+      expect(textOf(highlight(await page(date)))).toContain(title);
+
+      // Quem não vê a lista não fica sabendo dela pelo destaque, nem que está em dia.
+      mocks.role = "financial";
+      mocks.missed.mockResolvedValue([missedOn(3)]);
+      const financial = await page(date);
+      expect(textOf(highlight(financial))).toContain(title);
+      expect(financial).not.toMatch(/Chamada em dia|sem chamada|sem-chamada/);
+    }
+    error.mockRestore();
+  });
+
+  it("em outro dia, a chamada aberta de um terceiro também não deixa dizer que está em dia; a do próprio dia não conta", async () => {
+    const open = (ago: number) => ({
+      sessionId: `aberta-${ago}`,
+      className: "Adulto",
+      sessionDate: addDaysIso(today, -ago),
+      startTime: "19:00",
+      endTime: "20:00",
+      action: "continue",
+    });
+    const date = addDaysIso(today, -1);
+    mocks.slots = [closed({ date })];
+    mocks.missed.mockResolvedValue([]);
+    mocks.open = [open(1), open(3)];
+    const markup = await page(date);
+    expect(textOf(highlight(markup))).toContain(
+      "Chamada do dia fechada 1 chamada de outro dia continua aberta. Ver as chamadas",
+    );
+    expect(markup).toContain('href="/app/academia-a/attendance#chamadas-em-aberto"');
+    // A seção mora na tela de hoje.
+    expect(markup).not.toContain('id="chamadas-em-aberto"');
+
+    // Sem conseguir ler, a tela do dia continua, sem dizer que está em dia.
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.openFails = true;
+    const text = textOf(await page(date));
+    expect(text).toContain("Chamada do dia fechada A presença da aula já está registrada.");
+    expect(text).toContain("Ver ou corrigir");
+    error.mockRestore();
+  });
+
+  it("a esquecida do próprio dia, com o horário fora da grade, não conta como de outro dia", async () => {
+    const date = addDaysIso(today, -1);
+    mocks.slots = [closed({ date })];
+    mocks.missed.mockResolvedValue([missedOn(1, { offGrid: true }), missedOn(3)]);
+    expect(textOf(highlight(await page(date)))).toContain(
+      "1 aula do dia sem chamada Ela não aparece abaixo: o horário saiu da grade. Ver qual foi",
+    );
+  });
+
+  it("na hora do treino, o destaque traz o Abrir chamada da aula de agora", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
+    mocks.slots = [
+      daySlot(),
+      daySlot({
+        key: "s2",
+        className: "Adulto",
+        startTime: "19:00",
+        endTime: "20:00",
+        startsAt: `${today}T22:00:00+00:00`,
+      }),
+    ];
+    for (const role of ["owner", "admin", "instructor"]) {
+      mocks.role = role;
+      const markup = highlight(await page());
+      expect(textOf(markup), role).toContain(
+        "2 aulas hoje Infantil está acontecendo agora, até as 08:00. Abrir chamada : Infantil, 07:00–08:00",
+      );
+      expect(markup).toContain('name="classId" value="turma-1"');
+      expect(markup).toContain('name="scheduleId" value="horario-1"');
+      expect(markup).toContain(`name="sessionDate" value="${today}"`);
+    }
     mocks.role = "financial";
-    mocks.missed.mockResolvedValue([item()]);
-    const financial = await page();
-    expect(financial).toContain("Chamada em dia");
-    expect(financial).not.toMatch(/sem chamada|sem-chamada/);
+    expect(highlight(await page())).not.toContain("<form");
+    // Suspensa: o banco recusaria.
+    mocks.role = "owner";
+    mocks.readOnly = true;
+    expect(highlight(await page())).not.toContain("<form");
+  });
+
+  it("fora do prazo do professor, o destaque e a aula dizem a quem pedir", async () => {
+    const date = addDaysIso(today, -4);
+    mocks.role = "instructor";
+    mocks.slots = [daySlot({ date, action: "expired" })];
+    const text = textOf(await page(date));
+    expect(text).toContain(
+      "1 aula do dia sem chamada Prazo do professor encerrado. Peça ao dono ou a um administrador para abrir.",
+    );
+    expect(text).toMatch(/Não aberta .* Prazo do professor encerrado\. Peça ao dono ou a um/);
+    expect(text).not.toContain("Abra a chamada");
+  });
+
+  it("Aula extra: a dica da data diz o prazo que vale para o papel", async () => {
+    mocks.classes = [{ id: "turma-1", name: "Infantil" }];
+    for (const role of ["owner", "admin"]) {
+      mocks.role = role;
+      expect(textOf(await page()), role).toContain("Hoje ou até 30 dias atrás.");
+    }
+    mocks.role = "instructor";
+    const text = textOf(await page());
+    expect(text).toContain(
+      "Hoje ou até 48 horas depois do fim da aula. Passou disso, peça ao dono ou a um administrador.",
+    );
+    expect(text).not.toContain("30 dias atrás");
   });
 });
 

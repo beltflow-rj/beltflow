@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import { FormMessage } from "@/components/forms/form-parts";
+import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import type { ActionState } from "@/lib/forms";
 
 type RowResult = { id: string; state: ActionState<unknown> };
@@ -31,7 +31,8 @@ export function goneRowResult(
 /**
  * Lista em que a ação pode tirar a própria linha da tela (revogar um convite, remover alguém, ou
  * descobrir que isso já tinha acontecido). Enquanto a linha existe, a resposta aparece nela; quando a
- * lista atualizada vem sem a linha, a resposta passa para cá, com o foco que estava no botão.
+ * lista atualizada vem sem a linha, a resposta passa para cá, com o foco que estava no botão. Quem já
+ * mexe em outra linha fica nela (focusReply).
  */
 export function RowResults({
   present,
@@ -49,7 +50,7 @@ export function RowResults({
   const shown = goneRowResult(last, present);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (shown) ref.current?.focus();
+    if (shown) focusReply(ref.current);
   }, [shown]);
 
   return (

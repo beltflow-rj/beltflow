@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
+import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { MissedRolls } from "@/components/classes/missed-rolls";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { TimeRange } from "@/components/classes/time-range";
@@ -16,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { todayIn } from "@/lib/classes/domain";
+import { CORRECTION_WINDOW_HOURS, todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
 import {
   attendancePath,
@@ -35,11 +37,12 @@ import {
 } from "@/lib/data/attendance";
 import { listClassOptions } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
+import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { can } from "@/lib/permissions/roles";
-import { loadSection } from "@/lib/sections";
+import { emptySection, loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
-import { dayHighlight } from "./day-highlight";
+import { dayHighlight, missedAround } from "./day-highlight";
 import { attendanceDayHref, attendanceDayView, weekStripDays } from "./day-view";
 import { ExtraSessionForm } from "./extra-session-form";
 
@@ -113,17 +116,21 @@ export default async function AttendancePage({
   const { timezone } = await getAcademySettings(academy.id);
   const today = todayIn(timezone);
   const view = attendanceDayView(sp.date, today);
-  // Pendências: só na tela de hoje, para quem faz a chamada.
-  const showsPending = takesAttendance && view.date === today;
-  const [day, openSessions, missedRolls, classOptions] = await Promise.all([
+  const isToday = view.date === today;
+  // Pendências, para quem faz a chamada: as listas ficam na tela de hoje; nos outros dias, só o destaque fala delas, e a
+  // falha das leituras não derruba a tela do dia.
+  const openRolls = takesAttendance
+    ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
+    : Promise.resolve([]);
+  const [day, openBefore, missedRolls, classOptions, readOnly] = await Promise.all([
     listDaySlots(academy.id, timezone, view.date, { role }),
-    showsPending
-      ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
-      : Promise.resolve([]),
-    // Falha sozinha: a seção diz que não carregou, e a chamada de hoje continua.
-    showsPending ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
+    isToday ? openRolls.then(emptySection) : loadSection(openRolls),
+    // Falha sozinha também hoje: a seção diz que não carregou, e a chamada do dia continua.
+    takesAttendance ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
     takesAttendance ? listClassOptions(academy.id) : Promise.resolve([]),
+    takesAttendance ? isAcademyReadOnly(academy.id) : false,
   ]);
+  const openSessions = openBefore.ok ? openBefore.value : [];
   const { slots, emptyReason } = day;
   const noClasses = takesAttendance && classOptions.length === 0;
   // Dia vazio: o texto diz o motivo certo. Horário cadastrado depois desta data não vale para ela.
@@ -141,25 +148,47 @@ export default async function AttendancePage({
 
   const highlight = dayHighlight({
     slots,
-    openSessions: openSessions.length,
-    missedRolls: missedRolls?.ok === false ? null : (missedRolls?.value.length ?? 0),
-    isToday: view.date === today,
+    openSessions: openSessions.filter((item) => item.sessionDate !== view.date).length,
+    // Sem uma das duas leituras, não dá para dizer que está em dia.
+    missed: openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
+    isToday,
     takesAttendance,
+    readOnly,
     now: new Date(),
   });
+  /** Uma seção da tela de hoje, a partir de qualquer dia. */
+  const onToday = (anchor: string) => `${isToday ? "" : attendancePath(slug)}#${anchor}`;
   const highlightAction =
     highlight?.action?.kind === "openSessions" ? (
-      <HighlightLink href={`#${OPEN_SESSIONS_ANCHOR}`}>Ver as chamadas</HighlightLink>
+      <HighlightLink href={onToday(OPEN_SESSIONS_ANCHOR)}>Ver as chamadas</HighlightLink>
     ) : highlight?.action?.kind === "missedRolls" ? (
-      <HighlightLink href={`#${MISSED_ROLLS_ANCHOR}`}>
+      <HighlightLink href={onToday(MISSED_ROLLS_ANCHOR)}>
         {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
       </HighlightLink>
+    ) : highlight?.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+      <DaySlotOpenForm
+        slug={slug}
+        classId={highlight.action.slot.classId}
+        scheduleId={highlight.action.slot.scheduleId}
+        sessionDate={highlight.action.slot.date}
+        context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
+        tone="highlight"
+      />
     ) : highlight?.action?.kind === "continue" ? (
       <HighlightLink href={rollPath(slug, highlight.action.sessionId)}>
         Continuar chamada<span className="sr-only">: {highlight.action.context}</span>
       </HighlightLink>
     ) : null;
   const extraSession = takesAttendance && classOptions.length > 0;
+  // Sem dizer o prazo do professor, a dica mandava escolher um dia que o banco recusa.
+  const extraDateHint = managesClasses ? (
+    `Hoje ou até ${ATTENDANCE_LOOKBACK_DAYS} dias atrás.`
+  ) : (
+    <>
+      Hoje ou até {CORRECTION_WINDOW_HOURS} horas depois do fim da aula.
+      <WritableOnly> Passou disso, peça ao dono ou a um administrador.</WritableOnly>
+    </>
+  );
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -240,7 +269,7 @@ export default async function AttendancePage({
       ) : null}
 
       {/* Chamada aberta de outro dia vem antes do dia: num dia cheio, ficaria escondida no fim. */}
-      {openSessions.length > 0 ? (
+      {isToday && openSessions.length > 0 ? (
         <section
           id={OPEN_SESSIONS_ANCHOR}
           aria-labelledby="open-sessions-title"
@@ -294,7 +323,9 @@ export default async function AttendancePage({
 
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
           trazem até aqui. */}
-      {missedRolls ? <MissedRolls slug={slug} today={today} result={missedRolls} /> : null}
+      {missedRolls && isToday ? (
+        <MissedRolls slug={slug} today={today} result={missedRolls} />
+      ) : null}
 
       {extraSession ? (
         <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">
@@ -313,6 +344,7 @@ export default async function AttendancePage({
               classes={classOptions}
               defaultDate={view.date}
               bounds={view.bounds}
+              dateHint={extraDateHint}
             />
           </CardContent>
         </Card>

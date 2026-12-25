@@ -39,9 +39,11 @@ vi.mock("@/lib/data/students", () => ({
 const { skipMissedRollAction } = await import("@/features/attendance/actions");
 
 /** O horário da grade, com a aula do dia nesta situação (null: ninguém abriu a chamada). */
-const slot = (status: string | null) => ({
+const slot = (status: string | null, offGrid = false) => ({
   className: "Infantil",
   startTime: "07:00",
+  durationMinutes: 75,
+  offGrid,
   session: status ? { id: SESSION_ID, status } : null,
 });
 
@@ -102,6 +104,27 @@ describe("registrar que não houve aula", () => {
         },
       ],
       ["cancel_session", { p_session_id: SESSION_ID, p_reason: "Feriado municipal" }],
+    ]);
+  });
+
+  it("o horário que já saiu da grade abre como aula extra, com a hora e a duração do banco, e não as do pedido", async () => {
+    mocks.slot.mockResolvedValue(slot(null, true));
+    expect(await skip({ startTime: "05:00", durationMinutes: "300" })).toMatchObject({
+      status: "success",
+      message: expect.stringContaining("em 23/12/2026, às 07:00. Para desfazer"),
+    });
+    expect(mocks.rpc.mock.calls).toEqual([
+      [
+        "open_session",
+        {
+          p_class_id: CLASS_ID,
+          p_schedule_id: null,
+          p_session_date: "2026-12-23",
+          p_start_time: "07:00",
+          p_duration_minutes: 75,
+        },
+      ],
+      ["cancel_session", { p_session_id: SESSION_ID, p_reason: "Feriado" }],
     ]);
   });
 

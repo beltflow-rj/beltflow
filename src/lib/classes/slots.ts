@@ -4,6 +4,7 @@ import {
   formatTimeHHMM,
   formatTimeInZone,
   isCalendarDate,
+  minutesOfDay,
   sessionEndsAt,
   type SessionStatus,
   weekdayOf,
@@ -148,7 +149,7 @@ export type DayScheduleInput = {
   createdOn?: string;
   /** Quando o horário entrou na grade pela primeira vez (timestamptz). */
   createdAt: string;
-  /** A última mudança dele (timestamptz): entrou, saiu, voltou ou trocou de duração. */
+  /** A última mudança dele (timestamptz): entrou, voltou ou trocou de duração; no inativo, a hora em que saiu. */
   updatedAt: string;
 };
 
@@ -264,14 +265,54 @@ const apart = (a: { startsAt: string }, b: { startsAt: string }) =>
   Math.abs(Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
 /**
+ * O horário estava na grade neste instante? Fora dela, save_class não mexe mais na linha: o `updatedAt` de um horário
+ * inativo é a hora em que ele saiu.
+ */
+const inGridAt = (row: DayScheduleInput, instant: Date) =>
+  new Date(row.createdAt) < instant && (row.active || new Date(row.updatedAt) > instant);
+
+/** Quando o horário entrou na grade, até onde dá para saber: ao sair, perde-se a hora em que ele tinha voltado. */
+const enteredAt = (row: DayScheduleInput) => Date.parse(row.active ? row.updatedAt : row.createdAt);
+
+/**
+ * O horário que entrou no lugar deste, que saiu: a mesma aula, que mudou de hora. save_class carimba com o mesmo
+ * instante quem sai e quem entra na mesma gravação; de dois que entraram, vale o mais próximo. O que só voltou à grade
+ * já existia antes deste; senão, eram duas aulas, e a que ficou mudou de duração.
+ */
+function successorOf(
+  old: DayScheduleInput,
+  rows: readonly DayScheduleInput[],
+): DayScheduleInput | undefined {
+  if (old.active) return undefined;
+  const left = Date.parse(old.updatedAt);
+  const gap = (row: DayScheduleInput) =>
+    Math.abs(minutesOfDay(row.startsAt) - minutesOfDay(old.startsAt));
+  return rows
+    .filter(
+      (row) =>
+        row.classId === old.classId &&
+        row.weekday === old.weekday &&
+        (Date.parse(row.createdAt) === left ||
+          (row.active &&
+            Date.parse(row.updatedAt) === left &&
+            Date.parse(row.createdAt) < Date.parse(old.createdAt))),
+    )
+    .sort((a, b) => gap(a) - gap(b))[0];
+}
+
+/**
  * Aulas da grade em que ninguém abriu a chamada, de `from` a `to` (inclusive), da mais recente para a mais
- * antiga: as "Não aberta" que mergeDaySlots daria em cada dia, com uma leitura só da grade e das aulas. Aqui a
- * tela afirma que ninguém fez a chamada, e a grade só diz como está hoje. Por isso também ficam de fora:
- * - o horário que entrou na grade depois do fim da aula daquele dia;
- * - o que mudou na grade depois de a turma abrir, no mesmo dia, a chamada de um horário que já saiu dela: é a
- *   mesma aula, em outra hora. Cada chamada dessas vale por um horário só, o mais próximo.
- * Limite: o horário que saiu e voltou (ou a turma arquivada e devolvida) sem nenhuma chamada no período aparece,
- * porque a grade não guarda quando ele esteve fora.
+ * antiga: as "Não aberta" de mergeDaySlots, com uma leitura só da grade e das aulas, mas com a grade como ela estava no
+ * fim de cada aula, e não como está hoje. Por isso `schedules` traz também os horários que saíram: a aula esquecida
+ * continua aqui quando a turma muda de hora.
+ *
+ * A turma que mudou de hora teve uma aula só naquele dia:
+ * - quem entrou no lugar de um horário daquele dia (successorOf) não é outra aula, e quem só voltou não estava na grade
+ *   enquanto o outro estava no lugar dele;
+ * - a chamada aberta num horário vale por outro, o mais próximo, quando o dela saiu da grade e este só entrou depois de
+ *   ela ser aberta, ou quando este saiu e o dela entrou no lugar.
+ * Limite: a grade não guarda quando esteve fora o horário tirado e devolvido sem outro no lugar, nem a turma
+ * arquivada e devolvida. Nesses dias, sem nenhuma chamada, eles aparecem.
  */
 export function missedRollSlots(input: {
   from: string;
@@ -281,24 +322,41 @@ export function missedRollSlots(input: {
   schedules: readonly DayScheduleInput[];
 }): MergedSlot[] {
   const { from, to, ...day } = input;
-  const grid = new Map(day.schedules.filter((s) => s.active).map((s) => [s.id, s]));
-  // A "Não aberta" sempre vem de um horário ativo da grade.
-  const rowOf = (slot: MergedSlot) => grid.get(slot.scheduleId!)!;
+  const rows = new Map(day.schedules.map((row) => [row.id, row]));
+  const successors = new Map(
+    day.schedules.map((row) => [row.id, successorOf(row, day.schedules)] as const),
+  );
+  // A "Não aberta" sempre vem de um horário da grade.
+  const rowOf = (slot: MergedSlot) => rows.get(slot.scheduleId!)!;
   const slots: MergedSlot[] = [];
   for (let isoDate = from; isoDate <= to; isoDate = addDaysIso(isoDate, 1)) {
-    let missed = mergeDaySlots({ ...day, isoDate }).filter(
-      (slot) =>
-        slot.session === null &&
-        new Date(rowOf(slot).createdAt) < sessionEndsAt(slot.startsAt, slot.durationMinutes),
+    const weekday = weekdayOf(isoDate);
+    const today = day.schedules.filter((row) => row.weekday === weekday);
+    const endOf = (row: DayScheduleInput) =>
+      sessionEndsAt(zonedInstant(isoDate, row.startsAt, day.timeZone), row.durationMinutes);
+    const moved = new Set<string>();
+    for (const old of today) {
+      const next = successors.get(old.id);
+      if (next && (inGridAt(old, endOf(old)) || inGridAt(old, endOf(next)))) moved.add(next.id);
+    }
+    const schedules = today
+      .filter((row) => inGridAt(row, endOf(row)) && !moved.has(row.id))
+      .map((row) => ({ ...row, active: true }));
+    let missed = mergeDaySlots({ ...day, isoDate, schedules }).filter(
+      (slot) => slot.session === null,
     );
     for (const roll of day.sessions) {
-      if (roll.sessionDate !== isoDate || !roll.scheduleId || grid.has(roll.scheduleId)) continue;
+      if (roll.sessionDate !== isoDate || !roll.scheduleId) continue;
+      const left = !rows.get(roll.scheduleId)?.active;
       const [same] = missed
-        .filter(
-          (slot) =>
+        .filter((slot) => {
+          const row = rowOf(slot);
+          return (
             slot.classId === roll.classId &&
-            new Date(rowOf(slot).updatedAt) > new Date(roll.createdAt),
-        )
+            ((left && enteredAt(row) > Date.parse(roll.createdAt)) ||
+              successors.get(row.id)?.id === roll.scheduleId)
+          );
+        })
         .sort((a, b) => apart(a, roll) - apart(b, roll));
       missed = missed.filter((slot) => slot !== same);
     }
