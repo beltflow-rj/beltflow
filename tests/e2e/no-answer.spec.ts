@@ -29,7 +29,7 @@ async function holdNext(page: Page, count = 1) {
   const held: Route[] = [];
   let left = count;
   await page.route("**/*", (route) => {
-    if (left === 0 || !isAction(route)) return route.continue();
+    if (left === 0 || !isAction(route)) return route.fallback();
     left -= 1;
     held.push(route);
   });
@@ -42,6 +42,22 @@ async function holdNext(page: Page, count = 1) {
         await arrived;
       }
     },
+  };
+}
+
+/**
+ * Turmas não chega ao navegador antes da hora. O Next busca adiantado o começo de cada página do menu (o esqueleto,
+ * loading.tsx): se ele chega antes de a internet cair, o toque no menu já troca de página, e não há ida presa.
+ */
+async function holdClasses(page: Page) {
+  const pages: Route[] = [];
+  let held = true;
+  await page.route(/\/classes(\?|$)/, (route) =>
+    held ? void pages.push(route) : route.fallback(),
+  );
+  return async () => {
+    held = false;
+    for (const route of pages.splice(0)) await route.continue();
   };
 }
 
@@ -148,6 +164,54 @@ test("sem internet nenhuma: a página pedida não chega, e o envio seguinte sai 
   await expect(page.getByRole("status").filter({ hasText: "Configurações salvas." })).toBeVisible();
   expect(await city()).toBe("Santos");
   await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
+});
+
+test("sem internet nenhuma, e o menu tocado durante a espera: a tela volta com o digitado, e o menu abre quando ela volta", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await holdClasses(page);
+  const { save, city, field, slug } = await openSettings(page);
+  let dead = true;
+  await page.route("**/*", (route) => (dead ? undefined : route.continue()));
+  await field.fill("Santos");
+  await save.click();
+  await expect(page.getByRole("button", { name: "Salvando…" })).toBeVisible();
+  const menu = await openAppMenu(page);
+  await menu.getByRole("link", { name: "Turmas" }).click();
+  await page.clock.fastForward(45_000);
+  await expect(alert(page)).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(field).toHaveValue("Santos");
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
+
+  // A internet volta: a mesma página do menu abre, e o que ficou preso não foi gravado por fora.
+  dead = false;
+  if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+  await (await openAppMenu(page)).getByRole("link", { name: "Turmas" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/classes$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Turmas" })).toBeVisible();
+  expect(await city()).toBeNull();
+});
+
+test("a página pedida demora, e chega depois do limite do envio: a ida vale", async ({ page }) => {
+  await page.clock.install();
+  const arrive = await holdClasses(page);
+  const { save, slug } = await openSettings(page);
+  await holdNext(page);
+  await save.click();
+  await expect(page.getByRole("button", { name: "Salvando…" })).toBeVisible();
+  await page.clock.fastForward(20_000);
+  const menu = await openAppMenu(page);
+  await menu.getByRole("link", { name: "Turmas" }).click();
+  await page.clock.fastForward(20_000);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
+  await arrive();
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/classes$`));
+  await page.clock.fastForward(60_000);
+  await expect(page).toHaveURL(new RegExp(`/app/${slug}/classes$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Turmas" })).toBeVisible();
 });
 
 test("anular um plano sem resposta, e ele tinha sido anulado: ao fechar, o foco vai para Plano atual", async ({

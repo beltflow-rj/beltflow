@@ -137,6 +137,67 @@ describe("a pessoa já tocou no menu", () => {
   });
 });
 
+describe("a página pedida também tem prazo", () => {
+  const STUDENTS = "https://app.test/app/a/students";
+
+  it("ela não chega: 30 segundos depois de pedida, a ida é desfeita, e a tela volta", async () => {
+    void answerWithin(slow().run, ANSWER_LIMIT_MS).catch(() => {});
+    await pass(20_000);
+    noteNavigation("/app/a/students");
+    await pass(29_999);
+    expect(release).not.toHaveBeenCalled();
+    await pass(1);
+    expect(release.mock.calls).toEqual([[null, "", PAGE]]);
+  });
+
+  it("o envio teve resposta, e a página não chega: a tela também não fica presa", async () => {
+    const save = slow();
+    void answerWithin(save.run, ANSWER_LIMIT_MS);
+    noteNavigation("/app/a/students");
+    save.answer("salvo");
+    await pass(29_999);
+    expect(release).not.toHaveBeenCalled();
+    await pass(1);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("ela já tinha chegado, e só esperava o envio terminar: a ida vale", async () => {
+    void answerWithin(slow().run, 2 * ANSWER_LIMIT_MS).catch(() => {});
+    noteNavigation("/app/a/students");
+    // O prazo dela vence no meio da espera: até o envio terminar, o endereço não diz se ela chegou.
+    await pass(2 * ANSWER_LIMIT_MS);
+    expect(release).not.toHaveBeenCalled();
+    await pass(4_000);
+    window.location.href = STUDENTS;
+    await pass(5 * ANSWER_LIMIT_MS);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it("sem envio nenhum, uma ida demorada não é desfeita", async () => {
+    noteNavigation("/app/a/students");
+    await pass(5 * ANSWER_LIMIT_MS);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it("vale também para quem corta sozinho, como fechar a chamada", async () => {
+    const roll = slow();
+    void answerWithin(roll.run, null);
+    noteNavigation("/app/a/students");
+    await pass(40_000);
+    expect(release).not.toHaveBeenCalled();
+    roll.answer("sem resposta");
+    await pass(5_000);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("a página pedida é a mesma em que a pessoa está: também não prende", async () => {
+    void answerWithin(slow().run, ANSWER_LIMIT_MS).catch(() => {});
+    noteNavigation("/app/a/settings");
+    await pass(ANSWER_LIMIT_MS + 5_000);
+    expect(release).toHaveBeenCalledOnce();
+  });
+});
+
 describe("quem demora de verdade", () => {
   it("o que sobe ganha tempo: 3 MB são mais 98 segundos, e as linhas da planilha contam", async () => {
     const form = new FormData();
