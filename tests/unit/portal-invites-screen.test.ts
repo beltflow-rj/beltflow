@@ -520,6 +520,9 @@ describe("quem falta conferir e quem falta convidar", () => {
       expect(groupOf("Caio")).toBe("Falta convidar 0");
       const details = box.all().find((e) => e.localName === "details")!;
       expect(details.textContent).toContain("Ana");
+      // De volta à lista, a Bia também não anda quando a outra pessoa a confere.
+      await show([inside("Ana"), card("Bia"), inside("Caio")]);
+      expect(groupOf("Bia")).toBe("Falta conferir 0");
     });
   });
 });

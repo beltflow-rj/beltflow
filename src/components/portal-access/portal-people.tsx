@@ -585,11 +585,15 @@ export function PortalInvites({
 }) {
   const people = useLastLoaded(cards);
   const [held, setHeld] = useState<Record<string, { group: PortalGroup; touched?: true }>>({});
-  const unseen = people?.filter((card) => !held[card.key]) ?? [];
-  if (unseen.length > 0)
+  // Quem já tinha entrado e perdeu o acesso aparece de novo, no grupo do que falta agora.
+  const appeared = (people ?? []).filter(({ key, situation }) => {
+    const before = held[key]?.group;
+    return !before || (hasEntered(before) && !hasEntered(portalGroup(situation)));
+  });
+  if (appeared.length > 0)
     setHeld((all) => ({
       ...all,
-      ...Object.fromEntries(unseen.map((c) => [c.key, { group: portalGroup(c.situation) }])),
+      ...Object.fromEntries(appeared.map((c) => [c.key, { group: portalGroup(c.situation) }])),
     }));
   const { links } = usePortalLinks();
   const loose = links.filter(
@@ -600,8 +604,7 @@ export function PortalInvites({
   const groupOf = (card: PortalCard): PortalGroup => {
     const now = portalGroup(card.situation);
     const { group, touched } = held[card.key] ?? { group: now };
-    if (now === "waiting") return now;
-    return touched || !(hasEntered(now) || hasEntered(group)) ? group : now;
+    return now === "waiting" || (now === "in" && !touched) ? now : group;
   };
   // Pessoas, como no resumo e na pílula da turma: quem treina e é responsável tem dois cartões.
   const count = (group: PortalGroup) =>
