@@ -737,11 +737,33 @@ describe("telefone com +55 numa linha com outro erro (ensaio, abuso-3)", () => {
 });
 
 describe("telefone com ramal ou texto junto (Sprint 16)", () => {
-  it("dígito depois de letra: vai como veio, porque juntar o ramal daria outro número", () => {
+  it("letra entre dígitos: vai como veio, porque juntar o ramal daria outro número", () => {
     // 21333344442 tem 11 dígitos: o banco aceitaria.
     expect(normalizeImportPhone(" (21) 3333-4444 ramal 2 ")).toBe("(21) 3333-4444 ramal 2");
-    for (const phone of ["2133334444 R.12", "(21) 3333-4444 ramal\n2", "(21) 3333-4444 após as 18"])
+    for (const phone of [
+      "2133334444 R.12",
+      "(21) 3333-4444 ramal\n2",
+      "(21) 3333-4444 após as 18",
+      "WhatsApp: (21) 3333-4444 ramal 2",
+      "(0xx21) 3333-4444 ramal 2",
+      // O 0xx é o do começo: aqui o zero é o último dígito do número.
+      "(21) 3333-4440 xx2",
+    ])
       expect(normalizeImportPhone(phone)).toBe(phone);
+  });
+
+  it("o 0xx e o texto antes do número não mudam qual é", () => {
+    for (const phone of [
+      "(0xx21) 99999-0001",
+      "0XX21 99999-0001",
+      "0 xx 21 99999-0001",
+      "(0xx) 21 99999-0001",
+      "0xx (21) 99999-0001 Ana",
+      "WhatsApp: (21) 99999-0001",
+      "mãe 21 99999-0001",
+      "Cel. (0xx21) 99999-0001",
+    ])
+      expect(normalizeImportPhone(phone), phone).toBe("21999990001");
   });
 
   it("texto depois do número inteiro, espaço e pontuação continuam passando", () => {

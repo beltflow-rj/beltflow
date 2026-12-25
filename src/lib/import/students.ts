@@ -570,17 +570,20 @@ export function normalizeImportDueDay(value: string): number | string | null {
   return isCalendarDay(date) ? Number(date.slice(8)) : text;
 }
 
-/** Dígito depois de letra: "(21) 3333-4444 ramal 2". Em "(21) 99999-0001 Ana", o número está inteiro. */
-const DIGIT_AFTER_LETTER = /\p{L}.*\d/su;
+/** Letra entre dígitos: "(21) 3333-4444 ramal 2". Em "WhatsApp: (21) 99999-0001 Ana", o número está inteiro. */
+const LETTER_BETWEEN_DIGITS = /\d[^\d\p{L}]*\p{L}\D*\d/u;
+/** A discagem de longa distância no começo, "(0xx21)": os xis não são um ramal. */
+const LONG_DISTANCE = /^(\D*)0\s*xx/i;
 
 /**
  * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
- * veio. Com dígito depois de letra também: juntar o ramal daria outro número, que o banco aceitaria.
+ * veio. Com letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria.
  */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
-  const digits = phoneDigits(text);
-  return digits === "" || DIGIT_AFTER_LETTER.test(text) ? text : digits;
+  const number = text.replace(LONG_DISTANCE, "$1");
+  const digits = phoneDigits(number);
+  return digits === "" || LETTER_BETWEEN_DIGITS.test(number) ? text : digits;
 }
 
 /** Uma linha da planilha, já normalizada, com todos os campos ligados. */
@@ -1028,7 +1031,7 @@ export function importRowProblems(row: ImportRow, today: string | null = null): 
   if (phone !== "" && !PHONE.test(phone))
     problems.push({
       key: "import_phone_invalid",
-      message: DIGIT_AFTER_LETTER.test(phone)
+      message: LETTER_BETWEEN_DIGITS.test(phone)
         ? "Telefone com ramal ou texto junto: deixe só o número, com DDD."
         : translateDbError({ message: "import_phone_invalid" }),
     });
@@ -1113,7 +1116,7 @@ function guardianProblems(row: ImportRow): RowProblem[] {
   if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
   if (phone !== "" && !PHONE.test(phone))
     messages.push(
-      DIGIT_AFTER_LETTER.test(phone)
+      LETTER_BETWEEN_DIGITS.test(phone)
         ? "Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD."
         : "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
     );
