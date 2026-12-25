@@ -59,7 +59,10 @@ vi.mock("@/features/finance/actions", () => ({
   endSubscriptionAction: lost,
   voidSubscriptionAction: lost,
   correctSubscriptionEndAction: lost,
-  cancelInvoiceAction: async () => ({ status: "error", message: "Já está paga." }),
+  cancelInvoiceAction: async () => {
+    if (server.script[0] === "hang-lose") return lost();
+    return { status: "error", message: "Já está paga." };
+  },
   generateInvoicesAction: async (_slug: string, _prev: unknown, fd: FormData) => {
     server.generated.push(fd.getAll("cancelledInvoice") as string[]);
     if (server.stale) return { status: "error", message: "A lista mudou." };
@@ -308,6 +311,21 @@ describe.each(CASES)("pagamento: $name", ({ node, open, close, closesWhilePendin
     },
   );
 });
+
+it.each(["Registrar pagamento", "Cancelar mensalidade"])(
+  "na lista, %s: fechada pelo Esc repetido no meio do envio, a resposta que se perde atualiza a tela",
+  async (open) => {
+    server.script = ["hang-lose"];
+    await mount(CASES[1]?.node());
+    await click(open);
+    await send({ requestId: requestId() ?? "", amount: "50,00", reason: "Trancou" });
+    const dialog = box.all().find((e) => e.localName === "dialog" && e.textContent !== "");
+    await act(async () => props(dialog).onClose());
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await act(async () => server.release?.());
+    expect(nav.refresh).toHaveBeenCalledOnce();
+  },
+);
 
 it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async () => {
   await mount(
