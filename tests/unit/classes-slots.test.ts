@@ -583,6 +583,8 @@ describe("missedRollSlots (aulas da grade sem chamada)", () => {
           expect(list([[on(at), { "17:30": 60 }]]), at).toEqual(["17:30"]);
         }
         expect(list([["2026-12-19 00:00", { "17:30": 60 }]])).toEqual([]);
+        const midnight = "2026-12-19T03:00:00+00:00";
+        expect(onFriday([], [schedule({ createdAt: midnight, updatedAt: midnight })])).toEqual([]);
         // Mais uma aula numa turma que já tem a dela feita: são duas, sem dúvida nenhuma.
         const second: Saves = [
           [OLD, { "07:00": 60 }],
@@ -601,7 +603,7 @@ describe("missedRollSlots (aulas da grade sem chamada)", () => {
         expect(list([...wrong, [on("21:05"), {}]])).toEqual([]);
         // Mudou, ou saiu, no outro dia.
         expect(list([...wrong, [SATURDAY, { "18:00": 60 }]])).toEqual(["17:30"]);
-        expect(list([...wrong, [SATURDAY, {}]])).toEqual(["17:30"]);
+        expect(list([...wrong, ["2026-12-19 00:00", {}]])).toEqual(["17:30"]);
       });
 
       it("a que é continuação de outra não conta duas vezes; se os carimbos não dizem, avisa", () => {
