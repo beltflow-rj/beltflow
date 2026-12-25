@@ -218,33 +218,6 @@ export async function isFollowedByGuardian(academyId: string, studentId: string)
   return (data ?? []).length > 0;
 }
 
-/**
- * Ids dos alunos desta academia com convite do portal pendente e ainda válido (sem aceite, sem
- * revogação e sem vencer), para o filtro "Acesso ao portal" da lista de alunos. O convite vencido
- * não conta como pendente (na lista, o aluno fica em "Sem acesso"; a ficha mostra "Convite
- * vencido"). Vazio para quem não vê a situação (a RLS devolve zero linhas).
- */
-export async function listPendingPortalStudentIds(
-  academyId: string,
-  now: Date = new Date(),
-): Promise<string[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("portal_invitations")
-    .select("student_id")
-    .eq("academy_id", academyId)
-    .eq("kind", "student")
-    .is("accepted_at", null)
-    .is("revoked_at", null)
-    .gt("expires_at", now.toISOString());
-  if (error) throw new Error("Falha ao carregar o acesso ao portal.");
-  return [
-    ...new Set(
-      (data ?? []).map((r) => r.student_id).filter((id): id is string => id !== null && isUuid(id)),
-    ),
-  ];
-}
-
 // ---------------------------------------------------------------------------------------------
 // Sprint 16 — Alunos → Convidar para o portal. Quem chama já conferiu o papel (dono e administrador);
 // a RLS só entrega a própria academia.

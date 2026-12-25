@@ -178,6 +178,22 @@ export function expireInvitation(academyId: string, id: string) {
   );
 }
 
+/**
+ * Uma turma grande de adultos, os `invited` primeiros com o convite aberto. Direto no banco: pela API seriam 30 convites
+ * por hora. O endereço do convite não serve a ninguém.
+ */
+export function manyAdults(academyId: string, { invited, others }: Record<string, number>) {
+  psql(
+    `insert into public.students (academy_id, full_name, search_name, birth_date, email, status, registration_number, enrolled_on, data_notice_version)
+     select '${academyId}', 'Aluno Convidado ' || n, 'aluno convidado ' || n, date '1990-01-01',
+            'convidado-' || n || '-${academyId}@beltflow.test', 'active', 1000 + n, current_date, 'v1'
+     from generate_series(1, ${invited! + others!}) n;
+     insert into public.portal_invitations (academy_id, kind, student_id, email, token_hash)
+     select academy_id, 'student', id, email, encode(sha256(id::text::bytea), 'hex')
+     from public.students where academy_id = '${academyId}' and registration_number between 1001 and ${1000 + invited!};`,
+  );
+}
+
 /** Quais filhos o responsável tem com o vínculo conferido. */
 export async function verifiedChildren(owner: Client, guardianId: string): Promise<string[]> {
   const rows = ok(

@@ -32,7 +32,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { requireAcademy } from "@/lib/data/academies";
 import { getStudentBelts } from "@/lib/data/graduation";
-import { listPendingPortalStudentIds } from "@/lib/data/portal-access";
 import { getAcademySettings, listStudents } from "@/lib/data/students";
 import { displayBelt } from "@/lib/graduation/display-belt";
 import { can } from "@/lib/permissions/roles";
@@ -129,9 +128,6 @@ export default async function StudentsPage({
 
   // A faixa atual (student_belts, todos os papéis) falha sozinha: sem ela, a lista mostra a
   // faixa declarada, com o rótulo "declarada" e um aviso.
-  // Pendente e sem acesso dependem dos convites pendentes: só busca com o filtro em uso.
-  const pendingIds =
-    portal && portal !== "active" ? await listPendingPortalStudentIds(academy.id) : [];
   const today = todayIn(settings.timezone);
   const [result, belts] = await Promise.all([
     listStudents(academy.id, {
@@ -140,7 +136,7 @@ export default async function StudentsPage({
       page,
       archived,
       portal: portal
-        ? { state: portal, pendingIds, adultBornUntil: adultBornUntil(today) }
+        ? { state: portal, now: new Date().toISOString(), adultBornUntil: adultBornUntil(today) }
         : undefined,
     }),
     loadSection(getStudentBelts(academy.id)),

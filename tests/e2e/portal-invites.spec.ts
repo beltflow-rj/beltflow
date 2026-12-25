@@ -34,6 +34,7 @@ import {
   inviteByApi,
   invitesUrl,
   looseLink,
+  manyAdults,
   ok,
   personCard,
   press,
@@ -739,6 +740,20 @@ test.describe("regras da tela", () => {
     } finally {
       await phone.close();
     }
+  });
+
+  test("com mais de 200 convites abertos, os filtros de Alunos continuam abrindo", async ({
+    page,
+  }) => {
+    const academy = await createInviteAcademy(uniqueSuffix());
+    manyAdults(academy.academyId, { invited: 230, others: 3 });
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    const count = (state: string) => page.goto(`/app/${academy.slug}/students?portal=${state}`);
+    // Antes, o endereço da leitura levava o id de cada convidado, e a tela não abria.
+    await count("pending");
+    await expect(page.getByText("230 alunos, acesso ao portal: convite pendente")).toBeVisible();
+    await count("none");
+    await expect(page.getByText("3 alunos, acesso ao portal: sem acesso")).toBeVisible();
   });
 
   test("só dono e administrador; na lista, sem acesso é adulto; suspensa, só o aviso", async ({

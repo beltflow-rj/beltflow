@@ -24,7 +24,7 @@ function builder(table: string) {
   const query: Record<string, unknown> = {};
   for (const op of [
     ...["select", "eq", "in", "order", "limit", "maybeSingle"],
-    ...["is", "not", "lte", "range"],
+    ...["is", "not", "lte", "gt", "range"],
   ])
     query[op] = (...args: unknown[]) => {
       call.ops.push([op, ...args]);
@@ -221,30 +221,44 @@ describe("a ficha como está agora", () => {
 });
 
 describe("filtro Acesso ao portal da lista", () => {
-  const filter = { pendingIds: [STUDENT], adultBornUntil: "2008-12-24" };
+  const filter = { now: "2026-12-24T12:00:00.000Z", adultBornUntil: "2008-12-24" };
   const ops = async (state: "none" | "pending" | "active") => {
     db.calls = [];
     await dal.listStudents(ACADEMY, { portal: { state, ...filter } });
-    return db.calls[0]!.ops.filter(([op]) => ["is", "not", "in", "lte"].includes(op));
+    // Uma leitura só, e nenhum id no endereço: com a lista de convidados nele, uns 200 já não abriam.
+    expect(db.calls).toHaveLength(1);
+    return db.calls[0]!.ops.filter(([op]) => ["is", "not", "in", "lte", "gt"].includes(op));
   };
+  const columns = () => db.calls[0]!.ops.find(([op]) => op === "select")![1];
   const live = ["is", "archived_at", null];
+  /** Convite aberto: sem aceite, sem revogação e sem vencer. */
+  const openInvite = [
+    ["is", "invite.accepted_at", null],
+    ["is", "invite.revoked_at", null],
+    ["gt", "invite.expires_at", filter.now],
+  ];
 
-  it("sem acesso traz só quem já tem 18 anos: criança não tem conta", async () => {
+  it("sem acesso traz só quem já tem 18 anos, e não tem convite aberto: criança não tem conta", async () => {
     expect(await ops("none")).toEqual([
       live,
       ["is", "profile_id", null],
+      ...openInvite,
+      ["is", "invite", null],
       ["lte", "birth_date", "2008-12-24"],
-      ["not", "id", "in", `(${STUDENT})`],
     ]);
+    expect(columns()).toMatch(/, invite:portal_invitations\(id\)$/);
   });
 
   it("os outros dois continuam pela conta e pelo convite", async () => {
     expect(await ops("active")).toEqual([live, ["not", "profile_id", "is", null]]);
+    expect(columns()).not.toContain("portal_invitations");
     expect(await ops("pending")).toEqual([
       live,
       ["is", "profile_id", null],
-      ["in", "id", [STUDENT]],
+      ...openInvite,
+      ["not", "invite", "is", null],
     ]);
+    expect(columns()).toMatch(/, invite:portal_invitations\(id\)$/);
   });
 });
 
