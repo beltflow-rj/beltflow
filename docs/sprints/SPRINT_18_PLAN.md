@@ -13,7 +13,8 @@ As Sprints 15 a 17 fecharam o caminho da primeira chamada à primeira cobrança.
 4. **Tela que não prende.** Sem resposta em 30 segundos, o formulário volta e diz o que fazer. Planilha, fotos e lotes, que demoram de verdade, têm o próprio limite.
 5. **Cada um com a sua conta.** Se outra pessoa entrou no aparelho, registrar e estornar pagamento, abrir chamada, aula extra e "Não houve aula" são recusados, com **Entrar de novo**, como já é ao fechar a chamada.
 6. **Alunos para completar.** A Visão geral do dono e do administrador diz quantos alunos Ativos estão sem turma ou sem plano, e leva a eles. Quem o professor matricula ficava sem plano até alguém abrir o Financeiro. Achado no uso da Sprint 17.
-7. **Sobras pequenas:** o Cancelar que ainda vale durante o envio em Ações, Campeonatos e Interessados; a pergunta a mais depois de **Marcar todos presentes** com leitura perdida; a mensagem que não diz de que turma fala; e a frase das aspas na planilha.
+7. **A busca do Financeiro também acha pelo responsável,** como a tela de vários pagamentos já faz.
+8. **Sobras pequenas:** o Cancelar que ainda vale durante o envio em Ações, Campeonatos e Interessados; a pergunta a mais depois de **Marcar todos presentes** com leitura perdida; a mensagem que não diz de que turma fala; e a frase das aspas na planilha.
 
 **18b. O convite do portal vale 30 dias** (migration). O da equipe continua em 7. O link continua funcionando uma vez só, e só para quem confirma o e-mail do cadastro.
 
