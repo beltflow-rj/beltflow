@@ -21,7 +21,13 @@ function slot(over: Partial<DayHighlightSlot> & { className: string }): DayHighl
   };
 }
 
-const base = { openSessions: 0, isToday: true, takesAttendance: true, now: NOW };
+const base = {
+  openSessions: 0,
+  missedRolls: 0,
+  isToday: true,
+  takesAttendance: true,
+  now: NOW,
+};
 
 describe("dayHighlight", () => {
   it("dia sem aula: sem destaque (o estado vazio da lista fala por ele)", () => {
@@ -43,17 +49,41 @@ describe("dayHighlight", () => {
     ).toBeNull();
   });
 
+  const closed = (id: string) =>
+    slot({
+      className: id,
+      session: { id, status: "closed", cancelReason: null },
+      action: "review",
+    });
+
   it("tudo fechado: Chamada em dia, com o Beltinho em Oss", () => {
-    const closed = (id: string) =>
-      slot({
-        className: id,
-        session: { id, status: "closed", cancelReason: null },
-        action: "review",
-      });
     expect(dayHighlight({ ...base, slots: [closed("a"), closed("b")] })).toMatchObject({
       title: "Chamada em dia",
       description: "As 2 chamadas de hoje estão fechadas.",
       pose: "oss",
+      action: null,
+    });
+  });
+
+  it("hoje fechado e aulas de outros dias sem chamada: não está em dia, e leva à lista", () => {
+    expect(
+      dayHighlight({ ...base, slots: [closed("a"), closed("b")], missedRolls: 3 }),
+    ).toMatchObject({
+      title: "Chamadas de hoje fechadas",
+      description: "3 aulas de outros dias ficaram sem chamada.",
+      pose: "guarda",
+      action: { kind: "missedRolls", count: 3 },
+    });
+    expect(dayHighlight({ ...base, slots: [closed("a")], missedRolls: 1 })).toMatchObject({
+      title: "Chamada de hoje fechada",
+      description: "1 aula de outro dia ficou sem chamada.",
+    });
+  });
+
+  it("não deu para conferir os outros dias: fala só do dia, sem dizer que está em dia", () => {
+    expect(dayHighlight({ ...base, slots: [closed("a")], missedRolls: null })).toMatchObject({
+      title: "Chamada de hoje fechada",
+      description: "A chamada da aula de hoje está fechada.",
       action: null,
     });
   });

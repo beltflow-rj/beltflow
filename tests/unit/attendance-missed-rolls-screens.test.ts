@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   role: "owner",
   missed: vi.fn(),
   open: [] as unknown[],
+  slots: [] as unknown[],
   answer: { status: "idle" } as object,
 }));
 
@@ -43,7 +44,10 @@ vi.mock("@/lib/data/academies", () => ({
   }),
 }));
 vi.mock("@/lib/data/attendance", () => ({
-  listDaySlots: async () => ({ slots: [], emptyReason: "no_schedule" }),
+  listDaySlots: async () => ({
+    slots: mocks.slots,
+    emptyReason: mocks.slots.length === 0 ? "no_schedule" : null,
+  }),
   listOpenSessionsBefore: async () => mocks.open,
   listMissedRolls: mocks.missed,
 }));
@@ -173,6 +177,7 @@ describe("a página da Frequência", () => {
   beforeEach(() => {
     mocks.role = "owner";
     mocks.open = [];
+    mocks.slots = [];
     mocks.missed.mockReset();
     mocks.missed.mockResolvedValue([item()]);
   });
@@ -219,6 +224,47 @@ describe("a página da Frequência", () => {
     expect(text).toContain("Não foi possível carregar as aulas sem chamada agora.");
     expect(text).toContain("Nenhuma aula neste dia.");
     error.mockRestore();
+  });
+
+  it("com as chamadas de hoje fechadas, o destaque só diz que está em dia quando não falta nenhuma", async () => {
+    mocks.slots = [
+      {
+        key: "s1",
+        className: "Infantil",
+        date: today,
+        startTime: "07:00",
+        endTime: "08:00",
+        startsAt: `${today}T10:00:00+00:00`,
+        durationMinutes: 60,
+        instructor: null,
+        session: { id: "s1", status: "closed", cancelReason: null },
+        enrolledCount: 0,
+        counts: null,
+        action: "review",
+      },
+    ];
+    const LINK = /<a[^>]*href="#aulas-sem-chamada"[^>]*>Ver qual foi/;
+    const missing = await page();
+    expect(missing).not.toContain("Chamada em dia");
+    expect(textOf(missing)).toContain(
+      "Chamada de hoje fechada 1 aula de outro dia ficou sem chamada. Ver qual foi",
+    );
+    expect(missing).toMatch(LINK);
+
+    mocks.missed.mockResolvedValue([]);
+    expect(await page()).toContain("Chamada em dia");
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+    expect(await page()).not.toContain("Chamada em dia");
+    error.mockRestore();
+
+    // Quem não vê a lista não fica sabendo dela pelo destaque.
+    mocks.role = "financial";
+    mocks.missed.mockResolvedValue([item()]);
+    const financial = await page();
+    expect(financial).toContain("Chamada em dia");
+    expect(financial).not.toMatch(/sem chamada|sem-chamada/);
   });
 });
 
