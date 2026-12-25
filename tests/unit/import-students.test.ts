@@ -721,7 +721,7 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
   it("dígito depois de letra: vai como veio, porque juntar o ramal daria outro número", () => {
     // 21333344442 tem 11 dígitos: o banco aceitaria.
     expect(normalizeImportPhone(" (21) 3333-4444 ramal 2 ")).toBe("(21) 3333-4444 ramal 2");
-    for (const phone of ["2133334444 R.12", "(21) 3333-4444\nramal 2", "(21) 3333-4444 após as 18"])
+    for (const phone of ["2133334444 R.12", "(21) 3333-4444 ramal\n2", "(21) 3333-4444 após as 18"])
       expect(normalizeImportPhone(phone)).toBe(phone);
   });
 
