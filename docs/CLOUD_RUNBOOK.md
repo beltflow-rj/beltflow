@@ -184,9 +184,9 @@ Nenhum arquivo novo em `supabase/migrations/`. PR para o `develop`, PR do `devel
 3. **App:** Claude faz o merge.
 4. **Conferência.** Depois, `npx supabase unlink` e `npx supabase logout --yes`.
 
-**O teste barrou?** São duas publicações:
+**O teste barrou?** Se nenhuma tela da versão no ar usa o que mudou, basta a exceção: Claude escreve o motivo em `supabase/api-compat-exceptions.json`. Se usa, são duas publicações:
 1. **Primeiro acrescente.** O banco aceita o jeito novo sem largar o antigo: um parâmetro com valor padrão, ou uma função **com outro nome** (com o mesmo nome, a API pode recusar as duas). O app vai junto, já no jeito novo.
-2. **Sete dias depois, tire o velho,** em outra migration. O teste barra de novo, porque algo sumiu: Claude escreve a exceção em `supabase/api-compat-exceptions.json`, com a data e o motivo.
+2. **Sete dias depois, tire o velho,** em outra migration. O teste barra de novo, porque algo sumiu, e aí cabe a exceção, com a data.
 
 ### Caso 3: voltar atrás
 1. **O banco não volta.** A versão anterior funciona com ele se o PR passou no teste **sem exceção**. Na dúvida: `npm run db:api-compat -- origin/main~1 origin/main`. Quebra? Não volte: conserte, pelo caso 1 ou 2.
