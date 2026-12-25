@@ -15,6 +15,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
+  // Na chamada, os avisos esperam 3 segundos de lista parada: com os 5 do padrão, uma máquina lenta não chega.
+  expect: { timeout: 10_000 },
   use: {
     baseURL,
     locale: "pt-BR",
