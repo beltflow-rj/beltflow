@@ -13,7 +13,7 @@ import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { todayIn } from "@/lib/students/domain";
 
-export const metadata: Metadata = { title: "Cadastrar aluno" };
+export const metadata: Metadata = { title: "Novo aluno" };
 
 export default async function NewStudentPage({
   params,
@@ -41,7 +41,7 @@ export default async function NewStudentPage({
       </Link>
 
       <PageHeader
-        title="Cadastrar aluno"
+        title="Novo aluno"
         description="O número de matrícula é gerado automaticamente."
       />
 

@@ -161,6 +161,7 @@ describe("ficha e linha do tempo", () => {
     expect(has(ops("leads")[0]!, "eq", "academy_id", ACADEMY)).toBe(true);
     expect(has(ops("leads")[0]!, "eq", "id", LEAD)).toBe(true);
     expect(lead).toMatchObject({
+      interestClassId: CLASS,
       interestClassName: "Adulto noite",
       trialClassName: "Adulto noite",
       preferredPeriod: "evening",

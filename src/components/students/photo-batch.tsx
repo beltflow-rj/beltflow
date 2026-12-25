@@ -8,7 +8,6 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition } from "reac
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { SectionCard } from "@/components/app/section-card";
 import { StatusPill } from "@/components/app/status-pill";
-import { leavingTo } from "@/components/classes/leave-guard";
 import { FormMessage } from "@/components/forms/form-parts";
 import { ImportNote } from "@/components/import/import-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -34,6 +33,8 @@ import {
 } from "@/lib/students/photo-batch";
 import { shrinkPhoto } from "@/lib/students/shrink-photo";
 import { cn } from "@/lib/utils";
+
+import { useLeaveQuestion } from "./use-leave-question";
 
 // Sprint 11a — várias fotos de uma vez. As fotos são reduzidas no navegador assim que chegam (a original
 // não fica na memória) e vão uma de cada vez, pela mesma conferência da ficha. Uma falha não derruba o
@@ -133,22 +134,7 @@ export function PhotoBatch({ targets, upload, studentsHref, loginHref, maxBytes,
   const busy = preparing !== null || sending !== null;
   const open = rows.filter((row) => row.status !== "sent");
   const sentCount = rows.length - open.length;
-  useEffect(() => {
-    if (open.length === 0 && !busy) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    // Os links do app não passam pelo beforeunload. Captura na janela: roda antes do <Link> do Next.
-    const guardLinks = (event: MouseEvent) => {
-      if (!leavingTo(event) || window.confirm(LEAVE_QUESTION)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("beforeunload", warn);
-    window.addEventListener("click", guardLinks, true);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      window.removeEventListener("click", guardLinks, true);
-    };
-  }, [open.length, busy]);
+  useLeaveQuestion(open.length > 0 || busy, LEAVE_QUESTION);
 
   // O redirect do Next (sessão expirada) só é tratado durante a renderização.
   if (crash) throw crash.error;

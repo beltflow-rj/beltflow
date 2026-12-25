@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type Resolver, useForm, useWatch } from "react-hook-form";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { PlanFields, type PlanValues } from "@/components/finance/student/plan-fields";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
 import { type PlanOption, subscriptionDefaults } from "@/components/finance/student/view";
@@ -57,6 +58,7 @@ import {
   STUDENT_DATA,
   type StudentFormValues as Values,
 } from "./student-form-values";
+import { useLeaveQuestion } from "./use-leave-question";
 
 /** O que o cadastro oferece além dos dados do aluno, já pelo papel. Lista null: não carregou, e a tela diz. */
 export type EnrollmentSetup = {
@@ -67,7 +69,12 @@ export type EnrollmentSetup = {
   classes: EnrollmentClass[] | null;
   plans: PlanOption[] | null;
   defaultDueDay: number;
+  /** A turma que o interessado pediu, se ainda está ativa. Só informa: quem marca é a pessoa. */
+  requestedClass?: string | null;
 };
+
+/** Vale também sem resposta do servidor, quando o aluno pode ter entrado. */
+const LEAVE_QUESTION = "O cadastro ainda não terminou. Sair e perder o que foi digitado?";
 
 type Props = {
   mode: "create" | "edit";
@@ -158,6 +165,8 @@ export function StudentForm({
   const formRef = useRef<HTMLFormElement>(null);
   /** O último envio, guardado só aqui: sem resposta, é ele que vai de novo. */
   const lastSent = useRef<FormData | null>(null);
+  /** A ação já mandou a tela para outro lugar: sair não perde mais nada. */
+  const left = useRef(false);
   // `isPending` (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   // Com um campo em `values`, cada falha traz um objeto novo: a mensagem do topo volta à tela também no segundo
@@ -169,7 +178,11 @@ export function StudentForm({
       const answer = await settleFormAction(
         () => action(initialActionState, formData),
         formValues(formData, ["fullName"]),
-      );
+      ).catch((leaving: unknown) => {
+        // Só o redirecionamento chega aqui: o aluno entrou (ou a sessão acabou), e a tela já vai sair.
+        left.current = true;
+        throw leaving;
+      });
       return mode === "create" ? afterAttempt(prev, answer) : answer;
     },
     ["fullName"],
@@ -244,7 +257,14 @@ export function StudentForm({
   // O grau que a ficha já tem fica na lista mesmo acima do limite, senão salvar o apagaria.
   if (belt !== "" && belt === savedBelt && savedDegree > degrees.length) degrees.push(savedDegree);
 
-  const { isSubmitted, isSubmitSuccessful, submitCount } = formState;
+  const { isSubmitted, isSubmitSuccessful, submitCount, isDirty } = formState;
+  // Depois de uma recusa há o que perder, também no toque dado antes de o JavaScript chegar.
+  const readOnly = useAcademyReadOnly();
+  useLeaveQuestion(
+    mode === "create" && !readOnly && (isDirty || state.status === "error"),
+    LEAVE_QUESTION,
+    left,
+  );
   useEffect(() => {
     if (mode === "create" && submitCount > 0 && !isSubmitSuccessful)
       focusFirstInvalid(formRef.current);
@@ -258,7 +278,7 @@ export function StudentForm({
   /** Turma e plano: campos de fora do `register`. */
   const change = (changes: Partial<Values>) => {
     for (const [name, value] of Object.entries(changes))
-      setValue(name as keyof Values, value, { shouldValidate: isSubmitted });
+      setValue(name as keyof Values, value, { shouldValidate: isSubmitted, shouldDirty: true });
   };
 
   const err = (name: keyof Values) => {
@@ -474,6 +494,7 @@ export function StudentForm({
       {setup ? (
         <ClassFields
           classes={setup.classes}
+          requested={setup.requestedClass}
           chosen={classIds}
           onChosen={(ids) => change({ classIds: ids })}
           birthDate={isCalendarDate(birthDate) ? birthDate : ""}

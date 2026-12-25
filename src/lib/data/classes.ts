@@ -679,6 +679,19 @@ export async function listStudentEnrollments(
     .sort((a, b) => byPtName(a.className, b.className));
 }
 
+/** Em quantas turmas o aluno já entrou, contando as que deixou. */
+export async function countJoinedClasses(academyId: string, studentId: string): Promise<number> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("class_enrollments")
+    .select("class_id")
+    .eq("academy_id", academyId)
+    .eq("student_id", studentId)
+    .limit(PAGE_ROWS);
+  if (error) throw new Error(ENROLLMENTS_ERROR);
+  return new Set(data.map((e) => e.class_id)).size;
+}
+
 /**
  * Turmas NÃO arquivadas em que o aluno ainda não está matriculado (select "Matricular em
  * turma" da ficha), com o aviso de faixa etária calculado para hoje. Lista vazia quando o aluno

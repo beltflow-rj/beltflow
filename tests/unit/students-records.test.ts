@@ -134,6 +134,7 @@ const same = (id: string, changes: Partial<SameStudent> = {}): SameStudent => ({
   registrationNumber: 7,
   status: "active",
   archived: false,
+  sameGuardian: false,
   ...changes,
 });
 

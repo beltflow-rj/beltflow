@@ -101,8 +101,15 @@ export function toEnrollListItems(enrollments: readonly EnrollListItem[]): Enrol
 
 /**
  * Confirmação de "Remover da turma", pelo nome (sem "ele" ou "ela"): a matrícula termina hoje,
- * então o aluno ainda está na chamada de hoje.
+ * então o aluno ainda está na chamada de hoje e, sem marcação, leva falta quando ela fecha.
  */
-export function unenrollDescription(fullName: string): string {
-  return `${fullName} sai da turma depois de hoje e ainda aparece na chamada de hoje.`;
+export function unenrollDescription(fullName: string, absent: boolean): string {
+  const leaves = `${fullName} sai da turma depois de hoje e ainda aparece na chamada de hoje.`;
+  return absent
+    ? `${leaves} Se a chamada fechar assim, conta falta: antes de fechar, marque Justificada.`
+    : leaves;
 }
+
+/** Quem leva falta ao fechar a chamada sem marcação: o afastado e quem parou, não (close_session). */
+export const takesAbsence = (status: StudentStatus): boolean =>
+  status === "active" || status === "experimental";

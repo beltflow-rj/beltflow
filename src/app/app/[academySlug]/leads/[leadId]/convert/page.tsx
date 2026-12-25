@@ -50,6 +50,7 @@ export default async function ConvertLeadPage({
     academy.id,
     membership.role,
     lead.forMinor ? "child" : "adult",
+    lead.interestClassId,
   );
   const name = leadDisplayName(lead);
   const contact = {

@@ -120,6 +120,7 @@ export function toLeadDetail(row: DetailRow, names: ReadonlyMap<string, string>)
     ...toLeadCard(row, names),
     message: row.message,
     preferredPeriod: row.preferred_period as PreferredPeriod | null,
+    interestClassId: row.class_id,
     interestClassName: row.class_id ? (names.get(row.class_id) ?? null) : null,
     trialClassId: row.trial_class_id,
     lostReason: row.lost_reason as LostReason | null,

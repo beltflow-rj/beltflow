@@ -48,7 +48,17 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ from: () => query({ data: ROWS, error: null }) }),
 }));
 
-const { listStudentEnrollments } = await import("@/lib/data/classes");
+const { countJoinedClasses, listStudentEnrollments } = await import("@/lib/data/classes");
+
+it("countJoinedClasses: cada turma conta uma vez, mesmo com duas passagens por ela", async () => {
+  expect(await countJoinedClasses("a", STUDENT_ID)).toBe(2);
+  ROWS.push({ ...ROWS[0]!, id: "eeeeeeee-0000-4000-8000-000000000003" });
+  try {
+    expect(await countJoinedClasses("a", STUDENT_ID)).toBe(2);
+  } finally {
+    ROWS.pop();
+  }
+});
 
 describe("listStudentEnrollments", () => {
   it("devolve só a turma, o nome, se está arquivada e o início, por nome da turma", async () => {

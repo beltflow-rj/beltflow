@@ -77,6 +77,7 @@ const lead = (changes: Partial<LeadDetailData>): LeadDetailData => ({
   createdAt: "2026-12-20T12:00:00Z",
   message: null,
   preferredPeriod: null,
+  interestClassId: null,
   interestClassName: null,
   trialClassId: null,
   lostReason: null,
@@ -159,6 +160,18 @@ describe("ficha do interessado", () => {
 });
 
 describe("Virou aluno", () => {
+  it("mostra a turma pedida, sem marcar; a arquivada, fora da lista, não aparece", async () => {
+    mocks.classes = [{ id: "c1", name: "Infantil", minAge: null, maxAge: null }];
+    mocks.lead = lead({ interestClassId: "c1", interestClassName: "Infantil" });
+    const html = renderToStaticMarkup(await ConvertLeadPage(props));
+    expect(html).toContain("Pediu: Infantil");
+    expect(html).not.toMatch(/<input(?=[^>]*name="classIds")(?=[^>]*checked)/);
+    mocks.lead = lead({ interestClassId: "c2", interestClassName: "Antiga" });
+    expect(renderToStaticMarkup(await ConvertLeadPage(props))).not.toMatch(/Pediu|Antiga/);
+    mocks.lead = lead({});
+    expect(renderToStaticMarkup(await ConvertLeadPage(props))).not.toContain("Pediu");
+  });
+
   it.each([true, false])(
     "diz antes de salvar o que será apagado (criança: %s)",
     async (forMinor) => {
