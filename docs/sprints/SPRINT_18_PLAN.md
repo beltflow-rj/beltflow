@@ -12,7 +12,8 @@ As Sprints 15 a 17 fecharam o caminho da primeira chamada à primeira cobrança.
 3. **"Salvo" onde a pessoa está.** Nos formulários compridos, a confirmação aparece à vista, e não só no alto da página.
 4. **Tela que não prende.** Sem resposta em 30 segundos, o formulário volta e diz o que fazer. Planilha, fotos e lotes, que demoram de verdade, têm o próprio limite.
 5. **Cada um com a sua conta.** Se outra pessoa entrou no aparelho, registrar e estornar pagamento, abrir chamada, aula extra e "Não houve aula" são recusados, com **Entrar de novo**, como já é ao fechar a chamada.
-6. **Sobras pequenas:** o Cancelar que ainda vale durante o envio em Ações, Campeonatos e Interessados; a pergunta a mais depois de **Marcar todos presentes** com leitura perdida; a mensagem que não diz de que turma fala; e a frase das aspas na planilha.
+6. **Alunos para completar.** A Visão geral do dono e do administrador diz quantos alunos Ativos estão sem turma ou sem plano, e leva a eles. Quem o professor matricula ficava sem plano até alguém abrir o Financeiro. Achado no uso da Sprint 17.
+7. **Sobras pequenas:** o Cancelar que ainda vale durante o envio em Ações, Campeonatos e Interessados; a pergunta a mais depois de **Marcar todos presentes** com leitura perdida; a mensagem que não diz de que turma fala; e a frase das aspas na planilha.
 
 **18b. O convite do portal vale 30 dias** (migration). O da equipe continua em 7. O link continua funcionando uma vez só, e só para quem confirma o e-mail do cadastro.
 
@@ -32,6 +33,7 @@ As Sprints 15 a 17 fecharam o caminho da primeira chamada à primeira cobrança.
 - Aviso respondido sai da lista e do número do menu, aparece em **Lembrar depois** com a contagem, volta no prazo e fecha se a causa acabou.
 - Às 18h45, com aula às 19h, o primeiro botão da Visão geral no celular de 320 px abre a chamada. Às 22h, volta a ser o aviso.
 - Em Configurações, no celular, tocar em Salvar no fim da página mostra a confirmação sem rolar, com leitor de tela e teclado certos.
+- Aluno matriculado pelo professor aparece para o dono em "para completar" e sai quando ganha turma e plano. O administrador não fica sabendo de dinheiro.
 - Com o Wi-Fi sem internet, nenhum formulário fica preso mais que o limite dele, e nada entra em dobro quando a pessoa repete.
 - Com a sessão de outra conta, nenhum pagamento nem chamada é gravado em nome dela.
 - Convite criado agora vence em 30 dias; o de antes continua com a data que tinha; os textos e o guia do portal dizem o prazo certo.
