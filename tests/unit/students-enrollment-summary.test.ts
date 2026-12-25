@@ -245,6 +245,10 @@ describe("Aluno cadastrado", () => {
     // O professor, com o endereço escrito à mão, não lê se há plano.
     const teacher = enrollmentSummary(complete("instructor"), kept);
     expect(JSON.stringify(teacher)).not.toMatch(/R\$|[Pp]lano/);
+    const leaked = { ...complete("instructor"), plan: { ok: true as const, value: WITH_PLAN } };
+    expect(lines(enrollmentSummary(leaked, kept).failed)).toEqual([
+      "O responsável da ficha não mudou: confira em Responsáveis.",
+    ]);
   });
 
   it("administrador: a mensalidade é com outro, e só quando falta", () => {
