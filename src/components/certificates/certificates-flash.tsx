@@ -3,6 +3,8 @@
 import { CircleCheck } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
+import { focusReply } from "@/components/forms/form-parts";
+
 /**
  * A confirmação das emissões em /graduation/certificates. "Emitir certificado" e "Emitir todos
  * desta data" tiram a linha de "Sem certificado" (ela vai para "Emitidos"), e o componente que
@@ -42,7 +44,7 @@ export function CertificatesFlash() {
   const flash = context?.flash ?? null;
 
   useEffect(() => {
-    if (flash) ref.current?.focus();
+    if (flash) focusReply(ref.current);
   }, [flash]);
 
   return (

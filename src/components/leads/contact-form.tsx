@@ -4,7 +4,7 @@ import { MessageSquarePlus } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
@@ -103,7 +103,7 @@ export function QuickContactForm({
   useEffect(() => {
     if (seen.current === state) return;
     seen.current = state;
-    if (state.status === "success") triggerRef.current?.focus();
+    if (state.status === "success") focusReply(triggerRef.current);
   }, [state]);
 
   if (!open) {

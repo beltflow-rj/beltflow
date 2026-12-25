@@ -129,6 +129,10 @@ class E extends N {
     this.ownerDocument.activeElement = this;
   }
   blur() {}
+  select() {
+    this.selectionStart = 0;
+    this.selectionEnd = String(this.value || this.defaultValue).length;
+  }
   open = false;
   showModal() {
     this.open = true;

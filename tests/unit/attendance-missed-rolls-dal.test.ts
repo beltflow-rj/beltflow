@@ -137,10 +137,10 @@ const session = (id: string, date: string, over: Row = {}): Row => {
   };
 };
 
-const missed = (over: { role?: AcademyRole; now?: Date; days?: number; today?: string } = {}) => {
-  const { today = TODAY, role = "owner", now = NOW, ...rest } = over;
-  return listMissedRolls(ACADEMY, today, { role, now, ...rest });
-};
+type Over = { role?: AcademyRole; now?: Date; days?: number; today?: string };
+const found = ({ today = TODAY, role = "owner", now = NOW, ...rest }: Over = {}) =>
+  listMissedRolls(ACADEMY, today, { role, now, ...rest });
+const missed = async (over?: Over) => (await found(over)).rolls;
 const days = async (over?: Parameters<typeof missed>[0]) =>
   (await missed(over)).map((item) => item.sessionDate);
 
@@ -169,6 +169,7 @@ describe("o que entra", () => {
         endTime: "20:00",
         durationMinutes: 60,
         offGrid: false,
+        maybeDoneAt: null,
         instructor: { id: "i1", fullName: TEACHER.full_name, active: true },
         action: "open",
       },
@@ -229,20 +230,31 @@ describe("o que entra", () => {
     expect(await days()).toEqual([]);
   });
 
-  it("a turma mudou de hora e voltou: a chamada feita na outra hora vale", async () => {
+  it("a turma ficou uns dias em outra hora e voltou hoje: a quarta já feita lá avisa que pode ser a mesma", async () => {
     const [, wednesday] = db.tables.class_schedules as [Row, Row];
+    const today = "2026-12-24T11:00:00+00:00";
+    wednesday.updated_at = today;
+    db.tables.class_schedules!.push(
+      schedule("das-19:30", 3, {
+        starts_at: "19:30:00",
+        active: false,
+        created_at: "2026-12-22T12:00:00+00:00",
+        updated_at: today,
+      }),
+    );
     db.tables.class_sessions!.push(
       session("as-19:30", "2026-12-23", {
-        schedule_id: "saiu-da-grade",
+        schedule_id: "das-19:30",
         starts_at: "2026-12-23T22:30:00+00:00",
         created_at: "2026-12-23T22:35:00+00:00",
       }),
     );
-    // O horário das 19:00 já estava na grade, igual, quando a das 19:30 foi aberta: são duas aulas.
-    expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
-    // Ele voltou para a grade no dia 24.
-    wednesday.updated_at = "2026-12-24T11:00:00+00:00";
-    expect(await days()).toEqual(["2026-12-21", "2026-12-18"]);
+    const list = await missed();
+    expect(list.map((item) => [item.sessionDate, item.startTime, item.maybeDoneAt])).toEqual([
+      ["2026-12-23", "19:00", "19:30"],
+      ["2026-12-21", "19:00", null],
+      ["2026-12-18", "19:00", null],
+    ]);
   });
 
   it("a turma mudou de hora hoje: as esquecidas continuam, na hora em que eram, fora da grade", async () => {
@@ -351,6 +363,14 @@ describe("de onde começa: o dia em que a academia abriu a primeira chamada", ()
     expect(await days()).toEqual(["2026-12-23"]);
   });
 
+  it("diz o dia em que a conta começa, e nenhum enquanto a academia não abriu a primeira", async () => {
+    expect((await found()).since).toBe("2026-12-17");
+    db.tables.class_sessions = [openedOn("2026-12-21T22:05:00+00:00")];
+    expect((await found()).since).toBe("2026-12-21");
+    db.tables.class_sessions = [];
+    expect((await found()).since).toBeNull();
+  });
+
   it("aberta na véspera do período, à noite: o período inteiro vale", async () => {
     db.tables.class_sessions = [openedOn("2026-12-17T02:59:59+00:00")];
     expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
@@ -378,7 +398,7 @@ describe("o que cada papel recebe", () => {
   });
 
   it("o financeiro não recebe nada, e nem consulta", async () => {
-    expect(await missed({ role: "financial" })).toEqual([]);
+    expect(await found({ role: "financial" })).toEqual({ since: null, rolls: [] });
     expect(db.reads).toEqual([]);
   });
 });

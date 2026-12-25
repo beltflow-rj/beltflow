@@ -8,6 +8,7 @@ import { Beltinho } from "@/components/app/beltinho";
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
+import { RowResults } from "@/components/app/row-results";
 import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
@@ -19,7 +20,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CORRECTION_WINDOW_HOURS, todayIn } from "@/lib/classes/domain";
-import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
+import {
+  formatDateLong,
+  formatDayHeading,
+  formatTimeRange,
+  WINDOW_EXPIRED_ASK_CLOSE,
+  WINDOW_EXPIRED_TEXT,
+} from "@/lib/classes/format";
 import {
   attendancePath,
   classesPath,
@@ -76,7 +83,7 @@ function OpenSessionRow({
         {item.action === "view" ? (
           <p className="text-muted-foreground mt-1 flex items-start gap-1.5 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Prazo do professor encerrado. Peça ao dono ou a um administrador para fechar.
+            {WINDOW_EXPIRED_TEXT} {WINDOW_EXPIRED_ASK_CLOSE}
           </p>
         ) : null}
       </div>
@@ -150,7 +157,8 @@ export default async function AttendancePage({
     slots,
     openSessions: openSessions.filter((item) => item.sessionDate !== view.date).length,
     // Sem uma das duas leituras, não dá para dizer que está em dia.
-    missed: openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
+    missed:
+      openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date, today) : null,
     isToday,
     takesAttendance,
     readOnly,
@@ -295,36 +303,43 @@ export default async function AttendancePage({
         <h2 id="day-title" className="text-xl font-extrabold tracking-[-0.02em]">
           {formatDayHeading(view.date, today)}
         </h2>
-        {slots.length === 0 ? (
-          <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
-            <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
-            <p className="mt-2 font-bold">
-              {emptyReason === "schedules_start_later" && !noClasses
-                ? "Nenhuma aula registrada neste dia."
-                : "Nenhuma aula neste dia."}
-            </p>
-            <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{emptyText}</p>
-            {managesClasses ? (
-              <Button asChild variant="outline" className="mt-4 h-11 px-4">
-                <Link href={noClasses ? newClassPath(slug) : classesPath(slug)}>
-                  {noClasses ? "Cadastrar turma" : "Ver turmas"}
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {slots.map((slot) => (
-              <DaySlotCard key={`${view.date}:${slot.key}`} slug={slug} slot={slot} />
-            ))}
-          </ul>
-        )}
+        {/* A turma mudou de hora com a tela aberta: a aula sai daqui, e a resposta fica. */}
+        <RowResults key={view.date} present={slots.map((slot) => slot.key)}>
+          {slots.length === 0 ? (
+            <div className="bg-card shadow-card ring-foreground/[0.06] grid justify-items-center gap-1 rounded-(--radius-card) p-8 text-center ring-1">
+              <Beltinho pose="duvida" decorative small className="[--beltinho-size:7.5rem]" />
+              <p className="mt-2 font-bold">
+                {emptyReason === "schedules_start_later" && !noClasses
+                  ? "Nenhuma aula registrada neste dia."
+                  : "Nenhuma aula neste dia."}
+              </p>
+              <p className="text-muted-foreground max-w-[50ch] text-sm text-pretty">{emptyText}</p>
+              {managesClasses ? (
+                <Button asChild variant="outline" className="mt-4 h-11 px-4">
+                  <Link href={noClasses ? newClassPath(slug) : classesPath(slug)}>
+                    {noClasses ? "Cadastrar turma" : "Ver turmas"}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <ul className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {slots.map((slot) => (
+                <DaySlotCard key={`${view.date}:${slot.key}`} slug={slug} slot={slot} />
+              ))}
+            </ul>
+          )}
+        </RowResults>
       </section>
 
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
           trazem até aqui. */}
       {missedRolls && isToday ? (
-        <MissedRolls slug={slug} today={today} result={missedRolls} />
+        <MissedRolls
+          slug={slug}
+          today={today}
+          result={missedRolls.ok ? { ok: true, value: missedRolls.value.rolls } : missedRolls}
+        />
       ) : null}
 
       {extraSession ? (
