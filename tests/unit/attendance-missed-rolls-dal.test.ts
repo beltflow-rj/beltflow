@@ -104,6 +104,7 @@ const schedule = (id: string, weekday: number, over: Row = {}): Row => {
     duration_minutes: 60,
     active: true,
     created_at: LONG_AGO,
+    updated_at: LONG_AGO,
     classes: { id: classId, name: names[classId], archived_at: null, instructors: TEACHER },
     ...over,
   };
@@ -205,16 +206,33 @@ describe("o que entra", () => {
     expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
   });
 
-  it("horário fora da grade, turma arquivada e o que entrou na grade depois do dia não aparecem", async () => {
+  it("horário fora da grade, turma arquivada e o que entrou na grade depois da aula não aparecem", async () => {
     const [monday, wednesday, friday] = db.tables.class_schedules as [Row, Row, Row];
     monday.active = false;
     friday.classes = { ...(friday.classes as Row), archived_at: LONG_AGO };
     expect(await days()).toEqual(["2026-12-23"]);
-    // Entrou na grade em 23/12 às 23:00 de São Paulo, que já é dia 24 em UTC: ainda vale para o dia 23.
+    // Entrou em 23/12 às 23:00 de São Paulo, com a aula das 22:30 às 23:30 acontecendo. Em UTC já é dia 24.
+    wednesday.starts_at = "22:30:00";
     wednesday.created_at = "2026-12-24T02:00:00+00:00";
     expect(await days()).toEqual(["2026-12-23"]);
-    wednesday.created_at = "2026-12-24T03:00:00+00:00";
+    wednesday.created_at = "2026-12-24T02:30:00+00:00";
     expect(await days()).toEqual([]);
+  });
+
+  it("a turma mudou de hora e voltou: a chamada feita na outra hora vale", async () => {
+    const [, wednesday] = db.tables.class_schedules as [Row, Row];
+    db.tables.class_sessions!.push(
+      session("as-19:30", "2026-12-23", {
+        schedule_id: "saiu-da-grade",
+        starts_at: "2026-12-23T22:30:00+00:00",
+        created_at: "2026-12-23T22:35:00+00:00",
+      }),
+    );
+    // O horário das 19:00 já estava na grade, igual, quando a das 19:30 foi aberta: são duas aulas.
+    expect(await days()).toEqual(["2026-12-23", "2026-12-21", "2026-12-18"]);
+    // Ele voltou para a grade no dia 24.
+    wednesday.updated_at = "2026-12-24T11:00:00+00:00";
+    expect(await days()).toEqual(["2026-12-21", "2026-12-18"]);
   });
 
   it("professor padrão inativo não aparece: open_session não o usaria", async () => {

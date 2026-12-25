@@ -241,7 +241,7 @@ export type StudentAttendance = {
 // ---------------------------------------------------------------- aulas do dia
 
 const SESSION_COLUMNS =
-  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
+  "id, class_id, schedule_id, session_date, starts_at, duration_minutes, status, cancel_reason, created_at, instructors(id, full_name, active), classes!inner(id, name, archived_at)";
 
 /** As aulas de `days` dias a partir de `from` e a grade ativa desses dias, como mergeDaySlots as recebe. */
 async function readGrid(
@@ -273,7 +273,7 @@ async function readGrid(
         supabase
           .from("class_schedules")
           .select(
-            "id, class_id, weekday, starts_at, duration_minutes, active, created_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
+            "id, class_id, weekday, starts_at, duration_minutes, active, created_at, updated_at, classes!inner(id, name, archived_at, instructors(id, full_name, active))",
             { count: "exact" },
           )
           .eq("academy_id", academyId)
@@ -298,6 +298,7 @@ async function readGrid(
       status: s.status,
       cancelReason: s.cancel_reason,
       instructor: toInstructor(s.instructors),
+      createdAt: s.created_at,
     })),
     schedules: schedules.map((s) => ({
       id: s.id,
@@ -311,6 +312,8 @@ async function readGrid(
       defaultInstructor: toInstructor(s.classes.instructors),
       // Dia (no fuso da academia) em que o horário entrou na grade: antes dele, não há "Não aberta".
       createdOn: todayIn(timeZone, new Date(s.created_at)),
+      createdAt: s.created_at,
+      updatedAt: s.updated_at,
     })),
   };
 }
