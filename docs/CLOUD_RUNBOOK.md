@@ -11,7 +11,7 @@
 **Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não pedem senha e confere.
 
 **Acesso ao banco e dados reais:** o `supabase login` dá ao CLI acesso ao banco inteiro, **sem pedir a senha** (conferido na versão 3.7.0 em 22/12/2026). Enquanto você estiver logado, com o projeto ligado, qualquer programa aberto no seu Windows alcança os dados, inclusive o Claude. Quem fecha a porta é o logout. Por isso:
-- o login, o `link`, o `db push`, o `cloud:backup` e a restauração de dados reais rodam no **seu** terminal, e Claude só lê o resumo que você mostrar;
+- o login, o `link`, o `db push`, o `cloud:backup` e a conferência da cópia rodam no **seu** terminal, e Claude só lê o resumo que você mostrar;
 - **cada sessão termina com `npx supabase unlink` e `npx supabase logout`**, também nos backups da semana;
 - nunca cole senha, chave nem dado de aluno no chat.
 
@@ -127,12 +127,18 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 7. Backup testado (D-10b-6)
 
-1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e termina com "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o mesmo ref do `NEXT_PUBLIC_SUPABASE_URL` do `.env.cloud.local`. Sem projeto ligado, ele para e diz o que rodar.
-2. **No seu terminal também**, rode `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Ele apaga o banco local, carrega a cópia e confere as contagens. Se a carga falhar, aparece só o código do erro, nunca a linha do aluno. **Claude não roda a restauração dos dados reais**: só lê o resumo final ("Restaurado e conferido: N tabelas, M linhas").
-3. Anotar data, tempo e resultado em `docs/OPERATIONS.md`. Depois: `npm run db:reset` (volta ao seed fictício) e apagar a pasta `backups/cloud-<data>` em até 30 dias.
-4. **Feche a porta:** `npx supabase unlink` e `npx supabase logout`. Sem isso, qualquer programa do seu Windows continua com acesso ao banco.
+1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e mostra "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o mesmo ref do `NEXT_PUBLIC_SUPABASE_URL` do `.env.cloud.local`. Sem projeto ligado, ele para e diz o que rodar.
+2. **Feche a porta:** `npx supabase unlink` e `npx supabase logout`. Sem isso, qualquer programa do seu Windows continua com acesso ao banco. O passo seguinte não usa a nuvem.
+3. **No seu terminal também**, com o Supabase local no ar (`npm run db:start`), rode o comando que o passo 1 mostrou no fim: `node scripts/verify-backup.mjs "backups/cloud-<data>"`. Ele remonta a cópia num banco descartável, confere e apaga esse banco sozinho, dando certo ou errado. O banco local não é tocado. O certo é terminar assim:
+   - "Conferido em N s: N tabelas e N linhas iguais às da cópia.", com o mesmo total que a cópia mostrou;
+   - "Os N vínculos entre tabelas também fecham.";
+   - "Fora da conferência, porque é da plataforma: cron.job, cron.job_run_details…": são os agendamentos do 2.5, e é o esperado;
+   - "O banco descartável foi apagado."
 
-**Voltar atrás:** o backup só lê a nuvem, e a restauração só mexe no banco local. Se falhar, `npm run db:reset` devolve o seed, e a produção continua como estava.
+   **Claude não roda a conferência dos dados reais**: só lê esse resumo, que não traz dado de ninguém.
+4. Anotar data, tempo e resultado em `docs/OPERATIONS.md`, e apagar a pasta `backups/cloud-<data>` em até 30 dias.
+
+**Voltar atrás:** a cópia só lê a nuvem, e a conferência não muda nada neste computador. Se ela não passar, `docs/OPERATIONS.md`, seção 1, diz o que fazer com cada mensagem; a produção continua como estava. **Não use o `restore-local`:** ele é para cópias de dados fictícios e recusa a da nuvem.
 
 ## 8. Proteção das branches (você, no GitHub)
 
@@ -155,5 +161,5 @@ Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 ver
   - `select academy_id, last_refresh_error_at from public.alert_settings where last_refresh_error_at is not null;` volta vazio;
   - Vercel → Logs: erros 500 (o código do erro da 10a liga a tela ao log), linhas `[auth]`, que dizem por que alguém não entrou ou não recebeu e-mail, e a frase `lead intake:`, que quer dizer formulário do site sem gravar (`docs/OPERATIONS.md`, seção 2);
   - Supabase → Logs → Auth: e-mail recusado ou limite estourado, principalmente no dia em que os alunos forem convidados.
-- **No fim da semana:** login do CLI, `link`, um `npm run cloud:backup` com restauração, anotado em `docs/OPERATIONS.md`, e `unlink` com `logout` no fim; os limites do Auth; o uso dos planos.
+- **No fim da semana:** login do CLI, `link`, um `npm run cloud:backup`, `unlink` com `logout` e a conferência da cópia (seção 7), anotada em `docs/OPERATIONS.md`; os limites do Auth; o uso dos planos.
 - **Relatório** `docs/sprints/SPRINT_10B.md` (parte 2), a memória e a página de acompanhamento.

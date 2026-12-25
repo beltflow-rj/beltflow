@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { PRODUCTION_SITE_URL } from "../../scripts/lib/cloud-checks.mjs";
 
-// Revisão antes do piloto: os três scripts da nuvem INTEIROS, como o fundador os roda, numa pasta
+// Revisão antes do piloto: os scripts da nuvem INTEIROS, como o fundador os roda, numa pasta
 // temporária. Sem rede e sem banco: o CLI do Supabase é um arquivo falso que anota os argumentos, e
 // o app é um servidor de mentira nesta máquina. Valores fictícios.
 
@@ -19,14 +19,20 @@ const PROD = "prodprodprodprodprod";
 const DEV = "devdevdevdevdevdevde";
 const MIGRATION = "20261218000100";
 
-// O falso CLI: `db dump` grava uma tabela com uma linha; `migration list` responde em JSON, ou falha
-// como o de verdade falha (a causa em JSON na saída padrão).
+// O falso CLI: `db dump --data-only` grava uma tabela com uma linha; os de esquema, a extensão e a
+// tabela; `migration list` responde em JSON, ou falha como o de verdade falha (a causa em JSON na saída
+// padrão). FAKE_CLI_FAIL faz falhar o comando que tiver esse argumento.
 const FAKE_CLI = `
 const { appendFileSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 appendFileSync("cli-calls.jsonl", JSON.stringify(args) + "\\n");
-if (args[0] === "db") {
+if (args.includes(process.env.FAKE_CLI_FAIL)) process.exit(1);
+if (args.includes("--data-only")) {
   writeFileSync(args[args.indexOf("-f") + 1], 'COPY "public"."academies" ("id") FROM stdin;\\n1\\n\\\\.\\n');
+} else if (args.includes("--schema")) {
+  writeFileSync(args[args.indexOf("-f") + 1], 'CREATE TABLE IF NOT EXISTS "public"."academies" ();\\n');
+} else if (args[0] === "db") {
+  console.log('CREATE EXTENSION IF NOT EXISTS "unaccent" WITH SCHEMA "extensions";\\nCREATE TABLE "x" ();');
 } else if (process.env.FAKE_CLI_ERROR) {
   console.log(JSON.stringify({ _tag: "Error", error: { message: process.env.FAKE_CLI_ERROR } }));
   process.exit(1);
@@ -213,16 +219,113 @@ describe("backup-cloud", () => {
       expect(code).toBe(0);
       expect(out).toContain(`Projeto copiado: ${PROD}.`);
       expect(out).toContain("npx supabase logout");
-      expect(cliCalls().map((args) => args.filter((a) => a.startsWith("--remote")))).toEqual([
-        [`--remote=${PROD}`],
-        [`--remote=${PROD}`],
-      ]);
+      expect(cliCalls().map((args) => args.filter((a) => a.startsWith("--remote")))).toEqual(
+        Array(4).fill([`--remote=${PROD}`]),
+      );
       expect(JSON.parse(readFileSync(join(dir, "backups/teste/meta.json"), "utf8"))).toMatchObject({
         source: "cloud",
         project_ref: PROD,
         last_migration: MIGRATION,
         counts: { "public.academies": 1 },
       });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "leva junto o esquema: as extensões e os quatro schemas, inclusive o Auth e o Storage",
+    async () => {
+      link(PROD);
+      const { out } = await run("backup-cloud.mjs", ["backups/teste"]);
+      expect(out).toContain("node scripts/verify-backup.mjs");
+      expect(out).not.toContain("restore-local");
+      const last = cliCalls().at(-1)!;
+      expect(last[last.indexOf("--schema") + 1]).toBe("public,private,auth,storage");
+      expect(readFileSync(join(dir, "backups/teste/schema.sql"), "utf8")).toBe(
+        'CREATE EXTENSION IF NOT EXISTS "unaccent" WITH SCHEMA "extensions";\n' +
+          'CREATE TABLE IF NOT EXISTS "public"."academies" ();\n',
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o esquema falhou: a cópia dos dados fica inteira, e o script termina com erro",
+    async () => {
+      link(PROD);
+      const { code, out } = await run("backup-cloud.mjs", ["backups/teste"], {
+        FAKE_CLI_FAIL: "--schema",
+      });
+      expect(code).toBe(1);
+      expect(out).toContain("Os dados foram copiados, mas o esquema não");
+      expect(out).not.toContain("verify-backup");
+      // O lembrete de fechar o acesso ao banco sai também quando algo falha.
+      expect(out).toContain("npx supabase logout");
+      expect(existsSync(join(dir, "backups/teste/schema.sql"))).toBe(false);
+      expect(existsSync(join(dir, "backups/teste/meta.json"))).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "pasta reaproveitada: a cópia que para no meio não herda a marca local da anterior",
+    async () => {
+      link(PROD);
+      mkdirSync(join(dir, "backups/teste"), { recursive: true });
+      writeFileSync(join(dir, "backups/teste/meta.json"), JSON.stringify({ source: "local" }));
+      const { code } = await run("backup-cloud.mjs", ["backups/teste"], { FAKE_CLI_FAIL: "list" });
+      expect(code).not.toBe(0);
+      expect(existsSync(join(dir, "backups/teste/data.sql"))).toBe(true);
+      expect(existsSync(join(dir, "backups/teste/meta.json"))).toBe(false);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("restore-local e verify-backup: a porta de cada cópia", () => {
+  /** Uma cópia com a marca dada. O script tem de parar antes de chamar o CLI ou o Docker. */
+  function copy(meta: Record<string, unknown>, files = ["data.sql", "schema.sql"]) {
+    mkdirSync(join(dir, "copia"), { recursive: true });
+    for (const file of files) writeFileSync(join(dir, "copia", file), "");
+    writeFileSync(
+      join(dir, "copia/meta.json"),
+      JSON.stringify({ last_migration: MIGRATION, counts: {}, ...meta }),
+    );
+  }
+
+  it(
+    "a cópia da nuvem não entra no banco local, e a mensagem diz como conferir",
+    async () => {
+      copy({ source: "cloud", project_ref: PROD });
+      const { code, out } = await run("restore-local.mjs", ["copia", "--yes"]);
+      expect(code).toBe(2);
+      expect(out).toContain("veio da nuvem");
+      expect(out).toContain("node scripts/verify-backup.mjs");
+      expect(cliCalls()).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "a cópia sem marca também não: na dúvida, vale como real",
+    async () => {
+      copy({});
+      const { code, out } = await run("restore-local.mjs", ["copia", "--yes"]);
+      expect(code).toBe(2);
+      expect(out).toContain("não diz de onde veio");
+      expect(cliCalls()).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "verify-backup para na hora se faltar um dos três arquivos",
+    async () => {
+      copy({ source: "cloud" }, ["data.sql"]);
+      const { code, out } = await run("verify-backup.mjs", ["copia"]);
+      expect(code).toBe(2);
+      expect(out).toContain("falta schema.sql");
+      expect((await run("verify-backup.mjs", [])).code).toBe(2);
     },
     TIMEOUT,
   );

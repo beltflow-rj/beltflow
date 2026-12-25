@@ -3,27 +3,48 @@
 Situação em 22/12/2026: tudo roda no **Supabase local**. A preparação da nuvem está pronta no repositório (Sprint 10b, parte 1); a subida (parte 2) é com o fundador, uma semana antes do piloto, pelo roteiro de `docs/CLOUD_RUNBOOK.md`. As seções marcadas "Nuvem (10b)" valem a partir desse dia.
 
 ## 1. Backup e restauração
-### Local (testado na Sprint 10a)
+### Local, só com dados fictícios (testado na Sprint 10a)
 - **Fazer a cópia:** `node scripts/backup-local.mjs`. Grava em `backups/<data>/` (pasta fora do Git, porque guarda dados):
   - `data.sql`: só os dados, pelo `supabase db dump --data-only --use-copy`;
-  - `meta.json`: a última migration aplicada e a contagem de linhas de cada tabela (`public`, `private`, `auth` e `storage`).
+  - `meta.json`: de onde a cópia veio (`source`), a última migration aplicada e a contagem de linhas de cada tabela (`public`, `private`, `auth` e `storage`).
 - **Restaurar:** `node scripts/restore-local.mjs backups/<data> --yes`. **Apaga o banco local.** O script:
-  1. recusa se a última migration do repositório não for a do backup (o esquema vem das migrations, não do backup);
-  2. roda `supabase db reset --no-seed`;
-  3. numa transação só, com `session_replication_role = replica` (os gatilhos, inclusive os de registro imutável, não disparam sobre dados que já foram gravados), esvazia as tabelas que o backup traz, porque as migrations já gravam dados de referência, e carrega os dados;
-  4. compara a contagem de cada tabela com o `meta.json` e termina com erro se houver diferença.
+  1. **recusa a cópia da nuvem** e a que não diz de onde veio. O banco local é o que os testes e as IAs usam: dado real nunca entra nele. As cópias locais de antes de 24/12/2026 não diziam a origem; faça outra, leva segundos;
+  2. recusa se a última migration do repositório não for a do backup (o esquema vem das migrations, não do backup);
+  3. roda `supabase db reset --no-seed`;
+  4. numa transação só, com `session_replication_role = replica` (os gatilhos, inclusive os de registro imutável, não disparam sobre dados que já foram gravados), esvazia as tabelas que o backup traz, porque as migrations já gravam dados de referência, e carrega os dados;
+  5. compara a contagem de cada tabela com o `meta.json` e termina com erro se houver diferença.
 - **Não entram:** os arquivos do Storage (fotos dos alunos, logotipos). No local, eles ficam no volume do Docker. Na nuvem, o Supabase guarda os arquivos separado do banco (ver 10b).
 
 ### Nuvem (10b)
 - **Backup do próprio Supabase:** o plano pago faz backup diário (D-10b-1). A recuperação para um ponto no tempo (PITR) é um adicional; fica para depois do piloto, se o fundador decidir. Conferir no painel do projeto que o backup diário aparece.
-- **Cópia própria, com conferência** (`npm run cloud:backup`, script `scripts/backup-cloud.mjs`, Sprint 10b):
-  1. com o projeto ligado (`npx supabase link --project-ref <ref>`), o fundador roda `npm run cloud:backup` **no próprio terminal**. O CLI usa o login dele (`npx supabase login`) e **não pede a senha do banco**: enquanto o login existir, qualquer programa do mesmo Windows alcança os dados. Por isso cada sessão termina com `npx supabase unlink` e `npx supabase logout`. Só dentro de `backups/` ou fora do repositório: o script recusa outra pasta do repositório;
-  2. o script grava `backups/cloud-<data>/data.sql` e `meta.json`, com o ref do projeto copiado (`project_ref`, que também sai na tela: tem de ser o do `beltflow-prod`), a última migration do banco e a contagem de linhas tirada do próprio dump. A pasta `backups/` fica fora do Git: **os dados são reais**. Não mande o arquivo a ninguém nem a nenhuma IA. **Apague cada cópia em até 30 dias** (prazo confirmado pelo fundador em 23/12/2026). **Só faça a cópia com o BitLocker ligado no disco** (`docs/CLOUD_RUNBOOK.md`, passo 0.8);
-  3. para provar que a cópia se restaura, o fundador roda no próprio terminal: `node scripts/restore-local.mjs "backups/cloud-<data>" --yes`. Se a carga falhar, aparece só o código do erro (SQLSTATE), nunca a linha do aluno. Isso apaga o banco LOCAL, recria o esquema pelas migrations, carrega a cópia e compara as contagens. As duas tabelas de versão do Auth e do Storage, que o dump não copia, são recriadas pelo reset e ficam fora da comparação;
-  4. anotar aqui a data, quanto tempo levou e o resultado. Depois, `npm run db:reset` para voltar ao seed fictício.
-- **Ensaio sem nuvem** (testado em 21/12/2026): `node scripts/backup-cloud.mjs backups/ensaio --from-local` seguido do `restore-local` deu 97 tabelas e 3.143 linhas iguais. Também passou com espaço no nome da pasta.
-- **Se o esquema do Auth da nuvem for mais novo que o do Supabase local** e a carga falhar numa tabela `auth.*`, atualize o CLI do Supabase (`npm i -D supabase@latest`, `npm run db:start`) e tente de novo. Se ainda falhar, restaure num projeto descartável da nuvem, criado só para isso e apagado no mesmo dia. **Nunca no `beltflow-dev`**: ele é o banco das prévias da Vercel, e os dados reais ficariam expostos a elas.
-- **Os arquivos do Storage** (fotos e logos; o PDF do certificado é gerado na hora e não fica guardado) não entram no backup do banco. No piloto, o volume é pequeno: baixar pelo painel (Storage) uma vez por mês e guardar junto com a cópia, com o mesmo prazo de 30 dias: a pasta tem fotos de alunos, inclusive de menores. Rotina automática depois do piloto.
+- **Cópia própria, com conferência.** No piloto, uma por semana:
+  1. **Copiar.** Com o projeto ligado (`npx supabase link --project-ref <ref>`), o fundador roda `npm run cloud:backup` (script `scripts/backup-cloud.mjs`) **no próprio terminal**. O CLI usa o login dele (`npx supabase login`) e **não pede a senha do banco**: enquanto o login existir, qualquer programa do mesmo Windows alcança os dados. Por isso cada sessão termina com `npx supabase unlink` e `npx supabase logout`. Só dentro de `backups/` ou fora do repositório: o script recusa outra pasta do repositório.
+     O script grava três arquivos em `backups/cloud-<data>/`:
+     - `data.sql`: os dados. **São reais:** não mande a ninguém nem a nenhuma IA;
+     - `schema.sql`: as tabelas, funções e regras, sem dado de ninguém;
+     - `meta.json`: a origem, o ref do projeto copiado (`project_ref`, que também sai na tela: tem de ser o do `beltflow-prod`), a última migration do banco e a contagem de linhas, tirada do próprio `data.sql`.
+
+     A pasta `backups/` fica fora do Git. **Apague cada cópia em até 30 dias** (prazo confirmado pelo fundador em 23/12/2026). **Só faça a cópia com o BitLocker ligado no disco** (`docs/CLOUD_RUNBOOK.md`, passo 0.8);
+  2. **Fechar o acesso:** `npx supabase unlink` e `npx supabase logout`. O passo seguinte não usa a nuvem;
+  3. **Conferir**, no mesmo terminal e com o Supabase local no ar (`npm run db:start`): `node scripts/verify-backup.mjs "backups/cloud-<data>"`. A cópia é remontada num banco descartável, que some sozinho no fim: dando certo, dando errado, com Ctrl+C ou com a janela fechada. **O banco local não é tocado** e não é preciso rodar `npm run db:reset` depois. Na tela saem só contagens, nomes de tabelas e códigos de erro: esse resumo pode ir para o Claude;
+  4. **Anotar** aqui a data, quanto tempo levou e o resultado.
+- **O que a conferência prova:** que a pasta, sozinha, remonta o banco. Todas as linhas entram nas tabelas da própria cópia, as contagens batem, nada se repete onde não pode e nenhuma linha aponta para outra que falta. O esquema vem da cópia, e não das migrations: não importa se o repositório já tem uma migration que a produção não tem, nem se o Auth da nuvem é mais novo que o deste computador.
+- **O que ela não prova:**
+  - que a cópia trouxe tudo o que havia na nuvem, porque a contagem sai do próprio arquivo. Quem garante isso é o `pg_dump`, que copia um instante só do banco e para no primeiro erro;
+  - que o conteúdo está certo: um valor trocado que ainda cabe na coluna passa;
+  - que um projeto novo na nuvem aceita a cópia. Lá o Auth e o Storage já vêm prontos, e o caminho é outro: as migrations até a versão do `meta.json` e, depois, o `data.sql`. **Na nuvem, isso nunca foi ensaiado;**
+  - o que não está no banco: os arquivos do Storage, os agendamentos (`supabase/production/01_schedules.sql`, que o resumo lista em "Fora da conferência" como `cron.job`), as opções do painel e as variáveis da Vercel.
+- **Se ela não passar:**
+
+  | O que apareceu | O que fazer |
+  |---|---|
+  | "Contagem diferente", "A carga parou na tabela…" ou "Há linha em… que aponta para outra" | O arquivo foi cortado ou mexido depois da cópia. Faça outra e confira. Se repetir, mostre o resumo ao Claude |
+  | "O esquema da cópia não se montou" | A nuvem tem algo que o banco deste computador não tem. Atualize o CLI (`npm i -D supabase@latest`, `npm run db:stop` e `npm run db:start`) e confira de novo. Se repetir, mostre ao Claude o resumo e o `schema.sql`, nunca o `data.sql` |
+  | "Não consegui confirmar que o banco descartável foi apagado" | O Docker parou no meio. Abra o Docker e rode a conferência de novo: ela apaga a sobra antes de começar. A sobra não tem dados, porque a carga nunca é gravada |
+
+- **Nunca restaure uma cópia real no `beltflow-dev`**: ele é o banco das prévias da Vercel, e os dados ficariam expostos a elas. Se um dia for preciso testar na nuvem, use um projeto descartável, criado só para isso e apagado no mesmo dia.
+- **Ensaio sem nuvem:** `node scripts/rehearse-backup.mjs` copia o banco local, com dados fictícios, confere, e depois mexe na cópia de vários jeitos para ver se a conferência responde certo e apaga o banco descartável. Leva um ou dois minutos. Rode depois de atualizar o CLI do Supabase ou de mexer num desses scripts. Em 24/12/2026: 99 tabelas, 35.979 linhas e 185 vínculos entre tabelas conferidos, e o banco descartável apagado em todos os casos.
+- **Os arquivos do Storage** (fotos e logos; o PDF do certificado é gerado na hora e não fica guardado) não entram no backup do banco. No piloto, o volume é pequeno: baixar pelo painel (Storage) uma vez por mês e guardar junto com a cópia, com o mesmo prazo de 30 dias: a pasta tem fotos de alunos, inclusive de menores. A primeira vez é **antes de apagar as fotos que o mestre mandou** (`docs/PILOT_CALENDAR.md`, 19/02). Rotina automática depois do piloto.
 - **Depois de restaurar uma cópia na nuvem**, o que as pessoas pediram para apagar volta junto. Antes de reabrir o app:
   1. refazer cada exclusão pedida desde a data da cópia (seção 8). Por isso a lista de pedidos fica **fora do banco**, só com a data e o identificador do cadastro, sem nome;
   2. rodar `select public.anonymize_stale_leads();` no SQL Editor;

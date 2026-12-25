@@ -30,6 +30,7 @@
 | 3 dias antes | 12/02 (sex) | Você e o mestre | Sentar juntos: faixas, planos, critérios, página. Ele remove o seu acesso | Só ele confirma faixa |
 | 3 dias antes | 12/02 (sex) | Você e a equipe | Termo da equipe assinado, convites aceitos e treino de professores e financeiro (`docs/PILOT_TRAINING.md`) | — |
 | **O primeiro dia** | 15/02 (seg) | Todos | Primeira chamada no BeltFlow, com você no tatame. O controle antigo continua em paralelo | — |
+| 4 dias depois | 19/02 (sex) | Você | Antes da conversa, baixar a cópia das fotos que estão no app, pelo painel do Supabase (Storage), e guardar com a cópia do banco (`docs/OPERATIONS.md`, seção 1) | A cópia do banco não traz as fotos: apagadas as originais, as do app seriam as únicas |
 | 4 dias depois | 19/02 (sex) | Você e o mestre | Primeira conversa semanal, e apagar juntos a planilha e as fotos recebidas | Vence o prazo de 7 dias |
 | 7 dias depois | 22/02 (seg) | O mestre | Convidar alunos e responsáveis para o portal, turma por turma | Depois que a chamada pegou o ritmo |
 | 28 dias depois | 15/03 (seg) | Você e o mestre | Fim das 4 semanas: preencher as horas de administração "Com o BeltFlow", comparar em Resultados com os números de antes e decidir se continua | — |

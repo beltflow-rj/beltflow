@@ -2,6 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
+import { COUNT_ROWS_SQL, parseCounts } from "./dump-counts.mjs";
+
 export const CONTAINER = "supabase_db_beltflow";
 
 /**
@@ -35,26 +37,9 @@ export function psql(sql, { input, user = "postgres", quietErrors = false } = {}
   });
 }
 
-/** Schemas cujas tabelas entram na conferência: dados da BeltFlow, contas e arquivos. */
-const SCHEMAS = ["public", "private", "auth", "storage"];
-
-/** Contagem de linhas de cada tabela, em "schema.tabela" → número. */
+/** Contagem de linhas de cada tabela do banco local, em "schema.tabela" → número. */
 export function countRows() {
-  const list = SCHEMAS.map((s) => `'${s}'`).join(", ");
-  const out = psql(`
-    select t.table_schema || '.' || t.table_name || '|' ||
-      (xpath('/row/c/text()', query_to_xml(
-        format('select count(*) as c from %I.%I', t.table_schema, t.table_name), false, true, '')))[1]::text
-    from information_schema.tables t
-    where t.table_type = 'BASE TABLE' and t.table_schema in (${list})
-    order by 1;`);
-  const counts = {};
-  for (const line of out.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const [name, n] = line.split("|");
-    counts[name] = Number(n);
-  }
-  return counts;
+  return parseCounts(psql(COUNT_ROWS_SQL));
 }
 
 /** Versão da última migration aplicada no banco local. */
