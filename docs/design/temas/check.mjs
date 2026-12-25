@@ -39,6 +39,8 @@ const PEOPLE = [
     "demo.dono@beltflow.test",
     [
       "/attendance",
+      "/announcements",
+      "/announcements/new",
       "/graduation",
       "/graduation/confirm",
       "/graduation/rules",
@@ -76,6 +78,7 @@ const PEOPLE = [
       "/leads > /leads/[0-9a-f-]{36}",
       "/classes > /classes/[0-9a-f-]{36}",
       "/attendance > /attendance/[0-9a-f-]{36}",
+      "/announcements > /announcements/[0-9a-f-]{36}/edit",
       "/championships > /championships/[0-9a-f-]{36}",
       "/results > /results/[a-z-]+$",
       "/finance/plans > /finance/plans/[0-9a-f-]{36}",
@@ -99,6 +102,7 @@ const PEOPLE = [
     "demo.aluno@beltflow.test",
     [
       P,
+      "/recados",
       "/frequencia",
       "/graduacao",
       "/mensalidades",

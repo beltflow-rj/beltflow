@@ -100,9 +100,11 @@ const SPRINT_10A: Permission[] = [
 const SPRINT_10C: Permission[] = ["backdateEnrollments"];
 /** Sprint 12 (D-S12-2): os números de antes, testada em reported-baseline.test.ts e no db-mirror. */
 const SPRINT_12: Permission[] = ["editReportedBaseline"];
+/** Sprint 14 (M2): o Mural, testada abaixo e no db-mirror. */
+const SPRINT_14: Permission[] = ["manageAnnouncements", "seeAnnouncements"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c e 12", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12 e 14", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -119,6 +121,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_10A,
         ...SPRINT_10C,
         ...SPRINT_12,
+        ...SPRINT_14,
       ].sort(),
     );
   });
@@ -138,6 +141,11 @@ describe("can.* (matriz da Sprint 04)", () => {
       "owner",
       "admin",
     ]);
+  });
+
+  it("Mural (14): dono e admin escrevem; a equipe inteira lê (M2)", () => {
+    expect(ROLES.filter((role) => can.manageAnnouncements(role))).toEqual(["owner", "admin"]);
+    expect(ROLES.filter((role) => can.seeAnnouncements(role))).toEqual([...ROLES]);
   });
 
   it("seeAudit: só o dono (D-S6-4)", () => {

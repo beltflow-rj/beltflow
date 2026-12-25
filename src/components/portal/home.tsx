@@ -1,18 +1,30 @@
-import { CalendarClock, CircleCheck, Flame, ListChecks, Wallet } from "lucide-react";
+import {
+  CalendarClock,
+  CircleCheck,
+  Flame,
+  ListChecks,
+  Megaphone,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { LinkPending } from "@/components/app/link-pending";
+import { SectionCard } from "@/components/app/section-card";
 import { StatCard, StatIcon } from "@/components/app/stat-card";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { BeltGraphic, beltLabel } from "@/components/students/belt-chip";
 import { Card } from "@/components/ui/card";
+import type { PortalAnnouncement } from "@/lib/announcements/domain";
 import type { PortalOverview } from "@/lib/data/portal";
 import { formatCompetence } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
+import type { SectionResult } from "@/lib/sections";
 import { formatDateBR } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
+import { AnnouncementItem } from "./announcement-list";
 import {
   endTimeOf,
   firstName,
@@ -32,11 +44,14 @@ import {
 export const portalCardLinkClass =
   "text-brand focus-visible:ring-ring/50 -my-2.5 inline-flex min-h-11 items-center rounded-md py-2.5 text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
 
+/** Quantos recados aparecem no Início; os outros ficam na página de Recados. */
+const HOME_ANNOUNCEMENTS = 3;
+
 /**
- * Início do portal (plano, 3.4): o destaque com a faixa desenhada, os graus e o tempo na faixa; e,
- * embaixo, a frequência de 30 dias, o próximo treino, a mensalidade mais próxima e, só quando o
- * banco calculou pelo menos uma, as semanas seguidas. Nada de elegibilidade, critérios ou
- * observações.
+ * Início do portal (plano, 3.4): o destaque com a faixa desenhada, os graus e o tempo na faixa; os
+ * recados da academia, quando há (Sprint 14); e, embaixo, a frequência de 30 dias, o próximo treino, a
+ * mensalidade mais próxima e, só quando o banco calculou pelo menos uma, as semanas seguidas. Nada de
+ * elegibilidade, critérios ou observações.
  */
 export function PortalHome({
   slug,
@@ -45,6 +60,7 @@ export function PortalHome({
   academyName,
   accountName,
   overview,
+  announcements,
   today,
 }: {
   slug: string;
@@ -56,6 +72,8 @@ export function PortalHome({
   /** Quem entrou: a saudação é para essa pessoa. */
   accountName: string;
   overview: PortalOverview;
+  /** Os recados que valem hoje, ou a falha da leitura deles: ela não derruba o resto. */
+  announcements: SectionResult<PortalAnnouncement[]>;
   /** Hoje (AAAA-MM-DD), para o tempo na faixa (em meses: um dia de diferença de fuso não muda). */
   today: string;
 }) {
@@ -102,9 +120,11 @@ export function PortalHome({
         action={<HighlightLink href={link("graduacao")}>Ver graduação</HighlightLink>}
       />
 
+      <HomeAnnouncements announcements={announcements} href={link("recados")} />
+
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-        {/* A mensalidade vem logo depois do destaque, no celular e no computador: no celular, fica
-            à vista sem toque (P8). */}
+        {/* A mensalidade é o primeiro cartão, no celular e no computador: sem recado no mural, fica à
+            vista no celular sem toque (P8). */}
         <NextInvoiceCard
           invoice={overview.nextInvoice}
           href={link("mensalidades")}
@@ -176,6 +196,54 @@ export function PortalHome({
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Os recados da academia (Sprint 14), logo depois do destaque: os mais novos, e do texto comprido só o
+ * começo. Sem recado, o bloco não aparece. Se a leitura falhar, ele diz isso, para ninguém achar que não há recado.
+ */
+function HomeAnnouncements({
+  announcements,
+  href,
+}: {
+  announcements: SectionResult<PortalAnnouncement[]>;
+  href: string;
+}) {
+  if (announcements.ok && announcements.value.length === 0) return null;
+  const more = announcements.ok ? announcements.value.length - HOME_ANNOUNCEMENTS : 0;
+  return (
+    <SectionCard title="Recados da academia" icon={<Megaphone />} contentClassName="grid gap-4">
+      {announcements.ok ? (
+        <>
+          <ul className="divide-border/80 grid divide-y">
+            {announcements.value.slice(0, HOME_ANNOUNCEMENTS).map((announcement) => (
+              <li key={announcement.id} className="min-w-0 py-5 first:pt-0 last:pb-0">
+                <AnnouncementItem announcement={announcement} headingLevel={3} fullHref={href} />
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-x-3">
+            {more > 0 ? (
+              <p className="text-muted-foreground text-sm">
+                Há mais {more === 1 ? "1 recado" : `${more} recados`}.
+              </p>
+            ) : null}
+            <Link href={href} className={portalCardLinkClass}>
+              Ver todos<span className="sr-only"> os recados</span>
+              <LinkPending />
+            </Link>
+          </div>
+        </>
+      ) : (
+        <p className="text-muted-foreground flex items-start gap-2 text-sm">
+          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Não foi possível carregar os recados agora. Recarregue a página para tentar de novo.
+          </span>
+        </p>
+      )}
+    </SectionCard>
   );
 }
 

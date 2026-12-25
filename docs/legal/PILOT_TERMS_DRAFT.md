@@ -61,7 +61,7 @@ O piloto vai de **[data de início]** a **[data de fim]**. A data de fim pode mu
 
 ### 7. Sair e levar os dados
 - A Academia pode sair **quando quiser**, sem multa, com um aviso por escrito.
-- O dono baixa os dados da Academia a qualquer momento, em **Configurações, Exportar dados**, em planilhas: alunos, responsáveis, turmas, presenças, graduações, mensalidades, pagamentos, a lista de certificados e interessados. O arquivo **não** leva as fotos, os PDFs dos certificados, as observações das fichas, a turma e o plano de cada aluno, os campeonatos, os avisos nem os históricos; a lista completa aparece na própria tela. Se a Academia quiser algum deles ao sair, a BeltFlow entrega à parte.
+- O dono baixa os dados da Academia a qualquer momento, em **Configurações, Exportar dados**, em planilhas: alunos, responsáveis, quem é responsável por quem, turmas, presenças, graduações, mensalidades, pagamentos, a lista de certificados, interessados, os números de antes do BeltFlow e os recados do Mural. O arquivo **não** leva as fotos, os PDFs dos certificados, as observações das fichas, a turma e o plano de cada aluno, os campeonatos, os avisos nem os históricos; a lista completa aparece na própria tela. Se a Academia quiser algum deles ao sair, a BeltFlow entrega à parte.
 - A BeltFlow também pode encerrar o piloto, avisando com **[15 dias]** e dando tempo para baixar tudo.
 - Depois da saída, a BeltFlow apaga os dados da Academia em até **[prazo]**, menos o nome e o endereço da Academia no sistema, o registro da assinatura dela com a BeltFlow (faturas, pagamentos e histórico) e o que a lei mandar guardar. As cópias de segurança somem em até **[prazo]**.
 

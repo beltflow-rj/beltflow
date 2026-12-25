@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, KeyRound, Link2, MailPlus, MessageSquareText, UserX, XCircle } from "lucide-react";
+import { KeyRound, Link2, MailPlus, MessageSquareText, UserX, XCircle } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useActionState, useState } from "react";
+import { useActionState, useState } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
+import { CopyButton } from "@/components/copy-button";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
-import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 import { ConfirmAction } from "./confirm-action";
@@ -77,51 +77,6 @@ const SUSPENDED_TEXTS = {
       "Revogar o acesso? A conta deixa de estar ligada ao aluno. Quando ele fizer 18 anos, só com um convite novo.",
   },
 } as const;
-
-/** Botão de copiar com retorno falado ("Link copiado."). */
-function CopyButton({
-  value,
-  label,
-  done,
-  icon,
-}: {
-  value: string;
-  label: string;
-  done: string;
-  icon: ReactNode;
-}) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setFailed(false);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-      setFailed(true);
-    }
-  }
-
-  return (
-    <div className="grid gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 w-full justify-center rounded-full px-4 sm:w-auto"
-        onClick={copy}
-      >
-        {copied ? <Check aria-hidden /> : icon}
-        {copied ? "Copiado" : label}
-      </Button>
-      <span className="sr-only" aria-live="polite">
-        {copied ? done : failed ? "Não foi possível copiar. Selecione o texto e copie à mão." : ""}
-      </span>
-    </div>
-  );
-}
 
 /**
  * O "Acesso ao portal" de uma ficha (aluno adulto ou responsável): a situação, "Convidar", o link e

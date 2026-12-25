@@ -434,6 +434,45 @@ describe("P6: chaves exatas de cada página do portal", () => {
       ]),
     );
   });
+
+  it("Recados (sem autor nem as outras turmas do recado)", async () => {
+    const row = {
+      ...FORBIDDEN,
+      created_by: "u-equipe",
+      author_name: "Professor (fictício)",
+      class_ids: ["88888888-0000-4000-8000-000000000001"],
+      audience: "classes",
+      withdrawn_at: null,
+      updated_at: "2026-12-20T12:00:00+00:00",
+      id: "99999999-0000-4000-8000-000000000001",
+      title: "Exame de faixa",
+      body: "Dia 20, às 10h.\nTraga o quimono limpo.",
+      class_names: ["Adulto"],
+      published_at: "2026-12-18T12:00:00+00:00",
+      edited_at: "2026-12-19T12:00:00+00:00",
+      expires_on: "2026-12-20",
+    };
+    mocks.results.set("portal_announcements", {
+      data: [row, { ...row, class_names: null, edited_at: null }],
+      error: null,
+    });
+    const list = await data.listPortalAnnouncements(target);
+    expect(mocks.rpc).toHaveBeenCalledWith("portal_announcements", {
+      p_academy_slug: SLUG,
+      p_student_id: STUDENT,
+    });
+    const expected = {
+      id: "99999999-0000-4000-8000-000000000001",
+      title: "Exame de faixa",
+      body: "Dia 20, às 10h.\nTraga o quimono limpo.",
+      classNames: ["Adulto"],
+      publishedAt: "2026-12-18T12:00:00+00:00",
+      editedAt: "2026-12-19T12:00:00+00:00",
+      expiresOn: "2026-12-20",
+    };
+    expect(list).toEqual([expected, { ...expected, classNames: null, editedAt: null }]);
+    expectNoForbidden(list);
+  });
 });
 
 describe("recusa do banco = 404", () => {
@@ -444,6 +483,7 @@ describe("recusa do banco = 404", () => {
     ["portal_invoices", () => data.listPortalInvoices(target)],
     ["portal_certificates", () => data.listPortalCertificates(target)],
     ["portal_schedule", () => data.listPortalSchedule(target)],
+    ["portal_announcements", () => data.listPortalAnnouncements(target)],
   ] as const)("%s: not_found vira 404; erro do sistema não", async (rpc, run) => {
     mocks.results.set(rpc, { data: null, error: { message: "not_found" } });
     await expect(run()).rejects.toThrow("NEXT_NOT_FOUND");

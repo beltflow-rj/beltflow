@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { dbDate, parseRows, untyped } from "@/lib/actions/db";
+import type { PortalAnnouncement } from "@/lib/announcements/domain";
 import type { PortalSession } from "@/lib/auth/portal";
 import type { CertificateSnapshot } from "@/lib/certificates/types";
 import {
@@ -571,4 +572,42 @@ export async function portalCompetitions(target: PortalTarget): Promise<PortalCo
   });
   if (error) failPortal(error, "os campeonatos");
   return parseRows(portalCompetitionRowSchema, data, "Falha ao carregar os campeonatos.");
+}
+
+// ------------------------------------------------------------------ Recados (Sprint 14)
+
+type AnnouncementRow = {
+  id: string;
+  title: string;
+  body: string;
+  class_names: string[] | null;
+  published_at: string;
+  edited_at: string | null;
+  expires_on: string;
+};
+
+export function mapAnnouncement(r: AnnouncementRow): PortalAnnouncement {
+  return {
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    classNames: r.class_names,
+    publishedAt: r.published_at,
+    editedAt: r.edited_at,
+    expiresOn: r.expires_on,
+  };
+}
+
+/**
+ * Recados do Mural que valem hoje para o aluno, do mais novo ao mais antigo: os da academia toda e os
+ * das turmas dele. Quem escolhe é o banco; o autor e as outras turmas do recado nunca vêm.
+ */
+export async function listPortalAnnouncements(target: PortalTarget): Promise<PortalAnnouncement[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_announcements", {
+    p_academy_slug: target.academy.slug,
+    p_student_id: target.student.studentId,
+  });
+  if (error) failPortal(error, "os recados");
+  return (data ?? []).map(mapAnnouncement);
 }

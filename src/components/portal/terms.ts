@@ -20,6 +20,29 @@ export type PortalTerms = {
 
 /** Todas as versões, da mais nova para a mais antiga. */
 export const PORTAL_TERMS = {
+  "2026-12-portal-provisorio-4": {
+    label: "Versão provisória de 24 de dezembro de 2026",
+    notice:
+      "Estes termos são provisórios e podem mudar. A versão em vigor fica em “Termos e privacidade”, no portal.",
+    termsOfUse: {
+      title: "Termos de uso do portal",
+      paragraphs: [
+        "O portal mostra os seus treinos na academia (ou os do seu filho, se você é o responsável legal): faixa e graus, frequência, mensalidades, certificados, campeonatos e horários. Mostra também os recados que a academia escreve para todos ou para uma turma. Ele só mostra; quem registra, escreve e corrige é a academia.",
+        "A conta é pessoal. Não compartilhe a sua senha. Se alguém entrar com ela, avise a academia.",
+        "A graduação é decidida pelo mestre da academia. O portal não aprova nem sugere promoção.",
+        "A academia pode encerrar o seu acesso a qualquer momento, por exemplo quando a matrícula é cancelada. O responsável deixa de ver os dados do aluno quando ele completa 18 anos.",
+      ],
+    },
+    privacyPolicy: {
+      title: "Política de privacidade",
+      paragraphs: [
+        'Os dados são da academia: é ela quem decide como usar os seus dados (na lei, ela é a "controladora"). A BeltFlow guarda e mostra esses dados em nome dela.',
+        "No portal você vê só o mínimo: nada do cadastro de outros alunos, de quem marcou a presença ou de anotações internas da equipe. O texto dos recados é da academia.",
+        "Guardamos da sua conta o nome, o e-mail, a data do último acesso, a data do aceite e a versão destes textos. Não vendemos dados.",
+        "Para pedir acesso, correção ou exclusão dos seus dados, fale com a academia.",
+      ],
+    },
+  },
   "2026-12-portal-provisorio-3": {
     label: "Versão provisória de 22 de dezembro de 2026",
     notice:
@@ -70,7 +93,7 @@ export const PORTAL_TERMS = {
 export type PortalTermsVersion = keyof typeof PORTAL_TERMS;
 
 /** A versão em vigor: a que o convite mostra e que o aceite grava. */
-export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio-3" satisfies PortalTermsVersion;
+export const PORTAL_TERMS_VERSION = "2026-12-portal-provisorio-4" satisfies PortalTermsVersion;
 
 export const PORTAL_TERMS_VERSION_LABEL = PORTAL_TERMS[PORTAL_TERMS_VERSION].label;
 

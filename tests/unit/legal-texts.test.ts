@@ -34,6 +34,7 @@ describe("texto legal publicado não muda sem versão nova", () => {
     ).toEqual({
       "2026-12-portal-provisorio-2": "2b85b3fa64c9eb77",
       "2026-12-portal-provisorio-3": "7b9875da904f5892",
+      "2026-12-portal-provisorio-4": "5b8a8efcdd0c8d1f",
     });
   });
 
@@ -85,6 +86,8 @@ describe("termos do portal", () => {
     );
     expect(tabs).toContain("campeonatos");
     expect(tabs.filter((tab) => !text.includes(tab))).toEqual([]);
+    // Não é aba, mas o portal mostra (Sprint 14).
+    expect(text).toContain("recados");
   });
 
   it("não prometem avisar de mudança: o app não avisa", () => {

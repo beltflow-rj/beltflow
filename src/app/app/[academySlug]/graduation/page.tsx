@@ -214,7 +214,7 @@ export default async function GraduationPage({
 
           <nav
             aria-label="Filtrar por trilha"
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:pb-0"
+            className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:pb-0"
           >
             {TRACK_FILTERS.map((f) => {
               const active = (f.param ?? null) === (track ? trackParam : null);

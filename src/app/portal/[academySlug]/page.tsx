@@ -1,7 +1,8 @@
 import { PortalHome } from "@/components/portal/home";
 import { readStudentParam } from "@/components/portal/view";
 import { requirePortal } from "@/lib/auth/portal";
-import { getPortalOverview } from "@/lib/data/portal";
+import { getPortalOverview, listPortalAnnouncements } from "@/lib/data/portal";
+import { loadSection } from "@/lib/sections";
 import { todayIn } from "@/lib/students/domain";
 
 /**
@@ -15,7 +16,11 @@ export default async function PortalHomePage({
   const { academySlug } = await params;
   const sp = await searchParams;
   const portal = await requirePortal(academySlug, readStudentParam(sp.aluno));
-  const overview = await getPortalOverview(portal);
+  const [overview, announcements] = await Promise.all([
+    getPortalOverview(portal),
+    // Os recados falham sozinhos: sem eles, o resto do Início continua.
+    loadSection(listPortalAnnouncements(portal)),
+  ]);
   return (
     <PortalHome
       slug={portal.academy.slug}
@@ -28,6 +33,7 @@ export default async function PortalHomePage({
         (portal.student.relation === "self" ? portal.student.studentName : "")
       }
       overview={overview}
+      announcements={announcements}
       // O portal não lê o fuso da academia; o tempo na faixa é em meses, e o fuso padrão do app
       // (America/Sao_Paulo) erra no máximo um dia perto da meia-noite.
       today={todayIn("America/Sao_Paulo")}

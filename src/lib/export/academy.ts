@@ -23,6 +23,7 @@ export const EXPORT_SUBJECTS = [
   "certificates",
   "leads",
   "reported_baselines",
+  "announcements",
 ] as const;
 export type ExportSubject = (typeof EXPORT_SUBJECTS)[number];
 
@@ -56,6 +57,10 @@ export const EXPORT_FILES: Record<ExportSubject, { file: string; description: st
   reported_baselines: {
     file: "numeros-de-antes.csv",
     description: "Os números de antes do BeltFlow, informados pela academia.",
+  },
+  announcements: {
+    file: "recados.csv",
+    description: "Os recados do mural, inclusive os vencidos e os tirados.",
   },
 };
 
@@ -232,6 +237,13 @@ export const EXPORT_COLUMN_LABELS: Record<string, string> = {
   admin_hours_now: "Horas de administração por semana (com o BeltFlow)",
   admin_hours_now_on: "Horas com o BeltFlow informadas em",
   updated_at: "Atualizado em",
+  title: "Título",
+  body: "Texto",
+  class_names: "Turmas",
+  expires_on: "Vale até",
+  published_at: "Publicado em",
+  edited_at: "Editado em",
+  withdrawn_at: "Tirado do mural em",
 };
 
 /**
@@ -348,6 +360,17 @@ export const EXPORT_SUBJECT_COLUMNS: Record<ExportSubject, readonly string[]> = 
     "admin_hours_now",
     "admin_hours_now_on",
     "updated_at",
+  ],
+  announcements: [
+    "title",
+    "body",
+    "audience",
+    "class_names",
+    "published_at",
+    "expires_on",
+    "edited_at",
+    "withdrawn_at",
+    "id",
   ],
   certificates: [
     "student_name",
@@ -541,6 +564,7 @@ export function exportReadme(meta: ExportMeta, counts: Record<ExportSubject, num
     "Brasília), a competência das mensalidades em mm/aaaa e os valores em reais (19,90 = R$ 19,90).",
     "Situação, faixa, parentesco e forma de pagamento aparecem com o código do sistema",
     "(ex.: active = ativo, blue = azul), o mesmo em todas as exportações.",
+    "Nos recados do mural, all = toda a academia e classes = só as turmas escolhidas.",
     "Dia da semana, nos horários das turmas: 0 = domingo, 1 = segunda-feira, 2 = terça-feira,",
     "3 = quarta-feira, 4 = quinta-feira, 5 = sexta-feira e 6 = sábado.",
     "",

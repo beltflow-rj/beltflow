@@ -311,7 +311,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
 
               <nav
                 aria-label="Filtrar por situação"
-                className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+                className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
               >
                 {FILTER_ORDER.map((f) => {
                   const active = f === status;

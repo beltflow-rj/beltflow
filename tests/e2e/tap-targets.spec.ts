@@ -1,6 +1,16 @@
 import { expect, type Page, test } from "./fixtures";
 
-import { DEMO, DEMO_BASE, DEMO_PASSWORD, signIn, SUPER_ADMIN } from "./helpers";
+import {
+  DEMO,
+  DEMO_BASE,
+  DEMO_PASSWORD,
+  PASSWORD,
+  signIn,
+  SUPER_ADMIN,
+  todayInAcademy,
+  uniqueSuffix,
+} from "./helpers";
+import { createMuralAcademy, muralUrl, publishAnnouncement } from "./mural-helpers";
 import { PORTAL, portalUrl, SEED_STUDENTS } from "./portal-helpers";
 import { siteUrl } from "./site-helpers";
 
@@ -363,6 +373,27 @@ test("portal do aluno e do responsável", async ({ page }) => {
       portalUrl(undefined, "", SEED_STUDENTS.lia),
       portalUrl(undefined, "mensalidades", SEED_STUDENTS.lia),
     ])),
+  );
+  await report(findings);
+});
+
+test("Mural: equipe e portal", async ({ page }) => {
+  // Academia descartável: um recado valendo na Demo mudaria o Início do portal que outros specs medem.
+  const academy = await createMuralAcademy(uniqueSuffix());
+  const id = await publishAnnouncement(academy, {
+    title: "Treino de competição",
+    body: "Às 7h.",
+    classIds: [academy.classes.competition],
+    expiresOn: todayInAcademy(),
+  });
+  const mural = muralUrl(academy.slug);
+  await signIn(page, academy.ownerEmail, PASSWORD);
+  const findings = await audit(page, [mural, `${mural}/new`, `${mural}/${id}/edit`]);
+  await page.context().clearCookies();
+
+  await signIn(page, academy.students.competition.email, PASSWORD);
+  findings.push(
+    ...(await audit(page, [portalUrl(academy.slug), portalUrl(academy.slug, "recados")])),
   );
   await report(findings);
 });

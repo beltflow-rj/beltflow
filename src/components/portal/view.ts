@@ -4,6 +4,7 @@ import {
   type InvoiceDisplayStatus,
   type InvoiceStatus,
 } from "@/lib/finance/domain";
+import { todayIn } from "@/lib/students/domain";
 
 // Textos e caminhos do portal do aluno e do responsável (Sprint 07a), sem dependência de servidor.
 // Testado em tests/unit/portal-view.test.ts. Datas sempre AAAA-MM-DD na data local da academia
@@ -80,7 +81,7 @@ export function firstName(fullName: string): string {
   return fullName.split(/\s+/).find((w) => /^\p{L}/u.test(w)) ?? "";
 }
 
-/** "Oss, Lucas!" com o primeiro nome; sem nome, "Oss!". */
+/** "Oss, Rafael!" com o primeiro nome; sem nome, "Oss!". */
 export function portalGreeting(fullName: string): string {
   const first = firstName(fullName);
   return first ? `Oss, ${first}!` : "Oss!";
@@ -138,6 +139,21 @@ export function formatSessionDay(date: string, today?: string | null): string {
   const day = String(d.getUTCDate()).padStart(2, "0");
   const month = String(d.getUTCMonth() + 1).padStart(2, "0");
   return `${WEEKDAY_LABELS[d.getUTCDay()]}, ${day}/${month}`;
+}
+
+/**
+ * Dia (AAAA-MM-DD) de um instante do banco, como a publicação de um recado. O portal não lê o fuso da
+ * academia: vale o padrão do app, e nos outros fusos do Brasil o dia só muda perto da meia-noite.
+ */
+export function dayOfInstant(iso: string): string {
+  return todayIn("America/Sao_Paulo", new Date(iso));
+}
+
+/** As turmas de um recado: "Turma: Kids" ou "Turmas: Adultos e Kids"; null para a academia toda. */
+export function formatAnnouncementClasses(names: readonly string[] | null): string | null {
+  if (!names?.length) return null;
+  const list = new Intl.ListFormat("pt-BR").format(names);
+  return `${names.length === 1 ? "Turma" : "Turmas"}: ${list}`;
 }
 
 /** "19:00:00" ou "19:00" → "19:00". */

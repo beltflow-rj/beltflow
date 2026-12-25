@@ -10,12 +10,16 @@ import {
   expectTimeRangesOnOneLineAt,
   expectWithinScreenWidth,
   freeStartTimeVia,
+  PASSWORD,
   signIn,
   supabaseAs,
   SUPER_ADMIN,
   todayInAcademy,
+  uniqueSuffix,
   openAppMenu,
 } from "./helpers";
+import { createMuralAcademy, muralUrl, publishAnnouncement } from "./mural-helpers";
+import { portalUrl } from "./portal-helpers";
 
 // Executado no projeto "mobile" (Pixel 7): nenhuma página pode ter rolagem horizontal.
 async function expectNoHorizontalOverflow(page: import("@playwright/test").Page) {
@@ -78,6 +82,47 @@ test("telas da academia cabem em 375 px", async ({ page }) => {
     `${base}/settings`,
   ]) {
     await page.goto(path);
+    await expectNoHorizontalOverflow(page);
+  }
+});
+
+test("o Mural cabe em 375 px, na equipe e no portal, com link e palavra compridos", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const academy = await createMuralAcademy(uniqueSuffix());
+  const id = await publishAnnouncement(academy, {
+    title: "A".repeat(80),
+    body: `https://exemplo.test/${"a".repeat(300)}`,
+    classIds: [academy.classes.adults, academy.classes.competition],
+    expiresOn: todayInAcademy(),
+  });
+  const mural = muralUrl(academy.slug);
+  await signIn(page, academy.ownerEmail, PASSWORD);
+  await page.goto(mural);
+  await expectNoHorizontalOverflow(page);
+  for (const control of [
+    page.getByRole("link", { name: "Novo recado" }),
+    page.getByRole("button", { name: /^Copiar para o WhatsApp/ }),
+    page.getByRole("link", { name: /^Editar/ }),
+    page.getByRole("button", { name: /^Tirar do mural/ }),
+  ]) {
+    await expectWithinScreenWidth(page, control);
+  }
+  for (const [path, submit] of [
+    [`${mural}/new`, "Publicar recado"],
+    [`${mural}/${id}/edit`, "Salvar recado"],
+  ] as const) {
+    await page.goto(path);
+    await expectNoHorizontalOverflow(page);
+    await expectWithinScreenWidth(page, page.getByLabel("Vale até"));
+    await expectWithinScreenWidth(page, page.getByRole("button", { name: submit }));
+  }
+  await page.context().clearCookies();
+  await signIn(page, academy.students.adults.email, PASSWORD);
+  for (const path of [portalUrl(academy.slug), portalUrl(academy.slug, "recados")]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "A".repeat(80) })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   }
 });

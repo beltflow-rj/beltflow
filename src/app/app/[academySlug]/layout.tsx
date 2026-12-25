@@ -5,6 +5,7 @@ import {
   GraduationCap,
   LayoutGrid,
   ListChecks,
+  Megaphone,
   Receipt,
   ScrollText,
   Settings2,
@@ -27,6 +28,7 @@ import { UnsavedRollsNotice } from "@/components/classes/unsaved-rolls-notice";
 import { SupportSheetProvider, SupportSheetTrigger } from "@/components/support/support-sheet";
 import { sendSupportMessageAction } from "@/features/support/actions";
 import { actionsPath, resultsPath } from "@/lib/actions/domain";
+import { announcementsPath } from "@/lib/announcements/domain";
 import { isPlatformAdmin } from "@/lib/auth/session";
 import { academySubscriptionPath } from "@/lib/billing/domain";
 import { championshipsPath } from "@/lib/championships/domain";
@@ -46,7 +48,8 @@ import { loadSection } from "@/lib/sections";
  * servidor: Graduações e Certificados para dono, admin e professor; Financeiro para dono, admin e
  * financeiro; Interessados e Configurações para dono e admin. Só entram telas que existem (nada inerte).
  * Ações (Sprint 08a) para todos, com o contador dos avisos abertos que o papel vê (D-S8-12, só no
- * app); Resultados para dono e admin. Campeonatos (Sprint 08b) para todos menos o financeiro.
+ * app); Resultados para dono e admin. Campeonatos (Sprint 08b) para todos menos o financeiro. O Mural
+ * (Sprint 14) para todos: dono e admin escrevem, os outros leem.
  * Assinatura (Sprint 09a, a conta da academia com a BeltFlow) só para o dono.
  */
 function academySections(slug: string, role: AcademyRole, openAlerts: number | null): NavSection[] {
@@ -76,6 +79,9 @@ function academySections(slug: string, role: AcademyRole, openAlerts: number | n
           : []),
         { href: classesPath(slug), label: "Turmas", icon: <CalendarDays aria-hidden /> },
         { href: attendancePath(slug), label: "Frequência", icon: <ListChecks aria-hidden /> },
+        ...(can.seeAnnouncements(role)
+          ? [{ href: announcementsPath(slug), label: "Mural", icon: <Megaphone aria-hidden /> }]
+          : []),
         ...(can.seeGraduation(role)
           ? [
               {
@@ -160,6 +166,13 @@ export default async function AcademyLayout({
     (pathname === `${championships}/new` ||
       (pathname.startsWith(`${championships}/`) && pathname.endsWith("/edit"))) &&
     !can.manageAcademyChampionships(role)
+  ) {
+    notFound();
+  }
+  // Mural (Sprint 14): a equipe inteira lê a lista; escrever e editar, só dono e admin.
+  if (
+    pathname.startsWith(`${announcementsPath(academy.slug)}/`) &&
+    !can.manageAnnouncements(role)
   ) {
     notFound();
   }

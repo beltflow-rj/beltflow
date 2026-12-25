@@ -41,7 +41,7 @@ export function PortalTabs({ slug }: { slug: string }) {
     <nav aria-label="Portal" className="min-w-0">
       <ul
         ref={listRef}
-        className="border-border/80 bg-card flex snap-x scroll-px-1.5 [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain rounded-full border p-1.5 [&::-webkit-scrollbar]:hidden"
+        className="border-border/80 bg-card relative flex snap-x scroll-px-1.5 [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain rounded-full border p-1.5 [&::-webkit-scrollbar]:hidden"
       >
         {PORTAL_TABS.map((tab) => {
           const active = isPortalTabActive(pathname, slug, tab.segment);

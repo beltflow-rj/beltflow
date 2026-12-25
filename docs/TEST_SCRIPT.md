@@ -37,8 +37,9 @@
 ## 5. O resto (computador, 15 min)
 - [ ] 5.1 **Graduações:** aprove um grau para alguém e emita o certificado. Abra o PDF.
 - [ ] 5.2 **Configurações → Site da academia:** publique, abra o endereço e peça uma aula experimental, com nome inventado. Veja o pedido em **Interessados**.
-- [ ] 5.3 **Ações, Resultados e Campeonatos:** passe os olhos. Dá para entender o que cada tela quer?
-- [ ] 5.4 **Minha conta → Aparência:** Claro, Escuro e Azul.
+- [ ] 5.3 **Mural:** como mestre, escreva um recado para todos e outro só para a turma Infantil. No portal da aluna, que é da Adulto Noite, só o primeiro aparece.
+- [ ] 5.4 **Ações, Resultados e Campeonatos:** passe os olhos. Dá para entender o que cada tela quer?
+- [ ] 5.5 **Minha conta → Aparência:** Claro, Escuro e Azul.
 
 ## O que mais ajuda saber
 1. Onde você parou para pensar "e agora?".

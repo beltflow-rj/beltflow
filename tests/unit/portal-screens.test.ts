@@ -34,7 +34,10 @@ vi.mock("@/lib/auth/portal", () => ({
     };
   },
 }));
-vi.mock("@/lib/data/portal", () => ({ getPortalOverview: async () => ({}) }));
+vi.mock("@/lib/data/portal", () => ({
+  getPortalOverview: async () => ({}),
+  listPortalAnnouncements: async () => [],
+}));
 vi.mock("@/components/portal/home", async () => {
   const { portalGreeting } = await import("@/components/portal/view");
   return {

@@ -1,12 +1,15 @@
 // Sobe o app compilado (`next start`) e grava num arquivo quando e como ele terminou, com a memória a cada 5 s.
 // Para as rodadas longas do Playwright: na madrugada de 23/12/2026 o servidor sumiu uma vez no meio do Safari,
-// sem deixar erro, e a causa não foi achada. O código de saída diz se ele caiu ou se alguém o encerrou.
+// sem deixar erro. Em 24/12 caiu de novo, com o código 3221226505 (0xC0000409: o próprio Node abortou, no Windows, com
+// 545 MB e nada na saída). A causa não foi achada. Nesse caso o app sobe de novo sozinho, para uma queda custar só os
+// testes daquele instante, e o Node deixa um relatório na pasta do registro. Quem o encerra de propósito não o traz de volta.
 //
 //   npm run build
 //   node scripts/watch-server.mjs 3100 servidor.log
 //   PLAYWRIGHT_BASE_URL=http://localhost:3100 npx playwright test
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import path from "node:path";
 
 const [port, log] = process.argv.slice(2);
 if (!/^\d+$/.test(port ?? "") || !log) {
@@ -15,18 +18,32 @@ if (!/^\d+$/.test(port ?? "") || !log) {
 }
 const say = (text) => appendFileSync(log, `${new Date().toISOString()} ${text}\n`);
 
-const child = spawn(
-  process.execPath,
-  ["--trace-exit", "--trace-uncaught", "node_modules/next/dist/bin/next", "start", "-p", port],
-  { stdio: ["ignore", "pipe", "pipe"] },
-);
-say(`pid ${child.pid}`);
-child.stdout.on("data", (data) => say(`saída: ${String(data).trim()}`));
-child.stderr.on("data", (data) => say(`erro: ${String(data).trim()}`));
-child.on("exit", (code, signal) => {
-  say(`TERMINOU código=${code} sinal=${signal}`);
-  process.exit(code ?? 1);
-});
+let child;
+function start() {
+  child = spawn(
+    process.execPath,
+    [
+      ...["--trace-exit", "--trace-uncaught", "--report-on-fatalerror"],
+      `--report-directory=${path.dirname(path.resolve(log))}`,
+      ...["node_modules/next/dist/bin/next", "start", "-p", port],
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  say(`pid ${child.pid}`);
+  child.stdout.on("data", (data) => say(`saída: ${String(data).trim()}`));
+  child.stderr.on("data", (data) => say(`erro: ${String(data).trim()}`));
+  child.on("exit", (code, signal) => {
+    say(`TERMINOU código=${code} sinal=${signal}`);
+    // Quebra do processo: no Windows, 0xC0000000 em diante (encerrado à mão é 1 ou -1); no Linux, um sinal de erro.
+    const crashed =
+      (code >= 0xc0000000 && code !== 0xffffffff) ||
+      ["SIGABRT", "SIGSEGV", "SIGBUS", "SIGILL"].includes(signal);
+    if (!crashed) process.exit(code ?? 1);
+    say("SUBINDO DE NOVO depois da queda");
+    start();
+  });
+}
+start();
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill());
 
 /** Memória do processo, pelo comando do sistema (Windows ou Linux). */

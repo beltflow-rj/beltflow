@@ -29,7 +29,9 @@
 3. Anote o **ref** do projeto: o código em `https://<ref>.supabase.co`. Ele não é segredo.
 
 ### 2. Banco: **feito em 24/12/2026**
-As 63 migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que o fundador fez no terminal e a pedido dele ("vc faz tudo"). Conferido por consulta só de leitura: 55 tabelas, todas com RLS, nenhum acesso de tabela para quem não entrou, 3 pastas de arquivos, nenhum usuário, e o Security Advisor igual à lista esperada.
+As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que o fundador fez no terminal e a pedido dele ("vc faz tudo"). Conferido por consulta só de leitura: 55 tabelas, todas com RLS, nenhum acesso de tabela para quem não entrou, 3 pastas de arquivos, nenhum usuário, e o Security Advisor igual à lista esperada.
+
+**Depois delas,** cada migration nova é aplicada antes do merge no `develop` (a `20270101001800` entrou em 24/12/2026).
 
 **Para as próximas migrations.** Rede sem IPv6, como a do fundador: `db push --remote=<ref>` para com "IPv6 is not supported on your current network". O que funcionou, sem senha: copiar `config.jsonc`, `migrations/` e `templates/` para uma pasta temporária, `npx supabase link --workdir <pasta> --project-ref <ref>` e `db push --workdir <pasta> --remote=<ref> --skip-vault`, primeiro com `--dry-run`. A ligação fica só na cópia. Os passos originais:
 1. `npx supabase login`, com a conta da BeltFlow, e `npx supabase projects list`: só pode aparecer o `beltflow-dev`. Apareceu projeto de outra empresa: `npx supabase logout` e entre com a certa.
@@ -49,7 +51,7 @@ As 63 migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que
 5. Publique de novo a última versão do `develop` (Deployments → Redeploy).
 6. No Supabase, **Authentication → URL Configuration:** Site URL com o endereço da prévia.
 
-**O check "Vercel" nos PRs** é, desde 24/12/2026, do projeto da própria BeltFlow (conta nova). Ele falha enquanto faltarem as variáveis do passo 2: sem elas, o build para em `src/lib/env.ts` (reproduzido no computador; o registro da Vercel não foi lido). Não impede o merge.
+**O check "Vercel" nos PRs** é, desde 24/12/2026, do projeto da própria BeltFlow (conta nova). Falhou até as variáveis do passo 2 entrarem, porque sem elas o build para em `src/lib/env.ts` (reproduzido no computador), e **passa desde o PR #57**. Não impede o merge, mas vermelho quer dizer que a prévia não montou: ver o motivo antes de mesclar.
 
 ### 5. Primeiro uso
 **Roteiro completo, com caixinhas para marcar:** `docs/TEST_SCRIPT.md`.
@@ -70,4 +72,4 @@ As 63 migrations estão no `beltflow-dev`, aplicadas pelo Claude com o login que
 
 ## O que já foi provado, e o que não
 - **No computador, em 23/12/2026:** conta criada sem e-mail e sem nome, nome preenchido em Minha conta, convite aceito, e a planilha fictícia importada inteira (10 alunos, 10 com turma, 9 com plano; quem está trancado fica sem).
-- **Falta:** tudo o que é da nuvem. Os nomes dos menus podem variar.
+- **Na nuvem, em 24/12/2026:** o banco montado e conferido (passo 2) e o fundador dentro do app. **Falta:** terminar o passo 5. Os nomes dos menus podem variar.

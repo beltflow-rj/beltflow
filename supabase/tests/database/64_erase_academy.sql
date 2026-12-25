@@ -39,7 +39,7 @@ declare
   v_a uuid := pg_temp.id(p);
   v_owner uuid := pg_temp.id('dono_' || p);
   v_student uuid; v_other uuid; v_class uuid; v_session uuid; v_plan uuid; v_invoice uuid; v_grad uuid;
-  v_lead uuid; v_camp uuid; v_entry uuid; v_alert uuid; v_white uuid; v_blue uuid; v_member uuid; v_token text;
+  v_lead uuid; v_camp uuid; v_note uuid; v_entry uuid; v_alert uuid; v_white uuid; v_blue uuid; v_member uuid; v_token text;
   -- O "hoje" da academia, não o do servidor (UTC): das 21h à meia-noite de Brasília eles são dias diferentes.
   v_today date := (now() at time zone 'America/Sao_Paulo')::date;
 begin
@@ -102,6 +102,9 @@ begin
   insert into public.student_imports (academy_id, created_count, inactive_minor_count, skipped_count, error_count, notice_version) values (v_a, 1, 0, 0, 0, 'v1');
   insert into public.data_exports (academy_id, exported_by) values (v_a, v_owner);
   insert into public.reported_baselines (academy_id, source, new_enrollments) values (v_a, p_mark || ' caderno', 1);
+  insert into public.announcements (academy_id, title, body, audience, expires_on, created_by)
+  values (v_a, p_mark || ' recado', p_mark || ' avisa', 'classes', v_today, v_owner) returning id into v_note;
+  insert into public.announcement_classes (academy_id, announcement_id, class_id) values (v_a, v_note, v_class);
   insert into private.action_rate_limits (bucket, key, window_start, count) values ('invitation', v_a, now(), 1)
     on conflict do nothing;
   insert into storage.objects (bucket_id, name) values
