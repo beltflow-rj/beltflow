@@ -39,6 +39,13 @@
 19i. Pagamento com a conta de outra pessoa da mesma academia no aparelho (uso), achado na revisão da 17b: entra em nome de quem está conectado, no de um e no de vários. A chamada já recusa (G14). Decidir para os dois juntos, com "Abrir chamada", "Aula extra" e "Não houve aula".
 19j. **Sair** com um cadastro preenchido, e a pessoa escolhe ficar (uso, raro): as marcas de Registrar vários pagamentos, se houver, já foram apagadas. O formulário de sair deveria perguntar antes de limpar, como faz com a chamada.
 
+**Situação em 25/12/2026, depois da Sprint 18:** feitos 19a, 19d, 19f, 19g, 19h e 19i. Continuam 19b, 19c, 19e e 19j. Entraram, achados na última conferência da 18, todos raros:
+
+19k. Academia suspensa com a chamada aberta (uso): quando a academia volta, a tela não se atualiza sozinha; é preciso recarregar.
+19l. Marcação recusada na suspensão, e outra pessoa marca e desmarca o mesmo aluno antes de a primeira voltar (uso): a guardada sai sozinha, porque o banco voltou a ficar como estava no toque.
+19m. Aluno novo com plano (uso): liga o plano sem conferir a conta que abriu a aba, ao contrário do Financeiro.
+19n. Buscar antes de o JavaScript chegar (uso): a busca do Financeiro ainda recarrega a página no topo.
+
 **Recusados agora**
 20. App no endereço da BeltFlow em 05/02 (negócio): depende do domínio, que está fora da regra. Mas pede uma resposta dele até 04/01, por isso está nas perguntas.
 21. E-mail ao fundador no Fale com a BeltFlow (operação): já decidido para depois do e-mail próprio (D-S10-8), que depende do domínio.
