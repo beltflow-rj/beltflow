@@ -552,8 +552,9 @@ test.describe("chamada com o sinal ruim", () => {
     // No meio do lugar da Falta não há mais botão: o toque cai no vazio, e a tela diz que ele não contou.
     await page.mouse.click(point.x, old.y + old.height / 2);
     await expect(page.getByText(TAP_AGAIN)).toBeVisible();
-    // Um toque no vazio que não ia para botão nenhum é só um toque na tela.
-    await page.mouse.click(old.x - 6, old.y + old.height / 2);
+    // Um toque que não ia para botão nenhum, na margem da linha, é só um toque na tela.
+    const row = (await rollRow(page, "Ana").boundingBox())!;
+    await page.mouse.click(row.x + 4, row.y + row.height / 2);
     await expect(page.getByText(TAP_AGAIN)).toHaveCount(0);
     // O dedo desce antes de completar 1 segundo, e sobe depois.
     await page.clock.runFor(700);
