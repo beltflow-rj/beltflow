@@ -1,0 +1,413 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  conflictText,
+  guardianEmails,
+  importEmails,
+  type KnownGuardian,
+  rowIsMinor,
+  rowNotes,
+} from "@/lib/import/guardians";
+import type { ImportOutcome, ImportRow } from "@/lib/import/students";
+
+// Sprint 16, parte B: de quem é a ficha do responsável quando a planilha repete um e-mail. A mesma regra está em
+// public.import_students (parte L do teste supabase/tests/database/61_import_classes_plans.sql).
+
+const TODAY = "2027-02-06";
+const KID = "2018-05-10";
+const EMAIL = "familia@exemplo.test";
+/** A linha 1 da planilha é o cabeçalho. */
+const lineOf = (rowNumber: number) => rowNumber + 1;
+
+const kid = (
+  full_name: string,
+  guardian: string,
+  phone = "",
+  extra: ImportRow = {},
+): ImportRow => ({
+  full_name,
+  birth_date: KID,
+  guardian_full_name: guardian,
+  guardian_email: EMAIL,
+  guardian_phone: phone,
+  guardian_relationship: "mother",
+  ...extra,
+});
+const adult = (full_name: string, email = EMAIL, extra: ImportRow = {}): ImportRow => ({
+  full_name,
+  birth_date: "1990-05-10",
+  email,
+  ...extra,
+});
+
+/** A conta da prévia: sem `outcomes`, o banco cria todos. */
+function check(
+  rows: ImportRow[],
+  {
+    known = [],
+    outcomes = {},
+  }: { known?: KnownGuardian[]; outcomes?: Record<number, ImportOutcome> } = {},
+) {
+  const results = rows.map((_, index) => ({
+    rowNumber: index + 1,
+    outcome: outcomes[index + 1] ?? ("create" as const),
+  }));
+  const emails = importEmails(rows, results, known, TODAY);
+  const notes = (rowNumber: number, options: { done?: boolean; personal?: boolean } = {}) =>
+    rowNotes(emails, rows[rowNumber - 1]!, results[rowNumber - 1]!, {
+      done: false,
+      lineOf,
+      today: TODAY,
+      ...options,
+    });
+  return {
+    ...emails,
+    /** "Carla Prado, 21999990001": quem fica na ficha do aluno da linha. */
+    kept: (rowNumber: number) => {
+      const guardian = emails.guardians.get(rowNumber);
+      return guardian && `${guardian.fullName}, ${guardian.phone ?? "sem telefone"}`;
+    },
+    texts: emails.conflicts.map(
+      (conflict) => `${conflict.email}: ${conflictText(conflict, lineOf)}`,
+    ),
+    notes,
+  };
+}
+
+const LIA = kid("Lia Prado", "Carla Prado", "21999990001");
+const DAVI = kid("Davi Rocha", "Jorge Rocha", "21988880002", { guardian_relationship: "father" });
+const CARLA: KnownGuardian = { email: EMAIL, fullName: "Carla Prado", phone: "5521999990001" };
+
+describe("quem fica com o e-mail", () => {
+  it("o da primeira linha: o nome e o telefone do segundo não entram", () => {
+    const { kept, texts, notes } = check([LIA, DAVI]);
+    expect(kept(1)).toBe("Carla Prado, 21999990001");
+    expect(kept(2)).toBe("Carla Prado, 21999990001");
+    expect(texts).toEqual([
+      "familia@exemplo.test: fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
+    ]);
+    expect(notes(1)).toEqual([]);
+    expect(notes(2)).toEqual([
+      "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+    ]);
+  });
+
+  it("a ficha que a academia já tem ganha da planilha, também quando o parentesco é avó ou outro", () => {
+    const rows = [
+      LIA,
+      { ...DAVI, guardian_relationship: "grandparent" },
+      kid("Nina Rocha", "Jorge Rocha", "", { guardian_relationship: "other" }),
+    ];
+    const known = [{ ...CARLA, fullName: "Carla Prado Lima" }];
+    const { kept, texts, notes } = check(rows, {
+      known,
+      outcomes: { 2: "create_inactive_minor", 3: "create_inactive_minor" },
+    });
+    for (const line of [1, 2, 3]) expect(kept(line)).toBe("Carla Prado Lima, 5521999990001");
+    expect(texts).toEqual([
+      "familia@exemplo.test: fica Carla Prado Lima (já tem ficha na academia), e não entram Carla Prado (linha 2) e Jorge Rocha (linhas 3 e 4).",
+    ]);
+    expect(notes(3)).toEqual([
+      "Jorge Rocha não entra: este e-mail é de Carla Prado Lima, que já tem ficha na academia.",
+    ]);
+  });
+
+  it.each<[string, ImportOutcome]>([
+    ["com erro", "error"],
+    ["repetida na planilha ou de quem já está cadastrado", "duplicate"],
+    ["de quem só é completado", "completed"],
+  ])("a linha %s não conta, nem como a primeira", (_, outcome) => {
+    const rows = [kid("Zeca", "Ninguém", "21977770003"), LIA, DAVI];
+    const { kept, texts } = check(rows, { outcomes: { 1: outcome } });
+    expect(kept(1)).toBeUndefined();
+    expect(kept(3)).toBe("Carla Prado, 21999990001");
+    expect(texts).toEqual([
+      "familia@exemplo.test: fica Carla Prado (linha 3), e não entra Jorge Rocha (linha 4).",
+    ]);
+  });
+
+  it("o responsável de um adulto não conta: o banco o ignora", () => {
+    const { kept, texts } = check([
+      kid("Rui", "Ninguém", "21977770003", { birth_date: "1990-05-10" }),
+      LIA,
+      DAVI,
+    ]);
+    expect(kept(3)).toBe("Carla Prado, 21999990001");
+    expect(texts[0]).toContain("fica Carla Prado (linha 3), e não entra Jorge Rocha (linha 4)");
+  });
+
+  it("o menor que entra inativo também cria a ficha do responsável", () => {
+    const avo = kid("Neto", "Avó Rosa", "", { guardian_relationship: "grandparent" });
+    const { texts } = check([avo, DAVI], { outcomes: { 1: "create_inactive_minor" } });
+    expect(texts[0]).toContain("fica Avó Rosa (linha 2)");
+  });
+
+  it("o e-mail é comparado como no banco: sem maiúscula, espaço nem caractere invisível", () => {
+    const { texts } = check([LIA, { ...DAVI, guardian_email: " FAMILIA\u200b@Exemplo.test " }]);
+    expect(texts).toHaveLength(1);
+    expect(check([LIA, { ...DAVI, guardian_email: "outra@exemplo.test" }]).texts).toEqual([]);
+  });
+
+  it("sem e-mail são duas fichas, e nada se perde", () => {
+    const { kept, texts, notes } = check([LIA, { ...DAVI, guardian_email: "" }]);
+    expect(kept(2)).toBe("Jorge Rocha, 21988880002");
+    expect(texts).toEqual([]);
+    expect(notes(2)).toEqual([]);
+  });
+
+  it("sem e-mail, irmãos com o mesmo nome e telefone ficam com a grafia da primeira linha", () => {
+    const { kept, texts } = check([
+      kid("Um", "José Silva", "21999990001", { guardian_email: "" }),
+      kid("Dois", "JOSE  SILVA", "21999990001", { guardian_email: "" }),
+      kid("Três", "JOSE  SILVA", "21988880002", { guardian_email: "" }),
+    ]);
+    expect(kept(2)).toBe("José Silva, 21999990001");
+    expect(kept(3)).toBe("JOSE  SILVA, 21988880002");
+    expect(texts).toEqual([]);
+  });
+});
+
+describe("a mesma pessoa escrita de outro jeito", () => {
+  it("acento, maiúscula e espaço não contam; nome do meio conta", () => {
+    expect(check([kid("A", "Maria Souza"), kid("B", "MARÍA  SOUZA")]).conflicts).toEqual([]);
+    expect(check([kid("A", "Maria Souza"), kid("B", "Maria de Souza")]).texts).toEqual([
+      "familia@exemplo.test: fica Maria Souza (linha 2), e não entra Maria de Souza (linha 3).",
+    ]);
+  });
+
+  it("outro telefone: a linha diz qual não entra, e o aviso do alto não aparece", () => {
+    const { conflicts, notes, kept } = check([LIA, kid("Theo", "carla prado", "21988880002")]);
+    expect(conflicts).toEqual([]);
+    expect(kept(2)).toBe("Carla Prado, 21999990001");
+    expect(notes(2)).toEqual(["O telefone (21) 98888-0002 não entra: vale o da linha 2."]);
+  });
+
+  it("a primeira linha sem telefone não ganha o da segunda", () => {
+    expect(
+      check([kid("Lia", "Carla Prado"), kid("Theo", "Carla Prado", "21988880002")]).notes(2),
+    ).toEqual([
+      "O telefone (21) 98888-0002 não entra: Carla Prado fica como está na linha 2, sem telefone.",
+    ]);
+  });
+
+  it("nem a ficha que a academia já tem", () => {
+    const { notes } = check([kid("Lia", "Carla Prado", "21988880002")], {
+      known: [{ ...CARLA, phone: null }],
+    });
+    expect(notes(1)).toEqual([
+      "O telefone (21) 98888-0002 não entra: a ficha de Carla Prado fica como está.",
+    ]);
+  });
+
+  it("o mesmo número com e sem o +55 não é outro telefone", () => {
+    expect(check([kid("Lia", "Carla Prado", "21999990001")], { known: [CARLA] }).notes(1)).toEqual(
+      [],
+    );
+    expect(
+      check([
+        kid("Lia", "Carla Prado", "2133334444"),
+        kid("Theo", "Carla Prado", "552133334444"),
+      ]).notes(2),
+    ).toEqual([]);
+    // Dois números de fora do Brasil: nenhum tem link de discar, e continuam sendo dois.
+    expect(
+      check([
+        kid("Lia", "Carla Prado", "351912345678"),
+        kid("Theo", "Carla Prado", "351912345679"),
+      ]).notes(2),
+    ).toHaveLength(1);
+  });
+
+  it("outro nome com o mesmo telefone: só o nome não entra", () => {
+    expect(check([LIA, kid("Davi", "Jorge Rocha", "5521999990001")]).notes(2)).toEqual([
+      "Jorge Rocha não entra: este e-mail é de Carla Prado, na linha 2.",
+    ]);
+  });
+});
+
+describe("muita gente com o mesmo e-mail", () => {
+  it("40 crianças: um item, com três nomes e quantos faltam", () => {
+    const rows = Array.from({ length: 40 }, (_, i) => kid(`Aluno ${i}`, `Pessoa ${i + 1}`));
+    expect(check(rows).texts).toEqual([
+      "familia@exemplo.test: fica Pessoa 1 (linha 2), e não entram Pessoa 2 (linha 3), Pessoa 3 (linha 4), Pessoa 4 (linha 5) e mais 36.",
+    ]);
+  });
+
+  it("o mesmo nome em várias linhas é um só, com as linhas", () => {
+    const jorge = (n: number) => kid(`Filho ${n}`, n % 2 ? "Jorge Rocha" : "JORGE ROCHA");
+    expect(check([LIA, jorge(1), jorge(2)]).texts[0]).toContain(
+      "e não entra Jorge Rocha (linhas 3 e 4).",
+    );
+    expect(check([LIA, ...[1, 2, 3, 4, 5].map(jorge)]).texts[0]).toContain(
+      "Jorge Rocha (linhas 3, 4, 5 e mais 2).",
+    );
+  });
+
+  it("um item por e-mail, na ordem da planilha", () => {
+    const other = { guardian_email: "outra@exemplo.test" };
+    const { conflicts } = check([
+      kid("A", "Ana", "", other),
+      LIA,
+      DAVI,
+      kid("B", "Bia", "", other),
+    ]);
+    expect(conflicts.map(({ email, keptName }) => [email, keptName])).toEqual([
+      [EMAIL, "Carla Prado"],
+      ["outra@exemplo.test", "Ana"],
+    ]);
+  });
+});
+
+describe("alunos adultos com o mesmo e-mail", () => {
+  it("contam só os adultos que entram agora", () => {
+    const rows = [
+      adult("Ana"),
+      adult("Bia", " FAMILIA@exemplo.test"),
+      adult("Caio"),
+      adult("Duda", "duda@exemplo.test"),
+    ];
+    expect(check(rows).shared).toEqual([{ email: EMAIL, rowNumbers: [1, 2, 3] }]);
+    expect(check(rows, { outcomes: { 1: "error", 3: "duplicate" } }).shared).toEqual([]);
+    // O e-mail do próprio menor não é o do portal dele: quem entra é o responsável.
+    expect(check([adult("Ana"), { ...LIA, email: EMAIL }]).shared).toEqual([]);
+  });
+
+  it("a linha diz onde mais o e-mail está", () => {
+    const rows = Array.from({ length: 6 }, (_, i) => adult(`Aluno ${i}`));
+    expect(check(rows.slice(0, 2)).notes(1)).toEqual(["Este e-mail também está na linha 3."]);
+    expect(check(rows).notes(3)).toEqual(["Este e-mail também está nas linhas 2, 3, 5 e mais 2."]);
+  });
+
+  it("o pai que treina, com o mesmo e-mail no filho, está certo assim: nenhum aviso", () => {
+    const { conflicts, shared, notes } = check([
+      adult("Jorge Rocha"),
+      { ...DAVI, guardian_phone: "" },
+    ]);
+    expect([conflicts, shared, notes(1), notes(2)]).toEqual([[], [], [], []]);
+  });
+});
+
+describe("18 anos ou mais com responsável na planilha", () => {
+  const NOTE = "Tem 18 anos ou mais: o responsável da planilha não entra.";
+  const grown = (extra: ImportRow) => adult("Rui", "", extra);
+
+  it("basta um dado dele; o parentesco sozinho não é ninguém", () => {
+    for (const extra of [
+      { guardian_full_name: "Rosa" },
+      { guardian_email: EMAIL },
+      { guardian_phone: "21999990001" },
+    ])
+      expect(check([grown(extra)]).notes(1)).toEqual([NOTE]);
+    expect(check([grown({ guardian_relationship: "mother" })]).notes(1)).toEqual([]);
+    expect(check([LIA]).notes(1)).toEqual([]);
+  });
+
+  it("sai junto com o erro da linha, e não na de quem já está cadastrado", () => {
+    const rows = [grown({ guardian_full_name: "Rosa" })];
+    expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toEqual([NOTE]);
+    for (const outcome of ["duplicate", "completed"] as const)
+      expect(check(rows, { outcomes: { 1: outcome } }).notes(1)).toEqual([]);
+  });
+});
+
+describe("a idade é a do dia da academia", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("18 anos hoje já é adulto; amanhã, ainda não", () => {
+    expect(rowIsMinor({ birth_date: "2009-02-06" }, TODAY)).toBe(false);
+    expect(rowIsMinor({ birth_date: "2009-02-07" }, TODAY)).toBe(true);
+    expect(rowIsMinor({ birth_date: "ontem" }, TODAY)).toBeNull();
+    expect(rowIsMinor({}, TODAY)).toBeNull();
+  });
+
+  it("sem o dia da academia, vale o de Brasília", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 22h30 do dia 5 em Brasília.
+    vi.setSystemTime(new Date("2027-02-06T01:30:00Z"));
+    expect(rowIsMinor({ birth_date: "2009-02-06" }, null)).toBe(true);
+    vi.setSystemTime(new Date("2027-02-06T03:30:00Z"));
+    expect(rowIsMinor({ birth_date: "2009-02-06" }, null)).toBe(false);
+  });
+});
+
+describe("guardianEmails: de quem a prévia precisa saber se já tem ficha", () => {
+  it("só os dos menores que entram, uma vez cada", () => {
+    const rows = [
+      LIA,
+      { ...DAVI, guardian_email: "FAMILIA@exemplo.test" },
+      kid("Erro", "X", "", { guardian_email: "erro@exemplo.test" }),
+      kid("Adulto", "X", "", { guardian_email: "adulto@exemplo.test", birth_date: "1990-01-01" }),
+      kid("Sem", "X", "21999990001", { guardian_email: "" }),
+    ];
+    const results = rows.map((_, i) => ({
+      rowNumber: i + 1,
+      outcome: i === 2 ? ("error" as const) : ("create" as const),
+    }));
+    expect([...guardianEmails(rows, results, TODAY)]).toEqual([EMAIL]);
+  });
+});
+
+describe("depois de gravar e nos arquivos baixados", () => {
+  const phoneOnly = kid("Theo", "Carla Prado", "21988880002");
+  const cases: [string, ImportRow[], KnownGuardian[], string, string, string][] = [
+    [
+      "outro nome",
+      [LIA, DAVI],
+      [],
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+      "O e-mail do responsável é o mesmo da linha 2, e vale o responsável da linha 2.",
+      "O e-mail do responsável é o mesmo da linha 2, e vale o responsável da linha 2.",
+    ],
+    [
+      "outro nome, com ficha na academia",
+      [LIA, DAVI],
+      [CARLA],
+      "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, que já tinha ficha na academia.",
+      "O e-mail do responsável já é de outra ficha da academia, e vale essa ficha.",
+      "O e-mail do responsável já é de outra ficha da academia, e vale essa ficha.",
+    ],
+    [
+      "outro telefone",
+      [LIA, phoneOnly],
+      [],
+      "O telefone (21) 98888-0002 não entrou: valeu o da linha 2.",
+      "O telefone do responsável não entra: vale o da linha 2.",
+      "O telefone do responsável não entrou: vale o da linha 2.",
+    ],
+    [
+      "a primeira sem telefone",
+      [kid("Lia", "Carla Prado"), phoneOnly],
+      [],
+      "O telefone (21) 98888-0002 não entrou: Carla Prado ficou como está na linha 2, sem telefone.",
+      "O telefone do responsável não entra: vale o responsável da linha 2, sem telefone.",
+      "O telefone do responsável não entrou: vale o responsável da linha 2, sem telefone.",
+    ],
+    [
+      "outro telefone, com ficha na academia",
+      [LIA, phoneOnly],
+      [CARLA],
+      "O telefone (21) 98888-0002 não entrou: a ficha de Carla Prado ficou como estava.",
+      "O telefone do responsável não entra: vale a ficha que a academia já tem.",
+      "O telefone do responsável não entrou: vale a ficha que a academia já tem.",
+    ],
+  ];
+
+  it.each(cases)("%s", (_, rows, known, after, preview, result) => {
+    const { notes } = check(rows, { known });
+    expect(notes(2, { done: true })).toEqual([after]);
+    expect(notes(2, { personal: false })).toEqual([preview]);
+    expect(notes(2, { personal: false, done: true })).toEqual([result]);
+    for (const file of [preview, result])
+      expect(file).not.toMatch(/Carla|Jorge|exemplo\.test|\d{4}-\d{4}/);
+  });
+
+  it("o adulto: o responsável que ficou de fora e o e-mail repetido", () => {
+    const { notes } = check([adult("Ana", EMAIL, { guardian_full_name: "Rosa" }), adult("Bia")]);
+    expect(notes(1, { personal: false, done: true })).toEqual([
+      "Tem 18 anos ou mais: o responsável da planilha não entrou.",
+      "O e-mail do aluno também está na linha 3.",
+    ]);
+  });
+});

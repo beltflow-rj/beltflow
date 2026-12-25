@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+  type ComponentProps,
   type FormEvent,
   type ReactNode,
   startTransition,
@@ -33,6 +34,7 @@ import { FormMessage, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { ImportNote, PendingButton } from "@/components/import/import-parts";
 import { LinksStep } from "@/components/import/links-step";
+import { RepeatedEmailsNotice } from "@/components/import/repeated-emails";
 import { BeltChip } from "@/components/students/belt-chip";
 import { SupportOpenButton } from "@/components/support/support-sheet";
 import { Button } from "@/components/ui/button";
@@ -64,6 +66,13 @@ import { competenceMonth, competenceOf, formatCompetence } from "@/lib/finance/d
 import { financePath } from "@/lib/finance/paths";
 import { initialActionState, settledAction } from "@/lib/forms";
 import { startingBeltsPath } from "@/lib/graduation/paths";
+import {
+  type ImportEmails,
+  importEmails,
+  rowIsMinor,
+  rowNotes,
+  withKeptGuardian,
+} from "@/lib/import/guardians";
 import { differentPriceRows, type ImportLinks, linkNames } from "@/lib/import/links";
 import {
   degreeWarning,
@@ -186,13 +195,29 @@ function downloadCsv(csv: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Menor de idade hoje (a data vem em AAAA-MM-DD). Só para a prévia mostrar o responsável. */
-function isMinor(birth: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birth);
-  if (!m) return false;
-  const today = new Date();
-  const adult = new Date(Number(m[1]) + 18, Number(m[2]) - 1, Number(m[3]));
-  return today < adult;
+/** A linha da planilha, como o Excel numera, de cada linha da prévia. */
+const lineIn = (data: ImportPreviewData) => (rowNumber: number) =>
+  data.lines[rowNumber - 1] ?? rowNumber + 1;
+
+/** As linhas e o que o banco respondeu de cada uma: na prévia ou na gravação. */
+type SheetRows = { rows: readonly ImportRow[]; preview: readonly ImportPreviewRow[] };
+
+/** De quem é cada e-mail da planilha. */
+const emailsOf = (data: ImportPreviewData, { rows, preview }: SheetRows = data) =>
+  importEmails(rows, preview, data.knownGuardians, data.today);
+
+/** O arquivo da prévia ou do resultado, com os mesmos motivos que a tela mostra em cada linha. */
+function rowsCsv(data: ImportPreviewData, sheet: SheetRows, done: boolean): string {
+  const { today, lines } = data;
+  const emails = emailsOf(data, sheet);
+  const options = { done, lineOf: lineIn(data), today, personal: false };
+  return importResultCsv(sheet.rows, sheet.preview, {
+    done,
+    lines,
+    today,
+    names: linkNames(data.links),
+    notes: (row, result) => rowNotes(emails, row, result, options),
+  });
 }
 
 /** Leva a rolagem ao começo do elemento e põe o foco nele (sem outra rolagem). */
@@ -726,6 +751,16 @@ function MappingStep({
 
 type Filter = "all" | ImportRowKind;
 
+/** O que pede atenção numa linha, sem impedir que ela entre. */
+function RowWarning({ children, ...props }: Omit<ComponentProps<"span">, "className">) {
+  return (
+    <span className="text-foreground flex items-start gap-1.5 font-semibold text-pretty" {...props}>
+      <CircleAlert className="text-warning mt-px size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">{children}</span>
+    </span>
+  );
+}
+
 /** "Telefone: (21) 99999-0000" */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -739,26 +774,33 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 /**
  * O que a linha grava (UX-A3), para uma coluna ligada ao campo errado aparecer antes de gravar: quem
  * entra mostra a ficha inteira, e quem já está cadastrado, só o que vai ser completado. A linha
- * pulada não grava nada.
+ * pulada não grava nada. O responsável é quem fica na ficha, que com um e-mail repetido não é o da
+ * linha: o que ela traz e não entra vem embaixo.
  */
 function RowDetails({
   row,
   result,
   data,
   names,
+  emails,
+  done,
 }: {
   row: ImportRow;
   result: ImportPreviewRow;
   data: ImportPreviewData;
   names: ImportLinkNames;
+  emails: ImportEmails;
+  done: boolean;
 }) {
   if (result.outcome === "duplicate") return null;
-  const details = importRowDetails(row);
+  const kept = emails.guardians.get(result.rowNumber);
+  const details = importRowDetails(kept ? withKeptGuardian(row, kept) : row);
   const given = importRowLinks(row, result, names);
   const completed = result.outcome === "completed";
   const entering = result.outcome === "create" || result.outcome === "create_inactive_minor";
   const showBelt = !completed || result.beltFilled;
-  const minor = isMinor(typeof row.birth_date === "string" ? row.birth_date : "");
+  const minor = rowIsMinor(row, data.today);
+  const notes = rowNotes(emails, row, result, { done, lineOf: lineIn(data), today: data.today });
   const warning = showBelt ? degreeWarning(row, data.maxDegrees) : null;
   const dates = listText([
     ...(details.beltSince ? [`na faixa desde ${details.beltSince}`] : []),
@@ -806,6 +848,11 @@ function RowDetails({
           {details.guardianContact ? `, ${details.guardianContact}` : ""}
         </Detail>
       ) : null}
+      {notes.map((note) => (
+        <RowWarning key={note} data-import-row-note>
+          {note}
+        </RowWarning>
+      ))}
       {!completed && minor && details.guardianNotLegal ? (
         <span className="text-muted-foreground text-pretty">
           Só mãe, pai ou responsável legal contam como responsável legal.
@@ -831,12 +878,7 @@ function RowDetails({
       </span>
       {given.note ? <span className="text-pretty">{given.note}</span> : null}
       {completed ? <span className="text-muted-foreground">O resto da ficha não muda.</span> : null}
-      {warning ? (
-        <span className="text-foreground flex items-start gap-1.5 font-semibold text-pretty">
-          <CircleAlert className="text-warning mt-px size-3.5 shrink-0" aria-hidden />
-          {warning}
-        </span>
-      ) : null}
+      {warning ? <RowWarning>{warning}</RowWarning> : null}
     </span>
   );
 }
@@ -856,7 +898,8 @@ function RowList({
   const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
   const names = useMemo(() => linkNames(data.links), [data.links]);
-  const lineOf = (rowNumber: number) => data.lines[rowNumber - 1] ?? rowNumber + 1;
+  const emails = useMemo(() => emailsOf(data, { rows, preview: results }), [data, rows, results]);
+  const lineOf = lineIn(data);
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
       all: results.length,
@@ -935,7 +978,14 @@ function RowList({
                 </span>
               </span>
               <span className="col-start-2 min-w-0 lg:col-start-3">
-                <RowDetails row={row} result={r} data={data} names={names} />
+                <RowDetails
+                  row={row}
+                  result={r}
+                  data={data}
+                  names={names}
+                  emails={emails}
+                  done={done}
+                />
               </span>
               <span className="col-start-2 grid min-w-0 gap-1 lg:col-start-4">
                 <StatusPill tone={KIND_TONES[kind]} className="whitespace-normal">
@@ -1091,6 +1141,8 @@ export function PreviewStep({
           </p>
         </div>
 
+        {/* O primeiro: um responsável trocado não dá erro e não aparece em mais nenhum aviso. */}
+        <RepeatedEmailsNotice emails={emailsOf(data)} lineOf={lineIn(data)} />
         <ExampleNotice line={data.exampleLine} />
         <UnusedColumnsNotice data={data} />
         <MissingEnrollmentNotice data={data} />
@@ -1130,15 +1182,7 @@ export function PreviewStep({
                 variant="outline"
                 className="bg-card h-11 rounded-full px-5"
                 onClick={() =>
-                  downloadCsv(
-                    importResultCsv(data.rows, data.preview, {
-                      done: false,
-                      lines: data.lines,
-                      today: data.today,
-                      names: linkNames(data.links),
-                    }),
-                    "previa-importacao-alunos.csv",
-                  )
+                  downloadCsv(rowsCsv(data, data, false), "previa-importacao-alunos.csv")
                 }
               >
                 <Download aria-hidden />
@@ -1186,18 +1230,33 @@ function gainedText(count: number, without: number, [one, many]: [string, string
   return `${gained}${without > 0 ? `${left} sem ${what}` : ""}.`;
 }
 
-/** Quantos alunos de preço diferente os Próximos passos citam pelo nome. */
+/** Quantos alunos cada item dos Próximos passos cita pelo nome. */
 const NAMED = 10;
+
+/** Os alunos destas linhas: "Ana, Bia e mais 3". */
+function namesText(rows: readonly ImportRow[], rowNumbers: readonly number[]): string {
+  const listed = rowNumbers.slice(0, NAMED).map((line) => String(rows[line - 1]?.full_name ?? ""));
+  if (rowNumbers.length > NAMED) listed.push(`mais ${n(rowNumbers.length - NAMED)}`);
+  return listText(listed);
+}
+
+/** "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. ..." */
+function otherGuardianText(data: ImportPreviewData, imported: ImportCommitData): string | null {
+  const lines = [...emailsOf(data, imported).guardians].flatMap(([rowNumber, { lostName }]) =>
+    lostName ? [rowNumber] : [],
+  );
+  if (lines.length === 0) return null;
+  const one = lines.length === 1;
+  return `${one ? "1 aluno ficou" : `${n(lines.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesText(imported.rows, lines)}. Se não for a mesma pessoa, na ficha ${one ? "do aluno" : "de cada aluno"} cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
+}
 
 /** "2 alunos têm na planilha um valor diferente do preço do plano: Ana e Bia. Se há desconto, ..." */
 function discountText(data: ImportPreviewData, { rows, preview }: ImportCommitData): string | null {
   const { names } = prepareImportRows(data.table, data.mapping);
   const different = differentPriceRows(data.links?.plans ?? null, names, preview);
   if (different.length === 0) return null;
-  const listed = different.slice(0, NAMED).map((line) => String(rows[line - 1]?.full_name ?? ""));
-  if (different.length > NAMED) listed.push(`mais ${n(different.length - NAMED)}`);
   const one = different.length === 1;
-  return `${one ? "1 aluno tem" : `${n(different.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${listText(listed)}. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`;
+  return `${one ? "1 aluno tem" : `${n(different.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${namesText(rows, different)}. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`;
 }
 
 /**
@@ -1223,6 +1282,9 @@ export function NextSteps({
   const entered = toCreate === 1 ? "o aluno entrou" : "os alunos entraram";
   const button = "h-11 w-fit rounded-full px-5";
   const items: { key: string; text: string; action?: ReactNode }[] = [];
+  // Antes de tudo: é para essa pessoa que a academia liga e cobra.
+  const otherGuardian = otherGuardianText(data, imported);
+  if (otherGuardian) items.push({ key: "guardians", text: otherGuardian });
   if (links?.classes && gains.withClass + gains.withoutClass > 0)
     items.push({
       key: "classes",
@@ -1414,17 +1476,7 @@ export function Result({
           type="button"
           variant="outline"
           className="bg-card h-11 rounded-full px-5"
-          onClick={() =>
-            downloadCsv(
-              importResultCsv(rows, results, {
-                done: true,
-                lines: data.lines,
-                today: data.today,
-                names: linkNames(data.links),
-              }),
-              IMPORT_RESULT_FILENAME,
-            )
-          }
+          onClick={() => downloadCsv(rowsCsv(data, imported, true), IMPORT_RESULT_FILENAME)}
         >
           <Download aria-hidden />
           Baixar o resultado

@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //
 // Sprint 10d (contrato 10d, seção 5): a etapa "Turmas e planos". As listas são as da academia da URL, a
 // de planos só para quem liga alunos a planos, e o que volta do navegador é conferido contra elas.
+//
+// Sprint 16: quem já é responsável na academia com um e-mail da planilha. Sem saber, não há prévia.
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Academia", slug: "academia" };
 const KIDS = "a0000000-0000-4000-8000-000000000001";
@@ -34,6 +36,9 @@ const mocks = vi.hoisted(() => ({
   listsFor: [] as string[],
   calls: [] as unknown[],
   commitError: null as string | null,
+  known: [] as { email: string; fullName: string; phone: string | null }[],
+  knownFail: false,
+  knownFor: [] as { academyId: string; emails: string[] }[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -91,7 +96,15 @@ vi.mock("@/lib/data/student-import", () => {
         })),
       };
     };
-  return { previewStudentImport: run(false), commitStudentImport: run(true) };
+  return {
+    previewStudentImport: run(false),
+    commitStudentImport: run(true),
+    listKnownGuardians: async (academyId: string, emails: Set<string>) => {
+      mocks.knownFor.push({ academyId, emails: [...emails] });
+      if (mocks.knownFail) throw new Error("falha");
+      return mocks.known;
+    },
+  };
 });
 
 const { commitStudentImportAction, previewStudentImportAction } =
@@ -100,6 +113,8 @@ const {
   IMPORT_CLASS_INVALID,
   IMPORT_FILE_EMPTY,
   IMPORT_FILE_REQUIRED,
+  IMPORT_FORBIDDEN,
+  IMPORT_GUARDIANS_UNAVAILABLE,
   IMPORT_INVALID,
   IMPORT_LINKS_REQUIRED,
   IMPORT_LINKS_UNAVAILABLE,
@@ -134,6 +149,9 @@ beforeEach(() => {
   mocks.listsFor = [];
   mocks.calls = [];
   mocks.commitError = null;
+  mocks.known = [];
+  mocks.knownFail = false;
+  mocks.knownFor = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   // 22h30 do dia 22 em São Paulo; 14h30 do dia 23 em Auckland.
   vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
@@ -166,6 +184,67 @@ describe("previewStudentImportAction: o dia de hoje da academia", () => {
     const state = await preview(importTemplateCsv());
     expect(state.data?.rows).toEqual([]);
     expect(state.data?.today).toBe("2026-12-22");
+  });
+});
+
+describe("previewStudentImportAction: quem já é responsável na academia (Sprint 16)", () => {
+  const FAMILY = [
+    "Aluno;Nasc.;E-mail;Responsável;E-mail do responsável",
+    "Lia;10/05/2018;;Carla Prado;FAMILIA@exemplo.test",
+    "Davi;11/05/2018;;Jorge Rocha;familia@exemplo.test",
+    "Rui;12/05/1990;rui@exemplo.test;Rosa;rosa@exemplo.test",
+    "Nina;13/05/2018;;;",
+  ].join("\n");
+
+  it("lê uma vez, na academia da URL, só com os e-mails dos menores que entram", async () => {
+    mocks.known = [{ email: "familia@exemplo.test", fullName: "Carla Antiga", phone: null }];
+    const state = await preview(FAMILY, { academy_id: UNKNOWN });
+    expect(state).toMatchObject({ status: "success", data: { step: "preview" } });
+    expect(mocks.knownFor).toEqual([{ academyId: ACADEMY.id, emails: ["familia@exemplo.test"] }]);
+    expect(state.data?.knownGuardians).toEqual(mocks.known);
+  });
+
+  it("sem e-mail de responsável, não há o que ler, e a falha não atrapalha ninguém", async () => {
+    mocks.knownFail = true;
+    for (const csv of [CSV, importTemplateCsv()]) {
+      const state = await preview(csv);
+      expect(state.status, csv).toBe("success");
+      expect(state.data?.knownGuardians, csv).toEqual([]);
+    }
+    expect(mocks.knownFor).toEqual([]);
+  });
+
+  it("a leitura falhou: a prévia não aparece, e a tela pede para tentar de novo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.knownFail = true;
+    expect(await preview(FAMILY)).toEqual({
+      status: "error",
+      message: IMPORT_GUARDIANS_UNAVAILABLE,
+    });
+    expect(IMPORT_GUARDIANS_UNAVAILABLE).toBe(
+      "Não foi possível conferir os responsáveis já cadastrados. Tente de novo em instantes.",
+    );
+    // Do banco só saiu a prévia: nada foi gravado.
+    expect(mocks.calls).toHaveLength(1);
+    expect(lastCall().commit).toBe(false);
+    log.mockRestore();
+  });
+
+  it("sem o fuso da academia, a conta sai pelo dia de Brasília", async () => {
+    mocks.settingsFail = true;
+    // 18 anos no dia 23: às 22h30 do dia 22 ainda é menor, e no fuso do servidor (UTC) já não seria.
+    const state = await preview(
+      "Aluno;Nasc.;Responsável;E-mail do responsável\nLia;23/12/2008;Carla;carla@exemplo.test\n",
+    );
+    expect(state.data?.today).toBeNull();
+    expect(mocks.knownFor).toEqual([{ academyId: ACADEMY.id, emails: ["carla@exemplo.test"] }]);
+  });
+
+  it.each(["instructor", "financial"])("%s não importa, e nada é lido", async (role) => {
+    mocks.role = role;
+    expect((await preview(FAMILY)).message).toBe(IMPORT_FORBIDDEN);
+    expect(mocks.knownFor).toEqual([]);
+    expect(mocks.calls).toEqual([]);
   });
 });
 

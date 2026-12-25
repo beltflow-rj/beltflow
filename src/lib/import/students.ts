@@ -1331,7 +1331,8 @@ export const IMPORT_RESULT_FILENAME = "resultado-importacao-alunos.csv";
  * O resultado para "Baixar o resultado": a linha da planilha (como no Excel), o nome, a data de
  * nascimento, o que aconteceu, os motivos, e a turma e o plano que o aluno ganhou. `done`: depois de
  * gravar (os rótulos no passado). `lines[i]`: a linha da planilha de rows[i] (sem ela, a linha 1 é o
- * cabeçalho). `today`: o de importRowProblems.
+ * cabeçalho). `today`: o de importRowProblems. `notes`: os outros avisos de cada linha (rowNotes, em
+ * guardians.ts), sem dado de responsável.
  */
 export function importResultCsv(
   rows: readonly ImportRow[],
@@ -1341,11 +1342,13 @@ export function importResultCsv(
     lines = [],
     today = null,
     names = NO_LINK_NAMES,
+    notes = () => [],
   }: {
     done: boolean;
     lines?: readonly number[];
     today?: string | null;
     names?: ImportLinkNames;
+    notes?: (row: ImportRow, result: ImportPreviewRow) => readonly string[];
   },
 ): string {
   const lineOf = (rowNumber: number) => lines[rowNumber - 1] ?? rowNumber + 1;
@@ -1368,7 +1371,11 @@ export function importResultCsv(
         typeof row.full_name === "string" ? row.full_name : "",
         ISO_DAY.test(birth) ? formatDateBR(birth) : birth,
         importRowLabel(result, done, lineOf),
-        [...importRowMessages(row, result, today), ...(links.note ? [links.note] : [])].join(" "),
+        [
+          ...importRowMessages(row, result, today),
+          ...notes(row, result),
+          ...(links.note ? [links.note] : []),
+        ].join(" "),
         links.classes.join(", "),
         links.plan ?? "",
       ];

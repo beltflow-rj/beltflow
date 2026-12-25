@@ -39,6 +39,7 @@ describe("sem biblioteca nova de CSV ou ZIP", () => {
     "src/lib/import/csv.ts",
     "src/lib/import/students.ts",
     "src/lib/import/links.ts",
+    "src/lib/import/guardians.ts",
     "src/lib/export/csv.ts",
     "src/lib/export/zip.ts",
     "src/lib/export/academy.ts",

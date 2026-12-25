@@ -19,6 +19,8 @@ import {
 // da linha; a tela e o arquivo completam com os outros. Para acusar a matrícula no futuro, os dois
 // precisam do dia de hoje da academia: sem ele, a pessoa corrige o telefone, envia de novo e só então
 // descobre a data. Aqui os botões são apertados de verdade, e o que se confere é o arquivo.
+//
+// Sprint 16: o motivo do responsável que não entra, sem nome, e-mail nem telefone dele.
 
 const clicks = vi.hoisted(() => new Map<string, () => void>());
 
@@ -45,26 +47,33 @@ const CSV = "Aluno;Nasc.;Telefone;Início\n;;;\nAna Prova;10/05/1990;123;23/12/2
 const phoneError = translateDbError({ message: "import_phone_invalid" });
 const enrolledError = translateDbError({ message: "import_enrolled_on_invalid" });
 
-function sheet() {
-  const table = parseCsv(CSV);
+/** A linha com o telefone errado do CSV acima. */
+const PHONE_ROW: Partial<ImportPreviewRow> = {
+  outcome: "error",
+  errorKey: "import_phone_invalid",
+  errorMessage: phoneError,
+};
+
+function sheet(csv = CSV, answer = PHONE_ROW) {
+  const table = parseCsv(csv);
   const mapping = autoMapColumns(table.headers);
   const { rows, lines, exampleLine } = prepareImportRows(table, mapping);
-  const preview: ImportPreviewRow[] = [
-    {
-      rowNumber: 1,
-      outcome: "error",
-      errorKey: "import_phone_invalid",
-      errorMessage: phoneError,
-      studentId: null,
-      classesAdded: 0,
-      planLinked: false,
-      beltFilled: false,
-    },
-  ];
+  const preview = rows.map((_, index): ImportPreviewRow => ({
+    rowNumber: index + 1,
+    outcome: "create",
+    errorKey: null,
+    errorMessage: null,
+    studentId: null,
+    classesAdded: 0,
+    planLinked: false,
+    beltFilled: false,
+    ...answer,
+  }));
   return { table, mapping, rows, lines, exampleLine, preview, counts: importCounts(preview) };
 }
+type Sheet = ReturnType<typeof sheet>;
 
-const previewData = (today: string | null): ImportPreviewData => ({
+const previewData = (today: string | null, from: Sheet): ImportPreviewData => ({
   step: "preview",
   fileName: "alunos.csv",
   missing: [],
@@ -73,12 +82,13 @@ const previewData = (today: string | null): ImportPreviewData => ({
   links: null,
   plansFrom: null,
   unused: [],
-  ...sheet(),
+  knownGuardians: [],
+  ...from,
 });
 
-const previewStep = (today: string | null) => {
+const previewStep = (today: string | null, from = sheet()) => {
   return createElement(PreviewStep, {
-    data: previewData(today),
+    data: previewData(today, from),
     commitError: null,
     committing: false,
     onCommit: () => {},
@@ -86,11 +96,11 @@ const previewStep = (today: string | null) => {
   });
 };
 
-const result = (today: string | null) => {
-  const { rows, preview, counts } = sheet();
+const result = (today: string | null, from = sheet()) => {
+  const { rows, preview, counts } = from;
   return createElement(Result, {
     slug: "academia-a",
-    data: previewData(today),
+    data: previewData(today, from),
     imported: { rows, preview, counts },
     linksPlans: true,
     approvesBelts: true,
@@ -146,5 +156,33 @@ describe.each([
     expect(lines[1]).toContain(phoneError);
     expect(lines[1]).not.toContain(enrolledError);
     expect(html).not.toContain(enrolledError);
+  });
+
+  it("o motivo do e-mail repetido leva o número da linha, e nada do responsável", async () => {
+    const family = sheet(
+      [
+        "Aluno;Nasc.;E-mail;Responsável;Telefone do responsável;E-mail do responsável",
+        ";;;;;",
+        "Lia Prado;10/05/2018;;Carla Prado;(21) 99999-0001;familia@exemplo.test",
+        "Davi Rocha;11/05/2018;;Jorge Rocha;(21) 98888-0002;familia@exemplo.test",
+        "Theo Prado;12/05/2018;;Carla Prado;(21) 97777-0003;familia@exemplo.test",
+        "Rui Lima;13/05/1990;lima@exemplo.test;Rosa Lima;(21) 96666-0004;",
+        "Bia Lima;14/05/1991;lima@exemplo.test;;;",
+      ].join("\n"),
+      {},
+    );
+    const { html, lines } = await download(screen(TODAY, family), button);
+    const out = button === "Baixar o resultado" ? "não entrou" : "não entra";
+    expect(lines.map((line) => line.split(";")[4]!.replace(/^"|"$/g, ""))).toEqual([
+      "Motivo",
+      "",
+      "O e-mail do responsável é o mesmo da linha 3, e vale o responsável da linha 3.",
+      `O telefone do responsável ${out}: vale o da linha 3.`,
+      `Tem 18 anos ou mais: o responsável da planilha ${out}. O e-mail do aluno também está na linha 7.`,
+      "O e-mail do aluno também está na linha 6.",
+    ]);
+    expect(lines.join("\n")).not.toMatch(/Carla|Jorge|Rosa|exemplo\.test|\d{5}-\d{4}/);
+    // Na tela, quem importa vê de quem se trata.
+    expect(html).toContain("Jorge Rocha, (21) 98888-0002,");
   });
 });
