@@ -3,7 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionState } from "@/lib/forms";
+import type { AcademyRole } from "@/lib/permissions/roles";
 import { formatPhoneBR, guardianVersion } from "@/lib/students/domain";
+import {
+  afterAttempt,
+  CHILD_NEEDS_MANAGER,
+  enrollmentAccess,
+  ENROLLMENT_UNANSWERED,
+} from "@/lib/students/enrollment";
 
 // Revisão antes do piloto, lote 2: os formulários do aluno e dos responsáveis. O que o servidor
 // decide está em students-records.test.ts; aqui, o que chega à tela.
@@ -144,6 +151,151 @@ describe("StudentForm", () => {
     expect(html).toMatch(
       /<input(?=[^>]*type="checkbox")(?=[^>]*name="confirmedSame")(?=[^>]*value="a")(?![^>]*checked)/,
     );
+  });
+});
+
+describe("StudentForm: os blocos do cadastro", () => {
+  type Props = Parameters<typeof StudentForm>[0];
+  type Setup = NonNullable<Props["enrollment"]>;
+  const KID = "2017-06-01";
+  const setup = (role: AcademyRole, changes: Partial<Setup> = {}): Setup => ({
+    access: enrollmentAccess(role),
+    lead: null,
+    guardians: [{ id: "g1", label: "Ana (fictícia), (20) 98888-7777" }],
+    classes: [{ id: "c1", name: "Infantil", minAge: null, maxAge: 11 }],
+    plans: [{ id: "p1", name: "Mensal", amountCents: 15000 }],
+    defaultDueDay: 10,
+    ...changes,
+  });
+  /** O formulário como a página o abre, com o que já está preenchido. */
+  const create = (enrollment: Setup, defaults: Props["defaults"] = {}) =>
+    renderToStaticMarkup(
+      createElement(StudentForm, {
+        mode: "create",
+        action: async () => ({ status: "idle" as const }),
+        today: "2027-02-16",
+        cancelHref: "/app/academia/students",
+        enrollment,
+        defaults,
+      }),
+    );
+  const sends = (html: string, name: string) => html.includes(`name="${name}"`);
+  const enrolled = { birthDate: KID, situation: "enrolled" };
+
+  it("nada vem marcado, e o bloco que não serve não está na tela", () => {
+    const html = create(setup("owner"));
+    expect(html).toContain("O aluno já se matriculou?");
+    expect(html).not.toMatch(/<input(?=[^>]*name="situation")(?=[^>]*checked)/);
+    expect(sends(html, "classIds")).toBe(true);
+    for (const name of ["guardianFullName", "planId", "classesStartOn", "confirmedSame"])
+      expect(sends(html, name), name).toBe(false);
+  });
+
+  it.each<[AcademyRole, boolean, boolean, boolean]>([
+    ["owner", true, true, true],
+    ["admin", true, false, true],
+    ["instructor", false, false, false],
+  ])("%s, com criança matriculada", (role, guardian, plan, since) => {
+    const html = create(setup(role), { ...enrolled, classIds: ["c1"] });
+    expect(sends(html, "guardianFullName")).toBe(guardian);
+    expect(sends(html, "planId")).toBe(plan);
+    expect(sends(html, "classesStartOn")).toBe(since);
+    expect(html.includes("Vale a partir de hoje.")).toBe(!since);
+    expect(html.includes(CHILD_NEEDS_MANAGER)).toBe(role === "instructor");
+  });
+
+  it("parentesco e marca de responsável legal vêm vazios", () => {
+    const html = create(setup("owner"), enrolled);
+    expect(html).toMatch(/<input(?=[^>]*name="guardianIsLegal")(?![^>]*checked)/);
+    expect(element(html, "select", 'name="guardianRelationship"')).toContain(
+      "Escolha o parentesco",
+    );
+  });
+
+  it("já cadastrado: a lista no lugar dos campos; sem ninguém, não há o que escolher", () => {
+    const html = create(setup("owner"), { ...enrolled, guardianMode: "existing" });
+    expect(element(html, "select", 'name="guardianId"')).toContain("Ana (fictícia)");
+    expect(sends(html, "guardianFullName")).toBe(false);
+    const none = create(setup("owner", { guardians: [] }), {
+      ...enrolled,
+      guardianMode: "existing",
+    });
+    expect(sends(none, "guardianMode")).toBe(false);
+    expect(sends(none, "guardianFullName")).toBe(true);
+  });
+
+  it("quem veio experimentar: sem Plano, e o responsável pode ficar para depois", () => {
+    const html = create(setup("owner"), { birthDate: KID, situation: "trial" });
+    expect(sends(html, "planId")).toBe(false);
+    expect(html).toContain("Opcional agora. Em branco, cadastre quando ele se matricular.");
+  });
+
+  it("o plano começa em “Sem plano agora”, e o resto abre com o plano escolhido", () => {
+    const html = create(setup("owner"), enrolled);
+    expect(html).toContain("Sem plano agora");
+    expect(sends(html, "discountKind")).toBe(false);
+    const chosen = create(setup("owner"), {
+      ...enrolled,
+      planId: "p1",
+      discountKind: "scholarship",
+    });
+    expect(sends(chosen, "startsOn")).toBe(true);
+    expect(chosen).toContain("Bolsa integral");
+    // As observações são só da ficha.
+    expect(sends(chosen, "notes")).toBe(false);
+  });
+
+  it("sem turma ou sem plano, a tela diz; o que não carregou não vira “ainda não tem”", () => {
+    const empty = create(setup("owner", { classes: [], plans: [] }), enrolled);
+    expect(empty).toContain("A academia ainda não tem turma. Depois de criar, matricule na ficha.");
+    expect(empty).toContain("A academia ainda não tem plano. Depois de cadastrar, ligue na ficha.");
+    const down = create(setup("owner", { classes: null, plans: null, guardians: null }), enrolled);
+    expect(down).not.toContain("ainda não tem");
+    expect(down.match(/Não foi possível carregar/g)).toHaveLength(3);
+  });
+
+  it("sem resposta: os campos e o Cancelar param, e só o botão volta", () => {
+    const stopped = (html: string) =>
+      /<fieldset disabled="">/.test(html.replace(/ class="[^"]*"/g, ""));
+    expect(stopped(create(setup("owner")))).toBe(false);
+    ui.response = { status: "error", message: "Sem resposta.", unanswered: true };
+    const html = create(setup("owner"));
+    expect(stopped(html)).toBe(true);
+    expect(html).toMatch(/<button(?=[^>]*disabled="")[^>]*>Cancelar/);
+    expect(html).toMatch(/<button(?=[^>]*type="submit")(?![^>]*disabled="")[^>]*>Cadastrar aluno/);
+    // A edição não muda: repetir o envio grava a mesma coisa.
+    const edit = renderToStaticMarkup(
+      createElement(StudentForm, {
+        mode: "edit",
+        action: async () => ({ status: "idle" as const }),
+        today: "2027-02-16",
+        cancelHref: "/x",
+      }),
+    );
+    expect(stopped(edit)).toBe(false);
+    expect(edit).not.toMatch(/situation|classIds|planId/);
+  });
+});
+
+describe("a resposta do cadastro, contando com o envio anterior", () => {
+  const LOST = { status: "error", message: "x", unanswered: true } as const;
+  it("sem resposta: a frase do cadastro, e o aluno pode ter entrado", () => {
+    expect(afterAttempt({ status: "idle" }, LOST)).toEqual({
+      ...LOST,
+      message: ENROLLMENT_UNANSWERED,
+    });
+  });
+  it("depois dela, uma falha que não conta o que houve continua segurando os campos", () => {
+    const generic = { status: "error", message: "Tente de novo." } as const;
+    expect(afterAttempt(LOST, generic)).toEqual({ ...generic, unanswered: true });
+    expect(afterAttempt({ status: "idle" }, generic)).toEqual(generic);
+  });
+  it("um campo a corrigir ou uma ficha a conferir diz que nada foi gravado: solta", () => {
+    const field = { status: "error", fieldErrors: { phone: ["x"] } } as const;
+    expect(afterAttempt<string>(LOST, { ...field, fieldErrors: { phone: ["x"] } })).toEqual(field);
+    expect(
+      afterAttempt<string>(LOST, { status: "error", data: "fichas" }).unanswered,
+    ).toBeUndefined();
   });
 });
 
