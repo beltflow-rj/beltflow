@@ -103,12 +103,14 @@ export async function searchDropIns(
 
 /**
  * Fecha a chamada pelo caminho próprio (close/route.ts), cortado em ROLL_SEND_TIMEOUT_MS: com o Wi-Fi sem
- * internet, a tela volta a andar e diz que não houve resposta. "signed_out": sem sessão, a resposta manda para
- * o login. Falha de rede, corte ou resposta fora do formato: rejeita (settleFormAction).
+ * internet, a tela volta a andar e diz que não houve resposta. `userId`: quem abriu a chamada, como em
+ * postMarks. "signed_out": sem sessão, a resposta manda para o login. Falha de rede, corte ou resposta fora do
+ * formato: rejeita (settleFormAction).
  */
 export async function closeRoll(
   slug: string,
   sessionId: string,
+  userId: string,
 ): Promise<ActionState<{ absences: number }> | "signed_out"> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ROLL_SEND_TIMEOUT_MS);
@@ -116,7 +118,7 @@ export async function closeRoll(
     const response = await fetch(`${rollPath(slug, sessionId)}/close`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ userId }),
       credentials: "same-origin",
       cache: "no-store",
       redirect: "manual",

@@ -144,6 +144,7 @@ export default async function RollPage({
           key={session.id}
           slug={slug}
           sessionId={session.id}
+          userId={user.id}
           instructor={session.instructor}
           options={roll.instructorOptions}
           canChange={roll.canChangeInstructor}

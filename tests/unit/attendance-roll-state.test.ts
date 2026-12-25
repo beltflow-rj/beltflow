@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   announcementText,
+  asksToSignIn,
   clearableRows,
   clearMarksText,
   clearStatus,
@@ -1841,6 +1842,28 @@ describe("confirmação de fechar a chamada (pages-PAGES-01)", () => {
     expect(closeFailureText(failures(2, 2))).toBe(
       `${text} 2 alunos mudaram no sistema: confira um por um na lista.`,
     );
+  });
+
+  it("a conta conectada não lê mais a chamada: ela continua aberta, e a tela diz por quê e o que fazer", () => {
+    const text = "1 marcação não foi salva.";
+    const failures = { text, count: 1, changed: 0, signIn: true };
+    // Antes: mandava tentar de novo, e a leitura seria negada outra vez.
+    expect(closeFailureText(failures)).toBe(
+      `${text} Para salvá-la, toque em Entrar de novo, acima da lista.`,
+    );
+    expect(closeFailureText(failures, "other_account")).toBe(
+      `${text} Outra conta entrou neste aparelho: a chamada continua aberta. Toque em Entrar de novo para voltar à sua conta.`,
+    );
+    expect(closeFailureText(failures, "signed_out")).toBe(
+      `${text} Sua sessão expirou: a chamada continua aberta. Toque em Entrar de novo.`,
+    );
+    expect(closeFailureText(failures, "no_access")).toBe(
+      `${text} Esta conta não vê mais esta chamada, e ela continua aberta. Fale com o dono da academia.`,
+    );
+    // Quem perdeu o acesso não resolve entrando de novo.
+    const reasons = ["refused", "unanswered", "signed_out", "other_account", "no_access"] as const;
+    expect(reasons.filter(asksToSignIn)).toEqual(["signed_out", "other_account"]);
+    expect(asksToSignIn(null)).toBe(false);
   });
 });
 

@@ -1709,12 +1709,31 @@ export function markAllDoneText({ failed, alone, changed, waiting }: MainSaveCou
   return "Todos da lista têm marcação.";
 }
 
-/** Por que "Confirmar e fechar" não fechou: o banco respondeu e a gravação caiu, ou ele não respondeu. */
-export type CloseHeld = "refused" | "unanswered";
+/**
+ * Por que "Confirmar e fechar" não fechou: o banco respondeu e a gravação caiu, ele não respondeu, ou não deixou
+ * ler a chamada. Só a primeira a pessoa pode passar por cima.
+ */
+export type CloseHeld = "refused" | "unanswered" | Denial;
 
-/** Fechar também pede resposta do banco: enquanto ela não vem, a chamada com marcação parada fica aberta. */
-export const CLOSE_UNANSWERED_TEXT =
-  "Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.";
+/** Fechar também pede leitura do banco: enquanto ela não vem, a chamada com marcação parada fica aberta. */
+const CLOSE_HELD: Record<Exclude<CloseHeld, "refused">, string> = {
+  unanswered:
+    "Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.",
+  signed_out: "Sua sessão expirou: a chamada continua aberta. Toque em Entrar de novo.",
+  other_account:
+    "Outra conta entrou neste aparelho: a chamada continua aberta. Toque em Entrar de novo para voltar à sua conta.",
+  no_access:
+    "Esta conta não vê mais esta chamada, e ela continua aberta. Fale com o dono da academia.",
+};
+/** O que segura a chamada aberta, dito na confirmação. Vazio: nada segura, ou foi a gravação que caiu. */
+export function closeHeldText(held: CloseHeld | null): string {
+  return held && held !== "refused" ? CLOSE_HELD[held] : "";
+}
+
+/** A tela não lê mais a chamada, e entrar de novo resolve. */
+export function asksToSignIn(why: CloseHeld | null): boolean {
+  return why === "signed_out" || why === "other_account";
+}
 
 /**
  * Confirmação de "Fechar chamada" com falha na lista: o que falta e onde resolver. Quem fecha assim dá
@@ -1722,18 +1741,22 @@ export const CLOSE_UNANSWERED_TEXT =
  * cima dela. `held`: a pessoa confirmou, e a chamada não fechou.
  */
 export function closeFailureText(
-  failures: { text: string; count: number; changed: number },
+  failures: { text: string; count: number; changed: number; signIn?: boolean },
   held: CloseHeld | null = null,
 ): string {
-  const { text, count, changed } = failures;
-  if (held === "unanswered") return `${text} ${CLOSE_UNANSWERED_TEXT}`;
+  const { text, count, changed, signIn } = failures;
+  const open = closeHeldText(held);
+  if (open) return `${text} ${open}`;
   const one = count === 1;
+  const save = one ? "Para salvá-la" : "Para salvá-las";
   const how =
     changed > 0
       ? changedCountText(changed)
-      : one
-        ? "Para salvá-la, toque em Tentar de novo na lista."
-        : "Para salvá-las, toque em Tentar todas, acima da lista.";
+      : signIn
+        ? `${save}, toque em Entrar de novo, acima da lista.`
+        : one
+          ? `${save}, toque em Tentar de novo na lista.`
+          : `${save}, toque em Tentar todas, acima da lista.`;
   const next = held ? ` Se confirmar de novo, a chamada fecha sem ${one ? "ela" : "elas"}.` : "";
   return `${text} ${how}${next}`;
 }
@@ -2029,8 +2052,7 @@ export function failureSummary(
     text: unsavedText(rows.length - unsure, unsure),
     sharedMessage: reasons.size === 1 && only ? only : null,
     signIn:
-      state.denied === "signed_out" ||
-      state.denied === "other_account" ||
+      asksToSignIn(state.denied) ||
       rows.some((row) => SIGN_IN_CODES.includes(noticeOf(row)?.code ?? "")),
     sending: rest.length > 0 && rest.every((row) => row.sync === "pending"),
     over,

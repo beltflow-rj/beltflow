@@ -14,6 +14,8 @@ import { type ActionState, formValues, initialActionState, settleFormAction } fr
 type Props = {
   slug: string;
   sessionId: string;
+  /** Usuário da página: o servidor recusa a troca se a sessão for de outra conta. */
+  userId: string;
   /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
   instructor: SlotInstructor | null;
   /** Professores ativos. */
@@ -44,11 +46,18 @@ function BackButton({ onClick }: { onClick: () => void }) {
  * formulário, com o professor escolhido (settleFormAction), e recebe o foco; "Voltar" dispensa o
  * erro (useFormError). Monte com key={sessionId}.
  */
-export function RollInstructorForm({ slug, sessionId, instructor, options, canChange }: Props) {
+export function RollInstructorForm({
+  slug,
+  sessionId,
+  userId,
+  instructor,
+  options,
+  canChange,
+}: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
-        () => setSessionInstructorAction(slug, sessionId, prev, formData),
+        () => setSessionInstructorAction(slug, sessionId, userId, prev, formData),
         formValues(formData, ["instructorId"]),
       ),
     initialActionState,

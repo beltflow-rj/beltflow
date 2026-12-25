@@ -7,6 +7,7 @@ import {
   rollSync,
 } from "@/components/classes/roll-state";
 import type { SessionStatus } from "@/lib/classes/domain";
+import { ROLL_USER_HEADER } from "@/lib/classes/paths";
 
 // A mesma chamada em dois aparelhos: a tela busca de tempos em tempos o que o banco tem e mostra a
 // marcação que outra pessoa mudou. É uma leitura à parte (GET no caminho próprio das marcações), e
@@ -170,6 +171,7 @@ export async function fetchRollSnapshot(
 ): Promise<RollSnapshot | Denial> {
   const path = marksPath(slug, sessionId);
   const response = await fetch(tabId ? `${path}?tab=${tabId}` : path, {
+    headers: { [ROLL_USER_HEADER]: userId },
     credentials: "same-origin",
     cache: "no-store",
     // Sem sessão, a resposta manda para o login: não segue, e conta como resposta.
@@ -177,6 +179,7 @@ export async function fetchRollSnapshot(
     signal,
   });
   if (response.type === "opaqueredirect" || response.status === 401) return "signed_out";
+  if (response.status === 409) return "other_account";
   if ([403, 404].includes(response.status)) return "no_access";
   if (!response.ok) throw new Error("Sem leitura.");
   const body = (await response.json()) as RollSnapshot | null;

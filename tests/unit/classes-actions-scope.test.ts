@@ -108,19 +108,31 @@ beforeEach(() => {
 describe("F1: id de outra academia não chega à RPC", () => {
   it("aula de outra academia: fechar, reabrir, cancelar, trocar professor e marcar", async () => {
     mocks.inScope.session = false;
-    expect(await closeSession("academia-a", SESSION_ID)).toEqual({
+    expect(await closeSession("academia-a", SESSION_ID, USER.id)).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
-    expect(await reopenSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+    expect(await reopenSessionAction("academia-a", SESSION_ID, USER.id, idle)).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
     expect(
-      await cancelSessionAction("academia-a", SESSION_ID, idle, form({ reason: "Feriado" })),
+      await cancelSessionAction(
+        "academia-a",
+        SESSION_ID,
+        USER.id,
+        idle,
+        form({ reason: "Feriado" }),
+      ),
     ).toMatchObject({ status: "error", message: NOT_FOUND });
     expect(
-      await setSessionInstructorAction("academia-a", SESSION_ID, idle, form({ instructorId: "" })),
+      await setSessionInstructorAction(
+        "academia-a",
+        SESSION_ID,
+        USER.id,
+        idle,
+        form({ instructorId: "" }),
+      ),
     ).toMatchObject({ status: "error", message: NOT_FOUND });
     // Sem `code`: vale para o envio inteiro (a chamada não reenvia aluno por aluno).
     expect(
@@ -200,14 +212,14 @@ describe("F1: id de outra academia não chega à RPC", () => {
   });
 
   it("ids desta academia seguem para a RPC", async () => {
-    await closeSession("academia-a", SESSION_ID);
+    await closeSession("academia-a", SESSION_ID, USER.id);
     expect(mocks.rpc).toHaveBeenCalledWith("close_session", { p_session_id: SESSION_ID });
   });
 });
 
 describe("cancelar a aula com a tela velha", () => {
   const cancel = () =>
-    cancelSessionAction("academia-a", SESSION_ID, idle, form({ reason: "Feriado" }));
+    cancelSessionAction("academia-a", SESSION_ID, USER.id, idle, form({ reason: "Feriado" }));
 
   it.each([
     ["session_has_attendance", /já tem marcações/],
@@ -234,7 +246,7 @@ describe("cancelar a aula com a tela velha", () => {
 describe("reabrir a aula cancelada", () => {
   it("chama reopen_session e atualiza a chamada, a Frequência e o início", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: null });
-    expect(await reopenSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+    expect(await reopenSessionAction("academia-a", SESSION_ID, USER.id, idle)).toEqual({
       status: "success",
       message: "Aula reaberta. Já dá para fazer a chamada.",
     });
@@ -254,7 +266,7 @@ describe("reabrir a aula cancelada", () => {
       ["forbidden", /permissão/],
     ] as const) {
       mocks.rpc.mockResolvedValue({ data: null, error: { message: key } });
-      const result = await reopenSessionAction("academia-a", SESSION_ID, idle);
+      const result = await reopenSessionAction("academia-a", SESSION_ID, USER.id, idle);
       expect(result.status).toBe("error");
       expect(result.message).toMatch(text);
     }
@@ -262,7 +274,9 @@ describe("reabrir a aula cancelada", () => {
   });
 
   it("id que não é uma aula: nem consulta o banco", async () => {
-    expect(await reopenSessionAction("academia-a", "x", idle)).toMatchObject({ status: "error" });
+    expect(await reopenSessionAction("academia-a", "x", USER.id, idle)).toMatchObject({
+      status: "error",
+    });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
@@ -524,6 +538,46 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("nem fecha, cancela, reabre ou troca o professor em nome da outra conta, e a tela oferece Entrar de novo", async () => {
+    // Antes: "Fechar chamada" valia, e quem treinou levava falta em nome de quem entrou depois.
+    mocks.user = { id: "b", email: "b@beltflow.test", fullName: "B" };
+    const refused = (undone: string) => ({
+      status: "error",
+      message: `Outra conta entrou neste aparelho, e ${undone}. Toque em Entrar de novo para voltar à sua conta.`,
+      code: "session_changed",
+    });
+    const at = ["academia-a", SESSION_ID] as const;
+    expect(await closeSession(...at, USER.id)).toEqual(refused("a chamada não foi fechada"));
+    // O corpo sem quem abriu a chamada também não fecha.
+    expect(await closeSession(...at, undefined)).toMatchObject({ code: "session_changed" });
+    expect(await reopenSessionAction(...at, USER.id, idle)).toEqual(
+      refused("a aula não foi reaberta"),
+    );
+    // O que a pessoa escreveu ou escolheu volta.
+    expect(
+      await cancelSessionAction(...at, USER.id, idle, form({ reason: "Chuva forte" })),
+    ).toEqual({ ...refused("a aula não foi cancelada"), values: { reason: "Chuva forte" } });
+    expect(
+      await setSessionInstructorAction(...at, USER.id, idle, form({ instructorId: "p1" })),
+    ).toEqual({ ...refused("o professor não foi trocado"), values: { instructorId: "p1" } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("sem sessão, fechar, cancelar, reabrir e trocar o professor levam ao login", async () => {
+    mocks.user = null;
+    const at = ["academia-a", SESSION_ID] as const;
+    for (const send of [
+      () => closeSession(...at, USER.id),
+      () => reopenSessionAction(...at, USER.id, idle),
+      () => cancelSessionAction(...at, USER.id, idle, form({ reason: "Feriado" })),
+      () => setSessionInstructorAction(...at, USER.id, idle, form({ instructorId: "" })),
+    ]) {
+      await expect(send()).rejects.toThrow("NEXT_REDIRECT /login");
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("o mesmo usuário segue para a RPC", async () => {
     mocks.rpc.mockResolvedValue({ data: 1, error: null });
     const result = await recordAttendance("academia-a", SESSION_ID, marks, USER.id);
@@ -534,7 +588,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
 
 describe("F7: caminhos com o slug canônico da academia", () => {
   it("fechar a chamada revalida as telas da academia pelo slug do banco, não pelo recebido", async () => {
-    await closeSession(" ACADEMIA-A ", SESSION_ID);
+    await closeSession(" ACADEMIA-A ", SESSION_ID, USER.id);
     const paths = mocks.revalidatePath.mock.calls.map(([path]) => path as string);
     expect(paths).toContain(`/app/academia-a/attendance/${SESSION_ID}`);
     expect(paths).toContain("/app/academia-a/attendance");

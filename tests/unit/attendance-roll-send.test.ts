@@ -172,10 +172,10 @@ describe("searchDropIns", () => {
 });
 
 describe("closeRoll", () => {
-  const close = () => closeRoll("academia-demo", SESSION);
+  const close = () => closeRoll("academia-demo", SESSION, USER);
   const closed = { status: "success", message: "Chamada fechada.", data: { absences: 0 } };
 
-  it("fecha com um POST em JSON na mesma origem, e devolve o que a ação respondeu", async () => {
+  it("fecha com um POST em JSON na mesma origem, com quem abriu a chamada, e devolve a resposta", async () => {
     const mock = vi.fn(async () => new Response(JSON.stringify(closed)));
     vi.stubGlobal("fetch", mock);
     await expect(close()).resolves.toEqual(closed);
@@ -184,10 +184,18 @@ describe("closeRoll", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: USER }),
         credentials: "same-origin",
         redirect: "manual",
       }),
     );
+    // A recusa por outra conta chega inteira: é o `code` que põe "Entrar de novo" na mensagem.
+    const refused = { status: "error", message: "Outra conta entrou.", code: "session_changed" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(refused))),
+    );
+    await expect(close()).resolves.toEqual(refused);
   });
 
   it("sem sessão, diz para entrar de novo; sem acesso, diz isso; fora do formato, rejeita (sem resposta)", async () => {

@@ -15,7 +15,10 @@ import { type ActionState, formValues, initialActionState, settleFormAction } fr
 type Props = {
   slug: string;
   sessionId: string;
-  /** Usuário da página: a memória da chamada na aba é dele (roll-store.ts). */
+  /**
+   * Usuário da página: a memória da chamada na aba é dele (roll-store.ts), e o que ele manda leva o id
+   * (o servidor recusa se a sessão for de outra conta).
+   */
   userId: string;
   /** Turma e dia ("Treino livre, 18/12"), para o aviso fora da chamada. */
   title: string;
@@ -53,7 +56,7 @@ type Props = {
  * de cada ação (sem conexão: settleFormAction) aparece no próprio formulário, e a chamada continua
  * na tela com o que não foi salvo; fora dele só aparece o resultado que deu certo.
  */
-export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
+export function RollWorkspace({ slug, sessionId, userId, ...roll }: Props) {
   const router = useRouter();
   const [closeState, closeAction, closePending] = useActionState<
     ActionState<{ absences: number }>,
@@ -61,7 +64,7 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
   >(
     (prev) =>
       settleFormAction(async () => {
-        const result = await closeRoll(slug, sessionId);
+        const result = await closeRoll(slug, sessionId, userId);
         if (result === "signed_out") {
           // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
           router.push(`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`);
@@ -78,13 +81,13 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
   const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
-        () => cancelSessionAction(slug, sessionId, prev, formData),
+        () => cancelSessionAction(slug, sessionId, userId, prev, formData),
         formValues(formData, ["reason"]),
       ),
     initialActionState,
   );
   const [reopenState, reopenAction, reopenPending] = useActionState<ActionState, FormData>(
-    (prev) => settleFormAction(() => reopenSessionAction(slug, sessionId, prev)),
+    (prev) => settleFormAction(() => reopenSessionAction(slug, sessionId, userId, prev)),
     initialActionState,
   );
 
@@ -92,6 +95,7 @@ export function RollWorkspace({ slug, sessionId, ...roll }: Props) {
     <RollCall
       slug={slug}
       sessionId={sessionId}
+      userId={userId}
       {...roll}
       close={{ state: closeState, action: closeAction, pending: closePending }}
       cancel={{ state: cancelState, action: cancelAction, pending: cancelPending }}

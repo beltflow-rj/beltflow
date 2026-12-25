@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "./fixtures";
+import { type BrowserContext, expect, type Page, test } from "./fixtures";
+import { confirmedAccount } from "./billing-helpers";
 import {
   addMinutesHHMM,
   expectNoHorizontalScroll,
@@ -111,9 +112,25 @@ test.describe("chamada com o sinal ruim", () => {
     await page.waitForTimeout(400);
   }
 
+  /** Outra pessoa entra com a própria conta, noutra aba deste aparelho. */
+  async function enterElsewhere(context: BrowserContext, email: string) {
+    await context.clearCookies();
+    const other = await context.newPage();
+    await signIn(other, email, PASSWORD);
+    await other.close();
+  }
+  /** Como a aula está no banco. */
+  const statusOf = async (sessionId: string) =>
+    (await academy.owner.from("class_sessions").select("status").eq("id", sessionId).single()).data
+      ?.status;
+
   /** "Entrar de novo", com a conta de quem fez a chamada: a página volta para ela. */
-  async function signInAgain(page: Page, path: string) {
-    await page.getByRole("link", { name: "Entrar de novo" }).click();
+  async function signInAgain(
+    page: Page,
+    path: string,
+    link = page.getByRole("link", { name: "Entrar de novo" }),
+  ) {
+    await link.click();
     await page.getByLabel("E-mail").fill(academy.adminEmail);
     await page.getByLabel("Senha").fill(PASSWORD);
     await page.getByRole("button", { name: "Entrar" }).click();
@@ -1021,16 +1038,27 @@ test.describe("chamada com o sinal ruim", () => {
     page,
     context,
   }) => {
-    const { recorded, path } = await openRoll(page);
+    const { recorded, path, sessionId } = await openRoll(page);
     await context.clearCookies();
     await page.getByRole("button", { name: "Marcar todos presentes" }).click();
     // Antes: o botão girava e voltava, sem marcar ninguém e sem dizer por quê.
     await expect(page.getByText(/^8 marcações não foram salvas\. Sua sessão/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
     expect(await recorded()).toEqual({});
-    page.on("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: "Fechar chamada" }).click();
-    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    const confirm = page.getByRole("button", { name: "Confirmar e fechar" });
+    const closing = page.locator("form").filter({ has: confirm });
+    await expect(
+      closing.getByText("Para salvá-las, toque em Entrar de novo, acima da lista."),
+    ).toBeVisible();
+    await confirm.click();
+    await expect(
+      closing.getByText(
+        "8 marcações não foram salvas. Sua sessão expirou: a chamada continua aberta. Toque em Entrar de novo.",
+      ),
+    ).toBeFocused();
+    expect(await statusOf(sessionId)).toBe("open");
+    await closing.getByRole("link", { name: "Entrar de novo" }).click();
     await expect(page).toHaveURL((url) => url.pathname === "/login");
     expect(new URL(page.url()).searchParams.get("next")).toBe(path);
   });
@@ -1906,11 +1934,103 @@ test.describe("chamada com o sinal ruim", () => {
     await expect.poll(recorded).toEqual({ Ana: "present" });
   });
 
+  test("outra conta entrou neste aparelho: a chamada não fecha em nome dela, com ou sem marcação parada, e quem treinou não leva falta", async ({
+    page,
+    context,
+  }) => {
+    const outsider = `aluno-${uniqueSuffix()}@beltflow.test`;
+    await confirmedAccount(outsider, "Aluno de fora (fictício)");
+    const { recorded, path, sessionId } = await openRoll(page);
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(recorded).toEqual({ Ana: "present" });
+    await enterElsewhere(context, academy.ownerEmail);
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    const confirm = page.getByRole("button", { name: "Confirmar e fechar" });
+    const closing = page.locator("form").filter({ has: confirm });
+    const signInLink = closing.getByRole("link", { name: "Entrar de novo" });
+
+    // Nada parado na tela: quem recusa é o servidor. Antes, a chamada fechava, e as faltas ficavam em nome do dono.
+    await confirm.click();
+    await expect(
+      closing.getByText(
+        "Outra conta entrou neste aparelho, e a chamada não foi fechada. Toque em Entrar de novo para voltar à sua conta.",
+      ),
+    ).toBeVisible();
+    await expectTapTarget(signInLink);
+    expect(await statusOf(sessionId)).toBe("open");
+
+    // Com a marcação recusada pelo mesmo motivo, a chamada fechava no primeiro toque, e a Bia levava falta. Desta vez,
+    // quem entrou nem é da academia (um aluno abrindo o portal no tablet): a tela não diz que o acesso acabou.
+    await enterElsewhere(context, outsider);
+    await closing.getByRole("button", { name: "Voltar" }).click();
+    await markButton(page, "Bia", "Presente").click();
+    await expect(page.getByText(/^1 marcação não foi salva\. Outra conta entrou/)).toBeVisible();
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    const held = closing.getByText(
+      "1 marcação não foi salva. Outra conta entrou neste aparelho: a chamada continua aberta. Toque em Entrar de novo para voltar à sua conta.",
+    );
+    for (let i = 0; i < 2; i += 1) {
+      await confirm.click();
+      await expect(confirm).toBeEnabled();
+      await expect(held).toBeVisible();
+    }
+    expect(await statusOf(sessionId)).toBe("open");
+    expect(await recorded()).toEqual({ Ana: "present" });
+
+    await signInAgain(page, path, signInLink);
+    await expect(page.getByText("Você entrou de novo. Toque em Tentar de novo.")).toBeVisible();
+    await rollRow(page, "Bia").getByRole("button", { name: "Tentar de novo" }).click();
+    await expect.poll(recorded).toEqual({ Ana: "present", Bia: "present" });
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await confirm.click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    expect(await recorded()).toEqual({ ...everyone("absent"), Ana: "present", Bia: "present" });
+  });
+
+  test("com outra conta no aparelho, Trocar professor, Cancelar aula e Reabrir aula também não valem em nome dela", async ({
+    page,
+    context,
+  }) => {
+    const { path, sessionId } = await openRoll(page);
+    const refused = (undone: string) =>
+      page.getByText(
+        `Outra conta entrou neste aparelho, e ${undone}. Toque em Entrar de novo para voltar à sua conta.`,
+      );
+    /** "Cancelar aula" com o motivo escrito. Devolve o campo. */
+    const cancel = async () => {
+      await page.getByRole("button", { name: "Cancelar aula" }).click();
+      const reason = page.getByLabel("Motivo do cancelamento");
+      await reason.fill("Chuva forte (fictícia)");
+      await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
+      return reason;
+    };
+    await enterElsewhere(context, academy.ownerEmail);
+    await page.getByRole("button", { name: "Trocar professor" }).click();
+    await page.getByRole("button", { name: "Salvar professor" }).click();
+    await expect(refused("o professor não foi trocado")).toBeVisible();
+    await page.getByRole("button", { name: "Voltar" }).click();
+    const reason = await cancel();
+    await expect(refused("a aula não foi cancelada")).toBeVisible();
+    await expect(reason).toHaveValue("Chuva forte (fictícia)");
+    expect(await statusOf(sessionId)).toBe("open");
+
+    // De volta à própria conta, vale; e reabrir passa pela mesma conferência.
+    await signInAgain(page, path);
+    await cancel();
+    await expect(page.getByText("Aula cancelada.", { exact: true })).toBeVisible();
+    await enterElsewhere(context, academy.ownerEmail);
+    await page.getByRole("button", { name: "Reabrir aula" }).click();
+    await page.getByRole("button", { name: "Confirmar e reabrir" }).click();
+    await expect(refused("a aula não foi reaberta")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
+    expect(await statusOf(sessionId)).toBe("cancelled");
+  });
+
   test("a conta deixou de ver a chamada com a marcação parada: a tela diz com quem falar, e não manda entrar de novo", async ({
     page,
   }) => {
     await page.clock.install();
-    const { network, recorded } = await openRoll(page);
+    const { network, recorded, sessionId } = await openRoll(page);
     network.set("down");
     await park(page, "Ana", "Presente");
     const { data: member } = await academy.owner
@@ -1936,6 +2056,15 @@ test.describe("chamada com o sinal ruim", () => {
           "1 marcação está sem confirmação. Esta conta não vê mais esta chamada. Fale com o dono da academia.",
         ),
       ).toBeVisible();
+      // Nem fecha: a Ana, que treinou, levaria falta.
+      await page.getByRole("button", { name: "Fechar chamada" }).click();
+      await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+      await expect(
+        page.getByText(
+          "1 marcação está sem confirmação. Esta conta não vê mais esta chamada, e ela continua aberta. Fale com o dono da academia.",
+        ),
+      ).toBeFocused();
+      expect(await statusOf(sessionId)).toBe("open");
       await expect(page.getByRole("link", { name: "Entrar de novo" })).toHaveCount(0);
       expect(network.sent).toEqual([]);
     } finally {
