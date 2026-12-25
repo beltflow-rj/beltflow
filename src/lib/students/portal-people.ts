@@ -400,14 +400,35 @@ export function listNames(names: readonly string[]): string {
 /** Não dizem quem a pessoa é: "responsável legal" é o que a planilha grava quando não traz o parentesco. */
 const VAGUE_RELATIONSHIPS: readonly GuardianRelationship[] = ["legal_guardian", "other"];
 
+/** Partículas e o que vem depois do sobrenome: duas crianças com "da" ou "Filho" não são da mesma família por isso. */
+const NOT_SURNAMES =
+  /^(?:.|d[aeiou]s?|del|von|van|filh[oa]|net[oa]|j(?:unio)?r|sobrinh[oa]|segund[oa]|terceir[oa])$/;
+
+/** Os sobrenomes, sem acento nem maiúscula: tudo depois do primeiro nome que começa com letra. */
+function surnames(name: string): string[] {
+  const [, ...rest] = nameKey(name)
+    .split(/[\s-]+/)
+    .filter((word) => /^\p{L}/u.test(word));
+  return rest.map((word) => word.replace(/\.$/, "")).filter((word) => !NOT_SURNAMES.test(word));
+}
+
 /**
- * O parentesco é o mesmo com todas as crianças? Só assim os irmãos vão numa pergunta só. Sem o parentesco escrito não dá
- * para dizer que é o mesmo: duas famílias com o mesmo e-mail entram como "responsável legal" das duas crianças.
+ * Por que a conferência é uma pergunta por criança; null quando elas vão juntas. Um e-mail repetido na planilha junta
+ * duas famílias num responsável só, e um "sim" para as duas abriria o filho de outra. Vão juntas só com o mesmo
+ * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum a todas.
  */
-export function sameRelationship(children: readonly Pick<PortalChild, "relationship">[]): boolean {
-  const [first, ...others] = children.map((c) => c.relationship);
-  if (!first || others.length === 0) return true;
-  return !VAGUE_RELATIONSHIPS.includes(first) && others.every((r) => r === first);
+export type OneByOneReason = "relationship" | "unknown" | "surname";
+export function oneByOneReason(
+  children: readonly Pick<PortalChild, "name" | "relationship">[],
+): OneByOneReason | null {
+  const [first, ...others] = children;
+  if (!first || others.length === 0) return null;
+  if (others.some((c) => c.relationship !== first.relationship)) return "relationship";
+  if (VAGUE_RELATIONSHIPS.includes(first.relationship)) return "unknown";
+  const names = others.map((c) => surnames(c.name));
+  return surnames(first.name).some((name) => names.every((own) => own.includes(name)))
+    ? null
+    : "surname";
 }
 
 const relationshipWord = (r: GuardianRelationship) =>
@@ -421,16 +442,12 @@ export type VerifyQuestion = {
   subject: string;
 };
 
-/**
- * As perguntas que faltam. O parentesco é de cada vínculo, e não da pessoa: um e-mail repetido na planilha junta duas
- * famílias, e aí a mesma pessoa vira mãe de um e pai de outro. Nesse caso (e quando o cadastro não diz o parentesco) é uma
- * pergunta por criança, com o parentesco.
- */
+/** As perguntas que faltam: uma para os irmãos ou, se houver motivo (oneByOneReason), uma por criança, com o parentesco. */
 export function verifyQuestions(children: readonly PortalChild[]): VerifyQuestion[] {
   const pending = children.filter((c) => !c.verified);
   const [first] = pending;
   if (!first) return [];
-  if (!sameRelationship(children))
+  if (oneByOneReason(children))
     return pending.map((c) => ({
       childIds: [c.id],
       relationship: c.relationship,

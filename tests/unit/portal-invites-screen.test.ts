@@ -282,7 +282,7 @@ describe("o link criado", () => {
     const sibling = card("Bia", {
       situation: "unverified",
       label: "Falta conferir",
-      children: [child("Nina"), child("Theo", "mother", true)],
+      children: [child("Nina Sá"), child("Theo Sá", "mother", true)],
     });
     await show([list[0]!, sibling, list[2]!], "turma", ["convite-1"]);
     expect(person("Bia").textContent).toContain(LINK.message);
@@ -451,18 +451,18 @@ describe("quem falta conferir e quem falta convidar", () => {
 
 describe("a conferência", () => {
   it("irmãos: uma pergunta, com os nomes e o e-mail; sem conferir, não há como convidar", async () => {
-    await show([unverified("Bia", [child("Nina"), child("Theo")])]);
+    await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
     expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
     await tap("Bia", "Confirmar vínculo");
     expect(person("Bia").textContent).toContain(
-      "Você conferiu pessoalmente quem é esta pessoa, a relação com Nina e Theo e o e-mail Bia@exemplo.test?",
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com Nina Sá e Theo Sá e o e-mail Bia@exemplo.test?",
     );
     await send("Bia", { status: "success", message: "Vínculo confirmado." });
     expect(server.sent).toEqual([
       {
         op: "verify",
         personId: "Bia",
-        childIds: "id-Nina,id-Theo",
+        childIds: "id-Nina Sá,id-Theo Sá",
         relationship: "mother",
         email: "Bia@exemplo.test",
       },
@@ -470,6 +470,22 @@ describe("a conferência", () => {
     await show([card("Bia")]);
     expect(controls("Bia")).toEqual(["Criar convite para Bia"]);
     expect(doc.activeElement.textContent).toContain("Vínculo confirmado.");
+  });
+
+  it("mãe das duas, sem nenhum sobrenome em comum: uma pergunta por criança, e o motivo", async () => {
+    await show([unverified("Marta", [child("Lucas Alves"), child("Rafael Nunes")])]);
+    expect(person("Marta").textContent).toContain(
+      "As crianças não têm nenhum sobrenome em comum: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+    );
+    expect(controls("Marta")).toEqual([
+      "Ficha de Lucas Alves",
+      "Ficha de Rafael Nunes",
+      "Confirmar vínculo com Lucas Alves",
+      "Confirmar vínculo com Rafael Nunes",
+    ]);
+    await tap("Marta", "Confirmar vínculo com Lucas");
+    await send("Marta", { status: "success", message: "Falta conferir Rafael Nunes." });
+    expect(server.sent[0]).toMatchObject({ childIds: "id-Lucas Alves", relationship: "mother" });
   });
 
   it("mãe de um e pai de outro: o aviso, a ficha de cada um e uma pergunta por criança", async () => {

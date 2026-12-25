@@ -45,12 +45,12 @@ import {
   inviteContactNote,
   inviteLimitReachedText,
   inviteReplaceBlock,
+  oneByOneReason,
   portalInvitesPath,
   type PortalPerson,
   portalPersonKey,
   portalValidUntil,
   type PortalViewer,
-  sameRelationship,
   verifiedText,
 } from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
@@ -281,9 +281,8 @@ async function currentPerson(
 }
 
 /**
- * "Sim, conferi": um registro por filho (verify_guardian_link). Irmãos vão juntos só com o mesmo
- * parentesco em todos: um e-mail repetido na planilha junta duas famílias num responsável, e um "sim"
- * só abriria os dados do filho de outra.
+ * "Sim, conferi": um registro por filho (verify_guardian_link). Os irmãos vão juntos só quando a tela os
+ * junta (oneByOneReason): um "sim" para duas famílias com o mesmo e-mail abriria os dados do filho de outra.
  */
 export async function verifyPortalPersonAction(
   slug: string,
@@ -311,7 +310,7 @@ export async function verifyPortalPersonAction(
   const sameQuestion =
     asked.length === new Set(childIds).size &&
     asked.every((c) => c.relationship === relationship) &&
-    (asked.length === 1 || sameRelationship(person.children));
+    (asked.length === 1 || !oneByOneReason(person.children));
   if (!sameQuestion) return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
 
   const supabase = await createClient();

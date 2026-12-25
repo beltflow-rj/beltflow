@@ -109,6 +109,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const { createPortalLinkAction, replacePortalLinkAction, verifyPortalPersonAction } =
   await import("@/features/portal/actions");
+const { PORTAL_PERSON_CHANGED } = await import("@/features/portal/form-data");
 const { initialActionState } = await import("@/lib/forms");
 const { GENERIC_ERROR, translateDbError } = await import("@/lib/errors");
 
@@ -246,6 +247,16 @@ describe("Confirmar vínculo, com o que estava na tela", () => {
     expect(mocks.rpcs).toEqual([
       ["verify_guardian_link", { p_student_id: DAVI, p_guardian_id: MAE }],
     ]);
+  });
+
+  it("mãe das duas, sem nenhum sobrenome em comum: a ação recusa o 'sim' que a tela não oferece", async () => {
+    mocks.students = [kid(THEO, "Theo Almeida"), kid(DAVI, "Davi Lima")];
+    expect((await ask({ childIds: `${THEO},${DAVI}` })).message).toBe(PORTAL_PERSON_CHANGED);
+    expect(mocks.rpcs).toEqual([]);
+    expect((await ask({ childIds: THEO })).message).toBe(
+      "Vínculo com Theo Almeida confirmado. Falta conferir Davi Lima.",
+    );
+    expect(mocks.rpcs).toHaveLength(1);
   });
 
   it("sem o parentesco escrito, um 'sim' também só vale para uma criança", async () => {

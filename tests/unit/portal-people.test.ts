@@ -14,6 +14,7 @@ import {
   INVITES_PER_HOUR,
   listNames,
   NO_CLASS,
+  oneByOneReason,
   type PortalCounts,
   portalFixLink,
   portalGroup,
@@ -342,7 +343,7 @@ describe("a situação de cada um", () => {
   });
 });
 
-describe("uma pergunta por criança quando o parentesco é diferente", () => {
+describe("uma pergunta para os irmãos, ou uma por criança", () => {
   const link = (name: string, relationship: Guardian["relationship"], verified = false) => ({
     id: `id-${name}`,
     name,
@@ -390,27 +391,84 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
         "Você conferiu pessoalmente quem é esta pessoa, a relação com Davi Lima (responsável legal) e o e-mail p@x.test?",
       ],
     ]);
-    expect(ask(link("Theo", "other"), link("Nina", "other")).map(([ids]) => ids)).toEqual([
-      ["id-Theo"],
-      ["id-Nina"],
+    expect(ask(link("Theo Sá", "other"), link("Nina Sá", "other")).map(([ids]) => ids)).toEqual([
+      ["id-Theo Sá"],
+      ["id-Nina Sá"],
     ]);
     // Um filho só: não há com quem confundir.
     expect(ask(link("Theo", "legal_guardian"))[0]![1]).toContain("a relação com Theo e o e-mail");
     // Avó dos dois diz alguma coisa: vão juntos, como mãe e pai.
-    expect(ask(link("Theo", "grandparent"), link("Nina", "grandparent"))).toHaveLength(1);
+    expect(ask(link("Theo Sá", "grandparent"), link("Nina Sá", "grandparent"))).toHaveLength(1);
+  });
+
+  it("mãe das duas e nenhum sobrenome em comum: duas mães com o mesmo e-mail na planilha", () => {
+    expect(ask(link("Lucas Alves", "mother"), link("Rafael Nunes", "mother"))).toEqual([
+      [
+        ["id-Lucas Alves"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Lucas Alves (mãe) e o e-mail p@x.test?",
+      ],
+      [
+        ["id-Rafael Nunes"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Rafael Nunes (mãe) e o e-mail p@x.test?",
+      ],
+    ]);
+  });
+
+  const reason = (names: string[], relationship: Guardian["relationship"] = "mother") =>
+    oneByOneReason(names.map((name) => link(name, relationship)));
+
+  it.each([
+    [["Lucas Alves", "Nina ALVES"], "maiúscula"],
+    [["Zoe Araújo Lima", "Theo Araujo"], "acento"],
+    [["Theo Lima Prado", "Nina Souza Lima"], "em outra posição"],
+    [["Lia Ramos (fictício)", "Davi Ramos (fictício)"], "com o que vem entre parênteses"],
+    [["Ana Sá-Leitão", "Bia Leitão"], "no composto com traço"],
+    [["Ana Lima", "Bia Lima", "Caio Lima Reis"], "nas três"],
+  ])("com sobrenome em comum vão juntas: %s (%s)", (names) => {
+    expect(reason(names)).toBeNull();
+  });
+
+  it.each([
+    [["Lucas Alves", "Rafael Nunes"], "nenhum"],
+    [["Ana da Silva", "Bia da Costa"], "só a partícula"],
+    [["Ana dos Reis e Lima", "Bia dos Santos e Sá"], "só as partículas"],
+    [["Caio Alves Filho", "Davi Nunes Filho"], "só o Filho"],
+    [["Caio Alves Jr.", "Davi Nunes Júnior"], "só o Júnior"],
+    [["Lucas Alves", "Lucas Nunes"], "só o primeiro nome"],
+    [["Lia (fictício)", "Davi (fictício)"], "só o que vem entre parênteses"],
+    [["Theo", "Nina"], "sem sobrenome no cadastro, não dá para saber"],
+    [["Ana Lima", "Bia Lima", "Caio Reis"], "uma das três fica de fora"],
+  ])("sem sobrenome em comum, uma por vez: %s (%s)", (names) => {
+    expect(reason(names)).toBe("surname");
+  });
+
+  it("o motivo que a tela diz: primeiro o parentesco, depois o sobrenome", () => {
+    expect(oneByOneReason([link("Lucas Alves", "mother"), link("Rafael Nunes", "father")])).toBe(
+      "relationship",
+    );
+    expect(reason(["Lucas Alves", "Nina Alves"], "legal_guardian")).toBe("unknown");
+    expect(oneByOneReason([link("Lucas Alves", "mother")])).toBeNull();
+    expect(oneByOneReason([])).toBeNull();
   });
 
   it("vale contra os já conferidos: o que falta não volta a ser uma pergunta só", () => {
     const children = [
-      link("Theo", "mother", true),
-      link("Davi", "father"),
-      link("Lia", "father"),
+      link("Theo Sá", "mother", true),
+      link("Davi Sá", "father"),
+      link("Lia Sá", "father"),
     ] as const;
-    expect(ask(...children).map(([ids]) => ids)).toEqual([["id-Davi"], ["id-Lia"]]);
-    // Já conferido e igual: só falta o que falta.
-    expect(ask(link("Theo", "mother", true), link("Nina", "mother")).map(([ids]) => ids)).toEqual([
-      ["id-Nina"],
-    ]);
+    expect(ask(...children).map(([ids]) => ids)).toEqual([["id-Davi Sá"], ["id-Lia Sá"]]);
+    // O conferido também conta no sobrenome.
+    const three = [
+      link("Theo Lima", "mother", true),
+      link("Davi Sá", "mother"),
+      link("Lia Sá", "mother"),
+    ] as const;
+    expect(ask(...three)).toHaveLength(2);
+    // Já conferido e da mesma família: só falta o que falta.
+    expect(ask(link("Theo Sá", "mother", true), link("Nina Sá", "mother")).map(([i]) => i)).toEqual(
+      [["id-Nina Sá"]],
+    );
     expect(ask(link("Theo", "mother", true))).toEqual([]);
   });
 
