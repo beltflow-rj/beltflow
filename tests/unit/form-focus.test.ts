@@ -891,8 +891,10 @@ describe("a resposta que não vem de uma ação de formulário: o foco sai de um
   it("a folha da plataforma: fechada pela resposta, o foco fica na confirmação; à mão, volta ao botão", async () => {
     const answer = { status: "success" as const, message: "1 fatura gerada." };
     const Inside = () => {
-      const { settled } = useSheet();
-      return createElement("button", { onClick: () => settled(answer, "") }, "a resposta chega");
+      const { send } = useSheet();
+      const sending = { run: async () => answer, values: {}, successMessage: "" };
+      const onClick = () => startTransition(() => send(sending));
+      return createElement("button", { onClick }, "a resposta chega");
     };
     const billing = createElement(
       BillingSheet,

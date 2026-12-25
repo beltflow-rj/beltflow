@@ -287,6 +287,11 @@ describe.each(CASES)("pagamento: $name", ({ node, open, close, closesWhilePendin
     expect(requestId()).toBe(second);
     await act(async () => server.release?.());
     expect(server.payments).toHaveLength(2);
+    // Ela continua aberta: o pagamento seguinte (a fatura ficou paga em parte) é outro.
+    expect(requestId()).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestId()).not.toBe(second);
+    await sendPayment("30,00");
+    expect(server.payments).toHaveLength(3);
   });
 
   it.runIf(closesWhilePending)(
@@ -368,10 +373,6 @@ describe.each([
       billedCompetences: [],
       voided: false,
     }),
-  );
-  await click("Ligar a um plano");
-  expect(reads("Gerada naquele mesmo mês, com o vencimento já passado, ela vence em 7 dias.")).toBe(
-    true,
   ],
   [
     "Corrigir último dia",
@@ -418,6 +419,10 @@ describe.each([
 
 it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", async () => {
   await mount(plan(false));
+  await click("Ligar a um plano");
+  expect(reads("Gerada naquele mesmo mês, com o vencimento já passado, ela vence em 7 dias.")).toBe(
+    true,
+  );
 });
 
 describe("Gerar mensalidades", () => {

@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionState } from "@/lib/forms";
 
 // Os campos param enquanto o envio está no ar (FormFields). Com sinal fraco, quem corrigia 150 para 100 via o 150
-// voltar com a recusa, sem aviso, e o segundo toque registrava 150; nos números de antes, 81 virava 815. Os formulários
-// são os reais; só a Server Action é trocada, por uma que espera. No navegador: tests/e2e/phone-feedback.spec.ts.
+// voltar com a recusa, sem aviso, e o segundo toque registrava 150; nos números de antes, 81 virava 815. "Voltar" e
+// "Cancelar" param junto: o plano encerrado por engano parecia desfeito. Os formulários são os reais; só a Server
+// Action é trocada, por uma que espera. No navegador: tests/e2e/phone-feedback.spec.ts.
 
 const server = vi.hoisted(() => ({ answer: (_: object) => {} }));
 const waits = vi.hoisted(
@@ -28,20 +29,75 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 vi.mock("@/features/finance/actions", () => ({
   cancelInvoiceAction: waits,
+  correctSubscriptionEndAction: waits,
   recordPaymentAction: waits,
   reversePaymentAction: waits,
   subscribeStudentAction: waits,
   endSubscriptionAction: waits,
   voidSubscriptionAction: waits,
 }));
+vi.mock("@/features/students/actions", () => ({ addNoteAction: waits }));
+vi.mock("@/features/team/actions", () => ({
+  changeMemberRoleAction: waits,
+  inviteMemberAction: waits,
+  removeMemberAction: waits,
+  revokeInvitationAction: waits,
+}));
+// As duas peças do Radix precisam de um navegador: aqui, a folha só abre e fecha, e o papel é um <select> comum.
+type SheetProps = { open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode };
+vi.mock("@/components/ui/sheet", () => {
+  const Pass = ({ children }: SheetProps) => children;
+  return {
+    Sheet: ({ open, onOpenChange, children }: SheetProps) =>
+      createElement(
+        "section",
+        null,
+        createElement("button", { onClick: () => onOpenChange?.(true) }, "abrir"),
+        createElement("button", { onClick: () => onOpenChange?.(false) }, "fechar"),
+        open ? children : null,
+      ),
+    SheetTrigger: () => null,
+    SheetContent: Pass,
+    SheetTitle: Pass,
+    SheetDescription: Pass,
+  };
+});
+vi.mock("@/components/ui/select", () => {
+  type Select = { name: string; defaultValue?: string; children: ReactNode };
+  return {
+    Select: ({ name, defaultValue, children }: Select) =>
+      createElement("select", { name, defaultValue }, children),
+    SelectTrigger: () => null,
+    SelectValue: () => null,
+    SelectContent: ({ children }: Select) => children,
+    SelectItem: (all: object) => createElement("option", all),
+  };
+});
 
-const { DiscountForm, PaymentForm, PlanForm } = await import("@/components/billing/sheet-forms");
+const { BillingFeedbackProvider, BillingSheet } =
+  await import("@/components/billing/billing-sheet");
+const { BillingSettingsForm } = await import("@/components/billing/billing-settings-form");
+const {
+  ChangePlanForm,
+  DiscountForm,
+  ExtendTrialForm,
+  GenerateInvoicesForm,
+  PaymentForm,
+  PlanForm,
+  TermsForm,
+} = await import("@/components/billing/sheet-forms");
 const { InvoiceActions } = await import("@/components/finance/invoices/invoice-actions");
+const { DueDayForm } = await import("@/components/finance/plans/due-day-form");
 const { PlanForm: MembershipPlanForm } = await import("@/components/finance/plans/plan-form");
+const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
 const { RecordPayment, ReversePayment } =
   await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { VoidPastSubscription } = await import("@/components/finance/student/void-subscription");
 const { BaselineEditor } = await import("@/components/results/baseline-form");
+const { SettingsForm } = await import("../../src/app/app/[academySlug]/settings/settings-form");
+const { NoteForm } = await import("../../src/app/app/[academySlug]/students/[studentId]/note-form");
+const { InviteForm } = await import("../../src/app/app/[academySlug]/team/team-forms");
 
 type El = {
   localName: string;
@@ -58,7 +114,12 @@ let box: El;
 let root: Root;
 const all = (tag: string) => box.all().filter((el) => el.localName === tag);
 const button = (label: string) => all("button").find((el) => el.textContent === label)!;
-const click = (label: string) => act(async () => props(button(label)).onClick());
+/** Como no navegador: o botão parado não responde. */
+const click = (label: string) =>
+  act(async () => {
+    if (props(button(label)).disabled) throw new Error(`"${label}" está parado`);
+    props(button(label)).onClick();
+  });
 const field = (name: string) => box.all().find((el) => el.name === name)!;
 const render = (node: ReactNode) => act(async () => root.render(node));
 async function mount(node: ReactNode) {
@@ -111,12 +172,112 @@ const reversal = () =>
     reversed: false,
   });
 
+const subscription = (current: boolean) =>
+  createElement(SubscriptionControls, {
+    slug: "academia-demo",
+    studentId: "s1",
+    current: current
+      ? {
+          id: "l1",
+          planName: "Mensal",
+          startsOn: "2026-10-01",
+          charges: true,
+          discountKind: "none",
+          discountValue: null,
+          dueDay: null,
+          billedCompetences: [],
+          voidNotice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        }
+      : null,
+    lastEnded: null,
+    plans: [{ id: "p1", name: "Mensal", amountCents: 15000 }],
+    today: "2026-12-25",
+    defaultDueDay: 10,
+    canSubscribe: true,
+    plansHref: "/planos",
+  });
+
+/** Um formulário da plataforma, na folha dele. A confirmação aparece no topo da página. */
+const inSheet = (form: ReactNode) =>
+  createElement(
+    BillingFeedbackProvider,
+    null as never,
+    // O TypeScript pede `children` nas props; quem vale é o terceiro argumento.
+    createElement(
+      BillingSheet,
+      { triggerLabel: "x", title: "x" } as Parameters<typeof BillingSheet>[0],
+      form,
+    ),
+  );
+const discount = (cents: number | null = null) =>
+  inSheet(
+    createElement(DiscountForm, {
+      action: waits,
+      discount: { percent: null, cents, until: cents === null ? null : "2027-03-01" },
+    }),
+  );
+const bill = (balanceCents = 7990) =>
+  inSheet(
+    createElement(PaymentForm, {
+      action: waits,
+      idPrefix: "pay",
+      balanceCents,
+      today: "2026-12-25",
+      periodLabel: "dezembro de 2026",
+      academyName: "Academia Sintética",
+    }),
+  );
+
 const FORMS: {
   name: string;
   node: () => ReactNode;
   opens?: string;
   sent: Record<string, string>;
 }[] = [
+  {
+    name: "encerrar plano",
+    node: () => subscription(true),
+    opens: "Encerrar plano",
+    sent: { endsOn: "2027-01-31" },
+  },
+  {
+    name: "anular a ligação de agora",
+    node: () => subscription(true),
+    opens: "Anular ligação",
+    sent: { reason: "Ligado no aluno errado" },
+  },
+  {
+    name: "anular a ligação de um plano anterior",
+    node: () =>
+      createElement(VoidPastSubscription, {
+        slug: "academia-demo",
+        subscriptionId: "l0",
+        label: "Mensal",
+        notice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        billedCompetences: [],
+        voided: false,
+      }),
+    opens: "Anular ligação",
+    sent: { reason: "Ligado no aluno errado" },
+  },
+  {
+    name: "corrigir último dia",
+    node: () =>
+      createElement(CorrectLastDay, {
+        slug: "academia-demo",
+        subscriptionId: "l0",
+        label: "Mensal",
+        endsOn: "2027-02-28",
+        limits: { earliest: "2026-12-01", latest: "2027-02-27", billed: null },
+      }),
+    opens: "Corrigir último dia",
+    sent: { endsOn: "2027-01-24" },
+  },
+  {
+    name: "vencimento padrão",
+    node: () => createElement(DueDayForm, { action: waits, defaultDueDay: 10 }),
+    sent: { defaultDueDay: "5" },
+  },
   {
     name: "pagamento na ficha do aluno",
     node: payment,
@@ -154,11 +315,8 @@ const FORMS: {
   },
   {
     name: "desconto da assinatura",
-    node: () =>
-      createElement(DiscountForm, {
-        action: waits,
-        discount: { percent: null, cents: null, until: null },
-      }),
+    node: discount,
+    opens: "abrir",
     sent: {
       discountKind: "fixed",
       discountValue: "20,00",
@@ -169,21 +327,114 @@ const FORMS: {
   {
     name: "plano da plataforma",
     node: () =>
-      createElement(PlanForm, {
-        action: waits,
-        idPrefix: "start",
-        name: "Start",
-        priceCents: 7990,
-        studentLimit: 50,
-        features: [],
-      }),
+      inSheet(
+        createElement(PlanForm, {
+          action: waits,
+          idPrefix: "start",
+          name: "Start",
+          priceCents: 7990,
+          studentLimit: 50,
+          features: [],
+        }),
+      ),
+    opens: "abrir",
     sent: { name: "Start", price: "89,90", studentLimit: "60" },
+  },
+  {
+    name: "vencimento e carência",
+    node: () =>
+      inSheet(
+        createElement(TermsForm, { action: waits, dueDay: 5, graceDays: 5, notes: "Combinado" }),
+      ),
+    opens: "abrir",
+    sent: { dueDay: "12", graceDays: "3", notes: "Novo combinado" },
+  },
+  {
+    name: "estender teste",
+    node: () =>
+      inSheet(
+        createElement(ExtendTrialForm, {
+          action: waits,
+          trialEndsOn: "2026-12-30",
+          partialInvoice: false,
+        }),
+      ),
+    opens: "abrir",
+    sent: { days: "30", reason: "Pediu mais tempo" },
+  },
+  {
+    name: "mudar plano",
+    node: () =>
+      inSheet(
+        createElement(ChangePlanForm, {
+          action: waits,
+          plans: [
+            { id: "p1", label: "Start" },
+            { id: "p2", label: "Pro" },
+            { id: "p3", label: "Elite" },
+          ],
+          currentPlanId: "p1",
+        }),
+      ),
+    opens: "abrir",
+    sent: { planId: "p3", reason: "Pediu mais alunos" },
+  },
+  {
+    name: "configurações da cobrança",
+    node: () =>
+      createElement(BillingSettingsForm, {
+        action: waits,
+        defaults: {
+          paymentInstructions: "",
+          supportContact: "",
+          defaultTrialDays: 14,
+          defaultGraceDays: 5,
+        },
+      }),
+    sent: {
+      paymentInstructions: "Pix fictício",
+      supportContact: "suporte@beltflow.test",
+      defaultTrialDays: "30",
+      defaultGraceDays: "7",
+    },
   },
   {
     name: "números de antes",
     node: () =>
       createElement(BaselineEditor, { save: waits, clear: waits, initial: {}, saved: false }),
     sent: { activeStudents: "81", period: "dezembro de 2026" },
+  },
+  {
+    name: "observação do aluno",
+    node: () => createElement(NoteForm, { slug: "academia-demo", studentId: "s1" }),
+    sent: { body: "Treina de tarde" },
+  },
+  {
+    name: "configurações da academia",
+    node: () =>
+      createElement(SettingsForm, {
+        action: waits,
+        defaults: {
+          name: "Academia Um",
+          timezone: "America/Sao_Paulo",
+          phone: "",
+          city: "",
+          state: "",
+        },
+      }),
+    sent: {
+      name: "Academia Dois",
+      timezone: "America/Manaus",
+      phone: "(21) 99999-0000",
+      city: "Niterói",
+      state: "RJ",
+    },
+  },
+  {
+    name: "convite da equipe",
+    node: () =>
+      createElement(InviteForm, { slug: "academia-demo", roles: ["admin", "instructor"] }),
+    sent: { email: "professora@beltflow.test", role: "admin" },
   },
 ];
 
@@ -214,7 +465,14 @@ describe.each(FORMS)("$name", ({ node, opens, sent }) => {
     expect(typed().filter(stopped)).toEqual([]);
     await send(open(), sent);
     expect(typed().filter((el) => !stopped(el))).toEqual([]);
+    // Fechar não desfaz o que já saiu. O botão de envio para pelo próprio <form>.
+    const aside = () =>
+      open()
+        .all()
+        .filter((el) => el.localName === "button" && props(el).type === "button");
+    expect(aside().filter((el) => !props(el).disabled)).toEqual([]);
     await answer({ status: "error", message: "Não foi possível salvar.", values: sent });
+    expect(aside().filter((el) => props(el).disabled)).toEqual([]);
     expect(typed().filter(stopped)).toEqual([]);
     for (const [name, value] of Object.entries(sent)) {
       const el = field(name);
@@ -225,49 +483,29 @@ describe.each(FORMS)("$name", ({ node, opens, sent }) => {
   });
 });
 
-// Na ficha, "Voltar" fecha com o envio no ar. A folha da lista fica travada, mas o navegador a fecha com o Esc repetido.
-it.each([
-  ["na ficha", payment, "Registrar pagamento", "Registrando…"],
-  ["na lista", invoice, "Registrar pagamento: Ana Fictícia, dezembro de 2026", "Registrando…"],
-  ["no estorno", reversal, "Estornar", "Estornando…"],
-])(
-  "fechado e aberto de novo no meio do envio, %s: continua parado, e mostra o que está no ar",
-  async (_, node, opens, sending) => {
-    const sent = { amount: "40,00", reason: "Lançado em dobro" };
-    // Aqui, o <textarea> só guarda o texto como valor padrão.
-    const shown = () => field("amount")?.value ?? field("reason").defaultValue;
-    const expected = node === reversal ? sent.reason : sent.amount;
-    await mount(node());
-    await click(opens);
-    await send(all("form")[0]!, sent);
-    await click("Voltar");
-    await click(opens);
-    // O valor sugerido (R$ 150,00) ao lado de "Registrando…" diria que é ele que está sendo registrado.
-    expect(shown()).toBe(expected);
-    expect(all("fieldset")[0]!.hasAttribute("disabled")).toBe(true);
-    expect(props(button(sending)).disabled).toBe(true);
-    await answer({ status: "error", message: "Não deu.", values: sent });
-    expect(shown()).toBe(expected);
-    expect(all("fieldset")[0]!.hasAttribute("disabled")).toBe(false);
-    expect(button(sending)).toBeUndefined();
-  },
-);
+// A folha da lista fica travada, mas o navegador a fecha com o Esc repetido.
+it("na lista, fechado pelo Esc e aberto de novo no meio do envio: continua parado, e mostra o que está no ar", async () => {
+  const opens = "Registrar pagamento: Ana Fictícia, dezembro de 2026";
+  const sent = { amount: "40,00", paidOn: "2026-12-24", method: "pix", reference: "" };
+  await mount(invoice());
+  await click(opens);
+  await send(all("form")[0]!, sent);
+  await act(async () => props(all("dialog")[0]!).onClose());
+  expect(all("form")).toEqual([]);
+  await click(opens);
+  // O valor sugerido (R$ 150,00) ao lado de "Registrando…" diria que é ele que está sendo registrado.
+  expect(field("amount").value).toBe("40,00");
+  expect(stopped(field("amount"))).toBe(true);
+  expect(props(button("Registrando…")).disabled).toBe(true);
+  await answer({ status: "error", message: "Não deu.", values: sent });
+  expect(field("amount").value).toBe("40,00");
+  expect(stopped(field("amount"))).toBe(false);
+  expect(button("Registrando…")).toBeUndefined();
+});
 
 // O plano e o desconto moram em estado: o que volta é o enviado, e o "valor previsto" acompanha.
-it("ligar a um plano com desconto em reais: para no envio, também reaberto no meio dele, e a recusa traz o que foi enviado", async () => {
-  await mount(
-    createElement(SubscriptionControls, {
-      slug: "academia-demo",
-      studentId: "s1",
-      current: null,
-      lastEnded: null,
-      plans: [{ id: "p1", name: "Mensal", amountCents: 15000 }],
-      today: "2026-12-25",
-      defaultDueDay: 10,
-      canSubscribe: true,
-      plansHref: "/planos",
-    }),
-  );
+it("ligar a um plano com desconto em reais: para no envio, e a recusa traz o que foi enviado", async () => {
+  await mount(subscription(false));
   const sent = {
     planId: "p1",
     startsOn: "2026-12-25",
@@ -281,44 +519,122 @@ it("ligar a um plano com desconto em reais: para no envio, também reaberto no m
   expect(stops()).toEqual([false]);
   await send(all("form")[0]!, sent);
   expect(stops()).toEqual([true]);
-  await click("Cancelar");
-  await click("Ligar a um plano");
-  expect(stops()).toEqual([true]);
-  expect(field("discountAmount").value).toBe("30,00");
-  expect(box.textContent).toContain("R$ 120,00");
   expect(props(button("Salvando…")).disabled).toBe(true);
+  expect(props(button("Cancelar")).disabled).toBe(true);
   await answer({ status: "error", message: "Não deu.", values: sent });
   expect(stops()).toEqual([false]);
   expect(field("discountAmount").value).toBe("30,00");
+  expect(box.textContent).toContain("R$ 120,00");
+  expect(props(button("Cancelar")).disabled).toBe(false);
 });
 
-it("a fatura da BeltFlow: com o envio no ar, Voltar não traz os campos de volta", async () => {
-  const values = { amount: "30,00", paidOn: "2026-12-25", method: "pix", reference: "" };
-  vi.stubGlobal(
-    "FormData",
-    class extends FormData {
-      constructor() {
-        super();
-        for (const [name, value] of Object.entries(values)) this.set(name, value);
-      }
-    },
-  );
-  const bill = () =>
-    createElement(PaymentForm, {
-      action: waits,
-      idPrefix: "pay",
-      balanceCents: 7990,
-      today: "2026-12-25",
-      periodLabel: "dezembro de 2026",
-      academyName: "Academia Sintética",
+// A folha da plataforma fecha com o envio no ar, e o formulário desmonta: quem guarda o envio é ela. Aberta de novo, ela
+// dizia "Sem desconto", com os campos livres, e a resposta a fechava com a pessoa digitando.
+describe("a folha da plataforma, fechada e aberta de novo no meio do envio", () => {
+  const sent = {
+    discountKind: "fixed",
+    discountValue: "20,00",
+    discountUntil: "2027-03-01",
+    reason: "Combinado",
+  };
+  const typed = () => Object.fromEntries(Object.keys(sent).map((name) => [name, value(name)]));
+  /** O que o campo mostra ao nascer (aqui, o <select> e o <textarea> só guardam o padrão). */
+  const value = (name: string) => {
+    const el = field(name);
+    return el.localName === "select" ? props(el).defaultValue : el.defaultValue;
+  };
+  const inside = () => all("form")[0]!.textContent;
+  const feedback = () => all("div").find((el) => el.hasAttribute("data-billing-feedback"));
+  const reopen = async () => {
+    await click("fechar");
+    expect(all("form")).toEqual([]);
+    await click("abrir");
+  };
+
+  it("mostra o que está no ar, com tudo parado, e a recusa aparece nela", async () => {
+    await mount(discount());
+    await click("abrir");
+    await send(all("form")[0]!, sent);
+    await reopen();
+    expect(typed()).toEqual(sent);
+    expect(Object.keys(sent).filter((name) => !stopped(field(name)))).toEqual([]);
+    expect(props(button("Salvando…")).disabled).toBe(true);
+    await answer({ status: "error", message: "Não deu.", values: sent });
+    expect(inside()).toContain("Não deu.");
+    expect(typed()).toEqual(sent);
+    expect(stopped(field("discountValue"))).toBe(false);
+    // Fechada e aberta sem envio nenhum no ar, ela começa do que a página diz.
+    await reopen();
+    expect(inside()).not.toContain("Não deu.");
+    expect(value("discountValue")).toBe("");
+  });
+
+  it("deu certo: ela não se fecha, confirma ali e recomeça com o que ficou salvo", async () => {
+    await mount(discount());
+    await click("abrir");
+    await send(all("form")[0]!, sent);
+    await reopen();
+    // A página se atualiza junto com a resposta.
+    await act(async () => {
+      server.answer({ status: "success", message: "Desconto salvo." });
+      root.render(discount(2000));
     });
-  await mount(bill());
-  await click("Revisar pagamento");
-  expect(props(button("Voltar")).disabled).toBeFalsy();
-  status.pending = true;
-  await render(createElement("div", null, bill()));
-  await click("Revisar pagamento");
-  expect(props(button("Voltar")).disabled).toBe(true);
+    expect(inside()).toContain("Desconto salvo.");
+    expect(feedback()?.textContent).toContain("Desconto salvo.");
+    expect(typed()).toEqual({ ...sent, reason: "" });
+    expect(stopped(field("discountValue"))).toBe(false);
+    // O envio seguinte é desta abertura: aí a resposta a fecha.
+    await send(all("form")[0]!, { ...sent, discountValue: "30,00" });
+    await answer({ status: "success", message: "Desconto salvo." });
+    expect(all("form")).toEqual([]);
+  });
+
+  it("no passo de confirmação, a pergunta continua, com o que foi confirmado e o Voltar parado", async () => {
+    const payment = { amount: "30,00", paidOn: "2026-12-24", method: "cash", reference: "Recibo" };
+    await mount(bill());
+    await click("abrir");
+    await send(all("form")[0]!, payment);
+    for (const time of ["antes", "depois"]) {
+      const step = all("div").find((el) => el.hasAttribute("data-confirm-step"))!;
+      expect(step.textContent, time).toContain("Registrar R$ 30,00 pago em 24/12/2026");
+      expect(step.textContent, time).toContain("Referência: Recibo");
+      expect(props(button("Voltar")).disabled, time).toBe(true);
+      expect(props(button("Registrando…")).disabled, time).toBe(true);
+      if (time === "antes") await reopen();
+    }
+    await answer({ status: "error", message: "Não deu.", values: payment });
+    expect(button("Voltar")).toBeUndefined();
+    expect(value("amount")).toBe("30,00");
+  });
+
+  it("Gerar faturas: volta ao mês, parado, e a resposta aparece ali", async () => {
+    const period = "2027-01-01";
+    const rows = [
+      { academyId: "a1", slug: "a", name: "A", amountCents: 7990, dueOn: "2027-01-05" },
+    ];
+    const node = inSheet(
+      createElement(GenerateInvoicesForm, {
+        previewAction: async () =>
+          ({ status: "success", message: "1 fatura a gerar.", data: { period, rows } }) as never,
+        action: waits,
+        defaultMonth: "2026-12",
+        maxMonth: "2027-01",
+      }),
+    );
+    await mount(node);
+    await click("abrir");
+    await send(all("form")[0]!, { period: "2027-01" });
+    expect(button("Gerar 1 fatura")).toBeDefined();
+    await send(all("form")[0]!, { period: "2027-01" });
+    expect(props(button("Voltar")).disabled).toBe(true);
+    await reopen();
+    expect(value("period")).toBe("2027-01");
+    expect(stopped(field("period"))).toBe(true);
+    expect(props(button("Gerando…")).disabled).toBe(true);
+    await answer({ status: "success", message: "1 fatura de janeiro de 2027 gerada: A." });
+    expect(inside()).toContain("1 fatura de janeiro de 2027 gerada: A.");
+    expect(stopped(field("period"))).toBe(false);
+  });
 });
 
 it("números de antes: com Apagar no ar, a folha inteira para, e não só os campos", async () => {
