@@ -15,6 +15,7 @@ export function PendingButton({
   children,
   className,
   variant,
+  disabled = false,
   ...props
 }: ComponentProps<typeof Button> & { pending: boolean; pendingLabel: string }) {
   return (
@@ -22,8 +23,8 @@ export function PendingButton({
       {...props}
       type="submit"
       variant={variant}
-      disabled={pending}
-      aria-disabled={pending}
+      disabled={pending || disabled}
+      aria-disabled={pending || disabled}
       className={cn(variant === "action" ? null : "h-11 rounded-full px-5", className)}
     >
       {pending ? (

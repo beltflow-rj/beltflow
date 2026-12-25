@@ -4,7 +4,7 @@
 // fora das aspas; tira o BOM do UTF-8. Sem dependência de servidor: roda também no navegador.
 //
 // Limites (plano, seção 3): até 1 MB de texto e 1.000 linhas de dados (a linha de cabeçalho não
-// conta; linhas totalmente vazias são ignoradas). Passou disso, CsvError com a chave
+// conta; linhas totalmente vazias, ou só com traços, são ignoradas). Passou disso, CsvError com a chave
 // `import_too_many_rows` (a mesma do banco, traduzida em src/lib/errors.ts) ou `import_file_too_large`.
 
 /** Maior arquivo aceito, em bytes (1 MB). */
@@ -129,7 +129,11 @@ export function parseCsvRecords(text: string, separator: CsvSeparator): string[]
   return records;
 }
 
-const isBlank = (record: string[]) => record.every((cell) => cell.trim() === "");
+/** Célula sem nada escrito. Só com traços também: é como muita planilha diz que não tem. */
+export const isEmptyCell = (cell: string): boolean =>
+  /^[-\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212]*$/.test(cell);
+
+const isBlank = (record: string[]) => record.every(isEmptyCell);
 
 /**
  * Lê a planilha: cabeçalho na primeira linha não vazia, linhas de dados depois. As linhas ficam

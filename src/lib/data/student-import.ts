@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { dbUuid, untyped } from "@/lib/actions/db";
 import { dbErrorKey, translateDbError } from "@/lib/errors";
-import type { KnownGuardian } from "@/lib/import/guardians";
+import type { KnownGuardian, KnownStudent, TeamEmail } from "@/lib/import/guardians";
 import { IMPORT_OUTCOMES, type ImportPreviewRow, type ImportRow } from "@/lib/import/students";
 import { fetchAllRows } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
@@ -24,6 +24,8 @@ import { createClient } from "@/lib/supabase/server";
 //   plansFrom (Sprint 10d): o primeiro dia da cobrança, quando alguma linha traz plano.
 //   listKnownGuardians(academyId, emails) → as fichas que a academia já tem com e-mails da planilha
 //                                           (Sprint 16): o banco não diz de quem é a que ele reaproveita
+//   listKnownStudents(academyId, emails)  → os alunos que já usam um deles
+//   listTeamEmails(academyId, emails)     → quem é da equipe e usa um deles
 
 const RESULT_ERROR = "Falha ao conferir a planilha.";
 
@@ -143,4 +145,59 @@ export async function listKnownGuardians(
     if (email !== null && emails.has(email) && !known.has(email))
       known.set(email, { email, fullName: full_name, phone });
   return [...known.values()];
+}
+
+/**
+ * Os alunos da academia que já usam um destes e-mails, menos os cancelados e os arquivados: os mesmos que a tela de
+ * convites compara (listPortalPeople). Lê em páginas, pelo mesmo motivo de listKnownGuardians.
+ */
+export async function listKnownStudents(
+  academyId: string,
+  emails: ReadonlySet<string>,
+): Promise<(KnownStudent & { birthDate: string })[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("students")
+        .select("email, full_name, birth_date", { count: "exact" })
+        .eq("academy_id", academyId)
+        .is("archived_at", null)
+        .neq("status", "cancelled")
+        .not("email", "is", null)
+        .order("id")
+        .range(from, to),
+    "Falha ao conferir os alunos já cadastrados.",
+  );
+  return rows.flatMap(({ email, full_name, birth_date }) =>
+    email !== null && emails.has(email)
+      ? [{ email, fullName: full_name, birthDate: birth_date }]
+      : [],
+  );
+}
+
+/**
+ * Destes e-mails, os de quem é da equipe agora. O perfil não guarda o e-mail: ele vem do convite que a pessoa aceitou, e
+ * os convites só dono e administrador leem (RLS), que são quem importa. Quem entrou sem convite fica de fora.
+ */
+export async function listTeamEmails(
+  academyId: string,
+  emails: ReadonlySet<string>,
+): Promise<Omit<TeamEmail, "you">[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("academy_memberships")
+    .select(
+      "id, profiles!academy_memberships_user_id_fkey(full_name, academy_invitations!academy_invitations_accepted_by_fkey(email))",
+    )
+    .eq("academy_id", academyId)
+    .neq("status", "removed")
+    .eq("profiles.academy_invitations.academy_id", academyId)
+    .order("created_at");
+  if (error) throw new Error("Falha ao conferir os e-mails da equipe.");
+  const team = new Map<string, Omit<TeamEmail, "you">>();
+  for (const { profiles } of data)
+    for (const { email } of profiles.academy_invitations)
+      if (emails.has(email)) team.set(email, { email, name: profiles.full_name });
+  return [...team.values()];
 }

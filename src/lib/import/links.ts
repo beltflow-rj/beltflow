@@ -6,6 +6,7 @@ import {
   type ImportRow,
   type ImportRowNames,
   NO_LINK_NAMES,
+  normalizeLabel,
 } from "@/lib/import/students";
 
 // Sprint 10d — a etapa "Turmas e planos" da importação (plano, seção 5.2; contrato 10d, seção 5), sem
@@ -121,35 +122,78 @@ export function suggestPlan(name: string, plans: readonly PlanOption[]): string 
   );
 }
 
-/** O aviso quando a planilha traz um valor que não é o do plano escolhido. */
-export function priceNotice(name: string, plan: PlanOption | undefined): string | null {
+/** A pessoa não paga: "BOLSA", "Isento", "Gratuito", "Cortesia", "Permuta", "Não paga", "Sem mensalidade". */
+const FREE =
+  /\b(bolsas?|bolsistas?|isent[oa]s?|isencao|gratuit[oa]s?|gratuidade|gratis|cortesias?|permutas?|(nao|n) (paga|pagante|cobrar)|sem (mensalidade|cobranca|custo))\b/;
+/** Paga uma parte: "Meia bolsa", "Bolsa parcial" e, com um número junto, "Bolsa 50%" ou "Bolsa R$ 90". */
+const PARTIAL = /\b(mei[ao]|metade|parcial)\b|\d/;
+const FULL_DISCOUNT = /\b100\s*%/g;
+
+/**
+ * O que a coluna do plano diz e o plano escolhido não traz: outro valor (`price`), que a pessoa paga só uma parte
+ * (`partial`) ou que ela não paga (`free`). Um nome diferente, sozinho, não diz nada disso.
+ */
+export type SheetDiscount = "price" | "partial" | "free";
+
+export function sheetDiscount(name: string, plan: PlanOption | undefined): SheetDiscount | null {
   const cents = sheetCents(name);
-  if (!plan || cents === null || cents === plan.amountCents) return null;
-  return `Na planilha está ${formatBRL(cents)} e o plano custa ${formatBRL(plan.amountCents)}. Se há desconto, depois de importar e antes de gerar as mensalidades, anule a ligação na ficha do aluno e ligue de novo com o desconto.`;
+  if (!plan || cents === plan.amountCents) return null;
+  if (cents !== null) return cents === 0 ? "free" : "price";
+  // O plano pode ser o da bolsa, com o preço dela.
+  if (nameKey(name) === nameKey(plan.name) || FREE.test(normalizeLabel(plan.name))) return null;
+  const rest = name.replace(FULL_DISCOUNT, " ");
+  if (rest !== name || FREE.test(normalizeLabel(rest)))
+    return PARTIAL.test(normalizeLabel(rest)) ? "partial" : "free";
+  return /\d\s*%/.test(rest) ? "partial" : null;
+}
+
+/** "A planilha diz “BOLSA”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha" (sem o ponto). */
+const noDiscountText = (name: string, discount: SheetDiscount, done: boolean) =>
+  `A planilha diz “${name.trim().slice(0, 60)}”, e o plano ${done ? "ligou" : "liga"} sem desconto. Antes de gerar, dê o desconto${discount === "free" ? " Bolsa" : ""} na ficha`;
+
+/** O aviso embaixo de um nome da planilha, na etapa dos planos, com o caminho do desconto. */
+export function priceNotice(name: string, plan: PlanOption | undefined): string | null {
+  const discount = sheetDiscount(name, plan);
+  if (!plan || !discount) return null;
+  return discount === "price"
+    ? `Na planilha está ${formatBRL(sheetCents(name) ?? 0)} e o plano custa ${formatBRL(plan.amountCents)}. Se há desconto, depois de importar e antes de gerar as mensalidades, anule a ligação na ficha do aluno e ligue de novo com o desconto.`
+    : `${noDiscountText(name, discount, false)}: anule a ligação e ligue de novo com ele.`;
+}
+
+/** Uma linha que recebe um plano que cobra diferente do que a planilha diz. */
+export type DiscountRow = { discount: SheetDiscount; name: string; plan: PlanOption };
+
+/** O mesmo aviso na linha do aluno. `done`: depois de gravar. */
+export function discountNote({ discount, name, plan }: DiscountRow, done: boolean): string {
+  return discount === "price"
+    ? `Na planilha está ${formatBRL(sheetCents(name) ?? 0)}, e o plano custa ${formatBRL(plan.amountCents)}. Se há desconto, dê na ficha antes de gerar as mensalidades.`
+    : `${noDiscountText(name, discount, done)}.`;
 }
 
 /**
- * As linhas (rowNumber) que receberam um plano de preço diferente do valor da planilha: a primeira
+ * Por rowNumber, as linhas que recebem um plano que cobra diferente do que a planilha diz: a primeira
  * mensalidade sai cheia se o desconto não entrar antes de gerar. `names[i]`: os nomes de rows[i].
  */
-export function differentPriceRows(
+export function discountRows(
   plans: ImportLinks["plans"],
   names: readonly ImportRowNames[],
   results: readonly { rowNumber: number; planLinked: boolean }[],
-): number[] {
-  if (!plans) return [];
+): Map<number, DiscountRow> {
+  const found = new Map<number, DiscountRow>();
+  if (!plans) return found;
   const planOf = new Map(
     plans.answers.map(({ name, ids }) => [
       nameKey(name),
       plans.options.find((plan) => plan.id === ids[0]),
     ]),
   );
-  return results
-    .filter(({ rowNumber, planLinked }) => {
-      const name = names[rowNumber - 1]?.planName ?? "";
-      return planLinked && priceNotice(name, planOf.get(nameKey(name))) !== null;
-    })
-    .map(({ rowNumber }) => rowNumber);
+  for (const { rowNumber, planLinked } of results) {
+    const name = names[rowNumber - 1]?.planName ?? "";
+    const plan = planOf.get(nameKey(name));
+    const discount = planLinked ? sheetDiscount(name, plan) : null;
+    if (plan && discount) found.set(rowNumber, { discount, name, plan });
+  }
+  return found;
 }
 
 /**

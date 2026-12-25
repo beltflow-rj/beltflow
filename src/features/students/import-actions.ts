@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
+  childEmailsMoved,
   csvErrorMessage,
   IMPORT_CLASS_INVALID,
   IMPORT_FILE_AND_NOTICE_REQUIRED,
@@ -14,13 +15,13 @@ import {
   IMPORT_FILE_TOO_LARGE,
   IMPORT_FILE_TYPE,
   IMPORT_FORBIDDEN,
-  IMPORT_GUARDIANS_UNAVAILABLE,
   IMPORT_INVALID,
   IMPORT_LINKS_REQUIRED,
   IMPORT_LINKS_UNAVAILABLE,
   IMPORT_MAPPING_DUPLICATED,
   IMPORT_MAPPING_REQUIRED,
   IMPORT_NOTICE_REQUIRED,
+  IMPORT_PEOPLE_UNAVAILABLE,
   IMPORT_PLAN_FORBIDDEN,
   IMPORT_PLAN_INVALID,
   IMPORT_ROWS_FIELD,
@@ -45,6 +46,8 @@ import { getBeltSystems } from "@/lib/data/graduation";
 import {
   commitStudentImport,
   listKnownGuardians,
+  listKnownStudents,
+  listTeamEmails,
   previewStudentImport,
 } from "@/lib/data/student-import";
 import { undoStudentImport } from "@/lib/data/student-import-undo";
@@ -54,7 +57,15 @@ import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState } from "@/lib/forms";
 import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
 import { CSV_MAX_BYTES, CsvError, decodeCsvBytes, parseCsv } from "@/lib/import/csv";
-import { guardianEmails, type KnownGuardian } from "@/lib/import/guardians";
+import {
+  emailKey,
+  type KnownGuardian,
+  type KnownStudent,
+  sheetEmails,
+  studentsOutsideSheet,
+  type TeamEmail,
+  withEmailOnGuardian,
+} from "@/lib/import/guardians";
 import {
   applyLinks,
   hasUnknownLinks,
@@ -86,7 +97,7 @@ import {
 import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { can } from "@/lib/permissions/roles";
-import { emptySection, loadSection } from "@/lib/sections";
+import { loadSection } from "@/lib/sections";
 import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
 // Sprint 10a — Server Actions da importação de alunos (plano, seção 3; contrato 10a, seção 2).
@@ -100,8 +111,9 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 // academia são lidas aqui, a de planos só para quem liga alunos a planos (can.manageFinance): para o
 // administrador ela nem é lida, e um plano mandado à força é recusado aqui e no banco.
 //
-// Sprint 16: a prévia também lê quem já é responsável na academia com um e-mail da planilha. Sem essa
-// leitura não há prévia: ela mostraria um responsável que não vai para a ficha.
+// Sprint 16: a prévia também lê quem na academia já usa um e-mail da planilha (responsável, aluno adulto
+// e equipe). Sem essa leitura não há prévia: ela mostraria um responsável que não vai para a ficha. E, quando
+// a pessoa diz que o e-mail na linha da criança é do responsável, as linhas são refeitas aqui, antes do banco.
 //
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
@@ -112,6 +124,8 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 //                                     Turma ou plano na planilha → data.step = "links": a tela manda
 //                                     tudo de novo com IMPORT_LINKS_FIELD, IMPORT_BILLING_FIELD e
 //                                     IMPORT_LINKS_DONE_FIELD, e só então vem a prévia.
+//                                     A caixa da prévia (IMPORT_CHILD_EMAILS_FIELD) manda tudo de novo
+//                                     também, com a ligação e as respostas que estavam na tela.
 //   commitStudentImportAction(slug)   IMPORT_ROWS_FIELD = JSON.stringify(data.rows) da prévia +
 //                                     IMPORT_PLANS_FROM_FIELD (data.plansFrom, se houver) +
 //                                     IMPORT_NOTICE_FIELD. data.preview traz o resultado gravado.
@@ -145,8 +159,13 @@ export type ImportPreviewData = {
   plansFrom: string | null;
   /** As colunas da planilha que não entram em lugar nenhum (na prévia). */
   unused: string[];
-  /** Quem já tem ficha na academia com um e-mail de responsável da planilha (importEmails). */
+  /** O e-mail na linha da criança é do responsável, e as linhas já o trazem na ficha dele. */
+  childEmailsMoved: boolean;
+  // Quem na academia já usa um e-mail da planilha (importEmails): os responsáveis, os alunos adultos que
+  // ela não traz e a equipe.
   knownGuardians: KnownGuardian[];
+  knownStudents: KnownStudent[];
+  team: TeamEmail[];
   preview: ImportPreviewRow[];
   counts: ImportCounts;
 };
@@ -222,7 +241,7 @@ export async function previewStudentImportAction(
   _prev: ImportPreviewState,
   formData: FormData,
 ): Promise<ImportPreviewState> {
-  const { academy, membership } = await requireAcademy(slug);
+  const { academy, membership, user } = await requireAcademy(slug);
   if (!can.importStudents(membership.role)) return { status: "error", message: IMPORT_FORBIDDEN };
   if (!noticeConfirmed(formData)) {
     // Os dois avisos juntos quando faltam o arquivo e a ciência (UX-B3).
@@ -257,7 +276,11 @@ export async function previewStudentImportAction(
     links: null as ImportLinks | null,
     plansFrom: null as string | null,
     unused: [] as string[],
+    // A resposta é da planilha que estava na tela: um arquivo novo começa sem ela.
+    childEmailsMoved: !read.fromFile && childEmailsMoved(formData),
     knownGuardians: [] as KnownGuardian[],
+    knownStudents: [] as KnownStudent[],
+    team: [] as TeamEmail[],
     preview: [] as ImportPreviewRow[],
     counts: importCounts([]),
   };
@@ -333,14 +356,14 @@ export async function previewStudentImportAction(
     );
     if (unanswered) return { status: "error", message: IMPORT_LINKS_REQUIRED, data };
   }
-  const rows = applyLinks(
+  const linkedRows = applyLinks(
     sheetRows,
     names,
     links?.classes?.answers ?? [],
     links?.plans?.answers ?? [],
   );
   const plansFrom =
-    links?.plans && rows.some((row) => row.plan_id)
+    links?.plans && linkedRows.some((row) => row.plan_id)
       ? plansStart(links.plans.billing, links.plans.today)
       : null;
   // Sem plano, o vencimento não vai para lugar nenhum; do administrador, nem o plano vai.
@@ -355,6 +378,9 @@ export async function previewStudentImportAction(
     academyMaxDegrees(academy.id),
     academyToday(academy.id),
   ]);
+  const rows = base.childEmailsMoved
+    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
+    : linkedRows;
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {
@@ -366,11 +392,8 @@ export async function previewStudentImportAction(
   if (!result.ok) return { status: "error", message: result.message };
   const preview = annotateDuplicates(rows, result.rows);
   // O mesmo e-mail é a mesma pessoa: sem saber quem já tem ficha, a prévia mostraria o responsável errado.
-  const emails = guardianEmails(rows, preview, today);
-  const known = await (emails.size > 0
-    ? loadSection(listKnownGuardians(academy.id, emails))
-    : emptySection<KnownGuardian[]>([]));
-  if (!known.ok) return { status: "error", message: IMPORT_GUARDIANS_UNAVAILABLE };
+  const known = await loadSection(peopleWithEmails(academy.id, user, rows, preview, today));
+  if (!known.ok) return { status: "error", message: IMPORT_PEOPLE_UNAVAILABLE };
   return {
     status: "success",
     data: {
@@ -385,10 +408,36 @@ export async function previewStudentImportAction(
       links,
       plansFrom,
       unused,
-      knownGuardians: known.value,
+      ...known.value,
       preview,
       counts: importCounts(preview),
     },
+  };
+}
+
+/** Quem na academia já usa um e-mail da planilha. Sem e-mail nenhum, não há o que ler. */
+async function peopleWithEmails(
+  academyId: string,
+  user: { email: string; fullName: string },
+  rows: readonly ImportRow[],
+  preview: readonly ImportPreviewRow[],
+  today: string | null,
+): Promise<Pick<ImportPreviewData, "knownGuardians" | "knownStudents" | "team">> {
+  const { guardians, adults, all } = sheetEmails(rows, preview, today);
+  const [knownGuardians, students, team] = await Promise.all([
+    guardians.size > 0 ? listKnownGuardians(academyId, guardians) : [],
+    adults.size > 0 ? listKnownStudents(academyId, adults) : [],
+    all.size > 0 ? listTeamEmails(academyId, all) : [],
+  ]);
+  // O de quem importa vem da sessão: ele pode estar na equipe sem ter passado por um convite.
+  const own = emailKey(user.email);
+  return {
+    knownGuardians,
+    knownStudents: studentsOutsideSheet(students, rows, preview, today),
+    team: [
+      ...(all.has(own) ? [{ email: own, name: user.fullName, you: true }] : []),
+      ...team.filter(({ email }) => email !== own).map((member) => ({ ...member, you: false })),
+    ],
   };
 }
 

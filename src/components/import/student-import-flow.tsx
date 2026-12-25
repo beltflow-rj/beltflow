@@ -17,6 +17,7 @@ import {
   type ComponentProps,
   type FormEvent,
   type ReactNode,
+  type RefObject,
   startTransition,
   useActionState,
   useEffect,
@@ -32,9 +33,17 @@ import { SectionCard } from "@/components/app/section-card";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { FormMessage, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
+import { ChildEmailsQuestion } from "@/components/import/child-emails";
 import { ImportNote, PendingButton } from "@/components/import/import-parts";
 import { LinksStep } from "@/components/import/links-step";
 import { RepeatedEmailsNotice } from "@/components/import/repeated-emails";
+import {
+  lineIn,
+  type RowChecks,
+  type SheetChecks,
+  sheetChecks,
+  type SheetRows,
+} from "@/components/import/sheet-checks";
 import { BeltChip } from "@/components/students/belt-chip";
 import { SupportOpenButton } from "@/components/support/support-sheet";
 import { Button } from "@/components/ui/button";
@@ -50,6 +59,7 @@ import {
   chosenFileProblem,
   EXCEL_SAVE_AS,
   IMPORT_BILLING_FIELD,
+  IMPORT_CHILD_EMAILS_FIELD,
   IMPORT_FILE_ACCEPT,
   IMPORT_FILE_CHANGED,
   IMPORT_FILE_FIELD,
@@ -68,16 +78,10 @@ import { competenceMonth, competenceOf, formatCompetence } from "@/lib/finance/d
 import { financePath } from "@/lib/finance/paths";
 import { initialActionState, settledAction } from "@/lib/forms";
 import { startingBeltsPath } from "@/lib/graduation/paths";
+import { childEmailCount, rowIsMinor, withKeptGuardian } from "@/lib/import/guardians";
+import { discountRows, type ImportLinks, linkNames } from "@/lib/import/links";
 import {
-  type ImportEmails,
-  importEmails,
-  rowIsMinor,
-  rowNotes,
-  withKeptGuardian,
-} from "@/lib/import/guardians";
-import { differentPriceRows, type ImportLinks, linkNames } from "@/lib/import/links";
-import {
-  degreeWarning,
+  finalDot,
   IMPORT_FIELD_KEYS,
   IMPORT_FIELDS,
   IMPORT_FIELD_LABELS,
@@ -118,7 +122,10 @@ import { cn } from "@/lib/utils";
 // coisas diferentes (UX-M1); a linha de exemplo do modelo é ignorada (UX-A2).
 //
 // Sprint 16: com um e-mail repetido, a prévia e o resultado mostram quem fica na ficha, e não quem está
-// na planilha (repeated-emails.tsx e src/lib/import/guardians.ts).
+// na planilha (repeated-emails.tsx e src/lib/import/guardians.ts). O que cada linha pede para conferir sai de
+// uma conta só (sheet-checks.ts), e o filtro "Com aviso" lista essas linhas. O e-mail na linha da criança é
+// uma pergunta da prévia (child-emails.tsx): a resposta fica enquanto a planilha for a mesma, também ao voltar
+// para as colunas ou para as turmas, e some em "Trocar a planilha".
 
 type PreviewAction = (prev: ImportPreviewState, formData: FormData) => Promise<ImportPreviewState>;
 type CommitAction = (prev: ImportCommitState, formData: FormData) => Promise<ImportCommitState>;
@@ -134,6 +141,9 @@ const KIND_TONES: Record<ImportRowKind, StatusTone> = {
 
 /** Quantas linhas a lista mostra de cada vez (a prévia pode ter 1.000). */
 const PAGE = 200;
+
+/** A linha que não pede nada. */
+const NO_CHECKS: RowChecks = { people: [], record: [] };
 
 const n = (value: number) => value.toLocaleString("pt-BR");
 
@@ -200,28 +210,19 @@ function downloadCsv(csv: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** A linha da planilha, como o Excel numera, de cada linha da prévia. */
-const lineIn = (data: ImportPreviewData) => (rowNumber: number) =>
-  data.lines[rowNumber - 1] ?? rowNumber + 1;
-
-/** As linhas e o que o banco respondeu de cada uma: na prévia ou na gravação. */
-type SheetRows = { rows: readonly ImportRow[]; preview: readonly ImportPreviewRow[] };
-
-/** De quem é cada e-mail da planilha. */
-const emailsOf = (data: ImportPreviewData, { rows, preview }: SheetRows = data) =>
-  importEmails(rows, preview, data.knownGuardians, data.today);
-
 /** O arquivo da prévia ou do resultado, com os mesmos motivos que a tela mostra em cada linha. */
 function rowsCsv(data: ImportPreviewData, sheet: SheetRows, done: boolean): string {
   const { today, lines } = data;
-  const emails = emailsOf(data, sheet);
-  const options = { done, lineOf: lineIn(data), today, personal: false };
+  const checks = sheetChecks(data, sheet, { done, personal: false });
   return importResultCsv(sheet.rows, sheet.preview, {
     done,
     lines,
     today,
     names: linkNames(data.links),
-    notes: (row, result) => rowNotes(emails, row, result, options),
+    notes: (_row, { rowNumber }) => {
+      const { people, record } = checks.rows.get(rowNumber) ?? NO_CHECKS;
+      return [...people, ...record];
+    },
   });
 }
 
@@ -235,11 +236,12 @@ function bringIntoView(element: HTMLElement | null) {
 // Os envios depois do arquivo, montados fora dos componentes: o teste confere que a ação lê o que a tela
 // manda (tests/unit/student-import-actions.test.ts).
 
-/** O que todo envio leva: a planilha já lida e as turmas e os planos escolhidos. */
+/** O que todo envio leva: a planilha já lida, as turmas e os planos escolhidos e de quem é o e-mail da criança. */
 export function sheetForm(data: ImportPreviewData, formData = new FormData()): FormData {
   formData.set(IMPORT_TABLE_FIELD, JSON.stringify(data.table));
   formData.set(IMPORT_FILE_NAME_FIELD, data.fileName);
   formData.set(IMPORT_NOTICE_FIELD, "on");
+  if (data.childEmailsMoved) formData.set(IMPORT_CHILD_EMAILS_FIELD, "on");
   if (data.links) {
     const answers: LinkAnswers = {
       classes: data.links.classes?.answers ?? [],
@@ -266,8 +268,15 @@ export function keepAnswers(
     : data;
 }
 
-/** "Turmas e planos" com as respostas. Sem `done`, a etapa volta com as listas lidas de novo. */
-export function linksForm(data: ImportPreviewData, links: ImportLinks, done: boolean): FormData {
+/**
+ * "Turmas e planos" com as respostas. Sem `done`, a etapa volta com as listas lidas de novo. Com ele e o que já está na
+ * tela, é a mesma prévia pedida outra vez (a caixa do e-mail da criança).
+ */
+export function linksForm(
+  data: ImportPreviewData,
+  links: ImportLinks | null,
+  done: boolean,
+): FormData {
   const formData = sheetForm({ ...data, links });
   for (const key of IMPORT_FIELD_KEYS) {
     const column = data.mapping[key];
@@ -386,12 +395,15 @@ function ImportFlow({
   );
   // De onde veio o último envio: o arquivo ou uma das etapas seguintes. O erro aparece perto de onde
   // a pessoa tocou.
-  const [source, setSource] = useState<"file" | "mapping" | "links">("file");
+  const [source, setSource] = useState<"file" | ImportStep>("file");
   // A última planilha lida com sucesso fica na tela enquanto a pessoa religa as colunas, mesmo
   // que um envio falhe (ex.: limite de tentativas). Um arquivo novo com erro volta à etapa 1.
   const [seen, setSeen] = useState(preview);
   const [data, setData] = useState<ImportPreviewData | undefined>(undefined);
   const [version, setVersion] = useState(0);
+  // A etapa na tela. A caixa da prévia só troca as linhas: a etapa continua a mesma, com a rolagem, o foco e o
+  // filtro onde a pessoa deixou.
+  const [shown, setShown] = useState(0);
   // A etapa para onde a pessoa voltou, até o próximo envio.
   const [back, setBack] = useState<"mapping" | "links" | null>(null);
   if (seen !== preview) {
@@ -399,6 +411,7 @@ function ImportFlow({
     if (preview.data) {
       setData(keepAnswers(data, { ...preview, data: preview.data }));
       setVersion((v) => v + 1);
+      if (source !== "preview") setShown((s) => s + 1);
       setBack(null);
     } else if (preview.status === "error" && source === "file") {
       setData(undefined);
@@ -435,11 +448,11 @@ function ImportFlow({
   const stepRef = useRef<HTMLDivElement>(null);
   const shownStep = useRef<string>("1-0");
   useEffect(() => {
-    const key = `${current}-${version}`;
+    const key = `${current}-${shown}`;
     if (shownStep.current === key) return;
     shownStep.current = key;
     if (current > 1) bringIntoView(stepRef.current);
-  }, [current, version]);
+  }, [current, shown]);
 
   const localErrorRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -478,8 +491,15 @@ function ImportFlow({
     setSource("links");
     startTransition(() => previewDispatch(formData));
   };
-  const submitCommit = () => {
+  const submitChildEmails = (moved: boolean) => {
     if (!data) return;
+    const formData = linksForm({ ...data, childEmailsMoved: moved }, data.links, true);
+    setSource("preview");
+    startTransition(() => previewDispatch(formData));
+  };
+  const submitCommit = () => {
+    // Com a prévia a caminho, as linhas da tela já não são as que a pessoa escolheu.
+    if (!data || previewPending) return;
     const formData = commitForm(data);
     setCommitVersion(version);
     startTransition(() => commitDispatch(formData));
@@ -665,7 +685,7 @@ function ImportFlow({
         >
           {step === "mapping" ? (
             <MappingStep
-              key={version}
+              key={shown}
               data={data}
               error={stepError}
               pending={previewPending}
@@ -673,7 +693,7 @@ function ImportFlow({
             />
           ) : step === "links" && data.links ? (
             <LinksStep
-              key={version}
+              key={shown}
               links={data.links}
               slug={slug}
               error={stepError}
@@ -686,10 +706,13 @@ function ImportFlow({
             />
           ) : (
             <PreviewStep
-              key={version}
+              key={shown}
               data={data}
+              error={stepError}
+              checking={previewPending}
               commitError={commitError}
               committing={committing}
+              onChildEmails={submitChildEmails}
               onCommit={submitCommit}
               onBack={setBack}
             />
@@ -766,7 +789,8 @@ function MappingStep({
   );
 }
 
-type Filter = "all" | ImportRowKind;
+/** `flagged`: o "Com aviso", as linhas que entram e pedem para conferir (sheetChecks). */
+type Filter = "all" | "flagged" | ImportRowKind;
 
 /** O que pede atenção numa linha, sem impedir que ela entre. */
 function RowWarning({ children, ...props }: Omit<ComponentProps<"span">, "className">) {
@@ -778,7 +802,7 @@ function RowWarning({ children, ...props }: Omit<ComponentProps<"span">, "classN
   );
 }
 
-const PHONE_TEXT = /((?:\+55 )?\(\d{2}\) \d{4,5}-\d{4})/;
+const PHONE_TEXT = /((?:\+55 )?(?:\(\d{2}\) ?)?\d{4,5}-\d{4})/;
 
 /** O texto com cada telefone inteiro numa linha: é aqui que a pessoa compara o que fica com o que não entra. */
 function WholePhones({ children }: { children: string }) {
@@ -814,26 +838,23 @@ function RowDetails({
   result,
   data,
   names,
-  emails,
-  done,
+  checks,
 }: {
   row: ImportRow;
   result: ImportPreviewRow;
   data: ImportPreviewData;
   names: ImportLinkNames;
-  emails: ImportEmails;
-  done: boolean;
+  checks: SheetChecks;
 }) {
   if (result.outcome === "duplicate") return null;
-  const kept = emails.guardians.get(result.rowNumber);
+  const kept = checks.emails.guardians.get(result.rowNumber);
   const details = importRowDetails(kept ? withKeptGuardian(row, kept) : row);
   const given = importRowLinks(row, result, names);
   const completed = result.outcome === "completed";
   const entering = result.outcome === "create" || result.outcome === "create_inactive_minor";
   const showBelt = !completed || result.beltFilled;
   const minor = rowIsMinor(row, data.today);
-  const notes = rowNotes(emails, row, result, { done, lineOf: lineIn(data), today: data.today });
-  const warning = showBelt ? degreeWarning(row, data.maxDegrees) : null;
+  const { people, record } = checks.rows.get(result.rowNumber) ?? NO_CHECKS;
   const dates = listText([
     ...(details.beltSince ? [`na faixa desde ${details.beltSince}`] : []),
     ...(details.degreeSince ? [`último grau em ${details.degreeSince}`] : []),
@@ -868,7 +889,11 @@ function RowDetails({
       ) : null}
       {completed ? null : (
         <span className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
-          {details.phone ? <Detail label="Telefone">{details.phone}</Detail> : null}
+          {details.phone ? (
+            <Detail label="Telefone">
+              <WholePhones>{details.phone}</WholePhones>
+            </Detail>
+          ) : null}
           {details.email ? <Detail label="E-mail">{details.email}</Detail> : null}
           {details.enrolledOn || entering ? (
             <Detail label="Matrícula">{details.enrolledOn ?? "hoje"}</Detail>
@@ -884,7 +909,7 @@ function RowDetails({
           </WholePhones>
         </Detail>
       ) : null}
-      {notes.map((note) => (
+      {people.map((note) => (
         <RowWarning key={note} data-import-row-note>
           <WholePhones>{note}</WholePhones>
         </RowWarning>
@@ -914,31 +939,42 @@ function RowDetails({
       </span>
       {given.note ? <span className="text-pretty">{given.note}</span> : null}
       {completed ? <span className="text-muted-foreground">O resto da ficha não muda.</span> : null}
-      {warning ? <RowWarning>{warning}</RowWarning> : null}
+      {record.map((note) => (
+        <RowWarning key={note} data-import-row-note>
+          {note}
+        </RowWarning>
+      ))}
     </span>
   );
 }
 
 /** A lista das linhas com o resultado de cada uma, com filtro e "Mostrar mais". */
 function RowList({
-  rows,
-  results,
+  sheet: { rows, preview: results },
   data,
+  checks,
+  filter: chosen,
+  onFilter,
   done,
+  ref,
 }: {
-  rows: readonly ImportRow[];
-  results: readonly ImportPreviewRow[];
+  sheet: SheetRows;
   data: ImportPreviewData;
+  checks: SheetChecks;
+  /** O filtro fica com quem mostra a lista: o alto da prévia também leva a "Com aviso". */
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   done: boolean;
+  /** O começo da lista, com os filtros. */
+  ref?: RefObject<HTMLDivElement | null>;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
   const names = useMemo(() => linkNames(data.links), [data.links]);
-  const emails = useMemo(() => emailsOf(data, { rows, preview: results }), [data, rows, results]);
   const lineOf = lineIn(data);
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
       all: results.length,
+      flagged: checks.flagged.size,
       create: 0,
       create_inactive_minor: 0,
       completed: 0,
@@ -948,11 +984,19 @@ function RowList({
     };
     for (const r of results) c[importRowKind(r)] += 1;
     return c;
-  }, [results]);
-  const shown = filter === "all" ? results : results.filter((r) => importRowKind(r) === filter);
+  }, [results, checks]);
+  // A caixa do e-mail da criança refaz as linhas com a lista à vista: o filtro que ficou vazio some.
+  const filter = counts[chosen] > 0 ? chosen : "all";
+  const shown =
+    filter === "all"
+      ? results
+      : filter === "flagged"
+        ? results.filter((r) => checks.flagged.has(r.rowNumber))
+        : results.filter((r) => importRowKind(r) === filter);
   const filters: { value: Filter; label: string }[] = [
     { value: "all", label: "Todas" },
     { value: "error", label: "Com erro" },
+    { value: "flagged", label: "Com aviso" },
     { value: "create", label: done ? "Criados" : "Serão criados" },
     { value: "create_inactive_minor", label: "Menores inativos" },
     { value: "completed", label: done ? "Completados" : "Serão completados" },
@@ -962,7 +1006,13 @@ function RowList({
   return (
     <div className="grid gap-3">
       {/* Quebra em mais de uma linha no celular, em vez de rolar de lado escondido (UX-B9). */}
-      <div role="group" aria-label="Mostrar as linhas" className="flex flex-wrap gap-2">
+      <div
+        role="group"
+        aria-label="Mostrar as linhas"
+        ref={ref}
+        tabIndex={-1}
+        className="flex scroll-mt-6 flex-wrap gap-2 outline-none"
+      >
         {filters
           .filter((f) => f.value === "all" || counts[f.value] > 0)
           .map((f) => (
@@ -971,7 +1021,7 @@ function RowList({
               type="button"
               aria-pressed={filter === f.value}
               onClick={() => {
-                setFilter(f.value);
+                onFilter(f.value);
                 setLimit(PAGE);
               }}
               className={cn(
@@ -1014,14 +1064,7 @@ function RowList({
                 </span>
               </span>
               <span className="col-start-2 min-w-0 lg:col-start-3">
-                <RowDetails
-                  row={row}
-                  result={r}
-                  data={data}
-                  names={names}
-                  emails={emails}
-                  done={done}
-                />
+                <RowDetails row={row} result={r} data={data} names={names} checks={checks} />
               </span>
               <span className="col-start-2 grid min-w-0 gap-1 lg:col-start-4">
                 <StatusPill tone={KIND_TONES[kind]} className="whitespace-normal">
@@ -1068,10 +1111,12 @@ function UnusedColumnsNotice({ data }: { data: ImportPreviewData }) {
   if (data.unused.length === 0) return null;
   const listed = data.unused.slice(0, 12);
   if (data.unused.length > listed.length) listed.push(`mais ${data.unused.length - listed.length}`);
+  const columns = listText(listed);
   return (
     <ImportNote data-import-unused-columns>
       O BeltFlow não usou {data.unused.length === 1 ? "a coluna" : "as colunas"}{" "}
-      <span className="font-bold">{listText(listed)}</span>.
+      <span className="font-bold">{columns}</span>
+      {finalDot(columns)}
       {data.links?.plansForOwner
         ? " Só o dono liga alunos a planos: ele pode enviar esta mesma planilha depois."
         : data.mapping.due_day !== null && data.plansFrom === null
@@ -1129,22 +1174,41 @@ const NOTHING_TO_IMPORT = "Nada a importar: nenhum aluno novo e nada a completar
 /** A última etapa antes de gravar: a prévia e a confirmação (exportada para o teste). */
 export function PreviewStep({
   data,
+  error = null,
+  checking = false,
   commitError,
   committing,
+  onChildEmails,
   onCommit,
   onBack,
 }: {
   data: ImportPreviewData;
+  /** O erro do último pedido da caixa do e-mail da criança, ou null. */
+  error?: ImportPreviewState | null;
+  /** A prévia está sendo pedida de novo por essa caixa: até ela chegar, nada é gravado. */
+  checking?: boolean;
   commitError: ImportCommitState | null;
   committing: boolean;
+  onChildEmails: (moved: boolean) => void;
   onCommit: () => void;
   onBack: (step: "mapping" | "links") => void;
 }) {
   const { message } = useFormError(commitError ?? initialActionState);
+  const [filter, setFilter] = useState<Filter>("all");
+  const listRef = useRef<HTMLDivElement>(null);
+  const checks = useMemo(() => sheetChecks(data, data, { done: false }), [data]);
+  const childEmails = useMemo(
+    // Antes da escolha: marcada a caixa, as linhas da prévia já não têm o e-mail na criança.
+    () =>
+      childEmailCount(prepareImportRows(data.table, data.mapping).rows, data.preview, data.today),
+    [data],
+  );
   const counts = data.counts;
   const empty = data.rows.length === 0;
   const nothing = counts.toCreate + counts.completed === 0;
   const links = linksSentence(data);
+  const busy = checking || committing;
+  const toCheck = checks.flagged.size;
 
   return (
     <SectionCard
@@ -1175,16 +1239,57 @@ export function PreviewStep({
                 ? NOTHING_TO_IMPORT
                 : "Nada foi gravado ainda. Confira as linhas e confirme."}
           </p>
+          {toCheck > 0 ? (
+            <div
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1.5"
+              data-import-to-check
+            >
+              <p className="flex items-start gap-2 text-sm font-semibold text-pretty">
+                <CircleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+                {toCheck === 1
+                  ? "1 linha tem algo para conferir."
+                  : `${n(toCheck)} linhas têm algo para conferir.`}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="bg-card h-11 rounded-full px-5"
+                onClick={() => {
+                  setFilter("flagged");
+                  bringIntoView(listRef.current);
+                }}
+              >
+                {toCheck === 1 ? "Ver a linha com aviso" : "Ver as linhas com aviso"}
+              </Button>
+            </div>
+          ) : null}
         </div>
 
-        {/* O primeiro: um responsável trocado não dá erro e não aparece em mais nenhum aviso. */}
-        <RepeatedEmailsNotice emails={emailsOf(data)} lineOf={lineIn(data)} />
+        {/* Antes dos avisos: a resposta muda de quem são os e-mails, e com isso os avisos. */}
+        <ChildEmailsQuestion
+          count={childEmails}
+          moved={data.childEmailsMoved}
+          pending={checking}
+          disabled={committing}
+          error={error}
+          onChange={onChildEmails}
+        />
+        {/* O primeiro aviso: um responsável trocado não dá erro e não aparece em mais nenhum. */}
+        <RepeatedEmailsNotice emails={checks.emails} lineOf={lineIn(data)} />
         <ExampleNotice line={data.exampleLine} />
         <UnusedColumnsNotice data={data} />
         <MissingEnrollmentNotice data={data} />
 
         {empty ? null : (
-          <RowList rows={data.rows} results={data.preview} data={data} done={false} />
+          <RowList
+            sheet={data}
+            data={data}
+            checks={checks}
+            filter={filter}
+            onFilter={setFilter}
+            done={false}
+            ref={listRef}
+          />
         )}
 
         <div className="border-border/80 grid gap-4 border-t pt-5">
@@ -1203,7 +1308,12 @@ export function PreviewStep({
                   onCommit();
                 }}
               >
-                <PendingButton variant="action" pending={committing} pendingLabel="Importando…">
+                <PendingButton
+                  variant="action"
+                  pending={committing}
+                  pendingLabel="Importando…"
+                  disabled={checking}
+                >
                   {importLabel(counts)}
                 </PendingButton>
               </form>
@@ -1230,7 +1340,7 @@ export function PreviewStep({
                 type="button"
                 variant="ghost"
                 className="h-11 rounded-full px-4"
-                disabled={committing}
+                disabled={busy}
                 onClick={() => onBack("links")}
               >
                 <Users aria-hidden />
@@ -1241,7 +1351,7 @@ export function PreviewStep({
               type="button"
               variant="ghost"
               className="h-11 rounded-full px-4"
-              disabled={committing}
+              disabled={busy}
               onClick={() => onBack("mapping")}
             >
               <Columns3 aria-hidden />
@@ -1276,23 +1386,67 @@ function namesText(rows: readonly ImportRow[], rowNumbers: readonly number[]): s
   return listText(listed);
 }
 
-/** "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. ..." */
+/** Os nomes e o ponto. Os que passam de dez estão na lista de baixo, e a frase diz onde. */
+function namesSentence(rows: readonly ImportRow[], rowNumbers: readonly number[]): string {
+  const names = namesText(rows, rowNumbers);
+  const rest = rowNumbers.length > NAMED ? " Todos estão em Linha por linha, em Com aviso." : "";
+  return `${names}${finalDot(names)}${rest}`;
+}
+
+/** Até quantos alunos com o responsável trocado vale consertar um por um. Com mais, desfazer e enviar de novo é menos. */
+const FEW_TO_FIX = 3;
+
+/**
+ * "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. ..." A marca de responsável
+ * legal vem na frase porque a ficha de um menor ativo não deixa desvincular o único que tem.
+ */
 function otherGuardianText(data: ImportPreviewData, imported: ImportCommitData): string | null {
-  const linked = [...emailsOf(data, imported).guardians].flatMap(([rowNumber, { lostName }]) =>
+  const { guardians } = sheetChecks(data, imported, { done: true }).emails;
+  const linked = [...guardians].flatMap(([rowNumber, { lostName }]) =>
     lostName ? [rowNumber] : [],
   );
   if (linked.length === 0) return null;
   const one = linked.length === 1;
-  return `${one ? "1 aluno ficou" : `${n(linked.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesText(imported.rows, linked)}. Se não for a mesma pessoa, na ficha ${one ? "do aluno" : "de cada aluno"} cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
+  const what =
+    linked.length > FEW_TO_FIX
+      ? "Se não forem as mesmas pessoas, o mais rápido é tocar em Desfazer a importação, logo abaixo, corrigir a planilha e enviar de novo. Para acertar só um ou outro"
+      : "Se não for a mesma pessoa";
+  return `${one ? "1 aluno ficou" : `${n(linked.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesSentence(imported.rows, linked)} ${what}, na ficha ${one ? "do aluno" : "de cada aluno"} abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
 }
 
-/** "2 alunos têm na planilha um valor diferente do preço do plano: Ana e Bia. Se há desconto, ..." */
-function discountText(data: ImportPreviewData, { rows, preview }: ImportCommitData): string | null {
+/**
+ * Quem recebeu um plano que cobra mais do que a planilha diz, num item para quem não paga e noutro para quem paga outro
+ * valor: o desconto entra na ficha, antes de gerar as mensalidades.
+ */
+function discountItems(data: ImportPreviewData, { rows, preview }: ImportCommitData) {
   const { names } = prepareImportRows(data.table, data.mapping);
-  const different = differentPriceRows(data.links?.plans ?? null, names, preview);
-  if (different.length === 0) return null;
-  const one = different.length === 1;
-  return `${one ? "1 aluno tem" : `${n(different.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${namesText(rows, different)}. Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`;
+  const found = [...discountRows(data.links?.plans ?? null, names, preview)];
+  const free = found.filter(([, { discount }]) => discount === "free");
+  const other = found.filter(([, { discount }]) => discount !== "free");
+  const items: { key: string; text: string }[] = [];
+  if (free.length > 0) {
+    const one = free.length === 1;
+    const said = [...new Set(free.map(([, { name }]) => `“${name.trim().slice(0, 60)}”`))];
+    const listed = said.length > 3 ? [...said.slice(0, 3), `mais ${n(said.length - 3)}`] : said;
+    items.push({
+      key: "scholarships",
+      text: `A planilha diz ${listText(listed)}, e o plano ligou sem desconto${one ? "" : ` em ${n(free.length)} alunos`}: ${namesSentence(
+        rows,
+        free.map(([rowNumber]) => rowNumber),
+      )} Antes de gerar, dê o desconto Bolsa na ficha ${one ? "dele" : "de cada um"}: anule a ligação e ligue de novo com o desconto e a mesma data de início.`,
+    });
+  }
+  if (other.length > 0) {
+    const one = other.length === 1;
+    items.push({
+      key: "discounts",
+      text: `${one ? "1 aluno tem" : `${n(other.length)} alunos têm`} na planilha um valor diferente do preço do plano: ${namesSentence(
+        rows,
+        other.map(([rowNumber]) => rowNumber),
+      )} Se há desconto, antes de gerar as mensalidades, anule a ligação na ficha ${one ? "dele" : "de cada um"} e ligue de novo com o desconto e a mesma data de início.`,
+    });
+  }
+  return items;
 }
 
 /**
@@ -1332,8 +1486,7 @@ export function NextSteps({
       ),
     });
   // Antes de "Gerar mensalidades": depois de gerada, a mensalidade precisa ser cancelada primeiro.
-  const discounts = discountText(data, imported);
-  if (discounts) items.push({ key: "discounts", text: discounts });
+  items.push(...discountItems(data, imported));
   if (links?.plans && gains.withPlan + gains.withoutPlan > 0) {
     const text = gainedText(
       gains.withPlan,
@@ -1474,7 +1627,9 @@ export function Result({
   approvesBelts: boolean;
   onRestart: () => void;
 }): ReactNode {
-  const { rows, preview: results, counts } = imported;
+  const { counts } = imported;
+  const [filter, setFilter] = useState<Filter>("all");
+  const checks = useMemo(() => sheetChecks(data, imported, { done: true }), [data, imported]);
   // O resultado vem para o topo da tela e recebe o foco (UX-M3): o título e "Ver os alunos" à vista.
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1536,7 +1691,14 @@ export function Result({
         ) : null}
       </div>
       <SectionCard icon={<ListChecks />} title="Linha por linha">
-        <RowList rows={rows} results={results} data={data} done />
+        <RowList
+          sheet={imported}
+          data={data}
+          checks={checks}
+          filter={filter}
+          onFilter={setFilter}
+          done
+        />
       </SectionCard>
     </div>
   );

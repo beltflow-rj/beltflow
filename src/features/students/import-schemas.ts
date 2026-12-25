@@ -33,6 +33,8 @@ import {
 //   IMPORT_LINKS_FIELD    as respostas de "Turmas e planos" (JSON de LinkAnswers), com
 //                         IMPORT_BILLING_FIELD (de quando se cobra). Sem IMPORT_LINKS_DONE_FIELD, a
 //                         etapa volta com as listas lidas de novo e as respostas mantidas
+//   IMPORT_CHILD_EMAILS_FIELD  "on": o e-mail na coluna do aluno menor é do responsável (a caixa da
+//                         prévia). Vai com a planilha já lida; um arquivo novo começa sem ela
 //   IMPORT_ROWS_FIELD     as linhas normalizadas (JSON, vem de data.rows) na confirmação, com
 //                         IMPORT_PLANS_FROM_FIELD (data.plansFrom) quando algum aluno recebe plano
 //   IMPORT_NOTICE_FIELD   a caixa de ciência dos dados ("on"), na prévia e na confirmação
@@ -47,6 +49,7 @@ export const IMPORT_LINKS_FIELD = "links";
 export const IMPORT_LINKS_DONE_FIELD = "linksDone";
 export const IMPORT_BILLING_FIELD = "billing";
 export const IMPORT_PLANS_FROM_FIELD = "plansFrom";
+export const IMPORT_CHILD_EMAILS_FIELD = "childEmails";
 /** O `accept` do input do arquivo. */
 export const IMPORT_FILE_ACCEPT = ".csv,text/csv";
 
@@ -79,8 +82,8 @@ export const IMPORT_LINKS_REQUIRED =
   "Falta escolher a turma ou o plano de algum nome da planilha. Deixar sem também é uma escolha.";
 export const IMPORT_LINKS_UNAVAILABLE =
   "Não foi possível carregar as turmas e os planos da academia. Tente de novo em instantes.";
-export const IMPORT_GUARDIANS_UNAVAILABLE =
-  "Não foi possível conferir os responsáveis já cadastrados. Tente de novo em instantes.";
+export const IMPORT_PEOPLE_UNAVAILABLE =
+  "Não foi possível conferir quem já está cadastrado. Tente de novo em instantes.";
 export const IMPORT_FORBIDDEN = translateDbError({ message: "forbidden" });
 export const IMPORT_CLASS_INVALID = translateDbError({ message: "import_class_invalid" });
 export const IMPORT_PLAN_INVALID = translateDbError({ message: "import_plan_invalid" });
@@ -222,6 +225,11 @@ export type LinkAnswers = z.infer<typeof linkAnswersSchema>;
 export function parseLinkAnswers(formData: FormData): LinkAnswers | null {
   const raw = formData.get(IMPORT_LINKS_FIELD);
   return raw === null ? { classes: [], plans: [] } : parseJsonField(raw, linkAnswersSchema);
+}
+
+/** O e-mail na linha da criança é do responsável? Só a caixa da prévia diz que sim. */
+export function childEmailsMoved(formData: FormData): boolean {
+  return formData.get(IMPORT_CHILD_EMAILS_FIELD) === "on";
 }
 
 /** A pessoa terminou de escolher as turmas e os planos? */

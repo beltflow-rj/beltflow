@@ -7,6 +7,7 @@ import type { Button } from "@/components/ui/button";
 import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
+import { sheetNames } from "@/lib/import/links";
 import {
   autoMapColumns,
   IMPORT_RESULT_FILENAME,
@@ -20,7 +21,8 @@ import {
 // precisam do dia de hoje da academia: sem ele, a pessoa corrige o telefone, envia de novo e só então
 // descobre a data. Aqui os botões são apertados de verdade, e o que se confere é o arquivo.
 //
-// Sprint 16: o motivo do responsável que não entra, sem nome, e-mail nem telefone dele.
+// Sprint 16: o motivo do responsável que não entra, sem nome, e-mail nem telefone dele, e os outros avisos da
+// linha, os mesmos que a tela mostra: a saída de quem não quer rolar a lista é filtrar esta coluna.
 
 const clicks = vi.hoisted(() => new Map<string, () => void>());
 
@@ -71,7 +73,7 @@ function sheet(csv = CSV, answer = PHONE_ROW) {
   }));
   return { table, mapping, rows, lines, exampleLine, preview, counts: importCounts(preview) };
 }
-type Sheet = ReturnType<typeof sheet>;
+type Sheet = ReturnType<typeof sheet> & Partial<ImportPreviewData>;
 
 const previewData = (today: string | null, from: Sheet): ImportPreviewData => ({
   step: "preview",
@@ -82,21 +84,25 @@ const previewData = (today: string | null, from: Sheet): ImportPreviewData => ({
   links: null,
   plansFrom: null,
   unused: [],
+  childEmailsMoved: false,
   knownGuardians: [],
+  knownStudents: [],
+  team: [],
   ...from,
 });
 
-const previewStep = (today: string | null, from = sheet()) => {
+const previewStep = (today: string | null, from: Sheet = sheet()) => {
   return createElement(PreviewStep, {
     data: previewData(today, from),
     commitError: null,
     committing: false,
+    onChildEmails: () => {},
     onCommit: () => {},
     onBack: () => {},
   });
 };
 
-const result = (today: string | null, from = sheet()) => {
+const result = (today: string | null, from: Sheet = sheet()) => {
   const { rows, preview, counts } = from;
   return createElement(Result, {
     slug: "academia-a",
@@ -186,5 +192,46 @@ describe.each([
     expect(lines.join("\n")).not.toMatch(/Carla|Jorge|Rosa|exemplo\.test|\d{5}-\d{4}/);
     // Na tela, quem importa vê de quem se trata.
     expect(html.replace(/<[^>]+>/g, "")).toContain("Jorge Rocha, (21) 98888-0002,");
+  });
+
+  // Uso do app: o que a tela marca com o ícone de aviso está na coluna Motivo, sem o nome de quem não é o aluno.
+  it("os outros avisos de cada linha também, sem nome, e-mail nem telefone de outra pessoa", async () => {
+    const done = button === "Baixar o resultado";
+    const plans = {
+      ...sheetNames(["BOLSA"]),
+      options: [{ id: "p", name: "Mensal", amountCents: 15000 }],
+      answers: [{ name: "BOLSA", ids: ["p"] }],
+      billing: "next_month" as const,
+      today: TODAY,
+      defaultDueDay: 5,
+    };
+    const from: Sheet = {
+      ...sheet(
+        [
+          "Aluno;Nasc.;E-mail;Responsável;Telefone do responsável;E-mail do responsável;Faixa;Graus;Plano",
+          "Lia Reis;10/05/2018;mae@exemplo.test;Rosa Reis;(21) 99999-0001;;;;",
+          "Davi Rocha;11/05/2018;;Adelia Rocha;(21) 98888-0002;mestre@exemplo.test;;;",
+          "Vera Lima;13/05/1990;bruno@exemplo.test;;;;Marrom;9;BOLSA",
+        ].join("\n"),
+        { planLinked: true },
+      ),
+      links: { classes: null, plans, plansForOwner: false },
+      maxDegrees: { brown: 4 },
+      team: [{ email: "mestre@exemplo.test", name: "Raul Fontes", you: false }],
+      knownStudents: [{ email: "bruno@exemplo.test", fullName: "Bruno Lima" }],
+    };
+    const { html, lines } = await download(screen(TODAY, from), button);
+    expect(lines.map((line) => line.split(";")[4]!.replace(/^"|"$/g, ""))).toEqual([
+      "Motivo",
+      done
+        ? "O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele."
+        : "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal.",
+      `O e-mail do responsável é de alguém da equipe. Se for outra pessoa, ${done ? "corrija o e-mail na ficha" : "apague o e-mail na planilha"}.`,
+      `O e-mail do aluno também está na ficha de outro aluno. Marrom vai até o 4º grau na sua regra. Confira. A planilha diz “BOLSA”, e o plano ${done ? "ligou" : "liga"} sem desconto. Antes de gerar, dê o desconto Bolsa na ficha.`,
+    ]);
+    expect(lines.join("\n")).not.toMatch(/Rosa|Adelia|Raul|Bruno|exemplo\.test|\d{5}-\d{4}/);
+    // Na tela, com o nome.
+    expect(html).toContain("de Raul Fontes, da equipe");
+    expect(html).toContain("na ficha de Bruno Lima");
   });
 });

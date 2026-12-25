@@ -248,6 +248,93 @@ describe("buildImportRows", () => {
   });
 });
 
+// Sprint 16, uso do app (traco-celula-vazia): muita planilha põe um traço, ou "não tem", onde não há dado.
+describe("célula que diz que não tem", () => {
+  const COLUMNS =
+    "Nome;Nascimento;E-mail;Telefone;Data de matrícula;Situação;Faixa;Grau;Na faixa desde;Último grau em;Responsável;E-mail do responsável;Telefone do responsável;Parentesco;Turma;Plano;Vencimento";
+  /** As linhas como vão para o banco, com a turma e o plano de cada uma. */
+  const read = (...lines: string[]) => {
+    const table = parseCsv([COLUMNS, ...lines].join("\n"));
+    return prepareImportRows(table, autoMapColumns(table.headers));
+  };
+  /** Uma criança com o mesmo valor nas quinze colunas que não são obrigatórias. */
+  const childWith = (value: string) =>
+    `Kim Lagunar;24/06/2018;${Array.from({ length: 15 }, () => value).join(";")}`;
+
+  it.each(["-", "--", "–", "—", "- -", " - ", "\u2212", "‑", "\u200b", "—\u00a0—"])(
+    "só traços (%j) é célula vazia em qualquer coluna",
+    (dash) => {
+      const { rows, names } = read(childWith(dash));
+      expect(rows).toEqual([{ full_name: "Kim Lagunar", birth_date: "2018-06-24" }]);
+      expect(names).toEqual([{ className: "", planName: "" }]);
+    },
+  );
+
+  it("no nome e no nascimento também: a linha pede o que falta", () => {
+    const { rows } = read("-;—;ana@exemplo.test;;;;;;;;;;;;;;");
+    expect(rows).toEqual([{ email: "ana@exemplo.test" }]);
+    expect(
+      importRowMessages(rows[0]!, {
+        outcome: "error",
+        errorKey: "import_name_invalid",
+        errorMessage: "Nome inválido.",
+      }),
+    ).toEqual(["Falta o nome completo.", "Falta a data de nascimento."]);
+  });
+
+  it.each([
+    "x",
+    "XXX",
+    "n/a",
+    "N.A.",
+    "NÃO TEM",
+    "não possui",
+    "não há",
+    "não se aplica",
+    "Nenhum",
+    "sem",
+    "sem responsável",
+    "sem e-mail",
+    "não tem telefone",
+    "nenhum celular",
+  ])("%j vale como vazio no contato e no responsável, e só neles", (nothing) => {
+    const { rows, names } = read(childWith(nothing));
+    const [row] = rows as [ImportRow];
+    for (const key of [
+      "email",
+      "phone",
+      "guardian_full_name",
+      "guardian_email",
+      "guardian_phone",
+      "guardian_relationship",
+    ] as const)
+      expect(row, key).not.toHaveProperty(key);
+    // Nas outras colunas, quem diz que não entendeu é o banco.
+    expect(row).toMatchObject({ status: nothing, belt: nothing, degree: nothing });
+    expect(names).toEqual([{ className: nothing, planName: nothing }]);
+  });
+
+  it("o que parece com um desses continua sendo um dado", () => {
+    const { rows } = read(
+      "Ana;10/05/1990;xavier@exemplo.test;(20) 99999-0001;;;;;;;Nana;;;Outro;;;",
+    );
+    expect(rows[0]).toMatchObject({
+      email: "xavier@exemplo.test",
+      phone: "20999990001",
+      guardian_full_name: "Nana",
+      guardian_relationship: "other",
+    });
+    // Um número com "sem" ou "x" no meio não é "não tem".
+    expect(normalizeImportPhone("20 99999-0001 sem whatsapp")).toBe("20999990001");
+    expect(read("Ana;10/05/1990;?;;;;;;;;;;;;;;").rows[0]).toMatchObject({ email: "?" });
+  });
+
+  it("coluna só com traços não é uma coluna que sobrou", () => {
+    const table = parseCsv("Aluno;Nasc.;CPF;Obs\nAna;10/05/1990;-;—\nBia;11/05/1991;;x\n");
+    expect(unusedColumns(table, autoMapColumns(table.headers))).toEqual(["Obs"]);
+  });
+});
+
 describe("modelo e resultado", () => {
   it("modelo: BOM, `;`, CRLF, os rótulos em português e uma linha sintética", () => {
     const csv = importTemplateCsv();
@@ -816,6 +903,47 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
       expect(messages(extra, "import_birth_date_invalid", "Data inválida.")).toEqual([
         "Data inválida.",
       ]);
+  });
+
+  // Uso do app (dois-telefones-na-celula): os dígitos dos dois, juntos, eram um número que não existe na planilha.
+  it.each([
+    "(20) 99999-1006 / (20) 3333-1006",
+    "99999-2009 / 3333-2009",
+    "20999991007 ou 2033331007",
+    "(20) 99999-1006 e 3333-1006",
+    "(20) 99999-1006, (20) 3333-1006",
+    "(20) 99999-1006 - (20) 3333-1006",
+    "20999991006 20999991007",
+    "(0xx20) 99999-1006 / (0xx20) 3333-1006",
+    "+55 20 99999-1006 / +55 20 3333-1006",
+  ])(
+    "dois telefones na célula: aparece como veio, e a frase pede para deixar um só (%s)",
+    (cell) => {
+      expect(normalizeImportPhone(cell)).toBe(cell);
+      expect(importRowDetails({ phone: cell }).phone).toBe(cell);
+      expect(messages({ phone: cell }, "import_phone_invalid", "Frase geral.")).toEqual([
+        "Telefone com mais de um número: deixe um só, com DDD.",
+      ]);
+      expect(messages({ guardian_phone: cell }, "import_guardian_invalid", "Frase geral.")).toEqual(
+        ["Telefone do responsável com mais de um número: deixe um só, com DDD."],
+      );
+    },
+  );
+
+  it("um número só continua como estava: com ramal, com dígito a mais ou comprido demais", () => {
+    for (const cell of ["(21) 3333-4444 ramal 1234", "+55 (21) 3333-4444 ramal 1234"])
+      expect(messages({ phone: cell }, "import_phone_invalid", "Frase geral."), cell).toEqual([
+        "Telefone com ramal ou texto junto: deixe só o número, com DDD.",
+      ]);
+    expect(normalizeImportPhone("(20) 3333-4444/45")).toBe("203333444445");
+    expect(normalizeImportPhone("20999990001,00")).toBe("2099999000100");
+    // O que não chega a ser um número, ou passa de um, também aparece como veio.
+    for (const cell of ["99999-1008", "0055 (21) 99999-0001", "(20) 3333-4444 / 4445"]) {
+      expect(normalizeImportPhone(cell)).toBe(cell);
+      expect(messages({ phone: cell }, "import_phone_invalid", "Telefone inválido."), cell).toEqual(
+        ["Telefone inválido."],
+      );
+    }
   });
 
   it("a prévia mostra o que veio, e o número com +55 como fica na ficha", () => {

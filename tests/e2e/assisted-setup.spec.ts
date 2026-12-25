@@ -64,8 +64,9 @@ function sheetFor(id: string) {
       "Mãe",
       "(21) 99999-0001",
     ].join(";"),
-    // Paga menos do que o plano: é quem o roteiro manda acertar antes das mensalidades.
+    // Paga menos do que o plano, e não paga nada: é quem o roteiro manda acertar antes das mensalidades.
     adult("Diego", "12/07/1992", "Roxa", "150,00"),
+    adult("Elisa", "13/08/1993", "Azul", "BOLSA"),
   ];
   const csv = (lines: string[]) => "\uFEFF" + [HEADER, ...lines].join("\r\n") + "\r\n";
   return { name, firstThree: csv(rows.slice(0, 3)), full: csv(rows), total: rows.length };
@@ -178,7 +179,7 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
       await uploadSpreadsheet(helper, sheet.full);
       await links.getByRole("button", { name: "Conferir a planilha" }).click();
       const preview = previewSection(helper, 4);
-      await preview.getByRole("button", { name: "Importar 1 aluno" }).click();
+      await preview.getByRole("button", { name: "Importar 2 alunos" }).click();
       const result = helper.getByRole("region", { name: "Resultado da importação" });
       await expect(result).toBeVisible({ timeout: 30_000 });
       await expect(result).toContainText("só o dono liga alunos a planos");
@@ -284,18 +285,30 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
       await master.goto(importUrl(slug));
       await uploadSpreadsheet(master, sheet.full);
       const links = master.locator("[data-import-links]");
-      await links
-        .getByLabel(/^150,00 \(/)
-        .selectOption({ label: await planOption(links.getByLabel(/^150,00 \(/), "Adulto mensal") });
+      for (const name of [/^150,00 \(/, /^BOLSA \(/])
+        await links
+          .getByLabel(name)
+          .selectOption({ label: await planOption(links.getByLabel(name), "Adulto mensal") });
+      await expect(links.locator("[data-import-price-notice]")).toHaveText([
+        /^Na planilha está R\$ 150,00 e o plano custa R\$ 180,00\./,
+        "A planilha diz “BOLSA”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha: anule a ligação e ligue de novo com ele.",
+      ]);
       await links.getByRole("button", { name: "Conferir a planilha" }).click();
       const preview = previewSection(master, 4);
       await expect(importRow(preview, 5)).toContainText("Adulto mensal");
       await preview.getByRole("button", { name: `Completar ${sheet.total} alunos` }).click();
       const result = master.getByRole("region", { name: "Resultado da importação" });
       await expect(result).toBeVisible({ timeout: 30_000 });
-      // A tela diz quem paga diferente do plano.
-      await expect(result).toContainText("um valor diferente do preço do plano");
-      await expect(result).toContainText(sheet.name("Diego"));
+      // A tela diz quem paga diferente do plano e quem não paga.
+      const step = (key: string) => result.locator(`[data-import-next-step="${key}"]`);
+      await expect(step("discounts")).toContainText(
+        `1 aluno tem na planilha um valor diferente do preço do plano: ${sheet.name("Diego")}.`,
+      );
+      await expect(step("scholarships")).toContainText(
+        `A planilha diz “BOLSA”, e o plano ligou sem desconto: ${sheet.name("Elisa")}. Antes de gerar, dê o desconto Bolsa na ficha dele`,
+      );
+      await result.getByRole("button", { name: "Com aviso 2" }).click();
+      await expect(result.locator("[data-import-row]")).toHaveCount(2);
       const { count } = await owner
         .from("students")
         .select("id", { count: "exact", head: true })
@@ -303,34 +316,39 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
       expect(count).toBe(sheet.total);
     });
 
-    await test.step("3.5 desconto: anular e ligar de novo na mesma data", async () => {
-      await master.goto(`${base}/students/${idOf("Diego")}`);
-      const section = card(master, "Mensalidades");
+    await test.step("3.5 desconto e bolsa: anular e ligar de novo na mesma data", async () => {
       const label = "Anular ligação: Adulto mensal";
-      const undo = section.getByRole("button", { name: label });
-      await waitForHydration(undo);
-      await undo.click();
-      const undoForm = section.getByRole("form", { name: label });
-      await undoForm.getByLabel("Motivo da anulação").fill("Faltou o desconto");
-      await undoForm.getByRole("button", { name: "Confirmar anulação" }).click();
-      await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
-      await section.getByRole("button", { name: "Ligar a um plano" }).click();
-      const link = section.getByRole("form", { name: "Ligar a um plano" });
-      await link
-        .getByLabel("Plano", { exact: true })
-        .selectOption({ label: "Adulto mensal (R$ 180,00)" });
-      await link.getByLabel("Começa em").fill(next);
-      await link.getByLabel("Desconto", { exact: true }).selectOption("fixed");
-      await link.getByLabel("Desconto em reais").fill("30,00");
-      await link.getByLabel("Dia de vencimento (opcional)").fill("10");
-      await expect(link).toContainText("R$ 150,00");
-      await link.getByRole("button", { name: "Ligar ao plano" }).click();
-      await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");
+      for (const [first, discount, price] of [
+        ["Diego", "fixed", "R$ 150,00"],
+        ["Elisa", "scholarship", "R$ 0,00"],
+      ] as const) {
+        await master.goto(`${base}/students/${idOf(first)}`);
+        const section = card(master, "Mensalidades");
+        const undo = section.getByRole("button", { name: label });
+        await waitForHydration(undo);
+        await undo.click();
+        const undoForm = section.getByRole("form", { name: label });
+        await undoForm.getByLabel("Motivo da anulação").fill("Faltou o desconto");
+        await undoForm.getByRole("button", { name: "Confirmar anulação" }).click();
+        await expect(section.getByRole("status")).toHaveText("Ligação anulada.");
+        await section.getByRole("button", { name: "Ligar a um plano" }).click();
+        const link = section.getByRole("form", { name: "Ligar a um plano" });
+        await link
+          .getByLabel("Plano", { exact: true })
+          .selectOption({ label: "Adulto mensal (R$ 180,00)" });
+        await link.getByLabel("Começa em").fill(next);
+        await link.getByLabel("Desconto", { exact: true }).selectOption(discount);
+        if (discount === "fixed") await link.getByLabel("Desconto em reais").fill("30,00");
+        await link.getByLabel("Dia de vencimento (opcional)").fill("10");
+        await expect(link).toContainText(`Valor previsto da mensalidade: ${price}`);
+        await link.getByRole("button", { name: "Ligar ao plano" }).click();
+        await expect(section.getByRole("status")).toHaveText("Plano do aluno salvo.");
+      }
     });
 
     await test.step("3.6 só o mestre confirma as faixas", async () => {
       await master.goto(`${base}/graduation/confirm`);
-      for (const first of ["Ana", "Bruno", "Clara", "Diego"]) {
+      for (const first of ["Ana", "Bruno", "Clara", "Diego", "Elisa"]) {
         const box = master.locator(`li[data-student-id="${idOf(first)}"]`).getByRole("checkbox");
         await waitForHydration(box);
         await box.click();
@@ -363,14 +381,23 @@ test("cadastro feito pela BeltFlow: do convite à remoção do acesso", async ({
       await waitForHydration(trigger);
       await trigger.click();
       await region.getByRole("button", { name: "Confirmar geração" }).click();
-      await expect(region.getByRole("status")).toContainText(`${sheet.total} mensalidades geradas`);
+      // A bolsa não gera mensalidade.
+      await expect(region.getByRole("status")).toContainText(
+        `${sheet.total - 1} mensalidades geradas`,
+      );
       const { data: invoices } = await owner
         .from("invoices")
         .select("student_id, amount_cents")
         .eq("academy_id", academyId);
       const cents = (first: string) =>
         invoices!.find((i) => i.student_id === idOf(first))?.amount_cents;
-      expect(["Ana", "Bruno", "Clara", "Diego"].map(cents)).toEqual([18000, 18000, 14000, 15000]);
+      expect(["Ana", "Bruno", "Clara", "Diego", "Elisa"].map(cents)).toEqual([
+        18000,
+        18000,
+        14000,
+        15000,
+        undefined,
+      ]);
     });
 
     await test.step("4 o mestre remove o acesso, e a BeltFlow não abre mais nada", async () => {

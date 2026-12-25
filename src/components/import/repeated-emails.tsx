@@ -1,7 +1,14 @@
 import type { ReactNode } from "react";
 
 import { ImportNote } from "@/components/import/import-parts";
-import { conflictText, type ImportEmails, linesText } from "@/lib/import/guardians";
+import {
+  conflictText,
+  type ImportEmails,
+  inLinesText,
+  sharedPlaces,
+  teamOwner,
+} from "@/lib/import/guardians";
+import { finalDot } from "@/lib/import/students";
 
 /** Quantos e-mails cada lista cita. Os outros têm o aviso na linha deles. */
 const LISTED = 5;
@@ -20,36 +27,51 @@ function EmailList({ items }: { items: { email: string; text: string }[] }) {
         <li>
           E mais{" "}
           {rest === 1 ? "1 e-mail, marcado" : `${rest.toLocaleString("pt-BR")} e-mails, marcados`}{" "}
-          nas linhas.
+          nas linhas: veja em Com aviso.
         </li>
       ) : null}
     </ul>
   );
 }
 
-const Part = ({ children }: { children: ReactNode }) => (
-  <div className="grid gap-1.5">{children}</div>
+const Part = ({ children, ...props }: { children: ReactNode }) => (
+  <div className="grid gap-1.5" {...props}>
+    {children}
+  </div>
 );
 
 const ONE_PERSON = "No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem.";
 
+/** O que fazer com o e-mail da equipe, e por quê: com ele, o banco não deixa essa pessoa confirmar a faixa do aluno. */
+const TEAM_EMAIL =
+  "Se for a mesma pessoa, pode importar. Se não for, apague o e-mail na planilha e envie de novo: com ele, o BeltFlow entende que o aluno é da família dessa pessoa, e só outra pode confirmar a faixa.";
+
 /**
- * O e-mail repetido, no alto da prévia (Sprint 16): o que a planilha dá a responsáveis de nomes diferentes, e o que
- * ela dá a mais de um aluno adulto. Avisa e não trava: só quem importa sabe se é a mesma pessoa.
+ * O e-mail de outra pessoa, no alto da prévia (Sprint 16): o que a planilha dá a responsáveis de nomes diferentes, o que
+ * ela dá a mais de um aluno adulto e o de alguém da equipe, mesmo uma vez só. Avisa e não trava: só quem importa sabe se
+ * é a mesma pessoa.
  */
 export function RepeatedEmailsNotice({
-  emails: { conflicts, shared },
+  emails: { conflicts, shared, team },
   lineOf,
 }: {
   emails: ImportEmails;
   lineOf: (rowNumber: number) => number;
 }) {
-  if (conflicts.length + shared.length === 0) return null;
+  if (conflicts.length + shared.length + team.length === 0) return null;
   const oneOut = conflicts.flatMap(({ lost }) => lost).length === 1;
-  const adults = shared.map(({ email, rowNumbers }) => ({
-    email,
-    where: `aparece em ${rowNumbers.length.toLocaleString("pt-BR")} alunos`,
-    lines: linesText(rowNumbers, lineOf),
+  const adults = shared.map((repeated) => {
+    const places = sharedPlaces(repeated, lineOf);
+    const students = repeated.rowNumbers.length + repeated.registered.length;
+    return {
+      email: repeated.email,
+      where: `aparece em ${students.toLocaleString("pt-BR")} alunos`,
+      places: `${places}${finalDot(places)}`,
+    };
+  });
+  const members = team.map((member) => ({
+    email: member.email,
+    text: ` é ${teamOwner(member)}, e está ${inLinesText(member.rowNumbers, lineOf)}.`,
   }));
   return (
     <ImportNote as="div" tone="warning" data-import-repeated-emails>
@@ -71,24 +93,37 @@ export function RepeatedEmailsNotice({
             />
             <p>
               Se for a mesma pessoa, pode importar. Se não for, corrija antes de importar: troque o
-              e-mail na planilha, ou apague e deixe só o telefone, e envie de novo.
+              e-mail na planilha, ou apague e deixe só o telefone, e envie de novo. Confira também
+              quem fica: se o e-mail não for dessa pessoa, apague o dela também.
             </p>
           </Part>
         ) : null}
         {adults.length === 1 ? (
           <p>
             <span className="font-bold">{adults[0]!.email}</span> {adults[0]!.where}. {ONE_PERSON}{" "}
-            Está nas {adults[0]!.lines}.
+            Está {adults[0]!.places}
           </p>
         ) : adults.length > 1 ? (
           <Part>
             <p>{ONE_PERSON}</p>
             <EmailList
-              items={adults.map(({ email, where, lines }) => ({
+              items={adults.map(({ email, where, places }) => ({
                 email,
-                text: ` ${where} (${lines}).`,
+                text: ` ${where}, ${places}`,
               }))}
             />
+          </Part>
+        ) : null}
+        {members.length === 1 ? (
+          <p data-import-team-emails>
+            <span className="font-bold">{members[0]!.email}</span>
+            {members[0]!.text} {TEAM_EMAIL}
+          </p>
+        ) : members.length > 1 ? (
+          <Part data-import-team-emails>
+            <p>Estes e-mails são de gente da equipe:</p>
+            <EmailList items={members} />
+            <p>{TEAM_EMAIL}</p>
           </Part>
         ) : null}
       </div>

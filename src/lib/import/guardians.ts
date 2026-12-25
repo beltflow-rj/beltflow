@@ -1,10 +1,10 @@
 import {
   DUPLICATE_IN_FILE,
+  finalDot,
   type ImportPreviewRow,
   type ImportRow,
   isOddPhone,
   listText,
-  normalizeLabel,
   studentKey,
 } from "@/lib/import/students";
 import {
@@ -21,9 +21,18 @@ import {
 // Aqui a prévia faz a mesma conta de public.import_students e mostra quem vai para a ficha de cada aluno e o que a
 // planilha traz e se perde. É espelho: se a regra do banco mudar, esta muda junto (parte L do teste
 // supabase/tests/database/61_import_classes_plans.sql).
+//
+// O e-mail também diz de quem é a conta. O adulto que repete o de um aluno já cadastrado não entra no portal, e o aluno
+// com o de alguém da equipe conta como da família dela (private.acts_on_own_student): ela não confirma a faixa dele.
 
 /** A ficha que a academia já tem com um e-mail da planilha: o banco a reaproveita, sem mudar nada nela. */
 export type KnownGuardian = { email: string; fullName: string; phone: string | null };
+
+/** O aluno adulto que já usa um e-mail da planilha, e que ela não traz com ele (studentsOutsideSheet). */
+export type KnownStudent = { email: string; fullName: string };
+
+/** De quem é, na equipe, um e-mail da planilha. `you`: quem está importando. */
+export type TeamEmail = { email: string; name: string; you: boolean };
 
 /** Quem fica como responsável na ficha do aluno de uma linha, e o que a linha traz e não entra. */
 export type RowGuardian = {
@@ -46,15 +55,18 @@ export type EmailConflict = {
   lost: { name: string; rowNumbers: number[] }[];
 };
 
-/** Um e-mail que a planilha dá a mais de um aluno adulto, com uma linha de cada um. */
-export type SharedEmail = { email: string; rowNumbers: number[] };
+/** Um e-mail de mais de um aluno adulto: uma linha de cada um que está na planilha, e o nome dos que só têm ficha. */
+export type SharedEmail = { email: string; rowNumbers: number[]; registered: string[] };
 
 export type ImportEmails = {
   /** Por rowNumber, só dos menores que entram com responsável. */
   guardians: ReadonlyMap<number, RowGuardian>;
   /** Na ordem da planilha. */
   conflicts: EmailConflict[];
+  /** Sem os da equipe: o aviso deles já diz de quem é e que não é dos outros. */
   shared: SharedEmail[];
+  /** Os da equipe, com as linhas em que aparecem, no aluno ou no responsável. */
+  team: (TeamEmail & { rowNumbers: number[] })[];
 };
 
 type Rows = readonly ImportRow[];
@@ -65,7 +77,7 @@ type LineOf = (rowNumber: number) => number;
 
 const cell = (value: string | number | undefined) => String(value ?? "").trim();
 /** O e-mail como o banco compara: minúsculo e sem o caractere invisível que vem colado. */
-const emailKey = (value: string | number | undefined) => nameKey(cell(value));
+export const emailKey = (value: string | number | undefined) => nameKey(cell(value));
 /** O mesmo número com e sem o +55. */
 const samePhone = (a: string, b: string | null) =>
   b !== null && (phoneHref(a) ?? onlyDigits(a)) === (phoneHref(b) ?? onlyDigits(b));
@@ -88,15 +100,83 @@ const entering = (rows: Rows, results: Results) =>
       : [],
   );
 
-/** Os e-mails de responsável que a planilha grava: é deles que a prévia precisa saber se já têm ficha. */
-export function guardianEmails(rows: Rows, results: Results, today: string | null): Set<string> {
-  return new Set(
-    entering(rows, results)
-      .filter(({ row }) => rowIsMinor(row, today) !== false)
-      .map(({ row }) => emailKey(row.guardian_email))
-      .filter((email) => email !== ""),
-  );
+/** Já cadastrada ou repetida: a ficha que existe não muda com o que a linha traz. */
+const skipped = ({ outcome }: Results[number]) =>
+  outcome === "duplicate" || outcome === "completed";
+
+/** O e-mail do aluno e o do responsável de uma linha. O do responsável de um adulto o banco ignora. */
+const rowEmails = (row: ImportRow, today: string | null) => ({
+  own: emailKey(row.email),
+  guardian: rowIsMinor(row, today) === false ? "" : emailKey(row.guardian_email),
+});
+
+/**
+ * Os e-mails da planilha de que a prévia precisa saber se já são de alguém: os dos responsáveis e os dos alunos adultos
+ * que ela grava, e todos os que ela traz, inclusive o da criança e o da linha com erro, que a pessoa corrige e manda de
+ * novo.
+ */
+export function sheetEmails(rows: Rows, results: Results, today: string | null) {
+  const found = { guardians: new Set<string>(), adults: new Set<string>(), all: new Set<string>() };
+  for (const result of results) {
+    if (skipped(result)) continue;
+    const row = rows[result.rowNumber - 1] ?? {};
+    const { own, guardian } = rowEmails(row, today);
+    found.all.add(own).add(guardian);
+    if (result.outcome === "error") continue;
+    found.guardians.add(guardian);
+    if (rowIsMinor(row, today) === false) found.adults.add(own);
+  }
+  for (const emails of Object.values(found)) emails.delete("");
+  return found;
 }
+
+/**
+ * Dos alunos já cadastrados com um e-mail da planilha, os adultos que ela não traz com o mesmo e-mail: quem ela traz já
+ * conta pela linha dele. O e-mail do menor não é o de nenhuma conta.
+ */
+export function studentsOutsideSheet(
+  registered: readonly (KnownStudent & { birthDate: string })[],
+  rows: Rows,
+  results: Results,
+  today: string | null,
+): KnownStudent[] {
+  const key = (row: ImportRow) => `${studentKey(row)}|${emailKey(row.email)}`;
+  const inSheet = new Set(
+    results
+      .filter(({ outcome }) => outcome !== "error")
+      .map(({ rowNumber }) => key(rows[rowNumber - 1] ?? {})),
+  );
+  return registered.flatMap(({ email, fullName, birthDate }) => {
+    const row = { full_name: fullName, birth_date: birthDate, email };
+    return rowIsMinor(row, today) === false && !inSheet.has(key(row)) ? [{ email, fullName }] : [];
+  });
+}
+
+// ---------------------------------------------------------------------------- o e-mail na linha da criança
+/**
+ * Uma criança com e-mail e o responsável sem. Criança não tem conta: em planilha com uma coluna só de e-mail, o da linha
+ * dela costuma ser o da mãe, e na ficha da criança ele não convida ninguém.
+ */
+export const childHoldsEmail = (row: ImportRow, today: string | null): boolean =>
+  rowIsMinor(row, today) === true &&
+  cell(row.email) !== "" &&
+  cell(row.guardian_full_name) !== "" &&
+  cell(row.guardian_email) === "";
+
+/** A linha com o e-mail da criança na ficha do responsável, quando a pessoa diz que ele é o dono. */
+export function withEmailOnGuardian(row: ImportRow, today: string | null): ImportRow {
+  if (!childHoldsEmail(row, today)) return row;
+  const { email, ...rest } = row;
+  return { ...rest, guardian_email: email };
+}
+
+/** Em quantas crianças a escolha muda alguma coisa. `rows`: antes dela. Quem já está cadastrado não conta. */
+export const childEmailCount = (rows: Rows, results: Results, today: string | null): number =>
+  results.filter(
+    (result) => !skipped(result) && childHoldsEmail(rows[result.rowNumber - 1] ?? {}, today),
+  ).length;
+
+// ---------------------------------------------------------------------------- de quem é cada e-mail
 
 /** Os e-mails em que alguém de outro nome fica de fora, na ordem da planilha e com um item por nome. */
 function emailConflicts(guardians: ReadonlyMap<number, RowGuardian>): EmailConflict[] {
@@ -119,10 +199,16 @@ function emailConflicts(guardians: ReadonlyMap<number, RowGuardian>): EmailConfl
 }
 
 /**
- * Os e-mails de mais de um aluno adulto, quando algum deles entra agora. Quem já está cadastrado conta: a tela manda
- * importar três alunos e só depois a planilha inteira. Ele pode estar em mais de uma linha, e é uma pessoa só.
+ * Os e-mails de mais de um aluno adulto, quando algum deles entra agora. Quem já está cadastrado conta, na planilha ou
+ * fora dela: a tela manda importar três alunos e só depois a planilha inteira, e mais tarde vem outra só com gente nova.
+ * Ele pode estar em mais de uma linha, e é uma pessoa só.
  */
-function sharedEmails(rows: Rows, results: Results, today: string | null): SharedEmail[] {
+function sharedEmails(
+  rows: Rows,
+  results: Results,
+  known: readonly KnownStudent[],
+  today: string | null,
+): SharedEmail[] {
   const byEmail = new Map<string, Map<string, Results[number]>>();
   for (const result of results) {
     const row = rows[result.rowNumber - 1] ?? {};
@@ -134,21 +220,46 @@ function sharedEmails(rows: Rows, results: Results, today: string | null): Share
     const student = studentKey(row);
     if (!students.has(student)) students.set(student, result);
   }
-  return [...byEmail]
-    .map(([email, students]) => ({ email, lines: [...students.values()] }))
-    .filter(({ lines }) => lines.length > 1 && lines.some(({ outcome }) => outcome === "create"))
-    .map(({ email, lines }) => ({ email, rowNumbers: lines.map(({ rowNumber }) => rowNumber) }));
+  return [...byEmail].flatMap(([email, inSheet]) => {
+    const lines = [...inSheet.values()];
+    const registered = known.filter((s) => s.email === email).map((s) => s.fullName);
+    return lines.length + registered.length > 1 && lines.some(({ outcome }) => outcome === "create")
+      ? [{ email, rowNumbers: lines.map(({ rowNumber }) => rowNumber), registered }]
+      : [];
+  });
 }
 
+/** As linhas de cada e-mail da equipe. A com erro entra: a pessoa já vai mexer nela. */
+const teamEmails = (
+  rows: Rows,
+  results: Results,
+  team: readonly TeamEmail[],
+  today: string | null,
+): ImportEmails["team"] =>
+  team
+    .map((member) => ({
+      ...member,
+      rowNumbers: results.flatMap((result) => {
+        const { own, guardian } = rowEmails(rows[result.rowNumber - 1] ?? {}, today);
+        const used = own === member.email || guardian === member.email;
+        return used && !skipped(result) ? [result.rowNumber] : [];
+      }),
+    }))
+    .filter(({ rowNumbers }) => rowNumbers.length > 0);
+
 /**
- * De quem é cada e-mail da planilha. `known`: as fichas da academia, uma por e-mail (listKnownGuardians). `today`: o
- * dia da academia (AAAA-MM-DD).
+ * De quem é cada e-mail da planilha. `known`: as fichas de responsável da academia, uma por e-mail
+ * (listKnownGuardians). `students` e `team`: quem mais já usa um deles. `today`: o dia da academia (AAAA-MM-DD).
  */
 export function importEmails(
   rows: Rows,
   results: Results,
   known: readonly KnownGuardian[],
   today: string | null,
+  {
+    students = [],
+    team = [],
+  }: { students?: readonly KnownStudent[]; team?: readonly TeamEmail[] } = {},
 ): ImportEmails {
   // Quem fica, por e-mail: a ficha que a academia já tem ou, sem ela, a primeira linha.
   const kept = new Map<string, Omit<RowGuardian, "lostName" | "lostPhone">>(
@@ -175,7 +286,10 @@ export function importEmails(
   return {
     guardians,
     conflicts: emailConflicts(guardians),
-    shared: sharedEmails(rows, results, today),
+    shared: sharedEmails(rows, results, students, today).filter(
+      ({ email }) => !team.some((member) => member.email === email),
+    ),
+    team: teamEmails(rows, results, team, today),
   };
 }
 
@@ -199,31 +313,65 @@ export function linesText(rowNumbers: readonly number[], lineOf: LineOf): string
   return `${lines.length === 1 ? "linha" : "linhas"} ${listText(listed)}`;
 }
 
+/** "na linha 57", "nas linhas 57 e 58". */
+export const inLinesText = (rowNumbers: readonly number[], lineOf: LineOf) =>
+  `${rowNumbers.length === 1 ? "na" : "nas"} ${linesText(rowNumbers, lineOf)}`;
+
+/** "Carla, Jorge, Ana e mais 36". */
+function citedText(names: readonly string[]): string {
+  const rest = names.length - CITED;
+  return listText(rest > 0 ? [...names.slice(0, CITED), `mais ${rest}`] : names);
+}
+
 /**
  * "fica Carla Prado (linha 12), e não entra Jorge Rocha (linha 57).", com três nomes e "mais 36" quando são muitos. A
  * tela põe o e-mail antes.
  */
 export function conflictText({ keptName, from, lost }: EmailConflict, lineOf: LineOf): string {
   const where = from === null ? "já tem ficha na academia" : linesText([from], lineOf);
-  const names = lost
-    .slice(0, CITED)
-    .map(({ name, rowNumbers }) => `${name} (${linesText(rowNumbers, lineOf)})`);
-  if (lost.length > CITED) names.push(`mais ${lost.length - CITED}`);
-  return `fica ${keptName} (${where}), e não ${lost.length === 1 ? "entra" : "entram"} ${listText(names)}.`;
+  const names = lost.map(({ name, rowNumbers }) => `${name} (${linesText(rowNumbers, lineOf)})`);
+  return `fica ${keptName} (${where}), e não ${lost.length === 1 ? "entra" : "entram"} ${citedText(names)}.`;
+}
+
+/** Onde está o e-mail de mais de um aluno: "nas linhas 3 e 4", "na linha 3 e na ficha de Bruno Lima". Pode acabar num nome. */
+export function sharedPlaces(
+  { rowNumbers, registered }: Pick<SharedEmail, "rowNumbers" | "registered">,
+  lineOf: LineOf,
+  personal = true,
+): string {
+  const others = registered.length === 1 ? "outro aluno" : `outros ${registered.length} alunos`;
+  return listText([
+    ...(rowNumbers.length > 0 ? [inLinesText(rowNumbers, lineOf)] : []),
+    ...(registered.length > 0 ? [`na ficha de ${personal ? citedText(registered) : others}`] : []),
+  ]);
+}
+
+/** "de Raul Fontes, da equipe", com "(você)" quando é quem importa. A conta pode estar sem nome. */
+export function teamOwner({ name, you }: Pick<TeamEmail, "name" | "you">): string {
+  if (name === "") return you ? "seu" : "de alguém da equipe";
+  return `de ${name}${you ? " (você)" : ""}, da equipe`;
 }
 
 /** `done`: depois de gravar, no passado. */
 type NoteOptions = { done: boolean; lineOf: LineOf };
 
-/** "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 12." */
-function lostText(kept: RowGuardian, { done, lineOf }: NoteOptions): string | null {
+/**
+ * "Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 12." `ofTeam`: o e-mail é de alguém
+ * da equipe, e então não dá para dizer que é de quem fica.
+ */
+function lostText(
+  kept: RowGuardian,
+  { done, lineOf }: NoteOptions,
+  ofTeam: boolean,
+): string | null {
   const phone = kept.lostPhone && formatPhoneBR(kept.lostPhone);
   const out = `não ${done ? "entrou" : "entra"}`;
   const line = kept.from === null ? null : `linha ${lineOf(kept.from)}`;
   if (kept.lostName) {
     const who = phone ? `${kept.lostName}, ${phone},` : kept.lostName;
     const where = line ? `na ${line}` : `que já ${done ? "tinha" : "tem"} ficha na academia`;
-    return `${who} ${out}: este e-mail ${done ? "era" : "é"} de ${kept.fullName}, ${where}.`;
+    const owner = ofTeam ? `já ${done ? "estava" : "está"} com` : `${done ? "era" : "é"} de`;
+    return `${who} ${out}: este e-mail ${owner} ${kept.fullName}, ${where}.`;
   }
   if (!phone) return null;
   const stays = done ? "ficou" : "fica";
@@ -252,18 +400,14 @@ function lostReason(kept: RowGuardian, { done, lineOf }: NoteOptions): string | 
     : `${out}: vale o responsável da ${line}, sem telefone.`;
 }
 
-/** O que se escreve na coluna do responsável quando não há um. */
-const NOBODY = /^(x+|n ?a|(nenhum|sem|nao (tem|ha|possui|se aplica))( responsavel)?)$/;
-
-/** A linha traz um responsável? Um "-" ou um "não tem" preenche a célula e não é ninguém, nem o parentesco sozinho. */
-function hasGuardian(row: ImportRow): boolean {
-  const name = cell(row.guardian_full_name);
-  return (
-    cell(row.guardian_email).includes("@") ||
-    /\d/.test(cell(row.guardian_phone)) ||
-    (/\p{L}.*\p{L}/su.test(name) && !NOBODY.test(normalizeLabel(name)))
-  );
-}
+/**
+ * A linha traz um responsável? O parentesco sozinho não é ninguém, nem um "?" ou uma letra solta. O traço e o "não tem"
+ * já não chegam aqui (buildImportRows).
+ */
+const hasGuardian = (row: ImportRow): boolean =>
+  cell(row.guardian_email).includes("@") ||
+  /\d/.test(cell(row.guardian_phone)) ||
+  /\p{L}.*\p{L}/su.test(cell(row.guardian_full_name));
 
 /** "O telefone do aluno, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira." */
 function oddPhoneText(
@@ -276,32 +420,64 @@ function oddPhoneText(
   return `O telefone do ${whose}${personal ? `, ${formatPhoneBR(phone)},` : ""} parece ter dígito a mais ou trocado. Confira.`;
 }
 
+/** O e-mail que veio na linha da criança e ficou nela. Na prévia, o conserto é a caixa do alto; depois, a ficha. */
+function childEmailText(done: boolean, personal: boolean): string {
+  if (done)
+    return "O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele.";
+  const text =
+    "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal.";
+  return personal ? `${text} Se é dele, marque a caixa no alto.` : text;
+}
+
 /**
  * O que uma linha perde, repete ou pede para conferir, em frases. `personal: false` nos arquivos baixados. No aluno de
  * 18 anos ou mais, o banco ignora o responsável da planilha sem dizer nada, e o ano de nascimento pode estar errado.
  */
 export function rowNotes(
-  { guardians, shared }: ImportEmails,
+  { guardians, shared, team }: ImportEmails,
   row: ImportRow,
-  { rowNumber, outcome }: Results[number],
+  result: Results[number],
   options: NoteOptions & { today: string | null; personal?: boolean },
 ): string[] {
   // A ficha de quem já está cadastrado não muda com nada disto.
-  if (outcome === "duplicate" || outcome === "completed") return [];
+  if (skipped(result)) return [];
+  const { rowNumber, outcome } = result;
   const { done, lineOf, today, personal = true } = options;
+  // A linha com erro não gravou nada: o conserto dela continua na planilha.
+  const recorded = done && outcome !== "error";
   const notes: (string | null)[] = [];
+  const memberWith = (email: string) => team.find((member) => member.email === email);
+  const emails = rowEmails(row, today);
   const kept = guardians.get(rowNumber);
-  if (kept) notes.push((personal ? lostText : lostReason)(kept, options));
+  if (kept)
+    notes.push(
+      personal
+        ? lostText(kept, options, memberWith(emails.guardian) !== undefined)
+        : lostReason(kept, options),
+    );
+  if (childHoldsEmail(row, today) && (!done || recorded))
+    notes.push(childEmailText(done, personal));
+  for (const [whose, email] of [
+    ["aluno", emails.own],
+    ["responsável", emails.guardian],
+  ] as const) {
+    const member = memberWith(email);
+    if (member)
+      notes.push(
+        `O e-mail do ${whose} é ${personal ? teamOwner(member) : "de alguém da equipe"}. Se for outra pessoa, ${recorded ? "corrija o e-mail na ficha" : "apague o e-mail na planilha"}.`,
+      );
+  }
   const adult = rowIsMinor(row, today) === false;
   if (adult && hasGuardian(row))
     notes.push(`Tem 18 anos ou mais: o responsável da planilha não ${done ? "entrou" : "entra"}.`);
-  const others = shared
-    .find(({ rowNumbers }) => rowNumbers.includes(rowNumber))
-    ?.rowNumbers.filter((other) => other !== rowNumber);
-  if (others)
+  const repeated = shared.find(({ rowNumbers }) => rowNumbers.includes(rowNumber));
+  if (repeated) {
+    const others = repeated.rowNumbers.filter((other) => other !== rowNumber);
+    const places = sharedPlaces({ ...repeated, rowNumbers: others }, lineOf, personal);
     notes.push(
-      `${personal ? "Este e-mail" : "O e-mail do aluno"} também está ${others.length === 1 ? "na" : "nas"} ${linesText(others, lineOf)}.`,
+      `${personal ? "Este e-mail" : "O e-mail do aluno"} também está ${places}${finalDot(places)}`,
     );
+  }
   notes.push(oddPhoneText(row.phone, "aluno", personal));
   // O do responsável, só quando é esta linha que cria a ficha dele, ou criaria sem o erro.
   if (kept ? kept.from === rowNumber : outcome === "error" && !adult)
