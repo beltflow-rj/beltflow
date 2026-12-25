@@ -1,12 +1,20 @@
 "use client";
 
 import { Clock, UserRoundPen } from "lucide-react";
-import { useActionState, useCallback, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
 import { hungRows, hungWaitText } from "@/components/classes/roll-state";
 import { rollStore } from "@/components/classes/roll-store";
-import { FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { setSessionInstructorAction } from "@/features/attendance/actions";
@@ -67,13 +75,16 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
     initialActionState,
   );
   const [editing, setEditing] = useState(false);
-  // Salvou: o formulário fecha e o foco volta para "Trocar professor" (autoFocus no botão).
+  // Salvou: o formulário fecha e o foco volta para "Trocar professor", se a pessoa não foi para outro lugar.
   const [seen, setSeen] = useState(state);
   if (seen !== state) {
     setSeen(state);
     if (state.status === "success") setEditing(false);
   }
   const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (state.status === "success") focusReply(triggerRef.current);
+  }, [state]);
   const selectRef = useRef<HTMLSelectElement>(null);
   // Professor recusado pelo servidor: o foco vai para o select; outro erro, para a mensagem.
   const focusSelect = useCallback(
@@ -119,7 +130,6 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
             variant="link"
             // 44 px de área de toque; a linha ocupa só a altura do texto (-my-2.5).
             className="-my-2.5 h-11 px-2 text-sm font-semibold underline underline-offset-4"
-            autoFocus={state.status === "success"}
             onClick={open}
           >
             <UserRoundPen aria-hidden />

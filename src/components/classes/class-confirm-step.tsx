@@ -1,9 +1,9 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
-import { SubmitButton } from "@/components/forms/form-parts";
+import { focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +26,8 @@ type ConfirmStepProps = {
   /** Campos ocultos enviados junto com a confirmação. */
   fields?: Record<string, string>;
   triggerClassName?: string;
-  /** Foca o botão inicial ao montar (ex.: logo depois de uma ação que trocou o controle da tela). */
-  autoFocusTrigger?: boolean;
+  /** O botão nasce com a resposta de uma ação que trocou o controle da tela, e recebe o foco dela (focusReply). */
+  focusTrigger?: boolean;
 };
 
 function CancelButton({ onClick }: { onClick: () => void }) {
@@ -52,12 +52,15 @@ export function ConfirmStep({
   action,
   fields,
   triggerClassName,
-  autoFocusTrigger,
+  focusTrigger,
 }: ConfirmStepProps) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
+  useEffect(() => {
+    if (focusTrigger) focusReply(triggerRef.current);
+  }, [focusTrigger]);
 
   function open() {
     flushSync(() => setConfirming(true));
@@ -77,7 +80,6 @@ export function ConfirmStep({
         variant="outline"
         className={cn("h-11 px-4", triggerClassName)}
         aria-label={triggerAriaLabel}
-        autoFocus={autoFocusTrigger}
         onClick={open}
       >
         {children}

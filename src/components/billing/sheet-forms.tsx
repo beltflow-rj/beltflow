@@ -4,7 +4,7 @@ import { type ReactNode, useActionState, useEffect, useRef, useState } from "rea
 import { flushSync } from "react-dom";
 import type { z } from "zod";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -1033,7 +1033,7 @@ export function GenerateInvoicesForm({
   const previewRef = useRef<HTMLDivElement>(null);
   const monthRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (preview) previewRef.current?.focus();
+    if (preview) focusReply(previewRef.current);
   }, [preview]);
 
   if (preview) {
