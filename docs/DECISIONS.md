@@ -833,10 +833,14 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | S1 | O aviso respondido descansa **3 dias**, também quando ninguém atendeu, e nunca encurta um prazo maior que alguém escolheu. Muda a Sprint 08 | Os já respondidos ficavam na lista, misturados aos novos |
 | S2 | De 30 minutos antes até o fim da aula, a chamada fica na frente do aviso na Visão geral. O professor vê as turmas dele; a de outro nunca toma a frente. Muda a ordem aprovada na Sprint 08 | Na hora do treino, o botão da chamada ficava fora da primeira tela |
 | S3 | O convite do portal vale **30 dias** (eram 7, da Sprint 07). O da equipe e o do dono continuam em 7. Convite já criado não ganha prazo | Os convites saem na mesma semana e venciam juntos. Risco aceito: o link fica aberto por mais tempo, mas funciona uma vez, e só para o e-mail confirmado do cadastro |
+| S4 | Sem resposta do servidor, o formulário volta em **30 segundos**, com o que foi digitado. Nos envios em lote são 60, e na exportação, 120 | Com o Wi-Fi ruim, a tela ficava presa, e nem o menu funcionava |
+| S5 | Pagamento, estorno, cancelamento de mensalidade e abertura de chamada valem só para **a conta que abriu a aba**. Se outra entrou depois, o app recusa e mostra Entrar de novo | O registro sairia no nome de quem não o fez |
 | S6 | A cópia da semana só apaga pasta que o `cloud:backup` criou, com "sim" digitado, e só se outra mais nova, do mesmo projeto, passou e continua inteira. A pergunta vem na sexta anterior ao vencimento | Nunca ficar sem uma cópia boa, nem passar dos 30 dias num domingo |
 | S7 | Com o BitLocker desligado, o `cloud:weekly` não copia a produção | A cópia tem dados reais de alunos. **Custo:** ele precisa estar ligado antes de 05/02 |
 | S8 | O `cloud:weekly` sai da conta do Supabase mesmo que ela já estivesse aberta, e só acredita quando a saída deu certo e o programa responde que não há login | Enquanto o login existe, qualquer programa do computador alcança o banco |
 | S9 | **Para completar** conta aluno Ativo sem turma ou sem plano. Turma arquivada não conta como turma, e bolsa conta como plano. O administrador só vê os sem turma | Quem o professor matriculava ficava sem plano até alguém abrir o Financeiro |
+| S10 | Quando a confirmação nasce fora da vista, a mesma frase **flutua na tela**, e a página não rola sozinha | Rolar tiraria a pessoa do lugar em que ela está |
+| S11 | Professor, interessado, observação, nota, recado e campeonato **iguais em menos de 30 minutos** contam como o mesmo envio | Quem repete um envio que ficou sem resposta gravava duas vezes. **Custo:** dois registros iguais de propósito pedem mudar uma palavra ou esperar |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

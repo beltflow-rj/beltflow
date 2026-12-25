@@ -9,7 +9,13 @@
 - **Aviso respondido** vai sozinho para **Lembrar depois** por 3 dias.
 - **Na hora da aula,** a Visão geral abre a chamada, e o aviso fica no link ao lado.
 - **O convite do portal vale 30 dias.** O da equipe continua em 7.
+- **O "Salvo" aparece onde a pessoa está,** também em formulário comprido.
+- **A busca do Financeiro** acha pelo responsável.
 ### Corrigido
+- **Sem resposta do servidor,** o formulário volta em 30 segundos, com o que foi digitado, e o menu funciona.
+- **Pagamento e chamada** não saem mais no nome de quem entrou depois no mesmo aparelho.
+- **Repetir um cadastro** que ficou sem resposta não grava duas vezes.
+- **Marcar todos presentes** não pergunta de quem já estava marcado.
 - **Cópia da nuvem interrompida** não deixa mais um programa lendo o banco no Docker.
 
 ## Não lançado — Sprint 17: da matrícula ao pagamento
