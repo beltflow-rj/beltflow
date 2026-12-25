@@ -1,6 +1,7 @@
 import { alertSummary, alertTitle, countAlerts } from "@/components/actions/view";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { AlertItem } from "@/lib/actions/domain";
+import { MAYBE_DONE_ASK, maybeDoneText } from "@/lib/classes/format";
 import type { DaySlot } from "@/lib/data/attendance";
 import { greetingName } from "@/lib/people";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
@@ -90,7 +91,7 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
 export function homeHighlight({
   role,
   fullName,
-  slots,
+  slots: shown,
   now,
   paths,
   alerts = null,
@@ -110,6 +111,8 @@ export function homeHighlight({
   readOnly?: boolean;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
+  // A hora nova de uma aula já respondida não é outra aula.
+  const slots = shown.filter((slot) => !slot.sameAs);
   const takesAttendance = can.takeAttendance(role);
   // Só o dono e o administrador fecham a chamada de qualquer dia: o aviso é para eles.
   const openBefore = can.manageClasses(role) ? openSessions : 0;
@@ -192,12 +195,18 @@ export function homeHighlight({
   const missed = slots.filter((slot) => slot.action === "open");
   const [firstMissed] = missed;
   if (firstMissed) {
+    const one = missed.length === 1;
+    const doubt = maybeDoneText(missed);
+    const what = one
+      ? (doubt ??
+        `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.`)
+      : `${missed.length} aulas de hoje ficaram sem chamada.${doubt ? ` ${doubt}` : ""}`;
+    const ask = doubt
+      ? MAYBE_DONE_ASK
+      : `${one ? "Abra a chamada" : "Abra as chamadas"} para registrar quem treinou.`;
     return {
       title,
-      description:
-        missed.length === 1
-          ? `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.${readOnly ? "" : " Abra a chamada para registrar quem treinou."}`
-          : `${missed.length} aulas de hoje ficaram sem chamada.${readOnly ? "" : " Abra as chamadas para registrar quem treinou."}`,
+      description: readOnly ? what : `${what} ${ask}`,
       action: { kind: "link", href: paths.attendance, label: "Ver a frequência" },
       pose: "guarda",
     };

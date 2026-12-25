@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   role: "owner",
   open: [{}, {}],
   missed: vi.fn(),
+  slots: [] as object[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -28,9 +30,9 @@ vi.mock("@/lib/data/actions", () => ({
   listAlerts: async () => [],
 }));
 vi.mock("@/lib/data/attendance", () => ({
-  listDaySlots: async () => ({ slots: [] }),
+  listDaySlots: async () => ({ slots: mocks.slots }),
   listOpenSessionsBefore: async () => mocks.open,
-  listMissedRolls: async () => ({ since: "2026-01-01", rolls: await mocks.missed() }),
+  listMissedRolls: async () => mocks.missed(),
 }));
 vi.mock("@/lib/data/leads", () => ({
   getLeadsSummary: async () => {
@@ -49,7 +51,9 @@ vi.mock("@/lib/data/students", () => ({
 vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => mocks.readOnly }));
 vi.mock("@/features/onboarding/actions", () => ({ dismissOnboardingAction: async () => {} }));
 vi.mock("@/components/onboarding/dismiss-form", () => ({ DismissOnboardingForm: () => null }));
-vi.mock("@/components/classes/day-slot-card", () => ({ DaySlotSummary: () => null }));
+vi.mock("@/components/classes/day-slot-card", () => ({
+  DaySlotSummary: ({ slot }: { slot: { key: string } }) => createElement("li", null, slot.key),
+}));
 vi.mock("@/components/classes/day-slot-open-form", () => ({ DaySlotOpenForm: () => null }));
 vi.mock("@/components/leads/home-card", () => ({
   LeadsHomeCard: () => null,
@@ -79,6 +83,7 @@ beforeEach(() => {
   mocks.open = [{}, {}];
   mocks.missed.mockReset();
   mocks.missed.mockResolvedValue([]);
+  mocks.slots = [];
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -142,6 +147,38 @@ describe("aulas sem chamada, na Agenda de hoje", () => {
     expect(html).not.toMatch(LINK);
     expect(html).toContain(ASK);
     error.mockRestore();
+  });
+});
+
+describe("a Agenda de hoje", () => {
+  const slot = (key: string, over: object = {}) => ({
+    key,
+    className: "Adulto",
+    startsAt: "2026-01-05T10:00:00Z",
+    durationMinutes: 60,
+    session: { id: key, status: "closed", cancelReason: null },
+    action: "review",
+    maybeDoneAt: null,
+    sameAs: null,
+    offGrid: false,
+    ...over,
+  });
+  const moved = (key: string) =>
+    slot(key, {
+      session: null,
+      action: "none",
+      sameAs: { startTime: "07:00", cancelled: false },
+    });
+
+  it("a turma que mudou de hora com a chamada feita aparece nas duas horas, e conta uma aula só", async () => {
+    mocks.slots = [slot("antiga"), moved("nova")];
+    const one = await render();
+    expect(one).toContain("1 aula hoje.");
+    expect(one).toContain("<li>antiga</li><li>nova</li>");
+    mocks.slots = [...["a", "b", "c", "d", "e"].map((key) => slot(key)), moved("nova")];
+    const five = await render();
+    expect(five).toContain("5 aulas hoje.");
+    expect(five).toContain("(5)");
   });
 });
 

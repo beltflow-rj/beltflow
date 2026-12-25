@@ -85,7 +85,7 @@ async function todaySlots(
     manages ? loadSection(listMissedRolls(academyId, date, { role, now })) : null,
   ]);
   const open = openBefore?.ok ? openBefore.value.length : 0;
-  const missed = missedRolls?.ok === false ? null : (missedRolls?.value.rolls.length ?? 0);
+  const missed = missedRolls?.ok === false ? null : (missedRolls?.value.length ?? 0);
   // Só pergunta quando o texto depende disso: há chamada por abrir ou por fechar.
   const readOnly =
     (open > 0 || missed !== 0 || slots.some((slot) => slot.action === "open")) &&
@@ -152,6 +152,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
   const studentsHref = `/app/${slug}/students`;
+  // A turma que mudou de hora hoje, com a chamada já feita, aparece nas duas horas, e a aula é uma só.
+  const lessons = today.slots.filter((slot) => !slot.sameAs).length;
   const showOnboarding = onboarding !== null && onboardingVisible(onboarding);
   const activeTeam = team.filter((m) => m.status === "active").length;
   const graduation = can.seeGraduation(role);
@@ -260,23 +262,23 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
               <h2 className="text-xl font-extrabold tracking-[-0.02em]">Agenda de hoje</h2>
             </CardTitle>
             <CardDescription>
-              {today.slots.length === 0
+              {lessons === 0
                 ? "Nenhuma aula na grade para hoje."
-                : today.slots.length === 1
+                : lessons === 1
                   ? "1 aula hoje."
-                  : `${today.slots.length} aulas hoje.`}
+                  : `${lessons} aulas hoje.`}
             </CardDescription>
             <CardAction>
               <Link
                 href={attendancePath(slug)}
                 className="text-action-ink focus-visible:ring-ring/50 -mr-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold outline-none hover:underline focus-visible:ring-3"
               >
-                {today.slots.length === 0 ? (
+                {lessons === 0 ? (
                   "Ir para a Frequência"
                 ) : (
                   <>
                     Ver todas<span className="sr-only"> as aulas de hoje</span>
-                    {today.slots.length > HOME_SLOTS ? ` (${today.slots.length})` : null}
+                    {lessons > HOME_SLOTS ? ` (${lessons})` : null}
                   </>
                 )}
                 <ArrowUpRight className="size-4" aria-hidden />

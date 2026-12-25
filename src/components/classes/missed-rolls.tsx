@@ -2,6 +2,7 @@ import { TriangleAlert, UserRound } from "lucide-react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { RowResults } from "@/components/app/row-results";
+import { MaybeDone } from "@/components/classes/maybe-done";
 import { MissedRollActions } from "@/components/classes/missed-roll-actions";
 import { MissedRollList } from "@/components/classes/missed-roll-list";
 import { TimeRange } from "@/components/classes/time-range";
@@ -28,15 +29,9 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
           </span>
         </p>
         {item.maybeDoneAt ? (
-          <p className="mt-1 flex items-start gap-1.5 text-sm text-pretty">
-            <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0">
-              A turma já tem a chamada das {item.maybeDoneAt} deste dia.
-              {item.action === "open" ? (
-                <WritableOnly> Se for a mesma aula, toque em Não houve aula.</WritableOnly>
-              ) : null}
-            </span>
-          </p>
+          <MaybeDone at={item.maybeDoneAt} className="mt-1">
+            {item.action === "open" ? "Se for a mesma aula, toque em Não houve aula." : null}
+          </MaybeDone>
         ) : null}
         {item.action === "expired" ? <WindowExpired className="mt-1" /> : null}
       </div>
