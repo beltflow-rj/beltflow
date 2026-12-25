@@ -58,7 +58,7 @@ As 63 primeiras migrations estão no `beltflow-dev`, aplicadas pelo Claude com o
 1. Abra o endereço da prévia, entre com a sua conta e crie a academia de teste na Plataforma, com o e-mail do "mestre". Copie o link do convite.
 2. Numa janela anônima, abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome (a tela pede, porque conta criada no painel nasce sem ele) e aceite.
 3. Crie as turmas **Adulto Noite** e **Infantil** e os planos **Adulto mensal** e **Infantil mensal**.
-4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 10 alunos inventados.
+4. **Alunos → Importar planilha:** `docs/test-data/alunos-ficticios.csv`, com 11 alunos inventados. Dois avisos e um erro são de propósito: entram 10.
 5. No celular, abra o mesmo endereço e entre com a conta da Vercel. É o melhor lugar para testar a chamada.
 
 ## O que não dá para testar assim

@@ -40,11 +40,11 @@
 1. O mestre cria o convite em **Equipe**, com o papel Administrador, e manda o link para você. Vale 7 dias.
 2. **Configurações:** telefone, cidade, UF e fuso.
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
-4. **Turmas** e horários.
-5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **Antes, procure e-mails repetidos na planilha:** se o mesmo e-mail aparece com dois responsáveis diferentes, o app junta os dois num só, sem avisar. Pergunte ao mestre e corrija antes de importar. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
+4. **Turmas** e horários. Quem está na turma leva falta em toda aula dela: se os alunos se dividem por dia ou horário (a folha da conversa pergunta), faça uma turma para cada grupo, como "Adulto noite, seg e qua" e "Adulto noite, ter e qui".
+5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **A prévia avisa quando o mesmo e-mail está com dois responsáveis diferentes ou com dois alunos adultos**, e diz as linhas. Só um deles entra. Apareceu o aviso, pare e pergunte ao mestre antes de importar: quem sabe se é a mesma pessoa é ele. Quem treina em dois grupos de dias: escreva os dois na coluna Turma ("seg e qua + ter e qui") e, na etapa das turmas, escolha uma para esse nome e toque em **Adicionar outra turma**. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
-8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio.
+8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio. Na frequência, se ele só sabe quantos alunos vêm por aula, divida pelos matriculados na turma: 15 de 30 dá 50%.
 9. Anote quanto tempo levou cada parte.
 
 ### 3. Junto com o mestre, na conta dele

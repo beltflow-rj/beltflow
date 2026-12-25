@@ -14,7 +14,7 @@
 - [ ] 2.1 Abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome e aceite.
 - [ ] 2.2 **Turmas → Nova turma:** "Adulto Noite" e "Infantil", as duas **com aula no dia de hoje**, para testar a chamada.
 - [ ] 2.3 **Financeiro → Planos → Novo plano:** "Adulto mensal" e "Infantil mensal", com o preço que quiser.
-- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Entram **10 alunos**.
+- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Em "Adulto Noite e Infantil", escolha uma turma e toque em **Adicionar outra turma**. A prévia mostra **dois e-mails repetidos e uma linha com erro**, de propósito: dá para entender o que houve e como corrigir? Importe assim mesmo. Entram **10 alunos**.
 - [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
 - [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
 - [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
