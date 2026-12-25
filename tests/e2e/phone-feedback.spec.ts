@@ -199,7 +199,7 @@ test.describe("o erro de um formulário longo aparece na tela", () => {
 });
 
 // Sprint 16: a pessoa continua mexendo no formulário que acabou de enviar, e a resposta demora. As regras uma a uma:
-// tests/unit/form-lock.test.ts e form-focus.test.ts.
+// tests/unit/form-lock.test.ts, form-focus.test.ts e certificates-settings-editor.test.ts.
 test.describe("com o envio no ar, o que foi enviado não se mistura com o que vem depois", () => {
   test.setTimeout(120_000);
 
@@ -309,6 +309,50 @@ test.describe("com o envio no ar, o que foi enviado não se mistura com o que ve
     await answer();
     await expect(name).toBeFocused();
     await expect(name).toBeInViewport({ ratio: 1 });
+  });
+
+  test("certificado: o que foi escrito com o envio no ar continua não salvo, e sair pergunta antes", async ({
+    page,
+  }) => {
+    const { slug, ownerEmail } = await createRollAcademy(uniqueSuffix());
+    await loginAs(page, ownerEmail, PASSWORD);
+    await page.goto(`/app/${slug}/settings/certificate`);
+    const body = page.getByLabel("Texto", { exact: true });
+    const save = page.getByRole("button", { name: "Salvar modelo" });
+    const saved = page.getByRole("status").filter({ hasText: "Modelo salvo." });
+    const unsaved = page.getByText("Há alterações ainda não salvas.");
+    await waitForHydration(save);
+    const answer = await holdAnswers(page);
+    await save.click();
+    await expect(page.getByRole("button", { name: "Salvando…" })).toBeVisible();
+    await body.press("ControlOrMeta+End");
+    await page.keyboard.type(" Parabéns!");
+    await answer();
+    await expect(save).toBeEnabled();
+    await expect(unsaved).toBeVisible();
+    await expect(saved).toHaveCount(0);
+
+    const questions: string[] = [];
+    page.on("dialog", (dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    });
+    const settings = page.getByRole("link", { name: "Configurações", exact: true }).first();
+    await settings.click();
+    await expect
+      .poll(() => questions)
+      .toEqual(["Há alterações ainda não salvas. Sair desta tela?"]);
+    await expect(body).toHaveValue(/ Parabéns!$/);
+
+    await save.click();
+    await answer();
+    await expect(saved).toBeVisible();
+    await expect(unsaved).toHaveCount(0);
+    await settings.click();
+    await expect(page).toHaveURL(new RegExp(`/app/${slug}/settings$`));
+    expect(questions).toHaveLength(1);
+    await page.goto(`/app/${slug}/settings/certificate`);
+    await expect(body).toHaveValue(/ Parabéns!$/);
   });
 });
 
