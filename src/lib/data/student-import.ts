@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import { dbUuid, untyped } from "@/lib/actions/db";
 import { dbErrorKey, translateDbError } from "@/lib/errors";
+import type { KnownGuardian } from "@/lib/import/guardians";
 import { IMPORT_OUTCOMES, type ImportPreviewRow, type ImportRow } from "@/lib/import/students";
+import { fetchAllRows } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 10a — o DAL da importação de alunos (contrato 10a, seções 1.2 e 2). As duas funções chamam
@@ -20,6 +22,8 @@ import { createClient } from "@/lib/supabase/server";
 //   commitStudentImport(academyId, rows, noticeVersion, plansFrom)  → ImportResult (grava numa
 //                                                                     transação só)
 //   plansFrom (Sprint 10d): o primeiro dia da cobrança, quando alguma linha traz plano.
+//   listKnownGuardians(academyId, emails) → as fichas que a academia já tem com e-mails da planilha
+//                                           (Sprint 16): o banco não diz de quem é a que ele reaproveita
 
 const RESULT_ERROR = "Falha ao conferir a planilha.";
 
@@ -110,4 +114,33 @@ export function commitStudentImport(
   plansFrom: string | null = null,
 ): Promise<ImportResult> {
   return callImport(academyId, rows, noticeVersion, true, plansFrom);
+}
+
+/**
+ * O responsável que a academia já tem com cada um destes e-mails: a ficha mais antiga, com o desempate de
+ * public.import_students (data de criação e depois id), porque é a que o banco reaproveita. Lê em páginas todos
+ * os que têm e-mail: mil endereços não cabem no filtro de uma consulta. Só os da planilha saem daqui.
+ */
+export async function listKnownGuardians(
+  academyId: string,
+  emails: ReadonlySet<string>,
+): Promise<KnownGuardian[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("guardians")
+        .select("email, full_name, phone", { count: "exact" })
+        .eq("academy_id", academyId)
+        .not("email", "is", null)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    "Falha ao conferir os responsáveis já cadastrados.",
+  );
+  const known = new Map<string, KnownGuardian>();
+  for (const { email, full_name, phone } of rows)
+    if (email !== null && emails.has(email) && !known.has(email))
+      known.set(email, { email, fullName: full_name, phone });
+  return [...known.values()];
 }

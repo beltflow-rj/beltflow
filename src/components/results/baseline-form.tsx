@@ -100,7 +100,7 @@ function BaselineForm({
       </Group>
       <Group title="Frequência">
         {field("attendanceRate", "Frequência média (%)", {
-          hint: "De cada 100 presenças esperadas, quantas vieram. Se só souber alunos por aula, deixe vazio.",
+          hint: "De cada 100 presenças esperadas, quantas vieram. Só sabe alunos por aula? Divida pelos matriculados na turma: 15 de 30 dá 50.",
         })}
       </Group>
       <Group

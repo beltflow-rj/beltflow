@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BaselineEditor } from "@/components/results/baseline-form";
 import {
   BASELINE_EMPTY_MESSAGE,
   BASELINE_FIELDS,
@@ -177,6 +180,16 @@ describe("o que a pessoa digita", () => {
     expect(hasNoNumber(parse({ period: "dezembro" }).data!)).toBe(true);
     expect(hasNoNumber(parse({ newEnrollments: "0" }).data!)).toBe(false);
   });
+});
+
+it("quem só sabe alunos por aula aprende a conta, em vez de deixar vazio (D-S16-5)", () => {
+  const idle = async () => ({ status: "idle" as const });
+  const html = renderToStaticMarkup(
+    createElement(BaselineEditor, { save: idle, clear: idle, initial: {}, saved: false }),
+  );
+  expect(/<p id="field-attendanceRate-hint"[^>]*>([^<]*)</.exec(html)![1]).toBe(
+    "De cada 100 presenças esperadas, quantas vieram. Só sabe alunos por aula? Divida pelos matriculados na turma: 15 de 30 dá 50.",
+  );
 });
 
 it("na exportação, porcentagem e horas saem com vírgula", () => {

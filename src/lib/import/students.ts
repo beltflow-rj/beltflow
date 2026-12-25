@@ -563,14 +563,17 @@ export function normalizeImportDueDay(value: string): number | string | null {
   return isCalendarDay(date) ? Number(date.slice(8)) : text;
 }
 
+/** Dígito depois de letra: "(21) 3333-4444 ramal 2". Em "(21) 99999-0001 Ana", o número está inteiro. */
+const DIGIT_AFTER_LETTER = /\p{L}.*\d/su;
+
 /**
  * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
- * veio.
+ * veio. Com dígito depois de letra também: juntar o ramal daria outro número, que o banco aceitaria.
  */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
   const digits = phoneDigits(text);
-  return digits === "" ? text : digits;
+  return digits === "" || DIGIT_AFTER_LETTER.test(text) ? text : digits;
 }
 
 /** Uma linha da planilha, já normalizada, com todos os campos ligados. */
@@ -1018,7 +1021,9 @@ export function importRowProblems(row: ImportRow, today: string | null = null): 
   if (phone !== "" && !PHONE.test(phone))
     problems.push({
       key: "import_phone_invalid",
-      message: translateDbError({ message: "import_phone_invalid" }),
+      message: DIGIT_AFTER_LETTER.test(phone)
+        ? "Telefone com ramal ou texto junto: deixe só o número, com DDD."
+        : translateDbError({ message: "import_phone_invalid" }),
     });
   const enrolled = text(row.enrolled_on);
   const beforeBirth = ISO_DAY.test(birth) && enrolled < birth;
@@ -1100,14 +1105,18 @@ function guardianProblems(row: ImportRow): RowProblem[] {
     );
   if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
   if (phone !== "" && !PHONE.test(phone))
-    messages.push("Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).");
+    messages.push(
+      DIGIT_AFTER_LETTER.test(phone)
+        ? "Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD."
+        : "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
+    );
   return messages.map((message) => ({ key: "import_guardian_invalid", message }));
 }
 
 /**
- * As mensagens de erro de uma linha: a do banco primeiro (quando um campo veio vazio, "Falta..." no
- * lugar dela) e depois os outros problemas que a linha tem, sem repetir o mesmo assunto. `today`: o
- * de importRowProblems.
+ * As mensagens de erro de uma linha: a do banco primeiro (quando um campo veio vazio, "Falta...", e
+ * quando o telefone veio com ramal, a frase que diz isso, no lugar dela) e depois os outros problemas
+ * que a linha tem, sem repetir o mesmo assunto. `today`: o de importRowProblems.
  */
 export function importRowMessages(
   row: ImportRow,
@@ -1118,7 +1127,7 @@ export function importRowMessages(
   const problems = importRowProblems(row, today);
   const own = problems.filter((p) => p.key === result.errorKey);
   const others = problems.filter((p) => p.key !== result.errorKey);
-  const messages = own.some((p) => p.message.startsWith("Falta"))
+  const messages = own.some((p) => /^Falta|com ramal/.test(p.message))
     ? own.map((p) => p.message)
     : result.errorMessage
       ? [result.errorMessage]
@@ -1149,8 +1158,7 @@ export type ImportRowDetails = {
 
 /** Na tela, a data e o telefone como se escrevem aqui; o que não é um nem outro, como veio. */
 const dayText = (value: string) => (ISO_DAY.test(value) ? formatDateBR(value) : value) || null;
-const phoneText = (value: string) =>
-  (/^\d{10,11}$/.test(value) ? formatPhoneBR(value) : value) || null;
+const phoneText = (value: string) => (PHONE.test(value) ? formatPhoneBR(value) : value) || null;
 
 /** Só mãe, pai e responsável legal contam como responsável legal (decisão da rodada de correções). */
 export const LEGAL_RELATIONSHIPS: readonly string[] = ["mother", "father", "legal_guardian"];
@@ -1323,7 +1331,8 @@ export const IMPORT_RESULT_FILENAME = "resultado-importacao-alunos.csv";
  * O resultado para "Baixar o resultado": a linha da planilha (como no Excel), o nome, a data de
  * nascimento, o que aconteceu, os motivos, e a turma e o plano que o aluno ganhou. `done`: depois de
  * gravar (os rótulos no passado). `lines[i]`: a linha da planilha de rows[i] (sem ela, a linha 1 é o
- * cabeçalho). `today`: o de importRowProblems.
+ * cabeçalho). `today`: o de importRowProblems. `notes`: os outros avisos de cada linha (rowNotes, em
+ * guardians.ts), sem dado de responsável.
  */
 export function importResultCsv(
   rows: readonly ImportRow[],
@@ -1333,11 +1342,13 @@ export function importResultCsv(
     lines = [],
     today = null,
     names = NO_LINK_NAMES,
+    notes = () => [],
   }: {
     done: boolean;
     lines?: readonly number[];
     today?: string | null;
     names?: ImportLinkNames;
+    notes?: (row: ImportRow, result: ImportPreviewRow) => readonly string[];
   },
 ): string {
   const lineOf = (rowNumber: number) => lines[rowNumber - 1] ?? rowNumber + 1;
@@ -1360,7 +1371,11 @@ export function importResultCsv(
         typeof row.full_name === "string" ? row.full_name : "",
         ISO_DAY.test(birth) ? formatDateBR(birth) : birth,
         importRowLabel(result, done, lineOf),
-        [...importRowMessages(row, result, today), ...(links.note ? [links.note] : [])].join(" "),
+        [
+          ...importRowMessages(row, result, today),
+          ...notes(row, result),
+          ...(links.note ? [links.note] : []),
+        ].join(" "),
         links.classes.join(", "),
         links.plan ?? "",
       ];

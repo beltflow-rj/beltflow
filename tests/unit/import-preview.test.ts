@@ -2,10 +2,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { NextSteps, PreviewStep, StudentImport } from "@/components/import/student-import-flow";
+import {
+  NextSteps,
+  PreviewStep,
+  Result,
+  StudentImport,
+} from "@/components/import/student-import-flow";
 import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
+import type { KnownGuardian } from "@/lib/import/guardians";
 import { applyLinks, type ImportLinks, sheetNames } from "@/lib/import/links";
 import {
   annotateDuplicates,
@@ -19,6 +25,7 @@ import {
 // Revisão antes do piloto (C1 e C2): a última etapa da importação como a pessoa a vê. O aviso das linhas
 // sem data de matrícula fica acima da lista, e a data no futuro aparece junto com os outros problemas.
 // Sprint 10d: a turma, o plano e o vencimento de cada um, o que é completado e o que fazer depois.
+// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno.
 
 const TODAY = "2026-12-22";
 
@@ -30,6 +37,7 @@ function previewOf(
   results: [ImportOutcome, (string | null)?, Gains?][],
   today: string | null = TODAY,
   links: ImportLinks | null = null,
+  known: KnownGuardian[] = [],
 ): ImportPreviewData {
   const table = parseCsv(csv);
   const mapping = autoMapColumns(table.headers);
@@ -68,6 +76,7 @@ function previewOf(
     links,
     plansFrom: preview.some((r) => r.planLinked) ? "2027-01-01" : null,
     unused: [],
+    knownGuardians: known,
     preview,
     counts: importCounts(preview),
   };
@@ -86,6 +95,8 @@ const render = (data: ImportPreviewData) =>
 
 const text = (html: string) =>
   html
+    // O telefone que não quebra de linha não separa palavra nenhuma.
+    .replace(/<span class="whitespace-nowrap">([^<]*)<\/span>/g, "$1")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -598,5 +609,231 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       ["duplicate", "import_duplicate_existing"],
     ]);
     expect(steps(again).html).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------- Sprint 16
+describe("e-mail repetido na planilha", () => {
+  const COLUMNS =
+    "Aluno;Nasc.;E-mail;Desde;Responsável;Parentesco;Telefone do responsável;E-mail do responsável";
+  const EMAIL = "familia@exemplo.test";
+  const kid = (name: string, guardian: string, relationship = "Mãe", phone = "", email = EMAIL) =>
+    `${name};10/05/2018;;01/02/2024;${guardian};${relationship};${phone};${email}`;
+  const adult = (name: string, email = EMAIL, guardian = "") =>
+    `${name};10/05/1990;${email};01/02/2024;${guardian};;;`;
+  /** A planilha em que o banco cria todo mundo. */
+  const sheet = (lines: string[], known: KnownGuardian[] = [], today: string | null = TODAY) =>
+    previewOf(
+      [COLUMNS, ...lines].join("\n"),
+      lines.map(() => ["create"]),
+      today,
+      null,
+      known,
+    );
+
+  const LIA = kid("Lia Prado", "Carla Prado", "Mãe", "(21) 99999-0001");
+  const DAVI = kid("Davi Rocha", "Jorge Rocha", "Pai", "(21) 98888-0002");
+
+  /** O aviso amarelo do alto, com os itens da lista, ou null quando a tela não o mostra. */
+  const repeated = (html: string) => {
+    const start = html.indexOf("data-import-repeated-emails");
+    if (start < 0) return null;
+    const box = html
+      .slice(html.lastIndexOf("<", start))
+      .split(/<p role="note"|<div role="group"/)[0]!;
+    return {
+      text: text(box),
+      items: [...box.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]!)),
+    };
+  };
+  /** As frases com o ícone do aviso numa linha. */
+  const marks = (html: string, line: number) =>
+    [
+      ...(new RegExp(`<li data-import-row="${line}"[\\s\\S]*?(?=<li data-import-row=|</ul><)`)
+        .exec(html)?.[0]
+        .matchAll(/<span[^>]*data-import-row-note[^>]*>([\s\S]*?)<\/span><\/span>/g) ?? []),
+    ].map((m) => text(m[1]!));
+
+  it("outro nome: o aviso é o primeiro, diz quem fica e quem não entra, e não trava", () => {
+    const html = render(sheet([LIA, DAVI]));
+    expect(repeated(html)!.text).toBe(
+      "No BeltFlow, o mesmo e-mail é a mesma pessoa. Este responsável da planilha usa o e-mail de outro e não entra: familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3). Se for a mesma pessoa, pode importar. Se não for, corrija antes de importar: troque o e-mail na planilha, ou apague e deixe só o telefone, e envie de novo.",
+    );
+    expect(html.match(/role="note"[^>]*/)![0]).toContain("data-import-repeated-emails");
+    expect(text(html)).toContain("Importar 2 alunos");
+  });
+
+  it("a linha do aluno mostra quem fica na ficha, com o parentesco dela, e embaixo o que não entra", () => {
+    const html = render(sheet([LIA, DAVI]));
+    expect(rowText(html, 2)).toContain(
+      "Responsável: Carla Prado (mãe), (21) 99999-0001, familia@exemplo.test",
+    );
+    expect(marks(html, 2)).toEqual([]);
+    expect(rowText(html, 3)).toContain(
+      "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
+    );
+    expect(marks(html, 3)).toHaveLength(1);
+    // Os dois números que a pessoa compara não quebram no meio.
+    expect(html.match(/whitespace-nowrap">\([^<]+/g)).toEqual([
+      'whitespace-nowrap">(21) 99999-0001',
+      'whitespace-nowrap">(21) 99999-0001',
+      'whitespace-nowrap">(21) 98888-0002',
+    ]);
+  });
+
+  it("quem já tem ficha na academia aparece como está na ficha, e não na planilha", () => {
+    const known = [{ email: EMAIL, fullName: "Carla Prado Lima", phone: "5521977770003" }];
+    const html = render(sheet([LIA, DAVI], known));
+    expect(repeated(html)!.items).toEqual([
+      "familia@exemplo.test : fica Carla Prado Lima (já tem ficha na academia), e não entram Carla Prado (linha 2) e Jorge Rocha (linha 3).",
+    ]);
+    expect(repeated(html)!.text).toContain(
+      "Estes responsáveis da planilha usam o e-mail de outro e não entram:",
+    );
+    for (const line of [2, 3])
+      expect(rowText(html, line)).toContain("+55 (21) 97777-0003, familia@exemplo.test");
+  });
+
+  it("a mesma pessoa com outro telefone: só a linha avisa", () => {
+    const html = render(sheet([LIA, kid("Theo", "CARLA  PRADO", "Mãe", "(21) 98888-0002")]));
+    expect(repeated(html)).toBeNull();
+    expect(rowText(html, 3)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
+    expect(marks(html, 3)).toEqual(["O telefone (21) 98888-0002 não entra: vale o da linha 2."]);
+  });
+
+  it("e-mails diferentes, ou só o telefone, e o pai que treina: nenhum aviso", () => {
+    for (const lines of [
+      [LIA, kid("Davi Rocha", "Jorge Rocha", "Pai", "", "jorge@exemplo.test")],
+      [LIA, kid("Davi Rocha", "Jorge Rocha", "Pai", "(21) 98888-0002", "")],
+      [adult("Carla Prado"), LIA],
+    ]) {
+      const html = render(sheet(lines));
+      expect(repeated(html), lines[0]).toBeNull();
+      expect(html, lines[0]).not.toContain("data-import-row-note");
+    }
+  });
+
+  it("o mesmo e-mail em 40 crianças é um item só", () => {
+    const html = render(sheet(Array.from({ length: 40 }, (_, i) => kid(`Aluno ${i}`, `P${i}`))));
+    expect(repeated(html)!.items).toEqual([
+      "familia@exemplo.test : fica P0 (linha 2), e não entram P1 (linha 3), P2 (linha 4), P3 (linha 5) e mais 36.",
+    ]);
+  });
+
+  it("muitos e-mails: cinco no aviso, e os outros marcados nas linhas", () => {
+    const pair = (i: number) => [
+      kid(`A${i}`, `Ana ${i}`, "Mãe", "", `f${i}@exemplo.test`),
+      kid(`B${i}`, `Bia ${i}`, "Mãe", "", `f${i}@exemplo.test`),
+    ];
+    const seven = render(sheet(Array.from({ length: 7 }, (_, i) => pair(i)).flat()));
+    const { items } = repeated(seven)!;
+    expect(items).toHaveLength(6);
+    expect(items[4]).toContain("f4@exemplo.test");
+    expect(items[5]).toBe("E mais 2 e-mails, marcados nas linhas.");
+    expect(marks(seven, 15)).toEqual(["Bia 6 não entra: este e-mail é de Ana 6, na linha 14."]);
+    const six = render(sheet(Array.from({ length: 6 }, (_, i) => pair(i)).flat()));
+    expect(repeated(six)!.items[5]).toBe("E mais 1 e-mail, marcado nas linhas.");
+  });
+
+  it("alunos adultos com o mesmo e-mail: no mesmo aviso, sem falar de responsável", () => {
+    const html = render(sheet(Array.from({ length: 12 }, (_, i) => adult(`Aluno ${i}`))));
+    expect(repeated(html)!.text).toBe(
+      "familia@exemplo.test aparece em 12 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está nas linhas 2, 3, 4 e outras 9.",
+    );
+    expect(marks(html, 2)).toEqual(["Este e-mail também está nas linhas 3, 4, 5 e outras 8."]);
+    expect(text(html)).toContain("Importar 12 alunos");
+  });
+
+  it("dois e-mails de adultos, e os responsáveis junto: um aviso só, a regra uma vez em cada parte", () => {
+    const html = render(
+      sheet([
+        LIA,
+        DAVI,
+        ...["a@exemplo.test", "b@exemplo.test"].flatMap((email) => [
+          adult(`Um ${email}`, email),
+          adult(`Dois ${email}`, email),
+        ]),
+      ]),
+    );
+    const notice = repeated(html)!;
+    expect(notice.items).toEqual([
+      "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
+      "a@exemplo.test aparece em 2 alunos (linhas 4 e 5).",
+      "b@exemplo.test aparece em 2 alunos (linhas 6 e 7).",
+    ]);
+    expect(notice.text.split("cada e-mail é de uma pessoa só")).toHaveLength(2);
+    expect(html.split("data-import-repeated-emails")).toHaveLength(2);
+  });
+
+  it("18 anos ou mais: a linha diz que o responsável não entra", () => {
+    const html = render(sheet([adult("Rui", "", "Rosa Lima")]));
+    expect(marks(html, 2)).toEqual(["Tem 18 anos ou mais: o responsável da planilha não entra."]);
+    expect(rowText(html, 2)).not.toContain("Rosa");
+    expect(repeated(html)).toBeNull();
+  });
+
+  it("menor ou adulto é pelo dia da academia, e não pelo relógio do aparelho", () => {
+    // Faz 18 anos no dia 23.
+    const line = `Lia;23/12/2008;;01/02/2024;Carla;Mãe;;${EMAIL}`;
+    expect(rowText(render(sheet([line], [], "2026-12-22")), 2)).toContain("Responsável: Carla");
+    expect(marks(render(sheet([line], [], "2026-12-23")), 2)).toHaveLength(1);
+  });
+
+  describe("depois de importar", () => {
+    const result = (data: ImportPreviewData, results = data.preview) =>
+      renderToStaticMarkup(
+        createElement(Result, {
+          slug: "demo",
+          data,
+          imported: { rows: data.rows, preview: results, counts: importCounts(results) },
+          studentsHref: "/app/demo/students",
+          linksPlans: true,
+          approvesBelts: true,
+          onRestart: () => {},
+        }),
+      );
+    const step = (html: string) => block(html, 'data-import-next-step="guardians"', "li");
+
+    it("a linha conta no passado, e Próximos passos começa por quem ficou com outra pessoa", () => {
+      const html = result(sheet([LIA, DAVI]));
+      expect(rowText(html, 3)).toContain("Responsável: Carla Prado (pai), (21) 99999-0001");
+      expect(marks(html, 3)).toEqual([
+        "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
+      ]);
+      expect(step(html)).toBe(
+        "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. Se não for a mesma pessoa, na ficha do aluno cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.",
+      );
+      expect(/data-import-next-step="(\w+)"/.exec(html)![1]).toBe("guardians");
+      // O aviso do alto é o de antes de importar.
+      expect(repeated(html)).toBeNull();
+    });
+
+    it("muitos: dez pelo nome e quantos faltam", () => {
+      const lines = Array.from({ length: 13 }, (_, i) => kid(`Aluno ${i + 1}`, `P${i}`));
+      expect(step(result(sheet(lines)))).toContain(
+        "12 alunos ficaram com um responsável de outro nome, porque o e-mail era o mesmo: Aluno 2, Aluno 3, Aluno 4, Aluno 5, Aluno 6, Aluno 7, Aluno 8, Aluno 9, Aluno 10, Aluno 11 e mais 2. Se não for a mesma pessoa, na ficha de cada aluno cadastre",
+      );
+    });
+
+    it("só outro telefone não é outro responsável", () => {
+      const html = result(sheet([LIA, kid("Theo", "Carla Prado", "Mãe", "(21) 98888-0002")]));
+      expect(step(html)).toBeNull();
+      expect(marks(html, 3)).toEqual([
+        "O telefone (21) 98888-0002 não entrou: valeu o da linha 2.",
+      ]);
+    });
+
+    it("vale o que foi gravado: quem acabou não entrando não conta", () => {
+      const data = sheet([LIA, DAVI]);
+      // Outra pessoa cadastrou a Lia entre a prévia e a gravação: a ficha do responsável é a do Jorge.
+      const [lia, davi] = data.preview as [ImportPreviewRow, ImportPreviewRow];
+      const html = result(data, [
+        { ...lia, outcome: "duplicate", errorKey: "import_duplicate_existing" },
+        davi,
+      ]);
+      expect(step(html)).toBeNull();
+      expect(rowText(html, 3)).toContain("Responsável: Jorge Rocha (pai), (21) 98888-0002");
+      expect(marks(html, 3)).toEqual([]);
+    });
   });
 });

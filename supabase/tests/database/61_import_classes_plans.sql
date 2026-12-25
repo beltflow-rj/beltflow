@@ -9,10 +9,12 @@
 --   H. a mesma pessoa mais de uma vez na planilha;
 --   I. tudo ou nada, e o que fica no registro da importação;
 --   J. quem nasce afastado não conta em nenhum número de Resultados;
---   K. o "hoje" é o da academia.
+--   K. o "hoje" é o da academia;
+--   L. dois responsáveis com o mesmo e-mail: quem fica na ficha de cada aluno (Sprint 16). A prévia do app copia
+--      esta regra em src/lib/import/guardians.ts: se ela mudar aqui, muda lá.
 -- As datas são relativas ao dia de hoje da academia: o teste não envelhece.
 begin;
-select plan(180);
+select plan(204);
 
 -- =========================================================================================
 -- Cenário (superusuário) -------------------------------------------------------------------
@@ -617,6 +619,62 @@ select is((select line from pg_temp.send('T', jsonb_build_array(pg_temp.line('Ho
 reset role;
 select results_eq($$ select e.starts_on, u.starts_on from public.students s join public.class_enrollments e on e.student_id = s.id join public.student_subscriptions u on u.student_id = s.id
     where s.academy_id = pg_temp.id('T') $$, $$ values (pg_temp.d('local'), pg_temp.d('local')) $$, 'K3: a turma e o plano começam no dia de lá');
+
+-- =========================================================================================
+-- L. Dois responsáveis com o mesmo e-mail --------------------------------------------------
+-- =========================================================================================
+-- Duas fichas de A com um e-mail só: fica a mais antiga. Na mesma data, a de menor id. A de B é de outra academia.
+insert into public.guardians (id, academy_id, full_name, email, phone, created_at) values
+  ('00000000-0000-4000-8000-000000000001', pg_temp.id('A'), 'Ficha Nova', 'ficha@exemplo.test', '2030000001', '2026-02-01'),
+  ('00000000-0000-4000-8000-000000000002', pg_temp.id('A'), 'Ficha Antiga', 'ficha@exemplo.test', '2030000002', '2026-01-01'),
+  ('00000000-0000-4000-8000-000000000004', pg_temp.id('A'), 'Empate Maior', 'empate@exemplo.test', '2030000004', '2026-01-01'),
+  ('00000000-0000-4000-8000-000000000003', pg_temp.id('A'), 'Empate Menor', 'empate@exemplo.test', null, '2026-01-01'),
+  ('00000000-0000-4000-8000-000000000005', pg_temp.id('B'), 'Ficha De B', 'familia@exemplo.test', '2030000005', '2020-01-01');
+create function pg_temp.with_guardian(p_name text, p_email text, p_phone text, p_relationship text) returns jsonb language sql stable as $$
+  select pg_temp.kid() || jsonb_build_object('guardian_full_name', p_name, 'guardian_email', p_email, 'guardian_phone', p_phone,
+                                             'guardian_relationship', p_relationship) $$;
+-- O responsável na ficha do aluno: nome, telefone, parentesco e se é legal.
+create function pg_temp.guardian_of(p_name text) returns text language sql stable security definer as $$
+  select coalesce((select concat_ws(' | ', g.full_name, coalesce(g.phone, 'sem telefone'), l.relationship, case when l.is_legal_guardian then 'legal' end)
+    from public.students s join public.student_guardians l on l.student_id = s.id join public.guardians g on g.id = l.guardian_id
+    where s.academy_id = pg_temp.id('A') and s.full_name = p_name), 'ninguém') $$;
+insert into cases values
+  ('L', 1, 'Data Ruim', pg_temp.line('Data Ruim', pg_temp.with_guardian('Do Erro', 'familia@exemplo.test', '20977770001', 'mother'), '{"birth_date": "2017-02-31"}'),
+   'error import_birth_date_invalid', 'ninguém', 'a linha com erro não conta como a primeira'),
+  ('L', 2, 'Criança Com Mãe', pg_temp.line('Criança Com Mãe', pg_temp.with_guardian('Da Repetida', 'familia@exemplo.test', '20977770002', 'mother')),
+   'duplicate import_duplicate_existing', 'Responsável Fictício | sem telefone | mother | legal', 'nem a de quem já está cadastrado'),
+  ('L', 3, 'Adulto Com Responsável', pg_temp.line('Adulto Com Responsável', pg_temp.with_guardian('Do Adulto', 'familia@exemplo.test', '20977770003', 'mother'), '{"birth_date": "1990-01-01"}'),
+   'create', 'ninguém', 'nem a do adulto, que entra sem o responsável'),
+  ('L', 4, 'Lia Prado', pg_temp.line('Lia Prado', pg_temp.with_guardian('Carla Prado', 'familia@exemplo.test', '20999990001', 'mother')),
+   'create', 'Carla Prado | 20999990001 | mother | legal', 'fica o primeiro que cria um menor'),
+  ('L', 5, 'Davi Rocha', pg_temp.line('Davi Rocha', pg_temp.with_guardian('Jorge Rocha', E' FAMILIA\u200b@Exemplo.test ', '20988880002', 'father')),
+   'create', 'Carla Prado | 20999990001 | father | legal', 'o outro nome não entra, o parentesco é o da linha, e nada avisa'),
+  ('L', 6, 'Theo Lima', pg_temp.line('Theo Lima', pg_temp.with_guardian('Rita Lima', 'rita@exemplo.test', null, 'mother')),
+   'create', 'Rita Lima | sem telefone | mother | legal', 'o primeiro sem telefone'),
+  ('L', 7, 'Nina Lima', pg_temp.line('Nina Lima', pg_temp.with_guardian('RITA  LIMA', 'rita@exemplo.test', '20966660004', 'mother')),
+   'create', 'Rita Lima | sem telefone | mother | legal', 'não ganha o telefone do segundo'),
+  ('L', 8, 'Neto Um', pg_temp.line('Neto Um', pg_temp.with_guardian('Outro Nome', 'ficha@exemplo.test', '20955550005', 'mother')),
+   'create import_guardian_existing', 'Ficha Antiga | 2030000002 | mother | legal', 'quem já tem ficha ganha da planilha: a mais antiga'),
+  ('L', 9, 'Neto Dois', pg_temp.line('Neto Dois', pg_temp.with_guardian('Outra Avó', 'ficha@exemplo.test', null, 'grandparent')),
+   'create_inactive_minor import_guardian_not_legal', 'Ficha Antiga | 2030000002 | grandparent', 'com a avó também, e aí o banco nem diz que a ficha já existia'),
+  ('L', 10, 'Neto Três', pg_temp.line('Neto Três', pg_temp.with_guardian('Outro Nome', 'empate@exemplo.test', '20955550006', 'father')),
+   'create import_guardian_existing', 'Empate Menor | sem telefone | father | legal', 'na mesma data, a de menor id'),
+  ('L', 11, 'Lia Prado', pg_temp.line('Lia Prado', pg_temp.with_guardian('Da Repetida', 'familia@exemplo.test', '20977770004', 'mother')),
+   'duplicate import_duplicate_in_file', 'Carla Prado | 20999990001 | mother | legal', 'a repetida na planilha não muda nada');
+select pg_temp.new_hour();
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+insert into got select 'L prévia', * from pg_temp.send('A', pg_temp.sheet('L'), false);
+select is((select g.line from got g where g.step = 'L prévia' and g.n = c.n), c.line, 'L1.' || c.n || ': prévia: ' || c.why) from cases c where c.part = 'L' order by c.n;
+insert into got select 'L gravação', * from pg_temp.send('A', pg_temp.sheet('L'), true);
+select results_eq($$ select g.n, g.line from got g where g.step = 'L gravação' order by 1 $$,
+  $$ select g.n, g.line || case when g.line like 'create%' then ' id' else '' end from got g where g.step = 'L prévia' order by 1 $$, 'L2: a gravação diz o mesmo que a prévia');
+select is(pg_temp.guardian_of(c.who), c.after, 'L3.' || c.n || ': ficha: ' || c.why) from cases c where c.part = 'L' order by c.n;
+reset role;
+select results_eq($$ select g.email, g.full_name, g.phone from public.guardians g where g.academy_id = pg_temp.id('A')
+    and g.email in ('familia@exemplo.test', 'rita@exemplo.test', 'ficha@exemplo.test', 'empate@exemplo.test') order by 1, 2 $$,
+  $$ values ('empate@exemplo.test', 'Empate Maior', '2030000004'), ('empate@exemplo.test', 'Empate Menor', null), ('familia@exemplo.test', 'Carla Prado', '20999990001'),
+            ('ficha@exemplo.test', 'Ficha Antiga', '2030000002'), ('ficha@exemplo.test', 'Ficha Nova', '2030000001'), ('rita@exemplo.test', 'Rita Lima', null) $$,
+  'L4: uma ficha nova por e-mail, e as que já existiam não mudam: os outros nomes e telefones não ficam em lugar nenhum');
 
 select * from finish();
 rollback;

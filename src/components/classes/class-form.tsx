@@ -308,6 +308,10 @@ export function ClassForm({
           Cada horário vira uma aula na tela Frequência, no horário local da academia.
           {mode === "edit" ? " Mudar a grade não altera as aulas que já aconteceram." : null}
         </p>
+        <p className="text-muted-foreground -mt-1 text-sm">
+          Quem está na turma leva falta em toda aula dela. Se os alunos se dividem por dia ou
+          horário, faça uma turma para cada grupo.
+        </p>
 
         {fields.length === 0 ? (
           <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">

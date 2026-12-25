@@ -14,6 +14,7 @@ import {
   IMPORT_FILE_TOO_LARGE,
   IMPORT_FILE_TYPE,
   IMPORT_FORBIDDEN,
+  IMPORT_GUARDIANS_UNAVAILABLE,
   IMPORT_INVALID,
   IMPORT_LINKS_REQUIRED,
   IMPORT_LINKS_UNAVAILABLE,
@@ -41,7 +42,11 @@ import { requireAcademy } from "@/lib/data/academies";
 import { listClassOptions } from "@/lib/data/classes";
 import { getFinanceSettings, listPlans } from "@/lib/data/finance";
 import { getBeltSystems } from "@/lib/data/graduation";
-import { commitStudentImport, previewStudentImport } from "@/lib/data/student-import";
+import {
+  commitStudentImport,
+  listKnownGuardians,
+  previewStudentImport,
+} from "@/lib/data/student-import";
 import { undoStudentImport } from "@/lib/data/student-import-undo";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR } from "@/lib/errors";
@@ -49,6 +54,7 @@ import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState } from "@/lib/forms";
 import { graduationPath, startingBeltsPath } from "@/lib/graduation/paths";
 import { CSV_MAX_BYTES, CsvError, decodeCsvBytes, parseCsv } from "@/lib/import/csv";
+import { guardianEmails, type KnownGuardian } from "@/lib/import/guardians";
 import {
   applyLinks,
   hasUnknownLinks,
@@ -80,6 +86,7 @@ import {
 import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
 import { uuidSchema } from "@/lib/validations/schemas";
 import { can } from "@/lib/permissions/roles";
+import { emptySection, loadSection } from "@/lib/sections";
 import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 
 // Sprint 10a — Server Actions da importação de alunos (plano, seção 3; contrato 10a, seção 2).
@@ -92,6 +99,9 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 // Sprint 10d (contrato 10d, seção 5): a planilha também traz turma e plano, pelo nome. As listas da
 // academia são lidas aqui, a de planos só para quem liga alunos a planos (can.manageFinance): para o
 // administrador ela nem é lida, e um plano mandado à força é recusado aqui e no banco.
+//
+// Sprint 16: a prévia também lê quem já é responsável na academia com um e-mail da planilha. Sem essa
+// leitura não há prévia: ela mostraria um responsável que não vai para a ficha.
 //
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
@@ -135,6 +145,8 @@ export type ImportPreviewData = {
   plansFrom: string | null;
   /** As colunas da planilha que não entram em lugar nenhum (na prévia). */
   unused: string[];
+  /** Quem já tem ficha na academia com um e-mail de responsável da planilha (importEmails). */
+  knownGuardians: KnownGuardian[];
   preview: ImportPreviewRow[];
   counts: ImportCounts;
 };
@@ -245,6 +257,7 @@ export async function previewStudentImportAction(
     links: null as ImportLinks | null,
     plansFrom: null as string | null,
     unused: [] as string[],
+    knownGuardians: [] as KnownGuardian[],
     preview: [] as ImportPreviewRow[],
     counts: importCounts([]),
   };
@@ -352,6 +365,12 @@ export async function previewStudentImportAction(
   const result = await previewStudentImport(academy.id, rows, DATA_NOTICE_VERSION, plansFrom);
   if (!result.ok) return { status: "error", message: result.message };
   const preview = annotateDuplicates(rows, result.rows);
+  // O mesmo e-mail é a mesma pessoa: sem saber quem já tem ficha, a prévia mostraria o responsável errado.
+  const emails = guardianEmails(rows, preview, today);
+  const known = await (emails.size > 0
+    ? loadSection(listKnownGuardians(academy.id, emails))
+    : emptySection<KnownGuardian[]>([]));
+  if (!known.ok) return { status: "error", message: IMPORT_GUARDIANS_UNAVAILABLE };
   return {
     status: "success",
     data: {
@@ -366,6 +385,7 @@ export async function previewStudentImportAction(
       links,
       plansFrom,
       unused,
+      knownGuardians: known.value,
       preview,
       counts: importCounts(preview),
     },
