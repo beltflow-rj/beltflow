@@ -83,6 +83,14 @@ beforeEach(async () => {
     },
   });
   reply = { status: "success", message: RESTED, data: { until: "2026-12-28" } };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  (doc as { querySelector?: unknown }).querySelector = () => null;
   const el = doc.createElement("div");
   doc.body.appendChild(el);
   box = el as never;
@@ -106,6 +114,15 @@ it("com o cartão na tela, a resposta fica nele; quando ele sai, no painel, com 
   expect(panel()?.textContent).toContain(RESTED);
   await click("Fechar");
   expect(panel()).toBeUndefined();
+});
+
+it("a pergunta e o outro prazo começam no primeiro campo visível, e não no escondido", async () => {
+  const focused = () => (doc.activeElement as { localName: string; type?: string }) ?? {};
+  expect(focused().localName).toBe("button");
+  await submit();
+  await show([]);
+  await click("Escolher outro prazo");
+  expect([focused().localName, focused().type]).toEqual(["input", "radio"]);
 });
 
 it("outro prazo sai dali mesmo, e a frase passa a ser a dele", async () => {

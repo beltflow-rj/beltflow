@@ -34,6 +34,7 @@ import {
 } from "@/lib/actions/domain";
 import { addDaysIso } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { getAlert } from "@/lib/data/actions";
 import { getAcademySettings } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
@@ -77,14 +78,29 @@ async function rpc(name: string, args: Record<string, unknown>) {
 const restText = (until: string) =>
   `O aviso volta em ${formatDateBR(until).slice(0, 5)} se nada mudar.`;
 
+/** Até quando o aviso já estava guardado; null se não estava, ou se não deu para ler. Registrar o contato apaga isso. */
+async function keptUntil(academyId: string, alertId: string): Promise<string | null> {
+  try {
+    return (await getAlert(academyId, alertId))?.snoozedUntil ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Guarda o aviso já respondido por ANSWERED_REST_DAYS, no dia da academia, e devolve até quando; null se não deu.
+ * Guarda o aviso já respondido por ANSWERED_REST_DAYS, no dia da academia, e devolve até quando; null se não deu. O
+ * prazo maior, que a pessoa tinha escolhido (`kept`), fica.
  * Nunca lança: o contato já está gravado, e um erro aqui faria a pessoa registrar o mesmo contato de novo.
  */
-async function restAnswered(academyId: string, alertId: string): Promise<string | null> {
+async function restAnswered(
+  academyId: string,
+  alertId: string,
+  kept: string | null,
+): Promise<string | null> {
   try {
     const { timezone } = await getAcademySettings(academyId);
-    const until = addDaysIso(todayIn(timezone), ANSWERED_REST_DAYS);
+    const rest = addDaysIso(todayIn(timezone), ANSWERED_REST_DAYS);
+    const until = kept && kept > rest ? kept : rest;
     const { error } = await rpc("snooze_alert", {
       p_academy_id: academyId,
       p_alert_id: alertId,
@@ -114,6 +130,7 @@ export async function actOnAlertAction(
   const parsed = actOnAlertSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values);
 
+  const kept = await keptUntil(academy.id, id);
   const { error } = await rpc("act_on_alert", {
     p_academy_id: academy.id,
     p_alert_id: id,
@@ -123,7 +140,7 @@ export async function actOnAlertAction(
   });
   if (error) return { status: "error", message: translateDbError(error), values };
 
-  const until = await restAnswered(academy.id, id);
+  const until = await restAnswered(academy.id, id, kept);
   revalidateAlerts(academy.slug, id);
   if (!until) return { status: "success", message: CONTACT_NOT_RESTED };
   return {

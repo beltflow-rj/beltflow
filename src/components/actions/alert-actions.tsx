@@ -338,11 +338,14 @@ export function AlertActions(props: AlertActionsProps) {
   );
 }
 
+/** O campo escondido (canal, prazo) não recebe foco: o teclado caía no começo da página. */
+const FIRST_FIELD = 'input:not([type="hidden"]), button, textarea';
+
 /** Foco no primeiro controle quando a parte abre (teclado e leitor de tela seguem junto). */
 function useFocusFirst<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("input, button, textarea")?.focus();
+    ref.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
   }, []);
   return ref;
 }

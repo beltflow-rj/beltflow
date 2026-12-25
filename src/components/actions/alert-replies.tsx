@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { SnoozeForm } from "./alert-actions";
 import { type AlertReport, AlertReportContext } from "./alert-report";
 
+/** A margem do painel até o pé da tela, e um respiro acima dele. */
+const ROOM_AROUND = 24;
+
 /** A última resposta, só quando o cartão dela já saiu da tela. */
 export function goneAlertReply(
   last: AlertReport | null,
@@ -34,7 +37,15 @@ export function AlertReplies({
 }) {
   const [last, setLast] = useState<AlertReport | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const shownIds = useRef(present);
+  /** Os cartões que vinham depois do respondido: ao fechar, o foco vai para o primeiro que ainda está na tela. */
+  const after = useRef<readonly string[]>([]);
+  useEffect(() => {
+    shownIds.current = present;
+  }, [present]);
   const report = useCallback((next: AlertReport) => {
+    const at = shownIds.current.indexOf(next.id);
+    if (at >= 0) after.current = shownIds.current.slice(at + 1);
     setLast(next);
     setChoosing(false);
   }, []);
@@ -43,6 +54,36 @@ export function AlertReplies({
   useEffect(() => {
     if (shown) focusReply(ref.current);
   }, [shown]);
+  // Preso ao pé, o painel cobriria os botões do último aviso: com ele aberto, a página ganha folga do tamanho dele.
+  const open = shown !== null;
+  useEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    const page = document.body.style;
+    const root = document.documentElement.style;
+    const observer = new ResizeObserver(() => {
+      const room = `${Math.ceil(panel.getBoundingClientRect().height) + ROOM_AROUND}px`;
+      page.paddingBottom = room;
+      // O que recebe o foco pelo teclado também para acima dele.
+      root.scrollPaddingBottom = room;
+    });
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+      page.paddingBottom = "";
+      root.scrollPaddingBottom = "";
+    };
+  }, [open]);
+  const close = () => {
+    const next = after.current.find((id) => present.includes(id));
+    flushSync(() => setLast(null));
+    const target =
+      (next && document.querySelector<HTMLElement>(`[data-alert-id="${next}"]`)) ||
+      document.querySelector<HTMLElement>("main h1");
+    if (!target) return;
+    target.tabIndex = -1;
+    target.focus();
+  };
 
   return (
     <AlertReportContext value={report}>
@@ -61,7 +102,7 @@ export function AlertReplies({
               variant="ghost"
               size="icon"
               className="text-muted-foreground -my-2 -mr-2 size-11 rounded-full"
-              onClick={() => setLast(null)}
+              onClick={close}
             >
               <X aria-hidden />
               <span className="sr-only">Fechar</span>

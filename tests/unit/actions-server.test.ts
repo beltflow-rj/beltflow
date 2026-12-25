@@ -159,7 +159,11 @@ describe("actOnAlertAction", () => {
         idle,
         form({ channel: "in_person", outcome: "reached" }),
       );
-      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["act_on_alert", "snooze_alert"]);
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+        "get_alert",
+        "act_on_alert",
+        "snooze_alert",
+      ]);
     },
   );
 });
@@ -182,7 +186,7 @@ describe("aviso respondido descansa 3 dias (Sprint 18, S1)", () => {
       message: "Contato registrado. O aviso volta em 28/12 se nada mudar.",
       data: { until: "2026-12-28" },
     });
-    expect(mocks.rpc.mock.calls[1]).toEqual([
+    expect(mocks.rpc.mock.calls[2]).toEqual([
       "snooze_alert",
       { p_academy_id: ACADEMY.id, p_alert_id: ALERT, p_until: "2026-12-28" },
     ]);
@@ -196,7 +200,34 @@ describe("aviso respondido descansa 3 dias (Sprint 18, S1)", () => {
   it("o contato recusado não guarda nada", async () => {
     mocks.only.act_on_alert = { data: null, error: { message: "alert_closed" } };
     expect((await answer()).status).toBe("error");
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["get_alert", "act_on_alert"]);
+  });
+
+  it("guardado por mais tempo, o contato não encurta o prazo; por menos, vale 3 dias", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-25T15:00:00Z"));
+    const keep = (snoozed_until: string | null) => {
+      const row = {
+        ...{ id: ALERT, kind: "absence_short", status: "snoozed", subject_type: "student" },
+        ...{ subject_id: STUDENT, opened_at: "2026-12-20T12:00:00+00:00", snoozed_until },
+      };
+      mocks.only.get_alert = { data: [row], error: null };
+    };
+    keep("2027-01-10");
+    expect(await answer()).toEqual({
+      status: "success",
+      message: "Contato registrado. O aviso volta em 10/01 se nada mudar.",
+      data: { until: "2027-01-10" },
+    });
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      "snooze_alert",
+      expect.objectContaining({ p_until: "2027-01-10" }),
+    );
+    keep("2026-12-26");
+    expect((await answer()).data).toEqual({ until: "2026-12-28" });
+    // Não deu para ler o prazo de antes: o contato entra do mesmo jeito.
+    mocks.only.get_alert = "lost";
+    expect((await answer()).data).toEqual({ until: "2026-12-28" });
   });
 
   it.each([
