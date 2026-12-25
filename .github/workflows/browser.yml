@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Um envio novo interrompe a rodada do anterior, mesmo que já não peça a suíte. Uma etiqueta qualquer também abre uma
+# rodada, que não testa nada: num grupo só dela, não interrompe quem está testando.
+concurrency:
+  group: browser-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'browser-tests' && github.run_id || 'suite' }}
+  cancel-in-progress: true
+
 jobs:
   plan:
     name: Browser tests needed?
@@ -37,11 +43,6 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Um envio novo interrompe a rodada do anterior. Uma etiqueta qualquer também abre uma rodada, que não testa nada:
-    # com a resposta no nome do grupo, ela não interrompe quem está testando.
-    concurrency:
-      group: browser-${{ github.ref }}-${{ matrix.name }}-${{ needs.plan.outputs.run }}
-      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:

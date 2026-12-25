@@ -605,9 +605,15 @@ describe("os arquivos de .github/workflows", () => {
     const { head } = job(browser, "browser");
     expect(head).toContain("needs: plan\n");
     expect(head).toContain("if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}\n");
-    // Uma etiqueta qualquer não pode interromper a rodada que está testando.
-    const group = "browser-${{ github.ref }}-${{ matrix.name }}-${{ needs.plan.outputs.run }}";
-    expect(browser.match(/^ *group: .*$/gm)).toEqual([`      group: ${group}`]);
+  });
+
+  it("um envio novo interrompe a suíte do anterior, e uma etiqueta qualquer não", () => {
+    const other = `github.event.action == 'labeled' && github.event.label.name != '${BROWSER_LABEL}'`;
+    const group = `browser-\${{ github.ref }}-\${{ ${other} && github.run_id || 'suite' }}`;
+    // No trabalho, o grupo só valeria depois do "plan", e o envio velho poderia cancelar o novo.
+    expect(browser.match(/^ *concurrency:\n.*\n.*$/gm)).toEqual([
+      `concurrency:\n  group: ${group}\n  cancel-in-progress: true`,
+    ]);
   });
 
   it("todo trabalho tem limite de tempo: travado, gastaria 6 horas da cota", () => {
