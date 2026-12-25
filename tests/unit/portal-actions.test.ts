@@ -372,17 +372,22 @@ describe("aceitar o convite do portal", () => {
     ).rejects.toThrow(`NEXT_REDIRECT /login?next=${encodeURIComponent(`/invite/portal/${TOKEN}`)}`);
   });
 
-  it("e-mail de outra conta: a recusa do banco chega traduzida", async () => {
-    mocks.rpcResult = { data: null, error: { message: "portal_invitation_email_mismatch" } };
-    const result = await actions.acceptPortalInvitationAction(
-      TOKEN,
-      idle,
-      acceptForm("on", PORTAL_TERMS_VERSION),
-    );
-    expect(result).toEqual({
+  it("e-mail de outra conta: a recusa chega traduzida, e a tela sabe oferecer a troca de conta", async () => {
+    const refused = async (message: string) => {
+      mocks.rpcResult = { data: null, error: { message } };
+      return actions.acceptPortalInvitationAction(
+        TOKEN,
+        idle,
+        acceptForm("on", PORTAL_TERMS_VERSION),
+      );
+    };
+    expect(await refused("portal_invitation_email_mismatch")).toEqual({
       status: "error",
       message: translateDbError({ message: "portal_invitation_email_mismatch" }),
+      data: { otherAccount: true },
     });
+    // Nas outras recusas, outra conta não resolve.
+    expect((await refused("portal_invitation_closed")).data).toBeUndefined();
   });
 
   it("slug fora do formato na resposta: vai à entrada do portal", async () => {

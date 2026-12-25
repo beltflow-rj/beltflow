@@ -475,6 +475,9 @@ export async function replacePortalLinkAction(
   return { status: "success", message: CREATED_TEXT, data: result.link };
 }
 
+/** Por que o aceite não valeu, quando a tela tem o que oferecer: sair e entrar com a conta do convite. */
+export type PortalAcceptRefusal = { otherAccount: true };
+
 /**
  * Aceite do convite do portal (/invite/portal/[token]). Exige a conta (anônimo vai ao login e
  * volta para o convite); a pessoa marca que leu os termos, e a versão registrada é a que a tela
@@ -483,9 +486,9 @@ export async function replacePortalLinkAction(
  */
 export async function acceptPortalInvitationAction(
   token: string,
-  _prev: ActionState,
+  _prev: ActionState<unknown>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<PortalAcceptRefusal>> {
   const parsedToken = readInvitationToken(token);
   if (!parsedToken) return { status: "error", message: "Convite inválido." };
   const user = await requireUser(`/invite/portal/${parsedToken}`);
@@ -509,7 +512,15 @@ export async function acceptPortalInvitationAction(
     p_token: parsedToken,
     p_terms_version: terms.data.version,
   });
-  if (error) return { status: "error", message: translateDbError(error), values: name.values };
+  if (error)
+    return {
+      status: "error",
+      message: translateDbError(error),
+      values: name.values,
+      ...(error.message === "portal_invitation_email_mismatch"
+        ? { data: { otherAccount: true } }
+        : {}),
+    };
   await saveAccountName(user, name.name);
 
   // Sempre a entrada do portal, que decide pelo que a conta vê agora (portal_contexts): o aluno
