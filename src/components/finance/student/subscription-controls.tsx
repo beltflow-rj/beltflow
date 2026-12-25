@@ -40,6 +40,8 @@ type CurrentPlan = {
   id: string;
   planName: string;
   startsOn: string;
+  /** Gera mensalidade para este aluno: não é bolsa, o desconto não zera, e ele não está arquivado. */
+  charges: boolean;
   discountKind: DiscountKind;
   discountValue: number | null;
   dueDay: number | null;
@@ -492,8 +494,14 @@ function EndForm({
         errors={error?.fieldErrors?.endsOn}
       />
       <p id={descriptionId} className="text-sm">
-        O mês desse dia é cobrado inteiro; depois dele, o aluno não recebe mensalidade nova. As já
-        geradas continuam; não dá para encerrar antes de um mês que já tem mensalidade.
+        {current.charges ? (
+          <>
+            O mês desse dia é cobrado inteiro; depois dele, o aluno não recebe mensalidade nova. As
+            já geradas continuam; não dá para encerrar antes de um mês que já tem mensalidade.
+          </>
+        ) : (
+          "Depois desse dia, o plano não vale mais."
+        )}
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton

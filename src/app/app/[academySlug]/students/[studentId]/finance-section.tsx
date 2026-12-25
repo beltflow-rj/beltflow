@@ -386,6 +386,7 @@ export function FinanceSection({
                     id: current.id,
                     planName: current.planName,
                     startsOn: current.startsOn,
+                    charges: current.expectedAmountCents > 0 && !finance.studentArchived,
                     discountKind: current.discountKind,
                     discountValue: current.discountValue,
                     dueDay: current.dueDay,

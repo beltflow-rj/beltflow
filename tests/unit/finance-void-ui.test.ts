@@ -568,9 +568,12 @@ describe("Corrigir último dia", () => {
 });
 
 describe("formulário de encerrar", () => {
-  const endForm = (over: Partial<StudentSubscription> = {}) => {
+  const endForm = (
+    over: Partial<StudentSubscription> = {},
+    finance: Partial<StudentFinance> = {},
+  ) => {
     opened.current = "end";
-    const html = formOf(render({ current: plan(over) }), "Encerrar plano");
+    const html = formOf(render({ current: plan(over), ...finance }), "Encerrar plano");
     return { html, input: html.match(/<input[^>]*name="endsOn"[^>]*>/)?.[0] };
   };
 
@@ -581,6 +584,12 @@ describe("formulário de encerrar", () => {
     // Já começou: mesmo sem mensalidade, quem encerra não é mandado para "Anular ligação".
     expect(text(html)).toContain("começou em 01/12/2026. O último dia conta.");
     expect(html).not.toContain("Anular ligação");
+  });
+
+  it("plano que não cobra nada dele: não fala em mês cobrado, ao lado de um aviso que diz o contrário", () => {
+    const free = { discountKind: "scholarship" as const, expectedAmountCents: 0 };
+    for (const { html } of [endForm(free), endForm({}, { studentArchived: true })])
+      expect(noticeOf(html)).toBe("Depois desse dia, o plano não vale mais.");
   });
 
   it("com o mês que vem já cobrado, o campo só aceita dele em diante", () => {
