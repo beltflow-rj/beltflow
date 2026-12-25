@@ -48,24 +48,52 @@ export async function createRollAcademy(id: string): Promise<RollAcademy> {
     }),
   );
   const ids: Partial<Record<RollName, string>> = {};
-  for (const name of ROLL_NAMES) {
-    ids[name] = ok(
-      await owner.rpc("create_student", {
-        p_academy_id: academy.academyId,
-        p_full_name: `${name} Sinal (fictício)`,
-        p_birth_date: "1995-05-20",
-        p_email: none,
-        p_phone: none,
-        p_status: "active",
-        p_enrolled_on: todayInAcademy(),
-        p_declared_belt: "white",
-        p_declared_degree: 0,
-        p_notice_version: "e2e-v1",
-      }),
-    );
-    ok(await owner.rpc("enroll_student", { p_class_id: classId, p_student_id: ids[name] }));
-  }
-  return { ...academy, owner, classId, ids: ids as Record<RollName, string> };
+  const roll = { ...academy, owner, classId };
+  for (const name of ROLL_NAMES) ids[name] = await enrollStudent(roll, name);
+  return { ...roll, ids: ids as Record<RollName, string> };
+}
+
+/** Cadastra um aluno e o matricula na turma, sem passar pela tela da chamada. Devolve o id dele. */
+export async function enrollStudent(
+  { owner, academyId, classId }: Pick<RollAcademy, "owner" | "academyId" | "classId">,
+  name: string,
+): Promise<string> {
+  const id = ok(
+    await owner.rpc("create_student", {
+      p_academy_id: academyId,
+      p_full_name: `${name} Sinal (fictício)`,
+      p_birth_date: "1995-05-20",
+      p_email: none,
+      p_phone: none,
+      p_status: "active",
+      p_enrolled_on: todayInAcademy(),
+      p_declared_belt: "white",
+      p_declared_degree: 0,
+      p_notice_version: "e2e-v1",
+    }),
+  );
+  ok(await owner.rpc("enroll_student", { p_class_id: classId, p_student_id: id }));
+  return id;
+}
+
+/** Tira o aluno das chamadas dos outros testes. */
+export async function archiveStudent({ owner }: RollAcademy, id: string) {
+  const { error } = await owner.rpc("set_student_archived", { p_student_id: id, p_archived: true });
+  expect(error, error?.message).toBeNull();
+}
+
+/** Muda a situação do aluno: inativo, ele sai das chamadas em que não tem marcação. */
+export async function setStudentStatus(
+  { owner, ids }: RollAcademy,
+  name: RollName,
+  status: "active" | "inactive",
+) {
+  const { error } = await owner.rpc("change_student_status", {
+    p_student_id: ids[name],
+    p_to: status,
+    p_reason: "Motivo fictício (E2E)",
+  });
+  expect(error, error?.message).toBeNull();
 }
 
 /** Abre a aula de hoje às `start` e devolve o id dela e o endereço da chamada. */

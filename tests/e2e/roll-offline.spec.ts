@@ -10,7 +10,9 @@ import {
 } from "./helpers";
 import { otherSession } from "./portal-helpers";
 import {
+  archiveStudent,
   createRollAcademy,
+  enrollStudent,
   markButton,
   markElsewhere,
   openRollToday,
@@ -20,6 +22,7 @@ import {
   type RollName,
   rollNetwork,
   rollRow,
+  setStudentStatus,
 } from "./roll-helpers";
 
 // Sprint 16, parte A — a chamada com o sinal ruim (docs/sprints/sprint-16/CONTRACT.md): o que ficou
@@ -40,6 +43,11 @@ const NEXT_READ_MS = 46_000;
 const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 /** A lista inteira cabe na tela: sem rolagem, o Chromium não disfarça as linhas que andam. */
 const TALL = { width: 375, height: 1_800 };
+/** O erro de um formulário sem resposta (forms.ts). */
+const UNANSWERED =
+  "Não recebemos a resposta do servidor. Confira a conexão e veja se já foi salvo antes de tentar de novo.";
+/** A turma inteira com a mesma marcação. */
+const everyone = (status: string) => Object.fromEntries(ROLL_NAMES.map((name) => [name, status]));
 
 test.describe("chamada com o sinal ruim", () => {
   let academy: RollAcademy;
@@ -48,13 +56,25 @@ test.describe("chamada com o sinal ruim", () => {
     academy = await createRollAcademy(`sinal-${uniqueSuffix()}`);
   });
 
+  /** Uma aula nova de hoje. */
+  const newRoll = () => openRollToday(academy, addMinutesHHMM("06:00", 5 * opened++));
+
   /** Uma aula nova de hoje, com a chamada aberta na tela por quem não é o dono. */
   async function openRoll(page: Page) {
-    const roll = await openRollToday(academy, addMinutesHHMM("06:00", 5 * opened++));
+    const roll = await newRoll();
     const network = await rollNetwork(page, roll.path);
     await signIn(page, academy.adminEmail, PASSWORD, { next: roll.path });
     await waitForHydration(markButton(page, "Ana", "Presente"));
+    // Ao abrir, a tela pede o relógio da aba por este mesmo caminho: as leituras contam a partir daqui.
+    await expect.poll(() => network.reads).toBeGreaterThan(0);
+    network.reads = 0;
     return { ...roll, network, recorded: () => recordedMarks(academy, roll.sessionId) };
+  }
+
+  /** Para o relógio da página: daqui em diante, ele só anda com runFor. */
+  async function freeze(page: Page) {
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 100);
   }
 
   /** Toca na marcação com a gravação falhando: a linha volta ao que o banco tem e diz o que ficou parado. */
@@ -138,7 +158,7 @@ test.describe("chamada com o sinal ruim", () => {
     await expect.poll(recorded).toEqual({ Ana: "present" });
   });
 
-  test("requisição presa: cortada em 20 segundos, a seguinte sai na hora e a presa sai de novo sozinha", async ({
+  test("requisição presa: cortada em 20 segundos; a tela lê o banco na hora e manda a presa e a que esperava atrás dela", async ({
     page,
   }) => {
     await page.clock.install();
@@ -153,15 +173,15 @@ test.describe("chamada com o sinal ruim", () => {
     const cut = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/marks"));
     await page.clock.fastForward(19_000);
     await expect(rollRow(page, "Ana").getByText("Salvando…")).toBeVisible();
+    expect(network.reads).toBe(0);
     await page.clock.fastForward(1_500);
     await cut;
-    await expect(rollRow(page, "Ana").getByText("Sem confirmação: Falta.")).toBeVisible();
-    await expect.poll(recorded).toEqual({ Bia: "present" });
-
-    await page.clock.fastForward(NEXT_READ_MS);
+    await expect.poll(recorded).toEqual({ Ana: "absent", Bia: "present" });
     await isPressed(page, "Ana", "Falta");
     await nothingParked(page);
-    await expect.poll(recorded).toEqual({ Ana: "absent", Bia: "present" });
+    // Nenhuma saiu às cegas: as duas, juntas, depois da leitura.
+    expect(network.reads).toBe(1);
+    expect(network.sent.map((marks) => marks.length)).toEqual([1, 2]);
 
     // A pessoa troca, e só então a presa chega ao servidor: o banco a ignora.
     await markButton(page, "Ana", "Presente").click();
@@ -179,11 +199,11 @@ test.describe("chamada com o sinal ruim", () => {
   }) => {
     await page.clock.install();
     const { network, recorded } = await openRoll(page);
+    // Os 3 segundos contam do toque na Ana.
+    await freeze(page);
     network.set("down");
     await park(page, "Ana", "Presente");
     network.set("up");
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
     // O sinal volta no meio dos toques: a tela nem lê, para as linhas não subirem debaixo do dedo.
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await page.clock.runFor(1_500);
@@ -315,8 +335,7 @@ test.describe("chamada com o sinal ruim", () => {
       await park(page, name, "Falta");
       await markElsewhere(academy, sessionId, name, "present");
     }
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     const before = await aim(page, "Davi", "Falta");
     network.set("up", "held");
     await page.clock.runFor(NEXT_READ_MS);
@@ -346,8 +365,7 @@ test.describe("chamada com o sinal ruim", () => {
     await park(page, "Bia", "Presente");
     network.set("up", "held");
     await page.getByRole("button", { name: "Tentar todas" }).click();
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     // Com pressa, ela toca de novo no botão que ainda lê: isso não adia nada.
     await page.getByRole("button", { name: "Tentar todas" }).click();
     // Depois, desce a lista e mira a Falta do Hugo, o último.
@@ -375,8 +393,7 @@ test.describe("chamada com o sinal ruim", () => {
     const { network, recorded } = await openRoll(page);
     network.set("down");
     for (const name of ["Ana", "Bia", "Caio"] as const) await park(page, name, "Presente");
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     const before = await aim(page, "Davi", "Falta");
     const summary = page.getByText(`3 marcações estão sem confirmação. ${WAITING}`);
     /** A tela lê, e o que estava parado sai sozinho e fica no ar. */
@@ -414,6 +431,653 @@ test.describe("chamada com o sinal ruim", () => {
     await expect.poll(async () => (await aim(page, "Davi", "Falta")).y).toBeLessThan(before.y);
   });
 
+  /** Onde está cada botão Falta. */
+  const spots = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('button[id^="roll-absent-"]')].map((button) => {
+        const { top, bottom } = button.getBoundingClientRect();
+        return { id: button.id, top, bottom };
+      }),
+    );
+  /** Um ponto à vista que era da Falta de um aluno e agora é da de outro. */
+  const strayed = (page: Page, before: Awaited<ReturnType<typeof spots>>) =>
+    page.evaluate((all) => {
+      for (const button of document.querySelectorAll('button[id^="roll-absent-"]')) {
+        const now = button.getBoundingClientRect();
+        for (const old of all) {
+          const top = Math.max(now.top, old.top);
+          const bottom = Math.min(now.bottom, old.bottom);
+          if (old.id === button.id || bottom - top < 6) continue;
+          const point = {
+            x: Math.round(now.left + now.width / 2),
+            y: Math.round((top + bottom) / 2),
+          };
+          const hit = document.elementFromPoint(point.x, point.y);
+          if (hit && button.contains(hit)) return point;
+        }
+      }
+      return null;
+    }, before);
+
+  test("Marcar todos presentes cai segundos depois: a lista não anda debaixo do dedo; quando ela anda, o toque que já vinha não conta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 375, height: 700 });
+    const { network, recorded } = await openRoll(page);
+    network.set("held", "up");
+    await page.getByRole("button", { name: "Marcar todos presentes" }).click();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await freeze(page);
+    // Ela desce a lista e mira a Falta da Elis, com a gravação ainda no ar.
+    await markButton(page, "Elis", "Falta").evaluate((button) =>
+      button.scrollIntoView({ block: "center" }),
+    );
+    await page.waitForTimeout(300);
+    await page.clock.runFor(6_000);
+    const before = await aim(page, "Elis", "Falta");
+    network.release("down");
+    await expect(markButton(page, "Elis", "Presente")).toHaveAttribute("aria-pressed", "false");
+    // Antes: cada linha ganhava o aviso aqui, e a Falta caía no aluno de cima.
+    expect(await aim(page, "Elis", "Falta")).toEqual(before);
+    await expect(rollRow(page, "Elis").getByText("Conferir", { exact: true })).toBeVisible();
+    network.set("up", "down");
+    await page.mouse.click(before.x, before.y);
+    await expect.poll(recorded).toEqual({ Elis: "absent" });
+
+    // Com a lista parada por 3 segundos, os avisos abrem, e as linhas andam uma vez.
+    await page.clock.runFor(2_900);
+    await nothingParked(page);
+    const points = await spots(page);
+    await page.clock.runFor(200);
+    await expect(page.getByText(`7 marcações estão sem confirmação. ${WAITING}`)).toHaveCount(1);
+    const stray = await strayed(page, points);
+    expect(stray, "nenhuma Falta foi parar no lugar da de outro aluno").not.toBeNull();
+    await page.mouse.click(stray!.x, stray!.y);
+    await page.waitForTimeout(300);
+    expect(await recorded()).toEqual({ Elis: "absent" });
+
+    // Um instante depois, o toque é de quem viu a lista nova.
+    await page.clock.runFor(700);
+    await markButton(page, "Hugo", "Falta").click();
+    await expect.poll(recorded).toEqual({ Elis: "absent", Hugo: "absent" });
+    network.set("up");
+    await page.clock.resume();
+    await page.clock.fastForward(NEXT_READ_MS);
+    await expect.poll(recorded).toEqual({ ...everyone("present"), Elis: "absent", Hugo: "absent" });
+  });
+
+  test("a página recarrega com marcações paradas, e o envio delas cai: a lista não anda debaixo do dedo", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize(TALL);
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    for (const name of ["Ana", "Bia", "Caio"] as const) await park(page, name, "Presente");
+    network.set("held", "up");
+    network.sent.length = 0;
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.reload();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await freeze(page);
+    await page.clock.runFor(4_000);
+    const before = await aim(page, "Bia", "Falta");
+    network.release("down");
+    await expect(rollRow(page, "Bia").getByText("Salvando…")).toHaveCount(0);
+    // Antes: os três avisos e o de cima da lista entravam aqui, e a Falta ia para a Ana.
+    expect(await aim(page, "Bia", "Falta")).toEqual(before);
+    network.set("up", "down");
+    await page.mouse.click(before.x, before.y);
+    await expect.poll(recorded).toEqual({ Bia: "absent" });
+  });
+
+  test("o aviso de outra chamada, em cima da lista, também espera ela parar para mudar de tamanho", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network } = await openRoll(page);
+    const second = await newRoll();
+    network.set("held");
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
+    await page.locator(`a[href$="${second.sessionId}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`${second.path}$`));
+    await expect(markButton(page, "Ana", "Falta")).toBeVisible();
+    await expect(page.getByText("ainda está sendo salva.")).toBeVisible();
+    await freeze(page);
+    await page.clock.runFor(5_000);
+    const before = await aim(page, "Ana", "Falta");
+    network.release("down");
+    await page.waitForTimeout(400);
+    // Antes: o aviso crescia aqui, e a lista descia uns 100 px.
+    expect(await aim(page, "Ana", "Falta")).toEqual(before);
+    await page.clock.runFor(3_100);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "está sem confirmação." }),
+    ).toBeVisible();
+    expect((await aim(page, "Ana", "Falta")).y).toBeGreaterThan(before.y);
+  });
+
+  /** A página abre, e o JavaScript só chega com `arrive`: a lista já está à vista, e ainda não responde. */
+  async function holdScripts(page: Page) {
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await arrived;
+      await route.continue().catch(() => {});
+    });
+    return { arrive: () => arrive() };
+  }
+
+  test("recarregar com o JavaScript demorando: o aviso das marcações de outra chamada espera a lista à vista parar", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize(TALL);
+    const { network } = await openRoll(page);
+    const second = await newRoll();
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    page.on("dialog", (dialog) => void dialog.accept());
+    const scripts = await holdScripts(page);
+    await page.goto(second.path, { waitUntil: "commit" });
+    await expect(markButton(page, "Ana", "Falta")).toBeVisible();
+    const before = await aim(page, "Ana", "Falta");
+    scripts.arrive();
+    await waitForHydration(markButton(page, "Ana", "Falta"));
+    await freeze(page);
+    // Antes: o aviso entrava aqui, em cima da lista que a pessoa já via, e ela descia 170 px.
+    await page.clock.runFor(2_000);
+    expect(await aim(page, "Ana", "Falta")).toEqual(before);
+    await page.clock.runFor(1_100);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Voltar para a chamada" }),
+    ).toBeVisible();
+    expect((await aim(page, "Ana", "Falta")).y).toBeGreaterThan(before.y);
+  });
+
+  test("recarregar com a marcação de uma aluna que inativaram: o aviso dela empurra a lista, e o toque que já vinha não conta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize(TALL);
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    await park(page, "Gina", "Presente");
+    await setStudentStatus(academy, "Gina", "inactive");
+    try {
+      network.set("up");
+      page.on("dialog", (dialog) => void dialog.accept());
+      const scripts = await holdScripts(page);
+      await page.reload({ waitUntil: "commit" });
+      await expect(markButton(page, "Bia", "Falta")).toBeVisible();
+      const points = await spots(page);
+      await freeze(page);
+      scripts.arrive();
+      await expect(
+        page.getByText("Um aluno saiu da lista no sistema. A sua marcação (Presente) não entrou."),
+      ).toBeVisible();
+      const stray = await strayed(page, points);
+      expect(stray, "nenhuma Falta foi parar no lugar da de outro aluno").not.toBeNull();
+      await page.mouse.click(stray!.x, stray!.y);
+      await page.waitForTimeout(300);
+      expect(await recorded()).toEqual({});
+      await page.clock.runFor(700);
+      await markButton(page, "Bia", "Falta").click();
+      await expect.poll(recorded).toEqual({ Bia: "absent" });
+    } finally {
+      await setStudentStatus(academy, "Gina", "active");
+    }
+  });
+
+  test("matriculam uma aluna no meio dos toques: a marcação de outra pessoa aparece já, e a linha nova, quando a lista para", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize(TALL);
+    const { recorded, sessionId } = await openRoll(page);
+    const id = await enrollStudent(academy, "Aline");
+    try {
+      await markElsewhere(academy, sessionId, "Bia", "absent");
+      await freeze(page);
+      const before = await aim(page, "Caio", "Falta");
+      await page.clock.runFor(NEXT_READ_MS);
+      await isPressed(page, "Bia", "Falta");
+      // Antes: a linha da Aline entrava aqui, e a Falta do Caio caía na Bia.
+      expect(await aim(page, "Caio", "Falta")).toEqual(before);
+      await page.mouse.click(before.x, before.y);
+      await expect.poll(recorded).toEqual({ Bia: "absent", Caio: "absent" });
+      const aline = page.getByText("Aline Sinal (fictício)");
+      await page.clock.runFor(2_900);
+      await expect(aline).toHaveCount(0);
+      await page.clock.runFor(200);
+      await expect(aline).toBeVisible();
+      expect((await aim(page, "Caio", "Falta")).y).toBeGreaterThan(before.y);
+    } finally {
+      await archiveStudent(academy, id);
+    }
+  });
+
+  test("inativam uma aluna com a marcação dela parada: a tela diz que ela não entrou, até a pessoa dispensar", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    await park(page, "Gina", "Presente");
+    await setStudentStatus(academy, "Gina", "inactive");
+    try {
+      network.set("up");
+      await page.clock.fastForward(NEXT_READ_MS);
+      const lost = page.getByText(
+        "Gina Sinal (fictício) saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+      );
+      // Antes: a linha sumia com a marcação, e o leitor de tela ouvia só "Marcação salva.".
+      await expect(lost).toBeVisible();
+      await expect(rollRow(page, "Gina")).toHaveCount(0);
+      expect(await recorded()).toEqual({ Ana: "present" });
+      const read = page.getByRole("button", { name: "Entendi" });
+      await expectTapTarget(read);
+      // Um toque que já vinha a caminho não dispensa o aviso que acabou de entrar.
+      await page.waitForTimeout(700);
+      await read.click();
+      await expect(lost).toHaveCount(0);
+    } finally {
+      await setStudentStatus(academy, "Gina", "active");
+    }
+  });
+
+  test("a marcação que esperava atrás de uma presa nunca saiu: ela não passa por cima da que outra pessoa fez nesse tempo", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, sessionId } = await openRoll(page);
+    network.set("stuck");
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await markButton(page, "Bia", "Falta").click();
+    await markButton(page, "Caio", "Presente").click();
+    await markElsewhere(academy, sessionId, "Bia", "present");
+    network.set("up");
+    await page.clock.fastForward(20_500);
+    // Antes: a Falta saía direto no corte da primeira, apagava o Presente, e a linha dizia "Salvo".
+    await expect(rollRow(page, "Bia")).toContainText(
+      `Sem confirmação: Falta. ${changedTo("Presente")}`,
+    );
+    await expect.poll(recorded).toEqual({ Ana: "present", Bia: "present", Caio: "present" });
+    expect(network.sent.slice(1).flat()).not.toContainEqual(
+      expect.objectContaining({ studentId: academy.ids.Bia }),
+    );
+  });
+
+  test("nem muda sozinha a chamada que outra pessoa fechou nesse tempo", async ({ page }) => {
+    await page.clock.install();
+    const { network, recorded, sessionId } = await openRoll(page);
+    network.set("stuck");
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await markButton(page, "Bia", "Presente").click();
+    const closed = await academy.owner.rpc("close_session", { p_session_id: sessionId });
+    expect(closed.error).toBeNull();
+    network.set("up");
+    await page.clock.fastForward(20_500);
+    await expect(page.getByText(`2 marcações estão sem confirmação. ${CLOSED}`)).toBeVisible();
+    // Antes: a Bia virava Presente na chamada fechada.
+    expect(network.sent).toHaveLength(1);
+    expect(await recorded()).toEqual(everyone("absent"));
+  });
+
+  test("Marcar todos presentes lê o banco antes: quem outra pessoa acabou de marcar fica como está; sem resposta, marca em 3 segundos", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const first = await openRoll(page);
+    await markElsewhere(academy, first.sessionId, "Bia", "excused");
+    await markElsewhere(academy, first.sessionId, "Caio", "absent");
+    const all = page.getByRole("button", { name: "Marcar todos presentes" });
+    await all.click();
+    // Antes: os dois viravam Presente, e ninguém ficava sabendo.
+    await expect
+      .poll(first.recorded)
+      .toEqual({ ...everyone("present"), Bia: "excused", Caio: "absent" });
+    await isPressed(page, "Bia", "Justificada");
+    await expect(page.getByText("Todos da lista têm marcação.")).toBeVisible();
+
+    const second = await newRoll();
+    const network = await rollNetwork(page, second.path);
+    await page.goto(second.path);
+    await waitForHydration(all);
+    network.set("up", "stuck");
+    await freeze(page);
+    await all.click();
+    await expect(all).toHaveAttribute("aria-busy", "true");
+    await page.clock.runFor(2_900);
+    expect(network.sent).toEqual([]);
+    await page.clock.runFor(200);
+    await expect.poll(() => recordedMarks(academy, second.sessionId)).toEqual(everyone("present"));
+  });
+
+  test("a internet volta com a confirmação de fechar aberta: Confirmar e fechar salva antes o que estava parado", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    await park(page, "Bia", "Presente");
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(
+      page.getByText(
+        "2 marcações estão sem confirmação. Para salvá-las, toque em Tentar todas, acima da lista.",
+      ),
+    ).toBeVisible();
+    network.set("up");
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(
+      page.getByRole("status").filter({
+        hasText: "Chamada fechada. 6 faltas registradas para quem ficou sem marcação.",
+      }),
+    ).toBeVisible();
+    // Antes: a Ana e a Bia, que treinaram, levavam falta.
+    expect(await recorded()).toEqual({ ...everyone("absent"), Ana: "present", Bia: "present" });
+  });
+
+  test("o banco responde, mas a gravação cai: a chamada só fecha sem as marcações no segundo toque, e o resultado diz quantas ficaram de fora", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, sessionId } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    await park(page, "Bia", "Presente");
+    const left = page.getByText(
+      "2 marcações estão sem confirmação. Para salvá-las, toque em Tentar todas, acima da lista.",
+    );
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(left).toBeVisible();
+    network.set("down", "up");
+    const confirm = page.getByRole("button", { name: "Confirmar e fechar" });
+    const sent = network.sent.length;
+    await confirm.click();
+    await expect.poll(() => network.sent.length).toBe(sent + 1);
+    await expect(confirm).toBeEnabled();
+    await expect(left).toBeFocused();
+    const status = async () =>
+      (await academy.owner.from("class_sessions").select("status").eq("id", sessionId).single())
+        .data?.status;
+    expect(await status()).toBe("open");
+
+    await confirm.click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    expect(await status()).toBe("closed");
+    // Antes: só o verde, com o aviso longe, no alto da página.
+    await expect(left).toBeVisible();
+    network.set("up");
+    await expect(page.getByText(CLOSED)).toBeVisible();
+    await page.getByRole("button", { name: "Tentar todas" }).click();
+    await expect.poll(recorded).toEqual({ ...everyone("absent"), Ana: "present", Bia: "present" });
+    await expect(left).toHaveCount(0);
+  });
+
+  test("Wi-Fi sem internet: Fechar chamada é cortado em 20 segundos, e a lista volta a andar", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { path } = await openRoll(page);
+    let stuck = true;
+    await page.route(
+      (url) => url.pathname === path || url.pathname === `${path}/close`,
+      (route) => {
+        if (stuck && route.request().method() === "POST") return;
+        return route.fallback();
+      },
+    );
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByText("Fechando…")).toBeVisible();
+    await expect(markButton(page, "Ana", "Presente")).toBeDisabled();
+    await page.clock.fastForward(20_500);
+    // Antes: "Fechando…" ficava ali por minutos, com o Voltar e a lista parados.
+    await expect(page.getByText(UNANSWERED)).toBeVisible();
+    await expect(markButton(page, "Ana", "Presente")).toBeEnabled();
+    // A internet volta para o que é novo: a tentativa seguinte não espera a presa.
+    stuck = false;
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    await expect(page.getByText("Fechada", { exact: true })).toBeVisible();
+  });
+
+  test("a internet cai logo depois de fechar: o resultado continua na tela, e ela se atualiza quando a internet volta", async ({
+    page,
+    context,
+  }) => {
+    const { path, recorded } = await openRoll(page);
+    await page.route(
+      (url) => url.pathname === `${path}/close`,
+      async (route) => {
+        const response = await route.fetch();
+        await context.setOffline(true);
+        await route.fulfill({ response });
+      },
+    );
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    const result = page.getByRole("status").filter({ hasText: "Chamada fechada. 8 faltas" });
+    await expect(result).toBeVisible();
+    expect(await recorded()).toEqual(everyone("absent"));
+    // Sem internet, buscar a página nova levaria à tela de erro do navegador.
+    await page.waitForTimeout(1_000);
+    await expect(result).toBeVisible();
+    await expect(page.getByText("Aberta", { exact: true })).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.getByText("Fechada", { exact: true })).toBeVisible();
+    await isPressed(page, "Ana", "Falta");
+    await expect(result).toBeVisible();
+  });
+
+  test("a chamada volta à tela com o Wi-Fi sem internet: o que ela pede sozinha ao abrir não segura Fechar chamada", async ({
+    page,
+  }) => {
+    const { recorded, path } = await openRoll(page);
+    let stuck = false;
+    await page.route("**/*", (route) => (stuck ? undefined : route.fallback()));
+    await page.getByRole("link", { name: "Ver turma", exact: true }).click();
+    await expect(page).toHaveURL(/\/classes\//);
+    await expect(page.getByRole("heading", { level: 1, name: "Adulto Noite" })).toBeVisible();
+    stuck = true;
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(markButton(page, "Ana", "Presente")).toBeVisible();
+    await page.waitForTimeout(500);
+    // A internet volta para o que é novo; o que a tela pediu ao abrir continua preso.
+    stuck = false;
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(recorded).toEqual({ Ana: "present" });
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    // Antes: "Fechando…", na fila atrás do relógio da aba, que ia por uma Server Action.
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+  });
+
+  test("a internet volta lenta, com toda leitura acima de 2 segundos: as marcações saem sozinhas na segunda", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    await park(page, "Bia", "Falta");
+    network.set("up", "held");
+    network.sent.length = 0;
+    network.reads = 0;
+    await freeze(page);
+    await page.clock.runFor(NEXT_READ_MS);
+    for (const read of [1, 2]) {
+      await expect.poll(() => network.reads).toBe(read);
+      expect(network.sent).toEqual([]);
+      await page.clock.runFor(2_100);
+      network.release("up");
+    }
+    // Antes: nada saía, nunca, e a tela seguia dizendo que o envio recomeça sozinho.
+    await expect.poll(recorded).toEqual({ Ana: "present", Bia: "absent" });
+  });
+
+  test("Tentar de novo na linha manda só a marcação dela; e o que a tela disse sem sinal some na primeira leitura boa", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    for (const name of ["Ana", "Bia", "Caio"] as const) await park(page, name, "Presente");
+    const unreachable = page.getByText("Ainda sem resposta do servidor.");
+    await page.getByRole("button", { name: "Tentar todas" }).click();
+    await expect(unreachable).toBeVisible();
+    // A leitura funciona e a gravação ainda cai: as marcações continuam ali, e a frase não.
+    network.set("down", "up");
+    await nextRead(page, network);
+    await expect(page.getByText("3 marcações estão sem confirmação.")).toBeVisible();
+    await expect(unreachable).toHaveCount(0);
+
+    network.set("up");
+    network.sent.length = 0;
+    await rollRow(page, "Bia").getByRole("button", { name: "Tentar de novo" }).click();
+    await expect.poll(recorded).toEqual({ Bia: "present" });
+    expect(network.sent.flat().map((mark) => mark.studentId)).toEqual([academy.ids.Bia]);
+    await expect(page.getByText("2 marcações estão sem confirmação.")).toBeVisible();
+  });
+
+  test("Tentar todas com a pessoa ainda marcando: a leitura espera a lista parar, e o botão continua ocupado até mandar", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    await park(page, "Bia", "Presente");
+    network.set("up", "held");
+    network.reads = 0;
+    const all = page.getByRole("button", { name: "Tentar todas" });
+    await all.click();
+    await expect.poll(() => network.reads).toBe(1);
+    await freeze(page);
+    // Cinco toques, um em cada leitura: antes, o botão desistia calado na terceira.
+    const marked: Record<string, string> = {};
+    for (const [i, name] of (["Caio", "Davi", "Elis", "Fábio", "Gina"] as const).entries()) {
+      await markButton(page, name, "Falta").click();
+      marked[name] = "absent";
+      network.release("up");
+      await expect.poll(recorded).toEqual(marked);
+      await page.clock.runFor(2_900);
+      await page.waitForTimeout(100);
+      expect(network.reads).toBe(1 + i);
+      await expect(all).toHaveAttribute("aria-busy", "true");
+      await page.clock.runFor(200);
+      await expect.poll(() => network.reads).toBe(2 + i);
+    }
+    network.release("up");
+    await expect.poll(recorded).toEqual({ ...marked, Ana: "present", Bia: "present" });
+  });
+
+  test("a página rolando, ou a roda do mouse na lista, também adia o envio sozinho", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded } = await openRoll(page);
+    const acts = [
+      () => page.evaluate(() => window.scrollBy(0, 60)),
+      () =>
+        rollRow(page, "Caio").evaluate((row) =>
+          row.dispatchEvent(new WheelEvent("wheel", { bubbles: true })),
+        ),
+    ];
+    const names = ["Ana", "Bia"] as const;
+    for (const [i, act] of acts.entries()) {
+      network.set("down");
+      await park(page, names[i]!, "Presente");
+      network.set("up");
+      network.reads = 0;
+      await freeze(page);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await page.clock.runFor(2_000);
+      await act();
+      await page.waitForTimeout(100);
+      await page.clock.runFor(2_900);
+      await page.waitForTimeout(300);
+      expect(network.reads).toBe(0);
+      await page.clock.runFor(200);
+      await expect.poll(async () => (await recorded())[names[i]!]).toBe("present");
+      await page.clock.resume();
+      // O aviso dela saiu agora, e as linhas subiram: um toque nesse instante não contaria.
+      await nothingParked(page);
+      await page.waitForTimeout(700);
+    }
+  });
+
+  test("sem internet, um link da chamada pergunta antes, e diz a verdade, também sem nada parado", async ({
+    page,
+    context,
+  }) => {
+    const { path } = await openRoll(page);
+    const question =
+      "Você está sem internet. A chamada só abre de novo quando ela voltar. Sair mesmo assim?";
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await context.setOffline(true);
+    // Antes: sem pergunta nenhuma, e a chamada virava a tela de erro do navegador.
+    await page.getByRole("link", { name: "Ver turma", exact: true }).click();
+    await expect.poll(() => dialogs).toEqual([question]);
+    await park(page, "Ana", "Presente");
+    await page.getByRole("main").getByRole("link", { name: "Frequência", exact: true }).click();
+    await expect.poll(() => dialogs).toEqual([question, question]);
+    expect(new URL(page.url()).pathname).toBe(path);
+    await context.setOffline(false);
+  });
+
+  test("a busca de avulso que caiu sai de novo pelo botão, pela tecla Buscar e quando a conexão volta", async ({
+    page,
+  }) => {
+    const { path } = await openRoll(page);
+    let link: "up" | "down" = "down";
+    let searches = 0;
+    await page.route(
+      (url) => url.pathname === `${path}/drop-ins`,
+      (route) => {
+        searches += 1;
+        return link === "down" ? route.abort("internetdisconnected") : route.continue();
+      },
+    );
+    await page.getByRole("button", { name: "Incluir avulso" }).click();
+    const field = page.getByLabel("Buscar aluno para incluir como avulso");
+    const failed = page.getByText("Não foi possível buscar alunos. Tente de novo.");
+    const found = page.getByText(/^Nenhum aluno encontrado fora da lista\./);
+    await field.fill("Zeca");
+    await expect(failed).toBeVisible();
+    const retry = page.getByRole("region", { name: "Avulsos" }).getByRole("button", {
+      name: "Tentar de novo",
+    });
+    await expectTapTarget(retry);
+    for (const act of [
+      () => retry.click(),
+      () => field.press("Enter"),
+      () => page.evaluate(() => window.dispatchEvent(new Event("online"))),
+    ]) {
+      link = "down";
+      await field.fill(`Zeca ${searches}`);
+      await expect(failed).toBeVisible();
+      link = "up";
+      await act();
+      await expect(found).toBeVisible();
+      await expect(retry).toHaveCount(0);
+    }
+    await expectNoHorizontalScroll(page);
+  });
+
   test("com o dedo parado na lista, nada sai: a pausa de 3 segundos conta de quando ele sobe", async ({
     page,
     context,
@@ -426,8 +1090,7 @@ test.describe("chamada com o sinal ruim", () => {
     network.set("down");
     await park(page, "Ana", "Presente");
     network.set("up");
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     const finger = await context.newCDPSession(page);
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
       finger.send("Input.dispatchTouchEvent", {
@@ -459,8 +1122,7 @@ test.describe("chamada com o sinal ruim", () => {
     await park(page, "Ana", "Falta");
     network.set("up", "held");
     network.sent.length = 0;
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     // A leitura fica 5 segundos no ar, e volta sem novidade.
     await page.clock.runFor(NEXT_READ_MS);
     await expect.poll(() => network.reads).toBe(1);
@@ -525,25 +1187,38 @@ test.describe("chamada com o sinal ruim", () => {
     expect(await recorded()).toEqual({ Ana: "present" });
   });
 
-  test("a página recarrega depois de outra pessoa tirar a marcação que tinha chegado: a tela mostra logo o que o banco tem", async ({
+  test("a marcação tinha chegado, outra pessoa a tirou, e a página recarregou: a linha pergunta, e quem segue marcando não fecha a chamada achando que ela está salva", async ({
     page,
   }) => {
     const { network, recorded, sessionId } = await openRoll(page);
     network.set("lost", "down");
-    await park(page, "Ana", "Falta");
-    expect(await recorded()).toEqual({ Ana: "absent" });
+    await park(page, "Ana", "Presente");
+    expect(await recorded()).toEqual({ Ana: "present" });
     await markElsewhere(academy, sessionId, "Ana", null);
     network.set("up");
     page.on("dialog", (dialog) => void dialog.accept());
     await page.reload();
     await waitForHydration(markButton(page, "Ana", "Presente"));
-    // Antes: a Falta saía de novo, o banco a ignorava, e a linha ficava com ela e "Salvo" por até 45
-    // segundos.
-    const absent = markButton(page, "Ana", "Falta");
-    await expect.poll(() => network.reads).toBeGreaterThan(0);
-    await expect(absent).toHaveAttribute("aria-pressed", "false");
+    for (const name of ROLL_NAMES.slice(1)) await markButton(page, name, "Presente").click();
+    const { Ana: _ana, ...others } = everyone("present");
+    await expect.poll(recorded).toEqual(others);
+    // Antes: a marcação saía de novo, o banco a ignorava, a linha dizia "Salvo", e ao fechar a Ana levava
+    // falta.
     await expect(rollRow(page, "Ana").getByText("Salvo", { exact: true })).toHaveCount(0);
-    expect(await recorded()).toEqual({});
+    await expect(markButton(page, "Ana", "Presente")).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await expect(
+      page
+        .locator("form")
+        .getByText("1 marcação está sem confirmação. 1 aluno mudou no sistema: confira na lista."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(rollRow(page, "Ana")).toContainText(
+      "Sem confirmação: Presente. Este aluno mudou no sistema enquanto você estava sem sinal.",
+    );
+    await page.waitForTimeout(1_100);
+    await rollRow(page, "Ana").getByRole("button", { name: "Tentar de novo" }).click();
+    await expect.poll(recorded).toEqual(everyone("present"));
   });
 
   test("a chamada foi fechada enquanto isso: nada muda sozinho, e Tentar todas troca as faltas com um toque", async ({
@@ -702,8 +1377,7 @@ test.describe("chamada com o sinal ruim", () => {
     network.set("up", "held");
     await close.click();
     await expect(saving).toBeVisible();
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 100);
+    await freeze(page);
     await confirm.click({ force: true });
     network.release("up");
     await expect(page.getByText("Sem marcação agora: 6 alunos.")).toBeVisible();
