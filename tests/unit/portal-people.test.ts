@@ -434,6 +434,32 @@ describe("turmas e total", () => {
     expect(portalPeopleIn(list, NO_CLASS).map((p) => p.name)).toEqual(["Paulo"]);
   });
 
+  it("quem treina e é responsável tem dois cartões e é uma pessoa só, no que ainda falta dela", () => {
+    const ana = { name: "Ana Souza", email: "ana@exemplo.test" };
+    const total = (aluna: Partial<PortalStudentSource>, responsavel: Partial<Guardian>) =>
+      countPortalPeople(
+        people([
+          adult("ana-aluna", { ...ana, ...aluna }),
+          child("Theo", [guardian("ana-mae", { ...ana, name: "ANA SOUZA", ...responsavel })]),
+          child("Davi", [guardian("pai", { relationship: "father" })]),
+        ]),
+      );
+    const zero = { waiting: 0, todo: 0, open: 0, in: 0 };
+    const conta = { profileId: "conta-da-ana" };
+    expect(total({}, {})).toEqual({ ...zero, total: 2, todo: 2 });
+    // Entrou como aluna, e falta convidar como responsável: ainda há o que fazer por ela.
+    expect(total(conta, {})).toEqual({ ...zero, total: 2, todo: 2 });
+    expect(total(conta, conta)).toEqual({ ...zero, total: 2, todo: 1, waiting: 1 });
+    expect(total(conta, { ...conta, verified: true })).toEqual({
+      ...zero,
+      total: 2,
+      todo: 1,
+      in: 1,
+    });
+    // O mesmo e-mail com outro nome são duas pessoas.
+    expect(total({ name: "Beto Souza" }, {}).total).toBe(3);
+  });
+
   it("abre na primeira turma com gente por fazer, e a pedida ganha, mesmo vazia", () => {
     const done = [adult("Rita", { profileId: "conta" }), child("Theo", [mae])];
     const selected = (asked?: string, extra = CLASSES) =>

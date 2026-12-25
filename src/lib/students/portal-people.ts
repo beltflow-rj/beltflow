@@ -239,14 +239,24 @@ export function portalGroup(situation: PortalSituation): PortalGroup {
 
 export type PortalCounts = Record<PortalGroup, number> & { total: number };
 
-/** Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. */
+/** Do que ainda falta fazer ao que está pronto. */
+const GROUPS: readonly PortalGroup[] = ["todo", "waiting", "open", "in"];
+
+/**
+ * Quantas pessoas, e não a soma das turmas: a mesma pessoa pode estar em duas. Quem treina e é responsável tem dois
+ * cartões e conta uma vez, no que ainda falta dela.
+ */
 export function countPortalPeople(people: readonly PortalPerson[]): PortalCounts {
-  const counts: PortalCounts = { total: 0, waiting: 0, todo: 0, open: 0, in: 0 };
+  const groups = new Map<string, PortalGroup>();
   for (const p of people) {
     if (!p.listed) continue;
-    counts.total++;
-    counts[portalGroup(p.situation)]++;
+    const who = p.twin?.samePerson ? `${p.email}:${nameKey(p.name)}` : p.key;
+    const group = portalGroup(p.situation);
+    const other = groups.get(who);
+    if (!other || GROUPS.indexOf(group) < GROUPS.indexOf(other)) groups.set(who, group);
   }
+  const counts: PortalCounts = { total: groups.size, waiting: 0, todo: 0, open: 0, in: 0 };
+  for (const group of groups.values()) counts[group]++;
   return counts;
 }
 
