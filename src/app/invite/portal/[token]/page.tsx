@@ -15,7 +15,9 @@ import { PortalTermsPanel } from "@/components/portal/terms-panel";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { hasPortalAccess } from "@/lib/auth/portal";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadSection } from "@/lib/sections";
 import { createClient } from "@/lib/supabase/server";
 import { invitationTokenSchema } from "@/lib/validations/schemas";
 
@@ -119,17 +121,20 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
         </div>
       );
     } else if (preview.status !== "pending") {
+      // Quem abriu um link antigo pode já ter entrado pelo novo. A quem não entrou, o portal só diria que não há acesso.
+      const inside = await loadSection(hasPortalAccess());
       body = (
         <div className="grid gap-6">
           <Notice>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</Notice>
-          {/* Quem abriu um link antigo pode já ter entrado pelo novo: a tela não fica sem saída. */}
-          <Button
-            asChild
-            variant="outline"
-            className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6"
-          >
-            <Link href="/portal">Ir para o portal</Link>
-          </Button>
+          {inside.ok && inside.value ? (
+            <Button
+              asChild
+              variant="outline"
+              className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6"
+            >
+              <Link href="/portal">Ir para o portal</Link>
+            </Button>
+          ) : null}
           <OtherAccountExit email={user.email} next={nextPath} />
         </div>
       );
