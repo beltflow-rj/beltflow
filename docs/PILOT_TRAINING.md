@@ -19,13 +19,13 @@ Para o fundador usar no primeiro dia com a academia do piloto. Cada bloco cabe e
 A ordem importa: cada passo usa o anterior.
 1. **Configurações:** telefone, cidade, UF e fuso da academia. A regra de graduação fica em **Graduações → Critérios**: Infantil e Adulto se salvam separados.
 2. **Professores:** a ficha dele, com faixa e grau, e o nome dele em "Acesso ao painel". Sem essa ligação ele não aprova graduação. Confira com ele a grafia do nome **antes da primeira aprovação**: é o que sai impresso na assinatura dos certificados. Se passar errado, o dono corrige a ficha, e os já emitidos passam a sair certos (o que já foi impresso ou baixado, não).
-3. **Turmas** e horários.
+3. **Turmas** e horários. Quem está na turma leva falta em toda aula dela: se os alunos se dividem por dia ou horário, uma turma para cada grupo.
 4. **Financeiro → Planos.**
 5. **Alunos → Importar planilha:**
    - **três alunos primeiro.** Abra as três fichas com ele e confira telefone, turma, plano e faixa. Só então mande a planilha inteira: os três que já entraram são pulados;
    - confirmar a ciência dos dados;
    - responder qual turma e qual plano do BeltFlow vale para cada nome da planilha, e a partir de quando cobrar (o normal é "a partir do mês que vem");
-   - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou;
+   - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou. **Aviso de e-mail repetido:** dois responsáveis ou dois adultos com o mesmo e-mail. Só um entra; se não for a mesma pessoa, corrijam a planilha antes de importar;
    - em Próximos passos, ver quem tem valor diferente do preço do plano. Desconto: **antes de gerar as mensalidades**, "Anular ligação" na ficha e ligar de novo com o desconto e a **mesma data de início**;
    - aluno que já vem trancado na planilha entra como **Afastado**, na turma e sem plano: por isso não é cobrado. Quando voltar, mude a situação na ficha e envie a planilha de novo. Quem trancar **depois da importação** continua com o plano e é cobrado inteiro: a ficha avisa e diz como parar a cobrança;
    - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. Depois envie a mesma planilha de novo: o BeltFlow liga a turma e o plano que faltavam. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
@@ -41,7 +41,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 
 ## 2. Professor
 1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
-2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque, aula extra e o aviso de marcação não salva.
+2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque e aula extra. **Sem internet:** continue marcando e deixe a chamada aberta na tela. O que faltou sai sozinho quando ela voltar. Se outra pessoa mudou o mesmo aluno nesse meio tempo, vale o que está no sistema, e a tela pergunta. Ensaiem uma vez com o celular em modo avião.
 3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). A Visão geral do dono avisa quando ficou chamada aberta de outro dia.
 4. Ficha do aluno: turmas e frequência.
 5. Fale com a BeltFlow.
@@ -52,10 +52,10 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. Convite do portal e o primeiro acesso. O BeltFlow não manda o convite por e-mail: quem cria copia o link e envia.
+1. **Alunos → Convidar para o portal**, turma por turma: a tela diz quem está sem e-mail, quem falta conferir e quem já entrou, cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora.
 2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
-3. **Responsável:** depois que ele aceita o convite, a academia precisa conferir o vínculo na ficha do aluno. Antes disso ele entra e não vê nada: avise o mestre.
-4. Convide em grupos, turma por turma. O envio de e-mails tem limite por hora e, no plano gratuito do Resend, 100 por dia.
+3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
+4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
 
 ## Acompanhamento
 - Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
