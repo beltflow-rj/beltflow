@@ -83,6 +83,8 @@ const previewData = (today: string | null, from: Sheet): ImportPreviewData => ({
   plansFrom: null,
   unused: [],
   knownGuardians: [],
+  knownStudents: [],
+  team: [],
   ...from,
 });
 

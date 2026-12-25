@@ -25,7 +25,7 @@ import {
 // Revisão antes do piloto (C1 e C2): a última etapa da importação como a pessoa a vê. O aviso das linhas
 // sem data de matrícula fica acima da lista, e a data no futuro aparece junto com os outros problemas.
 // Sprint 10d: a turma, o plano e o vencimento de cada um, o que é completado e o que fazer depois.
-// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno.
+// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno, e o de alguém da equipe.
 
 const TODAY = "2026-12-22";
 
@@ -38,6 +38,7 @@ function previewOf(
   today: string | null = TODAY,
   links: ImportLinks | null = null,
   known: KnownGuardian[] = [],
+  extra: Partial<ImportPreviewData> = {},
 ): ImportPreviewData {
   const table = parseCsv(csv);
   const mapping = autoMapColumns(table.headers);
@@ -77,8 +78,11 @@ function previewOf(
     plansFrom: preview.some((r) => r.planLinked) ? "2027-01-01" : null,
     unused: [],
     knownGuardians: known,
+    knownStudents: [],
+    team: [],
     preview,
     counts: importCounts(preview),
+    ...extra,
   };
 }
 
@@ -664,7 +668,7 @@ describe("e-mail repetido na planilha", () => {
   it("outro nome: o aviso é o primeiro, diz quem fica e quem não entra, e não trava", () => {
     const html = render(sheet([LIA, DAVI]));
     expect(repeated(html)!.text).toBe(
-      "No BeltFlow, o mesmo e-mail é a mesma pessoa. Este responsável da planilha usa o e-mail de outro e não entra: familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3). Se for a mesma pessoa, pode importar. Se não for, corrija antes de importar: troque o e-mail na planilha, ou apague e deixe só o telefone, e envie de novo.",
+      "No BeltFlow, o mesmo e-mail é a mesma pessoa. Este responsável da planilha usa o e-mail de outro e não entra: familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3). Se for a mesma pessoa, pode importar. Se não for, corrija antes de importar: troque o e-mail na planilha, ou apague e deixe só o telefone, e envie de novo. Confira também quem fica: se o e-mail não for dessa pessoa, apague o dela também.",
     );
     expect(html.match(/role="note"[^>]*/)![0]).toContain("data-import-repeated-emails");
     expect(text(html)).toContain("Importar 2 alunos");
@@ -789,8 +793,8 @@ describe("e-mail repetido na planilha", () => {
     const notice = repeated(html)!;
     expect(notice.items).toEqual([
       "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
-      "a@exemplo.test aparece em 2 alunos (linhas 4 e 5).",
-      "b@exemplo.test aparece em 2 alunos (linhas 6 e 7).",
+      "a@exemplo.test aparece em 2 alunos, nas linhas 4 e 5.",
+      "b@exemplo.test aparece em 2 alunos, nas linhas 6 e 7.",
     ]);
     expect(notice.text.split("cada e-mail é de uma pessoa só")).toHaveLength(2);
     expect(html.split("data-import-repeated-emails")).toHaveLength(2);
@@ -875,5 +879,76 @@ describe("e-mail repetido na planilha", () => {
       expect(rowText(html, 3)).toContain("Responsável: Jorge Rocha (pai), (21) 98888-0002");
       expect(marks(html, 3)).toEqual([]);
     });
+  });
+
+  // Uso do app (email-da-academia-em-quem-fica).
+  describe("o e-mail de alguém da equipe", () => {
+    const RAUL = { email: EMAIL, name: "Raul Fontes", you: false };
+    const withTeam = (lines: string[], team = [RAUL]) =>
+      previewOf(
+        [COLUMNS, ...lines].join("\n"),
+        lines.map(() => ["create"]),
+        TODAY,
+        null,
+        [],
+        { team },
+      );
+    const WHY =
+      "Se for a mesma pessoa, pode importar. Se não for, apague o e-mail na planilha e envie de novo: com ele, o BeltFlow entende que o aluno é da família dessa pessoa, e só outra pode confirmar a faixa.";
+
+    it("uma vez só já avisa, no alto e na linha, com o nome, e não trava", () => {
+      const html = render(withTeam([LIA]));
+      expect(repeated(html)!.text).toBe(
+        `familia@exemplo.test é de Raul Fontes, da equipe, e está na linha 2. ${WHY}`,
+      );
+      expect(marks(html, 2)).toEqual([
+        "O e-mail do responsável é de Raul Fontes, da equipe. Se for outra pessoa, apague o e-mail na planilha.",
+      ]);
+      expect(text(html)).toContain("Importar 1 aluno");
+      expect(repeated(render(withTeam([LIA], [])))).toBeNull();
+    });
+
+    it("em muita gente, junto com quem fica e quem não entra, cita as linhas de todos", () => {
+      const html = render(withTeam([LIA, DAVI, adult("Rui"), adult("Bia")]));
+      const notice = repeated(html)!;
+      expect(notice.items).toEqual([
+        "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
+      ]);
+      expect(notice.text).toContain(
+        "familia@exemplo.test é de Raul Fontes, da equipe, e está nas linhas 2, 3, 4 e 5.",
+      );
+      expect(notice.text).toContain("se o e-mail não for dessa pessoa, apague o dela também.");
+    });
+
+    it('dois da equipe: uma lista, e o que fazer uma vez só; quem importa é "você"', () => {
+      const you = { email: "eu@exemplo.test", name: "Ana Lima", you: true };
+      const html = render(withTeam([LIA, adult("Rui", you.email)], [you, RAUL]));
+      expect(repeated(html)!.items).toEqual([
+        "eu@exemplo.test é de Ana Lima (você), da equipe, e está na linha 3.",
+        "familia@exemplo.test é de Raul Fontes, da equipe, e está na linha 2.",
+      ]);
+      expect(repeated(html)!.text.split(WHY)).toHaveLength(2);
+    });
+  });
+
+  // Uso do app (adulto-ja-cadastrado-fora-da-planilha).
+  it("adulto novo com o e-mail de um aluno que só está na academia: o mesmo aviso, com o nome dele", () => {
+    const html = render(
+      previewOf([COLUMNS, adult("Vera")].join("\n"), [["create"]], TODAY, null, [], {
+        knownStudents: [{ email: EMAIL, fullName: "Bruno Lima" }],
+      }),
+    );
+    expect(repeated(html)!.text).toBe(
+      "familia@exemplo.test aparece em 2 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está na linha 2 e na ficha de Bruno Lima.",
+    );
+    expect(marks(html, 2)).toEqual(["Este e-mail também está na ficha de Bruno Lima."]);
+    // O nome que termina em ponto não ganha outro.
+    const junior = render(
+      previewOf([COLUMNS, adult("Vera")].join("\n"), [["create"]], TODAY, null, [], {
+        knownStudents: [{ email: EMAIL, fullName: "Bruno Lima Jr." }],
+      }),
+    );
+    expect(junior).toContain("na ficha de Bruno Lima Jr.<");
+    expect(junior).not.toContain("Jr..");
   });
 });

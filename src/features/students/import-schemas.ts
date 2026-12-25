@@ -79,8 +79,8 @@ export const IMPORT_LINKS_REQUIRED =
   "Falta escolher a turma ou o plano de algum nome da planilha. Deixar sem também é uma escolha.";
 export const IMPORT_LINKS_UNAVAILABLE =
   "Não foi possível carregar as turmas e os planos da academia. Tente de novo em instantes.";
-export const IMPORT_GUARDIANS_UNAVAILABLE =
-  "Não foi possível conferir os responsáveis já cadastrados. Tente de novo em instantes.";
+export const IMPORT_PEOPLE_UNAVAILABLE =
+  "Não foi possível conferir quem já está cadastrado. Tente de novo em instantes.";
 export const IMPORT_FORBIDDEN = translateDbError({ message: "forbidden" });
 export const IMPORT_CLASS_INVALID = translateDbError({ message: "import_class_invalid" });
 export const IMPORT_PLAN_INVALID = translateDbError({ message: "import_plan_invalid" });

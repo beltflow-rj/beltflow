@@ -210,7 +210,10 @@ type SheetRows = { rows: readonly ImportRow[]; preview: readonly ImportPreviewRo
 
 /** De quem é cada e-mail da planilha. */
 const emailsOf = (data: ImportPreviewData, { rows, preview }: SheetRows = data) =>
-  importEmails(rows, preview, data.knownGuardians, data.today);
+  importEmails(rows, preview, data.knownGuardians, data.today, {
+    students: data.knownStudents,
+    team: data.team,
+  });
 
 /** O arquivo da prévia ou do resultado, com os mesmos motivos que a tela mostra em cada linha. */
 function rowsCsv(data: ImportPreviewData, sheet: SheetRows, done: boolean): string {

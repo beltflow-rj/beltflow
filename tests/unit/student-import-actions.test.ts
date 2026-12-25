@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Sprint 10d (contrato 10d, seção 5): a etapa "Turmas e planos". As listas são as da academia da URL, a
 // de planos só para quem liga alunos a planos, e o que volta do navegador é conferido contra elas.
 //
-// Sprint 16: quem já é responsável na academia com um e-mail da planilha. Sem saber, não há prévia.
+// Sprint 16: quem na academia já usa um e-mail da planilha (responsável, aluno adulto e equipe). Sem saber, não
+// há prévia.
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Academia", slug: "academia" };
 const KIDS = "a0000000-0000-4000-8000-000000000001";
@@ -39,6 +40,13 @@ const mocks = vi.hoisted(() => ({
   known: [] as { email: string; fullName: string; phone: string | null }[],
   knownFail: false,
   knownFor: [] as { academyId: string; emails: string[] }[],
+  user: { id: "u", email: "", fullName: "" },
+  students: [] as { email: string; fullName: string; birthDate: string }[],
+  studentsFail: false,
+  studentsFor: [] as { academyId: string; emails: string[] }[],
+  team: [] as { email: string; name: string }[],
+  teamFail: false,
+  teamFor: [] as { academyId: string; emails: string[] }[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -47,7 +55,7 @@ vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({
     academy: ACADEMY,
     membership: { id: "m", role: mocks.role, permissions: [] },
-    user: { id: "u", email: "", fullName: "" },
+    user: mocks.user,
   }),
 }));
 vi.mock("@/lib/data/classes", () => ({
@@ -104,6 +112,16 @@ vi.mock("@/lib/data/student-import", () => {
       if (mocks.knownFail) throw new Error("falha");
       return mocks.known;
     },
+    listKnownStudents: async (academyId: string, emails: Set<string>) => {
+      mocks.studentsFor.push({ academyId, emails: [...emails] });
+      if (mocks.studentsFail) throw new Error("falha");
+      return mocks.students;
+    },
+    listTeamEmails: async (academyId: string, emails: Set<string>) => {
+      mocks.teamFor.push({ academyId, emails: [...emails].sort() });
+      if (mocks.teamFail) throw new Error("falha");
+      return mocks.team;
+    },
   };
 });
 
@@ -114,10 +132,10 @@ const {
   IMPORT_FILE_EMPTY,
   IMPORT_FILE_REQUIRED,
   IMPORT_FORBIDDEN,
-  IMPORT_GUARDIANS_UNAVAILABLE,
   IMPORT_INVALID,
   IMPORT_LINKS_REQUIRED,
   IMPORT_LINKS_UNAVAILABLE,
+  IMPORT_PEOPLE_UNAVAILABLE,
   IMPORT_PLAN_FORBIDDEN,
   IMPORT_PLAN_INVALID,
 } = await import("@/features/students/import-schemas");
@@ -152,6 +170,13 @@ beforeEach(() => {
   mocks.known = [];
   mocks.knownFail = false;
   mocks.knownFor = [];
+  mocks.user = { id: "u", email: "", fullName: "" };
+  mocks.students = [];
+  mocks.studentsFail = false;
+  mocks.studentsFor = [];
+  mocks.team = [];
+  mocks.teamFail = false;
+  mocks.teamFor = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   // 22h30 do dia 22 em São Paulo; 14h30 do dia 23 em Auckland.
   vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
@@ -204,30 +229,69 @@ describe("previewStudentImportAction: quem já é responsável na academia (Spri
     expect(state.data?.knownGuardians).toEqual(mocks.known);
   });
 
-  it("sem e-mail de responsável, não há o que ler, e a falha não atrapalha ninguém", async () => {
-    mocks.knownFail = true;
+  it("sem e-mail nenhum, não há o que ler, e a falha não atrapalha ninguém", async () => {
+    mocks.knownFail = mocks.studentsFail = mocks.teamFail = true;
     for (const csv of [CSV, importTemplateCsv()]) {
       const state = await preview(csv);
       expect(state.status, csv).toBe("success");
-      expect(state.data?.knownGuardians, csv).toEqual([]);
+      expect(state.data, csv).toMatchObject({ knownGuardians: [], knownStudents: [], team: [] });
     }
-    expect(mocks.knownFor).toEqual([]);
+    expect([mocks.knownFor, mocks.studentsFor, mocks.teamFor]).toEqual([[], [], []]);
   });
 
-  it("a leitura falhou: a prévia não aparece, e a tela pede para tentar de novo", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.knownFail = true;
-    expect(await preview(FAMILY)).toEqual({
-      status: "error",
-      message: IMPORT_GUARDIANS_UNAVAILABLE,
-    });
-    expect(IMPORT_GUARDIANS_UNAVAILABLE).toBe(
-      "Não foi possível conferir os responsáveis já cadastrados. Tente de novo em instantes.",
-    );
-    // Do banco só saiu a prévia: nada foi gravado.
-    expect(mocks.calls).toHaveLength(1);
-    expect(lastCall().commit).toBe(false);
-    log.mockRestore();
+  it.each(["knownFail", "studentsFail", "teamFail"] as const)(
+    "uma leitura falhou (%s): a prévia não aparece, e a tela pede para tentar de novo",
+    async (fail) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      mocks[fail] = true;
+      expect(await preview(FAMILY)).toEqual({
+        status: "error",
+        message: IMPORT_PEOPLE_UNAVAILABLE,
+      });
+      expect(IMPORT_PEOPLE_UNAVAILABLE).toBe(
+        "Não foi possível conferir quem já está cadastrado. Tente de novo em instantes.",
+      );
+      // Do banco só saiu a prévia: nada foi gravado.
+      expect(mocks.calls).toHaveLength(1);
+      expect(lastCall().commit).toBe(false);
+      log.mockRestore();
+    },
+  );
+
+  it("os alunos já cadastrados: só com os e-mails dos adultos que entram, sem os que a planilha traz", async () => {
+    mocks.students = [
+      { email: "rui@exemplo.test", fullName: "Rui Antigo", birthDate: "1980-01-01" },
+      // A mesma pessoa da planilha, escrita de outro jeito.
+      { email: "rui@exemplo.test", fullName: "RUI", birthDate: "1990-05-12" },
+      // A criança não tem conta.
+      { email: "rui@exemplo.test", fullName: "Filho", birthDate: "2018-05-12" },
+    ];
+    const state = await preview(FAMILY);
+    expect(mocks.studentsFor).toEqual([{ academyId: ACADEMY.id, emails: ["rui@exemplo.test"] }]);
+    // Do cadastro só vai para a tela o que ela mostra: a data de nascimento fica.
+    expect(state.data?.knownStudents).toEqual([
+      { email: "rui@exemplo.test", fullName: "Rui Antigo" },
+    ]);
+  });
+
+  it("a equipe: com todos os e-mails da planilha, e quem importa pela sessão, sem se repetir", async () => {
+    mocks.user = { id: "u", email: "Familia@exemplo.test", fullName: "Ana Dona" };
+    mocks.team = [
+      { email: "familia@exemplo.test", name: "Ana Dona" },
+      { email: "rui@exemplo.test", name: "Rui Professor" },
+    ];
+    const state = await preview(FAMILY);
+    expect(mocks.teamFor).toEqual([
+      { academyId: ACADEMY.id, emails: ["familia@exemplo.test", "rui@exemplo.test"] },
+    ]);
+    expect(state.data?.team).toEqual([
+      { email: "familia@exemplo.test", name: "Ana Dona", you: true },
+      { email: "rui@exemplo.test", name: "Rui Professor", you: false },
+    ]);
+    // Quem importa e não está na planilha não aparece em lugar nenhum.
+    mocks.user = { id: "u", email: "outra@exemplo.test", fullName: "Ana Dona" };
+    mocks.team = [];
+    expect((await preview(FAMILY)).data?.team).toEqual([]);
   });
 
   it("sem o fuso da academia, a conta sai pelo dia de Brasília", async () => {
