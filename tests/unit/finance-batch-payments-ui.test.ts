@@ -336,6 +336,7 @@ describe("a resposta", () => {
     await act(async () => root.render(element(list(3).slice(1))));
     answer = async () => ({ status: "error", message: "Sua sessão terminou." });
     await click("Conferir");
+    expect(sheet().textContent).toContain("Registrar 2 pagamentos por Pix");
     await ready();
     await submit();
     expect(sent[1]).toEqual(sent[0]);
