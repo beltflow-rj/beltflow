@@ -20,10 +20,9 @@ export function isProtectedPath(pathname: string): boolean {
 /**
  * Chamada de Server Action (POST com o cabeçalho Next-Action, como o navegador do app a faz).
  * O redirecionamento do proxy não serve para ela: o fetch seguiria o 307 como POST até /login, a
- * resposta não seria de Server Action, e a tela diria "sem conexão" em vez de levar ao login (a
- * chamada mostraria cada marcação como não salva). A ação passa, e ela mesma exige a sessão:
- * requireUser/requireAcademy redirecionam para o login de um jeito que o Next entende, e
- * recordAttendanceAction devolve "Sua sessão expirou" para a linha.
+ * resposta não seria de Server Action, e a tela diria "sem conexão" em vez de levar ao login. A
+ * ação passa, e ela mesma exige a sessão: requireUser/requireAcademy redirecionam para o login de
+ * um jeito que o Next entende.
  */
 function isServerAction(request: NextRequest): boolean {
   return request.method === "POST" && request.headers.has("next-action");

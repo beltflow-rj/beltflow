@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // getSessionRoll (src/lib/data/attendance.ts) com um Supabase falso cujas leituras levam tempo
 // (tests-T4). O instante do retrato (`renderedAt`) é tirado ANTES da primeira leitura do banco:
-// uma gravação confirmada depois dele (o `at` de recordAttendanceAction) vale mais que o retrato.
+// uma gravação confirmada depois dele (o `at` de recordAttendance) vale mais que o retrato.
 // Com o instante tirado depois das leituras, um retrato que começou antes da gravação pareceria
 // mais novo que ela, e a chamada desfaria a marcação salva (a corrida que o E2E achou).
 

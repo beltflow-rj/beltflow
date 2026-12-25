@@ -3,7 +3,7 @@
 // em volta dele, este arquivo imita o resto do sistema, do jeito que ele se comporta de verdade:
 // - banco: record_attendance (tudo ou nada; marcação NOVA só para aluno não arquivado e
 //   experimental, ativo ou afastado; avulso só "presente"; status null apaga; aula cancelada e
-//   prazo do professor recusam), recordAttendanceAction antes dela (sessão e usuário da chamada) e
+//   prazo do professor recusam), recordAttendance antes dela (sessão e usuário da chamada) e
 //   o instante do servidor depois da gravação (`at`), close_session (faltas para quem ficou sem
 //   marcação, menos afastados e arquivados), cancel_session (só sem marcação) e reopen_session (a
 //   aula cancelada volta aberta, com o relógio da aba como estava);

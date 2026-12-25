@@ -2,10 +2,10 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route Handler da busca de avulso (attendance/[sessionId]/drop-ins/route.ts): fora da fila de Server
-// Actions, com a conferência de origem que elas têm, e as regras da ação de sempre.
+// Actions, com a conferência de origem que elas têm, e as mesmas regras (findDropInCandidates).
 
 const mocks = vi.hoisted(() => ({ search: vi.fn() }));
-vi.mock("@/features/attendance/actions", () => ({ searchDropInCandidatesAction: mocks.search }));
+vi.mock("@/features/attendance/roll-requests", () => ({ findDropInCandidates: mocks.search }));
 
 const route = await import("@/app/app/[academySlug]/attendance/[sessionId]/drop-ins/route");
 
@@ -43,7 +43,7 @@ describe("POST .../attendance/[sessionId]/drop-ins", () => {
     expect(mocks.search).toHaveBeenCalledWith("academia-demo", SESSION, "Gil");
   });
 
-  it("a recusa da ação (papel, aula de outra academia) passa como veio", async () => {
+  it("a recusa (papel, aula de outra academia) passa como veio", async () => {
     const refused = { ok: false, error: "Aula não encontrada." };
     mocks.search.mockResolvedValue(refused);
     expect(await (await post(JSON.stringify({ query: "Gil" }))).json()).toEqual(refused);
@@ -61,7 +61,7 @@ describe("POST .../attendance/[sessionId]/drop-ins", () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it("sem o texto da busca: a ação recebe undefined, e o Zod dela recusa", async () => {
+  it("sem o texto da busca: quem busca recebe undefined, e o Zod recusa", async () => {
     for (const body of ["null", "[]", "{}"]) await post(body);
     expect(mocks.search.mock.calls.map(([, , query]) => query as unknown)).toEqual([
       undefined,

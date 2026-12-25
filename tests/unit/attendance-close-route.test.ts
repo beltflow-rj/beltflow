@@ -2,10 +2,10 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route Handler de "Fechar chamada" (attendance/[sessionId]/close/route.ts): fora da fila de Server Actions,
-// que não tem corte, com a conferência de origem que elas têm, e as regras da ação de sempre.
+// que não tem corte, com a conferência de origem que elas têm, e as mesmas regras (closeSession).
 
 const mocks = vi.hoisted(() => ({ close: vi.fn() }));
-vi.mock("@/features/attendance/actions", () => ({ closeSessionAction: mocks.close }));
+vi.mock("@/features/attendance/roll-requests", () => ({ closeSession: mocks.close }));
 
 const route = await import("@/app/app/[academySlug]/attendance/[sessionId]/close/route");
 
@@ -35,15 +35,15 @@ beforeEach(() => {
 });
 
 describe("POST .../attendance/[sessionId]/close", () => {
-  it("fecha pela ação, com a academia e a aula da URL, e responde JSON sem cache", async () => {
+  it("fecha com a academia e a aula da URL, e responde JSON sem cache", async () => {
     const response = await post();
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual(closed);
-    expect(mocks.close).toHaveBeenCalledWith("academia-demo", SESSION, { status: "idle" });
+    expect(mocks.close).toHaveBeenCalledWith("academia-demo", SESSION);
   });
 
-  it("a recusa da ação (papel, prazo, aula de outra academia) passa como veio", async () => {
+  it("a recusa (papel, prazo, aula de outra academia) passa como veio", async () => {
     const refused = { status: "error", message: "Você não tem permissão para esta ação." };
     mocks.close.mockResolvedValue(refused);
     expect(await (await post()).json()).toEqual(refused);

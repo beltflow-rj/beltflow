@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route Handler das marcações da chamada (attendance/[sessionId]/marks/route.ts): conferência de
-// origem (sem a das Server Actions), só JSON, e o mesmo núcleo de recordAttendanceAction, com a
-// academia e a aula vindas da URL.
+// origem (sem a das Server Actions), só JSON, e quem grava é recordAttendance, com a academia e a
+// aula vindas da URL.
 
 const mocks = vi.hoisted(() => ({
   record: vi.fn(async () => ({ ok: true as const, saved: 1, at: 5 })),
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   tabClock: vi.fn(),
 }));
 vi.mock("@/features/attendance/record-attendance", () => ({ recordAttendance: mocks.record }));
-vi.mock("@/features/attendance/actions", () => ({ attendanceTabClockAction: mocks.tabClock }));
+vi.mock("@/features/attendance/roll-requests", () => ({ readTabClock: mocks.tabClock }));
 
 vi.mock("@/lib/data/academies", () => ({ requireAcademy: mocks.requireAcademy }));
 vi.mock("@/lib/data/attendance", () => ({ getSessionRoll: mocks.getSessionRoll }));

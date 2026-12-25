@@ -9,9 +9,8 @@ import type {
 import { translateDbError } from "@/lib/errors";
 import type { ActionState } from "@/lib/forms";
 
-// Caminhos próprios da chamada no navegador: as marcações (Route Handler
-// attendance/[sessionId]/marks/route.ts, o mesmo núcleo de recordAttendanceAction), a busca de avulso e
-// "Fechar chamada". As Server Actions do Next saem uma por vez, sem como cancelar a que está no ar: com
+// Caminhos próprios da chamada no navegador (Route Handlers em attendance/[sessionId]/): as marcações, a
+// busca de avulso e "Fechar chamada". As Server Actions do Next saem uma por vez, sem como cancelar a que está no ar: com
 // uma gravação presa (conexão que caiu em silêncio), toda marcação seguinte esperaria atrás dela e
 // estouraria o tempo-limite sem nem ter saído do navegador. Pelo fetch, cada envio sai na hora, a presa é
 // cortada (createRollSender), e a ordem fica com o banco (o seq da aba:

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Server Actions de turmas e chamada, com o servidor simulado (revisão de segurança da Sprint 03):
+// Server Actions de turmas e o que a chamada faz no servidor, com ele simulado (revisão de segurança da Sprint 03):
 // - F1: todo id que vem do cliente é conferido contra a academia da URL ANTES da RPC; id de outra
 //   academia (ou inexistente) dá "não encontrado" e a RPC nem é chamada;
 // - F2: a falha de record_attendance devolve a chave do erro (`code`), para a chamada isolar o
@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   inScope: { class: true, session: true, student: true },
   /** A turma gravada agora, para saveClassAction conferir a tela velha. */
   classNow: vi.fn(),
+  searchDropIns: vi.fn(async () => []),
   /** Usuário da sessão da requisição (null: sem sessão). */
   user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" } as {
     id: string;
@@ -64,7 +65,7 @@ vi.mock("@/lib/data/classes", () => ({
   getClassFormSource: mocks.classNow,
   searchEnrollmentCandidates: async () => [],
 }));
-vi.mock("@/lib/data/attendance", () => ({ searchDropInCandidates: async () => [] }));
+vi.mock("@/lib/data/attendance", () => ({ searchDropInCandidates: mocks.searchDropIns }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({
     timezone: "America/Sao_Paulo",
@@ -74,14 +75,11 @@ vi.mock("@/lib/data/students", () => ({
   }),
 }));
 
-const {
-  cancelSessionAction,
-  closeSessionAction,
-  openSessionAction,
-  recordAttendanceAction,
-  reopenSessionAction,
-  setSessionInstructorAction,
-} = await import("@/features/attendance/actions");
+const { cancelSessionAction, openSessionAction, reopenSessionAction, setSessionInstructorAction } =
+  await import("@/features/attendance/actions");
+const { recordAttendance } = await import("@/features/attendance/record-attendance");
+const { closeSession, findDropInCandidates, readTabClock } =
+  await import("@/features/attendance/roll-requests");
 const { enrollStudentAction, saveClassAction, setClassArchivedAction, unenrollStudentAction } =
   await import("@/features/classes/actions");
 const { todayIn } = await import("@/lib/classes/domain");
@@ -110,7 +108,7 @@ beforeEach(() => {
 describe("F1: id de outra academia não chega à RPC", () => {
   it("aula de outra academia: fechar, reabrir, cancelar, trocar professor e marcar", async () => {
     mocks.inScope.session = false;
-    expect(await closeSessionAction("academia-a", SESSION_ID, idle)).toEqual({
+    expect(await closeSession("academia-a", SESSION_ID)).toEqual({
       status: "error",
       message: NOT_FOUND,
     });
@@ -126,15 +124,35 @@ describe("F1: id de outra academia não chega à RPC", () => {
     ).toMatchObject({ status: "error", message: NOT_FOUND });
     // Sem `code`: vale para o envio inteiro (a chamada não reenvia aluno por aluno).
     expect(
-      await recordAttendanceAction(
+      await recordAttendance(
         "academia-a",
         SESSION_ID,
         [{ studentId: STUDENT_ID, status: "present" }],
         USER.id,
       ),
     ).toEqual({ ok: false, error: NOT_FOUND });
+    const tab = "bbbbbbbb-0000-4000-8000-000000000001";
+    expect(await readTabClock("academia-a", SESSION_ID, tab)).toEqual({
+      ok: false,
+      error: NOT_FOUND,
+    });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("a busca de avulso só lê com um texto e o id de uma aula", async () => {
+    for (const [id, query] of [
+      [SESSION_ID, undefined],
+      [SESSION_ID, { like: "%" }],
+      ["x", "Gil"],
+    ] as const) {
+      expect(await findDropInCandidates("academia-a", id, query)).toMatchObject({ ok: false });
+    }
+    expect(mocks.searchDropIns).not.toHaveBeenCalled();
+    expect(await findDropInCandidates("academia-a", SESSION_ID, "Gil")).toMatchObject({
+      ok: true,
+    });
+    expect(mocks.searchDropIns).toHaveBeenCalledExactlyOnceWith(ACADEMY.id, SESSION_ID, "Gil");
   });
 
   it("turma de outra academia: abrir aula, arquivar, matricular e remover", async () => {
@@ -182,7 +200,7 @@ describe("F1: id de outra academia não chega à RPC", () => {
   });
 
   it("ids desta academia seguem para a RPC", async () => {
-    await closeSessionAction("academia-a", SESSION_ID, idle);
+    await closeSession("academia-a", SESSION_ID);
     expect(mocks.rpc).toHaveBeenCalledWith("close_session", { p_session_id: SESSION_ID });
   });
 });
@@ -348,7 +366,7 @@ describe("defesa contra a inversão: o id da aba e o seq de cada marcação cheg
 
   it("com tabId e seq, o item vai com tab_id e seq (em minúsculas, nada mais)", async () => {
     mocks.rpc.mockResolvedValue({ data: 1, error: null });
-    const result = await recordAttendanceAction(
+    const result = await recordAttendance(
       "academia-a",
       SESSION_ID,
       [
@@ -379,7 +397,7 @@ describe("defesa contra a inversão: o id da aba e o seq de cada marcação cheg
       { studentId: STUDENT_ID, status: "absent" as const, tabId: "aba", seq: 3 },
     ]) {
       mocks.rpc.mockClear();
-      const result = await recordAttendanceAction("academia-a", SESSION_ID, [entry], USER.id);
+      const result = await recordAttendance("academia-a", SESSION_ID, [entry], USER.id);
       expect(result.ok, JSON.stringify(entry)).toBe(false);
       expect(mocks.rpc).not.toHaveBeenCalled();
     }
@@ -389,7 +407,7 @@ describe("defesa contra a inversão: o id da aba e o seq de cada marcação cheg
 describe("F2: a falha da marcação diz a chave do erro", () => {
   it("record_attendance recusou um aluno: devolve a mensagem e o código", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "student_not_eligible" } });
-    const result = await recordAttendanceAction(
+    const result = await recordAttendance(
       "academia-a",
       SESSION_ID,
       [{ studentId: STUDENT_ID, status: "present" }],
@@ -413,7 +431,7 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
       "constructor",
     ]) {
       mocks.rpc.mockResolvedValue({ data: null, error: { message } });
-      const result = await recordAttendanceAction(
+      const result = await recordAttendance(
         "academia-a",
         SESSION_ID,
         [{ studentId: STUDENT_ID, status: "present" }],
@@ -428,7 +446,7 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
 
   it("recusa da aula inteira também leva a chave (nada foi gravado: a chamada pode desistir)", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "correction_window_expired" } });
-    const result = await recordAttendanceAction(
+    const result = await recordAttendance(
       "academia-a",
       SESSION_ID,
       [{ studentId: STUDENT_ID, status: "present" }],
@@ -448,7 +466,7 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
         vi.setSystemTime(T0 + 5_000);
         return { data: 1, error: null };
       });
-      const result = await recordAttendanceAction(
+      const result = await recordAttendance(
         "academia-a",
         SESSION_ID,
         [{ studentId: STUDENT_ID, status: "present" }],
@@ -463,7 +481,7 @@ describe("F2: a falha da marcação diz a chave do erro", () => {
   it("sucesso devolve quantas linhas mudaram e o instante do servidor depois da gravação", async () => {
     mocks.rpc.mockResolvedValue({ data: 2, error: null });
     const before = Date.now();
-    const result = await recordAttendanceAction(
+    const result = await recordAttendance(
       "academia-a",
       SESSION_ID,
       [{ studentId: STUDENT_ID, status: "present" }],
@@ -483,7 +501,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
     // A fila da chamada de A continua depois de a sessão dele cair; B entra na mesma aba. Antes, o
     // envio seguinte saía com a sessão de B e era gravado em nome dele.
     mocks.user = { id: "b", email: "b@beltflow.test", fullName: "B" };
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    const result = await recordAttendance("academia-a", SESSION_ID, marks, USER.id);
     expect(result).toEqual({
       ok: false,
       error:
@@ -495,7 +513,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
 
   it("sem sessão, a marcação é recusada com o motivo (a linha não fica em dúvida) e sem redirecionar no meio da chamada", async () => {
     mocks.user = null;
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    const result = await recordAttendance("academia-a", SESSION_ID, marks, USER.id);
     expect(result).toEqual({
       ok: false,
       error:
@@ -508,7 +526,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
 
   it("o mesmo usuário segue para a RPC", async () => {
     mocks.rpc.mockResolvedValue({ data: 1, error: null });
-    const result = await recordAttendanceAction("academia-a", SESSION_ID, marks, USER.id);
+    const result = await recordAttendance("academia-a", SESSION_ID, marks, USER.id);
     expect(result).toMatchObject({ ok: true, saved: 1 });
     expect(mocks.rpc).toHaveBeenCalledWith("record_attendance", expect.anything());
   });
@@ -516,7 +534,7 @@ describe("a marcação é de quem fez a chamada (security-SEC2-03, security-SEC2
 
 describe("F7: caminhos com o slug canônico da academia", () => {
   it("fechar a chamada revalida as telas da academia pelo slug do banco, não pelo recebido", async () => {
-    await closeSessionAction(" ACADEMIA-A ", SESSION_ID, idle);
+    await closeSession(" ACADEMIA-A ", SESSION_ID);
     const paths = mocks.revalidatePath.mock.calls.map(([path]) => path as string);
     expect(paths).toContain(`/app/academia-a/attendance/${SESSION_ID}`);
     expect(paths).toContain("/app/academia-a/attendance");
