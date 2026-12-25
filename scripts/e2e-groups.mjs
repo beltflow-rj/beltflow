@@ -19,6 +19,7 @@ const OWN = [
   "batch-enrollment",
   "batch-payments",
   "billing-mobile",
+  "finance-search",
   "foundation",
   "invoice-review",
   "long-forms",

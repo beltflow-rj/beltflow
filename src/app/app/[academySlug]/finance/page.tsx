@@ -312,7 +312,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                 {view.isCurrent ? null : <input type="hidden" name="month" value={view.month} />}
                 {status !== "all" ? <input type="hidden" name="status" value={status} /> : null}
                 <label htmlFor="finance-search" className="sr-only">
-                  Buscar aluno pelo nome ou matrícula
+                  Buscar pelo aluno, pelo responsável ou pela matrícula
                 </label>
                 <div className="relative min-w-0 flex-1">
                   <Search
@@ -323,7 +323,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
                     id="finance-search"
                     name="q"
                     defaultValue={q}
-                    placeholder="Nome ou matrícula"
+                    placeholder="Aluno ou responsável"
                     maxLength={FINANCE_SEARCH_MAX}
                     className="bg-background h-11 rounded-full pl-10"
                     autoComplete="off"
