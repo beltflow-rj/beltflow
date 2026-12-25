@@ -444,7 +444,7 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
   it("a hora corrigida na noite da aula, com a chamada feita, vem sem botão para todos os papéis", async () => {
     moveWednesday(THAT_NIGHT);
     db.tables.class_sessions!.push(session("feita", YESTERDAY, { schedule_id: "qua" }));
-    const sameAs = { startTime: "19:00", cancelled: false };
+    const sameAs = { startTime: "19:00", cancelled: false, ahead: false };
     for (const role of ["owner", "admin", "instructor", "financial"] as const) {
       const [done, moved, ...rest] = await day(YESTERDAY, { role });
       expect(rest).toEqual([]);
@@ -478,7 +478,7 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
     expect(await shown()).toEqual([]);
   });
 
-  it("hoje, a hora corrigida logo depois da chamada não pede outra; no mais, vale o relógio de quem pede", async () => {
+  it("hoje, a hora corrigida logo depois da chamada não pede outra; na dúvida, pede e avisa, pelo relógio de quem pede", async () => {
     // Quinta, 24/12: a das 07:00 com a chamada feita, e às 08:10 a turma passa para as 07:30.
     const at = "2026-12-24T11:10:00+00:00";
     db.tables.class_schedules = [
@@ -494,14 +494,16 @@ describe("listDaySlots: a tela do dia sai da mesma conta", () => {
       action: "none",
       sameAs: { startTime: "07:00", cancelled: false },
     });
-    // A das 07:00 foi uma aula extra: pode ser outra, e o aviso só vem quando a das 07:30 acaba sem chamada.
+    // A das 07:00 foi uma aula extra: pode ser outra. Com as duas se cruzando, o aviso vem antes de a das 07:30 acabar.
     db.tables.class_schedules = [schedule("nova", 4, { starts_at: "07:30:00" })];
-    db.tables.class_sessions!.at(-1)!.schedule_id = null;
+    const extra = db.tables.class_sessions!.at(-1)!;
+    extra.schedule_id = null;
+    const warned = { action: "open", maybeDoneAt: "07:00" };
+    expect(await moved(BEFORE_THE_END)).toMatchObject(warned);
+    // De meia hora, ela acaba quando a outra começa: só avisa depois.
+    extra.duration_minutes = 30;
     expect(await moved(BEFORE_THE_END)).toMatchObject({ action: "open", maybeDoneAt: null });
-    expect(await moved("2026-12-24T11:30:00Z")).toMatchObject({
-      action: "open",
-      maybeDoneAt: "07:00",
-    });
+    expect(await moved("2026-12-24T11:30:00Z")).toMatchObject(warned);
   });
 
   it("não pede ao banco nada além do que já pedia: uma vez as aulas e uma a grade", async () => {

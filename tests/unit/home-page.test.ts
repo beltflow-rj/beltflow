@@ -171,7 +171,7 @@ describe("a Agenda de hoje", () => {
     slot(key, {
       session: null,
       action: "none",
-      sameAs: { startTime: "07:00", cancelled: false },
+      sameAs: { startTime: "07:00", cancelled: false, ahead: false },
     });
 
   it("a turma que mudou de hora com a chamada feita aparece nas duas horas, e conta uma aula só", async () => {

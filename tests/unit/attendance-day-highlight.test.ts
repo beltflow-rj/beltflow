@@ -169,7 +169,7 @@ describe("dayHighlight", () => {
     const moved = passed("a", {
       scheduleId: "das-08:00",
       startTime: "08:00",
-      sameAs: { startTime: "07:00", cancelled: false },
+      sameAs: { startTime: "07:00", cancelled: false, ahead: false },
       action: "none",
     });
 
@@ -213,7 +213,7 @@ describe("dayHighlight", () => {
         session: { id: "a", status: "cancelled", cancelReason: "Chuva." },
         action: "view",
       });
-      const same = { ...moved, sameAs: { startTime: "07:00", cancelled: true } };
+      const same = { ...moved, sameAs: { startTime: "07:00", cancelled: true, ahead: false } };
       expect(dayHighlight({ ...base, slots: [cancelled, same] })?.title).toBe("Aula cancelada");
     });
   });
@@ -362,6 +362,52 @@ describe("dayHighlight", () => {
         description: "Treino livre das 07:00: a equipe do tatame está registrando a presença.",
         action: null,
       });
+    });
+  });
+
+  describe("a que pode ser a mesma aula de uma chamada já feita, com ela ainda por acabar", () => {
+    const CHECK = "Confira se não é a mesma aula antes de abrir.";
+    const done = { maybeDoneAt: "13:30" };
+
+    it("a de agora e a próxima: sem botão, o destaque diz a hora da outra e manda conferir", () => {
+      expect(
+        dayHighlight({ ...base, slots: [closed("a"), current("Adulto", done)] }),
+      ).toMatchObject({
+        title: "2 aulas hoje",
+        description: `Adulto está acontecendo agora, até as 15:30, mas a turma já tem a chamada das 13:30. ${CHECK}`,
+        pose: "guarda",
+        action: null,
+      });
+      const next = slot({ className: "Adulto", ...done });
+      expect(dayHighlight({ ...base, slots: [closed("a"), next] })).toMatchObject({
+        description: `Próxima: Adulto às 19:00, mas a turma já tem a chamada das 13:30. ${CHECK}`,
+        action: null,
+      });
+      // A dúvida é da aula de que o destaque fala: a da noite não tira o botão da de agora.
+      const now = current("Kids");
+      expect(dayHighlight({ ...base, slots: [closed("a"), now, next] })).toMatchObject({
+        description: "Kids está acontecendo agora, até as 15:30.",
+        action: { kind: "open", slot: now },
+      });
+    });
+
+    it("com mais de uma acontecendo, diz em quantas há a dúvida, em vez de mandar abrir", () => {
+      expect(
+        dayHighlight({ ...base, slots: [current("Kids"), current("Adulto", done)] }),
+      ).toMatchObject({
+        title: "2 aulas hoje",
+        description: `2 aulas estão acontecendo agora. Em 1 delas, a turma já tem chamada neste dia. ${CHECK}`,
+        action: null,
+      });
+    });
+
+    it("quem não abre só lê qual é a aula", () => {
+      for (const who of [financial, { ...base, readOnly: true }]) {
+        expect(dayHighlight({ ...who, slots: [current("Adulto", done)] })).toMatchObject({
+          description: "Adulto está acontecendo agora, até as 15:30.",
+          action: null,
+        });
+      }
     });
   });
 

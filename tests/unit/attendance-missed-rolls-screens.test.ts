@@ -241,7 +241,7 @@ describe("a aula do dia, na Frequência e na Agenda de hoje", () => {
     );
 
   it("a hora nova de uma aula já respondida diz qual é, sem botão e sem dizer que não foi aberta", () => {
-    const sameAs = { startTime: "19:00", cancelled: false };
+    const sameAs = { startTime: "19:00", cancelled: false, ahead: false };
     for (const markup of both(daySlot({ sameAs, action: "none" }))) {
       expect(textOf(markup)).toContain("É a mesma aula das 19:00, que já tem chamada.");
       expect(textOf(markup)).not.toMatch(/Não aberta|na chamada|Prazo/);
@@ -484,7 +484,7 @@ describe("a página da Frequência", () => {
           key: "nova",
           scheduleId: "das-07:30",
           startTime: "07:30",
-          sameAs: { startTime: "07:00", cancelled: false },
+          sameAs: { startTime: "07:00", cancelled: false, ahead: false },
           action: "none",
         }),
       ];
