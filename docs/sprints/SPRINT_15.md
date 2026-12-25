@@ -6,7 +6,7 @@
 - **Aulas sem chamada**, em Frequência: as da grade dos últimos 7 dias que ninguém abriu, com **Abrir chamada** e **Não houve aula** (com o motivo). A Visão geral do dono e do administrador diz quantas são. O professor vê a lista e perde os botões depois de 48 horas.
 - **Ainda não vieram**, em Ações: aluno ativo, com turma, que já levou falta há 7 dias ou mais e nunca teve presença. Só dono e administrador.
 - **Conferência antes de gerar mensalidades:** o total, os vencimentos e, com nome e link, **Afastados que serão cobrados** e **Ativos sem plano**. A confirmação diz quantas e quanto.
-- **Como parar de cobrar quem trancou:** a ficha, o cartão do Financeiro e o Mudar status dão a mesma instrução, conforme o plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação.
+- **Como parar de cobrar quem trancou:** a ficha, o cartão do Financeiro e o Mudar status dão a mesma instrução, conforme o plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação. O aviso vale para Afastado, Inativo e Cancelado.
 - **Textos certos** sobre afastado na importação, no guia do mestre e no roteiro do piloto. O guia do financeiro mostra o cartão novo, e o do professor diz onde achar a chamada esquecida.
 
 ## Regras
@@ -22,6 +22,17 @@ Três partes construídas ao mesmo tempo, cada uma revisada por quem não a escr
 - **A ficha e o Financeiro davam instruções contrárias** para parar de cobrar quem trancou, e uma delas citava um botão que não estava na tela.
 - **Academia recém-chegada:** a leitura de "Ainda não vieram" passava dos 8 segundos do banco e falhava, justamente no primeiro mês. Agora abre em meio segundo.
 
+## O uso, por cinco agentes
+Com as três partes juntas, cinco agentes usaram o app: o mestre por três semanas de aula, dois professores no celular com sinal fraco, o financeiro com 35 situações de quem parou de treinar, um olhar visual nas três versões e um de velocidade. Um sexto refez cada achado do zero. Foram **26 pontos reais, nenhum grave: 10 médios e 16 leves**. Os 24 que são desta sprint foram corrigidos, e outros dois agentes conferiram as correções. Os que mais importam:
+- **Rede lenta:** a resposta de uma aula tirava do campo quem já escrevia o motivo de outra, e o texto caía na aula errada. A correção vale para todos os formulários do app.
+- **Quem parou de treinar:** a tela mandava anular a ligação e, na confirmação, ligar de novo. Quem obedecia voltava a ser cobrado.
+- **Logo depois da importação**, com a cobrança a partir do mês que vem, o Financeiro dizia que ninguém tinha plano. Agora diz em que mês os planos começam e leva até ele.
+- **"Chamada em dia"** aparecia em outro dia mesmo com aula esquecida. Agora só com tudo conferido.
+- **A aula esquecida sumia** quando a turma mudava de hora, o que é comum nas primeiras semanas.
+- **O botão de abrir a chamada** passou para o destaque, no alto da tela do celular.
+
+Os dois de velocidade não são desta sprint nem atingem o piloto: aparecem numa academia grande que chega **depois** de outras (ver Limites).
+
 ## Verificação
 | O quê | Resultado |
 |---|---|
@@ -32,7 +43,8 @@ Três partes construídas ao mesmo tempo, cada uma revisada por quem não a escr
 | Papéis e academias | pedidos forjados recusados sem gravar nada; o HTML do professor e do financeiro não traz o que eles não veem |
 
 ## Limites
-- **Turma que ficou arquivada e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5).
+- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5).
+- **Velocidade da segunda academia em diante:** com 300 a 500 alunos novos num banco que já tem outras, Turmas, Financeiro e a lista de registros em Resultados levam de 2 a 9 segundos, até o Postgres refazer a estatística. O conserto é uma migration pequena, que pede o "pode" para a nuvem, antes da segunda academia. O piloto, sozinho no banco, não é atingido: as páginas abriram em até 0,55 segundo, e a primeira vez, em até 1,2.
 - **Duas pessoas no mesmo instante:** ver F6.
 - A lista olha 7 dias. A aula esquecida há mais tempo continua em Frequência, escolhendo o dia, até 30 dias atrás.
 - Não provado em aparelho de verdade, com leitor de tela real nem na nuvem.
