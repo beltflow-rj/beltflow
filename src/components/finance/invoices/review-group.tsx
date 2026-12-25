@@ -17,18 +17,34 @@ const TONES = {
   info: { box: "bg-info-soft", icon: "text-info" },
 } as const;
 
-/** Um link de 44 px por aluno, para as mensalidades na ficha: aqui a pessoa abre um por um. */
-function Names({ slug, students }: { slug: string; students: readonly GenerationStudent[] }) {
+type NamesProps<T extends GenerationStudent> = {
+  slug: string;
+  students: readonly T[];
+  /** O que vem depois do nome: "entrou há 14 dias". */
+  note?: (student: T) => string;
+  /** O lugar da ficha que o link abre. */
+  section?: "mensalidades" | "top";
+};
+
+/** Um link de 44 px por aluno, para a ficha: aqui a pessoa abre um por um. */
+function Names<T extends GenerationStudent>({
+  slug,
+  students,
+  note,
+  section = "mensalidades",
+}: NamesProps<T>) {
+  const anchor = section === "top" ? "" : `#${section}`;
   return (
     <ul className="flex flex-wrap gap-x-5">
       {students.map((s) => (
         <li key={s.id} className="min-w-0">
           <Link
-            href={`${studentPath(slug, s.id)}#mensalidades`}
+            href={`${studentPath(slug, s.id)}${anchor}`}
             className="inline-flex min-h-11 items-center py-1.5 font-semibold wrap-anywhere underline underline-offset-4"
           >
             {s.name}
           </Link>
+          {note ? <span className="whitespace-nowrap"> {note(s)}</span> : null}
         </li>
       ))}
     </ul>
@@ -39,21 +55,20 @@ function Names({ slug, students }: { slug: string; students: readonly Generation
  * Um grupo de alunos para conferir antes de gerar as mensalidades: quem é, por quê e o que fazer. Sem
  * ninguém, não aparece. Na academia suspensa ou encerrada, só o porquê: ninguém muda plano nela.
  */
-export function ReviewGroup({
+export function ReviewGroup<T extends GenerationStudent>({
   slug,
   title,
   icon: Icon,
   tone,
   text,
   students,
-}: {
-  slug: string;
+  note,
+  section,
+}: NamesProps<T> & {
   title: string;
   icon: LucideIcon;
   tone: keyof typeof TONES;
   text: ReviewGroupText;
-  /** Por nome. */
-  students: readonly GenerationStudent[];
 }) {
   const titleId = useId();
   if (students.length === 0) return null;
@@ -73,7 +88,12 @@ export function ReviewGroup({
           {text.reason}
           <WritableOnly> {text.next}</WritableOnly>
         </p>
-        <Names slug={slug} students={students.slice(0, NAMES_SHOWN)} />
+        <Names
+          slug={slug}
+          students={students.slice(0, NAMES_SHOWN)}
+          note={note}
+          section={section}
+        />
         {rest.length > 0 ? (
           <details className="group/rest">
             <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
@@ -83,7 +103,7 @@ export function ReviewGroup({
               />
               {rest.length === 1 ? "Mais 1 aluno" : `Mais ${rest.length} alunos`}
             </summary>
-            <Names slug={slug} students={rest} />
+            <Names slug={slug} students={rest} note={note} section={section} />
           </details>
         ) : null}
       </div>

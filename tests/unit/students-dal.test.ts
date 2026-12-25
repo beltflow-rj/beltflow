@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withBrazilCode } from "@/lib/students/domain";
+
 // Revisão antes do piloto, lote 2: a leitura de alunos e responsáveis (src/lib/data/students.ts).
 // Falha ao ler não é "não encontrado"; a foto sai por uma rota do app, sem link assinado; e o aviso
 // de cadastro repetido procura só na academia da URL.
@@ -269,6 +271,7 @@ describe("cadastro repetido", () => {
       id,
       full_name,
       archived_at,
+      student_guardians: [],
     });
     db.results.set("students", {
       data: [
@@ -290,13 +293,59 @@ describe("cadastro repetido", () => {
   });
 
   it("o apóstrofo curvo do celular não esconde a ficha que a planilha gravou com o comum", async () => {
-    const row = (id: string, full_name: string) => ({ ...studentRow, id, full_name });
+    const row = (id: string, full_name: string) => ({
+      ...studentRow,
+      id,
+      full_name,
+      student_guardians: [],
+    });
     db.results.set("students", {
       data: [row("a", "Joana D'Ávila"), row("b", "Joana Dávila")],
       error: null,
     });
     const same = await dal.findSameStudents(ACADEMY, "Joana D\u2019Ávila", "1990-05-10");
     expect(same.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("outro nome, com o mesmo responsável: pela ficha escolhida, pelo e-mail ou pelo telefone", async () => {
+    const ana = { id: GUARDIAN, email: "ana@beltflow.test", phone: "21988887777" };
+    const row = (id: string, full_name: string, guardians: object) => ({
+      ...studentRow,
+      id,
+      full_name,
+      student_guardians: [{ guardians }],
+    });
+    const other = { id: "g2", email: null, phone: null };
+    db.results.set("students", {
+      data: [
+        row("theo", "Theo Alves", ana),
+        row("teo", "Teo Alves", other),
+        row("lia", "Lia", other),
+      ],
+      error: null,
+    });
+    const found = async (guardian: Parameters<typeof dal.findSameStudents>[3]) =>
+      (await dal.findSameStudents(ACADEMY, "Teo Alves", "2018-03-10", guardian)).map((s) => [
+        s.id,
+        s.sameGuardian,
+      ]);
+    const both = [
+      ["theo", true],
+      ["teo", false],
+    ];
+    expect(await found({ id: GUARDIAN })).toEqual(both);
+    expect(await found({ email: ana.email, phone: "" })).toEqual(both);
+    expect(await found({ email: "outra@beltflow.test", phone: ana.phone })).toEqual(both);
+    // O 55 só de um lado, qualquer que seja.
+    const phone = withBrazilCode(ana.phone);
+    expect(phone).toBe(`55${ana.phone}`);
+    expect(await found({ email: "", phone })).toEqual(both);
+    ana.phone = phone;
+    expect(await found({ email: "", phone: phone.slice(2) })).toEqual(both);
+    ana.phone = phone.slice(2);
+    // Campo em branco não é igual a campo em branco.
+    expect(await found({ email: "", phone: "" })).toEqual([["teo", false]]);
+    expect(await found(null)).toEqual([["teo", false]]);
   });
 
   it("e-mail de mais de uma ficha: primeiro a que tem conta, como o banco escolhe", async () => {
@@ -312,5 +361,25 @@ describe("cadastro repetido", () => {
       ["order", "id"],
       ["limit", 1],
     ]);
+  });
+});
+
+describe("listGuardians: todos os responsáveis, sem corte", () => {
+  it("pede a página seguinte até acabar: a mãe do irmão não some da lista", async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      id: `g${i}`,
+      full_name: `Responsável ${i} (fictício)`,
+      phone: null,
+      email: null,
+    }));
+    // A mesma página, cheia, duas vezes: a leitura só para no total.
+    db.results.set("guardians", { data: rows, error: null, count: 2000 } as Result);
+    expect(await dal.listGuardians(ACADEMY)).toHaveLength(2000);
+    const pages = db.calls.filter((c) => c.table === "guardians");
+    expect(pages.map((c) => c.ops.find(([op]) => op === "range"))).toEqual([
+      ["range", 0, 999],
+      ["range", 1000, 1999],
+    ]);
+    expect(filters("guardians")).toEqual([["academy_id", ACADEMY]]);
   });
 });

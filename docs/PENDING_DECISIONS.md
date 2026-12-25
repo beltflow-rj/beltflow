@@ -42,6 +42,7 @@
 | 40 | **Quatro detalhes da Sprint 17:** a data de entrada na turma já no cadastro; os dias de experimental contam da matrícula; em Virou aluno, o responsável legal continua vindo marcado; vários pagamentos sem campo de referência (P3 a P6) | São os jeitos que o banco e o app já têm |
 | 41 | **Com a conta de outra pessoa no aparelho, a chamada não fecha, nem cancela, nem reabre:** a tela mostra Entrar de novo (G14) | Ela fechava com faltas erradas, em nome de quem não a fez |
 | 42 | **Planilha com aspas abertas é recusada,** com a linha e a coluna (G15) | Alunos sumiam da prévia sem aviso |
+| 43 | **Sem resposta do servidor, só dá para repetir o mesmo envio,** no aluno novo e nos vários pagamentos. E refazer um cadastro não troca o desconto nem o responsável da ficha que já existe: ela diz onde mudar (P7 e P8) | Evita aluno em dobro e pagamento que entrou sem ninguém saber |
 
 ## Como os dados reais são cuidados
 

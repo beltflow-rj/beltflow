@@ -34,8 +34,9 @@ A ordem importa: cada passo usa o anterior.
 8. **Equipe:** convidar professores e o financeiro, explicando o que cada papel vê. Depois que a pessoa aceitar, ligue a ficha de professor ao acesso dela.
 9. **Configurações → Exportar dados:** os dados são da academia, e ele baixa quando quiser. A tela diz o que vai no arquivo e o que não vai.
 10. **Fale com a BeltFlow:** onde mandar sugestão e problema, e o aviso para não escrever dados de alunos.
-11. **Interessados:** ao matricular um interessado, passe antes para a ficha do aluno o que importa das observações. Elas saem na matrícula, e ninguém recupera depois.
-12. **Pedido para ver ou apagar dados:** os termos do portal mandam o aluno e o responsável falarem com a academia. O dono confere pessoalmente quem é e manda o pedido por escrito à BeltFlow, só com o número da matrícula, o dia e quem pediu (`docs/OPERATIONS.md`, seção 8).
+11. **Aluno novo:** em **Alunos → Novo aluno**, cadastrem juntos o primeiro aluno que chegar, com responsável, turma e plano, num envio só. Mostre a diferença entre **Já se matriculou** e **Veio experimentar**, e o cartão da ficha que diz o que falta. É assim que entra todo aluno depois que a BeltFlow sai.
+12. **Interessados:** ao matricular um interessado, passe antes para a ficha do aluno o que importa das observações. Elas saem na matrícula, e ninguém recupera depois.
+13. **Pedido para ver ou apagar dados:** os termos do portal mandam o aluno e o responsável falarem com a academia. O dono confere pessoalmente quem é e manda o pedido por escrito à BeltFlow, só com o número da matrícula, o dia e quem pediu (`docs/OPERATIONS.md`, seção 8).
     - **Ver:** a BeltFlow devolve uma lista, com uma mensagem que diz como abrir e o que tirar. É a academia que confere antes de entregar, porque a lista pode trazer dado de outra pessoa. O prazo é de 15 dias desde o pedido (o advogado ainda confirma): mande no mesmo dia.
     - **Apagar:** no app, o dono só consegue arquivar.
 
@@ -49,7 +50,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 5. Fale com a BeltFlow.
 
 ## 3. Financeiro
-1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados** e os **Ativos sem plano**; depois, **Falta cancelar a mensalidade**, se aparecer), registrar pagamento, pendências.
+1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados**, os **Ativos sem plano** e os **Experimentais sem plano**, que talvez já tenham se matriculado; depois, **Falta cancelar a mensalidade**, se aparecer), registrar pagamento, **Registrar vários pagamentos** com o extrato na mão, pendências.
 2. Plano ligado errado: "Anular ligação", enquanto não houver mensalidade valendo. Mensalidade errada: cancelar e gerar de novo.
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 

@@ -19,7 +19,7 @@ const db = vi.hoisted(() => ({
   invoices: [] as Record<string, unknown>[],
   /** De quem não está treinando, as mensalidades dos outros meses. */
   nearby: [] as Record<string, unknown>[],
-  /** Os ativos sem plano, já filtrados pelo banco. */
+  /** Ativos e experimentais sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
   failing: [] as string[],
   calls: [] as { table: string; ops: unknown[][] }[],
@@ -103,6 +103,12 @@ const student = (n: number, name = `Aluno ${n}`): Row => ({
   id: `s${n}`,
   full_name: name,
   status: "active",
+  enrolled_on: "2027-01-10",
+});
+const trial = (n: number, name: string, enrolled_on: string): Row => ({
+  ...student(n, name),
+  status: "experimental",
+  enrolled_on,
 });
 const subscription = (n: number, name: string, over: Row = {}, status = "active"): Row => ({
   id: `sub${n}`,
@@ -171,12 +177,16 @@ function group(html: string, title: string): string | null {
 }
 const names = (html: string) =>
   [
-    ...html.matchAll(/<a href="\/app\/academia-a\/students\/(\w+)#mensalidades"[^>]*>([^<]+)</g),
+    ...html.matchAll(
+      /<a href="\/app\/academia-a\/students\/(\w+)(?:#mensalidades)?"[^>]*>([^<]+)</g,
+    ),
   ].map((m) => m[2]);
 const ON_LEAVE = "Afastados que serão cobrados";
 const WITHOUT_PLAN = "Ativos sem plano";
+const TRIAL = "Experimentais sem plano";
 /** Frases que mandam mexer no plano ou gerar. */
-const COMMANDS = /encerre o plano|Anular ligação|Ligue um plano|escolha o desconto|Use “Gerar/;
+const COMMANDS =
+  /encerre o plano|Anular ligação|ligue um plano|escolha o desconto|avise o dono|Use “Gerar/i;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2027-02-26T15:00:00Z") });
@@ -190,7 +200,7 @@ beforeEach(() => {
   ];
   db.invoices = [];
   db.nearby = [];
-  db.withoutPlan = [student(9, "Eva Nova")];
+  db.withoutPlan = [student(9, "Eva Nova"), trial(8, "Gil Veio", "2027-02-12")];
   db.failing = [];
   db.calls = [];
 });
@@ -294,7 +304,7 @@ describe("quem gera confere antes", () => {
   it("o administrador só consulta: nem os nomes nem a leitura", async () => {
     const seen = await open({ role: "admin" });
     expect(seen).toContain("Mensalidades de março de 2027");
-    expect(seen).not.toMatch(/Eva Nova|João Trancou|Ativos sem plano|serão geradas/);
+    expect(seen).not.toMatch(/Eva Nova|João Trancou|Gil Veio|sem plano|serão geradas/);
     // As duas leituras da conferência pedem estas colunas; a lista e os planos, não.
     expect(JSON.stringify(db.calls)).not.toContain("full_name, status");
     await open();
@@ -352,6 +362,65 @@ describe("Ativos sem plano continua à vista", () => {
   });
 });
 
+describe("Experimentais sem plano", () => {
+  it.each<[AcademyRole, string]>([
+    [
+      "owner",
+      "Se algum já se matriculou, abra a ficha, mude o status para Ativo e ligue um plano.",
+    ],
+    [
+      "financial",
+      "Se algum já se matriculou, avise o dono ou um administrador, que muda o status. O plano você liga na ficha.",
+    ],
+  ])("%s: o que fazer, há quantos dias, e o link para o alto da ficha", async (role, next) => {
+    db.withoutPlan = [
+      trial(1, "Bia Hoje", "2027-02-26"),
+      trial(2, "Caio Ontem", "2027-02-25"),
+      trial(3, "Duda Antiga", "2027-02-12"),
+      student(9, "Eva Nova"),
+    ];
+    const html = await open({ role });
+    const list = group(html, TRIAL)!;
+    expect(text(list)).toContain(
+      ` Experimentais sem plano (3) Quem veio experimentar não paga mensalidade. ${next} Duda Antiga entrou há 14 dias Caio Ontem entrou há 1 dia Bia Hoje entrou hoje `,
+    );
+    expect(list).toContain('href="/app/academia-a/students/s3"');
+    expect(list).not.toContain("#mensalidades");
+    // Abaixo dos ativos, e sem mudar a conta do mês.
+    expect(html.indexOf(WITHOUT_PLAN)).toBeLessThan(html.indexOf(TRIAL));
+    expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+    expect(text(html)).toContain("3 mensalidades serão geradas.");
+    expect(text(html)).toContain("Total R$ 435,00");
+  });
+
+  it("na forma curta do cartão, com mais de dez nomes: os outros a um toque", async () => {
+    db.subscriptions = [];
+    db.withoutPlan = Array.from({ length: 12 }, (_, i) =>
+      trial(i, `Aluno ${String(i + 1).padStart(2, "0")}`, "2027-02-16"),
+    );
+    const html = await open();
+    expect(text(html)).toContain("Nada a gerar em março de 2027 agora.");
+    expect(group(html, WITHOUT_PLAN)).toBeNull();
+    const [shown, rest] = group(html, TRIAL)!.split("<details");
+    expect(names(shown!)).toHaveLength(10);
+    expect(text(rest!)).toContain(
+      "Mais 2 alunos Aluno 11 entrou há 10 dias Aluno 12 entrou há 10 dias",
+    );
+  });
+
+  it("os dias viram à meia-noite da academia, e não à do servidor", async () => {
+    db.withoutPlan = [trial(1, "Bia", "2027-02-28")];
+    // 01/03 às 02:59 e às 03:00 em UTC: 28/02 às 23:59 e 01/03 à meia-noite em São Paulo.
+    for (const [now, seen] of [
+      ["2027-03-01T02:59:00Z", "entrou hoje"],
+      ["2027-03-01T03:00:00Z", "entrou há 1 dia"],
+    ] as const) {
+      vi.setSystemTime(new Date(now));
+      expect(text(group(await open(), TRIAL)!)).toContain(`Bia ${seen}`);
+    }
+  });
+});
+
 describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que vem tem todos", () => {
   const list = (html: string) => html.slice(html.indexOf('id="invoices-title"'));
   beforeEach(() => {
@@ -394,13 +463,14 @@ describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que
 
 describe("leitura que falha", () => {
   const COUNT_FAILED = "Não foi possível conferir agora quantas serão geradas.";
-  const WITHOUT_PLAN_FAILED = "Não foi possível conferir agora quem está ativo e sem plano.";
+  const WITHOUT_PLAN_FAILED =
+    "Não foi possível conferir agora quem está sem plano. Recarregue a página em instantes.";
 
-  it("a dos ativos sem plano: a tela diz que não conferiu, e a conta do mês fica", async () => {
+  it("a de quem está sem plano: a tela diz que não conferiu, e a conta do mês fica", async () => {
     db.failing = ["students"];
     const seen = text(await open());
     expect(seen).toContain(WITHOUT_PLAN_FAILED);
-    expect(seen).not.toContain(WITHOUT_PLAN + " (");
+    expect(seen).not.toMatch(/(Ativos|Experimentais) sem plano \(/);
     expect(seen).toContain("Total R$ 435,00");
     expect(seen).not.toContain(COUNT_FAILED);
   });
@@ -431,6 +501,8 @@ describe("academia suspensa ou encerrada: lê, e nada manda mexer no plano", () 
     expect(names(group(html, "Inativos e cancelados que serão cobrados")!)).toEqual(["Zeca Saiu"]);
     expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
     expect(names(group(html, WITHOUT_PLAN)!)).toEqual(["Eva Nova"]);
+    expect(names(group(html, TRIAL)!)).toEqual(["Gil Veio"]);
+    expect(seen).toContain("Quem veio experimentar não paga mensalidade.");
     expect(seen).not.toMatch(COMMANDS);
     expect(seen).toContain("Nenhuma mensalidade em março de 2027.");
     expect(html).not.toMatch(/<button type="button"[^>]*>Gerar mensalidades de/);
@@ -449,5 +521,37 @@ describe("o mês é o do dia da academia", () => {
     expect(text(await open({ month: "" }))).toContain(`Gerar mensalidades de ${label}`);
     const query = db.calls.find((c) => c.table === "students");
     expect(query?.ops).toContainEqual(["or", filter, { referencedTable: "student_subscriptions" }]);
+  });
+});
+
+describe("a mensalidade na lista do mês", () => {
+  const card = async (over: Row) => {
+    const { InvoiceCard } = await import("@/components/finance/invoices/invoice-card");
+    const { mapInvoiceRow } = await import("@/lib/data/finance");
+    const invoice = mapInvoiceRow(
+      {
+        ...{ id: "i1", student_id: "s1", plan_id: "p1", competence: "2026-12-01" },
+        ...{ due_on: "2026-12-10", base_amount_cents: 18000, discount_cents: 0 },
+        ...{ amount_cents: 18000, paid_cents: 18000, status: "paid" },
+        ...{ cancel_reason: null, cancelled_at: null, membership_plans: { name: "Adulto" } },
+        students: {
+          ...{ full_name: "Ana", registration_number: 1, status: "active", archived_at: null },
+        },
+        payments: [{ paid_on: "2026-12-10" }, { paid_on: "2026-12-05" }],
+        ...over,
+      },
+      "2026-12-25",
+    );
+    return renderToStaticMarkup(
+      createElement(InvoiceCard, {
+        ...{ slug: "academia-a", invoice, monthLabel: "dezembro de 2026" },
+        ...{ canManage: false, today: "2026-12-25" },
+      }),
+    );
+  };
+
+  it("paga diz o dia; parcial, não", async () => {
+    expect(await card({})).toContain("Paga em 10/12/2026");
+    expect(await card({ status: "partial", paid_cents: 5000 })).not.toContain("Paga em");
   });
 });

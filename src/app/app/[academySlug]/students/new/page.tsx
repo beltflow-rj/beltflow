@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
+import { loadEnrollmentSetup } from "@/components/students/enrollment-setup";
 import { StudentForm } from "@/components/students/student-form";
 import { createStudentAction } from "@/features/students/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -12,7 +13,7 @@ import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
 import { todayIn } from "@/lib/students/domain";
 
-export const metadata: Metadata = { title: "Cadastrar aluno" };
+export const metadata: Metadata = { title: "Novo aluno" };
 
 export default async function NewStudentPage({
   params,
@@ -22,7 +23,10 @@ export default async function NewStudentPage({
   // Sem permissão de cadastro, a página não existe para o papel (404, sem revelar nada).
   if (!can.editStudents(membership.role)) notFound();
 
-  const settings = await getAcademySettings(academy.id);
+  const [settings, enrollment] = await Promise.all([
+    getAcademySettings(academy.id),
+    loadEnrollmentSetup(academy.id, membership.role, null),
+  ]);
   const today = todayIn(settings.timezone);
   const listHref = `/app/${academy.slug}/students`;
 
@@ -37,13 +41,8 @@ export default async function NewStudentPage({
       </Link>
 
       <PageHeader
-        title="Cadastrar aluno"
-        description={
-          <>
-            O número de matrícula é gerado automaticamente. Depois de salvar, coloque o aluno numa
-            turma, na ficha dele.
-          </>
-        }
+        title="Novo aluno"
+        description="O número de matrícula é gerado automaticamente."
       />
 
       <SectionCard
@@ -51,12 +50,13 @@ export default async function NewStudentPage({
         className="max-w-3xl"
         icon={<UserPlus />}
         title="Dados do aluno"
-        description="Responsáveis e foto entram depois, na ficha do aluno."
+        description="A foto entra depois, na ficha do aluno."
       >
         <StudentForm
           mode="create"
           action={createStudentAction.bind(null, academy.slug)}
           today={today}
+          enrollment={enrollment}
           cancelHref={listHref}
         />
       </SectionCard>

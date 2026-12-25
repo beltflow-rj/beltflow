@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  HandCoins,
   Info,
   ListChecks,
   Search,
@@ -39,9 +40,9 @@ import { requireAcademy } from "@/lib/data/academies";
 import {
   getFinanceSettings,
   getFinanceSummary,
-  listActiveWithoutPlan,
   listInvoices,
   listPlans,
+  listWithoutPlan,
   previewInvoiceGeneration,
 } from "@/lib/data/finance";
 import {
@@ -51,7 +52,7 @@ import {
   INVOICE_FILTER_LABELS,
   type InvoiceFilter,
 } from "@/lib/finance/domain";
-import { financePath, financePlansPath } from "@/lib/finance/paths";
+import { batchPaymentsPath, financePath, financePlansPath } from "@/lib/finance/paths";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -92,7 +93,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
     financeHref(slug, { month: view.month, status, q, ...next }, currentMonth);
 
   // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
-  // prévia da geração e os ativos sem plano falham sozinhos (a seção avisa, a lista fica).
+  // prévia da geração e quem está sem plano falham sozinhos (a seção avisa, a lista fica).
   const [list, summary, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
@@ -100,7 +101,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
       : Promise.resolve(null),
     canGenerate
-      ? loadSection(listActiveWithoutPlan(academy.id, view.competence))
+      ? loadSection(listWithoutPlan(academy.id, view.competence, settings.today))
       : Promise.resolve(null),
   ]);
   const previewValue = preview?.ok ? preview.value : null;
@@ -148,12 +149,24 @@ export default async function FinancePage({ params, searchParams }: Props) {
             : "Mensalidades do mês para consulta. Só o dono e o financeiro registram pagamentos e geram mensalidades."
         }
         action={
-          <Button asChild variant="outline" className="h-12 rounded-full px-5">
-            <Link href={financePlansPath(slug)}>
-              <ListChecks aria-hidden />
-              Planos
-            </Link>
-          </Button>
+          <>
+            {canManage ? (
+              <WritableOnly>
+                <Button asChild variant="outline" className="h-12 rounded-full px-5">
+                  <Link href={batchPaymentsPath(slug)}>
+                    <HandCoins aria-hidden />
+                    Registrar vários pagamentos
+                  </Link>
+                </Button>
+              </WritableOnly>
+            ) : null}
+            <Button asChild variant="outline" className="h-12 rounded-full px-5">
+              <Link href={financePlansPath(slug)}>
+                <ListChecks aria-hidden />
+                Planos
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -270,7 +283,9 @@ export default async function FinancePage({ params, searchParams }: Props) {
           month={view.month}
           monthLabel={monthLabel}
           preview={previewValue}
-          withoutPlan={withoutPlan?.ok ? withoutPlan.value : null}
+          withoutPlan={withoutPlan?.ok ? withoutPlan.value.active : null}
+          trial={withoutPlan?.ok ? withoutPlan.value.trial : undefined}
+          canChangeStatus={can.editStudents(membership.role)}
           past={view.competence < settings.currentCompetence}
         />
       ) : null}

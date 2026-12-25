@@ -14,7 +14,7 @@ export const signOutOffline = (button: string) =>
 
 /**
  * Apaga o que a chamada guardou nesta aba (id de aba e fila de marcações sem confirmação, com nomes
- * de alunos avulsos): depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
+ * de alunos avulsos) e as marcas de "Registrar vários pagamentos": depois do "Sair", o próximo usuário do aparelho não lê nada do anterior
  * (SEC-AO-01). Só depois de a pessoa confirmar a saída: recusando, a fila continua e é enviada.
  */
 export function clearRollStorage(storage: Storage | undefined = globalThis.sessionStorage) {
@@ -23,7 +23,8 @@ export function clearRollStorage(storage: Storage | undefined = globalThis.sessi
     const keys: string[] = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
-      if (key?.startsWith("beltflow.roll-")) keys.push(key);
+      if (key?.startsWith("beltflow.roll-") || key?.startsWith("beltflow.batch-payments."))
+        keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
   } catch {

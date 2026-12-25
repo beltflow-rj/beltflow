@@ -824,6 +824,8 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | P4 | "Há 14 dias", na lista de experimentais, conta da data de matrícula | É a data que a academia conhece |
 | P5 | Em Virou aluno, a marca de responsável legal continua vindo marcada | Já é assim, e o banco a exige para criança |
 | P6 | Em vários pagamentos de uma vez, não há campo de referência | Uma referência só não serve para vários Pix |
+| P7 | Sem resposta do servidor, as duas telas param e só deixam repetir o **mesmo** envio | Trocar o nome ou desmarcar um aluno nessa hora criava outro cadastro, ou escondia um pagamento que já tinha entrado |
+| P8 | Refazer o cadastro para trocar o desconto ou o responsável não muda a ficha que já existe, e ela diz isso e onde mudar | Trocar sozinho passaria por cima do que alguém já conferiu |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

@@ -29,13 +29,23 @@ vi.mock("@/lib/data/actions", () => ({
   leadAlerts: async () => [],
   getMessageTemplates: async () => [],
 }));
-vi.mock("@/lib/data/classes", () => ({ listTrialClassOptions: async () => mocks.classes }));
+vi.mock("@/lib/data/classes", () => ({
+  listTrialClassOptions: async () => mocks.classes,
+  listEnrollmentClasses: async () => mocks.classes,
+}));
+vi.mock("@/lib/data/finance", () => ({
+  listPlans: async () => ({ active: [], archived: [] }),
+  getFinanceSettings: async () => ({ defaultDueDay: 10 }),
+}));
 vi.mock("@/lib/data/leads", () => ({
   getLead: async () => mocks.lead,
   listLeadEvents: async () => [],
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+  listGuardians: async () => [
+    { id: "g1", fullName: "Ana (fictícia)", phone: null, email: "ana@beltflow.test" },
+  ],
 }));
 vi.mock("@/features/leads/actions", () => {
   const action = async () => ({ status: "idle" });
@@ -67,6 +77,7 @@ const lead = (changes: Partial<LeadDetailData>): LeadDetailData => ({
   createdAt: "2026-12-20T12:00:00Z",
   message: null,
   preferredPeriod: null,
+  interestClassId: null,
   interestClassName: null,
   trialClassId: null,
   lostReason: null,
@@ -149,6 +160,18 @@ describe("ficha do interessado", () => {
 });
 
 describe("Virou aluno", () => {
+  it("mostra a turma pedida, sem marcar; a arquivada, fora da lista, não aparece", async () => {
+    mocks.classes = [{ id: "c1", name: "Infantil", minAge: null, maxAge: null }];
+    mocks.lead = lead({ interestClassId: "c1", interestClassName: "Infantil" });
+    const html = renderToStaticMarkup(await ConvertLeadPage(props));
+    expect(html).toContain("Pediu: Infantil");
+    expect(html).not.toMatch(/<input(?=[^>]*name="classIds")(?=[^>]*checked)/);
+    mocks.lead = lead({ interestClassId: "c2", interestClassName: "Antiga" });
+    expect(renderToStaticMarkup(await ConvertLeadPage(props))).not.toMatch(/Pediu|Antiga/);
+    mocks.lead = lead({});
+    expect(renderToStaticMarkup(await ConvertLeadPage(props))).not.toContain("Pediu");
+  });
+
   it.each([true, false])(
     "diz antes de salvar o que será apagado (criança: %s)",
     async (forMinor) => {
@@ -157,7 +180,21 @@ describe("Virou aluno", () => {
       expect(html).toContain(
         "a mensagem, as observações e os resultados dos contatos dele são apagados. Se precisar de algo, copie antes de salvar.",
       );
-      expect(html).toContain("coloque o aluno numa turma, na ficha dele.");
+      // Turma e responsável entram aqui: a tela não manda mais fazer isso depois.
+      expect(html).not.toContain("coloque o aluno numa turma");
+      expect(html).toContain("A foto entra depois, na ficha do aluno.");
+      expect(html).toContain("O aluno já se matriculou?");
     },
   );
+
+  it("criança: o responsável vem preenchido e com a marca, sem a lista de já cadastrados", async () => {
+    mocks.lead = lead({ forMinor: true, participantFirstName: "Theo" });
+    const html = renderToStaticMarkup(await ConvertLeadPage(props));
+    expect(html).toMatch(/<input(?=[^>]*name="guardianFullName")/);
+    expect(html).not.toContain("Já cadastrado");
+    expect(html).not.toContain("Ana (fictícia)");
+    // Adulto: o bloco só abre se a data de nascimento for de menor.
+    mocks.lead = lead({});
+    expect(renderToStaticMarkup(await ConvertLeadPage(props))).not.toContain("guardianFullName");
+  });
 });

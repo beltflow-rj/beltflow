@@ -37,7 +37,7 @@ import { getMyAcademies, requireAcademy } from "@/lib/data/academies";
 import { alertCounts, refreshAlerts } from "@/lib/data/actions";
 import { billingBanner } from "@/lib/data/subscription";
 import { mySupportMessages } from "@/lib/data/support";
-import { financePath } from "@/lib/finance/paths";
+import { batchPaymentsPath, financePath } from "@/lib/finance/paths";
 import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
@@ -196,6 +196,8 @@ export default async function AcademyLayout({
   }
   // Convidar para o portal (16): dono e administrador.
   if (pathname === portalInvitesPath(academy.slug) && !can.managePortalAccess(role)) notFound();
+  // Vários pagamentos de uma vez (17b): só quem registra (dono e financeiro).
+  if (pathname === batchPaymentsPath(academy.slug) && !can.manageFinance(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&

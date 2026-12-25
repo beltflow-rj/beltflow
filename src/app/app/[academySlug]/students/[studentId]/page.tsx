@@ -29,8 +29,14 @@ import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
-import { statusNotice } from "@/components/finance/student/view";
+import { takesAbsence } from "@/components/classes/class-view";
+import { planBrief, statusNotice } from "@/components/finance/student/view";
 import { BeltChip } from "@/components/students/belt-chip";
+import {
+  ActiveNotice,
+  EnrollmentReceipt,
+  ExperimentalNotice,
+} from "@/components/students/enrollment-notices";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,7 +53,11 @@ import {
   listStudentCertificateSteps,
 } from "@/lib/data/certificates";
 import { getStudentAttendance } from "@/lib/data/attendance";
-import { listEnrollableClasses, listStudentEnrollments } from "@/lib/data/classes";
+import {
+  countJoinedClasses,
+  listEnrollableClasses,
+  listStudentEnrollments,
+} from "@/lib/data/classes";
 import { getStudentFinance, listPlans } from "@/lib/data/finance";
 import {
   createPortalInvitationAction,
@@ -83,6 +93,14 @@ import {
   STUDENT_STATUS_LABELS,
   todayIn,
 } from "@/lib/students/domain";
+import { readEnrollmentQuery } from "@/lib/students/enrollment";
+import {
+  activeSummary,
+  enrollmentSummary,
+  experimentalSummary,
+  recordCards,
+  type SummaryStudent,
+} from "@/lib/students/enrollment-summary";
 import { noLegalGuardianMessage } from "@/lib/students/guardian-messages";
 import { emptySection, loadSection } from "@/lib/sections";
 import { uuidSchema } from "@/lib/validations/schemas";
@@ -332,8 +350,9 @@ export default async function StudentPage({
   const canApprove = canApproveGraduation(role, membership.permissions);
   const latest =
     graduation.ok && graduation.value ? latestActiveGraduation(graduation.value[1]) : null;
+  const query = await searchParams;
   // Só na volta de "Aprovar graduação" e de "Confirmar faixa atual".
-  const graduationNotice = graduationNoticeText((await searchParams).graduacao, latest);
+  const graduationNotice = graduationNoticeText(query.graduacao, latest);
   const voidableId =
     latest && canVoidGraduation(role, membership.permissions, latest.approvedBy, user.id)
       ? latest.id
@@ -359,6 +378,27 @@ export default async function StudentPage({
           ),
         )
       : null;
+
+  // Os cartões do alto.
+  const cards = recordCards(student, readEnrollmentQuery(query), { canEdit, today, timeZone });
+  // Só quando falta turma das pedidas: a que entrou e alguém tirou não é a que não entrou.
+  const joined =
+    cards.receipt && enrollments.ok && cards.receipt.classes > enrollments.value.length
+      ? await loadSection(countJoinedClasses(academy.id, student.id))
+      : undefined;
+  const summary: SummaryStudent = {
+    slug: academy.slug,
+    role,
+    today,
+    status: student.status,
+    birthDate: student.birthDate,
+    guardians: student.guardians,
+    classes: enrollments,
+    joined,
+    plan: finance.ok ? { ok: true, value: plans && planBrief(plans) } : finance,
+  };
+
+  const active = cards.active ? activeSummary(summary) : null;
 
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
@@ -405,6 +445,12 @@ export default async function StudentPage({
             : null}
         </Callout>
       ) : null}
+
+      {cards.receipt ? (
+        <EnrollmentReceipt summary={enrollmentSummary(summary, cards.receipt)} />
+      ) : null}
+      {cards.experimental ? <ExperimentalNotice summary={experimentalSummary(summary)} /> : null}
+      {active ? <ActiveNotice summary={active} /> : null}
 
       {/* Cabeçalho da ficha: foto (ou iniciais), nome, matrícula e idade, faixa e status, as ações
           e, embaixo, a navegação entre as seções. */}
@@ -651,6 +697,7 @@ export default async function StudentPage({
                 slug={academy.slug}
                 studentId={student.id}
                 studentName={student.fullName}
+                takesAbsence={!student.archived && takesAbsence(student.status)}
                 enrollments={enrollments.value}
                 // Para o navegador vão só as opções que a pessoa pode usar.
                 options={canEnrollNow && enrollOptions.ok ? enrollOptions.value : []}

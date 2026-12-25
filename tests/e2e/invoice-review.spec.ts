@@ -152,6 +152,7 @@ function generateCard(page: Page, label = LABEL) {
     onLeave: group("Afastados que serão cobrados"),
     toCancel: group("Falta cancelar a mensalidade"),
     withoutPlan: group("Ativos sem plano"),
+    trial: group("Experimentais sem plano"),
     trigger: region.getByRole("button", { name: `Gerar mensalidades de ${label}` }),
   };
 }
@@ -1121,6 +1122,86 @@ test("mais de dez nomes: os outros abrem no toque, e o cartão cabe em 320 px", 
   }
 });
 
+test("experimentais sem plano: quem são, há quantos dias, e some quem ganha plano, vira Ativo ou sai", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const id = uniqueSuffix();
+  const { add, owner, ...academy } = await financeAcademy(id);
+  const name = (first: string) => `${first} Experimental ${id}`;
+  const trial = async (first: string, daysAgo: number) =>
+    (
+      await createStudent(owner, name(first), {
+        academyId: academy.academyId,
+        track: false,
+        status: "experimental",
+        enrolledOn: addDaysIso(TODAY, -daysAgo),
+      })
+    ).id;
+  await trial("Ana", 0);
+  const bia = await trial("Bia", 1);
+  const caio = await trial("Caio", 14);
+  const duda = await trial("Duda", 14);
+  // Experimental que já tem plano, mesmo com bolsa, e o arquivado: ficam fora.
+  await add(name("Fábio"), { cents: 15000, discount: { kind: "scholarship" } }, "experimental");
+  const gil = await trial("Gil", 30);
+  done(await owner.rpc("set_student_archived", { p_student_id: gil, p_archived: true }));
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(financeUrl(academy.slug));
+  const card = generateCard(page);
+  await expect(card.trial).toContainText("Experimentais sem plano (4)");
+  await expect(card.trial).toContainText(
+    "Quem veio experimentar não paga mensalidade. Se algum já se matriculou, abra a ficha, mude o status para Ativo e ligue um plano.",
+  );
+  await expect(card.trial.getByRole("listitem")).toHaveText([
+    `${name("Caio")} entrou há 14 dias`,
+    `${name("Duda")} entrou há 14 dias`,
+    `${name("Bia")} entrou há 1 dia`,
+    `${name("Ana")} entrou hoje`,
+  ]);
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expectNoHorizontalScroll(page);
+    for (const link of await card.trial.getByRole("link").all()) await expectTapTarget(link);
+  }
+
+  // Um ganha plano, outro vira Ativo, outro sai.
+  const status = async (studentId: string, to: StudentStatus) =>
+    done(
+      await owner.rpc("change_student_status", {
+        p_student_id: studentId,
+        p_to: to,
+        p_reason: none,
+      }),
+    );
+  const [plan] = ok(
+    await owner.from("membership_plans").select("id").eq("academy_id", academy.academyId),
+  );
+  done(
+    await owner.rpc("subscribe_student", {
+      p_student_id: caio,
+      p_plan_id: plan!.id,
+      p_starts_on: TODAY,
+      p_discount_kind: "none",
+      p_discount_value: noNumber,
+      p_due_day: noNumber,
+      p_notes: none,
+    }),
+  );
+  await status(duda, "active");
+  await status(bia, "cancelled");
+  await page.reload();
+  await expect(card.trial.getByRole("listitem")).toHaveText([`${name("Ana")} entrou hoje`]);
+  await expect(card.withoutPlan.getByRole("link")).toHaveText([name("Duda")]);
+
+  // O link abre a ficha no alto.
+  await card.trial.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: name("Ana") })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test.describe("as regras", () => {
   test.skip(({ isMobile }) => isMobile, "Regra do servidor: basta no computador.");
 
@@ -1133,6 +1214,7 @@ test.describe("as regras", () => {
     const joao = await add(`João Papel ${id}`, { cents: 15000 });
     await generate(owner, academy.academyId, THIS_MONTH);
     const eva = await add(`Eva Papel ${id}`);
+    await add(`Gil Papel ${id}`, [], "experimental");
     const invite = async (role: "instructor" | "financial") => {
       const email = `${role}-conferencia-${id}@beltflow.test`;
       const token = ok(
@@ -1153,13 +1235,19 @@ test.describe("as regras", () => {
 
     await loginAs(page, financial, PASSWORD);
     await page.goto(financeUrl(academy.slug));
-    await expect(generateCard(page).withoutPlan.getByRole("link")).toHaveText([`Eva Papel ${id}`]);
+    const { withoutPlan, trial } = generateCard(page);
+    await expect(withoutPlan.getByRole("link")).toHaveText([`Eva Papel ${id}`]);
+    // Ele não muda status: lê a quem avisar.
+    await expect(trial.getByRole("link")).toHaveText([`Gil Papel ${id}`]);
+    await expect(trial).toContainText(
+      "avise o dono ou um administrador, que muda o status. O plano você liga na ficha.",
+    );
 
     // O administrador só consulta o Financeiro: a conferência é de quem gera, e quem encerra é outro.
     await loginAs(page, academy.adminEmail, PASSWORD);
     await page.goto(financeUrl(academy.slug));
     await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeVisible();
-    expect(await page.content()).not.toContain(`Eva Papel ${id}`);
+    expect(await page.content()).not.toMatch(new RegExp(`(Eva|Gil) Papel ${id}`));
     await student.open(joao);
     await student.choose("Afastado");
     await expect(student.notice).toHaveText(
@@ -1310,17 +1398,20 @@ test.describe("as regras", () => {
     await add(`Eva Aqui ${id}`);
     await addThere(`João Vizinho ${id}`, { cents: 99900 }, "on_leave");
     await addThere(`Eva Vizinha ${id}`);
+    await add(`Gil Aqui ${id}`, [], "experimental");
+    await addThere(`Gil Vizinho ${id}`, [], "experimental");
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
-    for (const [place, base, cents, leave, plan] of [
-      ["aqui", academy.slug, 15000, `João Aqui ${id}`, `Eva Aqui ${id}`],
-      ["na vizinha", slug, 99900, `João Vizinho ${id}`, `Eva Vizinha ${id}`],
+    for (const [place, base, cents, leave, plan, tried] of [
+      ["aqui", academy.slug, 15000, `João Aqui ${id}`, `Eva Aqui ${id}`, `Gil Aqui ${id}`],
+      ["na vizinha", slug, 99900, `João Vizinho ${id}`, `Eva Vizinha ${id}`, `Gil Vizinho ${id}`],
     ] as const) {
       await page.goto(financeUrl(base));
-      const { total, onLeave, withoutPlan } = generateCard(page);
+      const { total, onLeave, withoutPlan, trial } = generateCard(page);
       await expect(total, place).toHaveText(formatBRL(cents));
       await expect(onLeave.getByRole("link"), place).toHaveText([leave]);
       await expect(withoutPlan.getByRole("link"), place).toHaveText([plan]);
+      await expect(trial.getByRole("link"), place).toHaveText([tried]);
     }
   });
 
@@ -1333,16 +1424,18 @@ test.describe("as regras", () => {
     const joao = await add(`João Suspenso ${id}`, { cents: 15000, startsOn: MONTH }, "on_leave");
     const ana = await add(`Ana Suspensa ${id}`, { cents: 15000 });
     await add(`Eva Suspensa ${id}`);
+    await add(`Gil Suspenso ${id}`, [], "experimental");
     const commands =
-      /encerre o plano|Anular ligação”|Ligue um plano|escolha o desconto|Use “Gerar mensalidades”/;
+      /encerre o plano|Anular ligação”|ligue um plano|escolha o desconto|Use “Gerar mensalidades”/i;
     await loginAs(page, academy.ownerEmail, PASSWORD);
     try {
       await suspendAcademy(academy.academyId);
       await page.goto(financeUrl(academy.slug));
-      const { region, total, onLeave, withoutPlan, trigger } = generateCard(page);
+      const { region, total, onLeave, withoutPlan, trial, trigger } = generateCard(page);
       await expect(total).toHaveText(formatBRL(30000));
       await expect(onLeave.getByRole("link")).toHaveText([`João Suspenso ${id}`]);
       await expect(withoutPlan.getByRole("link")).toHaveText([`Eva Suspensa ${id}`]);
+      await expect(trial.getByRole("link")).toHaveText([`Gil Suspenso ${id}`]);
       await expect(page.getByRole("main")).not.toContainText(commands);
       await expect(trigger).toHaveCount(0);
       await expect(region.locator("[data-read-only-notice]")).toBeVisible();

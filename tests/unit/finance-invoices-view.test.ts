@@ -18,6 +18,7 @@ import {
   parseInvoiceFilter,
   plural,
   regenerateConfirmLines,
+  trialDaysText,
   reviewTexts,
   studentSituation,
 } from "@/components/finance/invoices/view";
@@ -264,6 +265,24 @@ describe("textos", () => {
     });
   });
 
+  it("experimentais sem plano: a saída de quem muda o status e a de quem avisa, e os dias", () => {
+    const trial = (canChangeStatus: boolean) =>
+      reviewTexts("2027-01-01", { left: [], onLeave: [], past: false, canChangeStatus }).trial;
+    expect(trial(true)).toEqual({
+      reason: "Quem veio experimentar não paga mensalidade.",
+      next: "Se algum já se matriculou, abra a ficha, mude o status para Ativo e ligue um plano.",
+    });
+    expect(trial(false).next).toBe(
+      "Se algum já se matriculou, avise o dono ou um administrador, que muda o status. O plano você liga na ficha.",
+    );
+    expect([0, 1, 2, 14].map(trialDaysText)).toEqual([
+      "entrou hoje",
+      "entrou há 1 dia",
+      "entrou há 2 dias",
+      "entrou há 14 dias",
+    ]);
+  });
+
   describe("quem é cobrado sem treinar: o porquê e a saída que a ficha tem", () => {
     const charged = (
       exit: ChargedStudent["exit"],
@@ -288,7 +307,12 @@ describe("textos", () => {
         ["2027-01-01", "31/12/2026"],
       ] as const) {
         const students = [charged("end"), charged("end")];
-        const texts = reviewTexts(competence, { left: students, onLeave: students, past: false });
+        const texts = reviewTexts(competence, {
+          left: students,
+          onLeave: students,
+          past: false,
+          canChangeStatus: true,
+        });
         expect(texts.onLeave).toEqual({
           reason: "O aluno se afastou, mas o plano continua aberto.",
           next: `Se ele não vai pagar, encerre o plano na ficha, com o último dia até ${last}.`,
@@ -310,7 +334,12 @@ describe("textos", () => {
     it("plano que já tem último dia: não diz que está aberto nem manda encerrar de novo", () => {
       const students = [charged("correct", "2027-03-10")];
       expect(
-        reviewTexts("2027-03-01", { left: students, onLeave: students, past: false }),
+        reviewTexts("2027-03-01", {
+          left: students,
+          onLeave: students,
+          past: false,
+          canChangeStatus: true,
+        }),
       ).toMatchObject({
         left: {
           reason:
@@ -361,7 +390,12 @@ describe("textos", () => {
         );
       // Num mês que já passou, nenhum passo da ficha o tira da conta.
       const past = (...students: ChargedStudent[]) =>
-        reviewTexts("2027-03-01", { left: students, onLeave: [], past: true }).left.next;
+        reviewTexts("2027-03-01", {
+          left: students,
+          onLeave: [],
+          past: true,
+          canChangeStatus: true,
+        }).left.next;
       expect(past(ahead)).toBe(
         "Se ele não vai mais pagar, cancele a mensalidade dele depois de gerar.",
       );

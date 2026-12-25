@@ -268,8 +268,15 @@ export function reviewTexts(
     left,
     onLeave,
     past,
-  }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[]; past: boolean },
-): Record<"left" | "onLeave" | "toCancel" | "withoutPlan", ReviewGroupText> {
+    canChangeStatus = false,
+  }: {
+    left: readonly ChargedStudent[];
+    onLeave: readonly ChargedStudent[];
+    past: boolean;
+    /** O financeiro não muda status: a saída dele é avisar quem muda. */
+    canChangeStatus?: boolean;
+  },
+): Record<"left" | "onLeave" | "toCancel" | "withoutPlan" | "trial", ReviewGroupText> {
   const plan = (students: readonly ChargedStudent[]) =>
     students.some((s) => s.endsOn !== null)
       ? `o plano ainda vale em ${formatCompetence(competence)}: o mês do último dia é cobrado inteiro.`
@@ -291,7 +298,18 @@ export function reviewTexts(
       reason: `Sem plano, a mensalidade de ${formatCompetence(competence)} não sai.`,
       next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
     },
+    trial: {
+      reason: "Quem veio experimentar não paga mensalidade.",
+      next: canChangeStatus
+        ? "Se algum já se matriculou, abra a ficha, mude o status para Ativo e ligue um plano."
+        : "Se algum já se matriculou, avise o dono ou um administrador, que muda o status. O plano você liga na ficha.",
+    },
   };
+}
+
+/** Depois do nome: "entrou há 14 dias". */
+export function trialDaysText(days: number): string {
+  return days === 0 ? "entrou hoje" : `entrou há ${plural(days, "dia", "dias")}`;
 }
 
 /** A pergunta antes de gerar o mês: quantas e quanto. Sem a prévia, o número só aparece depois. */

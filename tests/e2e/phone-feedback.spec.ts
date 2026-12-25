@@ -180,6 +180,7 @@ test.describe("o erro de um formulário longo aparece na tela", () => {
         fill: async () => {
           await page.getByLabel("Nome completo").fill(`Sem Sinal ${uniqueSuffix()}`);
           await page.getByLabel("Data de nascimento").fill("1990-05-10");
+          await page.getByRole("radio", { name: "Já se matriculou" }).check();
           await page.getByLabel(/Confirmo que o aluno/).check();
         },
       },

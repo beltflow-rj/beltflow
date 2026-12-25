@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 //   não trabalham leads; só o dono exclui e mexe na quarentena;
 // - os argumentos das RPCs levam só o que cada etapa usa;
 // - a conversão usa as regras do cadastro de aluno, avisa de aluno repetido como ele e vai para a
-//   ficha do aluno criado.
+//   ficha do aluno criado. As turmas, o plano e o reenvio estão em students-enroll.test.ts.
 
 const ACADEMY = {
   id: "11111111-0000-4000-8000-000000000001",
@@ -40,7 +40,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async (slug: string) => {
     if (slug !== ACADEMY.slug) throw new Error("NEXT_NOT_FOUND");
-    return { academy: ACADEMY, membership: { id: "m", role: mocks.role, permissions: [] } };
+    return {
+      academy: ACADEMY,
+      membership: { id: "m", role: mocks.role, permissions: [] },
+      user: { id: "u" },
+    };
   },
 }));
 vi.mock("@/lib/data/leads", () => ({
@@ -317,7 +321,7 @@ describe("convertLeadAction", () => {
     phone: "11977776666",
     enrolledOn: "",
     declaredBelt: "",
-    status: "experimental",
+    situation: "trial",
     dataNotice: "on",
   };
 
@@ -325,7 +329,9 @@ describe("convertLeadAction", () => {
     mocks.rpcResult = { data: STUDENT, error: null };
     await expect(
       actions.convertLeadAction(ACADEMY.slug, LEAD, idle, form(student)),
-    ).rejects.toThrow(`NEXT_REDIRECT /app/${ACADEMY.slug}/students/${STUDENT}`);
+    ).rejects.toThrow(
+      `NEXT_REDIRECT /app/${ACADEMY.slug}/students/${STUDENT}?cadastro=experimental`,
+    );
     expect(mocks.rpc).toHaveBeenCalledWith("convert_lead_to_student", {
       p_lead_id: LEAD,
       p_full_name: "Aluno Novo (fictício)",

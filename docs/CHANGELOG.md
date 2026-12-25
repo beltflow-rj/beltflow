@@ -1,5 +1,18 @@
 # Changelog
 
+## Não lançado — Sprint 17: da matrícula ao pagamento
+> 25/12/2026. Relatório: `docs/sprints/SPRINT_17.md`. Sem migration.
+### Adicionado
+- **Aluno novo num formulário só:** responsável, turma e plano no mesmo envio. **Virou aluno** também.
+- **Registrar vários pagamentos,** no Financeiro, com o extrato na mão.
+- **Experimentais sem plano,** em Gerar mensalidades.
+- **O que falta em cada aluno,** no alto da ficha: turma, plano ou responsável legal.
+- **"Paga em 10/12/2026"** na lista de mensalidades.
+### Mudou
+- **A situação do aluno novo não vem marcada:** a pessoa diz se ele já se matriculou ou veio experimentar. Antes, todos nasciam Experimentais e não eram cobrados.
+- **Aviso de repetido** também quando o nascimento e o responsável são os mesmos e o nome é outro.
+- **Sair com o cadastro preenchido** pergunta antes.
+
 ## Não lançado — Academia nova sem lentidão
 > 25/12/2026. Migration `20270101002000`, já no banco de teste. Estudo: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
 ### Corrigido

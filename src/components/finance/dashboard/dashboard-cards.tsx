@@ -2,6 +2,7 @@ import { ChevronDown, ListChecks, TriangleAlert, UserPlus, Users, Wallet } from 
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { StatCard, type StatTone } from "@/components/app/stat-card";
 import { Button } from "@/components/ui/button";
 import { attendancePath } from "@/lib/classes/paths";
@@ -229,12 +230,14 @@ async function StudentsDashboardCard({ academyId, slug, role }: CardProps) {
         <>
           <SourceLink href={`${studentsHref}?status=active`}>Ver alunos</SourceLink>
           {can.editStudents(role) ? (
-            <Button asChild className="h-11 rounded-full px-4">
-              <Link href={`${studentsHref}/new`}>
-                <UserPlus aria-hidden />
-                Cadastrar aluno
-              </Link>
-            </Button>
+            <WritableOnly>
+              <Button asChild className="h-11 rounded-full px-4">
+                <Link href={`${studentsHref}/new`}>
+                  <UserPlus aria-hidden />
+                  Novo aluno
+                </Link>
+              </Button>
+            </WritableOnly>
           ) : null}
         </>
       }

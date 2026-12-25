@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   owner: null as unknown,
   version: null as unknown,
   guardian: null as unknown,
+  /** A ficha deste mesmo envio, que já entrou (findOwnRecentStudent). */
+  resent: null as string | null,
   /** A leitura dos vínculos antes e depois de gravar. */
   links: [] as unknown[],
   ownerAskedFor: [] as string[],
@@ -41,7 +43,11 @@ vi.mock("next/navigation", () => ({
   unstable_rethrow: () => {},
 }));
 vi.mock("@/lib/data/academies", () => ({
-  requireAcademy: async () => ({ academy: ACADEMY, membership: { role: mocks.role } }),
+  requireAcademy: async () => ({
+    academy: ACADEMY,
+    membership: { role: mocks.role },
+    user: { id: "u" },
+  }),
 }));
 vi.mock("@/lib/data/students", () => {
   const read = async (value: unknown) => {
@@ -55,6 +61,10 @@ vi.mock("@/lib/data/students", () => {
       mocks.ownerAskedFor.push(email);
       return read(mocks.owner);
     },
+    findOwnRecentStudent: async (
+      ...[, , , { confirmed }]: [string, string, object, { confirmed: string[] }]
+    ) => (mocks.resent && confirmed.includes(mocks.resent) ? null : mocks.resent),
+    getEnrollmentProgress: async () => null,
     getStudentVersion: () => read(mocks.version),
     getGuardian: () => read(mocks.guardian),
     getGuardianLinks: () => read(mocks.links.shift()),
@@ -87,6 +97,7 @@ const rpcs = () => mocks.rpcCalls.map(([name]) => name);
 beforeEach(() => {
   mocks.role = "owner";
   mocks.same = [];
+  mocks.resent = null;
   mocks.owner = null;
   mocks.version = { updatedAt: READ_AT, belt: null, degree: null };
   mocks.guardian = record({ id: GUARDIAN });
@@ -123,6 +134,7 @@ const same = (id: string, changes: Partial<SameStudent> = {}): SameStudent => ({
   registrationNumber: 7,
   status: "active",
   archived: false,
+  sameGuardian: false,
   ...changes,
 });
 
@@ -131,7 +143,7 @@ describe("cadastrar aluno: a ficha repetida avisa e não bloqueia", () => {
     actions.createStudentAction(
       ACADEMY.slug,
       initialActionState,
-      form({ ...STUDENT_FIELDS, status: "experimental", dataNotice: "on", ...more }),
+      form({ ...STUDENT_FIELDS, situation: "trial", dataNotice: "on", ...more }),
     );
 
   beforeEach(() => {
@@ -171,11 +183,21 @@ describe("cadastrar aluno: a ficha repetida avisa e não bloqueia", () => {
     mocks.same = [same("a")];
     await expect(create({ confirmedSame: "a" })).rejects.toThrow("NEXT_REDIRECT");
     expect(rpcs()).toEqual(["create_student"]);
-    // A resposta do primeiro envio se perdeu, e a pessoa envia de novo: agora existem duas fichas.
+    // Outra pessoa cadastrou uma terceira igual: ainda não foi vista.
     mocks.rpcCalls = [];
     mocks.same = [same("a"), same("b")];
     expect((await create({ confirmedSame: "a" })).data?.key).toBe("a,b");
     expect(rpcs()).toEqual([]);
+  });
+
+  it("a resposta do primeiro envio se perdeu, e a pessoa envia de novo: abre a ficha que entrou", async () => {
+    mocks.same = [same("a"), same(STUDENT)];
+    mocks.resent = STUDENT;
+    await expect(create({ confirmedSame: "a" })).rejects.toThrow(`NEXT_REDIRECT ${FILE}`);
+    expect(rpcs()).toEqual([]);
+    // Vista e confirmada, ela é outra pessoa: o irmão gêmeo entra.
+    await expect(create({ confirmedSame: `a,${STUDENT}` })).rejects.toThrow("NEXT_REDIRECT");
+    expect(rpcs()).toEqual(["create_student"]);
   });
 
   it("sem conseguir procurar, não grava", async () => {

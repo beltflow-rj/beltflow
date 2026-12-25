@@ -21,6 +21,9 @@
 - [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total e os vencimentos. Se algum ativo estiver **sem plano**, ele aparece ali. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
 - [ ] 2.9 Na ficha de um aluno, **Mudar status → Afastado**. A tela avisa que a cobrança continua e diz como parar. Volte para Ativo.
 - [ ] 2.10 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
+- [ ] 2.11 **Alunos → Novo aluno:** cadastre uma criança inventada que **já se matriculou**, com mãe, turma e plano, num envio só. A ficha diz o que entrou? Falta alguma coisa que não devia?
+- [ ] 2.12 Cadastre outra que **veio experimentar**. A ficha diz como ativar? Em **Gerar mensalidades**, ela aparece em **Experimentais sem plano**?
+- [ ] 2.13 **Financeiro → Registrar vários pagamentos:** marque dois alunos, escolha o dia e toque em **Conferir**. O total bate? Registre e abra uma das fichas.
 
 ## 3. O professor dá aula (celular, 10 min)
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.

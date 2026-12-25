@@ -585,6 +585,51 @@ export function planLabel(plan: Pick<PlanLink, "planName" | "startsOn" | "endsOn
   return `${plan.planName}, ${periodText(plan.startsOn, plan.endsOn).toLowerCase()}`;
 }
 
+// ---------------------------------------------------------------- o plano, nos avisos do alto da ficha
+
+/** O plano do aluno em poucas palavras, para "Aluno cadastrado" e "Está como Experimental". */
+export type PlanBrief = {
+  /** Fica sem mensalidade porque ninguém ligou um plano: a regra de "Ativos sem plano", no mês de hoje. */
+  withoutPlan: boolean;
+  /** Já houve alguma ligação, mesmo anulada ou encerrada. */
+  hadPlan: boolean;
+  /** "Mensal, R$ 135,00, vence no dia 10". null: sem plano. */
+  text: string | null;
+  /** O primeiro mês que ainda sai, e se ainda sai algum de hoje em diante. */
+  firstDue: string | null;
+  charges: boolean;
+  /** Tem plano, e nada se cobra: por bolsa ou por um desconto que zera. */
+  free: "scholarship" | "discount" | null;
+};
+
+export function planBrief(
+  student: Omit<StudentPlans, "current" | "history"> & {
+    current: BriefPlan | null;
+    history: readonly BriefPlan[];
+  },
+): PlanBrief {
+  const { today, current, history } = student;
+  const month = competenceOf(today);
+  const plan = (current ? [current, ...history] : history).find(
+    (p) => p.voidedAt === null && (p.endsOn === null || p.endsOn >= month),
+  );
+  const links = billingLinks(student);
+  const zero = plan !== undefined && plan.expectedAmountCents === 0;
+  return {
+    withoutPlan: !plan,
+    hadPlan: current !== null || history.length > 0,
+    text: !plan
+      ? null
+      : zero
+        ? `${plan.planName}, não sai mensalidade`
+        : `${plan.planName}, ${formatBRL(plan.expectedAmountCents)}, vence no dia ${plan.effectiveDueDay}`,
+    firstDue: nextDueMonth(links),
+    charges: nextDueMonth(links, month) !== null,
+    free: !zero ? null : plan.discountKind === "scholarship" ? "scholarship" : "discount",
+  };
+}
+type BriefPlan = StudentPlan & { discountKind: DiscountKind; effectiveDueDay: number };
+
 // ---------------------------------------------------------------- plano encerrado ou anulado
 
 /** Uma ligação do aluno com um plano, só com o que os textos abaixo usam. */

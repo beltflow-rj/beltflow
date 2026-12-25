@@ -2,8 +2,10 @@ import "server-only";
 
 import { cache } from "react";
 
+import type { DiscountKind } from "@/lib/finance/domain";
+import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
-import { nameKey, normalizeSearch } from "@/lib/students/domain";
+import { nameKey, normalizeSearch, todayIn, withBrazilCode } from "@/lib/students/domain";
 import { photoNeedsGuardian, type PhotoTarget } from "@/lib/students/photo-batch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -403,32 +405,183 @@ export type SameStudent = {
   registrationNumber: number;
   status: StudentStatus;
   archived: boolean;
+  /** Outro nome, com o mesmo nascimento e o mesmo responsável: o nome corrigido, ou um irmão gêmeo. */
+  sameGuardian: boolean;
 };
 
-/** Fichas da academia com o mesmo nome (nameKey) e o mesmo nascimento, inclusive arquivadas. */
+/** O responsável do cadastro: um que já tem ficha, ou o contato do novo. */
+export type GuardianContact = { id: string } | { id?: null; email: string; phone: string };
+
+/**
+ * Fichas da academia com o mesmo nascimento, inclusive arquivadas, e o mesmo nome (nameKey) ou o mesmo responsável: a
+ * ficha escolhida, ou o mesmo e-mail ou telefone.
+ */
 export async function findSameStudents(
   academyId: string,
   fullName: string,
   birthDate: string,
+  guardian: GuardianContact | null = null,
 ): Promise<SameStudent[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("students")
-    .select("id, full_name, registration_number, status, archived_at")
+    .select(
+      "id, full_name, registration_number, status, archived_at, student_guardians(guardians!inner(id, email, phone))",
+    )
     .eq("academy_id", academyId)
     .eq("birth_date", birthDate)
     .order("registration_number");
   if (error) throw new Error("Falha ao procurar aluno repetido.");
   const key = nameKey(fullName);
+  const isGuardian = (g: { id: string; email: string | null; phone: string | null }) => {
+    if (guardian === null) return false;
+    if (guardian.id != null) return g.id === guardian.id;
+    const same = (typed: string, record: string | null) => typed !== "" && typed === record;
+    // O 55 vem em uns telefones, e em outros não.
+    return (
+      same(guardian.email, g.email) || same(withBrazilCode(guardian.phone), withBrazilCode(g.phone))
+    );
+  };
   return (data ?? [])
-    .filter((s) => nameKey(s.full_name) === key)
+    .map((s) => ({ ...s, sameName: nameKey(s.full_name) === key }))
+    .filter((s) => s.sameName || s.student_guardians.some((l) => isGuardian(l.guardians)))
     .map((s) => ({
       id: s.id,
       fullName: s.full_name,
       registrationNumber: s.registration_number,
       status: s.status,
       archived: s.archived_at !== null,
+      sameGuardian: !s.sameName,
     }));
+}
+
+/** Por quanto tempo um cadastro igual, da mesma pessoa, é o mesmo envio de novo (Sprint 17). */
+const RESEND_MINUTES = 30;
+
+/**
+ * A ficha que esta pessoa da equipe acabou de criar com os mesmos dados: a resposta do primeiro envio se perdeu, e ela
+ * tocou de novo. null: é outro aluno, ou um dado mudou. `confirmed`: as fichas que ela já viu e disse que são de outra
+ * pessoa. Em branco, a data de matrícula é a do dia em que a ficha nasceu.
+ */
+export async function findOwnRecentStudent(
+  academyId: string,
+  userId: string,
+  student: {
+    fullName: string;
+    birthDate: string;
+    email: string;
+    phone: string;
+    enrolledOn: string;
+    declaredBelt: string;
+    declaredDegree: number | null;
+  },
+  { timeZone, confirmed }: { timeZone: string; confirmed: readonly string[] },
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("id, full_name, email, phone, enrolled_on, declared_belt, declared_degree, created_at")
+    .eq("academy_id", academyId)
+    .eq("created_by", userId)
+    .eq("birth_date", student.birthDate)
+    .is("archived_at", null)
+    .gt("created_at", new Date(Date.now() - RESEND_MINUTES * 60_000).toISOString())
+    .order("created_at", { ascending: false });
+  if (error) throw new Error("Falha ao procurar o cadastro que acabou de ser feito.");
+  const same = (data ?? []).find(
+    (s) =>
+      !confirmed.includes(s.id) &&
+      s.full_name === student.fullName &&
+      (s.email ?? "") === student.email &&
+      (s.phone ?? "") === student.phone &&
+      s.enrolled_on === (student.enrolledOn || todayIn(timeZone, new Date(s.created_at))) &&
+      (s.declared_belt ?? "") === student.declaredBelt &&
+      s.declared_degree === student.declaredDegree,
+  );
+  return same?.id ?? null;
+}
+
+/** O que um cadastro já tem, para o reenvio gravar só o que falta. */
+export type EnrollmentProgress = {
+  status: StudentStatus;
+  hasGuardian: boolean;
+  hasLegalGuardian: boolean;
+  /** As turmas em que ele está agora. */
+  classIds: string[];
+  /** Alguma ligação não anulada com um plano. Só dono, administrador e financeiro a leem. */
+  hasPlan: boolean;
+};
+
+/** O que está gravado, para comparar com o que o reenvio pediu. */
+export type RecordedEnrollment = EnrollmentProgress & {
+  guardians: (GuardianRecord & { relationship: GuardianRelationship; isLegal: boolean })[];
+  /** A ligação não anulada que começou por último. */
+  plan: {
+    planId: string;
+    startsOn: string;
+    discountKind: DiscountKind;
+    discountValue: number | null;
+    dueDay: number | null;
+  } | null;
+};
+
+export async function getEnrollmentProgress(
+  academyId: string,
+  studentId: string,
+): Promise<RecordedEnrollment | null> {
+  const supabase = await createClient();
+  const [student, classes, plans] = await Promise.all([
+    supabase
+      .from("students")
+      .select(
+        "status, student_guardians(relationship, is_legal_guardian, guardians!inner(id, full_name, phone, email))",
+      )
+      .eq("academy_id", academyId)
+      .eq("id", studentId)
+      .maybeSingle(),
+    supabase
+      .from("class_enrollments")
+      .select("class_id")
+      .eq("academy_id", academyId)
+      .eq("student_id", studentId)
+      .is("ends_on", null),
+    supabase
+      .from("student_subscriptions")
+      .select("plan_id, starts_on, discount_kind, discount_value, due_day")
+      .eq("academy_id", academyId)
+      .eq("student_id", studentId)
+      .is("voided_at", null)
+      .order("starts_on", { ascending: false })
+      .limit(1),
+  ]);
+  if (student.error || classes.error || plans.error) throw new Error(STUDENT_LOAD_ERROR);
+  if (!student.data) return null;
+  const links = student.data.student_guardians;
+  const plan = plans.data[0];
+  return {
+    status: student.data.status,
+    hasGuardian: links.length > 0,
+    hasLegalGuardian: links.some((g) => g.is_legal_guardian),
+    classIds: classes.data.map((e) => e.class_id),
+    hasPlan: plan !== undefined,
+    guardians: links.map((l) => ({
+      id: l.guardians.id,
+      fullName: l.guardians.full_name,
+      phone: l.guardians.phone,
+      email: l.guardians.email,
+      relationship: l.relationship,
+      isLegal: l.is_legal_guardian,
+    })),
+    plan: plan
+      ? {
+          planId: plan.plan_id,
+          startsOn: plan.starts_on,
+          discountKind: plan.discount_kind,
+          discountValue: plan.discount_value,
+          dueDay: plan.due_day,
+        }
+      : null,
+  };
 }
 
 /** O aluno e os vínculos dele como estão agora: a resposta de vincular diz quem ficou e o que falta. */
@@ -490,16 +643,21 @@ export type GuardianRecord = {
   email: string | null;
 };
 
+/** Todos os responsáveis da academia: cortada, a lista esconderia a mãe que já tem ficha. */
 export async function listGuardians(academyId: string): Promise<GuardianRecord[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("guardians")
-    .select("id, full_name, phone, email")
-    .eq("academy_id", academyId)
-    .order("full_name")
-    .limit(500);
-  if (error) throw new Error("Falha ao carregar responsáveis.");
-  return (data ?? []).map((g) => ({
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("guardians")
+        .select("id, full_name, phone, email", { count: "exact" })
+        .eq("academy_id", academyId)
+        .order("full_name")
+        .order("id")
+        .range(from, to),
+    "Falha ao carregar responsáveis.",
+  );
+  return rows.map((g) => ({
     id: g.id,
     fullName: g.full_name,
     phone: g.phone,

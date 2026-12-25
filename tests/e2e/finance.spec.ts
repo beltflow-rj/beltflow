@@ -562,7 +562,7 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     await expect(dialog).toBeHidden();
     await expect(row.getByRole("status")).toHaveText("Pagamento registrado.");
     await expect(row).toContainText("Paga");
-    await expect(definition(row, "Pago")).toHaveText("R$ 180,00");
+    await expect(definition(row, "Pago")).toHaveText(`R$ 180,00Paga em ${formatDateBR(today)}`);
     await expect(definition(row, "Falta")).toHaveText("R$ 0,00");
     await expect(row.getByRole("button", { name: /Registrar pagamento/ })).toHaveCount(0);
     expect((await invoiceOf(owner, full.id, currentCompetence())).status).toBe("paid");
