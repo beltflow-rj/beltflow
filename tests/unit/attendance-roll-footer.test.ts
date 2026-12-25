@@ -33,7 +33,6 @@ vi.mock("@/features/attendance/actions", () => {
     cancelSessionAction: action,
     closeSessionAction: action,
     reopenSessionAction: action,
-    searchDropInCandidatesAction: action,
   };
 });
 
@@ -83,6 +82,7 @@ function render(
     endsAt: "2026-12-22T23:00:00Z",
     endTime: "20:00",
     renderedAt: 1_000,
+    changedAt: "2026-12-22T21:55:00.000000+00:00",
     status,
     canEdit,
     canClose: status === "open",
@@ -222,6 +222,7 @@ describe("cancelar recusado porque outro aparelho marcou", () => {
         endsAt: "2026-12-22T23:00:00Z",
         endTime: "20:00",
         renderedAt: 1_000,
+        changedAt: "2026-12-22T21:55:00.000000+00:00",
         status,
         canEdit: status !== "cancelled",
         canClose: status === "open",

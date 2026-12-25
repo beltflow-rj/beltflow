@@ -1,5 +1,10 @@
 import { marksPath } from "@/components/classes/roll-send";
-import { type RollGroupsInput, type RollState, rollSync } from "@/components/classes/roll-state";
+import {
+  type Denial,
+  type RollGroupsInput,
+  type RollState,
+  rollSync,
+} from "@/components/classes/roll-state";
 import type { SessionStatus } from "@/lib/classes/domain";
 
 // A mesma chamada em dois aparelhos: a tela busca de tempos em tempos o que o banco tem e mostra a
@@ -15,16 +20,69 @@ export const ROLL_REFRESH_MS = 45_000;
 /** Quanto tempo a leitura espera a resposta antes de desistir. */
 export const ROLL_REFRESH_TIMEOUT_MS = 10_000;
 /**
+ * Quanto a leitura pode demorar para ainda liberar o envio sozinho. Enquanto ela não volta, outra pessoa
+ * pode marcar o aluno, e a marcação parada passaria por cima.
+ */
+export const ROLL_FRESH_MS = 2_000;
+/**
  * Com marcação parada, a leitura e o envio sozinhos esperam este tempo sem toque na lista: quando uma
  * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.
  */
 export const ROLL_CALM_MS = 3_000;
+/**
+ * O dedo sem dar sinal por este tempo não está mais na lista. O botão tocado pode sair da tela antes de o
+ * dedo subir, e aí o navegador não avisa: sem o limite, a lista nunca mais ficaria parada.
+ */
+const FINGER_MAX_MS = 30_000;
+
+/**
+ * Os toques na lista: o dedo, o mouse e o teclado. `waiting`: o toque é no botão que já está lendo o banco.
+ * É de quem espera a resposta com pressa, e não de quem voltou a marcar.
+ */
+export function listTouches() {
+  let touched = Number.NEGATIVE_INFINITY;
+  /** O último toque, ou a página rolando: o embalo continua depois de o dedo subir. */
+  let moved = Number.NEGATIVE_INFINITY;
+  let fingers = 0;
+  function note(waiting = false) {
+    moved = performance.now();
+    if (!waiting) touched = moved;
+  }
+  function calmIn(): number {
+    const still = performance.now() - moved;
+    return fingers > 0 && still < FINGER_MAX_MS ? ROLL_CALM_MS : ROLL_CALM_MS - still;
+  }
+  return {
+    note,
+    /** Um dedo encostou ou subiu: quantos ficaram na tela. */
+    hold(count: number, waiting = false) {
+      fingers = count;
+      note(waiting);
+    },
+    /** A página rolou, pela pessoa ou pela própria tela (o foco num botão mais abaixo). */
+    scrolled() {
+      moved = performance.now();
+    },
+    /** A pessoa voltou à lista depois deste instante (performance.now)? */
+    since: (instant: number) => touched > instant,
+    /** Quanto falta (ms) para a lista ficar ROLL_CALM_MS sem toque. Com o dedo nela, falta tudo. */
+    calmIn,
+    /** Espera a lista parar. */
+    async calm() {
+      for (let wait = calmIn(); wait > 0; wait = calmIn()) {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    },
+  };
+}
 
 /** O que o banco tem da chamada, lido no instante `renderedAt` do servidor. */
 export type RollSnapshot = {
   userId: string;
   renderedAt: number;
   status: SessionStatus;
+  /** A última mudança da aula (SessionRoll: changedAt). */
+  changedAt: string;
   groups: RollGroupsInput;
   /** Com `tabId` no pedido: o maior seq dessa aba que o banco já tinha aplicado em cada aluno. */
   clock?: Record<string, number>;
@@ -36,9 +94,8 @@ export function rollIsQuiet(state: RollState): boolean {
 }
 
 /**
- * Lê a chamada. `tabId`: pede também o relógio dessa aba (needsTabClock). null: o servidor respondeu,
- * mas a leitura não vale (a sessão acabou ou é de outro usuário, ou não vê esta chamada). Falha de
- * rede, erro do servidor ou resposta estranha: rejeita.
+ * Lê a chamada. `tabId`: pede também o relógio dessa aba (needsTabClock). O servidor respondeu, mas não
+ * deixa ler: devolve por quê. Falha de rede, erro do servidor ou resposta estranha: rejeita.
  */
 export async function fetchRollSnapshot(
   slug: string,
@@ -46,7 +103,7 @@ export async function fetchRollSnapshot(
   userId: string,
   signal: AbortSignal,
   tabId: string | null = null,
-): Promise<RollSnapshot | null> {
+): Promise<RollSnapshot | Denial> {
   const path = marksPath(slug, sessionId);
   const response = await fetch(tabId ? `${path}?tab=${tabId}` : path, {
     credentials: "same-origin",
@@ -55,7 +112,8 @@ export async function fetchRollSnapshot(
     redirect: "manual",
     signal,
   });
-  if (response.type === "opaqueredirect" || [401, 403, 404].includes(response.status)) return null;
+  if (response.type === "opaqueredirect" || response.status === 401) return "signed_out";
+  if ([403, 404].includes(response.status)) return "no_access";
   if (!response.ok) throw new Error("Sem leitura.");
   const body = (await response.json()) as RollSnapshot | null;
   const lists = body?.groups;
@@ -66,7 +124,7 @@ export async function fetchRollSnapshot(
   ) {
     throw new Error("Resposta inválida.");
   }
-  return body.userId === userId ? body : null;
+  return body.userId === userId ? body : "other_account";
 }
 
 /** As marcações paradas na tela. */
@@ -82,7 +140,7 @@ export type ParkedMarks = {
 /**
  * Como terminou uma leitura:
  * - "shown": está na tela;
- * - "crossed": cruzou com um envio ou com uma página mais nova, e não vale;
+ * - "crossed": cruzou com um envio, com uma página mais nova ou com um toque na lista, e não vale;
  * - "refreshing": a aula foi fechada, cancelada ou reaberta, e a página inteira se atualiza;
  * - "denied": o servidor não deixa esta sessão ler a chamada;
  * - "unreachable": não houve resposta.
@@ -102,7 +160,7 @@ const READ_ATTEMPTS = 3;
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
- * cruzou com um toque não vale: lê de novo.
+ * cruzou com um toque não vale: espera e lê de novo.
  */
 export async function readWhenIdle(
   read: () => Promise<ReadResult>,
@@ -121,18 +179,22 @@ export async function readWhenIdle(
  * em tempos. Só com a aba à vista e conexão, uma leitura por vez. A que falha não avisa ninguém.
  * Depois da que vale, manda o que ficou parado (`parked`), uma vez. Com marcação parada e toque há
  * pouco na lista, espera a pausa antes de ler; com toque durante a leitura, espera e lê de novo,
- * porque ela já ficou velha para dizer que ninguém mudou os alunos.
+ * porque ela já ficou velha para dizer que ninguém mudou os alunos. A que passou de ROLL_FRESH_MS
+ * também: mostra o que veio e lê mais uma vez, e, se demorar de novo, o envio fica para a próxima.
  */
 export function watchRoll(
   read: (signal: AbortSignal) => Promise<ReadResult>,
   { everyMs, parked }: { everyMs: number | null; parked?: ParkedMarks },
 ): RollWatch {
   let current: { controller: AbortController; done: Promise<ReadResult> } | null = null;
+  /** Quanto demorou a última leitura (ms). */
+  let took = 0;
   let calm: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
   async function attempt(controller: AbortController): Promise<ReadResult> {
     const timeout = setTimeout(() => controller.abort(), ROLL_REFRESH_TIMEOUT_MS);
+    const started = performance.now();
     try {
       return await read(controller.signal);
     } catch {
@@ -140,6 +202,7 @@ export function watchRoll(
       return "unreachable";
     } finally {
       clearTimeout(timeout);
+      took = performance.now() - started;
       current = null;
     }
   }
@@ -156,9 +219,16 @@ export function watchRoll(
   }
 
   async function check() {
-    if (stopped || waitForCalm()) return;
-    if ((await run()) !== "shown" || stopped || waitForCalm()) return;
-    if (parked?.waiting()) parked.send();
+    for (let i = 0; i < 2; i += 1) {
+      if (stopped || waitForCalm()) return;
+      const result = await run();
+      if (stopped || waitForCalm()) return;
+      if (result !== "shown" || !parked?.waiting()) return;
+      if (took <= ROLL_FRESH_MS) {
+        parked.send();
+        return;
+      }
+    }
   }
 
   /** Há marcação parada, e a pessoa ainda toca na lista: confere quando ela parar. */

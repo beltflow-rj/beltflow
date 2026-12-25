@@ -24,7 +24,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   "Salvando…".
 // - L (a trava do envio sozinho, D-S16-3): a marcação que sai sem ninguém tocar nunca troca o que
 //   outro aparelho gravou e a leitura já mostrava, nunca vai para uma chamada que a tela já sabe
-//   fechada ou cancelada, nunca é desfazer nem remover, e sai no máximo 5 vezes por toque.
+//   fechada ou cancelada, nem para a aula que foi cancelada e reaberta depois do toque, nunca é desfazer
+//   nem remover, e sai no máximo 5 vezes por toque. "Tentar de novo", "Tentar todas" e "Fechar chamada"
+//   leem antes e também não trocam o que outro aparelho marcou (L-botao), nem a falta que ele deu antes
+//   de fechar a chamada: quem troca é o toque que responde à pergunta da linha.
+// - P (a lista não anda debaixo do dedo): o aviso de falha só libera o lugar dele na linha com um toque
+//   nela ou com a lista parada.
 // - R (o envio sozinho acontece): no fim, com a rede boa, uma leitura basta para sair tudo o que a
 //   trava deixa.
 //
@@ -166,7 +171,12 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "sozinha:saiu": 100,
   "sozinha:depois-da-leitura": 10,
   "sozinha:a-trava-segurou": 100,
+  "sozinha:a-aula-mudou": 20,
   "antes-de-fechar:saiu": 10,
+  "outro-aparelho:cancela-e-reabre": 30,
+  "tentar:uma": 50,
+  "tentar:todas": 20,
+  "tentar:deixou-para-a-pessoa": 5,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -196,6 +206,8 @@ const MIN_COVERAGE: Record<string, number> = {
   "sozinha:saiu": 200,
   "sozinha:depois-da-leitura": 100,
   "antes-de-fechar:saiu": 50,
+  "tentar:uma": 100,
+  "tentar:todas": 50,
 };
 
 // A busca é trabalho, não prazo: numa máquina ocupada ela passa dos 5 s do padrão do Vitest.
@@ -1010,6 +1022,77 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await w.apply({ t: "retryAll" });
     await answered(w);
     expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["absent", "present", "present"]);
+    await finish(w);
+  });
+
+  it("a falta que outra pessoa marcou, e só depois fechou a chamada, sem esta tela ver nada: Tentar todas também não a troca", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "present");
+    await lostTap(w, "C", "present");
+    await other(w, "A", "absent"); // de propósito
+    await w.apply({ t: "extClose" });
+    await w.apply({ t: "rerender" });
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", failure: { system: "changed" } });
+    for (const key of ["B", "C"])
+      expect(rowOf(w, key)).toMatchObject({ shown: "absent", failure: { system: "closed" } });
+    await w.apply({ t: "retryAll" });
+    await answered(w);
+    // Antes: as três faltas eram iguais para a tela, e a de Ana virava Presente sem ninguém perguntar.
+    expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["absent", "present", "present"]);
+    await finish(w);
+  });
+
+  it("Tentar de novo na linha lê o banco antes: com o aluno mudado, pergunta em vez de mandar, e o segundo toque troca", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "absent");
+    await other(w, "A", "present");
+    const before = records(w);
+    // Nenhuma leitura desde a queda: a linha ainda não pergunta.
+    expect(rowOf(w, "A")!.failure!.system).toBeUndefined();
+    await w.apply({ t: "retry", k: 0 });
+    // Antes: a Falta saía aqui e apagava o Presente, sem aviso.
+    expect(records(w)).toBe(before);
+    expect(dbOf(w, "A")).toBe("present");
+    expect(rowOf(w, "A")).toMatchObject({ shown: "present", failure: { system: "changed" } });
+    await w.apply({ t: "retry", k: 0 });
+    await answered(w);
+    expect(dbOf(w, "A")).toBe("absent");
+    await finish(w);
+  });
+
+  it("Tentar de novo depois de a primeira ter chegado e outra pessoa ter trocado: a tela não diz que salvou o que o banco ignoraria", async () => {
+    const w = await scenario({}, true);
+    await unheardTap(w, "A", "absent");
+    await other(w, "A", "present");
+    const before = records(w);
+    await w.apply({ t: "retry", k: 0 });
+    // Antes: saía com o mesmo seq, o banco a ignorava, e a linha dizia "Salvo" com Falta.
+    expect(records(w)).toBe(before);
+    expect(rowOf(w, "A")).toMatchObject({ shown: "present", failure: { system: "changed" } });
+    await finish(w);
+  });
+
+  it("a aula foi cancelada e reaberta em outro aparelho sem esta tela ver: a marcação de antes não entra sozinha, e um toque a manda", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "absent");
+    await w.apply({ t: "extRedo" });
+    const before = records(w);
+    await readNow(w);
+    // Antes: as duas eram gravadas na aula reaberta.
+    expect(records(w)).toBe(before);
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, failure: { system: "reopened" } });
+    // Recarregar também não as solta.
+    await w.apply({ t: "reload", s: 1 });
+    await w.apply({ t: "readBack" });
+    expect(records(w)).toBe(before);
+    expect(w.db.size).toBe(0);
+    await w.apply({ t: "retryAll" });
+    await answered(w);
+    expect([dbOf(w, "A"), dbOf(w, "B")]).toEqual(["present", "absent"]);
     await finish(w);
   });
 

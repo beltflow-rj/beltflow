@@ -81,6 +81,7 @@ export async function GET(
       userId: user.id,
       renderedAt: roll.renderedAt,
       status: roll.session.status,
+      changedAt: roll.session.changedAt,
       groups: { main, onLeave, dropIns, others },
       ...(read?.ok ? { clock: read.clock } : {}),
     },

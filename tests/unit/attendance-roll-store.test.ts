@@ -109,16 +109,21 @@ function openRoll(
     snapshot?: RollGroupsInput;
     renderedAt?: number;
     closed?: boolean;
+    changedAt?: string;
+    fresh?: boolean;
   } = {},
 ) {
-  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, closed } = opts;
-  const initial = initRollState(snapshot, { renderedAt, closed });
+  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, ...info } = opts;
+  const { closed, changedAt, fresh } = info;
+  const initial = initRollState(snapshot, { renderedAt, closed, changedAt });
   store.open(sessionId, {
     label: label(sessionId, slug, userId),
     initial,
     groups: snapshot,
     renderedAt,
     closed,
+    changedAt,
+    fresh,
     send,
   });
   return initial;
@@ -1032,8 +1037,9 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
     const after = page(storage);
     const server = fakeServer();
     openRoll(after, server.send);
-    expect(rowOf(after, ana)).toMatchObject({ shown: "absent", sync: "pending" });
-    expect(rowOf(after, bia)).toMatchObject({ shown: "excused", sync: "pending" });
+    // Na página nova, o aviso delas nunca esteve na tela: não há lugar a guardar.
+    expect(rowOf(after, ana)).toMatchObject({ shown: "absent", sync: "pending", place: null });
+    expect(rowOf(after, bia)).toMatchObject({ shown: "excused", sync: "pending", place: null });
     expect(after.hasUnsaved()).toBe(true);
     await tick();
     expect(server.calls).toHaveLength(1);
@@ -1293,6 +1299,47 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
     }
   });
 
+  it("a página que demorou a abrir traz um retrato velho: as marcações voltam às linhas e só saem depois da primeira leitura", async () => {
+    const storage = new MemoryStorage();
+    tap(parked(storage), ana, "absent");
+    const after = page(storage);
+    const server = fakeServer();
+    openRoll(after, server.send, { renderedAt: T0 + 60_000, fresh: false });
+    await tick();
+    // Antes: a Falta saía com o retrato da página, também quando ela levava 10 segundos para abrir.
+    expect(server.calls).toEqual([]);
+    expect(rowOf(after, ana)).toMatchObject({ sync: "failed", failure: { system: "same" } });
+    after.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 70_000 });
+    expect(after.resend(SESSION)).toBe(1);
+    await tick();
+    expect(server.calls[0]!.entries).toEqual([{ studentId: ana.studentId, status: "absent" }]);
+  });
+
+  it("a aula foi cancelada e reaberta: a marcação guardada antes não sai com a página nova", async () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send, { changedAt: "antes" });
+    tap(before, ana, "present");
+    expect(stored(storage)[0]!.tap).toMatchObject({ changedAt: "antes" });
+    const after = page(storage);
+    const server = fakeServer();
+    openRoll(after, server.send, { renderedAt: T0 + 60_000, changedAt: "depois" });
+    await tick();
+    expect(server.calls).toEqual([]);
+    expect(rowOf(after, ana)).toMatchObject({ sync: "failed", failure: { system: "reopened" } });
+    // O toque de agora é sobre a aula de agora: se falhar, a marcação volta a sair sozinha.
+    const mark = retryEntry(rowOf(after, ana))!;
+    const request = after.nextRequest();
+    after.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    after.send(SESSION, [{ ...mark, request }]);
+    expect(stored(storage)[0]!.tap).toMatchObject({ changedAt: "depois" });
+    await tick();
+    server.calls[0]!.drop();
+    await tick();
+    after.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 70_000, clock: {} });
+    expect(after.resend(SESSION)).toBe(1);
+  });
+
   it("depois de recarregar, o leitor de tela ouve só o que ficou esperando a pessoa", () => {
     const storage = new MemoryStorage();
     const before = parked(storage);
@@ -1345,6 +1392,9 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     expect(server.calls).toHaveLength(3);
     expect(server.calls[2]!.marks).toEqual([server.calls[0]!.marks[0], server.calls[1]!.marks[0]]);
     expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 2, failed: 0, unsure: 0 });
+    // O aviso das duas continua na tela enquanto elas vão (as linhas de baixo não sobem).
+    expect(rowOf(store, ana).place).toMatchObject({ status: "absent", unsure: true });
+    expect(failureSummary(store.getState(SESSION)!)).toMatchObject({ count: 2, sending: true });
     // A caminho, ela não sai de novo; e a que falhou espera a próxima leitura.
     expect(store.resend(SESSION)).toBe(0);
     server.calls[2]!.drop();

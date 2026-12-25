@@ -46,6 +46,8 @@ export type MarkTap = {
   at: number;
   /** Quantas vezes a marcação já saiu sozinha depois dele. */
   sends: number;
+  /** A última mudança da aula que a tela conhecia no toque (SessionRoll: changedAt). */
+  changedAt?: string;
 };
 
 /** Quantas a aba guarda por aluno (`mine`): só o vaivém de toques sem sinal passa disso. */
@@ -213,26 +215,40 @@ function isOwnMark(value: unknown): value is OwnMark {
 
 function parseTap(value: unknown): MarkTap | null {
   if (!value || typeof value !== "object") return null;
-  const { before, mine, at, sends } = value as Record<string, unknown>;
+  const { before, mine, at, sends, changedAt } = value as Record<string, unknown>;
   if (!isMarkStatus(before) || !Array.isArray(mine) || !mine.every(isOwnMark)) return null;
   if (typeof at !== "number" || (sends !== 0 && !isSeq(sends))) return null;
-  return { before, mine: mine.map(({ status, seq }) => ({ status, seq })), at, sends };
+  return {
+    before,
+    mine: mine.map(({ status, seq }) => ({ status, seq })),
+    at,
+    sends,
+    ...(typeof changedAt === "string" ? { changedAt } : {}),
+  };
 }
 
 /**
  * O toque de uma marcação, feito em `now`: `saved` é o que a linha sabe do banco agora, e `last`, a
  * marcação do aluno que a aba ainda guardava sem confirmação (com o mesmo seq, é ela de novo).
+ * `changedAt`: a última mudança da aula que a tela conhece.
  */
 export function newTap(
   saved: AttendanceStatus | null,
   last: PersistedMark | undefined,
   seq: number,
   now: number,
+  changedAt?: string,
 ): MarkTap {
   const older = last?.tap?.mine ?? [];
   const mine =
     !last || last.seq === seq ? older : [...older, { status: last.status, seq: last.seq }];
-  return { before: saved, mine: mine.slice(-OWN_MARKS_MAX), at: now, sends: 0 };
+  return {
+    before: saved,
+    mine: mine.slice(-OWN_MARKS_MAX),
+    at: now,
+    sends: 0,
+    ...(changedAt !== undefined ? { changedAt } : {}),
+  };
 }
 
 function parseMark(value: unknown): PersistedMark | null {

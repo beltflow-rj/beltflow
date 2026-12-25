@@ -664,7 +664,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // que o banco tem (Presente) e marca a escolha perdida com borda tracejada.
     const first = rows.first();
     const excused = first.getByRole("button", { name: "Justificada", exact: true });
-    await blockReads(page, rollUrl);
+    const blocked = await blockReads(page, rollUrl);
     await context.setOffline(true);
     await excused.click();
     await expect(first.getByText("Sem confirmação: Justificada.")).toBeVisible();
@@ -675,6 +675,11 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(excused).toHaveAttribute("aria-pressed", "false");
     await expect(excused).toHaveClass(/border-dashed/);
     await context.setOffline(false);
+    // "Tentar de novo" também lê o banco antes: sem a leitura, nada sai, e a linha diz por quê.
+    await first.getByRole("button", { name: "Tentar de novo" }).click();
+    await expect(first.getByText("Ainda sem resposta do servidor.")).toBeVisible();
+    await expect(excused).toHaveAttribute("aria-pressed", "false");
+    await blocked.restore();
     await first.getByRole("button", { name: "Tentar de novo" }).click();
     await expect(excused).toHaveAttribute("aria-pressed", "true");
     // O aria-pressed é a escolha na tela (otimista); só o "Salvo" diz que o banco confirmou. Sem
@@ -703,7 +708,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     const first = rows.first();
     const absent = first.getByRole("button", { name: "Falta", exact: true });
     await waitForHydration(absent);
-    await blockReads(page, rollUrl);
+    const reads = await blockReads(page, rollUrl);
 
     // A falta não sai (sem conexão): a linha fica com "Sem confirmação: Falta." e sem marcação.
     await context.setOffline(true);
@@ -722,6 +727,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await expect(page.getByText("Resta salvar 1 marcação.", { exact: true })).toBeVisible();
 
     // "Tentar de novo" grava a falta que a pessoa escolheu.
+    await reads.restore();
     await first.getByRole("button", { name: "Tentar de novo" }).click();
     await expect(absent).toHaveAttribute("aria-pressed", "true");
     await expect(rollCount(page, "Faltas")).toHaveText("1");

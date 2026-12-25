@@ -28,13 +28,15 @@ export type RollMarkInput = {
   student: RollStudentInput;
   status: AttendanceStatus;
   dropIn: boolean;
+  /** A falta nasceu de "Fechar chamada" (close_session), e não de um toque. */
+  fromClosing?: boolean;
 };
 
 /**
  * Marcação como a chamada mostra. Vai para o navegador: só o que a tela usa (quem marcou e quando
  * ficam no banco e na auditoria).
  */
-export type RollMark = { status: AttendanceStatus; dropIn: boolean };
+export type RollMark = { status: AttendanceStatus; dropIn: boolean; fromClosing?: true };
 
 export type RollStudent = {
   studentId: string;
@@ -149,7 +151,9 @@ export function buildRoll(input: {
   const marks = new Map<string, RollMarkInput>();
   for (const m of input.marks) marks.set(m.student.id, m);
   const toMark = (m: RollMarkInput | undefined): RollMark | null =>
-    m ? { status: m.status, dropIn: m.dropIn } : null;
+    m
+      ? { status: m.status, dropIn: m.dropIn, ...(m.fromClosing ? { fromClosing: true } : {}) }
+      : null;
 
   const main: RollStudent[] = [];
   const onLeave: RollStudent[] = [];

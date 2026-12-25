@@ -170,10 +170,11 @@ export type RollStore = {
    * as respostas antigas ainda chegam). Guardado por outro usuário: descartado, com a fila, e a
    * chamada começa em `initial`. Sem nada na memória (primeira visita, ou a página recarregou), as
    * marcações sem confirmação guardadas na aba por este usuário voltam às linhas, e as que ninguém
-   * mudou saem de novo, com o mesmo seq (rowsToResend). Na aula cancelada, que não aceita marcação, a
-   * fila é descartada. `closed`: a chamada está fechada no retrato. `canSend`: esta tela pode gravar
-   * (ausente: pode). `tabClock` (opcional) lê o relógio da aba no banco, e o seq das marcações novas
-   * fica acima dele.
+   * mudou saem de novo, com o mesmo seq (rowsToResend). Com o retrato já velho (`fresh: false`,
+   * ROLL_FRESH_MS), elas esperam a primeira leitura da tela. Na aula cancelada, que não aceita
+   * marcação, a fila é descartada. `closed`: a chamada está fechada no retrato. `canSend`: esta tela
+   * pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `tabClock` (opcional) lê o
+   * relógio da aba no banco, e o seq das marcações novas fica acima dele.
    */
   open(
     sessionId: string,
@@ -185,6 +186,8 @@ export type RollStore = {
       cancelled?: boolean;
       closed?: boolean;
       canSend?: boolean;
+      changedAt?: string;
+      fresh?: boolean;
       send: RollSend;
       tabClock?: RollTabClock;
     },
@@ -422,7 +425,7 @@ export function createRollStore(
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
-        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now()),
+        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"
@@ -443,9 +446,9 @@ export function createRollStore(
   /**
    * Manda de novo, sem ninguém tocar, as marcações paradas que a trava deixa (rowsToResend), com o
    * mesmo seq: se a primeira chegou ao banco, a de agora não muda nada. As de um toque antigo demais
-   * passam a esperar a pessoa.
+   * passam a esperar a pessoa. `onScreen`: o aviso delas já está na tela, e continua até a resposta.
    */
-  function resend(sessionId: string, session: Session): number {
+  function resend(sessionId: string, session: Session, onScreen: boolean): number {
     const rows = rowsToResend(session.state);
     const old = rows.filter((row) => !tapIsRecent(row, now()));
     if (old.length > 0) {
@@ -458,6 +461,7 @@ export function createRollStore(
       type: "request",
       request,
       entries: marks.map(({ studentId, status }) => ({ studentId, status })),
+      keepPlace: onScreen,
     });
     enqueue(
       sessionId,
@@ -475,8 +479,10 @@ export function createRollStore(
    * confirmação) volta como linha, também com "Remover avulso" pedido: o retrato não traz o avulso
    * cuja inclusão ainda pode chegar ao banco. Uma marcação de quem o retrato não traz e não é um
    * avulso assim fica de fora: o aluno não pode mais ser marcado nesta chamada (ou já foi removido).
+   * `fresh`: o retrato acabou de ser feito; senão, outra pessoa pode ter marcado o aluno depois dele, e
+   * a tela lê o banco antes (RollCall).
    */
-  function resume(sessionId: string, session: Session) {
+  function resume(sessionId: string, session: Session, fresh: boolean) {
     const request = ++lastRequest;
     for (const mark of loadQueue(storage(), session.label.userId, sessionId, now())) {
       if (!session.state.rows[mark.studentId] && mark.dropIn) {
@@ -493,7 +499,7 @@ export function createRollStore(
       type: "recover",
       entries: [...session.pending.values()].map((mark) => ({ ...mark, request })),
     });
-    resend(sessionId, session);
+    if (fresh) resend(sessionId, session, false);
   }
 
   return {
@@ -531,7 +537,7 @@ export function createRollStore(
       return [...inMemory, ...stored];
     },
 
-    open(sessionId, { label, initial, groups, send, tabClock, ...snapshot }) {
+    open(sessionId, { label, initial, groups, send, tabClock, fresh = true, ...snapshot }) {
       if (options.browserOnly && typeof window === "undefined") {
         throw new Error("A chamada só guarda estado no navegador.");
       }
@@ -593,7 +599,7 @@ export function createRollStore(
         session = created;
         sessions.set(sessionId, created);
         // Aula cancelada: o que ficou guardado não vale mais (settleQueue apaga).
-        if (!snapshot.cancelled) resume(sessionId, created);
+        if (!snapshot.cancelled) resume(sessionId, created, fresh);
       }
       settleQueue(sessionId, session);
       if (tabClock) {
@@ -632,7 +638,7 @@ export function createRollStore(
 
     resend(sessionId) {
       const session = sessions.get(sessionId);
-      return session ? resend(sessionId, session) : 0;
+      return session ? resend(sessionId, session, true) : 0;
     },
 
     idle(sessionId) {

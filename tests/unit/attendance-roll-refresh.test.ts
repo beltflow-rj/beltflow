@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchRollSnapshot,
+  listTouches,
   type ReadResult,
   readWhenIdle,
   ROLL_CALM_MS,
+  ROLL_FRESH_MS,
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
+  type RollSnapshot,
   watchRoll,
 } from "@/components/classes/roll-refresh";
 import {
@@ -233,22 +236,124 @@ describe("watchRoll: o que ficou parado sai depois da leitura que dá certo", ()
     other.stop();
   });
 
-  it("com toque durante a leitura, nada sai: espera a pausa e lê de novo", async () => {
-    const { list, send, parked } = parkedMarks();
+  it("com toque durante a leitura, nada sai: espera a pausa e lê de novo, também quando a tela a jogou fora", async () => {
+    for (const first of ["shown", "crossed"] as const) {
+      const { list, send, parked } = parkedMarks();
+      const results: ReadResult[] = [first, "shown"];
+      const read = vi.fn(
+        () =>
+          new Promise<ReadResult>((resolve) => setTimeout(() => resolve(results.shift()!), 500)),
+      );
+      const { check, stop } = watchRoll(read, { everyMs: null, parked });
+      check();
+      await vi.advanceTimersByTimeAsync(200);
+      list.touched = Date.now();
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(501);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenCalledTimes(1);
+      stop();
+    }
+  });
+});
+
+describe("watchRoll: a leitura lenta não libera o envio sozinho", () => {
+  /** Leituras que demoram o que cada uma diz (ms), na ordem. */
+  function slowReads(...times: number[]) {
+    const send = vi.fn(() => {});
     const read = vi.fn(
-      () => new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), 500)),
+      () => new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), times.shift())),
     );
-    const { check, stop } = watchRoll(read, { everyMs: null, parked });
-    check();
-    await vi.advanceTimersByTimeAsync(200);
-    list.touched = Date.now();
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(read).toHaveBeenCalledTimes(1);
+    const parked = { waiting: () => true, calmIn: () => 0, send };
+    return { read, send, watch: watchRoll(read, { everyMs: ROLL_REFRESH_MS, parked }) };
+  }
+
+  it("a que passou de 2 segundos mostra o que veio e lê de novo; a de agora libera", async () => {
+    const { read, send, watch } = slowReads(9_000, 300);
+    watch.check();
+    await vi.advanceTimersByTimeAsync(9_000);
+    // Antes: a marcação saía aqui, por cima do que outra pessoa marcou nesses 9 segundos.
     expect(send).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(501);
     expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(300);
     expect(send).toHaveBeenCalledTimes(1);
-    stop();
+    watch.stop();
+  });
+
+  it("no limite, ainda vale; lenta outra vez, o envio fica para a próxima conferência", async () => {
+    const edge = slowReads(ROLL_FRESH_MS);
+    edge.watch.check();
+    await vi.advanceTimersByTimeAsync(ROLL_FRESH_MS);
+    expect(edge.send).toHaveBeenCalledTimes(1);
+    edge.watch.stop();
+
+    const { read, send, watch } = slowReads(2_001, 5_000, 200);
+    watch.check();
+    await vi.advanceTimersByTimeAsync(ROLL_REFRESH_MS - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(201);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(send).toHaveBeenCalledTimes(1);
+    watch.stop();
+  });
+});
+
+describe("listTouches: a pausa conta do fim do toque", () => {
+  it("3 segundos sem toque, tecla nem rolagem", async () => {
+    const touches = listTouches();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    touches.note();
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(2_000);
+    touches.scrolled(); // o embalo da rolagem
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(touches.calmIn()).toBe(2_000);
+    let calm = false;
+    void touches.calm().then(() => (calm = true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    touches.note(); // outro toque, no meio da espera
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(calm).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calm).toBe(true);
+  });
+
+  it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {
+    const touches = listTouches();
+    touches.note();
+    const asked = performance.now();
+    await vi.advanceTimersByTimeAsync(100);
+    touches.scrolled();
+    // Nem o toque de novo no botão que ainda lê: ela tem pressa, e não voltou a marcar.
+    touches.note(true);
+    touches.hold(0, true);
+    expect(touches.since(asked)).toBe(false);
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.hold(1);
+    expect(touches.since(asked)).toBe(true);
+  });
+
+  it("com o dedo na lista, ela não está parada; a pausa começa quando ele sobe", async () => {
+    const touches = listTouches();
+    touches.hold(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Antes: contava do começo do toque, e o envio saía com o dedo na tela.
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.hold(0);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(touches.calmIn()).toBe(1);
+  });
+
+  it("o dedo que não avisou que subiu (o botão saiu da tela debaixo dele) não segura o envio para sempre", async () => {
+    const touches = listTouches();
+    touches.hold(1);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
   });
 });
 
@@ -294,6 +399,7 @@ describe("fetchRollSnapshot", () => {
     userId: "u",
     renderedAt: 2_000,
     status: "open",
+    changedAt: "2026-12-22T21:55:00.000000+00:00",
     groups: groupsWith("absent"),
   };
   const answer = (body: unknown, status = 200) => {
@@ -304,7 +410,7 @@ describe("fetchRollSnapshot", () => {
 
   it("o retrato lido troca Presente por Falta na tela, e tocar em Presente volta a gravar", async () => {
     const mock = answer(snapshot);
-    const read = await fetchRollSnapshot("academia-demo", SESSION, "u", signal);
+    const read = (await fetchRollSnapshot("academia-demo", SESSION, "u", signal)) as RollSnapshot;
     expect(mock).toHaveBeenCalledWith(`/app/academia-demo/attendance/${SESSION}/marks`, {
       credentials: "same-origin",
       cache: "no-store",
@@ -316,8 +422,8 @@ describe("fetchRollSnapshot", () => {
     expect(markTapAction(before.rows[id]!, "present")).toBe("none");
     const after = rollReducer(before, {
       type: "rebase",
-      groups: read!.groups,
-      renderedAt: read!.renderedAt,
+      groups: read.groups,
+      renderedAt: read.renderedAt,
     });
     expect(after.rows[id]).toMatchObject({ shown: "absent", saved: "absent", sync: "idle" });
     expect(markTapAction(after.rows[id]!, "present")).toBe("send");
@@ -332,21 +438,27 @@ describe("fetchRollSnapshot", () => {
       `/app/academia-demo/attendance/${SESSION}/marks?tab=${tab}`,
       expect.anything(),
     );
-    expect(read!.clock).toEqual(clock);
+    expect(read).toEqual({ ...snapshot, clock });
   });
 
-  it("sem sessão (a resposta manda para o login), sem acesso, ou com a sessão de outro usuário na aba: não vale", async () => {
+  it("sem sessão (a resposta manda para o login), sem acesso, ou com a sessão de outro usuário na aba: não vale, e diz por quê", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({ type: "opaqueredirect", status: 0, ok: false })),
     );
-    await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
-    for (const status of [401, 403, 404]) {
+    const denied = () => fetchRollSnapshot("a", SESSION, "u", signal);
+    await expect(denied()).resolves.toBe("signed_out");
+    // Antes: os três casos eram "sua sessão expirou".
+    for (const [status, why] of [
+      [401, "signed_out"],
+      [403, "no_access"],
+      [404, "no_access"],
+    ] as const) {
       answer(null, status);
-      await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
+      await expect(denied()).resolves.toBe(why);
     }
     answer({ ...snapshot, userId: "outro" });
-    await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
+    await expect(denied()).resolves.toBe("other_account");
   });
 
   it("erro do servidor ou resposta fora do formato: rejeita, e a tela fica como está", async () => {

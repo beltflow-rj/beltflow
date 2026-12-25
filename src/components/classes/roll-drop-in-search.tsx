@@ -5,13 +5,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MinorBadge } from "@/components/classes/roll-badges";
+import { searchDropIns } from "@/components/classes/roll-send";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { searchDropInCandidatesAction } from "@/features/attendance/actions";
 import type { DropInCandidate } from "@/lib/classes/results";
 import { SEARCH_QUERY_MAX, studentSearchTerm } from "@/lib/classes/search";
-import { failedReadMessage } from "@/lib/forms";
 import { formatRegistration } from "@/lib/students/domain";
 import { cn } from "@/lib/utils";
 
@@ -45,8 +44,8 @@ export function searchStatusText(search: SearchState, visible: number): string {
 
 /**
  * "Incluir avulso": busca (com espera de 300 ms) quem pode treinar e não está na chamada. Tocar
- * num resultado inclui o aluno como presente (o banco marca como avulso). Respostas de buscas
- * antigas são descartadas: vale sempre a do texto mais recente.
+ * num resultado inclui o aluno como presente (o banco marca como avulso). A busca nova corta a
+ * anterior: vale sempre a do texto mais recente.
  */
 export function RollDropInSearch({
   slug,
@@ -67,20 +66,25 @@ export function RollDropInSearch({
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const sequence = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sent = useRef<AbortController | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelId = useId();
   const inputId = useId();
   const hintId = useId();
 
-  // Ao sair da tela, a busca que ainda ia sair não sai mais.
+  // Ao sair da tela, a busca que ainda ia sair não sai mais, e a que está no ar é cortada.
   useEffect(() => {
-    const pending = timer;
-    return () => clearTimeout(pending.current);
+    const [pending, request] = [timer, sent];
+    return () => {
+      clearTimeout(pending.current);
+      request.current?.abort();
+    };
   }, []);
 
   function cancelSearch() {
     clearTimeout(timer.current);
+    sent.current?.abort();
     sequence.current += 1;
   }
 
@@ -110,13 +114,14 @@ export function RollDropInSearch({
     setSearch({ status: "loading" });
     timer.current = setTimeout(async () => {
       let next: SearchState;
+      sent.current = new AbortController();
       try {
-        const result = await searchDropInCandidatesAction(slug, sessionId, value);
+        const result = await searchDropIns(slug, sessionId, value, sent.current);
         next = result.ok
           ? { status: "done", students: result.students }
           : { status: "error", message: result.error };
-      } catch (error) {
-        next = { status: "error", message: failedReadMessage(error, SEARCH_FAILED) };
+      } catch {
+        next = { status: "error", message: SEARCH_FAILED };
       }
       // Uma busca mais nova já saiu: esta resposta não vale mais.
       if (sequence.current === current) setSearch(next);
