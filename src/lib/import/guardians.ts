@@ -5,6 +5,7 @@ import {
   type ImportRow,
   isOddPhone,
   listText,
+  normalizeLabel,
   studentKey,
 } from "@/lib/import/students";
 import {
@@ -409,6 +410,20 @@ const hasGuardian = (row: ImportRow): boolean =>
   /\d/.test(cell(row.guardian_phone)) ||
   /\p{L}.*\p{L}/su.test(cell(row.guardian_full_name));
 
+/** "O próprio", "A própria", "Ele mesmo", "Ela mesma". */
+const ONESELF = /^(([oa] )?propri[oa]|el[ea] mesm[oa])$/;
+/** O responsável é o próprio aluno, sem contato que a ficha dele não tenha: não se perde nada. */
+function isOwnGuardian(row: ImportRow): boolean {
+  const name = cell(row.guardian_full_name);
+  const phone = cell(row.guardian_phone);
+  const email = emailKey(row.guardian_email);
+  return (
+    (nameKey(name) === nameKey(cell(row.full_name)) || ONESELF.test(normalizeLabel(name))) &&
+    (phone === "" || samePhone(phone, cell(row.phone) || null)) &&
+    (email === "" || email === emailKey(row.email))
+  );
+}
+
 /** "O telefone do aluno, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira." */
 function oddPhoneText(
   value: ImportRow["phone"],
@@ -468,7 +483,7 @@ export function rowNotes(
       );
   }
   const adult = rowIsMinor(row, today) === false;
-  if (adult && hasGuardian(row))
+  if (adult && hasGuardian(row) && !isOwnGuardian(row))
     notes.push(`Tem 18 anos ou mais: o responsável da planilha não ${done ? "entrou" : "entra"}.`);
   const repeated = shared.find(({ rowNumbers }) => rowNumbers.includes(rowNumber));
   if (repeated) {

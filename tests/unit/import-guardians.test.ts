@@ -378,8 +378,32 @@ describe("18 anos ou mais com responsável na planilha", () => {
   );
 
   it("nome curto, ou parecido com um desses, ainda é de alguém", () => {
-    for (const name of ["Jô", "Xavier", "Nenê", "o próprio"])
+    for (const name of ["Jô", "Xavier", "Nenê", "Ele mesmo e a mãe", "Propriano"])
       expect(check([grown({ guardian_full_name: name })]).notes(1), name).toEqual([NOTE]);
+  });
+
+  // Conferência (com-aviso-conta-o-proprio-aluno): 30 adultos assim escondiam o telefone errado de um.
+  it("o próprio aluno, sem contato ou com o dele: nada se perde, e nada a dizer", () => {
+    const own = { guardian_full_name: "RUI", phone: "20999990001", email: "rui@exemplo.test" };
+    for (const extra of [
+      {},
+      ...["O próprio", "a própria", "PRÓPRIO.", "Ele mesmo", "ela mesma"].map((name) => ({
+        guardian_full_name: name,
+      })),
+      { guardian_phone: "5520999990001" },
+      { guardian_email: "RUI@exemplo.test" },
+      { guardian_phone: "20999990001", guardian_email: "rui@exemplo.test" },
+    ])
+      expect(check([grown({ ...own, ...extra })]).notes(1), JSON.stringify(extra)).toEqual([]);
+    // O contato que a ficha dele não tem se perde com o responsável.
+    for (const extra of [
+      { guardian_phone: "20988880002" },
+      { guardian_email: "outro@exemplo.test" },
+      { guardian_phone: "20999990001", phone: "" },
+      { guardian_email: "rui@exemplo.test", email: "" },
+      { guardian_full_name: "Rui Filho" },
+    ])
+      expect(check([grown({ ...own, ...extra })]).notes(1), JSON.stringify(extra)).toEqual([NOTE]);
   });
 
   it("sai junto com o erro da linha, e não na de quem já está cadastrado", () => {
