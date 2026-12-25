@@ -51,13 +51,13 @@ O piloto vai de **[data de início]** a **[data de fim]**. A data de fim pode mu
 - **O que não é pedido:** CPF, RG, endereço, gênero e dado de saúde de aluno.
 - **Crianças e adolescentes:** menor de 18 não tem conta. Quem acompanha pelo portal é o responsável legal, depois que a equipe confere o vínculo pessoalmente. A Academia só cadastra menor com a ciência do responsável.
 - **Foto:** é opcional e depende da autorização do aluno ou do responsável.
-- **Onde ficam:** no Supabase (banco de dados e arquivos) e na Vercel (site e aplicativo), em servidores de São Paulo. Os e-mails de acesso saem pelo Resend, que guarda registros nos Estados Unidos. As planilhas e fotos do cadastro inicial passam pelo Google Drive. Uma cópia de segurança do banco e das fotos fica no computador da BeltFlow, com o disco cifrado, por até **[30 dias]**. *(Conferir na contratação.)*
+- **Onde ficam:** no Supabase (banco de dados e arquivos) e na Vercel (site e aplicativo), em servidores de São Paulo. Os e-mails de acesso saem pelo Resend, que guarda registros nos Estados Unidos. As planilhas e fotos do cadastro inicial, e a lista de quem pedir para ver os próprios dados, passam pelo Google Drive. Uma cópia de segurança do banco e das fotos fica no computador da BeltFlow, com o disco cifrado, por até **[30 dias]**. *(Conferir na contratação.)*
 - **O que a BeltFlow não faz com eles:** não vende, não usa em propaganda e não envia a inteligência artificial.
 - **Acesso da equipe BeltFlow no cadastro inicial:** a Academia convida uma pessoa da BeltFlow como administradora. Enquanto durar, essa pessoa vê e altera os dados da Academia, inclusive os dos alunos. **As alterações de cadastro ficam no histórico, com o nome dela;** o que ela só consulta não fica registrado. A Academia retira o acesso quando o cadastro termina, e pode retirar antes.
 - **Planilhas e fotos recebidas para o cadastro:** ficam numa pasta do Google Drive da BeltFlow, aberta só para a Academia e para a BeltFlow, e, durante o cadastro, no computador da BeltFlow. Cada parte apaga de vez o que é seu em até **[7 dias]** depois que a Academia confere: no Drive, o arquivo pertence a quem o enviou.
 - **Acesso da equipe BeltFlow depois disso:** sem um convite da Academia, a equipe BeltFlow não vê os dados dos alunos pelo sistema. Se precisar entrar no banco para resolver um problema, avisa a Academia antes e registra o que fez.
 - **Se acontecer um vazamento ou acesso indevido:** a BeltFlow avisa a Academia em até **[prazo]**, com o que se sabe, e as duas cuidam juntas do que a lei exigir.
-- **Pedido de aluno ou responsável** para ver, corrigir ou apagar dados: a Academia recebe, e a BeltFlow ajuda a atender em até **[prazo]**.
+- **Pedido de aluno ou responsável** para ver, corrigir ou apagar dados: a Academia recebe, e a BeltFlow ajuda a atender em até **[prazo]**. Para ver, a BeltFlow manda a lista por uma pasta nova do Google Drive, aberta só para o dono da Academia, e a apaga depois da entrega. A Academia confere, tira o que é de outra pessoa, entrega e apaga a cópia dela.
 
 ### 7. Sair e levar os dados
 - A Academia pode sair **quando quiser**, sem multa, com um aviso por escrito.
@@ -109,4 +109,5 @@ Academia: ______________________________
 | Fornecedores e região | `docs/DEPLOYMENT.md`; D-10b-1 e D-10b-2 |
 | Controle paralelo nas primeiras semanas | **Sugestão nova**, ainda não decidida |
 | Cadastro inicial feito pela BeltFlow, com acesso temporário | Decisão do fundador de 23/12/2026; `docs/ASSISTED_SETUP.md`. O Google Drive e o prazo de 7 dias foram escolhidos por ele no mesmo dia |
+| Lista de quem pede para ver os próprios dados, por uma pasta nova do Google Drive | L1 a L6 em `docs/DECISIONS.md`, a confirmar; `docs/OPERATIONS.md`, seção 8 |
 | Aviso antes de a equipe BeltFlow entrar no banco | **Sugestão nova**, ligada ao item 6 da seção 7 do inventário |
