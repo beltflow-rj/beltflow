@@ -33,6 +33,7 @@ vi.mock("@/lib/data/onboarding", () => ({
   academyOnboarding: async () => null,
   onboardingVisible: () => false,
 }));
+vi.mock("@/lib/data/portal-access", () => ({ countGuardiansWaiting: async () => 0 }));
 vi.mock("@/lib/data/students", () => ({
   countStudents: async () => 0,
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),

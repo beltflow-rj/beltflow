@@ -13,6 +13,7 @@ import { AcademyDashboard } from "@/components/finance/dashboard/dashboard-cards
 import { LeadsHomeCard, LeadsSpamNotice } from "@/components/leads/home-card";
 import { DismissOnboardingForm } from "@/components/onboarding/dismiss-form";
 import { OnboardingCard } from "@/components/onboarding/onboarding-card";
+import { PortalWaitingNotice } from "@/components/portal-access/waiting-notice";
 import { hasDashboard } from "@/components/finance/dashboard/model";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +35,7 @@ import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import { type DaySlot, listDaySlots, listOpenSessionsBefore } from "@/lib/data/attendance";
 import { getLeadsSummary } from "@/lib/data/leads";
 import { academyOnboarding, onboardingVisible } from "@/lib/data/onboarding";
+import { countGuardiansWaiting } from "@/lib/data/portal-access";
 import { countStudents, getAcademySettings } from "@/lib/data/students";
 import { isAcademyReadOnly } from "@/lib/data/subscription";
 import { financePath } from "@/lib/finance/paths";
@@ -123,6 +125,10 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             return { urgent: urgent ?? null, total: counts.total };
           }),
       )
+    : null;
+  // Convidar para o portal (Sprint 16): quem já entrou e espera a conferência do vínculo. Falha sozinho.
+  const waiting = can.verifyGuardianLink(role)
+    ? loadSection(countGuardiansWaiting(academy.id, user))
     : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
@@ -215,6 +221,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
           canReview={can.deleteLead(role)}
         />
       ) : null}
+
+      <PortalWaitingNotice slug={slug} result={await waiting} />
 
       {showOnboarding ? (
         <OnboardingCard

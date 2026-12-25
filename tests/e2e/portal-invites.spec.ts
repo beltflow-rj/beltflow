@@ -458,7 +458,7 @@ test.describe("regras da tela", () => {
     ).toBeVisible();
   });
 
-  test("quem entrou e espera está no alto da tela, até alguém conferir", async ({
+  test("quem entrou e espera está na Visão geral e no alto da tela, até alguém conferir", async ({
     page,
     browser,
   }, testInfo) => {
@@ -491,7 +491,11 @@ test.describe("regras da tela", () => {
       await expect(wait).toBeVisible();
 
       await loginAs(page, academy.ownerEmail, PASSWORD);
-      await page.goto(invitesUrl(academy.slug));
+      await page.goto(`/app/${academy.slug}`);
+      await expect(
+        page.getByText("1 responsável já entrou no portal e espera você conferir o vínculo."),
+      ).toBeVisible();
+      await page.getByRole("link", { name: "Conferir agora" }).click();
       // Abre na primeira turma com gente por fazer, que não é a do filho dela.
       await page.waitForURL((url) => url.searchParams.get("class") === adults);
       const card = group(page, "Entraram e esperam você").getByRole("listitem");
@@ -504,6 +508,9 @@ test.describe("regras da tela", () => {
       await expect(group(page, "Entraram e esperam você")).toHaveCount(0);
       await expect(page.locator(":focus")).toContainText("Vínculo confirmado.");
 
+      await page.goto(`/app/${academy.slug}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Visão geral" })).toBeVisible();
+      await expect(page.getByText("já entrou no portal")).toHaveCount(0);
       await mother.goto("/portal");
       await mother.waitForURL((url) => url.pathname === `/portal/${academy.slug}`);
       await expect(wait).toHaveCount(0);
@@ -625,11 +632,17 @@ test("quem é de duas academias vê, em cada uma, só as pessoas dela", async ({
   );
 
   await loginAs(page, here.ownerEmail, PASSWORD);
+  const notice = page.getByText("1 responsável já entrou no portal");
+  await page.goto(`/app/${here.slug}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Visão geral" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await page.goto(invitesUrl(here.slug));
   await expect(personCard(page, "Rita Lima")).toBeVisible();
   await expect(page.getByText("1 pessoa. 1 por fazer.")).toBeVisible();
   await expect(page.getByText(/Vizinh/)).toHaveCount(0);
 
+  await page.goto(`/app/${there.slug}`);
+  await expect(notice).toBeVisible();
   await page.goto(invitesUrl(there.slug));
   await expect(group(page, "Entraram e esperam você")).toContainText("Vera Vizinha");
   await expect(page.getByText("Rita Lima")).toHaveCount(0);
