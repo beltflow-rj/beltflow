@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 
 import { expect, type Locator, type Page, test } from "./fixtures";
 import { readOnlyNotice } from "./billing-helpers";
@@ -421,6 +421,15 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await waitForHydration(submit);
     await input.setInputFiles(file);
     await page.getByRole("checkbox", { name: /Confirmo que o aluno/ }).check();
+    // Salva por cima antes de conferir: a tela diz o que houve, e o mesmo arquivo pode ser escolhido de novo.
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(file, later, later);
+    await submit.click();
+    await expect(formAlert(page)).toHaveText(
+      "A planilha mudou ou saiu do lugar depois de escolhida. Escolha o arquivo de novo.",
+    );
+    await expect(page.locator("[data-import-file-name]")).toHaveText("Nenhum arquivo escolhido.");
+    await input.setInputFiles(file);
     await submit.click();
     const notice = page.locator("[data-import-repeated-emails]");
     await expect(notice).toBeVisible();

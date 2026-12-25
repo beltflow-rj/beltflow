@@ -46,10 +46,12 @@ import type {
   ImportStep,
 } from "@/features/students/import-actions";
 import {
+  canReadFile,
   chosenFileProblem,
   EXCEL_SAVE_AS,
   IMPORT_BILLING_FIELD,
   IMPORT_FILE_ACCEPT,
+  IMPORT_FILE_CHANGED,
   IMPORT_FILE_FIELD,
   IMPORT_FILE_NAME_FIELD,
   IMPORT_LINKS_DONE_FIELD,
@@ -440,13 +442,21 @@ function ImportFlow({
   }, [current, version]);
 
   const localErrorRef = useRef<HTMLDivElement>(null);
-  const submitFile = (event: FormEvent<HTMLFormElement>) => {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const submitFile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Os dois avisos juntos, antes de ir ao servidor (UX-B3).
     const errors: string[] = [];
     const problem = chosenFileProblem(file);
     if (problem) errors.push(problem);
     if (!notice) errors.push(IMPORT_NOTICE_REQUIRED);
+    // Vazio, o campo aceita a escolha do mesmo arquivo de novo.
+    const changed = errors.length === 0 && !(await canReadFile(file!));
+    if (changed) {
+      errors.push(IMPORT_FILE_CHANGED);
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
     setLocalErrors(errors);
     if (errors.length > 0) {
       requestAnimationFrame(() => localErrorRef.current?.focus());
@@ -568,6 +578,7 @@ function ImportFlow({
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
                   <input
+                    ref={fileRef}
                     id={`${id}-file`}
                     type="file"
                     name={IMPORT_FILE_FIELD}

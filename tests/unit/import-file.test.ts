@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  canReadFile,
   chosenFileProblem,
   IMPORT_FILE_EMPTY,
   IMPORT_FILE_MAX_BYTES,
@@ -44,6 +45,16 @@ describe("chosenFileProblem", () => {
   });
 });
 
+describe("canReadFile", () => {
+  const file = (read: () => Promise<ArrayBuffer>) =>
+    ({ slice: () => ({ arrayBuffer: read }) }) as unknown as File;
+
+  it("o arquivo que o navegador lê pode ir; o que mudou no disco, não", async () => {
+    expect(await canReadFile(new Blob(["Nome"]) as File)).toBe(true);
+    expect(await canReadFile(file(() => Promise.reject(new DOMException("mudou"))))).toBe(false);
+  });
+});
+
 it("a tela confere o arquivo antes de enviar", () => {
   const screen = readFileSync("src/components/import/student-import-flow.tsx", "utf8");
   const submit = screen.slice(
@@ -51,9 +62,11 @@ it("a tela confere o arquivo antes de enviar", () => {
     screen.indexOf("const submitMapping ="),
   );
   const check = submit.indexOf("chosenFileProblem(file)");
+  const read = submit.indexOf("canReadFile(file!)");
   const stop = submit.indexOf("if (errors.length > 0)");
   const send = submit.indexOf("previewDispatch(formData)");
   expect(check).toBeGreaterThan(0);
-  expect(stop).toBeGreaterThan(check);
+  expect(read).toBeGreaterThan(check);
+  expect(stop).toBeGreaterThan(read);
   expect(send).toBeGreaterThan(stop);
 });

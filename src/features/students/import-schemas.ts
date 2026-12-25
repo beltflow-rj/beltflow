@@ -88,6 +88,8 @@ export const IMPORT_PLAN_FORBIDDEN = translateDbError({ message: "import_plan_fo
 
 /** Arquivo de 0 bytes (um download cortado, por exemplo). */
 export const IMPORT_FILE_EMPTY = "A planilha está vazia. Escolha outro arquivo.";
+export const IMPORT_FILE_CHANGED =
+  "A planilha mudou ou saiu do lugar depois de escolhida. Escolha o arquivo de novo.";
 
 /** A mensagem de cada erro do leitor de CSV. */
 export function csvErrorMessage(key: CsvErrorKey): string {
@@ -124,6 +126,19 @@ export function chosenFileProblem(file: Pick<File, "name" | "size"> | null): str
   if (file.size > CSV_MAX_BYTES) return IMPORT_FILE_TOO_LARGE;
   return null;
 }
+
+/**
+ * O navegador ainda lê o arquivo escolhido? O Chromium não envia o que mudou no disco depois da escolha (quem corrige a
+ * planilha salva por cima), e a falha pareceria ser da conexão.
+ */
+export const canReadFile = (file: Pick<File, "slice">): Promise<boolean> =>
+  file
+    .slice(0, 1)
+    .arrayBuffer()
+    .then(
+      () => true,
+      () => false,
+    );
 
 // ---------------------------------------------------------------------------- planilha e linhas
 const cell = z.string().max(2000);
