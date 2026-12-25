@@ -27,7 +27,7 @@ export type RollStorage = {
 /** Id e último seq da aba de um usuário. */
 export type TabRecord = { tabId: string; seq: number };
 
-/** Marcação desta aba, mais velha, que estava sem resposta no toque seguinte: pode ter chegado ao banco. */
+/** Marcação mais velha desta aba, sem resposta no toque seguinte: pode ter chegado ao banco. */
 export type OwnMark = { status: AttendanceStatus | null; seq: number };
 
 /**
@@ -48,7 +48,7 @@ export type MarkTap = {
   sends: number;
 };
 
-/** Quantas marcações sem resposta do mesmo aluno a aba guarda (`mine`): só o vaivém de toques sem sinal. */
+/** Quantas a aba guarda por aluno (`mine`): só o vaivém de toques sem sinal passa disso. */
 const OWN_MARKS_MAX = 20;
 
 /** Marcação ainda a caminho, guardada para recomeçar o envio depois de recarregar a página. */
@@ -267,7 +267,7 @@ function parseLabel(value: unknown): QueueLabel | null {
     : null;
 }
 
-/** A fila como foi guardada, sem as marcações vencidas (QUEUE_MAX_AGE_MS); null: toda vencida ou com defeito. */
+/** A fila guardada, sem as marcações vencidas (QUEUE_MAX_AGE_MS); null: toda vencida ou com defeito. */
 function parseQueue(
   value: object,
   now: number,

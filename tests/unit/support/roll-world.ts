@@ -359,6 +359,8 @@ export class World {
     status: AttendanceStatus | null;
     clock: number;
     seq: number;
+    /** De outra conta que usou a aba: para a página atual, é como outro aparelho. */
+    foreign: boolean;
   }[] = [];
   /** Relógio da aba no banco (attendance_mark_clock): último seq e a conta, por aluno e aba. */
   markClock = new Map<string, { seq: number; by: string }>();
@@ -393,6 +395,8 @@ export class World {
   alone = new Map<string, { seq: number; readAt: number; times: number }>();
   /** O que a tela sabia do banco no último toque em cada aluno. */
   tapSaw = new Map<string, AttendanceStatus | null>();
+  /** Até que instante do banco a tela sabia do aluno no último toque. */
+  tapAsOf = new Map<string, number>();
   reading: Reading | null = null;
   /** Quantos envios esta tela já pôs na fila (RollCall: sends). */
   sends = 0;
@@ -882,6 +886,7 @@ export class World {
         status: m.status,
         clock: commit,
         seq: m.seq,
+        foreign,
       });
       saved += 1;
     }
@@ -914,15 +919,18 @@ export class World {
   /**
    * L (a trava): a marcação que sai sozinha nunca troca o que outro aparelho gravou e a leitura já
    * mostrava. Fica de fora o que a tela não tem como ver: o outro aparelho gravou depois da leitura,
-   * ou deixou o aluno como estava no toque ou como a última marcação desta aba que chegou.
+   * ou deixou o aluno como a última marcação desta aba que chegou, ou como estava no toque sem que
+   * nenhuma desta aba tivesse chegado no meio.
    */
   checkLock(call: Call, m: SentMark) {
     const readAt = call.alone.get(m.studentId);
     const last = this.lastWrite.get(m.studentId);
     const db = this.dbStatus(m.studentId);
     if (readAt === undefined || last?.by !== "other" || last.clock > readAt) return;
-    const own = this.commits.filter((c) => c.studentId === m.studentId).at(-1);
-    if (db === m.status || db === this.tapSaw.get(m.studentId) || db === own?.status) return;
+    const own = this.commits.filter((c) => c.studentId === m.studentId && !c.foreign).at(-1);
+    if (db === m.status || db === own?.status) return;
+    const arrived = own !== undefined && own.clock > (this.tapAsOf.get(m.studentId) ?? 0);
+    if (db === this.tapSaw.get(m.studentId) && !arrived) return;
     this.fail(
       "L-trava",
       `${this.key(m.studentId)}=${short(m.status)} saiu sozinha e trocou ${short(db)}, que outro aparelho gravou @${last.clock} e a leitura @${readAt} já mostrava`,
@@ -1303,7 +1311,10 @@ export class World {
     this.intent.set(id, status);
     this.touched.add(id);
     this.alone.delete(id);
-    this.tapSaw.set(id, this.state()?.rows[id]?.saved ?? null);
+    const st = this.state();
+    const row = st?.rows[id];
+    this.tapSaw.set(id, row?.saved ?? null);
+    this.tapAsOf.set(id, Math.max(st?.snapshotAt ?? 0, row?.confirmedAt ?? 0));
   }
 
   submit(entries: RollEntry[]) {

@@ -800,28 +800,27 @@ function olderMayArrive({ failure, studentId }: RollRow, clock: SnapshotInfo["cl
 }
 
 /**
- * O que a leitura diz do aluno de uma marcação que falhou. `read` é o que ela mostra dele agora.
- * Não dá para dizer (undefined) sem o toque guardado, nem quando o banco mostra a mesma marcação que
- * esta aba mandou antes e ficou sem resposta, se a leitura não traz o relógio da aba (`clock`): sem
- * ele, a dela que chegou e a igual que outra pessoa fez são a mesma coisa. A falta do fechamento só
- * nasce em quem está na lista principal sem marcação; a que a tela já via com a chamada aberta é de
- * outra pessoa.
+ * O que a leitura diz do aluno de uma marcação que falhou. `read` é o que ela mostra dele agora. Com o
+ * relógio da aba (`clock`), a conta é exata: depois da última marcação desta aba que o banco aplicou,
+ * só outra pessoa mudaria o aluno; se nenhuma das que ficaram sem resposta foi aplicada, vale o que
+ * havia no toque. Não dá para dizer (undefined) sem o toque guardado, nem sem o relógio quando uma
+ * mais velha desta aba pode ter chegado. A falta do fechamento só nasce em quem está na lista
+ * principal sem marcação; a que a tela já via com a chamada aberta é de outra pessoa.
  */
 function systemView(
   row: RollRow,
   read: Pick<RollRow, "saved" | "group">,
   { closed, clock }: Pick<Situation, "closed"> & Pick<SnapshotInfo, "clock">,
 ): SystemView | undefined {
-  const { failure } = row;
+  const { failure, studentId } = row;
   if (!failure?.tap) return undefined;
   const { before, mine } = failure.tap;
-  if (read.saved === before || read.saved === failure.status) return "same";
-  const own = mine.filter((mark) => mark.status === read.saved);
-  if (own.length > 0) {
-    if (!clock) return undefined;
-    if (own.some((mark) => mark.seq === clock[row.studentId])) return "same";
-  }
-  const wasUnmarked = [before, failure.status, ...mine.map((mark) => mark.status)].includes(null);
+  if (read.saved === failure.status) return "same";
+  const older = mine.map((mark) => mark.status);
+  if (!clock && mine.length > 0 && [before, ...older].includes(read.saved)) return undefined;
+  const arrived = clock && [...mine, failure].find((mark) => mark.seq === clock[studentId]);
+  if (read.saved === (arrived ? arrived.status : before)) return "same";
+  const wasUnmarked = [before, failure.status, ...older].includes(null);
   const seenOpen = failure.system === "changed" && row.saved === "absent";
   return closed && read.saved === "absent" && read.group === "main" && wasUnmarked && !seenOpen
     ? "closed"
@@ -1465,11 +1464,13 @@ export function failedRows(state: RollState): RollRow[] {
 }
 
 /**
- * A próxima leitura precisa trazer o relógio da aba: alguma falha tem uma marcação mais velha desta
- * aba sem resposta, e só ele diz se ela chegou (systemView).
+ * A próxima leitura precisa trazer o relógio da aba: alguma marcação ficou sem resposta, e só ele diz
+ * se ela chegou (systemView).
  */
 export function needsTabClock(state: RollState): boolean {
-  return failedRows(state).some(({ failure }) => (failure?.tap?.mine.length ?? 0) > 0);
+  return failedRows(state).some(
+    ({ failure }) => failure?.tap && (failure.unsure || failure.tap.mine.length > 0),
+  );
 }
 
 /**

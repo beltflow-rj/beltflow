@@ -1868,7 +1868,6 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
   it("a marcação mais velha desta aba que chegou não é mudança de outra pessoa; só o relógio da aba diz", () => {
     const s = parked(ana, "absent", tapped({ mine: [{ status: "present", seq: 39 }] }));
     expect(needsTabClock(s)).toBe(true);
-    expect(needsTabClock(parked(ana, "absent"))).toBe(false);
     const system = (clockOfTab?: Record<string, number>) =>
       row(run(s, read({ Ana: "present" }, { clock: clockOfTab })), ana).failure!.system;
     expect(system({ [ana.studentId]: 39 })).toBe("same");
@@ -1878,6 +1877,34 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     expect(system()).toBeUndefined();
     // Outra marcação, que esta aba nunca mandou: não precisa do relógio.
     expect(row(run(s, read({ Ana: "excused" })), ana).failure!.system).toBe("changed");
+  });
+
+  it("o banco está como no toque, mas uma marcação desta aba chegou antes: outra pessoa a trocou", () => {
+    const at = { marks: { Ana: "present" as const } };
+    const system = (s: RollState, clockOfTab?: Record<string, number>) =>
+      row(run(s, read({ Ana: "present" }, { clock: clockOfTab })), ana).failure!.system;
+    // A mais velha (39) ou a própria marcação parada (40) já tinha sido aplicada.
+    const older = tapped({ before: "present", mine: [{ status: "absent", seq: 39 }] });
+    const two = parked(ana, "excused", older, at);
+    expect(system(two, { [ana.studentId]: 39 })).toBe("changed");
+    expect(system(two, {})).toBe("same");
+    // Sem o relógio não dá para dizer: a leitura seguinte o traz.
+    expect(system(two)).toBeUndefined();
+    const one = parked(ana, "absent", tapped({ before: "present" }), at);
+    expect(system(one, { [ana.studentId]: 40 })).toBe("changed");
+    expect(system(one, { [ana.studentId]: 12 })).toBe("same");
+    // Sem o relógio (a página recarregada), ela pode sair: se tinha chegado, o banco a ignora.
+    expect(system(one)).toBe("same");
+  });
+
+  it("a leitura pede o relógio da aba enquanto há marcação sem resposta", () => {
+    expect(needsTabClock(parked(ana, "absent"))).toBe(true);
+    const refusal = { result: refused("not_authenticated", "Sua sessão terminou.") };
+    expect(needsTabClock(parked(ana, "absent", tapped(), refusal))).toBe(false);
+    // Recusada, com uma mais velha sem resposta: só ele diz se a mais velha chegou.
+    const older = tapped({ mine: [{ status: "present", seq: 39 }] });
+    expect(needsTabClock(parked(ana, "absent", older, refusal))).toBe(true);
+    expect(needsTabClock(initRollState(groups(), { renderedAt: T }))).toBe(false);
   });
 
   it("chamada fechada: nada sai sozinho, e a falta que nasceu do fechamento não conta como mudança de outra pessoa", () => {

@@ -889,6 +889,38 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await finish(w);
   });
 
+  it("outra pessoa corrige de volta a Falta que chegou sem resposta: a escolha nova, feita ainda sem sinal, não passa por cima", async () => {
+    const w = await scenario({ A: "present" }, true);
+    await unheardTap(w, "A", "absent");
+    await other(w, "A", "present"); // o mesmo que havia no toque
+    await lostTap(w, "A", "excused");
+    const before = records(w);
+    await readNow(w);
+    // Só o relógio da aba mostra que a Falta tinha chegado, e que o Presente veio depois dela.
+    expect(records(w)).toBe(before);
+    expect(dbOf(w, "A")).toBe("present");
+    expect(rowOf(w, "A")).toMatchObject({
+      shown: "present",
+      failure: { status: "excused", system: "changed" },
+    });
+    await finish(w);
+  });
+
+  it("o mesmo com a própria marcação parada: ela chegou, e outra pessoa voltou ao de antes", async () => {
+    const w = await scenario({ A: "present" }, true);
+    await unheardTap(w, "A", "absent");
+    await other(w, "A", "present");
+    const before = records(w);
+    await readNow(w);
+    // Antes: ela saía de novo, o banco a ignorava, e a tela mostrava Falta até a leitura seguinte.
+    expect(records(w)).toBe(before);
+    expect(rowOf(w, "A")).toMatchObject({
+      shown: "present",
+      failure: { status: "absent", system: "changed" },
+    });
+    await finish(w);
+  });
+
   it("Fechar chamada manda antes o que falta, também depois dos 5 envios, menos o aluno que outra pessoa mudou", async () => {
     const w = await scenario({}, true);
     await lostTap(w, "A", "present");
