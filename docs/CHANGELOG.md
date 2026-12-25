@@ -15,10 +15,16 @@
 - **Dado real no banco local:** conferir uma cópia da nuvem apagava o banco dos testes e deixava os dados dos alunos nele. Agora ela é remontada num banco descartável, que some sozinho, e o `restore-local` recusa a cópia da nuvem.
 - **Linha de aluno no registro do servidor:** uma falha de carga escrevia a linha em `docker logs`, mesmo com a tela mostrando só o código.
 - **A conferência da produção não passaria:** a cópia de um banco com os agendamentos (pg_cron) parava na primeira tabela que não existe no banco local. E parava também quando o repositório tinha uma migration a mais.
+- **Cópia cortada ou estragada passava como boa:** agora ela é recusada, na hora de copiar e na hora de conferir.
+- **Cópia que para no meio não deixa mais dados para trás**, também com Ctrl+C.
+- **Falta de disco ou Docker parado** não é mais contado como defeito da cópia.
+- **`supabase logout --yes`** em todos os roteiros: sem o `--yes`, o Enter deixava o acesso ao banco aberto.
 ### Adicionado
 - **`node scripts/verify-backup.mjs <pasta>`**, a conferência, e **`node scripts/rehearse-backup.mjs`**, o ensaio dela com dados fictícios.
 ### Mudou
 - **`cloud:backup`** grava também o esquema (`schema.sql`), e as cópias dizem de onde vieram.
+- **A cópia da nuvem fica em `beltflow-copias`**, na pasta do usuário. O script recusa a pasta do projeto, onde as IAs trabalham, e o OneDrive.
+- **CI:** o ensaio da cópia roda a cada PR.
 
 ## Não lançado — Sprint 14: Mural de recados
 > 24/12/2026. Relatório: `docs/sprints/SPRINT_14.md`. Migration `20270101001900_announcements.sql`.
