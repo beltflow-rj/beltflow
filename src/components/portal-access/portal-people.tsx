@@ -202,11 +202,12 @@ function PersonCard({
   const item = useRef<HTMLLIElement>(null);
   const result = useRef<HTMLDivElement>(null);
 
-  // O botão que a pessoa tocou some depois do sucesso: o foco segue para o resultado, a menos que ela já esteja em outro
-  // cartão. Na recusa, quem cuida é o FormMessage.
+  // O botão que a pessoa tocou some depois do sucesso: o foco segue para o resultado, a menos que ela já esteja nele (o
+  // link aparece antes de a lista voltar) ou em outro cartão. Na recusa, quem cuida é o FormMessage.
   useEffect(() => {
     if (state.status !== "success") return;
     const active = document.activeElement;
+    if (result.current?.contains(active)) return;
     if (!active || active === document.body || item.current?.contains(active))
       result.current?.focus();
   }, [state]);
@@ -257,7 +258,7 @@ function PersonCard({
           title="Convite criado. Agora mande."
         />
       ) : link && !entered ? (
-        <ImportNote tone="warning">
+        <ImportNote tone="warning" role="status">
           O link criado aqui já não funciona: o convite foi revogado ou trocado, ou o cadastro
           mudou. Se você já o mandou, será preciso mandar outro.
         </ImportNote>
