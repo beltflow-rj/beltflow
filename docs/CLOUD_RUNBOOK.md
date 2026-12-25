@@ -237,6 +237,7 @@ A ordem é **cópia, banco, app**. Antes, Claude diz a **branch**, o **código**
    npx supabase unlink
    npx supabase logout --yes
    ```
+   Deve aparecer "You are now logged out".
 5. **Mostre as duas listas ao Claude e diga "pode".** Daqui em diante é igual ao caso 1.
 
 **Chame o Claude se** a lista não bater, se um lado da tabela estiver vazio ou se sair mensagem de erro. Antes, feche o acesso (passo 4).
@@ -280,7 +281,7 @@ O caminho normal é PR para o `develop` e, dele, PR para o `main`.
 **O teste que avisa.** `npm run db:api-compat` compara o `src/types/database.ts` do banco novo com o da versão no ar. No PR para o `develop`, só avisa, no resumo do CI; no PR para o `main`, **barra**. Ele existe porque o banco nem sempre só acrescenta: até 25/12/2026, 26 vezes uma função foi apagada e refeita, e cinco delas passaram a recusar a chamada antiga.
 
 **O que o teste não vê:**
-- regra que mudou dentro de uma função, permissão retirada e texto que virou data ou código;
+- regra que mudou dentro de uma função, `CHECK` novo, permissão retirada e texto que virou data ou código;
 - o que vem dentro de um `jsonb`: campo que sumiu ou trocou de nome, como em `public_site`, `list_alerts` e `portal_invoices`;
 - situação nova numa lista, que a tela antiga não sabe mostrar;
 - tabela nova que liga duas que já eram ligadas: a tela antiga que lê as duas juntas pode falhar;
