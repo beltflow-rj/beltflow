@@ -1524,6 +1524,7 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
     openRoll(store, server.send, { read: async () => "signed_out" });
     markAll(store, [ana]);
     await tick();
+    expect(store.getState(SESSION)!.denied).toBe("signed_out");
     server.calls[0]!.respond({ ok: false, error: "Entre de novo.", code: "not_authenticated" });
     await tick();
     expect(rowOf(store, ana).failure).toMatchObject({ code: "not_authenticated" });
@@ -1593,6 +1594,30 @@ describe("roll-store: a fila lê o banco antes de mandar (Marcar todos presentes
     expect(reads).toHaveLength(2);
     expect(server.calls).toEqual([]);
     expect(rowOf(store, ana)).toMatchObject({ shown: "excused", failure: null });
+  });
+
+  it("a resposta demorou mais de 2 segundos: a fila lê de novo e vê quem marcou no meio; duas lentas seguidas valem", async () => {
+    for (const [second, sent] of [
+      [marked(ana, "excused"), 0],
+      [ana, 1],
+    ] as const) {
+      let device = T0;
+      const store = page(new MemoryStorage(), () => device);
+      const server = fakeServer();
+      const { reads, read } = fakeReads();
+      openRoll(store, server.send, { read });
+      markAll(store, [ana]);
+      await tick();
+      device += 2_500;
+      reads[0]!.answer({ groups, renderedAt: T0 + 1 });
+      await tick();
+      expect(server.calls).toEqual([]);
+      device += 2_500;
+      reads[1]!.answer({ groups: { ...groups, main: [second] }, renderedAt: T0 + 2_501 });
+      await tick();
+      expect(reads).toHaveLength(2);
+      expect(server.calls).toHaveLength(sent);
+    }
   });
 
   it("a pessoa saiu da conta, ou outra abriu a chamada, com a leitura no ar: nada sai", async () => {

@@ -17,6 +17,10 @@ export const CSV_MAX_ROWS = 1000;
  * derrubaria o servidor por falta de memória (revisão de segurança da 10a, SEG-M1).
  */
 export const CSV_MAX_COLUMNS = 100;
+/** Quantas letras de uma célula valem. O que passa é cortado, menos uma: é ela que diz que passou. */
+export const CSV_CELL_MAX = 2_000;
+/** O título de uma coluna: o que passa é cortado. Nenhum que a importação reconhece chega perto. */
+export const CSV_HEADER_MAX = 200;
 
 export type CsvSeparator = ";" | ",";
 
@@ -37,15 +41,28 @@ export type CsvErrorKey =
   | "import_empty"
   | "import_too_many_rows"
   | "import_too_many_columns"
+  | "import_quotes_open"
   | "import_file_too_large"
   | "import_file_unreadable";
 
-/** Erro do leitor, com a chave em português em src/lib/errors.ts. */
+/** Onde a pessoa acha a célula: a linha, como o Excel numera, e a coluna (columnText; null: a linha é a dos títulos). */
+export type CsvPlace = { line: number; column: string | null };
+
+/** Erro do leitor, com a chave em português em src/lib/errors.ts ou em csvErrorMessage. */
 export class CsvError extends Error {
-  constructor(public readonly key: CsvErrorKey) {
+  constructor(
+    public readonly key: CsvErrorKey,
+    public readonly place?: CsvPlace,
+  ) {
     super(key);
     this.name = "CsvError";
   }
+}
+
+/** `coluna "Anotações"`, ou `coluna 5` quando ela não tem título. */
+export function columnText(headers: readonly string[], index: number): string {
+  const title = (headers[index] ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  return title ? `coluna "${title}"` : `coluna ${index + 1}`;
 }
 
 const BOM = "\uFEFF";
@@ -77,8 +94,20 @@ export function detectSeparator(text: string): CsvSeparator {
 }
 
 /** Os registros do texto, campo a campo (RFC 4180). Não apara nem descarta nada. */
-export function parseCsvRecords(text: string, separator: CsvSeparator): string[][] {
+export const parseCsvRecords = (text: string, separator: CsvSeparator): string[][] =>
+  readRecords(text, separator).records;
+
+/**
+ * `openQuote`: onde aspas perdidas abriram uma célula e levaram para dentro dela o que vinha depois. Elas não fecham até
+ * o fim do arquivo, ou fecham nas aspas de outra linha, com o texto dela logo a seguir.
+ */
+function readRecords(
+  text: string,
+  separator: CsvSeparator,
+): { records: string[][]; openQuote: { record: number; field: number } | null } {
   const records: string[][] = [];
+  let openQuote: { record: number; field: number } | null = null;
+  const lost = () => (openQuote ??= { record: records.length, field: record.length });
   let record: string[] = [];
   let field = "";
   let quoted = false;
@@ -102,6 +131,8 @@ export function parseCsvRecords(text: string, separator: CsvSeparator): string[]
           continue;
         }
         quoted = false;
+        const ends = [separator, "\r", "\n", undefined].includes(text[i + 1]);
+        if (!ends && /[\r\n]/.test(field)) lost();
       } else {
         field += char;
       }
@@ -124,9 +155,11 @@ export function parseCsvRecords(text: string, separator: CsvSeparator): string[]
     }
     i += 1;
   }
+  // Só na última célula, sem nada depois, elas não levaram nada.
+  if (quoted && (/[\r\n]/.test(field.trimEnd()) || field.includes(separator))) lost();
   // Último registro sem quebra de linha no fim (um arquivo vazio não gera registro).
   if (field !== "" || record.length > 0) endRecord();
-  return records;
+  return { records, openQuote };
 }
 
 /** Célula sem nada escrito. Só com traços também: é como muita planilha diz que não tem. */
@@ -136,28 +169,60 @@ export const isEmptyCell = (cell: string): boolean =>
 const isBlank = (record: string[]) => record.every(isEmptyCell);
 
 /**
+ * A célula comprida é um texto, ou são as linhas de baixo, que aspas perdidas levaram para dentro dela? São, se cada
+ * linha de dentro tem as colunas da planilha. Cortada sem isto, os alunos sumiam sem ninguém saber.
+ */
+function holdsRows(cell: string, separator: CsvSeparator, columns: number): boolean {
+  const inside = cell
+    .split(/\r\n?|\n/)
+    .slice(1, -1)
+    .filter((line) => line.trim() !== "");
+  return (
+    columns > 1 &&
+    inside.length > 0 &&
+    inside.every((line) => line.split(separator).length >= columns)
+  );
+}
+
+/**
  * Lê a planilha: cabeçalho na primeira linha não vazia, linhas de dados depois. As linhas ficam
- * com o número de colunas do cabeçalho (falta vira "", sobra é descartada).
+ * com o número de colunas do cabeçalho (falta vira "", sobra é descartada). O texto comprido demais é cortado
+ * (CSV_CELL_MAX): numa coluna que não entra em lugar nenhum, ele não atrapalha.
  */
 export function parseCsv(input: string): CsvTable {
   if (new TextEncoder().encode(input).length > CSV_MAX_BYTES)
     throw new CsvError("import_file_too_large");
   const text = stripBom(input);
   const separator = detectSeparator(text);
+  const { records: all, openQuote } = readRecords(text, separator);
   // Cada registro guarda a sua linha na planilha (a contagem inclui as linhas vazias).
-  const records = parseCsvRecords(text, separator)
+  const records = all
     .map((record, index) => ({ record, line: index + 1 }))
     .filter(({ record }) => !isBlank(record));
   const [head, ...rest] = records;
   const first = head?.record;
+  const quotesOpen = (line: number, field: number) =>
+    new CsvError("import_quotes_open", {
+      line,
+      column: head && line > head.line ? columnText(head.record, field) : null,
+    });
+  if (openQuote) throw quotesOpen(openQuote.record + 1, openQuote.field);
   const data = rest.map(({ record }) => record);
   if (!first || data.length === 0) throw new CsvError("import_empty");
   if (data.length > CSV_MAX_ROWS) throw new CsvError("import_too_many_rows");
   if (first.length > CSV_MAX_COLUMNS) throw new CsvError("import_too_many_columns");
-  const headers = first.map((cell) => cell.trim());
+  const headers = first.map((cell) => cell.trim().slice(0, CSV_HEADER_MAX));
+  for (const { record, line } of rest) {
+    const swallower = record.findIndex(
+      (cell) => cell.length > CSV_CELL_MAX && holdsRows(cell, separator, first.length),
+    );
+    if (swallower >= 0) throw quotesOpen(line, swallower);
+  }
   // trim, e não /\s+$/: a expressão recomeça em cada espaço, e uma célula com 100 mil deles no meio prendia o servidor,
   // para todas as academias, por mais de dez segundos.
-  const rows = data.map((record) => headers.map((_, index) => (record[index] ?? "").trim()));
+  const rows = data.map((record) =>
+    headers.map((_, index) => (record[index] ?? "").trim().slice(0, CSV_CELL_MAX + 1)),
+  );
   return { separator, headers, rows, lines: rest.map(({ line }) => line) };
 }
 

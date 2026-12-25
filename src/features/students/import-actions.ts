@@ -30,6 +30,7 @@ import {
   importTableSchema,
   isCsvFile,
   linksDone,
+  longCellsMessage,
   noticeConfirmed,
   parseBilling,
   parseImportRows,
@@ -210,16 +211,13 @@ async function readTable(formData: FormData): Promise<TableRead> {
     if (!isCsvFile(file)) return { ok: false, message: IMPORT_FILE_TYPE };
     if (file.size > CSV_MAX_BYTES) return { ok: false, message: IMPORT_FILE_TOO_LARGE };
     try {
-      const parsed = parseCsv(decodeCsvBytes(new Uint8Array(await file.arrayBuffer())));
-      const table = importTableSchema.safeParse({
-        headers: parsed.headers,
-        rows: parsed.rows,
-        lines: parsed.lines,
-      });
-      if (!table.success) return { ok: false, message: IMPORT_FILE_TYPE };
-      return { ok: true, table: table.data, fileName: file.name.slice(0, 200), fromFile: true };
+      const { headers, rows, lines } = parseCsv(
+        decodeCsvBytes(new Uint8Array(await file.arrayBuffer())),
+      );
+      const table = { headers, rows, lines };
+      return { ok: true, table, fileName: file.name.slice(0, 200), fromFile: true };
     } catch (error) {
-      if (error instanceof CsvError) return { ok: false, message: csvErrorMessage(error.key) };
+      if (error instanceof CsvError) return { ok: false, message: csvErrorMessage(error) };
       throw error;
     }
   }
@@ -301,6 +299,13 @@ export async function previewStudentImportAction(
     return {
       status: "error",
       message: IMPORT_MAPPING_DUPLICATED,
+      data: { ...base, step: "mapping", missing: [] },
+    };
+  const longCells = longCellsMessage(table, mapping);
+  if (longCells)
+    return {
+      status: "error",
+      message: longCells,
       data: { ...base, step: "mapping", missing: [] },
     };
 

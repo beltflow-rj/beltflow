@@ -8,6 +8,7 @@ import {
   type QueueReading,
   type RollEvent,
   retryEntry,
+  ROLL_FRESH_MS,
   type RollGroupsInput,
   rollReducer,
   type RollSender,
@@ -155,8 +156,8 @@ export type RollRead = (tabId: string) => Promise<QueueReading | Denial>;
 export type RollTabClock = (tabId: string) => Promise<number | null>;
 
 /**
- * A leitura da fila que passou disto (ms) atravessou o aparelho dormindo, porque ela é cortada bem antes
- * (ROLL_REFRESH_TIMEOUT_MS): o que ela diz é velho, e a fila lê de novo.
+ * A leitura sem resposta que passou disto (ms) atravessou o aparelho dormindo, porque ela é cortada bem antes
+ * (ROLL_REFRESH_TIMEOUT_MS): a internet pode ter voltado, e a fila lê de novo.
  */
 const READING_MAX_MS = 15_000;
 
@@ -482,7 +483,9 @@ export function createRollStore(
     for (let tries = 0; tries < 2; tries += 1) {
       const started = now();
       reading = await session.read(session.tabId).catch(() => null);
-      if (now() - started <= READING_MAX_MS) break;
+      // Enquanto uma resposta lenta volta, outra pessoa pode marcar o aluno: ela já não diz que ninguém mudou. Duas
+      // lentas seguidas valem, como nas leituras da tela (watchRoll): senão, com o 3G ruim, nada sairia.
+      if (now() - started <= (reading === null ? READING_MAX_MS : ROLL_FRESH_MS)) break;
     }
     if (sessions.get(sessionId) !== session) return [];
     // A que a aba já não guarda foi superada por um toque mais novo, ou a pessoa saiu da conta.
@@ -494,7 +497,11 @@ export function createRollStore(
       if (live.length > 0) report(live, UNANSWERED);
       return [];
     }
-    if (typeof reading === "string") return live;
+    if (typeof reading === "string") {
+      // O motivo já: a recusa da gravação nem sempre o diz, e a próxima leitura da tela pode demorar.
+      dispatch(sessionId, { type: "denied", reason: reading });
+      return live;
+    }
     const { send, ask, yielded } = checkQueued(live, reading);
     if (yielded.length > 0) {
       for (const { studentId } of yielded) session.pending.delete(studentId);

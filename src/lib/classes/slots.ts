@@ -351,6 +351,9 @@ type Lesson = Pick<ScreenSlot, "maybeDoneAt" | "sameAs"> & {
   maybeDoneSoFar: string | null;
 };
 
+/** Até quanto antes ou depois da aula da grade a extra ainda pode ser a mesma. */
+const NEAR_MS = 30 * 60_000;
+
 /** As aulas de uma turma num dia. `rows`: os horários dela nesse dia da semana. */
 function classLessons(rows: readonly DayScheduleInput[], day: RollDay): Lesson[] {
   const { startOf, endOf, rollOf, hourOf } = day;
@@ -422,9 +425,10 @@ function classLessons(rows: readonly DayScheduleInput[], day: RollDay): Lesson[]
       roll.status !== "cancelled" &&
       !rows.some((row) => isDone(row) && rollOf(row) === roll),
   );
-  const overlaps = (roll: DaySessionInput, row: DayScheduleInput) =>
-    ms(roll.startsAt) < endOf(row) &&
-    startOf(row) < ms(roll.startsAt) + roll.durationMinutes * 60_000;
+  /** As duas se cruzam, ou quase: quem deu a aula uma hora antes da grade a registrou como extra, encostada nela. */
+  const isNear = (roll: DaySessionInput, row: DayScheduleInput) =>
+    ms(roll.startsAt) <= endOf(row) + NEAR_MS &&
+    startOf(row) <= ms(roll.startsAt) + roll.durationMinutes * 60_000 + NEAR_MS;
   /** A hora da chamada mais próxima deste horário. */
   const nearestTo = (row: DayScheduleInput, rolls: readonly DaySessionInput[]) => {
     const apart = (roll: DaySessionInput) => Math.abs(ms(roll.startsAt) - startOf(row));
@@ -450,16 +454,16 @@ function classLessons(rows: readonly DayScheduleInput[], day: RollDay): Lesson[]
     if (missed && !rollOf(missed)) {
       const others = rows.filter((other) => mayBeSame(missed, other));
       const done = others.filter(isDone).map((other) => rollOf(other)!);
-      // Antes de a aula acabar, a extra só conta se cruza com uma hora que foi dela hoje, ou pode ter sido: o aulão da
+      // Antes de a aula acabar, a extra só conta se está perto de uma hora que foi dela hoje, ou pode ter sido: o aulão da
       // manhã não avisa na aula da noite.
-      const crossing = extras.filter((roll) =>
-        [...hours, ...others].some((row) => overlaps(roll, row)),
+      const nearby = extras.filter((roll) =>
+        [...hours, ...others].some((row) => isNear(roll, row)),
       );
       return {
         hours,
         missed,
         maybeDoneAt: nearestTo(missed, [...done, ...extras]),
-        maybeDoneSoFar: nearestTo(missed, [...done, ...crossing]),
+        maybeDoneSoFar: nearestTo(missed, [...done, ...nearby]),
         sameAs: null,
       };
     }
@@ -576,7 +580,7 @@ export function missedRollSlots(input: {
  *
  * A aula que em `now` ainda não acabou fica como está na grade, a não ser que já tenha chamada em outra hora (sameAs) ou
  * possa ter (maybeDoneAt): quem corrige a hora logo depois do treino não pode ver a tela pedir outra sem avisar. Aí, a
- * extra só avisa se as duas se cruzam.
+ * extra só avisa se está perto dela (NEAR_MS).
  */
 export function dayScreenSlots(input: DayInput & { now: Date }): ScreenSlot[] {
   const ended = (slot: MergedSlot) =>

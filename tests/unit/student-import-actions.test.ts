@@ -493,6 +493,77 @@ const answers = (classes: Record<string, string[]>, plans: Record<string, string
 };
 const lastCall = () => mocks.calls.at(-1) as ImportCall;
 
+describe("previewStudentImportAction: célula com texto comprido", () => {
+  const long = (letters: number) => "x".repeat(letters);
+  const COLUMNS = "Aluno;Nasc.;Plano;Anotações\n";
+
+  it("numa coluna que não entra em lugar nenhum, não impede: a prévia sai com todos", async () => {
+    // Antes: "Envie a planilha em CSV", com a planilha em CSV.
+    const title = `Observações ${long(300)}`;
+    const state = await preview(
+      `Aluno;Nasc.;Anotações;${title}\nAna;10/05/1990;${long(2_050)};a\nBia;11/05/1990;;b\n`,
+    );
+    expect(state).toMatchObject({ status: "success", data: { step: "preview" } });
+    expect(state.data?.counts.toCreate).toBe(2);
+    expect(state.data?.unused[0]).toBe("Anotações");
+    expect(lastCall().rows.map((row) => row.full_name)).toEqual(["Ana", "Bia"]);
+  });
+
+  it("numa coluna ligada, diz a coluna e as linhas, e deixa ligar outra", async () => {
+    const plans = [long(2_000), long(2_001), "", long(3_000), long(2_500)];
+    const state = await preview(
+      COLUMNS + plans.map((plan, i) => `Aluno ${i};10/05/1990;${plan};\n`).join(""),
+    );
+    expect(state).toMatchObject({
+      status: "error",
+      message:
+        'Na coluna "Plano", as linhas 3, 5 e 6 passam de 2.000 letras. Encurte esses textos na planilha e envie de novo, ou ligue outra coluna.',
+      data: { step: "mapping", missing: [], mapping: { plan_name: 2 } },
+    });
+    expect(mocks.calls).toEqual([]);
+    // "Não usar" no Plano: a planilha segue.
+    const without = linksForm(
+      { ...state.data!, mapping: { ...state.data!.mapping, plan_name: null } },
+      null,
+      false,
+    );
+    const next = await previewStudentImportAction(ACADEMY.slug, state, without);
+    expect(next).toMatchObject({ status: "success", data: { step: "preview" } });
+    expect(next.data?.counts.toCreate).toBe(5);
+  });
+
+  it("a coluna ligada depois, à mão: a célula cortada não entra pela metade", async () => {
+    const first = await preview(`${COLUMNS}Ana;10/05/1990;;${long(2_050)}\n`);
+    expect(first.data?.step).toBe("preview");
+    const relinked = linksForm(
+      { ...first.data!, mapping: { ...first.data!.mapping, full_name: 3 } },
+      null,
+      false,
+    );
+    expect(await previewStudentImportAction(ACADEMY.slug, first, relinked)).toMatchObject({
+      status: "error",
+      message:
+        'Na coluna "Anotações", a linha 2 passa de 2.000 letras. Encurte esse texto na planilha e envie de novo, ou ligue outra coluna.',
+      data: { step: "mapping" },
+    });
+  });
+
+  it("aspas que abrem e não fecham: diz a linha e a coluna, e ninguém some da planilha", async () => {
+    const state = await preview(
+      `${COLUMNS}Ana;10/05/1990;;\nBia;11/05/1990;;"faz drills\nCaio;12/05/1990;;\n`,
+    );
+    expect(state).toEqual({
+      status: "error",
+      message:
+        'Na linha 3, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.',
+    });
+    expect((await preview('Aluno;"Nasc.\nAna;10/05/1990\n')).message).toMatch(
+      /^Na linha 1, as aspas abrem e não fecham/,
+    );
+    expect(mocks.calls).toEqual([]);
+  });
+});
+
 describe("previewStudentImportAction: a etapa Turmas e planos", () => {
   it("a planilha com turma ou plano para na etapa, com os nomes, as listas e só o igual preenchido", async () => {
     const state = await preview(SHEET);
