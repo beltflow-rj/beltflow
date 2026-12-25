@@ -302,6 +302,47 @@ test("com sinal fraco, a resposta de uma aula não tira do campo quem já escrev
   ]);
 });
 
+test("duas aulas resolvidas em seguida, com a internet lenta: a segunda é registrada mesmo com a pessoa já em outra tela", async ({
+  page,
+}) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 1: "07:00" });
+  const adults = await gridClass(academy, "Adulto", { 2: "19:00" });
+  await startedLongAgo(academy, kids);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(attendanceUrl(academy.slug));
+  /** De que tela saiu cada envio. Nenhum tem resposta antes de `answer`. */
+  const from: string[] = [];
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (!request.headers()["next-action"]) return route.continue();
+    from.push(new URL(request.url()).pathname);
+    await answered;
+    await route.continue().catch(() => {});
+  });
+
+  await skip(rows(page, "Infantil"), "Feriado municipal");
+  // O Next manda um envio por vez: este espera o de cima.
+  await skip(rows(page, "Adulto"), "Chuva forte");
+  expect(from).toEqual([attendanceUrl(academy.slug)]);
+  await page.getByRole("link", { name: "Alunos", exact: true }).first().click();
+  await expect
+    .poll(() => from)
+    .toEqual([attendanceUrl(academy.slug), `/app/${academy.slug}/students`]);
+  answer();
+  await expect(page.getByRole("heading", { level: 1, name: "Alunos" })).toBeVisible();
+  // Antes: o Next entregava o segundo a um caminho da chamada que não sabe responder. Nada era gravado, e nenhuma tela
+  // dizia.
+  await expect
+    .poll(() => sessionsOn(academy.owner, adults, 2))
+    .toEqual([{ status: "cancelled", cancel_reason: "Chuva forte" }]);
+  expect(await sessionsOn(academy.owner, kids, 1)).toEqual([
+    { status: "cancelled", cancel_reason: "Feriado municipal" },
+  ]);
+});
+
 test("a aula esquecida continua na lista quando a turma muda de hora, e se resolve na hora em que era", async ({
   page,
 }) => {

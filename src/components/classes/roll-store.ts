@@ -151,7 +151,7 @@ export type RollSend = (
  */
 export type RollRead = (tabId: string) => Promise<QueueReading | Denial>;
 
-/** Maior seq que o banco já aplicou desta aba na aula (attendanceTabClockAction); null: não deu. */
+/** Maior seq que o banco já aplicou desta aba na aula (readTabClock); null: não deu. */
 export type RollTabClock = (tabId: string) => Promise<number | null>;
 
 /**

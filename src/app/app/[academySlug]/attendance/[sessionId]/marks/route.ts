@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { attendanceTabClockAction } from "@/features/attendance/actions";
 import { recordAttendance } from "@/features/attendance/record-attendance";
+import { readTabClock } from "@/features/attendance/roll-requests";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
 import { requireAcademy } from "@/lib/data/academies";
 import { getSessionRoll } from "@/lib/data/attendance";
@@ -9,10 +9,10 @@ import { fromThisSite } from "@/lib/http/same-origin";
 
 /**
  * Caminho próprio das marcações da chamada (POST JSON `{ userId, entries }`; entries com
- * `studentId`, `status`, `tabId` e `seq`). Faz o mesmo que recordAttendanceAction (o núcleo é
- * recordAttendance), mas fora da fila de Server Actions do Next, que manda uma ação por vez: com
- * uma gravação presa (conexão que caiu em silêncio), as marcações seguintes ficariam paradas atrás
- * dela no navegador. Aqui cada envio sai na hora, e a ordem fica com o banco (o seq da aba).
+ * `studentId`, `status`, `tabId` e `seq`; quem grava é recordAttendance). Fica fora da fila de
+ * Server Actions do Next, que manda uma ação por vez: com uma gravação presa (conexão que caiu em
+ * silêncio), as marcações seguintes ficariam paradas atrás dela no navegador. Aqui cada envio sai
+ * na hora, e a ordem fica com o banco (o seq da aba).
  * A academia vem do slug da URL (requireAcademy) e a aula é conferida contra ela; nada no corpo
  * autoriza nada. Pedido de outro site (sem a conferência de origem das Server Actions) é recusado.
  * A resposta é sempre JSON e nunca vai para cache.
@@ -72,7 +72,7 @@ export async function GET(
   const { academySlug, sessionId } = await params;
   const { academy, membership, user } = await requireAcademy(academySlug);
   const tab = request.nextUrl.searchParams.get("tab");
-  const read = tab ? await attendanceTabClockAction(academySlug, sessionId, tab) : null;
+  const read = tab ? await readTabClock(academySlug, sessionId, tab) : null;
   const roll = await getSessionRoll(academy.id, sessionId, { role: membership.role });
   if (!roll) return NextResponse.json(null, { status: 404, headers });
   const { main, onLeave, dropIns, others } = roll;
