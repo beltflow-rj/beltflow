@@ -1,12 +1,12 @@
 import type { AttendanceStatus } from "@/lib/classes/domain";
 
-// Tipos de entrada e saída das Server Actions chamadas com argumentos (não FormData) pelos
-// componentes de cliente: a marcação da chamada e as buscas de aluno. Ficam aqui (e não no
-// arquivo "use server") para o cliente importar sem puxar código de servidor.
+// Tipos de entrada e saída do que os componentes de cliente pedem ao servidor com argumentos (não
+// FormData): a marcação da chamada e as buscas de aluno. Ficam aqui para o cliente importar sem
+// puxar código de servidor.
 
 /**
- * Uma marcação enviada por recordAttendanceAction (ou pelo caminho próprio da chamada). status
- * null apaga a marcação. `tabId` e `seq` (defesa contra a inversão) vêm juntos ou não vêm.
+ * Uma marcação enviada pelo caminho próprio da chamada (recordAttendance). status null apaga a
+ * marcação. `tabId` e `seq` (defesa contra a inversão) vêm juntos ou não vêm.
  */
 export type AttendanceEntryInput = {
   studentId: string;
@@ -16,8 +16,8 @@ export type AttendanceEntryInput = {
 };
 
 /**
- * Resultado de recordAttendance (Server Action e caminho próprio da chamada): `saved` = linhas que
- * mudaram de fato (0 se já estava assim, ou se o banco ignorou uma marcação mais velha da aba).
+ * Resultado de recordAttendance: `saved` = linhas que mudaram de fato (0 se já estava assim, ou se
+ * o banco ignorou uma marcação mais velha da aba).
  * `at` é o instante do servidor (ms) logo depois da gravação: a chamada compara com o instante do
  * retrato da página (`renderedAt`) para saber qual dos dois é mais novo. Na falha, `code` é a chave
  * do erro do banco (record_attendance), quando houver.

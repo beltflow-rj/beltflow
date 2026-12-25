@@ -36,6 +36,7 @@ vi.mock("@/features/auth/actions", () => ({
   signInAction: reply,
 }));
 vi.mock("@/features/finance/actions", () => ({
+  correctSubscriptionEndAction: reply,
   endSubscriptionAction: reply,
   generateInvoicesAction: reply,
   recordPaymentAction: reply,
@@ -43,6 +44,7 @@ vi.mock("@/features/finance/actions", () => ({
   subscribeStudentAction: reply,
   voidSubscriptionAction: reply,
 }));
+vi.mock("@/features/graduation/actions", () => ({ voidGraduationAction: reply }));
 vi.mock("@/features/platform/actions", () => ({ createAcademyAction: reply }));
 vi.mock("@/features/students/actions", () => ({
   removePhotoAction: reply,
@@ -53,31 +55,63 @@ vi.mock("@/features/students/actions", () => ({
 vi.mock("@/lib/students/shrink-photo", () => ({
   shrinkPhoto: () => Promise.reject(new Error("imagem quebrada")),
 }));
+// A folha da plataforma usa o Radix, que precisa de um navegador: aqui, só o que ela pede ao abrir e ao sair da tela.
+type SheetParts = {
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: { preventDefault: () => void }) => void;
+};
+const sheet = vi.hoisted(() => ({}) as SheetParts);
+vi.mock("@/components/ui/sheet", () => {
+  const Pass = ({ children, ...all }: { children: ReactNode } & Partial<SheetParts>) => {
+    if (all.onOpenChange) sheet.onOpenChange = all.onOpenChange;
+    if (all.onCloseAutoFocus) sheet.onCloseAutoFocus = all.onCloseAutoFocus;
+    return children;
+  };
+  return {
+    Sheet: Pass,
+    SheetTrigger: () => null,
+    SheetContent: Pass,
+    SheetTitle: Pass,
+    SheetDescription: Pass,
+  };
+});
 
 const { ContactForm } = await import("@/components/actions/alert-actions");
 const { RowResults, useReportRow } = await import("@/components/app/row-results");
+const { BillingFeedbackProvider, BillingSheet, useSheet } =
+  await import("@/components/billing/billing-sheet");
 const { RevokeCertificate } = await import("@/components/certificates/revoke-certificate");
 const { ResultForm } = await import("@/components/championships/result-form");
 const { ClassArchiveControl } = await import("@/components/classes/class-archive-control");
+const { ClassForm } = await import("@/components/classes/class-form");
 const { DaySlotOpenForm } = await import("@/components/classes/day-slot-open-form");
 const { EnrollList } = await import("@/components/classes/enroll-list");
 const { RollInstructorForm } = await import("@/components/classes/roll-instructor-form");
 const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { PlanForm } = await import("@/components/finance/plans/plan-form");
-const { RecordPayment } = await import("@/components/finance/student/payment-controls");
+const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
+const { RecordPayment, ReversePayment } =
+  await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { VoidPastSubscription } = await import("@/components/finance/student/void-subscription");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
+const { BaselineEditor } = await import("@/components/results/baseline-form");
+const { LeadForm } = await import("@/components/site/lead-form");
 const { ForgotPasswordForm } =
   await import("../../src/app/(auth)/forgot-password/forgot-password-form");
 const { LoginForm } = await import("../../src/app/(auth)/login/login-form");
 const { ExtraSessionForm } =
   await import("../../src/app/app/[academySlug]/attendance/extra-session-form");
+const { ExportDownload } =
+  await import("../../src/app/app/[academySlug]/settings/export/export-download");
 const { ArchiveControl } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/archive-control");
 const { RelationshipStep } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/relationship-step");
 const { StudentPhotoForm } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/student-photo");
+const { VoidGraduation } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/void-graduation");
 const { CreateAcademyForm } = await import("../../src/app/platform/create-academy-form");
 
 type El = {
@@ -172,6 +206,25 @@ const roster = (names: string[]) =>
     canRemove: true,
     ageWarning: null,
   });
+const newClass = () =>
+  createElement(ClassForm, {
+    mode: "create",
+    action: reply,
+    defaults: {
+      name: "Adulto",
+      audience: "all",
+      minAge: "",
+      maxAge: "",
+      defaultInstructorId: "",
+      capacity: "",
+      schedules: [],
+    },
+    instructors: [],
+    instructorsHref: "/instructors",
+    cancelHref: "/classes",
+  });
+const baseline = (saved: boolean) =>
+  createElement(BaselineEditor, { save: reply, clear: reply, initial: {}, saved });
 const payment = () =>
   createElement(RecordPayment, {
     slug: "academia-demo",
@@ -181,17 +234,53 @@ const payment = () =>
     payable: true,
     today: "2026-12-25",
   });
-const subscription = () =>
+const subscription = (current = false) =>
   createElement(SubscriptionControls, {
     slug: "academia-demo",
     studentId: "s1",
-    current: null,
+    current: current
+      ? {
+          id: "l1",
+          planName: "Adulto",
+          startsOn: "2026-10-01",
+          charges: true,
+          discountKind: "none",
+          discountValue: null,
+          dueDay: null,
+          billedCompetences: [],
+          voidNotice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        }
+      : null,
     lastEnded: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-25",
     defaultDueDay: 10,
     canSubscribe: true,
     plansHref: "/planos",
+  });
+const reversal = () =>
+  createElement(ReversePayment, {
+    slug: "academia-demo",
+    paymentId: "p1",
+    label: "R$ 90,00 em 05/12/2026",
+    reversed: false,
+  });
+const pastSubscription = () =>
+  createElement(VoidPastSubscription, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    notice: { effect: "Sai da conta.", next: "Ligue de novo." },
+    billedCompetences: [],
+    voided: false,
+  });
+const lastDay = () =>
+  createElement(CorrectLastDay, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    endsOn: "2027-02-28",
+    limits: { earliest: "2026-12-01", latest: "2027-02-27", billed: null },
   });
 const invoices = () =>
   createElement(GenerateInvoices, {
@@ -209,10 +298,18 @@ const certificate = () =>
     label: "nº 2026-0001",
     revoked: false,
   });
+const graduation = () =>
+  createElement(VoidGraduation, {
+    slug: "academia-demo",
+    studentId: "s1",
+    graduationId: "g1",
+    label: "faixa azul",
+  });
 const rollInstructor = () =>
   createElement(RollInstructorForm, {
     slug: "academia-demo",
     sessionId: "s1",
+    userId: "u1",
     instructor: null,
     options: [{ id: "p1", fullName: "Rita (fictícia)" }],
     canChange: true,
@@ -303,6 +400,24 @@ describe("o foco que se perdeu no envio", () => {
     expect(doc.activeElement.isConnected).toBe(true);
   });
 
+  // O foco num campo certo encobria a mensagem de quem ouve a tela: a leitura do campo vinha por cima.
+  it.each([
+    ["Estornar", "reason", () => reversal()],
+    ["Encerrar plano", "endsOn", () => subscription(true)],
+    ["Anular ligação", "reason", () => subscription(true)],
+    ["Anular ligação", "reason", () => pastSubscription()],
+    ["Corrigir último dia", "endsOn", () => lastDay()],
+    ["Cancelar certificado", "reason", () => certificate()],
+    ["Anular graduação", "reason", () => graduation()],
+  ])("%s: o campo só o recebe quando tem erro", async (opens, name, node) => {
+    await mount(node());
+    await click(opens);
+    await refuse({ message: REVIEW, fieldErrors: { [name]: ["Confira."] } });
+    expect(doc.activeElement.name).toBe(name);
+    await refuse(FAILED);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
+  });
+
   it("dentro de uma folha, onde o Radix segura o foco na caixa dela", async () => {
     await mount(createElement("div", { role: "dialog", tabIndex: -1 }, plan()));
     const sheet = find((el) => el.getAttribute("role") === "dialog");
@@ -340,6 +455,18 @@ describe("o foco que se perdeu no envio", () => {
     field("note").focus();
     await act(async () => form().onSubmit({ preventDefault() {} }));
     expect(doc.activeElement.name).toBe("photo");
+  });
+
+  it("na folha nativa, quem só tocou num campo parado também recebe a resposta", async () => {
+    await mount(createElement("dialog", null, payment()));
+    await click("Registrar pagamento");
+    doc.emit("submit");
+    // O toque num campo parado leva o foco para o <dialog>, nos dois navegadores.
+    const box = find((el) => el.localName === "dialog");
+    box.focus();
+    doc.emit("focusin");
+    await refuse(FAILED, box);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
   });
 
   it("quando o formulário remonta com a pessoa digitando, vai para a mensagem, e não para um campo", async () => {
@@ -511,6 +638,20 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
       target: () => field("classId"),
     },
     {
+      name: "turma com nome repetido",
+      before: newClass,
+      answer: { message: REVIEW, fieldErrors: { name: ["Já existe uma turma com esse nome."] } },
+      after: null,
+      target: () => field("name"),
+    },
+    {
+      name: "números de antes salvos, que só aparecem com a tela atualizada",
+      before: () => baseline(false),
+      answer: { status: "success", message: "Números de antes salvos." },
+      after: () => baseline(true),
+      target: null,
+    },
+    {
       name: "a linha que saiu da lista",
       before: () => list(["a"]),
       answer: { status: "success", message: NO_ROW },
@@ -535,7 +676,7 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
     },
     {
       name: "aluno ligado a um plano",
-      before: subscription,
+      before: () => subscription(),
       opens: "Ligar a um plano",
       answer: { status: "success", message: "Aluno ligado ao plano." },
       after: null,
@@ -691,12 +832,136 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
   });
 });
 
+// Logo depois do setState, a mensagem nem sempre está na tela: no Safari, "Arquivo baixado" chegou a sair sem o foco 4
+// vezes em 5. Aqui o requestAnimationFrame roda na hora, antes de o React desenhar: quem depende dele não a acha.
+describe("a resposta que não vem de uma ação de formulário: o foco sai de um efeito, com a mensagem já na tela", () => {
+  const submit = () =>
+    act(async () => form().onSubmit({ preventDefault() {}, currentTarget: null }));
+  const alertText = () => find((el) => el.getAttribute("role") === "alert").textContent;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("Baixar os dados: a cada recusa, e nunca o aviso com que a página abre", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    Object.assign(window, { location: new URL("https://localhost/exportar") });
+    await mount(
+      createElement(ExportDownload, {
+        action: "/exportar",
+        last: { kind: "none" },
+        initialError: "Só o dono da academia pode exportar os dados.",
+      }),
+    );
+    expect(alertText()).toContain("Só o dono");
+    expect(doc.activeElement).toBe(doc.body);
+    for (const attempt of [1, 2]) {
+      doc.activeElement = doc.body;
+      await submit();
+      expect(doc.activeElement.getAttribute("role"), `envio ${attempt}`).toBe("alert");
+      expect(doc.activeElement.textContent).toContain("Não foi possível falar com o servidor.");
+    }
+  });
+
+  it("o pedido de aula no site: a cada recusa, e quem já escreve fica onde está", async () => {
+    const filled = {
+      full_name: "Pessoa Fictícia",
+      phone: "20999990000",
+      for_minor: "self",
+      participant_age: "30",
+      consent: "on",
+    };
+    vi.stubGlobal(
+      "FormData",
+      class extends FormData {
+        constructor() {
+          super();
+          for (const [name, value] of Object.entries(filled)) this.set(name, value);
+        }
+      },
+    );
+    vi.stubGlobal("fetch", async () => Response.json({ ok: false, error: "limite" }));
+    await mount(
+      createElement(LeadForm, {
+        slug: "academia-demo",
+        classOptions: [],
+        startedAt: 1,
+        startedSig: "x",
+        initialError: "falha",
+      }),
+    );
+    expect(doc.activeElement).toBe(doc.body);
+    for (const attempt of [1, 2]) {
+      doc.activeElement = doc.body;
+      await submit();
+      expect(doc.activeElement.getAttribute("role"), `envio ${attempt}`).toBe("alert");
+      expect(doc.activeElement.textContent).toContain("Muitas tentativas agora.");
+    }
+    doc.emit("submit");
+    field("message").focus();
+    doc.emit("input");
+    await submit();
+    expect(doc.activeElement.name).toBe("message");
+  });
+
+  it("a folha da plataforma: fechada pela resposta, o foco fica na confirmação; à mão, volta ao botão", async () => {
+    const answer = { status: "success" as const, message: "1 fatura gerada." };
+    let arrive = () => {};
+    const Inside = () => {
+      const { send } = useSheet();
+      const run = () => new Promise<typeof answer>((done) => (arrive = () => done(answer)));
+      const sending = { run, values: {}, successMessage: "" };
+      return createElement(
+        "button",
+        { onClick: () => startTransition(() => send(sending)) },
+        "enviar",
+      );
+    };
+    const billing = createElement(
+      BillingSheet,
+      // O TypeScript pede `children` nas props; quem vale é o terceiro argumento.
+      { triggerLabel: "Gerar fatura", title: "Gerar fatura" } as Parameters<typeof BillingSheet>[0],
+      createElement(Inside),
+    );
+    await mount(createElement(BillingFeedbackProvider, null as never, billing));
+    const change = (open: boolean) => act(async () => sheet.onOpenChange(open));
+    /** A folha acabou de sair da tela, com o foco que estava nela. Diz se ele volta para o botão que a abriu. */
+    const backToTrigger = async () => {
+      const preventDefault = vi.fn();
+      doc.activeElement = doc.body;
+      await act(async () => sheet.onCloseAutoFocus({ preventDefault }));
+      return preventDefault.mock.calls.length === 0;
+    };
+    await change(true);
+    await click("enviar");
+    await act(async () => arrive());
+    expect(doc.activeElement.textContent).toBe(answer.message);
+    expect(await backToTrigger()).toBe(false);
+    expect(doc.activeElement.textContent).toBe(answer.message);
+    // A confirmação de antes continua no topo.
+    await change(true);
+    await change(false);
+    expect(await backToTrigger()).toBe(true);
+
+    // Aberta de novo no meio do envio, a resposta não a fecha. A página nova pode levá-la (a fatura foi paga): aí o foco
+    // também é da confirmação.
+    for (const byHand of [false, true]) {
+      await change(true);
+      await click("enviar");
+      await change(false);
+      await change(true);
+      await act(async () => arrive());
+      if (byHand) await change(false);
+      expect(await backToTrigger()).toBe(byHand);
+    }
+  });
+});
+
 // Quem leva o foco pergunta antes (focusReply). A lista é do que responde ao toque da própria pessoa.
 it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
   const DIRECT = [
     /\bautoFocus(?:=|$)/gm,
-    /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*\.focus\(/gs,
+    /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*(?:\.focus|\bsetFocus)\(/gs,
     /requestAnimationFrame\(\(\) => \w+\.current\?\.focus\(/g,
+    // Pergunta, mas cedo demais: a mensagem pode ainda não estar na tela.
+    /requestAnimationFrame\([^;]*focusReply\(/g,
   ];
   const found: Record<string, number> = {};
   for (const name of readdirSync("src", { recursive: true, encoding: "utf8" })) {
@@ -711,11 +976,11 @@ it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
     // Só quando o foco já se perdeu.
     "app/app/[academySlug]/students/[studentId]/student-photo.tsx": 1,
     "components/classes/roll-call.tsx": 1,
+    // O mesmo, ou ainda no cartão que a pessoa tocou, que só tem botões.
+    "components/portal-access/portal-people.tsx": 2,
     // Abriu o formulário ou a folha.
     "components/actions/alert-actions.tsx": 1,
     "components/finance/invoices/finance-sheet.tsx": 1,
-    // Conferência antes de enviar.
-    "components/import/student-import-flow.tsx": 1,
     // Tocou em "Trocar aluno" ou escolheu um.
     "components/students/photo-batch.tsx": 3,
   });

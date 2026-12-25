@@ -38,7 +38,7 @@ Os dois de velocidade não são desta sprint nem atingem o piloto: aparecem numa
 - **Turma que mudou de hora:** a mesma aula podia aparecer duas vezes, sumir ou vir na hora errada. Agora conta uma vez por dia. Na dúvida, a lista avisa que a turma já tem uma chamada naquele dia, com o motivo de "Não houve aula" pronto.
 - **Rede lenta:** a resposta de um pagamento que deu certo também tirava do campo quem já digitava o seguinte, e "150,00" virava "15".
 
-As duas regras foram reescritas e comparadas com simuladores independentes. Uma última conferência do Financeiro não achou nada grave; os nove pontos que sobraram, dois médios e sete leves, entram com a Sprint 16.
+As duas regras foram reescritas e comparadas com simuladores independentes. Uma última conferência do Financeiro não achou nada grave; os nove pontos que sobraram, dois médios e sete leves, foram corrigidos no PR da Sprint 16. O que muda na tela: quem falta cancelar continua com o nome no cartão (**Falta cancelar a mensalidade**) até ela ser cancelada ou paga, e a ficha mostra também o botão que tira da conta um plano antigo nunca cobrado.
 
 ## Verificação
 | O quê | Resultado |
@@ -52,8 +52,9 @@ As duas regras foram reescritas e comparadas com simuladores independentes. Uma 
 | Papéis e academias | pedidos forjados recusados sem gravar nada; o HTML do professor e do financeiro não traz o que eles não veem |
 
 ## Limites
-- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5). A grade só guarda a criação e a última mudança de cada horário: quando não dá para saber, a aula aparece com um aviso, em vez de sumir.
-- **Mensalidade deste mês que ninguém gerou, com a do mês que vem já paga:** a ficha manda gerar e cancelar, mas "Gerar de novo" daquele mês ainda alcança o aluno. Só mudando o banco.
+- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5). A grade só guarda a criação e a última mudança de cada horário: quando não dá para saber, a aula aparece com um aviso, em vez de sumir. Por isso, uma aula já feita ainda pode ser pedida, mas sempre com o aviso (o de uma aula extra a mais de 30 minutos dela só aparece depois do fim); e, na tela do próprio dia, a dúvida não tem como ser dispensada: "Não houve aula" fica na lista do dia seguinte.
+- **Hora trocada em duas gravações** (tira a errada, salva, e só depois põe a certa): a mesma aula pode aparecer em duas linhas, com o aviso.
+- **Mensalidade deste mês que ninguém gerou, com a do mês que vem já paga, no mesmo plano:** a ficha avisa ("Se alguém gerar dezembro de 2026, cancele a mensalidade dele"), mas "Gerar de novo" daquele mês ainda alcança o aluno. Só mudando o banco.
 - **Velocidade da segunda academia em diante:** com 300 a 500 alunos novos num banco que já tem outras, Turmas, Financeiro e a lista de registros em Resultados levam de 2 a 9 segundos, até o Postgres refazer a estatística. O conserto é uma migration pequena, que pede o "pode" para a nuvem, antes da segunda academia. O piloto, sozinho no banco, não é atingido: as páginas abriram em até 0,55 segundo, e a primeira vez, em até 1,2.
 - **Duas pessoas no mesmo instante:** ver F6.
 - A lista olha 7 dias. A aula esquecida há mais tempo continua em Frequência, escolhendo o dia, até 30 dias atrás.

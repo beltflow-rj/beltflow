@@ -4,7 +4,13 @@ import { type ReactNode, useActionState, useEffect, useRef, useState } from "rea
 import { flushSync } from "react-dom";
 import type { z } from "zod";
 
-import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormFields,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+} from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -94,30 +100,43 @@ export function centsToInput(cents: number): string {
 
 type State = ActionState<unknown>;
 
-/** A ação do formulário com a folha: em sucesso, fecha a folha e mostra a confirmação no topo. */
-function useSheetAction(action: FormAction, fields: readonly string[], success: string) {
-  const { settled } = useSheet();
-  return useActionState<State, FormData>(async (prev, formData) => {
-    const result = await settleFormAction(
-      () => action(prev as ActionState<never>, formData),
-      formValues(formData, [...fields]),
-    );
-    settled(result, success);
-    return result;
-  }, initialActionState);
-}
+type SheetForm = {
+  state: State;
+  action: (formData: FormData) => void;
+  /** Há um envio desta folha no ar, daqui ou de antes de ela fechar e abrir de novo. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
+  /** O que o campo mostra: o que está no ar, o que voltou com o erro ou o padrão. */
+  value: (key: string, fallback: string) => string;
+  errors: (key: string) => string[] | undefined;
+};
 
-/** O valor digitado de volta depois de um erro (ou o padrão). */
-function valueOf(state: State, key: string, fallback: string): string {
-  return state.status === "error" ? (state.values?.[key] ?? fallback) : fallback;
-}
-
-function errorsOf(state: State, key: string): string[] | undefined {
-  return state.fieldErrors?.[key];
+/** O formulário envia pela folha, que fecha e mostra a confirmação no topo quando dá certo (useSheet). */
+function useSheetForm(
+  action: FormAction,
+  fields: readonly string[],
+  successMessage: string,
+): SheetForm {
+  const { send, state, pending, sent } = useSheet();
+  const shown = sent ?? (state.status === "error" ? state.values : undefined);
+  return {
+    state,
+    action: (formData) =>
+      send({
+        run: (prev) => action(prev as ActionState<never>, formData),
+        values: formValues(formData, [...fields]),
+        successMessage,
+      }),
+    pending,
+    sent,
+    value: (key, fallback) => shown?.[key] ?? fallback,
+    errors: (key) => state.fieldErrors?.[key],
+  };
 }
 
 function ReasonField({
-  state,
+  form,
   errors,
   idPrefix,
   label = "Motivo",
@@ -125,7 +144,7 @@ function ReasonField({
   name = "reason",
   required = true,
 }: {
-  state: State;
+  form: SheetForm;
   /** Os erros do campo (do servidor ou da conferência antes de confirmar). */
   errors?: string[];
   idPrefix: string;
@@ -143,8 +162,8 @@ function ReasonField({
       required={required}
       maxLength={REASON_MAX}
       rows={3}
-      defaultValue={valueOf(state, name, "")}
-      errors={errors ?? errorsOf(state, name)}
+      defaultValue={form.value(name, "")}
+      errors={errors ?? form.errors(name)}
     />
   );
 }
@@ -161,10 +180,20 @@ function Echo({ label, value }: { label: string; value: string | undefined }) {
 }
 
 /** Envio simples (sem confirmação): mudanças que não mexem na situação. */
-function SimpleFooter({ label, pendingLabel }: { label: string; pendingLabel: string }) {
+function SimpleFooter({
+  form,
+  label,
+  pendingLabel,
+}: {
+  form: SheetForm;
+  label: string;
+  pendingLabel: string;
+}) {
   return (
     <div className="flex flex-wrap gap-2 pt-1">
-      <SubmitButton pendingLabel={pendingLabel}>{label}</SubmitButton>
+      <SubmitButton pendingLabel={pendingLabel} sending={form.pending}>
+        {label}
+      </SubmitButton>
     </div>
   );
 }
@@ -175,11 +204,12 @@ type ErrorsOf = (key: string) => string[] | undefined;
  * Formulário com o passo de confirmação. "Continuar" confere os campos com o mesmo Zod do servidor
  * (os erros aparecem perto de cada campo, em português) e só então mostra a pergunta, que repete o
  * que vai ser gravado (`prompt` recebe os valores digitados). Os campos ficam montados (escondidos)
- * durante a confirmação, para irem junto no envio. Um erro do servidor volta aos campos.
+ * durante a confirmação, para irem junto no envio. Um erro do servidor volta aos campos. Com o envio
+ * no ar, a pergunta fica, também na folha aberta de novo no meio dele, e "Voltar" para: ele traria de
+ * volta os campos, e o valor corrigido ali sumiria com a resposta (FormFields).
  */
 function ConfirmForm({
-  state,
-  formAction,
+  form,
   fields,
   schema,
   prompt,
@@ -189,8 +219,7 @@ function ConfirmForm({
   continueLabel = "Continuar",
   children,
 }: {
-  state: State;
-  formAction: (formData: FormData) => void;
+  form: SheetForm;
   /** Os nomes dos campos (para a conferência e para repetir os valores). */
   fields: readonly string[];
   /** O esquema do servidor (src/features/billing/schemas.ts). */
@@ -203,6 +232,7 @@ function ConfirmForm({
   continueLabel?: string;
   children: (errorsOf: ErrorsOf) => ReactNode;
 }) {
+  const { state, pending, sent } = form;
   const formRef = useRef<HTMLFormElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
@@ -217,20 +247,20 @@ function ConfirmForm({
     for: State;
     errors: Record<string, string[] | undefined>;
   } | null>(null);
-  const confirming = confirmed !== null && confirmed.for === state;
+  const asked = sent ?? (confirmed?.for === state ? confirmed.values : null);
   const localErrors = checked !== null && checked.for === state ? checked.errors : null;
-  const errorsOf: ErrorsOf = (key) => (localErrors ? localErrors[key] : state.fieldErrors?.[key]);
+  const errorsOf: ErrorsOf = (key) => (localErrors ? localErrors[key] : form.errors(key));
 
   function next() {
-    const form = formRef.current;
-    if (!form) return;
-    const values = formValues(new FormData(form), [...fields]);
+    const element = formRef.current;
+    if (!element) return;
+    const values = formValues(new FormData(element), [...fields]);
     if (schema) {
       const parsed = schema.safeParse(values);
       if (!parsed.success) {
         const invalid = validationError(parsed.error, values);
         flushSync(() => setChecked({ for: state, errors: invalid.fieldErrors ?? {} }));
-        (form.querySelector<HTMLElement>("[aria-invalid=true]") ?? reviewRef.current)?.focus();
+        (element.querySelector<HTMLElement>("[aria-invalid=true]") ?? reviewRef.current)?.focus();
         return;
       }
     }
@@ -242,14 +272,14 @@ function ConfirmForm({
   }
 
   return (
-    <form key={formKey(state)} ref={formRef} action={formAction} noValidate className="grid gap-4">
+    <form key={formKey(state)} ref={formRef} action={form.action} noValidate className="grid gap-4">
       <FormMessage state={state} />
       <div ref={reviewRef} tabIndex={-1} className="rounded-lg empty:hidden">
         {localErrors ? (
           <FormMessage state={{ status: "error", message: "Revise os campos destacados." }} />
         ) : null}
       </div>
-      <div hidden={confirming} className="grid gap-4">
+      <div hidden={asked !== null} className="grid gap-4">
         {children(errorsOf)}
         <div className="flex flex-wrap gap-2 pt-1">
           <Button ref={continueRef} type="button" className="h-11 rounded-full px-5" onClick={next}>
@@ -257,7 +287,7 @@ function ConfirmForm({
           </Button>
         </div>
       </div>
-      {confirming ? (
+      {asked ? (
         <div
           className={cn(
             "grid gap-3 rounded-2xl p-4",
@@ -265,15 +295,21 @@ function ConfirmForm({
           )}
           data-confirm-step
         >
-          <div className="grid gap-1.5 text-sm text-pretty">{prompt(confirmed.values)}</div>
+          <div className="grid gap-1.5 text-sm text-pretty">{prompt(asked)}</div>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton ref={confirmRef} variant={confirmVariant} pendingLabel={pendingLabel}>
+            <SubmitButton
+              ref={confirmRef}
+              variant={confirmVariant}
+              pendingLabel={pendingLabel}
+              sending={pending}
+            >
               {confirmLabel}
             </SubmitButton>
             <Button
               type="button"
               variant="ghost"
               className="h-11 rounded-full px-4"
+              disabled={pending}
               onClick={() => {
                 flushSync(() => setConfirmed(null));
                 continueRef.current?.focus();
@@ -313,12 +349,11 @@ export function PaymentForm({
   periodLabel: string;
   academyName: string;
 }) {
-  const [state, formAction] = useSheetAction(action, PAYMENT_FIELDS, "Pagamento registrado.");
+  const form = useSheetForm(action, PAYMENT_FIELDS, "Pagamento registrado.");
   const { requestId } = useSheet();
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={PAYMENT_FIELDS}
       schema={paymentSchema(today)}
       continueLabel="Revisar pagamento"
@@ -360,7 +395,7 @@ export function PaymentForm({
             inputMode="decimal"
             autoComplete="off"
             required
-            defaultValue={valueOf(state, "amount", centsToInput(balanceCents))}
+            defaultValue={form.value("amount", centsToInput(balanceCents))}
             errors={errors("amount")}
           />
           <Field
@@ -370,7 +405,7 @@ export function PaymentForm({
             type="date"
             max={today}
             required
-            defaultValue={valueOf(state, "paidOn", today)}
+            defaultValue={form.value("paidOn", today)}
             errors={errors("paidOn")}
           />
           <SelectField
@@ -378,7 +413,7 @@ export function PaymentForm({
             id={`${idPrefix}-method`}
             label="Forma de pagamento"
             required
-            defaultValue={valueOf(state, "method", "pix")}
+            defaultValue={form.value("method", "pix")}
             errors={errors("method")}
           >
             {PLATFORM_PAYMENT_METHODS.map((m) => (
@@ -394,7 +429,7 @@ export function PaymentForm({
             hint="Ex.: o código da transação. Sem dado de aluno."
             maxLength={PAYMENT_REFERENCE_MAX}
             autoComplete="off"
-            defaultValue={valueOf(state, "reference", "")}
+            defaultValue={form.value("reference", "")}
             errors={errors("reference")}
           />
         </>
@@ -413,15 +448,14 @@ export function VoidPaymentForm({
   idPrefix: string;
   amountLabel: string;
 }) {
-  const [state, formAction] = useSheetAction(
+  const form = useSheetForm(
     action,
     VOID_PAYMENT_FIELDS,
     "Pagamento cancelado. A fatura foi recalculada.",
   );
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={VOID_PAYMENT_FIELDS}
       schema={reasonSchema}
       confirmVariant="destructive"
@@ -437,7 +471,7 @@ export function VoidPaymentForm({
       confirmLabel="Confirmar cancelamento"
       pendingLabel="Cancelando…"
     >
-      {(errors) => <ReasonField state={state} errors={errors("reason")} idPrefix={idPrefix} />}
+      {(errors) => <ReasonField form={form} errors={errors("reason")} idPrefix={idPrefix} />}
     </ConfirmForm>
   );
 }
@@ -455,11 +489,10 @@ export function CancelInvoiceForm({
   /** Se dá para cobrar o mês depois (cancelInvoiceNote). */
   note: string;
 }) {
-  const [state, formAction] = useSheetAction(action, CANCEL_INVOICE_FIELDS, "Fatura cancelada.");
+  const form = useSheetForm(action, CANCEL_INVOICE_FIELDS, "Fatura cancelada.");
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={CANCEL_INVOICE_FIELDS}
       schema={reasonSchema}
       confirmVariant="destructive"
@@ -475,7 +508,7 @@ export function CancelInvoiceForm({
       confirmLabel="Confirmar cancelamento"
       pendingLabel="Cancelando…"
     >
-      {(errors) => <ReasonField state={state} errors={errors("reason")} idPrefix={idPrefix} />}
+      {(errors) => <ReasonField form={form} errors={errors("reason")} idPrefix={idPrefix} />}
     </ConfirmForm>
   );
 }
@@ -492,29 +525,31 @@ export function ChangePlanForm({
   plans: PlanOption[];
   currentPlanId: string | null;
 }) {
-  const [state, formAction] = useSheetAction(action, CHANGE_PLAN_FIELDS, "Plano alterado.");
+  const form = useSheetForm(action, CHANGE_PLAN_FIELDS, "Plano alterado.");
   const fallback = plans.find((p) => p.id !== currentPlanId)?.id ?? "";
   return (
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
-      <FormMessage state={state} />
-      <SelectField
-        name="planId"
-        id="change-plan-planId"
-        label="Novo plano"
-        hint="O preço da versão escolhida vale para as próximas faturas. As já geradas não mudam."
-        required
-        defaultValue={valueOf(state, "planId", fallback)}
-        errors={errorsOf(state, "planId")}
-      >
-        {plans.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.label}
-            {p.id === currentPlanId ? " (atual)" : ""}
-          </option>
-        ))}
-      </SelectField>
-      <ReasonField state={state} idPrefix="change-plan" />
-      <SimpleFooter label="Mudar plano" pendingLabel="Salvando…" />
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <FormFields locked={form.pending} legend="Troca de plano">
+        <SelectField
+          name="planId"
+          id="change-plan-planId"
+          label="Novo plano"
+          hint="O preço da versão escolhida vale para as próximas faturas. As já geradas não mudam."
+          required
+          defaultValue={form.value("planId", fallback)}
+          errors={form.errors("planId")}
+        >
+          {plans.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+              {p.id === currentPlanId ? " (atual)" : ""}
+            </option>
+          ))}
+        </SelectField>
+        <ReasonField form={form} idPrefix="change-plan" />
+      </FormFields>
+      <SimpleFooter form={form} label="Mudar plano" pendingLabel="Salvando…" />
     </form>
   );
 }
@@ -531,39 +566,41 @@ export function ExtendTrialForm({
   /** Há fatura paga em parte, que a extensão não muda (hasPartialInvoice): a folha avisa antes. */
   partialInvoice: boolean;
 }) {
-  const [state, formAction] = useSheetAction(action, EXTEND_TRIAL_FIELDS, "Teste estendido.");
+  const form = useSheetForm(action, EXTEND_TRIAL_FIELDS, "Teste estendido.");
   // O fim que estava na tela quando a folha abriu, mesmo que a página se atualize com ela aberta.
   const [shownEnd] = useState(trialEndsOn ?? "");
   return (
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
       <input type="hidden" readOnly name={TRIAL_END_FIELD} value={shownEnd} />
-      <FormMessage state={state} />
+      <FormMessage state={form.state} />
       {partialInvoice ? (
         <p className="bg-warning-soft rounded-2xl px-4 py-3 text-sm text-pretty">
           Há uma fatura paga em parte, e ela não muda: a academia pode aparecer como atrasada antes
           do novo fim. Antes de estender, registre o que falta ou cancele o pagamento.
         </p>
       ) : null}
-      <Field
-        name="days"
-        id="extend-trial-days"
-        label="Dias a mais"
-        type="number"
-        inputMode="numeric"
-        min={TRIAL_EXTENSION_MIN}
-        max={TRIAL_EXTENSION_MAX}
-        hint={`De ${TRIAL_EXTENSION_MIN} a ${TRIAL_EXTENSION_MAX} dias por vez.`}
-        required
-        defaultValue={valueOf(state, "days", "7")}
-        errors={errorsOf(state, "days")}
-      />
-      <ReasonField state={state} idPrefix="extend-trial" />
+      <FormFields locked={form.pending} legend="Extensão do teste">
+        <Field
+          name="days"
+          id="extend-trial-days"
+          label="Dias a mais"
+          type="number"
+          inputMode="numeric"
+          min={TRIAL_EXTENSION_MIN}
+          max={TRIAL_EXTENSION_MAX}
+          hint={`De ${TRIAL_EXTENSION_MIN} a ${TRIAL_EXTENSION_MAX} dias por vez.`}
+          required
+          defaultValue={form.value("days", "7")}
+          errors={form.errors("days")}
+        />
+        <ReasonField form={form} idPrefix="extend-trial" />
+      </FormFields>
       <p className="text-muted-foreground text-sm text-pretty">
         A cobrança passa a começar no dia seguinte ao novo fim: a fatura em aberto desse mês é
         adiada, se vencer antes, e a de um mês anterior é cancelada. O dia do vencimento acompanha,
         se ninguém escolheu outro.
       </p>
-      <SimpleFooter label="Estender teste" pendingLabel="Salvando…" />
+      <SimpleFooter form={form} label="Estender teste" pendingLabel="Salvando…" />
     </form>
   );
 }
@@ -575,7 +612,7 @@ export function DiscountForm({
   action: FormAction;
   discount: SubscriptionDiscount;
 }) {
-  const [state, formAction] = useSheetAction(action, DISCOUNT_FIELDS, "Desconto salvo.");
+  const form = useSheetForm(action, DISCOUNT_FIELDS, "Desconto salvo.");
   const currentKind =
     (discount.percent ?? 0) > 0 ? "percent" : (discount.cents ?? 0) > 0 ? "fixed" : "none";
   const currentValue =
@@ -585,43 +622,45 @@ export function DiscountForm({
         ? centsToInput(discount.cents ?? 0)
         : "";
   return (
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
-      <FormMessage state={state} />
-      <SelectField
-        name="discountKind"
-        id="discount-kind"
-        label="Tipo de desconto"
-        hint="Escolha “Sem desconto” para tirar o desconto atual."
-        required
-        defaultValue={valueOf(state, "discountKind", currentKind)}
-        errors={errorsOf(state, "discountKind")}
-      >
-        {DISCOUNT_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {DISCOUNT_KIND_LABELS[k]}
-          </option>
-        ))}
-      </SelectField>
-      <Field
-        name="discountValue"
-        id="discount-value"
-        label="Valor do desconto"
-        hint="Em reais (ex.: 20,00) no valor fixo, ou de 1 a 100 no percentual."
-        inputMode="decimal"
-        autoComplete="off"
-        defaultValue={valueOf(state, "discountValue", currentValue)}
-        errors={errorsOf(state, "discountValue")}
-      />
-      <Field
-        name="discountUntil"
-        id="discount-until"
-        label="Vale até"
-        type="date"
-        defaultValue={valueOf(state, "discountUntil", discount.until ?? "")}
-        errors={errorsOf(state, "discountUntil")}
-      />
-      <ReasonField state={state} idPrefix="discount" />
-      <SimpleFooter label="Salvar desconto" pendingLabel="Salvando…" />
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <FormFields locked={form.pending} legend="Desconto">
+        <SelectField
+          name="discountKind"
+          id="discount-kind"
+          label="Tipo de desconto"
+          hint="Escolha “Sem desconto” para tirar o desconto atual."
+          required
+          defaultValue={form.value("discountKind", currentKind)}
+          errors={form.errors("discountKind")}
+        >
+          {DISCOUNT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {DISCOUNT_KIND_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
+        <Field
+          name="discountValue"
+          id="discount-value"
+          label="Valor do desconto"
+          hint="Em reais (ex.: 20,00) no valor fixo, ou de 1 a 100 no percentual."
+          inputMode="decimal"
+          autoComplete="off"
+          defaultValue={form.value("discountValue", currentValue)}
+          errors={form.errors("discountValue")}
+        />
+        <Field
+          name="discountUntil"
+          id="discount-until"
+          label="Vale até"
+          type="date"
+          defaultValue={form.value("discountUntil", discount.until ?? "")}
+          errors={form.errors("discountUntil")}
+        />
+        <ReasonField form={form} idPrefix="discount" />
+      </FormFields>
+      <SimpleFooter form={form} label="Salvar desconto" pendingLabel="Salvando…" />
     </form>
   );
 }
@@ -637,49 +676,51 @@ export function TermsForm({
   graceDays: number;
   notes: string | null;
 }) {
-  const [state, formAction] = useSheetAction(action, TERMS_FIELDS, "Vencimento e carência salvos.");
+  const form = useSheetForm(action, TERMS_FIELDS, "Vencimento e carência salvos.");
   return (
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
-      <FormMessage state={state} />
-      <div className="grid grid-cols-2 items-start gap-3">
-        <Field
-          name="dueDay"
-          id="terms-dueDay"
-          label="Dia do vencimento"
-          type="number"
-          inputMode="numeric"
-          min={DUE_DAY_MIN}
-          max={DUE_DAY_MAX}
-          hint={`De ${DUE_DAY_MIN} a ${DUE_DAY_MAX}.`}
-          required
-          defaultValue={valueOf(state, "dueDay", String(dueDay))}
-          errors={errorsOf(state, "dueDay")}
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <FormFields locked={form.pending} legend="Vencimento e carência">
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field
+            name="dueDay"
+            id="terms-dueDay"
+            label="Dia do vencimento"
+            type="number"
+            inputMode="numeric"
+            min={DUE_DAY_MIN}
+            max={DUE_DAY_MAX}
+            hint={`De ${DUE_DAY_MIN} a ${DUE_DAY_MAX}.`}
+            required
+            defaultValue={form.value("dueDay", String(dueDay))}
+            errors={form.errors("dueDay")}
+          />
+          <Field
+            name="graceDays"
+            id="terms-graceDays"
+            label="Carência (dias)"
+            type="number"
+            inputMode="numeric"
+            min={GRACE_DAYS_MIN}
+            max={GRACE_DAYS_MAX}
+            hint="Antes de virar “Atrasada”."
+            required
+            defaultValue={form.value("graceDays", String(graceDays))}
+            errors={form.errors("graceDays")}
+          />
+        </div>
+        <TextareaField
+          name="notes"
+          id="terms-notes"
+          label="Observação interna (opcional)"
+          hint="Só a equipe BeltFlow vê. Nada de dado de aluno."
+          maxLength={NOTES_MAX}
+          rows={3}
+          defaultValue={form.value("notes", notes ?? "")}
+          errors={form.errors("notes")}
         />
-        <Field
-          name="graceDays"
-          id="terms-graceDays"
-          label="Carência (dias)"
-          type="number"
-          inputMode="numeric"
-          min={GRACE_DAYS_MIN}
-          max={GRACE_DAYS_MAX}
-          hint="Antes de virar “Atrasada”."
-          required
-          defaultValue={valueOf(state, "graceDays", String(graceDays))}
-          errors={errorsOf(state, "graceDays")}
-        />
-      </div>
-      <TextareaField
-        name="notes"
-        id="terms-notes"
-        label="Observação interna (opcional)"
-        hint="Só a equipe BeltFlow vê. Nada de dado de aluno."
-        maxLength={NOTES_MAX}
-        rows={3}
-        defaultValue={valueOf(state, "notes", notes ?? "")}
-        errors={errorsOf(state, "notes")}
-      />
-      <SimpleFooter label="Salvar vencimento e carência" pendingLabel="Salvando…" />
+      </FormFields>
+      <SimpleFooter form={form} label="Salvar vencimento e carência" pendingLabel="Salvando…" />
     </form>
   );
 }
@@ -691,13 +732,13 @@ function pilotEndEcho(until: string | null | undefined): string {
 
 /** Os campos de pôr em piloto e de mudar a data: o fim (opcional) e o motivo. */
 function PilotFields({
-  state,
+  form,
   errors,
   idPrefix,
   today,
   until,
 }: {
-  state: State;
+  form: SheetForm;
   errors: ErrorsOf;
   idPrefix: string;
   today: string;
@@ -713,10 +754,10 @@ function PilotFields({
         min={today}
         max={pilotUntilMax(today)}
         hint="Só um lembrete para a equipe BeltFlow: o piloto continua até alguém encerrar."
-        defaultValue={valueOf(state, "until", until ?? "")}
+        defaultValue={form.value("until", until ?? "")}
         errors={errors("until")}
       />
-      <ReasonField state={state} errors={errors("reason")} idPrefix={idPrefix} />
+      <ReasonField form={form} errors={errors("reason")} idPrefix={idPrefix} />
     </>
   );
 }
@@ -730,11 +771,10 @@ export function StartPilotForm({
   academyName: string;
   today: string;
 }) {
-  const [state, formAction] = useSheetAction(action, PILOT_FIELDS, "Academia em piloto.");
+  const form = useSheetForm(action, PILOT_FIELDS, "Academia em piloto.");
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={PILOT_FIELDS}
       schema={pilotSchema(today)}
       prompt={(v) => (
@@ -752,7 +792,7 @@ export function StartPilotForm({
     >
       {(errors) => (
         <PilotFields
-          state={state}
+          form={form}
           errors={errors}
           idPrefix="start-pilot"
           today={today}
@@ -775,11 +815,10 @@ export function PilotDateForm({
   today: string;
   pilotUntil: string | null;
 }) {
-  const [state, formAction] = useSheetAction(action, PILOT_FIELDS, "Data do piloto salva.");
+  const form = useSheetForm(action, PILOT_FIELDS, "Data do piloto salva.");
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={PILOT_FIELDS}
       schema={pilotSchema(today)}
       prompt={(v) => (
@@ -797,7 +836,7 @@ export function PilotDateForm({
     >
       {(errors) => (
         <PilotFields
-          state={state}
+          form={form}
           errors={errors}
           idPrefix="pilot-date"
           today={today}
@@ -809,11 +848,10 @@ export function PilotDateForm({
 }
 
 export function EndPilotForm({ action, academyName }: { action: FormAction; academyName: string }) {
-  const [state, formAction] = useSheetAction(action, END_PILOT_FIELDS, "Piloto encerrado.");
+  const form = useSheetForm(action, END_PILOT_FIELDS, "Piloto encerrado.");
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={END_PILOT_FIELDS}
       schema={endPilotSchema}
       prompt={(v) => (
@@ -839,7 +877,7 @@ export function EndPilotForm({ action, academyName }: { action: FormAction; acad
             id="end-pilot-to"
             label="Nova situação"
             required
-            defaultValue={valueOf(state, "to", "trial")}
+            defaultValue={form.value("to", "trial")}
             errors={errors("to")}
           >
             {PILOT_END_TARGETS.map((t) => (
@@ -848,7 +886,7 @@ export function EndPilotForm({ action, academyName }: { action: FormAction; acad
               </option>
             ))}
           </SelectField>
-          <ReasonField state={state} errors={errors("reason")} idPrefix="end-pilot" />
+          <ReasonField form={form} errors={errors("reason")} idPrefix="end-pilot" />
         </>
       )}
     </ConfirmForm>
@@ -856,15 +894,14 @@ export function EndPilotForm({ action, academyName }: { action: FormAction; acad
 }
 
 export function SuspendForm({ action, academyName }: { action: FormAction; academyName: string }) {
-  const [state, formAction] = useSheetAction(
+  const form = useSheetForm(
     action,
     SUSPEND_FIELDS,
     "Academia suspensa. A equipe dela só consegue ver, sem gravar.",
   );
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={SUSPEND_FIELDS}
       schema={suspendSchema}
       confirmVariant="destructive"
@@ -893,7 +930,7 @@ export function SuspendForm({ action, academyName }: { action: FormAction; acade
             id="suspend-reasonCode"
             label="Motivo da suspensão"
             required
-            defaultValue={valueOf(state, "reasonCode", "")}
+            defaultValue={form.value("reasonCode", "")}
             errors={errors("reasonCode")}
           >
             <option value="" disabled>
@@ -906,7 +943,7 @@ export function SuspendForm({ action, academyName }: { action: FormAction; acade
             ))}
           </SelectField>
           <ReasonField
-            state={state}
+            form={form}
             errors={errors("note")}
             idPrefix="suspend"
             name="note"
@@ -927,15 +964,14 @@ export function ReactivateForm({
   action: FormAction;
   academyName: string;
 }) {
-  const [state, formAction] = useSheetAction(
+  const form = useSheetForm(
     action,
     REACTIVATE_FIELDS,
     "Academia reativada. A equipe dela volta a gravar.",
   );
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={REACTIVATE_FIELDS}
       schema={reasonSchema}
       prompt={(v) => (
@@ -949,7 +985,7 @@ export function ReactivateForm({
       confirmLabel="Confirmar reativação"
       pendingLabel="Reativando…"
     >
-      {(errors) => <ReasonField state={state} errors={errors("reason")} idPrefix="reactivate" />}
+      {(errors) => <ReasonField form={form} errors={errors("reason")} idPrefix="reactivate" />}
     </ConfirmForm>
   );
 }
@@ -961,11 +997,10 @@ export function CancelContractForm({
   action: FormAction;
   academyName: string;
 }) {
-  const [state, formAction] = useSheetAction(action, CANCEL_CONTRACT_FIELDS, "Contrato encerrado.");
+  const form = useSheetForm(action, CANCEL_CONTRACT_FIELDS, "Contrato encerrado.");
   return (
     <ConfirmForm
-      state={state}
-      formAction={formAction}
+      form={form}
       fields={CANCEL_CONTRACT_FIELDS}
       schema={reasonSchema}
       confirmVariant="destructive"
@@ -981,9 +1016,7 @@ export function CancelContractForm({
       confirmLabel="Confirmar encerramento"
       pendingLabel="Encerrando…"
     >
-      {(errors) => (
-        <ReasonField state={state} errors={errors("reason")} idPrefix="cancel-contract" />
-      )}
+      {(errors) => <ReasonField form={form} errors={errors("reason")} idPrefix="cancel-contract" />}
     </ConfirmForm>
   );
 }
@@ -1021,11 +1054,7 @@ export function GenerateInvoicesForm({
       ),
     initialActionState,
   );
-  const [state, formAction] = useSheetAction(
-    action,
-    GENERATE_INVOICES_FIELDS,
-    "Faturas do mês geradas.",
-  );
+  const form = useSheetForm(action, GENERATE_INVOICES_FIELDS, "Faturas do mês geradas.");
   // "Voltar" esconde a prévia da resposta em que foi tocado; uma prévia nova aparece de novo.
   const [dismissed, setDismissed] = useState<PreviewInvoicesState | null>(null);
   const preview =
@@ -1074,12 +1103,12 @@ export function GenerateInvoicesForm({
             </p>
           </>
         ) : null}
-        <form key={formKey(state)} action={formAction} noValidate className="grid gap-3">
-          <FormMessage state={state} />
+        <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-3">
+          {form.state.status === "error" ? <FormMessage state={form.state} /> : null}
           <input type="hidden" name="period" value={preview.period.slice(0, 7)} />
           <div className="flex flex-wrap gap-2">
             {n > 0 ? (
-              <SubmitButton pendingLabel="Gerando…">
+              <SubmitButton pendingLabel="Gerando…" sending={form.pending}>
                 {n === 1 ? "Gerar 1 fatura" : `Gerar ${n} faturas`}
               </SubmitButton>
             ) : null}
@@ -1087,6 +1116,7 @@ export function GenerateInvoicesForm({
               type="button"
               variant={n > 0 ? "ghost" : "outline"}
               className="h-11 rounded-full px-4"
+              disabled={form.pending}
               onClick={() => {
                 flushSync(() => setDismissed(previewState));
                 monthRef.current?.focus();
@@ -1102,24 +1132,32 @@ export function GenerateInvoicesForm({
 
   return (
     <form key={formKey(previewState)} action={previewFormAction} noValidate className="grid gap-4">
-      <FormMessage state={previewState} />
-      <Field
-        ref={monthRef}
-        name="period"
-        id="generate-period"
-        label="Mês de competência"
-        type="month"
-        max={maxMonth}
-        required
-        defaultValue={
-          previewState.status === "error"
-            ? (previewState.values?.period ?? defaultMonth)
-            : (dismissed?.data?.period.slice(0, 7) ?? defaultMonth)
-        }
-        errors={previewState.fieldErrors?.period}
-        hint="Gera para as academias em dia e atrasadas (o teste que acabou conta como em dia). Piloto, suspensa, encerrada e teste no prazo ficam de fora. Gerar de novo não duplica."
+      {/* Sem prévia nesta abertura, a resposta é a de uma geração que já estava no ar. */}
+      <FormMessage state={previewState.status === "idle" ? form.state : previewState} />
+      <FormFields locked={form.pending} legend="Mês das faturas">
+        <Field
+          ref={monthRef}
+          name="period"
+          id="generate-period"
+          label="Mês de competência"
+          type="month"
+          max={maxMonth}
+          required
+          defaultValue={
+            form.sent?.period ??
+            (previewState.status === "error"
+              ? (previewState.values?.period ?? defaultMonth)
+              : (dismissed?.data?.period.slice(0, 7) ?? defaultMonth))
+          }
+          errors={previewState.fieldErrors?.period}
+          hint="Gera para as academias em dia e atrasadas (o teste que acabou conta como em dia). Piloto, suspensa, encerrada e teste no prazo ficam de fora. Gerar de novo não duplica."
+        />
+      </FormFields>
+      <SimpleFooter
+        form={form}
+        label="Ver prévia"
+        pendingLabel={form.pending ? "Gerando…" : "Calculando…"}
       />
-      <SimpleFooter label="Ver prévia" pendingLabel="Calculando…" />
     </form>
   );
 }
@@ -1145,64 +1183,66 @@ export function PlanForm({
   studentLimit: number;
   features: readonly PlanFeature[];
 }) {
-  const [state, formAction] = useSheetAction(action, PLAN_FIELDS, "Nova versão do plano salva.");
+  const form = useSheetForm(action, PLAN_FIELDS, "Nova versão do plano salva.");
   const appFeatures = PLAN_FEATURES.filter((f) => f !== "priority_support");
   return (
-    <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
-      <FormMessage state={state} />
-      <Field
-        name="name"
-        id={`${idPrefix}-name`}
-        label="Nome do plano"
-        maxLength={PLAN_NAME_MAX}
-        required
-        defaultValue={valueOf(state, "name", name)}
-        errors={errorsOf(state, "name")}
-      />
-      <div className="grid grid-cols-2 items-start gap-3">
+    <form key={formKey(form.state)} action={form.action} noValidate className="grid gap-4">
+      <FormMessage state={form.state} />
+      <FormFields locked={form.pending} legend="Dados do plano">
         <Field
-          name="price"
-          id={`${idPrefix}-price`}
-          label="Valor da assinatura (R$)"
-          inputMode="decimal"
-          autoComplete="off"
+          name="name"
+          id={`${idPrefix}-name`}
+          label="Nome do plano"
+          maxLength={PLAN_NAME_MAX}
           required
-          defaultValue={valueOf(state, "price", centsToInput(priceCents))}
-          errors={errorsOf(state, "price")}
+          defaultValue={form.value("name", name)}
+          errors={form.errors("name")}
         />
-        <Field
-          name="studentLimit"
-          id={`${idPrefix}-studentLimit`}
-          label="Limite de alunos ativos"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          required
-          defaultValue={valueOf(state, "studentLimit", String(studentLimit))}
-          errors={errorsOf(state, "studentLimit")}
-        />
-      </div>
-      {appFeatures.map((f) => (
-        <input key={f} type="hidden" name={PLAN_FEATURES_FIELD} value={f} />
-      ))}
-      <fieldset className="grid gap-1">
-        <legend className="mb-1 text-sm font-medium">O que o plano inclui</legend>
-        <p className="text-muted-foreground mb-1 text-xs text-pretty">
-          Todos os planos incluem todos os recursos do BeltFlow. O que muda é o valor, o limite de
-          alunos ativos e o suporte prioritário.
-        </p>
-        <CheckboxField
-          name={PLAN_FEATURES_FIELD}
-          id={`${idPrefix}-feature-priority_support`}
-          value="priority_support"
-          label={PLAN_FEATURE_LABELS.priority_support}
-          defaultChecked={features.includes("priority_support")}
-        />
-        {errorsOf(state, "features") ? (
-          <p className="text-destructive text-xs">{errorsOf(state, "features")?.join(" ")}</p>
-        ) : null}
-      </fieldset>
-      <SimpleFooter label="Salvar nova versão" pendingLabel="Salvando…" />
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field
+            name="price"
+            id={`${idPrefix}-price`}
+            label="Valor da assinatura (R$)"
+            inputMode="decimal"
+            autoComplete="off"
+            required
+            defaultValue={form.value("price", centsToInput(priceCents))}
+            errors={form.errors("price")}
+          />
+          <Field
+            name="studentLimit"
+            id={`${idPrefix}-studentLimit`}
+            label="Limite de alunos ativos"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            required
+            defaultValue={form.value("studentLimit", String(studentLimit))}
+            errors={form.errors("studentLimit")}
+          />
+        </div>
+        {appFeatures.map((f) => (
+          <input key={f} type="hidden" name={PLAN_FEATURES_FIELD} value={f} />
+        ))}
+        <fieldset className="grid gap-1">
+          <legend className="mb-1 text-sm font-medium">O que o plano inclui</legend>
+          <p className="text-muted-foreground mb-1 text-xs text-pretty">
+            Todos os planos incluem todos os recursos do BeltFlow. O que muda é o valor, o limite de
+            alunos ativos e o suporte prioritário.
+          </p>
+          <CheckboxField
+            name={PLAN_FEATURES_FIELD}
+            id={`${idPrefix}-feature-priority_support`}
+            value="priority_support"
+            label={PLAN_FEATURE_LABELS.priority_support}
+            defaultChecked={features.includes("priority_support")}
+          />
+          {form.errors("features") ? (
+            <p className="text-destructive text-xs">{form.errors("features")?.join(" ")}</p>
+          ) : null}
+        </fieldset>
+      </FormFields>
+      <SimpleFooter form={form} label="Salvar nova versão" pendingLabel="Salvando…" />
     </form>
   );
 }

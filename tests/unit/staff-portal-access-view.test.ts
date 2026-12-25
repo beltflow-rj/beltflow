@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  emailChangeNote,
   guardianLinkNote,
   guardianLinkVerificationText,
   isExpired,
@@ -9,6 +10,7 @@ import {
   portalAccessLabel,
   portalInviteBlock,
   portalInviteMessage,
+  undoneVerificationText,
   verifyGuardianQuestion,
 } from "@/components/portal-access/view";
 
@@ -19,12 +21,13 @@ const TZ = "America/Sao_Paulo";
 const NOW = new Date("2026-12-19T15:00:00Z");
 
 describe("mensagem pronta do convite", () => {
-  it("sem os detalhes, leva só o nome da academia e o link", () => {
+  const STUDENT =
+    "Oi! A Academia Demo usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades.";
+
+  it("diz o que é o BeltFlow e o que a pessoa vai ver; sem os detalhes, só mais o link", () => {
     expect(
       portalInviteMessage("Academia Demo", "student", "https://x.test/invite/portal/abc"),
-    ).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/invite/portal/abc",
-    );
+    ).toBe(`${STUDENT} Link: https://x.test/invite/portal/abc`);
   });
 
   it("diz qual e-mail usar (mascarado) e até quando o link vale, no fuso da academia", () => {
@@ -34,16 +37,16 @@ describe("mensagem pronta do convite", () => {
       timeZone: TZ,
     });
     expect(text).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Para aceitar, crie a conta (ou entre) com o e-mail a***@exemplo.com. O link vale até 26/12/2026, 12:00, uma vez só: https://x.test/i",
+      `${STUDENT} Para aceitar o convite, crie a conta (ou entre) com o e-mail a***@exemplo.com. O link vale até 26/12/2026, 12:00, uma vez só: https://x.test/i`,
     );
     // O e-mail inteiro não vai na mensagem (ela pode ser encaminhada).
     expect(text).not.toContain("ana.souza");
   });
 
-  it("para o responsável, não fala em 'seus treinos' e não cita o aluno", () => {
+  it("para o responsável, é sobre o filho ou a filha, sem o nome do aluno", () => {
     const text = portalInviteMessage(" Academia Demo ", "guardian", "L");
     expect(text).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar os treinos do aluno na BeltFlow. Link: L",
+      "Oi! A Academia Demo usa o BeltFlow. Por ele, você acompanha a frequência, a graduação e as mensalidades do seu filho ou da sua filha. Link: L",
     );
   });
 });
@@ -121,6 +124,21 @@ describe("conferência do vínculo", () => {
     );
   });
 
+  it("na tela por turma, a mesma pergunta com os nomes dos filhos", () => {
+    expect(verifyGuardianQuestion("ana@exemplo.com", "Theo e Nina")).toBe(
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo e Nina e o e-mail ana@exemplo.com?",
+    );
+  });
+
+  it("desfeita, a resposta diz com quais crianças e que o convite aberto caiu", () => {
+    expect(undoneVerificationText(["Theo"], false)).toBe(
+      "Conferência desfeita. O vínculo com Theo precisa ser conferido de novo.",
+    );
+    expect(undoneVerificationText(["Nina", "Theo"], true)).toBe(
+      "Conferência desfeita. O vínculo com Nina e Theo precisa ser conferido de novo. O convite que estava aberto não vale mais.",
+    );
+  });
+
   it("a frase de cada vínculo segue a regra e a situação real do acesso", () => {
     const ok = { isLegal: true, minor: true, verified: true };
     expect(guardianLinkNote(ok, "active")).toBe("Vê este aluno no portal.");
@@ -160,6 +178,52 @@ describe("conferência do vínculo", () => {
     expect(guardianLinkVerificationText("2026-12-19T13:05:00Z", null, TZ)).toBe(
       "Conferido em 19/12/2026, 10:05",
     );
+  });
+});
+
+describe("aviso embaixo do e-mail, nos formulários", () => {
+  const pending = (expiresAt: string) =>
+    ({ state: "pending", invitationId: "i", expiresAt }) as const;
+  const active = { state: "active", since: null } as const;
+  const note = (access: Parameters<typeof emailChangeNote>[0]["access"], verified?: boolean) =>
+    emailChangeNote({ access, verified }, NOW);
+  const LEAVES = "Trocar o e-mail tira esta pessoa do portal: será preciso convidar de novo";
+
+  it("com conta ou convite aberto: sai do portal; com o vínculo conferido, também confere de novo", () => {
+    for (const access of [active, pending("2026-12-26T15:00:00Z")]) {
+      expect(note(access)).toBe(`${LEAVES}.`);
+      expect(note(access, true)).toBe(`${LEAVES} e conferir o vínculo outra vez.`);
+    }
+  });
+
+  it("só conferido: a conferência se desfaz; sem nada a perder, sem aviso", () => {
+    const none = { state: "none" } as const;
+    const VERIFY =
+      "Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez.";
+    expect(note(none, true)).toBe(VERIFY);
+    // O convite vencido já não funciona.
+    expect(note(pending("2026-12-19T15:00:00Z"), true)).toBe(VERIFY);
+    expect(note(none)).toBeUndefined();
+    expect(note(pending("2026-12-19T15:00:00Z"))).toBeUndefined();
+  });
+
+  it("com o outro cadastro no mesmo e-mail, diz que ele precisa mudar nos dois", () => {
+    const none = { state: "none" } as const;
+    const both = (role: string) =>
+      `Esta pessoa também é ${role} na academia, com este mesmo e-mail: troque nas duas fichas, para uma conta só ver os dois.`;
+    expect(note({ ...none, twin: "guardian" })).toBe(both("responsável"));
+    expect(note({ ...none, twin: "student" })).toBe(both("aluno"));
+    // Ela continua entrando pelo outro cadastro: quem sai do portal é só esta ficha.
+    expect(note({ ...active, twin: "guardian" })).toBe(
+      `Trocar o e-mail desliga esta ficha do portal: será preciso convidar de novo. ${both("responsável")}`,
+    );
+    expect(note({ ...none, twin: "student" }, true)).toBe(
+      `Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez. ${both("aluno")}`,
+    );
+  });
+
+  it("sem conseguir ler a situação, avisa para o caso de haver", () => {
+    expect(note(null)).toBe("Trocar o e-mail tira do portal quem já tem convite ou acesso.");
   });
 });
 

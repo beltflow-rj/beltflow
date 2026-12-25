@@ -3,14 +3,21 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { InitialsAvatar } from "@/components/app/app-shell";
+import { InitialsAvatar, SIGN_OUT_PATH } from "@/components/app/app-shell";
+import { SignOutForm } from "@/components/app/sign-out-form";
 import { AuthFrame, AuthTitle } from "@/components/auth/auth-frame";
-import { OtherAccountNotice } from "@/components/auth/other-account-notice";
+import {
+  OTHER_ACCOUNT,
+  OtherAccountExit,
+  OtherAccountNotice,
+} from "@/components/auth/other-account-notice";
 import { PortalTermsPanel } from "@/components/portal/terms-panel";
 import { emailMatchesHint } from "@/components/portal/view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { hasPortalAccess } from "@/lib/auth/portal";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadSection } from "@/lib/sections";
 import { createClient } from "@/lib/supabase/server";
 import { invitationTokenSchema } from "@/lib/validations/schemas";
 
@@ -26,7 +33,9 @@ export const metadata: Metadata = { title: "Convite para o portal", referrer: "s
 
 const STATUS_MESSAGES: Record<string, string> = {
   accepted: "Este convite já foi aceito. Entre no portal pela sua conta.",
-  revoked: "Este convite foi cancelado pela academia. Se ainda precisar de acesso, peça um novo.",
+  // O mesmo para o cancelado e para o trocado por "Criar outro link", que é o mais comum.
+  revoked:
+    "Este link não vale mais. Se a academia mandou outro depois, use a mensagem mais nova. Se não mandou, peça um novo.",
   expired: "Este convite venceu. Peça um novo à academia.",
 };
 
@@ -108,20 +117,25 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
               <ArrowRight aria-hidden />
             </Link>
           </Button>
+          <OtherAccountExit email={user.email} next={nextPath} />
         </div>
       );
     } else if (preview.status !== "pending") {
+      // Quem abriu um link antigo pode já ter entrado pelo novo. A quem não entrou, o portal só diria que não há acesso.
+      const inside = await loadSection(hasPortalAccess());
       body = (
         <div className="grid gap-6">
           <Notice>{STATUS_MESSAGES[preview.status] ?? "Convite indisponível."}</Notice>
-          {/* Quem abriu um link antigo pode já ter entrado pelo novo: a tela não fica sem saída. */}
-          <Button
-            asChild
-            variant="outline"
-            className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6"
-          >
-            <Link href="/portal">Ir para o portal</Link>
-          </Button>
+          {inside.ok && inside.value ? (
+            <Button
+              asChild
+              variant="outline"
+              className="h-12 rounded-full text-base font-semibold sm:w-fit sm:px-6"
+            >
+              <Link href="/portal">Ir para o portal</Link>
+            </Button>
+          ) : null}
+          <OtherAccountExit email={user.email} next={nextPath} />
         </div>
       );
     } else {
@@ -129,7 +143,7 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
       // conectada com certeza é outra, a tela avisa antes e oferece sair e entrar com a certa.
       const otherAccount = !emailMatchesHint(user.email, preview.email_hint);
       body = (
-        <div className="grid gap-5">
+        <div className="grid min-w-0 gap-5">
           <div className="bg-muted/60 flex min-w-0 items-center gap-3 rounded-2xl p-4">
             <InitialsAvatar
               name={preview.academy_name}
@@ -143,17 +157,28 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
               </p>
             </div>
           </div>
-          <CardDescription className="text-base text-pretty">
+          {/* Um e-mail comprido quebra a linha: sem isto ele alargava a tela toda, e o cartão cortava os termos. */}
+          <CardDescription className="text-base text-pretty wrap-anywhere">
             A <strong className="text-foreground">{preview.academy_name}</strong> convidou você para{" "}
             {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi feito
             para {preview.email_hint}; você está conectado como {user.email}.
           </CardDescription>
           {otherAccount ? (
             <OtherAccountNotice emailHint={preview.email_hint} next={nextPath} />
-          ) : null}
+          ) : (
+            <OtherAccountExit next={nextPath} />
+          )}
           <PortalTermsPanel />
           <AcceptPortalInvitationForm
             token={parsed.data}
+            signOut={
+              <SignOutForm
+                action={SIGN_OUT_PATH}
+                next={nextPath}
+                label={OTHER_ACCOUNT}
+                className="mb-3 [&_button]:h-auto [&_button]:min-h-11 [&_button]:justify-center [&_button]:rounded-full [&_button]:py-2 [&_button]:whitespace-normal"
+              />
+            }
             needsName={!user.fullName && !otherAccount}
           />
         </div>

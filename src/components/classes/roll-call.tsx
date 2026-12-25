@@ -15,8 +15,11 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  type MouseEvent,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
+  type TouchEvent,
   useCallback,
   useEffect,
   useId,
@@ -35,34 +38,57 @@ import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
+  MARK_BUTTONS,
+  markSpots,
+  readWhenIdle,
+  RETRY_ATTEMPTS,
   ROLL_REFRESH_MS,
+  ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
+  rollTouches as touches,
+  type RollWatch,
   watchRoll,
 } from "@/components/classes/roll-refresh";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
-import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
 import {
+  LostMarks,
+  MarkAllDone,
+  type RetryStatus,
+  RollFailureSummary,
+  TapAgain,
+} from "@/components/classes/roll-summary";
+import {
+  asksToSignIn,
   clearableRows,
   clearMarksText,
   type ClearStatus,
   clearStatus,
+  closeFailureText,
+  type CloseHeld,
+  closeHeldText,
   closeListText,
+  explainedIds,
+  failedRows,
+  failureReason,
   failureSummary,
   groupFailedCount,
   groupRows,
   hasAnyMark,
   hasUnannounced,
-  hungRows,
-  hungWaitText,
-  hasLiveHung,
+  heldForCalm,
   initRollState,
+  isUnsure,
   mainSaveCounts,
   type MarkEntry,
   markTapAction,
+  needsReading,
+  needsTabClock,
+  noticeOf,
+  noticeRows,
+  noticeWaits,
   refusedUnmarkedRows,
   removeDropInAction,
-  retriableRows,
-  retryEntries,
+  retryAllRows,
   retryEntry,
   type RollEvent,
   rollCounts,
@@ -70,18 +96,21 @@ import {
   type RollGroupsInput,
   type RollRow,
   rollSync,
+  rowsLayout,
+  rowsToResend,
   someMainMarked,
+  stillGoing,
   unmarkedMainIds,
   unsavedCountText,
-  unsavedText,
+  waitingSignalText,
 } from "@/components/classes/roll-state";
 import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
 import { whenOnline } from "@/components/classes/when-online";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { SignInAgain } from "@/components/forms/sign-in-again";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
-import { attendanceTabClockAction } from "@/features/attendance/actions";
 import { type AttendanceStatus, msUntil, type SessionStatus } from "@/lib/classes/domain";
 import { sessionNotEndedText } from "@/lib/classes/format";
 import { rollPath } from "@/lib/classes/paths";
@@ -95,6 +124,18 @@ import { CLASS_LIMITS } from "@/lib/validations/classes";
 const SAVED_VISIBLE_MS = 2500;
 /** Os resultados são anunciados juntos, no máximo um anúncio por segundo. */
 const ANNOUNCE_DELAY_MS = 1000;
+/** O que responde a um toque na chamada (dropStrayTap). */
+const CONTROLS = "a, button, input, select, textarea, label, summary";
+/** Quanto fica na tela o aviso de que o toque não contou. */
+const TAP_AGAIN_VISIBLE_MS = 5000;
+
+/** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
+const QUESTION_READ_MS = 1000;
+
+/** A linha pergunta desde `since` (performance.now): o toque de agora já vinha a caminho, ou responde? */
+function answersQuestion(since: number | undefined): boolean {
+  return since !== undefined && performance.now() - since >= QUESTION_READ_MS;
+}
 
 /** Ação de formulário que mora fora da chamada (RollWorkspace), para o resultado sobreviver à troca de status. */
 export type SessionFormAction<T> = {
@@ -126,6 +167,8 @@ export type RollCallProps = {
    * com gravação confirmada depois dele fica com o que ela sabe (o retrato é mais velho).
    */
   renderedAt: number;
+  /** Última mudança da aula no banco (SessionRoll: changedAt): a marcação de antes dela não sai sozinha. */
+  changedAt: string;
   /** Status da aula no último retrato do banco (cancelada: lista simples, sem contagens). */
   status: SessionStatus;
   /** Registrar e corrigir marcações, incluir e remover avulso (canEditSession). */
@@ -196,6 +239,7 @@ export function RollCall({
   endsAt,
   endTime,
   renderedAt,
+  changedAt,
   status,
   canEdit,
   canClose,
@@ -219,9 +263,14 @@ export function RollCall({
     () => ({ main, onLeave, dropIns, others }),
     [main, onLeave, dropIns, others],
   );
+  // Academia suspensa ou encerrada (09a): nada pode ser gravado.
+  const readOnly = useAcademyReadOnly();
+  const canSend = canEdit && !readOnly;
   const cancelled = status === "cancelled";
+  const closed = status === "closed";
+  const page = { renderedAt, cancelled, closed, canSend, changedAt };
   // O que a tela mostra antes de a chamada entrar na memória da aba (servidor e hidratação).
-  const [initial] = useState(() => initRollState(groups, { renderedAt, cancelled }));
+  const [initial] = useState(() => initRollState(groups, page));
   const state = useSyncExternalStore(
     rollStore.subscribe,
     () => rollStore.getState(sessionId) ?? initial,
@@ -231,15 +280,34 @@ export function RollCall({
     (event: RollEvent) => rollStore.dispatch(sessionId, event),
     [sessionId],
   );
+  /**
+   * Muda a chamada sem ninguém ter tocado nela. Se as linhas andam, o toque seguinte pode ser de antes disso:
+   * fica guardado onde cada botão estava (a tela só muda depois daqui).
+   */
+  const moving = useCallback(
+    (change: () => void) => {
+      const layout = () => rowsLayout(rollStore.getState(sessionId) ?? initial);
+      const before = layout();
+      change();
+      if (layout() !== before) touches.jump(markSpots());
+    },
+    [sessionId, initial],
+  );
+  const move = useCallback((event: RollEvent) => moving(() => dispatch(event)), [moving, dispatch]);
   const changed = useRef(false);
   /** Quantos envios esta tela já pôs na fila: a leitura do banco cruzada com um deles não vale. */
   const sends = useRef(0);
 
+  /** Como a tela está agora, para o que responde depois. */
+  const live = useRef({ locked: false, status, canSend, savingToClose: false, router });
+  /** As leituras de tempos em tempos (watchRoll). */
+  const watching = useRef<RollWatch | null>(null);
+
   // O que a abertura lê sem reabrir a chamada quando muda: reabrir a cada retrato novo
   // reconstruiria o estado à toa (o retrato novo entra pelo "rebase" abaixo).
-  const opening = useRef({ groups, renderedAt, cancelled, title, startTime, endTime });
+  const opening = useRef({ groups, page, title, startTime, endTime });
   useLayoutEffect(() => {
-    opening.current = { groups, renderedAt, cancelled, title, startTime, endTime };
+    opening.current = { groups, page, title, startTime, endTime };
   });
 
   // A chamada entra na memória da aba ao montar, antes de qualquer toque, e sai ao desmontar
@@ -248,52 +316,107 @@ export function RollCall({
   // que ficou na aba (gravação a caminho, falha, gravação confirmada depois deste retrato) se
   // reconstrói sobre ele. Cada marcação vai ao servidor pelo caminho próprio da chamada (postMarks:
   // fora da fila de Server Actions do Next), com o usuário da chamada, o id da aba e o seq: com a
-  // sessão de outro usuário na aba, o servidor recusa. O relógio da aba no banco
-  // (attendanceTabClockAction) deixa o seq das marcações novas acima do que o banco já aplicou.
+  // sessão de outro usuário na aba, o servidor recusa. O relógio da aba no banco (tabClock) deixa o seq das
+  // marcações novas acima do que o banco já aplicou. Ele também vem por um pedido com corte: nenhuma
+  // Server Action sai sozinha ao abrir a chamada, porque a presa seguraria as que a pessoa pedir depois.
   useLayoutEffect(() => {
     const atOpen = opening.current;
-    rollStore.open(sessionId, {
-      label: {
-        userId,
-        slug,
-        href: rollPath(slug, sessionId),
-        title: atOpen.title,
-        startTime: atOpen.startTime,
-        endTime: atOpen.endTime,
-      },
-      initial,
-      groups: atOpen.groups,
-      renderedAt: atOpen.renderedAt,
-      cancelled: atOpen.cancelled,
-      send: (entries) => postMarks(slug, sessionId, userId, entries),
-      tabClock: async (tabId) => {
-        const clock = await attendanceTabClockAction(slug, sessionId, tabId);
-        return clock.ok ? Math.max(0, ...Object.values(clock.clock)) : null;
-      },
-    });
-    return () => rollStore.close(sessionId);
-  }, [userId, slug, sessionId, initial]);
+    let onScreen = true;
+    touches.reset();
+    /** Uma leitura com corte, fora das de tempos em tempos (watchRoll). */
+    const read = async (tabId: string) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ROLL_REFRESH_TIMEOUT_MS);
+      try {
+        return await fetchRollSnapshot(slug, sessionId, userId, controller.signal, tabId);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const readForQueue = async (tabId: string) => {
+      const snapshot = await read(tabId);
+      if (typeof snapshot === "string") return snapshot;
+      const { groups, renderedAt, status: now, changedAt, clock } = snapshot;
+      if (onScreen) {
+        // Fechada, cancelada ou reaberta em outro aparelho: a página inteira se atualiza.
+        if (now !== live.current.status) live.current.router.refresh();
+        // Há internet: o que já estava parado também pode sair, e não espera a próxima leitura.
+        const roll = rollStore.getState(sessionId);
+        if (roll && needsReading(roll)) {
+          void rollStore.idle(sessionId).then(() => watching.current?.check());
+        }
+      }
+      const [cancelled, closed] = [now === "cancelled", now === "closed"];
+      return { groups, renderedAt, cancelled, closed, changedAt, clock };
+    };
+    const tabClock = async (tabId: string) => {
+      const snapshot = await read(tabId);
+      if (typeof snapshot === "string" || !snapshot.clock) return null;
+      return Math.max(0, ...Object.values(snapshot.clock));
+    };
+    // Ao recarregar, a lista já estava à vista, e o que a aba guardou pode empurrá-la.
+    moving(() =>
+      rollStore.open(sessionId, {
+        label: {
+          userId,
+          slug,
+          href: rollPath(slug, sessionId),
+          title: atOpen.title,
+          startTime: atOpen.startTime,
+          endTime: atOpen.endTime,
+        },
+        initial,
+        groups: atOpen.groups,
+        ...atOpen.page,
+        send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
+        read: readForQueue,
+        tabClock,
+      }),
+    );
+    return () => {
+      onScreen = false;
+      rollStore.close(sessionId);
+    };
+  }, [userId, slug, sessionId, initial, moving]);
 
   // Retrato novo do banco (fechar, cancelar, outro aparelho, revalidação): a chamada se reconstrói
-  // com ele, antes de a tela ser pintada.
+  // com ele, antes de a tela ser pintada. Se a lista de alunos é outra, ela espera a da tela parar (`hold`).
   const seenGroups = useRef(groups);
   useLayoutEffect(() => {
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
-    dispatch({ type: "rebase", groups, renderedAt, cancelled });
-  }, [groups, renderedAt, cancelled, dispatch]);
+    const snapshot = { groups, renderedAt, cancelled, closed, canSend, changedAt };
+    move({ type: "rebase", ...snapshot, hold: true });
+  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, move]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
-  // teclado ou leitor de tela continua no mesmo ponto da lista).
+  // teclado ou leitor de tela continua no mesmo ponto da lista). Sem rolar: a resposta pode ter
+  // demorado, a pessoa já está noutro ponto da lista, e o próximo toque cairia noutro aluno.
   const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  /**
+   * O botão com o foco é de um aviso que vai sair sem ninguém tocar nele: o foco vai para a marcação do
+   * aluno ("Tentar todas": a do primeiro).
+   */
+  const keepFocus = useCallback(() => {
+    const roll = rollStore.getState(sessionId);
+    const target = document.activeElement?.closest<HTMLElement>("[data-retry]")?.dataset.retry;
+    if (!roll || !target) return;
+    const row = noticeRows(roll).find((row) =>
+      target === "all" ? noticeOf(row)?.system !== "changed" : row.studentId === target,
+    );
+    if (row) focusNext.current = () => rowControl(row, noticeOf(row)?.status ?? null);
+  }, [sessionId]);
   useLayoutEffect(() => {
+    // O aviso que terminou some da vista (data-over), e o botão dele não segura mais o foco.
+    const over = document.activeElement?.closest("[data-over]");
+    if (over) keepFocus();
     const find = focusNext.current;
     if (!find) return;
     focusNext.current = null;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
-    find()?.focus();
+    if (active && active !== document.body && !over) return;
+    find()?.focus({ preventScroll: true });
   });
   const markAllDoneRef = useRef<HTMLParagraphElement>(null);
   const clearStatusRef = useRef<HTMLParagraphElement>(null);
@@ -302,22 +425,32 @@ export function RollCall({
   // do fechamento de antes ("2 faltas registradas…") deixa de valer e não volta mais: ao voltar,
   // ele puxaria o foco no meio dos toques.
   const [undone, setUndone] = useState<{ groups: RollGroupsInput; close: unknown } | null>(null);
+  /** O "Tentar de novo" (o aluno) ou "Tentar todas" ("all") que lê o banco agora, ou que não conseguiu. */
+  const [retrying, setRetrying] = useState<{ target: string; status: RetryStatus } | null>(null);
+  const retryStatus = (target: string) => (retrying?.target === target ? retrying.status : "idle");
+  /** "Fechar chamada" tocado: a tela ainda está mandando o que falta. */
+  const [savingToClose, setSavingToClose] = useState(false);
+  /** O último toque não contou (dropStrayTap). `low`: ele foi na metade de baixo da tela. */
+  const [dropped, setDropped] = useState<{ low: boolean } | null>(null);
+  useEffect(() => {
+    if (!dropped) return;
+    const timer = setTimeout(() => setDropped(null), TAP_AGAIN_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [dropped]);
   // A recusa de "Cancelar aula" que já ficou para trás: a pessoa mexeu na chamada depois dela.
   const [pastCancel, setPastCancel] = useState<ActionState<undefined> | null>(null);
-  // Academia suspensa ou encerrada (09a): nada pode ser gravado.
-  const readOnly = useAcademyReadOnly();
 
   // Fechando, cancelando ou reabrindo: nada de toque novo, que chegaria ao banco depois.
   const locked = close.pending || cancel.pending || reopen.pending;
+  useLayoutEffect(() => {
+    live.current = { locked, status, canSend, savingToClose, router };
+  });
   const counts = rollCounts(state);
   const sync = rollSync(state);
   const unmarked = unmarkedMainIds(state);
   const failures = failureSummary(state);
-  // Uma requisição passou do tempo-limite, continua no ar e ainda pode ser gravada: fechar,
-  // cancelar, trocar o professor e buscar avulso esperam por ela, com o motivo à vista. As
-  // marcações seguintes não esperam (o banco ignora a mais velha da aba que chegar depois).
-  const hung = hungRows(state);
-  const waitingOnHung = hung.length > 0;
+  /** As falhas que o quadro acima da lista mostra: as de aviso aberto. */
+  const notices = failureSummary(state, true);
 
   // "Salvo" some um pouco depois da última gravação confirmada.
   const hasSaved = Object.values(state.rows).some((row) => row.sync === "saved");
@@ -327,6 +460,27 @@ export function RollCall({
     const timer = setTimeout(() => dispatch({ type: "settleSaved" }), SAVED_VISIBLE_MS);
     return () => clearTimeout(timer);
   }, [hasSaved, savedVersion, dispatch]);
+
+  useEffect(() => {
+    window.addEventListener("scroll", touches.scrolled, { passive: true });
+    return () => window.removeEventListener("scroll", touches.scrolled);
+  }, []);
+  // Quando a lista para, os avisos que chegaram abrem, os que terminaram devolvem o lugar, e os alunos novos
+  // entram (e os que saíram, saem). Antes disso, as linhas andariam debaixo do dedo de quem segue marcando, e o
+  // toque cairia noutro aluno.
+  const held = heldForCalm(state);
+  useLayoutEffect(() => {
+    if (held === null) return;
+    const arrived = held === "" ? Number.NEGATIVE_INFINITY : performance.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = () => {
+      const wait = touches.settlesIn(arrived);
+      if (wait > 0) timer = setTimeout(release, wait);
+      else move({ type: "releasePlaces" });
+    };
+    release();
+    return () => clearTimeout(timer);
+  }, [held, move]);
 
   // Leitor de tela: um anúncio que junta os resultados, sem um aviso por toque.
   const toAnnounce = hasUnannounced(state);
@@ -359,45 +513,91 @@ export function RollCall({
   // chamada aberta à vista, de tempos em tempos, a tela busca o que o banco tem e mostra (o mesmo
   // "rebase" do retrato da página). Só com nada a caminho, e a leitura cruzada com um toque é jogada
   // fora: a marcação da pessoa nunca some. Aula fechada, cancelada ou reaberta em outro aparelho: a
-  // página inteira se atualiza (a leitura acabou de mostrar que há conexão).
-  const live = useRef({ locked, status });
-  useLayoutEffect(() => {
-    live.current = { locked, status };
-  });
+  // página inteira se atualiza (a leitura acabou de mostrar que há conexão). Depois da leitura que
+  // vale, sai sozinho o que ficou sem resposta (rollStore.resend).
   const rollOpen = status === "open";
-  const checkNow = useRef<() => void>(() => {});
   useEffect(() => {
     const quiet = () => {
       const roll = rollStore.getState(sessionId);
       return roll && !live.current.locked && rollIsQuiet(roll) ? roll : null;
     };
-    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido.
-    const stale = (quiet()?.snapshotAt ?? 0) > opening.current.renderedAt;
     const watch = watchRoll(
       async (signal) => {
-        if (!quiet()) return;
+        const asking = quiet();
+        if (!asking) return "crossed";
         const before = sends.current;
-        const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal);
+        const started = performance.now();
+        const tabId = needsTabClock(asking) ? rollStore.tabId(sessionId) : null;
+        const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
+        if (typeof snapshot === "string") {
+          move({ type: "denied", reason: snapshot });
+          return "denied";
+        }
         const roll = quiet();
-        if (signal.aborted || !snapshot || !roll || sends.current !== before) return;
-        if (snapshot.renderedAt <= roll.snapshotAt) return;
+        if (signal.aborted || !roll || sends.current !== before) return "crossed";
+        if (snapshot.renderedAt <= roll.snapshotAt) return "crossed";
         if (snapshot.status !== live.current.status) {
           router.refresh();
-          return;
+          return "refreshing";
         }
-        const { groups: fresh, renderedAt: readAt } = snapshot;
-        dispatch({
+        // A pessoa voltou à lista: o que a leitura diz das linhas com aviso muda a altura delas, e o
+        // toque seguinte cairia noutro aluno. Lê de novo quando a lista parar. Quem espera para fechar a
+        // chamada não está marcando: os toques dela não adiam nada.
+        if (rollSync(roll).failed > 0 && touches.since(started) && !live.current.savingToClose) {
+          return "crossed";
+        }
+        keepFocus();
+        move({
           type: "rebase",
-          groups: fresh,
-          renderedAt: readAt,
+          groups: snapshot.groups,
+          renderedAt: snapshot.renderedAt,
           cancelled: snapshot.status === "cancelled",
+          closed: snapshot.status === "closed",
+          canSend: live.current.canSend,
+          changedAt: snapshot.changedAt,
+          clock: snapshot.clock,
+          // Quem fecha a chamada precisa da lista de agora: a confirmação diz quem ainda leva falta.
+          hold: !live.current.savingToClose,
         });
+        setRetrying((now) => (now?.status === "unreachable" ? null : now));
+        return "shown";
       },
-      { everyMs: rollOpen ? ROLL_REFRESH_MS : null, now: stale },
+      {
+        everyMs: rollOpen ? ROLL_REFRESH_MS : null,
+        parked: {
+          waiting: () => {
+            const roll = rollStore.getState(sessionId);
+            return roll !== null && needsReading(roll);
+          },
+          calmIn: touches.calmIn,
+          send: () => {
+            if (!quiet() || rollStore.resend(sessionId) === 0) return;
+            changed.current = true;
+            sends.current += 1;
+          },
+        },
+      },
     );
-    checkNow.current = watch.check;
+    watching.current = watch;
+    // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido, e só
+    // uma leitura diz se dá para mandar a marcação parada: a tela não espera a próxima.
+    const opened = rollStore.getState(sessionId);
+    if (opened && (opened.snapshotAt > opening.current.page.renderedAt || needsReading(opened))) {
+      void rollStore.idle(sessionId).then(watch.check);
+    }
     return watch.stop;
-  }, [router, slug, sessionId, userId, rollOpen, dispatch]);
+  }, [router, slug, sessionId, userId, rollOpen, move, keepFocus]);
+
+  // Só uma leitura resolve, e a tela não espera a próxima: o aluno mudou com a marcação dele na fila, e ela voltou
+  // sem sair; ou a mandada de novo foi aceita, mas o banco pode tê-la ignorado (a primeira tinha chegado, e outra
+  // pessoa mudou o aluno depois). Com a fila andando, a leitura cruzaria com um envio e não valeria.
+  const asks = Object.values(state.rows)
+    .filter((row) => stillGoing(state, row) || (row.sync === "saved" && isUnsure(row)))
+    .map((row) => row.studentId)
+    .join();
+  useEffect(() => {
+    if (asks) void rollStore.idle(sessionId).then(() => watching.current?.check());
+  }, [asks, sessionId]);
 
   /**
    * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem
@@ -413,13 +613,15 @@ export function RollCall({
     );
   }
 
-  function submit(entries: readonly MarkEntry[]) {
+  /** `waited`: não é a resposta na hora a um toque na linha, e o aviso dela guarda o lugar. */
+  function submit(entries: readonly MarkEntry[], waited = false) {
     if (entries.length === 0) return;
     const request = rollStore.nextRequest();
     dispatch({
       type: "request",
       request,
       entries: entries.map(({ studentId, status }) => ({ studentId, status })),
+      keepPlace: waited,
     });
     send(entries, request);
   }
@@ -444,7 +646,7 @@ export function RollCall({
         return;
       case "none":
         // Tocou no que a tela já mostra: se outro aparelho mudou, a tela mostra o valor do banco já.
-        checkNow.current();
+        watching.current?.check();
         return;
     }
   }
@@ -465,32 +667,133 @@ export function RollCall({
     }
   }
 
-  function handleRetry(studentId: string) {
-    const row = editableRow(studentId);
-    // Com a requisição da linha ainda no ar, o resultado dela decide (ela ainda pode ser gravada).
-    if (!row?.failure || hasLiveHung(row)) return;
-    const entry = retryEntry(row);
-    if (!entry) return;
-    focusNext.current = () => rowControl(row, entry.status);
-    // A mesma marcação, com o mesmo seq: se a primeira chegou ao banco, esta não muda nada.
-    submit([entry]);
+  /** Um botão lê o banco. Se a pessoa volta à lista depois dele, a leitura espera a lista parar. */
+  function readNow(attempts?: number) {
+    const asked = performance.now();
+    return readWhenIdle(
+      async () => watching.current?.read() ?? "unreachable",
+      async () => {
+        await rollStore.idle(sessionId);
+        if (touches.since(asked) && !live.current.savingToClose) await touches.calm();
+      },
+      { attempts, wasSlow: () => watching.current?.wasSlow() ?? false },
+    );
   }
 
-  function retryAll() {
+  // Desde quando cada linha pergunta, à vista, o que fazer com o aluno que outra pessoa mudou.
+  const askedAt = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const row of Object.values(state.rows)) {
+      const asks = row.failure?.system === "changed" && !noticeWaits(row);
+      if (!asks) askedAt.current.delete(row.studentId);
+      else if (!askedAt.current.has(row.studentId)) {
+        askedAt.current.set(row.studentId, performance.now());
+      }
+    }
+  }, [state.rows]);
+
+  /**
+   * "Tentar de novo" (o aluno) e "Tentar todas" ("all") leem o banco antes, para não passar por cima do
+   * que outra pessoa marcou: o aluno que ela mudou fica de fora, e a linha dele pergunta. O toque que
+   * responde à pergunta (QUESTION_READ_MS) manda na hora. Sem a leitura (sem resposta, a sessão acabou,
+   * a chamada foi fechada agora), nada sai, e a tela diz por quê.
+   */
+  async function retry(target: string) {
     if (!canEdit || locked) return;
-    const [first] = retriableRows(state);
-    if (!first) return;
-    const status = first.failure?.status ?? null;
-    focusNext.current = () => rowControl(first, status);
-    submit(retryEntries(state));
+    const asking = state.rows[target];
+    if (asking && answersQuestion(askedAt.current.get(target))) {
+      resend([asking]);
+      return;
+    }
+    setRetrying({ target, status: "reading" });
+    const result = await readNow(RETRY_ATTEMPTS);
+    setRetrying(result === "unreachable" ? { target, status: result } : null);
+    const roll = rollStore.getState(sessionId);
+    if (result !== "shown" || !roll || live.current.locked) return;
+    resend(
+      retryAllRows(roll).filter((row) => target === "all" || row.studentId === target),
+      true,
+    );
   }
 
+  /** Manda de novo as marcações destas linhas. `waited`: depois de ler o banco (submit). */
+  function resend(rows: readonly RollRow[], waited = false) {
+    const [first] = rows;
+    if (first) focusNext.current = () => rowControl(first, first.failure?.status ?? null);
+    submit(
+      rows.flatMap((row) => retryEntry(row) ?? []),
+      waited,
+    );
+  }
+
+  /**
+   * "Fechar chamada" tocado, e também "Confirmar e fechar": a tela lê o banco e manda antes o que ficou
+   * parado, menos os alunos que outra pessoa mudou. Sem isso, quem treinou levaria falta por uma marcação
+   * que ainda não chegou. O que não der continua no aviso da confirmação, e volta aqui o porquê (null: não
+   * falta nada do que a tela pode salvar). `told`: os alunos de quem a confirmação já disse que a marcação ficou de
+   * fora. A que ficou sem a pessoa saber também segura.
+   */
+  async function saveBeforeClosing(told: ReadonlySet<string>): Promise<CloseHeld | null> {
+    // O toque foi no rodapé: o que esperava a lista parar entra já, e a confirmação conta com isso.
+    dispatch({ type: "releasePlaces" });
+    const roll = () => rollStore.getState(sessionId) ?? initial;
+    if (savingToClose) return "unanswered";
+    if (rollIsQuiet(roll()) && !needsReading(roll())) return null;
+    setSavingToClose(true);
+    await rollStore.idle(sessionId);
+    let held: CloseHeld | null = null;
+    if (needsReading(roll())) {
+      const read = await readNow(RETRY_ATTEMPTS);
+      if (read === "unreachable" || read === "crossed") held = "unanswered";
+      if (read === "denied") held = roll().denied ?? "unanswered";
+      if (read === "shown" && !live.current.locked) {
+        submit(
+          rowsToResend(roll(), true).flatMap((row) => retryEntry(row) ?? []),
+          true,
+        );
+        // As que "Tentar todas" acabou de mandar também contam.
+        const sent = Object.values(roll().rows).filter((row) => row.sync === "pending");
+        await rollStore.idle(sessionId);
+        const news = failedRows(roll()).some(({ studentId }) => !told.has(studentId));
+        if (news || sent.some(({ studentId }) => roll().rows[studentId]?.sync === "failed")) {
+          held = "refused";
+        }
+      }
+    }
+    setSavingToClose(false);
+    return held;
+  }
+
+  /** O que a confirmação aberta diz agora. Com "refused", a pessoa já leu o que falta: o toque seguinte fecha assim mesmo. */
+  const lastHeld = useRef<CloseHeld | null>(null);
+  function openClosing() {
+    lastHeld.current = null;
+    void saveBeforeClosing(new Set());
+  }
+  /**
+   * "Confirmar e fechar" com marcação parada: a internet pode ter voltado depois de a confirmação abrir, e a
+   * tela tenta de novo antes. Devolve por que não dá para fechar (null: dá). Sem resposta, nunca dá: o
+   * fechamento sairia pela mesma internet, e, chegando com o sinal voltando, daria falta a quem treinou. Com a
+   * leitura negada também não: a marcação não entra, e a falta ficaria no lugar dela.
+   */
+  async function saveToClose(): Promise<CloseHeld | null> {
+    const last = lastHeld.current;
+    // "Sem resposta do servidor" não diz que o mestre mudou o aluno enquanto isso, e a marcação dele espera a pessoa.
+    const told = last === null || last === "refused" ? explainedIds(state) : new Set<string>();
+    const held = await saveBeforeClosing(told);
+    if (held === "refused" && last === "refused") return null;
+    lastHeld.current = held;
+    return held;
+  }
+
+  /**
+   * "Marcar todos presentes" mexe na lista inteira de uma vez. A tela marca já, e as marcações só saem depois de uma
+   * leitura (`all`): quem outra pessoa marcou desde a última fica como está.
+   */
   function markAllPresent() {
-    if (!canEdit || locked) return;
-    const ids = unmarkedMainIds(state);
-    if (ids.length === 0) return;
+    if (!canEdit || locked || unmarked.length === 0) return;
     focusNext.current = () => markAllDoneRef.current;
-    submit(ids.map((studentId) => ({ studentId, status: "present" as const })));
+    submit(unmarked.map((studentId) => ({ studentId, status: "present", all: true })));
   }
 
   /**
@@ -517,6 +820,12 @@ export function RollCall({
     focusNext.current = () =>
       document.getElementById(GROUP_TITLE_IDS[group]) ??
       document.getElementById(GROUP_TITLE_IDS.main);
+  }
+
+  /** "Entendi", no aviso de quem saiu da lista. O botão sai da tela, e o foco fica na lista. */
+  function dismissLost() {
+    focusNext.current = () => document.getElementById(GROUP_TITLE_IDS.main);
+    dispatch({ type: "dismissLost" });
   }
 
   function addDropIn(student: DropInCandidate) {
@@ -576,13 +885,44 @@ export function RollCall({
         editable={canEdit}
         disabled={locked}
         showNoMark={!cancelled}
-        showFailureReason={!failures?.sharedMessage}
+        // O aluno que outra pessoa mudou pergunta na própria linha, mesmo com o motivo comum acima.
+        reason={
+          !notices?.sharedMessage || noticeOf(row)?.system === "changed"
+            ? failureReason(state, row)
+            : null
+        }
+        going={stillGoing(state, row)}
+        retry={retryStatus(row.studentId)}
         onMark={handleMark}
         onRemoveDropIn={handleRemoveDropIn}
-        onRetry={handleRetry}
+        onRetry={retry}
         onFocusLost={handleRowFocusLost}
       />
     ));
+
+  const isWaiting = ({ target }: SyntheticEvent) =>
+    target instanceof Element && target.closest('[aria-busy="true"]') !== null;
+  const noteTouch = (event: SyntheticEvent) => touches.note(isWaiting(event));
+  const pressTouch = (event: SyntheticEvent) => touches.press(isWaiting(event));
+  const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
+  /**
+   * O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno, ou em botão nenhum: ele não
+   * conta, e a tela diz isso até o toque seguinte. Em outro controle ("Tentar todas", um link), ele vale: não
+   * marca ninguém.
+   */
+  const dropStrayTap = (event: MouseEvent) => {
+    const { target, detail, clientX, clientY } = event;
+    const control = target instanceof Element ? target.closest(CONTROLS) : null;
+    const button = control?.matches(MARK_BUTTONS) ? control : null;
+    // detail 0: teclado e leitor de tela, que não erram de linha.
+    if (detail === 0 || control !== button || !touches.strays(button, clientX, clientY)) {
+      setDropped(null);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setDropped({ low: clientY > window.innerHeight / 2 });
+  };
 
   // Celular: dados da aula, a chamada e, no fim, o destaque (o topo da tela fica para os alunos).
   // Computador largo: dados da aula e destaque à esquerda; a chamada à direita, nas duas linhas.
@@ -592,7 +932,16 @@ export function RollCall({
         <div className="grid min-w-0 gap-3 sm:gap-4 lg:col-start-1 lg:row-start-1">{aside}</div>
       ) : null}
 
-      <div className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <div
+        className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        onClickCapture={dropStrayTap}
+        onPointerDownCapture={pressTouch}
+        onKeyDownCapture={noteTouch}
+        onWheelCapture={noteTouch}
+        onTouchStartCapture={holdTouch}
+        onTouchEndCapture={holdTouch}
+        onTouchCancelCapture={holdTouch}
+      >
         {/* No topo, logo depois do aviso de que a aula foi cancelada; reaberta, o resultado entra
             no lugar do botão. */}
         {cancelled && canReopen ? (
@@ -605,13 +954,16 @@ export function RollCall({
         {/* Aula cancelada não aconteceu: sem contagens nem "Sem marcação", só a lista. */}
         {cancelled ? null : <RollCountsBar counts={counts} />}
 
-        {failures ? (
+        <LostMarks marks={state.lost} onDismiss={dismissLost} />
+
+        {notices ? (
           <RollFailureSummary
-            failures={failures}
+            failures={notices}
             canEdit={canEdit}
             disabled={locked}
             signInHref={`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}`}
-            onRetryAll={retryAll}
+            retryAll={retryStatus("all")}
+            onRetry={retry}
           />
         ) : null}
 
@@ -634,6 +986,7 @@ export function RollCall({
                 <Button
                   type="button"
                   className="h-12 w-full px-4 sm:w-auto"
+                  data-marks
                   disabled={locked}
                   onClick={markAllPresent}
                 >
@@ -703,7 +1056,6 @@ export function RollCall({
                 sessionId={sessionId}
                 exclude={new Set(Object.keys(state.rows))}
                 disabled={locked}
-                blockedReason={waitingOnHung ? hungWaitText(hung.length, "search") : null}
                 onAdd={addDropIn}
               />
             ) : null}
@@ -742,23 +1094,26 @@ export function RollCall({
               Ações da aula
             </h2>
             {closeResult ? <ResultMessage state={close.state} /> : null}
+            {/* Fechou com marcação parada: quem treinou pode ter levado falta, e o resultado não fica só no verde. */}
+            {closeResult && failures && !failures.over ? (
+              <UnsavedText>{closeFailureText(failures)}</UnsavedText>
+            ) : null}
             {cancelResult || cancelRefused ? <ResultMessage state={cancelState} /> : null}
-            {canClose ? (
+            {canClose && !closeResult ? (
               <CloseRollControl
                 action={close.action}
                 state={close.state}
                 disabled={locked}
-                pendingSaves={sync.pending}
-                hungSaves={hung.length}
-                failureText={
-                  failures ? unsavedText(failures.count - sync.unsure, sync.unsure) : null
-                }
-                retriableSaves={failures?.retriable ?? 0}
+                saving={savingToClose || sync.pending > 0}
+                failures={failures && !failures.over ? failures : null}
+                waitingText={waitingSignalText(state)}
                 listSize={mainRows.length}
                 unmarked={counts.unmarked}
                 hasOnLeave={onLeaveRows.length > 0}
                 endsAt={endsAt}
                 endTime={endTime}
+                onOpen={openClosing}
+                onConfirm={needsReading(state) ? saveToClose : null}
               />
             ) : null}
             {cleared ? <ClearStatusLine ref={clearStatusRef} status={cleared} /> : null}
@@ -790,6 +1145,8 @@ export function RollCall({
           className="lg:col-start-1 lg:row-start-2 lg:self-start"
         />
       ) : null}
+
+      {dropped ? <TapAgain atTop={dropped.low} /> : null}
 
       <p role="status" className="sr-only">
         {announcement.text}
@@ -880,9 +1237,12 @@ function ResultMessage({ state }: { state: ActionState<unknown> }) {
 function BackButton({
   onClick,
   buttonRef,
+  describedBy,
 }: {
   onClick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** A pergunta, quando é este botão que recebe o foco porque o de confirmar está parado. */
+  describedBy?: string;
 }) {
   const { pending } = useFormStatus();
   return (
@@ -891,6 +1251,7 @@ function BackButton({
       type="button"
       variant="ghost"
       className="h-11 px-4"
+      aria-describedby={describedBy}
       disabled={pending}
       onClick={onClick}
     >
@@ -899,34 +1260,45 @@ function BackButton({
   );
 }
 
+/** O que não foi salvo, na confirmação de fechar e junto do resultado dela. */
+function UnsavedText({ ref, children }: { ref?: Ref<HTMLParagraphElement>; children: ReactNode }) {
+  return (
+    <p
+      ref={ref}
+      tabIndex={-1}
+      className="text-destructive flex items-start gap-1.5 rounded-lg text-sm"
+    >
+      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {children}
+    </p>
+  );
+}
+
 function CloseRollControl({
   action,
   state,
   disabled,
-  pendingSaves,
-  hungSaves,
-  failureText,
-  retriableSaves,
+  saving,
+  failures,
+  waitingText,
   listSize,
   unmarked,
   hasOnLeave,
   endsAt,
   endTime,
+  onOpen,
+  onConfirm,
 }: {
   action: (formData: FormData) => void;
   /** Resultado do último envio: o erro aparece no formulário (o sucesso, no rodapé). */
   state: ActionState<{ absences: number }>;
   disabled: boolean;
-  pendingSaves: number;
-  /**
-   * Marcações com a requisição no ar depois do tempo-limite: fechar agora entraria na fila de
-   * Server Actions do Next atrás dela, com a chamada travada em "Fechando…" sem volta.
-   */
-  hungSaves: number;
-  /** "1 marcação não foi salva." / "1 marcação está sem confirmação." (null: nada falhou). */
-  failureText: string | null;
-  /** Quantas falhas "Tentar de novo" ou "Tentar todas" resolvem agora. */
-  retriableSaves: number;
+  /** Há marcação a caminho, ou a tela ainda vai mandar as que ficaram paradas. */
+  saving: boolean;
+  /** O que não foi salvo (closeFailureText; null: nada falhou). */
+  failures: Parameters<typeof closeFailureText>[0] | null;
+  /** As marcações que saem sozinhas quando o sinal voltar (waitingSignalText; vazio: nenhuma). */
+  waitingText: string;
   /** Alunos da lista principal (0: ninguém leva falta). */
   listSize: number;
   unmarked: number;
@@ -934,6 +1306,13 @@ function CloseRollControl({
   /** Fim da aula (instante ISO) e a hora dele no fuso da academia. */
   endsAt: string;
   endTime: string;
+  /** "Fechar chamada" tocado: a confirmação abre, e o que ficou parado sai antes. */
+  onOpen: () => void;
+  /**
+   * "Confirmar e fechar" com marcação parada: tenta salvá-la antes, e devolve por que não dá para fechar
+   * (null: dá). Sem nenhuma parada, é null, e fecha direto.
+   */
+  onConfirm: (() => Promise<CloseHeld | null>) | null;
 }) {
   const [confirming, setConfirming] = useState(false);
   // A aula ainda não tinha terminado quando a pessoa tocou em "Fechar chamada" (só aviso).
@@ -941,17 +1320,49 @@ function CloseRollControl({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
+  const failureRef = useRef<HTMLParagraphElement>(null);
+  /** A tela já tentou salvar o que estava parado: este envio fecha a chamada. */
+  const ready = useRef(false);
+  /** O último "Confirmar e fechar" ficou na confirmação. */
+  const [held, setHeld] = useState<{ why: CloseHeld } | null>(null);
   const descriptionId = useId();
-  const waiting = pendingSaves > 0 || hungSaves > 0;
   const { message, dismiss } = useFormError(state);
   // Academia suspensa ou encerrada (09a): o aviso no lugar de "Fechar chamada".
   const readOnly = useAcademyReadOnly();
+
+  // O botão parou enquanto a tela salvava, e perdeu o foco: ele vai para o que ainda falta.
+  useEffect(() => {
+    if (held) focusReply(failureRef.current);
+  }, [held]);
+
+  async function confirm(event: SyntheticEvent<HTMLFormElement>) {
+    const closes = ready.current || !onConfirm;
+    ready.current = false;
+    if (closes) return;
+    event.preventDefault();
+    const form = event.currentTarget;
+    const why = await onConfirm();
+    // A resposta pode vir antes de o navegador terminar este envio, e ele ignoraria o seguinte, calado: o botão
+    // parecia morto, e o próximo toque fechava sem tentar salvar.
+    await new Promise((resolve) => setTimeout(resolve));
+    // "Voltar" no meio: a confirmação saiu da tela, e nada é fechado.
+    if (!form.isConnected) return;
+    if (why) {
+      setHeld({ why });
+      return;
+    }
+    ready.current = true;
+    form.requestSubmit();
+    ready.current = false;
+  }
 
   function open() {
     const beforeEnd = msUntil(endsAt) > 0;
     flushSync(() => {
       setEarly(beforeEnd);
+      setHeld(null);
       setConfirming(true);
+      onOpen();
     });
     const confirm = confirmRef.current;
     (confirm && !confirm.disabled ? confirm : backRef.current)?.focus();
@@ -966,25 +1377,37 @@ function CloseRollControl({
   }
 
   if (readOnly) return <ReadOnlyNotice />;
+  // Só enquanto ainda falta: o que ficou parado pode ter saído sozinho com a confirmação aberta.
+  const why = onConfirm ? (held?.why ?? null) : null;
+  const unsavedText = failures ? closeFailureText(failures, why) : closeHeldText(why);
   if (!confirming) {
     return (
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="action"
-        className="w-full sm:w-fit"
-        disabled={disabled}
-        onClick={open}
-      >
-        Fechar chamada
-        <ClipboardCheck aria-hidden />
-      </Button>
+      <div className="grid gap-3">
+        {waitingText ? (
+          <p className="flex items-start gap-1.5 text-sm">
+            <Clock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+            {waitingText}
+          </p>
+        ) : null}
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="action"
+          className="w-full sm:w-fit"
+          disabled={disabled}
+          onClick={open}
+        >
+          Fechar chamada
+          <ClipboardCheck aria-hidden />
+        </Button>
+      </div>
     );
   }
 
   return (
     <form
       action={action}
+      onSubmit={confirm}
       className="bg-card shadow-card ring-foreground/[0.06] grid gap-4 rounded-(--radius-card) p-5 ring-1"
     >
       {message}
@@ -1000,40 +1423,30 @@ function CloseRollControl({
             {sessionNotEndedText(endTime)}
           </p>
         ) : null}
-        {hungSaves > 0 ? (
-          <p className="text-muted-foreground flex items-start gap-1.5">
-            <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {hungWaitText(hungSaves, "close")}
-          </p>
-        ) : waiting ? (
-          <p className="text-muted-foreground flex items-start gap-1.5">
-            <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
-            Salvando as últimas marcações. Já dá para fechar quando terminar.
-          </p>
-        ) : null}
-        {failureText ? (
-          <p className="text-destructive flex items-start gap-1.5">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {failureText}
-            {retriableSaves === 1
-              ? " Para salvá-la, toque em Tentar de novo na lista."
-              : retriableSaves > 1
-                ? " Para salvá-las, toque em Tentar todas, acima da lista."
-                : null}
-          </p>
-        ) : null}
+        {/* Falado: com o botão de confirmar parado, o foco está em "Voltar", e isto muda sem ninguém tocar. */}
+        <div role="status">
+          {saving ? (
+            <p className="text-muted-foreground flex items-start gap-1.5">
+              <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+              Salvando as últimas marcações. Já dá para fechar quando terminar.
+            </p>
+          ) : unsavedText ? (
+            <UnsavedText ref={failureRef}>{unsavedText}</UnsavedText>
+          ) : null}
+        </div>
       </div>
+      {!saving && asksToSignIn(why) ? <SignInAgain /> : null}
       <div className="flex flex-wrap gap-2">
         <SubmitButton
           ref={confirmRef}
           pendingLabel="Fechando…"
           aria-describedby={descriptionId}
-          disabled={waiting || disabled}
+          disabled={saving || disabled}
         >
           <ClipboardCheck aria-hidden />
           Confirmar e fechar
         </SubmitButton>
-        <BackButton buttonRef={backRef} onClick={back} />
+        <BackButton buttonRef={backRef} describedBy={descriptionId} onClick={back} />
       </div>
     </form>
   );

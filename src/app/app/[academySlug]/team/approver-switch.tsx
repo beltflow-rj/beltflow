@@ -8,6 +8,9 @@ import { SwitchTrack } from "@/components/ui/switch-track";
 import { setGraduationApproverAction } from "@/features/graduation/actions";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
+/** Na tela estreita (320 px), o texto quebra de linha em vez de alargar o cartão. */
+const SWITCH = "h-auto min-h-11 shrink justify-start gap-3 px-2 py-1 text-left whitespace-normal";
+
 /**
  * Interruptor "Aprova graduações" de um professor ativo (só o dono vê). Ligar pede confirmação;
  * desligar vale na hora. A decisão final é da RPC set_graduation_approver.
@@ -25,7 +28,7 @@ export function ApproverSwitch({
 }) {
   // O valor de destino vai no bind: depois do envio a página é revalidada e o interruptor
   // renasce com o estado novo (e uma ação para o estado seguinte).
-  const [state, action] = useActionState<ActionState, FormData>(
+  const [state, action, pending] = useActionState<ActionState, FormData>(
     settledAction(setGraduationApproverAction.bind(null, slug, membershipId, !approves)),
     initialActionState,
   );
@@ -44,7 +47,7 @@ export function ApproverSwitch({
             aria-checked
             aria-label={`${label}. Desligar para ${memberName}`}
             variant="ghost"
-            className="h-11 justify-start gap-3 px-2"
+            className={SWITCH}
             pendingLabel="Desligando…"
           >
             <SwitchTrack on />
@@ -62,6 +65,7 @@ export function ApproverSwitch({
               type="button"
               variant="ghost"
               className="h-11"
+              disabled={pending}
               onClick={() => setOpenedAt(null)}
             >
               Cancelar
@@ -75,7 +79,7 @@ export function ApproverSwitch({
           aria-checked={false}
           aria-label={`${label}. Ligar para ${memberName}`}
           variant="ghost"
-          className="h-11 justify-start gap-3 px-2"
+          className={SWITCH}
           onClick={() => setOpenedAt(state)}
         >
           <SwitchTrack on={false} />

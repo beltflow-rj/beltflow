@@ -576,7 +576,7 @@ test.describe("P4 — convite do portal: aceite, uso único e revogação", () =
       await page.goto(`/invite/portal/${token}`);
       await expect(
         page.getByText(
-          "Este convite foi cancelado pela academia. Se ainda precisar de acesso, peça um novo.",
+          "Este link não vale mais. Se a academia mandou outro depois, use a mensagem mais nova. Se não mandou, peça um novo.",
         ),
       ).toBeVisible();
       await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);

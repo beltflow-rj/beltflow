@@ -23,7 +23,8 @@ const HOURS_PER_WEEK = 168;
 /** "62,5", "62.5" ou "62,5%" → 62.5; vazio → null. No máximo uma casa: o banco arredondaria em silêncio. */
 const decimal = (max: number, message: string) =>
   z.string().transform((raw, ctx) => {
-    const value = raw.trim().replace(/\s*%$/, "");
+    const text = raw.trim();
+    const value = text.endsWith("%") ? text.slice(0, -1).trimEnd() : text;
     if (value === "") return null;
     const number = /^\d{1,3}(?:[.,]\d)?$/.test(value) ? Number(value.replace(",", ".")) : NaN;
     if (number <= max) return number;

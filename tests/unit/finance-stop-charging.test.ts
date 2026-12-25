@@ -41,6 +41,7 @@ import {
   plusDays,
   plusMonths,
   random,
+  read,
   Refused,
   story,
   studentPlans,
@@ -54,13 +55,15 @@ import {
 // bolsa e mensalidade. Quem confere são as regras do banco, reescritas do SQL em support/finance-story.ts:
 //   I1. depois de cada passo, em qualquer ordem que a tela deixa fazer, sobra exatamente o resto da primeira
 //       leitura; no fim, para quem não paga nada, não sobra aviso nenhum;
+//       "Se alguém gerar dezembro, cancele a mensalidade dele" é um fato: some só quando alguém o gera, a qualquer
+//       momento, e daí até a mensalidade ser cancelada ela é o primeiro passo;
 //   I2. no fim, nem "Gerar mensalidades" nem "Gerar de novo" alcança o aluno, fora os meses que ele disse que paga;
 //   I3. o formulário e a confirmação que o botão abre não dizem o contrário do aviso;
 //   I4. a tela só nega a cobrança quando nenhum mês, passado ou à frente, ainda sairia se alguém o gerasse;
 //   I5. todo botão citado está na tela, com aquele nome e naquele lugar, e o texto diz de qual plano;
 //   I6. os meses que ele paga não mudam.
-// Fica de fora do I2 só o que nenhum botão resolve, o mês de antes de uma mensalidade que vale, e a cancelada de um
-// mês que já passou num plano em que ninguém mexeu.
+// Fica de fora do I2 só o que nenhum botão resolve (solves), num mês de antes de uma mensalidade que vale, e a
+// cancelada de um mês que já passou num plano em que ninguém mexeu.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) =>
@@ -88,12 +91,7 @@ const { FinanceSection } =
 // ---------------------------------------------------------------- ler
 
 type Step = {
-  button:
-    | "Cancelar mensalidade"
-    | "Encerrar plano"
-    | "Corrigir último dia"
-    | "Anular ligação"
-    | "Gerar e cancelar";
+  button: "Cancelar mensalidade" | "Encerrar plano" | "Corrigir último dia" | "Anular ligação";
   /** O plano, quando o botão está em Planos anteriores e o texto diz de qual. */
   plan?: string;
   until?: string;
@@ -101,7 +99,16 @@ type Step = {
 };
 /** Um jeito de parar: até que mês ele paga (null: nada) e os passos. */
 type Choice = { pays: string | null; steps: Step[] };
-type Reading = { fact: string; next: string; choices: Choice[]; promises: boolean };
+type Reading = {
+  fact: string;
+  next: string;
+  choices: Choice[];
+  promises: boolean;
+  /** "cancele antes a mensalidade de …": o passo de todos os jeitos, também de quem já não tem outro. */
+  before: Step[];
+  /** "Se alguém gerar dezembro de 2026, cancele a mensalidade dele." */
+  later: string | null;
+};
 
 const NO_PLAN = "Sem plano: o aluno não recebe mensalidade.";
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
@@ -115,11 +122,18 @@ const month = (label: string) => {
   return `${year}-${String(MONTH_NAMES.indexOf(name!) + 1).padStart(2, "0")}-01`;
 };
 const br = (date: string) => date.split("-").reverse().join("/");
-const plain = (text: NoticeText) =>
-  text.map((part) => (typeof part === "string" ? part : formatCompetence(part.month))).join("");
 
 /** O texto não diz o que fazer, ou diz de um jeito que serve para dois botões. */
 class Unclear extends Error {}
+/** O aviso como se lê. No celular, dois links em linhas seguidas se cobririam. */
+function plain(text: NoticeText): string {
+  const words = text
+    .map((part) => (typeof part === "string" ? part : formatCompetence(part.month)))
+    .join("");
+  if (text.filter((part) => typeof part !== "string").length > 1)
+    throw new Unclear(`dois links: ${words}`);
+  return words;
+}
 const patterns = new Map<string, RegExp>();
 /** As partes do texto inteiro, se ele é assim. */
 function match(pattern: string, text: string): (string | undefined)[] | undefined {
@@ -144,21 +158,35 @@ function command(text: string, above: Step[]): Step[] {
   const until = found && iso(found[0]!);
   if (until && above.at(-1)?.until)
     return above.map((s, i) => (i === above.length - 1 ? { ...s, until } : s));
-  found = match(`cancele a mensalidade de (${MONTH})`, text);
-  if (found) return [{ button: "Cancelar mensalidade", month: month(found[0]!) }];
+  found = match("cancele (a mensalidade|as mensalidades) de (.+)", text);
+  if (found) return toCancel(found[0]!, found[1]!);
   throw new Unclear(text);
 }
 
+/** "a mensalidade de dezembro de 2026", ou "as mensalidades de novembro de 2026 e janeiro de 2027". */
+function toCancel(what: string, list: string): Step[] {
+  const months = list.split(/, | e /);
+  if (months.some((m) => !match(MONTH, m)) || (what === "a mensalidade") !== (months.length === 1))
+    throw new Unclear(list);
+  return months.map((m) => ({ button: "Cancelar mensalidade", month: month(m) }));
+}
+
 /** O que o aviso manda fazer, palavra por palavra. */
-function readNext(text: string): Pick<Reading, "choices" | "promises"> {
+function readNext(whole: string): Pick<Reading, "choices" | "promises" | "before" | "later"> {
+  const fact = match(
+    `(?:(.+\\.) )?Se alguém gerar (${MONTH}), cancele a mensalidade dele\\.`,
+    whole,
+  );
+  const later = fact ? month(fact[1]!) : null;
+  if (fact && !fact[0])
+    return { choices: [{ pays: null, steps: [] }], promises: false, before: [], later };
+  const text = fact?.[0] ?? whole;
   const before = match(
-    `Se ele não vai (?:mais )?pagar, cancele antes a mensalidade de (${MONTH})\\. Depois, se (.+)`,
+    "Se ele não vai (?:mais )?pagar, cancele antes (a mensalidade|as mensalidades) de (.+?)\\. Depois, se (.+)",
     text,
   );
-  const cancel: Step[] = before
-    ? [{ button: "Cancelar mensalidade", month: month(before[0]!) }]
-    : [];
-  const [first, ...others] = (before ? `Se ele ${before[1]}` : text)
+  const cancel = before ? toCancel(before[0]!, before[1]!) : [];
+  const [first, ...others] = (before ? `Se ele ${before[2]}` : text)
     .replace(/\.$/, "")
     .split(". Se vai pagar ");
   const none = match(
@@ -169,10 +197,8 @@ function readNext(text: string): Pick<Reading, "choices" | "promises"> {
   let steps = none[1]!;
   const promises = steps.endsWith(", e nenhuma mensalidade nova sai");
   steps = steps.replace(/, e nenhuma mensalidade nova sai$/, "");
-  const later = match(`(?:(.+), e )?cancele a mensalidade de (${MONTH}) depois de gerar`, steps);
-  if (later) steps = later[0] ?? "";
   const commands = (all: string, above: Step[]) =>
-    all === "" ? [] : all.split(/, e depois | e depois /).flatMap((c) => command(c, above));
+    all.split(/, e depois | e depois /).flatMap((c) => command(c, above));
   const choices: Choice[] = [{ pays: null, steps: commands(steps, []) }];
   for (const other of others) {
     const found = match(`(só|até) (${MONTH}), (.+)`, other);
@@ -184,10 +210,8 @@ function readNext(text: string): Pick<Reading, "choices" | "promises"> {
     // "Só" quando é um mês; o primeiro texto diz de que mês em diante ele não paga nada.
     if ((found[0] === "só") !== (none[0] === found[1])) throw new Unclear(text);
   }
-  if ((none[0] !== undefined) !== others.length > 0) throw new Unclear(text);
   for (const choice of choices) choice.steps.unshift(...cancel);
-  if (later) choices[0]!.steps.push({ button: "Gerar e cancelar", month: month(later[1]!) });
-  return { choices, promises };
+  return { choices, promises, before: cancel, later };
 }
 
 const canVoid = (plan: StudentPlans["history"][number]) =>
@@ -228,10 +252,7 @@ function press(before: World, step: Step): World {
   const { current, history, correct } = page(before);
   const missing = () => new Refused(`não há “${step.button}”`);
   if (step.button === "Cancelar mensalidade") cancelMonth(world, step.month!);
-  else if (step.button === "Gerar e cancelar") {
-    if (!generate(world, step.month!)) throw new Refused("nada a gerar");
-    cancelMonth(world, step.month!);
-  } else if (step.button === "Encerrar plano") {
+  else if (step.button === "Encerrar plano") {
     if (!current) throw missing();
     const form = endPlanForm(current, world.today);
     const day = step.until ?? form.suggested;
@@ -275,20 +296,61 @@ class Problems {
 
 /** Os meses que "Gerar mensalidades" ainda cobraria dele. */
 const due = (world: World) => monthsOf(world).filter((m) => payerOf(world, m));
+/** Em aberto, gerada com ele já parado e depois da de um mês à frente (no mês de hoje, já paga): falta cancelar. */
+const isLate = (world: World, { month: m, status, seq, away }: World["invoices"][number]) =>
+  status === "open" &&
+  away &&
+  world.invoices.some(
+    (i) =>
+      i.month > m &&
+      i.seq < seq &&
+      (m < monthOf(world.today) || ["paid", "partial"].includes(i.status)),
+  );
 /** O último mês com mensalidade que fica: até este, ou a paga do mês que vem. */
 const settled = (world: World) =>
   live(world)
-    .filter((i) => i.month <= world.today || i.status !== "open")
+    .filter((i) => (i.month <= world.today || i.status !== "open") && !isLate(world, i))
     .map((i) => i.month)
     .toSorted()
     .at(-1) ?? "";
+
+/**
+ * Só com os botões "Anular ligação" da tela, em qualquer combinação, o mês sai da conta? Não vale pôr outro mês nela,
+ * nem o de hoje em outro plano: aí o botão troca um mês pelo outro.
+ */
+function solves(world: World, month: string): boolean {
+  const thisMonth = monthOf(world.today);
+  const charged = (w: World) => payerOf(w, month, month === thisMonth) !== null;
+  if (!charged(world)) return false;
+  const buttons = world.links.filter((l) => !l.voided && live(world, l.id).length === 0);
+  return Array.from({ length: 2 ** buttons.length }, (_, bits) => bits).some((bits) => {
+    const after = copy(world);
+    buttons.forEach((l, i) => {
+      if (bits & (1 << i)) voidLink(after, l.id);
+    });
+    if (charged(after)) return false;
+    return due(after).every((m) =>
+      m === thisMonth ? payerOf(world, m)?.id === payerOf(after, m)!.id : due(world).includes(m),
+    );
+  });
+}
+
+/** Do primeiro ao último destes meses, nenhuma mensalidade saiu, nem foi cancelada. */
+const allBetween = (world: World, months: string[]) => {
+  const links = world.links.filter((l) => !l.voided).map((l) => l.id);
+  return !world.invoices.some(
+    (i) => links.includes(i.linkId) && i.month > months[0]! && i.month < months.at(-1)!,
+  );
+};
 
 /** O que o aviso afirma, contra o que a geração faria. */
 function checkFact(world: World, fact: string, problems: Problems) {
   const wrong = (why: string) => problems.add(`o fato é falso: ${why}`, world, fact);
   const thisMonth = monthOf(world.today);
-  // Os meses de antes do último que fica são do passado: o aviso não fala deles.
-  const months = due(world).filter((m) => m > settled(world) || m === thisMonth);
+  // Os meses de antes do último que fica são do passado: o aviso só fala dos que um botão tira da conta.
+  const months = due(world).filter(
+    (m) => m > settled(world) || m === thisMonth || solves(world, m),
+  );
   const open = world.links.find((l) => !l.voided && l.endsOn === null);
   const endless = open !== undefined && amountOf(open) > 0 && !world.archived;
   const text = fact.replace(/^Aluno [a-z]+(?: com plano aberto)?\. /, "");
@@ -318,9 +380,17 @@ function checkFact(world: World, fact: string, problems: Problems) {
   if (found) {
     const [period, label, why] = found;
     const cancelled = why!.startsWith("foi cancelada");
-    if (cancelled ? months.length > 0 : months.at(-1) !== month(label!)) wrong("o mês");
+    if (cancelled ? months.length > 0 : String(months) !== month(label!)) wrong("o mês");
     if (cancelled && !payerOf(world, month(label!), true)) wrong("não há o que gerar de novo");
     checkPeriod(world, period, wrong);
+    return;
+  }
+  const several = `(As|Algumas) mensalidades até (${MONTH}) ainda não saíram: se alguém gerar os meses, ele recebe\\.`;
+  found = match(`(?:O plano (.+?)\\. )?${several}`, text);
+  if (found) {
+    if (months.length < 2 || months.at(-1) !== month(found[2]!)) wrong("até que mês");
+    if ((found[1] === "As") !== allBetween(world, months)) wrong("todas ou algumas");
+    checkPeriod(world, found[0], wrong);
     return;
   }
   // O que cada plano ainda cobra.
@@ -378,10 +448,14 @@ function checkPage(world: World, problems: Problems) {
   if (planNow === NO_PLAN && months.length > 0)
     problems.add("I4 nega a cobrança em Plano atual", world, `sairia ${months}`);
   if (planNow && !reading) {
-    const says = new RegExp(`mensalidade (?:até|de) (${MONTH})`).exec(planNow)?.[1];
+    const says = new RegExp(`mensalidades? (?:até|de) (${MONTH})`).exec(planNow)?.[1];
     const last = [...months, ...live(world).map((i) => i.month)].toSorted().at(-1);
-    if (planNow.includes("ainda não saiu") && month(says!) !== months.at(-1))
+    if (planNow.includes("ainda não saiu") && month(says!) !== String(months))
       problems.add("Plano atual diz o mês errado", world, planNow);
+    if (planNow.includes("não saíram") && (months.length < 2 || month(says!) !== months.at(-1)))
+      problems.add("Plano atual diz até quando errado", world, planNow);
+    if (planNow.includes("não saíram") && planNow.includes(" As ") !== allBetween(world, months))
+      problems.add("Plano atual diz todas, e são algumas", world, planNow);
     if (planNow.includes("recebe mensalidade até") && month(says!) !== last)
       problems.add("Plano atual diz até quando errado", world, planNow);
     if (!says && months.length > 0) problems.add("Plano atual cala o que sai", world, planNow);
@@ -416,10 +490,17 @@ function checkPage(world: World, problems: Problems) {
 /** Segue um jeito de parar, em cada ordem que a tela deixa, e relê depois de cada passo. */
 function follow(start: World, choice: Choice, problems: Problems) {
   const said = () => page(start).reading!.next;
-  const walk = (world: World, left: Step[]) => {
-    if (left.length === 0) {
-      checkEnd(start, world, choice, problems);
-      return;
+  /** `later`: o mês por gerar de que a ficha fala. Alguém o gera entre dois passos, antes ou depois deles. */
+  const walk = (world: World, left: Step[], later: string | null) => {
+    if (left.length === 0) checkEnd(start, world, choice, problems);
+    if (later) {
+      const after = copy(world);
+      generate(after, later);
+      // As que faltam cancelar vêm primeiro, do mês mais antigo ao mais novo.
+      const cancels = left.filter((s) => s.button === "Cancelar mensalidade");
+      const cancel: Step = { button: "Cancelar mensalidade", month: later };
+      const rest = left.filter((s) => !cancels.includes(s));
+      reread(after, [...cancels, cancel, ...rest], null, `relendo, gerado ${later}`);
     }
     left.forEach((step, k) => {
       let after: World;
@@ -432,28 +513,33 @@ function follow(start: World, choice: Choice, problems: Problems) {
         else if (k === 0) problems.add("I5 passo recusado", start, `${said()} => ${error.message}`);
         return;
       }
-      checkPage(after, problems);
       const rest = left.filter((_, i) => i !== k);
-      const again = page(after).reading;
-      const same = again?.choices.find((c) => c.pays === choice.pays);
-      const says = JSON.stringify(same?.steps ?? []);
-      const paysLess = again?.choices.every((c) => (c.pays ?? "") < (choice.pays ?? ""));
-      const ok =
-        rest.length > 0
-          ? says === JSON.stringify(rest)
-          : choice.pays
-            ? !same && (paysLess ?? true)
-            : !again;
-      if (!ok)
-        problems.add(
-          `I1 ${k === 0 ? "relendo" : "fora de ordem"}, ${choice.pays ? "quem paga um mês" : "quem não paga nada"}`,
-          start,
-          `${said()}\n    depois de ${JSON.stringify(step)}: ${again?.next ?? "sem aviso"}`,
-        );
-      walk(after, rest);
+      reread(after, rest, later, `${k === 0 ? "relendo" : "fora de ordem"}, ${step.button}`);
     });
   };
-  walk(start, choice.steps);
+  const reread = (world: World, rest: Step[], later: string | null, when: string) => {
+    checkPage(world, problems);
+    const again = page(world).reading;
+    const same = again?.choices.find((c) => c.pays === choice.pays);
+    const says = JSON.stringify(same?.steps ?? again?.before ?? []);
+    const paysLess = again?.choices.every((c) => (c.pays ?? "") < (choice.pays ?? ""));
+    const ok =
+      rest.length > 0
+        ? says === JSON.stringify(rest)
+        : choice.pays
+          ? !same && (paysLess ?? true)
+          : later
+            ? says === "[]"
+            : !again;
+    if (!ok || (again?.later ?? null) !== later)
+      problems.add(
+        `I1 ${when}, ${choice.pays ? "quem paga um mês" : "quem não paga nada"}`,
+        start,
+        `${said()}\n    e depois: ${again?.next ?? "sem aviso"}`,
+      );
+    walk(world, rest, later);
+  };
+  walk(start, choice.steps, page(start).reading!.later);
 }
 
 /** I2 e I6, com tudo feito. */
@@ -464,12 +550,15 @@ function checkEnd(start: World, end: World, { pays, steps }: Choice, problems: P
     const [before, after] = [start, end].map((w) => w.links.find((l) => l.id === id));
     return before?.endsOn === after?.endsOn;
   };
+  const cancelled = steps.filter((s) => s.button === "Cancelar mensalidade").map((s) => s.month!);
   for (const m of monthsOf(end)) {
     const reaches = [payerOf(end, m)?.id, payerOf(end, m, true)?.id];
     if (pays !== null && m <= pays) {
       const before = [payerOf(start, m)?.id, payerOf(start, m, true)?.id];
-      if (JSON.stringify(reaches) !== JSON.stringify(before))
+      if (JSON.stringify(reaches) !== JSON.stringify(before) && !cancelled.includes(m))
         problems.add("I6 mexeu num mês que ele paga", start, `${m}: ${detail()}`);
+    } else if (solves(end, m)) {
+      problems.add("I2 há botão que tira o mês da conta", start, `${m}: ${detail()}`);
     } else if (m > settled(end)) {
       if (reaches[0]) problems.add("I2 Gerar mensalidades alcança", start, `${m}: ${detail()}`);
       // A cancelada de um mês que já passou, num plano que ficou como estava, já era assunto encerrado.
@@ -478,7 +567,6 @@ function checkEnd(start: World, end: World, { pays, steps }: Choice, problems: P
     }
   }
   // Nenhuma mensalidade some, a não ser a que o texto mandou cancelar.
-  const cancelled = steps.filter((s) => s.button === "Cancelar mensalidade").map((s) => s.month);
   for (const invoice of live(start))
     if (live(end).some((i) => i.id === invoice.id) === cancelled.includes(invoice.month))
       problems.add("I6 mexeu numa mensalidade", start, `${invoice.month}: ${detail()}`);
@@ -488,21 +576,38 @@ function checkEnd(start: World, end: World, { pays, steps }: Choice, problems: P
 
 /** O que o cartão de `competence` mostra (previewInvoiceGeneration). */
 function card(world: World, competence: string) {
-  const invoices = world.invoices.map((i) => ({
-    ...{ id: i.id, subscriptionId: i.linkId, studentId: "a1", status: i.status },
-    competence: i.month,
-  }));
+  const invoices = world.invoices.map(read);
   const from = plusMonths(competence, -1);
+  const links = candidates(world).filter((c) => c.endsOn === null || c.endsOn >= from);
+  const ids = links.map((c) => c.subscriptionId);
   return previewGeneration(
     competence,
-    candidates(world).filter((c) => c.endsOn === null || c.endsOn >= from),
+    links,
     invoices.filter((i) => i.competence === competence),
     {
       today: world.today,
       defaultDueDay: 10,
-      nearby: invoices.filter((i) => i.competence >= from && i.competence !== competence),
+      nearby: invoices.filter((i) => ids.includes(i.subscriptionId) && i.competence !== competence),
     },
   );
+}
+
+/** Gera o mês, como o texto supôs, e cancela: até lá, o cartão mostra o nome dele e a ficha o que falta. */
+function generateAndCancel(before: World, competence: string, problems: Problems): World {
+  const world = copy(before);
+  if (!generate(world, competence)) throw new Refused("nada a gerar");
+  if (card(world, competence).toCancel.length !== 1)
+    problems.add("gerado, o nome some do cartão", before, competence);
+  // A ficha, para onde o nome leva, diz o mesmo, e quem a segue dali chega ao fim como qualquer outro.
+  const { reading } = page(world);
+  checkPage(world, problems);
+  const says = reading?.choices[0]!.steps.some((s) => s.month === competence);
+  if (!says) problems.add("gerado, a ficha não diz que falta cancelar", before, competence);
+  for (const choice of reading?.choices ?? []) follow(world, choice, problems);
+  const after = press(world, { button: "Cancelar mensalidade", month: competence });
+  if (card(after, competence).toCancel.length > 0)
+    problems.add("cancelado, o nome continua no cartão", before, competence);
+  return after;
 }
 
 /** Segue o cartão, como quem não vai pagar, até o aluno sair do grupo. */
@@ -524,8 +629,9 @@ function followCard(start: World, competence: string, problems: Problems) {
         notice = true;
         const choice = reading!.choices.findLast((c) => (c.pays ?? "") < competence);
         for (const step of choice!.steps) world = press(world, step);
+        if (reading!.later === competence) world = generateAndCancel(world, competence, problems);
       } else if (text === "cancele a mensalidade dele depois de gerar")
-        world = press(world, { button: "Gerar e cancelar", month: competence });
+        world = generateAndCancel(world, competence, problems);
       else {
         const step = cardStep(text!, competence, world);
         if (!step) {
@@ -533,6 +639,12 @@ function followCard(start: World, competence: string, problems: Problems) {
           return;
         }
         world = press(world, step);
+        if (payerOf(world, competence))
+          problems.add(
+            "o cartão diz um passo só, e ele não basta",
+            start,
+            `${competence}: ${next}`,
+          );
       }
     } catch (error) {
       if (!(error instanceof Refused || error instanceof Unclear)) throw error;
@@ -632,6 +744,13 @@ const CHAINS: ChainLink[][] = [
     ["2026-11-01", "2026-11-30"],
     ["2026-12-01", "2026-12-31"],
   ],
+  // Um plano que nunca foi cobrado, antes do que é. Nos três últimos, o mês em que ele acaba passa para o seguinte.
+  [["2026-11-10", "2026-11-30"], ["2026-12-01"]],
+  [["2026-12-05", "2026-12-31"], ["2027-01-01"]],
+  [["2026-11-10", "2026-12-31"], ["2027-01-01"]],
+  [["2026-10-05", "2026-11-14"], ["2026-11-15"]],
+  [["2026-11-05", "2026-12-14"], ["2026-12-15"]],
+  [["2026-10-05", "2026-11-14"], ["2026-11-15", "2026-12-31"], ["2027-01-01"]],
   // Acabou no mês passado, e dois meses atrás.
   [[OLD, "2026-11-15"]],
   [[OLD, "2026-10-20"]],
@@ -672,7 +791,8 @@ function* combined(): Generator<World> {
               if (invoice) invoice.status = status;
               return invoice !== null;
             });
-            if (generate(world, OLD)) world.invoices.at(-1)!.status = "paid";
+            if (chain[0]![0] === OLD && generate(world, OLD))
+              world.invoices.at(-1)!.status = "paid";
             if (possible) yield world;
           }
 }
@@ -681,7 +801,16 @@ const WORLDS = [...drawn(), ...combined()];
 describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () => {
   it("na ficha: sobra o resto do que ela disse, e no fim ele só paga o que escolheu", () => {
     const problems = new Problems();
-    const seen = { warned: 0, steps: 0, month: 0, cancel: 0, past: 0, stuck: 0, promise: 0 };
+    const seen = {
+      warned: 0,
+      steps: 0,
+      month: 0,
+      cancel: 0,
+      past: 0,
+      old: 0,
+      later: 0,
+      promise: 0,
+    };
     for (const world of WORLDS) {
       try {
         checkPage(world, problems);
@@ -689,20 +818,24 @@ describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () =
         if (!reading) {
           // Sem aviso, ninguém o alcança: nem num mês que já passou, nem com "Gerar de novo" deste em diante.
           for (const m of monthsOf(world))
-            if (m > settled(world) && payerOf(world, m, m >= monthOf(world.today)))
+            if (
+              solves(world, m) ||
+              (m > settled(world) && payerOf(world, m, m >= monthOf(world.today)))
+            )
               problems.add("I2 sem aviso, e ainda sai", world, m);
           continue;
         }
         seen.warned += 1;
         if (reading.promises) seen.promise += 1;
+        if (reading.later) seen.later += 1;
+        // Um mês de antes de uma mensalidade que vale, de um plano que nunca foi cobrado.
+        if (monthsOf(world).some((m) => m <= settled(world) && solves(world, m))) seen.old += 1;
         for (const choice of reading.choices) {
           if (choice.steps.length > 1) seen.steps += 1;
           if (choice.pays === monthOf(world.today)) seen.month += 1;
           if (choice.pays && choice.pays < monthOf(world.today)) seen.past += 1;
-          for (const { button } of choice.steps) {
+          for (const { button } of choice.steps)
             if (button === "Cancelar mensalidade") seen.cancel += 1;
-            if (button === "Gerar e cancelar") seen.stuck += 1;
-          }
           follow(world, choice, problems);
         }
         if (reading.promises) {
@@ -777,7 +910,9 @@ describe("quem segue o texto ao pé da letra, relendo a tela a cada passo", () =
           canManage: true,
         }),
       );
-      const warning = /^<div class="grid gap-5"><div role="status".*?<p>(.*?)<\/p>/.exec(html)?.[1];
+      const warning = /^<div class="grid gap-5"><div role="status".*?<p[^>]*>(.*?)<\/p>/.exec(
+        html,
+      )?.[1];
       const name = describeWorld(world);
       expect(warning ? text(warning) : null, name).toBe(
         reading && `${reading.fact} ${reading.next}`,

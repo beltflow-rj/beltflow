@@ -264,8 +264,8 @@ Uma revisão independente das correções acima, em 3 lentes (chamada, seguranç
 | Erros dos formulários da chamada | Aparecem dentro do próprio formulário (fechar, cancelar, trocar professor); "Voltar" dispensa o erro; o foco vai para o campo ou para a mensagem. "Abrir chamada" e "Aula extra" sem conexão mostram o erro no formulário, sem derrubar a página |
 | "Tentar de novo" | O mesmo texto e o mesmo ícone (RotateCcw) no app inteiro, inclusive nas mensagens genéricas e de autenticação ("Tente de novo") |
 | Botão destrutivo | Fundo de 10% parado e 15% no hover, nos dois temas: o contraste do texto fica em pelo menos 4,5:1 |
-| Sessão que acaba no meio da chamada | O proxy não redireciona mais as Server Actions (o redirecionamento virava "sem conexão"); cada ação exige a própria sessão. A marcação sem sessão mostra "Sua sessão expirou. Entre novamente." na linha; fechar, cancelar e trocar o professor levam ao login |
-| Outra conta na mesma aba | A gravação leva o usuário que fez a chamada; com outra conta conectada, o servidor recusa ("Outra conta estava conectada neste aparelho quando a marcação foi enviada.") e nada é gravado |
+| Sessão que acaba no meio da chamada | O proxy não redireciona mais as Server Actions (o redirecionamento virava "sem conexão"); cada ação exige a própria sessão. A marcação sem sessão mostra "Sua sessão expirou. Entre novamente." na linha; fechar, cancelar e trocar o professor levam ao login. Desde a Sprint 16, com marcação parada, fechar mostra o motivo e **Entrar de novo** (G14) |
+| Outra conta na mesma aba | A gravação leva o usuário que fez a chamada; com outra conta conectada, o servidor recusa e nada é gravado. Desde a Sprint 16, também ao fechar, cancelar, reabrir e trocar o professor (G14) |
 | Cookies de sessão | HttpOnly: o app não tem cliente Supabase no navegador, e um script na página não consegue copiar o token |
 | "Sair" com o servidor de autenticação fora | Encerra a sessão deste aparelho mesmo assim (escopo local de reserva) e apaga os cookies de sessão na resposta |
 | **Escopo do "Sair" (SEC2-05)** | **Decidido pelo fundador em 18/12/2026: só neste aparelho** (escopo local). Aplicado no código na terceira revisão (`dd9cd17`). O Supabase apaga a sessão local antes de chamar o servidor; a rota espera no máximo 3 s pelo servidor, que só revoga o token de renovação desta sessão, e a resposta apaga os cookies de qualquer jeito. "Sair" no tablet da academia não derruba mais o celular do professor. Um "Sair de todos os aparelhos" na página da conta fica como ideia para depois |
@@ -778,10 +778,10 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | # | Decisão | Por quê |
 |---|---|---|
 | F1 | Em Frequência, as aulas de hoje vêm antes das sem chamada | Na hora do treino, o professor procura a aula de agora. O cartão do dia e a Visão geral levam às outras |
-| F2 | Para parar de cobrar quem trancou ou saiu, a tela diz o caminho do plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação. Quando a mensalidade deste mês ainda não saiu, dá as duas saídas: não pagar nem este mês, ou pagar só ele | O mês do último dia é cobrado inteiro (Sprint 05), e "encerre o plano" não resolvia quando ele já tinha fim marcado ou ainda ia começar |
+| F2 | Para parar de cobrar quem trancou ou saiu, a tela diz o caminho do plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação. Quando a mensalidade deste mês ainda não saiu, dá as duas saídas: não pagar nem este mês, ou pagar só ele. Quem falta cancelar continua com o nome no Financeiro até a mensalidade ser cancelada ou paga | O mês do último dia é cobrado inteiro (Sprint 05), e "encerre o plano" não resolvia quando ele já tinha fim marcado ou ainda ia começar |
 | F3 | Se a conta mudar com a pergunta de confirmação aberta, nada é gerado, e a tela mostra a conta nova | Quem confirmou R$ 15.600 não pode gerar R$ 15.750 |
 | F4 | Em "Ainda não vieram", falta antiga conta, mesmo de antes de o aluno voltar à ativa | Quem voltou e continua sem vir é justamente quem a lista procura. Sai no primeiro treino |
-| F5 | A aula esquecida continua na lista quando a turma muda de hora, uma vez por dia. Quando não dá para saber se é a mesma aula de uma chamada já feita, ela aparece com um aviso e o motivo de "Não houve aula" pronto. Turma ou horário que saiu da grade e voltou mostra, por até 7 dias, as aulas de quando esteve fora | Acertar horários é comum nas primeiras semanas, e a aula sumia sem ninguém resolver. A grade não guarda quando esteve fora, e guardar pede migration. Na dúvida, mostrar: aula escondida vira falta que ninguém vê |
+| F5 | A aula esquecida continua na lista quando a turma muda de hora, uma vez por dia. Quando não dá para saber se é a mesma aula de uma chamada já feita, ela aparece com um aviso e o motivo de "Não houve aula" pronto. Turma ou horário que saiu da grade e voltou mostra, por até 7 dias, as aulas de quando esteve fora. A tela do dia e a Visão geral usam a mesma conta: a hora corrigida de uma aula que já tem chamada não pede outra. **Na Sprint 16:** a dúvida avisa também antes de a aula acabar, os destaques mandam conferir em vez de abrir, e a hora nova diz "Se for outro treino, abra uma aula extra." | Acertar horários é comum nas primeiras semanas, e a aula sumia sem ninguém resolver. A grade não guarda quando esteve fora, e guardar pede migration. Na dúvida, mostrar: aula escondida vira falta que ninguém vê |
 | F6 | Se alguém abre a chamada no mesmo instante em que outra pessoa diz "Não houve aula", ela fica cancelada | São milésimos de segundo, só sem nenhuma marcação, e **Reabrir aula** desfaz |
 
 ## Sprint 16 — Do cadastro ao portal (24/12/2026, aprovadas pelo fundador: "Aprovo com todas")
@@ -793,6 +793,38 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | D-S16-4 | Não guardar marcações no celular depois de fechar o app | Deixaria dado de aluno no aparelho. Rever com a resposta do mestre sobre a internet no tatame |
 | D-S16-5 | Frequência de antes: quem só sabe alunos por aula divide pelos matriculados na turma | É a conta que o BeltFlow faz. **Troca** o que a Sprint 12 mandava, que era deixar vazio |
 
+**Tomadas na construção, sem o fundador (a confirmar):**
+| # | Decisão | Por quê |
+|---|---|---|
+| G1 | Se a sessão vence com marcação parada, a chamada pede para entrar de novo, e o que ficou parado sai sozinho na volta | Sem isso, a tela prometeria um envio que nunca aconteceria |
+| G2 | "Fechar chamada" manda antes tudo o que ninguém mudou, e "Tentar todas" nunca troca a marcação de outra pessoa | Quem fecha quer a chamada certa. A troca é sempre um aluno por vez, com um toque |
+| G3 | Na planilha, só o telefone com ramal é recusado. O que tem um dígito a mais entra, com o pedido de conferir | A regra mais dura deixava criança de fora por causa de "Cel." antes do número |
+| G4 | Sem a coluna Parentesco na planilha, ou sem o mesmo sobrenome nas crianças, a tela pergunta uma criança por vez antes de convidar. O mesmo sobrenome é a palavra que fecha o nome de uma delas e está no de todas: "Ana Clara" e "Maria Clara" não são irmãs por isso | "Responsável legal" é o que o BeltFlow preenche quando a planilha não diz, e o mesmo e-mail pode ser de duas famílias: nada disso prova que são irmãos |
+| G5 | Na tela de convites, só quem treina e o responsável de quem treina. Quem parou ou foi arquivado não aparece | A tela é para quem está vindo. A criança que entrou inativa por falta de responsável aparece até alguém ativar |
+| G6 | O convite feito pela ficha do aluno continua sem exigir a conferência antes | Era assim, e quem entra sem ser conferido não vê nada. Só a tela por turma exige (D-S16-2) |
+| G7 | Com 29 convites na última hora, "Criar outro link" espera; a última vaga fica para quem ainda não tem convite | Criar outro derruba o link de antes, e sem vaga a pessoa ficaria sem nenhum |
+| G8 | Planilha com uma coluna só de e-mail: a prévia pergunta, uma vez para todas as crianças, se o e-mail é do responsável. A caixa vem desmarcada. Marcada, vale para todos os filhos do mesmo responsável; se ele ficaria com dois e-mails, nenhum muda; e, a partir dos 13 anos, a linha pede para conferir se o e-mail não é do próprio aluno | Criança não tem conta, e sem o e-mail na ficha da mãe ninguém da família seria convidado. O app não adivinha: quem sabe é o mestre |
+| G9 | E-mail de alguém da equipe na ficha de um aluno ou responsável avisa, com o nome, e não trava | O mestre que é pai pode estar certo. Com o e-mail da academia em várias fichas, porém, elas pareceriam todas da família dele, e só outra pessoa poderia confirmar a faixa |
+| G10 | A mensagem do convite diz o que a pessoa vai acompanhar (frequência, graduação e mensalidades), ainda sem nome de aluno. **Troca** o texto da Sprint 07 | A mãe que nunca ouviu falar do BeltFlow não sabia do que se tratava, e podia tomar por golpe |
+| G11 | "Conferiu por engano? Desfazer", para quem ainda não entrou. A pergunta diz tudo o que volta atrás, inclusive o convite aberto, que deixa de valer | Um toque no cartão errado ligava uma criança a quem não devia, e só dava para consertar pela ficha |
+| G12 | Enquanto o envio está no ar, os campos e o **Cancelar** (ou **Voltar**) param: nos formulários de dinheiro, também os da plataforma, nos números de antes, na observação do aluno, nas configurações e no convite da equipe. Fechar depois de um erro atualiza a ficha. O modelo do certificado pergunta antes de sair com mudança não salva | Com internet lenta, o valor corrigido durante a espera voltava ao antigo, e o segundo toque registrava o errado. Cancelar parecia desfazer o que já tinha saído. No certificado, a tela dizia "Modelo salvo" do que não foi |
+| G13 | Com marcação parada e sem resposta do servidor, "Confirmar e fechar" não fecha: a chamada continua aberta, e a tela diz para confirmar de novo quando o sinal voltar | Fechar com o sinal indo e voltando dava falta a quem o professor já tinha marcado presente |
+| G14 | Se outra pessoa entrou com a conta dela no aparelho, fechar, cancelar, reabrir a aula e trocar o professor não valem: a tela explica e mostra **Entrar de novo**. Com marcação parada, a sessão vencida ou o acesso perdido também não deixam fechar | A chamada fechava com faltas erradas, em nome de quem não a fez |
+| G15 | Planilha com aspas que abrem e não fecham é recusada, com a linha e a coluna. Texto de mais de 2.000 letras só impede a importação se a coluna for usada, e a tela diz onde está | Aspas soltas levavam os alunos de baixo para dentro de uma célula, e eles sumiam da prévia sem aviso |
+
+## Sprint 17 — Da matrícula ao pagamento
+Plano aprovado pelo fundador em 25/12/2026 com as cinco recomendações ("Aprovo com todas"): as duas partes, a 17a primeiro; a situação do aluno novo não vem marcada; a lista mostra todos os experimentais sem plano, com há quantos dias entraram; sem "Marcar todos" nos pagamentos; e os consertos da subida não esperaram a sprint.
+
+Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
+| # | Decisão | Por quê |
+|---|---|---|
+| P1 | Cadastro reenviado em até 30 minutos, igual e pela mesma pessoa, abre a ficha que já existe. Sem resposta do servidor, os campos ficam parados e só o botão volta | Com internet ruim, tentar de novo criava outro aluno |
+| P2 | Se uma parte falhar (responsável, turma ou plano), as outras entram, e a ficha diz o que faltou | O banco grava em sequência. "Tudo ou nada" pede migration |
+| P3 | O dono e o administrador escolhem no cadastro a partir de quando o aluno está na turma | Depois de matriculado, o banco recusa data anterior |
+| P4 | "Há 14 dias", na lista de experimentais, conta da data de matrícula | É a data que a academia conhece |
+| P5 | Em Virou aluno, a marca de responsável legal continua vindo marcada | Já é assim, e o banco a exige para criança |
+| P6 | Em vários pagamentos de uma vez, não há campo de referência | Uma referência só não serve para vários Pix |
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
@@ -802,6 +834,7 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | L4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir. Se a pessoa pode ter outra ficha (a de uma importação desfeita, ou a de responsável), a lista não junta: diz com que número rodar de novo | O banco não liga uma coisa à outra. **Custo:** pode ser outra pessoa da família |
 | L5 | A lista vai para a academia por uma pasta **nova** do Google Drive, Restrita e só com o e-mail do dono. A pasta é apagada depois da entrega, e a lista sai também do computador | A pasta do cadastro inicial é apagada antes de o portal abrir. **Custo:** o Drive ganha mais um uso, que o termo do piloto e o inventário já dizem |
 | L6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
+| L7 | **Quem pede para sair some também dos outros textos da academia** (passo 8 de `supabase/production/03_erase_student.sql`). Onde há tela, a academia corrige e mantém o resto da frase. Onde não há, como a observação, o pagamento ou a graduação de outro aluno, saem todos os textos daquele registro, e não só o nome | Nos registros que não mudam, o banco só deixa tirar o texto inteiro; nos outros, reescrever a frase à mão no SQL é fácil de errar. **Custo:** a academia pode perder uma observação ou uma justificativa de outro aluno. Por isso o roteiro manda anotar de novo antes, sem o nome |
 
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.

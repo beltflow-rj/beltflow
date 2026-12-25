@@ -30,7 +30,7 @@ export function RevokeCertificate({
   label: string;
   revoked: boolean;
 }) {
-  const [state, formAction] = useAttemptAction(
+  const [state, formAction, pending] = useAttemptAction(
     revokeCertificateAction.bind(null, slug, certificateId),
     ["reason"],
   );
@@ -38,7 +38,7 @@ export function RevokeCertificate({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, () => document.getElementById(reasonId), triggerRef, resultRef);
-  const { message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { message, dismiss } = useFormError(state);
   const descriptionId = useId();
 
   if (revoked && !form.result) return null;
@@ -84,6 +84,7 @@ export function RevokeCertificate({
               type="button"
               variant="ghost"
               className="h-11"
+              disabled={pending}
               onClick={() => {
                 dismiss();
                 form.close();

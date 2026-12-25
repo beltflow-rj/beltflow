@@ -19,7 +19,8 @@ export function savedGrid(
       const old = rows.get(hour);
       if (!old) {
         const born = { id: `das-${hour}`, startsAt: `${hour}:00`, durationMinutes, active: true };
-        rows.set(hour, { ...row, ...born, createdAt: save, updatedAt: save });
+        const stamps = { createdOn: local.slice(0, 10), createdAt: save, updatedAt: save };
+        rows.set(hour, { ...row, ...born, ...stamps });
       } else if (!old.active || old.durationMinutes !== durationMinutes) {
         rows.set(hour, { ...old, durationMinutes, active: true, updatedAt: save });
       }

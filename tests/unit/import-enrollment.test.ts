@@ -198,14 +198,70 @@ describe("importRowMessages: o responsável pela metade", () => {
     ]);
   });
 
-  it("sem nada faltando, fica a mensagem do banco", () => {
+  // Uso do app (mensagem-generica-do-responsavel): a frase geral pedia o que a linha já cumpria.
+  it.each<[string, ImportRow, string]>([
+    [
+      "o telefone sem DDD",
+      { guardian_phone: "123" },
+      "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
+    ],
+    [
+      "dois telefones",
+      { guardian_phone: "99999-2009 / 3333-2009", guardian_email: "rita@exemplo.test" },
+      "Telefone do responsável com mais de um número: deixe um só, com DDD.",
+    ],
+    [
+      "o e-mail",
+      { guardian_phone: "20999992011", guardian_email: "rita@" },
+      "E-mail do responsável inválido.",
+    ],
+    [
+      "o e-mail com acento, que só o banco recusa",
+      { guardian_phone: "20999992011", guardian_email: "joão@exemplo.test" },
+      "E-mail do responsável inválido.",
+    ],
+    [
+      "o parentesco",
+      { guardian_phone: "20999992013", guardian_relationship: "MADRASTA" },
+      "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+    ],
+    [
+      "o nome de uma letra",
+      { guardian_full_name: "R", guardian_phone: "20999992013" },
+      "Nome do responsável inválido: informe o nome completo, com até 120 caracteres.",
+    ],
+  ])("diz qual dado está errado, e não a frase geral: %s", (_, extra, message) => {
+    const row = child({ guardian_full_name: "Rita", ...extra });
+    expect(importRowMessages(row, guardianError, TODAY)).toEqual([message]);
+  });
+
+  it("todos os dados errados de uma vez, e só eles", () => {
     expect(
       importRowMessages(
-        child({ guardian_full_name: "Rita", guardian_phone: "123" }),
+        child({
+          guardian_full_name: "Rita",
+          guardian_phone: "99999-2010",
+          guardian_email: "rita@exemplo.test / outra@exemplo.test",
+          guardian_relationship: "Pais",
+        }),
         guardianError,
         TODAY,
       ),
-    ).toEqual(["Dados do responsável incompletos ou inválidos."]);
+    ).toEqual([
+      "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+      "E-mail do responsável inválido.",
+      "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
+    ]);
+  });
+
+  it("o que daqui não se vê fica com a mensagem do banco", () => {
+    expect(
+      importRowMessages(
+        child({ guardian_full_name: "Rita", guardian_phone: "20999992013" }),
+        guardianError,
+        TODAY,
+      ),
+    ).toEqual([guardianError.errorMessage]);
   });
 
   it("no adulto, as colunas do responsável não viram problema (o banco ignora)", () => {
@@ -215,9 +271,9 @@ describe("importRowMessages: o responsável pela metade", () => {
       errorMessage: "E-mail inválido.",
     } as const;
     const half: ImportRow = { email: "sem-arroba", guardian_phone: "123" };
-    expect(importRowMessages(student(half), email, TODAY)).toEqual(["E-mail inválido."]);
+    expect(importRowMessages(student(half), email, TODAY)).toEqual(["E-mail do aluno inválido."]);
     expect(importRowMessages(child(half), email, TODAY)).toEqual([
-      "E-mail inválido.",
+      "E-mail do aluno inválido.",
       "Falta o nome do responsável.",
       "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
     ]);

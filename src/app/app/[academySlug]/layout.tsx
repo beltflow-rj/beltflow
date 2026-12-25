@@ -42,6 +42,7 @@ import { graduationPath } from "@/lib/graduation/paths";
 import { type AcademyRole, can, ROLE_LABELS } from "@/lib/permissions/roles";
 import { PATHNAME_HEADER } from "@/lib/request-path";
 import { loadSection } from "@/lib/sections";
+import { portalInvitesPath } from "@/lib/students/portal-people";
 
 /**
  * Menu da academia por papel (design v2). As permissões são as do menu de antes, decididas aqui no
@@ -193,6 +194,8 @@ export default async function AcademyLayout({
   ) {
     notFound();
   }
+  // Convidar para o portal (16): dono e administrador.
+  if (pathname === portalInvitesPath(academy.slug) && !can.managePortalAccess(role)) notFound();
   const dataExport = `/app/${academy.slug}/settings/export`;
   if (
     (pathname === dataExport || pathname.startsWith(`${dataExport}/`)) &&

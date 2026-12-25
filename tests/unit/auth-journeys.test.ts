@@ -522,6 +522,26 @@ describe("a senha de quem cadastrou o e-mail antes, sem confirmar", () => {
   });
 });
 
+describe("a frase de Criar conta", () => {
+  const PILOT = "Durante o piloto";
+
+  it("quem vem de um convite lê qual e-mail usar, e nada de piloto", async () => {
+    const portal = (await visit(at("/signup", INVITE))).html;
+    expect(portal).toContain(
+      "Crie a conta com o e-mail que a academia tem no seu cadastro para aceitar o convite.",
+    );
+    const team = (await visit(at("/signup", INVITE.replace("/portal", "")))).html;
+    expect(team).toContain("Crie a conta com o e-mail para o qual o convite foi feito.");
+    for (const html of [portal, team]) expect(html).not.toContain(PILOT);
+  });
+
+  it("sem convite no endereço, continua dizendo que o acesso é por convite", async () => {
+    expect((await visit("/signup")).html).toContain(PILOT);
+    // Um endereço de fora não vale como convite.
+    expect((await visit(at("/signup", "https://x.test/invite/portal/a"))).html).toContain(PILOT);
+  });
+});
+
 describe("tocar de novo em Criar conta", () => {
   it("responde igual para e-mail com conta e sem conta, no mesmo minuto e depois", async () => {
     account();

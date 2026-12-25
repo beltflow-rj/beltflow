@@ -10,6 +10,7 @@ import {
   type InvoiceStatus,
   isAway,
   lastDueMonth,
+  leftToCancel,
   linkOfMonth,
   type MonthState,
   monthState,
@@ -165,8 +166,13 @@ export type StudentPlans = {
   studentArchived: boolean;
   current: StudentPlan | null;
   history: readonly StudentPlan[];
-  /** As mensalidades mais recentes. */
-  invoices: readonly { competence: string; status: InvoiceStatus }[];
+  /** As mensalidades mais recentes. `billedAway`: saiu com o aluno já parado. */
+  invoices: readonly {
+    competence: string;
+    status: InvoiceStatus;
+    generatedAt: string;
+    billedAway: boolean;
+  }[];
 };
 
 type StudentLink = StudentPlan &
@@ -175,8 +181,14 @@ type StudentLink = StudentPlan &
     label: string;
   };
 
-/** As ligações não anuladas, da mais antiga à mais nova, com o que decide de que meses sai mensalidade. */
-function billingLinks({ current, history }: StudentPlans): StudentLink[] {
+/**
+ * As ligações não anuladas, da mais antiga à mais nova, com o que decide de que meses sai mensalidade. As dos meses
+ * `toCancel` já contam como canceladas: é o que a ficha manda fazer primeiro, e os passos são os de depois disso.
+ */
+function billingLinks(
+  { current, history }: StudentPlans,
+  toCancel: readonly string[] = [],
+): StudentLink[] {
   const all = current ? [current, ...history] : history;
   return all
     .filter((p) => p.voidedAt === null)
@@ -184,8 +196,11 @@ function billingLinks({ current, history }: StudentPlans): StudentLink[] {
     .map((p) => ({
       ...p,
       charges: p.expectedAmountCents > 0,
-      billed: p.billedCompetences,
-      cancelled: p.cancelledCompetences,
+      billed: p.billedCompetences.filter((month) => !toCancel.includes(month)),
+      cancelled: [
+        ...p.cancelledCompetences,
+        ...p.billedCompetences.filter((month) => toCancel.includes(month)),
+      ],
       label: all.some((other) => other.id !== p.id && other.planName === p.planName)
         ? planLabel(p)
         : p.planName,
@@ -199,21 +214,28 @@ type PlanStop = {
   plan: StudentLink;
   /** null: nada se cobra (bolsa, desconto que zera, aluno arquivado), e só falta encerrar o plano aberto. */
   charges: {
-    /** "due": ainda sai; "billed": só há a que já saiu à frente; "cancelled": só volta em "Gerar de novo". */
+    /** "due": ainda sai; "billed": só há a que já saiu, para cancelar; "cancelled": só volta em "Gerar de novo". */
     state: Exclude<MonthState, null>;
     first: string;
     /** O último mês que ainda sai. null: o plano não tem fim, ou não sai mais nenhum. */
     last: string | null;
+    /** Entre os dois, alguma já saiu. */
+    gaps: boolean;
     /** Numa troca, o plano de antes, quando só ele cobra até o novo entrar, e o último mês dele. */
     previous: { planName: string; last: string } | null;
   } | null;
-  /** O mês que vem, com a mensalidade já gerada e em aberto: o banco manda cancelar antes. */
-  cancelFirst: string | null;
+  /**
+   * Os meses com a mensalidade em aberto que se cancela antes: os que alguém gerou atrasados (leftToCancel), e o que
+   * vem, porque o banco manda.
+   */
+  cancelFirst: readonly string[];
   /**
    * Os jeitos de parar, do que não paga nada ao que paga mais: `pays` são os meses ainda sem mensalidade que ele
    * pagaria, e `steps`, o que tira os outros da conta.
    */
   choices: { pays: readonly string[]; steps: PlanStep<StudentLink>[] }[];
+  /** O primeiro mês, até o de hoje, que ainda sai e ele pode escolher pagar. */
+  owes: string | null;
   /** Com o passo, nenhum mês sai mais, nem se alguém o gerar. */
   clears: boolean;
   /** O mês de hoje, que ainda sai e nenhum passo tira, porque a mensalidade do mês que vem já foi paga. */
@@ -228,29 +250,39 @@ type PlanStop = {
  */
 function planStop(student: StudentPlans): PlanStop | null {
   const { today, studentStatus, studentArchived, invoices } = student;
-  const links = billingLinks(student);
-  const plan = links.at(-1);
-  if (!plan) return null;
   const thisMonth = competenceOf(today);
   const nextMonth = addMonths(thisMonth, 1);
+  const late = invoices
+    .filter((i) => !studentArchived && leftToCancel(i, i.competence, invoices, today))
+    .map((i) => i.competence);
+  const links = billingLinks(student, late);
+  const plan = links.at(-1);
+  if (!plan) return null;
   // O arquivado não recebe mensalidade nova.
   const state = (month: string) => (studentArchived ? null : monthState(links, month));
   const paidAhead = invoices.some(
     (i) => i.competence > thisMonth && (i.status === "paid" || i.status === "partial"),
   );
-  const stuck = paidAhead && state(thisMonth) === "due" ? thisMonth : null;
-  const months = studentArchived ? [] : monthsToFree(links, today, paidAhead);
+  /** O mês da última mensalidade que fica: a do mês que vem, só paga. */
+  const kept =
+    links
+      .flatMap((l) => l.billed)
+      .filter((month) => month <= thisMonth || paidAhead)
+      .toSorted()
+      .at(-1) ?? "";
+  const months = studentArchived ? [] : monthsToFree(links, today, kept);
+  const stuck = state(thisMonth) === "due" && !months.includes(thisMonth) ? thisMonth : null;
   // Quem saiu não fica com plano aberto, nem com o que não cobra nada: sem mês à frente, é ele que falta encerrar.
   const leaves = plan.endsOn === null && (studentArchived || hasLeft(studentStatus));
   const closing = leaves && (months.at(-1) ?? "") <= thisMonth;
-  if (months.length === 0 && !closing && !stuck) return null;
+  if (months.length === 0 && !closing && !stuck && late.length === 0) return null;
 
   // O plano aberto não deve este mês, e o que vem nunca saiu: serve o dia que o formulário já traz.
   const owesThis = state(thisMonth) !== "billed" && linkOfMonth(links, thisMonth) === plan;
   const anyDay = state(nextMonth) === "due" && !owesThis;
   /** Os passos para ele não pagar `from` em diante. Sem mês nenhum a livrar, só o de encerrar o plano aberto. */
   const stepsFrom = (from: string | undefined): PlanStep<StudentLink>[] => {
-    const steps = (from ? planSteps(links, from, today) : []).map((step) =>
+    const steps = (from ? planSteps(links, from, today, kept) : []).map((step) =>
       step.exit === "end" && anyDay ? { ...step, until: null } : step,
     );
     if (!leaves || steps.some((step) => step.link === plan)) return steps;
@@ -258,46 +290,50 @@ function planStop(student: StudentPlans): PlanStop | null {
   };
 
   // O último da lista sai da conta de qualquer jeito. Dos de antes dele que ainda sairiam, ele paga todos, só os
-  // de antes deste mês, ou nenhum.
-  const due = (closing ? months : months.slice(0, -1)).filter((month) => state(month) === "due");
+  // de antes deste mês, ou nenhum. Não há o jeito que anularia o plano de um mês que ele paga.
+  const isDue = (month: string) => state(month) === "due";
+  const due = (closing ? months : months.slice(0, -1)).filter(isDue);
   const past = due.filter((month) => month < thisMonth).length;
   const counts = closing || months.length > 0 ? new Set([0, past, due.length]) : [];
-  const choices = [...counts].map((count) => {
-    const pays = due.slice(0, count);
-    return { pays, steps: stepsFrom(months[months.indexOf(pays.at(-1) ?? "") + 1]) };
-  });
+  const choices = [...counts]
+    .map((count) => {
+      const pays = due.slice(0, count);
+      return { pays, steps: stepsFrom(months[months.indexOf(pays.at(-1) ?? "") + 1]) };
+    })
+    .filter(({ pays, steps }) => {
+      const payers = pays.map((month) => linkOfMonth(links, month));
+      return !steps.some(({ exit, link }) => exit === "void" && payers.includes(link));
+    });
 
-  const from = stuck ?? months[0];
+  const aheadOpen = months.at(-1) === nextMonth && state(nextMonth) === "billed";
+  const cancelFirst = [...late.toSorted(), ...(aheadOpen ? [nextMonth] : [])];
+  const told = [...months, ...cancelFirst, ...(stuck ? [stuck] : [])].toSorted();
   const [undo, ...others] = choices.length === 1 ? choices[0]!.steps : [];
   const left = links.filter((link) => link !== undo?.link);
   return {
     today,
     plan,
-    charges: from ? chargesFrom(links, from, today) : null,
-    cancelFirst: months.at(-1) === nextMonth && state(nextMonth) === "billed" ? nextMonth : null,
+    charges: told.length > 0 ? chargesFrom(links, told, { cancelFirst, kept, today }) : null,
+    cancelFirst,
     choices,
+    owes: months.find((month) => month <= thisMonth && isDue(month)) ?? null,
     clears: undo?.exit === "void" && others.length === 0 && nextDueMonth(left) === null,
     stuck,
   };
 }
 
 /**
- * Os meses que deixam de sair quando ele para de pagar, em ordem: os que ninguém gerou, de hoje para trás, até o
- * último que tem mensalidade (antes dela, nenhum passo os tira da conta), o de hoje, também cancelado, e o
- * primeiro depois dele. O mês que vem entra também com a mensalidade em aberto; com ela paga (`paidAhead`), só o
- * que vem depois dele.
+ * Os meses que deixam de sair quando ele para de pagar, em ordem: os que ninguém gerou, o de hoje, também cancelado,
+ * e o primeiro depois dele, também com a mensalidade em aberto. Até `kept`, só os de um plano nunca cobrado.
  */
-function monthsToFree(links: readonly StudentLink[], today: string, paidAhead: boolean): string[] {
-  const thisMonth = competenceOf(today);
+function monthsToFree(links: readonly StudentLink[], today: string, kept: string): string[] {
   const months: string[] = [];
-  const oldest = competenceOf(links[0]!.startsOn);
-  for (let month = thisMonth; !paidAhead && month >= oldest; month = addMonths(month, -1)) {
-    const state = monthState(links, month);
-    if (state === "billed") break;
-    if (state === "due" || (state && month === thisMonth)) months.unshift(month);
+  let month = nextMonthToFree(links, competenceOf(links[0]!.startsOn), today, kept);
+  while (month && month <= competenceOf(today)) {
+    months.push(month);
+    month = nextMonthToFree(links, addMonths(month, 1), today, kept);
   }
-  const next = nextMonthToFree(links, addMonths(thisMonth, paidAhead ? 2 : 1), today);
-  return next ? [...months, next] : months;
+  return month ? [...months, month] : months;
 }
 
 /** Ainda não começou e não tem mensalidade: o plano some inteiro com "Anular ligação", e encerrar não serve. */
@@ -308,27 +344,37 @@ function notStarted(
   return plan.startsOn > today && plan.billedCompetences.length === 0;
 }
 
-/** O que ainda se cobra dele, de `from` em diante. */
+/**
+ * O que ainda se cobra dele. O aviso só fala dos meses que ele diz como tirar da conta (`told`) e dos de depois da
+ * última mensalidade que fica (`kept`): dos outros, nenhum botão da ficha cuida.
+ */
 function chargesFrom(
   links: readonly StudentLink[],
-  from: string,
-  today: string,
+  told: readonly string[],
+  { cancelFirst, kept, today }: Pick<PlanStop, "cancelFirst" | "today"> & { kept: string },
 ): PlanStop["charges"] {
   const plan = links.at(-1)!;
   const older = links.slice(0, -1);
-  const due = nextDueMonth(links, from);
-  const billed = links.flatMap((l) => l.billed).find((month) => month >= from);
-  const first = due ?? billed ?? from;
-  const endless = plan.endsOn === null && plan.charges;
+  const isTold = (month: string) => month > kept || told.includes(month);
+  let due = nextDueMonth(links, told[0]);
+  while (due && !isTold(due)) due = nextDueMonth(links, addMonths(due, 1));
+  const lastDue = (some: readonly StudentLink[]) => {
+    const last = lastDueMonth(some);
+    if (!last || isTold(last)) return last;
+    return told.findLast((month) => monthState(links, month) === "due") ?? null;
+  };
+  const first = due ?? cancelFirst[0] ?? told[0]!;
+  const last = due && lastDue(links);
   // O plano de antes da troca, enquanto o novo é bolsa ou não começou, se nenhum outro cobra no meio.
   const payer = linkOfMonth(older, first);
-  const until = due ? lastDueMonth(older) : first;
+  const until = due ? lastDue(older) : first;
   const waiting = plan.startsOn > today || !plan.charges;
   const alone = payer && until && linkOfMonth(older, until) === payer;
   return {
-    state: due ? "due" : billed ? "billed" : "cancelled",
+    state: due ? "due" : cancelFirst.length > 0 ? "billed" : "cancelled",
     first,
-    last: due && !endless ? lastDueMonth(links) : null,
+    last,
+    gaps: hasGaps(links, first, last),
     previous: waiting && alone ? { planName: payer.planName, last: until } : null,
   };
 }
@@ -340,12 +386,23 @@ function chargesText(first: string, last: string | null, billed: boolean): strin
     : `a mensalidade de ${formatCompetence(first)} ${billed ? "já saiu" : "ainda sai"}`;
 }
 
-/** A mensalidade que depende de alguém: ninguém gerou o mês, ou ela foi cancelada. */
-function notBilledText(month: string, cancelled = false): string {
+/** Do primeiro ao último mês que ainda sai, alguma mensalidade já saiu? */
+function hasGaps(links: readonly BillingLink[], first: string, last: string | null): boolean {
+  const out = links.flatMap((l) => [...l.billed, ...l.cancelled]);
+  return last !== null && out.some((month) => month > first && month < last);
+}
+
+/** A mensalidade que depende de alguém: ninguém gerou o mês, ou vários até `last`, ou ela foi cancelada. */
+function notBilledText(
+  { first, last, gaps }: { first: string; last: string | null; gaps: boolean },
+  cancelled = false,
+): string {
+  if (last && last > first)
+    return `${gaps ? "Algumas" : "As"} mensalidades até ${formatCompetence(last)} ainda não saíram: se alguém gerar os meses, ele recebe.`;
   const why = cancelled
     ? "foi cancelada: se alguém gerar de novo"
     : "ainda não saiu: se alguém gerar o mês";
-  return `A mensalidade de ${formatCompetence(month)} ${why}, ele recebe.`;
+  return `A mensalidade de ${formatCompetence(first)} ${why}, ele recebe.`;
 }
 
 const sentence = (text: string) => `${text.charAt(0).toLocaleUpperCase("pt-BR")}${text.slice(1)}.`;
@@ -359,11 +416,12 @@ function planFact({ today, plan, charges }: PlanStop): string {
   const { state, first, last, previous } = charges;
   const over = plan.endsOn !== null && plan.endsOn < today;
   const period = future ? `vai de ${start} a ${end}` : `${over ? "acabou em" : "vai até"} ${end}`;
-  if (over || state === "cancelled") {
-    const pending = notBilledText(last ?? first, state === "cancelled");
+  const billed = state === "billed";
+  const passed = plan.endsOn !== null && !previous && last !== null && last < competenceOf(today);
+  if ((over && !billed) || passed || state === "cancelled") {
+    const pending = notBilledText(charges, state === "cancelled");
     return plan.endsOn === null ? pending : `O plano ${period}. ${pending}`;
   }
-  const billed = state === "billed";
   if (previous) {
     const next = plan.charges ? `, e o novo começa em ${start}` : "";
     return sentence(
@@ -378,7 +436,7 @@ function planFact({ today, plan, charges }: PlanStop): string {
     : "O plano não se encerra sozinho e as mensalidades continuam sendo geradas.";
 }
 
-/** Um aviso com atalhos: o texto e, em cada mês que ele manda cancelar, o link para ele em Financeiro. */
+/** Um aviso com atalho: o texto e, no primeiro mês que ele manda cancelar, o link para ele em Financeiro. */
 export type NoticeText = (string | { month: string })[];
 
 /** Onde ficam os botões do plano aberto, para quem lê o aviso da seção ou Mudar status. */
@@ -414,9 +472,25 @@ function choiceText(
   return steps.length === 1 ? text.replace("use", "use só") : text;
 }
 
+/**
+ * "a mensalidade de dezembro de 2026" ou, com mais de um mês, "as mensalidades de … e …". Um link por vez, o do
+ * primeiro: no celular, dois de 44 px em linhas seguidas se cobrem. Cancelada essa, a ficha passa ao seguinte.
+ */
+function invoicesToCancel([first, ...rest]: readonly string[]): NoticeText {
+  if (!first) return [];
+  const others = rest.map(
+    (month, i) => `${i < rest.length - 1 ? "," : " e"} ${formatCompetence(month)}`,
+  );
+  return [
+    rest.length > 0 ? "as mensalidades de " : "a mensalidade de ",
+    { month: first },
+    ...others,
+  ];
+}
+
 /** Como parar de cobrar. O dia e o botão são com quem grava. */
 function stopText(
-  { charges, cancelFirst, choices, clears, stuck }: PlanStop,
+  { charges, cancelFirst, choices, owes, clears, stuck }: PlanStop,
   status: StudentStatus,
   { canManage, open }: { canManage: boolean; open: string },
 ): NoticeText {
@@ -424,29 +498,32 @@ function stopText(
   const unpaid = status === "on_leave" ? "não vai pagar" : "não vai mais pagar";
   const intro = `Se ele ${charges ? unpaid : "não vai voltar"}`;
   if (!canManage) return [`${intro}, avise o dono ou o financeiro.`];
-  const texts = choices.map(({ steps }, i) => choiceText(steps, choices[i - 1]?.steps, open));
-  const [none, ...others] = choices;
-  if (none && others.length > 0) {
-    const nothing = `não vai pagar nem ${formatCompetence(others[0]!.pays[0]!)}, ${texts[0]}.`;
-    const some = others.map(({ pays }, i) => {
+  const cancels = cancelFirst.length > 0;
+  const cancel = invoicesToCancel(cancelFirst);
+  const [none, ...others] = choices.map(({ steps }, i) =>
+    choiceText(steps, choices[i - 1]?.steps, open),
+  );
+  const text: NoticeText = [];
+  if (none && owes) {
+    const some = others.map((other, i) => {
+      const { pays } = choices[i + 1]!;
       const until = `${pays.length === 1 ? "só" : "até"} ${formatCompetence(pays.at(-1)!)}`;
-      return ` Se vai pagar ${until}, ${texts[i + 1]}.`;
+      return ` Se vai pagar ${until}, ${other}.`;
     });
-    const all = [nothing, ...some].join("");
-    return cancelFirst
-      ? [`${intro}, cancele antes a mensalidade de `, { month: cancelFirst }, `. Depois, se ${all}`]
-      : [`Se ele ${all}`];
+    const all = [`não vai pagar nem ${formatCompetence(owes)}, ${none}.`, ...some].join("");
+    if (cancels) text.push(`${intro}, cancele antes `, ...cancel, `. Depois, se ${all}`);
+    else text.push(`Se ele ${all}`);
+  } else if (none) {
+    text.push(`${intro}, `, ...(cancels ? ["cancele ", ...cancel, " e depois "] : []), none);
+    text.push(charges && clears ? ", e nenhuma mensalidade nova sai." : ".");
+  } else if (cancels) text.push(`${intro}, cancele `, ...cancel, ".");
+  // Um fato, e não um passo: vale enquanto ninguém gerar o mês.
+  if (stuck) {
+    if (text.length > 0) text.push(" ");
+    const month = cancels ? formatCompetence(stuck) : { month: stuck };
+    text.push("Se alguém gerar ", month, ", cancele a mensalidade dele.");
   }
-  return [
-    `${intro}, `,
-    ...(cancelFirst ? ["cancele a mensalidade de ", { month: cancelFirst }, " e depois "] : []),
-    ...texts,
-    ...(charges && clears ? [", e nenhuma mensalidade nova sai"] : []),
-    ...(stuck
-      ? [`${none ? ", e " : ""}cancele a mensalidade de `, { month: stuck }, " depois de gerar"]
-      : []),
-    ".",
-  ];
+  return text;
 }
 
 /**
@@ -616,6 +693,7 @@ export function endingPlanText(
   const plan = lastEndedPlan(history);
   if (!plan) return null;
   const links = studentArchived ? [] : billingLinks(student);
+  const first = nextDueMonth(links);
   const due = lastDueMonth(links);
   const over = plan.endsOn < today;
   if (over && !due && !warned) return null;
@@ -628,8 +706,8 @@ export function endingPlanText(
   const charges = links.at(-1)?.charges ?? false;
   const last = [due ?? "", ...links.flatMap((l) => l.billed)].toSorted().at(-1);
   const after =
-    due && (over || !charges)
-      ? notBilledText(due)
+    first && due && (over || !charges)
+      ? notBilledText({ first, last: due, gaps: hasGaps(links, first, due) })
       : charges && last
         ? `O aluno recebe mensalidade até ${formatCompetence(last)} e, depois disso, fica sem plano.`
         : "Depois disso, o aluno fica sem plano.";

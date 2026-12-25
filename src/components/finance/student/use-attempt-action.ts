@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useOptimistic } from "react";
 
 import { type ActionState, settleFormAction, formValues } from "@/lib/forms";
 
@@ -12,16 +12,25 @@ export type AttemptState<T> = ActionState<T> & { attempt: number };
  * formulário com o que foi digitado em `fields`) e conta as respostas. O formulário usa `attempt`
  * como key: o React limpa o formulário depois do envio e o seletor nativo só aplica a
  * defaultValue ao montar; remontando, o que a pessoa digitou volta depois de um erro.
+ *
+ * O quarto valor é o que está no ar agora (`fields`), ou null: fechado e aberto de novo no meio do envio, o formulário
+ * mostra o que foi enviado, e não o valor sugerido ao lado de "Registrando…".
  */
 export function useAttemptAction<T>(
   action: (prev: ActionState<T>, formData: FormData) => Promise<ActionState<T>>,
   fields: readonly string[],
 ) {
-  return useActionState<AttemptState<T>, FormData>(
-    async (prev, formData) => ({
-      ...(await settleFormAction(() => action(prev, formData), formValues(formData, [...fields]))),
-      attempt: prev.attempt + 1,
-    }),
+  const [sent, setSent] = useOptimistic<Record<string, string> | null>(null);
+  const [state, formAction, pending] = useActionState<AttemptState<T>, FormData>(
+    async (prev, formData) => {
+      const values = formValues(formData, [...fields]);
+      setSent(values);
+      return {
+        ...(await settleFormAction(() => action(prev, formData), values)),
+        attempt: prev.attempt + 1,
+      };
+    },
     { status: "idle", attempt: 0 },
   );
+  return [state, formAction, pending, sent] as const;
 }

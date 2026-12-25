@@ -55,11 +55,11 @@
 1. O mestre cria o convite em **Equipe**, com o papel Administrador, e manda o link para você. Vale 7 dias.
 2. **Configurações:** telefone, cidade, UF e fuso.
 3. **Professores:** a ficha de todos que dão aula, inclusive a do mestre, com "Sem acesso ao painel". A ligação com o acesso fica para a conversa com ele.
-4. **Turmas** e horários.
-5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **Antes, procure e-mails repetidos na planilha:** se o mesmo e-mail aparece com dois responsáveis diferentes, o app junta os dois num só, sem avisar. Pergunte ao mestre e corrija antes de importar. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
+4. **Turmas** e horários. Quem está na turma leva falta em toda aula dela: se os alunos se dividem por dia ou horário (a folha da conversa pergunta), faça uma turma para cada grupo, como "Adulto noite, seg e qua" e "Adulto noite, ter e qui".
+5. **Alunos → Importar planilha:** primeiro três alunos. Confira as três fichas e só então mande a planilha inteira. **Se um dos três tem irmão na planilha, leve o irmão junto:** o responsável sem e-mail vira outra ficha a cada envio. **A prévia diz quantas linhas têm algo para conferir**, e o botão **Ver as linhas com aviso** leva até elas. Em três casos, pare e pergunte ao mestre antes de importar, porque só ele sabe quem é quem: (a) o mesmo e-mail com dois responsáveis diferentes, em que fica um só, com os filhos dos dois; (b) o mesmo e-mail com dois alunos adultos, em que entram os dois, mas só um consegue usar o portal; (c) a planilha tem uma coluna só de e-mail, e a tela pergunta se o e-mail das crianças é do responsável. Marque essa caixa só se ele disser que é, e depois olhe de novo **Com aviso**: a partir dos 13 anos, a linha pede para ver se o e-mail não é do próprio aluno; e, se o mesmo responsável ficaria com dois e-mails, nenhum muda de lugar. Quem já tem ficha se corrige na ficha, em **Editar**, e não na planilha. Célula com um traço vale como vazia. Quem treina em dois grupos de dias: escreva os dois na coluna Turma ("seg e qua + ter e qui") e, na etapa das turmas, escolha uma para esse nome e toque em **Adicionar outra turma**. Ligou uma coluna errada? **Desfazer a importação**, em até 7 dias, tira quem ninguém usou ainda; corrija a planilha e mande de novo. Os planos ficam de fora nesta hora, e a tela avisa.
 6. **Fotos:** Alunos → **Enviar fotos**. O arquivo precisa ter o nome completo do aluno ("Ana Maria Souza.jpg") ou o número da matrícula ("0042.jpg"). Confira a miniatura e o nome de cada uma antes de enviar. JPG, PNG ou WebP. Menor precisa ter o responsável legal vinculado antes.
 7. **Página da academia:** textos e logo pela Plataforma, com a sua outra conta. Depois, com o acesso de Administrador, **Configurações → Site da academia**: ligue as turmas que aparecem. Turma que ninguém ligou fica fora.
-8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio.
+8. **Números de antes:** Resultados → **Informar os números de antes**, com o que está na folha da conversa com o mestre. O que ele não souber fica vazio. Na frequência, se ele só sabe quantos alunos vêm por aula, divida pelos matriculados na turma: 15 de 30 dá 50%.
 9. Anote quanto tempo levou cada parte.
 
 ### 3. Junto com o mestre, na conta dele
@@ -67,13 +67,14 @@
 2. **Graduações → Critérios:** a regra dele.
 3. **Financeiro → Planos:** nome, valor e vencimento.
 4. **Alunos → Importar planilha:** a **mesma planilha**, agora por ele. Ninguém é cadastrado de novo: os alunos só ganham o plano que faltava. Se a planilha traz um valor que não é o de nenhum plano (quem tem desconto), a tela pede para escolher o plano.
-5. **Descontos e bolsas:** a tela lista quem tem valor diferente do preço do plano. Nesses, "Anular ligação" na ficha e ligar de novo com o desconto e a mesma data de início, **antes de gerar as mensalidades**.
+5. **Descontos e bolsas:** a tela lista quem tem valor diferente do preço do plano e, à parte, quem a planilha diz que não paga ("BOLSA", "isento"). Nesses, "Anular ligação" na ficha e ligar de novo com o desconto e a mesma data de início, **antes de gerar as mensalidades**.
 6. **Graduações → Conferir faixas:** ele marca e confirma. Não marque por ele.
 7. Abrir com ele algumas fichas de cada turma e corrigir o que estiver errado.
 8. **Página da academia:** ele lê e publica.
 
 ### 4. Fechar
 - [ ] O mestre confirmou que os cadastros estão certos.
+- [ ] **O mestre treina ou tem filho na academia?** Antes de perder o seu acesso, abra **Alunos → Convidar para o portal**, confira e convide o mestre. Ninguém confere nem convida a si mesmo, e a equipe do piloto não tem outro administrador.
 - [ ] O mestre removeu o seu acesso em **Equipe**. Peça para ele abrir a lista e ver que você saiu.
 - [ ] Você apagou a pasta `beltflow-copias\cadastro`, com **False** na tela (regra 6), e os seus downloads, e esvaziou a lixeira do computador.
 - [ ] O mestre apagou da pasta o que ele enviou e usou "Excluir definitivamente" na lixeira do Drive dele. Faça junto com ele, na hora da conferência.

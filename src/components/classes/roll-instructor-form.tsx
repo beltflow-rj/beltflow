@@ -1,19 +1,9 @@
 "use client";
 
-import { Clock, UserRoundPen } from "lucide-react";
-import {
-  useActionState,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { UserRoundPen } from "lucide-react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
-import { hungRows, hungWaitText } from "@/components/classes/roll-state";
-import { rollStore } from "@/components/classes/roll-store";
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
@@ -24,6 +14,8 @@ import { type ActionState, formValues, initialActionState, settleFormAction } fr
 type Props = {
   slug: string;
   sessionId: string;
+  /** Usuário da página: o servidor recusa a troca se a sessão for de outra conta. */
+  userId: string;
   /** Professor da aula (pode estar inativo: aparece pelo nome, mas não entra no select). */
   instructor: SlotInstructor | null;
   /** Professores ativos. */
@@ -52,24 +44,20 @@ function BackButton({ onClick }: { onClick: () => void }) {
  * professores ativos, vazio = sem professor). Um professor inativo aparece pelo nome, mas o
  * select começa vazio (nunca reenvia um professor inativo). Sem conexão, o erro aparece no
  * formulário, com o professor escolhido (settleFormAction), e recebe o foco; "Voltar" dispensa o
- * erro (useFormError). Com uma marcação da chamada no ar depois do tempo-limite (memória da aba),
- * "Salvar professor" espera, com o motivo: a troca entraria na fila de Server Actions do Next
- * atrás dela e ficaria "Salvando…" sem volta. Monte com key={sessionId}.
+ * erro (useFormError). Monte com key={sessionId}.
  */
-export function RollInstructorForm({ slug, sessionId, instructor, options, canChange }: Props) {
-  const hung = useSyncExternalStore(
-    rollStore.subscribe,
-    () => {
-      const roll = rollStore.getState(sessionId);
-      return roll ? hungRows(roll).length : 0;
-    },
-    () => 0,
-  );
-  const waitId = useId();
+export function RollInstructorForm({
+  slug,
+  sessionId,
+  userId,
+  instructor,
+  options,
+  canChange,
+}: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
-        () => setSessionInstructorAction(slug, sessionId, prev, formData),
+        () => setSessionInstructorAction(slug, sessionId, userId, prev, formData),
         formValues(formData, ["instructorId"]),
       ),
     initialActionState,
@@ -169,20 +157,8 @@ export function RollInstructorForm({ slug, sessionId, instructor, options, canCh
               </option>
             ))}
           </SelectField>
-          {hung > 0 ? (
-            <p id={waitId} className="text-muted-foreground flex items-start gap-1.5 text-sm">
-              <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {hungWaitText(hung, "instructor")}
-            </p>
-          ) : null}
           <div className="flex flex-wrap gap-2">
-            <SubmitButton
-              pendingLabel="Salvando…"
-              disabled={hung > 0}
-              aria-describedby={hung > 0 ? waitId : undefined}
-            >
-              Salvar professor
-            </SubmitButton>
+            <SubmitButton pendingLabel="Salvando…">Salvar professor</SubmitButton>
             <BackButton onClick={close} />
           </div>
         </form>

@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  adultBornUntil,
   ageOn,
   BELT_LABELS,
   BELTS,
@@ -36,6 +37,7 @@ import {
   todayIn,
 } from "@/lib/students/domain";
 import { degreeLimit } from "@/lib/graduation/rules-form";
+import { NO_CLASS, portalInvitesPath } from "@/lib/students/portal-people";
 import { PHOTO_MAX_BYTES, timezones } from "@/lib/validations/students";
 
 // Aritmética de datas só para os testes (UTC, sem fuso).
@@ -467,6 +469,16 @@ describe("formatDateTimeBR", () => {
   });
 });
 
+describe("adultBornUntil (o corte dos 18 anos para a consulta)", () => {
+  it("é a mesma linha de isMinor e do banco, todos os dias de cinco anos", () => {
+    for (let day = "2024-01-01"; day < "2029-01-01"; day = addDays(day, 1)) {
+      const until = adultBornUntil(day);
+      expect(until, day).toBe(minusYearsLikePostgres(day, 18));
+      expect([isMinor(until, day), isMinor(addDays(until, 1), day)], day).toEqual([false, true]);
+    }
+  });
+});
+
 describe("studentReturnPath (retorno seguro depois de editar o responsável)", () => {
   const slug = "academia-demo";
   const student = "/app/academia-demo/students/3f6c2a9e-8d41-4b7a-9c1e-2b5d7f0a4e61";
@@ -474,6 +486,23 @@ describe("studentReturnPath (retorno seguro depois de editar o responsável)", (
   it("aceita só a ficha de um aluno desta academia", () => {
     expect(studentReturnPath(slug, student)).toBe(student);
     expect(studentReturnPath(slug, [student, "/outra"])).toBe(student);
+  });
+
+  it("aceita Convidar para o portal desta academia, com a turma em que a pessoa estava", () => {
+    const klass = "3f6c2a9e-8d41-4b7a-9c1e-2b5d7f0a4e61";
+    for (const tab of [undefined, NO_CLASS, klass]) {
+      const from = portalInvitesPath(slug, tab);
+      expect(studentReturnPath(slug, from)).toBe(from);
+    }
+    for (const from of [
+      portalInvitesPath("outra-academia", klass),
+      `${portalInvitesPath(slug)}?class=todas`,
+      `${portalInvitesPath(slug)}?class=${klass}&next=//evil.example.com`,
+      `${portalInvitesPath(slug)}?next=//evil.example.com`,
+      `${portalInvitesPath(slug)}/`,
+      `${portalInvitesPath(slug)}#x`,
+    ])
+      expect(studentReturnPath(slug, from), from).toBeNull();
   });
 
   it.each([

@@ -14,11 +14,11 @@
 - [ ] 2.1 Abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome e aceite.
 - [ ] 2.2 **Turmas → Nova turma:** "Adulto Noite" e "Infantil", as duas **com aula no dia de hoje**, para testar a chamada.
 - [ ] 2.3 **Financeiro → Planos → Novo plano:** "Adulto mensal" e "Infantil mensal", com o preço que quiser.
-- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Entram **10 alunos**.
+- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Em "Adulto Noite e Infantil", escolha uma turma e toque em **Adicionar outra turma**. A prévia mostra **dois e-mails repetidos e uma linha com erro**, de propósito. Toque em **Ver as linhas com aviso**: dá para entender o que houve e como corrigir? Importe assim mesmo. Entram **10 alunos**.
 - [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
 - [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
 - [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
-- [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total, os vencimentos e quem está **sem plano**. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
+- [ ] 2.8 **Financeiro:** escolha o mês que vem e toque em **Gerar mensalidades**. Antes de confirmar, leia o total e os vencimentos. Se algum ativo estiver **sem plano**, ele aparece ali. Bate com o que você esperava? Confirme, registre um pagamento e confira se o total mudou.
 - [ ] 2.9 Na ficha de um aluno, **Mudar status → Afastado**. A tela avisa que a cobrança continua e diz como parar. Volte para Ativo.
 - [ ] 2.10 **Equipe → Convidar pessoa:** `professor@academia.test`, como professor. Copie o link.
 
@@ -26,13 +26,14 @@
 - [ ] 3.1 Mande o link para o seu celular, abra, entre como professor e aceite.
 - [ ] 3.2 **Frequência → Abrir chamada:** marque uns presentes, uma falta e uma justificada.
 - [ ] 3.3 Deixe a mesma chamada aberta no computador, como mestre, e mude a marcação de um aluno. Em até um minuto o celular mostra a mudança.
-- [ ] 3.4 Desligue a internet do celular, marque um aluno e ligue de novo. A marcação tem de ser gravada.
+- [ ] 3.4 Desligue a internet do celular, marque três alunos e ligue de novo, **sem tocar em mais nada**. Em até um minuto as três ficam salvas sozinhas.
 - [ ] 3.5 **Fechar chamada.** Como mestre, veja a frequência na Visão geral.
 - [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
+- [ ] 3.7 Como mestre, em **Turmas**, edite essa turma e ponha a aula de hoje meia hora mais tarde. Em **Frequência**, a hora nova diz que é a mesma aula, e ninguém pede outra chamada. Se ela ainda não tinha começado, diz também "Se for outro treino, abra uma aula extra." Depois, volte a hora.
 
 ## 4. A aluna entra no portal (celular, 5 min)
-- [ ] 4.1 Como mestre, abra a ficha de "Ana Fictícia Moura", ponha o e-mail `aluna@academia.test` e, em **Acesso ao portal**, crie o convite e copie o link.
-- [ ] 4.2 Saia da conta do professor no celular, abra o link, entre como aluna e aceite os termos.
+- [ ] 4.1 Como mestre, **Alunos → Convidar para o portal**. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Confira uma pessoa e use **Desfazer**: ela volta para o lugar? Em Infantil, veja a família do e-mail repetido: a tela pergunta criança por criança. Crie o convite da "Ana Fictícia Moura" e copie o link.
+- [ ] 4.2 No celular, ainda na conta do professor, abra o link. A tela diz que o convite é de outro e-mail: toque em **Sair e entrar com outra conta**, entre como aluna e aceite os termos.
 - [ ] 4.3 Passe pelas abas: presença, faixa e mensalidade batem com o que o mestre vê?
 
 ## 5. O resto (computador, 15 min)

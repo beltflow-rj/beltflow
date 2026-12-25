@@ -1,6 +1,6 @@
 # Contrato da Sprint 17 (da matrícula ao pagamento)
 
-> **Rascunho de 25/12/2026.** Plano: `docs/sprints/SPRINT_17_PLAN.md`, que ainda espera a aprovação do fundador: não construir antes. As recomendações estão aqui como decididas. Conferido no código da `feature/sprint-16-integration` (`f56cfe0`); a construção parte do `develop`, com a Sprint 16 dentro. **Sem migration e sem dependência nova.** Dois donos ao mesmo tempo (D-S17-1): **A**, a 17a e a ficha; **B**, a lista de experimentais e, depois, a 17b.
+> Contrato de 25/12/2026. Plano: `docs/sprints/SPRINT_17_PLAN.md`, aprovado no mesmo dia com as cinco recomendações. Conferido no código da `feature/sprint-16-integration` (`f56cfe0`); a construção parte da Sprint 16. **Sem migration e sem dependência nova.** Dois donos ao mesmo tempo (D-S17-1): **A**, a 17a e a ficha; **B**, a lista de experimentais e, depois, a 17b.
 
 ## O que o banco não deixa
 - **São gravações em sequência,** e não uma só: o que entrou fica, e a ficha diz o que falta.
@@ -21,7 +21,7 @@ As dos contratos das Sprints 15 e 16. E mais:
 - **Responsável,** só para menor: `Responsável novo`, já escolhido, ou `Já cadastrado`, se houver, com a lista da ficha (`listGuardians` para em 500: passa a ler todos). Parentesco e marca de responsável legal vêm vazios, como na ficha. Em `Veio experimentar`: `Opcional agora. Em branco, cadastre quando ele se matricular.` Com algum campo preenchido, valem as exigências da ficha.
 - **Turma:** uma caixa por turma ativa, com o aviso de idade que já existe. `Marque uma ou mais.` Sem nenhuma: `A academia ainda não tem turma. Depois de criar, matricule na ficha.`
 - **A partir de,** uma data para todas as turmas marcadas, só para dono e administrador. São o campo, os limites e as mensagens da ficha (`EnrollStartField`, `enrollmentStartRange`), com a data de matrícula digitada (em branco, hoje), e começa em hoje. É aqui ou nunca: depois de matriculado, o banco recusa data anterior. Professor lê `Vale a partir de hoje.`
-- **Plano,** só em `Já se matriculou`: os campos da ficha, num componente só (`PlanFields`), sem as observações. Começa em `Sem plano agora`, e o resto abre com o plano escolhido. `Opcional agora. A mensalidade sai em Financeiro, em Gerar mensalidades.` Sem nenhum: `A academia ainda não tem plano. Depois de cadastrar, ligue na ficha.`
+- **Plano,** só em `Já se matriculou`: os campos da ficha, num componente só (`PlanFields`), sem as observações, e parados durante o envio (`FormFields`, com o que `useAttemptAction` devolve), com o Cancelar junto, se houver. Começa em `Sem plano agora`, e o resto abre com o plano escolhido. `Opcional agora. A mensalidade sai em Financeiro, em Gerar mensalidades.` Sem nenhum: `A academia ainda não tem plano. Depois de cadastrar, ligue na ficha.`
 - **Criança matriculada** sem responsável legal: `Criança só entra como matriculada com o responsável legal. Preencha e marque a caixa, ou escolha “Veio experimentar”.`
 - Bloco fechado não manda nada, e reabre com o que foi digitado. Saem das duas telas as frases que mandam pôr turma e responsável depois: só a foto continua na ficha. "Editar dados" não muda.
 
@@ -116,7 +116,7 @@ Turma ou plano arquivado com a tela aberta não barra o cadastro: só aquela par
 - As telas novas nas três versões visuais (Claro, Escuro e Azul).
 
 ## Fica com quem coordena
-- **Levar ao fundador, escolhas deste contrato:** reenvio reconhecido por 30 minutos e, sem resposta, campos parados; parte que falha não segura as outras; `A partir de` já no cadastro; "há N dias" conta da data de matrícula; em Virou aluno, a marca de responsável legal continua vindo marcada; em vários de uma vez, não há campo de referência.
+- **Escolhas deste contrato, a confirmar pelo fundador** (P1 a P6, em `docs/DECISIONS.md`): reenvio reconhecido por 30 minutos e, sem resposta, campos parados; parte que falha não segura as outras; `A partir de` já no cadastro; "há N dias" conta da data de matrícula; em Virou aluno, a marca de responsável legal continua vindo marcada; em vários de uma vez, não há campo de referência.
 - **Antes de começar:** os dois specs novos no projeto "mobile" do `playwright.config.ts`.
 - **Os dois testes que cruzam as partes:** `form-focus.test.ts`, que com `focusReply` e prop opcional não precisa mudar, e `tap-targets.spec.ts`, que ganha `finance/payments` só depois de juntar (sem a página, ele falha).
 - **No fim:** a lista `OWN` de `scripts/e2e-groups.mjs`; os guias do mestre ("Matricular aluno novo") e do financeiro, com os PDFs e a imagem do cartão; "como os alunos pagam" na folha da conversa com o mestre; `PILOT_TRAINING.md`, `TEST_SCRIPT.md`, `ASSISTED_SETUP.md`, `DECISIONS.md`, `CHANGELOG.md` e `PROJECT_MEMORY.md`.

@@ -18,6 +18,7 @@ import {
   uniqueSuffix,
   openAppMenu,
 } from "./helpers";
+import { addMember, createRollAcademy } from "./missed-rolls-helpers";
 import { createMuralAcademy, muralUrl, publishAnnouncement } from "./mural-helpers";
 import { portalUrl } from "./portal-helpers";
 
@@ -84,6 +85,35 @@ test("telas da academia cabem em 375 px", async ({ page }) => {
     await page.goto(path);
     await expectNoHorizontalOverflow(page);
   }
+});
+
+test("a Equipe cabe em 320 px: nem botão, nem nome, nem e-mail saem cortados", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const academy = await createRollAcademy(uniqueSuffix());
+  await addMember(academy, "instructor");
+  const invited = await academy.owner.rpc("create_invitation", {
+    p_academy_id: academy.academyId,
+    p_email: `professora-convidada-${academy.slug}@beltflow.test`,
+    p_role: "instructor",
+  });
+  expect(invited.error, invited.error?.message).toBeNull();
+  await signIn(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`/app/${academy.slug}/team`);
+  await expect(page.getByRole("button", { name: "Salvar" }).first()).toBeVisible();
+  // Quem corta é o cartão: a página não rola de lado, e o que passa da borda some sem aviso.
+  const cut = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("main :is(p, a, span, button)")]
+      .filter((el) => !el.closest(".sr-only"))
+      .filter((el) => {
+        const edge = el.closest("[data-slot=card]")?.getBoundingClientRect().right ?? innerWidth;
+        const hides = getComputedStyle(el).overflowX !== "visible";
+        return (
+          el.getBoundingClientRect().right > edge || (hides && el.scrollWidth > el.clientWidth + 1)
+        );
+      })
+      .map((el) => el.textContent),
+  );
+  expect(cut).toEqual([]);
 });
 
 test("o Mural cabe em 375 px, na equipe e no portal, com link e palavra compridos", async ({

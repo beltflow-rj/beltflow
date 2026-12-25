@@ -35,6 +35,13 @@
 | 25 | **E-mail de alguém da equipe na ficha de um aluno:** avisa e deixa (G9) | O mestre que é pai pode estar certo |
 | 26 | **A mensagem do convite diz o que a pessoa vai ver** no portal: frequência, graduação e mensalidades (G10) | Quem nunca ouviu falar do BeltFlow podia achar que era golpe |
 | 27 | **"Conferiu por engano? Desfazer"**, enquanto a pessoa não entrou (G11) | Um toque errado ligava a criança a quem não devia |
+| 36 | **Enquanto a tela salva, os campos e o Cancelar param:** nos formulários de dinheiro, na observação do aluno, nas configurações e no convite da equipe. O modelo do certificado pergunta antes de sair com mudança não salva (G12) | Com internet lenta, o valor corrigido na espera voltava ao antigo sem avisar, e Cancelar parecia desfazer o que já tinha saído |
+| 37 | **Sem sinal e com marcação por salvar, a chamada não fecha:** a tela diz que ela continua aberta e pede para confirmar de novo quando o sinal voltar (G13) | Fechar com o sinal indo e voltando dava falta a quem já estava marcado presente |
+| 38 | **Cadastro repetido por internet ruim não cria outro aluno:** até 30 minutos depois, o mesmo envio abre a ficha que já existe (P1) | Tentar de novo criava dois |
+| 39 | **No cadastro num formulário só, a parte que falha não segura as outras,** e a ficha diz o que faltou (P2) | "Tudo ou nada" pede mudar o banco |
+| 40 | **Quatro detalhes da Sprint 17:** a data de entrada na turma já no cadastro; os dias de experimental contam da matrícula; em Virou aluno, o responsável legal continua vindo marcado; vários pagamentos sem campo de referência (P3 a P6) | São os jeitos que o banco e o app já têm |
+| 41 | **Com a conta de outra pessoa no aparelho, a chamada não fecha, nem cancela, nem reabre:** a tela mostra Entrar de novo (G14) | Ela fechava com faltas erradas, em nome de quem não a fez |
+| 42 | **Planilha com aspas abertas é recusada,** com a linha e a coluna (G15) | Alunos sumiam da prévia sem aviso |
 
 ## Como os dados reais são cuidados
 
@@ -44,6 +51,7 @@
 | 29 | **A cópia do banco é conferida num banco descartável,** que some sozinho (K1 a K3) | Os dados dos alunos ficavam no banco dos testes até alguém lembrar de apagar |
 | 30 | **Quem pede para ver os próprios dados** recebe uma lista tirada por você, a pedido da academia. Não há botão no app (L1) | É raro. O botão pode vir depois |
 | 31 | **A lista traz tudo,** com o que é de outra pessoa marcado, e a academia tira antes de entregar. Prazo: 15 dias (L2 a L6) | Falta o advogado dizer se as observações da equipe entram |
+| 35 | **Quem pede para sair some também dos outros textos da academia.** Onde não há tela para corrigir, como a observação de outro aluno, sai o texto inteiro, e não só o nome (L7) | Trocar só o nome, à mão no banco, é fácil de errar. Antes, a academia anota de novo o que precisar guardar |
 
 ## Técnicas (confirme em bloco)
 
@@ -115,7 +123,7 @@ Aqui não há escolha feita: o app segue o comportamento atual até você decidi
 | 28 | 03 | **Dá para abrir a chamada antes de a aula começar**, com aviso. | O professor costuma abrir minutos antes. | Bloquear até alguns minutos antes. |
 | 29 | 03 | **"Cancelar aula" continua oferecido com marcação não salva na tela.** O banco recusa se a marcação chegou. | O banco é a trava final. | Esconder o botão enquanto houver falha. |
 | 30 | 03 | **A frequência arredonda para o inteiro mais próximo** (199 presenças e 1 falta dão 100%). | É a regra comum. | Arredondar para baixo: 100% só sem nenhuma falta. |
-| 31 | Chamada | **As marcações vão por uma rota própria**, não por Server Action, e o "Tentar de novo" usa o mesmo número de sequência. | Uma marcação presa não trava as outras, e um reenvio não passa por cima de outro aparelho. | Voltar à Server Action e ao número novo no reenvio. |
+| 31 | Chamada | **As marcações vão por uma rota própria**, não por Server Action, e o "Tentar de novo" usa o mesmo número de sequência. | Uma marcação presa não trava as outras, e um reenvio não passa por cima de outro aparelho. *(Até a Sprint 16, isso só valia quando a primeira tentativa tinha chegado ao banco. Agora a marcação parada só sai sozinha se ninguém mudou aquele aluno: D-S16-3.)* | Voltar à Server Action e ao número novo no reenvio. |
 | 32 | Design v2 | **Rótulo em caixa-alta só no cartão de destaque**, como você escolheu, apesar de o manual v3 desaconselhar. | É a sua escolha de 19/12. | Tirar a caixa-alta. |
 
 ## C. Confirmar em bloco (técnicas e de segurança)

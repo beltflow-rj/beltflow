@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { formatBRL } from "@/lib/finance/money";
 import {
   applyLinks,
+  discountNote,
+  discountRows,
   hasUnknownLinks,
   type LinkAnswer,
   linkAnswers,
@@ -10,6 +12,7 @@ import {
   plansStart,
   type PlanOption,
   priceNotice,
+  sheetDiscount,
   sheetNames,
   suggestClass,
   suggestPlan,
@@ -110,6 +113,152 @@ describe("priceNotice", () => {
     expect(priceNotice("150", PLANS[0])).toBeNull();
     expect(priceNotice("Mensal adulto", PLANS[1])).toBeNull();
     expect(priceNotice("130", undefined)).toBeNull();
+  });
+
+  // Uso do app (bolsa-fora-da-lista): "BOLSA" ligada a um plano pago cobrava o bolsista inteiro.
+  it("quem não paga: o texto da planilha e o desconto que falta, com o caminho", () => {
+    expect(priceNotice(" BOLSA ", PLANS[0])).toBe(
+      "A planilha diz “BOLSA”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha: anule a ligação e ligue de novo com ele.",
+    );
+    // Quem paga uma parte não recebe a Bolsa, que zera a mensalidade.
+    expect(priceNotice("Bolsa 50%", PLANS[0])).toBe(
+      "A planilha diz “Bolsa 50%”, e o plano liga sem desconto. Antes de gerar, dê o desconto na ficha: anule a ligação e ligue de novo com ele.",
+    );
+  });
+});
+
+describe("sheetDiscount: o que a coluna do plano diz do preço", () => {
+  it.each([
+    "BOLSA",
+    "bolsista",
+    "Bolsa integral",
+    "Isento",
+    "ISENTA",
+    "isenção",
+    "Gratuito",
+    "gratuidade",
+    "grátis",
+    "Cortesia",
+    "PERMUTA",
+    "Não paga",
+    "ñ paga",
+    "não pagante",
+    "Não cobrar",
+    "sem mensalidade",
+    "sem cobrança",
+    "100%",
+    "100 %",
+    "Bolsa 100%",
+    "Bolsa integral (100%)",
+    "desconto de 100%",
+    "Desconto integral (100%)",
+    "Não paga (100%)",
+    "0",
+    "R$ 0,00",
+  ])("não paga: %s", (name) => {
+    expect(sheetDiscount(name, PLANS[0])).toBe("free");
+  });
+
+  it.each([
+    "Bolsa 50%",
+    "50%",
+    "10% desc.",
+    "Meia bolsa",
+    "BOLSA PARCIAL",
+    "Bolsa R$ 90",
+    "metade, bolsista",
+  ])("paga uma parte: %s", (name) => {
+    expect(sheetDiscount(name, PLANS[0])).toBe("partial");
+  });
+
+  // Conferência (sem-bolsa-e-paga-100): seguir a frase dava a Bolsa a quem paga inteiro.
+  it.each([
+    "Sem bolsa",
+    "SEM BOLSAS",
+    "Não tem bolsa",
+    "ñ tem bolsa",
+    "Paga 100%",
+    "Pagante 100 %",
+    "Integral (100% do valor)",
+    "Sem bolsa, paga 100%",
+    "100% sem bolsa",
+  ])("paga inteiro, e não é aviso: %s", (name) => {
+    expect(sheetDiscount(name, PLANS[0])).toBeNull();
+  });
+
+  it("um valor de verdade continua sendo um valor", () => {
+    expect(sheetDiscount("130", PLANS[0])).toBe("price");
+    expect(sheetDiscount("150", PLANS[0])).toBeNull();
+  });
+
+  it.each([
+    "Mensal",
+    "Kids 2x por semana",
+    "Plano família",
+    "Bolsão", // só começa parecido
+    "Isentar depois",
+    "Meio período",
+    "Integral",
+    "VIP",
+    "",
+  ])("nome de plano diferente não é aviso: %s", (name) => {
+    expect(sheetDiscount(name, PLANS[0])).toBeNull();
+  });
+
+  it("o plano da própria bolsa, com o preço dela, não é aviso; sem plano, também não", () => {
+    const social = { id: "s", name: "Bolsa Atleta", amountCents: 5000 };
+    for (const name of ["Bolsa atleta", "BOLSA", "bolsista"])
+      expect(sheetDiscount(name, social), name).toBeNull();
+    // O plano de quem não tem bolsa não é o da bolsa.
+    expect(sheetDiscount("BOLSA", { ...social, name: "Mensal sem bolsa" })).toBe("free");
+    expect(
+      sheetDiscount("Família 20%", { id: "f", name: "FAMILIA 20%", amountCents: 1 }),
+    ).toBeNull();
+    expect(sheetDiscount("BOLSA", undefined)).toBeNull();
+  });
+});
+
+describe("discountRows e a frase na linha do aluno", () => {
+  const plans = {
+    ...sheetNames(["BOLSA", "130", "Mensal"]),
+    options: PLANS,
+    answers: [
+      { name: "BOLSA", ids: ["adulto"] },
+      { name: "130", ids: ["adulto"] },
+      { name: "Mensal", ids: ["adulto"] },
+      { name: "Isento", ids: [] },
+    ],
+    billing: "next_month" as const,
+    today: "2026-12-22",
+    defaultDueDay: 5,
+  };
+  const names = ["bolsa", "130", "Mensal", "BOLSA", "Isento", ""].map((planName) => ({
+    className: "",
+    planName,
+  }));
+  const results = [true, true, true, false, true, true].map((planLinked, i) => ({
+    rowNumber: i + 1,
+    planLinked,
+  }));
+
+  it("só quem recebeu o plano, e só o que a planilha diz de outro jeito", () => {
+    const rows = discountRows(plans, names, results);
+    expect([...rows].map(([line, { discount }]) => [line, discount])).toEqual([
+      [1, "free"],
+      [2, "price"],
+    ]);
+    expect(discountRows(null, names, results).size).toBe(0);
+  });
+
+  it("antes e depois de gravar", () => {
+    const rows = discountRows(plans, names, results);
+    expect(discountNote(rows.get(1)!, false)).toBe(
+      "A planilha diz “bolsa”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha.",
+    );
+    expect(discountNote(rows.get(1)!, true)).toContain("e o plano ligou sem desconto.");
+    expect(discountNote(rows.get(2)!, true)).toBe(
+      `Na planilha está ${formatBRL(13000)}, e o plano custa ${formatBRL(15000)}. Se há desconto, dê na ficha antes de gerar as mensalidades.`,
+    );
   });
 });
 

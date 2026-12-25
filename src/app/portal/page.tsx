@@ -29,16 +29,23 @@ export default async function PortalIndexPage({ searchParams }: PageProps<"/port
   if (only) redirect(`${portalPath(only.academySlug)}${welcome ? `?${WELCOME_PARAM}=1` : ""}`);
 
   const academies = groupByAcademy(contexts);
+  const pendingSlugs = new Set(pendingAcademies.map((academy) => academy.slug));
+  // Onde a conta já vê alguém, o que falta conferir é outro aluno, e a frase vai no cartão da academia.
+  const onlyPending = pendingAcademies.filter(
+    ({ slug }) => !academies.some((a) => a.slug === slug),
+  );
+  // Sem ninguém à vista e sem nada a conferir (a avó sem a marca de responsável legal), o aviso do aceite não promete
+  // confirmação nenhuma: o cartão embaixo dele diz o que fazer.
+  const pendingText =
+    pendingAcademies.length > 0
+      ? "Pronto, convite aceito. Falta só a academia confirmar o vínculo, como explicado abaixo."
+      : "Convite aceito.";
   const accountName = user.fullName || user.email;
   return (
     <PortalShell
       accountName={accountName}
       accountRole={portalRoleLabel(contexts.map((c) => c.relation))}
-      welcomeText={
-        academies.length === 0
-          ? "Pronto, convite aceito. Falta só a academia confirmar o vínculo, como explicado abaixo."
-          : undefined
-      }
+      welcomeText={academies.length === 0 ? pendingText : undefined}
     >
       {academies.length === 0 && pendingAcademies.length === 0 ? (
         <NoPortalAccessNotice />
@@ -81,9 +88,15 @@ export default async function PortalIndexPage({ searchParams }: PageProps<"/port
                   </li>
                 ))}
               </ul>
+              {pendingSlugs.has(academy.slug) ? (
+                <p className="border-border/80 text-muted-foreground border-t pt-3 text-sm text-pretty">
+                  Há mais um aluno ligado ao seu cadastro, esperando a academia conferir. Se você
+                  não espera ver mais ninguém, avise a academia.
+                </p>
+              ) : null}
             </Card>
           ))}
-          {pendingAcademies.map((academy) => (
+          {onlyPending.map((academy) => (
             <Card key={`pending-${academy.slug}`} className="gap-2 px-5 sm:px-6">
               <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] break-words">
                 {academy.name}

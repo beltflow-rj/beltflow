@@ -59,6 +59,12 @@ test("cadastro repetido: a senha de quem usou o e-mail antes deixa de valer", as
   await page.waitForTimeout(11_000);
 
   await page.goto(`/signup?next=${encodeURIComponent(INVITE)}`);
+  // Quem vem do convite não lê nada de "piloto": só qual e-mail usar.
+  await expect(
+    page.getByText(
+      "Crie a conta com o e-mail que a academia tem no seu cadastro para aceitar o convite.",
+    ),
+  ).toBeVisible();
   await page.getByLabel("Nome completo").fill("Responsável Fictícia");
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD);

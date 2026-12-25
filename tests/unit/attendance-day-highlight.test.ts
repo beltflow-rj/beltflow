@@ -24,6 +24,9 @@ function slot(over: Partial<DayHighlightSlot> & { className: string }): DayHighl
     durationMinutes: 60,
     session: null,
     action: "open",
+    maybeDoneAt: null,
+    sameAs: null,
+    offGrid: false,
     ...over,
   };
 }
@@ -49,11 +52,9 @@ const closed = (className: string) =>
     action: "review",
   });
 
-/** O que a lista de aulas sem chamada diz deste dia; sem `ofDay`, ela não o cobre. */
+/** Quantas aulas a lista de aulas sem chamada tem deste dia e dos outros. */
 const around = (over: Partial<MissedAround> = {}): MissedAround => ({
-  ofDay: null,
-  offGrid: 0,
-  inDoubt: false,
+  ofDay: 0,
   otherDays: 0,
   ...over,
 });
@@ -163,98 +164,135 @@ describe("dayHighlight", () => {
     });
   });
 
-  // A aula esquecida cujo horário saiu da grade não aparece na tela do dia dela: só em "Aulas sem chamada".
-  describe("a aula esquecida é deste dia, mas não está nesta tela", () => {
-    it("não conta como de outro dia, e o dia não fica fechado", () => {
+  // A conta de cada aula vem pronta de dayScreenSlots: o destaque diz o mesmo que os cartões.
+  describe("a turma mudou de hora depois da chamada", () => {
+    const moved = passed("a", {
+      scheduleId: "das-08:00",
+      startTime: "08:00",
+      sameAs: { startTime: "07:00", cancelled: false, ahead: false },
+      action: "none",
+    });
+
+    it("a hora nova não é outra aula: o dia fecha, hoje e nos outros dias", () => {
+      for (const [who, day] of [
+        [base, "de hoje"],
+        [past, "do dia"],
+      ] as const) {
+        expect(dayHighlight({ ...who, slots: [closed("a"), moved] })).toMatchObject({
+          title: "Chamada em dia",
+          description: `A chamada da aula ${day} está fechada.`,
+          action: null,
+        });
+      }
+      // O financeiro e quem não conseguiu ler a lista também leem uma aula só.
+      expect(dayHighlight({ ...financial, slots: [closed("a"), moved] })?.title).toBe(
+        "Chamada de hoje fechada",
+      );
+    });
+
+    it("com outra esquecida, só ela conta, e é ela que o botão abre", () => {
+      const missed = passed("b");
+      expect(dayHighlight({ ...base, slots: [closed("a"), missed, moved] })).toMatchObject({
+        title: "1 aula de hoje sem chamada",
+        action: { kind: "open", slot: missed },
+      });
       expect(
         dayHighlight({
           ...past,
-          slots: [closed("a")],
-          missed: around({ offGrid: 1, otherDays: 2 }),
+          slots: [closed("a"), missed, moved],
+          missed: around({ ofDay: 1 }),
         }),
-      ).toMatchObject({
-        title: "1 aula do dia sem chamada",
-        description: "Ela não aparece abaixo: o horário saiu da grade.",
-        action: { kind: "missedRolls", count: 1 },
-      });
-    });
-
-    it("soma com as que aparecem, e vale também num dia sem nenhuma outra aula", () => {
-      expect(
-        dayHighlight({
-          ...past,
-          slots: [closed("a"), passed("b")],
-          missed: around({ offGrid: 1 }),
-        }),
-      ).toMatchObject({
-        title: "2 aulas do dia sem chamada",
-        description: "1 delas não aparece abaixo: o horário saiu da grade.",
-        action: { kind: "missedRolls", count: 2 },
-      });
-      expect(dayHighlight({ ...past, slots: [], missed: around({ offGrid: 2 }) })).toMatchObject({
-        title: "2 aulas do dia sem chamada",
-        description: "Elas não aparecem abaixo: o horário saiu da grade.",
-      });
-    });
-  });
-
-  // A turma mudou de hora naquele dia: na tela, a hora nova continua "Não aberta", e a aula é uma só.
-  describe("nos dias que a lista cobre, só falta o que está nela", () => {
-    const newHour = passed("Kids", { scheduleId: "das-18:00", startTime: "18:00" });
-    const done = closed("a");
-
-    it("a esquecida conta uma vez, e a hora nova na tela não é outra", () => {
-      expect(
-        dayHighlight({
-          ...past,
-          slots: [newHour],
-          missed: around({ ofDay: ["das-17:30"], offGrid: 1 }),
-        }),
-      ).toMatchObject({
-        title: "1 aula do dia sem chamada",
-        description: "Ela não aparece abaixo: o horário saiu da grade.",
-        action: { kind: "missedRolls", count: 1 },
-      });
-    });
-
-    it("feita a chamada, o dia fecha; sem nada a dizer dele, não há destaque", () => {
-      const nothing = around({ ofDay: [] });
-      expect(dayHighlight({ ...past, slots: [done, newHour], missed: nothing })).toMatchObject({
-        title: "Chamada em dia",
-        description: "A chamada da aula do dia está fechada.",
-      });
-      expect(dayHighlight({ ...past, slots: [newHour], missed: nothing })).toBeNull();
-    });
-
-    it("conta as que estão nela; num dia que ela não cobre, vale a tela", () => {
-      const slots = [done, passed("b", { scheduleId: "das-07:00" }), newHour];
-      expect(
-        dayHighlight({ ...past, slots, missed: around({ ofDay: ["das-07:00"] }) }),
       ).toMatchObject({
         title: "1 aula do dia sem chamada",
         description: "1 de 2 chamadas fechadas. Abra a chamada para registrar quem treinou.",
       });
-      for (const missed of [around(), null]) {
-        expect(dayHighlight({ ...past, slots, missed })).toMatchObject({
-          title: "2 aulas do dia sem chamada",
-          description: "1 de 3 chamadas fechadas. Abra as chamadas para registrar quem treinou.",
+    });
+
+    it("a que foi cancelada na hora antiga também não é outra aula", () => {
+      const cancelled = passed("a", {
+        session: { id: "a", status: "cancelled", cancelReason: "Chuva." },
+        action: "view",
+      });
+      const same = { ...moved, sameAs: { startTime: "07:00", cancelled: true, ahead: false } };
+      expect(dayHighlight({ ...base, slots: [cancelled, same] })?.title).toBe("Aula cancelada");
+    });
+  });
+
+  // Pode ter sido esquecida, e pode ser um dia errado que o mestre acabou de corrigir.
+  it("a que ficou sem chamada e cujo horário saiu da grade conta, mas o destaque não manda abrir", () => {
+    const gone = passed("Kids", { offGrid: true });
+    const which = "A aula de Kids das 07:00 ficou sem chamada, mas o horário saiu da grade.";
+    expect(dayHighlight({ ...base, slots: [closed("a"), gone] })).toMatchObject({
+      title: "1 aula de hoje sem chamada",
+      description: `${which} Confira se houve aula antes de abrir.`,
+      action: null,
+    });
+    expect(
+      dayHighlight({ ...past, slots: [gone], missed: around({ ofDay: 1, otherDays: 2 }) }),
+    ).toMatchObject({
+      title: "1 aula do dia sem chamada",
+      description: `${which} Confira na lista se houve aula.`,
+      action: { kind: "missedRolls", count: 1 },
+    });
+    // Com as duas dúvidas no mesmo dia, cada uma é contada.
+    const doubt = passed("Adulto", { maybeDoneAt: "07:30", offGrid: true });
+    expect(dayHighlight({ ...base, slots: [gone, doubt, passed("b")] })).toMatchObject({
+      title: "3 aulas de hoje sem chamada",
+      description:
+        "Em 1 delas, a turma já tem chamada neste dia. Em 1 delas, o horário saiu da grade. Confira antes de abrir.",
+    });
+  });
+
+  describe("a que pode ser a mesma aula de uma chamada já feita no dia", () => {
+    const doubt = passed("Adulto", { maybeDoneAt: "07:30" });
+    const which = "A aula de Adulto das 07:00 ficou sem chamada, mas a turma já tem a das 07:30.";
+
+    it("não manda abrir: hoje, e nos dias que a lista não tem, manda conferir antes", () => {
+      for (const [who, day] of [
+        [base, "de hoje"],
+        [past, "do dia"],
+      ] as const) {
+        expect(dayHighlight({ ...who, slots: [closed("a"), doubt] })).toMatchObject({
+          title: `1 aula ${day} sem chamada`,
+          description: `${which} Confira se não é a mesma aula antes de abrir.`,
+          action: null,
         });
       }
     });
 
-    it("a que pode ser a mesma de uma chamada já feita: não manda abrir, leva à lista", () => {
+    it("nos dias da lista, leva a ela, que tem o Não houve aula", () => {
       expect(
-        dayHighlight({
-          ...past,
-          slots: [done, newHour],
-          missed: around({ ofDay: ["das-18:00"], inDoubt: true }),
-        }),
+        dayHighlight({ ...past, slots: [closed("a"), doubt], missed: around({ ofDay: 1 }) }),
       ).toMatchObject({
-        title: "1 aula do dia sem chamada",
-        description:
-          "A grade mudou, e a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+        description: `${which} Confira na lista se não é a mesma aula.`,
         action: { kind: "missedRolls", count: 1 },
       });
+    });
+
+    it("com mais aulas por fazer, diz em quantas há a dúvida", () => {
+      const slots = [closed("a"), passed("b"), doubt];
+      expect(dayHighlight({ ...base, slots })).toMatchObject({
+        title: "2 aulas de hoje sem chamada",
+        description:
+          "Em 1 delas, a turma já tem chamada neste dia. Confira se não é a mesma aula antes de abrir.",
+        action: null,
+      });
+      expect(dayHighlight({ ...past, slots, missed: around({ ofDay: 2 }) })).toMatchObject({
+        description:
+          "Em 1 delas, a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+        action: { kind: "missedRolls", count: 2 },
+      });
+    });
+
+    it("quem não abre não lê que confira antes de abrir", () => {
+      const slots = [closed("a"), doubt];
+      for (const who of [financial, { ...base, readOnly: true }]) {
+        expect(dayHighlight({ ...who, slots })?.description).toBe("1 de 2 chamadas fechadas.");
+      }
+      const expired = { ...doubt, action: "expired" as const };
+      expect(dayHighlight({ ...past, slots: [expired] })?.description).toBe(
+        "Prazo do professor encerrado. Peça ao dono ou a um administrador para abrir.",
+      );
     });
   });
 
@@ -324,6 +362,52 @@ describe("dayHighlight", () => {
         description: "Treino livre das 07:00: a equipe do tatame está registrando a presença.",
         action: null,
       });
+    });
+  });
+
+  describe("a que pode ser a mesma aula de uma chamada já feita, com ela ainda por acabar", () => {
+    const CHECK = "Confira se não é a mesma aula antes de abrir.";
+    const done = { maybeDoneAt: "13:30" };
+
+    it("a de agora e a próxima: sem botão, o destaque diz a hora da outra e manda conferir", () => {
+      expect(
+        dayHighlight({ ...base, slots: [closed("a"), current("Adulto", done)] }),
+      ).toMatchObject({
+        title: "2 aulas hoje",
+        description: `Adulto está acontecendo agora, até as 15:30, mas a turma já tem a chamada das 13:30. ${CHECK}`,
+        pose: "guarda",
+        action: null,
+      });
+      const next = slot({ className: "Adulto", ...done });
+      expect(dayHighlight({ ...base, slots: [closed("a"), next] })).toMatchObject({
+        description: `Próxima: Adulto às 19:00, mas a turma já tem a chamada das 13:30. ${CHECK}`,
+        action: null,
+      });
+      // A dúvida é da aula de que o destaque fala: a da noite não tira o botão da de agora.
+      const now = current("Kids");
+      expect(dayHighlight({ ...base, slots: [closed("a"), now, next] })).toMatchObject({
+        description: "Kids está acontecendo agora, até as 15:30.",
+        action: { kind: "open", slot: now },
+      });
+    });
+
+    it("com mais de uma acontecendo, diz em quantas há a dúvida, em vez de mandar abrir", () => {
+      expect(
+        dayHighlight({ ...base, slots: [current("Kids"), current("Adulto", done)] }),
+      ).toMatchObject({
+        title: "2 aulas hoje",
+        description: `2 aulas estão acontecendo agora. Em 1 delas, a turma já tem chamada neste dia. ${CHECK}`,
+        action: null,
+      });
+    });
+
+    it("quem não abre só lê qual é a aula", () => {
+      for (const who of [financial, { ...base, readOnly: true }]) {
+        expect(dayHighlight({ ...who, slots: [current("Adulto", done)] })).toMatchObject({
+          description: "Adulto está acontecendo agora, até as 15:30.",
+          action: null,
+        });
+      }
     });
   });
 
@@ -439,51 +523,19 @@ describe("dayHighlight", () => {
       title: "Aula cancelada",
       pose: "duvida",
     });
-    expect(
-      dayHighlight({ ...past, slots: [cancelled], missed: around({ offGrid: 1 }) })?.title,
-    ).toBe("1 aula do dia sem chamada");
+    const gone = passed("Kids", { offGrid: true });
+    expect(dayHighlight({ ...past, slots: [cancelled, gone] })?.title).toBe(
+      "1 aula do dia sem chamada",
+    );
   });
 });
 
-describe("missedAround", () => {
-  const TODAY = "2026-12-18";
-  const roll = (sessionDate: string, over: { offGrid?: boolean; maybeDoneAt?: string } = {}) => ({
+it("missedAround separa, na lista, as aulas do dia mostrado das de outros dias", () => {
+  const rolls = ["2026-12-17", "2026-12-17", "2026-12-16", "2026-12-14"].map((sessionDate) => ({
     sessionDate,
-    scheduleId: `h-${sessionDate}`,
-    offGrid: false,
-    maybeDoneAt: null,
-    ...over,
-  });
-  const missed = {
-    since: "2026-12-14",
-    rolls: [
-      roll("2026-12-17"),
-      roll("2026-12-17", { offGrid: true }),
-      roll("2026-12-16", { offGrid: true, maybeDoneAt: "18:00" }),
-      roll("2026-12-14"),
-    ],
-  };
-
-  it("separa as de outros dias das que são deste dia, e destas as que não estão na tela dele", () => {
-    expect(missedAround(missed, "2026-12-17", TODAY)).toEqual({
-      ofDay: ["h-2026-12-17", "h-2026-12-17"],
-      offGrid: 1,
-      inDoubt: false,
-      otherDays: 2,
-    });
-    expect(missedAround(missed, "2026-12-16", TODAY)).toMatchObject({ offGrid: 1, inDoubt: true });
-  });
-
-  it("a lista cobre do primeiro dia dela até ontem: hoje e antes disso, vale a tela", () => {
-    const ofDay = (date: string, since: string | null = missed.since) =>
-      missedAround({ ...missed, since }, date, TODAY).ofDay;
-    expect(ofDay("2026-12-14")).toEqual(["h-2026-12-14"]);
-    expect(ofDay("2026-12-15")).toEqual([]);
-    expect(ofDay("2026-12-13")).toBeNull();
-    expect(missedAround(missed, TODAY, TODAY)).toEqual(around({ otherDays: 4 }));
-    // Sem nenhuma chamada ainda, ela não começou.
-    expect(ofDay("2026-12-15", null)).toBeNull();
-  });
+  }));
+  expect(missedAround(rolls, "2026-12-17")).toEqual({ ofDay: 2, otherDays: 2 });
+  expect(missedAround(rolls, "2026-12-18")).toEqual({ ofDay: 0, otherDays: 4 });
 });
 
 describe("weekStripDays", () => {

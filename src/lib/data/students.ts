@@ -55,16 +55,13 @@ export type StudentListQuery = {
   page?: number;
   archived?: boolean;
   /**
-   * Filtro "Acesso ao portal" (Sprint 07a): ativo é a conta ligada (students.profile_id);
-   * pendente e sem acesso dependem dos convites pendentes, que o DAL do portal entrega
-   * (`pendingIds`, ids de alunos desta academia; só uuids).
+   * Filtro "Acesso ao portal" (Sprint 07a): ativo é a conta ligada (students.profile_id); pendente é
+   * quem tem convite aberto em `now` (sem aceite, sem revogação e sem vencer: o vencido volta a "Sem
+   * acesso"). "Sem acesso" é só de adulto (`adultBornUntil`, a data de adultBornUntil): criança não tem
+   * conta, quem entra é o responsável. Quem não vê os convites pela RLS lê todos como sem convite.
    */
-  portal?: { state: "none" | "pending" | "active"; pendingIds: string[] };
+  portal?: { state: "none" | "pending" | "active"; now: string; adultBornUntil: string };
 };
-
-/** Nenhum aluno tem este id: filtro vazio sem mandar `in.()` para o PostgREST. */
-const NO_STUDENT_ID = "00000000-0000-0000-0000-000000000000";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type StudentListPage = {
   items: StudentListItem[];
@@ -77,6 +74,9 @@ export type StudentListPage = {
 
 const LIST_COLUMNS =
   "id, full_name, registration_number, status, birth_date, declared_belt, declared_degree, archived_at";
+/** Com o convite do portal junto, para filtrar por ele. A coluna não é lida: o tipo segue o da lista. */
+const LIST_COLUMNS_WITH_INVITE =
+  `${LIST_COLUMNS}, invite:portal_invitations(id)` as typeof LIST_COLUMNS;
 
 /** Alunos da academia com os filtros da lista (arquivados, status e busca), com contagem exata. */
 function filteredStudents(
@@ -85,22 +85,26 @@ function filteredStudents(
   { q, status, archived = false, portal }: StudentListQuery,
   head: boolean,
 ) {
+  const byInvite = portal !== undefined && portal.state !== "active";
   let query = supabase
     .from("students")
-    .select(LIST_COLUMNS, { count: "exact", head })
+    .select(byInvite ? LIST_COLUMNS_WITH_INVITE : LIST_COLUMNS, { count: "exact", head })
     .eq("academy_id", academyId);
   query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (status) query = query.eq("status", status);
-  if (portal) {
-    const pending = portal.pendingIds.filter((id) => UUID_RE.test(id));
-    if (portal.state === "active") {
-      query = query.not("profile_id", "is", null);
-    } else if (portal.state === "pending") {
-      query = query.is("profile_id", null).in("id", pending.length ? pending : [NO_STUDENT_ID]);
-    } else {
-      query = query.is("profile_id", null);
-      if (pending.length) query = query.not("id", "in", `(${pending.join(",")})`);
-    }
+  if (portal && !byInvite) query = query.not("profile_id", "is", null);
+  if (portal && byInvite) {
+    // Quem cruza aluno e convite é o banco. Com os ids no endereço, uns 200 convites abertos já passavam do
+    // tamanho que o servidor aceita, e a lista não abria.
+    query = query
+      .is("profile_id", null)
+      .is("invite.accepted_at", null)
+      .is("invite.revoked_at", null)
+      .gt("invite.expires_at", portal.now);
+    query =
+      portal.state === "pending"
+        ? query.not("invite", "is", null)
+        : query.is("invite", null).lte("birth_date", portal.adultBornUntil);
   }
   const term = q
     ? normalizeSearch(q)

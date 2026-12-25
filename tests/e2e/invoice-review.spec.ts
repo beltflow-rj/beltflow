@@ -150,6 +150,7 @@ function generateCard(page: Page, label = LABEL) {
     dueDates: definition(region, "Vencimentos?"),
     left: group("Inativos e cancelados que serão cobrados"),
     onLeave: group("Afastados que serão cobrados"),
+    toCancel: group("Falta cancelar a mensalidade"),
     withoutPlan: group("Ativos sem plano"),
     trigger: region.getByRole("button", { name: `Gerar mensalidades de ${label}` }),
   };
@@ -694,7 +695,7 @@ test("o plano já acabou e o mês ainda não saiu: a ficha não nega a mensalida
   // Afastado: o aviso diz isso e como parar, e "Plano atual" não repete.
   await student.open(beto);
   await expect(warning).toHaveText(
-    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${formatDateBR(lastDayOf(LAST_MONTH))}.`,
+    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar nem ${THIS_LABEL}, use “Corrigir último dia” em Planos anteriores, com um dia até ${formatDateBR(lastDayOf(LAST_MONTH))}.`,
   );
   await expect(section.getByText(isOver)).toBeVisible();
   await expect(section.getByText(pending)).toHaveCount(1);
@@ -742,7 +743,7 @@ test("o plano acabou no mês passado, que ninguém gerou: a ficha não nega a me
   await expect(last.onLeave).toContainText(until);
   await last.onLeave.getByRole("link").click();
   await expect(warning).toHaveText(
-    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, ${until}`,
+    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar nem ${label}, use “Corrigir último dia” em Planos anteriores, ${until}`,
   );
   await student.correctLastDay(dayIn(await warning.textContent()));
   await expect(warning).toHaveCount(0);
@@ -752,6 +753,128 @@ test("o plano acabou no mês passado, que ninguém gerou: a ficha não nega a me
   await page.goto(financeUrl(academy.slug, LAST_MONTH));
   await generateOnScreen(last, `1 mensalidade gerada para ${label}.`);
   expect(await chargedAfterGenerating(owner, academy.academyId, LAST_MONTH)).toEqual([ana]);
+});
+
+test("um mês esquecido, com a mensalidade de um depois já fora: a ficha e o cartão dizem o que falta até o fim", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(240_000);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 812 });
+  const id = uniqueSuffix();
+  const { add, owner, ...academy } = await financeAcademy(id);
+  const name = (first: string) => `${first} Esquecido ${id}`;
+  // Rosa: a deste mês já saiu, e a do mês passado ninguém gerou.
+  const rosa = await add(name("Rosa"), { cents: 16000, startsOn: LAST_MONTH }, "on_leave");
+  await generate(owner, academy.academyId, THIS_MONTH);
+  // Sara e Pilar já pagaram o mês que vem, e este ninguém gerou. O da Sara é de um plano que nunca foi cobrado.
+  const plans = [
+    { cents: 12000, startsOn: THIS_MONTH },
+    { cents: 15000, startsOn: MONTH },
+  ];
+  const sara = await add(name("Sara"), plans, "on_leave");
+  const pilar = await add(name("Pilar"), { cents: 18000, startsOn: THIS_MONTH }, "on_leave");
+  await generate(owner, academy.academyId, MONTH);
+  for (const invoice of await invoicesOf(owner, academy.academyId))
+    if (invoice.student_id !== rosa)
+      done(
+        await owner.rpc("record_payment", {
+          p_request_id: crypto.randomUUID(),
+          p_invoice_id: invoice.id,
+          p_amount_cents: invoice.amount_cents,
+          p_paid_on: TODAY,
+          p_method: "pix",
+          p_reference: none,
+        }),
+      );
+  const student = studentPage(page, academy.slug);
+  const { section, warning } = student;
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  // Sara: "Anular ligação" do plano antigo tira este mês da conta, e a ficha diz qual.
+  const end = `encerre o plano abaixo, com o último dia até ${formatDateBR(lastDayOf(MONTH))}`;
+  const undo = `use “Anular ligação” no plano ${planName(12000)}, em Planos anteriores.`;
+  await student.open(sara);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. A mensalidade de ${THIS_LABEL} ainda sai pelo plano anterior, ${planName(12000)}, e o novo começa em ${formatDateBR(MONTH)}. Se ele não vai pagar nem ${THIS_LABEL}, ${end}, e depois ${undo} Se vai pagar só ${THIS_LABEL}, ${end}.`,
+  );
+  await expectNoHorizontalScroll(page);
+  await student.end(dayIn(await warning.textContent()));
+  await expect(warning).toContainText(`Se ele não vai pagar nem ${THIS_LABEL}, ${undo}`);
+  await section.getByText(/^Planos anteriores \(/).click();
+  await student.undo();
+  await expect(warning).toHaveCount(0);
+
+  // Pilar: o plano dela tem mensalidade que fica, e nenhum botão tira este mês. A ficha diz isso como um fato.
+  const later = `Se alguém gerar ${THIS_LABEL}, cancele a mensalidade dele.`;
+  await student.open(pilar);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, ${end}. ${later}`,
+  );
+  await student.end(dayIn(await warning.textContent()));
+  const until = `Aluno afastado. O plano vai até ${formatDateBR(lastDayOf(MONTH))}, e a mensalidade de ${THIS_LABEL}`;
+  await expect(warning).toHaveText(`${until} ainda sai. ${later}`);
+
+  // Os dois cartões: gerado o mês, o nome continua na tela, na resposta e depois, até a mensalidade ser cancelada.
+  const cancelled = async (
+    label: string,
+    first: string,
+    next: string,
+    cancel: () => Promise<void>,
+  ) => {
+    const month = generateCard(page, label);
+    await expect(month.onLeave.getByRole("link")).toHaveText([name(first)]);
+    await expect(month.onLeave).toContainText(`Se ele não vai pagar, ${next}`);
+    await expect(month.toCancel).toHaveCount(0);
+    await generateOnScreen(month, `1 mensalidade gerada para ${label}.`);
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await expect(month.toCancel.getByRole("link")).toHaveText([name(first)]);
+      await expect(month.toCancel).toContainText(
+        `Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de ${label}”, abaixo.`,
+      );
+      await expect(month.onLeave).toHaveCount(0);
+    }
+    await expectTapTarget(month.toCancel.getByRole("link"));
+    await expectNoHorizontalScroll(page);
+    const url = page.url();
+    await cancel();
+    await page.goto(url);
+    await expect(month.region.getByText(`Nada a gerar em ${label} agora.`)).toBeVisible();
+    await expect(month.toCancel).toHaveCount(0);
+  };
+  await page.goto(financeUrl(academy.slug, THIS_MONTH));
+  await cancelled(THIS_LABEL, "Pilar", "siga o aviso da ficha.", async () => {
+    // Pelo nome, a ficha: ela passa a mandar cancelar, com o link do mês.
+    await generateCard(page, THIS_LABEL).toCancel.getByRole("link").click();
+    await expect(warning).toHaveText(
+      `${until} já saiu. Se ele não vai pagar, cancele a mensalidade de ${THIS_LABEL}.`,
+    );
+    await student.cancelInvoice(warning.getByRole("link", { name: THIS_LABEL }), name("Pilar"));
+    await student.open(pilar);
+    await expect(section.getByRole("heading", { name: "Plano atual" })).toBeVisible();
+    await expect(warning).toHaveCount(0);
+  });
+  const lastLabel = formatCompetence(LAST_MONTH);
+  await page.goto(financeUrl(academy.slug, LAST_MONTH));
+  await cancelled(lastLabel, "Rosa", "cancele a mensalidade dele depois de gerar.", async () => {
+    // A do mês que vem também está em aberto: a ficha manda cancelar as duas, com o link da primeira.
+    await student.open(rosa);
+    const eve = formatDateBR(EVE);
+    await expect(warning).toHaveText(
+      `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, cancele as mensalidades de ${lastLabel} e ${LABEL} e depois encerre o plano abaixo, com o último dia até ${eve}.`,
+    );
+    await expectNoHorizontalScroll(page);
+    await expect(warning.getByRole("link")).toHaveText([lastLabel]);
+    await student.cancelInvoice(warning.getByRole("link"), name("Rosa"));
+    await student.open(rosa);
+    await expect(warning).toContainText(`cancele a mensalidade de ${LABEL} e depois encerre`);
+    await expect(warning.getByRole("link")).toHaveText([LABEL]);
+  });
+
+  // No banco: neste mês, só a da Rosa, que já tinha saído. No passado, ninguém.
+  expect(await chargedAfterGenerating(owner, academy.academyId, THIS_MONTH)).toEqual([rosa]);
+  expect(await chargedAfterGenerating(owner, academy.academyId, LAST_MONTH)).toEqual([]);
 });
 
 test("logo depois de importar: o Financeiro diz em que mês os planos começam e leva a ele", async ({
@@ -844,7 +967,7 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
       teo,
       true,
       `A mensalidade de ${THIS_LABEL} ainda sai pelo plano anterior, ${planName(15000)}.`,
-      `Se ele não vai pagar, use “Anular ligação” abaixo, e depois ${until(lastMonthEnd)}`,
+      `Se ele não vai pagar nem ${THIS_LABEL}, use “Anular ligação” abaixo, e depois ${until(lastMonthEnd)}`,
     ],
     [
       lia,
@@ -864,7 +987,7 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   }
   await student.open(zeca);
   await expect(warning).toHaveText(
-    `Aluno inativo. O plano vai até ${formatDateBR(TODAY)}, e a mensalidade de ${THIS_LABEL} ainda sai. Se ele não vai mais pagar, ${until(lastMonthEnd)}`,
+    `Aluno inativo. O plano vai até ${formatDateBR(TODAY)}, e a mensalidade de ${THIS_LABEL} ainda sai. Se ele não vai pagar nem ${THIS_LABEL}, ${until(lastMonthEnd)}`,
   );
 
   // Os cartões dos dois meses.
@@ -905,7 +1028,9 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   await student.open(teo);
   const read = await student.undo();
   expect(read).toContain(`O aluno recebe mensalidade até ${THIS_LABEL} e, depois disso, fica`);
-  await expect(warning).toContainText(`Se ele não vai pagar, ${until(lastMonthEnd)}`);
+  await expect(warning).toContainText(
+    `Se ele não vai pagar nem ${THIS_LABEL}, ${until(lastMonthEnd)}`,
+  );
   for (const [studentId, day] of [
     [teo, lastMonthEnd],
     [lia, EVE],

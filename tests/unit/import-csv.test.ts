@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  columnText,
+  CSV_CELL_MAX,
+  CSV_HEADER_MAX,
   CSV_MAX_BYTES,
   CSV_MAX_COLUMNS,
   CSV_MAX_ROWS,
@@ -23,6 +26,17 @@ function keyOf(fn: () => unknown): string | undefined {
     return error instanceof CsvError ? error.key : "outro";
   }
   return undefined;
+}
+
+/** Onde o leitor diz que as aspas ficaram abertas. */
+function quotesAt(csv: string) {
+  try {
+    parseCsv(csv);
+  } catch (error) {
+    if (error instanceof CsvError && error.key === "import_quotes_open") return error.place;
+    throw error;
+  }
+  return "leu";
 }
 
 describe("detectSeparator", () => {
@@ -86,6 +100,18 @@ describe("parseCsv", () => {
     ]);
   });
 
+  it("ignora também a linha só com traços, e o número de cada linha continua o do Excel", () => {
+    const table = parseCsv("-----;---\nNome;Data\n--;—\nAna;-\n–;\nBia;x\n");
+    expect(table.headers).toEqual(["Nome", "Data"]);
+    // Ao lado de um dado, o traço fica na célula: quem diz que ela é vazia é cada coluna.
+    expect(table.rows).toEqual([
+      ["Ana", "-"],
+      ["Bia", "x"],
+    ]);
+    expect(table.lines).toEqual([4, 6]);
+    expect(keyOf(() => parseCsv("Nome;Data\n-;-\n"))).toBe("import_empty");
+  });
+
   it("sem linha de dados: import_empty", () => {
     expect(keyOf(() => parseCsv("Nome;Data\n"))).toBe("import_empty");
     expect(keyOf(() => parseCsv(""))).toBe("import_empty");
@@ -113,6 +139,79 @@ describe("parseCsv", () => {
   it("mais de 1 MB: import_file_too_large", () => {
     const big = "Nome\n" + "a".repeat(CSV_MAX_BYTES);
     expect(keyOf(() => parseCsv(big))).toBe("import_file_too_large");
+  });
+
+  it("célula e título compridos são cortados, e o resto da planilha fica inteiro", () => {
+    const { headers, rows } = parseCsv(
+      `Nome;${"T".repeat(CSV_HEADER_MAX + 1)}\nAna;${"x".repeat(CSV_CELL_MAX)}\nBia;${"y".repeat(5_000)}\nCaio;z`,
+    );
+    expect(headers).toEqual(["Nome", "T".repeat(CSV_HEADER_MAX)]);
+    expect(rows.map(([name, notes]) => [name, notes!.length])).toEqual([
+      ["Ana", CSV_CELL_MAX],
+      // Uma letra a mais que o limite: é o que diz que passou.
+      ["Bia", CSV_CELL_MAX + 1],
+      ["Caio", 1],
+    ]);
+  });
+});
+
+describe("aspas que abrem e não fecham", () => {
+  const HEAD = "Nome;Nascimento;Anotações\n";
+  const row = (name: string, notes = "") => `${name};10/05/1990;${notes}\n`;
+  const NOTES = { line: 3, column: 'coluna "Anotações"' };
+
+  it("levariam os alunos de baixo para dentro da célula: diz a linha e a coluna", () => {
+    // Antes: lia só a Ana e a Bia, e o Caio e a Duda sumiam sem aviso.
+    expect(
+      quotesAt(HEAD + row("Ana") + row("Bia", '"faz drills') + row("Caio") + row("Duda")),
+    ).toEqual(NOTES);
+    // Fecharam nas aspas perdidas de outra linha: some só quem está entre as duas.
+    const two =
+      row("Ana") + row("Bia", '"faz drills') + row("Caio") + row("Duda", '"alta') + row("Edu");
+    expect(quotesAt(HEAD + two)).toEqual(NOTES);
+    expect(quotesAt(`Nome;Nascimento;\n${row("Ana", '"a') + row("Bia")}`)).toEqual({
+      line: 2,
+      column: "coluna 3",
+    });
+  });
+
+  it("no título: diz só a linha, porque a coluna não tem nome", () => {
+    expect(quotesAt(`Nome;"Nascimento\n${row("Ana") + row("Bia")}`)).toEqual({
+      line: 1,
+      column: null,
+    });
+  });
+
+  it("fecharam certo por acaso, com muitos alunos dentro: a célula comprida não é um texto", () => {
+    const swallowed = Array.from({ length: 80 }, (_, i) => row(`Aluno Fictício ${i}`)).join("");
+    const sheet = HEAD + row("Ana") + row("Bia", '"faz drills') + swallowed + row("Zé", 'alto"');
+    expect(quotesAt(sheet)).toEqual(NOTES);
+  });
+
+  it("um texto de verdade passa: com linhas, com ponto e vírgula, comprido, ou com um apelido entre aspas", () => {
+    const long = `"${"Alergia; asma; usa bombinha.\nMora longe; vem de ônibus.\n".repeat(50)}"`;
+    expect(long.length).toBeGreaterThan(CSV_CELL_MAX);
+    for (const notes of [
+      '"linha 1\nlinha 2; e mais"',
+      long,
+      '"Zé" da Silva',
+      '""',
+      '"diz ""oi"""',
+      '5" de altura',
+    ]) {
+      const { rows } = parseCsv(HEAD + row("Ana", notes) + row("Bia"));
+      expect(
+        rows.map(([name]) => name),
+        notes.slice(0, 40),
+      ).toEqual(["Ana", "Bia"]);
+    }
+    // Na última célula, sem nada depois, as aspas abertas não levaram ninguém.
+    expect(parseCsv(HEAD + row("Ana") + row("Bia", '"faz drills')).rows).toHaveLength(2);
+  });
+
+  it("o nome da coluna vai como está escrito, numa linha só; sem título, vai o número", () => {
+    expect(columnText(["Nome", " Data de\n nascimento "], 1)).toBe('coluna "Data de nascimento"');
+    expect(columnText(["Nome", " "], 1)).toBe("coluna 2");
   });
 });
 

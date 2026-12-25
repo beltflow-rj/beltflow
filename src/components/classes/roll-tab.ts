@@ -27,11 +27,39 @@ export type RollStorage = {
 /** Id e último seq da aba de um usuário. */
 export type TabRecord = { tabId: string; seq: number };
 
+/** Marcação mais velha desta aba, sem resposta no toque seguinte: pode ter chegado ao banco. */
+export type OwnMark = { status: AttendanceStatus | null; seq: number };
+
+/**
+ * O que a aba guarda do toque até o banco confirmar a marcação. É a trava do envio sozinho: com ela,
+ * a tela sabe se outra pessoa mudou o aluno depois do toque (systemView, roll-state.ts).
+ */
+export type MarkTap = {
+  /**
+   * O que o banco tinha do aluno no toque, até onde esta tela sabia. Uma leitura posterior não mexe
+   * aqui: senão, na segunda leitura, a marcação de outra pessoa passaria pela de antes do toque.
+   */
+  before: AttendanceStatus | null;
+  /** As marcações desta aba para o aluno que estavam sem resposta no toque, da mais velha à mais nova. */
+  mine: OwnMark[];
+  /** Quando foi o toque, no relógio do aparelho (ms). */
+  at: number;
+  /** Quantas vezes a marcação já saiu sozinha depois dele. */
+  sends: number;
+  /** A última mudança da aula que a tela conhecia no toque (SessionRoll: changedAt). */
+  changedAt?: string;
+};
+
+/** Quantas a aba guarda por aluno (`mine`): só o vaivém de toques sem sinal passa disso. */
+const OWN_MARKS_MAX = 20;
+
 /** Marcação ainda a caminho, guardada para recomeçar o envio depois de recarregar a página. */
 export type PersistedMark = {
   studentId: string;
   status: AttendanceStatus | null;
   seq: number;
+  /** O toque que a pediu. Sem ele (guardada por uma versão anterior), ela não sai sozinha. */
+  tap?: MarkTap;
   /** Avulso incluído agora: o retrato depois de recarregar ainda não o traz, e a linha é refeita. */
   dropIn?: { fullName: string; registrationNumber: number; minor: boolean };
 };
@@ -46,8 +74,9 @@ const TAB_PREFIX = "beltflow.roll-tab.v1.";
 const QUEUE_PREFIX = "beltflow.roll-queue.v1.";
 
 /**
- * Por quanto tempo a fila guardada vale. Depois disso ela é descartada sem enviar: uma marcação de
- * horas atrás chegando de repente surpreenderia mais do que ajudaria (a pessoa já saiu do tatame).
+ * Por quanto tempo depois do toque uma marcação guardada vale. Depois disso ela é descartada sem
+ * enviar: uma marcação de horas atrás chegando de repente surpreenderia mais do que ajudaria (a
+ * pessoa já saiu do tatame). Com a tela aberta esse tempo todo, ela fica à vista e só sai no toque.
  */
 export const QUEUE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
@@ -174,17 +203,61 @@ export function saveQueue(
   else write(storage, key, { savedAt: now, label, marks });
 }
 
+function isMarkStatus(value: unknown): value is AttendanceStatus | null {
+  return value === null || ATTENDANCE_STATUSES.some((status) => status === value);
+}
+
+function isOwnMark(value: unknown): value is OwnMark {
+  if (!value || typeof value !== "object") return false;
+  const { status, seq } = value as Record<string, unknown>;
+  return isMarkStatus(status) && isSeq(seq);
+}
+
+function parseTap(value: unknown): MarkTap | null {
+  if (!value || typeof value !== "object") return null;
+  const { before, mine, at, sends, changedAt } = value as Record<string, unknown>;
+  if (!isMarkStatus(before) || !Array.isArray(mine) || !mine.every(isOwnMark)) return null;
+  if (typeof at !== "number" || (sends !== 0 && !isSeq(sends))) return null;
+  return {
+    before,
+    mine: mine.map(({ status, seq }) => ({ status, seq })),
+    at,
+    sends,
+    ...(typeof changedAt === "string" ? { changedAt } : {}),
+  };
+}
+
+/**
+ * O toque de uma marcação, feito em `now`: `saved` é o que a linha sabe do banco agora, e `last`, a
+ * marcação do aluno que a aba ainda guardava sem confirmação (com o mesmo seq, é ela de novo).
+ * `changedAt`: a última mudança da aula que a tela conhece.
+ */
+export function newTap(
+  saved: AttendanceStatus | null,
+  last: PersistedMark | undefined,
+  seq: number,
+  now: number,
+  changedAt?: string,
+): MarkTap {
+  const older = last?.tap?.mine ?? [];
+  const mine =
+    !last || last.seq === seq ? older : [...older, { status: last.status, seq: last.seq }];
+  return {
+    before: saved,
+    mine: mine.slice(-OWN_MARKS_MAX),
+    at: now,
+    sends: 0,
+    ...(changedAt !== undefined ? { changedAt } : {}),
+  };
+}
+
 function parseMark(value: unknown): PersistedMark | null {
   if (!value || typeof value !== "object") return null;
-  const { studentId, status, seq, dropIn } = value as Record<string, unknown>;
+  const { studentId, status, seq, dropIn, tap: rawTap } = value as Record<string, unknown>;
   if (typeof studentId !== "string" || !UUID.test(studentId)) return null;
-  if (status !== null && !ATTENDANCE_STATUSES.some((s) => s === status)) return null;
-  if (!isSeq(seq)) return null;
-  const mark: PersistedMark = {
-    studentId,
-    status: status as AttendanceStatus | null,
-    seq,
-  };
+  if (!isMarkStatus(status) || !isSeq(seq)) return null;
+  const tap = parseTap(rawTap);
+  const mark: PersistedMark = { studentId, status, seq, ...(tap ? { tap } : {}) };
   if (dropIn && typeof dropIn === "object") {
     const { fullName, registrationNumber, minor } = dropIn as Record<string, unknown>;
     if (
@@ -210,7 +283,7 @@ function parseLabel(value: unknown): QueueLabel | null {
     : null;
 }
 
-/** A fila como foi guardada; null: vencida (QUEUE_MAX_AGE_MS) ou com defeito. */
+/** A fila guardada, sem as marcações vencidas (QUEUE_MAX_AGE_MS); null: toda vencida ou com defeito. */
 function parseQueue(
   value: object,
   now: number,
@@ -222,7 +295,7 @@ function parseQueue(
   const byStudent = new Map<string, PersistedMark>();
   for (const raw of marks) {
     const mark = parseMark(raw);
-    if (!mark) continue;
+    if (!mark || (mark.tap && now - mark.tap.at > QUEUE_MAX_AGE_MS)) continue;
     const seen = byStudent.get(mark.studentId);
     if (!seen || seen.seq < mark.seq) byStudent.set(mark.studentId, mark);
   }

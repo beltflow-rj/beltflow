@@ -325,7 +325,7 @@ export function FinanceSection({
       {warning ? (
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>
+          <p className="min-w-0 wrap-anywhere">
             {warning.fact}
             <WritableOnly>
               {" "}
@@ -386,6 +386,7 @@ export function FinanceSection({
                     id: current.id,
                     planName: current.planName,
                     startsOn: current.startsOn,
+                    charges: current.expectedAmountCents > 0 && !finance.studentArchived,
                     discountKind: current.discountKind,
                     discountValue: current.discountValue,
                     dueDay: current.dueDay,

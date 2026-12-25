@@ -37,7 +37,7 @@ vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 
-const { getGuardianPortalAccess, isFollowedByGuardian, portalAccessFrom } =
+const { getGuardianPortalAccess, getStudentPortalAccess, isFollowedByGuardian, portalAccessFrom } =
   await import("@/lib/data/portal-access");
 
 const PROFILE = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -87,6 +87,35 @@ describe("portalAccessFrom", () => {
   });
 });
 
+describe("a mesma pessoa no outro cadastro, com este e-mail", () => {
+  const ACADEMY = "11111111-0000-4000-8000-000000000001";
+  const ID = "44444444-0000-4000-8000-000000000001";
+  const row = (full_name: string, email: string | null = "paulo@exemplo.test"): Row => ({
+    ...{ profile_id: null, full_name, email },
+  });
+  const twins = async () => [
+    (await getStudentPortalAccess(ACADEMY, ID)).twin,
+    (await getGuardianPortalAccess(ACADEMY, ID)).access.twin,
+  ];
+  beforeEach(() => {
+    db.down = false;
+    db.rows = { student_guardians: [], portal_invitations: [] };
+  });
+
+  it("o aluno que também é responsável, e o responsável que também treina", async () => {
+    Object.assign(db.rows, { students: [row("Paulo Reis")], guardians: [row("PAULO  REIS")] });
+    expect(await twins()).toEqual(["guardian", "student"]);
+  });
+
+  it("outro nome com o mesmo e-mail é outra pessoa; sem e-mail, não há o que comparar", async () => {
+    Object.assign(db.rows, { students: [row("Paulo Reis")], guardians: [row("Joana Reis")] });
+    expect(await twins()).toEqual([undefined, undefined]);
+    const none = [row("Paulo Reis", null)];
+    Object.assign(db.rows, { students: none, guardians: none });
+    expect(await twins()).toEqual([undefined, undefined]);
+  });
+});
+
 describe("aluno cancelado", () => {
   const ACADEMY = "11111111-0000-4000-8000-000000000001";
   const STUDENT = "44444444-0000-4000-8000-000000000001";
@@ -130,6 +159,29 @@ describe("aluno cancelado", () => {
     expect(await inactives({})).toEqual([false]);
     expect(await inactives({ status: "cancelled" })).toEqual([true]);
     expect(await inactives({ archived_at: "2026-12-20T12:00:00Z" })).toEqual([]);
+  });
+
+  it("o que Desfazer volta atrás é todo vínculo conferido, também o do arquivado e o sem a marca", async () => {
+    const student = (id: string, full_name: string, over: Row = {}, kid: Row = {}) => ({
+      ...link({ full_name, ...kid }),
+      student_id: id,
+      ...over,
+    });
+    db.rows.student_guardians = [
+      student("s-theo", "Theo"),
+      student("s-nina", "Nina", { verified_at: null }),
+      student("s-beto", "Beto", {}, { archived_at: "2026-12-20T12:00:00Z" }),
+      student("s-caio", "Caio", {}, { status: "cancelled" }),
+      student("s-bia", "Bia", { is_legal_guardian: false }),
+    ];
+    const { links, verified } = await getGuardianPortalAccess(ACADEMY, GUARDIAN);
+    expect(verified).toEqual([
+      { id: "s-beto", name: "Beto" },
+      { id: "s-bia", name: "Bia" },
+      { id: "s-caio", name: "Caio" },
+      { id: "s-theo", name: "Theo" },
+    ]);
+    expect(links.map((l) => l.studentName)).toEqual(["Bia", "Caio", "Nina", "Theo"]);
   });
 
   it("falha do banco lança: a ficha avisa que não carregou", async () => {

@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures";
 
 import { PASSWORD, supabaseAs, uniqueSuffix } from "./helpers";
+import { holdActions } from "./missed-rolls-helpers";
 import { createPilotAcademy, reactivateIfSuspended, suspendAcademy } from "./pilot-helpers";
 import { loginAs } from "./portal-helpers";
 
@@ -90,20 +91,31 @@ test("a folha dos números de antes: preencher, comparar, corrigir e apagar", as
   }
 
   // Pelo link, sem recarregar: salvar, salvar de novo e apagar. A folha tem de ficar vazia de verdade.
+  // Com sinal fraco, ela para até a resposta: o que se digitasse sumiria ao apagar e se misturaria ao salvar.
   await page.goto(results);
   await page.getByRole("link", { name: "Ver ou corrigir os números de antes" }).click();
+  const newStudents = page.getByLabel("Matrículas novas por mês");
+  const save = page.getByRole("button", { name: "Salvar números" });
+  const answer = await holdActions(page);
   for (const value of ["6", "7"]) {
-    await page.getByLabel("Matrículas novas por mês").fill(value);
-    await page.getByRole("button", { name: "Salvar números" }).click();
+    await newStudents.fill(value);
+    await save.click();
+    await expect(newStudents).toBeDisabled();
+    await answer();
     await expect(page.getByText("Números de antes salvos.")).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Salvar números" })).toBeEnabled();
+    await expect(save).toBeEnabled();
+    // Quem só esperou recebe o foco na confirmação.
+    await expect(page.locator(":focus")).toHaveText("Números de antes salvos.");
   }
   await page.getByRole("button", { name: "Apagar números de antes" }).click();
   await page.getByRole("button", { name: "Apagar os números" }).click();
+  await expect(newStudents).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await answer();
   await expect(page.getByText("Números de antes apagados.")).toBeInViewport();
   await expect(page.getByText("Números de antes salvos.")).toHaveCount(0);
   await expect(page.getByLabel("Frequência média (%)")).toHaveValue("");
-  await expect(page.getByLabel("Matrículas novas por mês")).toHaveValue("");
+  await expect(newStudents).toHaveValue("");
   await page.goto(results);
   await expect(page.getByRole("link", { name: "Informar os números de antes" })).toBeVisible();
   await expect(card("attendance_rate")).not.toContainText("informado pela academia");

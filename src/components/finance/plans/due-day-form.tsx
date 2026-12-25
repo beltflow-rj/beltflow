@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormFields, FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { FINANCE_SETTINGS_FIELDS } from "@/lib/finance/form-data";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { FINANCE_LIMITS } from "@/lib/validations/finance";
@@ -17,7 +17,7 @@ type Props = {
 
 /** Vencimento padrão da academia (D-S5-4). Só é renderizado para dono e financeiro. */
 export function DueDayForm({ action, defaultDueDay }: Props) {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(
     settledAction(action, FINANCE_SETTINGS_FIELDS),
     initialActionState,
   );
@@ -28,21 +28,25 @@ export function DueDayForm({ action, defaultDueDay }: Props) {
   return (
     <form action={formAction} noValidate className="grid gap-5">
       <FormMessage state={state} />
-      <Field
-        name="defaultDueDay"
-        label="Dia de vencimento padrão"
-        type="number"
-        inputMode="numeric"
-        min={FINANCE_LIMITS.dueDayMin}
-        max={FINANCE_LIMITS.dueDayMax}
-        step={1}
-        required
-        hint={DUE_DAY_HINT}
-        defaultValue={value}
-        errors={state.fieldErrors?.defaultDueDay}
-      />
+      <FormFields locked={pending} legend="Vencimento padrão">
+        <Field
+          name="defaultDueDay"
+          label="Dia de vencimento padrão"
+          type="number"
+          inputMode="numeric"
+          min={FINANCE_LIMITS.dueDayMin}
+          max={FINANCE_LIMITS.dueDayMax}
+          step={1}
+          required
+          hint={DUE_DAY_HINT}
+          defaultValue={value}
+          errors={state.fieldErrors?.defaultDueDay}
+        />
+      </FormFields>
       <div className="flex flex-wrap gap-3">
-        <SubmitButton pendingLabel="Salvando…">Salvar vencimento</SubmitButton>
+        <SubmitButton pendingLabel="Salvando…" sending={pending}>
+          Salvar vencimento
+        </SubmitButton>
       </div>
     </form>
   );

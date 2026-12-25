@@ -30,6 +30,7 @@ import {
 import {
   attendancePath,
   classesPath,
+  EXTRA_SESSION_ANCHOR,
   MISSED_ROLLS_ANCHOR,
   newClassPath,
   rollPath,
@@ -58,8 +59,7 @@ export const metadata: Metadata = { title: "Frequência" };
 /** Quantos dias para trás a seção "Chamadas em aberto" olha. */
 const OPEN_SESSIONS_DAYS = 7;
 
-/** Âncoras da página: o formulário "Aula extra" (ação principal) e as chamadas em aberto. */
-const EXTRA_ANCHOR = "aula-extra";
+/** Âncora das chamadas em aberto. As outras, a Visão geral também usa (paths.ts). */
 const OPEN_SESSIONS_ANCHOR = "chamadas-em-aberto";
 
 function OpenSessionRow({
@@ -121,7 +121,9 @@ export default async function AttendancePage({
   const managesClasses = can.manageClasses(role);
 
   const { timezone } = await getAcademySettings(academy.id);
-  const today = todayIn(timezone);
+  // Um relógio só: as aulas do dia e o destaque precisam concordar sobre qual já acabou.
+  const now = new Date();
+  const today = todayIn(timezone, now);
   const view = attendanceDayView(sp.date, today);
   const isToday = view.date === today;
   // Pendências, para quem faz a chamada: as listas ficam na tela de hoje; nos outros dias, só o destaque fala delas, e a
@@ -130,7 +132,7 @@ export default async function AttendancePage({
     ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
     : Promise.resolve([]);
   const [day, openBefore, missedRolls, classOptions, readOnly] = await Promise.all([
-    listDaySlots(academy.id, timezone, view.date, { role }),
+    listDaySlots(academy.id, timezone, view.date, { role, now }),
     isToday ? openRolls.then(emptySection) : loadSection(openRolls),
     // Falha sozinha também hoje: a seção diz que não carregou, e a chamada do dia continua.
     takesAttendance ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
@@ -157,13 +159,14 @@ export default async function AttendancePage({
     slots,
     openSessions: openSessions.filter((item) => item.sessionDate !== view.date).length,
     // Sem uma das duas leituras, não dá para dizer que está em dia.
-    missed:
-      openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date, today) : null,
+    missed: openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
     isToday,
     takesAttendance,
     readOnly,
-    now: new Date(),
+    now,
   });
+  /** O horário da aula que o destaque abre. */
+  const opens = highlight?.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   /** Uma seção da tela de hoje, a partir de qualquer dia. */
   const onToday = (anchor: string) => `${isToday ? "" : attendancePath(slug)}#${anchor}`;
   const highlightAction =
@@ -173,11 +176,13 @@ export default async function AttendancePage({
       <HighlightLink href={onToday(MISSED_ROLLS_ANCHOR)}>
         {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
       </HighlightLink>
-    ) : highlight?.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+    ) : highlight?.action?.kind === "open" && opens ? (
       <DaySlotOpenForm
+        key={opens}
         slug={slug}
+        rowId={opens}
         classId={highlight.action.slot.classId}
-        scheduleId={highlight.action.slot.scheduleId}
+        scheduleId={opens}
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"
@@ -209,7 +214,7 @@ export default async function AttendancePage({
         }
         action={
           extraSession ? (
-            <ActionLink href={`#${EXTRA_ANCHOR}`} icon={<Plus aria-hidden />}>
+            <ActionLink href={`#${EXTRA_SESSION_ANCHOR}`} icon={<Plus aria-hidden />}>
               Nova aula extra
             </ActionLink>
           ) : null
@@ -258,16 +263,21 @@ export default async function AttendancePage({
           </nav>
         </Card>
 
-        {highlight ? (
-          <HighlightCard
-            eyebrow={formatDateLong(view.date)}
-            title={highlight.title}
-            description={highlight.description}
-            action={highlightAction}
-            beltinho={{ pose: highlight.pose, decorative: true }}
-            className="xl:min-h-full"
-          />
-        ) : null}
+        {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
+        <div className="flex min-w-0 flex-col empty:hidden xl:min-h-full">
+          <RowResults key={view.date} present={opens ? [opens] : []}>
+            {highlight ? (
+              <HighlightCard
+                eyebrow={formatDateLong(view.date)}
+                title={highlight.title}
+                description={highlight.description}
+                action={highlightAction}
+                beltinho={{ pose: highlight.pose, decorative: true }}
+                className="grow"
+              />
+            ) : null}
+          </RowResults>
+        </div>
       </div>
 
       {view.rejected ? (
@@ -335,15 +345,11 @@ export default async function AttendancePage({
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
           trazem até aqui. */}
       {missedRolls && isToday ? (
-        <MissedRolls
-          slug={slug}
-          today={today}
-          result={missedRolls.ok ? { ok: true, value: missedRolls.value.rolls } : missedRolls}
-        />
+        <MissedRolls slug={slug} today={today} result={missedRolls} />
       ) : null}
 
       {extraSession ? (
-        <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">
+        <Card id={EXTRA_SESSION_ANCHOR} className="scroll-mt-6 sm:px-1">
           <CardHeader>
             <CardTitle>
               <h2 className="text-lg font-extrabold tracking-[-0.02em]">Aula extra</h2>

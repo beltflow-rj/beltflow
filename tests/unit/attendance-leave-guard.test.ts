@@ -166,6 +166,7 @@ describe("memória da aba: o que recarregar ou fechar perderia", () => {
       groups,
       renderedAt: 0,
       send,
+      read: () => Promise.reject(new TypeError("Failed to fetch")),
     });
     expect(store.hasUnsaved()).toBe(false);
     expect(store.unsavedRolls()).toEqual([]);

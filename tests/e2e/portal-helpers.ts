@@ -280,6 +280,16 @@ export async function confirmTwoStep(scope: Locator, trigger: string | RegExp, c
 
 // ------------------------------------------------------------------- aceite (pessoa convidada)
 
+/** Na página do convite, com a conta conectada: marca que leu os termos e aceita. */
+export async function acceptInvite(page: Page) {
+  const accept = page.getByLabel(
+    "Li e aceito os termos de uso e a política de privacidade da BeltFlow.",
+  );
+  await waitForHydration(accept);
+  await accept.check();
+  await page.getByRole("button", { name: "Aceitar convite" }).click();
+}
+
 /**
  * A pessoa convidada, sem sessão, abre o link, toca em "Criar conta", cria a conta (e-mail
  * confirmado no Mailpit), volta ao convite, vê os termos, aceita e entra no portal da academia.
@@ -313,12 +323,7 @@ export async function signUpAndAccept(
   // A versão técnica não aparece; a versão em palavras, sim (a técnica vai no aceite).
   await expect(page.getByText(PORTAL_TERMS_VERSION_LABEL)).toBeVisible();
   await expect(page.getByText(PORTAL_TERMS_VERSION)).toHaveCount(0);
-  const accept = page.getByLabel(
-    "Li e aceito os termos de uso e a política de privacidade da BeltFlow.",
-  );
-  await waitForHydration(accept);
-  await accept.check();
-  await page.getByRole("button", { name: "Aceitar convite" }).click();
+  await acceptInvite(page);
   if (opts.expectPortalStudent !== false) {
     await page.waitForURL((url) => url.pathname === portalUrl());
   }

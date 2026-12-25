@@ -19,6 +19,7 @@ import {
   leadForm,
   leadsByContact,
   leadsUrl,
+  RATE_LIMIT_TEXT,
   siteUrl,
   submitLeadForm,
   trackLead,
@@ -123,6 +124,27 @@ test.describe("Sprint 07b — site e Interessados no celular", () => {
       participant_first_name: "Bento",
       participant_age: 10,
     });
+  });
+
+  test("o pedido recusado: a mensagem nasce no alto, e a tela leva até ela quem só espera", async ({
+    page,
+  }) => {
+    // A recusa sai do próprio navegador, e demora como num sinal fraco: nada chega ao servidor.
+    await page.route("**/interesse", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await route.fulfill({ status: 429, json: { ok: false, error: "limite" } });
+    });
+    await page.goto(siteUrl());
+    const send = leadForm(page).getByRole("button", { name: "Enviar pedido" });
+    const alert = leadForm(page).getByRole("alert");
+    await waitForHydration(send);
+    await fillLeadForm(page, uniqueLead("Recusado"));
+    for (const attempt of [1, 2]) {
+      await send.click();
+      await expect(alert, `envio ${attempt}`).toBeFocused();
+      await expect(alert).toHaveText(RATE_LIMIT_TEXT);
+      await expect(alert).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test("a lista de Interessados em 375 px: cartões inteiros e o registro de contato à mão", async ({

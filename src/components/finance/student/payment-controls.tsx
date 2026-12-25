@@ -1,14 +1,14 @@
 "use client";
 
 import { HandCoins, Undo2 } from "lucide-react";
-import { type ReactNode, type Ref, useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
 import {
   PAYMENT_AMOUNT_HINT,
   PAYMENT_DATE_HINT,
   PAYMENT_REFERENCE_HINT,
 } from "@/components/finance/invoices/view";
-import { Field, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { Field, FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -18,8 +18,8 @@ import { PAYMENT_FIELDS, REASON_FIELDS } from "@/lib/finance/form-data";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS as L, PAYMENT_METHODS } from "@/lib/validations/finance";
 
-import { useRefresh, useRefreshWhenClosed, useRequestId } from "../use-request-id";
-import { InlineResult, useInlineForm } from "./inline-form";
+import { useRequestId } from "../use-request-id";
+import { CloseButton, InlineResult, useInlineForm } from "./inline-form";
 import { useAttemptAction } from "./use-attempt-action";
 import { centsToInput } from "./view";
 
@@ -45,7 +45,7 @@ export function RecordPayment({
   payable: boolean;
   today: string;
 }) {
-  const [state, formAction] = useAttemptAction(
+  const [state, formAction, pending, sent] = useAttemptAction(
     recordPaymentAction.bind(null, slug, invoiceId),
     PAYMENT_FIELDS,
   );
@@ -55,14 +55,8 @@ export function RecordPayment({
   const form = useInlineForm(state, amountId, triggerRef, resultRef);
   // Aqui, e não dentro do formulário: ele remonta a cada resposta (key), e o erro novo já nasceria
   // visto, sem levar o foco.
-  const formRef = useRef<HTMLFormElement>(null);
-  const { error, message, dismiss } = useFormError(
-    state,
-    () => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
-  );
+  const { error, message, dismiss } = useFormError(state);
   const { requestId, renew } = useRequestId(state);
-  const refresh = useRefresh();
-  useRefreshWhenClosed(state, form.isOpen);
   const open = () => {
     renew();
     form.open();
@@ -76,8 +70,9 @@ export function RecordPayment({
       {form.isOpen && payable ? (
         <PaymentForm
           key={state.attempt}
-          ref={formRef}
           action={formAction}
+          pending={pending}
+          sent={sent}
           invoiceId={invoiceId}
           requestId={requestId}
           amountId={amountId}
@@ -89,8 +84,6 @@ export function RecordPayment({
           onCancel={() => {
             dismiss();
             form.close();
-            // Depois de um erro, o envio pode ter sido gravado ou a mensalidade pode ter mudado.
-            if (error) refresh();
           }}
         />
       ) : payable ? (
@@ -110,8 +103,9 @@ export function RecordPayment({
 }
 
 function PaymentForm({
-  ref,
   action,
+  pending,
+  sent,
   invoiceId,
   requestId,
   amountId,
@@ -122,8 +116,11 @@ function PaymentForm({
   message,
   onCancel,
 }: {
-  ref: Ref<HTMLFormElement>;
   action: (formData: FormData) => void;
+  /** Há um pagamento desta mensalidade no ar. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
   invoiceId: string;
   requestId: string;
   amountId: string;
@@ -134,13 +131,12 @@ function PaymentForm({
   message: ReactNode;
   onCancel: () => void;
 }) {
-  const typed = error?.values;
+  const typed = sent ?? error?.values;
   const errors = error?.fieldErrors;
   const id = (name: string) => `field-pay-${name}-${invoiceId}`;
 
   return (
     <form
-      ref={ref}
       action={action}
       noValidate
       className="grid gap-4 rounded-lg border p-3"
@@ -148,58 +144,60 @@ function PaymentForm({
     >
       <input type="hidden" name="requestId" value={requestId} />
       {message}
-      <Field
-        id={amountId}
-        name="amount"
-        label="Valor recebido (R$)"
-        inputMode="decimal"
-        autoComplete="off"
-        defaultValue={typed?.amount ?? centsToInput(balanceCents)}
-        hint={PAYMENT_AMOUNT_HINT}
-        errors={errors?.amount}
-      />
-      <Field
-        id={id("date")}
-        name="paidOn"
-        type="date"
-        label="Data do pagamento"
-        max={today}
-        defaultValue={typed?.paidOn ?? today}
-        hint={PAYMENT_DATE_HINT}
-        errors={errors?.paidOn}
-      />
-      <SelectField
-        id={id("method")}
-        name="method"
-        label="Forma de pagamento"
-        defaultValue={typed?.method ?? "pix"}
-        errors={errors?.method}
-        className="[&_select]:h-11"
-      >
-        {PAYMENT_METHODS.map((m) => (
-          <option key={m} value={m}>
-            {PAYMENT_METHOD_LABELS[m]}
-          </option>
-        ))}
-      </SelectField>
-      <Field
-        id={id("reference")}
-        name="reference"
-        label="Referência (opcional)"
-        autoComplete="off"
-        maxLength={L.referenceMax}
-        defaultValue={typed?.reference ?? ""}
-        hint={PAYMENT_REFERENCE_HINT}
-        errors={errors?.reference}
-      />
+      <FormFields locked={pending} legend="Dados do pagamento">
+        <Field
+          id={amountId}
+          name="amount"
+          label="Valor recebido (R$)"
+          inputMode="decimal"
+          autoComplete="off"
+          defaultValue={typed?.amount ?? centsToInput(balanceCents)}
+          hint={PAYMENT_AMOUNT_HINT}
+          errors={errors?.amount}
+        />
+        <Field
+          id={id("date")}
+          name="paidOn"
+          type="date"
+          label="Data do pagamento"
+          max={today}
+          defaultValue={typed?.paidOn ?? today}
+          hint={PAYMENT_DATE_HINT}
+          errors={errors?.paidOn}
+        />
+        <SelectField
+          id={id("method")}
+          name="method"
+          label="Forma de pagamento"
+          defaultValue={typed?.method ?? "pix"}
+          errors={errors?.method}
+          className="[&_select]:h-11"
+        >
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m} value={m}>
+              {PAYMENT_METHOD_LABELS[m]}
+            </option>
+          ))}
+        </SelectField>
+        <Field
+          id={id("reference")}
+          name="reference"
+          label="Referência (opcional)"
+          autoComplete="off"
+          maxLength={L.referenceMax}
+          defaultValue={typed?.reference ?? ""}
+          hint={PAYMENT_REFERENCE_HINT}
+          errors={errors?.reference}
+        />
+      </FormFields>
       <div className="flex flex-wrap gap-2">
-        <SubmitButton pendingLabel="Registrando…">
+        <SubmitButton pendingLabel="Registrando…" sending={pending}>
           <HandCoins aria-hidden />
           Registrar pagamento
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
+        <CloseButton pending={pending} onClick={onCancel}>
           Voltar
-        </Button>
+        </CloseButton>
       </div>
     </form>
   );
@@ -221,7 +219,7 @@ export function ReversePayment({
   label: string;
   reversed: boolean;
 }) {
-  const [state, formAction] = useAttemptAction(
+  const [state, formAction, pending, sent] = useAttemptAction(
     reversePaymentAction.bind(null, slug, paymentId),
     REASON_FIELDS,
   );
@@ -229,10 +227,8 @@ export function ReversePayment({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, reasonId, triggerRef, resultRef);
-  const { error, message, dismiss } = useFormError(state, () => document.getElementById(reasonId));
+  const { error, message, dismiss } = useFormError(state);
   const descriptionId = useId();
-  const refresh = useRefresh();
-  useRefreshWhenClosed(state, form.isOpen);
 
   if (reversed && !form.result) return null;
 
@@ -248,17 +244,19 @@ export function ReversePayment({
           aria-label={`Estornar pagamento de ${label}`}
         >
           {message}
-          <TextareaField
-            id={reasonId}
-            name="reason"
-            label="Motivo do estorno"
-            hint={`De ${L.reversalReasonMin} a ${L.reversalReasonMax} caracteres.`}
-            minLength={L.reversalReasonMin}
-            maxLength={L.reversalReasonMax}
-            rows={3}
-            defaultValue={error?.values?.reason ?? ""}
-            errors={error?.fieldErrors?.reason}
-          />
+          <FormFields locked={pending} legend="Estorno">
+            <TextareaField
+              id={reasonId}
+              name="reason"
+              label="Motivo do estorno"
+              hint={`De ${L.reversalReasonMin} a ${L.reversalReasonMax} caracteres.`}
+              minLength={L.reversalReasonMin}
+              maxLength={L.reversalReasonMax}
+              rows={3}
+              defaultValue={(sent ?? error?.values)?.reason ?? ""}
+              errors={error?.fieldErrors?.reason}
+            />
+          </FormFields>
           <p id={descriptionId} className="text-sm">
             O pagamento fica no histórico, riscado, com o motivo. Se faltar valor, a mensalidade
             volta a ficar em aberto.
@@ -267,22 +265,20 @@ export function ReversePayment({
             <SubmitButton
               variant="destructive"
               pendingLabel="Estornando…"
+              sending={pending}
               aria-describedby={descriptionId}
             >
               Confirmar estorno
             </SubmitButton>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
+            <CloseButton
+              pending={pending}
               onClick={() => {
                 dismiss();
                 form.close();
-                if (error) refresh();
               }}
             >
               Voltar
-            </Button>
+            </CloseButton>
           </div>
         </form>
       ) : (

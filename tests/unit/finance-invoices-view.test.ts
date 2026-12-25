@@ -32,6 +32,7 @@ const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   movedDueOn: "2026-12-29",
   left: [],
   onLeave: [],
+  toCancel: [],
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,
@@ -368,6 +369,14 @@ describe("textos", () => {
         `Se ele não vai mais pagar, ${END} Se ele já tem mensalidade de um mês depois, cancele a mensalidade dele depois de gerar.`,
       );
       expect(past(charged("notice"))).toBe("Se ele não vai mais pagar, siga o aviso da ficha.");
+    });
+
+    it("gerada, e por cancelar: onde ela está nesta tela", () => {
+      const none = { left: [], onLeave: [], past: true };
+      expect(reviewTexts("2027-03-01", none).toCancel).toEqual({
+        reason: "O aluno já não treinava quando a mensalidade de março de 2027 saiu.",
+        next: "Se ele não vai pagar, cancele a mensalidade dele em “Mensalidades de março de 2027”, abaixo.",
+      });
     });
   });
 

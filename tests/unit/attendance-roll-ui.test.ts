@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { RollRowItem } from "@/components/classes/roll-row";
 import {
+  failureReason,
   failureSummary,
-  HUNG_ERROR,
   initRollState,
   NETWORK_ERROR,
   type OutboxEntry,
@@ -13,8 +13,14 @@ import {
   rollReducer,
   type RollState,
   SIGNED_IN_AGAIN,
+  stillGoing,
 } from "@/components/classes/roll-state";
-import { MarkAllDone, RollFailureSummary } from "@/components/classes/roll-summary";
+import {
+  LostMarks,
+  MarkAllDone,
+  type RetryStatus,
+  RollFailureSummary,
+} from "@/components/classes/roll-summary";
 import type { LeftRoll } from "@/components/classes/roll-store";
 import { FailedRoll, SavingRoll } from "@/components/classes/unsaved-rolls-notice";
 import type { AttendanceStatus } from "@/lib/classes/domain";
@@ -46,16 +52,19 @@ const tap = (status: AttendanceStatus, request: number): RollEvent => ({
 });
 const unanswered = { ok: false as const, error: NETWORK_ERROR };
 
-function renderRow(state: RollState): string {
+function renderRow(
+  state: RollState,
+  over: Partial<Parameters<typeof RollRowItem>[0]> = {},
+): string {
   return renderToStaticMarkup(
     createElement(RollRowItem, {
       row: state.rows[carla.studentId]!,
       editable: true,
       disabled: false,
-      showFailureReason: false,
       onMark: () => {},
       onRemoveDropIn: () => {},
       onRetry: () => {},
+      ...over,
     }),
   );
 }
@@ -118,6 +127,26 @@ describe("linha em dúvida: nada parece salvo quando não se sabe (ux-UX-R1-DUVI
     expect(html).toContain("Não salvo: Falta.");
     expect(button(html, "present")).not.toContain("border-dashed");
     expect(button(html, "absent")).toContain("border-dashed");
+  });
+
+  it("aceita numa resposta que não diz se valeu: nunca 'Salvo' antes de a leitura dizer", () => {
+    const again = { ...entry("absent", 2), seq: 7, resend: true };
+    const said = (saved: number) =>
+      renderRow(
+        run(
+          initRollState(
+            { main: [carla], onLeave: [], dropIns: [], others: [] },
+            { renderedAt: 1_000 },
+          ),
+          tap("absent", 2),
+          { type: "resolve", entries: [again], result: { ok: true, saved, at: 2_000 } },
+        ),
+      );
+    expect(said(1)).toContain("Salvo");
+    // Antes: a linha dizia "Salvo", e o banco, que tinha ignorado a repetida, estava vazio.
+    expect(said(0)).not.toContain("Salvo");
+    expect(said(0)).toContain("Salvando…");
+    expect(button(said(0), "absent")).toContain("border-dashed");
   });
 
   it("sem falha, a descrição dos botões é só o nome e a matrícula", () => {
@@ -203,75 +232,15 @@ describe("aviso do layout: compacto e com o horário inteiro (ux-UX01-AVISO-LIST
   });
 });
 
-describe("requisição presa: a tela diz o que está acontecendo (ux-UX3-01, ux-UX3-04, roll-ROLL3-06)", () => {
-  const bia: RollStudent = {
-    ...carla,
-    studentId: "aaaaaaaa-0000-4000-8000-000000000007",
-    fullName: "Bia Lima (fictício)",
-    registrationNumber: 7,
-  };
-  const groups = { main: [carla, bia], onLeave: [], dropIns: [], others: [] };
-  // Carla: a Falta passou do tempo-limite e continua no ar; Bia: tocada depois, já está saindo.
-  const hung = run(
-    initRollState(groups, { renderedAt: 1_000 }),
-    tap("absent", 1),
-    { type: "hang", entries: [entry("absent", 1)] },
-    { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
-  );
-  const renderOf = (state: RollState, studentId: string) =>
-    renderToStaticMarkup(
-      createElement(RollRowItem, {
-        row: state.rows[studentId]!,
-        editable: true,
-        disabled: false,
-        showFailureReason: true,
-        onMark: () => {},
-        onRemoveDropIn: () => {},
-        onRetry: () => {},
-      }),
-    );
-
-  it("a linha presa diz que ainda pode ser salva, que as próximas saem normalmente, e não oferece Tentar de novo enquanto ela está no ar", () => {
-    const html = renderOf(hung, carla.studentId);
-    expect(html).toContain("Sem confirmação: Falta.");
-    expect(html).toContain(HUNG_ERROR);
-    // Antes: "Tentar de novo" trocava o aviso por "Salvando…" sem fim.
-    expect(html).not.toContain("Tentar de novo");
-  });
-
-  it("a marcação tocada depois da presa está sendo salva de verdade ('Salvando…'; a fila não espera a presa)", () => {
-    const html = renderOf(hung, bia.studentId);
-    expect(html).toContain("Salvando…");
-    expect(html).not.toContain("Na fila");
-  });
-
-  it("a linha presa com uma marcação mais nova já salva não fica presa: a resposta antiga não muda mais nada", () => {
-    const newer = run(hung, tap("present", 3), {
-      type: "resolve",
-      entries: [entry("present", 3)],
-      result: { ok: true, saved: 1 },
-    });
-    const html = renderOf(newer, carla.studentId);
-    expect(html).not.toContain("Sem confirmação");
-    expect(html).toContain("Salvo");
-  });
-
-  it("quando a presa termina sem resposta, Tentar de novo volta, com o motivo da conexão", () => {
-    const after = run(hung, { type: "late", entries: [entry("absent", 1)], result: unanswered });
-    const html = renderOf(after, carla.studentId);
-    expect(html).toContain("Tentar de novo");
-    expect(html).toContain(NETWORK_ERROR);
-  });
-
+describe("o que falta salvar, no lugar de Marcar todos presentes (ux-UX3-04)", () => {
   it("'Todos da lista têm marcação.' com o sinal verde só quando tudo foi salvo", () => {
-    const done = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 0, waiting: 0 } }),
-    );
+    const none = { failed: 0, alone: 0, changed: 0, waiting: 0 };
+    const done = renderToStaticMarkup(createElement(MarkAllDone, { counts: none }));
     expect(done).toContain("Todos da lista têm marcação.");
     expect(done).toContain("text-success");
     // Antes: o mesmo sinal verde com as 8 marcações paradas na fila.
     const waiting = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 0, waiting: 8 } }),
+      createElement(MarkAllDone, { counts: { ...none, waiting: 8 } }),
     );
     expect(waiting).toContain("8 marcações ainda estão sendo salvas.");
     expect(waiting).not.toContain("text-success");
@@ -280,29 +249,237 @@ describe("requisição presa: a tela diz o que está acontecendo (ux-UX3-01, ux-
     expect(done).toContain("lucide-check-check");
     expect(waiting).not.toContain("Todos da lista");
     const failed = renderToStaticMarkup(
-      createElement(MarkAllDone, { counts: { failed: 2, waiting: 1 } }),
+      createElement(MarkAllDone, { counts: { ...none, failed: 2, waiting: 1 } }),
     );
     expect(failed).toContain("Restam 2 marcações para salvar: toque em Tentar todas.");
     expect(failed).toContain("text-destructive");
+    // Esperando o sinal: ainda falta salvar, e não há o que tocar.
+    const alone = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { ...none, alone: 8 } }),
+    );
+    expect(alone).toContain("Restam 8 marcações para salvar.");
+    expect(alone).toContain("text-destructive");
+    const changed = renderToStaticMarkup(
+      createElement(MarkAllDone, { counts: { ...none, changed: 1 } }),
+    );
+    expect(changed).toContain("Resta conferir 1 aluno na lista.");
+    expect(changed).toContain("text-destructive");
+  });
+});
+
+describe("a marcação parada de quem saiu da lista no sistema", () => {
+  const lost = (marks: Parameters<typeof LostMarks>[0]["marks"]) =>
+    renderToStaticMarkup(createElement(LostMarks, { marks, onDismiss: () => {} }));
+
+  it("diz o aluno e a marcação que não entrou, até a pessoa dispensar", () => {
+    const { studentId, fullName } = carla;
+    const html = lost([
+      { studentId, fullName, status: "present" },
+      { studentId: "outro", fullName: null, status: "excused" },
+    ]);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      "Carla Moraes (fictício) saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    );
+    expect(html).toContain(
+      "Um aluno saiu da lista no sistema. A sua marcação (Justificada) não entrou.",
+    );
+    expect(html).toContain("Entendi");
+    expect(lost([])).toBe("");
+  });
+});
+
+describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3)", () => {
+  const present = { ...carla, mark: { status: "present" as const, dropIn: false } };
+  const state = run(
+    initRollState({ main: [carla], onLeave: [], dropIns: [], others: [] }, { renderedAt: 1_000 }),
+    tap("absent", 1),
+    {
+      type: "resolve",
+      entries: [
+        { ...entry("absent", 1), seq: 7, tap: { before: null, mine: [], at: 1_000, sends: 0 } },
+      ],
+      result: unanswered,
+    },
+    {
+      type: "rebase",
+      groups: { main: [present], onLeave: [], dropIns: [], others: [] },
+      renderedAt: 2_000,
+    },
+  );
+
+  it("a linha mostra o que está no sistema, diz qual marcação ficou parada e pergunta, com Tentar de novo", () => {
+    const html = renderRow(state, {
+      reason: failureReason(state, state.rows[carla.studentId]!),
+    });
+    expect(button(html, "present")).toContain('aria-pressed="true"');
+    expect(button(html, "absent")).toContain("border-dashed");
+    expect(html).toContain("Sem confirmação: Falta.");
+    expect(html).toContain("Este aluno mudou no sistema enquanto você estava sem sinal.");
+    expect(html).toContain("Para ficar com a do sistema, toque em Presente.");
+    expect(html).toContain("Tentar de novo");
+  });
+
+  it("o aviso acima da lista diz quantos alunos conferir, sem Tentar todas", () => {
+    const html = renderToStaticMarkup(
+      createElement(RollFailureSummary, {
+        failures: failureSummary(state)!,
+        canEdit: true,
+        disabled: false,
+        signInHref: "/login",
+        onRetry: () => {},
+      }),
+    );
+    expect(html).toContain("1 marcação está sem confirmação.");
+    expect(html).toContain("1 aluno mudou no sistema: confira na lista.");
+    expect(html).not.toContain("Tentar todas");
+  });
+});
+
+describe("o aviso que sai sem um toque na linha: as linhas de baixo não andam debaixo do dedo", () => {
+  const groups = { main: [carla], onLeave: [], dropIns: [], others: [] };
+  const failed = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+    type: "resolve",
+    entries: [entry("absent", 1)],
+    result: unanswered,
+  });
+  const sending = run(failed, {
+    type: "request",
+    request: 2,
+    entries: [{ studentId: carla.studentId, status: "absent" }],
+    keepPlace: true,
+  });
+  const saved = run(sending, {
+    type: "resolve",
+    entries: [entry("absent", 2)],
+    result: { ok: true, saved: 1, at: 2_000 },
+  });
+  const failureId = `roll-failure-${carla.studentId}`;
+  /** O aviso da linha: a caixa dele, com o texto e o botão. */
+  const notice = (html: string) =>
+    /<div(?: data-over="true")? class="flex flex-wrap.*/s.exec(html)?.[0];
+
+  it("indo de novo: o mesmo aviso, com o botão ocupado, que não perde o foco", () => {
+    const before = notice(renderRow(failed))!;
+    const during = notice(renderRow(sending))!;
+    expect(during).toContain("Sem confirmação: Falta.");
+    expect(during).toContain('aria-busy="true"');
+    expect(during).toContain("animate-spin");
+    expect(during).not.toContain("disabled=");
+    expect(before).toContain('aria-busy="false"');
+    // Fora o botão ocupado, é a mesma caixa: a altura não muda.
+    const still = (html: string) =>
+      html
+        .replace(/aria-busy="\w+"/, "")
+        .replace(/<svg[^>]*(refresh|loader|rotate).*?<\/svg>/s, "");
+    expect(still(during)).toBe(still(before));
+  });
+
+  it("a que falhou depois do toque: só a borda tracejada e 'Conferir', no espaço fixo, até a lista parar", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const late = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+      type: "resolve",
+      entries: [{ ...entry("absent", 1), seq: 7, tap: { before: null, mine: [], at, sends: 0 } }],
+      result: unanswered,
+      now: at + 6_000,
+    });
+    const html = renderRow(late);
+    // Antes: o aviso e o "Tentar de novo" entravam aqui, e as linhas de baixo desciam.
+    expect(notice(html)).toBeUndefined();
+    expect(html).not.toContain("Tentar de novo");
+    expect(html).toContain("Conferir");
+    expect(button(html, "absent")).toContain("border-dashed");
+    expect(button(html, "absent")).not.toContain(failureId);
+    const still = renderRow(run(late, { type: "releasePlaces" }));
+    expect(notice(still)).toContain("Sem confirmação: Falta.");
+    expect(still).not.toContain("Conferir");
+  });
+
+  it("a que só esperou demais na fila continua em 'Salvando…': a tela lê o banco e a manda sozinha", () => {
+    const at = Date.parse("2027-02-17T22:00:00Z");
+    const waited = (status: AttendanceStatus | null) =>
+      run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
+        type: "resolve",
+        entries: [
+          {
+            ...entry("absent", 1),
+            status,
+            seq: 7,
+            tap: { before: null, mine: [], at, sends: 0 },
+            unsent: true,
+          },
+        ],
+        result: unanswered,
+        now: at + 3_000,
+      });
+    const says = (state: RollState) =>
+      renderRow(state, { going: stillGoing(state, state.rows[carla.studentId]!) });
+    // Antes: "Conferir", em vermelho, em toda marcação que esperou mais de 2 segundos numa internet lenta.
+    expect(says(waited("absent"))).toContain("Salvando…");
+    expect(says(waited("absent"))).not.toContain("Conferir");
+    // Outra pessoa fechou a chamada: nada sai sozinho, e a pessoa precisa olhar.
+    expect(says({ ...waited("absent"), closed: true })).toContain("Conferir");
+    // Desfazer também não sai sozinho.
+    expect(says(waited(null))).toContain("Conferir");
+  });
+
+  it("salva: some da vista e do leitor de tela, e só guarda o lugar", () => {
+    const html = renderRow(saved);
+    expect(notice(html)).toMatch(/^<div data-over="true" class="[^"]*\binvisible\b/);
+    // A descrição dos botões não fala mais dela.
+    expect(button(html, "absent")).not.toContain(failureId);
+    const released = renderRow(run(saved, { type: "releasePlaces" }));
+    expect(notice(released)).toBeUndefined();
+  });
+
+  it("o de cima da lista também", () => {
+    const summary = (state: RollState) =>
+      renderToStaticMarkup(
+        createElement(RollFailureSummary, {
+          failures: { ...failureSummary(state)!, retriable: 2 },
+          canEdit: true,
+          disabled: false,
+          signInHref: "/login",
+          onRetry: () => {},
+        }),
+      );
+    expect(summary(failed)).toContain('aria-busy="false"');
+    expect(summary(sending)).toContain('aria-busy="true"');
+    expect(summary(sending)).not.toContain("invisible");
+    expect(summary(saved)).toMatch(/^<div data-over="true" class="[^"]*\binvisible\b/);
+  });
+
+  it("Tentar de novo lê o banco antes de mandar: ocupado; sem resposta, diz na própria linha", () => {
+    expect(notice(renderRow(failed, { retry: "reading" }))).toContain('aria-busy="true"');
+    const unreachable = notice(renderRow(failed, { retry: "unreachable" }))!;
+    expect(unreachable).toMatch(/role="status"> Ainda sem resposta do servidor\./);
+    expect(unreachable).toContain('aria-busy="false"');
   });
 });
 
 describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (ux-UX3-05, ux-UX3-06)", () => {
-  const summary = (over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>) =>
+  const summary = (
+    over: Partial<Parameters<typeof RollFailureSummary>[0]["failures"]>,
+    retryAll?: RetryStatus,
+  ) =>
     renderToStaticMarkup(
       createElement(RollFailureSummary, {
         failures: {
           count: 1,
           retriable: 1,
+          changed: 0,
           text: "1 marcação não foi salva.",
           sharedMessage: null,
           signIn: false,
+          sending: false,
+          over: false,
           ...over,
         },
         canEdit: true,
         disabled: false,
         signInHref: "/login?next=%2Fapp%2Facademia-demo%2Fattendance%2Fx",
-        onRetryAll: () => {},
+        retryAll,
+        onRetry: () => {},
       }),
     );
 
@@ -318,6 +495,18 @@ describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (
   it("'Tentar todas' só aparece quando mais de uma marcação pode ir de novo agora", () => {
     expect(summary({ count: 3, retriable: 1 })).not.toContain("Tentar todas");
     expect(summary({ count: 3, retriable: 2 })).toContain("Tentar todas");
+  });
+
+  it("'Tentar todas' lê o banco antes de mandar: ocupado e ainda com o foco; sem resposta, diz ao lado", () => {
+    const two = { count: 2, retriable: 2 };
+    const reading = summary(two, "reading");
+    expect(reading).toContain('aria-busy="true"');
+    expect(reading).toContain("animate-spin");
+    expect(reading).not.toContain("disabled=");
+    expect(reading).not.toContain("Ainda sem resposta");
+    const unreachable = summary(two, "unreachable");
+    expect(unreachable).toMatch(/role="status"[^>]*>Ainda sem resposta do servidor\./);
+    expect(unreachable).toContain('aria-busy="false"');
   });
 
   it("de volta à chamada com a própria conta, a falha diz que já dá para tentar de novo", () => {

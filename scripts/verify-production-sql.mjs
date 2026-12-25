@@ -7,7 +7,8 @@
 //   - 02_first_super_admin.sql: com um e-mail confirmado, vira Super Admin; com um e-mail que não
 //     existe, não grava nada;
 //   - 03_erase_student.sql: como está, só mostra a prévia; a linha comentada apaga os dados do aluno, e
-//     as do passo 4, os do responsável sem aluno; as do passo 7 acham o nome num recado do Mural e o tiram de lá;
+//     as do passo 4, os do responsável sem aluno; as do passo 7 acham o nome num recado do Mural e o tiram de lá, e as
+//     do passo 8, nos outros textos da academia e nas cópias do Histórico (lib/name-erasure-check.mjs);
 //   - 04_erase_academy.sql: como está, só mostra a prévia; os passos comentados apagam uma academia com o
 //     contrato encerrado, e as contas de login que só ela usava;
 //   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada;
@@ -19,6 +20,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { psql as psqlIn } from "./lib/local-db.mjs";
+import { checkNameErasure } from "./lib/name-erasure-check.mjs";
 import { checkSubjectAccess } from "./lib/subject-access-check.mjs";
 
 const DIR = path.join(process.cwd(), "supabase", "production");
@@ -156,7 +158,8 @@ const forIds = erasure
   .replaceAll("TROQUE-PELO-ID-DO-RESPONSAVEL", guardianId);
 const steps = [...forIds.matchAll(/\/\*\n([\s\S]*?)\*\//g)].map((match) => match[1]);
 const [eraseStudent, studentCheck, guardianList, guardianPreview, eraseGuardian] = steps;
-const [boardList, boardErase] = steps.slice(-2);
+const boardErase = steps.find((step) => step.includes("TROQUE-PELO-ID-DO-RECADO"));
+const boardList = steps[steps.indexOf(boardErase) - 1];
 const nameQuery = `select full_name from public.students where id = '${studentId}';`;
 const guardianQuery = `select count(*) from public.guardians where id = '${guardianId}';`;
 const studentName = psql(nameQuery).trim();
@@ -298,8 +301,10 @@ check(
   "o arquivo das fotos sem dono só lê",
 );
 
-// 7. Quem pede para ver os próprios dados. Por último, porque grava o cenário na cópia.
+// 7. Quem pede para ver os próprios dados. Por último, porque grava o cenário na cópia. E, com o aluno de lá já apagado,
+// o passo 8 da exclusão: o nome dele nos outros textos da academia.
 checkSubjectAccess(check, database);
+checkNameErasure(check, database);
 
 // Nada ficou gravado no banco local.
 // Sem o pg_cron instalado no local, a própria extensão saiu com o rollback.
