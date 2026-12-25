@@ -112,7 +112,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 **Voltar atrás:** Vercel → Deployments → **Instant Rollback** para a publicação anterior.
 - Na **primeira** publicação, a anterior é só o kit de planejamento, e a página inicial dá 404: é melhor corrigir e publicar de novo.
 - O rollback **desliga a publicação automática**. Depois da correção, o CI fica verde e a produção não muda até alguém promover a publicação nova no painel, o que liga o automático de novo.
-- O banco não volta junto, e a versão anterior só funciona com ele se o teste `db:api-compat` tiver passado sem exceção (seção 11, caso 3).
+- O banco não volta junto. Antes de voltar, veja se a versão anterior funciona com ele: seção 11, caso 3.
 
 ## 6. Conferência da produção
 
@@ -191,41 +191,117 @@ Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 ver
 
 ## 11. Publicar uma correção com a academia usando
 
-O banco muda para todos na hora. O app, não: a Vercel leva alguns minutos, e quem já estava com o BeltFlow aberto fica na versão antiga até recarregar a página, por até 7 dias (4.2b). Nesse tempo, **a versão antiga usa o banco novo**. E o banco nem sempre só acrescenta: até 25/12/2026, 26 vezes uma função foi apagada e refeita, e cinco delas passaram a recusar a chamada antiga.
+Claude prepara a correção, diz qual dos quatro casos é o seu e mostra os checks verdes. Nada vai ao ar sem o seu "pode". Se der, escolha uma hora sem aula.
 
-**O teste que avisa:** `npm run db:api-compat` compara o banco novo com a versão no ar. No PR para o `develop`, só avisa, no resumo do CI. No PR para o `main`, **barra**.
+**Por que pedir à academia para recarregar a página.** O banco muda para todos na hora. O app leva alguns minutos, e até lá a versão antiga usa o banco novo. Depois da troca, a tela que já estava aberta continua sendo a antiga:
+- se essa versão foi criada há menos de 7 dias, ela ainda atende quase tudo (4.2b);
+- se tem mais, quem atende é a nova, e um formulário pode falhar até a pessoa recarregar. No piloto, já na primeira aula ela terá mais: a subida é em 05/02, e a aula, em 15/02.
 
-**Sempre:** o seu "pode", os checks verdes e, se der, uma hora sem aula. No fim, Claude roda `npm run cloud:smoke -- https://beltflow-wheat.vercel.app`, você testa a tela corrigida e pede à academia para **recarregar a página**.
+**Os comandos** são no seu terminal (começo desta página), **um de cada vez**. Nunca rode o que uma mensagem em inglês sugerir, como `--include-all` ou `migration repair`: mostre ao Claude.
 
 ### Caso 1: só a tela mudou
-Nenhum arquivo novo em `supabase/migrations/`. PR para o `develop`, PR do `develop` para o `main` e merge. A Vercel publica.
+1. Claude confirma que **nada do banco vai junto**. Responda "pode": ele faz o merge, e a Vercel publica.
+2. Quando ele disser que a versão nova entrou, peça à academia para **recarregar a página**: nessa hora, e não só no fim.
+3. Recarregue a sua e teste a tela corrigida.
+
+**Chame o Claude se** a tela continuar errada.
 
 ### Caso 2: o banco também mudou
-**Cópia, banco, app, conferência**, nesta ordem. Os comandos são no seu terminal.
-1. **Cópia,** com o PR para o `main` verde e ainda sem merge: `npx supabase login`, `npx supabase link --project-ref <ref-do-beltflow-prod>` e `npm run cloud:backup` (seção 7).
-2. **Banco,** com a pasta na branch do PR: `npx supabase db push --remote --dry-run`. A lista só pode trazer as migrations do PR. Depois, o mesmo sem `--dry-run`. Se uma falhar, ela não deixa nada pela metade, mas as anteriores ficam: conserte e rode de novo.
-3. **App:** Claude faz o merge.
-4. **Conferência.** Depois, `npx supabase unlink` e `npx supabase logout --yes`.
+A ordem é **cópia, banco, app**. Antes, Claude diz a **branch**, o **código** do último commit dela (como `a1b2c3d`) e **quantas migrations** ela traz.
 
-**O teste barrou?** Se nenhuma tela da versão no ar usa o que mudou, basta a exceção: Claude escreve o motivo em `supabase/api-compat-exceptions.json`. Se usa, são duas publicações:
+1. **Abra a branch na sua pasta** (troque `<branch>` pelo nome):
+   ```
+   git fetch origin
+   git switch --detach origin/<branch>
+   ```
+   Deve aparecer "HEAD is now at", com o código que Claude disse.
+2. **Faça a cópia** (seção 7), com a conta da BeltFlow:
+   ```
+   npx supabase login
+   npx supabase link --project-ref <ref-do-beltflow-prod>
+   npm run cloud:backup
+   ```
+   Deve aparecer "Projeto copiado:", com o ref do `beltflow-prod`. No fim, a tela manda fechar o acesso ao banco. **Ainda não:** o passo 3 precisa dele.
+3. **Mude o banco.** Primeiro, só a lista:
+   ```
+   npx supabase db push --remote --dry-run
+   ```
+   Devem aparecer as migrations que Claude disse, **nem mais, nem menos**. Bateu? Aplique e confira:
+   ```
+   npx supabase db push --remote
+   npx supabase migration list --remote
+   ```
+   O primeiro pede a sua confirmação. Na tabela do segundo, toda linha tem o número nas duas colunas, "Local" e "Remote".
+4. **Feche o acesso,** antes do app:
+   ```
+   npx supabase unlink
+   npx supabase logout --yes
+   ```
+5. **Mostre as duas listas ao Claude e diga "pode".** Daqui em diante é igual ao caso 1.
+
+**Chame o Claude se** a lista não bater, se um lado da tabela estiver vazio ou se sair mensagem de erro. Antes, feche o acesso (passo 4).
+
+### Caso 3: voltar atrás
+A versão nova saiu com defeito, e a anterior servia. **O banco não volta junto:** primeiro, veja se a versão anterior funciona com ele.
+
+1. Pergunte:
+   ```
+   git fetch origin
+   npm run db:api-compat -- origin/main~1 origin/main
+   ```
+   Deve aparecer **uma frase só** (fora as linhas que começam com `>`): "Nada que quebre a versão no ar (origin/main~1, de …) com o banco de origin/main, de …". A segunda data é a da última publicação.
+2. **Mostre a resposta ao Claude e espere o ok.** Há mudanças que este teste não vê.
+3. Vercel → Deployments → a publicação anterior → ⋮ → **Instant Rollback**. A publicação automática fica desligada: quando o conserto sair, alguém precisa promovê-lo no painel (seção 5).
+4. Peça à academia para **recarregar a página**. Quem abriu a versão com defeito fica nela até lá.
+
+**Não volte, e chame o Claude, se** sair qualquer outra coisa, como "quebra", "Não barra, mas confira", "Aceito por escrito" ou "Aviso". O conserto sai pelo caso 1 ou 2.
+
+### Caso 4: correção urgente, com o `develop` pela metade
+O `develop` tem novidade que ainda não pode ir para a academia, e a correção não pode esperar.
+
+1. Peça ao Claude uma **correção urgente**. Ela sai do `main` e volta para ele, sem levar nada do `develop`.
+2. Siga o caso 1 ou o 2, o que Claude disser. A branch começa com `hotfix/`.
+3. **Defeito grave,** que não pode esperar ninguém recarregar? Vercel → Deployments → a publicação corrigida → ⋮ → **Skew Protection Threshold** → Set. As versões antigas param de atender na hora.
+4. **Ainda não acabou:** no mesmo dia, Claude leva a correção ao `develop`. Se ela mexeu no banco, ele pede o seu "pode" para o `beltflow-dev`.
+
+**Cobre do Claude** o passo 4. Sem ele, o `develop` continua com o defeito, e a próxima publicação pode travar ou desfazer a correção do banco.
+
+### Para o Claude: o que conferir
+
+O caminho normal é PR para o `develop` e, dele, PR para o `main`.
+
+**Antes de pedir o "pode", em todo PR para o `main`:**
+1. **Qual é o caso?** `git fetch origin` e `git diff --name-status origin/main...origin/<branch> -- supabase/migrations/`. Só é o caso 1 se sair vazio: a correção pode ser só de tela, e o PR do `develop` levar junto a migration de outra entrega. Saiu lista: passe ao fundador a branch, o código e quantas são. Linha com `M` é erro: a produção já aplicou essa migration, e a mudança não chegaria lá.
+2. **O resumo do CI.** Confira no código da versão no ar cada linha de "Não barra, mas confira" e, sempre, a lista "O que o teste não vê".
+3. **No caso 2, as duas listas do passo 3, antes do merge:** a do `--dry-run` com todas, e a tabela com as duas colunas cheias. O PR tem de estar no mesmo código que o fundador aplicou. App que sobe sem o banco chama função que não existe.
+
+**Depois do merge,** avise assim que a versão nova entrar e rode `npm run cloud:smoke -- https://beltflow-wheat.vercel.app`. O caso 2 deixa a pasta do fundador fora de qualquer branch ("detached HEAD"): antes de trabalhar nela, `git switch <branch>`.
+
+**O teste que avisa.** `npm run db:api-compat` compara o `src/types/database.ts` do banco novo com o da versão no ar. No PR para o `develop`, só avisa, no resumo do CI; no PR para o `main`, **barra**. Ele existe porque o banco nem sempre só acrescenta: até 25/12/2026, 26 vezes uma função foi apagada e refeita, e cinco delas passaram a recusar a chamada antiga.
+
+**O que o teste não vê:**
+- regra que mudou dentro de uma função, permissão retirada e texto que virou data ou código;
+- o que vem dentro de um `jsonb`: campo que sumiu ou trocou de nome, como em `public_site`, `list_alerts` e `portal_invoices`;
+- situação nova numa lista, que a tela antiga não sabe mostrar;
+- tabela nova que liga duas que já eram ligadas: a tela antiga que lê as duas juntas pode falhar;
+- **o que a tela antiga manda ao servidor novo,** que tem de aceitar o jeito antigo. A gravação da chamada (`…/marks`), o formulário do site, a exportação, as fotos e os PDFs vão sempre para a versão nova. Com a versão no ar há mais de 7 dias, os outros formulários também.
+
+**O teste barrou?** Se nenhuma tela da versão no ar usa o que mudou, basta a exceção: o motivo, com a data, em `supabase/api-compat-exceptions.json`. Para saber: `git grep -n <nome> origin/main -- src`. De um vínculo, procure também a leitura que junta as duas tabelas, como `payments(`. Se usa, são duas publicações:
 1. **Primeiro acrescente.** O banco aceita o jeito novo sem largar o antigo: um parâmetro com valor padrão, ou uma função **com outro nome** (com o mesmo nome, a API pode recusar as duas). O app vai junto, já no jeito novo.
 2. **Sete dias depois, tire o velho,** em outra migration. O teste barra de novo, porque algo sumiu, e aí cabe a exceção, com a data.
 
-### Caso 3: voltar atrás
-1. **O banco não volta.** A versão anterior funciona com ele se o PR passou no teste **sem exceção**. Na dúvida: `npm run db:api-compat -- origin/main~1 origin/main`. Quebra? Não volte: conserte, pelo caso 1 ou 2.
-2. Vercel → Deployments → **Instant Rollback**, com o cuidado da seção 5: a publicação automática fica desligada.
-3. Quem abriu a versão com defeito fica nela até recarregar: avise a academia.
-4. Migration aplicada não se desfaz à mão: o conserto é outra migration.
+**A exceção sai no primeiro PR depois da publicação,** mesmo que seja o de uma correção urgente. Enquanto ela sobra, o teste reprova todo PR: ela aceitaria sozinha a próxima mudança igual.
 
-### Caso 4: correção urgente, com o `develop` pela metade
-1. A branch sai do `main` (`git fetch origin` e `git switch -c hotfix/<nome> origin/main`), e o PR vai direto para o `main`. Daí em diante, caso 1 ou 2.
-2. **No mesmo dia, PR do `main` para o `develop`.** Sem ele, a próxima publicação desfaz a correção.
-3. **Tem migration? O número dela** fica entre o da última da produção e o da primeira que só existe no `develop`: entre `20270101001900` e `20270215000100`, por exemplo, `20270101001950`. O CLI recusa migration mais antiga que a última aplicada ("Found local migration files to be inserted before the last migration on remote database") e oferece `--include-all`, que roda a antiga por cima da correção e pode desfazê-la, sem nenhum teste avisar. **Na produção, nunca:** troque o número da que ainda não chegou lá. No `beltflow-dev`, onde a do `develop` já entrou, pode: lá só há dado fictício.
-4. Se o CLI disser "Remote migration versions not found in local migrations directory", a pasta está na branch errada. **Não rode o `migration repair`** que ele sugere.
-5. **Defeito grave,** que não pode esperar ninguém recarregar: Vercel → Deployments → a publicação corrigida → ⋮ → **Skew Protection Threshold** → Set. As versões antigas param de atender na hora.
+**Migration que falhou** não deixa nada pela metade, mas as anteriores ficam: conserte a que falhou, diga quantas faltam, e o fundador roda de novo. A que já foi aplicada não se desfaz à mão: o conserto é outra migration.
 
-**O que o teste não vê, e Claude confere:**
-- regra que mudou dentro de uma função, permissão retirada e texto que virou data ou código;
-- situação nova numa lista, que a tela antiga não sabe mostrar;
-- tabela nova que liga duas que já eram ligadas: a tela antiga que lê as duas juntas pode falhar;
-- a gravação da chamada (`…/marks`): vai sempre para a versão nova, mesmo saindo da tela antiga, e tem de aceitar os dois formatos.
+**Antes do ok para voltar atrás (caso 3),** leia as migrations da última publicação (`git diff origin/main~1 origin/main -- supabase/migrations/`) com a lista "O que o teste não vê" ao lado. Depois de voltar, a versão no ar não é mais o `main`: confira o PR do conserto também com `npm run db:api-compat -- origin/main~1`.
+
+**Correção urgente (caso 4):**
+1. A branch sai do `main` (`git fetch origin` e `git switch -c hotfix/<nome> origin/main`), e o PR vai direto para o `main`.
+2. **Mexeu no banco? Vai com um teste pgTAP** que falha se a correção sumir. O `db:api-compat` não vê uma função que voltou ao texto antigo.
+3. **O número da migration** fica entre o da última do `main` e o da primeira que só existe no `develop`: entre `20270101001900` e `20270215000100`, por exemplo, `20270101001950`. Com um número maior, o CLI depois recusa a do `develop` ("Found local migration files to be inserted before the last migration on remote database") e oferece o `--include-all`, que roda a antiga por cima da correção e pode desfazê-la, sem nenhum teste avisar. **Na produção, nunca:** troque o número da que ainda não chegou lá.
+4. **No mesmo dia, a correção vai para o `develop`,** numa branch que sai dele e recebe `git merge origin/main`. Procure o nome da função nas migrations que só existem no `develop` (`git diff --name-only origin/main...origin/develop -- supabase/migrations/`). A que refaz a função roda depois e apaga a correção, sem conflito no Git: **ponha a correção dentro dela, no mesmo PR.**
+5. **No `beltflow-dev`,** com o "pode" dele e do jeito de `docs/TEST_ENVIRONMENT.md` (passo 2), a do `develop` já entrou, e a correção só entra com o `--include-all`. Ali pode: só há dado fictício. Mas ela fica por cima da mais nova. Se uma pendente refaz a mesma função, rode de novo o trecho dela, no SQL Editor. Se essa pendente muda os parâmetros, sobraram duas versões, e a API recusa a chamada: apague as duas antes e rode também os `revoke` e os `grant` dela. Na dúvida, refaça esse banco.
+6. **"Remote migration versions not found in local migrations directory":** a pasta está na branch errada, ou a correção urgente ainda não voltou para o `develop`. O CLI sugere o `migration repair`: **na produção, nunca.** No `beltflow-dev`, a mensagem aparece também quando uma pendente trocou de número, e só aí ele é o conserto: `npx supabase migration repair --status reverted <número antigo> --remote=<ref-do-beltflow-dev>` e, depois, `--status applied <número novo>`.
+
+**Ensaiado em 25/12/2026,** neste computador: os casos 2 e 4 com o CLI 3.7.0, em bancos descartáveis, e o caso 3 com um repositório de mentira. **Na nuvem (login, cópia e logout) e na Vercel, ainda não.**

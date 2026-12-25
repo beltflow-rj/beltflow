@@ -69,7 +69,7 @@
 6. **Backup:** um backup e uma restauração num projeto de teste, com o resultado anotado em `docs/OPERATIONS.md`.
 7. **Fechamento:** relatório `docs/sprints/SPRINT_10B.md` (parte 2), memória e página de acompanhamento.
 
-**Voltar atrás:** a Vercel permite voltar ao deploy anterior em um clique. As migrations são só de criação, sem nada destrutivo. Se algo der errado antes de entrar um dado real, o projeto do Supabase pode ser recriado do zero.
+**Voltar atrás:** a Vercel permite voltar ao deploy anterior em um clique, mas o banco não volta junto, e as migrations também apagam e refazem funções: antes de voltar, vale a seção 11 do `docs/CLOUD_RUNBOOK.md`, caso 3. Se algo der errado antes de entrar um dado real, o projeto do Supabase pode ser recriado do zero.
 
 ## 5. Decisões para você
 
