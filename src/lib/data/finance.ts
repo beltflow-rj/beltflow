@@ -28,6 +28,7 @@ import {
   isOverdue,
   type PaymentMethod,
   previewGeneration,
+  planCountsIn,
   type StudentsWithoutPlan,
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
@@ -1141,9 +1142,7 @@ export async function listWithoutPlan(
         .in("status", ["active", "experimental"])
         .is("archived_at", null)
         .is("student_subscriptions.voided_at", null)
-        .or(`ends_on.is.null,ends_on.gte.${competence}`, {
-          referencedTable: "student_subscriptions",
-        })
+        .or(planCountsIn(competence), { referencedTable: "student_subscriptions" })
         .is("student_subscriptions", null)
         .order("id")
         .range(from, to),

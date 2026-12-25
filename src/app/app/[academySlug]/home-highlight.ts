@@ -25,9 +25,13 @@ export type HomeHighlight = {
   /**
    * Atalho discreto ao lado da ação principal (nunca laranja): "Ver mensalidades" para o financeiro
    * com um aviso urgente, para registrar um pagamento em 4 toques (Sprint 10c, A6); e o aviso mais
-   * urgente, quando as chamadas de outros dias tomam a frente dele.
+   * urgente, quando a chamada, ou as de outros dias, tomam a frente dele.
    */
   secondary?: { href: string; label: string };
+  /** O que mais a hora da aula pede, embaixo do botão: a outra aula do mesmo horário e as chamadas que ficaram abertas. */
+  note?: string;
+  /** É hora de uma aula sem chamada fechada: a página põe o cartão antes dos outros avisos. */
+  classTime?: boolean;
   pose: BeltinhoPose;
 };
 
@@ -41,6 +45,40 @@ export function homeGreeting(role: AcademyRole, fullName: string): string {
 
 const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
   new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
+
+/** Quanto antes do começo da aula a chamada já vem na frente (Sprint 18, S2). */
+const BEFORE_CLASS_MS = 30 * 60_000;
+
+/**
+ * As aulas de agora sem chamada fechada que quem vê pode abrir ou continuar: de 30 minutos antes do começo até o fim. A
+ * que já começou vem antes da próxima; entre as duas ao mesmo tempo, a que já tem a chamada aberta. Para o professor,
+ * as dele antes das que não têm professor.
+ */
+function classTimeSlots(
+  slots: readonly DaySlot[],
+  nowMs: number,
+  instructorId: string | null,
+): DaySlot[] {
+  const starts = (slot: DaySlot) => new Date(slot.startsAt).getTime();
+  const rank = (slot: DaySlot) =>
+    (instructorId && !slot.instructor ? 4 : 0) +
+    (starts(slot) <= nowMs ? 0 : 2) +
+    (slot.session ? 0 : 1);
+  return slots
+    .filter(
+      (slot) =>
+        (slot.action === "open" || (slot.action === "continue" && slot.session)) &&
+        starts(slot) - BEFORE_CLASS_MS <= nowMs &&
+        nowMs < endOf(slot),
+    )
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** "Adulto está acontecendo agora, até as 20:30", ou "Adulto começa às 19:00". Sem o ponto. */
+const whenText = (slot: DaySlot, nowMs: number): string =>
+  new Date(slot.startsAt).getTime() <= nowMs
+    ? `${slot.className} está acontecendo agora, até as ${slot.endTime}`
+    : `${slot.className} começa às ${slot.startTime}`;
 
 type Paths = {
   roll: (sessionId: string) => string;
@@ -80,8 +118,8 @@ function dayDoneText(slots: readonly DaySlot[], nowMs: number): string {
 }
 
 /**
- * Mensagem do cartão de destaque. Para quem faz a chamada: primeiro uma chamada aberta de hoje
- * (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
+ * Mensagem do cartão de destaque. Para quem faz a chamada: na hora da aula (Sprint 18, S2), a chamada dela, e o
+ * aviso das Ações vira o link ao lado. Fora dela, primeiro uma chamada aberta de hoje (continuar, é trabalho começado); para o dono e o administrador, depois as chamadas de outros
  * dias que ninguém fechou (sem fechar, a falta não nasce, e passadas 48 h o professor não fecha
  * mais); depois o aviso mais urgente das Ações (Sprint 08a), para todos os papéis; depois a próxima
  * aula de hoje (ou a que está acontecendo) para abrir, ou para conferir, se a turma já tem uma
@@ -93,15 +131,19 @@ export function homeHighlight({
   role,
   fullName,
   slots: shown,
+  overnight = [],
   now,
   paths,
   alerts = null,
   openSessions = 0,
   readOnly = false,
+  instructorId = null,
 }: {
   role: AcademyRole;
   fullName: string;
   slots: readonly DaySlot[];
+  /** As aulas de ontem, na madrugada: a que passou da meia-noite ainda pode estar acontecendo. */
+  overnight?: readonly DaySlot[];
   now: Date;
   paths: Paths;
   /** Os avisos abertos (null: não carregou, e o cartão segue sem eles). */
@@ -110,6 +152,8 @@ export function homeHighlight({
   openSessions?: number;
   /** Academia somente leitura: ninguém abre chamada, e o texto não pede. */
   readOnly?: boolean;
+  /** A ficha de quem vê, se é professor: a aula de outro professor nunca passa à frente do aviso. */
+  instructorId?: string | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
@@ -118,8 +162,83 @@ export function homeHighlight({
   // Só o dono e o administrador fecham a chamada de qualquer dia: o aviso é para eles.
   const openBefore = can.manageClasses(role) ? openSessions : 0;
 
+  const nowMs = now.getTime();
+  const urgent = alerts?.urgent;
+  // Na aula aberta, o professor é quem a deu, também o substituto.
+  const notOthers = (slot: DaySlot) =>
+    !instructorId || !slot.instructor || slot.instructor.id === instructorId;
+  const [current, ...alsoNow] =
+    takesAttendance && !readOnly
+      ? classTimeSlots(
+          [...overnight.filter((slot) => !slot.sameAs), ...slots].filter(notOthers),
+          nowMs,
+          instructorId,
+        )
+      : [];
+  if (current) {
+    const going = current.action === "continue" ? current.session : null;
+    const doubt = going ? null : doubtAhead(whenText(current, nowMs), [current]);
+    const main = going
+      ? `A chamada de ${current.className} das ${current.startTime} está aberta.`
+      : doubt
+        ? `${doubt.text} Confira${doubt.check} antes de abrir.`
+        : `${whenText(current, nowMs)}.`;
+    // O resto vai embaixo do botão: no celular pequeno, ele tem de caber na primeira tela.
+    const text: string[] = [];
+    const others = alsoNow.filter((slot) => slots.includes(slot));
+    const [other] = others;
+    if (other)
+      text.push(
+        others.length === 1
+          ? `A de ${other.className} das ${other.startTime} está na Agenda de hoje.`
+          : `Mais ${others.length} aulas deste horário estão na Agenda de hoje.`,
+      );
+    // A chamada da aula que acabou agora há pouco: ninguém pode esquecer de fechar.
+    const left = slots.find(
+      (slot) => slot.action === "continue" && endOf(slot) <= nowMs && notOthers(slot),
+    );
+    if (left) text.push(`A chamada de ${left.className} das ${left.startTime} continua aberta.`);
+    // A de ontem que ainda acontece já é a do cartão.
+    const before = Math.max(0, openBefore - (going && !slots.includes(current) ? 1 : 0));
+    if (before > 0)
+      text.push(
+        before === 1
+          ? "1 chamada de outro dia continua aberta."
+          : `${before} chamadas de outros dias continuam abertas.`,
+      );
+    const secondary = urgent
+      ? { href: paths.alert(urgent.id), label: "Ver o aviso mais urgente" }
+      : left?.session
+        ? { href: paths.roll(left.session.id), label: `Continuar a das ${left.startTime}` }
+        : before > 0
+          ? { href: paths.attendance, label: "Ver as de outros dias" }
+          : null;
+    return {
+      title,
+      description: main,
+      ...(text.length > 0 ? { note: text.join(" ") } : {}),
+      action: going
+        ? { kind: "link", href: paths.roll(going.id), label: "Continuar chamada" }
+        : doubt
+          ? {
+              kind: "link",
+              // A de ontem se confere na tela de ontem.
+              href: slots.includes(current)
+                ? paths.attendance
+                : `${paths.attendance}?date=${current.date}`,
+              label: "Ver a frequência",
+            }
+          : { kind: "open", slot: current },
+      ...(secondary ? { secondary } : {}),
+      classTime: true,
+      pose: "guarda",
+    };
+  }
+
   const open = takesAttendance
-    ? slots.find((slot) => slot.action === "continue" && slot.session)
+    ? slots.find(
+        (slot) => slot.action === "continue" && slot.session && (!urgent || notOthers(slot)),
+      )
     : undefined;
   if (open?.session) {
     return {
@@ -135,7 +254,6 @@ export function homeHighlight({
     };
   }
 
-  const urgent = alerts?.urgent;
   if (openBefore > 0) {
     const waiting = urgent ? ` Há também ${countAlerts(alerts?.total ?? 1)} nas Ações.` : "";
     return {
@@ -178,13 +296,9 @@ export function homeHighlight({
     };
   }
 
-  const nowMs = now.getTime();
   const next = slots.find((slot) => slot.action === "open" && endOf(slot) > nowMs);
   if (next) {
-    const started = new Date(next.startsAt).getTime() <= nowMs;
-    const what = started
-      ? `${next.className} está acontecendo agora, até as ${next.endTime}`
-      : `${next.className} começa às ${next.startTime}`;
+    const what = whenText(next, nowMs);
     const doubt = doubtAhead(what, [next]);
     if (doubt) {
       return {

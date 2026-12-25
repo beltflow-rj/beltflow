@@ -155,8 +155,18 @@ class E extends N {
   get options() {
     return this.all().filter((e) => e.localName === "option");
   }
-  /** Só seletor de um atributo: [nome] ou [nome="valor"]. */
+  /** Só seletor de um atributo, [nome] ou [nome="valor"], ou uma lista de tags: "input, button". */
   querySelector(sel: string) {
+    if (/^[a-z0-9]+(:not\(\[type="hidden"\]\))?(, [a-z0-9]+)*$/.test(sel))
+      return (
+        this.all().find((e) =>
+          sel
+            .split(", ")
+            .some(
+              (s) => s.split(":")[0] === e.localName && !(s.includes(":") && e.type === "hidden"),
+            ),
+        ) ?? null
+      );
     const m = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(sel);
     if (!m) throw new Error(`seletor fora do mini-dom: ${sel}`);
     return (

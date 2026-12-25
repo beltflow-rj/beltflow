@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Visão geral: as chamadas abertas de outros dias pedem para fechar, menos na academia somente
 // leitura (suspensa ou encerrada), em que o banco recusa o fechamento. As aulas sem chamada (Sprint 15)
@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   open: [{}, {}],
   missed: vi.fn(),
   slots: [] as object[],
+  yesterday: [] as object[],
+  days: [] as string[],
+  toComplete: vi.fn(),
+  profile: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -28,9 +32,13 @@ vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => {},
   alertCounts: async () => ({ total: 0, byKind: {} }),
   listAlerts: async () => [],
+  linkedInstructorId: async (...args: unknown[]) => mocks.profile(...args),
 }));
 vi.mock("@/lib/data/attendance", () => ({
-  listDaySlots: async () => ({ slots: mocks.slots }),
+  listDaySlots: async (_academy: string, _zone: string, day: string) => {
+    mocks.days.push(day);
+    return { slots: mocks.days.length > 1 ? mocks.yesterday : mocks.slots };
+  },
   listOpenSessionsBefore: async () => mocks.open,
   listMissedRolls: async () => mocks.missed(),
 }));
@@ -46,6 +54,7 @@ vi.mock("@/lib/data/onboarding", () => ({
 vi.mock("@/lib/data/portal-access", () => ({ countGuardiansWaiting: async () => 0 }));
 vi.mock("@/lib/data/students", () => ({
   countStudents: async () => 0,
+  countToComplete: async (...args: unknown[]) => mocks.toComplete(...args),
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => mocks.readOnly }));
@@ -73,13 +82,15 @@ vi.mock("@/app/app/[academySlug]/graduation/home-card", () => ({
 
 const { default: AcademyHomePage } = await import("@/app/app/[academySlug]/page");
 
-const render = async () =>
-  renderToStaticMarkup(
+const render = async () => {
+  mocks.days = [];
+  return renderToStaticMarkup(
     await AcademyHomePage({
       params: Promise.resolve({ academySlug: "academia-a" }),
       searchParams: Promise.resolve({}),
     }),
   );
+};
 const ASK = "2 chamadas de outros dias continuam abertas. Feche-as";
 
 beforeEach(() => {
@@ -90,6 +101,11 @@ beforeEach(() => {
   mocks.missed.mockReset();
   mocks.missed.mockResolvedValue([]);
   mocks.slots = [];
+  mocks.yesterday = [];
+  mocks.toComplete.mockReset();
+  mocks.toComplete.mockResolvedValue(0);
+  mocks.profile.mockReset();
+  mocks.profile.mockResolvedValue(null);
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -220,4 +236,94 @@ it("quem entrou sem nome vê o aviso com o caminho; quem tem nome, não", async 
   const html = await render();
   expect(html).toContain("Falta o seu nome");
   expect(html).toMatch(/<a[^>]*href="\/account"[^>]*>Preencher em Minha conta<\/a>/);
+});
+
+describe("na hora da aula (Sprint 18)", () => {
+  // 18:45 em São Paulo, com aula às 19:00.
+  const seven = {
+    ...{ key: "k", className: "Adulto", date: "2027-02-15", startTime: "19:00", endTime: "20:00" },
+    ...{ startsAt: "2027-02-15T22:00:00Z", durationMinutes: 60, scheduleId: "h", classId: "c" },
+    ...{ session: null, action: "open", maybeDoneAt: null, sameAs: null, offGrid: false },
+  };
+  const at = (iso: string) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(iso));
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it("o cartão da chamada vem antes dos avisos; fora da hora, depois", async () => {
+    mocks.toComplete.mockResolvedValue(2);
+    mocks.slots = [seven];
+    const cardFirst = async () => {
+      const html = await render();
+      return html.indexOf('data-slot="highlight-card"') < html.indexOf("2 alunos Ativos");
+    };
+    at("2027-02-15T21:45:00Z");
+    expect(await cardFirst()).toBe(true);
+    at("2027-02-15T18:00:00Z");
+    expect(await cardFirst()).toBe(false);
+  });
+
+  it("o professor: a ficha é a do vínculo dele, e a aula de outro não toma a frente", async () => {
+    mocks.open = [];
+    mocks.role = "instructor";
+    mocks.slots = [{ ...seven, instructor: { id: "outro", fullName: "Paulo", active: true } }];
+    at("2027-02-15T21:45:00Z");
+    const own = async () => /data-class-time="true"/.test(await render());
+    // Sem ficha ligada, ou sem conseguir ler, como antes.
+    expect(await own()).toBe(true);
+    mocks.profile.mockResolvedValue("eu");
+    expect(await own()).toBe(false);
+    expect(mocks.profile).toHaveBeenLastCalledWith("a", "m");
+    mocks.profile.mockClear();
+    mocks.role = "owner";
+    expect(await own()).toBe(true);
+    expect(mocks.profile).not.toHaveBeenCalled();
+  });
+
+  it("de madrugada, a aula de ontem que ainda acontece; de dia, ontem nem é lido", async () => {
+    mocks.open = [];
+    // 23:30 às 00:30 em São Paulo.
+    mocks.yesterday = [
+      { ...seven, className: "Noite", startsAt: "2027-02-16T02:30:00Z", scheduleId: "tarde" },
+    ];
+    at("2027-02-16T03:10:00Z");
+    expect(await render()).toContain('<form id="tarde">');
+    expect(mocks.days).toEqual(["2027-02-16", "2027-02-15"]);
+    // Ela não entra na Agenda de hoje.
+    expect(await render()).toContain("Nenhuma aula na grade para hoje.");
+    at("2027-02-16T08:00:00Z");
+    await render();
+    expect(mocks.days).toEqual(["2027-02-16"]);
+  });
+});
+
+describe("alunos para completar (Sprint 18)", () => {
+  it("o dono pede turma e plano; o administrador, só turma; professor e financeiro, nada", async () => {
+    mocks.toComplete.mockResolvedValue(3);
+    expect(await render()).toMatch(/3 alunos Ativos estão<\/strong> sem turma ou sem plano\./);
+    expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: true });
+    mocks.role = "admin";
+    const admin = await render();
+    expect(admin).toMatch(/3 alunos Ativos estão<\/strong> sem turma\./);
+    expect(admin).not.toMatch(/plano/i);
+    expect(mocks.toComplete).toHaveBeenLastCalledWith("a", { plan: false });
+    mocks.toComplete.mockClear();
+    for (const role of ["instructor", "financial"]) {
+      mocks.role = role;
+      expect(await render(), role).not.toMatch(/Ativos? est/);
+    }
+    expect(mocks.toComplete).not.toHaveBeenCalled();
+  });
+
+  it("a contagem falhou: a página fica de pé e diz isso", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.toComplete.mockRejectedValue(new Error("Falha ao contar os alunos para completar."));
+    const html = await render();
+    expect(html).toContain(
+      "Não foi possível ver agora se há alunos Ativos sem turma ou sem plano.",
+    );
+    expect(html).toContain(ASK);
+    error.mockRestore();
+  });
 });

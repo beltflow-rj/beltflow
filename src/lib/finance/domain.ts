@@ -197,6 +197,12 @@ export type GenerationStudent = { id: string; name: string; status: StudentStatu
 /** Experimental sem plano: `days` conta da data de matrícula até hoje, no dia da academia. */
 export type TrialStudent = GenerationStudent & { days: number };
 
+/**
+ * O filtro (PostgREST) da ligação que ainda conta no mês: aberta, ou que termina dele em diante. Com a ligação não
+ * anulada, é a regra de "Ativos sem plano" (listWithoutPlan) e de "Alunos para completar" (listStudents).
+ */
+export const planCountsIn = (competence: string) => `ends_on.is.null,ends_on.gte.${competence}`;
+
 /** Quem está sem plano: os ativos, por nome, e os experimentais, de quem entrou há mais tempo ao mais novo. */
 export type StudentsWithoutPlan = { active: GenerationStudent[]; trial: TrialStudent[] };
 
