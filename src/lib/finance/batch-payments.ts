@@ -1,3 +1,4 @@
+import { daysBetween } from "@/lib/billing/domain";
 import { WEEKDAY_LABELS, weekdayOf } from "@/lib/classes/domain";
 import { formatCompetence, type PaymentMethod } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
@@ -9,18 +10,27 @@ import { formatDateBR, formatRegistration, nameKey } from "@/lib/students/domain
 /** Quantos pagamentos vão por vez. A ação também recusa mais. */
 export const BATCH_MAX = 50;
 
+/** Um pagamento que o aluno já tem, não estornado. */
+export type DayPayment = { id: string; paidOn: string; amountCents: number; method: PaymentMethod };
+
 /** Uma mensalidade a receber, com o mínimo que a tela precisa. */
 export type PendingInvoice = {
   id: string;
   studentId: string;
   studentName: string;
   registrationNumber: number;
+  /** Outro aluno da academia tem o mesmo nome: a matrícula vai junto. */
+  homonym: boolean;
   /** Todos os responsáveis, o legal primeiro. */
   guardians: string[];
   competence: string;
   dueOn: string;
   /** O que falta: é o valor que se registra. */
   balanceCents: number;
+  /** A última mudança da mensalidade no banco. */
+  version: string;
+  /** Os últimos pagamentos do aluno, em qualquer mensalidade: o mesmo Pix não entra duas vezes. */
+  payments: DayPayment[];
 };
 
 export type BatchPayment = {
@@ -30,7 +40,12 @@ export type BatchPayment = {
   requestId: string;
   /** Cada mensalidade com o valor que a tela mostrou. */
   items: { invoiceId: string; amountCents: number }[];
+  /** Os pagamentos deste dia que a tela avisou que o aluno já tem. */
+  shown: string[];
 };
+
+/** O envio que ficou sem resposta, como a aba o guardou. */
+export type LostBatch = { requestId: string; items: { invoiceId: string; version: string }[] };
 
 /** Por que uma mensalidade ficou de fora. */
 export type LeftReason =
@@ -39,6 +54,8 @@ export type LeftReason =
   | "changed"
   | "date"
   | "mismatch"
+  /** O aluno tem um pagamento deste dia que a tela não mostrou. */
+  | "same_day"
   /** Nem saiu: passou do tempo. */
   | "no_time"
   /** Foi ao banco e não teve resposta clara: pode ter entrado. */
@@ -49,6 +66,8 @@ export type LeftInvoice = {
   reason: LeftReason;
   /** O que falta agora, quando mudou. */
   balanceCents?: number;
+  /** Os do mesmo dia que a tela não mostrou. */
+  payments?: DayPayment[];
 };
 
 /** O que o servidor diz de cada mensalidade do envio, na ordem em que ela veio. */
@@ -58,7 +77,11 @@ export type BatchResult = {
 };
 
 /** As que não entraram e continuam marcadas: basta tentar de novo. */
-export const STAYS_MARKED: ReadonlySet<LeftReason> = new Set(["no_time", "unconfirmed"]);
+export const STAYS_MARKED: ReadonlySet<LeftReason> = new Set([
+  "no_time",
+  "unconfirmed",
+  "same_day",
+]);
 
 export const BATCH_MESSAGES = {
   dateRequired: "Escolha a data do pagamento.",
@@ -71,6 +94,42 @@ export const BATCH_MESSAGES = {
   sessionEnded:
     "Sua sessão terminou. Entre de novo em outra aba e volte aqui: as marcações continuam nesta tela.",
 } as const;
+
+// ---------------------------------------------------------------- o mesmo dia
+
+/** Quantos pagamentos já vistos um envio cita, no máximo: folga de sobra para 50 alunos. */
+export const SHOWN_MAX = 500;
+
+/** Os pagamentos que o aluno já tem no dia. `found`: os que só a resposta do servidor contou, por aluno. */
+export function dayPayments(
+  { studentId, payments }: PendingInvoice,
+  paidOn: string,
+  found: ReadonlyMap<string, DayPayment[]>,
+): DayPayment[] {
+  const here = payments.filter((p) => p.paidOn === paidOn);
+  const more = (found.get(studentId) ?? []).filter(
+    (p) => p.paidOn === paidOn && !here.some((h) => h.id === p.id),
+  );
+  return [...here, ...more];
+}
+
+/** "R$ 180,00 por Pix em 10/12/2026"; vários do dia, com "e". */
+function dayPaymentsText(payments: readonly DayPayment[]): string {
+  const each = payments.map((p) => `${formatBRL(p.amountCents)} ${BY_METHOD[p.method]}`);
+  return `${new Intl.ListFormat("pt-BR").format(each)} em ${formatDateBR(payments[0]!.paidOn)}`;
+}
+
+/** "Já tem R$ 180,00 por Pix em 10/12/2026."; null para quem não tem. */
+export const alreadyText = (payments: readonly DayPayment[]): string | null =>
+  payments.length === 0 ? null : `Já tem ${dayPaymentsText(payments)}.`;
+
+/** Mais que isto, e o ano da data pode estar errado. */
+const OLD_DATE_DAYS = 60;
+
+export const BATCH_OLD_DATE = "Esta data é de há mais de dois meses. Confira o ano.";
+
+export const isOldDate = (paidOn: string, today: string) =>
+  paidOn !== "" && daysBetween(paidOn, today) > OLD_DATE_DAYS;
 
 // ---------------------------------------------------------------- busca
 
@@ -143,6 +202,9 @@ export const batchSubmitLabel = (n: number) => `Registrar ${payments(n)}`;
 export const BATCH_UNANSWERED_CLOSED =
   "Não recebemos a resposta do servidor. Até ele responder, as marcas, a data e a forma ficam paradas. Toque em Conferir e repita o mesmo envio: o que já entrou não entra em dobro.";
 
+/** De volta à tela, com o que a aba guardou. */
+export const BATCH_RESTORED = "Suas marcas de antes continuam aqui.";
+
 /** O mesmo, na barra que fica à vista com a lista rolada. */
 export const BATCH_WAITING = "Envio sem resposta: toque em Conferir para repetir o mesmo.";
 
@@ -150,29 +212,24 @@ export const BATCH_WAITING = "Envio sem resposta: toque em Conferir para repetir
 export const batchUnansweredMessage = (n: number) =>
   `Não recebemos a resposta do servidor. Toque de novo em ${batchSubmitLabel(n)}: o que já entrou não entra em dobro.`;
 
-/** Os nomes que dois alunos da lista têm: a tela mostra a matrícula junto. */
-export function homonyms(invoices: readonly PendingInvoice[]): ReadonlySet<string> {
-  const owners = new Map<string, string>();
+/** Os nomes (nameKey) que dois alunos têm. */
+export function repeatedNames(names: readonly string[]): ReadonlySet<string> {
+  const seen = new Set<string>();
   const repeated = new Set<string>();
-  for (const { studentName, studentId } of invoices) {
-    const key = nameKey(studentName);
-    const owner = owners.get(key);
-    if (owner === undefined) owners.set(key, studentId);
-    else if (owner !== studentId) repeated.add(key);
-  }
+  for (const key of names.map(nameKey)) (seen.has(key) ? repeated : seen).add(key);
   return repeated;
 }
 
 /** "Theo Martins" ou, com outro de mesmo nome, "Theo Martins, matrícula 0012". */
-export function studentLabel(invoice: PendingInvoice, repeated: ReadonlySet<string>): string {
-  return repeated.has(nameKey(invoice.studentName))
+export function studentLabel(invoice: PendingInvoice): string {
+  return invoice.homonym
     ? `${invoice.studentName}, matrícula ${formatRegistration(invoice.registrationNumber)}`
     : invoice.studentName;
 }
 
 /** "Theo Martins, março de 2027, R$ 150,00". */
-export function invoiceLine(invoice: PendingInvoice, repeated: ReadonlySet<string>): string {
-  return `${studentLabel(invoice, repeated)}, ${formatCompetence(invoice.competence)}, ${formatBRL(invoice.balanceCents)}`;
+export function invoiceLine(invoice: PendingInvoice): string {
+  return `${studentLabel(invoice)}, ${formatCompetence(invoice.competence)}, ${formatBRL(invoice.balanceCents)}`;
 }
 
 /** "Responsáveis: Ana Lima e Beto Lima"; null para quem não tem. */
@@ -191,7 +248,7 @@ export function recordedText(recorded: BatchResult["recorded"]): string {
 }
 
 /** O motivo de quem ficou de fora, depois do nome. */
-export function leftReasonText({ reason, balanceCents = 0 }: LeftInvoice): string {
+export function leftReasonText({ reason, balanceCents = 0, payments = [] }: LeftInvoice): string {
   switch (reason) {
     case "paid":
       return "já estava paga";
@@ -203,6 +260,8 @@ export function leftReasonText({ reason, balanceCents = 0 }: LeftInvoice): strin
       return "a data é mais de um ano antes do mês dela";
     case "mismatch":
       return "um envio anterior gravou outros dados: confira na ficha";
+    case "same_day":
+      return `já tem ${dayPaymentsText(payments)}: continua marcada, confira com o extrato`;
     case "no_time":
       return "não deu tempo de registrar: continua marcada";
     case "unconfirmed":

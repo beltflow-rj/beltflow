@@ -6,7 +6,12 @@ import { statusOn } from "@/lib/classes/roll";
 import { studentSearchTerm } from "@/lib/classes/search";
 import { byPtName, isUuid } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import type { PendingInvoice } from "@/lib/finance/batch-payments";
+import {
+  type DayPayment,
+  type LostBatch,
+  type PendingInvoice,
+  repeatedNames,
+} from "@/lib/finance/batch-payments";
 import {
   addMonths,
   AWAY_STATUSES,
@@ -27,7 +32,7 @@ import {
 } from "@/lib/finance/domain";
 import { discountCents } from "@/lib/finance/money";
 import { fetchAllRows, PAGE_ROWS } from "@/lib/paging";
-import type { StudentStatus } from "@/lib/students/domain";
+import { nameKey, type StudentStatus } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 
 // DAL do financeiro (Sprint 05). Tudo roda com a sessão do usuário: o RLS (só SELECT, dono, admin
@@ -330,33 +335,113 @@ export async function listInvoices(
 
 // ---------------------------------------------------------------- vários pagamentos de uma vez
 
+/** Os pagamentos não estornados de um dia ao outro, por aluno, com o número do envio de cada um. */
+export async function paymentsBetween(
+  academyId: string,
+  from: string,
+  to: string,
+): Promise<Map<string, (DayPayment & { requestId: string | null })[]>> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (first, last) =>
+      supabase
+        .from("payments")
+        .select("id, paid_on, amount_cents, method, request_id, invoices!inner(student_id)", {
+          count: "exact",
+        })
+        .eq("academy_id", academyId)
+        .is("reversed_at", null)
+        .gte("paid_on", from)
+        .lte("paid_on", to)
+        .order("id")
+        .range(first, last),
+    "Falha ao conferir o registro.",
+  );
+  const byStudent = new Map<string, (DayPayment & { requestId: string | null })[]>();
+  for (const p of rows) {
+    const { student_id } = p.invoices;
+    const payments = byStudent.get(student_id) ?? [];
+    payments.push({
+      ...{ id: p.id, paidOn: p.paid_on, amountCents: p.amount_cents, method: p.method },
+      requestId: p.request_id,
+    });
+    byStudent.set(student_id, payments);
+  }
+  return byStudent;
+}
+
 /**
- * As mensalidades que faltam receber, em aberto e parciais, de todos os meses, também de quem se afastou,
- * saiu ou foi arquivado: a dívida continua. Por nome e, no mesmo aluno, da mais antiga para a mais nova.
- * Lê todas as páginas (fetchAllRows). Só para quem registra (dono e financeiro).
+ * Até onde a tela conhece os pagamentos: uns quatro meses, que numa academia de 200 alunos vêm numa página só, ao mesmo
+ * tempo que a lista. Lê-los por dentro dela custava 2 segundos. Data mais velha, quem confere é a ação.
  */
-export async function listPendingInvoices(academyId: string): Promise<PendingInvoice[]> {
+const PAYMENTS_BACK_DAYS = 120;
+
+const recentPayments = (academyId: string) =>
+  paymentsBetween(
+    academyId,
+    new Date(Date.now() - PAYMENTS_BACK_DAYS * 86_400_000).toISOString().slice(0, 10),
+    "9999-12-31",
+  );
+
+const PENDING_COLUMNS =
+  "id, student_id, competence, due_on, status, amount_cents, paid_cents, updated_at, students!inner(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))";
+
+type PendingDbRow = {
+  id: string;
+  student_id: string;
+  competence: string;
+  due_on: string;
+  status: InvoiceStatus;
+  amount_cents: number;
+  paid_cents: number;
+  updated_at: string;
+  students: {
+    full_name: string;
+    registration_number: number;
+    student_guardians: { is_legal_guardian: boolean; guardians: { full_name: string } }[];
+  };
+};
+
+/** Os nomes que dois alunos da academia têm, devendo ou não, arquivados também. */
+async function repeatedStudentNames(academyId: string): Promise<ReadonlySet<string>> {
   const supabase = await createClient();
   const rows = await fetchAllRows(
     (from, to) =>
       supabase
-        .from("invoices")
-        .select(
-          "id, student_id, competence, due_on, status, amount_cents, paid_cents, students!inner(full_name, registration_number, student_guardians(is_legal_guardian, guardians(full_name)))",
-          { count: "exact" },
-        )
+        .from("students")
+        .select("full_name", { count: "exact" })
         .eq("academy_id", academyId)
-        .in("status", ["open", "partial"])
         .order("id")
         .range(from, to),
     INVOICES_ERROR,
   );
+  return repeatedNames(rows.map((r) => r.full_name));
+}
+
+/** Linhas do banco → a lista da tela: por nome e, no mesmo aluno, da mais antiga para a mais nova. */
+function mapPendingRows(
+  rows: readonly PendingDbRow[],
+  repeated: ReadonlySet<string>,
+  payments: Awaited<ReturnType<typeof paymentsBetween>>,
+  requestId?: string,
+): PendingInvoice[] {
+  // Um vetor só por aluno: quem deve três meses não manda os mesmos pagamentos três vezes ao navegador.
+  const paid = new Map<string, DayPayment[]>();
+  for (const { student_id } of rows)
+    if (!paid.has(student_id))
+      paid.set(
+        student_id,
+        (payments.get(student_id) ?? [])
+          .filter((p) => !requestId || p.requestId !== requestId)
+          .map(({ id, paidOn, amountCents, method }) => ({ id, paidOn, amountCents, method })),
+      );
   return rows
     .map((r) => ({
       id: r.id,
       studentId: r.student_id,
       studentName: r.students.full_name,
       registrationNumber: r.students.registration_number,
+      homonym: repeated.has(nameKey(r.students.full_name)),
       guardians: r.students.student_guardians
         .map((g) => ({ legal: g.is_legal_guardian, name: g.guardians.full_name }))
         .sort((a, b) => Number(b.legal) - Number(a.legal) || byPtName(a.name, b.name))
@@ -364,6 +449,8 @@ export async function listPendingInvoices(academyId: string): Promise<PendingInv
       competence: r.competence,
       dueOn: r.due_on,
       balanceCents: balanceCents(r.status, r.amount_cents, r.paid_cents),
+      version: r.updated_at,
+      payments: paid.get(r.student_id)!,
     }))
     .sort(
       (a, b) =>
@@ -375,8 +462,70 @@ export async function listPendingInvoices(academyId: string): Promise<PendingInv
     );
 }
 
+/**
+ * As mensalidades que faltam receber, em aberto e parciais, de todos os meses, também de quem se afastou,
+ * saiu ou foi arquivado: a dívida continua. Lê todas as páginas (fetchAllRows). Só para quem registra (dono e
+ * financeiro).
+ */
+export async function listPendingInvoices(academyId: string): Promise<PendingInvoice[]> {
+  const supabase = await createClient();
+  const [rows, repeated, payments] = await Promise.all([
+    fetchAllRows<PendingDbRow>(
+      (from, to) =>
+        supabase
+          .from("invoices")
+          .select(PENDING_COLUMNS, { count: "exact" })
+          .eq("academy_id", academyId)
+          .in("status", ["open", "partial"])
+          .order("id")
+          .range(from, to),
+      INVOICES_ERROR,
+    ),
+    repeatedStudentNames(academyId),
+    recentPayments(academyId),
+  ]);
+  return mapPendingRows(rows, repeated, payments);
+}
+
+/**
+ * As mensalidades de um envio que ficou sem resposta, para a tela que recarregou mostrá-las de novo, também as que já
+ * entraram e saíram da lista. O valor é o que este envio gravou. Sem gravação, o que falta; se a mensalidade mudou
+ * depois da marca, o valor cheio: a ação compara, vê que mudou e a deixa de fora.
+ */
+export async function lostBatchInvoices(
+  academyId: string,
+  { requestId, items }: LostBatch,
+): Promise<PendingInvoice[]> {
+  const supabase = await createClient();
+  const [{ data, error }, repeated, payments] = await Promise.all([
+    supabase
+      .from("invoices")
+      .select(`${PENDING_COLUMNS}, payments(amount_cents)`)
+      .eq("academy_id", academyId)
+      .in(
+        "id",
+        items.map((i) => i.invoiceId),
+      )
+      .eq("payments.request_id", requestId),
+    repeatedStudentNames(academyId),
+    recentPayments(academyId),
+  ]);
+  if (error) throw new Error(INVOICES_ERROR);
+  const rows = new Map(data.map((r) => [r.id, r]));
+  const versions = new Map(items.map((i) => [i.invoiceId, i.version]));
+  return mapPendingRows(data, repeated, payments, requestId).map((i) => {
+    const row = rows.get(i.id)!;
+    const same = versions.get(i.id) === i.version;
+    return {
+      ...i,
+      balanceCents: row.payments[0]?.amount_cents ?? (same ? i.balanceCents : row.amount_cents),
+    };
+  });
+}
+
 export type BatchInvoice = {
   id: string;
+  studentId: string;
   status: InvoiceStatus;
   balanceCents: number;
   /** O pagamento que já entrou com o número deste envio, se há um. */
@@ -398,7 +547,7 @@ export async function invoicesForBatch(
   const { data, error } = await supabase
     .from("invoices")
     .select(
-      "id, status, amount_cents, paid_cents, payments(amount_cents, paid_on, method, reversed_at)",
+      "id, student_id, status, amount_cents, paid_cents, payments(amount_cents, paid_on, method, reversed_at)",
     )
     .eq("academy_id", academyId)
     .in("id", [...invoiceIds])
@@ -411,6 +560,7 @@ export async function invoicesForBatch(
         i.id,
         {
           id: i.id,
+          studentId: i.student_id,
           status: i.status,
           balanceCents: balanceCents(i.status, i.amount_cents, i.paid_cents),
           sent: sent
