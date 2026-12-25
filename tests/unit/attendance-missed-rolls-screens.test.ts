@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   role: "owner",
   readOnly: false,
   missed: vi.fn(),
+  since: "",
   open: [] as unknown[],
   openFails: false,
   slots: [] as unknown[],
@@ -55,7 +56,10 @@ vi.mock("@/lib/data/attendance", () => ({
     if (mocks.openFails) throw new Error("Falha ao carregar as chamadas em aberto.");
     return mocks.open;
   },
-  listMissedRolls: mocks.missed,
+  listMissedRolls: async (...args: unknown[]) => ({
+    since: mocks.since,
+    rolls: await mocks.missed(...args),
+  }),
 }));
 vi.mock("@/lib/data/classes", () => ({ listClassOptions: async () => mocks.classes }));
 vi.mock("@/lib/data/subscription", () => ({ isAcademyReadOnly: async () => mocks.readOnly }));
@@ -77,6 +81,7 @@ const item = (over: Partial<MissedRoll> = {}): MissedRoll => ({
   endTime: "18:30",
   durationMinutes: 60,
   offGrid: false,
+  maybeDoneAt: null,
   instructor: { id: "i1", fullName: "Rita Nogueira (fictícia)", active: true },
   action: "open",
   ...over,
@@ -159,6 +164,21 @@ describe("a seção", () => {
     expect(expired).not.toContain("<button");
   });
 
+  it("a que pode ser a mesma aula de uma chamada já feita avisa, e só manda tocar no botão que está lá", () => {
+    const done = "A turma já tem a chamada das 18:00 deste dia.";
+    const same = "Se for a mesma aula, toque em Não houve aula.";
+    const doubt = item({ maybeDoneAt: "18:00" });
+    expect(textOf(html([doubt, item({ key: "b" })])).split(`${done} ${same}`)).toHaveLength(2);
+    for (const markup of [
+      html([{ ...doubt, action: "expired" }]),
+      html([doubt], "suspended"),
+      html([doubt], "cancelled"),
+    ]) {
+      expect(textOf(markup)).toContain(done);
+      expect(textOf(markup)).not.toContain("toque em");
+    }
+  });
+
   it("academia suspensa ou encerrada: lê a lista, sem botões e sem frase que mande usá-los", () => {
     for (const kind of ["suspended", "cancelled"] as const) {
       const markup = html([item(), item({ key: "velha", action: "expired" })], kind);
@@ -234,6 +254,7 @@ describe("a página da Frequência", () => {
     mocks.classes = [];
     mocks.missed.mockReset();
     mocks.missed.mockResolvedValue([item()]);
+    mocks.since = addDaysIso(today, -7);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -364,6 +385,24 @@ describe("a página da Frequência", () => {
     );
   });
 
+  it("a turma mudou de hora ontem, depois da aula: o destaque conta uma aula, e nenhuma depois da chamada", async () => {
+    const date = addDaysIso(today, -1);
+    const newHour = daySlot({ date, key: "nova", scheduleId: "das-18:00", startTime: "18:00" });
+    mocks.slots = [newHour];
+    mocks.missed.mockResolvedValue([missedOn(1, { scheduleId: "das-17:30", offGrid: true })]);
+    expect(textOf(highlight(await page(date)))).toContain(
+      "1 aula do dia sem chamada Ela não aparece abaixo: o horário saiu da grade. Ver qual foi",
+    );
+    mocks.slots = [closed({ date, isExtra: true, scheduleId: null }), newHour];
+    mocks.missed.mockResolvedValue([]);
+    expect(textOf(highlight(await page(date)))).toContain(
+      "Chamada em dia A chamada da aula do dia está fechada.",
+    );
+    // Antes do primeiro dia da lista, vale o que está na tela.
+    mocks.since = today;
+    expect(textOf(highlight(await page(date)))).toContain("1 aula do dia sem chamada");
+  });
+
   it("na hora do treino, o destaque traz o Abrir chamada da aula de agora", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
     mocks.slots = [
@@ -398,6 +437,7 @@ describe("a página da Frequência", () => {
     const date = addDaysIso(today, -4);
     mocks.role = "instructor";
     mocks.slots = [daySlot({ date, action: "expired" })];
+    mocks.missed.mockResolvedValue([missedOn(4, { action: "expired" })]);
     const text = textOf(await page(date));
     expect(text).toContain(
       "1 aula do dia sem chamada Prazo do professor encerrado. Peça ao dono ou a um administrador para abrir.",
@@ -426,6 +466,9 @@ describe("registrar que não houve aula, na tela", () => {
     localName: string;
     name: string;
     value: string;
+    defaultValue: string;
+    selectionStart: number;
+    selectionEnd: number;
     textContent: string;
     getAttribute: (name: string) => string | null;
   };
@@ -476,6 +519,16 @@ describe("registrar que não houve aula, na tela", () => {
     ]);
     await click("Voltar");
     expect(focused()).toMatch(/^Não houve aula: Infantil/);
+  });
+
+  it("na que pode ser a mesma aula de outra chamada, o motivo já vem escrito, e quem digita troca", async () => {
+    await show([item({ maybeDoneAt: "18:00" }), item({ key: "outra", className: "Adulto" })]);
+    await click("Não houve aula: Infantil");
+    const written = "A aula deste dia foi às 18:00.";
+    expect(reason().defaultValue).toBe(written);
+    // Selecionado: digitar por cima troca, em vez de emendar.
+    expect(doc.activeElement).toBe(reason());
+    expect([reason().selectionStart, reason().selectionEnd]).toEqual([0, written.length]);
   });
 
   it("recusa: o erro fica na linha, com o foco no motivo ou na mensagem", async () => {

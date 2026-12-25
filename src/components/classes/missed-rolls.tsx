@@ -27,6 +27,17 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
             {item.instructor ? `Professor: ${item.instructor.fullName}` : "Sem professor"}
           </span>
         </p>
+        {item.maybeDoneAt ? (
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-pretty">
+            <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0">
+              A turma já tem a chamada das {item.maybeDoneAt} deste dia.
+              {item.action === "open" ? (
+                <WritableOnly> Se for a mesma aula, toque em Não houve aula.</WritableOnly>
+              ) : null}
+            </span>
+          </p>
+        ) : null}
         {item.action === "expired" ? <WindowExpired className="mt-1" /> : null}
       </div>
       {item.action === "open" ? (
@@ -41,6 +52,7 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
                 ? { startTime: item.startTime, durationMinutes: item.durationMinutes }
                 : undefined
             }
+            reason={item.maybeDoneAt ? `A aula deste dia foi às ${item.maybeDoneAt}.` : undefined}
             sessionDate={item.sessionDate}
             context={`${item.className}, ${day}, ${formatTimeRange(item.startTime, item.endTime)}`}
           />

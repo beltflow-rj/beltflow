@@ -19,7 +19,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CORRECTION_WINDOW_HOURS, todayIn } from "@/lib/classes/domain";
-import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
+import {
+  formatDateLong,
+  formatDayHeading,
+  formatTimeRange,
+  WINDOW_EXPIRED_ASK_CLOSE,
+  WINDOW_EXPIRED_TEXT,
+} from "@/lib/classes/format";
 import {
   attendancePath,
   classesPath,
@@ -76,7 +82,7 @@ function OpenSessionRow({
         {item.action === "view" ? (
           <p className="text-muted-foreground mt-1 flex items-start gap-1.5 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Prazo do professor encerrado. Peça ao dono ou a um administrador para fechar.
+            {WINDOW_EXPIRED_TEXT} {WINDOW_EXPIRED_ASK_CLOSE}
           </p>
         ) : null}
       </div>
@@ -150,7 +156,8 @@ export default async function AttendancePage({
     slots,
     openSessions: openSessions.filter((item) => item.sessionDate !== view.date).length,
     // Sem uma das duas leituras, não dá para dizer que está em dia.
-    missed: openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date) : null,
+    missed:
+      openBefore.ok && missedRolls?.ok ? missedAround(missedRolls.value, view.date, today) : null,
     isToday,
     takesAttendance,
     readOnly,
@@ -324,7 +331,11 @@ export default async function AttendancePage({
       {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
           trazem até aqui. */}
       {missedRolls && isToday ? (
-        <MissedRolls slug={slug} today={today} result={missedRolls} />
+        <MissedRolls
+          slug={slug}
+          today={today}
+          result={missedRolls.ok ? { ok: true, value: missedRolls.value.rolls } : missedRolls}
+        />
       ) : null}
 
       {extraSession ? (
