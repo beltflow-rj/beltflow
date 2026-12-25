@@ -7,7 +7,7 @@
 - **Chamada sem sinal:** o que ficou parado sai sozinho quando a internet volta, sem passar por cima do que outra pessoa marcou.
 - **Prévia da importação:** avisa do e-mail repetido, do telefone com ramal ou com dígito a mais e do responsável de quem já é adulto.
 ### Corrigido
-- **Hora da turma corrigida depois da chamada:** a tela pedia a chamada de novo, na hora nova. Agora diz que é a mesma aula. A turma cadastrada na noite do treino passa a aparecer em **Aulas sem chamada**.
+- **Hora da turma corrigida depois da chamada:** a tela pedia a chamada de novo, na hora nova. Agora diz que é a mesma aula ou, na dúvida, manda conferir. Se foram dois treinos, leva à aula extra. A turma cadastrada na noite do treino passa a aparecer em **Aulas sem chamada**.
 - **Toque no aluno errado:** quando a lista anda na hora do toque, a marcação não vale, e a tela pede para tocar de novo.
 - **Internet lenta nos formulários:** o valor corrigido durante a espera voltava ao antigo, sem aviso, e **Cancelar** parecia desfazer o que já tinha saído. Agora os dois param até a resposta: nos de dinheiro, na observação do aluno, nas configurações e no convite da equipe.
 - **Resposta perdida ao ligar ou encerrar um plano:** a ficha continuava como antes. Agora se atualiza quando o formulário fecha.

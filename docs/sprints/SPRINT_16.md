@@ -10,7 +10,7 @@
 - **O resultado da importação mostra o que o banco gravou,** também quando alguém mexe no cadastro com a prévia aberta.
 - **Convidar para o portal**, em Alunos: um cartão por pessoa, por turma, em **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Primeiro confere o vínculo, depois cria o convite, e o WhatsApp abre com o texto pronto. Conferiu a pessoa errada? Dá para desfazer. A Visão geral avisa quando alguém entrou e espera a conferência.
 - **Formulários com internet lenta:** os campos e o **Cancelar** param enquanto o envio está no ar, nos de dinheiro (também os da plataforma), nos números de antes, na observação do aluno, nas configurações e no convite da equipe. A resposta sempre recebe o foco de quem só espera, e, se ela se perder, a ficha se atualiza quando o formulário fecha. O modelo do certificado pergunta antes de sair com mudança não salva.
-- **Hora da turma corrigida depois da chamada:** a Frequência e a Visão geral pediam a chamada de novo, e quem abrisse e fechasse daria falta a quem treinou. Agora dizem que é a mesma aula. Vinha da Sprint 15.
+- **Hora da turma corrigida depois da chamada:** a Frequência e a Visão geral pediam a chamada de novo, e quem abrisse e fechasse daria falta a quem treinou. Agora dizem que é a mesma aula ou, na dúvida, mandam conferir antes de abrir, também com a aula ainda correndo. Se a turma treinou nas duas horas, a tela leva à aula extra. Vinha da Sprint 15.
 - **Papéis do piloto:** guias do mestre e do professor, roteiro do cadastro, treinamento, calendário, planilha fictícia nova e o inventário de dados com os anexos 2 e 3 do advogado.
 
 ## Regras
@@ -52,7 +52,7 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 | Planilha | 1.347 linhas sorteadas, com e-mails repetidos de todo jeito: o que o banco gravou é igual ao que a prévia disse |
 | Convite do portal | duas pessoas conferindo, desfazendo e convidando ao mesmo tempo, em 290 toques sorteados: nenhuma tela contradiz o banco |
 | Chamada, no modelo | a regra "nunca troca sozinha o que outra pessoa gravou" em sequências sorteadas de dois aparelhos, quedas, recargas, fechamento e cancelamento; sem a trava, o teste falha |
-| Hora da turma corrigida | 3.360 histórias: a lista, os cartões, o destaque e a Visão geral disseram o mesmo em todas |
+| Hora da turma corrigida | 39 mil histórias sorteadas, sem aula escondida nem aula feita pedida sem aviso; e 158.400 telas de dias comuns iguais às de antes |
 | Regras quebradas de propósito, uma por vez | em cada parte, até os testes pegarem todas |
 | No GitHub, a suíte inteira | unitários, banco com as sabotagens, navegador no computador e no celular e o motor do Safari |
 
