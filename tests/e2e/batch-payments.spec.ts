@@ -938,7 +938,8 @@ test.describe("as regras", () => {
     await expect(page).toHaveURL(new RegExp(`${url(academy.slug)}$`));
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
-    // Em outra aba entrou uma conta de outra academia: a mesma frase, no lugar de "Página não encontrada".
+    // Em outra aba entrou uma conta de outra academia: a tela diz que é outra conta, no lugar de "Página não
+    // encontrada", e leva para entrar de novo.
     const other = await createPilotAcademy(uniqueSuffix());
     const tab = await page.context().newPage();
     await loginAs(tab, other.ownerEmail, PASSWORD);
@@ -947,7 +948,12 @@ test.describe("as regras", () => {
     await screen.confirm.click();
     await answered;
     await expect(screen.sheet).toBeHidden();
-    await expect(page.getByRole("alert").filter({ hasText: "Sua sessão terminou" })).toBeVisible();
+    const refused = page.getByRole("alert").filter({ hasText: "Outra conta entrou" });
+    await expect(refused).toContainText(
+      "Outra conta entrou neste aparelho, e os pagamentos não foram registrados. Toque em Entrar de novo para voltar à sua conta.",
+    );
+    await expect(refused.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
+    await expect(page.getByText("Sua sessão terminou")).toHaveCount(0);
     await expect(screen.boxes).toBeChecked();
     expect(await payments()).toEqual([]);
     // Entrou de novo em outra aba: os cookies são os mesmos das duas.
