@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   used: 0 as number | Error,
   suspended: false as boolean | Error,
   contact: { phone: "21999990000", optedOut: false } as unknown,
+  /** O acesso e os vínculos do responsável, como Editar responsável os lê. */
+  links: { access: { state: "none" }, links: [] } as unknown,
   rpcs: [] as [string, Record<string, unknown>][],
   /** Uma resposta por função; sem nada, sucesso vazio. */
   answers: {} as Record<string, unknown[]>,
@@ -94,6 +96,10 @@ vi.mock("@/lib/data/portal-access", () => ({
     mocks.asked.push(["contact", academyId, person.id]);
     return read(mocks.contact);
   },
+  getGuardianPortalAccess: async (academyId: string, guardianId: string) => {
+    mocks.asked.push(["links", academyId, guardianId]);
+    return read(mocks.links);
+  },
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
@@ -107,9 +113,13 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { createPortalLinkAction, replacePortalLinkAction, verifyPortalPersonAction } =
-  await import("@/features/portal/actions");
-const { PORTAL_PERSON_CHANGED } = await import("@/features/portal/form-data");
+const {
+  createPortalLinkAction,
+  replacePortalLinkAction,
+  undoVerificationAction,
+  verifyPortalPersonAction,
+} = await import("@/features/portal/actions");
+const { PORTAL_PERSON_CHANGED, PORTAL_UNDO_ENTERED } = await import("@/features/portal/form-data");
 const { initialActionState } = await import("@/lib/forms");
 const { GENERIC_ERROR, translateDbError } = await import("@/lib/errors");
 
@@ -187,6 +197,7 @@ beforeEach(() => {
   mocks.used = 0;
   mocks.suspended = false;
   mocks.contact = { phone: "21999990000", optedOut: false };
+  mocks.links = { access: { state: "none" }, links: [] };
   mocks.rpcs = [];
   mocks.answers = {};
   mocks.revalidated = [];
@@ -444,6 +455,73 @@ describe("Criar convite", () => {
   });
 });
 
+describe("Conferiu por engano? Desfazer", () => {
+  const undo = (fields: Record<string, string> = { personId: MAE }) =>
+    run(undoVerificationAction, fields);
+  const link = (studentId: string, studentName: string, verified = true) => ({
+    ...{ studentId, studentName, relationship: "mother", isLegal: true, minor: true },
+    ...{ inactive: false, verifiedByName: "Dono" },
+    verifiedAt: verified ? "2027-02-20T12:00:00Z" : null,
+  });
+  const both = [link(NINA, "Nina Almeida"), link(THEO, "Theo Almeida")];
+  const invitation = (expiresAt: string) => ({ state: "pending", invitationId: "i", expiresAt });
+
+  it("a função de Revogar acesso, com a academia da URL: a conferência volta em todas as crianças", async () => {
+    mocks.links = { access: { state: "none" }, links: both };
+    expect(await undo()).toEqual({
+      status: "success",
+      message:
+        "Conferência desfeita. O vínculo com Nina Almeida e Theo Almeida precisa ser conferido de novo.",
+    });
+    expect(mocks.asked).toEqual([["links", ACADEMY.id, MAE]]);
+    expect(mocks.rpcs).toEqual([
+      ["revoke_portal_access", { p_academy_id: ACADEMY.id, p_kind: "guardian", p_target_id: MAE }],
+    ]);
+    expect(mocks.revalidated).toEqual(
+      expect.arrayContaining([
+        PAGE,
+        `/app/academia-a/guardians/${MAE}/edit`,
+        `/app/academia-a/students/${THEO}`,
+        `/app/academia-a/students/${NINA}`,
+      ]),
+    );
+  });
+
+  it("com o convite aberto, a resposta diz que ele caiu; o vencido já não valia", async () => {
+    const dropped = "O convite que estava aberto não vale mais.";
+    mocks.links = { access: invitation("2027-03-01T15:00:00Z"), links: both };
+    expect((await undo()).message).toContain(dropped);
+    mocks.links = { access: invitation("2027-02-20T15:00:00Z"), links: both };
+    expect((await undo()).message).not.toContain(dropped);
+  });
+
+  it("quem já entrou não perde o acesso por aqui: o caminho é o da ficha", async () => {
+    mocks.links = { access: { state: "active", since: null }, links: both };
+    expect(await undo()).toEqual({ status: "error", message: PORTAL_UNDO_ENTERED });
+    expect(mocks.rpcs).toEqual([]);
+    expect(mocks.revalidated).toContain(PAGE);
+  });
+
+  it("outra pessoa já desfez, ou não é desta academia: nada é feito, e o convite não cai", async () => {
+    const access = invitation("2027-03-01T15:00:00Z");
+    for (const links of [[link(THEO, "Theo Almeida", false)], []]) {
+      mocks.links = { access, links };
+      expect(await undo()).toEqual({ status: "error", message: PORTAL_PERSON_CHANGED });
+    }
+    expect((await undo({ personId: "x" })).message).toContain("Dados inválidos.");
+    expect(mocks.rpcs).toEqual([]);
+  });
+
+  it("sem conseguir ler, nada é feito; a recusa do banco chega traduzida", async () => {
+    mocks.links = new Error("banco fora");
+    expect(await undo()).toEqual({ status: "error", message: GENERIC_ERROR });
+    expect(mocks.rpcs).toEqual([]);
+    mocks.links = { access: { state: "none" }, links: both };
+    mocks.answers.revoke_portal_access = [refused("not_found")];
+    expect((await undo()).message).toBe(translateDbError({ message: "not_found" }));
+  });
+});
+
 describe("Criar outro link", () => {
   const replace = (over: Record<string, string> = {}) =>
     run(replacePortalLinkAction, {
@@ -560,6 +638,7 @@ describe("quem pode", () => {
         email: "patricia@exemplo.test",
       },
     ],
+    ["desfazer", undoVerificationAction, { personId: MAE }],
     [
       "criar",
       createPortalLinkAction,

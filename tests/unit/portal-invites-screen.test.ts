@@ -76,7 +76,7 @@ let root: Root;
 const shared = {
   slug: "academia",
   back: "/app/academia/students/portal?class=none",
-  actions: { verify: act_, create: act_, replace: act_ },
+  actions: { verify: act_, undo: act_, create: act_, replace: act_ },
 };
 /** Como a página monta: os links criados acima da turma, que recomeça do zero (`key`) quando muda. `open`: os convites
  * que a lista traz abertos, também os de quem não está nesta turma. */
@@ -134,11 +134,14 @@ async function tap(name: string, label: string) {
   if (!el) throw new Error(`sem o botão ${label}`);
   await act(async () => props(el).onClick({}));
 }
-/** Envia o formulário do cartão com o que ele leva escondido, como o navegador faria. */
-async function send(name: string, answer: Answer | Promise<Answer> | "lost") {
+/** Envia o formulário do cartão com o que ele leva escondido, como o navegador faria. `op`: qual, se houver dois. */
+async function send(name: string, answer: Answer | Promise<Answer> | "lost", op?: string) {
   server.answer = answer;
   const li = person(name);
-  const form = li.all().find((e) => e.localName === "form");
+  const form = li
+    .all()
+    .filter((e) => e.localName === "form")
+    .find((f) => !op || f.all().some((e) => e.localName === "input" && props(e).value === op));
   if (!form) throw new Error("sem formulário");
   const data = new FormData();
   for (const input of form.all().filter((e) => e.localName === "input"))
@@ -452,6 +455,68 @@ describe("quem falta conferir e quem falta convidar", () => {
     await show(after);
     expect(groupOf("Ana")).toBe("Falta convidar 1");
     expect(groupOf("Bia")).toBe("Falta conferir 1");
+  });
+});
+
+describe("Conferiu por engano? Desfazer", () => {
+  const undo = "Conferiu por engano? Desfazer";
+  const offers = (name: string) => exits(name).some((e) => e.textContent === undo);
+
+  it("de quem foi conferido e ainda não entrou, com convite ou sem", async () => {
+    const adult: Partial<PortalCard> = { kind: "student", children: [] };
+    await show([
+      card("Pronta"),
+      card("Vencida", { situation: "expired" }),
+      card("Aberta", { situation: "open", invitationId: "convite-1" }),
+      unverified("Metade", [child("Nina Sá", "mother", true), child("Theo Sá")]),
+      unverified("Nova", [child("Theo")]),
+      card("Adulto", adult),
+      card("SemEmail", { situation: "no_email", email: null }),
+    ]);
+    const names = ["Pronta", "Vencida", "Aberta", "Metade", "Nova", "Adulto", "SemEmail"];
+    expect(names.filter(offers)).toEqual(["Pronta", "Vencida", "Aberta", "Metade"]);
+    // Quem já entrou sai pela ficha, em "Revogar acesso".
+    await showWaiting([
+      card("Dentro", {
+        situation: "waiting",
+        children: [child("Nina Sá", "mother", true), child("Theo Sá")],
+      }),
+    ]);
+    expect(offers("Dentro")).toBe(false);
+  });
+
+  it("o segundo passo diz o que acontece, e a volta fica no mesmo cartão, com a resposta e o foco", async () => {
+    const both = [child("Nina Sá", "mother", true), child("Theo Sá", "mother", true)];
+    await show([card("Bia", { situation: "open", invitationId: "convite-1", children: both })]);
+    await tap("Bia", undo);
+    expect(person("Bia").textContent).toContain(
+      "Desfazer a conferência? O vínculo com Nina Sá e Theo Sá volta para “Falta conferir”, e o convite aberto deixa de valer.",
+    );
+    await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
+    expect(server.sent).toEqual([{ op: "undo", personId: "Bia" }]);
+    await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
+    expect(groupOf("Bia")).toBe("Convite aberto 0");
+    expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
+    expect(offers("Bia")).toBe(false);
+    expect(doc.activeElement.textContent).toContain("Conferência desfeita.");
+  });
+
+  it("sem convite aberto, a pergunta não fala dele", async () => {
+    await show([card("Bia")]);
+    await tap("Bia", undo);
+    expect(person("Bia").textContent).toContain("O vínculo com Theo volta para “Falta conferir”.");
+    expect(person("Bia").textContent).not.toContain("deixa de valer");
+  });
+
+  it("o link criado aqui cai junto, e o cartão diz isso", async () => {
+    await show([card("Bia")]);
+    await send("Bia", created());
+    await show([card("Bia", { situation: "open", invitationId: "convite-1" })]);
+    await tap("Bia", undo);
+    await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
+    await show([unverified("Bia", [child("Theo")])]);
+    expect(person("Bia").textContent).not.toContain(LINK.message);
+    expect(person("Bia").textContent).toContain("O link criado aqui já não funciona");
   });
 });
 

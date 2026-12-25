@@ -10,6 +10,7 @@ import {
   portalAccessLabel,
   portalInviteBlock,
   portalInviteMessage,
+  undoneVerificationText,
   verifyGuardianQuestion,
 } from "@/components/portal-access/view";
 
@@ -126,6 +127,15 @@ describe("conferência do vínculo", () => {
   it("na tela por turma, a mesma pergunta com os nomes dos filhos", () => {
     expect(verifyGuardianQuestion("ana@exemplo.com", "Theo e Nina")).toBe(
       "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo e Nina e o e-mail ana@exemplo.com?",
+    );
+  });
+
+  it("desfeita, a resposta diz com quais crianças e que o convite aberto caiu", () => {
+    expect(undoneVerificationText(["Theo"], false)).toBe(
+      "Conferência desfeita. O vínculo com Theo precisa ser conferido de novo.",
+    );
+    expect(undoneVerificationText(["Nina", "Theo"], true)).toBe(
+      "Conferência desfeita. O vínculo com Nina e Theo precisa ser conferido de novo. O convite que estava aberto não vale mais.",
     );
   });
 

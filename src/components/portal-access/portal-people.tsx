@@ -54,7 +54,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmAction, EXIT, ExitText } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
 import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
-import { verifyGuardianQuestion } from "./view";
+import { undoVerificationQuestion, verifyGuardianQuestion } from "./view";
 
 // Sprint 16 — Alunos → Convidar para o portal: um cartão por pessoa e um passo de cada vez (conferir, criar o convite,
 // mandar). Nada sai sozinho: o WhatsApp abre com o texto pronto, e quem manda é a pessoa.
@@ -65,7 +65,7 @@ type PersonAction = (
 ) => Promise<ActionState<PortalNewLink>>;
 
 /** As ações do servidor, já com a academia no bind. O campo `op` do formulário escolhe uma. */
-export type PortalPeopleActions = Record<"verify" | "create" | "replace", PersonAction>;
+export type PortalPeopleActions = Record<"verify" | "undo" | "create" | "replace", PersonAction>;
 
 type Shared = {
   slug: string;
@@ -250,6 +250,7 @@ function PersonCard({
     situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
   const emailHref = portalEmailHref(card, slug, back);
+  const verified = card.children.filter((child) => child.verified);
 
   return (
     <li
@@ -339,6 +340,25 @@ function PersonCard({
         >
           <RefreshCw aria-hidden />
           Criar outro link
+        </ConfirmAction>
+      ) : null}
+
+      {/* De quem ainda não entrou: tirar o acesso de quem já entrou é na ficha, com a pergunta de lá. */}
+      {verified.length > 0 && !entered && !fix ? (
+        <ConfirmAction
+          key={`undo:${state.round}`}
+          triggerVariant="link"
+          triggerAriaLabel={`Conferiu por engano? Desfazer a conferência de ${card.name}`}
+          question={undoVerificationQuestion(
+            verified.map((child) => child.name),
+            { status: "Falta conferir", openInvitation: card.invitationId !== null },
+          )}
+          confirmLabel="Sim, desfazer"
+          pendingLabel="Desfazendo…"
+          action={dispatch}
+          fields={{ op: "undo", personId: card.id }}
+        >
+          <ExitText question="Conferiu por engano?">Desfazer</ExitText>
         </ConfirmAction>
       ) : null}
     </li>

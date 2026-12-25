@@ -1,6 +1,7 @@
 import { portalInviteMessage as sharedPortalInviteMessage } from "@/features/portal/form-data";
 import type { ActionState } from "@/lib/forms";
 import { formatDateTimeBR, maskEmail } from "@/lib/students/domain";
+import { listNames } from "@/lib/students/portal-people";
 
 // Sprint 07a — textos e regras de tela do "Acesso ao portal" do lado da equipe (ficha do aluno,
 // ficha do responsável e filtro da lista de alunos). Puro: usado no servidor, no navegador e nos
@@ -125,6 +126,23 @@ export function portalSuspension(
 export function verifyGuardianQuestion(email: string | null, subject = "o aluno"): string {
   const shown = email?.trim() ? email.trim() : "do cadastro";
   return `Você conferiu pessoalmente quem é esta pessoa, a relação com ${subject} e o e-mail ${shown}?`;
+}
+
+/**
+ * "Conferiu por engano? Desfazer": o que acontece se a pessoa disser que sim. O banco desfaz a conferência com todas as
+ * crianças dela de uma vez (`names`, as conferidas) e derruba o convite aberto. `status`: como a tela chama quem ainda
+ * não foi conferido.
+ */
+export function undoVerificationQuestion(
+  names: readonly string[],
+  { status, openInvitation }: { status: string; openInvitation: boolean },
+): string {
+  return `Desfazer a conferência? O vínculo com ${listNames(names)} volta para “${status}”${openInvitation ? ", e o convite aberto deixa de valer" : ""}.`;
+}
+
+/** A resposta de "Sim, desfazer". */
+export function undoneVerificationText(names: readonly string[], openInvitation: boolean): string {
+  return `Conferência desfeita. O vínculo com ${listNames(names)} precisa ser conferido de novo.${openInvitation ? " O convite que estava aberto não vale mais." : ""}`;
 }
 
 /**

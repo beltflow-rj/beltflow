@@ -51,6 +51,10 @@ export const PORTAL_PERSON_CHANGED =
 
 export const PORTAL_VERIFY_FIRST = "Confira o vínculo antes de criar o convite.";
 
+/** "Desfazer" é de quem ainda não entrou: tirar o acesso de quem já entrou tem o botão e a pergunta dele. */
+export const PORTAL_UNDO_ENTERED =
+  "Esta pessoa já entrou no portal, e nada foi feito. Para tirar o acesso, abra a ficha da criança, toque em Editar no responsável e use “Revogar acesso”.";
+
 export const portalAlreadyOpenText = (name: string) =>
   `Já existe um convite aberto para ${name}, e nenhum outro foi criado. Se o link se perdeu, toque em “Criar outro link”.`;
 

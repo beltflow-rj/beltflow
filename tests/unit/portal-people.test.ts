@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { verifyGuardianQuestion } from "@/components/portal-access/view";
+import { undoVerificationQuestion, verifyGuardianQuestion } from "@/components/portal-access/view";
 import {
   countPortalPeople,
   inviteContactNote,
@@ -503,6 +503,17 @@ describe("uma pergunta para os irmãos, ou uma por criança", () => {
     const invitation = { ...invite("guardian", "patricia"), own: false };
     expect(verifiedText({ ...person, invitation }, both, NOW)).toContain("continua valendo");
   });
+
+  it("desfazer diz o que acontece: com quais crianças, e o convite aberto", () => {
+    const ask = (names: string[], openInvitation: boolean) =>
+      undoVerificationQuestion(names, { status: "Falta conferir", openInvitation });
+    expect(ask(["Theo"], false)).toBe(
+      "Desfazer a conferência? O vínculo com Theo volta para “Falta conferir”.",
+    );
+    expect(ask(["Nina", "Theo"], true)).toBe(
+      "Desfazer a conferência? O vínculo com Nina e Theo volta para “Falta conferir”, e o convite aberto deixa de valer.",
+    );
+  });
 });
 
 describe("o mesmo e-mail no aluno e no responsável", () => {
@@ -714,6 +725,16 @@ describe("o que vai para o navegador", () => {
       NOW,
     );
     expect(manaus.label).toBe("Criado em 22/02, vale até 01/03, 18:41");
+  });
+
+  it("o convite que ainda vale vai no cartão, também com um irmão por conferir: desfazer o derruba", () => {
+    const mae = (verified: boolean) => guardian("mae", { verified });
+    const siblings = [child("Nina Sá", [mae(true)]), child("Theo Sá", [mae(false)])];
+    const both = card(siblings, [invite("guardian", "mae")]);
+    expect([both.situation, both.invitationId]).toEqual(["unverified", "convite-mae"]);
+    const expired = invite("guardian", "mae", { expiresAt: NOW.toISOString() });
+    expect(card(siblings, [expired]).invitationId).toBeNull();
+    expect(card(siblings).invitationId).toBeNull();
   });
 });
 

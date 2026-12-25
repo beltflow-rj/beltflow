@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
 import { flushSync, useFormStatus } from "react-dom";
 
 import { SubmitButton } from "@/components/forms/form-parts";
@@ -56,6 +56,7 @@ export function ConfirmAction({
   fields,
   tone = "destructive",
   allowWhenReadOnly = false,
+  triggerVariant = "outline",
   triggerClassName,
   aside,
 }: {
@@ -71,6 +72,8 @@ export function ConfirmAction({
   tone?: "destructive" | "brand";
   /** Pedido de titular (LGPD) que a academia suspensa ainda faz (09a, BD-B7). */
   allowWhenReadOnly?: boolean;
+  /** `"link"`: o botão inicial é só texto (ExitText), para o que quase ninguém vai usar. */
+  triggerVariant?: ComponentProps<typeof Button>["variant"];
   /** Classes do botão inicial (a largura do cartão no celular, por exemplo). */
   triggerClassName?: string;
   /** Embaixo dos botões do passo aberto: outra saída, para quem não vai confirmar. */
@@ -96,10 +99,14 @@ export function ConfirmAction({
       <Button
         ref={triggerRef}
         type="button"
-        variant="outline"
+        variant={triggerVariant}
         className={cn(
-          "h-11 rounded-full px-4",
-          tone === "destructive" ? "text-destructive hover:text-destructive" : null,
+          triggerVariant === "link"
+            ? EXIT
+            : [
+                "h-11 rounded-full px-4",
+                tone === "destructive" ? "text-destructive hover:text-destructive" : null,
+              ],
           triggerClassName,
         )}
         aria-label={triggerAriaLabel}

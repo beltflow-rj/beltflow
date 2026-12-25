@@ -615,6 +615,7 @@ export type PortalCard = {
   relation: string[];
   email: string | null;
   children: PortalChild[];
+  /** O convite que ainda dá para aceitar, também com um irmão por conferir. */
   invitationId: string | null;
   /** A ficha antiga em que se revoga o acesso, quando é ela que impede o convite. */
   formerId: string | null;
@@ -641,7 +642,8 @@ export function toPortalCard(
       relationship,
       verified,
     })),
-    invitationId: p.situation === "open" ? (p.invitation?.id ?? null) : null,
+    invitationId:
+      p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime() ? p.invitation.id : null,
     formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,
     notes: portalNotes(p, now),
   };

@@ -8,11 +8,12 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { GuardianLinks } from "@/components/portal-access/guardian-links";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
-import { emailChangeNote, portalInviteBlock } from "@/components/portal-access/view";
+import { emailChangeNote, isExpired, portalInviteBlock } from "@/components/portal-access/view";
 import {
   createPortalInvitationAction,
   revokePortalAccessAction,
   revokePortalInvitationAction,
+  undoVerificationAction,
   verifyGuardianLinkAction,
 } from "@/features/portal/actions";
 import { setContactOptOutAction } from "@/features/actions/actions";
@@ -69,6 +70,7 @@ export default async function EditGuardianPage({
   const fromPath = studentReturnPath(academy.slug, sp.from);
   const returnTo = fromPath ?? `/app/${academy.slug}/students`;
   const fromPortal = fromPath?.startsWith(portalInvitesPath(academy.slug)) ?? false;
+  const access = portal?.ok ? portal.value.access : null;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -103,7 +105,7 @@ export default async function EditGuardianPage({
             emailHint={
               portal
                 ? emailChangeNote({
-                    access: portal.ok ? portal.value.access : null,
+                    access,
                     verified: portal.ok && portal.value.links.some((l) => l.verifiedAt !== null),
                   })
                 : undefined
@@ -133,7 +135,7 @@ export default async function EditGuardianPage({
                 <PortalAccessSection
                   academyName={academy.name}
                   kind="guardian"
-                  access={portal.ok ? portal.value.access : null}
+                  access={access}
                   timeZone={settings.timezone}
                   block={portalInviteBlock({ kind: "guardian", email: guardian.email })}
                   editHref="#dados"
@@ -186,6 +188,16 @@ export default async function EditGuardianPage({
                       verify={
                         canVerify
                           ? verifyGuardianLinkAction.bind(null, academy.slug, guardian.id)
+                          : null
+                      }
+                      undo={
+                        canVerify && access && access.state !== "active"
+                          ? {
+                              action: undoVerificationAction.bind(null, academy.slug),
+                              guardianId: guardian.id,
+                              openInvitation:
+                                access.state === "pending" && !isExpired(access.expiresAt),
+                            }
                           : null
                       }
                     />

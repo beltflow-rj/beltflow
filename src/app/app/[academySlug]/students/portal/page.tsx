@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import {
   createPortalLinkAction,
   replacePortalLinkAction,
+  undoVerificationAction,
   verifyPortalPersonAction,
 } from "@/features/portal/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -172,6 +173,7 @@ export default async function PortalInvitesPage({
     studentReturnPath(slug, portalInvitesPath(slug, tab)) ?? portalInvitesPath(slug);
   const actions: PortalPeopleActions = {
     verify: verifyPortalPersonAction.bind(null, slug),
+    undo: undoVerificationAction.bind(null, slug),
     create: createPortalLinkAction.bind(null, slug),
     replace: replacePortalLinkAction.bind(null, slug),
   };

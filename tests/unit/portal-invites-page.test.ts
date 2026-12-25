@@ -63,6 +63,7 @@ vi.mock("@/features/support/actions", () => ({ sendSupportMessageAction: async (
 vi.mock("@/features/portal/actions", () => ({
   createPortalLinkAction: async () => ({ status: "idle" }),
   replacePortalLinkAction: async () => ({ status: "idle" }),
+  undoVerificationAction: async () => ({ status: "idle" }),
   verifyPortalPersonAction: async () => ({ status: "idle" }),
 }));
 vi.mock("@/lib/auth/session", () => ({ isPlatformAdmin: async () => false }));
