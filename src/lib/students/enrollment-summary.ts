@@ -9,6 +9,7 @@ import {
   RELATIONSHIP_LABELS,
   STUDENT_STATUS_LABELS,
   type StudentStatus,
+  todayIn,
 } from "@/lib/students/domain";
 import type { EnrollmentRequested } from "@/lib/students/enrollment";
 
@@ -94,6 +95,24 @@ function guardianText({ fullName, relationship, isLegal }: SummaryStudent["guard
 const needsLegalGuardian = ({ birthDate, today, guardians }: SummaryStudent) =>
   isMinor(birthDate, today) && !guardians.some((g) => g.isLegal);
 
+/**
+ * Quais cartões a ficha mostra. O do cadastro sai só no dia em que ela nasceu, para quem cadastra. O de Experimental
+ * não aparece junto com o de quem se matriculou, que já diz o que falta.
+ */
+export function recordCards(
+  student: { status: StudentStatus; archived: boolean; createdAt: string },
+  asked: EnrollmentRequested | null,
+  { canEdit, today, timeZone }: { canEdit: boolean; today: string; timeZone: string },
+): { receipt: EnrollmentRequested | null; experimental: boolean } {
+  if (student.archived) return { receipt: null, experimental: false };
+  const bornToday = todayIn(timeZone, new Date(student.createdAt)) === today;
+  const receipt = canEdit && bornToday ? asked : null;
+  return {
+    receipt,
+    experimental: student.status === "experimental" && receipt?.situation !== "enrolled",
+  };
+}
+
 /** O cartão "Aluno cadastrado": `asked` vem do endereço, e o resto, do banco, como está agora. */
 export function enrollmentSummary(
   student: SummaryStudent,
@@ -106,7 +125,8 @@ export function enrollmentSummary(
   const failed: SummaryLine[] = [];
   const missing: SummaryLine[] = [];
 
-  if (asked.guardian && guardians.length === 0) {
+  const guardianLost = asked.guardian !== false && guardians.length === 0;
+  if (guardianLost) {
     const stays = enrolled && experimental ? " Sem ele, o aluno continua Experimental." : "";
     failed.push(
       step(
@@ -119,12 +139,26 @@ export function enrollmentSummary(
       ),
     );
   }
+  if (asked.guardian === "kept" && !guardianLost)
+    failed.push(
+      step(
+        [
+          "O responsável da ficha não mudou: confira em ",
+          { href: AT.guardians, label: "Responsáveis" },
+          ".",
+        ],
+        "O responsável da ficha não mudou.",
+      ),
+    );
   const lost = classes.ok ? asked.classes - classes.value.length : 0;
   if (lost > 0) {
     const [marked, rest] =
       lost === 1
-        ? ["1 turma marcada", " não entrou. Ela pode ter sido arquivada."]
-        : [`${lost} turmas marcadas`, " não entraram. Elas podem ter sido arquivadas."];
+        ? ["1 turma marcada", " não entrou. Ela pode ter sido arquivada ou retirada."]
+        : [
+            `${lost} turmas marcadas`,
+            " não entraram. Elas podem ter sido arquivadas ou retiradas.",
+          ];
     failed.push(step([{ href: AT.classes, label: marked }, rest], marked + rest));
   }
   const withoutPlan = plan?.withoutPlan === true && can.manageFinance(role);
@@ -140,9 +174,28 @@ export function enrollmentSummary(
       ),
     );
 
+  if (asked.plan === "kept" && plan && !plan.withoutPlan && can.seeFinance(role))
+    failed.push(
+      step(
+        [
+          "O plano da ficha não mudou: confira em ",
+          { href: AT.finance, label: "Mensalidades" },
+          ".",
+        ],
+        "O plano da ficha não mudou.",
+      ),
+    );
+
   if (enrolled) {
     if (experimental && !needsLegalGuardian(student))
       missing.push(step(["Status: ", { href: AT.status, label: "mude para Ativo" }, "."]));
+    else if (experimental && !guardianLost)
+      missing.push(
+        step([
+          { href: AT.guardians, label: "Responsável legal" },
+          ". Sem ele, o aluno continua Experimental.",
+        ]),
+      );
     if (classes.ok && classes.value.length === 0 && lost <= 0)
       missing.push(
         step([{ href: AT.classes, label: "Turma" }, ". Sem ela, ele não aparece na chamada."]),

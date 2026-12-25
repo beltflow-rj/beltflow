@@ -88,6 +88,7 @@ import { readEnrollmentQuery } from "@/lib/students/enrollment";
 import {
   enrollmentSummary,
   experimentalSummary,
+  recordCards,
   type SummaryStudent,
 } from "@/lib/students/enrollment-summary";
 import { noLegalGuardianMessage } from "@/lib/students/guardian-messages";
@@ -368,11 +369,8 @@ export default async function StudentPage({
         )
       : null;
 
-  // Os cartões do alto. O do cadastro só sai no dia em que a ficha nasceu, para quem cadastra.
-  const asked =
-    canEdit && !student.archived && todayIn(timeZone, new Date(student.createdAt)) === today
-      ? readEnrollmentQuery(query)
-      : null;
+  // Os cartões do alto.
+  const cards = recordCards(student, readEnrollmentQuery(query), { canEdit, today, timeZone });
   const summary: SummaryStudent = {
     slug: academy.slug,
     role,
@@ -383,8 +381,6 @@ export default async function StudentPage({
     classes: enrollments,
     plan: finance.ok ? { ok: true, value: plans && planBrief(plans) } : finance,
   };
-  const showExperimental =
-    student.status === "experimental" && !student.archived && asked?.situation !== "enrolled";
 
   const base = `/app/${academy.slug}`;
   const studentPath = `${base}/students/${student.id}`;
@@ -432,8 +428,10 @@ export default async function StudentPage({
         </Callout>
       ) : null}
 
-      {asked ? <EnrollmentReceipt summary={enrollmentSummary(summary, asked)} /> : null}
-      {showExperimental ? <ExperimentalNotice summary={experimentalSummary(summary)} /> : null}
+      {cards.receipt ? (
+        <EnrollmentReceipt summary={enrollmentSummary(summary, cards.receipt)} />
+      ) : null}
+      {cards.experimental ? <ExperimentalNotice summary={experimentalSummary(summary)} /> : null}
 
       {/* Cabeçalho da ficha: foto (ou iniciais), nome, matrícula e idade, faixa e status, as ações
           e, embaixo, a navegação entre as seções. */}

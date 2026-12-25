@@ -60,7 +60,9 @@ export function createWorld() {
         table === "students"
           ? {
               ...r,
-              student_guardians: tables.student_guardians!.filter((l) => l.student_id === r.id),
+              student_guardians: tables
+                .student_guardians!.filter((l) => l.student_id === r.id)
+                .map((l) => ({ ...l, guardians: find("guardians", l.guardian_id) })),
             }
           : r,
       );

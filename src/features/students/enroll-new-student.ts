@@ -14,12 +14,13 @@ import {
   getAcademySettings,
   getEnrollmentProgress,
   getGuardian,
+  type RecordedEnrollment,
 } from "@/lib/data/students";
 import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { type ActionState, formValues, sqlNullable } from "@/lib/forms";
 import { loadSection } from "@/lib/sections";
-import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
+import { DATA_NOTICE_VERSION, nameKey, todayIn } from "@/lib/students/domain";
 import {
   checkEnrollment,
   type Enrollment,
@@ -106,6 +107,8 @@ export async function enrollNewStudent(
   const newGuardian = data.guardian && data.guardian.id === null ? data.guardian : null;
   const supabase = await createClient();
   let studentId = resent.value;
+  /** A ficha já existia: o responsável e o plano dela ficam, mesmo que este envio peça outros. */
+  let existed = studentId !== null;
   if (studentId) {
     // Não deu para ler o que ela já tem: a ficha abre e mostra.
     const progress = await loadSection(getEnrollmentProgress(academy.id, studentId));
@@ -134,8 +137,13 @@ export async function enrollNewStudent(
       // Dois envios se cruzaram, e o outro converteu primeiro: a ficha é a mesma, e ele completa o resto.
       const crossed = created.error?.message === "lead_already_converted";
       const other = crossed ? await loadSection(findResent()) : null;
-      if (!other?.ok || !other.value) return refuse(translateDbError(created.error));
+      if (!other?.ok || !other.value) {
+        const { state } = refuse(translateDbError(created.error));
+        // Só a nossa chave garante que nada foi gravado. Sem ela, é como ficar sem resposta.
+        return { state: dbErrorKey(created.error) ? state : { ...state, unanswered: true } };
+      }
       studentId = other.value;
+      existed = true;
     } else {
       studentId = created.data;
       // Do interessado criança, o banco já gravou o responsável e a situação junto com o aluno.
@@ -150,14 +158,56 @@ export async function enrollNewStudent(
     }
   }
 
+  // Lido depois de gravar: o que acabou de entrar é igual ao pedido.
+  const recorded =
+    existed && (data.guardian || data.plan)
+      ? await loadSection(getEnrollmentProgress(academy.id, studentId))
+      : null;
+  const kept = keptOnRecord(data, recorded?.ok ? recorded.value : null, confirmedRecords(formData));
+
   revalidateEnrollment(academy.slug, studentId, data.classIds);
   const query = enrollmentQuery({
     situation: data.situation,
     classes: data.classIds.length,
-    guardian: data.guardian !== null,
-    plan: data.plan !== null,
+    guardian: kept.guardian ? "kept" : data.guardian !== null,
+    plan: kept.plan ? "kept" : data.plan !== null,
   });
   return { href: `${studentPath(academy.slug, studentId)}?${query}` };
+}
+
+/**
+ * O que a ficha já tinha e é diferente do que o reenvio pediu. `seen`: as fichas confirmadas em "Já conferi". O
+ * responsável ligado pelo e-mail a uma delas fica com o nome e o telefone dela, e a pessoa já leu isso.
+ */
+function keptOnRecord(
+  { guardian, plan }: Enrollment,
+  recorded: RecordedEnrollment | null,
+  seen: readonly string[],
+): { guardian: boolean; plan: boolean } {
+  const sameGuardian = (g: RecordedEnrollment["guardians"][number]) => {
+    if (!guardian || g.relationship !== guardian.relationship || g.isLegal !== guardian.isLegal)
+      return false;
+    if (guardian.id !== null) return g.id === guardian.id;
+    const typed = (value: string, record: string | null) => value === "" || value === record;
+    if (!typed(guardian.email, g.email)) return false;
+    return (
+      (guardian.email !== "" && seen.includes(g.id)) ||
+      (nameKey(guardian.fullName) === nameKey(g.fullName) && typed(guardian.phone, g.phone))
+    );
+  };
+  const onFile = recorded?.plan;
+  return {
+    guardian:
+      guardian !== null && recorded?.hasGuardian === true && !recorded.guardians.some(sameGuardian),
+    plan:
+      plan !== null &&
+      onFile != null &&
+      (onFile.planId !== plan.planId ||
+        onFile.startsOn !== plan.startsOn ||
+        onFile.discountKind !== plan.discountKind ||
+        onFile.discountValue !== plan.discountValue ||
+        onFile.dueDay !== plan.dueDay),
+  };
 }
 
 const studentArgs = ({ student: d }: Enrollment) => ({

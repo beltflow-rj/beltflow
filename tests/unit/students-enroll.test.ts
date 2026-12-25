@@ -436,6 +436,21 @@ describe("uma parte falha, e as outras entram", () => {
     });
   });
 
+  it.each([
+    ["sem chave", { message: "canceling statement due to statement timeout", code: "57014" }],
+    ["a rede caiu", { message: "TypeError: fetch failed", code: "" }],
+  ])(
+    "o aluno pode ter entrado (%s): a resposta é a de quem ficou sem resposta",
+    async (_, error) => {
+      world.refuse = { rpc: "create_student", with: error };
+      expect((await send(whole())).state).toMatchObject({ status: "error", unanswered: true });
+      expect(calls()).toEqual(["create_student"]);
+      // Com a nossa chave, nada foi gravado: os campos se soltam.
+      world.refuse = { rpc: "create_student", with: { message: "academy_suspended" } };
+      expect((await send(whole())).state?.unanswered).toBeUndefined();
+    },
+  );
+
   it("o motivo no registro é só a chave, sem o que foi digitado", async () => {
     world.refuse = {
       rpc: "enroll_student",
@@ -479,6 +494,7 @@ describe("avisar antes", () => {
     expect(state?.message).toBe(
       "O responsável já tem ficha na academia. Nada foi salvo ainda: confira abaixo.",
     );
+    expect(state?.data).not.toHaveProperty("studentSaved");
     expect(state?.data?.guardian).toContain("já é de Ana Lima");
     expect(state?.data?.guardian).toContain("O nome e o telefone digitados não serão salvos.");
     expect(world.calls).toEqual([]);
@@ -543,8 +559,73 @@ describe("tentar de novo sem criar outro", () => {
       voided_at: null,
     });
     world.calls = [];
-    await send(whole());
+    const { href } = await send(whole());
     expect(world.calls).toEqual([]);
+    // E a ficha diz que ficou o que já estava, sem valor nem id no endereço.
+    expect(href).toMatch(/\?cadastro=matricula&turmas=2&responsavel=1&plano=mantido$/);
+  });
+
+  it.each<[string, () => Fields]>([
+    ["outro plano", () => ({ planId: "99999999-0000-4000-8000-00000000ffff" })],
+    ["início", () => ({ startsOn: "2027-03-01" })],
+    ["tipo do desconto", () => ({ discountKind: "scholarship" })],
+    ["valor do desconto", () => ({ discountPercent: "20" })],
+    ["vencimento", () => ({ dueDay: "" })],
+  ])(
+    "plano pedido diferente do gravado (%s): fica o da ficha, e ela diz",
+    async (_what, change) => {
+      world.add("membership_plans", {
+        id: "99999999-0000-4000-8000-00000000ffff",
+        academy_id: A.id,
+        name: "Outro",
+        archived_at: null,
+      });
+      await send(whole());
+      const before = structuredClone(table("student_subscriptions"));
+      expect((await send({ ...whole(), ...change() })).href).toMatch(
+        /&responsavel=1&plano=mantido$/,
+      );
+      expect(table("student_subscriptions")).toEqual(before);
+    },
+  );
+
+  it.each<[string, () => Fields]>([
+    ["nome", () => ({ guardianFullName: "Beto Martins" })],
+    ["telefone", () => ({ guardianPhone: "(20) 95555-4444" })],
+    ["e-mail", () => ({ guardianEmail: "outro@exemplo.test" })],
+    ["parentesco", () => ({ guardianRelationship: "grandparent" })],
+    ["já cadastrado", () => ({ guardianMode: "existing", guardianId: own.mother })],
+  ])("responsável pedido diferente do gravado (%s): idem", async (_what, change) => {
+    await send(whole());
+    expect((await send({ ...whole(), ...change() })).href).toMatch(/&responsavel=mantido&plano=1$/);
+    expect(table("student_guardians")).toHaveLength(1);
+  });
+
+  it("experimental com a avó, e depois matriculado com a mãe: continua com a avó, e a ficha diz", async () => {
+    const trial = { ...child(), ...mother(), situation: "trial" };
+    await send({ ...trial, guardianRelationship: "grandparent", guardianIsLegal: "" });
+    const { href } = await send({ ...child(), ...mother() });
+    expect(href).toMatch(/\?cadastro=matricula&responsavel=mantido$/);
+    expect(student().status).toBe("experimental");
+  });
+
+  it("o responsável ligado pelo e-mail, já confirmado, é o mesmo no reenvio", async () => {
+    const father = {
+      guardianFullName: "Beto Martins",
+      guardianEmail: "ana@exemplo.test",
+      confirmedSame: own.mother,
+    };
+    const first = await send({ ...whole(), ...father });
+    const again = await send({ ...whole(), ...father });
+    expect(again.href).toBe(first.href);
+    expect(again.href).toMatch(/&responsavel=1&plano=1$/);
+  });
+
+  it("a mesma ficha feita na outra academia pela mesma pessoa não é reenvio", async () => {
+    await send(adult(), createStudentAction.bind(null, B.slug));
+    const { href } = await send(adult());
+    expect(table("students").map((s) => s.academy_id)).toEqual([B.id, A.id]);
+    expect(href).toContain(String(table("students")[1]!.id));
   });
 
   it("só o responsável que ainda vai ser gravado passa pelo aviso", async () => {
@@ -555,7 +636,10 @@ describe("tentar de novo sem criar outro", () => {
     world.refuse = null;
     world.calls = [];
     const asked = await send({ ...whole(), ...father });
-    expect(asked.state?.data).toMatchObject({ key, students: [] });
+    expect(asked.state).toMatchObject({
+      message: "O aluno já está cadastrado. Falta o responsável: confira abaixo.",
+      data: { key, students: [], studentSaved: true },
+    });
     expect(world.calls).toEqual([]);
     await send({ ...whole(), ...father, confirmedSame: key });
     expect(calls()).toEqual(["create_and_link_guardian", "change_student_status"]);
@@ -701,6 +785,15 @@ describe("Virou aluno", () => {
     expect((await convert({ ...whole(), fullName: "Theo Lima" })).state?.message).toBe(message);
     world.userId = "u-admin";
     expect((await convert(whole())).state?.message).toBe(message);
+    expect(world.calls).toEqual([]);
+  });
+
+  it("já convertido em outro aluno: uma ficha igual, da mesma pessoa, não serve de reenvio", async () => {
+    addLead(false);
+    await convert(adult());
+    table("leads")[0]!.converted_student_id = "22222222-0000-4000-8000-00000000ffff";
+    world.calls = [];
+    expect((await convert(adult())).state?.message).toBe("Este interessado já virou aluno.");
     expect(world.calls).toEqual([]);
   });
 

@@ -297,12 +297,15 @@ export function afterAttempt<T>(prev: ActionState<T>, answer: ActionState<T>): A
     : answer;
 }
 
+/** Uma parte pedida. "kept": no reenvio, a ficha já tinha outra, e foi a dela que ficou. */
+export type RequestedPart = boolean | "kept";
+
 /** O que foi pedido no cadastro: a ficha confere com o que entrou. Vai no endereço, sem nome nem valor. */
 export type EnrollmentRequested = {
   situation: Situation;
   classes: number;
-  guardian: boolean;
-  plan: boolean;
+  guardian: RequestedPart;
+  plan: RequestedPart;
 };
 
 const SITUATION_PARAM: Record<Situation, string> = {
@@ -310,12 +313,16 @@ const SITUATION_PARAM: Record<Situation, string> = {
   trial: "experimental",
 };
 
+const partParam = (part: RequestedPart) => (part === "kept" ? "mantido" : "1");
+const readPart = (value: string | string[] | undefined): RequestedPart =>
+  value === "mantido" ? "kept" : value === "1";
+
 /** O endereço da ficha logo depois do cadastro: `?cadastro=matricula&turmas=2&responsavel=1&plano=1`. */
 export function enrollmentQuery(asked: EnrollmentRequested): string {
   const query = new URLSearchParams({ cadastro: SITUATION_PARAM[asked.situation] });
   if (asked.classes > 0) query.set("turmas", String(asked.classes));
-  if (asked.guardian) query.set("responsavel", "1");
-  if (asked.plan) query.set("plano", "1");
+  if (asked.guardian) query.set("responsavel", partParam(asked.guardian));
+  if (asked.plan) query.set("plano", partParam(asked.plan));
   return query.toString();
 }
 
@@ -329,8 +336,8 @@ export function readEnrollmentQuery(
   return {
     situation,
     classes: /^[1-9]\d{0,2}$/.test(classes) ? Number(classes) : 0,
-    guardian: params.responsavel === "1",
+    guardian: readPart(params.responsavel),
     // Quem veio experimentar não entra com plano.
-    plan: situation === "enrolled" && params.plano === "1",
+    plan: situation === "enrolled" && readPart(params.plano),
   };
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import type { DiscountKind } from "@/lib/finance/domain";
 import { fetchAllRows } from "@/lib/paging";
 import type { BeltColor, GuardianRelationship, StudentStatus } from "@/lib/students/domain";
 import { nameKey, normalizeSearch, todayIn } from "@/lib/students/domain";
@@ -489,15 +490,30 @@ export type EnrollmentProgress = {
   hasPlan: boolean;
 };
 
+/** O que está gravado, para comparar com o que o reenvio pediu. */
+export type RecordedEnrollment = EnrollmentProgress & {
+  guardians: (GuardianRecord & { relationship: GuardianRelationship; isLegal: boolean })[];
+  /** A ligação não anulada que começou por último. */
+  plan: {
+    planId: string;
+    startsOn: string;
+    discountKind: DiscountKind;
+    discountValue: number | null;
+    dueDay: number | null;
+  } | null;
+};
+
 export async function getEnrollmentProgress(
   academyId: string,
   studentId: string,
-): Promise<EnrollmentProgress | null> {
+): Promise<RecordedEnrollment | null> {
   const supabase = await createClient();
   const [student, classes, plans] = await Promise.all([
     supabase
       .from("students")
-      .select("status, student_guardians(is_legal_guardian)")
+      .select(
+        "status, student_guardians(relationship, is_legal_guardian, guardians!inner(id, full_name, phone, email))",
+      )
       .eq("academy_id", academyId)
       .eq("id", studentId)
       .maybeSingle(),
@@ -509,20 +525,40 @@ export async function getEnrollmentProgress(
       .is("ends_on", null),
     supabase
       .from("student_subscriptions")
-      .select("id")
+      .select("plan_id, starts_on, discount_kind, discount_value, due_day")
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
       .is("voided_at", null)
+      .order("starts_on", { ascending: false })
       .limit(1),
   ]);
   if (student.error || classes.error || plans.error) throw new Error(STUDENT_LOAD_ERROR);
   if (!student.data) return null;
+  const links = student.data.student_guardians;
+  const plan = plans.data[0];
   return {
     status: student.data.status,
-    hasGuardian: student.data.student_guardians.length > 0,
-    hasLegalGuardian: student.data.student_guardians.some((g) => g.is_legal_guardian),
+    hasGuardian: links.length > 0,
+    hasLegalGuardian: links.some((g) => g.is_legal_guardian),
     classIds: classes.data.map((e) => e.class_id),
-    hasPlan: plans.data.length > 0,
+    hasPlan: plan !== undefined,
+    guardians: links.map((l) => ({
+      id: l.guardians.id,
+      fullName: l.guardians.full_name,
+      phone: l.guardians.phone,
+      email: l.guardians.email,
+      relationship: l.relationship,
+      isLegal: l.is_legal_guardian,
+    })),
+    plan: plan
+      ? {
+          planId: plan.plan_id,
+          startsOn: plan.starts_on,
+          discountKind: plan.discount_kind,
+          discountValue: plan.discount_value,
+          dueDay: plan.due_day,
+        }
+      : null,
   };
 }
 

@@ -8,6 +8,7 @@ import { enrollmentQuery, readEnrollmentQuery } from "@/lib/students/enrollment"
 import {
   enrollmentSummary,
   experimentalSummary,
+  recordCards,
   type SummaryLine,
   type SummaryStudent,
   type SummaryText,
@@ -80,6 +81,11 @@ describe("o endereço da ficha", () => {
     expect(
       readEnrollmentQuery(Object.fromEntries(new URLSearchParams(enrollmentQuery(asked)))),
     ).toEqual(asked);
+    const kept = { ...asked, guardian: "kept", plan: "kept" } as const;
+    expect(enrollmentQuery(kept)).toMatch(/&responsavel=mantido&plano=mantido$/);
+    expect(
+      readEnrollmentQuery(Object.fromEntries(new URLSearchParams(enrollmentQuery(kept)))),
+    ).toEqual(kept);
     const trial = { situation: "trial", classes: 0, guardian: false, plan: false } as const;
     expect(enrollmentQuery(trial)).toBe("cadastro=experimental");
     expect(readEnrollmentQuery({ cadastro: "experimental" })).toEqual(trial);
@@ -98,6 +104,36 @@ describe("o endereço da ficha", () => {
     ],
   ])("escrito à mão: %j", (params, asked) => {
     expect(readEnrollmentQuery(params as Record<string, string>)).toEqual(asked);
+  });
+});
+
+describe("quais cartões aparecem", () => {
+  const trial = { situation: "trial", classes: 0, guardian: false, plan: false } as const;
+  const enrolled = { ...trial, situation: "enrolled" } as const;
+  const born = {
+    status: "experimental" as const,
+    archived: false,
+    createdAt: "2027-02-17T02:30:00Z",
+  };
+  const reader = { canEdit: true, today: TODAY, timeZone: "America/Sao_Paulo" };
+
+  it("quem se matriculou: só o do cadastro, mesmo ainda Experimental", () => {
+    expect(recordCards(born, enrolled, reader)).toEqual({ receipt: enrolled, experimental: false });
+  });
+  it("quem veio experimentar: o do cadastro e o que fazer se ele se matricular", () => {
+    expect(recordCards(born, trial, reader)).toEqual({ receipt: trial, experimental: true });
+    expect(recordCards({ ...born, status: "active" }, trial, reader).experimental).toBe(false);
+  });
+  it("o do cadastro sai só no dia, no fuso da academia, e só para quem cadastra", () => {
+    const only = { receipt: null, experimental: true };
+    expect(recordCards(born, enrolled, { ...reader, today: "2027-02-17" })).toEqual(only);
+    expect(recordCards(born, enrolled, { ...reader, canEdit: false })).toEqual(only);
+    expect(recordCards(born, null, reader)).toEqual(only);
+  });
+  it("arquivado: nenhum dos dois", () => {
+    const none = { receipt: null, experimental: false };
+    for (const asked of [null, trial, enrolled])
+      expect(recordCards({ ...born, archived: true }, asked, reader)).toEqual(none);
   });
 });
 
@@ -139,7 +175,7 @@ describe("Aluno cadastrado", () => {
     const summary = enrollmentSummary(child("owner"), { ...asked, classes: 2 });
     expect(lines(summary.failed)).toEqual([
       "O responsável não entrou: cadastre em Responsáveis. Sem ele, o aluno continua Experimental.",
-      "2 turmas marcadas não entraram. Elas podem ter sido arquivadas.",
+      "2 turmas marcadas não entraram. Elas podem ter sido arquivadas ou retiradas.",
       "O plano escolhido não entrou: ligue em Mensalidades.",
     ]);
     expect(hrefs(summary.failed)).toEqual(["#responsaveis", "#turmas", "#mensalidades"]);
@@ -157,7 +193,7 @@ describe("Aluno cadastrado", () => {
     expect(summary.entered).toEqual(["Status: Experimental", "Turma: Infantil, desde 16/02/2027"]);
     expect(lines(summary.failed)).toEqual([
       "O responsável não entrou: cadastre em Responsáveis.",
-      "1 turma marcada não entrou. Ela pode ter sido arquivada.",
+      "1 turma marcada não entrou. Ela pode ter sido arquivada ou retirada.",
     ]);
     // O que falta e "Não falta nada" são só de quem se matriculou.
     expect(summary).toMatchObject({ missing: [], notes: [], complete: false, next: null });
@@ -175,11 +211,40 @@ describe("Aluno cadastrado", () => {
       "#turmas",
       "#mensalidades",
     ]);
+    // Com quem não é responsável legal, falta ele, e o status vem depois.
     const other = child("owner", { guardians: [{ ...ana, isLegal: false }] });
-    expect(lines(enrollmentSummary(other, nothing).missing)).not.toContain(
-      "Status: mude para Ativo.",
-    );
+    for (const guardian of [false, true, "kept"] as const) {
+      const { missing } = enrollmentSummary(other, { ...nothing, guardian });
+      expect(lines(missing)[0]).toBe("Responsável legal. Sem ele, o aluno continua Experimental.");
+      expect(hrefs(missing)[0]).toBe("#responsaveis");
+      expect(lines(missing)).not.toContain("Status: mude para Ativo.");
+    }
+    const grown = lines(enrollmentSummary(adult("owner"), nothing).missing);
+    expect(grown[0]).toBe("Status: mude para Ativo.");
     expect(enrollmentSummary(other, nothing).entered).toEqual(["Responsável: Ana Lima, mãe"]);
+  });
+
+  it("o reenvio pediu outro responsável e outro plano: ficou o da ficha, e onde mudar", () => {
+    const kept = { ...asked, guardian: "kept", plan: "kept" } as const;
+    const { failed, complete: done } = enrollmentSummary(complete("owner"), kept);
+    expect(lines(failed)).toEqual([
+      "O responsável da ficha não mudou: confira em Responsáveis.",
+      "O plano da ficha não mudou: confira em Mensalidades.",
+    ]);
+    expect(hrefs(failed)).toEqual(["#responsaveis", "#mensalidades"]);
+    expect(failed.map((line) => line.fact)).toEqual([
+      "O responsável da ficha não mudou.",
+      "O plano da ficha não mudou.",
+    ]);
+    expect(done).toBe(false);
+    // Tirados da ficha depois, o que vale é que não entraram.
+    expect(lines(enrollmentSummary(child("owner"), { ...kept, classes: 0 }).failed)).toEqual([
+      "O responsável não entrou: cadastre em Responsáveis. Sem ele, o aluno continua Experimental.",
+      "O plano escolhido não entrou: ligue em Mensalidades.",
+    ]);
+    // O professor, com o endereço escrito à mão, não lê se há plano.
+    const teacher = enrollmentSummary(complete("instructor"), kept);
+    expect(JSON.stringify(teacher)).not.toMatch(/R\$|[Pp]lano/);
   });
 
   it("administrador: a mensalidade é com outro, e só quando falta", () => {
