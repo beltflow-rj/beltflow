@@ -11,6 +11,7 @@ import {
   planStop,
   statusNotice,
   type StudentPlans,
+  voidNotice,
 } from "@/components/finance/student/view";
 import { addDaysIso } from "@/lib/classes/domain";
 import {
@@ -372,6 +373,31 @@ describe("quem segue o texto ao pé da letra", () => {
 });
 
 describe("o que a ficha afirma, contra o que a geração faria", () => {
+  it("depois de anular: só diz que ele não recebe mensalidade, sem mais, quando nada mais sai", () => {
+    for (const [name, state] of CASES)
+      for (const wrong of state.links) {
+        const plans = studentPlans(state, "on_leave");
+        const plan = [plans.current, ...plans.history].find((p) => p?.id === wrong.id)!;
+        if (plan.billedCompetences.length > 0) continue;
+        const { next } = voidNotice(plan, plans);
+        expect(next, name).not.toContain("de novo");
+        if (plans.current && plans.current.id !== plan.id) {
+          expect(next, name).toBe("O plano atual não muda.");
+          continue;
+        }
+        const after = structuredClone(state);
+        after.links.find((l) => l.id === wrong.id)!.voided = true;
+        const months = charged(after);
+        if (months.length === 0) expect(next, name).not.toMatch(/ainda sa(i|em)/);
+        else if (months.length === 1)
+          expect(next, name).toContain(
+            `a mensalidade de ${formatCompetence(months[0]!)} ainda sai.`,
+          );
+        else expect(next, name).toContain(`até ${formatCompetence(months.at(-1)!)}.`);
+        expect(next, name).toContain("fica sem plano e não recebe mensalidade.");
+      }
+  });
+
   it("sem plano aberto: só nega a cobrança quando nada mais sai, e diz qual é a última", () => {
     let denied = 0;
     for (const [name, state] of CASES) {

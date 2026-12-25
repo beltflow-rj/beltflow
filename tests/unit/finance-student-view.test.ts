@@ -712,26 +712,48 @@ describe("voidBlockedText", () => {
 });
 
 describe("voidNotice", () => {
-  const wrong = { planName: "Bolsa", startsOn: "2026-12-01" };
-  const base = { others: [], keepsCurrent: false, canSubscribe: true, today: "2026-12-10" };
+  const full = (planName: string, startsOn: string, endsOn: string | null, id = planName) => ({
+    ...link(planName, startsOn, endsOn),
+    id,
+    expectedAmountCents: 18000,
+  });
+  const wrong = full("Bolsa", "2026-12-01", null);
+  type Others = ReturnType<typeof full>[];
+  /** What the page says before voiding `plan`, with the other plans the student had. */
+  const notice = (
+    plan = wrong,
+    others: Others = [],
+    {
+      studentStatus = "active" as StudentStatus,
+      studentArchived = false,
+      current = plan as typeof plan | null,
+    } = {},
+  ) =>
+    voidNotice(plan, {
+      today: "2026-12-10",
+      studentStatus,
+      studentArchived,
+      current,
+      history: others,
+      invoices: [],
+    });
   const effect =
     "Anular desfaz a ligação com o plano Bolsa desde o início, em 01/12/2026. Ela fica em Planos anteriores como anulada, com o motivo.";
 
   it("tells to link the student again", () => {
-    expect(voidNotice(wrong, base)).toEqual({
-      effect,
-      next: "Depois de anular, ligue o aluno de novo.",
-    });
+    for (const studentStatus of ["active", "experimental"] as const)
+      expect(notice(wrong, [], { studentStatus })).toEqual({
+        effect,
+        next: "Depois de anular, ligue o aluno de novo.",
+      });
     // An old plan that left room before this one does not limit the date.
-    const others = [link("Kids", "2026-01-01", "2026-05-31")];
-    expect(voidNotice(wrong, { ...base, others }).next).toBe(
+    expect(notice(wrong, [full("Kids", "2026-01-01", "2026-05-31")]).next).toBe(
       "Depois de anular, ligue o aluno de novo.",
     );
   });
 
   it("the plan ended by the switch stays ended: from when to link again, and how to go earlier", () => {
-    const others = [link("Adulto", "2026-06-01", "2026-11-30")];
-    expect(voidNotice(wrong, { ...base, others })).toEqual({
+    expect(notice(wrong, [full("Adulto", "2026-06-01", "2026-11-30")])).toEqual({
       effect,
       next: "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.",
     });
@@ -742,53 +764,82 @@ describe("voidNotice", () => {
       ["2026-12-10", "10/12/2026", "2026-12-11", "11/12/2026"],
       ["2027-01-31", "31/01/2027", "2027-02-01", "01/02/2027"],
     ] as const) {
-      expect(
-        voidNotice(
-          { ...wrong, startsOn },
-          { ...base, others: [link("Adulto", "2026-06-01", endsOn)] },
-        ).next,
-      ).toBe(
+      const others = [full("Adulto", "2026-06-01", endsOn)];
+      expect(notice({ ...wrong, startsOn }, others).next).toBe(
         `O plano anterior, Adulto, continua valendo só até ${shown}. Depois de anular, ligue o aluno de novo a partir de ${next}. Para uma data anterior, corrija primeiro o último dia do plano Adulto, em Planos anteriores.`,
       );
     }
   });
 
   it("does not point to a fix that is not there", () => {
-    const oneDay = [link("Adulto", "2026-11-30", "2026-11-30")];
-    expect(voidNotice(wrong, { ...base, others: oneDay }).next).toBe(
+    const oneDay = [full("Adulto", "2026-11-30", "2026-11-30")];
+    expect(notice(wrong, oneDay).next).toBe(
       "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. Depois de anular, ligue o aluno de novo a partir de 01/12/2026.",
     );
   });
 
   it("voiding a plan in the middle: the date comes after the last one that stays", () => {
+    const middle = { ...wrong, endsOn: "2026-12-31" };
     const others = [
-      link("Adulto", "2026-06-01", "2026-11-30"),
-      link("Livre", "2027-01-01", "2027-03-31"),
+      full("Livre", "2027-01-01", "2027-03-31"),
+      full("Adulto", "2026-06-01", "2026-11-30"),
     ];
-    expect(voidNotice(wrong, { ...base, others }).next).toMatch(
+    expect(notice(middle, [middle, ...others], { current: null }).next).toMatch(
       /ligue o aluno de novo a partir de 01\/04\/2027\. Para uma data anterior, corrija primeiro o último dia do plano Livre,/,
     );
   });
 
-  it("does not ask to link a student who cannot get a plan now", () => {
-    const cannot = { ...base, canSubscribe: false };
-    expect(voidNotice(wrong, cannot).next).toBe("O aluno fica sem plano atual.");
-    const ended = [link("Adulto", "2026-06-01", "2026-11-30")];
-    expect(voidNotice(wrong, { ...cannot, others: ended }).next).toBe(
+  describe("who stopped training is voided to stop paying: it never says to link him again", () => {
+    const BACK = {
+      on_leave: "Quando ele voltar, é só ligar um plano.",
+      inactive: "Se ele voltar, mude o status para Ativo e ligue um plano.",
+      cancelled: "Se ele voltar, mude o status para Ativo e ligue um plano.",
+    };
+    const NOTHING = "O aluno fica sem plano e não recebe mensalidade.";
+
+    it.each(["on_leave", "inactive", "cancelled"] as const)("%s", (studentStatus) => {
+      const future = { ...wrong, startsOn: "2027-01-01" };
+      const back = BACK[studentStatus];
+      expect(notice(wrong, [], { studentStatus })).toEqual({ effect, next: `${NOTHING} ${back}` });
+      // A switch set for later: the old plan still charges its last month.
+      expect(
+        notice(future, [full("Adulto", "2026-06-01", "2026-12-31")], { studentStatus }).next,
+      ).toBe(
+        `O plano Adulto continua valendo só até 31/12/2026, e a mensalidade de dezembro de 2026 ainda sai. Depois disso, o aluno fica sem plano e não recebe mensalidade. ${back}`,
+      );
+      // Over, and this month was not billed yet.
+      const switched = { ...wrong, startsOn: "2026-12-05" };
+      expect(
+        notice(switched, [full("Adulto", "2026-06-01", "2026-12-04")], { studentStatus }).next,
+      ).toBe(
+        `O plano Adulto terminou em 04/12/2026, e a mensalidade de dezembro de 2026 ainda sai. Depois disso, o aluno fica sem plano e não recebe mensalidade. ${back}`,
+      );
+      // An old plan that charges nothing more is not worth a word.
+      expect(
+        notice(wrong, [full("Adulto", "2026-06-01", "2026-11-30")], { studentStatus }).next,
+      ).toBe(`${NOTHING} ${back}`);
+    });
+  });
+
+  it("an archived student gets no invoice and no plan now", () => {
+    const archived = { studentArchived: true, studentStatus: "on_leave" as const };
+    expect(notice(wrong, [], archived).next).toBe("O aluno fica sem plano atual.");
+    const ended = [full("Adulto", "2026-06-01", "2026-11-30")];
+    expect(notice(wrong, ended, archived).next).toBe(
       "O plano anterior, Adulto, terminou em 30/11/2026 e continua encerrado. O aluno fica sem plano atual.",
     );
     // The previous plan still runs: the student is not without a plan yet.
-    const runs = [link("Adulto", "2026-06-01", "2026-12-31")];
-    expect(voidNotice({ ...wrong, startsOn: "2027-01-01" }, { ...cannot, others: runs }).next).toBe(
+    const runs = [full("Adulto", "2026-06-01", "2026-12-31")];
+    expect(notice({ ...wrong, startsOn: "2027-01-01" }, runs, archived).next).toBe(
       "O plano anterior, Adulto, continua valendo só até 31/12/2026. Depois disso, o aluno fica sem plano.",
     );
   });
 
   it("voiding an old link keeps the current plan", () => {
-    const others = [link("Adulto", "2026-06-01", "2026-11-30")];
-    expect(voidNotice(wrong, { ...base, others, keepsCurrent: true })).toEqual({
-      effect,
-      next: "O plano atual não muda.",
-    });
+    const old = { ...wrong, endsOn: "2026-12-04" };
+    for (const studentStatus of ["active", "on_leave"] as const)
+      expect(
+        notice(old, [old], { studentStatus, current: full("Livre", "2026-12-05", null) }),
+      ).toEqual({ effect, next: "O plano atual não muda." });
   });
 });

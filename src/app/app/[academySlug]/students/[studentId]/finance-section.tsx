@@ -396,12 +396,7 @@ export function FinanceSection({
                     discountValue: current.discountValue,
                     dueDay: current.dueDay,
                     billedCompetences: current.billedCompetences,
-                    voidNotice: voidNotice(current, {
-                      others: history,
-                      keepsCurrent: false,
-                      canSubscribe,
-                      today,
-                    }),
+                    voidNotice: voidNotice(current, finance),
                   }
                 : null
             }
@@ -479,12 +474,7 @@ export function FinanceSection({
                           slug={slug}
                           subscriptionId={plan.id}
                           label={label}
-                          notice={voidNotice(plan, {
-                            others: history.filter((p) => p.id !== plan.id),
-                            keepsCurrent: current !== null,
-                            canSubscribe,
-                            today,
-                          })}
+                          notice={voidNotice(plan, finance)}
                           billedCompetences={plan.billedCompetences}
                           voided={plan.voidedAt !== null}
                         />

@@ -593,28 +593,20 @@ export type VoidNotice = {
   next: string;
 };
 
-export function voidNotice(
-  link: { planName: string; startsOn: string },
-  {
-    others,
-    keepsCurrent,
-    canSubscribe,
-    today,
-  }: {
-    /** As outras ligações do aluno: a que a troca para esta encerrou e a última encerrada saem daqui. */
-    others: readonly PlanLink[];
-    /** Anulando uma ligação antiga: o plano atual do aluno é outro e continua. */
-    keepsCurrent: boolean;
-    /** O aluno pode ser ligado a um plano agora (canSubscribeStudent). */
-    canSubscribe: boolean;
-    today: string;
-  },
-): VoidNotice {
+/** `link`: a ligação que se quer anular, a aberta ou uma de Planos anteriores. */
+export function voidNotice(link: StudentPlan, student: StudentPlans): VoidNotice {
+  const { today, studentStatus: status, studentArchived: archived, current, history } = student;
   const effect = `Anular desfaz a ligação com o plano ${link.planName} desde o início, em ${formatDateBR(link.startsOn)}. Ela fica em Planos anteriores como anulada, com o motivo.`;
-  if (keepsCurrent) return { effect, next: "O plano atual não muda." };
+  // Uma ligação antiga: a atual é outra.
+  if (current && current.id !== link.id) return { effect, next: "O plano atual não muda." };
+  const others = history.filter((p) => p.id !== link.id);
+  if (isAway(status) && !archived) {
+    const after = planStop({ ...student, current: null, history: others });
+    return { effect, next: afterVoidText(status, today, lastEndedPlan(others), after) };
+  }
   const previous = endedBySwitch(others, link.startsOn);
   const stillRuns = previous !== null && previous.endsOn >= today;
-  const after = canSubscribe
+  const after = canSubscribeStudent(status, archived)
     ? linkAgainText(link, lastEndedPlan(others))
     : stillRuns
       ? "Depois disso, o aluno fica sem plano."
@@ -625,6 +617,29 @@ export function voidNotice(
     ? `O plano anterior, ${previous.planName}, continua valendo só até ${end}.`
     : `O plano anterior, ${previous.planName}, terminou em ${end} e continua encerrado.`;
   return { effect, next: `${before} ${after}` };
+}
+
+/**
+ * Depois de anular para quem não está treinando: quem anula é para ele deixar de pagar, e mandar ligar de
+ * novo o faria voltar a ser cobrado. `last` e `after`: o plano que fica e o que ainda se cobra dele.
+ */
+function afterVoidText(
+  status: StudentStatus,
+  today: string,
+  last: EndedPlan | null,
+  after: PlanStop | null,
+): string {
+  const charges = after?.charges;
+  const runs = last !== null && last.endsOn >= today;
+  const before =
+    last && (runs || charges)
+      ? `O plano ${last.planName} ${runs ? "continua valendo só até" : "terminou em"} ${formatDateBR(last.endsOn)}${charges ? `, e ${chargesText(charges, charges.last)}` : ""}. Depois disso, o`
+      : "O";
+  const back =
+    status === "on_leave"
+      ? "Quando ele voltar, é só ligar um plano."
+      : "Se ele voltar, mude o status para Ativo e ligue um plano.";
+  return `${before} aluno fica sem plano e não recebe mensalidade. ${back}`;
 }
 
 /**

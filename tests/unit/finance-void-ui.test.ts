@@ -584,6 +584,17 @@ describe("formulário de anulação", () => {
     );
   });
 
+  it("quem trancou: não manda ligar de novo, e diz que ele para de ser cobrado", () => {
+    opened.current = "void";
+    const current = plan({ startsOn: "2027-01-01" });
+    expect(noticeOf(render({ studentStatus: "on_leave", current }))).toMatch(
+      /com o motivo\. O aluno fica sem plano e não recebe mensalidade\. Quando ele voltar, é só ligar um plano\.$/,
+    );
+    expect(noticeOf(render({ studentStatus: "active", current }))).toMatch(
+      /Depois de anular, ligue o aluno de novo\.$/,
+    );
+  });
+
   it("um plano encerrado, sem atual: a data vem depois do último que fica, não do anulado", () => {
     opened.inline = true;
     const history = [
