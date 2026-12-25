@@ -269,6 +269,7 @@ describe("cadastro repetido", () => {
       id,
       full_name,
       archived_at,
+      student_guardians: [],
     });
     db.results.set("students", {
       data: [
@@ -290,13 +291,52 @@ describe("cadastro repetido", () => {
   });
 
   it("o apóstrofo curvo do celular não esconde a ficha que a planilha gravou com o comum", async () => {
-    const row = (id: string, full_name: string) => ({ ...studentRow, id, full_name });
+    const row = (id: string, full_name: string) => ({
+      ...studentRow,
+      id,
+      full_name,
+      student_guardians: [],
+    });
     db.results.set("students", {
       data: [row("a", "Joana D'Ávila"), row("b", "Joana Dávila")],
       error: null,
     });
     const same = await dal.findSameStudents(ACADEMY, "Joana D\u2019Ávila", "1990-05-10");
     expect(same.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("outro nome, com o mesmo responsável: pela ficha escolhida, pelo e-mail ou pelo telefone", async () => {
+    const ana = { id: GUARDIAN, email: "ana@beltflow.test", phone: "20988887777" };
+    const row = (id: string, full_name: string, guardians: object) => ({
+      ...studentRow,
+      id,
+      full_name,
+      student_guardians: [{ guardians }],
+    });
+    const other = { id: "g2", email: null, phone: null };
+    db.results.set("students", {
+      data: [
+        row("theo", "Theo Alves", ana),
+        row("teo", "Teo Alves", other),
+        row("lia", "Lia", other),
+      ],
+      error: null,
+    });
+    const found = async (guardian: Parameters<typeof dal.findSameStudents>[3]) =>
+      (await dal.findSameStudents(ACADEMY, "Teo Alves", "2018-03-10", guardian)).map((s) => [
+        s.id,
+        s.sameGuardian,
+      ]);
+    const both = [
+      ["theo", true],
+      ["teo", false],
+    ];
+    expect(await found({ id: GUARDIAN })).toEqual(both);
+    expect(await found({ email: ana.email, phone: "" })).toEqual(both);
+    expect(await found({ email: "outra@beltflow.test", phone: ana.phone })).toEqual(both);
+    // Campo em branco não é igual a campo em branco.
+    expect(await found({ email: "", phone: "" })).toEqual([["teo", false]]);
+    expect(await found(null)).toEqual([["teo", false]]);
   });
 
   it("e-mail de mais de uma ficha: primeiro a que tem conta, como o banco escolhe", async () => {

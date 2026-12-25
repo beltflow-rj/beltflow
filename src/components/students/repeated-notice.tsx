@@ -3,14 +3,32 @@ import { TriangleAlert } from "lucide-react";
 import { CheckboxField } from "@/components/forms/select-field";
 import type { RepeatedRecords } from "@/features/students/repeated-records";
 
+/** A ficha parecida. Abre em outra aba, para o formulário não se perder. */
+function RecordLink({ student }: { student: RepeatedRecords["students"][number] }) {
+  return (
+    <a
+      href={student.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="focus-visible:ring-ring/50 inline-flex min-h-11 flex-wrap items-center gap-x-1.5 rounded-lg font-bold wrap-anywhere underline underline-offset-4 outline-none focus-visible:ring-3"
+    >
+      {student.name}
+      <span className="font-normal">({student.details})</span>
+      <span className="sr-only"> (abre em outra aba)</span>
+    </a>
+  );
+}
+
 /**
  * O que a academia já tem parecido com o que foi digitado, e a confirmação para cadastrar mesmo
- * assim. A ficha abre em outra aba, para o formulário não se perder.
+ * assim.
  */
 export function RepeatedNotice({ records }: { records: RepeatedRecords }) {
+  const sameName = records.students.filter((student) => !student.sameGuardian);
+  const sameGuardian = records.students.filter((student) => student.sameGuardian);
   return (
     <div className="bg-warning-soft grid gap-2 rounded-2xl px-4 py-3 text-sm">
-      {records.students.length > 0 ? (
+      {sameName.length > 0 ? (
         <div className="flex items-start gap-2.5">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="grid min-w-0 gap-1">
@@ -19,24 +37,27 @@ export function RepeatedNotice({ records }: { records: RepeatedRecords }) {
               existe:
             </p>
             <ul>
-              {records.students.map((student) => (
+              {sameName.map((student) => (
                 <li key={student.href}>
-                  <a
-                    href={student.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="focus-visible:ring-ring/50 inline-flex min-h-11 flex-wrap items-center gap-x-1.5 rounded-lg font-bold wrap-anywhere underline underline-offset-4 outline-none focus-visible:ring-3"
-                  >
-                    {student.name}
-                    <span className="font-normal">({student.details})</span>
-                    <span className="sr-only"> (abre em outra aba)</span>
-                  </a>
+                  <RecordLink student={student} />
                 </li>
               ))}
             </ul>
           </div>
         </div>
       ) : null}
+      {sameGuardian.map((student) => (
+        <div key={student.href} className="flex items-start gap-2.5">
+          <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+          <div className="min-w-0">
+            <p>
+              Já existe {student.name}, com o mesmo nascimento e a mesma pessoa como responsável. Se
+              forem gêmeos, confirme.
+            </p>
+            <RecordLink student={student} />
+          </div>
+        </div>
+      ))}
       {records.guardian ? (
         <div className="flex items-start gap-2.5">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />

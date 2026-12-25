@@ -125,7 +125,7 @@ export async function enrollNewStudent(
       formData,
       values,
       data.student,
-      newGuardian,
+      data.guardian,
     );
     if (warning) return { state: warning };
 
