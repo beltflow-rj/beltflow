@@ -453,7 +453,49 @@ describe("readWhenIdle: um botão lê o banco com a fila vazia", () => {
   it("Tentar todas espera a pessoa parar de marcar, e não desiste calado depois de 3 leituras", async () => {
     let left = 5;
     const read = async (): Promise<ReadResult> => (left-- > 0 ? "crossed" : "shown");
-    await expect(readWhenIdle(read, async () => {}, RETRY_ATTEMPTS)).resolves.toBe("shown");
+    await expect(readWhenIdle(read, async () => {}, { attempts: RETRY_ATTEMPTS })).resolves.toBe(
+      "shown",
+    );
+  });
+});
+
+describe("readWhenIdle: a leitura que demorou", () => {
+  it.each<[string, [ReadResult, boolean][], ReadResult, number]>([
+    ["rápida: basta uma", [["shown", false]], "shown", 1],
+    [
+      "lenta: lê de novo",
+      [
+        ["shown", true],
+        ["shown", false],
+      ],
+      "shown",
+      2,
+    ],
+    [
+      "duas lentas seguidas valem: a internet é assim",
+      [
+        ["shown", true],
+        ["shown", true],
+      ],
+      "shown",
+      2,
+    ],
+    [
+      "a segunda sem resposta não deixa mandar pela primeira",
+      [
+        ["shown", true],
+        ["unreachable", false],
+      ],
+      "unreachable",
+      2,
+    ],
+    ["negada não se repete, mesmo lenta", [["denied", true]], "denied", 1],
+  ])("%s", async (_, reads, expected, count) => {
+    let done = 0;
+    const read = async () => reads[done++]![0];
+    const wasSlow = () => reads[done - 1]![1];
+    await expect(readWhenIdle(read, async () => {}, { wasSlow })).resolves.toBe(expected);
+    expect(done).toBe(count);
   });
 });
 

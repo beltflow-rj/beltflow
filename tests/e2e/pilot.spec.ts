@@ -736,6 +736,54 @@ test.describe("Sprint 16 — a planilha do jeito que vem", () => {
     expect(guardians).toEqual([{ full_name: "Telma Ventural", email: null, phone: "20999992011" }]);
   });
 
+  test("texto comprido numa coluna que não entra não impede; numa ligada, ou com aspas abertas, a tela diz a linha e a coluna", async ({
+    page,
+  }) => {
+    const id = uniqueSuffix();
+    const academy = await createPilotAcademy(id);
+    const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
+    const long = "Treinou até tarde. ".repeat(110);
+    const sheet = (plan: string, notes: string) =>
+      [
+        "Nome;Nascimento;Plano;Anotações",
+        `Ana ${id};10/05/1990;${plan};${notes}`,
+        `Bia ${id};11/05/1990;;`,
+        `Caio ${id};12/05/1990;;`,
+      ].join("\r\n");
+
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(importUrl(academy.slug));
+    // Antes: a prévia só trazia a Ana. A Bia e o Caio tinham ido parar dentro da célula dela, e nada dizia.
+    await uploadSpreadsheet(page, sheet("", '"boa aluna'));
+    await expect(formAlert(page)).toHaveText(
+      'Na linha 2, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.',
+    );
+    await uploadSpreadsheet(page, sheet(long, ""));
+    await expect(formAlert(page)).toHaveText(
+      'Na coluna "Plano", a linha 2 passa de 2.000 letras. Encurte esse texto na planilha e envie de novo, ou ligue outra coluna.',
+    );
+    await expect(card(page, "2. Ligar as colunas")).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    // Antes: "Envie a planilha em CSV", com a planilha em CSV.
+    await page.getByRole("button", { name: "Trocar a planilha" }).click();
+    await uploadSpreadsheet(page, sheet("", long));
+    await expect(previewSection(page)).toContainText("Anotações");
+    await page.getByRole("button", { name: "Importar 3 alunos" }).click();
+    await expect(page.getByRole("region", { name: "Resultado da importação" })).toBeVisible();
+    const { data } = await owner
+      .from("students")
+      .select("full_name")
+      .eq("academy_id", academy.academyId)
+      .order("full_name");
+    expect(data?.map((student) => student.full_name)).toEqual([
+      `Ana ${id}`,
+      `Bia ${id}`,
+      `Caio ${id}`,
+    ]);
+  });
+
   test("o e-mail da mãe na linha dos filhos: a caixa o põe na ficha dela, e é isso que grava", async ({
     page,
   }) => {

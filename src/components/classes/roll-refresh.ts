@@ -220,6 +220,8 @@ export type RollWatch = {
   check: () => void;
   /** Lê já, para quem vai decidir com o resultado. Com uma leitura no ar, é ela. */
   read: () => Promise<ReadResult>;
+  /** A última leitura demorou mais de ROLL_FRESH_MS: enquanto ela voltava, outra pessoa pode ter marcado. */
+  wasSlow: () => boolean;
 };
 
 /** Quantas leituras um botão faz, no máximo, quando elas cruzam com toques na lista. */
@@ -232,20 +234,25 @@ export const RETRY_ATTEMPTS = 50;
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
- * cruzou com um toque não vale: espera e lê de novo.
+ * cruzou com um toque não vale: espera e lê de novo. A lenta (`wasSlow`) também, uma vez, como em watchRoll.
  */
 export async function readWhenIdle(
   read: () => Promise<ReadResult>,
   idle: () => Promise<void>,
-  attempts = READ_ATTEMPTS,
+  { attempts = READ_ATTEMPTS, wasSlow = () => false }: ReadOptions = {},
 ): Promise<ReadResult> {
   let result: ReadResult = "crossed";
-  for (let i = 0; i < attempts && result === "crossed"; i += 1) {
+  let trustSlow = false;
+  for (let i = 0; i < attempts; i += 1) {
     await idle();
     result = await read();
+    if (result === "shown" && !trustSlow && wasSlow()) trustSlow = true;
+    else if (result !== "crossed") return result;
   }
   return result;
 }
+
+type ReadOptions = { attempts?: number; wasSlow?: () => boolean };
 
 /**
  * Chama `read` quando a pessoa volta para a aba, quando a conexão volta e, com `everyMs`, de tempos
@@ -321,6 +328,7 @@ export function watchRoll(
   return {
     check: onEvent,
     read: run,
+    wasSlow: () => took > ROLL_FRESH_MS,
     stop: () => {
       stopped = true;
       document.removeEventListener("visibilitychange", onEvent);

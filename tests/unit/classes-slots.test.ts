@@ -1018,7 +1018,7 @@ describe("dayScreenSlots (as aulas do dia na tela, com a conta da lista)", () =>
       );
     });
 
-    it("a aula extra, só quando as duas se cruzam; as outras avisam depois do fim", () => {
+    it("a aula extra, só quando está perto da aula; as outras avisam depois do fim", () => {
       const usual: Saves = [[OLD, { "19:30": 60 }]];
       const early = [roll("19:00", extra)];
       const asked = ["19:00 closed", "19:30 por abrir, ou a das 19:00"];
@@ -1030,13 +1030,15 @@ describe("dayScreenSlots (as aulas do dia na tela, com a conta da lista)", () =>
       expect(cards(usual, [roll("19:00", { ...extra, ...noClass })], on("19:40"))[1]).toBe(
         "19:30 por abrir",
       );
-      // Um minuto em comum basta, de qualquer dos lados; encostar uma na outra, não.
+      // Até 30 minutos entre as duas, de qualquer dos lados: a aula dada uma hora antes da grade encosta nela.
       for (const [hour, crosses] of [
         ["10:00", false],
-        ["18:30", false],
-        ["18:31", true],
-        ["20:29", true],
-        ["20:30", false],
+        ["17:59", false],
+        ["18:00", true],
+        ["18:30", true],
+        ["20:30", true],
+        ["21:00", true],
+        ["21:01", false],
       ] as const) {
         const rolls = [roll(hour, extra)];
         const usualOne = (now: string) => cards(usual, rolls, on(now)).find((c) => /19:30/.test(c));
@@ -1044,10 +1046,9 @@ describe("dayScreenSlots (as aulas do dia na tela, com a conta da lista)", () =>
         expect(usualOne("20:29"), hour).toBe(crosses ? warning : "19:30 por abrir");
         expect(usualOne("20:30"), hour).toBe(warning);
       }
-      // De duas, vale a que cruza, e não a mais próxima que não tem a ver.
-      const two = [roll("18:15", extra), roll("20:15", extra)];
+      // De duas, vale a que está perto.
+      const two = [roll("17:45", extra), roll("20:15", extra)];
       expect(cards(usual, two, on("20:20"))[1]).toBe("19:30 por abrir, ou a das 20:15");
-      expect(cards([[OLD, { "19:15": 60 }]], two, on("20:14"))[1]).toBe("19:15 por abrir");
     });
 
     it("a extra na hora em que a turma ainda ia treinar, quando mudou, pode ser o aulão: a nova fica com o botão", () => {

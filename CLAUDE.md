@@ -80,6 +80,7 @@ Atue como CTO, arquiteto, engenheiro full-stack sênior, product manager e espec
 - `cacheComponents` desativado (ADR-0003): nada de cache compartilhado com dados de academia.
 - Acesso a dados: sempre por `src/lib/data/*` e `src/lib/auth/session.ts` (DAL). O tenant vem de `requireAcademy(slug)`; ações nunca aceitam `academy_id` do formulário.
 - Mutações sensíveis: funções SQL `SECURITY DEFINER` com `search_path = ''` que validam `auth.uid()` e o papel; tabelas sem `INSERT/DELETE` direto para `authenticated`.
+- `route.ts` nunca alcança um arquivo `"use server"`: o miolo vai para um arquivo só de servidor (teste `route-actions-static`).
 - Erros do banco: `RAISE EXCEPTION '<chave>'` traduzida em `src/lib/errors.ts`. Nunca exibir erro bruto.
 - Toda nova tabela: RLS + grants explícitos (`auto_expose_new_tables = false`) + teste pgTAP negativo entre academias + entrada no `docs/DATABASE.md`.
 - Toda nova função de `public` que grava: `grant execute ... to authenticated` explícito, teste pgTAP em que o dono de **outra** academia é recusado e a linha dela em `tested_elsewhere` do `59_cross_academy_writers.sql` (sem ela, o teste H2 falha). Depois da migration, regravar `docs/SECURITY_ADVISOR.md`.

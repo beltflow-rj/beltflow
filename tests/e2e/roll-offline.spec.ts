@@ -48,7 +48,7 @@ const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
 const TALL = { width: 375, height: 1_800 };
 /** O que a tela diz do toque que não contou, porque as linhas andaram com o dedo a caminho. */
 const TAP_AGAIN = "A lista andou na hora do toque. Toque de novo.";
-/** "Confirmar e fechar" com marcação parada e sem resposta (roll-state.ts: CLOSE_UNANSWERED_TEXT). */
+/** "Confirmar e fechar" com marcação parada e sem resposta (roll-state.ts: CLOSE_HELD). */
 const STILL_OPEN =
   "Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.";
 /** O erro de um formulário sem resposta (forms.ts). */
@@ -1109,6 +1109,37 @@ test.describe("chamada com o sinal ruim", () => {
     expect(await recorded()).toEqual({ ...everyone("absent"), Ana: "present", Bia: "present" });
   });
 
+  test("o mestre marcou um aluno enquanto a confirmação esperava o sinal: ela diz que ele mudou antes de fechar sem a marcação", async ({
+    page,
+    context,
+  }) => {
+    const { recorded, sessionId } = await openRoll(page);
+    await context.setOffline(true);
+    await park(page, "Ana", "Presente");
+    await park(page, "Bia", "Presente");
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    const confirm = page.getByRole("button", { name: "Confirmar e fechar" });
+    await confirm.click();
+    await expect(page.getByText(`2 marcações estão sem confirmação. ${STILL_OPEN}`)).toBeFocused();
+    const { error } = await academy.owner.rpc("record_attendance", {
+      p_session_id: sessionId,
+      p_entries: [{ student_id: academy.ids.Ana, status: "excused" }],
+    });
+    expect(error).toBeNull();
+    await context.setOffline(false);
+    // Antes: fechava aqui, sem dizer que a marcação da Ana tinha ficado de fora.
+    await confirm.click();
+    await expect(
+      page.getByText(
+        "1 marcação está sem confirmação. 1 aluno mudou no sistema: confira na lista. Se confirmar de novo, a chamada fecha sem ela.",
+      ),
+    ).toBeFocused();
+    expect(await statusOf(sessionId)).toBe("open");
+    await confirm.click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+    expect(await recorded()).toEqual({ ...everyone("absent"), Ana: "excused", Bia: "present" });
+  });
+
   test("Wi-Fi sem internet, com marcação parada: a chamada não fecha, mesmo que o pedido de fechar chegasse", async ({
     page,
   }) => {
@@ -1124,7 +1155,18 @@ test.describe("chamada com o sinal ruim", () => {
     await confirm.click();
     await expect(confirm).toBeDisabled();
     await page.clock.fastForward(10_500);
-    await expect(page.getByText(`1 marcação está sem confirmação. ${STILL_OPEN}`)).toBeFocused();
+    const held = page.getByText(`1 marcação está sem confirmação. ${STILL_OPEN}`);
+    await expect(held).toBeFocused();
+    // Insistir também não fecha: o pedido chegaria com o sinal voltando, e daria falta à Ana.
+    let closes = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/close")) closes += 1;
+    });
+    await confirm.click();
+    await expect(confirm).toBeDisabled();
+    await page.clock.fastForward(10_500);
+    await expect(held).toBeVisible();
+    expect(closes).toBe(0);
     const { data } = await academy.owner
       .from("class_sessions")
       .select("status")
@@ -1553,6 +1595,37 @@ test.describe("chamada com o sinal ruim", () => {
     expect(network.sent).toEqual([]);
     expect(await recorded()).toEqual({ Ana: "present" });
   });
+
+  for (const button of ["Tentar todas", "Confirmar e fechar"]) {
+    test(`${button}, com a leitura demorando: lê de novo antes de mandar, e não passa por cima do mestre`, async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const { network, recorded, sessionId } = await openRoll(page);
+      network.set("down");
+      await park(page, "Ana", "Presente");
+      await park(page, "Bia", "Presente");
+      if (button === "Confirmar e fechar") {
+        await page.getByRole("button", { name: "Fechar chamada" }).click();
+        await expect(page.getByRole("button", { name: button })).toBeEnabled();
+      }
+      network.set("up", "held");
+      network.sent.length = 0;
+      const before = network.reads;
+      await page.getByRole("button", { name: button }).click();
+      await expect.poll(() => network.reads).toBe(before + 1);
+      await page.clock.fastForward(3_000);
+      network.release("up");
+      // Antes: as duas saíam aqui, por cima do que o mestre marcou enquanto a resposta voltava.
+      await expect.poll(() => network.reads).toBe(before + 2);
+      expect(network.sent).toEqual([]);
+      await markElsewhere(academy, sessionId, "Ana", "excused");
+      network.release("up");
+      await expect(rollRow(page, "Ana")).toContainText(changedTo("Justificada"));
+      await expect.poll(recorded).toEqual({ Ana: "excused", Bia: "present" });
+      expect(await statusOf(sessionId)).toBe("open");
+    });
+  }
 
   test("a página recarrega: só sai a marcação de quem ninguém mudou, e a outra pergunta, também na segunda recarga", async ({
     page,

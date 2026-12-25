@@ -2,7 +2,15 @@ import { z } from "zod";
 
 import { dbDate, dbUuid } from "@/lib/actions/db";
 import { translateDbError } from "@/lib/errors";
-import { CSV_MAX_BYTES, CSV_MAX_ROWS, type CsvErrorKey } from "@/lib/import/csv";
+import {
+  columnText,
+  CSV_CELL_MAX,
+  CSV_HEADER_MAX,
+  CSV_MAX_BYTES,
+  CSV_MAX_ROWS,
+  type CsvError,
+} from "@/lib/import/csv";
+import { linesText } from "@/lib/import/guardians";
 import {
   IMPORT_BILLING,
   IMPORT_MAX_CLASSES,
@@ -95,8 +103,14 @@ export const IMPORT_FILE_CHANGED =
   "A planilha mudou ou saiu do lugar depois de escolhida. Escolha o arquivo de novo.";
 
 /** A mensagem de cada erro do leitor de CSV. */
-export function csvErrorMessage(key: CsvErrorKey): string {
+export function csvErrorMessage({ key, place }: Pick<CsvError, "key" | "place">): string {
   switch (key) {
+    case "import_quotes_open": {
+      const where = place
+        ? `Na linha ${place.line}${place.column ? `, ${place.column}` : ""}, as`
+        : "As";
+      return `${where} aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.`;
+    }
     case "import_file_too_large":
       return IMPORT_FILE_TOO_LARGE;
     case "import_file_unreadable":
@@ -144,22 +158,46 @@ export const canReadFile = (file: Pick<File, "slice">): Promise<boolean> =>
     );
 
 // ---------------------------------------------------------------------------- planilha e linhas
-const cell = z.string().max(2000);
+/** Como o leitor corta (parseCsv): a letra a mais diz que a célula passou do limite. */
+const cell = z.string().max(CSV_CELL_MAX + 1);
 
 /** A planilha que volta do navegador para religar as colunas. */
 export const importTableSchema = z
   .object({
-    headers: z.array(z.string().max(200)).min(1).max(100),
+    headers: z.array(z.string().max(CSV_HEADER_MAX)).min(1).max(100),
     rows: z.array(z.array(cell).max(100)).min(1).max(CSV_MAX_ROWS),
-    /** A linha da planilha de cada registro (como o Excel numera); opcional. */
-    lines: z.array(z.number().int().positive().max(1_000_000)).max(CSV_MAX_ROWS).optional(),
+    /** A linha da planilha de cada registro (como o Excel numera); opcional. Cada linha ocupa ao menos um byte. */
+    lines: z.array(z.number().int().positive().max(CSV_MAX_BYTES)).max(CSV_MAX_ROWS).optional(),
   })
   .refine((t) => t.lines === undefined || t.lines.length === t.rows.length, {
     message: "lines",
   });
 export type ImportTable = z.infer<typeof importTableSchema>;
 
-const rowValue = z.union([z.string().max(2000), z.number().finite()]);
+/**
+ * O texto que passa do limite numa coluna ligada: qual é ela e em que linhas da planilha. Null quando não há. Numa
+ * coluna que não foi ligada a nada, ele não é usado e não impede a importação.
+ */
+export function longCellsMessage(table: ImportTable, mapping: ColumnMapping): string | null {
+  for (const key of IMPORT_FIELD_KEYS) {
+    const index = mapping[key];
+    if (index === null) continue;
+    const lines = table.rows.flatMap((cells, row) =>
+      (cells[index] ?? "").length > CSV_CELL_MAX ? [table.lines?.[row] ?? row + 2] : [],
+    );
+    if (lines.length === 0) continue;
+    const where = linesText(lines, (line) => line);
+    const max = CSV_CELL_MAX.toLocaleString("pt-BR");
+    const what =
+      lines.length === 1
+        ? `a ${where} passa de ${max} letras. Encurte esse texto`
+        : `as ${where} passam de ${max} letras. Encurte esses textos`;
+    return `Na ${columnText(table.headers, index)}, ${what} na planilha e envie de novo, ou ligue outra coluna.`;
+  }
+  return null;
+}
+
+const rowValue = z.union([z.string().max(CSV_CELL_MAX), z.number().finite()]);
 
 /** Uma linha normalizada: só as chaves conhecidas (o resto é descartado). */
 export const importRowSchema = z

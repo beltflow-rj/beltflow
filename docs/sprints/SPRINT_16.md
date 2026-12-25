@@ -1,6 +1,6 @@
 # Sprint 16 — Do cadastro ao portal
 
-> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G13, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
+> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G15, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
 
 ## O que entrou
 - **Chamada sem sinal.** O professor continua marcando sem internet. Quando a tela volta a falar com o banco, o que ficou parado sai sozinho. **Trava:** só sai sozinha a marcação de um aluno que ninguém mudou nesse meio tempo; nos outros, vale o que está no sistema, e a linha pergunta. "Fechar chamada" salva antes o que falta.
@@ -46,6 +46,8 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 
 **A última conferência da chamada, com as correções juntas, achou mais 8 pontos, um grave,** quase todos criados pelas próprias correções. O grave: sem sinal nenhum, o primeiro "Confirmar e fechar" não fazia nada na tela, e o segundo fechava sem salvar o que estava parado: quem treinou levava falta. Fechar logo depois de "Marcar todos presentes", com internet lenta, dava falta à turma inteira. A saída foi pôr a leitura do banco dentro da fila de envio, em vez de em cada botão, e não fechar sem resposta do servidor.
 
+**No fecho, três conferências** (Frequência, formulários e segurança) acharam 16 pontos, nenhum grave: 14 corrigidos, cada parte conferida por outro agente, e 2 na fila. Na segurança, nenhum mostrava dado de uma academia a outra: a chamada fechava em nome de outra conta no mesmo aparelho, uma ação se perdia ao trocar de tela, e uma planilha preparada prendia o servidor.
+
 ## Verificação
 | O quê | Resultado |
 |---|---|
@@ -59,8 +61,11 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 ## Limites
 - **Nada foi provado em aparelho de verdade,** com leitor de tela real, no WhatsApp real nem na nuvem. O roteiro para o fundador é `docs/TEST_SCRIPT.md`.
 - **Marcação parada mora na aba do navegador.** Recarregar, ou sair e voltar para a chamada, não a perde. Fechar a aba perde, e o navegador pergunta antes. Em outro aparelho, ela não aparece. Passadas 12 horas do toque, ela não sai mais sozinha, e recarregar a descarta.
+- **Duas pessoas marcando o mesmo aluno** no instante entre a leitura do banco e a gravação: vale a que chegar por último. Com internet lenta, esse instante é maior. Fechar de vez pede mudar o banco.
 - **Lista que anda na hora do toque:** o toque não marca ninguém, e a tela pede outro. Se ele cair em **Tentar todas** ou num link, vale.
 - **Convite aceito no mesmo instante em que alguém desfaz a conferência:** a conta pode ser desligada, e a pessoa precisa de outro link. Raro; fechar de vez pede mudar o banco.
 - **Histórico:** a ficha que saiu por "Desfazer importação" aparece como mudança de situação. Dizer melhor pede mudar o banco.
+- **Marcação recusada por causa da conta:** de volta à conta certa, ela espera **Tentar de novo**. Quem confirma o fechamento sem isso fecha sem ela; a tela avisa antes e depois.
+- **Abrir chamada, Aula extra e "Não houve aula"** ainda valem em nome de quem estiver conectado no aparelho.
 - **Formulário sem resposta do servidor:** a pessoa fica presa na tela até o navegador desistir, ou até recarregar. A chamada já corta aos 20 segundos.
 - **Na fila** de `docs/sprints/sprint-17/STUDY.md`: "Salvo" longe do botão nos formulários compridos, no celular, e o **Cancelar** que ainda vale durante o envio em Ações, Campeonatos e Interessados.

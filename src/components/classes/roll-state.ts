@@ -1860,6 +1860,14 @@ export function rowsToResend(state: RollState, closing = false): RollRow[] {
   );
 }
 
+/** As marcações paradas de que a tela já disse o motivo: a recusada, e a do aluno ou da aula que mudou. */
+export function explainedIds(state: RollState): Set<string> {
+  const known = failedRows(state).filter(
+    ({ failure }) => failure?.system !== "same" && (failure?.system || !failure?.unsure),
+  );
+  return new Set(known.map((row) => row.studentId));
+}
+
 /** O toque desta marcação é de QUEUE_MAX_AGE_MS atrás ou menos, no relógio do aparelho. */
 export function tapIsRecent({ failure }: RollRow, now: number): boolean {
   return failure?.tap !== undefined && now - failure.tap.at <= QUEUE_MAX_AGE_MS;
