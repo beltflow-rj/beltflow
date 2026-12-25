@@ -9,6 +9,7 @@ import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-rea
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { generateInvoicesAction } from "@/features/finance/actions";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { studentPath } from "@/lib/classes/paths";
 import {
   type GenerationPreview,
@@ -115,6 +116,7 @@ export function GenerateInvoices({
     settledAction(
       (prev, formData) => generateInvoicesAction(slug, prev, formData),
       GENERATE_FIELDS,
+      { limitMs: BATCH_LIMIT_MS },
     ),
     initialActionState,
   );

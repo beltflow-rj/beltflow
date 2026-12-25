@@ -1,6 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 
+import { ANSWER_LIMIT_MS, answerWithin, uploadMs } from "@/lib/answer-limit";
 import { APP_UPDATED_ERROR, NETWORK_ERROR, UNANSWERED_ERROR } from "@/lib/errors";
 
 export type ActionState<TData = undefined> = {
@@ -48,6 +49,8 @@ export function validationError<T>(
   };
 }
 
+type SettleOptions = { saves?: boolean; limitMs?: number | null };
+
 // O servidor novo não conhece a ação da aba antiga. O Next tem unstable_isUnrecognizedActionError para
 // isto, mas só em componente de cliente, e este arquivo também é lido pelas ações do servidor: importar de
 // lá quebra o build. O teste (forms-settle) usa a classe de erro do próprio Next, e acusa se ela mudar.
@@ -67,14 +70,17 @@ const isOutdatedApp = (error: unknown): boolean =>
  *
  * `saves: false`: a ação só confere ou lê (entrar, a prévia de uma planilha). Sem resposta, não há nada
  * que possa ter sido salvo, e o texto é o de conexão.
+ *
+ * `limitMs`: quanto esperar. Passado o limite, vale o mesmo que ficar sem resposta (answerWithin). null: quem chama já
+ * corta sozinho (fechar a chamada).
  */
 export async function settleFormAction<TData>(
   run: () => Promise<ActionState<TData>>,
   values?: Record<string, string>,
-  { saves = true }: { saves?: boolean } = {},
+  { saves = true, limitMs = ANSWER_LIMIT_MS }: SettleOptions = {},
 ): Promise<ActionState<TData>> {
   try {
-    return await run();
+    return await (limitMs === null ? run() : answerWithin(run, limitMs));
   } catch (error) {
     unstable_rethrow(error);
     const kept = values ? { values } : {};
@@ -83,6 +89,10 @@ export async function settleFormAction<TData>(
     return { status: "error", message: UNANSWERED_ERROR, unanswered: true, ...kept };
   }
 }
+
+/** Uma leitura feita por ação fora de formulário, com o limite de espera: presa, ela segura também os envios da tela. */
+export const readAction = <T>(run: () => Promise<T>): Promise<T> =>
+  answerWithin(run, ANSWER_LIMIT_MS);
 
 /**
  * A frase de uma leitura feita por ação fora de formulário (busca, "Carregar mais") que rejeitou.
@@ -97,18 +107,18 @@ export function failedReadMessage(error: unknown, fallback: string = NETWORK_ERR
 /**
  * A ação de um formulário (useActionState) por settleFormAction: sem resposta do servidor, o erro
  * fica no próprio formulário (e não derruba a página), e os campos `fields` voltam preenchidos
- * (`values`) com o que a pessoa digitou. Senha nunca entra em `fields`.
+ * (`values`) com o que a pessoa digitou. Senha nunca entra em `fields`. O arquivo do formulário ganha o tempo de subir.
  */
 export function settledAction<TData>(
   action: (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>>,
   fields: readonly string[] = [],
-  options?: { saves?: boolean },
+  { limitMs = ANSWER_LIMIT_MS, ...options }: SettleOptions & { limitMs?: number } = {},
 ): (prev: ActionState<TData>, formData: FormData) => Promise<ActionState<TData>> {
   return (prev, formData) =>
     settleFormAction(
       () => action(prev, formData),
       fields.length > 0 ? formValues(formData, [...fields]) : undefined,
-      options,
+      { ...options, limitMs: limitMs + uploadMs(formData) },
     );
 }
 

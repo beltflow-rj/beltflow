@@ -11,6 +11,7 @@ import {
   type LostBatch,
   type PendingInvoice,
   repeatedNames,
+  payerMatcher,
 } from "@/lib/finance/batch-payments";
 import {
   addMonths,
@@ -192,6 +193,8 @@ export type InvoiceListItem = {
   cancelledAt: string | null;
   /** Dia do último pagamento não estornado; null sem nenhum. */
   lastPaidOn: string | null;
+  /** Só quando a busca achou pelo responsável, e não pelo aluno: os dele, o legal primeiro. */
+  foundByGuardians?: string[];
 };
 
 export type InvoiceListQuery = {
@@ -199,7 +202,7 @@ export type InvoiceListQuery = {
   competence?: string | null;
   /** Padrão "all" (inclusive canceladas). Ver INVOICE_FILTERS. */
   filter?: InvoiceFilter;
-  /** Nome do aluno (sem acento) ou matrícula, como a busca de alunos. */
+  /** Nome do aluno ou do responsável (sem acento) ou matrícula (payerMatcher). */
   q?: string;
 };
 
@@ -211,6 +214,12 @@ export type InvoiceList = {
 
 const INVOICE_COLUMNS =
   "id, student_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, students!inner(full_name, registration_number, status, archived_at), membership_plans!inner(name), payments(paid_on)";
+
+/** Com os responsáveis, só para a busca: sem ela, a lista não os mostra nem os lê. */
+const SEARCHED_INVOICE_COLUMNS = INVOICE_COLUMNS.replace(
+  "archived_at)",
+  "archived_at, student_guardians(is_legal_guardian, guardians(full_name)))",
+) as typeof INVOICE_COLUMNS;
 
 type InvoiceDbRow = {
   id: string;
@@ -230,11 +239,20 @@ type InvoiceDbRow = {
     registration_number: number;
     status: StudentStatus;
     archived_at: string | null;
+    student_guardians?: GuardianRow[];
   };
   membership_plans: { name: string };
   /** Só os não estornados. */
   payments: { paid_on: string }[];
 };
+
+type GuardianRow = { is_legal_guardian: boolean; guardians: { full_name: string } };
+/** Os nomes dos responsáveis, o legal primeiro. */
+const legalFirst = (rows: readonly GuardianRow[]): string[] =>
+  rows
+    .map((g) => ({ legal: g.is_legal_guardian, name: g.guardians.full_name }))
+    .sort((a, b) => Number(b.legal) - Number(a.legal) || byPtName(a.name, b.name))
+    .map((g) => g.name);
 
 /** Linha do banco → item da lista (exportada para os testes). */
 export function mapInvoiceRow(r: InvoiceDbRow, today: string): InvoiceListItem {
@@ -268,8 +286,9 @@ export function mapInvoiceRow(r: InvoiceDbRow, today: string): InvoiceListItem {
 
 /**
  * Mensalidades de um mês, com filtro de situação (inclusive a calculada "overdue", no fuso da
- * academia) e busca por nome ou matrícula. Ordem: vencimento, depois nome do aluno. Lê todas as
- * páginas (fetchAllRows): uma academia tem algumas centenas por mês.
+ * academia) e busca pelo aluno, pelo responsável ou pela matrícula. Ordem: vencimento, depois nome do aluno. Lê todas as
+ * páginas (fetchAllRows): uma academia tem algumas centenas por mês. Por isso a busca é aqui, nas linhas que vieram:
+ * cruzar aluno e responsável no banco pediria uma função nova, ou os ids no endereço, que não cabem.
  */
 export async function listInvoices(
   academyId: string,
@@ -279,15 +298,16 @@ export async function listInvoices(
   const competence = query.competence ?? currentCompetence;
   if (!isCompetence(competence)) return { competence, today, items: [] };
   const filter = query.filter ?? "all";
-  const search = query.q ? studentSearchTerm(query.q) : null;
+  const search = query.q ? payerMatcher(query.q) : null;
   // Busca de uma letra só (ou só símbolos) não filtra nada: devolve vazio em vez de tudo.
-  if (query.q && query.q.trim() !== "" && !search) return { competence, today, items: [] };
+  if (query.q && query.q.trim() !== "" && !studentSearchTerm(query.q))
+    return { competence, today, items: [] };
 
   const supabase = await createClient();
   const rows = await fetchAllRows<InvoiceDbRow>((from, to) => {
     let q = supabase
       .from("invoices")
-      .select(INVOICE_COLUMNS, { count: "exact" })
+      .select(search ? SEARCHED_INVOICE_COLUMNS : INVOICE_COLUMNS, { count: "exact" })
       .eq("academy_id", academyId)
       .eq("competence", competence)
       .is("payments.reversed_at", null);
@@ -307,15 +327,6 @@ export async function listInvoices(
       default:
         break;
     }
-    if (search) {
-      q =
-        search.registrationNumber !== null
-          ? q.or(
-              `search_name.ilike.%${search.term}%,registration_number.eq.${search.registrationNumber}`,
-              { referencedTable: "students" },
-            )
-          : q.ilike("students.search_name", `%${search.term}%`);
-    }
     return q.order("due_on").order("id").range(from, to) as unknown as PromiseLike<{
       data: InvoiceDbRow[] | null;
       error: unknown;
@@ -324,7 +335,18 @@ export async function listInvoices(
   }, INVOICES_ERROR);
 
   const items = rows
-    .map((r) => mapInvoiceRow(r, today))
+    .flatMap((r): InvoiceListItem[] => {
+      const item = mapInvoiceRow(r, today);
+      if (!search) return [item];
+      const guardians = legalFirst(r.students.student_guardians ?? []);
+      const found = search({
+        registrationNumber: item.registrationNumber,
+        student: nameKey(item.studentName),
+        guardians: guardians.map(nameKey),
+      });
+      if (!found) return [];
+      return [found === "guardian" ? { ...item, foundByGuardians: guardians } : item];
+    })
     .sort(
       (a, b) =>
         a.dueOn.localeCompare(b.dueOn) ||
@@ -443,10 +465,7 @@ function mapPendingRows(
       studentName: r.students.full_name,
       registrationNumber: r.students.registration_number,
       homonym: repeated.has(nameKey(r.students.full_name)),
-      guardians: r.students.student_guardians
-        .map((g) => ({ legal: g.is_legal_guardian, name: g.guardians.full_name }))
-        .sort((a, b) => Number(b.legal) - Number(a.legal) || byPtName(a.name, b.name))
-        .map((g) => g.name),
+      guardians: legalFirst(r.students.student_guardians),
       competence: r.competence,
       dueOn: r.due_on,
       balanceCents: balanceCents(r.status, r.amount_cents, r.paid_cents),

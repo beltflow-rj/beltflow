@@ -3,6 +3,7 @@
 import { Ban, HandCoins } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import {
   Field,
   FormFields,
@@ -79,13 +80,14 @@ export function InvoiceActions({ slug, invoice, actions, today }: Props) {
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const ids = useId();
+  const userId = useOpenedBy();
 
   const [payState, payAction, payPending, payInFlight] = useAttemptAction(
-    recordPaymentAction.bind(null, slug, invoice.id),
+    recordPaymentAction.bind(null, slug, invoice.id, userId),
     PAYMENT_FIELDS,
   );
   const [cancelState, cancelAction, cancelPending, cancelInFlight] = useAttemptAction(
-    cancelInvoiceAction.bind(null, slug, invoice.id),
+    cancelInvoiceAction.bind(null, slug, invoice.id, userId),
     REASON_FIELDS,
   );
 

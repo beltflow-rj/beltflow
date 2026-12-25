@@ -30,7 +30,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   lenta obedece à mesma trava, também no primeiro envio dela (L-fila). "Tentar de novo", "Tentar todas" e "Fechar chamada"
 //   leem antes e também não trocam o que outro aparelho marcou (L-botao), nem a falta que ele deu antes
 //   de fechar a chamada: quem troca é o toque que responde à pergunta da linha. "Marcar todos presentes" passa
-//   pela leitura da fila, e não mexe em quem outro aparelho marcou (L-todos).
+//   pela leitura da fila, e não mexe em quem outro aparelho marcou (L-todos). Com a leitura perdida, ou a página
+//   recarregada logo depois, também não pergunta de quem já estava marcado (T-todos): só o toque num aluno pergunta.
 // - P (a lista não anda debaixo do dedo): o aviso de falha só libera o lugar dele na linha com um toque
 //   nela ou com a lista parada. As linhas também: o aluno que entra, sai ou troca de grupo em outro
 //   aparelho só muda a lista com ela parada, e a marcação dele aparece já.
@@ -102,6 +103,7 @@ import {
 
 // ---------------------------------------------------------------- exploração por sementes
 
+const ALL_PRESENT = "marcar todos, sinal ruim";
 const CONFIGS: ModelConfig[] = [
   // Rede limpa (a conexão cai antes de a requisição chegar ou depois de o servidor processar),
   // servidor na ordem de chegada, navegação, voltar do navegador, aula cancelada, avulsos.
@@ -117,6 +119,15 @@ const CONFIGS: ModelConfig[] = [
     firstSeed: 20_001,
     seeds: 350,
     weights: { netFail: 6, other: 10, reload: 2, read: 12, fast: 0.3, leave: 0.3, expire: 0.1 },
+  },
+  // "Marcar todos presentes" com o outro aparelho já marcando, a leitura que se perde e a página que recarrega.
+  {
+    name: ALL_PRESENT,
+    external: true,
+    steps: 40,
+    firstSeed: 30_001,
+    seeds: 350,
+    weights: { markAll: 12, other: 10, reload: 3, time: 6, read: 12, leave: 0.3, expire: 0.1 },
   },
 ];
 
@@ -187,7 +198,17 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "fila:esperou-demais": 20,
   "marcar-todos": 100,
   "marcar-todos:deixou-como-estava": 20,
+  "marcar-todos:deu-lugar": 5,
   "lista:saiu-com-marcacao": 1,
+};
+
+/** A exploração feita para "Marcar todos presentes". */
+const MIN_COVERAGE_ALL_PRESENT: Record<string, number> = {
+  "marcar-todos": 300,
+  "marcar-todos:deixou-como-estava": 50,
+  "marcar-todos:deu-lugar": 40,
+  "fila:leitura-perdida": 100,
+  recarregar: 200,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -258,7 +279,12 @@ describe("modelo da chamada: sequências com sementes fixas contra o código rea
           ].join("\n"),
         );
       }
-      const needed = cfg.external ? MIN_COVERAGE_EXTERNAL : MIN_COVERAGE;
+      const needed =
+        cfg.name === ALL_PRESENT
+          ? MIN_COVERAGE_ALL_PRESENT
+          : cfg.external
+            ? MIN_COVERAGE_EXTERNAL
+            : MIN_COVERAGE;
       for (const [key, min] of Object.entries(needed)) {
         expect(stats[key] ?? 0, `cobertura: ${key}`).toBeGreaterThanOrEqual(min);
       }
@@ -1139,7 +1165,51 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await readNow(w);
     await answered(w);
     expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["present", "excused", "present"]);
-    expect(rowOf(w, "B")).toMatchObject({ failure: { system: "changed" } });
+    // A Bia já estava marcada: o mestre não escolheu nada para ela, e a linha não pergunta.
+    expect(rowOf(w, "B")).toMatchObject({ shown: "excused", sync: "idle", failure: null });
+    await finish(w);
+  });
+
+  it("Marcar todos presentes, e a página recarregou antes de sair: quem outra pessoa já tinha marcado fica como está, sem pergunta", async () => {
+    const w = await scenario({}, true);
+    await other(w, "B", "excused");
+    await w.apply({ t: "markAll" });
+    await w.apply({ t: "reload", s: 0 });
+    // Antes: cada aluno já marcado virava uma pergunta, e ela falava em falta de sinal.
+    expect(rowOf(w, "B")!.failure?.system).toBeUndefined();
+    await readNow(w);
+    expect(rowOf(w, "B")).toMatchObject({ shown: "excused", sync: "idle", failure: null });
+    await answered(w);
+    expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["present", "excused", "present"]);
+    await finish(w);
+  });
+
+  it("Marcar todos presentes, e a página recarregou com ele a caminho: quem decide é a leitura, e não a página de antes de ele chegar", async () => {
+    const w = await scenario({}, true);
+    await w.apply({ t: "markAll" });
+    await other(w, "A", "absent");
+    // A leitura da fila é de antes da Falta: as três saem, e chegam ao banco depois de a página nova ser feita.
+    await w.apply({ t: "checkBack" });
+    await w.apply({ t: "reload", s: 6 });
+    // A página ainda mostra a Falta: a linha não pode dizer que é isso que ficou.
+    expect(dbOf(w, "A")).toBe("present");
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", sync: "failed" });
+    await finish(w);
+    expect(rowOf(w, "A")).toMatchObject({ shown: "present", failure: null });
+  });
+
+  it("Marcar todos presentes sem resposta, e depois um toque num aluno: para ele, a pergunta continua", async () => {
+    const w = await scenario({}, true);
+    await w.apply({ t: "markAll" });
+    await w.apply({ t: "time", ms: 10_000 });
+    await tapRow(w, "B", "absent");
+    await w.apply({ t: "time", ms: 30_000 });
+    await other(w, "B", "excused");
+    await readNow(w);
+    expect(rowOf(w, "B")).toMatchObject({
+      shown: "excused",
+      failure: { status: "absent", system: "changed" },
+    });
     await finish(w);
   });
 

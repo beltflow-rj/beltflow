@@ -34,6 +34,7 @@ import {
 } from "@/lib/billing/domain";
 import { isCalendarDate } from "@/lib/classes/domain";
 import { translateDbError } from "@/lib/errors";
+import { formValues } from "@/lib/forms";
 
 // Sprint 09a — validação das ações da cobrança da BeltFlow (contrato, seção 2), fora do arquivo
 // "use server" para os testes e para as telas. NENHUM esquema tem academy_id: a academia vem do
@@ -55,6 +56,11 @@ export const BILLING_NOT_FOUND = translateDbError({ message: "not_found" });
 export const PLAN_FIELDS = ["name", "price", "studentLimit"] as const;
 /** Caixas de marcar repetidas (formData.getAll). */
 export const PLAN_FEATURES_FIELD = "features";
+/** O que a pessoa mandou, para o formulário voltar igual: a caixa do suporte também, que não é um campo de texto. */
+export const planValues = (formData: FormData): Record<string, string> => ({
+  ...formValues(formData, [...PLAN_FIELDS]),
+  prioritySupport: formData.getAll(PLAN_FEATURES_FIELD).includes("priority_support") ? "on" : "",
+});
 export const CHANGE_PLAN_FIELDS = ["planId", "reason"] as const;
 export const EXTEND_TRIAL_FIELDS = ["days", "reason"] as const;
 /** Campo escondido de estender o teste: o fim que a tela mostrava (AAAA-MM-DD). */

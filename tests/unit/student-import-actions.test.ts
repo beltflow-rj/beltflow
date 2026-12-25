@@ -555,7 +555,7 @@ describe("previewStudentImportAction: célula com texto comprido", () => {
     expect(state).toEqual({
       status: "error",
       message:
-        'Na linha 3, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo.',
+        'Na linha 3, coluna "Anotações", as aspas abrem e não fecham, e o que vem depois foi parar dentro da mesma célula. Corrija essa célula na planilha e envie de novo. Se for só uma anotação comprida, encurte ou apague o texto.',
     });
     expect((await preview('Aluno;"Nasc.\nAna;10/05/1990\n')).message).toMatch(
       /^Na linha 1, as aspas abrem e não fecham/,

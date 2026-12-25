@@ -45,6 +45,8 @@ vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u", email: "", fullName: "" }),
   checkPlatformAdmin: async () => mocks.platformAdmin,
 }));
+// O envio repetido: repeated-send-actions.test.ts.
+vi.mock("@/lib/data/championships", () => ({ listChampionships: async () => [] }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string, args: unknown) => {

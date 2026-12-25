@@ -1000,6 +1000,15 @@ function systemView(
   return read.fromClosing ? "closed" : "changed";
 }
 
+/**
+ * "Marcar todos presentes" só vale para quem continua sem marcação. A que ficou sem resposta, ou guardada quando a
+ * página recarregou, e cujo aluno outra pessoa marcou: não há o que perguntar, porque o mestre não escolheu nada para
+ * ele. A linha fica com o que está no sistema, como a fila já faz (checkQueued: yielded).
+ */
+function gaveWay({ tap, system }: RollFailure, saved: AttendanceStatus | null): boolean {
+  return tap?.all === true && system === "changed" && saved !== null;
+}
+
 /** O que a fila leu do banco para decidir o que sai. */
 export type QueueReading = { groups: RollGroupsInput; renderedAt: number } & Pick<
   SnapshotInfo,
@@ -1027,7 +1036,8 @@ export function checkQueued(
   const ask: OutboxEntry[] = [];
   const yielded: YieldedMark[] = [];
   for (const entry of entries) {
-    const { studentId, request, all } = entry;
+    const { studentId, request } = entry;
+    const all = entry.all || entry.tap?.all;
     const mark = marks.get(studentId);
     const read = { saved: mark?.status ?? null, fromClosing: mark?.fromClosing ?? false };
     // A chamada que já estava fechada no toque não conta: quem corrige sabe disso.
@@ -1054,7 +1064,8 @@ export function checkQueued(
  *   lugar dela espera a lista parar (`place`). Com a linha em dúvida, só um retrato feito depois da
  *   requisição sem resposta pode dizer isso (settlesDoubt). E, com uma mais velha desta aba ainda
  *   podendo chegar (olderMayArrive), a marcação sai sozinha mais uma vez: com o seq dela aplicado, o
- *   banco ignora a mais velha;
+ *   banco ignora a mais velha. A de "Marcar todos presentes" também sai quando outra pessoa marcou o aluno
+ *   (gaveWay);
  * - parada: a tela mostra o que o banco tem (o "Salvo" continua se nada mudou).
  * Linha que o retrato não tem: a caminho, continua na tela até a resposta; com a inclusão de um
  * avulso que falhou, continua com o "Tentar de novo" (a pessoa ainda pode incluí-lo); com uma
@@ -1136,7 +1147,7 @@ function carry(
       const failure = viewed(kept);
       const again = failure && goesAlone(snapshot, failure) && olderMayArrive(row, clock);
       rows[id] =
-        settled && saved === wanted && !again
+        settled && ((saved === wanted && !again) || (failure && gaveWay(failure, saved)))
           ? { ...base, ...kept, place: row.failure }
           : { ...base, ...kept, sync: "failed", failure };
       return;
@@ -1361,7 +1372,10 @@ function recover(
     const row = rows[entry.studentId];
     if (!row) continue;
     const failure = failureOf(entry, NETWORK_ERROR);
-    const system = systemView(row.studentId, failure, row, state);
+    const read = systemView(row.studentId, failure, row, state);
+    // A de "Marcar todos presentes" não pergunta (gaveWay), e quem decide é a leitura: a página pode ser de antes de a
+    // marcação chegar ao banco.
+    const system = gaveWay({ ...failure, system: read }, row.saved) ? undefined : read;
     rows[entry.studentId] = {
       ...doubt(row, entry.request, state.serverTime),
       latest: entry.request,

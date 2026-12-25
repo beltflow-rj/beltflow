@@ -14,7 +14,7 @@ import { financePath } from "@/lib/finance/paths";
 import type { ActionState } from "@/lib/forms";
 import { FINANCE_LIMITS as L } from "@/lib/validations/finance";
 
-import { CloseButton, InlineResult, useInlineForm } from "./inline-form";
+import { CloseButton, InlineResult, useInlineForm, usePlanGone } from "./inline-form";
 import { type AttemptState, useAttemptAction } from "./use-attempt-action";
 import { voidBlockedText, type VoidNotice } from "./view";
 
@@ -138,6 +138,7 @@ export function VoidPastSubscription({
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, reasonId, triggerRef, resultRef);
   const { error, message, dismiss } = useFormError(state);
+  const doubtRef = usePlanGone(voided);
 
   if (voided && !form.result) return null;
 
@@ -156,6 +157,7 @@ export function VoidPastSubscription({
           error={error}
           message={message}
           onCancel={() => {
+            doubtRef.current = error !== null;
             dismiss();
             form.close();
           }}

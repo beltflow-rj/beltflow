@@ -38,6 +38,8 @@ export default defineConfig({
     // Convidar para o portal (16): os dois fluxos inteiros nos dois; as regras no "desktop", as medidas no "mobile".
     // A chamada com o sinal ruim (16): inteira nos dois.
     // O dia a dia na Visão geral e nas Ações (18): inteiro nos dois.
+    // A busca do Financeiro com 500 alunos (18): nos dois.
+    // Cada um com a sua conta, os formulários compridos e o envio sem resposta (18): nos dois.
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
@@ -49,7 +51,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review|portal-invites|roll-offline|new-student|batch-payments|home-day|own-account|long-forms|no-answer|finance-search)\.spec\.ts/,
     },
   ],
   webServer: running

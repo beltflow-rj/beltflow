@@ -18,7 +18,8 @@ import {
 import { enrollNewStudent } from "@/features/students/enroll-new-student";
 import type { RepeatedRecords } from "@/features/students/repeated-records";
 import { requireAcademy } from "@/lib/data/academies";
-import { translateDbError } from "@/lib/errors";
+import { repeatedSend } from "@/lib/data/repeated-send";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -46,16 +47,39 @@ function readLeadId(leadId: unknown): string | null {
 /** "Novo interessado" (recepção; dono e admin). Abre a ficha do lead criado. */
 export async function createLeadAction(
   slug: string,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { academy, membership } = await requireAcademy(slug);
+  const { academy, membership, user } = await requireAcademy(slug);
   if (!can.manageLeads(membership.role)) return { status: "error", message: LEADS_FORBIDDEN };
   const values = formValues(formData, [...NEW_LEAD_FIELDS]);
   const parsed = newLeadSchema.safeParse(values);
   if (!parsed.success) return validationError(parsed.error, values, ["dataNotice"]);
 
+  const done = (id: string) => {
+    revalidateLeads(academy.slug);
+    redirect(leadPath(academy.slug, id));
+  };
   const args = createLeadArgs(parsed.data);
+  let sentBefore: string | null;
+  try {
+    sentBefore = await repeatedSend(
+      "leads",
+      academy.id,
+      {
+        ...{ source: args.p_source, full_name: args.p_full_name, phone: args.p_phone || null },
+        ...{ email: args.p_email || null, for_minor: args.p_for_minor },
+        participant_first_name: args.p_participant_first_name || null,
+        participant_age: args.p_participant_age,
+        ...{ class_id: args.p_class_id, preferred_period: args.p_preferred_period },
+        ...{ message: args.p_message, created_by: user.id },
+      },
+      prev,
+    );
+  } catch {
+    return { status: "error", message: GENERIC_ERROR, values };
+  }
+  if (sentBefore) return done(sentBefore);
   const supabase = await createClient();
   const { data: id, error } = await supabase.rpc("create_lead", {
     p_academy_id: academy.id,
@@ -67,8 +91,7 @@ export async function createLeadAction(
   });
   if (error || !id) return { status: "error", message: translateDbError(error), values };
 
-  revalidateLeads(academy.slug);
-  redirect(leadPath(academy.slug, id));
+  return done(id);
 }
 
 /**
@@ -116,10 +139,10 @@ export async function updateLeadStageAction(
 export async function addLeadEventAction(
   slug: string,
   leadId: string,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { academy, membership } = await requireAcademy(slug);
+  const { academy, membership, user } = await requireAcademy(slug);
   const id = readLeadId(leadId);
   if (!id) return { status: "error", message: LEADS_INVALID };
   if (!can.manageLeads(membership.role)) return { status: "error", message: LEADS_FORBIDDEN };
@@ -128,6 +151,25 @@ export async function addLeadEventAction(
   if (!parsed.success) return validationError(parsed.error, values);
 
   const args = leadEventArgs(id, parsed.data);
+  const saved = (): ActionState => {
+    revalidateLeads(academy.slug, id);
+    return {
+      status: "success",
+      message: parsed.data.kind === "note" ? "Nota registrada." : "Contato registrado.",
+    };
+  };
+  // Dois contatos iguais em meia hora podem ser dois de verdade: só conta como o mesmo depois de uma resposta perdida.
+  if (parsed.data.kind === "note" || prev.unanswered) {
+    const row = {
+      ...{ lead_id: id, kind: args.p_kind, channel: args.p_channel, outcome: args.p_outcome },
+      ...{ note: args.p_note, actor_id: user.id },
+    };
+    try {
+      if (await repeatedSend("lead_events", academy.id, row, prev)) return saved();
+    } catch {
+      return { status: "error", message: GENERIC_ERROR, values };
+    }
+  }
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_lead_event", {
     ...args,
@@ -137,11 +179,7 @@ export async function addLeadEventAction(
   });
   if (error) return { status: "error", message: translateDbError(error), values };
 
-  revalidateLeads(academy.slug, id);
-  return {
-    status: "success",
-    message: parsed.data.kind === "note" ? "Nota registrada." : "Contato registrado.",
-  };
+  return saved();
 }
 
 /**

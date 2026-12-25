@@ -6,16 +6,13 @@ import { redirect } from "next/navigation";
 import { todayIn } from "@/lib/classes/domain";
 import { attendancePath, classPath, homePath, rollPath } from "@/lib/classes/paths";
 import { FORBIDDEN, inScope, NOT_FOUND } from "@/features/attendance/record-attendance";
-import {
-  INVALID_SESSION,
-  refuseOtherAccount,
-  revalidateSessionViews,
-} from "@/features/attendance/roll-requests";
+import { INVALID_SESSION, revalidateSessionViews } from "@/features/attendance/roll-requests";
+import { refuseOtherAccount } from "@/features/auth/other-account";
 import { openSessionArgs } from "@/lib/classes/payloads";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import { getScheduledSlot, type ScheduledSlot } from "@/lib/data/attendance";
-import { classExists, sessionExists } from "@/lib/data/classes";
+import { classExists, classNameOf, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
@@ -36,12 +33,13 @@ import { uuidSchema } from "@/lib/validations/schemas";
 // Todo id vem do cliente (inclusive os argumentos do .bind()) e passa pelo Zod, e o id da aula ou
 // da turma é conferido contra a academia da URL antes da RPC (inScope). Os caminhos revalidados e
 // o redirecionamento usam o slug canônico da academia, nunca o recebido. Marcar, fechar e buscar
-// avulso não são ações: têm caminho próprio (record-attendance.ts e roll-requests.ts). As da tela da
-// chamada levam quem a abriu (`userId`), e com a sessão de outra conta nada é feito (refuseOtherAccount).
+// avulso não são ações: têm caminho próprio (record-attendance.ts e roll-requests.ts). Todas levam quem
+// abriu a tela (`userId`), e com a sessão de outra conta nada é feito (refuseOtherAccount).
 
 const INSTRUCTOR_GONE = "Este professor não está mais ativo. Escolha outro ou deixe sem professor.";
-const GRID_CHANGED =
-  "A grade da turma mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.";
+/** Com duas aulas no mesmo horário, a resposta pode ficar perto do botão da outra: ela diz de qual turma fala. */
+const gridChanged = (className: string | null) =>
+  `A grade da turma${className ? ` ${className}` : ""} mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.`;
 
 const OPEN_SESSION_FIELDS = [
   "classId",
@@ -58,15 +56,19 @@ const OPEN_SESSION_FIELDS = [
  * para a chamada da aula. No erro, `message` já traz o motivo (o card "Abrir chamada" só tem
  * campos ocultos) e `fieldErrors` marca o campo no formulário "Aula extra". Se o horário saiu da
  * grade com a tela aberta, ela se atualiza: na lista de aulas sem chamada, a aula volta como extra.
+ * Bind: (slug, userId).
  */
 export async function openSessionAction(
   slug: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const values = formValues(formData, OPEN_SESSION_FIELDS);
+  const refused = await refuseOtherAccount(userId, "a chamada não foi aberta");
+  if (refused) return { ...refused, values };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
-  const values = formValues(formData, OPEN_SESSION_FIELDS);
   const parsed = openSessionSchema.safeParse(values);
   if (!parsed.success) {
     const state = validationError(parsed.error, values);
@@ -94,7 +96,8 @@ export async function openSessionAction(
   );
   if (dbErrorKey(error) === "schedule_inactive") {
     revalidatePath(attendancePath(academy.slug));
-    return { status: "error", message: GRID_CHANGED, values };
+    const name = await classNameOf(academy.id, parsed.data.classId).catch(() => null);
+    return { status: "error", message: gridChanged(name), values };
   }
   if (error || !sessionId) return { status: "error", message: translateDbError(error), values };
 
@@ -160,15 +163,19 @@ const UNCONFIRMED = "Não foi possível confirmar se ficou registrado. Recarregu
  * aula já aberta ou fechada por alguém, recusa: open_session devolveria essa mesma aula, e o cancelamento cairia
  * nela. Já cancelada é sucesso. São duas gravações: se só a primeira valer, a resposta diz onde a aula ficou. Se o
  * banco não responder a uma delas, a gravação pode ter valido, e a resposta sai de como a aula está agora.
+ * Bind: (slug, userId).
  */
 export async function skipMissedRollAction(
   slug: string,
+  userId: string,
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const values = formValues(formData, ["classId", "scheduleId", "sessionDate", "reason"]);
+  const refused = await refuseOtherAccount(userId, "nada foi registrado");
+  if (refused) return { ...refused, values };
   const { academy, membership } = await requireAcademy(slug);
   if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
-  const values = formValues(formData, ["classId", "scheduleId", "sessionDate", "reason"]);
   const parsed = skipMissedRollSchema.safeParse(values);
   if (!parsed.success) {
     const state = validationError(parsed.error, values);

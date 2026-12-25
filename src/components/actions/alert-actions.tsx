@@ -23,7 +23,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import { CancelButton, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { ChoicePills } from "@/components/leads/choice-pills";
 import type { FormAction } from "@/components/leads/types";
@@ -398,14 +398,13 @@ function SentQuestion({
           <FormMessage state={state} />
           <div className="flex flex-wrap gap-2">
             <SubmitButton pendingLabel="Registrando…">Sim, mandei</SubmitButton>
-            <Button
-              type="button"
+            <CancelButton
               variant="outline"
               className="bg-card h-11 rounded-full px-5"
               onClick={onDone}
             >
               Não mandei
-            </Button>
+            </CancelButton>
           </div>
         </>
       )}
@@ -485,9 +484,9 @@ export function ContactForm({
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Registrando…">Registrar contato</SubmitButton>
         {onCancel ? (
-          <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+          <CancelButton className="h-11 rounded-full" onClick={onCancel}>
             Cancelar
-          </Button>
+          </CancelButton>
         ) : null}
       </div>
     </form>
@@ -604,9 +603,9 @@ export function SnoozeForm({
       {errors?.length ? <p className="text-destructive text-xs">{errors.join(" ")}</p> : null}
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Guardando…">Lembrar depois</SubmitButton>
-        <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+        <CancelButton className="h-11 rounded-full" onClick={onCancel}>
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );
@@ -660,9 +659,9 @@ function DismissForm({
       </p>
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel="Dispensando…">Dispensar</SubmitButton>
-        <Button type="button" variant="ghost" className="h-11 rounded-full" onClick={onCancel}>
+        <CancelButton className="h-11 rounded-full" onClick={onCancel}>
           Cancelar
-        </Button>
+        </CancelButton>
       </div>
     </form>
   );

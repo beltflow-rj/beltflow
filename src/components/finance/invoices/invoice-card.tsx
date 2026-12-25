@@ -3,6 +3,7 @@ import Link from "next/link";
 import { InitialsAvatar } from "@/components/app/app-shell";
 import { studentPath } from "@/lib/classes/paths";
 import type { InvoiceListItem } from "@/lib/data/finance";
+import { guardiansText } from "@/lib/finance/batch-payments";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, formatRegistration } from "@/lib/students/domain";
 
@@ -47,6 +48,12 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
               Matrícula {formatRegistration(invoice.registrationNumber)}, plano {invoice.planName}
               {situation ? `, ${situation}` : ""}
             </p>
+            {/* Sem isto, a busca pela mãe mostraria a criança sem dizer por quê. */}
+            {invoice.foundByGuardians ? (
+              <p className="text-muted-foreground mt-0.5 text-sm wrap-anywhere">
+                {guardiansText(invoice.foundByGuardians)}
+              </p>
+            ) : null}
           </div>
           {/* No celular, a situação fica ao lado do nome; no computador, na última coluna. */}
           <InvoiceStatusBadge status={invoice.displayStatus} className="self-start lg:hidden" />

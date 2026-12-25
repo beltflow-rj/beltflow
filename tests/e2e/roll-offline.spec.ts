@@ -1016,6 +1016,50 @@ test.describe("chamada com o sinal ruim", () => {
     await expect.poll(() => recordedMarks(academy, second.sessionId)).toEqual(everyone("present"));
   });
 
+  test("Marcar todos presentes com a leitura perdida, ou a página recarregada logo depois: quem já estava marcado fica como está, sem pergunta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, sessionId } = await openRoll(page);
+    const all = page.getByRole("button", { name: "Marcar todos presentes" });
+    const asked = page.getByText("Este aluno mudou no sistema");
+    const expected = { ...everyone("present"), Bia: "excused", Caio: "absent" };
+    await markElsewhere(academy, sessionId, "Bia", "excused");
+    await markElsewhere(academy, sessionId, "Caio", "absent");
+    network.set("up", "stuck");
+    await freeze(page);
+    await all.click();
+    await page.clock.runFor(10_100);
+    await page.clock.runFor(3_100);
+    await expect(page.getByText(`8 marcações estão sem confirmação. ${WAITING}`)).toBeVisible();
+    network.set("up");
+    await page.clock.resume();
+    await page.clock.fastForward(NEXT_READ_MS);
+    await expect.poll(recorded).toEqual(expected);
+    // Antes: a Bia e o Caio viravam pergunta, e a frase falava em falta de sinal.
+    await nothingParked(page);
+    await expect(asked).toHaveCount(0);
+    await isPressed(page, "Bia", "Justificada");
+    await isPressed(page, "Caio", "Falta");
+
+    const second = await newRoll();
+    const again = await rollNetwork(page, second.path);
+    await page.goto(second.path);
+    await waitForHydration(all);
+    await markElsewhere(academy, second.sessionId, "Bia", "excused");
+    await markElsewhere(academy, second.sessionId, "Caio", "absent");
+    again.set("up", "stuck");
+    await all.click();
+    await isPressed(page, "Hugo", "Presente");
+    page.on("dialog", (dialog) => void dialog.accept().catch(() => {}));
+    again.set("up");
+    await page.reload();
+    await expect.poll(() => recordedMarks(academy, second.sessionId)).toEqual(expected);
+    await nothingParked(page);
+    await expect(asked).toHaveCount(0);
+    await isPressed(page, "Bia", "Justificada");
+  });
+
   test("Marcar todos presentes numa chamada que outra pessoa acabou de fechar: nada muda sozinho, e um toque troca as faltas", async ({
     page,
   }) => {

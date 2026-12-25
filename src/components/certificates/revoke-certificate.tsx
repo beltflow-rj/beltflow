@@ -3,7 +3,7 @@
 import { Ban } from "lucide-react";
 import { useId, useRef } from "react";
 
-import { SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
 import { Button } from "@/components/ui/button";
@@ -56,18 +56,20 @@ export function RevokeCertificate({
           aria-label={`Cancelar certificado ${label}`}
         >
           {message}
-          <TextareaField
-            id={reasonId}
-            name="reason"
-            label="Motivo do cancelamento"
-            hint={`De ${L.revokeReasonMin} a ${L.revokeReasonMax} caracteres. Não registre dados de saúde.`}
-            minLength={L.revokeReasonMin}
-            maxLength={L.revokeReasonMax}
-            required
-            rows={3}
-            defaultValue={state.status === "error" ? (state.values?.reason ?? "") : ""}
-            errors={state.status === "error" ? state.fieldErrors?.reason : undefined}
-          />
+          <FormFields locked={pending} legend="Cancelamento">
+            <TextareaField
+              id={reasonId}
+              name="reason"
+              label="Motivo do cancelamento"
+              hint={`De ${L.revokeReasonMin} a ${L.revokeReasonMax} caracteres. Não registre dados de saúde.`}
+              minLength={L.revokeReasonMin}
+              maxLength={L.revokeReasonMax}
+              required
+              rows={3}
+              defaultValue={state.status === "error" ? (state.values?.reason ?? "") : ""}
+              errors={state.status === "error" ? state.fieldErrors?.reason : undefined}
+            />
+          </FormFields>
           <p id={descriptionId} className="text-sm">
             O certificado fica riscado, com o motivo, e não vale mais. Depois você pode emitir outro
             para a mesma graduação.

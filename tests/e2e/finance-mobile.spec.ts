@@ -69,7 +69,7 @@ test.describe("Sprint 05 — financeiro no celular (F7)", () => {
     await expectNoHorizontalScroll(page);
 
     // 2. Busca pelo nome (digitar não conta como toque; o botão "Buscar", sim).
-    await page.getByLabel("Buscar aluno pelo nome ou matrícula").fill(name);
+    await page.getByLabel("Buscar pelo aluno, pelo responsável ou pela matrícula").fill(name);
     const searchButton = page.getByRole("button", { name: "Buscar" });
     await expectTapTarget(searchButton);
     await searchButton.click();

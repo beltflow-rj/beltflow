@@ -24,7 +24,7 @@ import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
 
 /** Primeira competência que a tela aceita (a mesma de isCompetence). */
 export const MIN_COMPETENCE = "2000-01-01";
-/** Busca por nome ou matrícula: o mesmo limite da busca de alunos. */
+/** Busca pelo aluno, pelo responsável ou pela matrícula: o mesmo limite da busca de alunos. */
 export const FINANCE_SEARCH_MAX = SEARCH_QUERY_MAX;
 /** Quantos meses para trás o seletor de mês lista (as setas chegam aos mais antigos). */
 export const MONTH_OPTIONS_BACK = 23;

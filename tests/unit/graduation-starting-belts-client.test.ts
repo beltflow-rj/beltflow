@@ -89,6 +89,9 @@ const dom = vi.hoisted(() => {
       page.activeElement = this;
     }
     /** Os dois são para a mensagem de erro, que pode rolar a tela até ela ou até o campo. */
+    getAttribute() {
+      return null;
+    }
     closest(name: string): FakeNode | null {
       return this.nodeName === name.toUpperCase() ? this : (this.parentNode?.closest(name) ?? null);
     }
@@ -111,6 +114,12 @@ const dom = vi.hoisted(() => {
     document: page,
     HTMLIFrameElement: class {},
     HTMLInputElement: FakeNode,
+    // Sem layout, ninguém sabe se a mensagem está à vista (form-seen-here.test.ts).
+    IntersectionObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    getComputedStyle: () => ({ scrollPaddingTop: "auto" }),
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   page.defaultView = Object.assign(globalThis, view);

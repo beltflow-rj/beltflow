@@ -3,6 +3,7 @@
 import { CalendarPlus } from "lucide-react";
 import { type ReactNode, useActionState, useEffect, useRef } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { openSessionAction } from "@/features/attendance/actions";
@@ -34,10 +35,11 @@ type Props = {
  * erro no formulário, e a tela "Chamada" continua. Monte com key = dia mostrado.
  */
 export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint }: Props) {
+  const userId = useOpenedBy();
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
-        () => openSessionAction(slug, prev, formData),
+        () => openSessionAction(slug, userId, prev, formData),
         formValues(formData, [...FIELD_ORDER]),
       ),
     initialActionState,

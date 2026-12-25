@@ -1,5 +1,7 @@
 import { config } from "zod/v4/core";
 
+import { noteNavigation } from "@/lib/answer-limit";
+
 // Sprint 10a (CSP): na primeira montagem de um esquema de objeto, o Zod testa se pode compilar código
 // com `Function("")`. A CSP do app não tem 'unsafe-eval' (src/lib/http/csp.ts), então o navegador
 // barra e registra uma violação, mesmo com o erro tratado pelo Zod. O modo `jitless` (documentado no
@@ -13,3 +15,6 @@ import { config } from "zod/v4/core";
 // nem valida formulário no navegador (login, portal). A configuração mora no objeto global do Zod, e
 // vale para qualquer parte dele que a página carregar depois.
 config({ jitless: true });
+
+/** O Next avisa cada página pedida: quem corta um envio preso não pode desfazer a ida (answer-limit.ts). */
+export const onRouterTransitionStart = (url: string) => noteNavigation(url);

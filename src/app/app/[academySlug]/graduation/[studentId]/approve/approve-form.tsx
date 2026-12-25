@@ -18,6 +18,7 @@ import {
   type ActionState,
   failedReadMessage,
   initialActionState,
+  readAction,
   settledAction,
 } from "@/lib/forms";
 import {
@@ -277,7 +278,7 @@ export function ApproveForm({
     startTransition(async () => {
       let check: DateAnswer;
       try {
-        const answer = await checkDate(date);
+        const answer = await readAction(() => checkDate(date));
         check = answer.ok ? answer : { ok: false, message: DATE_CHECK_FAILED };
       } catch (error) {
         check = { ok: false, message: failedReadMessage(error, DATE_CHECK_FAILED) };

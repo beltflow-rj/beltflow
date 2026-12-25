@@ -3,6 +3,7 @@
 import { HandCoins, Undo2 } from "lucide-react";
 import { type ReactNode, useId, useRef } from "react";
 
+import { useOpenedBy } from "@/components/app/opened-by";
 import {
   PAYMENT_AMOUNT_HINT,
   PAYMENT_DATE_HINT,
@@ -46,7 +47,7 @@ export function RecordPayment({
   today: string;
 }) {
   const [state, formAction, pending, sent] = useAttemptAction(
-    recordPaymentAction.bind(null, slug, invoiceId),
+    recordPaymentAction.bind(null, slug, invoiceId, useOpenedBy()),
     PAYMENT_FIELDS,
   );
   const amountId = `field-pay-amount-${invoiceId}`;
@@ -220,7 +221,7 @@ export function ReversePayment({
   reversed: boolean;
 }) {
   const [state, formAction, pending, sent] = useAttemptAction(
-    reversePaymentAction.bind(null, slug, paymentId),
+    reversePaymentAction.bind(null, slug, paymentId, useOpenedBy()),
     REASON_FIELDS,
   );
   const reasonId = `field-reverse-reason-${paymentId}`;

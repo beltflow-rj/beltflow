@@ -135,24 +135,41 @@ export const isOldDate = (paidOn: string, today: string) =>
 
 // ---------------------------------------------------------------- busca
 
+/** Alguém na lista do Financeiro, com os nomes já em nameKey. */
+type Payer = { registrationNumber: number; student: string; guardians: readonly string[] };
+
 /**
- * A busca da tela, na lista que já veio: todas as palavras no nome do aluno ou no de um mesmo responsável,
- * sem acento, ou o número da matrícula. Vazia, acha todas.
+ * Quem a busca do Financeiro acha: todas as palavras no nome do aluno ou no de um mesmo responsável, sem acento, ou o
+ * número da matrícula. "guardian": só pelo responsável. null: a busca está vazia, e não filtra ninguém.
  */
+export function payerMatcher(
+  query: string,
+): ((payer: Payer) => "student" | "guardian" | null) | null {
+  const key = nameKey(query);
+  if (!key) return null;
+  const number = /^\d{1,6}$/.test(key) ? Number(key) : null;
+  const words = key.split(" ");
+  const has = (name: string) => words.every((word) => name.includes(word));
+  return ({ registrationNumber, student, guardians }) =>
+    registrationNumber === number || has(student)
+      ? "student"
+      : guardians.some(has)
+        ? "guardian"
+        : null;
+}
+
+/** A busca da tela, na lista que já veio (payerMatcher). Vazia, acha todas. */
 export function pendingMatcher(
   invoices: readonly PendingInvoice[],
 ): (query: string) => PendingInvoice[] {
-  const keys = invoices.map((i) => [i.studentName, ...i.guardians].map(nameKey));
+  const payers = invoices.map((i) => ({
+    registrationNumber: i.registrationNumber,
+    student: nameKey(i.studentName),
+    guardians: i.guardians.map(nameKey),
+  }));
   return (query) => {
-    const key = nameKey(query);
-    if (!key) return [...invoices];
-    const number = /^\d{1,6}$/.test(key) ? Number(key) : null;
-    const words = key.split(" ");
-    return invoices.filter(
-      (invoice, i) =>
-        invoice.registrationNumber === number ||
-        keys[i]!.some((name) => words.every((word) => name.includes(word))),
-    );
+    const match = payerMatcher(query);
+    return match ? invoices.filter((_, i) => match(payers[i]!)) : [...invoices];
   };
 }
 
