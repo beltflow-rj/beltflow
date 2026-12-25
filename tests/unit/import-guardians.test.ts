@@ -351,6 +351,26 @@ describe("18 anos ou mais com responsável na planilha", () => {
     expect(check([LIA]).notes(1)).toEqual([]);
   });
 
+  it.each(["-", "x", "XXX", "não tem", "N/A", "Nenhum", "não se aplica", "Sem responsável"])(
+    "%j preenche a célula, e não é ninguém",
+    (nobody) => {
+      expect(
+        check([
+          grown({
+            guardian_full_name: nobody,
+            guardian_email: nobody,
+            guardian_phone: normalizeImportPhone(nobody),
+          }),
+        ]).notes(1),
+      ).toEqual([]);
+    },
+  );
+
+  it("nome curto, ou parecido com um desses, ainda é de alguém", () => {
+    for (const name of ["Jô", "Xavier", "Nenê", "o próprio"])
+      expect(check([grown({ guardian_full_name: name })]).notes(1), name).toEqual([NOTE]);
+  });
+
   it("sai junto com o erro da linha, e não na de quem já está cadastrado", () => {
     const rows = [grown({ guardian_full_name: "Rosa" })];
     expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toEqual([NOTE]);

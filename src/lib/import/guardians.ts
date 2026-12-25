@@ -4,6 +4,7 @@ import {
   type ImportRow,
   isOddPhone,
   listText,
+  normalizeLabel,
   studentKey,
 } from "@/lib/import/students";
 import {
@@ -251,6 +252,19 @@ function lostReason(kept: RowGuardian, { done, lineOf }: NoteOptions): string | 
     : `${out}: vale o responsável da ${line}, sem telefone.`;
 }
 
+/** O que se escreve na coluna do responsável quando não há um. */
+const NOBODY = /^(x+|n ?a|(nenhum|sem|nao (tem|ha|possui|se aplica))( responsavel)?)$/;
+
+/** A linha traz um responsável? Um "-" ou um "não tem" preenche a célula e não é ninguém, nem o parentesco sozinho. */
+function hasGuardian(row: ImportRow): boolean {
+  const name = cell(row.guardian_full_name);
+  return (
+    cell(row.guardian_email).includes("@") ||
+    /\d/.test(cell(row.guardian_phone)) ||
+    (/\p{L}.*\p{L}/su.test(name) && !NOBODY.test(normalizeLabel(name)))
+  );
+}
+
 /** "O telefone do aluno, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira." */
 function oddPhoneText(
   value: ImportRow["phone"],
@@ -278,10 +292,8 @@ export function rowNotes(
   const notes: (string | null)[] = [];
   const kept = guardians.get(rowNumber);
   if (kept) notes.push((personal ? lostText : lostReason)(kept, options));
-  const guardian = [row.guardian_full_name, row.guardian_email, row.guardian_phone];
-  const filled = guardian.some((value) => cell(value) !== "");
   const adult = rowIsMinor(row, today) === false;
-  if (adult && filled)
+  if (adult && hasGuardian(row))
     notes.push(`Tem 18 anos ou mais: o responsável da planilha não ${done ? "entrou" : "entra"}.`);
   const others = shared
     .find(({ rowNumbers }) => rowNumbers.includes(rowNumber))
