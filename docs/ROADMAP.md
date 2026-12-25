@@ -47,7 +47,7 @@ MVP: fluxos essenciais + isolamento. Piloto: autorização de dados, treinamento
 | 11 Cadastro mais rápido (fotos em lote e desfazer importação) | Concluída e integrada em `develop` (PRs #50 e #51, CI verde) | 24/12/2026 | `docs/sprints/SPRINT_11A.md` e `SPRINT_11B.md` |
 | 12 Os números de antes (linha de base informada) | Concluída e integrada em `develop` (PR #53, CI verde) | 24/12/2026 | `docs/sprints/SPRINT_12.md` |
 | 13 Três versões visuais (Claro, Escuro e Azul) | Concluída e integrada em `develop` (PR #57, CI verde) | 24/12/2026 | `docs/sprints/SPRINT_13.md` |
-| 14 Mural de recados | Concluída (PR #59) | 24/12/2026 | `docs/sprints/SPRINT_14.md` |
+| 14 Mural de recados | Concluída e integrada em `develop` (PR #59, CI verde) | 24/12/2026 | `docs/sprints/SPRINT_14.md` |
 | 15 Da primeira chamada à primeira cobrança | Proposta, espera a aprovação do fundador | — | `docs/sprints/SPRINT_15_PLAN.md` |
 | 09b Pagamento online | Depois do piloto | — | `docs/sprints/SPRINT_09_PLAN.md` |
 | 10a Pronto para o piloto | Concluída e integrada em `develop` (PR #19, CI verde) | 21/12/2026 | `docs/sprints/SPRINT_10A.md` |
