@@ -482,6 +482,17 @@ describe("formulário de encerrar", () => {
     expect(html).toMatch(/<input[^>]*name="endsOn"[^>]*value="2026-12-10"/);
     expect(noticeOf(html)).toMatch(/^O mês desse dia é cobrado inteiro; depois dele, o aluno não/);
   });
+
+  it("plano que ainda não começou: nasce com o primeiro dia aceito, e diz como não cobrar nada", () => {
+    opened.current = "end";
+    const html = formOf(render({ current: plan({ startsOn: "2027-01-01" }) }), "Encerrar plano");
+    const input = html.match(/<input[^>]*name="endsOn"[^>]*>/)?.[0];
+    expect(input).toContain('value="2027-01-01"');
+    expect(input).toContain('min="2027-01-01"');
+    expect(text(html)).toContain(
+      "O plano Adulto livre começa em 01/01/2027. O último dia conta. Para não cobrar nada, use “Anular ligação”.",
+    );
+  });
 });
 
 describe("formulário de anulação", () => {

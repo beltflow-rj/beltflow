@@ -8,6 +8,7 @@ import {
   dueDayText,
   endedBySwitch,
   endingPlanText,
+  endPlanForm,
   firstStartDate,
   lastDayHint,
   lastDayLimits,
@@ -667,6 +668,41 @@ describe("endingPlanText: no open plan, but the last one still runs", () => {
     expect(endingPlanText({ ...plan, startsOn: "2027-01-01" }, base)).toContain(
       "O plano Velho vale de 01/01/2027 a 31/01/2027.",
     );
+  });
+});
+
+describe("endPlanForm: the end-plan form", () => {
+  const form = (startsOn: string, billedCompetences: string[] = [], discountKind = "none") =>
+    endPlanForm(
+      { planName: "Adulto", startsOn, billedCompetences, discountKind: discountKind as "none" },
+      TODAY,
+    );
+  const STARTS = "O plano Adulto começa em 01/01/2027. O último dia conta.";
+
+  it("a plan already running: today, unless a later month was billed", () => {
+    expect(form("2026-10-01", ["2026-12-01"])).toEqual({
+      earliest: "2026-12-01",
+      suggested: TODAY,
+      hint: "O plano Adulto começou em 01/10/2026. O último dia conta.",
+    });
+    expect(form(TODAY)).toMatchObject({ earliest: TODAY, suggested: TODAY });
+    expect(form("2026-10-01", ["2026-12-01", "2027-01-01"])).toMatchObject({
+      earliest: "2027-01-01",
+      suggested: "2027-01-01",
+    });
+    // Started on the 10th: the 1st, already billed, is before the plan.
+    expect(form("2026-12-10", ["2026-12-01"]).earliest).toBe("2026-12-10");
+  });
+
+  it("not started yet: its first day, not in the past, and the way to charge nothing", () => {
+    expect(form("2027-01-01")).toEqual({
+      earliest: "2027-01-01",
+      suggested: "2027-01-01",
+      hint: `${STARTS} Para não cobrar nada, use “Anular ligação”.`,
+    });
+    // Already billed, that button is not on the page; and a scholarship charges nothing.
+    expect(form("2027-01-01", ["2027-01-01"]).hint).toBe(STARTS);
+    expect(form("2027-01-01", [], "scholarship").hint).toBe(STARTS);
   });
 });
 

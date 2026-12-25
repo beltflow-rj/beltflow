@@ -411,6 +411,32 @@ export function endingPlanText(
   return `O plano ${plan.planName} vale ${period}. ${after}${fix}`;
 }
 
+/**
+ * O formulário "Encerrar plano": o primeiro dia que o banco aceita (nem antes do início, nem de um mês que
+ * já tem mensalidade), a data com que ele nasce e a dica.
+ */
+export function endPlanForm(
+  plan: {
+    planName: string;
+    startsOn: string;
+    discountKind: DiscountKind;
+    billedCompetences: readonly string[];
+  },
+  today: string,
+): { earliest: string; suggested: string; hint: string } {
+  const lastBilled = plan.billedCompetences.at(-1) ?? "";
+  const earliest = lastBilled > plan.startsOn ? lastBilled : plan.startsOn;
+  const future = plan.startsOn > today;
+  const start = `O plano ${plan.planName} ${future ? "começa" : "começou"} em ${formatDateBR(plan.startsOn)}. O último dia conta.`;
+  // Encerrar cobra ao menos o primeiro mês. Com mensalidade, o botão nem está na ficha.
+  const canVoid = future && !lastBilled && plan.discountKind !== "scholarship";
+  return {
+    earliest,
+    suggested: earliest > today ? earliest : today,
+    hint: canVoid ? `${start} Para não cobrar nada, use “Anular ligação”.` : start,
+  };
+}
+
 /** As mensalidades de uma ligação pelos meses (da mais antiga à mais recente): até três, um por um. */
 function invoicesText(months: readonly string[]): string {
   const names = months.map(formatCompetence);
