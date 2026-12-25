@@ -1,9 +1,12 @@
+import type { ComponentProps } from "react";
+
 import { cn } from "@/lib/utils";
 
 /**
  * Escolha única em pílulas (rádios de verdade, com o grupo nomeado pela legenda): um toque escolhe,
  * as setas do teclado andam entre as opções e o leitor de tela lê "1 de 5". A escolhida fica em
- * azul-marinho, como os filtros.
+ * azul-marinho, como os filtros. Com `hint` nas opções, cada uma diz embaixo o que ela faz. `inputProps` vai para
+ * cada rádio: é por ele que o React Hook Form registra o campo.
  */
 export function ChoicePills<T extends string>({
   name,
@@ -13,14 +16,16 @@ export function ChoicePills<T extends string>({
   errors,
   className,
   legendClassName,
+  inputProps,
 }: {
   name: string;
   legend: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; hint?: string }[];
   defaultValue?: T;
   errors?: string[];
   className?: string;
   legendClassName?: string;
+  inputProps?: ComponentProps<"input">;
 }) {
   const errorId = errors?.length ? `${name}-choice-error` : undefined;
   return (
@@ -38,6 +43,7 @@ export function ChoicePills<T extends string>({
               name={name}
               value={o.value}
               defaultChecked={o.value === defaultValue}
+              {...inputProps}
               className="peer absolute inset-0 size-full cursor-pointer opacity-0"
             />
             <span
@@ -46,9 +52,11 @@ export function ChoicePills<T extends string>({
                 // A última classe: sem ela, o fundo do mouse em cima cobria o azul e o texto sumia.
                 "peer-hover:bg-muted peer-checked:bg-brand peer-checked:ring-brand peer-checked:text-primary-foreground peer-checked:peer-hover:bg-brand",
                 "peer-focus-visible:ring-ring/50 peer-focus-visible:ring-3",
+                o.hint && "flex-col items-start justify-center rounded-2xl py-2",
               )}
             >
               {o.label}
+              {o.hint ? <span className="text-xs font-normal"> {o.hint}</span> : null}
             </span>
           </label>
         ))}

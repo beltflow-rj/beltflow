@@ -16,27 +16,33 @@ export type RepeatedRecords = {
   guardian: string | null;
 };
 
+/** As fichas que a pessoa já viu e confirmou em "Já conferi, pode cadastrar". */
+export function confirmedRecords(formData: FormData): string[] {
+  const key = formData.get("confirmedSame");
+  return typeof key === "string" && key !== "" ? key.split(",") : [];
+}
+
 /**
  * O aviso de cadastro repetido, das duas telas que cadastram aluno à mão ("Novo aluno" e "Virou
  * aluno"): mesmo nome e mesmo nascimento, inclusive arquivado. Avisa e não bloqueia: null quando não
- * há nada parecido ou a pessoa já confirmou estas mesmas fichas. Confirmar por ficha, e não com um
- * "sim", faz o reenvio depois de uma resposta perdida avisar de novo, porque a ficha que o primeiro
- * envio criou ainda não foi vista.
+ * há nada parecido ou a pessoa já confirmou estas fichas. Confirmar por ficha, e não com um "sim": a que
+ * apareceu depois ainda não foi vista, e o aviso volta.
  *
- * `guardian`: o responsável que nasce junto na conversão. Com um e-mail que a academia já tem, o aluno
- * fica ligado à ficha que existe, e o contato do interessado é apagado: o nome e o telefone digitados
- * sumiriam sem ninguém saber.
+ * `student`: null no reenvio, em que a ficha igual é a que a própria pessoa acabou de criar.
+ * `guardian`: o responsável novo que nasce junto. Com um e-mail que a academia já tem, o aluno fica ligado à
+ * ficha que existe: o nome e o telefone digitados sumiriam sem ninguém saber. O caso provável é o pai com o
+ * e-mail da mãe, e o único responsável legal de menor ativo não sai depois.
  */
 export async function repeatedRecordWarning(
   academy: { id: string; slug: string },
   formData: FormData,
   values: Record<string, string>,
-  student: { fullName: string; birthDate: string },
+  student: { fullName: string; birthDate: string } | null,
   guardian: { fullName: string; email: string; phone: string } | null = null,
 ): Promise<ActionState<RepeatedRecords> | null> {
   const found = await loadSection(
     Promise.all([
-      findSameStudents(academy.id, student.fullName, student.birthDate),
+      student ? findSameStudents(academy.id, student.fullName, student.birthDate) : [],
       guardian?.email ? findGuardianByEmail(academy.id, guardian.email) : null,
     ]),
   );
@@ -46,8 +52,8 @@ export async function repeatedRecordWarning(
   const [students, owner] = found.value;
   const lost = guardian && owner ? lostFields(guardian, owner) : [];
   const ids = [...students.map((s) => s.id), ...(owner && lost.length > 0 ? [owner.id] : [])];
-  const key = ids.join(",");
-  if (key === "" || formData.get("confirmedSame") === key) return null;
+  const seen = confirmedRecords(formData);
+  if (ids.every((id) => seen.includes(id))) return null;
 
   return {
     status: "error",
@@ -57,7 +63,7 @@ export async function repeatedRecordWarning(
         : "O responsável já tem ficha na academia. Nada foi salvo ainda: confira abaixo.",
     values,
     data: {
-      key,
+      key: ids.join(","),
       students: students.map((s) => ({
         href: `/app/${academy.slug}/students/${s.id}`,
         name: s.fullName,

@@ -6,35 +6,13 @@ import { flushSync } from "react-dom";
 
 import { FormMessage, focusReply, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
+import { LEGAL_GUARDIAN_LABEL, RelationshipOptions } from "@/components/students/guardian-fields";
 import { Button } from "@/components/ui/button";
 import { updateGuardianLinkAction } from "@/features/students/actions";
 import type { StudentDetail } from "@/lib/data/students";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
-import { type GuardianRelationship, RELATIONSHIP_LABELS } from "@/lib/students/domain";
 
 import { CancelButton } from "./confirm-step";
-
-const RELATIONSHIPS = Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[];
-
-/**
- * Responsável legal é quem decide pelo menor (inclusive sobre a foto e o uso dos dados). No vínculo
- * novo a caixa começa desmarcada: é uma afirmação que a equipe faz de propósito, não um padrão.
- */
-export const LEGAL_GUARDIAN_LABEL =
-  "É responsável legal pelo aluno (pai, mãe ou quem tem a guarda)";
-
-export function RelationshipOptions() {
-  return (
-    <>
-      <option value="">Escolha o parentesco</option>
-      {RELATIONSHIPS.map((r) => (
-        <option key={r} value={r}>
-          {RELATIONSHIP_LABELS[r]}
-        </option>
-      ))}
-    </>
-  );
-}
 
 type Props = {
   slug: string;

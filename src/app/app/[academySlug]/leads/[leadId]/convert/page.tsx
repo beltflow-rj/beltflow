@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { leadDisplayName } from "@/components/leads/lead-card";
 import { canConvert, leadPath } from "@/components/leads/view";
+import { loadEnrollmentSetup } from "@/components/students/enrollment-setup";
 import { StudentForm } from "@/components/students/student-form";
 import { convertLeadAction } from "@/features/leads/actions";
 import { requireAcademy } from "@/lib/data/academies";
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: "Virou aluno" };
 /**
  * "Virou aluno" (plano 4.1): o cadastro de aluno de sempre, já preenchido com o que o interessado
  * deu. Ao salvar, convert_lead_to_student cria o aluno com as regras do create_student e liga o
- * interessado na mesma transação. Para menor, só o primeiro nome da criança vem preenchido, e a
+ * interessado na mesma transação; as turmas e o plano vêm depois. Para menor, só o primeiro nome da criança vem preenchido, e a
  * seção "Responsável" vem com o nome, o telefone e o e-mail do interessado (o contato é dele, não
  * da criança): o aluno, o responsável e o vínculo de responsável legal nascem juntos (000500).
  */
@@ -45,21 +46,26 @@ export default async function ConvertLeadPage({
   if (!canConvert(lead.stage) || lead.anonymizedAt) redirect(back);
 
   const today = todayIn(settings.timezone);
+  const enrollment = await loadEnrollmentSetup(
+    academy.id,
+    membership.role,
+    lead.forMinor ? "child" : "adult",
+  );
   const name = leadDisplayName(lead);
+  const contact = {
+    fullName: lead.fullName ?? "",
+    phone: lead.phone ? formatPhoneBR(lead.phone) : "",
+    email: lead.email ?? "",
+  };
   const defaults = lead.forMinor
-    ? { fullName: lead.participantFirstName ?? "" }
-    : {
-        fullName: lead.fullName ?? "",
-        phone: lead.phone ? formatPhoneBR(lead.phone) : "",
-        email: lead.email ?? "",
-      };
-  const guardian = lead.forMinor
     ? {
-        fullName: lead.fullName ?? "",
-        phone: lead.phone ? formatPhoneBR(lead.phone) : "",
-        email: lead.email ?? "",
+        fullName: lead.participantFirstName ?? "",
+        guardianFullName: contact.fullName,
+        guardianPhone: contact.phone,
+        guardianEmail: contact.email,
+        guardianIsLegal: true,
       }
-    : undefined;
+    : contact;
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -96,16 +102,14 @@ export default async function ConvertLeadPage({
         className="max-w-3xl"
         icon={<UserCheck />}
         title="Dados do aluno"
-        description={`O número de matrícula é gerado automaticamente. Depois de salvar, coloque o aluno numa turma, na ficha dele. ${
-          lead.forMinor ? "A foto também entra lá." : "Responsáveis e foto também entram lá."
-        }`}
+        description="O número de matrícula é gerado automaticamente. A foto entra depois, na ficha do aluno."
       >
         <StudentForm
           mode="create"
           action={convertLeadAction.bind(null, academy.slug, lead.id)}
           today={today}
           defaults={defaults}
-          guardian={guardian}
+          enrollment={enrollment}
           cancelHref={back}
         />
       </SectionCard>

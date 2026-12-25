@@ -15,20 +15,13 @@ import {
   stageArgs,
   stageSchema,
 } from "@/features/leads/form-data";
-import { type RepeatedRecords, repeatedRecordWarning } from "@/features/students/repeated-records";
+import { enrollNewStudent } from "@/features/students/enroll-new-student";
+import type { RepeatedRecords } from "@/features/students/repeated-records";
 import { requireAcademy } from "@/lib/data/academies";
-import { getLead } from "@/lib/data/leads";
-import { getAcademySettings } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
-import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
-import {
-  conversionGuardianSchema,
-  createStudentSchema,
-  ENROLLED_IN_FUTURE_MESSAGE,
-} from "@/lib/validations/students";
 import { uuidSchema } from "@/lib/validations/schemas";
 
 // Ações do CRM de interessados (Sprint 07b). Regra de todas: o slug vem da URL e a academia é
@@ -152,12 +145,10 @@ export async function addLeadEventAction(
 }
 
 /**
- * "Virou aluno" (dono e admin, que também cadastram aluno): o formulário de aluno de sempre
- * (createStudentSchema), já preenchido pela página. convert_lead_to_student cria o aluno com as
- * MESMAS regras do create_student e liga o lead na mesma transação; depois, a ficha do aluno.
- * Lead de criança: a seção "Responsável" (conversionGuardianSchema) vai junto, e o banco cria o
- * responsável e o vínculo na mesma transação, antes de limpar o contato do lead (000500). Aluno
- * parecido com outro da academia: avisa antes, como no cadastro.
+ * "Virou aluno" (dono e admin, que também cadastram aluno): o formulário de "Novo aluno", já preenchido pela página.
+ * convert_lead_to_student cria o aluno com as MESMAS regras do create_student e liga o lead na mesma transação;
+ * no lead de criança, também o responsável e a situação, antes de limpar o contato (000500). Turmas e plano vêm
+ * depois (enrollNewStudent), e a ficha do aluno diz o que entrou.
  */
 export async function convertLeadAction(
   slug: string,
@@ -165,90 +156,17 @@ export async function convertLeadAction(
   _prev: ActionState<never>,
   formData: FormData,
 ): Promise<ActionState<RepeatedRecords | undefined>> {
-  const { academy, membership } = await requireAcademy(slug);
+  const context = await requireAcademy(slug);
+  const { academy, membership } = context;
   const id = readLeadId(leadId);
   if (!id) return { status: "error", message: LEADS_INVALID };
   if (!can.manageLeads(membership.role) || !can.editStudents(membership.role))
     return { status: "error", message: LEADS_FORBIDDEN };
 
-  const values = formValues(formData, [
-    "fullName",
-    "birthDate",
-    "email",
-    "phone",
-    "enrolledOn",
-    "declaredBelt",
-    "declaredDegree",
-    "status",
-    "dataNotice",
-    "guardianFullName",
-    "guardianPhone",
-    "guardianEmail",
-    "guardianRelationship",
-    "guardianIsLegal",
-  ]);
-  // O lead decide se o responsável vem junto (o banco confere de novo: criança sem responsável não
-  // converte; adulto ignora os campos).
-  const lead = await getLead(academy.id, id);
-  if (!lead) return { status: "error", message: LEADS_INVALID };
-  const parsed = createStudentSchema.safeParse(values);
-  const guardian = lead.forMinor ? conversionGuardianSchema.safeParse(values) : null;
-  // Matrícula depois de hoje, no fuso da academia (o schema não sabe que dia é hoje lá).
-  let futureEnrollment = false;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(values.enrolledOn ?? "")) {
-    const { timezone } = await getAcademySettings(academy.id);
-    futureEnrollment = (values.enrolledOn ?? "") > todayIn(timezone);
-  }
-  if (!parsed.success || futureEnrollment || (guardian && !guardian.success)) {
-    const base = parsed.success
-      ? { status: "error" as const, message: "Revise os campos destacados.", values }
-      : validationError(parsed.error, values, ["dataNotice"]);
-    const fieldErrors = {
-      ...base.fieldErrors,
-      ...(guardian && !guardian.success ? validationError(guardian.error, values).fieldErrors : {}),
-    };
-    if (futureEnrollment && !fieldErrors.enrolledOn)
-      fieldErrors.enrolledOn = [ENROLLED_IN_FUTURE_MESSAGE];
-    return { ...base, fieldErrors };
-  }
-  const d = parsed.data;
-  const g = guardian?.success ? guardian.data : null;
-  const repeated = await repeatedRecordWarning(
-    academy,
-    formData,
-    values,
-    d,
-    g && { fullName: g.guardianFullName, email: g.guardianEmail, phone: g.guardianPhone },
-  );
-  if (repeated) return repeated;
-
-  const supabase = await createClient();
-  const { data: studentId, error } = await supabase.rpc("convert_lead_to_student", {
-    p_lead_id: id,
-    p_full_name: d.fullName,
-    p_birth_date: d.birthDate,
-    p_email: d.email,
-    p_phone: d.phone,
-    p_status: d.status,
-    p_enrolled_on: sqlNullable(d.enrolledOn),
-    p_declared_belt: sqlNullable(d.declaredBelt),
-    p_declared_degree: sqlNullable(d.declaredDegree),
-    p_notice_version: DATA_NOTICE_VERSION,
-    ...(g
-      ? {
-          p_guardian_full_name: g.guardianFullName,
-          p_guardian_email: g.guardianEmail,
-          p_guardian_phone: g.guardianPhone,
-          p_guardian_relationship: g.guardianRelationship,
-          p_guardian_is_legal: g.guardianIsLegal,
-        }
-      : {}),
-  });
-  if (error || !studentId) return { status: "error", message: translateDbError(error), values };
-
+  const result = await enrollNewStudent(context, formData, id);
+  if ("state" in result) return result.state;
   revalidateLeads(academy.slug, id);
-  revalidatePath(`/app/${academy.slug}/students`);
-  redirect(`/app/${academy.slug}/students/${studentId}`);
+  redirect(result.href);
 }
 
 /** "Excluir dados deste interessado" (só o dono): apaga o lead e o histórico na hora. */
