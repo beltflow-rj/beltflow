@@ -282,6 +282,42 @@ test.describe("Sprint 05 — planos", () => {
     await expect(page).toHaveURL(/\/finance\/plans\/new$/);
   });
 
+  test("plano recusado: o foco vai para o primeiro campo com erro ou, sem campo, para a mensagem", async ({
+    page,
+  }) => {
+    await loginAs(page, DEMO.financial);
+    await page.goto(`${plansUrl()}/new`);
+    const nameField = page.getByLabel("Nome do plano");
+    const amount = page.getByLabel("Valor mensal (R$)");
+    const save = page.getByRole("button", { name: "Criar plano" });
+    await waitForHydration(save);
+
+    // O botão para durante o envio, e o foco caía no começo da página.
+    await save.press("Enter");
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+    await expect(nameField).toBeFocused();
+
+    // Enter num campo certo: o foco sai dele para o que tem erro.
+    await nameField.fill(`E2E Plano Foco ${letterSuffix()}`);
+    await nameField.press("Enter");
+    await expect(nameField).not.toHaveAttribute("aria-invalid", "true");
+    await expect(amount).toBeFocused();
+
+    // Sem resposta não há campo com erro. A falha espera o navegador tirar o foco do botão parado.
+    await amount.fill("95,50");
+    await page.route(`**${plansUrl()}/new`, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await page.waitForFunction(() => document.activeElement === document.body);
+      await route.abort();
+    });
+    const alert = page.locator("main form").getByRole("alert");
+    for (const attempt of [1, 2]) {
+      await save.press("Enter");
+      await expect(alert, `envio ${attempt}`).toBeFocused();
+      await expect(alert).toContainText("Não recebemos a resposta do servidor.");
+    }
+  });
+
   test("editar o valor não muda mensalidade já gerada; plano com aluno não arquiva; arquiva e desarquiva", async ({
     page,
   }) => {

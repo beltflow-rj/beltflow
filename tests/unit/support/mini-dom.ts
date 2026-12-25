@@ -151,7 +151,9 @@ class E extends N {
       this.all().find((e) =>
         m[2] === undefined
           ? e.hasAttribute(m[1]!)
-          : (e.getAttribute(m[1]!) ?? (m[1] === "name" ? e.name : null)) === m[2],
+          : // O React grava `name` e `type` como propriedade; no navegador, elas viram atributo.
+            (e.getAttribute(m[1]!) ?? (m[1] === "name" || m[1] === "type" ? e[m[1]] : null)) ===
+            m[2],
       ) ?? null
     );
   }

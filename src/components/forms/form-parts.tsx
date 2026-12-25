@@ -61,29 +61,74 @@ export function SubmitButton({
   );
 }
 
+/** Ninguém está com o foco: ele caiu no <body> ou, numa folha, na caixa dela, onde o Radix o segura. */
+function focusIsLost(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || active.getAttribute("role") === "dialog";
+}
+
+/** O primeiro campo com erro do formulário da mensagem ou, se ela mora fora dele (convite), do que está ao lado. */
+function firstInvalid(box: HTMLElement, fieldErrors: ActionState["fieldErrors"]) {
+  const scope = box.closest("form") ?? (fieldErrors ? box.parentNode : null);
+  return scope?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
+}
+
+/** O grupo de opções (ChoicePills) não recebe foco: quem recebe é a primeira. */
+function focusOn(field: HTMLElement) {
+  (field.querySelector<HTMLElement>('[type="radio"]') ?? field).focus();
+}
+
 /**
  * Mensagem geral do formulário. Não usa só cor: tem ícone e texto.
  *
  * O erro sempre fica à vista. Em formulário longo a mensagem mora no topo e o botão, no fim: no
  * celular ela nascia fora da tela, e parecia que o toque não tinha feito nada. A cada erro novo a
  * tela rola até o primeiro campo com erro ou, sem campo, até a mensagem; o que já está à vista não
- * se mexe. O foco é de quem usa `useFormError`.
+ * se mexe.
+ *
+ * O foco vai para o mesmo lugar. O botão para durante o envio (e há formulário que remonta), e o foco
+ * caía no começo da página: quem usa teclado ou leitor de tela perdia o lugar. Quem já foi para outro
+ * ponto da tela não é interrompido. `focus={false}`: quem chama já leva o foco (useFormError).
  */
-export function FormMessage({ state }: { state: ActionState<unknown> }) {
+export function FormMessage({
+  state,
+  focus = true,
+}: {
+  state: ActionState<unknown>;
+  focus?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const { status, message, fieldErrors, values } = state;
   // Pelas partes, e não pelo objeto: há quem monte o estado a cada desenho (`{ ...state, message }`),
   // e a tela pularia para o erro a cada letra digitada. Uma resposta nova traz partes novas.
   useEffect(() => {
     if (status !== "error" || !ref.current) return;
-    const field = ref.current.closest("form")?.querySelector('[aria-invalid="true"]');
+    const field = firstInvalid(ref.current, fieldErrors);
     (field ?? ref.current).scrollIntoView({ block: "nearest" });
-  }, [status, message, fieldErrors, values]);
-  if (status === "idle" || !message) return null;
+    // Quem enviou com Enter continua num campo do formulário: vai para o primeiro com erro.
+    if (focus && field?.closest("form")?.contains(document.activeElement)) focusOn(field);
+  }, [focus, status, message, fieldErrors, values]);
+  // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido volta: o estado
+  // montado a cada desenho não tira ninguém do campo em que está digitando.
+  useEffect(() => {
+    if (!focus || state.status !== "error") return;
+    // Depois dos outros efeitos: quem leva o foco por conta própria já o levou.
+    queueMicrotask(() => {
+      if (!ref.current || !focusIsLost()) return;
+      const field = firstInvalid(ref.current, state.fieldErrors);
+      if (field) focusOn(field);
+      // Sem campo com erro, ou com ele desabilitado ou escondido.
+      if (focusIsLost()) ref.current.focus();
+    });
+  }, [focus, state]);
+  if (status === "idle" || !message)
+    // Erro só no campo (Esqueci minha senha): sem texto, fica a marca do lugar, que leva ao formulário.
+    return status === "error" ? <div ref={ref} hidden /> : null;
   const isError = status === "error";
   return (
     <div
       ref={ref}
+      tabIndex={-1}
       role={isError ? "alert" : "status"}
       className={cn(
         "flex items-start gap-2 rounded-lg border p-3 text-sm",
@@ -124,7 +169,7 @@ export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLEl
     dismiss: () => setDismissed(state),
     message: error ? (
       <div ref={ref} tabIndex={-1} className="rounded-lg">
-        <FormMessage state={error} />
+        <FormMessage state={error} focus={false} />
       </div>
     ) : null,
   };
