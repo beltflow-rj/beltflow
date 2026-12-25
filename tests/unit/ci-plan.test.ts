@@ -112,6 +112,11 @@ describe("que arquivo interessa a cada trabalho", () => {
     // Falhou aqui? Um teste passou a ler este arquivo: ponha a linha dele em AFFECTS (scripts/lib/ci-plan.mjs).
     expect(documents.filter((path) => !affects(job, path))).toEqual([]);
   });
+
+  it("documento não entra na montagem do app: o Tailwind lê só src/", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain('@import "tailwindcss" source("../../src");');
+  });
 });
 
 describe("a tabela de decisões", () => {
