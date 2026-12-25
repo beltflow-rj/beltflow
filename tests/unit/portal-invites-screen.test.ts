@@ -780,7 +780,7 @@ describe("a conferência", () => {
   it("mãe das duas, sem nenhum sobrenome em comum: uma pergunta por criança, e o motivo", async () => {
     await show([unverified("Marta", [child("Lucas Alves"), child("Rafael Nunes")])]);
     expect(person("Marta").textContent).toContain(
-      "As crianças não têm nenhum sobrenome em comum: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+      "As crianças não têm o mesmo sobrenome: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
     );
     expect(controls("Marta")).toEqual([
       "Ficha de Lucas Alves",

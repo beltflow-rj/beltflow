@@ -416,7 +416,8 @@ function PersonCard({
 const ONE_BY_ONE: Record<OneByOneReason, string> = {
   relationship: "O parentesco não é o mesmo com todas as crianças",
   unknown: "O cadastro não diz o parentesco com estas crianças",
-  surname: "As crianças não têm nenhum sobrenome em comum",
+  // "Nenhum sobrenome em comum" seria falso para meio-irmãos com um só no meio (Theo Souza Almeida e Nina Souza Reis).
+  surname: "As crianças não têm o mesmo sobrenome",
 };
 
 const NOT_THEIRS = "Se alguma não for desta pessoa, acerte o responsável na ficha dela.";
