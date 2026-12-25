@@ -1155,9 +1155,9 @@ test("experimentais sem plano: quem são, há quantos dias, e some quem ganha pl
     "Quem veio experimentar não paga mensalidade. Se algum já se matriculou, abra a ficha, mude o status para Ativo e ligue um plano.",
   );
   await expect(card.trial.getByRole("listitem")).toHaveText([
-    `${name("Caio")} há 14 dias`,
-    `${name("Duda")} há 14 dias`,
-    `${name("Bia")} há 1 dia`,
+    `${name("Caio")} entrou há 14 dias`,
+    `${name("Duda")} entrou há 14 dias`,
+    `${name("Bia")} entrou há 1 dia`,
     `${name("Ana")} entrou hoje`,
   ]);
   for (const width of [320, 375, 1280]) {

@@ -71,7 +71,14 @@ export function InvoiceCard({ slug, invoice, monthLabel, canManage, today }: Pro
           </div>
           <div>
             <dt className="text-muted-foreground">Pago</dt>
-            <dd className="font-semibold tabular-nums">{formatBRL(invoice.paidCents)}</dd>
+            <dd className="font-semibold tabular-nums">
+              {formatBRL(invoice.paidCents)}
+              {invoice.status === "paid" && invoice.lastPaidOn ? (
+                <span className="text-muted-foreground block text-xs font-normal">
+                  Paga em {formatDateBR(invoice.lastPaidOn)}
+                </span>
+              ) : null}
+            </dd>
           </div>
           {cancelled ? null : (
             <div>

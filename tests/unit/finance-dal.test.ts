@@ -116,6 +116,7 @@ function invoiceRow(over: Record<string, unknown> = {}) {
     cancelled_at: null,
     students: { full_name: "Ana", registration_number: 3, status: "active", archived_at: null },
     membership_plans: { name: "Adulto" },
+    payments: [],
     ...over,
   };
 }
@@ -213,6 +214,23 @@ describe("listInvoices", () => {
     const q = calls("invoices")[0]?.calls ?? [];
     expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
     expect(q).toContainEqual(["eq", "competence", thisMonth]);
+  });
+
+  it("a data do último pagamento não estornado", async () => {
+    const paid_on = (day: string) => ({ paid_on: day });
+    mocks.results.invoices = {
+      data: [
+        invoiceRow({
+          payments: [paid_on("2026-12-10"), paid_on("2026-12-12"), paid_on("2026-11-30")],
+        }),
+        invoiceRow({ id: "sem" }),
+      ],
+      error: null,
+      count: 2,
+    };
+    const { items } = await dal.listInvoices(ACADEMY);
+    expect(items.map((i) => i.lastPaidOn)).toEqual(["2026-12-12", null]);
+    expect(calls("invoices")[0]?.calls).toContainEqual(["is", "payments.reversed_at", null]);
   });
 
   it("filtro 'overdue': em aberto ou parcial com vencimento antes de hoje", async () => {

@@ -382,7 +382,7 @@ describe("Experimentais sem plano", () => {
     const html = await open({ role });
     const list = group(html, TRIAL)!;
     expect(text(list)).toContain(
-      ` Experimentais sem plano (3) Quem veio experimentar não paga mensalidade. ${next} Duda Antiga há 14 dias Caio Ontem há 1 dia Bia Hoje entrou hoje `,
+      ` Experimentais sem plano (3) Quem veio experimentar não paga mensalidade. ${next} Duda Antiga entrou há 14 dias Caio Ontem entrou há 1 dia Bia Hoje entrou hoje `,
     );
     expect(list).toContain('href="/app/academia-a/students/s3"');
     expect(list).not.toContain("#mensalidades");
@@ -403,7 +403,9 @@ describe("Experimentais sem plano", () => {
     expect(group(html, WITHOUT_PLAN)).toBeNull();
     const [shown, rest] = group(html, TRIAL)!.split("<details");
     expect(names(shown!)).toHaveLength(10);
-    expect(text(rest!)).toContain("Mais 2 alunos Aluno 11 há 10 dias Aluno 12 há 10 dias");
+    expect(text(rest!)).toContain(
+      "Mais 2 alunos Aluno 11 entrou há 10 dias Aluno 12 entrou há 10 dias",
+    );
   });
 
   it("os dias viram à meia-noite da academia, e não à do servidor", async () => {
@@ -411,7 +413,7 @@ describe("Experimentais sem plano", () => {
     // 01/03 às 02:59 e às 03:00 em UTC: 28/02 às 23:59 e 01/03 à meia-noite em São Paulo.
     for (const [now, seen] of [
       ["2027-03-01T02:59:00Z", "entrou hoje"],
-      ["2027-03-01T03:00:00Z", "há 1 dia"],
+      ["2027-03-01T03:00:00Z", "entrou há 1 dia"],
     ] as const) {
       vi.setSystemTime(new Date(now));
       expect(text(group(await open(), TRIAL)!)).toContain(`Bia ${seen}`);
@@ -519,5 +521,37 @@ describe("o mês é o do dia da academia", () => {
     expect(text(await open({ month: "" }))).toContain(`Gerar mensalidades de ${label}`);
     const query = db.calls.find((c) => c.table === "students");
     expect(query?.ops).toContainEqual(["or", filter, { referencedTable: "student_subscriptions" }]);
+  });
+});
+
+describe("a mensalidade na lista do mês", () => {
+  const card = async (over: Row) => {
+    const { InvoiceCard } = await import("@/components/finance/invoices/invoice-card");
+    const { mapInvoiceRow } = await import("@/lib/data/finance");
+    const invoice = mapInvoiceRow(
+      {
+        ...{ id: "i1", student_id: "s1", plan_id: "p1", competence: "2026-12-01" },
+        ...{ due_on: "2026-12-10", base_amount_cents: 18000, discount_cents: 0 },
+        ...{ amount_cents: 18000, paid_cents: 18000, status: "paid" },
+        ...{ cancel_reason: null, cancelled_at: null, membership_plans: { name: "Adulto" } },
+        students: {
+          ...{ full_name: "Ana", registration_number: 1, status: "active", archived_at: null },
+        },
+        payments: [{ paid_on: "2026-12-10" }, { paid_on: "2026-12-05" }],
+        ...over,
+      },
+      "2026-12-25",
+    );
+    return renderToStaticMarkup(
+      createElement(InvoiceCard, {
+        ...{ slug: "academia-a", invoice, monthLabel: "dezembro de 2026" },
+        ...{ canManage: false, today: "2026-12-25" },
+      }),
+    );
+  };
+
+  it("paga diz o dia; parcial, não", async () => {
+    expect(await card({})).toContain("Paga em 10/12/2026");
+    expect(await card({ status: "partial", paid_cents: 5000 })).not.toContain("Paga em");
   });
 });

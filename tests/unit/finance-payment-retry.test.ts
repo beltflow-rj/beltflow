@@ -494,7 +494,7 @@ describe("Gerar mensalidades", () => {
     reads("Ativos sem plano (1)") &&
     reads(noPlan.name) &&
     reads("Experimentais sem plano (1)") &&
-    reads(`${trial.name} há 14 dias`);
+    reads(`${trial.name} entrou há 14 dias`);
 
   it("a confirmação do mês diz quantas e quanto; a de Gerar de novo soma as duas partes", async () => {
     await generate({ toCreate: 104, totalCents: 1560000, cancelled: [cancelled] });

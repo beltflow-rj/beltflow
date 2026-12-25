@@ -277,9 +277,9 @@ describe("textos", () => {
     );
     expect([0, 1, 2, 14].map(trialDaysText)).toEqual([
       "entrou hoje",
-      "há 1 dia",
-      "há 2 dias",
-      "há 14 dias",
+      "entrou há 1 dia",
+      "entrou há 2 dias",
+      "entrou há 14 dias",
     ]);
   });
 

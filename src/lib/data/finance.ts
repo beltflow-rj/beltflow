@@ -184,6 +184,8 @@ export type InvoiceListItem = {
   overdue: boolean;
   cancelReason: string | null;
   cancelledAt: string | null;
+  /** Dia do último pagamento não estornado; null sem nenhum. */
+  lastPaidOn: string | null;
 };
 
 export type InvoiceListQuery = {
@@ -202,7 +204,7 @@ export type InvoiceList = {
 };
 
 const INVOICE_COLUMNS =
-  "id, student_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, students!inner(full_name, registration_number, status, archived_at), membership_plans!inner(name)";
+  "id, student_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, students!inner(full_name, registration_number, status, archived_at), membership_plans!inner(name), payments(paid_on)";
 
 type InvoiceDbRow = {
   id: string;
@@ -224,6 +226,8 @@ type InvoiceDbRow = {
     archived_at: string | null;
   };
   membership_plans: { name: string };
+  /** Só os não estornados. */
+  payments: { paid_on: string }[];
 };
 
 /** Linha do banco → item da lista (exportada para os testes). */
@@ -249,6 +253,10 @@ export function mapInvoiceRow(r: InvoiceDbRow, today: string): InvoiceListItem {
     overdue: isOverdue(r.status, r.due_on, today),
     cancelReason: r.cancel_reason,
     cancelledAt: r.cancelled_at,
+    lastPaidOn: r.payments.reduce<string | null>(
+      (last, p) => (last !== null && last > p.paid_on ? last : p.paid_on),
+      null,
+    ),
   };
 }
 
@@ -275,7 +283,8 @@ export async function listInvoices(
       .from("invoices")
       .select(INVOICE_COLUMNS, { count: "exact" })
       .eq("academy_id", academyId)
-      .eq("competence", competence);
+      .eq("competence", competence)
+      .is("payments.reversed_at", null);
     switch (filter) {
       case "pending":
         q = q.in("status", ["open", "partial"]);
@@ -570,7 +579,7 @@ export type StudentPayment = {
 
 export type StudentInvoice = Omit<
   InvoiceListItem,
-  "studentName" | "registrationNumber" | "studentStatus" | "studentArchived"
+  "studentName" | "registrationNumber" | "studentStatus" | "studentArchived" | "lastPaidOn"
 > & {
   /** A ligação com o plano que gerou a mensalidade. */
   subscriptionId: string;
@@ -753,7 +762,7 @@ export async function getStudentFinance(
   };
   const invoiceRows = (invoices.data ?? []) as unknown as (Omit<
     InvoiceDbRow,
-    "student_id" | "students"
+    "student_id" | "students" | "payments"
   > & { subscription_id: string; generated_at: string; payments: PaymentDbRow[] | null })[];
   const names = await profileNames([
     ...subs.map((s) => s.voided_by),
