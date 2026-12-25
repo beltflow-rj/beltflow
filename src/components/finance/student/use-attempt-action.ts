@@ -16,11 +16,14 @@ export type AttemptState<T> = ActionState<T> & { attempt: number };
  *
  * O quarto valor é o que está no ar agora (`fields`), ou null: fechado e aberto de novo no meio do envio, o formulário
  * mostra o que foi enviado, e não o valor sugerido ao lado de "Registrando…".
+ *
+ * `limitMs: null`: a ação já tem o próprio limite e a própria frase (o cadastro do aluno). Com os dois, vence este, que
+ * começa antes, e a frase dela não aparecia.
  */
 export function useAttemptAction<T>(
   action: (prev: ActionState<T>, formData: FormData) => Promise<ActionState<T>>,
   fields: readonly string[],
-  { limitMs = ANSWER_LIMIT_MS } = {},
+  { limitMs = ANSWER_LIMIT_MS }: { limitMs?: number | null } = {},
 ) {
   const [sent, setSent] = useOptimistic<Record<string, string> | null>(null);
   const [state, formAction, pending] = useActionState<AttemptState<T>, FormData>(
@@ -29,7 +32,7 @@ export function useAttemptAction<T>(
       setSent(values);
       return {
         ...(await settleFormAction(() => action(prev, formData), values, {
-          limitMs: limitMs + uploadMs(formData),
+          limitMs: limitMs === null ? null : limitMs + uploadMs(formData),
         })),
         attempt: prev.attempt + 1,
       };

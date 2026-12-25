@@ -97,7 +97,7 @@ export function eventText(event: AlertHistoryEntry): string {
     case "snooze":
       return event.snoozedUntil
         ? `Lembrar em ${formatDateBR(event.snoozedUntil)}.`
-        : "Silenciado por uns dias.";
+        : "Lembrar depois.";
     case "dismiss": {
       const reason = labelOf(DISMISS_REASON_LABELS, event.reason);
       return reason ? `Dispensado: ${reason}.` : "Dispensado.";

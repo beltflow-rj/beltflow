@@ -1,13 +1,14 @@
 import { competenceOf } from "@/lib/finance/domain";
 
 import { loginAs } from "./finance-helpers";
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Locator, type Page, test } from "./fixtures";
 import {
   expectNoHorizontalScroll,
   PASSWORD,
   supabaseAs,
   todayInAcademy,
   uniqueSuffix,
+  waitForHydration,
 } from "./helpers";
 import { createPilotAcademy } from "./pilot-helpers";
 import { psql } from "./site-helpers";
@@ -75,6 +76,9 @@ test("quinhentos alunos: a mensalidade aparece pelo nome da mãe, do pai e do al
     await search.fill(query);
     const started = Date.now();
     await submit.click();
+    // A lista de antes também podia ter uma linha: o endereço muda junto com a nova. waitForURL, e não expect: com 500
+    // linhas na tela, o expect que espera segurava o Safari de teste por segundos, e a conta era dele.
+    await page.waitForURL((url) => url.searchParams.get("q") === query);
     await expect(rows(page)).toHaveCount(1);
     const took = Date.now() - started;
     test.info().annotations.push({ type: "tempo", description: `${query}: ${took} ms` });
@@ -96,6 +100,7 @@ test("quinhentos alunos: a mensalidade aparece pelo nome da mãe, do pai e do al
   await expect(rows(page)).not.toContainText("Responsáveis");
   await search.fill("0007");
   await submit.click();
+  await expect(page).toHaveURL(/q=0007/);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText("Theo Martins");
 
@@ -103,4 +108,76 @@ test("quinhentos alunos: a mensalidade aparece pelo nome da mãe, do pai e do al
   const mine = await supabaseAs(academy.ownerEmail, PASSWORD);
   const { data } = await mine.from("guardians").select("id").eq("academy_id", other.academyId);
   expect(data).toEqual([]);
+});
+
+/** A primeira linha da lista está à vista, abaixo do cabeçalho preso do celular, e o campo da busca também. */
+async function expectResultInView(page: Page, first: Locator) {
+  await expect
+    .poll(
+      async () => {
+        const [row, field] = [await first.boundingBox(), await searchField(page).boundingBox()];
+        const height = page.viewportSize()!.height;
+        const top = page.viewportSize()!.width < 1024 ? 64 : 0;
+        return !!row && !!field && row.y >= top && row.y + 60 <= height && field.y >= top;
+      },
+      { message: "o resultado ficou fora da tela" },
+    )
+    .toBe(true);
+}
+const searchField = (page: Page) =>
+  page.getByLabel("Buscar pelo aluno, pelo responsável ou pela matrícula");
+
+test("buscar, filtrar, limpar e voltar deixam a pessoa na lista, com o resultado à vista", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
+  const academy = await academyWith(uniqueSuffix(), 12);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const search = searchField(page);
+  const submit = page.getByRole("button", { name: "Buscar" });
+  const filters = page.getByRole("navigation", { name: "Filtrar por situação" });
+  const said = page.locator("[data-list-status]");
+  const list = page.getByRole("region", { name: /^Mensalidades de / });
+
+  for (const via of ["botão", "Enter"] as const) {
+    await page.goto(`/app/${academy.slug}/finance`);
+    await waitForHydration(submit);
+    await search.scrollIntoViewIfNeeded();
+    await search.fill("beto lima");
+    if (via === "botão") await submit.click();
+    else await search.press("Enter");
+    await expect(page, via).toHaveURL(/q=beto/);
+    await expect(rows(page)).toHaveCount(1);
+    await expectResultInView(page, rows(page).first());
+    // O teclado continua de onde estava, e o leitor de tela ouve o que achou.
+    if (via === "Enter") await expect(search).toBeFocused();
+    await expect(said).toHaveAttribute("aria-live", "polite");
+    await expect(said).toHaveText("Todas, busca por beto lima: 1 mensalidade");
+  }
+
+  // O botão voltar: a lista e o campo de antes. E avançar.
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(12);
+  await expect(search).toHaveValue("");
+  await page.goForward();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(search).toHaveValue("beto lima");
+
+  // Limpar tira o link que tinha o foco: ele vai para o título da lista, e não para o começo da página.
+  await page.getByRole("link", { name: "Limpar filtros" }).click();
+  await expect(rows(page)).toHaveCount(12);
+  await expect(search).toHaveValue("");
+  await expectResultInView(page, rows(page).first());
+  await expect(list.getByRole("heading", { level: 2 })).toBeFocused();
+
+  // Os filtros, com resultado e sem.
+  await filters.getByRole("link", { name: /^A receber/ }).click();
+  await expect(page).toHaveURL(/status=pending/);
+  await expect(said).toHaveText("A receber: 12 mensalidades");
+  await expectResultInView(page, rows(page).first());
+  await filters.getByRole("link", { name: /^Pagas/ }).click();
+  await expect(said).toHaveText("Pagas: 0 mensalidades");
+  await expect(list.locator("[data-list-result]")).toBeInViewport({ ratio: 1 });
+  await expectNoHorizontalScroll(page);
 });

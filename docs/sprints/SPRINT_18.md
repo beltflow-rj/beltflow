@@ -11,6 +11,10 @@
 - **A tela não prende.** Sem resposta em 30 segundos, o formulário volta com o que foi digitado, e o menu funciona. A página pedida pelo menu que não chega tem o mesmo prazo.
 - **Cada um com a sua conta.** A chamada inteira e as gravações do Financeiro são recusadas se outra pessoa entrou no aparelho depois de a aba ser aberta. O que ficou parado não some.
 - **O Financeiro acha pelo responsável,** e a linha diz quem ele é.
+- **Buscar e filtrar no Financeiro** troca só a lista, sem jogar a página para o topo.
+- **Com aula hoje,** o destaque e a agenda vêm antes de Primeiros passos.
+- **Aluno novo sem resposta:** a tela diz por que os campos ficam parados, e o Cancelar volta a funcionar.
+- **Pagou outro valor** abre a ficha já em Mensalidades, também para o dono. **Entrar de novo** volta com a busca aplicada.
 - **Academia suspensa:** a chamada fica só para ver, em vez de deixar marcar e recusar depois.
 - **Marcar todos presentes** não pergunta mais de quem já estava marcado.
 - **`npm run cloud:weekly`:** a cópia de segurança da semana num comando só, que sai da conta sempre, testa a cópia e oferece apagar as que vencem.

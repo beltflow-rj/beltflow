@@ -1,6 +1,6 @@
 import { alertCard, chooseFromMore, clickOpenWhatsApp } from "./actions-helpers";
 import { reactivateIfSuspended } from "./billing-helpers";
-import { expect, test } from "./fixtures";
+import { expect, type Locator, test } from "./fixtures";
 import {
   addDaysIso,
   expectNoHorizontalScroll,
@@ -128,6 +128,11 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   await expect(alertCard(page, ana)).toContainText(`Lembrar em ${ddmm(7)}`);
   await expect(alertCard(page, bruno)).toContainText(`Lembrar em ${ddmm(3)}`);
   await expect(page.getByText("Mandou a mensagem?")).toHaveCount(0);
+  // A página do aviso usa o mesmo nome da lista.
+  await page.goto(`/app/${a.slug}/actions/${ana}`);
+  await expect(page.getByText("Situação: Lembrar depois.")).toBeVisible();
+  await expect(page.getByText(/Silenciado/)).toHaveCount(0);
+  await page.goBack();
   await expect(alertCard(page, caio)).toHaveCount(0);
 
   // Outro contato num aviso guardado por mais tempo: a data dele fica.
@@ -187,7 +192,12 @@ test("com nome de turma comprido e a faixa da assinatura no alto, Abrir chamada 
   );
   await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
   await expect(page.locator("[data-billing-banner]")).toBeVisible();
-  await expectOnFirstScreen(page, highlight(page).getByRole("button", { name: /^Abrir chamada/ }));
+  // Uma linha de sobra: noutro sistema as letras são um pouco mais largas, e a saudação quebra.
+  await expectOnFirstScreen(
+    page,
+    highlight(page).getByRole("button", { name: /^Abrir chamada/ }),
+    24,
+  );
   await expectNoHorizontalScroll(page);
 });
 
@@ -389,4 +399,36 @@ test("academia suspensa: a chamada não toma a frente, e ninguém é mandado com
   } finally {
     await reactivateIfSuspended(a.academyId);
   }
+});
+
+test("com aula hoje, o destaque e a agenda vêm antes de Primeiros passos; sem aula, depois", async ({
+  page,
+}) => {
+  const id = uniqueSuffix();
+  const [a, b] = [await createRollAcademy(id), await createRollAcademy(`${id}b`)];
+  // Fora da hora da aula (na hora, a chamada já vinha primeiro).
+  await gridClass(a, `Adulto ${id}`, { 0: timeIn(180) ?? "00:10" });
+  const steps = page.getByRole("region", { name: "Primeiros passos" });
+  const agenda = page.getByRole("heading", { name: "Agenda de hoje" });
+  const top = async (target: Locator) => (await target.boundingBox())!.y;
+
+  await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
+  await expect(steps).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await top(highlight(page))).toBeLessThan(page.viewportSize()!.height / 2);
+  expect(await top(agenda)).toBeLessThan(await top(steps));
+  // A ordem do teclado e do leitor de tela é a do documento, a mesma da tela.
+  const agendaFirst = (el: Element) =>
+    Boolean(
+      el.compareDocumentPosition(document.querySelector("[data-onboarding]")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  expect(await agenda.evaluate(agendaFirst)).toBe(true);
+  await expectNoHorizontalScroll(page);
+
+  await page.context().clearCookies();
+  await signIn(page, b.ownerEmail, PASSWORD, { next: `/app/${b.slug}` });
+  await expect(steps).toBeVisible();
+  expect(await top(steps)).toBeLessThan(await top(highlight(page)));
+  expect(await agenda.evaluate(agendaFirst)).toBe(false);
 });

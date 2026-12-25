@@ -37,6 +37,7 @@ import {
   EnrollmentReceipt,
   ExperimentalNotice,
 } from "@/components/students/enrollment-notices";
+import { RecordAnchor } from "@/components/students/record-anchor";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -933,6 +934,7 @@ export default async function StudentPage({
           </SectionCard>
         </div>
       </div>
+      <RecordAnchor />
     </div>
   );
 }
