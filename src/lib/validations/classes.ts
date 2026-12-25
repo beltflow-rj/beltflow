@@ -297,14 +297,25 @@ export const openSessionSchema = z
 
 export type OpenSessionData = z.output<typeof openSessionSchema>;
 
-/** Cancelar a aula (cancel_session): motivo obrigatório (CHECK class_sessions_cancel_reason_length). */
+/** Motivo obrigatório do cancelamento (CHECK class_sessions_cancel_reason_length). */
+const cancelReason = z
+  .string({ error: "Informe o motivo do cancelamento." })
+  .trim()
+  .min(L.cancelReasonMin, { error: dbMessage("reason_required") })
+  .max(L.cancelReasonMax, { error: `Motivo muito longo (até ${L.cancelReasonMax} caracteres).` });
+
+/** Cancelar a aula (cancel_session). */
 export const cancelSessionSchema = z.object({
   sessionId: uuid("Aula inválida."),
-  reason: z
-    .string({ error: "Informe o motivo do cancelamento." })
-    .trim()
-    .min(L.cancelReasonMin, { error: dbMessage("reason_required") })
-    .max(L.cancelReasonMax, { error: `Motivo muito longo (até ${L.cancelReasonMax} caracteres).` }),
+  reason: cancelReason,
+});
+
+/** "Não houve aula" num horário da grade sem chamada: open_session e, logo depois, cancel_session. */
+export const skipMissedRollSchema = z.object({
+  classId: classIdSchema,
+  scheduleId: uuid("Horário da grade inválido."),
+  sessionDate,
+  reason: cancelReason,
 });
 
 /** Trocar o professor da aula (set_session_instructor). Vazio tira o professor (null). */

@@ -249,6 +249,33 @@ export function mergeDaySlots(input: {
   );
 }
 
+/** Quantos dias para trás a lista "Aulas sem chamada" olha, sem contar hoje. */
+export const MISSED_ROLLS_DAYS = 7;
+
+/**
+ * Aulas da grade em que ninguém abriu a chamada, de `from` a `to` (inclusive), da mais recente para a mais
+ * antiga: as "Não aberta" que mergeDaySlots daria em cada dia, com uma leitura só da grade e das aulas.
+ */
+export function missedRollSlots(input: {
+  from: string;
+  to: string;
+  timeZone: string;
+  sessions: readonly DaySessionInput[];
+  schedules: readonly DayScheduleInput[];
+}): MergedSlot[] {
+  const { from, to, ...day } = input;
+  const slots: MergedSlot[] = [];
+  for (let isoDate = from; isoDate <= to; isoDate = addDaysIso(isoDate, 1)) {
+    slots.push(...mergeDaySlots({ ...day, isoDate }).filter((slot) => slot.session === null));
+  }
+  return slots.sort(
+    (a, b) =>
+      Date.parse(b.startsAt) - Date.parse(a.startsAt) ||
+      byName(a.className, b.className) ||
+      a.key.localeCompare(b.key),
+  );
+}
+
 /** Por que um dia ficou sem nenhuma aula (texto da tela vazia da "Chamada"). */
 export type EmptyDayReason =
   /** Nenhum horário ativo de turma não arquivada cai neste dia da semana. */

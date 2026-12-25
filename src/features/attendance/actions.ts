@@ -6,7 +6,12 @@ import { z } from "zod";
 
 import { todayIn } from "@/lib/classes/domain";
 import { attendancePath, classPath, homePath, ROUTE_FILES, rollPath } from "@/lib/classes/paths";
-import { FORBIDDEN, inScope, recordAttendance } from "@/features/attendance/record-attendance";
+import {
+  FORBIDDEN,
+  inScope,
+  NOT_FOUND,
+  recordAttendance,
+} from "@/features/attendance/record-attendance";
 import { openSessionArgs } from "@/lib/classes/payloads";
 import type {
   AttendanceEntryInput,
@@ -17,17 +22,23 @@ import type {
 import { searchQuerySchema } from "@/lib/classes/search";
 import { ATTENDANCE_LOOKBACK_DAYS, isAttendanceDateAllowed } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
-import { searchDropInCandidates } from "@/lib/data/attendance";
+import {
+  getScheduledSlot,
+  type ScheduledSlot,
+  searchDropInCandidates,
+} from "@/lib/data/attendance";
 import { classExists, sessionExists } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { dbErrorKey, translateDbError } from "@/lib/errors";
+import { dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
+import { formatDateBR } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import {
   cancelSessionSchema,
   openSessionSchema,
   sessionInstructorSchema,
+  skipMissedRollSchema,
 } from "@/lib/validations/classes";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -199,6 +210,79 @@ export async function cancelSessionAction(
 
   revalidateSessionViews(academy.slug, parsed.data.sessionId);
   return { status: "success", message: "Aula cancelada." };
+}
+
+const ALREADY_OPENED = "Alguém já abriu a chamada desta aula. Recarregue a página para ver.";
+const LEFT_OPEN =
+  "A aula foi aberta, mas o cancelamento não foi salvo. Ela está em Chamadas em aberto: entre nela e toque em Cancelar aula.";
+
+/**
+ * "Não houve aula" num horário da grade sem chamada: abre a aula e a cancela com o motivo (open_session e
+ * cancel_session). Campos do FormData: classId, scheduleId, sessionDate (de hoje − 30 até ontem) e reason. Com a
+ * aula já aberta ou fechada por alguém, recusa: open_session devolveria essa mesma aula, e o cancelamento cairia
+ * nela. Já cancelada é sucesso. São duas gravações: se só a primeira valer, a resposta diz onde a aula ficou.
+ */
+export async function skipMissedRollAction(
+  slug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { academy, membership } = await requireAcademy(slug);
+  if (!can.takeAttendance(membership.role)) return { status: "error", message: FORBIDDEN };
+  const values = formValues(formData, ["classId", "scheduleId", "sessionDate", "reason"]);
+  const parsed = skipMissedRollSchema.safeParse(values);
+  if (!parsed.success) {
+    const state = validationError(parsed.error, values);
+    // Só o motivo tem campo na tela: o erro de um campo oculto vai na mensagem.
+    if (state.fieldErrors?.reason) return state;
+    return { ...state, message: parsed.error.issues[0]?.message ?? state.message };
+  }
+  const { reason, ...slot } = parsed.data;
+
+  const { timezone } = await getAcademySettings(academy.id);
+  const today = todayIn(timezone);
+  if (slot.sessionDate >= today || !isAttendanceDateAllowed(slot.sessionDate, today)) {
+    const message = `Escolha uma data dos últimos ${ATTENDANCE_LOOKBACK_DAYS} dias, antes de hoje.`;
+    return { status: "error", message, values };
+  }
+
+  let scheduled: ScheduledSlot | null;
+  try {
+    scheduled = await getScheduledSlot(academy.id, slot);
+  } catch {
+    return { status: "error", message: GENERIC_ERROR, values };
+  }
+  if (!scheduled) return { status: "error", message: NOT_FOUND, values };
+  const { className, session } = scheduled;
+  if (session && session.status !== "cancelled") {
+    return { status: "error", message: ALREADY_OPENED, values };
+  }
+  const done: ActionState = {
+    status: "success",
+    message: `Registrado: não houve aula de ${className} em ${formatDateBR(slot.sessionDate)}. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.`,
+  };
+  if (session) {
+    revalidateSessionViews(academy.slug, session.id);
+    return done;
+  }
+
+  const supabase = await createClient();
+  const { data: sessionId, error: openError } = await supabase.rpc(
+    "open_session",
+    openSessionArgs({ ...slot, startTime: null, durationMinutes: null }),
+  );
+  if (openError || !sessionId) {
+    return { status: "error", message: translateDbError(openError), values };
+  }
+  const { error } = await supabase.rpc("cancel_session", {
+    p_session_id: sessionId,
+    p_reason: reason,
+  });
+  revalidateSessionViews(academy.slug, sessionId);
+  if (!error) return done;
+  // Alguém marcou ou fechou entre a conferência e o cancelamento.
+  const taken = STALE_ROLL_KEYS.includes(dbErrorKey(error) ?? "");
+  return { status: "error", message: taken ? ALREADY_OPENED : LEFT_OPEN, values };
 }
 
 /**

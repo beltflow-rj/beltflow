@@ -1,0 +1,152 @@
+import { expect } from "@playwright/test";
+
+import { type BillingAcademy, confirmedAccount } from "./billing-helpers";
+import type { Client } from "./certificates-helpers";
+import { addDaysIso, PASSWORD, supabaseAs, todayInAcademy, weekdayOfIso } from "./helpers";
+import { createPilotAcademy } from "./pilot-helpers";
+import { psql } from "./site-helpers";
+
+// Sprint 15, parte A — apoio do E2E das aulas sem chamada (missed-rolls.spec.ts). Academia descartável, com a grade e
+// as aulas dela. O banco carimba a criação com "agora", e o teste precisa do que já passou: as datas de criação recuam
+// pelo psql, sempre só nas linhas da academia criada aqui. A Academia Demo fica de fora.
+
+const none = null as unknown as string;
+const noNumber = null as unknown as number;
+
+export const attendanceUrl = (slug: string) => `/app/${slug}/attendance`;
+/** O dia (AAAA-MM-DD) de `ago` dias atrás na academia. */
+export const daysAgo = (ago: number) => addDaysIso(todayInAcademy(), -ago);
+
+export type RollAcademy = BillingAcademy & { owner: Client };
+/** Turma da grade; `schedules` traz o id do horário de cada dia, contado para trás a partir de hoje. */
+export type GridClass = { id: string; name: string; schedules: Record<number, string> };
+
+function ok<T>({ data, error }: { data: T; error: { message: string } | null }): NonNullable<T> {
+  expect(error, error?.message).toBeNull();
+  return data!;
+}
+
+export async function createRollAcademy(id: string): Promise<RollAcademy> {
+  const academy = await createPilotAcademy(id);
+  return { ...academy, owner: await supabaseAs(academy.ownerEmail, PASSWORD) };
+}
+
+/** Uma conta da equipe, convidada pelo dono. Devolve o e-mail. */
+export async function addMember(
+  { owner, academyId, slug }: RollAcademy,
+  role: "instructor" | "financial",
+): Promise<string> {
+  const email = `${role}-${slug}@beltflow.test`;
+  const invite = ok(
+    await owner.rpc("create_invitation", { p_academy_id: academyId, p_email: email, p_role: role }),
+  );
+  await confirmedAccount(email, `Equipe ${role} (fictícia)`);
+  const member = await supabaseAs(email, PASSWORD);
+  ok(await member.rpc("accept_invitation", { p_token: invite }));
+  return email;
+}
+
+/**
+ * Turma com uma aula de 1 hora em cada dia pedido (`{ 1: "07:00" }`: ontem às 07:00), como se a grade existisse há 60
+ * dias. No máximo 7 dias seguidos: a grade é da semana.
+ */
+export async function gridClass(
+  { owner, academyId }: RollAcademy,
+  name: string,
+  days: Record<number, string>,
+  instructorName?: string,
+): Promise<GridClass> {
+  const weekday = (ago: string) => weekdayOfIso(daysAgo(Number(ago)));
+  const instructorId = instructorName
+    ? ok(
+        await owner.rpc("save_instructor", {
+          p_academy_id: academyId,
+          p_instructor_id: none,
+          p_membership_id: none,
+          p_full_name: instructorName,
+          p_belt: "black",
+          p_degree: 0,
+          p_active: true,
+        }),
+      )
+    : none;
+  const id = ok(
+    await owner.rpc("save_class", {
+      p_academy_id: academyId,
+      p_class_id: none,
+      p_name: name,
+      p_audience: "all",
+      p_min_age: noNumber,
+      p_max_age: noNumber,
+      p_default_instructor_id: instructorId,
+      p_capacity: noNumber,
+      p_schedules: Object.entries(days).map(([ago, startsAt]) => ({
+        weekday: weekday(ago),
+        starts_at: startsAt,
+        duration_minutes: 60,
+      })),
+    }),
+  );
+  psql(
+    `update public.class_schedules set created_at = now() - interval '60 days'
+      where class_id = '${id}' and academy_id = '${academyId}'`,
+  );
+  const rows = ok(await owner.from("class_schedules").select("id, weekday").eq("class_id", id));
+  const schedules = Object.fromEntries(
+    Object.keys(days).map((ago) => [ago, rows.find((r) => r.weekday === weekday(ago))!.id]),
+  );
+  return { id, name, schedules };
+}
+
+/** Abre pela API, como o app, a chamada de um horário da grade. Devolve o id da aula. */
+export async function openRoll(client: Client, grid: GridClass, ago: number): Promise<string> {
+  return ok(
+    await client.rpc("open_session", {
+      p_class_id: grid.id,
+      p_schedule_id: grid.schedules[ago]!,
+      p_session_date: daysAgo(ago),
+      p_start_time: none,
+      p_duration_minutes: noNumber,
+    }),
+  );
+}
+
+/** Registra agora, e fecha, uma aula extra de 20 dias atrás. Devolve o id. */
+export async function recordOldExtra({ owner }: RollAcademy, grid: GridClass): Promise<string> {
+  const id = ok(
+    await owner.rpc("open_session", {
+      p_class_id: grid.id,
+      p_schedule_id: none,
+      p_session_date: daysAgo(20),
+      p_start_time: "05:00",
+      p_duration_minutes: 30,
+    }),
+  );
+  const { error } = await owner.rpc("close_session", { p_session_id: id });
+  expect(error, error?.message).toBeNull();
+  return id;
+}
+
+/** Como se a chamada tivesse sido aberta há 30 dias, e não agora. */
+export function openedLongAgo({ academyId }: RollAcademy, sessionId: string) {
+  psql(
+    `update public.class_sessions set created_at = now() - interval '30 days'
+      where id = '${sessionId}' and academy_id = '${academyId}'`,
+  );
+}
+
+/** A academia já usa o app há um mês: as aulas sem chamada dos últimos 7 dias contam. */
+export async function startedLongAgo(academy: RollAcademy, grid: GridClass) {
+  openedLongAgo(academy, await recordOldExtra(academy, grid));
+}
+
+/** As aulas de uma turma num dia: situação e motivo, como estão no banco. */
+export async function sessionsOn(client: Client, grid: GridClass, ago: number) {
+  return ok(
+    await client
+      .from("class_sessions")
+      .select("status, cancel_reason")
+      .eq("class_id", grid.id)
+      .eq("session_date", daysAgo(ago)),
+  );
+}
