@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  HandCoins,
   Info,
   ListChecks,
   Search,
@@ -51,7 +52,7 @@ import {
   INVOICE_FILTER_LABELS,
   type InvoiceFilter,
 } from "@/lib/finance/domain";
-import { financePath, financePlansPath } from "@/lib/finance/paths";
+import { batchPaymentsPath, financePath, financePlansPath } from "@/lib/finance/paths";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
@@ -148,12 +149,24 @@ export default async function FinancePage({ params, searchParams }: Props) {
             : "Mensalidades do mês para consulta. Só o dono e o financeiro registram pagamentos e geram mensalidades."
         }
         action={
-          <Button asChild variant="outline" className="h-12 rounded-full px-5">
-            <Link href={financePlansPath(slug)}>
-              <ListChecks aria-hidden />
-              Planos
-            </Link>
-          </Button>
+          <>
+            {canManage ? (
+              <WritableOnly>
+                <Button asChild variant="outline" className="h-12 rounded-full px-5">
+                  <Link href={batchPaymentsPath(slug)}>
+                    <HandCoins aria-hidden />
+                    Registrar vários pagamentos
+                  </Link>
+                </Button>
+              </WritableOnly>
+            ) : null}
+            <Button asChild variant="outline" className="h-12 rounded-full px-5">
+              <Link href={financePlansPath(slug)}>
+                <ListChecks aria-hidden />
+                Planos
+              </Link>
+            </Button>
+          </>
         }
       />
 
