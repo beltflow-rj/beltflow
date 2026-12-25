@@ -1,8 +1,7 @@
 // Sobe o app compilado (`next start`) e grava num arquivo quando e como ele terminou, com a memória a cada 5 s.
-// Para as rodadas longas do Playwright: na madrugada de 23/12/2026 o servidor sumiu uma vez no meio do Safari,
-// sem deixar erro. Em 24/12 caiu de novo, com o código 3221226505 (0xC0000409: o próprio Node abortou, no Windows, com
-// 545 MB e nada na saída). A causa não foi achada. Nesse caso o app sobe de novo sozinho, para uma queda custar só os
-// testes daquele instante, e o Node deixa um relatório na pasta do registro. Quem o encerra de propósito não o traz de volta.
+// Para as rodadas longas do Playwright. No Windows, o Node 24 anterior à 24.16.0 aborta sozinho ao abrir uma conexão, com o
+// código 3221226505 e sem mensagem nenhuma (docs/research/NODE_CRASH_24_12_2026.md). Nesse caso o app sobe de novo, para
+// uma queda custar só os testes daquele instante. Quem o encerra de propósito não o traz de volta.
 //
 //   npm run build
 //   node scripts/watch-server.mjs 3100 servidor.log
@@ -17,6 +16,13 @@ if (!/^\d+$/.test(port ?? "") || !log) {
   process.exit(1);
 }
 const say = (text) => appendFileSync(log, `${new Date().toISOString()} ${text}\n`);
+
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (process.platform === "win32" && major === 24 && minor < 16) {
+  const warning = `Node ${process.versions.node}: no Windows, esta versão derruba o servidor de vez em quando. Atualize para a 24.16 ou mais nova (docs/research/NODE_CRASH_24_12_2026.md).`;
+  console.warn(warning);
+  say(warning);
+}
 
 let child;
 function start() {

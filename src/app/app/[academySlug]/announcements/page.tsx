@@ -191,7 +191,7 @@ export default async function AnnouncementsPage({
                 </WritableOnly>
               ) : null}
               {past.value.total > past.value.items.length
-                ? ` Aqui aparecem só os ${ENDED_ANNOUNCEMENTS_LIMIT} últimos que terminaram e os ${WITHDRAWN_ANNOUNCEMENTS_LIMIT} últimos tirados; ${
+                ? ` Aqui aparecem só os últimos: até ${ENDED_ANNOUNCEMENTS_LIMIT} que terminaram e até ${WITHDRAWN_ANNOUNCEMENTS_LIMIT} tirados; ${
                     can.exportAcademyData(membership.role)
                       ? "a exportação dos dados leva todos."
                       : "o dono pode exportar todos."
