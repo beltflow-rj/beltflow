@@ -3,7 +3,7 @@
 import { type RefObject, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage } from "@/components/forms/form-parts";
+import { FormMessage, focusReply } from "@/components/forms/form-parts";
 
 import type { AttemptState } from "./use-attempt-action";
 
@@ -24,7 +24,7 @@ export function useInlineForm<T>(
   const result = done ? state : null;
 
   useEffect(() => {
-    if (result) resultRef.current?.focus();
+    if (result) focusReply(resultRef.current);
   }, [result, resultRef]);
 
   return {

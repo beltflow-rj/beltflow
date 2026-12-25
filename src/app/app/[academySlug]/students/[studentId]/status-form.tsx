@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
+import { useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { PlanNotice } from "@/components/finance/student/plan-notice";
+import type { NoticeText } from "@/components/finance/student/view";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { changeStatusAction } from "@/features/students/actions";
-import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
+import { type ActionState, formKey, initialActionState, settledAction } from "@/lib/forms";
 import { STUDENT_STATUS_LABELS, type StudentStatus } from "@/lib/students/domain";
 
 type Props = {
@@ -17,9 +21,75 @@ type Props = {
   targets: StudentStatus[];
   /** Menor sem responsável legal: "Ativo" aparece, mas desabilitado e explicado. */
   activeBlocked: boolean;
+  /** O que dizer do plano a quem escolhe cada situação; null: não há o que avisar. */
+  planNotices: Partial<Record<StudentStatus, NoticeText | null>>;
 };
 
-export function StatusForm({ slug, studentId, current, targets, activeBlocked }: Props) {
+/** O seletor e, com uma situação de quem parou de treinar escolhida, o aviso sobre o plano. */
+function StatusSelect({
+  slug,
+  selected,
+  targets,
+  isBlocked,
+  planNotices,
+  errors,
+}: Pick<Props, "slug" | "targets" | "planNotices"> & {
+  selected: StudentStatus | "";
+  isBlocked: (status: StudentStatus) => boolean;
+  errors?: string[];
+}) {
+  const [chosen, setChosen] = useState<string>(selected);
+  const ref = useRef<HTMLSelectElement>(null);
+  // Em celular lento, o campo responde antes de o JavaScript chegar, e a escolha feita ali não passa pelo
+  // onChange.
+  useEffect(() => {
+    if (ref.current) setChosen(ref.current.value);
+  }, []);
+  const readOnly = useAcademyReadOnly();
+  const notice = readOnly ? null : planNotices[chosen as StudentStatus];
+  return (
+    <div>
+      <SelectField
+        ref={ref}
+        id="status-to"
+        name="status"
+        label="Novo status"
+        defaultValue={selected}
+        onChange={(e) => setChosen(e.target.value)}
+        errors={errors}
+      >
+        <option value="" disabled>
+          Escolha o novo status
+        </option>
+        {targets.map((t) => (
+          <option key={t} value={t} disabled={isBlocked(t)}>
+            {isBlocked(t) ? "Ativo (vincule um responsável legal antes)" : STUDENT_STATUS_LABELS[t]}
+          </option>
+        ))}
+      </SelectField>
+      {/* Sempre na tela, mesmo vazio: o leitor de tela só anuncia o que muda dentro dele. */}
+      <div aria-live="polite">
+        {notice ? (
+          <p className="bg-warning-soft mt-2 flex items-start gap-2 rounded-lg p-3 text-sm">
+            <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0">
+              <PlanNotice slug={slug} text={notice} />
+            </span>
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function StatusForm({
+  slug,
+  studentId,
+  current,
+  targets,
+  activeBlocked,
+  planNotices,
+}: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(changeStatusAction.bind(null, slug, studentId), ["status", "reason"]),
     initialActionState,
@@ -36,26 +106,18 @@ export function StatusForm({ slug, studentId, current, targets, activeBlocked }:
       <FormMessage state={state} />
       {/*
         <select> nativo não aplica uma nova defaultValue depois de montado, e o React reseta o
-        formulário após cada envio. A key remonta o campo quando o status muda ou quando um erro
-        precisa devolver a escolha feita.
+        formulário após cada envio. A key remonta o campo quando o status muda e a cada resposta: volta
+        a escolha feita, e o aviso acompanha o que o campo mostra.
       */}
-      <SelectField
-        key={`${current}:${selected}`}
-        id="status-to"
-        name="status"
-        label="Novo status"
-        defaultValue={selected}
+      <StatusSelect
+        key={`${current}:${formKey(state)}`}
+        slug={slug}
+        selected={selected}
+        targets={targets}
+        isBlocked={isBlocked}
+        planNotices={planNotices}
         errors={state.fieldErrors?.status}
-      >
-        <option value="" disabled>
-          Escolha o novo status
-        </option>
-        {targets.map((t) => (
-          <option key={t} value={t} disabled={isBlocked(t)}>
-            {isBlocked(t) ? "Ativo (vincule um responsável legal antes)" : STUDENT_STATUS_LABELS[t]}
-          </option>
-        ))}
-      </SelectField>
+      />
       <TextareaField
         id="status-reason"
         name="reason"

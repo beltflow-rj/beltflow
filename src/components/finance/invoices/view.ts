@@ -1,8 +1,13 @@
+import { addDaysIso } from "@/lib/classes/domain";
 import { SEARCH_QUERY_MAX } from "@/lib/classes/search";
 import {
   addMonths,
+  type ChargedStudent,
   competenceMonth,
+  formatCompetence,
+  type GenerationDueDate,
   type GenerationPreview,
+  generationTotal,
   INVOICE_FILTERS,
   type InvoiceFilter,
   type InvoiceStatus,
@@ -10,6 +15,7 @@ import {
   isInvoiceFilter,
   isPending,
 } from "@/lib/finance/domain";
+import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
 
 // Estado da tela "Financeiro" (/finance) que vem da URL (?month=, ?status=, ?q=) e os textos
@@ -199,11 +205,96 @@ export function movedDueLine(count: number, dueOn: string): string | null {
     : `O vencimento de ${count} seria hoje ou já passou: elas vencem em ${formatDateBR(dueOn)}.`;
 }
 
-/** Antes dos nomes de quem saiu e entra na geração. */
-export function leftStudentsLine(count: number): string {
-  return count === 1
-    ? "Inclui 1 aluno inativo ou cancelado com plano aberto:"
-    : `Inclui ${count} alunos inativos ou cancelados com plano aberto:`;
+/** Até quantos vencimentos diferentes a prévia mostra um por um. */
+const DUE_DATES_LISTED = 4;
+
+/** "10/03", "80 em 05/03 e 24 em 10/03" ou, em mais de 4 dias diferentes, "de 05/03 a 28/03". */
+export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
+  const day = (dueOn: string) => formatDateBR(dueOn).slice(0, 5);
+  const [first, ...others] = dueDates;
+  const last = others.at(-1);
+  if (!first) return "";
+  if (!last) return day(first.dueOn);
+  if (dueDates.length > DUE_DATES_LISTED) return `de ${day(first.dueOn)} a ${day(last.dueOn)}`;
+  return new Intl.ListFormat("pt-BR").format(dueDates.map((d) => `${d.count} em ${day(d.dueOn)}`));
+}
+
+/** O que um grupo de nomes diz: o porquê e, só na academia que grava, a saída. */
+export type ReviewGroupText = { reason: string; next: string };
+
+/**
+ * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planSteps). Encerrar e corrigir
+ * dizem até que dia: com o último dia dentro do mês, a mensalidade sai do mesmo jeito. Com mais de um caso no
+ * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quando a saída é só daquele aluno, quem a
+ * diz é o aviso da ficha: também a de quem já tem mensalidade de um mês depois, a não ser num mês que já passou
+ * (`past`), em que o que resta é gerar e cancelar.
+ */
+function stopChargingText(
+  students: readonly ChargedStudent[],
+  competence: string,
+  past: boolean,
+): string {
+  const has = (exit: ChargedStudent["exit"]) => students.some((s) => s.exit === exit);
+  const lastDay = formatDateBR(addDaysIso(competence, -1));
+  const inHistory = "na ficha, em Planos anteriores";
+  const texts: string[] = [];
+  if (has("end")) texts.push(`encerre o plano na ficha, com o último dia até ${lastDay}.`);
+  if (has("correct")) {
+    const correct = `use “Corrigir último dia” ${inHistory}, com um dia até ${lastDay}.`;
+    texts.push(texts.length > 0 ? `Se o plano já tem último dia, ${correct}` : correct);
+  }
+  if (has("void")) {
+    texts.push(
+      texts.length > 0
+        ? `Se o plano começa em ${formatCompetence(competence)} ou depois, use “Anular ligação”.`
+        : "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
+    );
+  }
+  if (past && has("ahead")) {
+    const cancel = "cancele a mensalidade dele depois de gerar.";
+    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${cancel}` : cancel);
+  }
+  if (has("notice") || (!past && has("ahead")))
+    texts.push(
+      texts.length > 0 ? "Se a ficha disser outra coisa, siga a ficha." : "siga o aviso da ficha.",
+    );
+  return texts.join(" ");
+}
+
+/** Os grupos de alunos para conferir antes de gerar o mês. */
+export function reviewTexts(
+  competence: string,
+  {
+    left,
+    onLeave,
+    past,
+  }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[]; past: boolean },
+): Record<"left" | "onLeave" | "withoutPlan", ReviewGroupText> {
+  const plan = (students: readonly ChargedStudent[]) =>
+    students.some((s) => s.endsOn !== null)
+      ? `o plano ainda vale em ${formatCompetence(competence)}: o mês do último dia é cobrado inteiro.`
+      : "o plano continua aberto.";
+  return {
+    left: {
+      reason: `O aluno saiu, mas ${plan(left)}`,
+      next: `Se ele não vai mais pagar, ${stopChargingText(left, competence, past)}`,
+    },
+    onLeave: {
+      reason: `O aluno se afastou, mas ${plan(onLeave)}`,
+      next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence, past)}`,
+    },
+    withoutPlan: {
+      reason: `Sem plano, a mensalidade de ${formatCompetence(competence)} não sai.`,
+      next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
+    },
+  };
+}
+
+/** A pergunta antes de gerar o mês: quantas e quanto. Sem a prévia, o número só aparece depois. */
+export function generateConfirmText(preview: GenerationPreview | null, monthLabel: string): string {
+  return preview
+    ? `Confirma a geração de ${plural(preview.toCreate, "mensalidade", "mensalidades")} de ${monthLabel}, no total de ${formatBRL(preview.totalCents)}?`
+    : `Confirma a geração das mensalidades de ${monthLabel}? O número aparece em seguida.`;
 }
 
 /** Antes dos nomes de quem teve a mensalidade do mês cancelada. */
@@ -213,10 +304,11 @@ export function cancelledStudentsLine(count: number): string {
     : `${count} alunos tiveram a mensalidade deste mês cancelada:`;
 }
 
-/** O que a confirmação de "Gerar de novo" diz: quem recebe, e o que mais sai junto. */
+/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto, o total de tudo e quando vence. */
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
+  const total = generationTotal(preview, true);
   return [
     n === 1
       ? "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês."
@@ -226,6 +318,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
+    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}. ${total.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}: ${dueDatesText(total.dueDates)}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }
@@ -249,8 +342,8 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
   if (preview.zeroAmount > 0) {
     lines.push(
       preview.zeroAmount === 1
-        ? "1 aluno com bolsa ou desconto total não recebe mensalidade."
-        : `${preview.zeroAmount} alunos com bolsa ou desconto total não recebem mensalidade.`,
+        ? "1 aluno com bolsa ou desconto total não paga este mês."
+        : `${preview.zeroAmount} alunos com bolsa ou desconto total não pagam este mês.`,
     );
   }
   return lines;
@@ -259,24 +352,27 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
 export type EmptyInvoicesState = {
   title: string;
   text: string;
-  /** Link de próximo passo: os planos, ou nenhum. */
-  link: "plans" | null;
+  /** Link de próximo passo: os planos, outro mês ("AAAA-MM") ou nenhum. */
+  link: "plans" | { month: string } | null;
 };
 
 /**
  * Lista vazia: o texto diz o próximo passo. Com filtro ou busca, só avisa (o "Limpar filtros" fica
- * ao lado). Sem plano ativo, leva aos planos. Com algo a gerar, aponta para "Gerar mensalidades".
+ * ao lado). Sem plano ativo, leva aos planos. Com algo a gerar, aponta para "Gerar mensalidades". Com os
+ * planos começando depois (logo depois de importar a planilha), leva ao mês em que começam.
  */
 export function emptyInvoicesState(input: {
   filtered: boolean;
   canManage: boolean;
   monthLabel: string;
+  /** O último mês que a tela abre. */
+  maxCompetence: string;
   /** null = não deu para conferir (a tela não afirma nada sobre os planos). */
   hasActivePlans: boolean | null;
   /** Prévia da geração (só para quem grava e em mês que aceita geração); null = sem prévia. */
   preview: GenerationPreview | null;
 }): EmptyInvoicesState {
-  const { filtered, canManage, monthLabel, hasActivePlans, preview } = input;
+  const { filtered, canManage, monthLabel, maxCompetence, hasActivePlans, preview } = input;
   if (filtered) {
     return {
       title: "Nenhuma mensalidade com esse filtro.",
@@ -303,6 +399,14 @@ export function emptyInvoicesState(input: {
   }
   if (preview && preview.toCreate > 0) {
     return { title, text: "Use “Gerar mensalidades” acima para criar as do mês.", link: null };
+  }
+  if (preview?.nextPlanMonth) {
+    const next = preview.nextPlanMonth;
+    return {
+      title,
+      text: `${preview.zeroAmount > 0 ? "Quem já tem plano neste mês não paga (bolsa ou desconto total). Os outros planos" : "Os planos dos alunos"} começam em ${formatCompetence(next)}.`,
+      link: next <= maxCompetence ? { month: competenceMonth(next) } : null,
+    };
   }
   if (preview && preview.zeroAmount > 0) {
     return {

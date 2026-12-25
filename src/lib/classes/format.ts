@@ -94,6 +94,12 @@ export function sessionNotEndedText(endTime: string): string {
   return `Esta aula ainda não terminou: vai até ${endTime}.`;
 }
 
+/** A aula que o professor não abre mais (48 horas depois do fim) e a quem pedir: na aula, na lista e no destaque. */
+export const WINDOW_EXPIRED_TEXT = "Prazo do professor encerrado.";
+export const WINDOW_EXPIRED_ASK = "Peça ao dono ou a um administrador para abrir.";
+/** O mesmo, para a chamada que ficou aberta. */
+export const WINDOW_EXPIRED_ASK_CLOSE = "Peça ao dono ou a um administrador para fechar.";
+
 const WEEKDAY_LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
 
 /** Segunda primeiro, domingo por último (como a semana de treino é lida). */

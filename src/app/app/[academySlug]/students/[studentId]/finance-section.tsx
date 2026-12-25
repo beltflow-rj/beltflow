@@ -2,9 +2,11 @@ import { CalendarClock, CircleSlash, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { CorrectLastDay } from "@/components/finance/student/correct-last-day";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
+import { PlanNotice } from "@/components/finance/student/plan-notice";
 import { SubscriptionControls } from "@/components/finance/student/subscription-controls";
 import {
   canSubscribeStudent,
@@ -12,10 +14,11 @@ import {
   discountText,
   dueDayText,
   endingPlanText,
-  inactiveSubscriptionWarning,
   lastDayLimits,
   lastEndedPlan,
+  openPlanWarning,
   periodText,
+  planLabel,
   type PlanOption,
   voidNotice,
 } from "@/components/finance/student/view";
@@ -309,14 +312,25 @@ export function FinanceSection({
   const lastEnded = lastEndedPlan(history);
   // Só sem plano atual: com um, antecipar o fim do anterior deixaria um mês sem plano no meio.
   const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
+  const warning = openPlanWarning(finance, canManage);
+  const ending = current
+    ? null
+    : endingPlanText(finance, {
+        warned: warning !== null,
+        canCorrect: canManage && lastDay !== null,
+      });
 
   return (
     <div className="grid gap-5">
-      {finance.inactiveWithOpenSubscription ? (
+      {warning ? (
         <div role="status" className="bg-muted flex items-start gap-2 rounded-lg p-3 text-sm">
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            {inactiveSubscriptionWarning(finance.studentStatus, finance.studentArchived, canManage)}
+            {warning.fact}
+            <WritableOnly>
+              {" "}
+              <PlanNotice slug={slug} text={warning.next} />
+            </WritableOnly>
           </p>
         </div>
       ) : null}
@@ -346,14 +360,10 @@ export function FinanceSection({
         <h3 className="text-base">Plano atual</h3>
         {current ? (
           <CurrentPlan plan={current} today={today} />
-        ) : lastEnded && lastEnded.endsOn >= today ? (
+        ) : ending ? (
           <p className="flex items-start gap-2 text-sm wrap-anywhere">
             <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {endingPlanText(lastEnded, {
-              today,
-              archived: finance.studentArchived,
-              canCorrect: canManage && lastDay !== null,
-            })}
+            {ending}
           </p>
         ) : (
           <p className="text-muted-foreground flex items-start gap-2 text-sm">
@@ -380,12 +390,7 @@ export function FinanceSection({
                     discountValue: current.discountValue,
                     dueDay: current.dueDay,
                     billedCompetences: current.billedCompetences,
-                    voidNotice: voidNotice(current, {
-                      others: history,
-                      keepsCurrent: false,
-                      canSubscribe,
-                      today,
-                    }),
+                    voidNotice: voidNotice(current, finance),
                   }
                 : null
             }
@@ -442,7 +447,7 @@ export function FinanceSection({
           </summary>
           <ol className="grid gap-3 border-t p-4">
             {history.map((plan) => {
-              const label = `${plan.planName}, ${periodText(plan.startsOn, plan.endsOn).toLowerCase()}`;
+              const label = planLabel(plan);
               return (
                 <HistoryItem
                   key={plan.id}
@@ -463,12 +468,7 @@ export function FinanceSection({
                           slug={slug}
                           subscriptionId={plan.id}
                           label={label}
-                          notice={voidNotice(plan, {
-                            others: history.filter((p) => p.id !== plan.id),
-                            keepsCurrent: current !== null,
-                            canSubscribe,
-                            today,
-                          })}
+                          notice={voidNotice(plan, finance)}
                           billedCompetences={plan.billedCompetences}
                           voided={plan.voidedAt !== null}
                         />

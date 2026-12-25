@@ -14,8 +14,10 @@ import {
   supabaseAnon,
   supabaseAs,
   todayInAcademy,
+  uniqueSuffix,
   waitForHydration,
 } from "./helpers";
+import { createRollAcademy, holdActions } from "./missed-rolls-helpers";
 import {
   capitalized,
   cleanupFinance,
@@ -497,8 +499,12 @@ test.describe("Sprint 05 — tela Financeiro", () => {
     const trigger = generate_.getByRole("button", { name: `Gerar mensalidades de ${nextLabel}` });
     await waitForHydration(trigger);
     await trigger.click();
+    // A pergunta repete a contagem e o total que estão no cartão.
+    const total = await definition(generate_, "Total").textContent();
     await expect(
-      generate_.getByText(`Confirma a geração das mensalidades de ${nextLabel}?`),
+      generate_.getByText(
+        `Confirma a geração de ${expected} ${expected === 1 ? "mensalidade" : "mensalidades"} de ${nextLabel}, no total de ${total}?`,
+      ),
     ).toBeVisible();
     await generate_.getByRole("button", { name: "Confirmar geração" }).click();
     await expect(generate_.getByRole("status")).toHaveText(
@@ -1086,6 +1092,64 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
     expect([saved.status, saved.paid_cents]).toEqual(["open", 0]);
   });
 
+  test("com sinal fraco, o pagamento de um mês não tira do campo quem já digita o valor do outro", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { owner, academyId, slug, ownerEmail } = await createRollAcademy(uniqueSuffix());
+    const student = await createStudent(owner, "Aluno (fictício)", { academyId, track: false });
+    const plan = await owner.rpc("save_membership_plan", {
+      p_academy_id: academyId,
+      p_plan_id: null as unknown as string,
+      p_name: "Mensal",
+      p_amount_cents: 15000,
+      p_description: null as unknown as string,
+    });
+    expect(plan.error, plan.error?.message).toBeNull();
+    await subscribe(owner, student.id, plan.data!, todayInAcademy());
+    const months = [currentCompetence(), competenceIn(1)];
+    for (const p_competence of months) {
+      const made = await owner.rpc("generate_invoices", { p_academy_id: academyId, p_competence });
+      expect(made.error, made.error?.message).toBeNull();
+    }
+
+    await loginAs(page, ownerEmail, PASSWORD);
+    await page.goto(studentUrl(student.id, `/app/${slug}`));
+    const [first, second] = months.map((month) => {
+      const name = `Registrar pagamento de ${formatCompetence(month)}`;
+      const form = financeCard(page).getByRole("form", { name });
+      return {
+        open: financeCard(page).getByRole("button", { name }),
+        amount: form.getByLabel("Valor recebido (R$)"),
+        send: form.getByRole("button", { name: "Registrar pagamento" }),
+        result: studentInvoice(page, month).getByRole("status"),
+      };
+    });
+    await waitForHydration(first!.open);
+    const answer = await holdActions(page);
+    await first!.open.click();
+    await first!.send.click();
+
+    // A resposta do primeiro mês chega no meio do valor do segundo.
+    await second!.open.click();
+    await expect(second!.amount).toBeFocused();
+    await second!.amount.selectText();
+    await page.keyboard.type("15");
+    await answer();
+    await expect(first!.result).toHaveText("Pagamento registrado.");
+    await page.keyboard.type("0,00");
+    await expect(second!.amount).toHaveValue("150,00");
+
+    // Quem só esperou recebe o foco na resposta: o botão saiu com o formulário.
+    await second!.send.click();
+    await answer();
+    await expect(second!.result).toHaveText("Pagamento registrado.");
+    await expect(page.locator(":focus")).toHaveText("Pagamento registrado.");
+    for (const month of months) {
+      expect((await invoiceOf(owner, student.id, month)).paid_cents).toBe(15000);
+    }
+  });
+
   test("encerrar o plano: o aluno fica sem plano e o encerrado vai para o histórico", async ({
     page,
   }) => {
@@ -1261,13 +1325,8 @@ test.describe("Sprint 05 — Mensalidades na ficha do aluno", () => {
   }) => {
     const owner = await supabaseAs(DEMO.owner);
     const name = `E2E Fin Inativo ${letterSuffix()}`;
-    const student = await createStudent(owner, name);
-    await subscribe(
-      owner,
-      student.id,
-      await planIdByName(owner, SEED_PLAN.adult.name),
-      todayInAcademy(),
-    );
+    // Com o mês já cobrado, encerrar basta (sem a mensalidade, a saída seria anular a ligação).
+    const student = await studentWithInvoice(owner, name);
     const changed = await owner.rpc("change_student_status", {
       p_student_id: student.id,
       p_to: "inactive",

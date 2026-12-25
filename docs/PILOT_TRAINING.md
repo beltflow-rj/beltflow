@@ -27,10 +27,10 @@ A ordem importa: cada passo usa o anterior.
    - responder qual turma e qual plano do BeltFlow vale para cada nome da planilha, e a partir de quando cobrar (o normal é "a partir do mês que vem");
    - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou;
    - em Próximos passos, ver quem tem valor diferente do preço do plano. Desconto: **antes de gerar as mensalidades**, "Anular ligação" na ficha e ligar de novo com o desconto e a **mesma data de início**;
-   - aluno trancado entra como **Afastado**, na turma e sem cobrança. Quando voltar, mude a situação na ficha e envie a planilha de novo;
+   - aluno que já vem trancado na planilha entra como **Afastado**, na turma e sem plano: por isso não é cobrado. Quando voltar, mude o status para **Ativo** na ficha e só depois envie a planilha de novo. Quem trancar **depois da importação** continua com o plano e é cobrado inteiro: a ficha avisa e diz como parar a cobrança;
    - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. Depois envie a mesma planilha de novo: o BeltFlow liga a turma e o plano que faltavam. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
 6. **Graduações → Conferir faixas:** o mestre marca aluno por aluno, com a data (sem o dia exato, o primeiro do mês), toca em "Confirmar marcados", lê a frase e confirma. É a assinatura dele, e o sistema nunca aprova sozinho.
-7. **Financeiro → Mensalidades:** gerar as do mês, quando for a hora de cobrar.
+7. **Financeiro → Mensalidades:** gerar as do mês, quando for a hora de cobrar. Antes de confirmar, leia com ele o total, os **Afastados que serão cobrados** e os **Ativos sem plano**. Esta última lista já serve logo depois da importação, para ver se a planilha ligou o plano de todos. Quem treina de graça também ganha um plano, com o desconto "Bolsa": assim sai da lista.
 8. **Equipe:** convidar professores e o financeiro, explicando o que cada papel vê. Depois que a pessoa aceitar, ligue a ficha de professor ao acesso dela.
 9. **Configurações → Exportar dados:** os dados são da academia, e ele baixa quando quiser. A tela diz o que vai no arquivo e o que não vai.
 10. **Fale com a BeltFlow:** onde mandar sugestão e problema, e o aviso para não escrever dados de alunos.
@@ -44,12 +44,12 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 ## 2. Professor
 1. Entrar pelo convite. O e-mail de confirmação pode ser aberto em qualquer aparelho e pede um toque no botão "Confirmar e-mail". Se o link vencer (1 hora), usar "Esqueci minha senha": chega outro link, que confirma o e-mail e pede uma senha nova. No fim, "Voltar ao convite" leva de volta ao aceite; se ele não aparecer, é só abrir o link do convite de novo.
 2. **Chamada pelo celular:** aulas do dia, marcar presença com um toque, aula extra e o aviso de marcação não salva.
-3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). A Visão geral do dono avisa quando ficou chamada aberta de outro dia.
+3. **Fechar a chamada no fim da aula.** Só aula com a chamada fechada conta na frequência, e quem ficou sem marcação recebe falta. Marcou na turma errada: "Desfazer marcações". Cancelou por engano: "Reabrir aula" (o professor, até 48 horas depois da aula). Esqueceu de abrir: **Aulas sem chamada**, em Frequência, mostra as dos últimos 7 dias, para fazer agora ou dizer que não houve. A Visão geral do dono avisa das duas.
 4. Ficha do aluno: turmas e frequência.
 5. Fale com a BeltFlow.
 
 ## 3. Financeiro
-1. Mensalidades: planos, gerar as do mês, registrar pagamento, pendências.
+1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados** e os **Ativos sem plano**), registrar pagamento, pendências.
 2. Plano ligado errado: "Anular ligação", enquanto não houver mensalidade valendo. Mensalidade errada: cancelar e gerar de novo.
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 

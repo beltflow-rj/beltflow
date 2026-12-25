@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 
 import { ConfirmStep } from "@/app/app/[academySlug]/students/[studentId]/confirm-step";
-import { FormMessage } from "@/components/forms/form-parts";
+import { FormMessage, focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { UNDO_CONFIRMED_FIELD } from "@/lib/import/undo";
@@ -29,7 +29,7 @@ export function UndoImportForm({
   const resultRef = useRef<HTMLDivElement>(null);
   // O botão de confirmar some junto com os alunos: o foco vai para o resultado.
   useEffect(() => {
-    if (state.status !== "idle") resultRef.current?.focus();
+    if (state.status !== "idle") focusReply(resultRef.current);
   }, [state]);
   const count = studentIds.length;
   const students = count === 1 ? "1 aluno" : `${count} alunos`;

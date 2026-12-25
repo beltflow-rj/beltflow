@@ -9,12 +9,15 @@ import {
   emptyDayReason,
   isAttendanceDateAllowed,
   mergeDaySlots,
+  missedRollSlots,
   pickHomeSlots,
   resolveAttendanceDate,
   slotAction,
   zonedInstant,
 } from "@/lib/classes/slots";
 import type { AcademyRole } from "@/lib/permissions/roles";
+
+import { savedGrid, sp } from "./support/class-grid";
 
 const SP = "America/Sao_Paulo";
 const FRIDAY = "2026-12-18"; // sexta-feira (weekday 5)
@@ -35,6 +38,8 @@ function schedule(over: Partial<DayScheduleInput> = {}): DayScheduleInput {
     durationMinutes: 90,
     active: true,
     defaultInstructor: MESTRE,
+    createdAt: "2026-01-05T12:00:00+00:00",
+    updatedAt: "2026-01-05T12:00:00+00:00",
     ...over,
   };
 }
@@ -53,6 +58,7 @@ function session(over: Partial<DaySessionInput> = {}): DaySessionInput {
     status: "open",
     cancelReason: null,
     instructor: MESTRE,
+    createdAt: "2026-12-18T22:00:00+00:00",
     ...over,
   };
 }
@@ -298,6 +304,423 @@ describe("mergeDaySlots", () => {
     });
     expect(slots).toHaveLength(1);
     expect(slots[0]?.session?.id).toBe("dddddddd-0000-4000-8000-000000000001");
+  });
+});
+
+describe("missedRollSlots (aulas da grade sem chamada)", () => {
+  const between = (from: string, to: string) =>
+    missedRollSlots({
+      from,
+      to,
+      timeZone: SP,
+      sessions: [session()],
+      schedules: [
+        schedule(),
+        schedule({ id: "cedo", startsAt: "07:00:00" }),
+        schedule({ id: "quinta", weekday: 4 }),
+      ],
+    }).map((s) => `${s.date} ${s.startTime}`);
+
+  it("as 'Não aberta' de cada dia do período, da mais recente para a mais antiga", () => {
+    expect(between("2026-12-10", FRIDAY)).toEqual([
+      // A das 19:00 de sexta tem chamada.
+      "2026-12-18 07:00",
+      "2026-12-17 19:00",
+      "2026-12-11 19:00",
+      "2026-12-11 07:00",
+      "2026-12-10 19:00",
+    ]);
+  });
+
+  it("os dois extremos entram; período que ainda não começou é vazio", () => {
+    expect(between("2026-12-17", "2026-12-17")).toEqual(["2026-12-17 19:00"]);
+    expect(between(FRIDAY, "2026-12-17")).toEqual([]);
+  });
+
+  const onFriday = (sessions: DaySessionInput[], schedules: DayScheduleInput[]) =>
+    missedRollSlots({ from: FRIDAY, to: FRIDAY, timeZone: SP, sessions, schedules }).map(
+      (s) => `${s.startTime} ${s.className}`,
+    );
+
+  it("horário que entrou na grade depois de a aula acabar não ficou sem chamada; durante a aula, ficou", () => {
+    // A aula de sexta vai das 19:00 às 20:30 (23:30Z).
+    const enteredAt = (createdAt: string) =>
+      onFriday([], [schedule({ createdAt, updatedAt: createdAt, createdOn: FRIDAY })]);
+    expect(enteredAt("2026-12-18T23:29:59+00:00")).toEqual(["19:00 Adulto"]);
+    expect(enteredAt("2026-12-18T23:30:00+00:00")).toEqual([]);
+  });
+
+  it("traz a hora, a duração e o horário como estavam", () => {
+    const [slot, ...rest] = missedRollSlots({
+      from: FRIDAY,
+      to: FRIDAY,
+      timeZone: SP,
+      sessions: [],
+      schedules: savedGrid(schedule(), [
+        ["2026-10-05 12:00", { "17:30": 60 }],
+        ["2026-12-19 09:00", { "18:00": 90 }],
+      ]),
+    });
+    expect(rest).toEqual([]);
+    expect(slot).toMatchObject({
+      scheduleId: "das-17:30",
+      startTime: "17:30",
+      endTime: "18:30",
+      durationMinutes: 60,
+      startsAt: "2026-12-18T20:30:00.000Z",
+      instructor: MESTRE,
+      session: null,
+      maybeDoneAt: null,
+    });
+  });
+
+  // Cada caso conta a história da grade, gravação por gravação. Das linhas do banco não dá para lê-la inteira: de cada
+  // horário só ficam a criação e a última mudança.
+  describe("a grade mudou perto da aula de sexta", () => {
+    type Saves = Parameters<typeof savedGrid>[1];
+    const OLD = "2026-10-05 12:00";
+    const NOVEMBER = "2026-11-05 12:00";
+    const WEDNESDAY = "2026-12-16 12:00";
+    const SATURDAY = "2026-12-19 09:00";
+    const SUNDAY = "2026-12-20 09:00";
+    /** Sexta, a esta hora. */
+    const on = (hour: string) => `${FRIDAY} ${hour}`;
+
+    /** A chamada de sexta nesta hora, aberta neste momento: pelo horário ou, se ele já saiu da grade, como extra. */
+    const roll = (hour: string, opened: string, over: Partial<DaySessionInput> = {}) =>
+      session({
+        id: `chamada-${hour}`,
+        scheduleId: `das-${hour}`,
+        startsAt: sp(on(hour)),
+        createdAt: sp(opened),
+        status: "closed",
+        ...over,
+      });
+    const extra = { scheduleId: null };
+    const noClass = { status: "cancelled" as const };
+
+    /** O que a lista mostra de sexta: a hora de cada aula e, na dúvida, a da chamada que pode ser a mesma. */
+    const list = (saves: Saves, rolls: DaySessionInput[] = [], date = FRIDAY) => {
+      const schedules = savedGrid(schedule(), saves);
+      const day = { from: date, to: date, timeZone: SP, sessions: rolls };
+      const show = (rows: DayScheduleInput[]) =>
+        missedRollSlots({ ...day, schedules: rows }).map((slot) =>
+          slot.maybeDoneAt ? `${slot.startTime}, ou a das ${slot.maybeDoneAt}` : slot.startTime,
+        );
+      const shown = show(schedules);
+      // A ordem em que o banco devolve as linhas não muda nada.
+      expect(show(schedules.toReversed())).toEqual(shown);
+      return shown;
+    };
+
+    it("mudou de hora depois da aula, no outro dia ou na mesma noite: conta uma vez, na hora em que era", () => {
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [SATURDAY, { "18:00": 60 }],
+        ]),
+      ).toEqual(["17:30"]);
+      // Às 18:45 a das 17:30 já tinha acabado, e a das 18:00, não.
+      const evening: Saves = [
+        [OLD, { "17:30": 60 }],
+        [on("18:45"), { "18:00": 60 }],
+      ];
+      expect(list(evening)).toEqual(["17:30"]);
+      // Digitou errado e corrigiu; e ainda mudou no sábado.
+      const twice: Saves = [...evening, [on("18:50"), { "19:00": 60 }]];
+      expect(list(twice)).toEqual(["17:30"]);
+      expect(list([...twice, [SATURDAY, { "20:00": 60 }]])).toEqual(["17:30"]);
+      expect(list([...evening, [on("18:50"), { "17:30": 60 }]])).toEqual(["17:30"]);
+    });
+
+    it("mudou antes da aula: vale a hora nova; saiu antes do fim: não houve aula", () => {
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [WEDNESDAY, { "18:00": 60 }],
+        ]),
+      ).toEqual(["18:00"]);
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [on("09:00"), { "18:00": 60 }],
+        ]),
+      ).toEqual(["18:00"]);
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [on("18:29"), {}],
+        ]),
+      ).toEqual([]);
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [on("18:30"), {}],
+        ]),
+      ).toEqual([]);
+      expect(
+        list([
+          [OLD, { "17:30": 60 }],
+          [on("18:31"), {}],
+        ]),
+      ).toEqual(["17:30"]);
+    });
+
+    it("passou para uma hora que já tinha passado: conta uma aula, na hora antiga", () => {
+      const earlier: Saves = [
+        [OLD, { "20:00": 60 }],
+        [on("19:30"), { "18:00": 60 }],
+      ];
+      expect(list(earlier)).toEqual(["20:00"]);
+      expect(list([...earlier, [SATURDAY, { "19:00": 60 }]])).toEqual(["20:00"]);
+      // Duas mudanças: a das 21:00 passou para as 20:00 ainda em tempo.
+      expect(
+        list([
+          [OLD, { "21:00": 60 }],
+          [on("19:00"), { "20:00": 60 }],
+          [on("19:30"), { "18:00": 60 }],
+        ]),
+      ).toEqual(["20:00"]);
+      // Saiu da grade antes da hora antiga: aí não houve aula.
+      expect(list([...earlier, [on("19:45"), {}]])).toEqual([]);
+      // Ainda deu tempo de ir para mais tarde: vale essa.
+      expect(list([...earlier, [on("19:45"), { "21:00": 60 }]])).toEqual(["21:00"]);
+      // A chamada feita na hora nova é a dela.
+      expect(list(earlier, [roll("18:00", on("21:10"))])).toEqual([]);
+    });
+
+    it("a das 18:00 passou por duas horas que já tinham passado, uma delas de outra aula", () => {
+      expect(
+        list([
+          [OLD, { "07:00": 60, "18:00": 60 }],
+          [on("18:45"), { "17:30": 60 }],
+          [on("18:50"), { "07:00": 60 }],
+        ]),
+      ).toEqual(["18:00", "07:00"]);
+    });
+
+    it("a chamada feita em qualquer uma das horas é a da aula", () => {
+      const evening: Saves = [
+        [OLD, { "17:30": 60 }],
+        [on("18:45"), { "18:00": 60 }],
+      ];
+      for (const done of [
+        roll("17:30", on("17:35")),
+        roll("18:00", on("18:55")),
+        // Pela lista, no outro dia; e a extra aberta à mão na hora nova.
+        roll("17:30", SATURDAY, extra),
+        roll("18:00", SATURDAY, extra),
+      ]) {
+        expect(list(evening, [done]), `${done.id} ${done.scheduleId}`).toEqual([]);
+        expect(list([...evening, [SUNDAY, { "19:00": 60 }]], [done])).toEqual([]);
+      }
+      // Aberta, e ainda no dia a turma mudou para mais tarde.
+      expect(
+        list(
+          [
+            [OLD, { "17:30": 60 }],
+            [on("18:00"), { "20:00": 60 }],
+          ],
+          [roll("17:30", on("17:35"))],
+        ),
+      ).toEqual([]);
+      // A de outra turma, a extra em outra hora e a de outro dia não.
+      for (const other of [
+        roll("17:30", on("17:35"), { classId: CLASS_B, scheduleId: "da-outra" }),
+        roll("12:00", on("12:05"), extra),
+        roll("17:30", on("17:35"), { sessionDate: "2026-12-17" }),
+      ]) {
+        expect(list(evening, [other])).toEqual(["17:30"]);
+      }
+    });
+
+    it("Não houve aula só fala da hora dela: a remarcada para mais tarde no mesmo dia continua", () => {
+      const moved: Saves = [
+        [OLD, { "09:00": 60 }],
+        [on("12:00"), { "14:00": 60 }],
+      ];
+      expect(list(moved, [roll("09:00", on("09:10"), noClass)])).toEqual(["14:00"]);
+      // Quem mudou de hora antes da aula, ou no outro dia, tinha uma hora só naquela sexta.
+      for (const [day, hour] of [
+        [WEDNESDAY, "14:00"],
+        [SATURDAY, "09:00"],
+      ] as const) {
+        const saves: Saves = [
+          [OLD, { "09:00": 60 }],
+          [day, { "14:00": 60 }],
+        ];
+        expect(list(saves, [roll(hour, SUNDAY, noClass)])).toEqual([]);
+      }
+      // A nova já tinha começado quando entrou: se nela não houve, foi na antiga.
+      const started: Saves = [
+        [OLD, { "20:00": 60 }],
+        [on("18:30"), { "18:00": 60 }],
+      ];
+      expect(list(started)).toEqual(["18:00"]);
+      expect(list(started, [roll("18:00", SATURDAY, noClass)])).toEqual(["20:00"]);
+    });
+
+    it("de duas que entraram na mesma gravação, a mais próxima é a mesma aula; a outra é aula nova", () => {
+      for (const hours of [
+        { "18:00": 60, "21:00": 60 },
+        { "21:00": 60, "18:00": 60 },
+      ]) {
+        expect(
+          list([
+            [OLD, { "17:30": 60 }],
+            [on("18:45"), hours],
+          ]),
+        ).toEqual(["21:00", "17:30"]);
+      }
+      // E de duas que saíram, também: a das 10:00 acabou ali, e a das 19:00 passou para as 18:00.
+      expect(
+        list([
+          [OLD, { "10:00": 60, "19:00": 60 }],
+          [on("12:00"), { "18:00": 60 }],
+        ]),
+      ).toEqual(["18:00", "10:00"]);
+    });
+
+    it("a turma tem a aula em outros dias da semana, e outra turma mudou junto: cada uma com a sua", () => {
+      const saves: Saves = [
+        [OLD, { "17:30": 60 }],
+        [on("18:45"), { "18:00": 60 }],
+      ];
+      const others = [
+        ...savedGrid(schedule({ weekday: 2 }), saves),
+        ...savedGrid(schedule({ classId: CLASS_B, className: "Kids" }), saves),
+      ].map((row, i) => ({ ...row, id: `outro-${i}` }));
+      expect(onFriday([], [...others, ...savedGrid(schedule(), saves)])).toEqual([
+        "17:30 Adulto",
+        "17:30 Kids",
+      ]);
+    });
+
+    // Voltar à grade e mudar de duração deixam o mesmo carimbo, e o que um horário fez antes da última mudança se perde.
+    describe("quando os carimbos não dizem, mostra a mais e avisa", () => {
+      it("juntou as duas aulas do dia numa mais longa: as duas esquecidas continuam", () => {
+        for (const [born, second] of [
+          [{ "07:00": 60 }, NOVEMBER],
+          [{ "19:00": 60 }, NOVEMBER],
+          [{ "07:00": 60, "19:00": 60 }, OLD],
+        ] as const) {
+          const both: Saves = [
+            [OLD, born],
+            [second, { "07:00": 60, "19:00": 60 }],
+          ];
+          const longer: Saves = [...both, [SATURDAY, { "07:00": 90 }]];
+          expect(list(longer)).toEqual(["19:00", "07:00"]);
+          // Resolvida uma, a outra fica, e avisa que a turma já tem uma chamada naquele dia.
+          expect(list(longer, [roll("19:00", SUNDAY, extra)])).toEqual(["07:00, ou a das 19:00"]);
+          expect(list(longer, [roll("07:00", SUNDAY)])).toEqual(["19:00, ou a das 07:00"]);
+          // A chamada das 07:00 feita no dia, e a das 19:00 é que ficou mais longa.
+          expect(
+            list([...both, [SATURDAY, { "19:00": 90 }]], [roll("07:00", on("07:05"))]),
+          ).toEqual(["19:00, ou a das 07:00"]);
+        }
+      });
+
+      it("mudou na noite da aula, depois de ela acabar, e voltou: a hora em que ela foi está na lista", () => {
+        const back: Saves = [
+          [OLD, { "17:30": 60 }],
+          [on("18:45"), { "18:00": 60 }],
+          [SATURDAY, { "17:30": 60 }],
+        ];
+        expect(list(back)).toEqual(["18:00", "17:30"]);
+        // "Não houve aula às 18:00" é verdade, e a das 17:30 continua por fazer.
+        expect(list(back, [roll("18:00", SUNDAY, { ...extra, ...noClass })])).toEqual(["17:30"]);
+        expect(list(back, [roll("17:30", SUNDAY)])).toEqual(["18:00, ou a das 17:30"]);
+        expect(
+          list(back, [roll("17:30", SUNDAY), roll("18:00", SUNDAY, { ...extra, ...noClass })]),
+        ).toEqual([]);
+      });
+
+      it("ficou uns dias em outra hora e voltou: a chamada feita lá não é pedida de novo sem avisar", () => {
+        const away: Saves = [
+          [OLD, { "17:30": 60 }],
+          [WEDNESDAY, { "18:00": 60 }],
+          [SATURDAY, { "17:30": 60 }],
+        ];
+        expect(list(away)).toEqual(["18:00", "17:30"]);
+        expect(list(away, [roll("18:00", on("18:05"))])).toEqual(["17:30, ou a das 18:00"]);
+        // Aberta e ainda por fechar, também.
+        expect(list(away, [roll("18:00", on("18:05"), { status: "open" })])).toEqual([
+          "17:30, ou a das 18:00",
+        ]);
+        // Na sexta de antes da mudança, só a hora de sempre.
+        expect(list(away, [], "2026-12-11")).toEqual(["17:30"]);
+      });
+
+      it("voltou, antes da aula do dia, para uma hora que já tinha passado: a antiga também aparece", () => {
+        const back: Saves = [
+          [OLD, { "18:00": 60 }],
+          [NOVEMBER, { "20:00": 60 }],
+          [on("19:30"), { "18:00": 60 }],
+        ];
+        expect(list(back)).toEqual(["20:00", "18:00"]);
+        expect(list(back, [roll("18:00", on("21:10"))])).toEqual(["20:00, ou a das 18:00"]);
+      });
+
+      it("a hora nova pode ser a de outra aula, que saiu junto e voltou depois", () => {
+        const saves: Saves = [
+          [OLD, { "17:30": 60, "18:00": 60 }],
+          [on("18:45"), { "20:00": 60 }],
+          [SATURDAY, { "18:00": 60, "20:00": 60 }],
+        ];
+        expect(list(saves)).toEqual(["20:00", "18:00", "17:30"]);
+        expect(list(saves, [roll("20:00", on("20:05"))])).toEqual([
+          "18:00, ou a das 20:00",
+          "17:30, ou a das 20:00",
+        ]);
+      });
+
+      it("sem mudança dali em diante, são duas aulas com certeza: a que falta não avisa nada", () => {
+        const both = { "07:00": 60, "19:00": 60 };
+        const done = [roll("07:00", on("07:05"))];
+        expect(list([[OLD, both]], done)).toEqual(["19:00"]);
+        // Só uma das duas mudou; ou as duas entraram na grade naquele dia.
+        expect(
+          list(
+            [
+              [OLD, both],
+              [SATURDAY, { ...both, "19:00": 90 }],
+            ],
+            done,
+          ),
+        ).toEqual(["19:00"]);
+        expect(
+          list(
+            [
+              [OLD, both],
+              [SATURDAY, { ...both, "07:00": 90 }],
+            ],
+            done,
+          ),
+        ).toEqual(["19:00"]);
+        expect(
+          list(
+            [
+              [OLD, both],
+              [SATURDAY, { "07:00": 60 }],
+            ],
+            done,
+          ),
+        ).toEqual(["19:00"]);
+        expect(list([[on("06:00"), both]], done)).toEqual(["19:00"]);
+        // As duas saíram juntas no sábado: uma não esconde a outra.
+        expect(
+          list([
+            [OLD, { "07:00": 60 }],
+            [NOVEMBER, both],
+            [SATURDAY, {}],
+          ]),
+        ).toEqual(["19:00", "07:00"]);
+      });
+    });
+  });
+
+  it("turma arquivada fica fora", () => {
+    expect(onFriday([], [schedule({ classArchived: true })])).toEqual([]);
   });
 });
 

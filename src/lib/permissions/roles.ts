@@ -126,6 +126,8 @@ export const can = {
   // Sprint 14 (M2): save_announcement e withdraw_announcement; a leitura é da equipe inteira (RLS).
   manageAnnouncements: (r: AcademyRole) => MANAGERS.includes(r),
   seeAnnouncements: (r: AcademyRole) => EVERY_ROLE.includes(r),
+  // Sprint 15 (D-S15-3): a lista "Ainda não vieram", nas Ações. Sem RPC: ver o bloco do fim do arquivo.
+  seeNeverCame: (r: AcademyRole) => MANAGERS.includes(r),
 };
 
 /** Status para os quais o papel pode mudar um aluno que está em `from`. */
@@ -424,4 +426,12 @@ export function alertKindsForMembership(
 //   seeOnboarding       academy_onboarding, dismiss_onboarding                 dono, admin
 // Fora da matriz da academia: platform_support_messages e set_support_message_status são só da
 // equipe BeltFlow (platform_admins, sem require_role).
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sprint 15 — "Ainda não vieram", nas Ações (contrato em docs/sprints/sprint-15/CONTRACT.md, parte B;
+// D-S15-3). Não há RPC: a leitura é pela RLS de students, class_enrollments e attendance.
+//   seeNeverCame   listNeverCame (src/lib/data/never-came.ts)                 dono, admin
+// O banco também deixa o professor ler as presenças (seeAttendanceDetails): quem o deixa fora da lista é a
+// página, que nem chama a leitura. O financeiro não lê presença nenhuma.
 // ---------------------------------------------------------------------------

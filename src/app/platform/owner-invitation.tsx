@@ -6,7 +6,13 @@ import { flushSync } from "react-dom";
 
 import { useReportRow } from "@/components/app/row-results";
 import { CopyField } from "@/components/copy-field";
-import { Field, FormMessage, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+  useFormError,
+} from "@/components/forms/form-parts";
 import { CancelButton } from "@/components/portal-access/confirm-action";
 import { Button } from "@/components/ui/button";
 import { type OwnerInviteState, reissueOwnerInvitationAction } from "@/features/platform/actions";
@@ -58,7 +64,7 @@ export function ReissueOwnerInvitation({
 
   // O botão de envio some com o passo: o foco vai para o link novo.
   useEffect(() => {
-    if (state.status === "success") resultRef.current?.focus();
+    if (state.status === "success") focusReply(resultRef.current);
   }, [state]);
 
   function show() {

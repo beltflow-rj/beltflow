@@ -30,6 +30,9 @@ export default defineConfig({
     // Os Campeonatos (08b): championships.spec no "desktop"; championships-mobile.spec só no "mobile".
     // As Assinaturas (09a): billing.spec no "desktop"; billing-mobile.spec só no "mobile".
     // O Mural (14): a equipe no "desktop"; o portal nos dois.
+    // As aulas sem chamada (15): inteiras nos dois.
+    // "Ainda não vieram" (15): a equipe no "desktop"; a lista cheia, só no "mobile".
+    // A conferência das mensalidades (15): a tela nos dois; as regras no "desktop".
     // Spec que se pula fora do celular entra nas duas expressões: tests/unit/e2e-projects.test.ts confere.
     {
       name: "desktop",
@@ -41,7 +44,7 @@ export default defineConfig({
       name: "mobile",
       use: { ...devices["Pixel 7"] },
       testMatch:
-        /(responsive|tap-targets|mural|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile)\.spec\.ts/,
+        /(responsive|tap-targets|mural|missed-rolls|photo-batch|import-undo|reported-baseline|attendance-mobile|finance-mobile|certificates-mobile|graduation|audit|portal|portal-mobile|site-mobile|actions-mobile|championships-mobile|billing-mobile|never-came|invoice-review)\.spec\.ts/,
     },
   ],
   webServer: running

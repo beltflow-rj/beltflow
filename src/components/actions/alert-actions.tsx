@@ -23,7 +23,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { ChoicePills } from "@/components/leads/choice-pills";
 import type { FormAction } from "@/components/leads/types";
@@ -413,7 +413,7 @@ export function ContactForm({
           type="button"
           variant="ghost"
           className="h-11 w-fit rounded-full"
-          autoFocus
+          ref={focusReply}
           onClick={onCancel}
         >
           Fechar

@@ -30,6 +30,7 @@ import { CircleAlert, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -152,7 +153,7 @@ export function LeadForm({
   function showFormError(code: LeadErrorCode) {
     setFormError(code);
     // Depois da pintura: a mensagem precisa existir para receber o foco.
-    requestAnimationFrame(() => messageRef.current?.focus());
+    requestAnimationFrame(() => focusReply(messageRef.current));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

@@ -23,6 +23,18 @@
 ### Mudou
 - **CI:** confere que o `src/types/database.ts` é o que as migrations geram. Esquecer de regravar o arquivo passava sem ninguém ver.
 
+## Não lançado — Sprint 15: da primeira chamada à primeira cobrança
+> 25/12/2026. Relatório: `docs/sprints/SPRINT_15.md`. Sem migration.
+### Adicionado
+- **Frequência → Aulas sem chamada:** as da grade dos últimos 7 dias que ninguém abriu, com **Abrir chamada** e **Não houve aula**. A Visão geral diz quantas são.
+- **Ações → Ainda não vieram:** aluno ativo que já levou falta e nunca treinou. Dono e administrador.
+- **Financeiro → Gerar mensalidades:** antes de confirmar, o total, os vencimentos, os afastados que serão cobrados e os ativos sem plano, com nome e link.
+### Corrigido
+- **Quem trancou continuava sendo cobrado sem ninguém notar.** A ficha, o Mudar status e o Financeiro agora avisam e dão a mesma instrução para parar.
+- **A importação e o guia diziam que afastado não é cobrado.** Só vale para quem já veio trancado na planilha.
+- **Total que muda na hora de confirmar:** se alguém mexer num plano com a pergunta aberta, nada é gerado, e a tela mostra a conta nova.
+- **Rede lenta:** a resposta de um envio não tira mais do campo quem já digita em outro, nem quando dá certo. No pagamento, "150,00" virava "15".
+
 ## Não lançado — Formulários e servidor de teste
 > 24/12/2026. Sem migration.
 ### Corrigido

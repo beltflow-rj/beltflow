@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { useRefresh } from "@/components/finance/use-request-id";
+import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -43,7 +44,7 @@ export function BillingFeedbackProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((text: string) => setMessage({ text, id: Date.now() }), []);
   const value = useMemo(() => ({ notify }), [notify]);
   useEffect(() => {
-    if (message) ref.current?.focus();
+    if (message) focusReply(ref.current);
   }, [message]);
   return (
     <FeedbackContext.Provider value={value}>

@@ -4,32 +4,38 @@ import {
   cancelledStudentsLine,
   centsToInput,
   delinquencyPeriod,
+  dueDatesText,
   emptyInvoicesState,
   financeHref,
   financeMonthView,
   formatPercent,
+  generateConfirmText,
   generationPreviewLines,
   invoiceRowActions,
-  leftStudentsLine,
   monthOptions,
   MONTH_OPTIONS_BACK,
   parseFinanceSearch,
   parseInvoiceFilter,
   plural,
   regenerateConfirmLines,
+  reviewTexts,
   studentSituation,
 } from "@/components/finance/invoices/view";
-import type { GenerationPreview } from "@/lib/finance/domain";
+import type { ChargedStudent, GenerationPreview } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
 
 const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   toCreate: 0,
+  totalCents: 0,
+  dueDates: [],
   moved: 0,
   movedDueOn: "2026-12-29",
   left: [],
+  onLeave: [],
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,
+  nextPlanMonth: null,
   ...over,
 });
 
@@ -166,8 +172,11 @@ describe("textos", () => {
     ).toEqual([
       "3 mensalidades serão geradas.",
       "2 alunos já têm a mensalidade deste mês.",
-      "1 aluno com bolsa ou desconto total não recebe mensalidade.",
+      "1 aluno com bolsa ou desconto total não paga este mês.",
     ]);
+    expect(generationPreviewLines(preview({ toCreate: 1, zeroAmount: 2 }))[1]).toBe(
+      "2 alunos com bolsa ou desconto total não pagam este mês.",
+    );
   });
 
   it("prévia da geração: quantas mudam de vencimento, e para quando", () => {
@@ -184,26 +193,185 @@ describe("textos", () => {
       id: "a1",
       name: "Ana",
       status: "active" as const,
+      amountCents: 15000,
+      dueOn: "2026-12-29",
       moved: true,
       invoiceIds: ["i1"],
     };
     expect(regenerateConfirmLines(preview({ cancelled: [{ ...one, moved: false }] }))).toEqual([
       "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.",
+      "Total: R$ 150,00 em 1 mensalidade. Vencimento: 29/12.",
     ]);
+    // O total e os vencimentos são os de tudo o que sai ali: as duas de novo e as três que faltavam.
     expect(
       regenerateConfirmLines(
-        preview({ toCreate: 3, moved: 1, cancelled: [one, { ...one, id: "a2", moved: false }] }),
+        preview({
+          toCreate: 3,
+          totalCents: 41050,
+          dueDates: [
+            { dueOn: "2026-12-20", count: 2 },
+            { dueOn: "2026-12-29", count: 1 },
+          ],
+          moved: 1,
+          cancelled: [one, { ...one, id: "a2", amountCents: 9950, moved: false }],
+        }),
       ),
     ).toEqual([
       expect.stringMatching(/^Gerar de novo para os 2 alunos que tiveram/),
       "Junto, saem 3 mensalidades que ainda faltam neste mês.",
+      "Total: R$ 660,00 em 5 mensalidades. Vencimentos: 2 em 20/12 e 3 em 29/12.",
       "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
     ]);
   });
 
-  it("quem saiu e quem teve a mensalidade cancelada, no singular e no plural", () => {
-    expect(leftStudentsLine(1)).toContain("1 aluno inativo ou cancelado");
-    expect(leftStudentsLine(2)).toContain("2 alunos inativos ou cancelados");
+  it("vencimentos: até 4 dias, um por um; mais que isso, do primeiro ao último", () => {
+    const days = (...list: [day: string, count: number][]) =>
+      dueDatesText(list.map(([day, count]) => ({ dueOn: `2027-03-${day}`, count })));
+    expect(days(["10", 104])).toBe("10/03");
+    expect(days(["05", 80], ["10", 24])).toBe("80 em 05/03 e 24 em 10/03");
+    expect(days(["05", 80], ["10", 20], ["15", 3], ["28", 1])).toBe(
+      "80 em 05/03, 20 em 10/03, 3 em 15/03 e 1 em 28/03",
+    );
+    expect(days(["05", 80], ["10", 20], ["15", 3], ["20", 1], ["28", 1])).toBe("de 05/03 a 28/03");
+    // Hoje + 7 pode cair no mês seguinte, e no ano seguinte.
+    expect(
+      dueDatesText([
+        { dueOn: "2026-12-30", count: 2 },
+        { dueOn: "2027-01-04", count: 1 },
+      ]),
+    ).toBe("2 em 30/12 e 1 em 04/01");
+    expect(dueDatesText([])).toBe("");
+  });
+
+  it("a confirmação diz quantas e quanto; sem a prévia, que o número vem depois", () => {
+    expect(
+      generateConfirmText(preview({ toCreate: 104, totalCents: 1560000 }), "março de 2027"),
+    ).toBe("Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?");
+    expect(generateConfirmText(preview({ toCreate: 1, totalCents: 12050 }), "março de 2027")).toBe(
+      "Confirma a geração de 1 mensalidade de março de 2027, no total de R$ 120,50?",
+    );
+    expect(generateConfirmText(null, "março de 2027")).toBe(
+      "Confirma a geração das mensalidades de março de 2027? O número aparece em seguida.",
+    );
+  });
+
+  it("ativos sem plano: fala só do mês da tela, porque o plano que acabou antes ainda pode cobrar", () => {
+    const none = { left: [], onLeave: [], past: false };
+    expect(reviewTexts("2027-01-01", none).withoutPlan).toEqual({
+      reason: "Sem plano, a mensalidade de janeiro de 2027 não sai.",
+      next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
+    });
+  });
+
+  describe("quem é cobrado sem treinar: o porquê e a saída que a ficha tem", () => {
+    const charged = (
+      exit: ChargedStudent["exit"],
+      endsOn: string | null = null,
+    ): ChargedStudent => ({
+      id: exit,
+      name: "Aluno",
+      status: "on_leave",
+      endsOn,
+      exit,
+    });
+    const onLeave = (...students: ChargedStudent[]) =>
+      reviewTexts("2027-03-01", { left: [], onLeave: students, past: false }).onLeave;
+    const END = "encerre o plano na ficha, com o último dia até 28/02/2027.";
+    const CORRECT =
+      "use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até 28/02/2027.";
+
+    it("plano aberto: o último dia que o tira do mês é a véspera, também em ano bissexto", () => {
+      for (const [competence, last] of [
+        ["2027-03-01", "28/02/2027"],
+        ["2028-03-01", "29/02/2028"],
+        ["2027-01-01", "31/12/2026"],
+      ] as const) {
+        const students = [charged("end"), charged("end")];
+        const texts = reviewTexts(competence, { left: students, onLeave: students, past: false });
+        expect(texts.onLeave).toEqual({
+          reason: "O aluno se afastou, mas o plano continua aberto.",
+          next: `Se ele não vai pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+        });
+        expect(texts.left).toEqual({
+          reason: "O aluno saiu, mas o plano continua aberto.",
+          next: `Se ele não vai mais pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+        });
+      }
+    });
+
+    it("plano que começa no mês, já valendo ou não: encerrar não serve, a saída é anular", () => {
+      expect(onLeave(charged("void"), charged("void"))).toEqual({
+        reason: "O aluno se afastou, mas o plano continua aberto.",
+        next: "Se ele não vai pagar, use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
+      });
+    });
+
+    it("plano que já tem último dia: não diz que está aberto nem manda encerrar de novo", () => {
+      const students = [charged("correct", "2027-03-10")];
+      expect(
+        reviewTexts("2027-03-01", { left: students, onLeave: students, past: false }),
+      ).toMatchObject({
+        left: {
+          reason:
+            "O aluno saiu, mas o plano ainda vale em março de 2027: o mês do último dia é cobrado inteiro.",
+          next: `Se ele não vai mais pagar, ${CORRECT}`,
+        },
+        onLeave: {
+          reason:
+            "O aluno se afastou, mas o plano ainda vale em março de 2027: o mês do último dia é cobrado inteiro.",
+          next: `Se ele não vai pagar, ${CORRECT}`,
+        },
+      });
+      // O que só vale para um aluno, o plano ou o dia, quem diz é a ficha dele.
+      expect(onLeave(charged("notice", "2027-03-10")).next).toBe(
+        "Se ele não vai pagar, siga o aviso da ficha.",
+      );
+    });
+
+    it("mais de um caso no grupo: cada saída diz para quem é", () => {
+      const starting = "Se o plano começa em março de 2027 ou depois, use “Anular ligação”.";
+      expect(onLeave(charged("void"), charged("end")).next).toBe(
+        `Se ele não vai pagar, ${END} ${starting}`,
+      );
+      const all = onLeave(charged("void"), charged("correct", "2027-03-10"), charged("end"));
+      expect(all.reason).toContain("o plano ainda vale em março de 2027");
+      expect(all.next).toBe(
+        `Se ele não vai pagar, ${END} Se o plano já tem último dia, ${CORRECT} ${starting}`,
+      );
+      expect(onLeave(charged("void"), charged("correct", "2027-03-10")).next).toBe(
+        `Se ele não vai pagar, ${CORRECT} ${starting}`,
+      );
+      // Cada grupo olha só os alunos dele.
+      expect(
+        reviewTexts("2027-03-01", {
+          left: [charged("end")],
+          onLeave: [charged("void")],
+          past: false,
+        }).left.next,
+      ).toBe(`Se ele não vai mais pagar, ${END}`);
+    });
+
+    it("quem já tem mensalidade de um mês depois: nem a data nem o botão, que o banco recusa", () => {
+      const ahead = charged("ahead");
+      expect(onLeave(ahead).next).toBe("Se ele não vai pagar, siga o aviso da ficha.");
+      for (const special of [[ahead], [charged("notice")], [ahead, charged("notice")]])
+        expect(onLeave(...special, charged("end")).next).toBe(
+          `Se ele não vai pagar, ${END} Se a ficha disser outra coisa, siga a ficha.`,
+        );
+      // Num mês que já passou, nenhum passo da ficha o tira da conta.
+      const past = (...students: ChargedStudent[]) =>
+        reviewTexts("2027-03-01", { left: students, onLeave: [], past: true }).left.next;
+      expect(past(ahead)).toBe(
+        "Se ele não vai mais pagar, cancele a mensalidade dele depois de gerar.",
+      );
+      expect(past(ahead, charged("end"))).toBe(
+        `Se ele não vai mais pagar, ${END} Se ele já tem mensalidade de um mês depois, cancele a mensalidade dele depois de gerar.`,
+      );
+      expect(past(charged("notice"))).toBe("Se ele não vai mais pagar, siga o aviso da ficha.");
+    });
+  });
+
+  it("quem teve a mensalidade cancelada, no singular e no plural, e a situação de quem saiu", () => {
     expect(cancelledStudentsLine(1)).toContain("1 aluno teve");
     expect(cancelledStudentsLine(2)).toContain("2 alunos tiveram");
     expect(studentSituation("inactive", false)).toBe("aluno inativo");
@@ -265,6 +433,7 @@ describe("emptyInvoicesState", () => {
     filtered: false,
     canManage: true,
     monthLabel: "dezembro de 2026",
+    maxCompetence: "2027-01-01",
     hasActivePlans: true,
     preview: null,
   };
@@ -300,12 +469,45 @@ describe("emptyInvoicesState", () => {
     expect(s.text).toContain("bolsa");
   });
 
-  it("ninguém com plano no mês: leva aos planos", () => {
+  it("ninguém com plano no mês nem depois: manda ligar os alunos e leva aos planos", () => {
     const s = emptyInvoicesState({
       ...base,
       preview: preview(),
     });
-    expect(s.link).toBe("plans");
+    expect(s).toMatchObject({
+      text: "Nenhum aluno tem plano neste mês. Ligue os alunos a um plano na ficha de cada aluno.",
+      link: "plans",
+    });
+  });
+
+  it("logo depois de importar: os planos começam no mês que vem, e o link leva a ele", () => {
+    const s = emptyInvoicesState({ ...base, preview: preview({ nextPlanMonth: "2027-01-01" }) });
+    expect(s).toEqual({
+      title: "Nenhuma mensalidade em dezembro de 2026.",
+      text: "Os planos dos alunos começam em janeiro de 2027.",
+      link: { month: "2027-01" },
+    });
+    // Um bolsista ligado hoje não esconde o resto da academia.
+    expect(
+      emptyInvoicesState({
+        ...base,
+        preview: preview({ zeroAmount: 1, nextPlanMonth: "2027-01-01" }),
+      }),
+    ).toMatchObject({
+      text: "Quem já tem plano neste mês não paga (bolsa ou desconto total). Os outros planos começam em janeiro de 2027.",
+      link: { month: "2027-01" },
+    });
+    // Mais longe do que a tela abre: diz o mês, sem link que não funciona.
+    expect(
+      emptyInvoicesState({ ...base, preview: preview({ nextPlanMonth: "2027-02-01" }) }),
+    ).toMatchObject({ text: "Os planos dos alunos começam em fevereiro de 2027.", link: null });
+    // Com alguém a cobrar neste mês, o próximo passo é gerar.
+    expect(
+      emptyInvoicesState({
+        ...base,
+        preview: preview({ toCreate: 1, nextPlanMonth: "2027-01-01" }),
+      }).text,
+    ).toContain("Use “Gerar mensalidades” acima");
   });
 
   it("admin com planos: quem gera é o dono ou o financeiro", () => {

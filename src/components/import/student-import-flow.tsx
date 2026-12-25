@@ -1270,8 +1270,8 @@ export function NextSteps({
       key: "on-leave",
       text:
         onLeave === 1
-          ? "1 aluno afastado ficou sem plano, porque quem está afastado não é cobrado. Quando ele voltar, ligue o plano na ficha ou envie a planilha de novo."
-          : `${n(onLeave)} alunos afastados ficaram sem plano, porque quem está afastado não é cobrado. Quando voltarem, ligue o plano na ficha ou envie a planilha de novo.`,
+          ? "1 aluno já veio afastado na planilha e ficou sem plano, então não é cobrado. Quando ele voltar, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo."
+          : `${n(onLeave)} alunos já vieram afastados na planilha e ficaram sem plano, então não são cobrados. Quando voltarem, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.`,
     });
   const minorRows = rowsOf("create_inactive_minor");
   const minorLinks = [

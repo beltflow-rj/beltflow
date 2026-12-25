@@ -88,9 +88,30 @@ if (typeof document !== "undefined") {
   document.addEventListener("input", mark);
 }
 
+/** Mexeu-se depois do envio, e o foco continua com ela: a resposta não leva nem o foco, nem a tela. */
+const personIsElsewhere = () => movedSinceSubmit && !focusIsLost();
+
 /** O grupo de opções (ChoicePills) não recebe foco: quem recebe é a primeira. */
 function focusOn(field: HTMLElement) {
   (field.querySelector<HTMLElement>('[type="radio"]') ?? field).focus();
+}
+
+/**
+ * Leva o foco para a resposta de um envio: o campo com erro, se houver, ou a mensagem. Quem trocou de campo ou digitou
+ * depois de enviar fica onde está: numa lista, com sinal fraco, a resposta de uma linha chegava com a pessoa escrevendo
+ * em outra, e o resto do texto se perdia ou caía no campo errado. Com o foco perdido (o botão que enviou parou, ou saiu
+ * da tela com a linha), a resposta sempre o recebe; se a pessoa já estava em outra coisa, na mensagem, e não num campo.
+ *
+ * Vale para a recusa e para o que deu certo. Em vez de `autoFocus`, que não pergunta nada, serve de `ref` do botão que
+ * nasce com a resposta.
+ */
+export function focusReply(message: HTMLElement | null, field: HTMLElement | null = null) {
+  const moved = movedSinceSubmit;
+  if (personIsElsewhere()) return;
+  if (field && !moved) focusOn(field);
+  else message?.focus();
+  // Quem levou o foco foi a tela, e não a pessoa: a resposta seguinte ainda pode recebê-lo.
+  movedSinceSubmit = moved;
 }
 
 /**
@@ -99,7 +120,7 @@ function focusOn(field: HTMLElement) {
  * O erro sempre fica à vista. Em formulário longo a mensagem mora no topo e o botão, no fim: no
  * celular ela nascia fora da tela, e parecia que o toque não tinha feito nada. A cada erro novo a
  * tela rola até o primeiro campo com erro ou, sem campo, até a mensagem; o que já está à vista não
- * se mexe.
+ * se mexe, e quem já escreve em outro ponto da tela fica nele.
  *
  * O foco vai para o mesmo lugar. O botão para durante o envio (e há formulário que remonta), e o foco
  * caía no começo da página: quem usa teclado ou leitor de tela perdia o lugar. Quem já foi para outro
@@ -119,11 +140,12 @@ export function FormMessage({
   // e a tela pularia para o erro a cada letra digitada. Uma resposta nova traz partes novas.
   useEffect(() => {
     if (pending || status !== "error" || !ref.current) return;
+    if (personIsElsewhere()) return;
     const field = firstInvalid(ref.current, fieldErrors);
     (field ?? ref.current).scrollIntoView({ block: "nearest" });
     // Quem enviou com Enter continua num campo do formulário: vai para o primeiro com erro.
-    if (focus && !movedSinceSubmit && field?.closest("form")?.contains(document.activeElement))
-      focusOn(field);
+    if (focus && field?.closest("form")?.contains(document.activeElement))
+      focusReply(ref.current, field);
   }, [focus, pending, status, message, fieldErrors, values]);
   // Pelo objeto: a segunda recusa igual também tira o foco do botão. Só o foco perdido volta: o estado
   // montado a cada desenho não tira ninguém do campo em que está digitando.
@@ -132,10 +154,9 @@ export function FormMessage({
     // Depois dos outros efeitos: quem leva o foco por conta própria já o levou.
     queueMicrotask(() => {
       if (!ref.current || !focusIsLost()) return;
-      const field = movedSinceSubmit ? null : firstInvalid(ref.current, state.fieldErrors);
-      if (field) focusOn(field);
-      // Sem campo com erro, ou com ele desabilitado ou escondido.
-      if (focusIsLost()) ref.current.focus();
+      focusReply(ref.current, firstInvalid(ref.current, state.fieldErrors));
+      // O campo com erro está desabilitado ou escondido.
+      if (focusIsLost()) focusReply(ref.current);
     });
   }, [focus, pending, state]);
   if (status === "idle" || !message)
@@ -168,7 +189,8 @@ export function FormMessage({
  * dele. "Voltar" (`dismiss`) dispensa o erro: ele não volta quando a pessoa abre o formulário de
  * novo, nem fica ao lado do resultado de outra ação; só um envio novo mostra outro erro. Cada erro
  * novo recebe o foco: o botão de envio fica parado durante o envio, e o foco iria para o começo da
- * página. Vai para o campo com erro (`focusField`), se houver, ou para a mensagem.
+ * página. Vai para o campo com erro (`focusField`), se houver, ou para a mensagem, pela regra de
+ * focusReply: quem já está em outro ponto da tela não é interrompido.
  */
 export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLElement | null) {
   const [dismissed, setDismissed] = useState<ActionState<T> | null>(null);
@@ -178,8 +200,7 @@ export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLEl
   useEffect(() => {
     if (seen.current === state) return;
     seen.current = state;
-    if (state.status !== "error") return;
-    (focusField?.() ?? ref.current)?.focus();
+    if (state.status === "error") focusReply(ref.current, focusField?.());
   }, [state, focusField]);
   return {
     error,
