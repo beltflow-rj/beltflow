@@ -155,9 +155,9 @@ export function parseCsv(input: string): CsvTable {
   if (data.length > CSV_MAX_ROWS) throw new CsvError("import_too_many_rows");
   if (first.length > CSV_MAX_COLUMNS) throw new CsvError("import_too_many_columns");
   const headers = first.map((cell) => cell.trim());
-  const rows = data.map((record) =>
-    headers.map((_, index) => (record[index] ?? "").replace(/^\s+|\s+$/g, "")),
-  );
+  // trim, e não /\s+$/: a expressão recomeça em cada espaço, e uma célula com 100 mil deles no meio prendia o servidor,
+  // para todas as academias, por mais de dez segundos.
+  const rows = data.map((record) => headers.map((_, index) => (record[index] ?? "").trim()));
   return { separator, headers, rows, lines: rest.map(({ line }) => line) };
 }
 
