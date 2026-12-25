@@ -1,7 +1,11 @@
+import { addDaysIso } from "@/lib/classes/domain";
 import { SEARCH_QUERY_MAX } from "@/lib/classes/search";
 import {
   addMonths,
+  type ChargedStudent,
   competenceMonth,
+  formatCompetence,
+  type GenerationDueDate,
   type GenerationPreview,
   INVOICE_FILTERS,
   type InvoiceFilter,
@@ -10,6 +14,7 @@ import {
   isInvoiceFilter,
   isPending,
 } from "@/lib/finance/domain";
+import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
 
 // Estado da tela "Financeiro" (/finance) que vem da URL (?month=, ?status=, ?q=) e os textos
@@ -199,11 +204,62 @@ export function movedDueLine(count: number, dueOn: string): string | null {
     : `O vencimento de ${count} seria hoje ou já passou: elas vencem em ${formatDateBR(dueOn)}.`;
 }
 
-/** Antes dos nomes de quem saiu e entra na geração. */
-export function leftStudentsLine(count: number): string {
-  return count === 1
-    ? "Inclui 1 aluno inativo ou cancelado com plano aberto:"
-    : `Inclui ${count} alunos inativos ou cancelados com plano aberto:`;
+/** Até quantos vencimentos diferentes a prévia mostra um por um. */
+const DUE_DATES_LISTED = 4;
+
+/** "10/03", "80 em 05/03 e 24 em 10/03" ou, em mais de 4 dias diferentes, "de 05/03 a 28/03". */
+export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
+  const day = (dueOn: string) => formatDateBR(dueOn).slice(0, 5);
+  const [first, ...others] = dueDates;
+  const last = others.at(-1);
+  if (!first) return "";
+  if (!last) return day(first.dueOn);
+  if (dueDates.length > DUE_DATES_LISTED) return `de ${day(first.dueOn)} a ${day(last.dueOn)}`;
+  return new Intl.ListFormat("pt-BR").format(dueDates.map((d) => `${d.count} em ${day(d.dueOn)}`));
+}
+
+/** O que um grupo de nomes diz: o porquê e, só na academia que grava, a saída. */
+export type ReviewGroupText = { reason: string; next: string };
+
+/**
+ * Como tirar alguém da conta do mês. Diz até que dia encerrar: com o último dia dentro do mês, o plano
+ * ainda vale nele, e a mensalidade sai do mesmo jeito. O plano que começa no próprio mês não se encerra
+ * antes do início: aí a saída é anular a ligação. É o caso de quem tranca entre a importação e o
+ * primeiro mês cobrado.
+ */
+function stopChargingText(students: readonly ChargedStudent[], competence: string): string {
+  const end = `encerre o plano na ficha, com o último dia até ${formatDateBR(addDaysIso(competence, -1))}.`;
+  return students.some((s) => s.startsOn >= competence)
+    ? `${end} Se o plano só começa em ${formatCompetence(competence)}, use “Anular ligação”.`
+    : end;
+}
+
+/** Os grupos de alunos para conferir antes de gerar o mês. */
+export function reviewTexts(
+  competence: string,
+  { left, onLeave }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[] },
+): Record<"left" | "onLeave" | "withoutPlan", ReviewGroupText> {
+  return {
+    left: {
+      reason: "O aluno saiu, mas o plano continua aberto.",
+      next: `Se ele não vai mais pagar, ${stopChargingText(left, competence)}`,
+    },
+    onLeave: {
+      reason: "O aluno se afastou, mas o plano continua aberto.",
+      next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence)}`,
+    },
+    withoutPlan: {
+      reason: "Sem plano, não sai mensalidade.",
+      next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
+    },
+  };
+}
+
+/** A pergunta antes de gerar o mês: quantas e quanto. Sem a prévia, o número só aparece depois. */
+export function generateConfirmText(preview: GenerationPreview | null, monthLabel: string): string {
+  return preview
+    ? `Confirma a geração de ${plural(preview.toCreate, "mensalidade", "mensalidades")} de ${monthLabel}, no total de ${formatBRL(preview.totalCents)}?`
+    : `Confirma a geração das mensalidades de ${monthLabel}? O número aparece em seguida.`;
 }
 
 /** Antes dos nomes de quem teve a mensalidade do mês cancelada. */
@@ -213,10 +269,11 @@ export function cancelledStudentsLine(count: number): string {
     : `${count} alunos tiveram a mensalidade deste mês cancelada:`;
 }
 
-/** O que a confirmação de "Gerar de novo" diz: quem recebe, e o que mais sai junto. */
+/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto e o total de tudo. */
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
+  const totalCents = preview.cancelled.reduce((sum, s) => sum + s.amountCents, preview.totalCents);
   return [
     n === 1
       ? "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês."
@@ -226,6 +283,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
+    `Total: ${formatBRL(totalCents)} em ${plural(n + preview.toCreate, "mensalidade", "mensalidades")}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }

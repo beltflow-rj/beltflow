@@ -10,6 +10,7 @@ import {
   competenceOf,
   type DiscountKind,
   type GenerationPreview,
+  type GenerationStudent,
   type InvoiceDisplayStatus,
   invoiceDisplayStatus,
   type InvoiceFilter,
@@ -37,6 +38,7 @@ const PLANS_ERROR = "Falha ao carregar os planos.";
 const STUDENT_ERROR = "Falha ao carregar o financeiro do aluno.";
 const SETTINGS_ERROR = "Falha ao carregar as configurações do financeiro.";
 const PREVIEW_ERROR = "Falha ao conferir as mensalidades a gerar.";
+const WITHOUT_PLAN_ERROR = "Falha ao conferir os alunos sem plano.";
 
 /** Vencimento usado quando a academia não tem configuração (o default da coluna). */
 export const FALLBACK_DUE_DAY = 10;
@@ -798,6 +800,41 @@ export async function previewInvoiceGeneration(
     { today, defaultDueDay },
   );
   return { ...preview, competence };
+}
+
+/**
+ * Alunos ativos e não arquivados que ficam sem mensalidade porque ninguém ligou um plano: nenhuma
+ * ligação não anulada está aberta ou termina de `competence` em diante. Plano que ainda vai começar
+ * conta, e bolsa também é plano. Quem separa é o banco (recurso embutido vazio): não vêm nem os alunos
+ * com plano nem as ligações deles. Só para quem gera (dono e financeiro): a quem não lê as ligações, o
+ * RLS as esconde, e todos pareceriam sem plano.
+ */
+export async function listActiveWithoutPlan(
+  academyId: string,
+  competence: string,
+): Promise<GenerationStudent[]> {
+  if (!isCompetence(competence)) throw new Error(WITHOUT_PLAN_ERROR);
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("students")
+        .select("id, full_name, status, student_subscriptions()", { count: "exact" })
+        .eq("academy_id", academyId)
+        .eq("status", "active")
+        .is("archived_at", null)
+        .is("student_subscriptions.voided_at", null)
+        .or(`ends_on.is.null,ends_on.gte.${competence}`, {
+          referencedTable: "student_subscriptions",
+        })
+        .is("student_subscriptions", null)
+        .order("id")
+        .range(from, to),
+    WITHOUT_PLAN_ERROR,
+  );
+  return rows
+    .map((s) => ({ id: s.id, name: s.full_name, status: s.status }))
+    .sort((a, b) => byPtName(a.name, b.name) || a.id.localeCompare(b.id));
 }
 
 // ---------------------------------------------------------------- escopo (Server Actions)

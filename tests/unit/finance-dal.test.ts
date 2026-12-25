@@ -586,6 +586,57 @@ describe("previewInvoiceGeneration", () => {
   });
 });
 
+describe("listActiveWithoutPlan", () => {
+  const student = (id: string, full_name: string) => ({ id, full_name, status: "active" });
+
+  it("pede ao banco os ativos desta academia sem ligação que valha do mês em diante", async () => {
+    mocks.results.students = {
+      data: [student("a3", "Zeca"), student("a2", "Bia"), student("a1", "Ágata")],
+      error: null,
+      count: 3,
+    };
+    expect(await dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).toEqual([
+      { id: "a1", name: "Ágata", status: "active" },
+      { id: "a2", name: "Bia", status: "active" },
+      { id: "a3", name: "Zeca", status: "active" },
+    ]);
+    const [query, ...others] = calls("students");
+    expect(others).toEqual([]);
+    expect(query?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
+    expect(query?.calls).toContainEqual(["eq", "status", "active"]);
+    expect(query?.calls).toContainEqual(["is", "archived_at", null]);
+    // Só fica quem não tem nenhuma: a anulada não conta, e a encerrada conta até o mês do último dia.
+    expect(query?.calls).toContainEqual(["is", "student_subscriptions", null]);
+    expect(query?.calls).toContainEqual(["is", "student_subscriptions.voided_at", null]);
+    expect(query?.calls).toContainEqual([
+      "or",
+      "ends_on.is.null,ends_on.gte.2027-03-01",
+      { referencedTable: "student_subscriptions" },
+    ]);
+    // Plano que começa depois e bolsa contam como ter plano: nada disso entra na conta.
+    expect(JSON.stringify(query?.calls)).not.toMatch(/starts_on|discount_kind/);
+  });
+
+  it("lê todas as páginas: academia grande sem plano nenhum não é cortada em mil", async () => {
+    const people = Array.from({ length: 1200 }, (_, i) => student(`s${i}`, `Aluno ${i}`));
+    mocks.results.students = (c) => {
+      const [, from, to] = c.find(([method]) => method === "range") as [string, number, number];
+      return { data: people.slice(from, to + 1), error: null, count: people.length };
+    };
+    expect(await dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).toHaveLength(1200);
+  });
+
+  it("falha da leitura é erro, nunca 'ninguém sem plano'; mês inválido nem consulta", async () => {
+    mocks.results.students = { data: null, error: { message: "tempo esgotado" } };
+    await expect(dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).rejects.toThrow(
+      "Falha ao conferir os alunos sem plano.",
+    );
+    mocks.queries.length = 0;
+    await expect(dal.listActiveWithoutPlan(ACADEMY, "2027-03")).rejects.toThrow();
+    expect(mocks.queries).toEqual([]);
+  });
+});
+
 describe("escopo para as Server Actions", () => {
   it("id inválido não consulta; fora da academia devolve null/false", async () => {
     expect(await dal.planInAcademy(ACADEMY, "x")).toBe(false);

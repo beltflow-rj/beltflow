@@ -1,6 +1,6 @@
 "use client";
 
-import { FilePlus2 } from "lucide-react";
+import { CircleMinus, CirclePause, CircleSlash, FilePlus2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -12,15 +12,19 @@ import { generateInvoicesAction } from "@/features/finance/actions";
 import { studentPath } from "@/lib/classes/paths";
 import type { GenerationPreview, GenerationStudent } from "@/lib/finance/domain";
 import { CANCELLED_INVOICE_FIELD, GENERATE_FIELDS } from "@/lib/finance/form-data";
+import { formatBRL } from "@/lib/finance/money";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 import { useRefresh } from "../use-request-id";
+import { ReviewGroup } from "./review-group";
 import {
   cancelledStudentsLine,
+  dueDatesText,
+  generateConfirmText,
   generationPreviewLines,
-  leftStudentsLine,
   regenerateConfirmLines,
+  reviewTexts,
   studentSituation,
 } from "./view";
 
@@ -32,23 +36,22 @@ type Props = {
   monthLabel: string;
   /** Contagem antes de confirmar; null = não deu para conferir agora (gera mesmo assim). */
   preview: GenerationPreview | null;
+  /** Ativos sem plano, por nome; null = não deu para conferir agora. */
+  withoutPlan: readonly GenerationStudent[] | null;
   /** O mês já passou: as mensalidades nascem com a data dele, vencidas. */
   past: boolean;
 };
 
-/** Os nomes, separados por vírgula, cada um com o link para as mensalidades na ficha. */
+/** Os nomes, separados por vírgula, com o link para as mensalidades na ficha e quem está inativo ou cancelado. */
 function StudentLinks({
   slug,
   students,
-  situation = false,
 }: {
   slug: string;
   students: readonly GenerationStudent[];
-  /** Diz também quem está inativo ou cancelado. */
-  situation?: boolean;
 }) {
   return students.map((s, i) => {
-    const label = situation ? studentSituation(s.status, false) : null;
+    const label = studentSituation(s.status, false);
     return (
       <span key={s.id}>
         <Link
@@ -65,16 +68,19 @@ function StudentLinks({
 }
 
 /**
- * "Gerar mensalidades de {mês}" (dono e financeiro): mostra quantas serão geradas
- * (previewInvoiceGeneration), pede confirmação e, depois, diz quantas a RPC criou de fato (o
+ * "Gerar mensalidades de {mês}" (dono e financeiro): mostra quantas serão geradas, quanto somam e quando
+ * vencem (previewInvoiceGeneration), pede confirmação e, depois, diz quantas a RPC criou de fato (o
  * número final é o dela: entre a prévia e o clique alguém pode ter gerado). Rodar de novo não
- * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica. Quem
+ * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
+ *
+ * Com nome e link, quem costuma passar em branco (Sprint 15): quem saiu ou se afastou e será cobrado, e
+ * os ativos sem plano. Estes ficam à vista também depois de gerar: não entram na conta de mês nenhum. Quem
  * teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma sozinho:
  * cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as canceladas que
  * estão na tela: se elas mudaram, a ação recusa e a lista se atualiza aqui mesmo.
  * Monte com key = mês.
  */
-export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Props) {
+export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
   const [state, formAction] = useActionState<
     ActionState<{ created: number; competence: string }>,
     FormData
@@ -104,9 +110,10 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Pro
     if (state.status === "success") resultRef.current?.focus();
   }, [state]);
   const nothingToGenerate = preview !== null && preview.toCreate === 0;
-  const cancelled = preview?.cancelled ?? [];
-  const step =
-    succeeded || (confirming === "cancelled" && cancelled.length === 0) ? null : confirming;
+  const { left, onLeave, cancelled } = preview ?? { left: [], onLeave: [], cancelled: [] };
+  // O que a pessoa ia confirmar já não existe (alguém gerou em outra tela): a pergunta sai.
+  const gone = confirming === "cancelled" ? cancelled.length === 0 : nothingToGenerate;
+  const step = succeeded || gone ? null : confirming;
   const label = `Gerar mensalidades de ${monthLabel}`;
 
   function open(kind: "month" | "cancelled") {
@@ -130,16 +137,15 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Pro
   // celular. A contagem "0 mensalidades serão geradas" não aparece; o resto da prévia, sim.
   const nothing = nothingToGenerate && !succeeded;
   const compact = nothing && cancelled.length === 0;
-  const previewLines = preview
-    ? generationPreviewLines(preview).slice(nothingToGenerate ? 1 : 0)
-    : [];
+  const [countLine, ...noteLines] = preview ? generationPreviewLines(preview) : [];
+  const texts = reviewTexts(`${month}-01`, { left, onLeave });
 
   return (
     <section
       aria-labelledby="generate-title"
       className={cn(
         "bg-card shadow-card ring-foreground/[0.06] grid rounded-(--radius-card) ring-1",
-        compact ? "gap-1 px-5 py-4 sm:px-6" : "gap-4 p-5 sm:p-6",
+        compact ? "gap-3 px-5 py-4 sm:px-6" : "gap-4 p-5 sm:p-6",
       )}
     >
       <div>
@@ -150,27 +156,40 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Pro
           {label}
         </h2>
         {nothing ? <p className="text-sm">Nada a gerar em {monthLabel} agora.</p> : null}
-        {preview ? (
-          previewLines.length > 0 ? (
-            <ul className="text-muted-foreground mt-1 grid gap-0.5 text-sm">
-              {previewLines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-              {preview.left.length > 0 ? (
-                <li>
-                  {leftStudentsLine(preview.left.length)}{" "}
-                  <StudentLinks slug={slug} students={preview.left} /> Se não{" "}
-                  {preview.left.length === 1 ? "vai" : "vão"} mais pagar, encerre o plano na ficha.
-                </li>
-              ) : null}
-            </ul>
-          ) : null
-        ) : (
+        {preview ? null : (
           <p className="text-muted-foreground mt-1 text-sm">
             Não foi possível conferir agora quantas serão geradas. Ao gerar, o BeltFlow informa o
             número.
           </p>
         )}
+        {preview && !nothingToGenerate ? (
+          <>
+            <p className="text-muted-foreground mt-1 text-sm">{countLine}</p>
+            <dl className="my-3 flex flex-wrap gap-x-10 gap-y-2">
+              <div>
+                <dt className="text-muted-foreground text-sm">Total</dt>
+                <dd className="text-lg leading-7 font-extrabold tracking-[-0.01em] tabular-nums">
+                  {formatBRL(preview.totalCents)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground text-sm">
+                  {preview.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}
+                </dt>
+                <dd className="leading-7 font-semibold tabular-nums first-letter:uppercase">
+                  {dueDatesText(preview.dueDates)}
+                </dd>
+              </div>
+            </dl>
+          </>
+        ) : null}
+        {noteLines.length > 0 ? (
+          <ul className="text-muted-foreground mt-1 grid gap-0.5 text-sm">
+            {noteLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
         {past && !succeeded && !compact ? (
           <p className="mt-1 text-sm font-semibold">
             Este mês já passou: as mensalidades geradas agora já nascem vencidas.
@@ -187,11 +206,43 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Pro
         {succeeded ? <FormMessage state={state} /> : null}
       </div>
 
+      <ReviewGroup
+        slug={slug}
+        title="Inativos e cancelados que serão cobrados"
+        icon={CircleMinus}
+        tone="warning"
+        text={texts.left}
+        students={left}
+      />
+      <ReviewGroup
+        slug={slug}
+        title="Afastados que serão cobrados"
+        icon={CirclePause}
+        tone="warning"
+        text={texts.onLeave}
+        students={onLeave}
+      />
+      {withoutPlan ? (
+        <ReviewGroup
+          slug={slug}
+          title="Ativos sem plano"
+          icon={CircleSlash}
+          tone="info"
+          text={texts.withoutPlan}
+          students={withoutPlan}
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          Não foi possível conferir agora quem está ativo e sem plano. Recarregue a página em
+          instantes.
+        </p>
+      )}
+
       {cancelled.length > 0 ? (
         <p className="text-muted-foreground text-sm">
           {cancelledStudentsLine(cancelled.length)}{" "}
-          <StudentLinks slug={slug} students={cancelled} situation /> A cancelada não volta sozinha
-          ao gerar o mês.
+          <StudentLinks slug={slug} students={cancelled} /> A cancelada não volta sozinha ao gerar o
+          mês.
         </p>
       ) : null}
 
@@ -220,11 +271,7 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, past }: Pro
               </p>
             ))
           ) : (
-            <p className="text-sm">
-              {preview
-                ? `Confirma a geração das mensalidades de ${monthLabel}?`
-                : `Confirma a geração das mensalidades de ${monthLabel}? O número aparece em seguida.`}
-            </p>
+            <p className="text-sm">{generateConfirmText(preview, monthLabel)}</p>
           )}
           <div className="flex flex-wrap gap-2">
             <SubmitButton ref={confirmRef} pendingLabel="Gerando…" className="flex-1 sm:flex-none">

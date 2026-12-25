@@ -4,19 +4,21 @@ import {
   cancelledStudentsLine,
   centsToInput,
   delinquencyPeriod,
+  dueDatesText,
   emptyInvoicesState,
   financeHref,
   financeMonthView,
   formatPercent,
+  generateConfirmText,
   generationPreviewLines,
   invoiceRowActions,
-  leftStudentsLine,
   monthOptions,
   MONTH_OPTIONS_BACK,
   parseFinanceSearch,
   parseInvoiceFilter,
   plural,
   regenerateConfirmLines,
+  reviewTexts,
   studentSituation,
 } from "@/components/finance/invoices/view";
 import type { GenerationPreview } from "@/lib/finance/domain";
@@ -24,9 +26,12 @@ import { parseBRLToCents } from "@/lib/finance/money";
 
 const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
   toCreate: 0,
+  totalCents: 0,
+  dueDates: [],
   moved: 0,
   movedDueOn: "2026-12-29",
   left: [],
+  onLeave: [],
   cancelled: [],
   alreadyGenerated: 0,
   zeroAmount: 0,
@@ -184,26 +189,93 @@ describe("textos", () => {
       id: "a1",
       name: "Ana",
       status: "active" as const,
+      amountCents: 15000,
       moved: true,
       invoiceIds: ["i1"],
     };
     expect(regenerateConfirmLines(preview({ cancelled: [{ ...one, moved: false }] }))).toEqual([
       "Gerar de novo para o aluno que teve a mensalidade cancelada? A cancelada continua na lista, e ele recebe uma nova, com o valor de hoje do primeiro plano dele neste mês.",
+      "Total: R$ 150,00 em 1 mensalidade.",
     ]);
+    // O total é o de tudo o que sai ali: as duas de novo e as três que faltavam.
     expect(
       regenerateConfirmLines(
-        preview({ toCreate: 3, moved: 1, cancelled: [one, { ...one, id: "a2", moved: false }] }),
+        preview({
+          toCreate: 3,
+          totalCents: 41050,
+          moved: 1,
+          cancelled: [one, { ...one, id: "a2", amountCents: 9950, moved: false }],
+        }),
       ),
     ).toEqual([
       expect.stringMatching(/^Gerar de novo para os 2 alunos que tiveram/),
       "Junto, saem 3 mensalidades que ainda faltam neste mês.",
+      "Total: R$ 660,00 em 5 mensalidades.",
       "O vencimento de 2 seria hoje ou já passou: elas vencem em 29/12/2026.",
     ]);
   });
 
-  it("quem saiu e quem teve a mensalidade cancelada, no singular e no plural", () => {
-    expect(leftStudentsLine(1)).toContain("1 aluno inativo ou cancelado");
-    expect(leftStudentsLine(2)).toContain("2 alunos inativos ou cancelados");
+  it("vencimentos: até 4 dias, um por um; mais que isso, do primeiro ao último", () => {
+    const days = (...list: [day: string, count: number][]) =>
+      dueDatesText(list.map(([day, count]) => ({ dueOn: `2027-03-${day}`, count })));
+    expect(days(["10", 104])).toBe("10/03");
+    expect(days(["05", 80], ["10", 24])).toBe("80 em 05/03 e 24 em 10/03");
+    expect(days(["05", 80], ["10", 20], ["15", 3], ["28", 1])).toBe(
+      "80 em 05/03, 20 em 10/03, 3 em 15/03 e 1 em 28/03",
+    );
+    expect(days(["05", 80], ["10", 20], ["15", 3], ["20", 1], ["28", 1])).toBe("de 05/03 a 28/03");
+    // Hoje + 7 pode cair no mês seguinte, e no ano seguinte.
+    expect(
+      dueDatesText([
+        { dueOn: "2026-12-30", count: 2 },
+        { dueOn: "2027-01-04", count: 1 },
+      ]),
+    ).toBe("2 em 30/12 e 1 em 04/01");
+    expect(dueDatesText([])).toBe("");
+  });
+
+  it("a confirmação diz quantas e quanto; sem a prévia, que o número vem depois", () => {
+    expect(
+      generateConfirmText(preview({ toCreate: 104, totalCents: 1560000 }), "março de 2027"),
+    ).toBe("Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?");
+    expect(generateConfirmText(preview({ toCreate: 1, totalCents: 12050 }), "março de 2027")).toBe(
+      "Confirma a geração de 1 mensalidade de março de 2027, no total de R$ 120,50?",
+    );
+    expect(generateConfirmText(null, "março de 2027")).toBe(
+      "Confirma a geração das mensalidades de março de 2027? O número aparece em seguida.",
+    );
+  });
+
+  it("quem não vai pagar: o último dia que tira o plano do mês é a véspera, também em ano bissexto", () => {
+    for (const [competence, last] of [
+      ["2027-03-01", "28/02/2027"],
+      ["2028-03-01", "29/02/2028"],
+      ["2027-01-01", "31/12/2026"],
+    ] as const) {
+      const { left, onLeave } = reviewTexts(competence, { left: [], onLeave: [] });
+      expect(onLeave.next).toBe(
+        `Se ele não vai pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+      );
+      expect(left.next).toBe(
+        `Se ele não vai mais pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+      );
+    }
+  });
+
+  it("plano que começa no próprio mês não se encerra antes dele: a saída é anular a ligação", () => {
+    const zeca = { id: "a1", name: "Zeca", status: "on_leave" as const };
+    const texts = (startsOn: string) =>
+      reviewTexts("2027-03-01", { left: [], onLeave: [{ ...zeca, startsOn }] });
+    const exit = " Se o plano só começa em março de 2027, use “Anular ligação”.";
+    for (const startsOn of ["2027-03-01", "2027-03-15"]) {
+      expect(texts(startsOn).onLeave.next).toContain(exit);
+      // Cada grupo olha só os alunos dele.
+      expect(texts(startsOn).left.next).not.toContain("Anular ligação");
+    }
+    expect(texts("2027-02-28").onLeave.next).not.toContain("Anular ligação");
+  });
+
+  it("quem teve a mensalidade cancelada, no singular e no plural, e a situação de quem saiu", () => {
     expect(cancelledStudentsLine(1)).toContain("1 aluno teve");
     expect(cancelledStudentsLine(2)).toContain("2 alunos tiveram");
     expect(studentSituation("inactive", false)).toBe("aluno inativo");

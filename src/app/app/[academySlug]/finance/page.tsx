@@ -38,6 +38,7 @@ import { requireAcademy } from "@/lib/data/academies";
 import {
   getFinanceSettings,
   getFinanceSummary,
+  listActiveWithoutPlan,
   listInvoices,
   listPlans,
   previewInvoiceGeneration,
@@ -89,13 +90,16 @@ export default async function FinancePage({ params, searchParams }: Props) {
   const href = (next: Partial<{ month: string; status: typeof status; q: string }>) =>
     financeHref(slug, { month: view.month, status, q, ...next }, currentMonth);
 
-  // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo e a
-  // prévia da geração falham sozinhos (a seção avisa, a lista fica).
-  const [list, summary, preview] = await Promise.all([
+  // A lista é o conteúdo da página: se falhar, a página mostra o erro (error.tsx). O resumo, a
+  // prévia da geração e os ativos sem plano falham sozinhos (a seção avisa, a lista fica).
+  const [list, summary, preview, withoutPlan] = await Promise.all([
     listInvoices(academy.id, { competence: view.competence, filter: status, q }),
     loadSection(getFinanceSummary(academy.id, view.competence)),
     canGenerate
       ? loadSection(previewInvoiceGeneration(academy.id, view.competence))
+      : Promise.resolve(null),
+    canGenerate
+      ? loadSection(listActiveWithoutPlan(academy.id, view.competence))
       : Promise.resolve(null),
   ]);
   const previewValue = preview?.ok ? preview.value : null;
@@ -261,6 +265,7 @@ export default async function FinancePage({ params, searchParams }: Props) {
           month={view.month}
           monthLabel={monthLabel}
           preview={previewValue}
+          withoutPlan={withoutPlan?.ok ? withoutPlan.value : null}
           past={view.competence < settings.currentCompetence}
         />
       ) : null}
