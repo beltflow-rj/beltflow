@@ -43,3 +43,21 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 - **A marcação que esperava atrás de um pedido preso** passava por cima do mestre, até com a chamada fechada.
 - **Confirmar e fechar** deixava para trás o que estava parado, se a internet voltasse com a pergunta aberta, e quem treinou levava falta.
 - **Fechar chamada** podia ficar minutos em "Fechando…". Agora corta aos 20 segundos.
+
+## Verificação
+| O quê | Resultado |
+|---|---|
+| Planilha | 1.347 linhas sorteadas, com e-mails repetidos de todo jeito: o que o banco gravou é igual ao que a prévia disse |
+| Convite do portal | duas pessoas conferindo, desfazendo e convidando ao mesmo tempo, em 290 toques sorteados: nenhuma tela contradiz o banco |
+| Chamada, no modelo | a regra "nunca troca sozinha o que outra pessoa gravou" em sequências sorteadas de dois aparelhos, quedas, recargas, fechamento e cancelamento; sem a trava, o teste falha |
+| Hora da turma corrigida | 3.360 histórias: a lista, os cartões, o destaque e a Visão geral disseram o mesmo em todas |
+| Regras quebradas de propósito, uma por vez | em cada parte, até os testes pegarem todas |
+| No GitHub, a suíte inteira | unitários, banco com as sabotagens, navegador no computador e no celular e o motor do Safari |
+
+## Limites
+- **Nada foi provado em aparelho de verdade,** com leitor de tela real, no WhatsApp real nem na nuvem. O roteiro para o fundador é `docs/TEST_SCRIPT.md`.
+- **Marcação parada mora na aba do navegador.** Recarregar, ou sair e voltar para a chamada, não a perde. Fechar a aba perde, e o navegador pergunta antes. Em outro aparelho, ela não aparece. Passadas 12 horas do toque, ela não sai mais sozinha, e recarregar a descarta.
+- **Lista que anda na hora do toque:** o toque não marca ninguém, e a tela pede outro. Se ele cair em **Tentar todas** ou num link, vale.
+- **Convite aceito no mesmo instante em que alguém desfaz a conferência:** a conta pode ser desligada, e a pessoa precisa de outro link. Raro; fechar de vez pede mudar o banco.
+- **Histórico:** a ficha que saiu por "Desfazer importação" aparece como mudança de situação. Dizer melhor pede mudar o banco.
+- **"Salvo" longe do botão** nos formulários compridos, no celular: está na fila de `docs/sprints/sprint-17/STUDY.md`.

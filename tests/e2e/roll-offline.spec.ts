@@ -520,6 +520,8 @@ test.describe("chamada com o sinal ruim", () => {
     await markButton(page, "Hugo", "Falta").click();
     await expect(page.getByText(TAP_AGAIN)).toHaveCount(0);
     await expect.poll(recorded).toEqual({ Elis: "absent", Hugo: "absent" });
+    // Com a resposta ainda a caminho, o relógio adiantado a cortaria como presa.
+    await expect(rollRow(page, "Hugo").getByText("Salvo", { exact: true })).toBeVisible();
     network.set("up");
     await page.clock.resume();
     await page.clock.fastForward(NEXT_READ_MS);
@@ -1572,7 +1574,7 @@ test.describe("chamada com o sinal ruim", () => {
     await park(page, "Ana", "Presente");
     for (let i = 1; i <= 5; i += 1) {
       await nextRead(page, network);
-      expect(network.sent).toHaveLength(1 + i);
+      await expect.poll(() => network.sent.length).toBe(1 + i);
       await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
     }
     await nextRead(page, network);
