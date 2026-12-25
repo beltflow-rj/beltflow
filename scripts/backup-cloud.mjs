@@ -39,6 +39,7 @@ import {
 } from "./lib/backup-check.mjs";
 import { cliErrorMessage, linkedProjectRef, parseMigrationList } from "./lib/cloud-checks.mjs";
 import { countCopyRows, COUNTED_SCHEMAS } from "./lib/dump-counts.mjs";
+import { newMark, removeDumpContainer } from "./lib/dump-container.mjs";
 import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
 
 const args = process.argv.slice(2);
@@ -69,11 +70,21 @@ if (!fromLocal && !projectRef) {
 }
 const remote = fromLocal ? [] : [`--remote=${projectRef}`];
 
-// Com Ctrl+C, o CLI, que está na mesma janela, para sozinho. Aqui só se anota: este programa precisa
-// continuar vivo para apagar o que ficou pela metade.
+/** A marca do contêiner do pg_dump desta execução, e se o dump que está rodando a leva. */
+const mark = newMark();
+let dumping = "";
+let cleaning;
+/** Tira o contêiner do dump que parou. Uma vez só: o Ctrl+C começa, e o fim espera. */
+const clean = () => (cleaning ??= dumping === "" ? true : removeDumpContainer(mark));
+
+// Com Ctrl+C, o CLI, que está na mesma janela, para sozinho. Este programa precisa continuar vivo para apagar
+// o que ficou pela metade. O contêiner sai já: fechar a janela dá poucos segundos.
 let interrupted = false;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
-  process.on(signal, () => (interrupted = true));
+  process.on(signal, () => {
+    interrupted = true;
+    void clean();
+  });
 }
 
 /** Roda o CLI do Supabase do projeto, sem shell: nenhum argumento passa por interpretação. */
@@ -96,9 +107,24 @@ function supabase(cliArgs, stdout = "inherit") {
 
 /** Grava um dump na pasta e o devolve, só se ele veio inteiro. */
 async function dump(file, ...flags) {
+  dumping = flags.some((flag) => flag.includes(mark)) ? "marked" : "unmarked";
   // Sempre com `-f`: pela saída, o CLI avisa em inglês, no Windows, que os acentos podem se perder.
   await supabase(["db", "dump", ...remote, ...flags, "-f", join(dir, file)]);
+  dumping = "";
   return readFileSync(join(dir, file));
+}
+
+/** Depois de um dump que parou: o contêiner dele não pode continuar lendo o banco. */
+async function stopDump() {
+  const sure = await clean();
+  if (sure && dumping !== "unmarked") return;
+  console.error("Um programa desta cópia ainda pode estar terminando no Docker. Ele some sozinho.");
+  console.error(
+    "Confira com: docker ps. É um supabase/postgres criado há poucos minutos, com nome de duas",
+  );
+  console.error(
+    "palavras em inglês. Não mexa nos outros. Se durar mais de dez minutos, mostre ao Claude.",
+  );
 }
 
 function whole(file, bytes) {
@@ -134,7 +160,7 @@ const remove = `Remove-Item -Recurse "${dir}"`;
 say(`Copiando ${fromLocal ? "o banco LOCAL (ensaio)" : `o projeto ${projectRef} da nuvem`} ...`);
 say(`Se a janela fechar ou o computador desligar no meio, apague a pasta: ${remove}`);
 try {
-  const data = await dump("data.sql", "--data-only", "--use-copy");
+  const data = await dump("data.sql", "--data-only", "--use-copy", "-x", `public.${mark}`);
   const counts = countCopyRows(whole("data.sql", data));
   const last = fromLocal
     ? lastMigration()
@@ -162,7 +188,7 @@ try {
     // Só o dump sem `--schema` traz as extensões; com `--schema`, só as tabelas dos quatro schemas.
     const extensions = decodeText(await dump("schema.sql")).match(/^CREATE EXTENSION .*;$/gm) ?? [];
     // Com os comentários, porque o último deles é que diz que o dump foi até o fim.
-    const flags = ["--schema", COUNTED_SCHEMAS.join(","), "--keep-comments"];
+    const flags = ["--schema", [...COUNTED_SCHEMAS, mark].join(","), "--keep-comments"];
     const tables = whole("schema.sql", await dump("schema.sql", ...flags));
     const schema = `${extensions.join("\n")}\n${tables}`;
     writeFileSync(join(dir, "schema.sql"), schema);
@@ -170,6 +196,7 @@ try {
     saveMeta();
   } catch (error) {
     if (interrupted) throw error;
+    await stopDump();
     // Sem o esquema não dá para conferir, mas os dados já estão inteiros: num desastre, valem.
     process.exitCode = 1;
     rmSync(join(dir, "schema.sql"), { force: true });
@@ -194,6 +221,7 @@ try {
   }
 } catch (error) {
   process.exitCode = 1;
+  await stopDump();
   console.error(`A cópia não terminou: ${error.message}.`);
   if (discard()) console.error("O que já estava gravado foi apagado. Rode de novo.");
   else console.error(`Não consegui apagar o que já estava gravado. Apague você: ${remove}`);
