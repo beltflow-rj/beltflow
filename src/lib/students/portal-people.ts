@@ -1,4 +1,9 @@
-import { type GuardianRelationship, nameKey, RELATIONSHIP_LABELS } from "@/lib/students/domain";
+import {
+  type GuardianRelationship,
+  nameKey,
+  RELATIONSHIP_LABELS,
+  withBrazilCode,
+} from "@/lib/students/domain";
 
 // Sprint 16 — "Convidar para o portal": quem entra, em que pé está cada pessoa e o que a tela diz dela. Sem dependência
 // de servidor: as mesmas regras valem na página, nas ações (que recusam o que a tela não ofereceria) e nos testes. Quem
@@ -62,6 +67,8 @@ export type PortalPerson = {
   former: PortalFormer | null;
   /** O outro cadastro com este e-mail (aluno e responsável): a mesma conta abre os dois. */
   twin: { name: string; samePerson: boolean } | null;
+  /** O outro cadastro com este nome e este telefone, e com outro e-mail: viram duas contas, e nenhuma vê os dois. */
+  lookalike: { name: string; email: string | null } | null;
   /** Criança que a planilha trouxe inativa: vincular o responsável legal não muda o status dela. */
   inactive: boolean;
 };
@@ -77,12 +84,15 @@ export type PortalStudentSource = {
    */
   stage: "training" | "new" | "away";
   email: string | null;
+  /** Só para achar a mesma pessoa em duas fichas: não vai para o cartão. O do responsável também. */
+  phone: string | null;
   profileId: string | null;
   classIds: string[];
   guardians: {
     id: string;
     name: string;
     email: string | null;
+    phone: string | null;
     profileId: string | null;
     relationship: GuardianRelationship;
     verified: boolean;
@@ -116,8 +126,9 @@ export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:
 
 type Draft = Omit<
   PortalPerson,
-  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin"
+  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin" | "lookalike"
 > & {
+  phone: string | null;
   profileId: string | null;
   /** Na criança: já tem responsável legal. */
   guarded?: boolean;
@@ -132,6 +143,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
       id: s.id,
       name: s.name,
       email: s.email,
+      phone: s.phone,
       children: [],
       classIds: trains ? s.classIds : [],
       profileId: s.profileId,
@@ -152,6 +164,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
         id: g.id,
         name: g.name,
         email: g.email,
+        phone: g.phone,
         children: [],
         classIds: [],
         listed: false,
@@ -223,8 +236,14 @@ export function portalPeople(
     const key = `${p.kind}:${p.email}`;
     sharing.set(key, [...(sharing.get(key) ?? []), p]);
   }
+  // A mesma pessoa, quase sempre: o mesmo nome e o mesmo telefone, com o +55 escrito ou não.
+  const contactKey = (kind: PortalPersonKind, p: Draft) =>
+    `${kind}:${nameKey(p.name)}:${withBrazilCode(p.phone)}`;
+  const contacts = new Map(
+    all.filter((p) => p.phone && p.kind !== "child").map((p) => [contactKey(p.kind, p), p]),
+  );
   return all.flatMap((draft) => {
-    const { profileId, guarded, ...p } = draft;
+    const { profileId, guarded, phone, ...p } = draft;
     const key = portalPersonKey(p.kind, p.id);
     const sameEmailAs = (sharing.get(`${p.kind}:${p.email}`) ?? [])
       .filter((other) => other.id !== p.id)
@@ -233,14 +252,14 @@ export function portalPeople(
       p.kind === "student" && p.email && sameEmailAs.length === 0
         ? (source.former?.find((f) => f.email === p.email) ?? null)
         : null;
-    const twin =
-      p.kind === "child"
-        ? undefined
-        : sharing.get(`${p.kind === "student" ? "guardian" : "student"}:${p.email}`)?.[0];
+    const otherKind = p.kind === "student" ? "guardian" : "student";
+    const twin = p.kind === "child" ? undefined : sharing.get(`${otherKind}:${p.email}`)?.[0];
+    const alike =
+      p.kind === "child" || !phone || twin ? undefined : contacts.get(contactKey(otherKind, draft));
     const invitation = invitations.get(key) ?? null;
     const mine = profileId === viewer.id || (p.email !== null && p.email === viewerEmail);
     const situation = situationOf(
-      { ...p, profileId, guarded, invitation, sameEmailAs, former },
+      { ...p, profileId, guarded, phone, invitation, sameEmailAs, former },
       mine,
       now,
     );
@@ -253,6 +272,7 @@ export function portalPeople(
       sameEmailAs,
       former,
       twin: twin ? { name: twin.name, samePerson: nameKey(twin.name) === nameKey(p.name) } : null,
+      lookalike: alike && alike.email !== p.email ? { name: alike.name, email: alike.email } : null,
     };
   });
 }
@@ -589,14 +609,18 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
     notes.push(
       "O responsável legal já está vinculado, e a criança continua inativa. Mude o status para Ativo na ficha: aí quem entra no portal aparece aqui.",
     );
-  if (p.twin && p.situation !== "in") {
-    const role = p.kind === "student" ? "responsável" : "aluno";
+  const role = p.kind === "student" ? "responsável" : "aluno";
+  if (p.twin && p.situation !== "in")
     notes.push(
       p.twin.samePerson
         ? `Também é ${role}: são dois convites, com a mesma conta.`
         : `O e-mail é o mesmo de ${p.twin.name} (${role}), e a mesma conta abre os dois cadastros. Confira se é a mesma pessoa.`,
     );
-  }
+  // Também em quem já entrou: com duas contas, cada uma vê a metade, e a tela parecia pronta.
+  if (p.lookalike)
+    notes.push(
+      `Parece ser a mesma pessoa que ${p.lookalike.name} (${role}), que está ${p.lookalike.email ? `com o e-mail ${p.lookalike.email}` : "sem e-mail"}. Para uma conta só ver os dois, o e-mail precisa ser o mesmo nas duas fichas.`,
+    );
   return notes;
 }
 

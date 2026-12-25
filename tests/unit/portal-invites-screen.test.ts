@@ -751,6 +751,10 @@ describe("o que cada cartão oferece", () => {
     const details = box.all().find((e) => e.localName === "details")!;
     expect(details.textContent).toContain("Já entraram 1");
     expect(details.textContent).toContain("Ana");
+    // O que a tela tem a dizer de quem já entrou também aparece: duas contas da mesma pessoa, por exemplo.
+    const doubled = card("Ana", { situation: "in", notes: ["Parece ser a mesma pessoa."] });
+    await show([doubled]);
+    expect(box.textContent).toContain("Parece ser a mesma pessoa.");
     // Quem espera a conferência está no alto da página, e não aqui.
     await show([card("Bia", { situation: "waiting" })]);
     expect(has("Bia")).toBe(false);

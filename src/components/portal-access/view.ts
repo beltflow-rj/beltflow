@@ -12,10 +12,14 @@ import { listNames } from "@/lib/students/portal-people";
 export type PortalKind = "student" | "guardian";
 
 /** A situação do acesso, como o DAL da equipe (src/lib/data/portal-access.ts) entrega. */
-export type PortalAccessState =
+export type PortalAccessState = (
   | { state: "none" }
   | { state: "pending"; invitationId: string; expiresAt: string }
-  | { state: "active"; since: string | null };
+  | { state: "active"; since: string | null }
+) & {
+  /** O outro cadastro desta pessoa na academia, com o mesmo e-mail: a mesma conta abre os dois. */
+  twin?: PortalKind;
+};
 
 /** O que a ação de convidar devolve: o link aparece uma vez só, logo depois de criar. */
 export type PortalInviteData = { inviteUrl: string; expiresAt?: string | null };
@@ -147,8 +151,9 @@ export function undoneVerificationText(names: readonly string[], openInvitation:
 
 /**
  * O aviso embaixo do e-mail, na edição do aluno e do responsável: o que a troca desfaz no banco (os
- * gatilhos students_email_changed e guardians_email_changed). Sem nada a desfazer, undefined.
- * `access` nulo: a situação não carregou, e o aviso vale para o caso de haver.
+ * gatilhos students_email_changed e guardians_email_changed) e, se a pessoa tem o outro cadastro com este
+ * e-mail, que ele precisa mudar nos dois. Sem nada a dizer, undefined. `access` nulo: a situação não
+ * carregou, e o aviso vale para o caso de haver.
  */
 export function emailChangeNote(
   input: { access: PortalAccessState | null; verified?: boolean },
@@ -156,14 +161,23 @@ export function emailChangeNote(
 ): string | undefined {
   const { access, verified = false } = input;
   if (!access) return "Trocar o e-mail tira do portal quem já tem convite ou acesso.";
+  const { twin } = access;
+  const notes: string[] = [];
   if (
     access.state === "active" ||
     (access.state === "pending" && !isExpired(access.expiresAt, now))
   )
-    return `Trocar o e-mail tira esta pessoa do portal: será preciso convidar de novo${verified ? " e conferir o vínculo outra vez" : ""}.`;
-  return verified
-    ? "Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez."
-    : undefined;
+    // Com o outro cadastro, a pessoa continua entrando por ele.
+    notes.push(
+      `Trocar o e-mail ${twin ? "desliga esta ficha" : "tira esta pessoa"} do portal: será preciso convidar de novo${verified ? " e conferir o vínculo outra vez" : ""}.`,
+    );
+  else if (verified)
+    notes.push("Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez.");
+  if (twin)
+    notes.push(
+      `Esta pessoa também é ${twin === "student" ? "aluno" : "responsável"} na academia, com este mesmo e-mail: troque nas duas fichas, para uma conta só ver os dois.`,
+    );
+  return notes.join(" ") || undefined;
 }
 
 /**

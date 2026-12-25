@@ -51,6 +51,7 @@ const guardian = (id: string, over: Partial<Guardian> = {}): Guardian => ({
   id,
   name: `Responsável ${id}`,
   email: `${id}@exemplo.test`,
+  phone: null,
   profileId: null,
   relationship: "mother",
   verified: false,
@@ -66,6 +67,7 @@ const child = (
   minor: true,
   stage: "training",
   email: null,
+  phone: null,
   profileId: null,
   classIds: [INFANTIL],
   guardians,
@@ -547,6 +549,70 @@ describe("o mesmo e-mail no aluno e no responsável", () => {
         ],
       ],
     ]);
+  });
+});
+
+describe("a mesma pessoa com um e-mail em cada ficha", () => {
+  const phone = "21988887777";
+  /** O aluno e o responsável com o mesmo nome, cada um com o seu contato. */
+  const pair = (
+    aluno: Partial<PortalStudentSource> = {},
+    responsavel: Partial<Guardian> = {},
+    kid: Partial<PortalStudentSource> = {},
+  ) =>
+    people([
+      adult("marcos-aluno", { name: "Marcos Vidal", phone, ...aluno }),
+      child(
+        "Enzo Vidal",
+        [guardian("marcos-pai", { name: "MARCOS  VIDAL", phone, ...responsavel })],
+        kid,
+      ),
+    ]);
+  const notes = (...args: Parameters<typeof pair>) =>
+    Object.fromEntries(pair(...args).map((p) => [p.kind, toPortalCard(p, TZ, NOW).notes]));
+
+  it("os dois cartões dizem que parece a mesma pessoa, com o outro e-mail e o que fazer", () => {
+    expect(notes()).toEqual({
+      student: [
+        "Parece ser a mesma pessoa que MARCOS  VIDAL (responsável), que está com o e-mail marcos-pai@exemplo.test. Para uma conta só ver os dois, o e-mail precisa ser o mesmo nas duas fichas.",
+      ],
+      guardian: [
+        "Parece ser a mesma pessoa que Marcos Vidal (aluno), que está com o e-mail marcos-aluno@exemplo.test. Para uma conta só ver os dois, o e-mail precisa ser o mesmo nas duas fichas.",
+      ],
+    });
+  });
+
+  it("o telefone com o +55 escrito é o mesmo; sem e-mail numa das fichas, também avisa", () => {
+    expect(notes({}, { phone: `55${phone}` }).student).toHaveLength(1);
+    expect(notes({ email: null }).guardian![0]).toContain(
+      "Marcos Vidal (aluno), que está sem e-mail.",
+    );
+    expect(notes({ email: null }).student![0]).toContain("marcos-pai@exemplo.test");
+  });
+
+  it("outro telefone, outro nome ou nenhum telefone: não dá para dizer que é a mesma pessoa", () => {
+    const quiet = { student: [], guardian: [] };
+    expect(notes({}, { phone: "21911112222" })).toEqual(quiet);
+    expect(notes({}, { name: "Marcos Vidal Filho" })).toEqual(quiet);
+    expect(notes({ phone: null }, { phone: null })).toEqual(quiet);
+  });
+
+  it("com o mesmo e-mail, é uma conta só: vale a frase dos dois convites", () => {
+    const same = notes({ email: "marcos-pai@exemplo.test" });
+    expect(same.student).toEqual(["Também é responsável: são dois convites, com a mesma conta."]);
+    expect(same.guardian).toEqual(["Também é aluno: são dois convites, com a mesma conta."]);
+  });
+
+  it("o cartão de quem já entrou também avisa: com duas contas, cada uma vê a metade", () => {
+    const inside = notes({ profileId: "conta-1" }, { profileId: "conta-2", verified: true });
+    expect(inside.student![0]).toContain("Parece ser a mesma pessoa que");
+    expect(inside.guardian![0]).toContain("Parece ser a mesma pessoa que");
+  });
+
+  it("o telefone não sai daqui, nem na pessoa nem no cartão", () => {
+    const list = pair();
+    expect(JSON.stringify(list)).not.toContain(phone);
+    expect(JSON.stringify(list.map((p) => toPortalCard(p, TZ, NOW)))).not.toContain(phone);
   });
 });
 

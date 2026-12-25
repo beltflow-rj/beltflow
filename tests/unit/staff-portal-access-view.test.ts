@@ -207,6 +207,21 @@ describe("aviso embaixo do e-mail, nos formulários", () => {
     expect(note(pending("2026-12-19T15:00:00Z"))).toBeUndefined();
   });
 
+  it("com o outro cadastro no mesmo e-mail, diz que ele precisa mudar nos dois", () => {
+    const none = { state: "none" } as const;
+    const both = (role: string) =>
+      `Esta pessoa também é ${role} na academia, com este mesmo e-mail: troque nas duas fichas, para uma conta só ver os dois.`;
+    expect(note({ ...none, twin: "guardian" })).toBe(both("responsável"));
+    expect(note({ ...none, twin: "student" })).toBe(both("aluno"));
+    // Ela continua entrando pelo outro cadastro: quem sai do portal é só esta ficha.
+    expect(note({ ...active, twin: "guardian" })).toBe(
+      `Trocar o e-mail desliga esta ficha do portal: será preciso convidar de novo. ${both("responsável")}`,
+    );
+    expect(note({ ...none, twin: "student" }, true)).toBe(
+      `Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez. ${both("aluno")}`,
+    );
+  });
+
   it("sem conseguir ler a situação, avisa para o caso de haver", () => {
     expect(note(null)).toBe("Trocar o e-mail tira do portal quem já tem convite ou acesso.");
   });

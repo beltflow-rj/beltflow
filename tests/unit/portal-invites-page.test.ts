@@ -125,6 +125,7 @@ const student = (name: string, over: Partial<PortalStudentSource> = {}): PortalS
   minor: false,
   stage: "training",
   email: `${name.toLowerCase()}@exemplo.test`,
+  phone: null,
   profileId: null,
   classIds: [ADULTO],
   guardians: [],
@@ -140,6 +141,7 @@ const kid = (name: string, guardian: object = {}) =>
         id: "mae",
         name: "Patrícia",
         email: "patricia@exemplo.test",
+        phone: null,
         profileId: null,
         relationship: "mother",
         verified: false,
@@ -253,6 +255,19 @@ describe("a turma", () => {
     const html = text(await page({ class: INFANTIL }));
     expect(html.indexOf("Mãe de Ana")).toBeGreaterThan(0);
     expect(html.indexOf("Mãe de Ana")).toBeLessThan(html.indexOf("Mãe de Zoe"));
+  });
+
+  it("a mesma pessoa com dois e-mails: o aviso sai, e o telefone não", async () => {
+    const phone = "21988887777";
+    mocks.students = [
+      student("Marcos", { phone }),
+      kid("Enzo", { name: "Marcos", email: "outro@exemplo.test", phone }),
+    ];
+    for (const tab of [ADULTO, INFANTIL]) {
+      const html = await page({ class: tab });
+      expect(text(html)).toContain("Parece ser a mesma pessoa que Marcos");
+      expect(html).not.toContain(phone);
+    }
   });
 
   it("a turma pedida pela página dela aparece mesmo sem ninguém", async () => {

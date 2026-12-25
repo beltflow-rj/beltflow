@@ -138,6 +138,14 @@ function Who({
   );
 }
 
+function Notes({ notes }: { notes: readonly string[] }) {
+  return notes.map((note) => (
+    <p key={note} className="text-muted-foreground text-sm text-pretty wrap-anywhere">
+      {note}
+    </p>
+  ));
+}
+
 /** O prazo da chamada para uma requisição presa (Wi-Fi ligado, sem internet). */
 const NO_ANSWER_MS = 20_000;
 
@@ -294,11 +302,7 @@ function PersonCard({
         <StatusPill tone={tone} icon={icon} className="whitespace-normal">
           {card.label}
         </StatusPill>
-        {card.notes.map((note) => (
-          <p key={note} className="text-muted-foreground text-sm text-pretty wrap-anywhere">
-            {note}
-          </p>
-        ))}
+        <Notes notes={card.notes} />
       </Who>
 
       {noAnswer ? (
@@ -637,7 +641,9 @@ export function PortalInvites({
               <ul className="bg-card shadow-card ring-foreground/[0.06] divide-border/70 mt-3 divide-y rounded-2xl ring-1">
                 {inside.map((card) => (
                   <li key={card.key} className="px-4 py-3 sm:px-5">
-                    <Who card={card} />
+                    <Who card={card}>
+                      <Notes notes={card.notes} />
+                    </Who>
                   </li>
                 ))}
               </ul>

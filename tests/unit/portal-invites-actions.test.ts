@@ -130,6 +130,7 @@ const kid = (id: string, name: string, over: Partial<Guardian> = {}): PortalStud
   minor: true,
   stage: "training",
   email: null,
+  phone: null,
   profileId: null,
   classIds: [],
   guardians: [
@@ -137,6 +138,7 @@ const kid = (id: string, name: string, over: Partial<Guardian> = {}): PortalStud
       id: MAE,
       name: "Patrícia Almeida",
       email: "patricia@exemplo.test",
+      phone: null,
       profileId: null,
       relationship: "mother",
       verified: false,
@@ -150,6 +152,7 @@ const rita: PortalStudentSource = {
   minor: false,
   stage: "training",
   email: "rita@exemplo.test",
+  phone: null,
   profileId: null,
   classIds: [],
   guardians: [],

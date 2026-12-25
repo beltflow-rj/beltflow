@@ -49,7 +49,9 @@ vi.mock("@/lib/data/students", () => ({
 const {
   countGuardiansWaiting,
   countInvitesThisHour,
+  getGuardianPortalAccess,
   getInviteContact,
+  getStudentPortalAccess,
   isAcademySuspended,
   listPortalPeople,
 } = await import("@/lib/data/portal-access");
@@ -65,7 +67,10 @@ const param = (table: string, name: string) => requests(table)[0]?.params.get(na
 const mae: Row = {
   relationship: "mother",
   verified_at: null,
-  guardians: { id: "g-mae", full_name: "Mãe", email: "mae@exemplo.test", profile_id: null },
+  guardians: {
+    ...{ id: "g-mae", full_name: "Mãe", email: "mae@exemplo.test" },
+    ...{ phone: "5521988887777", profile_id: null },
+  },
 };
 const student = (over: Row = {}): Row => ({
   id: "s-theo",
@@ -73,6 +78,7 @@ const student = (over: Row = {}): Row => ({
   birth_date: "2016-05-10",
   status: "active",
   email: null,
+  phone: null,
   profile_id: null,
   class_enrollments: [{ class_id: TURMA }],
   student_status_events: [],
@@ -88,7 +94,7 @@ beforeEach(() => {
 });
 
 describe("quem entra no portal", () => {
-  it("lê só a academia da URL, sem arquivado nem cancelado, e nunca pede o telefone", async () => {
+  it("lê só a academia da URL, sem arquivado nem cancelado, e o telefone não sai daqui", async () => {
     db.tables.students = { rows: [student()] };
     const { people, classes } = await load();
     expect(people.map((p) => [p.key, p.situation, p.classIds])).toEqual([
@@ -102,10 +108,23 @@ describe("quem entra no portal", () => {
     expect(param("students", "class_enrollments.ends_on")).toBe("is.null");
     expect(param("students", "student_guardians.is_legal_guardian")).toBe("eq.true");
     expect(param("students", "student_status_events.from_status")).toBe("not.is.null");
-    expect(param("students", "select")).not.toMatch(/phone|\*/);
+    expect(param("students", "select")).not.toMatch(/\*/);
+    expect(JSON.stringify(people)).not.toContain("88887777");
     expect(param("portal_invitations", "accepted_at")).toBe("is.null");
     expect(param("portal_invitations", "revoked_at")).toBe("is.null");
     expect(param("portal_invitations", "select")).not.toMatch(/token|\*/);
+  });
+
+  it("o telefone acha a mesma pessoa em duas fichas, com um e-mail em cada", async () => {
+    const own = { id: "s-mae", full_name: "MÃE", birth_date: "1990-01-01", student_guardians: [] };
+    db.tables.students = {
+      rows: [student(), student({ ...own, email: "outro@exemplo.test", phone: "21988887777" })],
+    };
+    const { people } = await load();
+    expect(people.map((p) => [p.key, p.lookalike?.email])).toEqual([
+      ["student:s-mae", "mae@exemplo.test"],
+      ["guardian:g-mae", "outro@exemplo.test"],
+    ]);
   });
 
   it("a situação do aluno diz se ele treina, se a planilha o trouxe inativo ou se parou", async () => {
@@ -248,6 +267,39 @@ describe("quem entra no portal", () => {
       await expect(load()).rejects.toThrow(/^Falha ao carregar/);
     },
   );
+});
+
+describe("a outra ficha da mesma pessoa, com o mesmo e-mail", () => {
+  const ID = "44444444-0000-4000-8000-000000000001";
+  const paulo = { full_name: "Paulo Reis", email: "paulo@exemplo.test", profile_id: null };
+  beforeEach(() => {
+    db.tables.students = { rows: [paulo] };
+    db.tables.guardians = { rows: [paulo] };
+  });
+  /** A leitura da outra ficha é a que procura pelo e-mail. */
+  const lookup = (table: string) => requests(table).find((r) => r.params.has("email"))!.params;
+
+  it("só na academia da URL, pelo e-mail, e só o nome", async () => {
+    expect((await getStudentPortalAccess(ACADEMY, ID)).twin).toBe("guardian");
+    const guardians = lookup("guardians");
+    expect(guardians.get("academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(guardians.get("email")).toBe("eq.paulo@exemplo.test");
+    expect(guardians.get("select")).toBe("full_name");
+  });
+
+  it("do lado do aluno, só o adulto que ainda está na academia: é ele que tem conta", async () => {
+    expect((await getGuardianPortalAccess(ACADEMY, ID)).access.twin).toBe("student");
+    const students = lookup("students");
+    expect(students.get("academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(students.get("archived_at")).toBe("is.null");
+    expect(students.get("status")).toBe("neq.cancelled");
+    expect(students.get("birth_date")).toMatch(/^lte\.\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("sem conseguir ler a outra ficha, a situação do acesso continua saindo", async () => {
+    db.tables.guardians = { status: 500 };
+    expect(await getStudentPortalAccess(ACADEMY, ID)).toEqual({ state: "none" });
+  });
 });
 
 describe("convites da hora", () => {
