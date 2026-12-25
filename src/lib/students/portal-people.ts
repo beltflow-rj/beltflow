@@ -28,6 +28,8 @@ export type PortalSituation =
   | "no_email"
   | "same_email"
   | "no_guardian"
+  /** Criança que a planilha trouxe inativa e já tem responsável legal: falta mudar o status dela. */
+  | "inactive"
   /** O e-mail ou a conta é de quem está usando: outra pessoa confere e convida. */
   | "self";
 
@@ -58,7 +60,7 @@ export type PortalPerson = {
   sameEmailAs: string[];
   /** O outro cadastro com este e-mail (aluno e responsável): a mesma conta abre os dois. */
   twin: { name: string; samePerson: boolean } | null;
-  /** Criança que a planilha trouxe inativa, à espera do responsável legal. */
+  /** Criança que a planilha trouxe inativa: vincular o responsável legal não muda o status dela. */
   inactive: boolean;
 };
 
@@ -101,6 +103,8 @@ export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:
 
 type Draft = Omit<PortalPerson, "key" | "situation" | "invitation" | "sameEmailAs" | "twin"> & {
   profileId: string | null;
+  /** Na criança: já tem responsável legal. */
+  guarded?: boolean;
 };
 
 function drafts(students: readonly PortalStudentSource[]): Draft[] {
@@ -121,9 +125,11 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
       people.push({ ...own, kind: "student", listed: trains, inactive: false });
       continue;
     }
-    // Quem parou não é chamado de volta por esta tela; quem a planilha trouxe inativo só espera o responsável.
-    if (s.guardians.length === 0 && s.stage !== "away")
-      people.push({ ...own, kind: "child", listed: true, inactive: !trains });
+    // Quem parou não é chamado de volta por esta tela. A criança que a planilha trouxe inativa fica nela até ser ativada:
+    // sem o cartão, ela e o responsável recém-vinculado sumiam, como se a família estivesse resolvida.
+    const guarded = s.guardians.length > 0;
+    if (s.stage === "new" || (trains && !guarded))
+      people.push({ ...own, kind: "child", listed: true, inactive: !trains, guarded });
     for (const g of s.guardians) {
       const person = guardians.get(g.id) ?? {
         kind: "guardian",
@@ -160,7 +166,7 @@ function situationOf(
   now: Date,
 ): PortalSituation {
   const pending = p.children.some((c) => !c.verified);
-  if (p.kind === "child") return "no_guardian";
+  if (p.kind === "child") return p.guarded ? "inactive" : "no_guardian";
   if (p.hasAccount) return !pending ? "in" : mine ? "self" : "waiting";
   if (!p.email) return "no_email";
   // Antes de "é você": com o e-mail de quem usa a tela em várias pessoas, o que falta é corrigir o e-mail.
@@ -200,7 +206,7 @@ export function portalPeople(
     sharing.set(key, [...(sharing.get(key) ?? []), p]);
   }
   return all.flatMap((draft) => {
-    const { profileId, ...p } = draft;
+    const { profileId, guarded, ...p } = draft;
     const key = portalPersonKey(p.kind, p.id);
     const sameEmailAs = (sharing.get(`${p.kind}:${p.email}`) ?? [])
       .filter((other) => other.id !== p.id)
@@ -211,7 +217,7 @@ export function portalPeople(
         : sharing.get(`${p.kind === "student" ? "guardian" : "student"}:${p.email}`)?.[0];
     const invitation = invitations.get(key) ?? null;
     const mine = profileId === viewer.id || (p.email !== null && p.email === viewerEmail);
-    const situation = situationOf({ ...draft, invitation, sameEmailAs }, mine, now);
+    const situation = situationOf({ ...p, profileId, guarded, invitation, sameEmailAs }, mine, now);
     if (!p.listed && situation !== "waiting") return [];
     return {
       ...p,
@@ -430,6 +436,8 @@ export function portalLabel(
     }
     case "no_guardian":
       return "Falta o responsável legal";
+    case "inactive":
+      return "Falta ativar o aluno";
     case "self":
       return "É você";
   }
@@ -456,7 +464,11 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
     );
   if (p.situation === "no_guardian")
     notes.push(
-      `Quem entra no portal é o responsável legal.${p.inactive ? " A criança está inativa até ter um." : ""}`,
+      `Quem entra no portal é o responsável legal.${p.inactive ? " A criança está inativa. Depois de vincular o responsável, mude o status para Ativo na ficha." : ""}`,
+    );
+  if (p.situation === "inactive")
+    notes.push(
+      "O responsável legal já está vinculado, e a criança continua inativa. Mude o status para Ativo na ficha: aí quem entra no portal aparece aqui.",
     );
   if (p.twin && p.situation !== "in") {
     const role = p.kind === "student" ? "responsável" : "aluno";
@@ -595,6 +607,7 @@ export function portalFixLink(
 ): { href: string; label: string } | null {
   const student = `/app/${slug}/students/${p.id}`;
   if (p.situation === "no_guardian") return { href: student, label: "Abrir a ficha" };
+  if (p.situation === "inactive") return { href: `${student}#status`, label: "Abrir a ficha" };
   const label = EMAIL_FIXES[p.situation];
   if (!label) return null;
   return {

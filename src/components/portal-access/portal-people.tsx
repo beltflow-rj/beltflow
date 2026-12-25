@@ -75,6 +75,7 @@ const PILLS: Record<PortalSituation, [StatusTone, LucideIcon]> = {
   no_email: ["paused", MailX],
   same_email: ["paused", TriangleAlert],
   no_guardian: ["paused", UserRoundX],
+  inactive: ["paused", UserRoundX],
   self: ["info", UserRound],
 };
 

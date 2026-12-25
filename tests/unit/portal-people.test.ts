@@ -132,8 +132,31 @@ describe("quem tem cartão", () => {
     const waiting = card([child("Veio da Planilha", [], { stage: "new", classIds: [] })]);
     expect([waiting.label, waiting.notes]).toEqual([
       "Falta o responsável legal",
-      ["Quem entra no portal é o responsável legal. A criança está inativa até ter um."],
+      [
+        "Quem entra no portal é o responsável legal. A criança está inativa. Depois de vincular o responsável, mude o status para Ativo na ficha.",
+      ],
     ]);
+  });
+
+  it("vinculado o responsável, a criança da planilha fica na tela até alguém a ativar", () => {
+    const linked = [child("Otto", [guardian("marta")], { stage: "new", classIds: [] })];
+    const list = people(linked);
+    // Vincular não ativa ninguém: sem o cartão, ele e a mãe sumiam como se estivesse tudo feito.
+    expect(list.map((p) => [p.kind, p.name, p.situation])).toEqual([["child", "Otto", "inactive"]]);
+    expect(countPortalPeople(list)).toMatchObject({ total: 1, todo: 1 });
+    expect(portalPeopleIn(list, NO_CLASS)).toHaveLength(1);
+    const { label, notes, relation } = card(linked);
+    expect([label, relation]).toEqual(["Falta ativar o aluno", ["Aluno menor de 18 anos"]]);
+    expect(notes).toEqual([
+      "O responsável legal já está vinculado, e a criança continua inativa. Mude o status para Ativo na ficha: aí quem entra no portal aparece aqui.",
+    ]);
+    // Ativo, quem aparece é a mãe.
+    expect(
+      people([child("Otto", [guardian("marta")], { classIds: [] })]).map((p) => p.key),
+    ).toEqual(["guardian:marta"]);
+    // Com outro filho treinando, a mãe já está na lista, e o que falta do Otto também.
+    const sibling = people([...linked, child("Nina", [guardian("marta")])]);
+    expect(sibling.map((p) => p.key).sort()).toEqual(["child:Otto", "guardian:marta"]);
   });
 
   it("o filho parado de quem tem outro treinando entra na pergunta: ele também aparece no portal", () => {
@@ -512,6 +535,10 @@ describe("onde se conserta", () => {
     });
     expect(fix([child("theo", [])])).toEqual({
       href: "/app/academia/students/theo",
+      label: "Abrir a ficha",
+    });
+    expect(fix([child("otto", [guardian("mae")], { stage: "new" })])).toEqual({
+      href: "/app/academia/students/otto#status",
       label: "Abrir a ficha",
     });
     expect(fix([adult("rita")])).toBeNull();
