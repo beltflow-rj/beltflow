@@ -34,6 +34,8 @@ type RpcAnswer = { data: string | null; error: { message: string; code?: string 
 const mocks = vi.hoisted(() => ({
   user: { id: "u" } as { id: string } | null,
   role: "owner" as string,
+  /** As academias da conta: vazia, a sessão é de quem não tem vínculo aqui. */
+  slugs: ["academia-a"],
   bank: new Map<string, unknown>(),
   /** O que acontece no lugar da gravação, por mensalidade. */
   instead: new Map<string, (args: unknown) => Promise<unknown>>(),
@@ -54,10 +56,10 @@ vi.mock("next/cache", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => mocks.user }));
 vi.mock("@/lib/data/academies", () => ({
-  requireAcademy: async () => ({
-    academy: { id: "academy-a", slug: "academia-a", name: "Academia A" },
-    membership: { id: "m", role: mocks.role, permissions: [] },
-  }),
+  getMyAcademies: async () =>
+    mocks.slugs.map((slug) => ({
+      ...{ id: slug.replace("academia", "academy"), slug, name: slug, role: mocks.role },
+    })),
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
@@ -179,6 +181,7 @@ beforeEach(() => {
   sent.length = 0;
   mocks.revalidated.length = 0;
   Object.assign(mocks, { user: { id: "u" }, role: "owner", peak: 0, reads: 0, failRead: false });
+  mocks.slugs = ["academia-a"];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -271,6 +274,17 @@ describe("nada é gravado", () => {
     expect(sent).toEqual([]);
   });
 
+  it("a sessão de uma conta de outra academia: a mesma frase, exista esta ou não", async () => {
+    add(1);
+    mocks.slugs = ["academia-b"];
+    const refused = { status: "error", message: SESSION };
+    expect(await send([1])).toEqual(refused);
+    const batch = { paidOn: "2027-03-10", method: "pix", requestId: REQUEST, items: [] } as const;
+    expect(await recordPaymentBatchAction("nao-existe", { ...batch, items: [] })).toEqual(refused);
+    expect(mocks.reads).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
   it("a leitura falhou: a mensagem genérica, sem gravar", async () => {
     add(1);
     mocks.failRead = true;
@@ -360,7 +374,7 @@ describe("a gravação", () => {
     });
   });
 
-  it("sem resposta clara do banco: só ela fica em dúvida, e o número do envio continua valendo", async () => {
+  it("sem resposta clara do banco: a que entrou volta registrada, e só a outra fica em dúvida", async () => {
     range(3).forEach((n) => add(n));
     instead.set(id(1), async () => fail("TypeError: fetch failed"));
     // Gravou, e a resposta se perdeu.
@@ -372,16 +386,53 @@ describe("a gravação", () => {
     expect(answer).toEqual({
       status: "error",
       data: {
-        recorded: [ok(3)],
-        left: [left(1, "unconfirmed"), left(2, "unconfirmed")],
+        recorded: [ok(2), ok(3)],
+        left: [left(1, "unconfirmed")],
       },
     });
+    expect(mocks.reads).toBe(2);
     instead.clear();
+    // O número do envio continua valendo.
     expect(await send([1, 2])).toEqual({
       status: "success",
       data: { recorded: [ok(1), ok(2)], left: [] },
     });
     expect(paymentsIn()).toBe(3);
+  });
+
+  it("todas as respostas se perderam depois de gravar: nenhuma fica em dúvida", async () => {
+    range(2).forEach((n) => add(n));
+    for (const n of [1, 2])
+      instead.set(id(n), async (args) => {
+        recordPayment(args);
+        throw new TypeError("fetch failed");
+      });
+    expect(await send([1, 2])).toEqual({
+      status: "success",
+      data: { recorded: [ok(1), ok(2)], left: [] },
+    });
+  });
+
+  it("em dúvida, e a releitura também falhou: a dúvida continua", async () => {
+    add(1);
+    instead.set(id(1), async (args) => {
+      recordPayment(args);
+      mocks.failRead = true;
+      throw new TypeError("fetch failed");
+    });
+    expect(await send([1])).toEqual({
+      status: "error",
+      data: { recorded: [], left: [left(1, "unconfirmed")] },
+    });
+  });
+
+  it("em dúvida, e outra pessoa pagou nesse meio tempo: diz que já estava paga", async () => {
+    add(1);
+    instead.set(id(1), async () => {
+      Object.assign(bank.get(id(1))!, { status: "paid", paid_cents: 15000 });
+      throw new TypeError("fetch failed");
+    });
+    expect((await send([1])).data).toEqual({ recorded: [], left: [left(1, "paid")] });
   });
 });
 
@@ -467,6 +518,19 @@ describe("recusa geral", () => {
       expect(mocks.revalidated).toEqual([]);
     },
   );
+
+  it("suspensa no mesmo grupo de uma resposta perdida: a que entrou aparece", async () => {
+    range(2).forEach((n) => add(n));
+    instead.set(id(1), async (args) => {
+      recordPayment(args);
+      throw new TypeError("fetch failed");
+    });
+    instead.set(id(2), async () => fail("academy_suspended"));
+    expect(await send([1, 2])).toMatchObject({
+      message: SUSPENDED,
+      data: { recorded: [ok(1)], left: [] },
+    });
+  });
 
   it("suspensa depois de uma resposta perdida: o que já entrou volta como registrado", async () => {
     range(2).forEach((n) => add(n));

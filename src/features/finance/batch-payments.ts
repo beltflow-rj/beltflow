@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/classes/domain";
 import { ROUTE_FILES } from "@/lib/classes/paths";
-import { requireAcademy } from "@/lib/data/academies";
+import { getMyAcademies, type MyAcademy } from "@/lib/data/academies";
 import { type BatchInvoice, invoicesForBatch } from "@/lib/data/finance";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
@@ -81,6 +81,8 @@ function known(invoice: BatchInvoice, amountCents: number, batch: BatchPayment):
  * `success`: o servidor disse o que houve com cada uma, e o próximo envio pode ter outro número. `error`: não
  * disse (recusa geral, ou alguma sem resposta clara), e a tela tenta de novo com o mesmo, que não repete nada;
  * o que entrou, se entrou, vem em `data`. Sessão acabada volta como resposta: o redirect jogaria fora as marcas.
+ * A de uma conta sem vínculo com a academia também, com a mesma frase, exista a academia ou não: por isso
+ * getMyAcademies, e não requireAcademy, que troca a tela por "Página não encontrada".
  */
 export async function recordPaymentBatchAction(
   slug: string,
@@ -88,8 +90,14 @@ export async function recordPaymentBatchAction(
 ): Promise<ActionState<BatchResult>> {
   const startedAt = Date.now();
   if (!(await getCurrentUser())) return { status: "error", message: BATCH_MESSAGES.sessionEnded };
-  const { academy, membership } = await requireAcademy(slug);
-  if (!can.manageFinance(membership.role))
+  let academy: MyAcademy | undefined;
+  try {
+    academy = (await getMyAcademies()).find((a) => a.slug === slug);
+  } catch {
+    return { status: "error", message: GENERIC_ERROR };
+  }
+  if (!academy) return { status: "error", message: BATCH_MESSAGES.sessionEnded };
+  if (!can.manageFinance(academy.role))
     return { status: "error", message: translateDbError({ message: "forbidden" }) };
   const parsed = batchPaymentSchema.safeParse(input);
   if (!parsed.success) {
@@ -163,6 +171,7 @@ export async function recordPaymentBatchAction(
     }
   }
 
+  await readAgain(academy.id, batch, answers);
   const recorded: BatchResult["recorded"] = [];
   const left: LeftInvoice[] = [];
   for (const { invoiceId } of batch.items) {
@@ -176,28 +185,43 @@ export async function recordPaymentBatchAction(
   // suspensa voltaria sem as caixinhas).
   if (stop) return { status: "error", message: stop, data: { recorded, left: [] } };
 
-  await readChangedBalances(academy.id, batch.requestId, left);
   revalidateFinanceViews(academy.slug);
   revalidatePath(ROUTE_FILES.studentPage, "page");
   const doubt = left.some((l) => l.reason === "unconfirmed");
   return { status: doubt ? "error" : "success", data: { recorded, left } };
 }
 
-/** Quem mudou entre a leitura e a gravação: relê o que falta agora, para a frase dizer o valor certo. */
-async function readChangedBalances(academyId: string, requestId: string, left: LeftInvoice[]) {
-  const changed = left.filter((l) => l.reason === "changed" && l.balanceCents === undefined);
-  if (changed.length === 0) return;
+const isLeft = (
+  answer: Answer | undefined,
+  reason: LeftReason,
+): answer is Extract<Answer, { left: LeftReason }> =>
+  answer !== undefined && "left" in answer && answer.left === reason;
+
+/**
+ * Relê quem mudou entre a leitura e a gravação, para a frase dizer o que falta agora, e quem ficou em dúvida: a que
+ * entrou, com a resposta do banco perdida, vira registrada. Sem sinal dela, ou sem a releitura, a dúvida continua.
+ */
+async function readAgain(academyId: string, batch: BatchPayment, answers: Map<string, Answer>) {
+  const items = batch.items.filter(({ invoiceId }) => {
+    const answer = answers.get(invoiceId);
+    // A que mudou antes da primeira leitura já tem o valor.
+    return isLeft(answer, "unconfirmed") || (isLeft(answer, "changed") && !answer.balanceCents);
+  });
+  if (items.length === 0) return;
+  let now: Map<string, BatchInvoice> | null = null;
   try {
-    const ids = changed.map((l) => l.invoiceId);
-    const now = await invoicesForBatch(academyId, ids, requestId);
-    for (const item of changed) {
-      const invoice = now.get(item.invoiceId);
-      if (invoice?.status === "paid") item.reason = "paid";
-      else if (invoice?.status === "cancelled") item.reason = "cancelled";
-      else if (invoice) item.balanceCents = invoice.balanceCents;
-      else item.reason = "unconfirmed";
-    }
+    const ids = items.map((i) => i.invoiceId);
+    now = await invoicesForBatch(academyId, ids, batch.requestId);
   } catch {
-    for (const item of changed) item.reason = "unconfirmed";
+    // Sem a releitura, ninguém sabe: todas ficam em dúvida.
+  }
+  for (const { invoiceId, amountCents } of items) {
+    const invoice = now?.get(invoiceId);
+    const answer = invoice && known(invoice, amountCents, batch);
+    if (answer) answers.set(invoiceId, answer);
+    // Mudou e voltou ao valor de antes: continua de fora, com o que falta agora.
+    else if (invoice && isLeft(answers.get(invoiceId), "changed"))
+      answers.set(invoiceId, { left: "changed", balanceCents: invoice.balanceCents });
+    else answers.set(invoiceId, { left: "unconfirmed" });
   }
 }
