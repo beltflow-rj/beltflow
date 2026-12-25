@@ -3,6 +3,7 @@ import Link from "next/link";
 import { type ReactNode, useId } from "react";
 
 import { Beltinho, type BeltinhoPose } from "@/components/app/beltinho";
+import { RollLinkLabel } from "@/components/classes/roll-link-label";
 import { cn } from "@/lib/utils";
 
 // Cartão de destaque do design v2 (docs/design/DESIGN_V2.md): um por tela, no topo. Claro e limpo
@@ -97,7 +98,8 @@ export function HighlightLink({
         className,
       )}
     >
-      {children}
+      {/* O da Visão geral vem pronto (home-highlight.ts), sem saber da suspensão. */}
+      {children === "Continuar chamada" ? <RollLinkLabel>{children}</RollLinkLabel> : children}
       <HighlightArrow />
     </Tag>
   );

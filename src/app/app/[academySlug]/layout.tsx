@@ -257,27 +257,31 @@ export default async function AcademyLayout({
           {/* Marcação de chamada que não foi salva depois de a pessoa sair dela (UX-01), em toda
               página da academia. Só para quem vê o detalhe das presenças (D-S3-10). */}
           {can.seeAttendanceDetails(membership.role) ? (
-            <UnsavedRollsNotice slug={academy.slug} userId={user.id} />
+            <AcademyReadOnlyProvider kind={readOnly}>
+              <UnsavedRollsNotice slug={academy.slug} />
+            </AcademyReadOnlyProvider>
           ) : null}
         </>
       }
     >
-      <OpenedByProvider userId={user.id}>
-        <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
-      </OpenedByProvider>
+      <AcademyReadOnlyProvider kind={readOnly}>{children}</AcademyReadOnlyProvider>
     </AppShell>
   );
   // A folha do Fale com a BeltFlow fica fora do menu, uma vez só: o item do menu, o aviso da
   // academia suspensa e a tela de erro abrem a mesma folha (UX-B5).
-  return supportMessages ? (
-    <SupportSheetProvider
-      action={sendSupportMessageAction.bind(null, academy.slug)}
-      messages={supportMessages.ok ? supportMessages.value : null}
-      messagesFailed={!supportMessages.ok}
-    >
-      {shell}
-    </SupportSheetProvider>
-  ) : (
-    shell
+  return (
+    <OpenedByProvider userId={user.id}>
+      {supportMessages ? (
+        <SupportSheetProvider
+          action={sendSupportMessageAction.bind(null, academy.slug)}
+          messages={supportMessages.ok ? supportMessages.value : null}
+          messagesFailed={!supportMessages.ok}
+        >
+          {shell}
+        </SupportSheetProvider>
+      ) : (
+        shell
+      )}
+    </OpenedByProvider>
   );
 }

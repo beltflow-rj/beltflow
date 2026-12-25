@@ -60,8 +60,7 @@ import { PendingRow } from "./pending-row";
 
 type Props = {
   slug: string;
-  /** De quem são as marcas guardadas na aba. */
-  owner: DraftOwner;
+  academyId: string;
   /** Todas as que faltam receber, por nome e da mais antiga para a mais nova. */
   invoices: PendingInvoice[];
   /** Hoje no fuso da academia: o último dia que a data aceita. */
@@ -98,9 +97,11 @@ type Answer = ActionState<BatchResult> & {
  * Tudo isso fica também na aba (batch-draft.ts): sair, recarregar ou abrir uma ficha não perde as marcas. O envio é
  * guardado antes de sair: se a página recarrega sem a resposta, ele volta travado, com o mesmo número.
  */
-export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: Props) {
+export function BatchPayments({ slug, academyId, invoices, today, record, lookUp }: Props) {
   const readOnly = useAcademyReadOnly() !== null;
   const openedBy = useOpenedBy();
+  /** De quem são as marcas guardadas na aba: de quem a abriu, e não da sessão que trouxe a página. */
+  const owner = useMemo<DraftOwner>(() => ({ userId: openedBy, academyId }), [openedBy, academyId]);
   const [answer, send, pending] = useActionState<Answer, Sending>(
     async (_, sending) => {
       const state = await settleFormAction(() => record(openedBy, sending.batch), undefined, {

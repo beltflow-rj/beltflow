@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from "./fixtures";
-import { confirmedAccount } from "./billing-helpers";
+import { confirmedAccount, reactivateIfSuspended } from "./billing-helpers";
 import {
   addMinutesHHMM,
   expectNoHorizontalScroll,
@@ -9,6 +9,7 @@ import {
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
+import { suspendAcademy } from "./pilot-helpers";
 import { otherSession } from "./portal-helpers";
 import {
   archiveStudent,
@@ -2150,6 +2151,51 @@ test.describe("chamada com o sinal ruim", () => {
     await expect(refused("a aula não foi reaberta")).toBeVisible();
     await expect(page.getByRole("link", { name: "Entrar de novo" })).toBeVisible();
     expect(await statusOf(sessionId)).toBe("cancelled");
+  });
+
+  test("academia suspensa com a chamada aberta e uma marcação parada: os botões saem, ela não some, e sai quando a academia volta", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { network, recorded, path } = await openRoll(page);
+    network.set("down");
+    await park(page, "Ana", "Presente");
+    network.set("up", "down");
+    const notice = page.locator("main [data-read-only-notice]");
+    await suspendAcademy(academy.academyId);
+    try {
+      // A tela ainda não sabe: o primeiro toque é recusado, e ela se atualiza sozinha.
+      await markButton(page, "Bia", "Presente").click();
+      await expect(notice).toHaveText(
+        "Academia suspensa: nada pode ser salvo. Fale com a equipe BeltFlow.",
+      );
+      const writes = page.getByRole("main").getByRole("button", {
+        name: /Presente|Falta|Justificada|Marcar|avulso|Fechar chamada|Cancelar aula|Desfazer|Trocar|Tentar/,
+      });
+      await expect(writes).toHaveCount(0);
+      await expect(page.getByRole("main")).not.toContainText(/[Tt]ent(ar|e) de novo/);
+      await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+      expect(await recorded()).toEqual({});
+      // Recarregar também não perde a marcação parada.
+      network.set("up");
+      await page.reload();
+      await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+      await expect(writes).toHaveCount(0);
+      await page.goto(`/app/${academy.slug}/attendance`);
+      await expect(
+        page.locator(`main a[href="${path}"]`).filter({ hasText: "Ver chamada" }).first(),
+      ).toBeVisible();
+      // O aviso da marcação guardada também não promete que ela sai agora.
+      const parked = page.getByRole("alert").filter({ hasText: "Chamada de Adulto Noite" });
+      await expect(parked).toContainText("2 marcações estão sem confirmação.");
+      await expect(parked).not.toContainText("de novo");
+      await expect(page.getByRole("main")).not.toContainText("Continuar chamada");
+      expect(await recorded()).toEqual({});
+    } finally {
+      await reactivateIfSuspended(academy.academyId);
+    }
+    await page.goto(path);
+    await expect.poll(recorded).toEqual({ Ana: "present", Bia: "present" });
   });
 
   test("a conta deixou de ver a chamada com a marcação parada: a tela diz com quem falar, e não manda entrar de novo", async ({

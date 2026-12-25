@@ -80,7 +80,7 @@ export async function settleFormAction<TData>(
   { saves = true, limitMs = ANSWER_LIMIT_MS }: SettleOptions = {},
 ): Promise<ActionState<TData>> {
   try {
-    return await (limitMs === null ? run() : answerWithin(run, limitMs));
+    return await answerWithin(run, limitMs);
   } catch (error) {
     unstable_rethrow(error);
     const kept = values ? { values } : {};

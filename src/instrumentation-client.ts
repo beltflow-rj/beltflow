@@ -17,4 +17,4 @@ import { noteNavigation } from "@/lib/answer-limit";
 config({ jitless: true });
 
 /** O Next avisa cada página pedida: quem corta um envio preso não pode desfazer a ida (answer-limit.ts). */
-export const onRouterTransitionStart = (url: string) => noteNavigation(url);
+export const onRouterTransitionStart = (url: string, type: string) => noteNavigation(url, type);

@@ -97,7 +97,7 @@ export default async function RollPage({
   params,
 }: PageProps<"/app/[academySlug]/attendance/[sessionId]">) {
   const { academySlug, sessionId } = await params;
-  const { academy, membership, user } = await requireAcademy(academySlug);
+  const { academy, membership } = await requireAcademy(academySlug);
   const role = membership.role;
   // O financeiro não vê o detalhe das presenças (D-S3-10): para ele esta página não existe.
   if (!can.seeAttendanceDetails(role)) notFound();
@@ -144,7 +144,6 @@ export default async function RollPage({
           key={session.id}
           slug={slug}
           sessionId={session.id}
-          userId={user.id}
           instructor={session.instructor}
           options={roll.instructorOptions}
           canChange={roll.canChangeInstructor}
@@ -180,7 +179,6 @@ export default async function RollPage({
         key={session.id}
         slug={slug}
         sessionId={session.id}
-        userId={user.id}
         title={formatRollName(roll.class.name, session.sessionDate)}
         startTime={session.startTime}
         endsAt={session.endsAt}

@@ -309,7 +309,6 @@ const rollInstructor = () =>
   createElement(RollInstructorForm, {
     slug: "academia-demo",
     sessionId: "s1",
-    userId: "u1",
     instructor: null,
     options: [{ id: "p1", fullName: "Rita (fictícia)" }],
     canChange: true,

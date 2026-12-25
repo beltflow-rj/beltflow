@@ -295,7 +295,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
 
     // 5. Fechar a chamada, com o passo de confirmação.
     await page.getByRole("button", { name: "Fechar chamada" }).click();
-    await expect(page.getByText("Quem ficou sem marcação vai ficar com falta.")).toBeVisible();
+    await expect(page.getByText("Quem ficou sem marcação vai ficar com falta.")).toHaveCount(0);
     await expect(page.getByText("Todos os alunos da lista já têm marcação.")).toBeVisible();
     await page.getByRole("button", { name: "Confirmar e fechar" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
