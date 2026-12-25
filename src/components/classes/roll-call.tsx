@@ -336,11 +336,11 @@ export function RollCall({
       if (onScreen) {
         // Fechada, cancelada ou reaberta em outro aparelho: a página inteira se atualiza.
         if (now !== live.current.status) live.current.router.refresh();
-        // Há internet: o que tinha ficado sem resposta também pode sair, e não espera a próxima leitura.
-        void rollStore.idle(sessionId).then(() => {
-          const roll = rollStore.getState(sessionId);
-          if (roll && needsReading(roll)) watching.current?.check();
-        });
+        // Há internet: o que já estava parado também pode sair, e não espera a próxima leitura.
+        const roll = rollStore.getState(sessionId);
+        if (roll && needsReading(roll)) {
+          void rollStore.idle(sessionId).then(() => watching.current?.check());
+        }
       }
       return { groups, changedAt, clock, cancelled: now === "cancelled", closed: now === "closed" };
     };
