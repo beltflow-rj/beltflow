@@ -504,3 +504,77 @@ describe("scripts/ci-plan.mjs num repositório de verdade", () => {
     TIMEOUT,
   );
 });
+
+describe("os arquivos de .github/workflows", () => {
+  const workflow = (name: string) =>
+    readFileSync(join(ROOT, ".github/workflows", name), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*#.*\n/gm, "");
+  /** O começo de um trabalho e os passos dele, sem os comentários. */
+  function job(source: string, id: string) {
+    const body = source.split(`\n  ${id}:\n`)[1]!.split(/\n {2}(?=\w)/)[0]!;
+    const [head, ...steps] = body.split(/\n {6}- /);
+    return { head: head!, steps };
+  }
+  const CONDITION = "if: steps.plan.outputs.run != 'false'";
+  const ci = workflow("ci.yml");
+  const browser = workflow("browser.yml");
+
+  it.each([
+    ["app", "Lint, typecheck, unit tests, build"],
+    ["database", "Database (migrations + pgTAP RLS tests)"],
+  ])("%s é check obrigatório: nunca é pulado por fora", (id, name) => {
+    const { head } = job(ci, id);
+    // A proteção das branches procura este nome (docs/CLOUD_RUNBOOK.md, seção 8).
+    expect(head).toContain(`    name: ${name}\n`);
+    expect(head).not.toMatch(/^ {4}(?:if|needs|strategy|continue-on-error):/m);
+    expect(ci).toContain("on:\n  pull_request:\n  push:\n    branches: [main, develop]\n\n");
+  });
+
+  it.each(["app", "database"])("%s: a decisão vem logo depois de baixar o código", (id) => {
+    const [checkout, plan] = job(ci, id).steps;
+    expect(checkout).toMatch(/^uses: actions\/checkout@\S+\n +with:\n +fetch-depth: 0$/);
+    expect(plan).toContain(`id: plan\n        run: node scripts/ci-plan.mjs ${id}\n`);
+    expect(plan).toContain("GITHUB_TOKEN: ${{ github.token }}");
+  });
+
+  it("todo passo depois da decisão a obedece, menos a busca de segredos, que roda sempre", () => {
+    const loose = ["app", "database"].flatMap((id) =>
+      job(ci, id)
+        .steps.slice(2)
+        .filter((step) => !step.includes(CONDITION)),
+    );
+    // Um passo novo apareceu aqui? Ponha nele o mesmo `if` dos outros.
+    expect(loose.map((step) => step.split("\n")[0])).toEqual([
+      "uses: actions/setup-node@v4",
+      "name: Secret scan (all commits)",
+    ]);
+    expect(loose.join("\n")).not.toMatch(/\bif:/);
+    // Guardar o cache sem ter instalado nada faz o setup-node terminar em erro.
+    expect(loose[0]).toContain("cache: ${{ steps.plan.outputs.run != 'false' && 'npm' || '' }}");
+  });
+
+  it("a suíte do navegador: PR para o develop e o main, etiqueta e pedido à mão, sem filtro por cima", () => {
+    expect(browser).toContain(
+      "on:\n  pull_request:\n    types: [opened, synchronize, reopened, labeled]\n" +
+        "    branches: [main, develop]\n  workflow_dispatch:\n\n",
+    );
+    expect(job(browser, "plan").steps.at(-1)).toContain("run: node scripts/ci-plan.mjs browser");
+    const { head } = job(browser, "browser");
+    expect(head).toContain("needs: plan\n");
+    expect(head).toContain("if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}\n");
+    // Uma etiqueta qualquer não pode interromper a rodada que está testando.
+    const group = "browser-${{ github.ref }}-${{ matrix.name }}-${{ needs.plan.outputs.run }}";
+    expect(browser.match(/^ *group: .*$/gm)).toEqual([`      group: ${group}`]);
+  });
+
+  it("todo trabalho tem limite de tempo: travado, gastaria 6 horas da cota", () => {
+    for (const [source, ids] of [
+      [ci, ["app", "database"]],
+      [browser, ["plan", "browser"]],
+    ] as const) {
+      expect(source.match(/^ {4}runs-on:/gm)).toHaveLength(ids.length);
+      for (const id of ids) expect(job(source, id).head).toMatch(/^ {4}timeout-minutes: \d+$/m);
+    }
+  });
+});
