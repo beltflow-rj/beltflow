@@ -44,6 +44,7 @@
 - **Fora do Git, de propósito:** `.impeccable/`, `brand/social/BeltFlow_Social/`, `.env.local` e `backups/`. Nunca adicionar.
 - **Armadilha:** apagar no GitHub a branch base de um PR fecha o PR. Antes, mude a base com `gh pr edit N --base develop`.
 - **CI:** dois checks decidem o merge, `Lint, typecheck, unit tests, build` (uns 7 minutos) e `Database` (uns 12, com as sabotagens em paralelo). O check "Vercel" é o da prévia da BeltFlow e deve passar: não impede o merge, mas vermelho quer dizer que a prévia não montou. Ver o motivo antes de mesclar.
+- **Navegador no GitHub (25/12/2026, PR #62):** os cinco checks "Browser tests" rodam a suíte inteira do Playwright, em quatro partes no Chromium (3 a 6 minutos de teste) e uma no motor do Safari (10 minutos), a cada PR com código. Não são obrigatórios, mas vermelho pede ver antes de mesclar. **Rodar a suíte inteira neste computador deixou de ser preciso:** ele fica para os specs do que se está mudando. É de graça enquanto o repositório é público; privado, gasta os 3.000 minutos por mês do GitHub Pro (cerca de 45 por rodada).
 - **Merge:** `gh pr merge N --merge --match-head-commit <sha>`, só com os dois checks verdes. O commit do merge leva o e-mail da conta até o fundador ligar "Keep my email addresses private" no GitHub; `--author-email` com o noreply foi recusado em 24/12/2026 ("Invalid email address").
 
 > As seções 0.2 a 0.4i contam cada entrega na ordem em que saiu. São **histórico**: o que vale hoje está acima.
