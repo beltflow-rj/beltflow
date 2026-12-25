@@ -44,6 +44,7 @@
 | 29 | **A cópia do banco é conferida num banco descartável,** que some sozinho (K1 a K3) | Os dados dos alunos ficavam no banco dos testes até alguém lembrar de apagar |
 | 30 | **Quem pede para ver os próprios dados** recebe uma lista tirada por você, a pedido da academia. Não há botão no app (L1) | É raro. O botão pode vir depois |
 | 31 | **A lista traz tudo,** com o que é de outra pessoa marcado, e a academia tira antes de entregar. Prazo: 15 dias (L2 a L6) | Falta o advogado dizer se as observações da equipe entram |
+| 35 | **Quem pede para sair some também dos outros textos da academia.** Onde não há tela para corrigir, como a observação de outro aluno, sai o texto inteiro, e não só o nome (L7) | Trocar só o nome, à mão no banco, é fácil de errar. Antes, a academia anota de novo o que precisar guardar |
 
 ## Técnicas (confirme em bloco)
 

@@ -45,6 +45,8 @@
 
 ## Não lançado — Quem pede para ver os próprios dados
 > 25/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 8. Sem mudança no app e sem migration.
+### Corrigido
+- **O nome de quem pediu para sair ficava em outros textos da academia e nas cópias deles no Histórico:** motivo de aula cancelada, campeonato, plano, turma, site e ficha de outro aluno. O passo 8 de `supabase/production/03_erase_student.sql` acha, diz em que tela se corrige e limpa o resto.
 ### Adicionado
 - **`supabase/production/06_subject_access.sql`:** com a matrícula do aluno, lista por assunto tudo o que o banco guarda dele e dos responsáveis, pronto para baixar no SQL Editor. Com o código do responsável, só o dele. Só lê, marca o que é de outra pessoa e o texto livre, e diz quantas linhas é preciso ler. Avisa quando a pessoa tem outra ficha, como a de uma importação desfeita. Os termos do portal prometiam, e só existia o roteiro para apagar.
 - **Mensagem pronta para o dono da academia:** como abrir a lista, o que tirar e como entregar.
