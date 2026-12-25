@@ -205,6 +205,8 @@ test.describe("folhas e âncoras no celular", () => {
       // Toque nas coordenadas: o click() do Playwright rola a página antes de tocar no botão fixo
       // do cabeçalho no motor do Safari (900 vira 845), e a medida seria dele, não do app.
       const box = (await trigger.boundingBox())!;
+      // Sem o click(), nada espera a folha de antes acabar de sair: até lá, a página não recebe toque.
+      await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await expect(menu).toBeVisible();
       await close();

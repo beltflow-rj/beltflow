@@ -936,6 +936,17 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.setViewportSize({ width: 390, height: 664 });
     await signIn(page, DEMO.instructor, DEMO_PASSWORD);
     await page.goto(`${DEMO_BASE}/attendance`);
+    // O link Frequência, no alto da chamada, guarda a tela de carregando. Quem volta antes disso, em décimos de
+    // segundo, continua vendo a chamada até a outra chegar: não é o que este teste prova.
+    const loadingScreen = page.waitForEvent("requestfinished", (request) => {
+      const headers = request.headers();
+      return (
+        new URL(request.url()).pathname === `${DEMO_BASE}/attendance` &&
+        headers["next-router-prefetch"] === "1" &&
+        !headers["next-router-segment-prefetch"] &&
+        /\/attendance\/[0-9a-f-]{36}$/.test(headers["next-url"] ?? "")
+      );
+    });
     const { rollUrl } = await openFreshExtraSessionForTest(page, CLASS_NAME);
     const { row } = await firstRollRow(page);
     const absent = row.getByRole("button", { name: "Falta", exact: true });
@@ -955,7 +966,6 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.route(
       (url) => url.href.startsWith(attendance) && !url.pathname.includes("/attendance/"),
       async (route) => {
-        // O pré-carregamento não espera: preso, ele às vezes segurava também a tela de carregando.
         if (!route.request().headers()["next-router-prefetch"]) await slow;
         await route.continue().catch(() => {});
       },
@@ -965,6 +975,7 @@ test.describe("Sprint 03 — chamada no celular", () => {
       dialogs.push(dialog.message());
       void dialog.dismiss();
     });
+    await loadingScreen;
     await page.goBack({ waitUntil: "commit" });
     const notice = unsavedNotice(page, CLASS_NAME);
     await expect(notice).toBeVisible();
