@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, TriangleAlert } from "lucide-react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -7,6 +7,7 @@ import { FilterNav } from "@/components/actions/filter-nav";
 import { ReadOnlyNotice } from "@/components/app/academy-read-only";
 import { LinkPending } from "@/components/app/link-pending";
 import { PageHeader } from "@/components/app/page-header";
+import { ImportNote } from "@/components/import/import-parts";
 import {
   PortalInvites,
   type PortalPeopleActions,
@@ -69,6 +70,36 @@ function ClassPill({ slug, tab, active }: { slug: string; tab: PortalTab; active
       </span>
       <LinkPending />
     </Link>
+  );
+}
+
+/** A turma escolhida: em que pé ela está e quantos convites ainda cabem na hora (null: não deu para contar). */
+function TabHeading({
+  tab,
+  used,
+  timeZone,
+  now,
+}: {
+  tab: PortalTab;
+  used: number | null;
+  timeZone: string;
+  now: Date;
+}) {
+  const limit = used === null ? null : inviteLimitText(used, timeZone, now);
+  return (
+    <div className="grid gap-1">
+      <h2 className="text-xl font-extrabold tracking-[-0.02em] wrap-anywhere">{tab.name}</h2>
+      {tab.counts.total > 0 ? (
+        <>
+          <p className="text-sm text-pretty">{portalSummary(tab.counts)}</p>
+          {used !== null && used >= INVITES_PER_HOUR ? (
+            <ImportNote tone="warning">{limit}</ImportNote>
+          ) : (
+            <p className="text-muted-foreground text-sm text-pretty empty:hidden">{limit}</p>
+          )}
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -174,29 +205,12 @@ export default async function PortalInvitesPage({
 
       <div className="grid min-w-0 gap-4">
         {selected ? (
-          <div className="grid gap-1">
-            <h2 className="text-xl font-extrabold tracking-[-0.02em] wrap-anywhere">
-              {selected.name}
-            </h2>
-            {selected.counts.total > 0 ? (
-              <p className="text-sm text-pretty">{portalSummary(selected.counts)}</p>
-            ) : null}
-            {used.ok && used.value >= INVITES_PER_HOUR ? (
-              <p
-                role="note"
-                className="bg-warning-soft mt-2 flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
-              >
-                <CircleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-                <span className="min-w-0 text-pretty">
-                  {inviteLimitText(used.value, timezone, now)}
-                </span>
-              </p>
-            ) : used.ok ? (
-              <p className="text-muted-foreground text-sm text-pretty">
-                {inviteLimitText(used.value, timezone, now)}
-              </p>
-            ) : null}
-          </div>
+          <TabHeading
+            tab={selected}
+            used={used.ok ? used.value : null}
+            timeZone={timezone}
+            now={now}
+          />
         ) : null}
         {list.ok && !selected ? (
           <StudentsEmptyState

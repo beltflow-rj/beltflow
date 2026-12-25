@@ -276,7 +276,7 @@ export default async function StudentsPage({
           <WritableOnly>
             <Link
               href={portalInvitesPath(academy.slug)}
-              className="text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center gap-2 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+              className="text-action-ink focus-visible:ring-ring/50 -my-2 inline-flex min-h-11 w-fit items-center gap-2 rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3"
             >
               <MailPlus className="size-4" aria-hidden />
               Convidar para o portal

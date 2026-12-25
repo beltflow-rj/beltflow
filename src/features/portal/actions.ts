@@ -34,7 +34,8 @@ import { type ActionState, formValues } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
-  INVITE_CONTACT_NOTES,
+  type InviteContact,
+  inviteContactNote,
   inviteLimitReachedText,
   INVITES_PER_HOUR,
   portalInvitesPath,
@@ -64,18 +65,14 @@ export type PortalInvitationCreated = {
 };
 
 /** O convite criado em Convidar para o portal. O link vai uma vez só, dentro da mensagem. */
-export type PortalLinkData = {
-  created?: {
-    invitationId: string;
-    message: string;
-    /** Até quando vale, no fuso da academia ("01/03, 19:41"). */
-    validUntil: string | null;
-    whatsappHref: string | null;
-    /** Por que não abre o WhatsApp; null quando abre. */
-    note: string | null;
-  };
-  /** O convite de antes caiu sem o novo sair: o link que ainda estiver na tela não vale mais. */
-  dropped?: true;
+export type PortalNewLink = {
+  invitationId: string;
+  message: string;
+  /** Até quando vale, no fuso da academia ("01/03, 19:41"). */
+  validUntil: string | null;
+  whatsappHref: string | null;
+  /** Por que não abre o WhatsApp; null quando abre. */
+  note: string | null;
 };
 
 /** Caminhos que mostram a situação do acesso ao portal (a ficha, a lista de alunos e os convites). */
@@ -258,11 +255,11 @@ export async function verifyGuardianLinkAction(
 // nova.
 // ---------------------------------------------------------------------------------------------
 
-type PersonState = ActionState<PortalLinkData>;
+type PersonState = ActionState<PortalNewLink>;
 
-function refusePerson(slug: string, message: string, data?: PortalLinkData): PersonState {
+function refusePerson(slug: string, message: string): PersonState {
   revalidatePath(portalInvitesPath(slug));
-  return { status: "error", message, ...(data ? { data } : null) };
+  return { status: "error", message };
 }
 
 /** A pessoa como está agora; a leitura que falha lança, e nada foi feito ainda. */
@@ -326,16 +323,22 @@ export async function verifyPortalPersonAction(
   return { status: "success", message: verifiedText(person, asked) };
 }
 
+function linkErrorText(error: { message?: string } | null, name: string, timezone: string): string {
+  if (error?.message === "portal_invitation_pending") return portalAlreadyOpenText(name);
+  if (error?.message === "rate_limited") return inviteLimitReachedText(timezone);
+  return translateDbError(error);
+}
+
 /**
- * Cria o convite e devolve a mensagem pronta com o link, que não aparece de novo. `contact` e o fuso
+ * Cria o convite e devolve a mensagem pronta com o link, que não aparece de novo. O contato e o fuso
  * chegam lidos: depois de criar, uma leitura que falhasse levaria o link junto.
  */
 async function createLink(
   academy: { id: string; name: string; slug: string },
   person: PortalPerson,
   kind: "student" | "guardian",
-  { contact, timezone }: { contact: { phone: string | null; optedOut: boolean }; timezone: string },
-): Promise<{ created: NonNullable<PortalLinkData["created"]> } | { error: string }> {
+  { contact, timezone }: { contact: InviteContact; timezone: string },
+): Promise<{ link: PortalNewLink } | { error: string }> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_portal_invitation", {
     p_academy_id: academy.id,
@@ -343,15 +346,7 @@ async function createLink(
     p_target_id: person.id,
   });
   const row = error ? null : readCreated(data);
-  if (!row)
-    return {
-      error:
-        error?.message === "portal_invitation_pending"
-          ? portalAlreadyOpenText(person.name)
-          : error?.message === "rate_limited"
-            ? inviteLimitReachedText(timezone)
-            : translateDbError(error),
-    };
+  if (!row) return { error: linkErrorText(error, person.name, timezone) };
   revalidatePortalPaths(academy.slug, kind, person.id);
   const message = inviteMessageFor(academy.name, kind, siteUrl(`/invite/portal/${row.token}`), {
     email: person.email,
@@ -360,18 +355,12 @@ async function createLink(
   });
   const whatsappHref = contact.optedOut ? null : whatsappMessageHref(contact.phone, message);
   return {
-    created: {
+    link: {
       invitationId: row.invitationId,
       message,
       validUntil: row.expiresAt && portalValidUntil(row.expiresAt, timezone),
       whatsappHref,
-      note: contact.optedOut
-        ? INVITE_CONTACT_NOTES.opt_out
-        : whatsappHref
-          ? null
-          : contact.phone
-            ? INVITE_CONTACT_NOTES.no_whatsapp
-            : INVITE_CONTACT_NOTES.no_phone,
+      note: inviteContactNote(contact, whatsappHref !== null),
     },
   };
 }
@@ -419,7 +408,7 @@ export async function createPortalLinkAction(
   if (!reads.ok || !reads.value) return { status: "error", message: GENERIC_ERROR };
   const result = await createLink(academy, person, kind, reads.value);
   if ("error" in result) return refusePerson(academy.slug, result.error);
-  return { status: "success", message: CREATED_TEXT, data: result };
+  return { status: "success", message: CREATED_TEXT, data: result.link };
 }
 
 /**
@@ -466,8 +455,8 @@ export async function replacePortalLinkAction(
   if (error) return refusePerson(academy.slug, translateDbError(error));
   const result = await createLink(academy, person, kind, ready);
   if ("error" in result)
-    return refusePerson(academy.slug, `${PORTAL_LINK_DROPPED} ${result.error}`, { dropped: true });
-  return { status: "success", message: CREATED_TEXT, data: result };
+    return refusePerson(academy.slug, `${PORTAL_LINK_DROPPED} ${result.error}`);
+  return { status: "success", message: CREATED_TEXT, data: result.link };
 }
 
 /**

@@ -323,13 +323,11 @@ describe("Criar convite", () => {
       status: "success",
       message: "Convite criado. Agora mande.",
       data: {
-        created: {
-          invitationId: NEW_INVITATION,
-          message: MESSAGE,
-          validUntil: "01/03, 19:41",
-          whatsappHref: `https://wa.me/5521999990000?text=${encodeURIComponent(MESSAGE)}`,
-          note: null,
-        },
+        invitationId: NEW_INVITATION,
+        message: MESSAGE,
+        validUntil: "01/03, 19:41",
+        whatsappHref: `https://wa.me/5521999990000?text=${encodeURIComponent(MESSAGE)}`,
+        note: null,
       },
     });
     expect(mocks.rpcs).toEqual([
@@ -350,9 +348,9 @@ describe("Criar convite", () => {
     mocks.contact = contact;
     mocks.answers.create_portal_invitation = [created()];
     const { data } = await invite();
-    expect(data!.created!.whatsappHref).toBeNull();
-    expect(data!.created!.note).toContain(reason);
-    expect(data!.created!.message).toBe(MESSAGE);
+    expect(data!.whatsappHref).toBeNull();
+    expect(data!.note).toContain(reason);
+    expect(data!.message).toBe(MESSAGE);
   });
 
   it("responsável sem o vínculo conferido: aqui não se convida (D-S16-2)", async () => {
@@ -397,7 +395,7 @@ describe("Criar convite", () => {
     mocks.students = [rita];
     expect((await invite(student)).status).toBe("success");
     mocks.invitations = [{ ...open("student", RITA), expiresAt: "2027-02-20T15:00:00Z" }];
-    expect((await invite(student)).data!.created!.message).toContain("acompanhar seus treinos");
+    expect((await invite(student)).data!.message).toContain("acompanhar seus treinos");
     expect(names()).toEqual(["create_portal_invitation", "create_portal_invitation"]);
 
     mocks.invitations = [];
@@ -436,7 +434,7 @@ describe("Criar outro link", () => {
     mocks.answers.create_portal_invitation = [created()];
     const answer = await replace();
     expect(answer.status).toBe("success");
-    expect(answer.data!.created!.invitationId).toBe(NEW_INVITATION);
+    expect(answer.data!.invitationId).toBe(NEW_INVITATION);
     expect(mocks.rpcs).toEqual([
       ["revoke_portal_invitation", { p_invitation_id: INVITATION }],
       [
@@ -478,13 +476,13 @@ describe("Criar outro link", () => {
     expect(names()).toEqual(["revoke_portal_invitation"]);
   });
 
-  it("caiu o de antes e o novo não saiu: a resposta diz isso, e o link da tela não vale mais", async () => {
+  it("caiu o de antes e o novo não saiu: a resposta diz isso", async () => {
     mocks.answers.create_portal_invitation = [refused("rate_limited")];
     expect(await replace()).toEqual({
       status: "error",
       message: `O link de antes já não funciona, e o novo não foi criado. ${LIMIT}`,
-      data: { dropped: true },
     });
+    expect(mocks.revalidated).toContain(PAGE);
   });
 });
 

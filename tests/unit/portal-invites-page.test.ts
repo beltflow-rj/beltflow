@@ -261,11 +261,13 @@ describe("no alto, quem espera a conferência", () => {
 
 describe("o limite da hora", () => {
   it("diz quantos cabem; no limite, a hora em que volta; sem conseguir contar, não diz nada", async () => {
-    expect(text(await page({ class: ADULTO }))).toMatch(
-      /Ainda dá para criar 22 convites até as? \d{2}:00\./,
-    );
+    const free = await page({ class: ADULTO });
+    expect(text(free)).toMatch(/Ainda dá para criar 22 convites até as? \d{2}:00\./);
+    expect(free).not.toContain('role="note"');
     mocks.used = 30;
-    expect(text(await page({ class: ADULTO }))).toMatch(
+    // No limite vira aviso, e não uma linha miúda: é por ele que o botão não vai funcionar.
+    const note = (await page({ class: ADULTO })).split('role="note"')[1]!.split("</p>")[0]!;
+    expect(text(`<p ${note}`)).toMatch(
       /A academia já criou 30 convites nesta hora, o limite\. Dá para criar mais a partir das? \d{2}:00\. Confirmar vínculo continua funcionando\./,
     );
     mocks.used = new Error("banco fora");

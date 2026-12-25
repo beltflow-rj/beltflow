@@ -63,7 +63,7 @@ const LINK = {
 const created = (over: object = {}): Answer => ({
   status: "success",
   message: "Convite criado. Agora mande.",
-  data: { created: { ...LINK, ...over } },
+  data: { ...LINK, ...over },
 });
 
 let box: El;
@@ -167,7 +167,7 @@ describe("o link criado", () => {
     expect(whatsapp.getAttribute("href")).toBe(LINK.whatsappHref);
     expect(whatsapp.getAttribute("target")).toBe("_blank");
     // A contagem segue a situação de agora: três cartões à vista, dois por fazer.
-    expect(heading("Por fazer")).toBe("Por fazer2");
+    expect(heading("Por fazer")).toBe("Por fazer 2");
     expect(before.parentNode.childNodes).toHaveLength(3);
     // O botão sumiu: o foco segue para o link.
     expect(before.contains(doc.activeElement)).toBe(true);
@@ -210,7 +210,7 @@ describe("o link criado", () => {
   it("criar outro link: pergunta antes, manda o convite que estava na tela e troca o link", async () => {
     await show(opened());
     // O convite aberto tem o grupo dele.
-    expect(heading("Convite aberto")).toBe("Convite aberto1");
+    expect(heading("Convite aberto")).toBe("Convite aberto 1");
     await tap("Bia", "Criar outro link");
     expect(person("Bia").textContent).toContain("O de antes deixa de funcionar.");
     await send("Bia", created({ invitationId: "convite-2" }));
@@ -302,7 +302,7 @@ describe("a conferência", () => {
       children: [child("Theo")],
     });
     await showWaiting([waiting]);
-    expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você1");
+    expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você 1");
     await tap("Bia", "Confirmar vínculo");
     await send("Bia", { status: "success", message: "Bia já vê Theo no portal." });
     await showWaiting([]);

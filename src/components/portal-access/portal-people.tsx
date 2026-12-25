@@ -26,7 +26,7 @@ import { RowResults, useReportRow } from "@/components/app/row-results";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
-import type { PortalLinkData } from "@/features/portal/actions";
+import type { PortalNewLink } from "@/features/portal/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
 import {
   type PortalCard,
@@ -50,7 +50,7 @@ import { verifyGuardianQuestion } from "./view";
 type PersonAction = (
   prev: ActionState<unknown>,
   formData: FormData,
-) => Promise<ActionState<PortalLinkData>>;
+) => Promise<ActionState<PortalNewLink>>;
 
 /** As ações do servidor, já com a academia no bind. O campo `op` do formulário escolhe uma. */
 export type PortalPeopleActions = Record<"verify" | "create" | "replace", PersonAction>;
@@ -62,12 +62,8 @@ type Shared = {
   actions: PortalPeopleActions;
 };
 
-type CardState = ActionState<PortalLinkData> & {
-  /** Muda a cada resposta e fecha a pergunta aberta: depois de uma recusa, ela é lida de novo. */
-  round: number;
-  /** O link só existe aqui: um erro depois não o apaga, a não ser que ele tenha deixado de valer. */
-  created: PortalLinkData["created"] | null;
-};
+/** `round` muda a cada resposta e fecha a pergunta aberta: depois de uma recusa, ela é lida de novo. */
+type CardState = ActionState<PortalNewLink> & { round: number };
 
 const PILLS: Record<PortalSituation, [StatusTone, LucideIcon]> = {
   waiting: ["paused", ShieldQuestion],
@@ -83,7 +79,7 @@ const PILLS: Record<PortalSituation, [StatusTone, LucideIcon]> = {
 };
 
 /** No celular, o botão toma a largura do cartão; um nome comprido quebra a linha. */
-const WIDE = "h-auto min-h-11 w-full py-2 whitespace-normal sm:w-auto";
+const WIDE = "h-auto min-h-11 w-full py-2 wrap-anywhere whitespace-normal sm:w-fit";
 const PRIMARY = "bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:bg-(--navy-deep)";
 const TEXT_LINK =
   "text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
@@ -131,13 +127,9 @@ function PersonCard({
       const action = actions[formData.get("op") as keyof PortalPeopleActions];
       const next = await settleFormAction(() => action(initialActionState, formData));
       report(card.key, next);
-      return {
-        ...next,
-        round: prev.round + 1,
-        created: next.data?.created ?? (next.data?.dropped ? null : prev.created),
-      };
+      return { ...next, round: prev.round + 1 };
     },
-    { status: "idle", round: 0, created: null },
+    { status: "idle", round: 0 },
   );
   const item = useRef<HTMLLIElement>(null);
   const result = useRef<HTMLDivElement>(null);
@@ -152,8 +144,9 @@ function PersonCard({
   }, [state]);
 
   const { situation } = card;
-  const created = state.created;
-  // O link vale enquanto o convite aberto é o dele. "ready" e "expired" são a lista de antes de ele existir.
+  const created = state.data;
+  // O link só existe aqui, e vale enquanto o convite aberto é o dele. "ready" e "expired" são a lista de antes de ele
+  // existir.
   const link =
     created &&
     (situation === "ready" ||
@@ -178,13 +171,13 @@ function PersonCard({
           {card.label}
         </StatusPill>
         {card.notes.map((note) => (
-          <p key={note} className="text-muted-foreground text-sm text-pretty">
+          <p key={note} className="text-muted-foreground text-sm text-pretty wrap-anywhere">
             {note}
           </p>
         ))}
       </Who>
 
-      {state.status !== "idle" && !state.data?.created ? (
+      {state.status !== "idle" && !created ? (
         <div ref={result} tabIndex={-1} className="rounded-lg">
           <FormMessage state={state} />
         </div>
@@ -199,19 +192,13 @@ function PersonCard({
           footnote={`O link aparece só agora e funciona uma vez${link.validUntil ? `, até ${link.validUntil}` : ""}.`}
         >
           {link.whatsappHref ? (
-            <a
-              href={link.whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "focus-visible:ring-ring/50 inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition-colors duration-150 outline-none focus-visible:ring-3",
-                PRIMARY,
-              )}
-            >
-              <MessageCircle className="size-4 shrink-0" aria-hidden />
-              Abrir WhatsApp
-              <span className="sr-only"> para {card.name} (abre em outra aba)</span>
-            </a>
+            <Button asChild className={cn("h-11 rounded-full px-5", PRIMARY)}>
+              <a href={link.whatsappHref} target="_blank" rel="noopener noreferrer">
+                <MessageCircle aria-hidden />
+                Abrir WhatsApp
+                <span className="sr-only"> para {card.name} (abre em outra aba)</span>
+              </a>
+            </Button>
           ) : null}
           <CopyMessageButton message={link.message} />
         </InviteReady>
@@ -224,7 +211,7 @@ function PersonCard({
               <input key={name} type="hidden" name={name} value={value} />
             ),
           )}
-          <SubmitButton pendingLabel="Criando…" className={cn("w-full sm:w-auto", PRIMARY)}>
+          <SubmitButton pendingLabel="Criando…" className={cn("w-full sm:w-fit", PRIMARY)}>
             <MailPlus aria-hidden />
             Criar convite<span className="sr-only"> para {card.name}</span>
           </SubmitButton>
@@ -286,16 +273,18 @@ function VerifyStep({
               O parentesco não é o mesmo com todas as crianças: pode ser outra família com o mesmo
               e-mail. Confira uma por uma. A que não for desta pessoa, desvincule na ficha.
             </p>
-            {card.children.map((child) => (
-              <Link
-                key={child.id}
-                href={`/app/${slug}/students/${child.id}`}
-                className={cn(TEXT_LINK, "wrap-anywhere")}
-              >
-                Ficha de {child.name}
-                <LinkPending />
-              </Link>
-            ))}
+            <div className="-mb-2 flex flex-wrap gap-x-5">
+              {card.children.map((child) => (
+                <Link
+                  key={child.id}
+                  href={`/app/${slug}/students/${child.id}`}
+                  className={cn(TEXT_LINK, "wrap-anywhere")}
+                >
+                  Ficha de {child.name}
+                  <LinkPending />
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
@@ -303,7 +292,7 @@ function VerifyStep({
         <ConfirmAction
           key={`${q.childIds.join()}:${round}`}
           tone="brand"
-          triggerAriaLabel={`Confirmar vínculo de ${card.name} com ${q.names}`}
+          triggerAriaLabel={`Confirmar vínculo com ${q.names}, de ${card.name}`}
           triggerClassName={WIDE}
           question={verifyGuardianQuestion(card.email, q.subject)}
           confirmLabel="Sim, conferi"
@@ -319,7 +308,7 @@ function VerifyStep({
           aside={
             <Link
               href={`/app/${slug}/guardians/${card.id}/edit?from=${encodeURIComponent(back)}`}
-              className={TEXT_LINK}
+              className={cn(TEXT_LINK, "-my-2")}
             >
               O e-mail está errado? Corrigir
               <LinkPending />
@@ -355,7 +344,7 @@ function Group({
           Heading === "h2" ? "text-xl" : "text-lg",
         )}
       >
-        {title}
+        {title}{" "}
         <span className="text-muted-foreground text-sm font-semibold tabular-nums">{count}</span>
       </Heading>
       <ul className="grid min-w-0 items-start gap-3 lg:grid-cols-2">{children}</ul>
@@ -433,7 +422,7 @@ export function PortalInvites({
               {todo}
             </Group>
           ) : (
-            <p className="text-muted-foreground text-sm">{nobodyText}</p>
+            <p className="text-muted-foreground text-sm wrap-anywhere">{nobodyText}</p>
           )}
           {open.length > 0 ? (
             <Group title="Convite aberto" count={count("open")}>

@@ -103,7 +103,8 @@ export function ConfirmAction({
       {Object.entries(fields ?? {}).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <p id={questionId} className="text-sm font-semibold text-pretty">
+      {/* A pergunta traz o e-mail inteiro: comprido, ele quebra de linha em vez de alargar a página no celular. */}
+      <p id={questionId} className="text-sm font-semibold text-pretty wrap-anywhere">
         {question}
       </p>
       <div className="flex flex-wrap gap-2">

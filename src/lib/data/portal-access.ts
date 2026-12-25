@@ -16,6 +16,7 @@ import {
   todayIn,
 } from "@/lib/students/domain";
 import {
+  type InviteContact,
   inviteHour,
   type PortalInvitationSource,
   portalPeople,
@@ -412,7 +413,7 @@ export async function countGuardiansWaiting(
 export async function getInviteContact(
   academyId: string,
   person: Pick<PortalPerson, "kind" | "id" | "children">,
-): Promise<{ phone: string | null; optedOut: boolean } | null> {
+): Promise<InviteContact | null> {
   const supabase = await createClient();
   const [own, children] = await Promise.all([
     supabase

@@ -522,13 +522,18 @@ export function inviteLimitText(used: number, timeZone: string, now: Date = new 
 }
 
 // ---------------------------------------------------------------------------- mandar o link
-/** Por que o cartão não abre o WhatsApp. "Não quer mensagens" vale no responsável ou em qualquer filho dele. */
-export const INVITE_CONTACT_NOTES = {
-  opt_out: "Pediu para não receber mensagens. Entregue o link pessoalmente.",
-  no_phone: "Sem telefone no cadastro: copie a mensagem e mande por onde preferir.",
-  no_whatsapp:
-    "O telefone do cadastro não abre no WhatsApp: copie a mensagem e mande por onde preferir.",
-} as const;
+/** `optedOut`: "Não quer mensagens" no responsável ou em qualquer filho dele. */
+export type InviteContact = { phone: string | null; optedOut: boolean };
+
+/** Por que o cartão não abre o WhatsApp; null quando abre. */
+export function inviteContactNote(contact: InviteContact, opensWhatsapp: boolean): string | null {
+  if (contact.optedOut) return "Pediu para não receber mensagens. Entregue o link pessoalmente.";
+  if (opensWhatsapp) return null;
+  const why = contact.phone
+    ? "O telefone do cadastro não abre no WhatsApp"
+    : "Sem telefone no cadastro";
+  return `${why}: copie a mensagem e mande por onde preferir.`;
+}
 
 // ---------------------------------------------------------------------------- endereços
 export const PORTAL_CLASS_PARAM = "class";
