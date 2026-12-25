@@ -11,7 +11,7 @@ import {
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
-import { createRollAcademy, holdActions as holdAnswers } from "./missed-rolls-helpers";
+import { createRollAcademy, gridClass, holdActions as holdAnswers } from "./missed-rolls-helpers";
 import { openSupportSheet } from "./pilot-helpers";
 import { loginAs, PORTAL, portalUrl } from "./portal-helpers";
 
@@ -278,6 +278,37 @@ test.describe("com o envio no ar, o que foi enviado não se mistura com o que ve
     await expect(page.getByLabel("Nome do plano")).toBeFocused();
     await expect(monthly).toBeEnabled();
     await expect(monthly).toHaveValue("150,00");
+  });
+
+  test("turma com nome repetido: quem já digita a capacidade fica nela, com o campo à vista", async ({
+    page,
+  }) => {
+    const academy = await createRollAcademy(uniqueSuffix());
+    await gridClass(academy, "Adulto", { 1: "07:00" });
+    await loginAs(page, academy.ownerEmail, PASSWORD);
+    await page.goto(`/app/${academy.slug}/classes/new`);
+    const name = page.getByLabel("Nome da turma");
+    const capacity = page.getByLabel("Capacidade (opcional)");
+    await waitForHydration(name);
+    await name.fill("Adulto");
+    await page.getByLabel("Início", { exact: true }).fill("19:00");
+    const answer = await holdAnswers(page);
+    await page.getByRole("button", { name: "Cadastrar turma" }).click();
+    await expect(page.getByRole("button", { name: "Cadastrando…" })).toBeVisible();
+    await capacity.click();
+    await page.keyboard.type("3");
+    await answer();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await page.keyboard.type("0");
+    await expect(capacity).toHaveValue("30");
+    await expect(capacity).toBeInViewport({ ratio: 1 });
+    await expect(name).toHaveValue("Adulto");
+
+    // Quem só espera vai para o nome.
+    await page.getByRole("button", { name: "Cadastrar turma" }).click();
+    await answer();
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
   });
 });
 

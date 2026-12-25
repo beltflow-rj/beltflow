@@ -59,6 +59,7 @@ const { RowResults, useReportRow } = await import("@/components/app/row-results"
 const { RevokeCertificate } = await import("@/components/certificates/revoke-certificate");
 const { ResultForm } = await import("@/components/championships/result-form");
 const { ClassArchiveControl } = await import("@/components/classes/class-archive-control");
+const { ClassForm } = await import("@/components/classes/class-form");
 const { DaySlotOpenForm } = await import("@/components/classes/day-slot-open-form");
 const { EnrollList } = await import("@/components/classes/enroll-list");
 const { RollInstructorForm } = await import("@/components/classes/roll-instructor-form");
@@ -171,6 +172,23 @@ const roster = (names: string[]) =>
     })),
     canRemove: true,
     ageWarning: null,
+  });
+const newClass = () =>
+  createElement(ClassForm, {
+    mode: "create",
+    action: reply,
+    defaults: {
+      name: "Adulto",
+      audience: "all",
+      minAge: "",
+      maxAge: "",
+      defaultInstructorId: "",
+      capacity: "",
+      schedules: [],
+    },
+    instructors: [],
+    instructorsHref: "/instructors",
+    cancelHref: "/classes",
   });
 const payment = () =>
   createElement(RecordPayment, {
@@ -523,6 +541,13 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
       target: () => field("classId"),
     },
     {
+      name: "turma com nome repetido",
+      before: newClass,
+      answer: { message: REVIEW, fieldErrors: { name: ["Já existe uma turma com esse nome."] } },
+      after: null,
+      target: () => field("name"),
+    },
+    {
       name: "a linha que saiu da lista",
       before: () => list(["a"]),
       answer: { status: "success", message: NO_ROW },
@@ -707,7 +732,7 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
 it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
   const DIRECT = [
     /\bautoFocus(?:=|$)/gm,
-    /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*\.focus\(/gs,
+    /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*(?:\.focus|\bsetFocus)\(/gs,
     /requestAnimationFrame\(\(\) => \w+\.current\?\.focus\(/g,
   ];
   const found: Record<string, number> = {};
