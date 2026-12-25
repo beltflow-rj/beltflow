@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { applyExceptions, compareApi } from "../../scripts/lib/api-compat.mjs";
 
@@ -452,8 +452,17 @@ describe("api-compat.mjs", () => {
   const TIMEOUT = 120_000;
   const TYPES = "src/types/database.ts";
   const EXCEPTIONS = "supabase/api-compat-exceptions.json";
-  const photo = (args: string) =>
-    database({ functions: [`"set_photo": { Args: { ${args} }; Returns: string }`] });
+  const photo = (args: string, methods = `"pix"`) =>
+    database({
+      functions: [`"set_photo": { Args: { ${args} }; Returns: string }`],
+      enums: [`"payment_method": ${methods}`],
+    });
+  const [OLD, NEW] = [
+    photo(`"p_path": string`),
+    photo(`"p_academy_id": string,"p_path": string`),
+  ] as const;
+  /** O main do GitHub, e a pasta do fundador, que é uma cópia dele. */
+  let github: string;
   let repo: string;
 
   // Sem as variáveis de quem chamou: num hook, GIT_DIR aponta para o repositório de verdade; no CI, o resumo é o
@@ -467,13 +476,24 @@ describe("api-compat.mjs", () => {
     GIT_AUTHOR_EMAIL: "teste@example.invalid",
     GIT_COMMITTER_NAME: "Teste",
     GIT_COMMITTER_EMAIL: "teste@example.invalid",
-    GIT_COMMITTER_DATE: "2027-02-05T12:00:00-03:00",
   });
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: repo, env, encoding: "utf8", stdio: "pipe" }).trim();
-  const write = (path: string, content: string) => {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), content);
+  const git = (cwd: string, args: string[], extra: Record<string, string> = {}) =>
+    execFileSync("git", args, {
+      cwd,
+      env: { ...env, ...extra },
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+  const write = (path: string, content: string, folder = repo) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), content);
+  };
+  /** Um merge no main do GitHub, nesta data. */
+  const publish = (day: string, path: string, content: string) => {
+    write(path, content, github);
+    git(github, ["add", "-A"]);
+    const date = { GIT_COMMITTER_DATE: `${day}T12:00:00-03:00` };
+    git(github, ["commit", "-q", "-m", "publicação"], date);
   };
   const run = (args: string[] = [], extra: Record<string, string> = {}) => {
     const { status, stdout, stderr } = spawnSync(
@@ -485,30 +505,31 @@ describe("api-compat.mjs", () => {
   };
 
   beforeAll(() => {
-    repo = mkdtempSync(join(tmpdir(), "beltflow-compat-"));
-    git("init", "-q", "-b", "develop");
-    write("README.md", "Kit de planejamento\n");
-    write(EXCEPTIONS, "{}\n");
-    git("add", "-A");
-    git("commit", "-q", "-m", "docs: kit");
-    git("tag", "kit");
-    write(TYPES, photo(`"p_path": string`));
-    git("add", "-A");
-    git("commit", "-q", "-m", "feat: app");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
-    // A pasta de trabalho: a função passou a pedir a academia.
-    write(TYPES, photo(`"p_academy_id": string,"p_path": string`));
+    const base = mkdtempSync(join(tmpdir(), "beltflow-compat-"));
+    [github, repo] = [join(base, "github"), join(base, "repo")];
+    git(base, ["init", "-q", "-b", "main", "github"]);
+    publish("2026-12-17", "README.md", "Kit de planejamento\n");
+    git(github, ["tag", "kit"]);
+    publish("2027-02-05", TYPES, OLD);
+    git(base, ["clone", "-q", "github", "repo"]);
   }, TIMEOUT);
-  afterAll(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5 }));
+  // O que está na pasta e ainda não foi publicado: a função passou a pedir a academia.
+  beforeEach(() => {
+    write(TYPES, NEW);
+    write(EXCEPTIONS, "{}\n");
+  });
+  afterAll(() => rmSync(dirname(repo), { recursive: true, force: true, maxRetries: 5 }));
 
   it(
     "quebra: falha, diz o que é e onde ler; com --warn, só avisa, também no resumo do GitHub",
     () => {
       const strict = run();
       expect(strict.code).toBe(1);
-      expect(strict.out).toContain("(origin/main, de 05/02/2027) quebra com o banco novo");
+      expect(strict.out).toContain(
+        "A versão no ar (origin/main, de 05/02/2027) quebra com o banco desta pasta (último commit em 05/02/2027).",
+      );
       expect(strict.out).toContain("a função set_photo passou a exigir o parâmetro p_academy_id");
-      expect(strict.out).toContain("seção 11, caso 2");
+      expect(strict.out).toContain(`seção 11, "O teste barrou"`);
 
       const summary = join(repo, "summary.md");
       const warned = run(["--warn"], { GITHUB_STEP_SUMMARY: summary });
@@ -524,7 +545,9 @@ describe("api-compat.mjs", () => {
     () => {
       expect(run(["kit"])).toEqual({
         code: 0,
-        out: `A versão no ar (kit, de 05/02/2027) ainda não tem o app (${TYPES}): não há o que quebrar.\n`,
+        out:
+          `A versão no ar (kit, de 17/12/2026) ainda não tem o app (${TYPES}).\n` +
+          "Com o banco desta pasta (último commit em 05/02/2027), não há o que quebrar.\n",
       });
     },
     TIMEOUT,
@@ -545,7 +568,6 @@ describe("api-compat.mjs", () => {
       const silent = run(["--warn"]);
       expect(silent.code).toBe(1);
       expect(silent.out).toContain("sem o motivo");
-      write(EXCEPTIONS, "{}\n");
     },
     TIMEOUT,
   );
@@ -558,8 +580,30 @@ describe("api-compat.mjs", () => {
       expect(missing.code).toBe(1);
       // Dois commits: a primeira versão com o banco da segunda, que aqui não tem app.
       expect(run(["origin/main", "kit"]).code).toBe(1);
-      expect(run(["origin/main", "develop"]).code).toBe(0);
+      expect(run(["origin/main", "HEAD"]).code).toBe(0);
       expect(run(["--wrn"]).code).toBe(2);
+    },
+    TIMEOUT,
+  );
+
+  // O último: publica no "GitHub", e a versão no ar passa a ser outra.
+  it(
+    "dá para voltar atrás? Busca o GitHub antes de responder; sem rede, avisa e responde com o que tem",
+    () => {
+      publish("2027-02-17", TYPES, NEW);
+      const online = run(["origin/main~1", "origin/main"]);
+      expect(online.code).toBe(1);
+      expect(online.out).toContain(
+        "A versão no ar (origin/main~1, de 05/02/2027) quebra com o banco de origin/main, de 17/02/2027.",
+      );
+      expect(online.out).not.toContain("Aviso");
+
+      publish("2027-02-20", "README.md", "BeltFlow\n");
+      git(repo, ["remote", "set-url", "origin", join(github, "nao-existe")]);
+      const offline = run(["origin/main~1", "origin/main"]);
+      expect(offline.code).toBe(1);
+      expect(offline.out).toContain("Aviso: não consegui buscar o GitHub");
+      expect(offline.out).toContain("com o banco de origin/main, de 17/02/2027.");
     },
     TIMEOUT,
   );
