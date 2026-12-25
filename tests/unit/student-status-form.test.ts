@@ -1,6 +1,6 @@
 import { doc, props } from "./support/mini-dom";
 
-import { act, createElement, type ReactNode, startTransition } from "react";
+import { act, createElement, type ReactNode, startTransition, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,7 @@ const { StatusForm } =
 type El = {
   localName: string;
   textContent: string;
+  value: string;
   getAttribute: (name: string) => string | null;
   parentNode: El;
 };
@@ -89,6 +90,21 @@ describe("Mudar status para Afastado", () => {
     await choose("inactive");
     expect(shown()).toBe(false);
     expect(box.all().includes(region!)).toBe(true);
+  });
+
+  it("escolha feita antes de o JavaScript chegar: o aviso acompanha o que o campo já mostra", async () => {
+    // Em celular lento o campo já responde, e ninguém ouviu a escolha: quando o React liga, ela está lá.
+    const Slow = ({ children }: { children: ReactNode }) => {
+      useLayoutEffect(() => {
+        find("select").value = "on_leave";
+      }, []);
+      return children;
+    };
+    await mount(createElement(Slow, null, node()));
+    expect(find("select").value).toBe("on_leave");
+    expect(shown()).toBe(true);
+    await choose("inactive");
+    expect(shown()).toBe(false);
   });
 
   it("recusado, o campo volta com a escolha e o aviso continua; outra escolha recusada, não", async () => {

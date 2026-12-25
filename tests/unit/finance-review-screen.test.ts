@@ -198,6 +198,40 @@ describe("quem gera confere antes", () => {
     },
   );
 
+  it("quem já tem último dia no plano: o cartão não diz que ele está aberto, e a saída é outra", async () => {
+    const ended = { ends_on: "2027-03-10" };
+    db.subscriptions = [
+      subscription(3, "João Trancou", ended, "on_leave"),
+      subscription(5, "Zeca Saiu", ended, "inactive"),
+    ];
+    const html = await open();
+    for (const title of [ON_LEAVE, "Inativos e cancelados que serão cobrados"]) {
+      const seen = text(group(html, title)!);
+      expect(seen).toContain(
+        "mas o plano ainda vale em março de 2027: o mês do último dia é cobrado inteiro.",
+      );
+      expect(seen).toContain(
+        "use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até 28/02/2027.",
+      );
+      expect(seen).not.toMatch(/continua aberto|encerre o plano/);
+    }
+  });
+
+  it("troca marcada para depois do mês: a ficha só oferece anular o plano novo, e é o que ele diz", async () => {
+    db.subscriptions = [
+      subscription(3, "João Trancou", { ends_on: "2027-03-31" }, "on_leave"),
+      {
+        ...subscription(4, "João Trancou", { starts_on: "2027-04-01" }, "on_leave"),
+        student_id: "s3",
+      },
+    ];
+    const html = await open();
+    expect(text(html)).toContain("1 mensalidade será gerada.");
+    expect(names(group(html, ON_LEAVE)!)).toEqual(["João Trancou"]);
+    expect(text(group(html, ON_LEAVE)!)).toContain("use “Anular ligação” na ficha:");
+    expect(text(group(html, ON_LEAVE)!)).not.toContain("Corrigir último dia");
+  });
+
   it("o administrador só consulta: nem os nomes nem a leitura", async () => {
     const seen = await open({ role: "admin" });
     expect(seen).toContain("Mensalidades de março de 2027");

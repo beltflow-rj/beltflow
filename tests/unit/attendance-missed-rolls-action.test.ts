@@ -12,6 +12,8 @@ const CLASS_ID = "33333333-0000-4000-8000-000000000001";
 const SCHEDULE_ID = "55555555-0000-4000-8000-000000000001";
 const SESSION_ID = "22222222-0000-4000-8000-000000000001";
 const OPENED = "Alguém já abriu a chamada desta aula. Recarregue a página para ver.";
+const LEFT_OPEN =
+  "A aula foi aberta, mas o cancelamento não foi salvo. Ela está em Chamadas em aberto: entre nela e toque em Cancelar aula.";
 const NOW = new Date("2026-12-24T12:00:00Z");
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +38,13 @@ vi.mock("@/lib/data/students", () => ({
 
 const { skipMissedRollAction } = await import("@/features/attendance/actions");
 
+/** O horário da grade, com a aula do dia nesta situação (null: ninguém abriu a chamada). */
+const slot = (status: string | null) => ({
+  className: "Infantil",
+  startTime: "07:00",
+  session: status ? { id: SESSION_ID, status } : null,
+});
+
 function skip(over: Record<string, string> = {}, slug = "academia-a") {
   const data = new FormData();
   const values = {
@@ -59,7 +68,7 @@ beforeEach(() => {
   mocks.role = "owner";
   mocks.revalidatePath.mockClear();
   mocks.slot.mockReset();
-  mocks.slot.mockResolvedValue({ className: "Infantil", session: null });
+  mocks.slot.mockResolvedValue(slot(null));
   mocks.rpc.mockReset();
   mocks.rpc.mockImplementation(async (name: string) =>
     name === "open_session" ? { data: SESSION_ID, error: null } : { data: null, error: null },
@@ -74,7 +83,7 @@ describe("registrar que não houve aula", () => {
     expect(await skip({ reason: "  Feriado municipal " })).toEqual({
       status: "success",
       message:
-        "Registrado: não houve aula de Infantil em 23/12/2026. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.",
+        "Registrado: não houve aula de Infantil em 23/12/2026, às 07:00. Para desfazer, escolha esse dia em Frequência, toque em Ver chamada e em Reabrir aula.",
     });
     expect(mocks.slot).toHaveBeenCalledExactlyOnceWith(ACADEMY.id, {
       classId: CLASS_ID,
@@ -104,10 +113,7 @@ describe("registrar que não houve aula", () => {
   });
 
   it("já cancelada por outra pessoa: é sucesso, sem gravar nada, e a lista é atualizada", async () => {
-    mocks.slot.mockResolvedValue({
-      className: "Infantil",
-      session: { id: SESSION_ID, status: "cancelled" },
-    });
+    mocks.slot.mockResolvedValue(slot("cancelled"));
     expect(await skip()).toMatchObject({ status: "success" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(paths()).toContain("/app/academia-a/attendance");
@@ -177,7 +183,7 @@ describe("o que é recusado sem gravar nada", () => {
 
   it("alguém já abriu ou fechou a chamada: a aula dele não é cancelada", async () => {
     for (const status of ["open", "closed"]) {
-      mocks.slot.mockResolvedValue({ className: "Infantil", session: { id: SESSION_ID, status } });
+      mocks.slot.mockResolvedValue(slot(status));
       expect(await skip(), status).toMatchObject({
         status: "error",
         message: OPENED,
@@ -223,12 +229,10 @@ describe("uma das duas gravações falha", () => {
   });
 
   it("a segunda: diz que a aula ficou em Chamadas em aberto e como cancelar, e atualiza a tela", async () => {
-    refuse("cancel_session", "TypeError: fetch failed");
-    expect(await skip()).toMatchObject({
-      status: "error",
-      message:
-        "A aula foi aberta, mas o cancelamento não foi salvo. Ela está em Chamadas em aberto: entre nela e toque em Cancelar aula.",
-    });
+    refuse("cancel_session", "correction_window_expired");
+    expect(await skip()).toMatchObject({ status: "error", message: LEFT_OPEN });
+    // O banco recusou: não há o que conferir de novo.
+    expect(mocks.slot).toHaveBeenCalledOnce();
     expect(paths()).toContain("/app/academia-a/attendance");
   });
 
@@ -238,5 +242,58 @@ describe("uma das duas gravações falha", () => {
       expect(await skip(), key).toMatchObject({ status: "error", message: OPENED });
     }
     expect(paths()).toContain("/app/academia-a/attendance");
+  });
+});
+
+describe("a resposta do banco se perde, e a gravação pode ter valido", () => {
+  /** A gravação não responde; na releitura, a aula está nesta situação. */
+  const lose = (rpc: string, status: string | null) => {
+    mocks.slot.mockReset();
+    mocks.slot.mockResolvedValueOnce(slot(null)).mockResolvedValue(slot(status));
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === rpc
+        ? { data: null, error: { message: "TypeError: fetch failed" } }
+        : { data: name === "open_session" ? SESSION_ID : null, error: null },
+    );
+  };
+
+  it("vale o que está gravado agora: cancelada é sucesso, aberta manda cancelar, fechada é de outra pessoa", async () => {
+    for (const rpc of ["cancel_session", "open_session"]) {
+      for (const [status, answer] of [
+        ["cancelled", { status: "success", message: expect.stringMatching(/^Registrado: /) }],
+        ["open", { status: "error", message: LEFT_OPEN }],
+        ["closed", { status: "error", message: OPENED }],
+      ] as const) {
+        lose(rpc, status);
+        mocks.revalidatePath.mockClear();
+        expect(await skip(), `${rpc}, ${status}`).toMatchObject(answer);
+        expect(paths(), `${rpc}, ${status}`).toContain("/app/academia-a/attendance");
+      }
+    }
+  });
+
+  it("a abertura não valeu: nada foi gravado, e dá para tentar de novo", async () => {
+    lose("open_session", null);
+    expect(await skip()).toMatchObject({
+      status: "error",
+      message: "Não foi possível concluir a ação. Tente de novo.",
+      values: { reason: "Feriado" },
+    });
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["open_session"]);
+  });
+
+  it("sem conseguir conferir: não afirma nada, e a tela fica como está", async () => {
+    for (const rpc of ["cancel_session", "open_session"]) {
+      lose(rpc, null);
+      mocks.slot.mockReset();
+      mocks.slot.mockResolvedValueOnce(slot(null)).mockRejectedValue(new Error("fora do ar"));
+      mocks.revalidatePath.mockClear();
+      expect(await skip(), rpc).toMatchObject({
+        status: "error",
+        message: "Não foi possível confirmar se ficou registrado. Recarregue a página para ver.",
+        values: { reason: "Feriado" },
+      });
+      expect(mocks.revalidatePath, rpc).not.toHaveBeenCalled();
+    }
   });
 });

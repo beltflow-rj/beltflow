@@ -4,6 +4,7 @@ import {
   formatTimeHHMM,
   formatTimeInZone,
   isCalendarDate,
+  sessionEndsAt,
   type SessionStatus,
   weekdayOf,
 } from "@/lib/classes/domain";
@@ -123,6 +124,8 @@ export type DaySessionInput = {
   status: SessionStatus;
   cancelReason: string | null;
   instructor: SlotInstructor | null;
+  /** Quando alguém abriu a chamada (timestamptz). */
+  createdAt: string;
 };
 
 /** Horário da grade (class_schedules), com a turma e o professor padrão dela. */
@@ -143,6 +146,10 @@ export type DayScheduleInput = {
    * nos 30 dias para trás). Ausente: sem limite.
    */
   createdOn?: string;
+  /** Quando o horário entrou na grade pela primeira vez (timestamptz). */
+  createdAt: string;
+  /** A última mudança dele (timestamptz): entrou, saiu, voltou ou trocou de duração. */
+  updatedAt: string;
 };
 
 /** Uma aula do dia: aberta (session) ou só prevista na grade (session null, "Não aberta"). */
@@ -252,9 +259,19 @@ export function mergeDaySlots(input: {
 /** Quantos dias para trás a lista "Aulas sem chamada" olha, sem contar hoje. */
 export const MISSED_ROLLS_DAYS = 7;
 
+/** Quanto tempo separa o início de duas aulas, em ms. */
+const apart = (a: { startsAt: string }, b: { startsAt: string }) =>
+  Math.abs(Date.parse(a.startsAt) - Date.parse(b.startsAt));
+
 /**
  * Aulas da grade em que ninguém abriu a chamada, de `from` a `to` (inclusive), da mais recente para a mais
- * antiga: as "Não aberta" que mergeDaySlots daria em cada dia, com uma leitura só da grade e das aulas.
+ * antiga: as "Não aberta" que mergeDaySlots daria em cada dia, com uma leitura só da grade e das aulas. Aqui a
+ * tela afirma que ninguém fez a chamada, e a grade só diz como está hoje. Por isso também ficam de fora:
+ * - o horário que entrou na grade depois do fim da aula daquele dia;
+ * - o que mudou na grade depois de a turma abrir, no mesmo dia, a chamada de um horário que já saiu dela: é a
+ *   mesma aula, em outra hora. Cada chamada dessas vale por um horário só, o mais próximo.
+ * Limite: o horário que saiu e voltou (ou a turma arquivada e devolvida) sem nenhuma chamada no período aparece,
+ * porque a grade não guarda quando ele esteve fora.
  */
 export function missedRollSlots(input: {
   from: string;
@@ -264,9 +281,28 @@ export function missedRollSlots(input: {
   schedules: readonly DayScheduleInput[];
 }): MergedSlot[] {
   const { from, to, ...day } = input;
+  const grid = new Map(day.schedules.filter((s) => s.active).map((s) => [s.id, s]));
+  // A "Não aberta" sempre vem de um horário ativo da grade.
+  const rowOf = (slot: MergedSlot) => grid.get(slot.scheduleId!)!;
   const slots: MergedSlot[] = [];
   for (let isoDate = from; isoDate <= to; isoDate = addDaysIso(isoDate, 1)) {
-    slots.push(...mergeDaySlots({ ...day, isoDate }).filter((slot) => slot.session === null));
+    let missed = mergeDaySlots({ ...day, isoDate }).filter(
+      (slot) =>
+        slot.session === null &&
+        new Date(rowOf(slot).createdAt) < sessionEndsAt(slot.startsAt, slot.durationMinutes),
+    );
+    for (const roll of day.sessions) {
+      if (roll.sessionDate !== isoDate || !roll.scheduleId || grid.has(roll.scheduleId)) continue;
+      const [same] = missed
+        .filter(
+          (slot) =>
+            slot.classId === roll.classId &&
+            new Date(rowOf(slot).updatedAt) > new Date(roll.createdAt),
+        )
+        .sort((a, b) => apart(a, roll) - apart(b, roll));
+      missed = missed.filter((slot) => slot !== same);
+    }
+    slots.push(...missed);
   }
   return slots.sort(
     (a, b) =>

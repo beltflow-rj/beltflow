@@ -103,6 +103,14 @@ class E extends N {
     this.localName = tag;
     this.tagName = this.nodeName = ns === HTML ? tag.toUpperCase() : tag;
     this.namespaceURI = ns;
+    // Como no navegador: o valor do <select> é o da opção escolhida.
+    if (tag === "select")
+      Object.defineProperty(this, "value", {
+        get: () => this.options.find((o) => o.selected)?.value ?? "",
+        set: (value: string) => {
+          for (const o of this.options) o.selected = o.value === value;
+        },
+      });
   }
   setAttribute(k: string, v: any) {
     this.attrs.set(k, String(v));

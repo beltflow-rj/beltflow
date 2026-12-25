@@ -503,6 +503,7 @@ describe("getStudentFinance", () => {
       error: null,
     });
     const f = await dal.getStudentFinance(ACADEMY, STUDENT);
+    expect(f?.invoices).toMatchObject([{ id: "i4", subscriptionId: "s0", status: "cancelled" }]);
     expect(f?.current?.billedCompetences).toEqual(["2026-06-01"]);
     expect(f?.history.map((s) => [s.id, s.billedCompetences])).toEqual([
       ["s1", ["2026-01-01", "2026-02-01"]],
@@ -575,10 +576,11 @@ describe("previewInvoiceGeneration", () => {
       zeroAmount: 0,
     });
     expect(calls("student_subscriptions")[0]?.calls).toContainEqual([
-      "lte",
-      "starts_on",
-      "2026-12-31",
+      "or",
+      "ends_on.is.null,ends_on.gte.2026-12-01",
     ]);
+    // A que só começa depois do mês também vem: ela muda a saída que a ficha oferece.
+    expect(JSON.stringify(calls("student_subscriptions")[0]?.calls)).not.toContain('"lte"');
     // Sem ler voided_at, a anulada (s3) contaria como mais uma a gerar.
     expect(String(calls("student_subscriptions")[0]?.calls[0]?.[1])).toContain("voided_at");
     expect(calls("invoices")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);

@@ -18,7 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { todayIn } from "@/lib/classes/domain";
 import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes/format";
-import { attendancePath, classesPath, newClassPath, rollPath } from "@/lib/classes/paths";
+import {
+  attendancePath,
+  classesPath,
+  MISSED_ROLLS_ANCHOR,
+  newClassPath,
+  rollPath,
+} from "@/lib/classes/paths";
 import { ATTENDANCE_LOOKBACK_DAYS } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
 import {
@@ -136,6 +142,7 @@ export default async function AttendancePage({
   const highlight = dayHighlight({
     slots,
     openSessions: openSessions.length,
+    missedRolls: missedRolls?.ok === false ? null : (missedRolls?.value.length ?? 0),
     isToday: view.date === today,
     takesAttendance,
     now: new Date(),
@@ -143,6 +150,10 @@ export default async function AttendancePage({
   const highlightAction =
     highlight?.action?.kind === "openSessions" ? (
       <HighlightLink href={`#${OPEN_SESSIONS_ANCHOR}`}>Ver as chamadas</HighlightLink>
+    ) : highlight?.action?.kind === "missedRolls" ? (
+      <HighlightLink href={`#${MISSED_ROLLS_ANCHOR}`}>
+        {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
+      </HighlightLink>
     ) : highlight?.action?.kind === "continue" ? (
       <HighlightLink href={rollPath(slug, highlight.action.sessionId)}>
         Continuar chamada<span className="sr-only">: {highlight.action.context}</span>
@@ -228,7 +239,7 @@ export default async function AttendancePage({
         </RollNotice>
       ) : null}
 
-      {/* Pendências de dias anteriores vêm antes do dia: num dia cheio, ficariam escondidas no fim. */}
+      {/* Chamada aberta de outro dia vem antes do dia: num dia cheio, ficaria escondida no fim. */}
       {openSessions.length > 0 ? (
         <section
           id={OPEN_SESSIONS_ANCHOR}
@@ -250,7 +261,6 @@ export default async function AttendancePage({
           </ul>
         </section>
       ) : null}
-      {missedRolls ? <MissedRolls slug={slug} today={today} result={missedRolls} /> : null}
 
       <section aria-labelledby="day-title" className="grid min-w-0 gap-3">
         <h2 id="day-title" className="text-xl font-extrabold tracking-[-0.02em]">
@@ -281,6 +291,10 @@ export default async function AttendancePage({
           </ul>
         )}
       </section>
+
+      {/* A aula de hoje vem primeiro: na hora do treino, é ela que o professor procura. O destaque e a Visão geral
+          trazem até aqui. */}
+      {missedRolls ? <MissedRolls slug={slug} today={today} result={missedRolls} /> : null}
 
       {extraSession ? (
         <Card id={EXTRA_ANCHOR} className="scroll-mt-6 sm:px-1">

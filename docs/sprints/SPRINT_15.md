@@ -1,0 +1,38 @@
+# Sprint 15 — Da primeira chamada à primeira cobrança
+
+> Aprovada pelo fundador em 24/12/2026 com as três recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_15_PLAN.md`, contrato em `docs/sprints/sprint-15/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões F1 a F6, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
+
+## O que entrou
+- **Aulas sem chamada**, em Frequência: as da grade dos últimos 7 dias que ninguém abriu, com **Abrir chamada** e **Não houve aula** (com o motivo). A Visão geral do dono e do administrador diz quantas são. O professor vê a lista e perde os botões depois de 48 horas.
+- **Ainda não vieram**, em Ações: aluno ativo, com turma, que já levou falta há 7 dias ou mais e nunca teve presença. Só dono e administrador.
+- **Conferência antes de gerar mensalidades:** o total, os vencimentos e, com nome e link, **Afastados que serão cobrados** e **Ativos sem plano**. A confirmação diz quantas e quanto.
+- **Como parar de cobrar quem trancou:** a ficha, o cartão do Financeiro e o Mudar status dão a mesma instrução, conforme o plano daquele aluno: encerrar, corrigir o último dia ou anular a ligação.
+- **Textos certos** sobre afastado na importação, no guia do mestre e no roteiro do piloto. O guia do financeiro mostra o cartão novo, e o do professor diz onde achar a chamada esquecida.
+
+## Regras
+- Nada muda sozinho: nem situação, nem plano, nem mensalidade.
+- A lista de aulas começa no dia da primeira chamada da academia. Antes disso, fica vazia.
+- "Não houve aula" é recusado se alguém já abriu a chamada, e **Reabrir aula** desfaz.
+- O total da tela é, no centavo, a soma do que o banco grava, com desconto e bolsa. Se a conta mudar com a pergunta aberta, nada é gerado, e a tela se atualiza.
+- Professor não vê dinheiro, e financeiro não vê quem faltou. Academia suspensa só lê.
+
+## Como foi feito
+Três partes construídas ao mesmo tempo, cada uma revisada por quem não a escreveu e corrigida por um terceiro. As revisões acharam 17 pontos, nenhum grave, todos corrigidos. Os que mais importam:
+- **Horário que saiu da grade e voltou** aparecia como aula sem chamada, com a chamada daquele dia fechada. Quem seguisse a tela abriria uma segunda aula e daria falta a quem treinou.
+- **A ficha e o Financeiro davam instruções contrárias** para parar de cobrar quem trancou, e uma delas citava um botão que não estava na tela.
+- **Academia recém-chegada:** a leitura de "Ainda não vieram" passava dos 8 segundos do banco e falhava, justamente no primeiro mês. Agora abre em meio segundo.
+
+## Verificação
+| O quê | Resultado |
+|---|---|
+| Conta das mensalidades | 3 academias sorteadas de 330 alunos, 4 meses cada: o total da tela bateu com o gravado, no centavo |
+| Aulas sem chamada | 24 comparações com uma consulta própria no banco, em 4 fusos; e a virada da meia-noite, com a tela aberta |
+| Ainda não vieram | 4.000 alunos sorteados, em 5 datas, contra uma conta independente: nenhuma diferença |
+| Regras quebradas de propósito, uma por vez | 203 nas três partes. Seis escaparam na primeira rodada, e os testes foram reforçados até pegar todas |
+| Papéis e academias | pedidos forjados recusados sem gravar nada; o HTML do professor e do financeiro não traz o que eles não veem |
+
+## Limites
+- **Turma que ficou arquivada e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5).
+- **Duas pessoas no mesmo instante:** ver F6.
+- A lista olha 7 dias. A aula esquecida há mais tempo continua em Frequência, escolhendo o dia, até 30 dias atrás.
+- Não provado em aparelho de verdade, com leitor de tela real nem na nuvem.

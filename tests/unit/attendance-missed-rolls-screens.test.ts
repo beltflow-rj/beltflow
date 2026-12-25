@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   role: "owner",
   missed: vi.fn(),
   open: [] as unknown[],
+  slots: [] as unknown[],
   answer: { status: "idle" } as object,
 }));
 
@@ -43,7 +44,10 @@ vi.mock("@/lib/data/academies", () => ({
   }),
 }));
 vi.mock("@/lib/data/attendance", () => ({
-  listDaySlots: async () => ({ slots: [], emptyReason: "no_schedule" }),
+  listDaySlots: async () => ({
+    slots: mocks.slots,
+    emptyReason: mocks.slots.length === 0 ? "no_schedule" : null,
+  }),
   listOpenSessionsBefore: async () => mocks.open,
   listMissedRolls: mocks.missed,
 }));
@@ -173,11 +177,12 @@ describe("a página da Frequência", () => {
   beforeEach(() => {
     mocks.role = "owner";
     mocks.open = [];
+    mocks.slots = [];
     mocks.missed.mockReset();
     mocks.missed.mockResolvedValue([item()]);
   });
 
-  it("mostra a seção na tela de hoje para quem faz a chamada, logo depois de Chamadas em aberto", async () => {
+  it("mostra a seção na tela de hoje para quem faz a chamada, depois das aulas de hoje", async () => {
     mocks.open = [
       {
         sessionId: "s1",
@@ -193,7 +198,7 @@ describe("a página da Frequência", () => {
       mocks.missed.mockClear();
       const text = textOf(await page());
       expect(text, role).toMatch(
-        /Chamadas em aberto .* Continuar chamada : Adulto.*Aulas sem chamada .* Infantil .*Hoje, /,
+        /Chamadas em aberto .* Continuar chamada : Adulto.*Hoje, .*Aulas sem chamada .* Infantil /,
       );
       expect(mocks.missed).toHaveBeenCalledExactlyOnceWith("academia", today, { role });
     }
@@ -219,6 +224,47 @@ describe("a página da Frequência", () => {
     expect(text).toContain("Não foi possível carregar as aulas sem chamada agora.");
     expect(text).toContain("Nenhuma aula neste dia.");
     error.mockRestore();
+  });
+
+  it("com as chamadas de hoje fechadas, o destaque só diz que está em dia quando não falta nenhuma", async () => {
+    mocks.slots = [
+      {
+        key: "s1",
+        className: "Infantil",
+        date: today,
+        startTime: "07:00",
+        endTime: "08:00",
+        startsAt: `${today}T10:00:00+00:00`,
+        durationMinutes: 60,
+        instructor: null,
+        session: { id: "s1", status: "closed", cancelReason: null },
+        enrolledCount: 0,
+        counts: null,
+        action: "review",
+      },
+    ];
+    const LINK = /<a[^>]*href="#aulas-sem-chamada"[^>]*>Ver qual foi/;
+    const missing = await page();
+    expect(missing).not.toContain("Chamada em dia");
+    expect(textOf(missing)).toContain(
+      "Chamada de hoje fechada 1 aula de outro dia ficou sem chamada. Ver qual foi",
+    );
+    expect(missing).toMatch(LINK);
+
+    mocks.missed.mockResolvedValue([]);
+    expect(await page()).toContain("Chamada em dia");
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
+    expect(await page()).not.toContain("Chamada em dia");
+    error.mockRestore();
+
+    // Quem não vê a lista não fica sabendo dela pelo destaque.
+    mocks.role = "financial";
+    mocks.missed.mockResolvedValue([item()]);
+    const financial = await page();
+    expect(financial).toContain("Chamada em dia");
+    expect(financial).not.toMatch(/sem chamada|sem-chamada/);
   });
 });
 
@@ -308,6 +354,26 @@ describe("registrar que não houve aula, na tela", () => {
     await show([]);
     expect(box.textContent).toBe("Registrado: não houve aula de Infantil.");
     expect(focused()).toBe("Registrado: não houve aula de Infantil.");
+  });
+
+  it("resolver uma aula não mexe nas outras: o motivo já escrito numa recolhida continua lá", async () => {
+    const nine = many(9);
+    await show([]);
+    await show(nine);
+    await click("Não houve aula: Turma 7");
+    const typed = reason();
+    // Com uma a menos à vista, a sétima continua recolhida, e o campo é o mesmo.
+    await show(nine.slice(1));
+    expect(reason()).toBe(typed);
+    expect(box.textContent).toContain("Mais 3 aulas");
+    // Resolvidas todas as que estavam à vista, também.
+    await show(nine.slice(6));
+    expect(reason()).toBe(typed);
+    expect(box.all().filter((el) => el.localName === "ul")).toHaveLength(1);
+    // A que entrou na lista com a tela aberta (virou o dia) fica à vista.
+    await show([item({ key: "nova", className: "Turma nova" }), ...nine.slice(6)]);
+    expect(reason()).toBe(typed);
+    expect(box.textContent).toMatch(/Turma nova.*Mais 3 aulas/);
   });
 
   it("só a primeira gravação valeu: a linha sai, e o aviso de que ela ficou aberta não se perde", async () => {

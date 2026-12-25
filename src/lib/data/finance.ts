@@ -17,7 +17,6 @@ import {
   type InvoiceStatus,
   isCompetence,
   isOverdue,
-  lastDayOf,
   type PaymentMethod,
   previewGeneration,
 } from "@/lib/finance/domain";
@@ -467,6 +466,8 @@ export type StudentInvoice = Omit<
   InvoiceListItem,
   "studentName" | "registrationNumber" | "studentStatus" | "studentArchived"
 > & {
+  /** A ligação com o plano que gerou a mensalidade. */
+  subscriptionId: string;
   /** Pagamentos, do mais recente ao mais antigo, estornados incluídos. */
   payments: StudentPayment[];
 };
@@ -589,7 +590,7 @@ export async function getStudentFinance(
     supabase
       .from("invoices")
       .select(
-        "id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, membership_plans!inner(name), payments(id, amount_cents, paid_on, method, reference, recorded_by, recorded_at, reversed_by, reversed_at, reversal_reason)",
+        "id, subscription_id, plan_id, competence, due_on, base_amount_cents, discount_cents, amount_cents, paid_cents, status, cancel_reason, cancelled_at, membership_plans!inner(name), payments(id, amount_cents, paid_on, method, reference, recorded_by, recorded_at, reversed_by, reversed_at, reversal_reason)",
       )
       .eq("academy_id", academyId)
       .eq("student_id", studentId)
@@ -631,7 +632,7 @@ export async function getStudentFinance(
   const invoiceRows = (invoices.data ?? []) as unknown as (Omit<
     InvoiceDbRow,
     "student_id" | "students"
-  > & { payments: PaymentDbRow[] | null })[];
+  > & { subscription_id: string; payments: PaymentDbRow[] | null })[];
   const names = await profileNames([
     ...subs.map((s) => s.voided_by),
     ...invoiceRows.flatMap((i) =>
@@ -671,6 +672,7 @@ export async function getStudentFinance(
     invoices: invoiceRows.map((i) => ({
       id: i.id,
       studentId,
+      subscriptionId: i.subscription_id,
       planId: i.plan_id,
       planName: i.membership_plans.name,
       competence: i.competence,
@@ -737,14 +739,14 @@ export type InvoiceGenerationPreview = GenerationPreview & { competence: string 
  * O que "Gerar mensalidades de {mês}" faria agora, antes de confirmar: quantas cria, quantas vencem
  * depois do dia combinado, quem já saiu e quem teve a do mês cancelada. Lê as tabelas pelo RLS e
  * aplica a mesma regra de generate_invoices (previewGeneration). É uma prévia: entre a leitura e o
- * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve.
+ * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve. As que só
+ * começam depois do mês também vêm: não cobram nele, mas mudam a saída que a ficha oferece.
  */
 export async function previewInvoiceGeneration(
   academyId: string,
   competence: string,
 ): Promise<InvoiceGenerationPreview> {
   if (!isCompetence(competence)) throw new Error(PREVIEW_ERROR);
-  const last = lastDayOf(competence);
   const supabase = await createClient();
   const [{ today, defaultDueDay }, subs, invoices] = await Promise.all([
     getFinanceSettings(academyId),
@@ -757,7 +759,6 @@ export async function previewInvoiceGeneration(
             { count: "exact" },
           )
           .eq("academy_id", academyId)
-          .lte("starts_on", last)
           .or(`ends_on.is.null,ends_on.gte.${competence}`)
           .order("id")
           .range(from, to),

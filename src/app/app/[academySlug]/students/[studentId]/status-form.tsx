@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import { useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
@@ -36,11 +36,18 @@ function StatusSelect({
   errors?: string[];
 }) {
   const [chosen, setChosen] = useState<string>(selected);
+  const ref = useRef<HTMLSelectElement>(null);
+  // Em celular lento, o campo responde antes de o JavaScript chegar, e a escolha feita ali não passa pelo
+  // onChange.
+  useEffect(() => {
+    if (ref.current) setChosen(ref.current.value);
+  }, []);
   const readOnly = useAcademyReadOnly();
   const notice = chosen === "on_leave" && !readOnly ? onLeaveNotice : null;
   return (
     <div>
       <SelectField
+        ref={ref}
         id="status-to"
         name="status"
         label="Novo status"
