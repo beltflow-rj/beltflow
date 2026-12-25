@@ -1,6 +1,7 @@
 import { marksPath } from "@/components/classes/roll-send";
 import {
   type Denial,
+  ROLL_FRESH_MS,
   type RollGroupsInput,
   type RollState,
   rollSync,
@@ -19,11 +20,6 @@ import type { SessionStatus } from "@/lib/classes/domain";
 export const ROLL_REFRESH_MS = 45_000;
 /** Quanto tempo a leitura espera a resposta antes de desistir. */
 export const ROLL_REFRESH_TIMEOUT_MS = 10_000;
-/**
- * Quanto a leitura pode demorar para ainda liberar o envio sozinho. Enquanto ela não volta, outra pessoa
- * pode marcar o aluno, e a marcação parada passaria por cima.
- */
-export const ROLL_FRESH_MS = 2_000;
 /**
  * Com marcação parada, a leitura e o envio sozinhos esperam este tempo sem toque na lista: quando uma
  * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.

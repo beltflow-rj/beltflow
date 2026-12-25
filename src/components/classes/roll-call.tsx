@@ -39,7 +39,6 @@ import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
   readWhenIdle,
-  ROLL_FRESH_MS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
   rollTouches as touches,
@@ -78,6 +77,7 @@ import {
   removeDropInAction,
   retryAllRows,
   retryEntry,
+  ROLL_FRESH_MS,
   type RollEvent,
   rollCounts,
   type RollGroupName,
@@ -529,12 +529,15 @@ export function RollCall({
     return watch.stop;
   }, [router, slug, sessionId, userId, rollOpen, move, keepFocus]);
 
-  // A marcação mandada de novo foi aceita, mas o banco pode tê-la ignorado: a primeira tinha chegado, e
-  // outra pessoa mudou o aluno depois. Só uma leitura diz o que ficou, e a tela não espera a próxima.
-  const doubtful = Object.values(state.rows).some((row) => row.sync === "saved" && isUnsure(row));
+  // Só uma leitura resolve, e a tela não espera a próxima: a marcação que esperou demais na fila voltou sem
+  // sair, ou a mandada de novo foi aceita, mas o banco pode tê-la ignorado (a primeira tinha chegado, e
+  // outra pessoa mudou o aluno depois).
+  const asks = Object.values(state.rows).some(
+    (row) => row.failure?.unsent || (row.sync === "saved" && isUnsure(row)),
+  );
   useEffect(() => {
-    if (doubtful) watching.current?.check();
-  }, [doubtful]);
+    if (asks) watching.current?.check();
+  }, [asks]);
 
   /**
    * Põe na fila de envio (uma requisição por vez; o que chegar no meio sai junto na próxima). Sem

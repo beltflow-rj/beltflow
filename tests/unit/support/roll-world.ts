@@ -37,6 +37,8 @@
 //   2 s são provados em roll-refresh). "Tentar de novo", "Tentar todas" e "Fechar chamada" leem antes de
 //   mandar;
 // - a pessoa toca exatamente como os manipuladores de src/components/classes/roll-call.tsx;
+// - o relógio do aparelho anda com o tempo do mundo: a marcação que esperou na fila mais de 2 s, atrás de uma
+//   requisição presa ou lenta, volta à linha sem sair, e a leitura seguinte a manda pela trava;
 // - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
 //   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
 //   é processada, sem resposta para ninguém, como a de uma página que recarregou; a outra se perdeu;
@@ -68,6 +70,7 @@ import {
   removeDropInAction,
   retryAllRows,
   retryEntry,
+  ROLL_FRESH_MS,
   ROLL_RESEND_MAX,
   ROLL_SEND_TIMEOUT_MS,
   type RollEntry,
@@ -383,8 +386,10 @@ export class World {
   /** Quantas vezes a aula mudou no banco (class_sessions.updated_at). */
   sessionVersion = 0;
   windowExpired = false;
-  /** Quantos ms do relógio falso já passaram. */
-  ms = 0;
+  /** Quantos ms do relógio falso já passaram (o teste o começa em zero). */
+  get ms() {
+    return Date.now();
+  }
   /** A requisição cortada antes de chegar tinha saído inteira do navegador? */
   cutArrives = (call: Call) => call.id % 2 === 0;
   students = baseStudents();
@@ -417,6 +422,10 @@ export class World {
   tapAsOf = new Map<string, number>();
   /** A última mudança da aula que a tela conhecia no último toque em cada aluno. */
   tapChangedAt = new Map<string, string>();
+  /** Quando (ms) a tela decidiu mandar a marcação de cada aluno: no toque, ou logo depois de ler o banco. */
+  decidedMs = new Map<string, number>();
+  /** As marcações (aluno|seq) que já saíram do navegador alguma vez. */
+  left = new Set<string>();
   reading: Reading | null = null;
   /** Quantos envios esta tela já pôs na fila (RollCall: sends). */
   sends = 0;
@@ -479,9 +488,9 @@ export class World {
     }
   }
 
-  /** A memória de chamadas de uma página (o relógio do aparelho fica de fora: seq só pelo contador). */
+  /** A memória de chamadas de uma página. O relógio do aparelho é o tempo que passou no mundo. */
   newStore(): RollStore {
-    return createRollStore({ storage: () => this.storage, now: () => 0 });
+    return createRollStore({ storage: () => this.storage, now: () => this.ms });
   }
 
   // ------------------------------------------------------------ leituras
@@ -649,7 +658,10 @@ export class World {
     if (entries.length === 0) return;
     this.count("antes-de-fechar:saiu");
     this.checkButton("Fechar chamada", entries);
-    for (const { studentId } of entries) this.alone.delete(studentId);
+    for (const { studentId } of entries) {
+      this.alone.delete(studentId);
+      this.decidedMs.set(studentId, this.ms);
+    }
     const request = this.store.nextRequest();
     this.store.dispatch(SESSION, { type: "request", request, entries, keepPlace: true });
     this.mount!.changed = true;
@@ -745,6 +757,8 @@ export class World {
         // aqui, os relógios falsos dela ainda disparam).
         if (epoch !== this.epoch) return;
         if (this.aloneAt !== null) this.leftAlone(marks, this.aloneAt);
+        else this.checkWait(marks);
+        for (const m of marks) this.left.add(`${m.studentId}|${m.seq}`);
         const call = this.newCall("record", {
           senderId: this.sendingSender,
           entries: marks.map(({ studentId, status }) => ({ studentId, status })),
@@ -813,6 +827,13 @@ export class World {
   onSenderResult(senderId: number, batch: OutboxEntry[], result: RecordAttendanceResult) {
     // O remetente de uma página que já recarregou: ninguém mais ouve (a página sumiu).
     if (this.senderEpoch.get(senderId) !== this.epoch) return;
+    if (batch.every((e) => e.unsent)) {
+      // Esperaram demais na fila e nem saíram: não há requisição para achar.
+      this.count("fila:esperou-demais");
+      this.note(`fila: voltaram sem sair [${batch.map((e) => this.key(e.studentId)).join(" ")}]`);
+      for (const e of batch) this.learnedAt.set(e.studentId, this.clock);
+      return;
+    }
     const same = (c: Call) =>
       c.kind === "record" &&
       c.senderId === senderId &&
@@ -964,6 +985,19 @@ export class World {
   }
 
   // ------------------------------------------------------------ a trava do envio sozinho
+
+  /**
+   * L-fila: a marcação que sai direto, sem uma leitura, é de um toque de agora. A que esperou atrás de uma
+   * requisição presa ou lenta passaria por cima do que outra pessoa fez nesse tempo. A repetida na mesma
+   * entrega (o envio recusado por um aluno, em metades) já tinha saído.
+   */
+  checkWait(marks: SentMark[]) {
+    for (const m of marks) {
+      const waited = this.ms - (this.decidedMs.get(m.studentId) ?? this.ms);
+      if (waited > ROLL_FRESH_MS && !this.left.has(`${m.studentId}|${m.seq}`))
+        this.fail("L-fila", `${this.key(m.studentId)} saiu direto depois de ${waited} ms na fila`);
+    }
+  }
 
   /** Estas marcações saíram sem ninguém tocar, com a leitura feita em `readAt`. */
   leftAlone(marks: SentMark[], readAt: number) {
@@ -1429,6 +1463,7 @@ export class World {
     this.intent.set(id, status);
     this.touched.add(id);
     this.alone.delete(id);
+    this.decidedMs.set(id, this.ms);
     const st = this.state();
     const row = st?.rows[id];
     this.tapSaw.set(id, row?.saved ?? null);
@@ -1728,7 +1763,6 @@ export class World {
         if (this.cutsOutsideModel(a.ms)) break;
         this.note(`(o tempo passa ${a.ms / 1000} s)`);
         await vi.advanceTimersByTimeAsync(a.ms);
-        this.ms += a.ms;
         break;
       case "leave":
         if (!this.mount) break;

@@ -6,7 +6,6 @@ import {
   type ReadResult,
   readWhenIdle,
   ROLL_CALM_MS,
-  ROLL_FRESH_MS,
   ROLL_JUMP_MS,
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
@@ -18,6 +17,7 @@ import {
   initRollState,
   markTapAction,
   NETWORK_ERROR,
+  ROLL_FRESH_MS,
   rollReducer,
   type RollState,
 } from "@/components/classes/roll-state";

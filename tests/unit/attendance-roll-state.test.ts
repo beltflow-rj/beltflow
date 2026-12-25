@@ -38,6 +38,7 @@ import {
   refusedUnmarkedRows,
   retryAllRows,
   retryEntry,
+  ROLL_FRESH_MS,
   ROLL_INSTANT_MS,
   type RollEntry,
   type RollEvent,
@@ -1494,6 +1495,34 @@ describe("createRollSender: a requisição sem resposta é cortada (roll-R2, rol
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a que esperou na fila mais de 2 segundos volta sem ter saído, e a que esperou menos sai", async () => {
+    let device = 0;
+    const { calls, send } = heldSend();
+    const sent: OutboxEntry[][] = [];
+    const sender = createRollSender(
+      send,
+      (batch, result) => sent.push(batch.map((e) => ({ ...e, error: !result.ok }))),
+      ...([undefined, undefined, undefined] as const),
+      () => device,
+    );
+    void sender.push([{ ...entry(ana, "present", 1), seq: 11 }]);
+    void sender.push([{ ...entry(bia, "absent", 2), seq: 12 }]);
+    device = 1;
+    void sender.push([{ ...entry(caio, "present", 3), seq: 13 }]);
+    // A primeira demora, e outra pessoa pode ter marcado a Bia nesse tempo.
+    device = ROLL_FRESH_MS + 1;
+    calls[0]!.respond({ ok: true, saved: 1 });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    // Antes: a da Bia saía junto, com o que a tela sabia no toque.
+    expect(calls[1]!.entries.map((e) => e.studentId)).toEqual([caio.studentId]);
+    expect(sent[1]).toEqual([{ ...entry(bia, "absent", 2), seq: 12, unsent: true, error: true }]);
+    // Outro toque no mesmo aluno recomeça a conta.
+    void sender.push([{ ...entry(bia, "excused", 4), seq: 14 }]);
+    calls[1]!.respond({ ok: true, saved: 1 });
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2]!.entries).toEqual([{ studentId: bia.studentId, status: "excused", seq: 14 }]);
   });
 
   it("num envio recusado por UM aluno, a marcação que a pessoa já trocou não sai de novo nas partes", async () => {

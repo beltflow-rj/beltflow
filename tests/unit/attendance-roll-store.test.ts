@@ -1440,6 +1440,32 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     expect(createRollStore().resend(SESSION)).toBe(0);
   });
 
+  it("a que esperou demais na fila, atrás de uma presa, só sai depois da leitura, com o toque e o seq de antes", async () => {
+    const storage = new MemoryStorage();
+    let device = T0;
+    const store = page(storage, () => device);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    tap(store, ana, "present"); // presa
+    tap(store, bia, "absent"); // nunca saiu
+    device += 20_000;
+    server.calls[0]!.drop();
+    await tick();
+    expect(server.calls).toHaveLength(1);
+    expect(rowOf(store, bia)).toMatchObject({
+      sync: "failed",
+      failure: { status: "absent", unsure: true, unsent: true, tap: { before: null, at: T0 } },
+    });
+    expect(queueKeys(storage)).toHaveLength(1);
+    // Outra pessoa marcou a Bia enquanto ela esperava: só a da Ana sai.
+    const marked = { ...bia, mark: { status: "present" as const, dropIn: false } };
+    read(store, { ...groups, main: [ana, marked, caio] });
+    expect(store.resend(SESSION)).toBe(1);
+    await tick();
+    expect(server.calls[1]!.marks).toEqual([server.calls[0]!.marks[0]]);
+    expect(rowOf(store, bia)).toMatchObject({ shown: "present", failure: { system: "changed" } });
+  });
+
   it("no máximo 5 envios sozinhos por toque, contando os de cada recarga; o toque recomeça a conta", async () => {
     const storage = new MemoryStorage();
     tap(openedPage(storage), ana, "absent");

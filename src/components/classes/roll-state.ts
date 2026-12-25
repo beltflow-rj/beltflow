@@ -33,6 +33,9 @@ export { NETWORK_ERROR };
 //   igual ao último aplicado (docs/sprints/ATTENDANCE_ORDERING_PLAN.md). Mandar de novo a MESMA
 //   marcação ("Tentar de novo") leva o mesmo seq: se a primeira já tinha sido gravada, a segunda
 //   não muda nada, e nunca passa por cima de uma marcação mais nova;
+// - a marcação que esperou na fila mais de ROLL_FRESH_MS, atrás de uma requisição presa ou lenta, não sai
+//   direto. Nesse tempo, outra pessoa pode ter marcado o aluno ou fechado a chamada: ela volta à linha sem
+//   ter saído (`unsent`), a tela lê o banco e a manda pela trava, como as que ficaram sem resposta;
 // - uma requisição sem resposta em ROLL_SEND_TIMEOUT_MS é cortada e conta como sem resposta: com o
 //   Wi-Fi ligado e sem internet, o navegador a seguraria por minutos, e a tela não leria o banco nem
 //   mandaria de novo. O corte não tira do servidor a que já tinha chegado: ela ainda pode ser
@@ -177,6 +180,8 @@ export type RollFailure = {
   system?: SystemView;
   /** O aviso ainda não abriu: a falha não foi a resposta na hora ao toque, e espera a lista parar. */
   waits?: true;
+  /** Ela nem saiu: esperou demais na fila, e a tela precisa ler o banco antes (createRollSender). */
+  unsent?: true;
 };
 
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
@@ -243,13 +248,15 @@ export type MarkEntry = RollEntry & { seq?: number };
 /**
  * Marcação na fila de envio, com o número da requisição que a pediu e o seq da aba. `resend`: é a
  * mesma marcação de novo, com o mesmo seq ("Tentar de novo", envio sozinho): se a primeira já tinha
- * chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha.
+ * chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha. `unsent`: ela esperou
+ * demais e voltou sem sair.
  */
 export type OutboxEntry = RollEntry & {
   request: number;
   seq?: number;
   resend?: boolean;
   tap?: MarkTap;
+  unsent?: true;
 };
 
 export type RollEvent =
@@ -345,6 +352,13 @@ export const ROLL_BATCH_MAX = 300;
  * seguro: ela leva o mesmo seq.
  */
 export const ROLL_SEND_TIMEOUT_MS = 20_000;
+
+/**
+ * Por quanto tempo (ms) o que a tela sabe do banco ainda serve para uma marcação sair sem um toque na hora.
+ * Depois disso, outra pessoa pode ter mudado o aluno, e a marcação passaria por cima dela. Vale para a
+ * leitura que demorou (watchRoll) e para a marcação que esperou na fila (createRollSender).
+ */
+export const ROLL_FRESH_MS = 2_000;
 
 /**
  * A pessoa entrou de novo com a própria conta e voltou à chamada: a marcação recusada por falta de
@@ -723,7 +737,7 @@ function savedWhenRefused(
 
 /** A falha de uma marcação enviada. `code`: a chave da recusa; sem ela, não houve resposta. */
 function failureOf(entry: OutboxEntry, message: string, code?: string): RollFailure {
-  const { status, seq, tap } = entry;
+  const { status, seq, tap, unsent } = entry;
   return {
     message,
     status,
@@ -731,6 +745,7 @@ function failureOf(entry: OutboxEntry, message: string, code?: string): RollFail
     ...(code !== undefined ? { code } : {}),
     ...(seq !== undefined ? { seq } : {}),
     ...(tap ? { tap } : {}),
+    ...(unsent ? { unsent } : {}),
   };
 }
 
@@ -1972,7 +1987,8 @@ export function isEntryFailure(result: RecordAttendanceResult): boolean {
  * (roll-send.ts), fora da fila de Server Actions do Next, que não tem corte.
  * Se um envio de vários alunos falha por causa de UM deles (isEntryFailure), ele é reenviado em
  * metades até a falha ficar só com quem a causou (no máximo `isolationMax` requisições extras por
- * envio). `onResult` recebe cada parte com o resultado.
+ * envio). `onResult` recebe cada parte com o resultado. A que esperou mais de ROLL_FRESH_MS na fila não sai:
+ * volta como sem resposta, com `unsent`. `now`: o relógio do aparelho (ms).
  */
 export function createRollSender(
   send: (entries: MarkEntry[], signal: AbortSignal) => Promise<RecordAttendanceResult>,
@@ -1980,12 +1996,15 @@ export function createRollSender(
   max: number = ROLL_BATCH_MAX,
   isolationMax: number = ROLL_ISOLATION_MAX_REQUESTS,
   timeoutMs: number = ROLL_SEND_TIMEOUT_MS,
+  now: () => number = Date.now,
 ): RollSender {
   const outbox = new Map<string, OutboxEntry>();
   let flushing = false;
   let running: Promise<void> = Promise.resolve();
   /** O número da requisição mais nova que entrou na fila, por aluno. */
   const newest = new Map<string, number>();
+  /** Quando a marcação de cada aluno entrou na fila. */
+  const queuedAt = new Map<string, number>();
   const unanswered: RecordAttendanceResult = { ok: false, error: NETWORK_ERROR };
 
   /** Uma requisição, até a resposta, a falha de rede ou o corte. */
@@ -2035,7 +2054,15 @@ export function createRollSender(
       for (;;) {
         const batch = takeBatch(outbox, max);
         if (batch.length === 0) break;
-        await deliver(batch, { left: isolationMax });
+        const due: OutboxEntry[] = [];
+        const late: OutboxEntry[] = [];
+        for (const entry of batch) {
+          const waited = now() - (queuedAt.get(entry.studentId) ?? now());
+          if (waited > ROLL_FRESH_MS) late.push({ ...entry, unsent: true });
+          else due.push(entry);
+        }
+        if (late.length > 0) onResult(late, unanswered);
+        if (due.length > 0) await deliver(due, { left: isolationMax });
       }
     } finally {
       // Na mesma volta em que a fila foi vista vazia: um push depois disto começa outro envio.
@@ -2047,6 +2074,7 @@ export function createRollSender(
     push(entries) {
       for (const entry of entries) {
         newest.set(entry.studentId, Math.max(newest.get(entry.studentId) ?? 0, entry.request));
+        queuedAt.set(entry.studentId, now());
       }
       enqueue(outbox, entries);
       if (!flushing) running = flush();

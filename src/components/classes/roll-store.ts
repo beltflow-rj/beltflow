@@ -283,7 +283,8 @@ function settlesMark(result: RecordAttendanceResult): boolean {
  * fora do navegador é um erro, porque no servidor este módulo é compartilhado entre requisições.
  * `sendTimeoutMs`: quando cada requisição é cortada (createRollSender; os testes encurtam).
  * `storage`: onde ficam o id e o seq da aba e a fila a caminho (o sessionStorage da aba; null: só
- * na memória). `now`: relógio do aparelho em ms (o seq novo fica no mínimo nele; ver nextSeq).
+ * na memória). `now`: relógio do aparelho em ms (o seq novo fica no mínimo nele, ver nextSeq; e é ele que
+ * diz quanto cada marcação esperou na fila).
  */
 export function createRollStore(
   options: {
@@ -599,6 +600,7 @@ export function createRollStore(
             undefined,
             undefined,
             options.sendTimeoutMs,
+            now,
           ),
         };
         session = created;
