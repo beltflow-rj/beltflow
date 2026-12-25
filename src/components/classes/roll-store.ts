@@ -446,9 +446,9 @@ export function createRollStore(
   /**
    * Manda de novo, sem ninguém tocar, as marcações paradas que a trava deixa (rowsToResend), com o
    * mesmo seq: se a primeira chegou ao banco, a de agora não muda nada. As de um toque antigo demais
-   * passam a esperar a pessoa.
+   * passam a esperar a pessoa. `onScreen`: o aviso delas já está na tela, e continua até a resposta.
    */
-  function resend(sessionId: string, session: Session): number {
+  function resend(sessionId: string, session: Session, onScreen: boolean): number {
     const rows = rowsToResend(session.state);
     const old = rows.filter((row) => !tapIsRecent(row, now()));
     if (old.length > 0) {
@@ -461,6 +461,7 @@ export function createRollStore(
       type: "request",
       request,
       entries: marks.map(({ studentId, status }) => ({ studentId, status })),
+      keepPlace: onScreen,
     });
     enqueue(
       sessionId,
@@ -498,7 +499,7 @@ export function createRollStore(
       type: "recover",
       entries: [...session.pending.values()].map((mark) => ({ ...mark, request })),
     });
-    if (fresh) resend(sessionId, session);
+    if (fresh) resend(sessionId, session, false);
   }
 
   return {
@@ -637,7 +638,7 @@ export function createRollStore(
 
     resend(sessionId) {
       const session = sessions.get(sessionId);
-      return session ? resend(sessionId, session) : 0;
+      return session ? resend(sessionId, session, true) : 0;
     },
 
     idle(sessionId) {

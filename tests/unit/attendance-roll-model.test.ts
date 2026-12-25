@@ -28,6 +28,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   nem remover, e sai no máximo 5 vezes por toque. "Tentar de novo", "Tentar todas" e "Fechar chamada"
 //   leem antes e também não trocam o que outro aparelho marcou (L-botao), nem a falta que ele deu antes
 //   de fechar a chamada: quem troca é o toque que responde à pergunta da linha.
+// - P (a lista não anda debaixo do dedo): o aviso de falha só libera o lugar dele na linha com um toque
+//   nela ou com a lista parada.
 // - R (o envio sozinho acontece): no fim, com a rede boa, uma leitura basta para sair tudo o que a
 //   trava deixa.
 //

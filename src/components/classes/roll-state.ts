@@ -71,6 +71,9 @@ export { NETWORK_ERROR };
 // - o envio sozinho sai depois de cada leitura que dá certo (ela prova que há internet e sessão), até
 //   ROLL_RESEND_MAX vezes por toque e até QUEUE_MAX_AGE_MS depois dele. Ler bem e falhar ao gravar
 //   tantas vezes não é falta de sinal: daí em diante, a marcação espera a pessoa;
+// - a lista não anda sozinha debaixo do dedo: o aviso de falha só sai na hora com um toque naquela
+//   linha. Quando a marcação sai de novo sem ele, o aviso continua na tela até a resposta, e o lugar
+//   dele fica guardado até a lista parar (`place`);
 // - o estado mora fora do React, na aba (roll-store.ts): sair da chamada não para a fila de envio.
 //   Ao voltar para a mesma chamada, ele se reconstrói sobre o retrato novo ("restore"): as
 //   gravações a caminho e as falhas reaparecem nas linhas, como se a pessoa nunca tivesse saído.
@@ -110,6 +113,11 @@ export type RollRow = {
   sync: RowSync;
   /** Falha da última requisição: o motivo e a marcação que "Tentar de novo" manda de novo. */
   failure: RollFailure | null;
+  /**
+   * O aviso de uma falha que saiu da linha sem ninguém tocar nela: a marcação está indo de novo, ou já
+   * foi salva e só o lugar dele fica guardado, até "releasePlaces" (noticeIsOver).
+   */
+  place: RollFailure | null;
   /**
    * Alguma requisição da linha ficou sem resposta do banco e pode ter sido gravada. O valor é o
    * instante do servidor (ms) depois do qual ela foi enviada: só um retrato feito depois dele diz
@@ -232,8 +240,12 @@ export type OutboxEntry = RollEntry & {
 };
 
 export type RollEvent =
-  /** Toque (ou "Marcar todos presentes", ou "Tentar de novo"): mostra na hora e espera o banco. */
-  | { type: "request"; request: number; entries: readonly RollEntry[] }
+  /**
+   * Toque (ou "Marcar todos presentes", ou "Tentar de novo"): mostra na hora e espera o banco.
+   * `keepPlace`: não é a resposta na hora a um toque na linha (o envio sozinho, ou o que sai depois da
+   * leitura de um botão), e o aviso da falha guarda o lugar.
+   */
+  | { type: "request"; request: number; entries: readonly RollEntry[]; keepPlace?: boolean }
   /** "Incluir avulso": cria a linha como presente e espera o banco. */
   | { type: "addDropIn"; request: number; student: DropInCandidate }
   /**
@@ -251,6 +263,8 @@ export type RollEvent =
   | { type: "resolve"; entries: readonly OutboxEntry[]; result: RecordAttendanceResult }
   /** O "Salvo" passageiro volta ao normal. */
   | { type: "settleSaved" }
+  /** A lista está parada: os avisos que já terminaram devolvem o lugar deles. */
+  | { type: "releasePlaces" }
   /** Junta os resultados pendentes num anúncio só. */
   | { type: "announce" }
   /**
@@ -348,6 +362,7 @@ function toRow(student: RollStudent, group: RollGroupName): RollRow {
     confirmedAt: 0,
     sync: "idle",
     failure: null,
+    place: null,
     unsureAfter: null,
     unsureReq: 0,
   };
@@ -371,6 +386,16 @@ export function isUnsure(row: RollRow): boolean {
  */
 export function failureMayBeSaved(row: RollRow): boolean {
   return isUnsure(row) || (row.sync === "failed" && row.failure?.unsure === true);
+}
+
+/** O aviso de falha da linha: o que está na tela, ou o que ainda guarda o lugar (`place`). */
+export function noticeOf({ failure, place }: RollRow): RollFailure | null {
+  return failure ?? place;
+}
+
+/** O aviso da linha terminou: a marcação já foi salva, e dele só fica o lugar, vazio. */
+export function noticeIsOver({ place, sync }: RollRow): boolean {
+  return place !== null && sync !== "pending";
 }
 
 /**
@@ -413,7 +438,12 @@ export function isNoop(row: RollRow, status: AttendanceStatus | null): boolean {
   return row.shown === status;
 }
 
-function request(state: RollState, id: number, entries: readonly RollEntry[]): RollState {
+function request(
+  state: RollState,
+  id: number,
+  entries: readonly RollEntry[],
+  keepPlace = false,
+): RollState {
   let rows: Record<string, RollRow> | null = null;
   for (const entry of entries) {
     const row = state.rows[entry.studentId];
@@ -425,6 +455,7 @@ function request(state: RollState, id: number, entries: readonly RollEntry[]): R
       latest: id,
       sync: "pending",
       failure: null,
+      place: keepPlace ? noticeOf(row) : null,
     };
   }
   return rows ? { ...state, rows } : state;
@@ -458,6 +489,7 @@ function addDropIn(state: RollState, id: number, student: DropInCandidate): Roll
     confirmedAt: state.removedAt[student.id] ?? 0,
     sync: "pending",
     failure: null,
+    place: null,
     unsureAfter: null,
     unsureReq: 0,
   };
@@ -672,6 +704,7 @@ function cancelledRow(row: RollRow): RollRow {
     shown: row.saved,
     sync: "idle",
     failure: null,
+    place: null,
     unsureAfter: null,
     unsureReq: 0,
   };
@@ -753,6 +786,7 @@ function resolve(
           shown: saved,
           sync: "failed",
           failure: failureOf(entry, result.error, result.code),
+          place: null,
         };
         rows[entry.studentId] = failed;
         noteFailure(outcome, state, failed);
@@ -862,10 +896,11 @@ function systemView(
  * - a caminho: a tela continua mostrando a escolha;
  * - falhou: a tela mostra o que o banco tem, e a falha continua com o "Tentar de novo" e com o que a
  *   leitura diz do aluno (systemView). Se o banco já tem a marcação que não foi salva (outro aparelho
- *   gravou, ou a gravação chegou e só a resposta se perdeu), nada ficou sem salvar e a falha sai. Com
- *   a linha em dúvida, só um retrato feito depois da requisição sem resposta pode dizer isso
- *   (settlesDoubt). E, com uma mais velha desta aba ainda podendo chegar (olderMayArrive), a marcação
- *   sai sozinha mais uma vez: com o seq dela aplicado, o banco ignora a mais velha;
+ *   gravou, ou a gravação chegou e só a resposta se perdeu), nada ficou sem salvar e a falha sai, e o
+ *   lugar dela espera a lista parar (`place`). Com a linha em dúvida, só um retrato feito depois da
+ *   requisição sem resposta pode dizer isso (settlesDoubt). E, com uma mais velha desta aba ainda
+ *   podendo chegar (olderMayArrive), a marcação sai sozinha mais uma vez: com o seq dela aplicado, o
+ *   banco ignora a mais velha;
  * - parada: a tela mostra o que o banco tem (o "Salvo" continua se nada mudou).
  * Linha que o retrato não tem: a caminho, continua na tela até a resposta; com a inclusão de um
  * avulso que falhou, continua com o "Tentar de novo" (a pessoa ainda pode incluí-lo); com uma
@@ -934,6 +969,7 @@ function carry(
     saved,
     fromClosing,
     shown: saved,
+    place: row.place,
     unsureAfter: settled ? null : row.unsureAfter,
     unsureReq: settled ? 0 : row.unsureReq,
   };
@@ -946,7 +982,7 @@ function carry(
       const again = failure && goesAlone(snapshot, failure) && olderMayArrive(row, clock);
       rows[id] =
         settled && saved === wanted && !again
-          ? { ...base, ...kept }
+          ? { ...base, ...kept, place: row.failure }
           : { ...base, ...kept, sync: "failed", failure };
       return;
     }
@@ -1060,6 +1096,16 @@ function settleSaved(state: RollState): RollState {
   return rows ? { ...state, rows } : state;
 }
 
+function releasePlaces(state: RollState): RollState {
+  let rows: Record<string, RollRow> | null = null;
+  for (const [id, row] of Object.entries(state.rows)) {
+    if (!noticeIsOver(row)) continue;
+    rows ??= { ...state.rows };
+    rows[id] = { ...row, place: null };
+  }
+  return rows ? { ...state, rows } : state;
+}
+
 /**
  * A chamada só volta para a tela (restore) com a página renderizada para o mesmo usuário da memória
  * (roll-store.ts descarta a de outro usuário): a sessão dele vale de novo. A falha recusada por
@@ -1078,7 +1124,7 @@ function signedInAgain(rows: Record<string, RollRow>): Record<string, RollRow> {
 }
 
 function restore(state: RollState, groups: RollGroupsInput, snapshot: SnapshotInfo): RollState {
-  const rebased = settleSaved(rebase(state, groups, snapshot));
+  const rebased = releasePlaces(settleSaved(rebase(state, groups, snapshot)));
   const next = { ...rebased, rows: signedInAgain(rebased.rows) };
   return {
     ...next,
@@ -1189,7 +1235,7 @@ function announce(state: RollState): RollState {
 export function rollReducer(state: RollState, event: RollEvent): RollState {
   switch (event.type) {
     case "request":
-      return request(state, event.request, event.entries);
+      return request(state, event.request, event.entries, event.keepPlace);
     case "addDropIn":
       return addDropIn(state, event.request, event.student);
     case "discardRow": {
@@ -1212,6 +1258,8 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
       return resolve(state, event.entries, event.result);
     case "settleSaved":
       return settleSaved(state);
+    case "releasePlaces":
+      return releasePlaces(state);
     case "announce":
       return announce(state);
     case "rebase":
@@ -1508,8 +1556,13 @@ export function hasAnyMark(state: RollState): boolean {
 
 /** Linhas com gravação que falhou, na ordem da tela (lista principal, afastados, avulsos, saíram). */
 export function failedRows(state: RollState): RollRow[] {
+  return noticeRows(state).filter((row) => row.sync === "failed" && row.failure);
+}
+
+/** Linhas com um aviso de falha na tela, também o que só guarda o lugar (noticeOf), na mesma ordem. */
+export function noticeRows(state: RollState): RollRow[] {
   return (["main", "onLeave", "dropIns", "others"] as const).flatMap((group) =>
-    groupRows(state, group).filter((row) => row.sync === "failed" && row.failure),
+    groupRows(state, group).filter((row) => noticeOf(row)),
   );
 }
 
@@ -1641,8 +1694,10 @@ const WAITING_SIGNAL =
 /** Há sinal, mas a tela não lê mais nada: esperar não adianta. */
 const SIGNED_OUT = translateDbError({ message: "not_authenticated" });
 
-/** O motivo da falha, como a tela o diz: o que a última leitura mostrou e o que acontece agora. */
-export function failureReason(situation: Situation, failure: RollFailure): string {
+/** O motivo do aviso da linha, como a tela o diz: o que a última leitura mostrou e o que acontece agora. */
+export function failureReason(situation: Situation, row: RollRow): string {
+  const failure = noticeOf(row);
+  if (!failure) return "";
   const { message, unsure, system } = failure;
   if (system === "changed") return unsure ? CHANGED_WHILE_OFFLINE : CHANGED_MEANWHILE;
   if (system === "closed") return CLOSED_BEFORE;
@@ -1666,7 +1721,8 @@ export function changedCountText(count: number): string {
  * quantas "Tentar todas" manda agora. `changed`: quantos alunos outra pessoa mudou; esses ficam fora
  * de "Tentar todas" e do motivo comum, e cada linha pergunta a sua. `signIn`: alguma foi recusada
  * porque a sessão acabou ou é de outra conta, ou a tela não consegue mais ler por isso (a chamada
- * oferece "Entrar de novo"). null quando nada falhou.
+ * oferece "Entrar de novo"). `sending`: as que "Tentar todas" manda já estão a caminho. `over`: tudo foi
+ * salvo, e o aviso só guarda o lugar (noticeIsOver). null quando nada falhou.
  */
 export function failureSummary(state: RollState): {
   count: number;
@@ -1675,21 +1731,28 @@ export function failureSummary(state: RollState): {
   text: string;
   sharedMessage: string | null;
   signIn: boolean;
+  sending: boolean;
+  over: boolean;
 } | null {
-  const failures = failedRows(state).flatMap(({ failure }) => (failure ? [failure] : []));
-  if (failures.length === 0) return null;
-  const rest = failures.filter((failure) => failure.system !== "changed");
-  const reasons = new Set(rest.map((failure) => failureReason(state, failure)));
+  const all = noticeRows(state);
+  const live = all.filter((row) => !noticeIsOver(row));
+  const over = live.length === 0;
+  const rows = over ? all : live;
+  if (rows.length === 0) return null;
+  const rest = rows.filter((row) => noticeOf(row)?.system !== "changed");
+  const reasons = new Set(rest.map((row) => failureReason(state, row)));
   const [only] = reasons;
-  const unsure = failures.filter((failure) => failure.unsure).length;
+  const unsure = rows.filter((row) => noticeOf(row)?.unsure).length;
   return {
-    count: failures.length,
+    count: rows.length,
     retriable: rest.length,
-    changed: failures.length - rest.length,
-    text: unsavedText(failures.length - unsure, unsure),
+    changed: rows.length - rest.length,
+    text: unsavedText(rows.length - unsure, unsure),
     sharedMessage: reasons.size === 1 && only ? only : null,
     signIn:
-      state.signedOut || failures.some((failure) => SIGN_IN_CODES.includes(failure.code ?? "")),
+      state.signedOut || rows.some((row) => SIGN_IN_CODES.includes(noticeOf(row)?.code ?? "")),
+    sending: rest.length > 0 && rest.every((row) => row.sync === "pending"),
+    over,
   };
 }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchRollSnapshot,
+  listTouches,
   type ReadResult,
   readWhenIdle,
   ROLL_CALM_MS,
@@ -234,22 +235,26 @@ describe("watchRoll: o que ficou parado sai depois da leitura que dá certo", ()
     other.stop();
   });
 
-  it("com toque durante a leitura, nada sai: espera a pausa e lê de novo", async () => {
-    const { list, send, parked } = parkedMarks();
-    const read = vi.fn(
-      () => new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), 500)),
-    );
-    const { check, stop } = watchRoll(read, { everyMs: null, parked });
-    check();
-    await vi.advanceTimersByTimeAsync(200);
-    list.touched = Date.now();
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(send).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(501);
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenCalledTimes(1);
-    stop();
+  it("com toque durante a leitura, nada sai: espera a pausa e lê de novo, também quando a tela a jogou fora", async () => {
+    for (const first of ["shown", "crossed"] as const) {
+      const { list, send, parked } = parkedMarks();
+      const results: ReadResult[] = [first, "shown"];
+      const read = vi.fn(
+        () =>
+          new Promise<ReadResult>((resolve) => setTimeout(() => resolve(results.shift()!), 500)),
+      );
+      const { check, stop } = watchRoll(read, { everyMs: null, parked });
+      check();
+      await vi.advanceTimersByTimeAsync(200);
+      list.touched = Date.now();
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(501);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(send).toHaveBeenCalledTimes(1);
+      stop();
+    }
   });
 });
 
@@ -292,6 +297,62 @@ describe("watchRoll: a leitura lenta não libera o envio sozinho", () => {
     expect(read).toHaveBeenCalledTimes(3);
     expect(send).toHaveBeenCalledTimes(1);
     watch.stop();
+  });
+});
+
+describe("listTouches: a pausa conta do fim do toque", () => {
+  it("3 segundos sem toque, tecla nem rolagem", async () => {
+    const touches = listTouches();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    touches.note();
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(2_000);
+    touches.scrolled(); // o embalo da rolagem
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(touches.calmIn()).toBe(2_000);
+    let calm = false;
+    void touches.calm().then(() => (calm = true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    touches.note(); // outro toque, no meio da espera
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(calm).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calm).toBe(true);
+  });
+
+  it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {
+    const touches = listTouches();
+    touches.note();
+    const asked = performance.now();
+    await vi.advanceTimersByTimeAsync(100);
+    touches.scrolled();
+    // Nem o toque de novo no botão que ainda lê: ela tem pressa, e não voltou a marcar.
+    touches.note(true);
+    touches.hold(0, true);
+    expect(touches.since(asked)).toBe(false);
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.hold(1);
+    expect(touches.since(asked)).toBe(true);
+  });
+
+  it("com o dedo na lista, ela não está parada; a pausa começa quando ele sobe", async () => {
+    const touches = listTouches();
+    touches.hold(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Antes: contava do começo do toque, e o envio saía com o dedo na tela.
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.hold(0);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(touches.calmIn()).toBe(1);
+  });
+
+  it("o dedo que não avisou que subiu (o botão saiu da tela debaixo dele) não segura o envio para sempre", async () => {
+    const touches = listTouches();
+    touches.hold(1);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
   });
 });
 

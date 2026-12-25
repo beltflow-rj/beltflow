@@ -12,6 +12,8 @@ import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-bad
 import {
   failureMayBeSaved,
   failureTitle,
+  noticeIsOver,
+  noticeOf,
   type RollGroupName,
   type RollRow,
 } from "@/components/classes/roll-state";
@@ -178,7 +180,8 @@ function RowBadges({ row }: { row: RollRow }) {
  * pode ter sido gravada), e "Tentar de novo" manda essa marcação de novo. Enquanto a falha está na
  * linha, ela entra na descrição dos botões, e a marcação que aparece sem confirmação do banco tem
  * a borda tracejada. Se outra pessoa mudou o aluno, a linha mostra o que está no sistema e pergunta
- * (`reason`: failureReason).
+ * (`reason`: failureReason). Quando a marcação sai de novo sem um toque na linha, o aviso continua até a
+ * resposta, com o botão ocupado; salva, ele some da vista e só guarda o lugar, até a lista parar.
  */
 export function RollRowItem({
   row,
@@ -220,8 +223,10 @@ export function RollRowItem({
   const failureId = `roll-failure-${row.studentId}`;
   const isDropIn = row.group === "dropIns";
   const failure = row.sync === "failed" ? row.failure : null;
+  const notice = noticeOf(row);
+  const over = noticeIsOver(row);
   const describedBy = `${nameId} ${registrationId}`;
-  const markDescribedBy = failure ? `${describedBy} ${failureId}` : describedBy;
+  const markDescribedBy = notice && !over ? `${describedBy} ${failureId}` : describedBy;
   // O banco pode não ter o que a tela mostra: uma requisição da linha ficou sem resposta.
   const unsure = failureMayBeSaved(row);
 
@@ -304,15 +309,21 @@ export function RollRowItem({
           </div>
         ) : null}
 
-        {failure ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 @2xl:col-span-2">
+        {notice ? (
+          <div
+            data-over={over || undefined}
+            className={cn(
+              "flex flex-wrap items-center gap-x-3 gap-y-2 @2xl:col-span-2",
+              over && "invisible",
+            )}
+          >
             <p
               id={failureId}
               className="text-destructive flex min-w-0 flex-1 basis-48 items-start gap-1.5 text-sm"
             >
               <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span className="wrap-anywhere">
-                <span className="font-semibold">{failureTitle(failure, row.group)}</span>
+                <span className="font-semibold">{failureTitle(notice, row.group)}</span>
                 {reason ? ` ${reason}` : null}
                 <span role="status">
                   {retry === "unreachable" ? ` ${STILL_UNREACHABLE}` : null}
@@ -322,7 +333,7 @@ export function RollRowItem({
             {editable ? (
               <RetryButton
                 target={row.studentId}
-                busy={retry === "reading"}
+                busy={retry === "reading" || row.sync === "pending"}
                 describedBy={`${describedBy} ${failureId}`}
                 disabled={disabled}
                 onRetry={onRetry}

@@ -24,6 +24,52 @@ export const ROLL_FRESH_MS = 2_000;
  * falha some, as linhas sobem, e o toque seguinte cairia no aluno errado.
  */
 export const ROLL_CALM_MS = 3_000;
+/**
+ * O dedo sem dar sinal por este tempo não está mais na lista. O botão tocado pode sair da tela antes de o
+ * dedo subir, e aí o navegador não avisa: sem o limite, a lista nunca mais ficaria parada.
+ */
+const FINGER_MAX_MS = 30_000;
+
+/**
+ * Os toques na lista: o dedo, o mouse e o teclado. `waiting`: o toque é no botão que já está lendo o banco.
+ * É de quem espera a resposta com pressa, e não de quem voltou a marcar.
+ */
+export function listTouches() {
+  let touched = Number.NEGATIVE_INFINITY;
+  /** O último toque, ou a página rolando: o embalo continua depois de o dedo subir. */
+  let moved = Number.NEGATIVE_INFINITY;
+  let fingers = 0;
+  function note(waiting = false) {
+    moved = performance.now();
+    if (!waiting) touched = moved;
+  }
+  function calmIn(): number {
+    const still = performance.now() - moved;
+    return fingers > 0 && still < FINGER_MAX_MS ? ROLL_CALM_MS : ROLL_CALM_MS - still;
+  }
+  return {
+    note,
+    /** Um dedo encostou ou subiu: quantos ficaram na tela. */
+    hold(count: number, waiting = false) {
+      fingers = count;
+      note(waiting);
+    },
+    /** A página rolou, pela pessoa ou pela própria tela (o foco num botão mais abaixo). */
+    scrolled() {
+      moved = performance.now();
+    },
+    /** A pessoa voltou à lista depois deste instante (performance.now)? */
+    since: (instant: number) => touched > instant,
+    /** Quanto falta (ms) para a lista ficar ROLL_CALM_MS sem toque. Com o dedo nela, falta tudo. */
+    calmIn,
+    /** Espera a lista parar. */
+    async calm() {
+      for (let wait = calmIn(); wait > 0; wait = calmIn()) {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    },
+  };
+}
 
 /** O que o banco tem da chamada, lido no instante `renderedAt` do servidor. */
 export type RollSnapshot = {
@@ -89,7 +135,7 @@ export type ParkedMarks = {
 /**
  * Como terminou uma leitura:
  * - "shown": está na tela;
- * - "crossed": cruzou com um envio ou com uma página mais nova, e não vale;
+ * - "crossed": cruzou com um envio, com uma página mais nova ou com um toque na lista, e não vale;
  * - "refreshing": a aula foi fechada, cancelada ou reaberta, e a página inteira se atualiza;
  * - "denied": o servidor não deixa esta sessão ler a chamada;
  * - "unreachable": não houve resposta.
@@ -109,7 +155,7 @@ const READ_ATTEMPTS = 3;
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
- * cruzou com um toque não vale: lê de novo.
+ * cruzou com um toque não vale: espera e lê de novo.
  */
 export async function readWhenIdle(
   read: () => Promise<ReadResult>,
@@ -170,8 +216,9 @@ export function watchRoll(
   async function check() {
     for (let i = 0; i < 2; i += 1) {
       if (stopped || waitForCalm()) return;
-      if ((await run()) !== "shown" || stopped || waitForCalm()) return;
-      if (!parked?.waiting()) return;
+      const result = await run();
+      if (stopped || waitForCalm()) return;
+      if (result !== "shown" || !parked?.waiting()) return;
       if (took <= ROLL_FRESH_MS) {
         parked.send();
         return;

@@ -36,7 +36,7 @@ export function RetryButton({
   children,
 }: {
   target: string;
-  /** Lendo o banco. */
+  /** Lendo o banco, ou com a marcação já a caminho. */
   busy: boolean;
   disabled: boolean;
   describedBy?: string;
@@ -67,7 +67,8 @@ export function RetryButton({
  * ir de novo agora; ela lê o banco antes, e sem resposta diz isso ao lado) e "Entrar de novo" quando
  * a sessão acabou ou é de outra conta. O link é navegação suave (a memória da aba fica, e a marcação
  * espera na chamada) e não passa pela pergunta de saída (data-leave-guard="skip", leave-guard.ts): a
- * pessoa volta à chamada pelo "next" do login.
+ * pessoa volta à chamada pelo "next" do login. Com tudo salvo (`failures.over`), só guarda o lugar, até a
+ * lista parar.
  */
 export function RollFailureSummary({
   failures,
@@ -86,7 +87,13 @@ export function RollFailureSummary({
   onRetry: (target: string) => void;
 }) {
   return (
-    <div className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3">
+    <div
+      data-over={failures.over || undefined}
+      className={cn(
+        "border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3",
+        failures.over && "invisible",
+      )}
+    >
       <p className="text-destructive flex min-w-0 flex-1 basis-60 items-start gap-1.5 text-sm">
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span className="wrap-anywhere">
@@ -107,7 +114,7 @@ export function RollFailureSummary({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <RetryButton
             target="all"
-            busy={retryAll === "reading"}
+            busy={retryAll === "reading" || failures.sending}
             disabled={disabled}
             onRetry={onRetry}
           >

@@ -62,6 +62,7 @@ import {
   isUnsure,
   markTapAction,
   needsTabClock,
+  noticeOf,
   type OutboxEntry,
   refusedUnmarkedRows,
   removeDropInAction,
@@ -644,7 +645,7 @@ export class World {
     this.checkButton("Fechar chamada", entries);
     for (const { studentId } of entries) this.alone.delete(studentId);
     const request = this.store.nextRequest();
-    this.store.dispatch(SESSION, { type: "request", request, entries });
+    this.store.dispatch(SESSION, { type: "request", request, entries, keepPlace: true });
     this.mount!.changed = true;
     this.sends += 1;
     this.store.send(
@@ -671,7 +672,7 @@ export class World {
     if (entries.length === 0) return;
     this.count(target === "all" ? "tentar:todas" : "tentar:uma");
     this.checkButton(target === "all" ? "Tentar todas" : "Tentar de novo", entries);
-    this.submit(entries);
+    this.submit(entries, true);
   }
 
   /** A tela lê o banco (o servidor lê o relógio da aba antes das listas: a rota). */
@@ -1424,10 +1425,10 @@ export class World {
     this.tapChangedAt.set(id, this.clientChangedAt);
   }
 
-  submit(entries: RollEntry[]) {
+  submit(entries: RollEntry[], waited = false) {
     if (entries.length === 0) return;
     const request = this.store.nextRequest();
-    this.store.dispatch(SESSION, { type: "request", request, entries });
+    this.store.dispatch(SESSION, { type: "request", request, entries, keepPlace: waited });
     this.mount!.changed = true;
     for (const e of entries) this.tapped(e.studentId, e.status);
     this.note(
@@ -1541,6 +1542,8 @@ export class World {
     let before = this.failuresNow();
     if (this.logging) this.log.push(`${this.step}. ${JSON.stringify(a)}`);
     const st = this.state();
+    const noticed = this.noticesNow();
+    let released = false;
     switch (a.t) {
       case "tap": {
         if (!this.canUi() || !st) break;
@@ -1617,7 +1620,11 @@ export class World {
         break;
       }
       case "settleSaved":
-        if (this.mount) this.store.dispatch(SESSION, { type: "settleSaved" });
+        // O tempo de "Salvo" passa, e a lista fica parada.
+        if (!this.mount) break;
+        this.store.dispatch(SESSION, { type: "settleSaved" });
+        this.store.dispatch(SESSION, { type: "releasePlaces" });
+        released = true;
         break;
       case "search":
         if (this.mount && this.mount.lockedBy === null && st)
@@ -1834,9 +1841,30 @@ export class World {
     }
     await settle();
     this.checkStep(before);
+    if (!released) this.checkPlaces(noticed);
   }
 
   // ------------------------------------------------------------ invariantes
+
+  /** Os alunos com um aviso de falha na tela, também o que só guarda o lugar, nesta visita à chamada. */
+  noticesNow(): { mountId: number; ids: string[] } {
+    const rows = this.mount ? Object.values(this.state()?.rows ?? {}) : [];
+    return { mountId: this.mount?.id ?? 0, ids: rows.filter(noticeOf).map((r) => r.studentId) };
+  }
+
+  /**
+   * P (a lista não anda sozinha): o aviso de falha só libera o lugar na linha com um toque nela, com a
+   * lista parada, com a aula cancelada ou com a chamada montando de novo.
+   */
+  checkPlaces(noticed: { mountId: number; ids: string[] }) {
+    const st = this.state();
+    if (!st || this.mount?.id !== noticed.mountId || st.cancelled) return;
+    for (const id of noticed.ids) {
+      const row = st.rows[id];
+      if (row && !noticeOf(row) && !this.touched.has(id))
+        this.fail("P-lugar", `o aviso de ${this.key(id)} saiu, e as linhas de baixo subiram`);
+    }
+  }
 
   failuresNow(): Map<string, { status: AttendanceStatus | null; unsure: boolean }> {
     const map = new Map<string, { status: AttendanceStatus | null; unsure: boolean }>();
@@ -1948,6 +1976,7 @@ export class World {
           `${this.key(row.studentId)} sync=${row.sync} failure=${JSON.stringify(row.failure)}`,
         );
       }
+      if (row.failure && row.place) this.fail("S-lugar", `${this.key(row.studentId)} tem os dois`);
     }
     // I2 (nenhuma falha some em silêncio): a falha só sai da tela quando a marcação foi salva,
     // quando a pessoa mexeu na linha, com a aula cancelada ou com o banco mudado por outro

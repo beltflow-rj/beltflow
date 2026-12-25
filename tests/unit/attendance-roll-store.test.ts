@@ -1037,8 +1037,9 @@ describe("roll-store: a fila a caminho sobrevive a recarregar a página (O3)", (
     const after = page(storage);
     const server = fakeServer();
     openRoll(after, server.send);
-    expect(rowOf(after, ana)).toMatchObject({ shown: "absent", sync: "pending" });
-    expect(rowOf(after, bia)).toMatchObject({ shown: "excused", sync: "pending" });
+    // Na página nova, o aviso delas nunca esteve na tela: não há lugar a guardar.
+    expect(rowOf(after, ana)).toMatchObject({ shown: "absent", sync: "pending", place: null });
+    expect(rowOf(after, bia)).toMatchObject({ shown: "excused", sync: "pending", place: null });
     expect(after.hasUnsaved()).toBe(true);
     await tick();
     expect(server.calls).toHaveLength(1);
@@ -1391,6 +1392,9 @@ describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
     expect(server.calls).toHaveLength(3);
     expect(server.calls[2]!.marks).toEqual([server.calls[0]!.marks[0], server.calls[1]!.marks[0]]);
     expect(rollSync(store.getState(SESSION)!)).toEqual({ pending: 2, failed: 0, unsure: 0 });
+    // O aviso das duas continua na tela enquanto elas vão (as linhas de baixo não sobem).
+    expect(rowOf(store, ana).place).toMatchObject({ status: "absent", unsure: true });
+    expect(failureSummary(store.getState(SESSION)!)).toMatchObject({ count: 2, sending: true });
     // A caminho, ela não sai de novo; e a que falhou espera a próxima leitura.
     expect(store.resend(SESSION)).toBe(0);
     server.calls[2]!.drop();

@@ -266,7 +266,7 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
 
   it("a linha mostra o que está no sistema, diz qual marcação ficou parada e pergunta, com Tentar de novo", () => {
     const html = renderRow(state, {
-      reason: failureReason(state, state.rows[carla.studentId]!.failure!),
+      reason: failureReason(state, state.rows[carla.studentId]!),
     });
     expect(button(html, "present")).toContain('aria-pressed="true"');
     expect(button(html, "absent")).toContain("border-dashed");
@@ -291,17 +291,72 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
   });
 });
 
-describe("Tentar de novo na linha", () => {
+describe("o aviso que sai sem um toque na linha: as linhas de baixo não andam debaixo do dedo", () => {
   const groups = { main: [carla], onLeave: [], dropIns: [], others: [] };
   const failed = run(initRollState(groups, { renderedAt: 1_000 }), tap("absent", 1), {
     type: "resolve",
     entries: [entry("absent", 1)],
     result: unanswered,
   });
+  const sending = run(failed, {
+    type: "request",
+    request: 2,
+    entries: [{ studentId: carla.studentId, status: "absent" }],
+    keepPlace: true,
+  });
+  const saved = run(sending, {
+    type: "resolve",
+    entries: [entry("absent", 2)],
+    result: { ok: true, saved: 1, at: 2_000 },
+  });
+  const failureId = `roll-failure-${carla.studentId}`;
   /** O aviso da linha: a caixa dele, com o texto e o botão. */
-  const notice = (html: string) => /<div class="flex flex-wrap.*/s.exec(html)?.[0];
+  const notice = (html: string) =>
+    /<div(?: data-over="true")? class="flex flex-wrap.*/s.exec(html)?.[0];
 
-  it("lê o banco antes de mandar: ocupado; sem resposta, diz na própria linha", () => {
+  it("indo de novo: o mesmo aviso, com o botão ocupado, que não perde o foco", () => {
+    const before = notice(renderRow(failed))!;
+    const during = notice(renderRow(sending))!;
+    expect(during).toContain("Sem confirmação: Falta.");
+    expect(during).toContain('aria-busy="true"');
+    expect(during).toContain("animate-spin");
+    expect(during).not.toContain("disabled=");
+    expect(before).toContain('aria-busy="false"');
+    // Fora o botão ocupado, é a mesma caixa: a altura não muda.
+    const still = (html: string) =>
+      html
+        .replace(/aria-busy="\w+"/, "")
+        .replace(/<svg[^>]*(refresh|loader|rotate).*?<\/svg>/s, "");
+    expect(still(during)).toBe(still(before));
+  });
+
+  it("salva: some da vista e do leitor de tela, e só guarda o lugar", () => {
+    const html = renderRow(saved);
+    expect(notice(html)).toMatch(/^<div data-over="true" class="[^"]*\binvisible\b/);
+    // A descrição dos botões não fala mais dela.
+    expect(button(html, "absent")).not.toContain(failureId);
+    const released = renderRow(run(saved, { type: "releasePlaces" }));
+    expect(notice(released)).toBeUndefined();
+  });
+
+  it("o de cima da lista também", () => {
+    const summary = (state: RollState) =>
+      renderToStaticMarkup(
+        createElement(RollFailureSummary, {
+          failures: { ...failureSummary(state)!, retriable: 2 },
+          canEdit: true,
+          disabled: false,
+          signInHref: "/login",
+          onRetry: () => {},
+        }),
+      );
+    expect(summary(failed)).toContain('aria-busy="false"');
+    expect(summary(sending)).toContain('aria-busy="true"');
+    expect(summary(sending)).not.toContain("invisible");
+    expect(summary(saved)).toMatch(/^<div data-over="true" class="[^"]*\binvisible\b/);
+  });
+
+  it("Tentar de novo lê o banco antes de mandar: ocupado; sem resposta, diz na própria linha", () => {
     expect(notice(renderRow(failed, { retry: "reading" }))).toContain('aria-busy="true"');
     const unreachable = notice(renderRow(failed, { retry: "unreachable" }))!;
     expect(unreachable).toMatch(/role="status"> Ainda sem resposta do servidor\./);
@@ -323,6 +378,8 @@ describe("sessão que acabou no meio da chamada: o caminho para entrar de novo (
           text: "1 marcação não foi salva.",
           sharedMessage: null,
           signIn: false,
+          sending: false,
+          over: false,
           ...over,
         },
         canEdit: true,

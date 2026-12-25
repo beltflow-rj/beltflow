@@ -30,6 +30,8 @@ import {
   markTapAction,
   needsTabClock,
   NETWORK_ERROR,
+  noticeIsOver,
+  noticeOf,
   type OutboxEntry,
   refusedUnmarkedRows,
   retryEntries,
@@ -1138,6 +1140,8 @@ describe("falhas: resumo, rótulo e tentar todas", () => {
       text: "2 marcações estão sem confirmação.",
       sharedMessage: NETWORK_ERROR,
       signIn: false,
+      sending: false,
+      over: false,
     });
     expect(retryEntries(state)).toEqual([
       { studentId: ana.studentId, status: "present" },
@@ -1161,6 +1165,8 @@ describe("falhas: resumo, rótulo e tentar todas", () => {
       text: "1 marcação está sem confirmação.",
       sharedMessage: "Sem conexão.",
       signIn: false,
+      sending: false,
+      over: false,
     });
     expect(failureSummary(failing([]))).toBeNull();
   });
@@ -1815,7 +1821,7 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     return { type: "rebase" as const, groups: groups(marks), renderedAt: clock, ...over };
   };
   const names = (state: RollState) => rowsToResend(state).map((r) => r.fullName);
-  const reason = (state: RollState, s: RollStudent) => failureReason(state, row(state, s).failure!);
+  const reason = (state: RollState, s: RollStudent) => failureReason(state, row(state, s));
   const WAITING =
     "Sem resposta do servidor. Deixe esta tela aberta: o envio recomeça sozinho quando o sinal voltar.";
 
@@ -2032,6 +2038,8 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       // O motivo comum é o das que "Tentar todas" leva; a de Ana pergunta na linha dela.
       sharedMessage: WAITING,
       signIn: false,
+      sending: false,
+      over: false,
     });
     expect(mainSaveCounts(s)).toEqual({ failed: 0, alone: 1, changed: 1, waiting: 0 });
     // Só a mudada: sem motivo comum e sem "Tentar todas".
@@ -2167,6 +2175,116 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     // A mais velha pedia o mesmo: chegar ou não dá no mesmo.
     gone.push(after({}, { mine: [{ status: "present", seq: 39 }] }));
     for (const s of gone) expect(row(s, ana)).toMatchObject({ sync: "idle", failure: null });
+  });
+});
+
+describe("a lista não anda debaixo do dedo: o aviso que sai sem um toque na linha guarda o lugar", () => {
+  const T = Date.parse("2027-02-19T22:00:00Z");
+  const ana = student("Ana");
+  const bia = student("Bia");
+  const groups = { main: [ana, bia], onLeave: [], dropIns: [], others: [] };
+  const entries = [ana, bia].map((s, i) => ({
+    ...entry(s, "present", 1),
+    seq: 40 + i,
+    tap: { before: null, mine: [], at: T, sends: 0 },
+  }));
+  const present = entries.map(({ studentId, status }) => ({ studentId, status }));
+  /** As duas ficaram sem resposta, e a leitura mostrou que ninguém mudou os alunos. */
+  const parked = run(
+    initRollState(groups, { renderedAt: T }),
+    { type: "request", request: 1, entries: present },
+    { type: "resolve", entries, result: fail(NETWORK_ERROR) },
+    { type: "rebase", groups, renderedAt: T + 1_000 },
+  );
+  const again = entries.map((e) => ({ ...e, request: 2, resend: true }));
+  const sending = run(parked, { type: "request", request: 2, entries: present, keepPlace: true });
+  /** O aviso de cada linha: o texto, e se ele está na tela ou só guarda o lugar. */
+  const notices = (state: RollState) =>
+    [ana, bia].map((s) => {
+      const notice = noticeOf(row(state, s));
+      return notice && [failureTitle(notice), noticeIsOver(row(state, s)) ? "lugar" : "na tela"];
+    });
+  const onScreen = ["Sem confirmação: Presente.", "na tela"];
+  const placeOnly = ["Sem confirmação: Presente.", "lugar"];
+
+  it("saindo de novo sozinha, os avisos continuam iguais, também o de cima da lista; na falha, nada muda", () => {
+    const before = failureSummary(parked)!;
+    expect(before).toMatchObject({ count: 2, retriable: 2, sending: false, over: false });
+    // Antes: os avisos sumiam aqui e voltavam na falha, e as linhas subiam e desciam.
+    expect(notices(sending)).toEqual([onScreen, onScreen]);
+    expect(failureSummary(sending)).toEqual({ ...before, sending: true });
+    expect(rollSync(sending)).toEqual({ pending: 2, failed: 0, unsure: 0 });
+    const failedAgain = run(sending, {
+      type: "resolve",
+      entries: again,
+      result: fail(NETWORK_ERROR),
+    });
+    expect(notices(failedAgain)).toEqual([onScreen, onScreen]);
+    expect(failureSummary(failedAgain)).toEqual(before);
+    expect(row(failedAgain, ana)).toMatchObject({ sync: "failed", place: null });
+  });
+
+  it("salva, o aviso some da vista e guarda o lugar até a lista parar", () => {
+    const saved = run(sending, {
+      type: "resolve",
+      entries: again,
+      result: { ok: true, saved: 2, at: T + 2_000 },
+    });
+    expect(notices(saved)).toEqual([placeOnly, placeOnly]);
+    expect(row(saved, ana)).toMatchObject({ sync: "saved", failure: null });
+    expect(failureSummary(saved)).toEqual({ ...failureSummary(parked)!, over: true });
+    expect(failedRows(saved)).toEqual([]);
+    const released = run(saved, { type: "releasePlaces" });
+    expect(notices(released)).toEqual([null, null]);
+    expect(failureSummary(released)).toBeNull();
+    expect(run(released, { type: "releasePlaces" })).toBe(released);
+    // Com uma ainda a caminho, o lugar dela não é devolvido.
+    expect(notices(run(sending, { type: "releasePlaces" }))).toEqual([onScreen, onScreen]);
+  });
+
+  it("a leitura mostra que o banco já tinha a marcação: o aviso também guarda o lugar", () => {
+    const marked = {
+      ...groups,
+      main: [ana, bia].map((s) => ({ ...s, mark: { status: "present" as const, dropIn: false } })),
+    };
+    const read = run(parked, { type: "rebase", groups: marked, renderedAt: T + 2_000 });
+    expect(row(read, ana)).toMatchObject({ sync: "idle", saved: "present", failure: null });
+    expect(notices(read)).toEqual([placeOnly, placeOnly]);
+    // De volta de outra tela, a chamada aparece de novo: não há lugar a guardar.
+    const back = run(read, { type: "restore", groups: marked, renderedAt: T + 3_000 });
+    expect(notices(back)).toEqual([null, null]);
+  });
+
+  it("o toque na linha tira o aviso na hora", () => {
+    const tapped = run(parked, {
+      type: "request",
+      request: 2,
+      entries: [{ studentId: ana.studentId, status: "excused" }],
+    });
+    expect(notices(tapped)).toEqual([null, onScreen]);
+    // Também o que só guardava o lugar.
+    const saved = run(
+      sending,
+      { type: "resolve", entries: again, result: { ok: true, saved: 2 } },
+      { type: "request", request: 3, entries: [{ studentId: ana.studentId, status: "excused" }] },
+    );
+    expect(notices(saved)).toEqual([null, placeOnly]);
+  });
+
+  it("uma recusada e outra salva no mesmo envio: o aviso de cima fala só da que ficou", () => {
+    const [first, second] = again;
+    const mixed = run(
+      sending,
+      { type: "resolve", entries: [first!], result: { ok: true, saved: 1 } },
+      { type: "resolve", entries: [second!], result: refused() },
+    );
+    expect(notices(mixed)).toEqual([placeOnly, ["Não salvo: Presente.", "na tela"]]);
+    expect(failureSummary(mixed)).toMatchObject({
+      count: 1,
+      text: "1 marcação não foi salva.",
+      sending: false,
+      over: false,
+    });
   });
 });
 
