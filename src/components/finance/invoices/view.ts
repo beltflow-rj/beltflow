@@ -223,11 +223,11 @@ export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
 export type ReviewGroupText = { reason: string; next: string };
 
 /**
- * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planExit). Encerrar e corrigir
+ * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planSteps). Encerrar e corrigir
  * dizem até que dia: com o último dia dentro do mês, a mensalidade sai do mesmo jeito. Com mais de um caso no
- * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quem já tem mensalidade de um mês
- * depois tem mais de um passo, e quem os diz é a ficha (planStop). Ela só olha de hoje em diante: num mês que
- * já passou (`past`), o que resta é gerar e cancelar.
+ * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quando a saída é só daquele aluno, quem a
+ * diz é o aviso da ficha: também a de quem já tem mensalidade de um mês depois, a não ser num mês que já passou
+ * (`past`), em que o que resta é gerar e cancelar.
  */
 function stopChargingText(
   students: readonly ChargedStudent[],
@@ -244,17 +244,20 @@ function stopChargingText(
     texts.push(texts.length > 0 ? `Se o plano já tem último dia, ${correct}` : correct);
   }
   if (has("void")) {
-    const place = students.every((s) => s.endsOn !== null) ? inHistory : "na ficha";
     texts.push(
       texts.length > 0
         ? `Se o plano começa em ${formatCompetence(competence)} ou depois, use “Anular ligação”.`
-        : `use “Anular ligação” ${place}: encerrar o plano não tira o primeiro mês da conta.`,
+        : "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
     );
   }
-  if (has("ahead")) {
-    const ahead = past ? "cancele a mensalidade dele depois de gerar." : "siga o aviso da ficha.";
-    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${ahead}` : ahead);
+  if (past && has("ahead")) {
+    const cancel = "cancele a mensalidade dele depois de gerar.";
+    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${cancel}` : cancel);
   }
+  if (has("notice") || (!past && has("ahead")))
+    texts.push(
+      texts.length > 0 ? "Se a ficha disser outra coisa, siga a ficha." : "siga o aviso da ficha.",
+    );
   return texts.join(" ");
 }
 
@@ -281,7 +284,7 @@ export function reviewTexts(
       next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence, past)}`,
     },
     withoutPlan: {
-      reason: "Sem plano, não sai mensalidade.",
+      reason: `Sem plano, a mensalidade de ${formatCompetence(competence)} não sai.`,
       next: "Ligue um plano na ficha do aluno. Para quem treina de graça, escolha o desconto “Bolsa”.",
     },
   };
@@ -301,7 +304,7 @@ export function cancelledStudentsLine(count: number): string {
     : `${count} alunos tiveram a mensalidade deste mês cancelada:`;
 }
 
-/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto e o total de tudo. */
+/** O que a confirmação de "Gerar de novo" diz: quem recebe, o que mais sai junto, o total de tudo e quando vence. */
 export function regenerateConfirmLines(preview: GenerationPreview): string[] {
   const n = preview.cancelled.length;
   const moved = preview.moved + preview.cancelled.filter((s) => s.moved).length;
@@ -315,7 +318,7 @@ export function regenerateConfirmLines(preview: GenerationPreview): string[] {
       : preview.toCreate === 1
         ? "Junto, sai 1 mensalidade que ainda falta neste mês."
         : `Junto, saem ${preview.toCreate} mensalidades que ainda faltam neste mês.`,
-    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}.`,
+    `Total: ${formatBRL(total.cents)} em ${plural(total.count, "mensalidade", "mensalidades")}. ${total.dueDates.length === 1 ? "Vencimento" : "Vencimentos"}: ${dueDatesText(total.dueDates)}.`,
     movedDueLine(moved, preview.movedDueOn),
   ].filter((line) => line !== null);
 }
@@ -339,8 +342,8 @@ export function generationPreviewLines(preview: GenerationPreview): string[] {
   if (preview.zeroAmount > 0) {
     lines.push(
       preview.zeroAmount === 1
-        ? "1 aluno com bolsa ou desconto total não recebe mensalidade."
-        : `${preview.zeroAmount} alunos com bolsa ou desconto total não recebem mensalidade.`,
+        ? "1 aluno com bolsa ou desconto total não paga este mês."
+        : `${preview.zeroAmount} alunos com bolsa ou desconto total não pagam este mês.`,
     );
   }
   return lines;

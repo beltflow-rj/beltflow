@@ -404,7 +404,7 @@ function SubscribeForm({
       ) : null}
       {kind === "scholarship" ? (
         <p className="text-muted-foreground -mt-2 text-xs">
-          Bolsa integral: nenhuma mensalidade é gerada para o aluno.
+          Bolsa integral: este plano não gera mensalidade.
         </p>
       ) : null}
 

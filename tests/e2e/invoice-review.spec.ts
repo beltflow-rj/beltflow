@@ -200,6 +200,28 @@ async function generateOnScreen(
   await expect(region.getByRole("status")).toContainText(result);
 }
 
+/** Cancela pela API, como o dono, a mensalidade do mês de um aluno: valor errado, por exemplo. */
+async function cancelFor(owner: Client, academyId: string, studentId: string, competence = MONTH) {
+  const invoices = await invoicesOf(owner, academyId, competence);
+  const invoice = invoices.find((i) => i.student_id === studentId && i.status === "open");
+  done(await owner.rpc("cancel_invoice", { p_invoice_id: invoice!.id, p_reason: "Teste" }));
+}
+
+/**
+ * "Gerar de novo", que é um botão só para todos os que tiveram a mensalidade do mês cancelada: aqui, só
+ * `student`. Quem seguiu o aviso até o fim não está na lista, e não volta a ser cobrado.
+ */
+async function generateAgain({ region }: ReturnType<typeof generateCard>, student: string) {
+  await expect(region).toContainText(
+    `1 aluno teve a mensalidade deste mês cancelada: ${student}. A cancelada não volta sozinha`,
+  );
+  const again = region.getByRole("button", { name: "Gerar de novo para ele" });
+  await waitForHydration(again);
+  await again.click();
+  await region.getByRole("button", { name: "Confirmar geração" }).click();
+  await expect(region.getByRole("status")).toContainText("1 mensalidade gerada");
+}
+
 /** O dia que o texto manda usar ("com o último dia até 30/11/2026"), como o campo de data o recebe. */
 function dayIn(text: string | null): string {
   const day = /dia até (\d{2}\/\d{2}\/\d{4})/.exec(text ?? "")?.[1];
@@ -485,13 +507,13 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   await student.openEnd();
   await expect(student.endForm.getByLabel("Último dia do plano")).toHaveValue(MONTH);
   await expect(student.endForm).toContainText(
-    `começa em ${formatDateBR(MONTH)}. O último dia conta. Para não cobrar nada, use “Anular ligação”.`,
+    `começa em ${formatDateBR(MONTH)}. O último dia conta. Se ele não vai começar, use “Anular ligação”.`,
   );
   await student.endForm.getByRole("button", { name: "Cancelar" }).click();
   // Antes de confirmar, ninguém manda ligar de novo quem vai deixar de pagar.
   const read = await student.undo();
   expect(read).toContain(
-    "O aluno fica sem plano e não recebe mensalidade. Quando ele voltar, é só ligar um plano.",
+    "O aluno fica sem plano e não recebe mensalidade. Se ele voltar, dá para ligar um plano quando o status for Ativo.",
   );
   expect(read).not.toContain("de novo");
   await page.goto(financeUrl(academy.slug));
@@ -528,7 +550,7 @@ test("entrou neste mês e trancou antes de a mensalidade sair: não paga nem est
   await page.goto(financeUrl(academy.slug, THIS_MONTH));
   await expect(now.onLeave.getByRole("link")).toHaveText(["Nara", "Nina", "Otto", "Pia"].map(name));
   await expect(now.onLeave).toContainText(
-    "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta. Se ele já tem mensalidade de um mês depois, siga o aviso da ficha.",
+    "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta. Se a ficha disser outra coisa, siga a ficha.",
   );
   await expectNoHorizontalScroll(page);
   await page.goto(financeUrl(academy.slug));
@@ -562,8 +584,13 @@ test("entrou neste mês e trancou antes de a mensalidade sair: não paga nem est
   await expectTapTarget(month);
   await expectNoHorizontalScroll(page);
   await student.cancelInvoice(month, name("Nara"));
+  // Relendo depois do primeiro passo, sobra o resto do que ela disse, com o mesmo dia.
   await student.open(nara);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. ${GOES_ON} Se ele ${none} ${only}`,
+  );
   await student.undo();
+  await expect(warning).toHaveCount(0);
 
   // Na tela e no banco: neste mês, só quem disse que pagaria; no que vem, ninguém.
   await page.goto(financeUrl(academy.slug));
@@ -578,6 +605,62 @@ test("entrou neste mês e trancou antes de a mensalidade sair: não paga nem est
   await student.open(otto);
   await expect(student.section).toContainText("vale até");
   await expect(warning).toHaveCount(0);
+
+  // Bia treina, e a dela teve o valor errado. "Gerar de novo" traz a dela, e a da Nara não volta.
+  const bia = await add(name("Bia"), { cents: 17990, startsOn: MONTH });
+  await generate(owner, academy.academyId, MONTH);
+  await cancelFor(owner, academy.academyId, bia);
+  await page.goto(financeUrl(academy.slug));
+  await generateAgain(next, name("Bia"));
+  expect(await chargedAfterGenerating(owner, academy.academyId, MONTH)).toEqual([bia]);
+});
+
+test("a deste mês foi cancelada: a ficha não manda encerrar hoje, e “Gerar de novo” não traz o aluno de volta", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(180_000);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 812 });
+  const id = uniqueSuffix();
+  const { add, owner, ...academy } = await financeAcademy(id);
+  const name = (first: string) => `${first} Cancelada ${id}`;
+  // O João paga há dois meses, a Rita entrou neste. A Bia continua treinando, e a dela saiu com o valor errado.
+  const old = { cents: 15000, startsOn: LAST_MONTH };
+  const joao = await add(name("João"), old, "on_leave");
+  const bia = await add(name("Bia"), old);
+  await generate(owner, academy.academyId, LAST_MONTH);
+  const rita = await add(name("Rita"), { cents: 15000, startsOn: THIS_MONTH }, "on_leave");
+  await generate(owner, academy.academyId, THIS_MONTH);
+  for (const studentId of [joao, bia, rita])
+    await cancelFor(owner, academy.academyId, studentId, THIS_MONTH);
+  const student = studentPage(page, academy.slug);
+  const { warning } = student;
+  const now = generateCard(page, THIS_LABEL);
+  const next = generateCard(page);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  // O cartão do mês que vem não diz outra coisa: encerrar neste mês deixaria a cancelada na lista.
+  await page.goto(financeUrl(academy.slug));
+  await expect(next.onLeave.getByRole("link")).toHaveText([name("João"), name("Rita")]);
+  await expect(next.onLeave).toContainText("Se ele não vai pagar, siga o aviso da ficha.");
+
+  await student.open(joao);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, encerre o plano abaixo, com o último dia até ${formatDateBR(lastDayOf(LAST_MONTH))}.`,
+  );
+  await student.end(dayIn(await warning.textContent()));
+  await expect(warning).toHaveCount(0);
+  await student.open(rita);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. ${GOES_ON} Se ele não vai pagar, use “Anular ligação” abaixo, e nenhuma mensalidade nova sai.`,
+  );
+  await student.undo();
+  await expect(warning).toHaveCount(0);
+
+  await page.goto(financeUrl(academy.slug, THIS_MONTH));
+  await generateAgain(now, name("Bia"));
+  expect(await chargedAfterGenerating(owner, academy.academyId, THIS_MONTH)).toEqual([bia]);
+  expect(await chargedAfterGenerating(owner, academy.academyId, MONTH)).toEqual([bia]);
 });
 
 test("o plano já acabou e o mês ainda não saiu: a ficha não nega a mensalidade, e ela vem", async ({
@@ -594,27 +677,27 @@ test("o plano já acabou e o mês ainda não saiu: a ficha não nega a mensalida
   const link = { cents: 15000, startsOn: LAST_MONTH, endsOn: over };
   const ana = await add(`Ana Acabou ${id}`, link);
   const beto = await add(`Beto Acabou ${id}`, link, "on_leave");
+  await generate(owner, academy.academyId, LAST_MONTH);
   const student = studentPage(page, academy.slug);
   const { section, warning } = student;
   const NO_PLAN = "Sem plano: o aluno não recebe mensalidade.";
   const isOver = `O plano ${planName(15000)} acabou em ${formatDateBR(over)}.`;
+  const pending = `A mensalidade de ${THIS_LABEL} ainda não saiu: se alguém gerar o mês, ele recebe.`;
   await loginAs(page, academy.ownerEmail, PASSWORD);
 
   // Aluno ativo: sem aviso nenhum no alto, quem diz é "Plano atual".
   await student.open(ana);
-  await expect(section).toContainText(
-    `${isOver} A mensalidade de ${THIS_LABEL} ainda sai, e é a última.`,
-  );
+  await expect(section).toContainText(`${isOver} ${pending}`);
   await expect(section).not.toContainText(NO_PLAN);
   await expect(warning).toHaveCount(0);
 
   // Afastado: o aviso diz isso e como parar, e "Plano atual" não repete.
   await student.open(beto);
   await expect(warning).toHaveText(
-    `Aluno afastado. O plano acabou em ${formatDateBR(over)}, e a mensalidade de ${THIS_LABEL} ainda sai. Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${formatDateBR(lastDayOf(LAST_MONTH))}.`,
+    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, com um dia até ${formatDateBR(lastDayOf(LAST_MONTH))}.`,
   );
   await expect(section.getByText(isOver)).toBeVisible();
-  await expect(section.getByText("e é a última")).toHaveCount(0);
+  await expect(section.getByText(pending)).toHaveCount(1);
   await student.correctLastDay(dayIn(await warning.textContent()));
   await expect(section.getByText(NO_PLAN)).toBeVisible();
 
@@ -626,6 +709,49 @@ test("o plano já acabou e o mês ainda não saiu: a ficha não nega a mensalida
   // Saiu a última: agora, sim.
   await student.open(ana);
   await expect(section.getByText(NO_PLAN)).toBeVisible();
+});
+
+test("o plano acabou no mês passado, que ninguém gerou: a ficha não nega a mensalidade, e diz a saída do cartão", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const id = uniqueSuffix();
+  const { add, owner, ...academy } = await financeAcademy(id);
+  const before = addMonths(LAST_MONTH, -1);
+  const over = `${LAST_MONTH.slice(0, 8)}15`;
+  const label = formatCompetence(LAST_MONTH);
+  const link = { cents: 15000, startsOn: before, endsOn: over };
+  const ana = await add(`Ana Virou ${id}`, link);
+  await add(`Beto Virou ${id}`, link, "on_leave");
+  await generate(owner, academy.academyId, before);
+  const student = studentPage(page, academy.slug);
+  const { section, warning } = student;
+  const pending = `A mensalidade de ${label} ainda não saiu: se alguém gerar o mês, ele recebe.`;
+  const until = `com um dia até ${formatDateBR(lastDayOf(before))}.`;
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+
+  await student.open(ana);
+  await expect(section).toContainText(
+    `O plano ${planName(15000)} acabou em ${formatDateBR(over)}. ${pending}`,
+  );
+  await expect(warning).toHaveCount(0);
+
+  const last = generateCard(page, label);
+  await page.goto(financeUrl(academy.slug, LAST_MONTH));
+  await expect(last.onLeave.getByRole("link")).toHaveText([`Beto Virou ${id}`]);
+  await expect(last.onLeave).toContainText(until);
+  await last.onLeave.getByRole("link").click();
+  await expect(warning).toHaveText(
+    `Aluno afastado. O plano acabou em ${formatDateBR(over)}. ${pending} Se ele não vai pagar, use “Corrigir último dia” em Planos anteriores, ${until}`,
+  );
+  await student.correctLastDay(dayIn(await warning.textContent()));
+  await expect(warning).toHaveCount(0);
+  await expect(section.getByText("Sem plano: o aluno não recebe mensalidade.")).toBeVisible();
+
+  // Quem gera o mês atrasado cobra a Ana, e só ela.
+  await page.goto(financeUrl(academy.slug, LAST_MONTH));
+  await generateOnScreen(last, `1 mensalidade gerada para ${label}.`);
+  expect(await chargedAfterGenerating(owner, academy.academyId, LAST_MONTH)).toEqual([ana]);
 });
 
 test("logo depois de importar: o Financeiro diz em que mês os planos começam e leva a ele", async ({
@@ -693,6 +819,7 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
     { cents: 15000, startsOn: LAST_MONTH, endsOn: TODAY },
     "inactive",
   );
+  await generate(owner, academy.academyId, LAST_MONTH);
   const student = studentPage(page, academy.slug);
   const { notice, section, warning } = student;
   await loginAs(page, academy.ownerEmail, PASSWORD);
@@ -761,14 +888,23 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   await student.open(davi);
   await expect(student.undoButton).toHaveCount(0);
   await student.cancelInvoice(warning.getByRole("link", { name: LABEL }), name("Davi"));
+  // De volta à ficha, falta só o segundo passo, o mesmo que ela já tinha dito. O formulário ao lado concorda.
+  await student.open(davi);
+  await expect(warning).toHaveText(
+    `Aluno afastado com plano aberto. ${startsOn(MONTH)} Se ele não vai pagar, use “Anular ligação” abaixo, e nenhuma mensalidade nova sai.`,
+  );
+  await student.openEnd();
+  await expect(student.endForm).toContainText("Se ele não vai começar, use “Anular ligação”.");
+  await student.endForm.getByRole("button", { name: "Cancelar" }).click();
   for (const studentId of [davi, nina]) {
     await student.open(studentId);
     await student.undo();
+    await expect(warning).toHaveCount(0);
   }
   // Téo: depois do primeiro passo, a ficha já mostra o segundo.
   await student.open(teo);
   const read = await student.undo();
-  expect(read).toContain(`e a mensalidade de ${THIS_LABEL} ainda sai.`);
+  expect(read).toContain(`O aluno recebe mensalidade até ${THIS_LABEL} e, depois disso, fica`);
   await expect(warning).toContainText(`Se ele não vai pagar, ${until(lastMonthEnd)}`);
   for (const [studentId, day] of [
     [teo, lastMonthEnd],
@@ -793,6 +929,14 @@ test("cada caso de quem tranca: o status, a ficha e o cartão dizem a mesma saí
   // No banco, só a da Lia, que já tinha saído neste mês.
   expect(await chargedAfterGenerating(owner, academy.academyId, THIS_MONTH)).toEqual([lia]);
   expect(await chargedAfterGenerating(owner, academy.academyId, MONTH)).toEqual([]);
+
+  // A do Davi foi cancelada, mas "Gerar de novo" para a Bia não o traz de volta.
+  const bia = await add(name("Bia"), { cents: 15000, startsOn: MONTH });
+  await generate(owner, academy.academyId, MONTH);
+  await cancelFor(owner, academy.academyId, bia);
+  await page.goto(financeUrl(academy.slug));
+  await generateAgain(next, name("Bia"));
+  expect(await chargedAfterGenerating(owner, academy.academyId, MONTH)).toEqual([bia]);
 });
 
 test("celular lento: a escolha feita antes de a página terminar de carregar também avisa", async ({
@@ -911,7 +1055,9 @@ test.describe("as regras", () => {
     }
   });
 
-  test("Gerar de novo: o total da confirmação é a soma do que sai ali", async ({ page }) => {
+  test("Gerar de novo: o total e os vencimentos da pergunta são os do que sai ali, e a recusa mostra os novos", async ({
+    page,
+  }) => {
     test.setTimeout(150_000);
     const id = uniqueSuffix();
     const { add, owner, ...academy } = await financeAcademy(id);
@@ -938,22 +1084,40 @@ test.describe("as regras", () => {
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(financeUrl(academy.slug));
-    const { region, total } = generateCard(page);
+    const month = generateCard(page);
+    const { region } = month;
     // Ela volta a ser cobrada se alguém gerar de novo: a lista diz que ela está afastada.
     await expect(region).toContainText(`cancelada: Ana Denovo ${id} (aluno afastado).`);
     // A cancelada fica fora do total do mês.
-    await expect(total).toHaveText(formatBRL(12050));
+    await expect(month.total).toHaveText(formatBRL(12050));
     const again = region.getByRole("button", { name: "Gerar de novo para ele" });
     await waitForHydration(again);
     await again.click();
     // 33% de R$ 99,90 são R$ 32,97 (32,967 arredondado).
     const cents = 9990 - 3297 + 12050;
-    await expect(region.getByText(`Total: ${formatBRL(cents)} em 2 mensalidades.`)).toBeVisible();
-    await region.getByRole("button", { name: "Confirmar geração" }).click();
+    const day = (n: string) => `${MONTH.slice(0, 8)}${n}`;
+    const total = (dueOn: string) =>
+      region.getByText(
+        `Total: ${formatBRL(cents)} em 2 mensalidades. Vencimento: ${dueText([dueOn])}.`,
+      );
+    await expect(total(day("10"))).toBeVisible();
+    // Em outro computador, o dono muda o vencimento padrão: a pergunta mostra a data que mudou.
+    done(
+      await owner.rpc("update_finance_settings", {
+        p_academy_id: academy.academyId,
+        p_default_due_day: 20,
+      }),
+    );
+    const confirm = region.getByRole("button", { name: "Confirmar geração" });
+    await confirm.click();
+    await expect(region.getByRole("alert")).toContainText("e nada foi gerado");
+    await expect(total(day("20"))).toBeVisible();
+    await confirm.click();
     await expect(region.getByRole("status")).toHaveText(`2 mensalidades geradas para ${LABEL}.`);
     const live = (await invoicesOf(owner, academy.academyId)).filter((i) => i.status === "open");
     expect(live.map((i) => i.student_id)).toContain(ana);
     expect(live.reduce((sum, i) => sum + i.amount_cents, 0)).toBe(cents);
+    expect(live.map((i) => i.due_on)).toEqual([day("20"), day("20")]);
   });
 
   test("a conta muda com a pergunta aberta: nada é gerado, ela se refaz, e o banco grava o que ela diz", async ({

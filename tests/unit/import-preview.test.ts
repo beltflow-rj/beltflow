@@ -473,6 +473,18 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     ]);
   });
 
+  it("vários afastados: ninguém ganha plano antes de voltar a Ativo", () => {
+    const sheet = SHEET.replace(
+      "Davi;13/05/1993;;;01/02/2024;;",
+      "Davi;13/05/1993;;;01/02/2024;Trancado;",
+    );
+    const rows = sheet.split("\n").filter((line) => /^(Aluno|Caio|Davi);/.test(line));
+    const data = previewOf(rows.join("\n"), [["create"], ["create"]], TODAY, LINKS);
+    expect(steps(data).step("on-leave")).toBe(
+      "2 alunos já vieram afastados na planilha e ficaram sem plano, então não são cobrados. Quando voltarem, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.",
+    );
+  });
+
   it("só menor inativo e afastado sem turma ou plano: a dica de ligar na ficha não aparece", () => {
     const data = previewOf(
       SHEET.split("\n").slice(0, 4).join("\n"),

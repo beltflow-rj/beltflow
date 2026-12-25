@@ -17,8 +17,8 @@ const db = vi.hoisted(() => ({
   /** Ligações com o plano e o aluno, como a prévia lê. */
   subscriptions: [] as Record<string, unknown>[],
   invoices: [] as Record<string, unknown>[],
-  /** De quem não está treinando, as mensalidades dos meses depois do mostrado. */
-  ahead: [] as { student_id: string }[],
+  /** De quem não está treinando, as mensalidades do mês anterior ao mostrado e dos seguintes. */
+  nearby: [] as Record<string, unknown>[],
   /** Os ativos sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
   failing: [] as string[],
@@ -73,8 +73,8 @@ vi.mock("@/lib/supabase/server", () => ({
                 ? // A lista de baixo também lê esta tabela: aqui só a prévia tem o que contar.
                   call.ops.some(([op, columns]) => op === "select" && columns === PREVIEW_INVOICES)
                   ? db.invoices
-                  : call.ops.some(([op]) => op === "gt")
-                    ? db.ahead
+                  : call.ops.some(([op]) => op === "neq")
+                    ? db.nearby
                     : []
                 : table === "students"
                   ? db.withoutPlan
@@ -172,7 +172,7 @@ beforeEach(() => {
     subscription(4, "Caio Bolsista", { discount_kind: "scholarship" }),
   ];
   db.invoices = [];
-  db.ahead = [];
+  db.nearby = [];
   db.withoutPlan = [student(9, "Eva Nova")];
   db.failing = [];
   db.calls = [];
@@ -238,7 +238,9 @@ describe("quem gera confere antes", () => {
   });
 
   it("quem já tem mensalidade de um mês depois: o cartão manda ao aviso da ficha, sem data nem botão", async () => {
-    db.ahead = [{ student_id: "s3" }];
+    db.nearby = [
+      { student_id: "s3", subscription_id: "sub3", competence: "2027-03-01", status: "open" },
+    ];
     const leave = text(group(await open({ month: "2027-02" }), ON_LEAVE)!);
     expect(leave).toContain("Se ele não vai pagar, siga o aviso da ficha.");
     expect(leave).not.toMatch(/encerre o plano|Anular ligação|Corrigir último dia/);
@@ -328,6 +330,16 @@ describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que
     expect(text(html)).not.toMatch(/Ligue os alunos|Ver planos/);
     // No mês que vem, o próximo passo é gerar.
     expect(text(await open())).toContain("2 mensalidades serão geradas.");
+  });
+
+  it("os planos só começam daqui a dois meses, que a tela ainda não abre: diz o mês, sem link para ele", async () => {
+    db.subscriptions = [subscription(1, "Aluno 1", { starts_on: "2027-04-01" })];
+    for (const month of ["", "2027-03"]) {
+      const html = await open({ month });
+      expect(text(list(html))).toContain("Os planos dos alunos começam em abril de 2027.");
+      expect(html).not.toContain("month=2027-04");
+      expect(text(html)).not.toContain("Ver abril de 2027");
+    }
   });
 
   it("sem plano nenhum à frente, manda ligar os alunos", async () => {
