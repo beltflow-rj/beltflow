@@ -39,6 +39,7 @@ export function MissedRollActions({
   classId,
   scheduleId,
   extra,
+  reason,
   sessionDate,
   context,
 }: {
@@ -49,6 +50,8 @@ export function MissedRollActions({
   scheduleId: string;
   /** Para "Abrir chamada", quando o horário já saiu da grade (DaySlotOpenForm). */
   extra?: { startTime: string; durationMinutes: number };
+  /** O motivo mais provável, já escrito: quem não concorda digita por cima. */
+  reason?: string;
   sessionDate: string;
   /** Para leitor de tela: "Treino livre, Ontem, terça-feira, 22 de dezembro, 07:00–08:00". */
   context: string;
@@ -74,7 +77,9 @@ export function MissedRollActions({
 
   function show() {
     flushSync(() => setSkipping(true));
+    // Com foco e selecionado: o que vier escrito se troca digitando.
     reasonRef.current?.focus();
+    reasonRef.current?.select();
   }
 
   function hide() {
@@ -136,7 +141,7 @@ export function MissedRollActions({
         rows={2}
         maxLength={L.cancelReasonMax}
         required
-        defaultValue={error?.values?.reason ?? ""}
+        defaultValue={error?.values?.reason ?? reason ?? ""}
         errors={error?.fieldErrors?.reason}
       />
       <div className="flex flex-wrap gap-2">

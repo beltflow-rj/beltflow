@@ -15,7 +15,7 @@ import {
 import { type FormEvent, useEffect, useId, useRef, useState, startTransition } from "react";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
-import { Field, FormMessage, useFormError } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
 import { Button } from "@/components/ui/button";
@@ -116,7 +116,7 @@ export function CertificateSettingsEditor({
   const errors = state.status === "error" ? state.fieldErrors : undefined;
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (state.status === "success") successRef.current?.focus();
+    if (state.status === "success") focusReply(successRef.current);
   }, [state]);
 
   const [template, setTemplate] = useState<TemplateKey>(defaults.templateKey);

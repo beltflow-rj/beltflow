@@ -15,7 +15,7 @@ import { flushSync } from "react-dom";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
 import { SectionCard } from "@/components/app/section-card";
-import { Field, FormMessage, useFormError } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, useFormError } from "@/components/forms/form-parts";
 import { BeltInfo } from "@/components/students/belt-chip";
 import { Button } from "@/components/ui/button";
 import { studentPath } from "@/lib/classes/paths";
@@ -156,7 +156,7 @@ export function StartingBeltList({
     listRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
   const { message: errorMessage } = useFormError(answer, firstProblem);
   useEffect(() => {
-    if (state.status === "success") doneRef.current?.focus();
+    if (state.status === "success") focusReply(doneRef.current);
   }, [state]);
   const message =
     answer.status === "success" ? (

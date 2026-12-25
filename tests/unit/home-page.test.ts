@@ -30,7 +30,7 @@ vi.mock("@/lib/data/actions", () => ({
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async () => ({ slots: [] }),
   listOpenSessionsBefore: async () => mocks.open,
-  listMissedRolls: mocks.missed,
+  listMissedRolls: async () => ({ since: "2026-01-01", rolls: await mocks.missed() }),
 }));
 vi.mock("@/lib/data/leads", () => ({
   getLeadsSummary: async () => {

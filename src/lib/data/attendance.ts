@@ -128,11 +128,16 @@ export type MissedRoll = {
   durationMinutes: number;
   /** O horário já saiu da grade (a turma mudou de hora): open_session o recusa, e a aula abre como extra. */
   offGrid: boolean;
+  /** "HH:MM" da chamada que a turma já tem neste dia e que pode ser desta mesma aula (ver MissedSlot). */
+  maybeDoneAt: string | null;
   /** Professor padrão da turma, se ainda estiver ativo (o que open_session usaria). */
   instructor: SlotInstructor | null;
   /** "open" (abrir a chamada ou dizer que não houve) ou "expired" (professor depois das 48 h). */
   action: Extract<SlotAction, "open" | "expired">;
 };
+
+/** As aulas sem chamada e o primeiro dia que a lista cobre; null quando a academia ainda não abriu nenhuma chamada. */
+export type MissedRollsSince = { since: string | null; rolls: MissedRoll[] };
 
 /** Um horário da grade num dia, para "Não houve aula". */
 export type ScheduledSlot = {
@@ -558,35 +563,32 @@ async function firstRollDay(
 /**
  * Aulas da grade dos `days` dias antes de hoje em que ninguém abriu a chamada, da mais recente para a mais
  * antiga: a seção "Aulas sem chamada". A regra é a de missedRollSlots, contada desde a primeira chamada da
- * academia (firstRollDay). Só para quem faz a chamada: os outros papéis recebem a lista vazia.
+ * academia (firstRollDay, `since`). Só para quem faz a chamada: os outros papéis recebem a lista vazia.
  */
 export async function listMissedRolls(
   academyId: string,
   today: string,
   opts: { role: AcademyRole; now?: Date; days?: number },
-): Promise<MissedRoll[]> {
+): Promise<MissedRollsSince> {
   const days = opts.days ?? MISSED_ROLLS_DAYS;
   if (!isCalendarDate(today)) throw new RangeError(`Data inválida: ${JSON.stringify(today)}.`);
   if (!Number.isInteger(days) || days < 1) throw new RangeError("days precisa ser 1 ou mais.");
-  if (!can.takeAttendance(opts.role)) return [];
+  if (!can.takeAttendance(opts.role)) return { since: null, rolls: [] };
   const now = opts.now ?? new Date();
   const from = addDaysIso(today, -days);
   const [supabase, { timezone }] = await Promise.all([
     createClient(),
     getAcademySettings(academyId),
   ]);
-  const [firstDay, grid] = await Promise.all([
+  const [since, grid] = await Promise.all([
     firstRollDay(supabase, academyId, timezone, from),
     readGrid(supabase, academyId, timezone, { from, days, left: true }, MISSED_ROLLS_ERROR),
   ]);
-  if (firstDay === null) return [];
+  if (since === null) return { since, rolls: [] };
   const inGrid = new Set(grid.schedules.flatMap((s) => (s.active ? [s.id] : [])));
-  return missedRollSlots({
-    from: firstDay,
-    to: addDaysIso(today, -1),
-    timeZone: timezone,
-    ...grid,
-  }).flatMap((slot) => {
+  const to = addDaysIso(today, -1);
+  const missed = missedRollSlots({ from: since, to, timeZone: timezone, ...grid });
+  const rolls = missed.flatMap((slot) => {
     const action = slotAction(slot, { role: opts.role, today, now });
     // Horário da grade de um dia que já passou: slotAction só devolve "open" ou "expired".
     if (slot.scheduleId === null || (action !== "open" && action !== "expired")) return [];
@@ -600,10 +602,12 @@ export async function listMissedRolls(
       endTime: slot.endTime,
       durationMinutes: slot.durationMinutes,
       offGrid: !inGrid.has(slot.scheduleId),
+      maybeDoneAt: slot.maybeDoneAt,
       instructor: slot.instructor,
       action,
     };
   });
+  return { since, rolls };
 }
 
 /**

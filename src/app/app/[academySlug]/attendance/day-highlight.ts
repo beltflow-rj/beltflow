@@ -1,5 +1,9 @@
 import type { BeltinhoPose } from "@/components/app/beltinho";
-import { WINDOW_EXPIRED_ASK, WINDOW_EXPIRED_TEXT } from "@/lib/classes/format";
+import {
+  WINDOW_EXPIRED_ASK,
+  WINDOW_EXPIRED_ASK_CLOSE,
+  WINDOW_EXPIRED_TEXT,
+} from "@/lib/classes/format";
 import type { DaySlot, MissedRoll } from "@/lib/data/attendance";
 
 // Cartão de destaque da tela Frequência (design v2): o resumo do dia mostrado, só com o que o DAL
@@ -41,18 +45,32 @@ export type DayHighlight = {
 
 /** As aulas sem chamada dos últimos dias, vistas do dia mostrado. */
 export type MissedAround = {
-  /** Deste dia, mas fora da tela dele: o horário já saiu da grade. As outras deste dia estão nas aulas dele. */
+  /** Os horários deste dia que estão na lista; null quando ela não cobre o dia (hoje, ou antes do primeiro dela). */
+  ofDay: readonly string[] | null;
+  /** Dessas, as que não estão na tela: o horário já saiu da grade. */
   offGrid: number;
+  /** Alguma dessas pode ser a mesma aula de uma chamada já feita no dia: a lista explica. */
+  inDoubt: boolean;
   otherDays: number;
 };
 
 export function missedAround(
-  rolls: readonly Pick<MissedRoll, "sessionDate" | "offGrid">[],
+  {
+    since,
+    rolls,
+  }: {
+    since: string | null;
+    rolls: readonly Pick<MissedRoll, "sessionDate" | "scheduleId" | "offGrid" | "maybeDoneAt">[];
+  },
   date: string,
+  today: string,
 ): MissedAround {
   const ofDay = rolls.filter((roll) => roll.sessionDate === date);
+  const covered = since !== null && since <= date && date < today;
   return {
+    ofDay: covered ? ofDay.map((roll) => roll.scheduleId) : null,
     offGrid: ofDay.filter((roll) => roll.offGrid).length,
+    inDoubt: ofDay.some((roll) => roll.maybeDoneAt !== null),
     otherDays: rolls.length - ofDay.length,
   };
 }
@@ -66,12 +84,12 @@ const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
  * Mensagem do destaque. Primeiro as chamadas de dias anteriores ainda abertas (só hoje, para quem
  * faz a chamada); depois o dia: chamada aberta, tudo fechado, aulas sem chamada ou a próxima aula.
  * "Chamada em dia" só quando a lista de aulas sem chamada foi lida e está vazia, e nenhuma chamada de
- * outro dia continua aberta. A aula de agora e a única de hoje que passou sem chamada abrem aqui
- * mesmo: no celular, o cartão delas fica fora da primeira tela. Dia sem aula não tem destaque: o
- * estado vazio da lista já fala por ele.
+ * outro dia continua aberta. Nos dias que a lista cobre, só falta o que está nela. A aula de agora e a
+ * única de hoje que passou sem chamada abrem aqui mesmo: no celular, o cartão delas fica fora da
+ * primeira tela. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
  */
 export function dayHighlight({
-  slots,
+  slots: shown,
   openSessions,
   missed,
   isToday,
@@ -99,30 +117,45 @@ export function dayHighlight({
     };
   }
 
+  // A turma que mudou de hora naquele dia deixa na tela uma "Não aberta" que não é outra aula.
+  const listed = missed?.ofDay;
+  const slots = listed
+    ? shown.filter((slot) => slot.session !== null || listed.includes(slot.scheduleId ?? ""))
+    : shown;
   const day = isToday ? "de hoje" : "do dia";
   const missingTitle = (count: number) =>
     `${count} ${plural(count, "aula", "aulas")} ${day} sem chamada`;
   const held = slots.filter((slot) => slot.session?.status !== "cancelled");
   const open = held.filter((slot) => slot.session?.status === "open");
   const notOpen = held.filter((slot) => slot.session === null);
+  const asks = takesAttendance && !readOnly;
 
   if (open.length > 0) {
-    const [first] = open;
-    const canContinue = first?.action === "continue" && first.session;
+    // Com mais de uma, a que quem vê ainda pode continuar.
+    const going = asks ? open.find((slot) => slot.action === "continue") : undefined;
+    const slot = going ?? open[0]!;
+    const which = `${slot.className} das ${slot.startTime}`;
+    const text = () => {
+      if (!takesAttendance) return `${which}: a equipe do tatame está registrando a presença.`;
+      if (going) return `${which}: marque quem treinou e feche a chamada no fim da aula.`;
+      if (asks) return `${WINDOW_EXPIRED_TEXT} ${WINDOW_EXPIRED_ASK_CLOSE}`;
+      return plural(
+        open.length,
+        `A chamada de ${which} ainda não foi fechada.`,
+        "Elas ainda não foram fechadas.",
+      );
+    };
     return {
       title: open.length === 1 ? "Chamada aberta" : `${open.length} chamadas abertas`,
-      description: takesAttendance
-        ? `${first?.className} das ${first?.startTime}: marque quem treinou e feche a chamada no fim da aula.`
-        : `${first?.className} das ${first?.startTime}: a equipe do tatame está registrando a presença.`,
+      description: text(),
       pose: "guarda",
-      action:
-        canContinue && first.session
-          ? {
-              kind: "continue",
-              sessionId: first.session.id,
-              context: `${first.className}, ${first.startTime}`,
-            }
-          : null,
+      action: going?.session
+        ? {
+            kind: "continue",
+            sessionId: going.session.id,
+            context: `${going.className}, ${going.startTime}`,
+          }
+        : null,
     };
   }
 
@@ -188,7 +221,6 @@ export function dayHighlight({
   }
 
   // Sobram aulas sem chamada: as de hoje que ainda não terminaram ou as que passaram.
-  const asks = takesAttendance && !readOnly;
   const nowMs = now.getTime();
   const ahead = isToday ? notOpen.filter((slot) => endOf(slot) > nowMs) : [];
   const [next] = ahead;
@@ -213,6 +245,15 @@ export function dayHighlight({
 
   const [first] = notOpen;
   const title = missingTitle(notOpen.length);
+  if (missed?.inDoubt) {
+    return {
+      title,
+      description:
+        "A grade mudou, e a turma já tem chamada neste dia. Confira na lista se não é a mesma aula.",
+      pose: "guarda",
+      action: { kind: "missedRolls", count: notOpen.length },
+    };
+  }
   if (asks && isToday && first?.action === "open" && notOpen.length === 1) {
     return {
       title,

@@ -1,5 +1,6 @@
 import { doc, props } from "./support/mini-dom";
 
+import { readdirSync, readFileSync } from "node:fs";
 import { act, createElement, type ReactNode, startTransition, useActionState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,16 +20,34 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: (all: object) => createElement("a", all) }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push() {} }),
+  useRouter: () => ({ push() {}, refresh() {} }),
 }));
-vi.mock("@/features/attendance/actions", () => ({ openSessionAction: reply }));
+vi.mock("@/features/attendance/actions", () => ({
+  openSessionAction: reply,
+  setSessionInstructorAction: reply,
+}));
+vi.mock("@/features/certificates/actions", () => ({ revokeCertificateAction: reply }));
+vi.mock("@/features/classes/actions", () => ({
+  setClassArchivedAction: reply,
+  unenrollStudentAction: reply,
+}));
 vi.mock("@/features/auth/actions", () => ({
   requestPasswordResetAction: reply,
   signInAction: reply,
 }));
+vi.mock("@/features/finance/actions", () => ({
+  endSubscriptionAction: reply,
+  generateInvoicesAction: reply,
+  recordPaymentAction: reply,
+  reversePaymentAction: reply,
+  subscribeStudentAction: reply,
+  voidSubscriptionAction: reply,
+}));
 vi.mock("@/features/platform/actions", () => ({ createAcademyAction: reply }));
 vi.mock("@/features/students/actions", () => ({
   removePhotoAction: reply,
+  setArchivedAction: reply,
+  updateGuardianLinkAction: reply,
   uploadPhotoAction: reply,
 }));
 vi.mock("@/lib/students/shrink-photo", () => ({
@@ -37,15 +56,26 @@ vi.mock("@/lib/students/shrink-photo", () => ({
 
 const { ContactForm } = await import("@/components/actions/alert-actions");
 const { RowResults, useReportRow } = await import("@/components/app/row-results");
+const { RevokeCertificate } = await import("@/components/certificates/revoke-certificate");
 const { ResultForm } = await import("@/components/championships/result-form");
+const { ClassArchiveControl } = await import("@/components/classes/class-archive-control");
 const { DaySlotOpenForm } = await import("@/components/classes/day-slot-open-form");
+const { EnrollList } = await import("@/components/classes/enroll-list");
+const { RollInstructorForm } = await import("@/components/classes/roll-instructor-form");
+const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { PlanForm } = await import("@/components/finance/plans/plan-form");
+const { RecordPayment } = await import("@/components/finance/student/payment-controls");
+const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
 const { ForgotPasswordForm } =
   await import("../../src/app/(auth)/forgot-password/forgot-password-form");
 const { LoginForm } = await import("../../src/app/(auth)/login/login-form");
 const { ExtraSessionForm } =
   await import("../../src/app/app/[academySlug]/attendance/extra-session-form");
+const { ArchiveControl } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/archive-control");
+const { RelationshipStep } =
+  await import("../../src/app/app/[academySlug]/students/[studentId]/relationship-step");
 const { StudentPhotoForm } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/student-photo");
 const { CreateAcademyForm } = await import("../../src/app/platform/create-academy-form");
@@ -77,10 +107,9 @@ const find = (match: (el: El) => boolean) => {
 };
 const field = (name: string) => find((el) => el.name === name);
 const form = () => props(find((el) => el.localName === "form"));
-const click = (label: string) =>
-  act(async () =>
-    props(find((el) => el.localName === "button" && el.textContent === label)).onClick(),
-  );
+const button = (label: string) =>
+  find((el) => el.localName === "button" && el.textContent === label);
+const click = (label: string) => act(async () => props(button(label)).onClick());
 /** Envia e recebe a recusa. `from`: quem está com o foco quando ela chega; ninguém, se foi pelo botão. */
 async function refuse(answer: object, from: El = doc.body) {
   server.answer = { status: "error", ...answer };
@@ -124,6 +153,81 @@ const extraSession = () =>
     defaultDate: "2027-02-15",
     bounds: { min: "2027-01-16", max: "2027-02-15" },
     dateHint: "Hoje ou até 30 dias atrás.",
+  });
+
+const roster = (names: string[]) =>
+  createElement(EnrollList, {
+    slug: "academia-demo",
+    classId: "c1",
+    enrollments: names.map((fullName) => ({
+      studentId: fullName,
+      fullName,
+      registrationNumber: 1,
+      age: 20,
+      studentStatus: "active" as const,
+      archived: false,
+      startsOn: "2026-10-01",
+      outOfAgeRange: false,
+    })),
+    canRemove: true,
+    ageWarning: null,
+  });
+const payment = () =>
+  createElement(RecordPayment, {
+    slug: "academia-demo",
+    invoiceId: "i1",
+    label: "dezembro de 2026",
+    balanceCents: 15000,
+    payable: true,
+    today: "2026-12-25",
+  });
+const subscription = () =>
+  createElement(SubscriptionControls, {
+    slug: "academia-demo",
+    studentId: "s1",
+    current: null,
+    lastEnded: null,
+    plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
+    today: "2026-12-25",
+    defaultDueDay: 10,
+    canSubscribe: true,
+    plansHref: "/planos",
+  });
+const invoices = () =>
+  createElement(GenerateInvoices, {
+    slug: "academia-demo",
+    month: "2026-12",
+    monthLabel: "dezembro de 2026",
+    preview: null,
+    withoutPlan: [],
+    past: false,
+  });
+const certificate = () =>
+  createElement(RevokeCertificate, {
+    slug: "academia-demo",
+    certificateId: "c1",
+    label: "nº 2026-0001",
+    revoked: false,
+  });
+const rollInstructor = () =>
+  createElement(RollInstructorForm, {
+    slug: "academia-demo",
+    sessionId: "s1",
+    instructor: null,
+    options: [{ id: "p1", fullName: "Rita (fictícia)" }],
+    canChange: true,
+  });
+const relationship = () =>
+  createElement(RelationshipStep, {
+    slug: "academia-demo",
+    studentId: "s1",
+    guardian: {
+      id: "g1",
+      fullName: "Marta (fictícia)",
+      relationship: "mother",
+      isLegal: true,
+    } as Parameters<typeof RelationshipStep>[0]["guardian"],
+    keepLegal: false,
   });
 
 /** Um passo que abre e fecha, com o erro dele e um campo: `toField` leva o foco para o campo. */
@@ -375,7 +479,15 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
   const other = () => createElement("input", { name: "other" });
   const NO_ROW = "Registrado: não houve aula.";
   /** Cada peça que leva o foco para a resposta: a tela, a resposta, a tela depois dela e quem recebe o foco. */
-  const PIECES = [
+  const PIECES: {
+    name: string;
+    before: () => ReactNode;
+    /** O botão que abre o formulário dela. */
+    opens?: string;
+    answer: { status?: "success"; message: string; fieldErrors?: Record<string, string[]> };
+    after: (() => ReactNode) | null;
+    target: (() => El) | null;
+  }[] = [
     {
       name: "a recusa de um passo, no campo",
       before: () => createElement(Step, { toField: true }),
@@ -405,9 +517,99 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
       after: () => list([]),
       target: null,
     },
+    {
+      name: "removido da turma",
+      before: () => roster(["Ana", "Bia"]),
+      opens: "Remover da turma",
+      answer: { status: "success", message: "Aluno removido da turma." },
+      after: () => roster(["Bia"]),
+      target: null,
+    },
+    {
+      name: "pagamento registrado",
+      before: payment,
+      opens: "Registrar pagamento",
+      answer: { status: "success", message: "Pagamento de R$ 150,00 registrado." },
+      after: null,
+      target: null,
+    },
+    {
+      name: "aluno ligado a um plano",
+      before: subscription,
+      opens: "Ligar a um plano",
+      answer: { status: "success", message: "Aluno ligado ao plano." },
+      after: null,
+      target: null,
+    },
+    {
+      name: "mensalidades geradas",
+      before: invoices,
+      opens: "Gerar mensalidades de dezembro de 2026",
+      answer: { status: "success", message: "2 mensalidades geradas." },
+      after: null,
+      target: null,
+    },
+    {
+      name: "certificado cancelado",
+      before: certificate,
+      opens: "Cancelar certificado",
+      answer: { status: "success", message: "Certificado cancelado." },
+      after: null,
+      target: null,
+    },
+    {
+      name: "professor da aula trocado",
+      before: rollInstructor,
+      opens: "Trocar professor",
+      answer: { status: "success", message: "Professor da aula atualizado." },
+      after: null,
+      target: () => button("Trocar professor"),
+    },
+    {
+      name: "parentesco mudado",
+      before: relationship,
+      opens: "Mudar parentesco",
+      answer: { status: "success", message: "Parentesco atualizado." },
+      after: null,
+      target: () => button("Mudar parentesco"),
+    },
+    {
+      name: "aluno arquivado: nasce o Desarquivar",
+      before: () => createElement(ArchiveControl, { slug: "a", studentId: "s1", archived: false }),
+      opens: "Arquivar aluno",
+      answer: { status: "success", message: "Aluno arquivado." },
+      after: () => createElement(ArchiveControl, { slug: "a", studentId: "s1", archived: true }),
+      target: () => button("Desarquivar aluno"),
+    },
+    {
+      name: "turma desarquivada: nasce o Arquivar",
+      before: () =>
+        createElement(ClassArchiveControl, { slug: "a", classId: "c1", archived: true }),
+      answer: { status: "success", message: "Turma desarquivada." },
+      after: () =>
+        createElement(ClassArchiveControl, { slug: "a", classId: "c1", archived: false }),
+      target: () => button("Arquivar turma"),
+    },
+    {
+      name: "contato registrado: nasce o Fechar",
+      before: () =>
+        createElement(ContactForm, {
+          who: "Ana",
+          action: reply,
+          withNote: false,
+          onCancel: () => {},
+        }),
+      answer: { status: "success", message: "Contato registrado." },
+      after: null,
+      target: () => button("Fechar"),
+    },
   ];
   const screen = (part: ReactNode) => createElement("div", null, part, other());
   type Piece = (typeof PIECES)[number];
+  const start = async ({ before, opens }: Piece) => {
+    await render(screen(before()));
+    if (opens) await click(opens);
+  };
   /** A resposta chega com o foco em `from`. */
   const arrive = async ({ answer, after }: Piece, from: El) => {
     await refuse(answer, from);
@@ -419,19 +621,21 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
   };
 
   it.each(PIECES)("$name: quem trocou de campo ou digitou fica onde está", async (piece) => {
-    await mount(screen(piece.before()));
     for (const sign of ["focusin", "input"]) {
-      await render(screen(piece.before()));
+      await mount(null);
+      await start(piece);
       doc.emit("submit");
       field("other").focus();
       doc.emit(sign);
       await arrive(piece, field("other"));
       expect(doc.activeElement.name, sign).toBe("other");
+      if (sign === "focusin") await act(async () => root.unmount());
     }
   });
 
   it.each(PIECES)("$name: com o foco perdido, a resposta o recebe", async (piece) => {
-    await mount(screen(piece.before()));
+    await mount(null);
+    await start(piece);
     await arrive(piece, doc.body);
     expectOnReply(piece);
   });
@@ -439,7 +643,8 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
   it.each(PIECES)(
     "$name: a pessoa se mexeu e o foco se perdeu, vai para a mensagem, e nunca para um campo",
     async (piece) => {
-      await mount(screen(piece.before()));
+      await mount(null);
+      await start(piece);
       field("other").focus();
       doc.emit("focusin");
       // O campo em que ela estava saiu da tela.
@@ -449,6 +654,25 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
       expect(doc.activeElement.textContent).not.toBe("");
     },
   );
+
+  it.each([
+    ["quem já escreve em outro ponto fica nele", true, "other", 0],
+    ["quem se mexeu e perdeu o foco vai até ela", true, null, 1],
+    ["quem enviou e ainda espera vai até ela", false, "body", 1],
+  ] as const)("a rolagem da recusa: %s", async (_, moved, from, times) => {
+    const scroll = vi.spyOn(Object.getPrototypeOf(doc.body), "scrollIntoView");
+    await mount(screen(createElement(Step)));
+    doc.emit("submit");
+    if (moved) {
+      field("other").focus();
+      doc.emit("input");
+    }
+    await refuse(
+      { message: REVIEW, fieldErrors: { body: ["Escreva."] } },
+      from ? field(from) : doc.body,
+    );
+    expect(scroll).toHaveBeenCalledTimes(times);
+  });
 
   it("o foco que a própria tela levou não conta como a pessoa ter se mexido: a resposta seguinte também o recebe", async () => {
     vi.spyOn(Object.getPrototypeOf(doc.body), "focus").mockImplementation(function (this: unknown) {
@@ -464,5 +688,35 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
     server.answer = { status: "error", ...FAILED };
     await act(async () => startTransition(() => props(second).action(new FormData())));
     expect(doc.activeElement.textContent).toBe(FAILED.message);
+  });
+});
+
+// Quem leva o foco pergunta antes (focusReply). A lista é do que responde ao toque da própria pessoa.
+it("nenhuma tela leva o foco com a resposta sem perguntar", () => {
+  const DIRECT = [
+    /\bautoFocus(?:=|$)/gm,
+    /use(?:Layout)?Effect\(\(\) => \{(?:(?!\n {2}\}).)*\.focus\(/gs,
+    /requestAnimationFrame\(\(\) => \w+\.current\?\.focus\(/g,
+  ];
+  const found: Record<string, number> = {};
+  for (const name of readdirSync("src", { recursive: true, encoding: "utf8" })) {
+    if (!name.endsWith(".tsx")) continue;
+    const code = readFileSync(`src/${name}`, "utf8")
+      .replaceAll("\r\n", "\n")
+      .replace(/\/\*.*?\*\/|\/\/ .*?$/gms, "");
+    const times = DIRECT.reduce((sum, pattern) => sum + [...code.matchAll(pattern)].length, 0);
+    if (times > 0) found[name.replaceAll("\\", "/")] = times;
+  }
+  expect(found).toEqual({
+    // Só quando o foco já se perdeu.
+    "app/app/[academySlug]/students/[studentId]/student-photo.tsx": 1,
+    "components/classes/roll-call.tsx": 1,
+    // Abriu o formulário ou a folha.
+    "components/actions/alert-actions.tsx": 1,
+    "components/finance/invoices/finance-sheet.tsx": 1,
+    // Conferência antes de enviar.
+    "components/import/student-import-flow.tsx": 1,
+    // Tocou em "Trocar aluno" ou escolheu um.
+    "components/students/photo-batch.tsx": 3,
   });
 });

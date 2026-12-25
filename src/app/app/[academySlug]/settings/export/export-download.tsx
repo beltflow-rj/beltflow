@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { focusReply } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { NETWORK_ERROR } from "@/lib/errors";
 import { EXPORT_FETCH_HEADER, exportFetchError } from "@/lib/export/academy";
@@ -87,7 +88,7 @@ export function ExportDownload({
       next = { kind: "error", message: NETWORK_ERROR };
     }
     setStatus(next);
-    requestAnimationFrame(() => messageRef.current?.focus());
+    requestAnimationFrame(() => focusReply(messageRef.current));
   };
 
   const pending = status.kind === "pending";

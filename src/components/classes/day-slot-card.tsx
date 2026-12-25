@@ -48,6 +48,7 @@ export function DaySlotAction({
       return slot.scheduleId ? (
         <DaySlotOpenForm
           slug={slug}
+          rowId={slot.key}
           classId={slot.classId}
           scheduleId={slot.scheduleId}
           sessionDate={slot.date}

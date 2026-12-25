@@ -30,13 +30,13 @@ vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => null }));
 vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async () => ({ academy: ACADEMY, membership: { id: "m", role: mocks.role } }),
 }));
-vi.mock("@/lib/data/classes", () => ({}));
+vi.mock("@/lib/data/classes", () => ({ classExists: async () => true }));
 vi.mock("@/lib/data/attendance", () => ({ getScheduledSlot: mocks.slot }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
 }));
 
-const { skipMissedRollAction } = await import("@/features/attendance/actions");
+const { openSessionAction, skipMissedRollAction } = await import("@/features/attendance/actions");
 
 /** O horário da grade, com a aula do dia nesta situação (null: ninguém abriu a chamada). */
 const slot = (status: string | null, offGrid = false) => ({
@@ -318,5 +318,36 @@ describe("a resposta do banco se perde, e a gravação pode ter valido", () => {
       });
       expect(mocks.revalidatePath, rpc).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("abrir a chamada com a tela velha", () => {
+  const open = () => {
+    const data = new FormData();
+    data.set("classId", CLASS_ID);
+    data.set("scheduleId", SCHEDULE_ID);
+    data.set("sessionDate", "2026-12-23");
+    return openSessionAction("academia-a", { status: "idle" }, data);
+  };
+  const refuse = (message: string) =>
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message } });
+
+  it("o horário saiu da grade: atualiza a Frequência e diz para tocar de novo", async () => {
+    refuse("schedule_inactive");
+    expect(await open()).toMatchObject({
+      status: "error",
+      message:
+        "A grade da turma mudou, e a tela já foi atualizada. Toque de novo em Abrir chamada.",
+    });
+    expect(paths()).toEqual(["/app/academia-a/attendance"]);
+  });
+
+  it("outra recusa diz o motivo dela, e a tela fica como está", async () => {
+    refuse("correction_window_expired");
+    expect(await open()).toMatchObject({
+      status: "error",
+      message: expect.not.stringContaining("Toque de novo"),
+    });
+    expect(paths()).toEqual([]);
   });
 });

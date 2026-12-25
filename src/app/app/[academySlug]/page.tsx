@@ -85,7 +85,7 @@ async function todaySlots(
     manages ? loadSection(listMissedRolls(academyId, date, { role, now })) : null,
   ]);
   const open = openBefore?.ok ? openBefore.value.length : 0;
-  const missed = missedRolls?.ok === false ? null : (missedRolls?.value.length ?? 0);
+  const missed = missedRolls?.ok === false ? null : (missedRolls?.value.rolls.length ?? 0);
   // Só pergunta quando o texto depende disso: há chamada por abrir ou por fechar.
   const readOnly =
     (open > 0 || missed !== 0 || slots.some((slot) => slot.action === "open")) &&
