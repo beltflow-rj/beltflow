@@ -42,7 +42,7 @@ type Props = {
   past: boolean;
 };
 
-/** Os nomes, separados por vírgula, com o link para as mensalidades na ficha e quem está inativo ou cancelado. */
+/** Os nomes, separados por vírgula, com o link da ficha e a situação de quem está inativo ou cancelado. */
 function StudentLinks({
   slug,
   students,
@@ -73,11 +73,12 @@ function StudentLinks({
  * número final é o dela: entre a prévia e o clique alguém pode ter gerado). Rodar de novo não
  * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
  *
- * Com nome e link, quem costuma passar em branco (Sprint 15): quem saiu ou se afastou e será cobrado, e
- * os ativos sem plano. Estes ficam à vista também depois de gerar: não entram na conta de mês nenhum. Quem
- * teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma sozinho:
- * cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as canceladas que
- * estão na tela: se elas mudaram, a ação recusa e a lista se atualiza aqui mesmo.
+ * Quem passa em branco aparece com nome e link (Sprint 15): quem saiu ou se afastou e será cobrado, e os
+ * ativos sem plano. Estes não entram na conta de mês nenhum, então ficam à vista também depois de gerar.
+ *
+ * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
+ * sozinho: cancelar de propósito não volta a cobrar na geração de sempre. A confirmação leva as
+ * canceladas que estão na tela: se elas mudaram, a ação recusa e a lista se atualiza aqui mesmo.
  * Monte com key = mês.
  */
 export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
@@ -133,8 +134,8 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
     if (errorMessage) refresh();
   }
 
-  // Nada a gerar (mês já gerado): só uma linha curta, para não empurrar a lista para baixo no
-  // celular. A contagem "0 mensalidades serão geradas" não aparece; o resto da prévia, sim.
+  // Nada a gerar (mês já gerado): a forma curta, para não empurrar a lista para baixo no celular. A
+  // contagem "0 mensalidades serão geradas" não aparece; o resto da prévia e os sem plano, sim.
   const nothing = nothingToGenerate && !succeeded;
   const compact = nothing && cancelled.length === 0;
   const [countLine, ...noteLines] = preview ? generationPreviewLines(preview) : [];

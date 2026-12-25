@@ -224,8 +224,8 @@ export type ReviewGroupText = { reason: string; next: string };
 /**
  * Como tirar alguém da conta do mês. Diz até que dia encerrar: com o último dia dentro do mês, o plano
  * ainda vale nele, e a mensalidade sai do mesmo jeito. O plano que começa no próprio mês não se encerra
- * antes do início: aí a saída é anular a ligação. É o caso de quem tranca entre a importação e o
- * primeiro mês cobrado.
+ * antes do início, e a saída é anular a ligação: é o caso de quem tranca entre a importação e o primeiro
+ * mês cobrado.
  */
 function stopChargingText(students: readonly ChargedStudent[], competence: string): string {
   const end = `encerre o plano na ficha, com o último dia até ${formatDateBR(addDaysIso(competence, -1))}.`;
