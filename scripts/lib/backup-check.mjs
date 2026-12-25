@@ -1,8 +1,14 @@
 // Partes puras da cópia da nuvem (scripts/backup-cloud.mjs) e da conferência dela (scripts/verify-backup.mjs):
 // onde ela pode ficar, se está inteira, de onde veio, o roteiro que o psql roda no banco descartável e a
-// leitura da saída dele. Nada aqui toca em banco nem em arquivo. Testadas em tests/unit/backup-check.test.ts.
+// leitura da saída dele. A pasta e a recusa valem também para o arquivo com a chave de produção
+// (scripts/cloud-preflight.mjs). Nada aqui toca em banco nem em dado: ao Git e ao disco, só se pergunta onde
+// as pastas ficam. Testadas em tests/unit/backup-check.test.ts.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import nodePath from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { COPY_LINE, COUNT_ROWS_SQL, COUNTED_SCHEMAS, parseCounts } from "./dump-counts.mjs";
 
@@ -16,19 +22,64 @@ export function copySource(meta) {
 }
 
 /**
- * Por que a cópia não pode ficar nesta pasta ("repo" ou "onedrive"), ou vazio quando pode. Compara pelo
- * caminho relativo: `c:/Users` e `C:\\Users` são o mesmo lugar, e `beltflow-copias` não fica dentro de `beltflow`.
- * @param {string} dir
- * @param {{ repo: string, oneDrive: (string | undefined)[] }} forbidden
- * @param {Pick<typeof nodePath, "relative" | "isAbsolute" | "sep">} [path]
+ * A pasta do que não pode ficar na do projeto nem ir para a internet: a cópia da nuvem (decisão K4) e o arquivo
+ * com a chave de produção (K5). Fica na pasta do usuário.
  */
-export function folderRefusal(dir, { repo, oneDrive }, path = nodePath) {
-  const inside = (parent) => {
-    const way = path.relative(parent, dir);
+export const privateFolder = () => nodePath.join(homedir(), "beltflow-copias");
+
+/**
+ * Onde a cópia e a chave não podem ficar: a pasta do projeto, onde as IAs trabalham, e as do OneDrive, que
+ * manda tudo para a internet. O projeto é a pasta deste script, de onde quer que ele seja chamado, e cada
+ * outra em que o mesmo repositório está aberto neste computador (worktrees do Git): há IAs nelas também.
+ */
+export function forbiddenFolders() {
+  const project = fileURLToPath(new URL("../..", import.meta.url));
+  const list = ["-C", project, "worktree", "list", "--porcelain"];
+  // Sem o Git, ou fora de um repositório, não vem lista nenhuma, e fica a pasta do script.
+  const { stdout } = spawnSync("git", list, { encoding: "utf8" });
+  const others = [...(stdout ?? "").matchAll(/^worktree (.+)$/gm)].map(([, folder]) => folder);
+  const { OneDrive, OneDriveConsumer, OneDriveCommercial } = process.env;
+  return {
+    repo: [project, ...others],
+    oneDrive: [OneDrive, OneDriveConsumer, OneDriveCommercial],
+  };
+}
+
+/**
+ * Onde o caminho fica de verdade: sem atalho de pasta (junction ou link) e sem nome curto do Windows
+ * (`ANAMAR~1`), que só a versão nativa desfaz. O pedaço que ainda não existe fica como foi escrito.
+ * @param {string} place
+ * @returns {string}
+ */
+export function realPlace(place) {
+  try {
+    return realpathSync.native(place);
+  } catch {
+    const parent = nodePath.dirname(place);
+    if (parent === place) return place;
+    return nodePath.join(realPlace(parent), nodePath.basename(place));
+  }
+}
+
+/**
+ * Por que a cópia ou a chave não pode ficar neste lugar ("repo" ou "onedrive"), ou vazio quando pode. Compara
+ * pelo caminho relativo: `c:/Users` e `C:\\Users` são o mesmo lugar, e `beltflow-copias` não fica dentro de
+ * `beltflow`. E compara duas vezes, como está escrito e onde fica de verdade: um atalho pode levar de fora
+ * para dentro do projeto ou de dentro para fora, e nos dois casos as IAs chegam ao arquivo.
+ * @param {string} place
+ * @param {{ repo: string[], oneDrive: (string | undefined)[] }} forbidden
+ * @param {Pick<typeof nodePath, "relative" | "isAbsolute" | "sep">} [path]
+ * @param {(place: string) => string} [real]
+ */
+export function folderRefusal(place, { repo, oneDrive }, path = nodePath, real = realPlace) {
+  const contains = (parent, child) => {
+    const way = path.relative(parent, child);
     return way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way);
   };
-  if (inside(repo)) return "repo";
-  return oneDrive.some((folder) => folder && inside(folder)) ? "onedrive" : "";
+  const inside = (folder) =>
+    Boolean(folder) && (contains(folder, place) || contains(real(folder), real(place)));
+  if (repo.some(inside)) return "repo";
+  return oneDrive.some(inside) ? "onedrive" : "";
 }
 
 /** A impressão digital de um arquivo da cópia: com um byte a menos, já é outra. */

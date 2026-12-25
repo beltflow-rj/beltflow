@@ -1,17 +1,19 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -67,6 +69,8 @@ let home: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beltflow-cloud-"));
   home = mkdtempSync(join(tmpdir(), "beltflow-home-"));
+  // Os scripts vão junto: a pasta do projeto, que eles recusam, é aquela em que eles estão.
+  cpSync(SCRIPTS, join(dir, "scripts"), { recursive: true });
   mkdirSync(join(dir, "node_modules/supabase/dist"), { recursive: true });
   writeFileSync(join(dir, "node_modules/supabase/dist/supabase.js"), FAKE_CLI);
   mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
@@ -86,11 +90,35 @@ function run(script: string, args: string[], env: Record<string, string> = {}) {
   return new Promise<{ code: number | string | null | undefined; out: string }>((resolve) => {
     execFile(
       process.execPath,
-      [join(SCRIPTS, script), ...args],
+      [join(dir, "scripts", script), ...args],
       { cwd: dir, env: { ...inherited, ...user, ...env } },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout + stderr }),
     );
   });
+}
+
+/** O nome curto (8.3) da pasta. Há disco do Windows que não cria nenhum: aí volta o nome comprido. */
+function shortName(folder: string) {
+  const command = `for %I in ("${folder}") do @echo %~sI`;
+  const options = { encoding: "utf8", windowsVerbatimArguments: true } as const;
+  return execFileSync("cmd.exe", ["/d", "/s", "/c", command], options).trim();
+}
+
+/** A mesma pasta, escrita de cada jeito que o computador aceita. No CI, que é Linux, só os dois primeiros. */
+function spellings(folder: string) {
+  const shortcut = join(home, `atalho-${basename(folder)}`);
+  // No Windows, uma junction; no Linux, um link simbólico.
+  symlinkSync(folder, shortcut, "junction");
+  if (process.platform !== "win32") return [folder, shortcut];
+  return [
+    folder,
+    shortcut,
+    folder.toUpperCase(),
+    // `c:` e `C:` são o mesmo disco.
+    folder.replace(/^[A-Z]:/, (drive) => drive.toLowerCase()),
+    folder.replaceAll("\\", "/"),
+    shortName(folder),
+  ];
 }
 
 function link(ref: string) {
@@ -279,9 +307,9 @@ describe("backup-cloud", () => {
     "recusa a pasta do projeto e o OneDrive antes de chamar o CLI",
     async () => {
       link(PROD);
-      // `c:` e `C:` são o mesmo disco: a pasta escrita com a letra minúscula passava.
-      const lower = join(dir, "docs/copia").replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
-      for (const folder of ["backups/copia", "docs/copia", lower]) {
+      // Com a letra do disco minúscula, por um atalho de pasta e pelo nome curto, ela já passou. Aqui, a pasta
+      // da cópia ainda não existe, como na vida real.
+      for (const folder of ["backups/copia", ...spellings(dir).map((to) => `${to}/docs/copia`)]) {
         const { code, out } = await run("backup-cloud.mjs", [folder]);
         expect(out, folder).toContain("Esta pasta é a do projeto");
         expect(out).toContain(copies());
