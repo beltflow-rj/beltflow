@@ -16,6 +16,7 @@
 ## Passo a passo
 | Quando | Data | Quem | O quê | Por que nesta hora |
 |---|---|---|---|---|
+| 42 dias antes | 04/01 (seg) | Você e Claude | Conferir se os três anexos do advogado são os últimos, e gerar de novo se não forem | Eles não mudam sozinhos quando um documento muda |
 | 42 dias antes | 04/01 (seg) | Você | Mandar o pacote ao advogado (`docs/legal/lawyer/MESSAGE.md`) | Trava tudo o que tem dado real |
 | 42 dias antes | 04/01 (seg) | Você | Comprar o domínio | Trava o Resend |
 | 28 dias antes | 18/01 (seg) | Você e o mestre | Conversa com a folha impressa (`docs/guides/folha-conversa-mestre.pdf`) e a data confirmada por ele | Trava os números de antes e a data |
@@ -25,7 +26,7 @@
 | 14 dias antes | 01/02 (seg) | Você e o mestre | Termo assinado. O mestre começa a avisar alunos e responsáveis, com o texto aprovado | Sem isso ele não manda nenhum dado |
 | 14 dias antes | 01/02 (seg) | Você | BitLocker ligado. No GitHub, nesta ordem: assinar o Pro, pôr o teto de gasto (`docs/FOUNDER_CHECKLIST.md`, item 8c) e só então tornar o repositório privado | Condições para dado real. Dali em diante, os testes gastam os minutos do plano |
 | 14 dias antes | 01/02 (seg) | Você e Claude | Logo depois de tornar o repositório privado, avisar o Claude. Ele cria a etiqueta dos testes no navegador e confere dois PRs, um só de documento e um de tela (`docs/GITHUB_TRANSFER.md`, "Para o Claude") | Os testes nunca rodaram com o repositório privado. Se algo sair errado, há quatro dias até a subida |
-| 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada e exclusão ensaiada | Trava o cadastro |
+| 10 dias antes | 05/02 (sex) | Você e Claude | **Dia da subida**, 3 a 4 horas (`docs/CLOUD_RUNBOOK.md`): Supabase, Vercel Pro, conferência, cópia testada, e os pedidos de ver e de apagar os dados ensaiados | Trava o cadastro |
 | 9 dias antes | 06/02 (sáb) | O mestre | Aceita o convite, confirma por escrito que avisou todos e põe a planilha e as fotos na pasta | — |
 | 9 dias antes | 06/02 (sáb) | Você | Começar o cadastro inicial (`docs/ASSISTED_SETUP.md`): três alunos primeiro, depois todos | Cinco dias de folga |
 | 3 dias antes | 12/02 (sex) | Você e o mestre | Sentar juntos: faixas, planos, critérios, página. Ele remove o seu acesso | Só ele confirma faixa |

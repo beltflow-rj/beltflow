@@ -48,6 +48,8 @@ describe("06_subject_access.sql", () => {
 
   it("não traz senha, código de convite nem dado de ninguém", () => {
     expect(code).not.toMatch(/encrypted_password|_token\b|refresh_tokens|one_time_tokens/);
+    // A linha do convite entra inteira na consulta: quem deixa o código dele de fora é esta lista de campos.
+    expect(file).toMatch(/where k\.key not in \([^)]*'token_hash'[^)]*\)/);
     expect(file.match(/TROQUE-PELO-[A-Z-]+[A-Z]/g)).toEqual(
       expect.arrayContaining(["TROQUE-PELO-ENDERECO-DA-ACADEMIA", "TROQUE-PELO-ID-DA-PESSOA"]),
     );

@@ -191,6 +191,8 @@ npx supabase logout --yes
 
 Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 verde; a seção 7 feita e o dia fechado, com o **False** da seção 8b; o repositório privado; e a **exclusão a pedido do titular** ensaiada na academia de teste até o fim (`docs/OPERATIONS.md`, seção 8), inclusive apagar a foto em Storage e a conta em Authentication, porque os termos do portal prometem isso desde o primeiro dia. O dono importa a planilha da academia pela importação da 10a, revisando a prévia.
 
+**No mesmo ensaio, antes de apagar o aluno de teste,** faça com ele o pedido de quem quer **ver** os próprios dados (`docs/OPERATIONS.md`, seção 8): tire a lista no painel, baixe o arquivo e abra no Excel. O painel da nuvem e o Excel são a parte que ainda não foi testada.
+
 ## 10. Primeira semana
 
 - **Todo dia:**

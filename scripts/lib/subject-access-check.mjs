@@ -25,22 +25,31 @@ const FATHER_ACCOUNT = "55555555-5555-4555-8555-555555555555";
 const CLASS = "c1000000-0000-4000-8000-000000000001";
 const NOTES = [1, 2, 3, 4].map((n) => `6d000000-0000-4000-8000-00000000000${n}`);
 
-/** O nome do menor em todo texto da academia que a lista procura, e um interessado com o telefone da mãe. */
+/**
+ * O nome do menor em todo texto da academia que a lista procura, o de hoje e o que a academia já corrigiu, e um
+ * interessado com o telefone da mãe.
+ */
 const citing = (academy, where) => `
 with class as (insert into public.classes (academy_id, name) values ('${academy}', 'Turma extra') returning id, academy_id)
 insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, cancelled_at, cancel_reason)
-select c.academy_id, c.id, current_date - 3, now() - interval '3 days', 60, 'cancelled', now(), 'Qzmarca Menor, aula ${where}' from class c;
+select c.academy_id, c.id, current_date - n, now() - n * interval '1 day', 60, 'cancelled', now(), 'Qzmarca Menor, aula ' || case n when 4 then 'antiga ' else '' end || '${where}'
+from class c, generate_series(3, 4) n;
+update public.class_sessions set status = 'open', cancelled_at = null, cancel_reason = null where cancel_reason = 'Qzmarca Menor, aula antiga ${where}';
 insert into public.championships (academy_id, name, organizer, city, state, starts_on, ends_on, official_url, notes) values
-  ('${academy}', 'Copa Interna', 'other', 'Cidade Teste', 'RJ', current_date, current_date, 'https://campeonatos.beltflow.test/x', 'Qzmarca Menor, copa ${where}');
-insert into public.membership_plans (academy_id, name, amount_cents, description) values ('${academy}', 'Plano Extra', 100, 'Qzmarca Menor, plano ${where}');
-insert into public.academy_sites (academy_id, headline, about, privacy_text_version) values ('${academy}', 'Jiu-Jitsu', 'Qzmarca Menor, site ${where}', 'v1');
+  ('${academy}', 'Copa Interna', 'other', 'Cidade Teste', 'RJ', current_date, current_date, 'https://campeonatos.beltflow.test/x', 'Qzmarca Menor, copa antiga ${where}');
+update public.championships set notes = 'Qzmarca Menor, copa ${where}' where notes = 'Qzmarca Menor, copa antiga ${where}';
+insert into public.membership_plans (academy_id, name, amount_cents, description) values ('${academy}', 'Plano Extra', 100, 'Qzmarca Menor, plano antigo ${where}');
+update public.membership_plans set description = 'Qzmarca Menor, plano ${where}' where description = 'Qzmarca Menor, plano antigo ${where}';
+update public.membership_plans set amount_cents = 200 where description = 'Qzmarca Menor, plano ${where}';
+insert into public.academy_sites (academy_id, headline, about, privacy_text_version) values ('${academy}', 'Jiu-Jitsu', 'Qzmarca Menor, site antigo ${where}', 'v1');
+update public.academy_sites set about = 'Qzmarca Menor, site ${where}' where about = 'Qzmarca Menor, site antigo ${where}';
 insert into public.support_messages (academy_id, kind, body) values ('${academy}', 'question', 'Qzmarca Menor, mensagem ${where}');
 insert into public.leads (academy_id, full_name, phone, source, message)
 values ('${academy}', 'Qzmarca Mae', '21911110002', 'walk_in', 'qzmarca pergunta o horário ${where}');`;
 
 /**
  * O que falta no cenário do 57: a conta em uso e a que perdeu o acesso, o Mural, os outros textos, uma importação
- * desfeita e uma que ficou e, na outra academia, o pai do menor como professor e como responsável.
+ * desfeita, a mesma planilha mandada de novo e, na outra academia, o pai do menor como professor e como responsável.
  */
 const extras = `
 begin;
@@ -57,7 +66,11 @@ insert into public.announcements (id, academy_id, title, body, audience, expires
   ('${NOTES[0]}', '${ACADEMY}', 'Parabéns', 'QZMARCA MENOR na faixa nova', 'all', current_date + 5),
   ('${NOTES[1]}', '${ACADEMY}', 'Campeonato', 'Torça pelo Qzmarca Menor', 'all', current_date + 5),
   ('${NOTES[2]}', '${OTHER_ACADEMY}', 'Outra academia', 'Bem-vindo, Qzmarca Menor', 'all', current_date + 5),
-  ('${NOTES[3]}', '${ACADEMY}', 'Outro aluno', 'Bem-vindo, Aqzmarca Menorzinho', 'all', current_date + 5);
+  ('${NOTES[3]}', '${ACADEMY}', 'Outro aluno', 'Bem-vindo, Aqzmarca Menorzinho', 'all', current_date + 5),
+  (gen_random_uuid(), '${ACADEMY}', 'Parabéns', 'Irmão Fica levou o ouro', 'all', current_date + 5),
+  (gen_random_uuid(), '${ACADEMY}', 'Parabéns', 'E o Irmão da Fica, a prata', 'all', current_date + 5),
+  (gen_random_uuid(), '${ACADEMY}', 'Parabéns', 'Bom treino, Irmão D’Fica', 'all', current_date + 5),
+  (gen_random_uuid(), '${ACADEMY}', 'Aviso', 'O Irmão Que não veio fica para a próxima', 'all', current_date + 5);
 update public.announcements set body = 'Exame no sábado' where id = '${NOTES[0]}';
 update public.announcements set title = 'Título novo' where id = '${NOTES[2]}';
 insert into public.student_notes (academy_id, student_id, body)
@@ -77,6 +90,19 @@ values ('${OTHER_ACADEMY}', '${FATHER_ACCOUNT}', 'Professor Pai', '21922220002')
 insert into public.academy_invitations (academy_id, email, role, token_hash, revoked_at)
 select a.id, 'qzmarca.mae@beltflow.test', 'instructor', 'cenário ' || a.slug, now()
 from public.academies a where a.slug in ('priv-a', 'priv-b');
+-- Dois pedidos que só podem ser do adulto: um pelo telefone, escrito com o 55, e outro só pelo e-mail.
+insert into public.leads (academy_id, full_name, phone, email, source, message) values
+  ('${ACADEMY}', 'Outro Nome', '5521911110003', null, 'walk_in', 'pelo telefone com o 55'),
+  ('${ACADEMY}', 'Outro Nome', '21900000009', 'qzadulto@beltflow.test', 'walk_in', 'pelo e-mail');
+-- Um certificado com mais uma assinatura, e os dois jeitos de dar desconto.
+insert into public.certificates (academy_id, graduation_id, settings_version, render_version, number, snapshot, issued_by, request_id, revoked_at, revocation_reason)
+select c.academy_id, c.graduation_id, c.settings_version, 1, '2020-0001', jsonb_set(c.snapshot, '{extra_signatures}', '[{"name": "Mestre Convidado", "role": "Presidente"}]'), c.issued_by, gen_random_uuid(), now(), 'Modelo trocado'
+from public.certificates c join public.graduations g on g.id = c.graduation_id join public.students s on s.id = g.student_id
+where s.full_name = 'Qzmarca Menor' and c.revoked_at is null;
+insert into public.student_subscriptions (academy_id, student_id, plan_id, starts_on, ends_on, discount_kind, discount_value)
+select s.academy_id, s.id, p.id, current_date - v.n, current_date - v.n + 5, v.kind::public.discount_kind, v.value
+from public.students s, public.membership_plans p, (values (90, 'percent', 10), (60, 'fixed', 1500)) v (n, kind, value)
+where s.full_name = 'Irmão Que Fica' and p.name = 'Plano Mensal';
 -- O pai também mexe em outras coisas, nas duas academias.
 insert into public.audit_logs (academy_id, actor_id, action, entity, entity_id, new_data)
 select a.id, '${FATHER_ACCOUNT}', 'insert', 'classes', gen_random_uuid()::text, '{}'
@@ -84,20 +110,34 @@ from public.academies a where a.slug in ('priv-a', 'priv-b');
 select tests.authenticate_as('${OWNER}');
 select count(*) from public.revoke_portal_access('${ACADEMY}', 'student',
   (select s.id from public.students s where s.full_name = 'Qzadulto Silva'));
+-- A planilha com a coluna errada: numa linha, o e-mail do pai; na outra, tudo menos o telefone, que é o da criança.
 select count(*) from public.import_students('${ACADEMY}', '[{"full_name": "Qzsaiu Importado", "birth_date": "2016-02-01",
-  "guardian_full_name": "Qzsaiu Pai", "guardian_email": "qzsaiu.pai@beltflow.test"}]', 'v1', true);
+  "guardian_full_name": "Qzsaiu Pai", "guardian_email": "qzsaiu.pai@beltflow.test"},
+  {"full_name": "Qzcoluna Errada", "birth_date": "1970-01-01", "phone": "21933330001"}]', 'v1', true);
 reset role;
 commit;
 begin;
 select tests.authenticate_as('${OWNER}');
 select count(*) from public.undo_student_import('${ACADEMY}',
   (select i.id from public.student_imports i where i.academy_id = '${ACADEMY}'), true,
-  array(select s.id from public.students s where s.full_name = 'Qzsaiu Importado'));
-select count(*) from public.import_students('${ACADEMY}', '[{"full_name": "Qzveio Importado", "birth_date": "2001-02-01"}]', 'v1', true);
+  array(select s.id from public.students s where s.full_name in ('Qzsaiu Importado', 'Qzcoluna Errada')));
+-- A mesma criança volta, com o contato certo do pai, que também está na ficha dela e é o de quem já foi responsável.
+-- Depois, só o pai troca de telefone.
+select count(*) from public.import_students('${ACADEMY}', '[{"full_name": "Qzveio Importado", "birth_date": "2001-02-01"},
+  {"full_name": "Qzsaiu Importado", "birth_date": "2016-02-01", "phone": "5521933330001", "guardian_full_name": "Qzsaiu Pai",
+   "guardian_email": "qzsaiu.certo@beltflow.test", "guardian_phone": "21933330001"}]', 'v1', true);
+select count(*) from public.students s cross join lateral public.create_and_link_guardian(s.id, 'Qzsaiu Madrasta', null, '21933330001', 'other', false)
+where s.full_name = 'Qzsaiu Importado';
+select count(*) from public.students s join public.guardians g on g.full_name = 'Qzsaiu Madrasta' cross join lateral public.unlink_guardian(s.id, g.id)
+where s.full_name = 'Qzsaiu Importado';
 reset role;
--- O pai também treina aqui, com a mesma conta.
-insert into public.students (academy_id, profile_id, full_name, birth_date, status, registration_number, data_notice_version)
-values ('${ACADEMY}', '${FATHER_ACCOUNT}', 'Pai Que Treina', '1980-03-03', 'active', 900, 'v1');
+update public.guardians set phone = '21933330002' where full_name = 'Qzsaiu Pai';
+-- O pai também treina aqui, com a mesma conta. O tio também, sem conta: só o telefone é o mesmo, numa das fichas com o
+-- 55. E o sobrinho dele, menor de idade, tem o telefone do tio na ficha.
+insert into public.students (academy_id, profile_id, full_name, birth_date, phone, status, registration_number, data_notice_version) values
+  ('${ACADEMY}', '${FATHER_ACCOUNT}', 'Pai Que Treina', '1980-03-03', null, 'active', 900, 'v1'),
+  ('${ACADEMY}', null, 'Tio Que Treina', '1979-09-09', '5521922220001', 'active', 901, 'v1'),
+  ('${ACADEMY}', null, 'Sobrinho Menor', '2017-01-01', '21922220001', 'inactive', 902, 'v1');
 commit;
 -- O retrato de cada linha do banco, para saber o que a exclusão muda.
 create schema probe;
@@ -115,8 +155,14 @@ create function probe.changed() returns setof probe.before language plpgsql as $
   end loop;
 end $$;`;
 
-/** Cinco anos de treino, seis vezes por semana, e observações que estragariam a planilha ou parariam a consulta. */
+/**
+ * Cinco anos de treino, seis vezes por semana, com a chamada feita por alguém, e observações que estragariam a planilha
+ * ou parariam a consulta.
+ */
 const fiveYears = `
+begin;
+select tests.authenticate_as('${OWNER}');
+reset role;
 with sessions as (
   insert into public.class_sessions (academy_id, class_id, session_date, starts_at, duration_minutes, status, closed_at)
   select k.academy_id, k.id, d, (d + time '19:00') at time zone 'America/Sao_Paulo', 60, 'closed', now()
@@ -124,16 +170,17 @@ with sessions as (
   where k.id = '${CLASS}' and extract(isodow from d) < 7
   returning id, academy_id
 )
-insert into public.attendance (academy_id, session_id, student_id, status)
-select x.academy_id, x.id, s.id, 'present' from sessions x, public.students s where s.full_name = 'Qzadulto Silva';
+insert into public.attendance (academy_id, session_id, student_id, status, recorded_by)
+select x.academy_id, x.id, s.id, 'present', '${OWNER}' from sessions x, public.students s where s.full_name = 'Qzadulto Silva';
 insert into public.student_notes (academy_id, student_id, body)
 select s.academy_id, s.id, x.body from public.students s, (values (E'=1+1\\nsegunda linha'), ('2026-02-31'), ('2026-02-31T99:00')) x (body)
-where s.full_name = 'Qzadulto Silva';`;
+where s.full_name = 'Qzadulto Silva';
+commit;`;
 
-/** Os textos de uma linha do banco, inclusive dentro de um jsonb, menos as cópias que a lista não repete. */
+/** Os textos de uma linha do banco, com o nome do campo, também dentro de um jsonb, menos o que a lista não repete. */
 function* texts(value, key = "") {
   if (key === "search_name" || key === "token_hash") return;
-  if (typeof value === "string") yield value;
+  if (typeof value === "string") yield { key, text: value };
   else if (value && typeof value === "object") {
     for (const [name, inner] of Object.entries(value)) yield* texts(inner, name);
   }
@@ -199,15 +246,43 @@ export function checkSubjectAccess(check, database) {
       union all select full_name, id from public.guardians where academy_id = '${ACADEMY}') x;`),
   );
   const kid = people["Qzmarca Menor"];
-  const mother = people["Qzmarca Mae"];
-  const rows = list("priv-a", "0001");
+  const uncle = people["Tio de Dois"];
+  const [
+    rows,
+    forMother,
+    forUncle,
+    adult,
+    brother,
+    imported,
+    removed,
+    back,
+    father,
+    trainer,
+    nephew,
+  ] = lists(
+    [
+      ...["0001", people["Qzmarca Mae"], uncle, people["Qzadulto Silva"]],
+      ...[people["Irmão Que Fica"], people["Qzveio Importado"], "5", people["Qzsaiu Importado"]],
+      ...["900", "901", "902"],
+    ].map((person) => ["priv-a", person]),
+  );
+  /** As linhas "Leia antes". */
+  const intro = (answer) =>
+    answer.filter((row) => row.assunto === "01. Leia antes").map((row) => row.o_que_esta_guardado);
+  const toRead = (answer) => answer.filter((row) => row.confira_antes_de_entregar);
 
   check(
     rows[0].o_que_esta_guardado.startsWith("Dados de Qzmarca Menor, matrícula 1, Academia Priv") &&
       rows[1].o_que_esta_guardado.startsWith(`Esta lista tem ${rows.length} linhas`) &&
       rows.at(-1).linha === rows.length &&
-      rows[2].o_que_esta_guardado.startsWith("É menor de idade"),
-    "as primeiras linhas dizem de quem é a lista, quantas linhas ela tem e quem pode pedir",
+      rows[2].o_que_esta_guardado.startsWith("É menor de idade") &&
+      adult[2].o_que_esta_guardado.startsWith("É maior de idade") &&
+      [rows, adult, imported].every((answer) =>
+        intro(answer)
+          .at(-1)
+          .startsWith(`Linhas para ler antes de entregar: ${toRead(answer).length}. `),
+      ),
+    "as primeiras linhas dizem de quem é a lista, quantas linhas ela tem, quem pode pedir e quantas é preciso ler",
   );
   check(
     [kid, kid.toUpperCase(), "1", "#0001"].every(
@@ -251,13 +326,14 @@ export function checkSubjectAccess(check, database) {
       .split("\n")
       .at(-1),
   );
-  const listed = new Set(rows.map((row) => `${row.onde_fica} ${row.codigo}`));
+  // A conta da mãe só sai na lista dela.
+  const answerFor = (tbl) => (/^auth\.|\.profiles$/.test(tbl) ? forMother : rows);
   const missing = erased.filter(({ tbl, rec }) => {
     // As cópias de um recado saem pelo texto, sem repetir o que é igual: a conferência dos textos, adiante, cobra.
     if (rec.entity === "announcements") return false;
     // O registro de acessos sai somado, com o código da conta.
     const id = tbl === "auth.audit_log_entries" ? rec.payload.actor_id : codeOf(rec);
-    return !listed.has(`${short(tbl)} ${id}`);
+    return !answerFor(tbl).some((row) => row.onde_fica === short(tbl) && row.codigo === id);
   });
   const tables = [...new Set(erased.map(({ tbl }) => short(tbl)))];
   for (const { tbl, rec } of missing.slice(0, 10))
@@ -293,20 +369,50 @@ export function checkSubjectAccess(check, database) {
     (!rec.student_id || rec.student_id === kid) &&
     ![rec.id, rec.entity_id].includes(NOTES[3]);
   const marked = before.filter(own).flatMap(({ tbl, rec }) => {
-    const lines = rows.filter((row) => row.onde_fica === short(tbl) && row.codigo === codeOf(rec));
-    const place = lines.length > 0 && tbl !== "public.audit_logs" ? everything(lines) : all;
+    const answer = answerFor(tbl);
+    const lines = answer.filter(
+      (row) => row.onde_fica === short(tbl) && row.codigo === codeOf(rec),
+    );
+    const place = lines.length > 0 && tbl !== "public.audit_logs" ? lines : answer;
     return [...texts(rec)]
-      .filter((text) => MARK.test(text))
-      .map((text) => ({ tbl, text, shown: place.includes(text) }));
+      .filter(({ text }) => MARK.test(text))
+      .map(({ key, text }) => ({
+        tbl,
+        key,
+        text,
+        lines: place.filter((row) => everything([row]).includes(text)),
+      }));
   });
-  const lost = marked.filter(({ shown }) => !shown);
+  const lost = marked.filter(({ lines }) => lines.length === 0);
   for (const { tbl, text } of lost.slice(0, 10)) console.error(`       falta em ${tbl}: ${text}`);
-  const values = ["07/03/2015", "21911110001", "21911110002", "203.0.113.7", "R$ 200,00"];
+  const values = ["07/03/2015", "21911110001", "21911110002", "R$ 200,00"];
   check(
     lost.length === 0 &&
       marked.length >= 100 &&
       [...values, "Situação: antes Ativo, depois Afastado"].every((text) => all.includes(text)),
     `os ${marked.length} textos que citam o menor ou a mãe aparecem inteiros, e as datas, os valores e o antes e depois também`,
+  );
+  // Todo texto digitado sai com o aviso, em cada linha onde aparece. Só o nome, o contato e o caminho da foto não são.
+  const typed = marked.filter(
+    ({ tbl, key }) =>
+      tbl.startsWith("public.") && !/^(full_name|student_name|email|photo_path)$/.test(key),
+  );
+  const fields = new Set(typed.map(({ tbl, key }) => `${short(tbl)}.${key}`));
+  const unwarned = typed.filter(({ lines }) =>
+    lines.some((row) => !/Texto livre|O nome aparece/.test(row.confira_antes_de_entregar)),
+  );
+  for (const { tbl, key, text } of unwarned.slice(0, 10))
+    console.error(`       sem aviso em ${tbl}.${key}: ${text}`);
+  check(
+    unwarned.length === 0 &&
+      fields.size >= 30 &&
+      fields.has("competition_entries.weight_division") &&
+      // Data, valor e opção fixa não são texto livre, nem num aviso.
+      like(/^Aviso: (Mensalidade vencida|Certificado pendente|Interessado .*); Situação: /).filter(
+        (row) => row.confira_antes_de_entregar === "",
+      ).length === 3 &&
+      toRead(imported).length === 0,
+    `os ${fields.size} campos de texto livre do cenário saem com o aviso, e quem não tem nenhum não tem nada para ler`,
   );
   check(
     all.includes("Texto antigo de um recado do Mural: Parabéns | QZMARCA MENOR na faixa nova") &&
@@ -318,6 +424,11 @@ export function checkSubjectAccess(check, database) {
     ["aula", "copa", "plano", "site", "mensagem", "o horário"].every((place) =>
       all.includes(`${place} daqui`),
     ) &&
+      // O que a academia já corrigiu só está no Histórico.
+      ["aula antiga", "copa antiga", "plano antigo", "site antigo"].every(
+        (place) => like(new RegExp(`^Texto antigo d.*Qzmarca Menor, ${place} daqui$`)).length === 1,
+      ) &&
+      like(/^Texto antigo /).length === 5 &&
       rows
         .filter((row) => row.assunto.startsWith("17."))
         .every((row) => /O nome aparece neste texto/.test(row.confira_antes_de_entregar)) &&
@@ -343,50 +454,132 @@ export function checkSubjectAccess(check, database) {
       /^Graduação: \d\d\/\d\d\/\d{4}; Versão do modelo:/,
       /^Aviso: Sem treinar; O que aconteceu: /,
     ].every((text) => like(text).length > 0) &&
-      rows.some((row) => /^Responsável: Avó Desvinculada[.;]/.test(row.confira_antes_de_entregar)),
+      rows.some((row) => row.confira_antes_de_entregar === "Responsável: Avó Desvinculada"),
     "no lugar dos códigos saem os nomes: turma, aula, faixa, plano, campeonato, mensalidade, aviso e responsável",
   );
-  const [imported, former, father] = lists([
-    ["priv-a", people["Qzveio Importado"]],
-    ["priv-a", people["Qzadulto Silva"]],
-    ["priv-a", "900"],
-  ]);
+  // O desconto em porcentagem não é dinheiro, e a hora é a da academia: no cenário, toda aula é ao meio-dia.
+  check(
+    /Valor do desconto: 10%(;|$)/m.test(everything(brother)) &&
+      everything(brother).includes("Valor do desconto: R$ 15,00") &&
+      rows
+        .filter((row) => row.onde_fica === "attendance")
+        .every(
+          (row) =>
+            / 12:00$/.test(row.quando) &&
+            /^Aula: Turma A, \S+ 12:00;/.test(row.o_que_esta_guardado),
+        ) &&
+      like(/^Aviso: Sem treinar; Situação: .*; Fechado em: \S+ 12:00;/).length === 1,
+    "o desconto sai em porcentagem ou em reais, e as horas, no fuso da academia",
+  );
+  // Só o primeiro e o último nome também contam, e a lista não promete que não há mais nada.
+  const about17 = (answer) => answer.filter((row) => row.assunto.startsWith("17."));
+  check(
+    about17(brother).length === 3 &&
+      ["Irmão Fica levou o ouro", "Irmão da Fica, a prata", "Irmão D’Fica"].every((text) =>
+        about17(brother).some((row) => row.o_que_esta_guardado.endsWith(text)),
+      ) &&
+      about17(brother).every((row) =>
+        row.confira_antes_de_entregar.startsWith(
+          "O nome aparece neste texto, só o primeiro e o último: confira",
+        ),
+      ) &&
+      about17(adult)[0].o_que_esta_guardado.startsWith("Nada achado com o nome inteiro"),
+    "o nome escrito só com o primeiro e o último é achado, e a parte vazia não diz que nada existe",
+  );
   const origin = (row) => row.o_que_esta_guardado.startsWith("O cadastro veio de uma planilha");
   check(
     imported.filter(origin).length === 1 && !rows.some(origin),
     "quem veio de uma planilha tem a origem do cadastro na lista",
   );
   check(
-    former.some(
+    adult.some(
       (row) =>
         row.onde_fica === "auth.users" &&
         row.confira_antes_de_entregar.startsWith("Conta que aceitou um convite e não está mais"),
     ),
     "a conta de quem perdeu o acesso ao portal também aparece, marcada para conferir",
   );
+
+  // A mesma pessoa em outra ficha: "Leia antes" diz com que número rodar de novo. O sobrinho, menor de idade, com o
+  // telefone do tio, não é o tio.
+  const goneCode = removed.find((row) => row.onde_fica === "guardians")?.codigo ?? "";
+  const TWIN =
+    /: (?:matrícula|responsável, código) ([\w-]+)( \(saiu ao desfazer uma importação\))?\. (Se o responsável também pediu os dados dele, r|R)ode de novo com ela( e confira se é a mesma pessoa)?\.$/;
+  const others = (answer) =>
+    intro(answer)
+      .filter((text) => text.startsWith("Há outra ficha "))
+      .map((text) => {
+        const [, id, gone, who, doubt] = TWIN.exec(text) ?? [];
+        return `${who?.length > 1 ? "do responsável " : ""}${id}${gone ? " saiu" : ""}${doubt ? " confira" : ""}`;
+      })
+      .join(", ");
   check(
-    like(/^A mesma conta é de um aluno daqui, matrícula 900: /).length === 1 &&
-      father.some(
-        (row) =>
-          row.o_que_esta_guardado.startsWith("A mesma conta é de um responsável daqui: ") &&
-          row.codigo === people["Professor Pai"],
-      ),
-    "quem é aluno e responsável com a mesma conta é avisado do outro cadastro, que sai em outra lista",
+    others(back) === `6 saiu confira, 5 saiu, do responsável ${goneCode} saiu confira` &&
+      others(removed) === `8, do responsável ${people["Qzsaiu Pai"]} confira`,
+    "quem foi importado, desfeito e importado de novo é avisado da outra ficha, com a matrícula dela",
+  );
+  check(
+    others(father) === people["Professor Pai"] &&
+      others(rows) === "do responsável 901 confira, do responsável 900" &&
+      others(trainer) === `${uncle} confira` &&
+      others(forUncle) === "901 confira" &&
+      others(nephew) === "",
+    "quem é aluno e responsável é avisado da outra ficha, pela conta ou só pelo telefone, com ou sem o 55",
   );
 
-  // O que é de outra pessoa está marcado na coluna de conferir, e nunca misturado com o dado.
+  // O nome da equipe tem coluna própria; o que é de outra pessoa está na de conferir, e nunca misturado com o dado.
   const cell = (find) => rows.find(find) ?? {};
   const staff = /priv\.dono\.a@|Mestre A/;
   check(
-    !rows.some((row) => staff.test(row.o_que_esta_guardado)) &&
-      cell((r) => r.onde_fica === "student_notes").confira_antes_de_entregar ===
-        "Anotação interna da equipe. Escrita por: priv.dono.a@beltflow.test. Texto livre: leia antes, pode citar outra pessoa" &&
-      cell((r) => r.onde_fica === "graduations").confira_antes_de_entregar.includes(
+    !rows.some((row) => staff.test(row.o_que_esta_guardado + row.confira_antes_de_entregar)) &&
+      cell((r) => r.onde_fica === "student_notes").quem_registrou ===
+        "Escrita por: priv.dono.a@beltflow.test" &&
+      cell((r) => r.onde_fica === "graduations").quem_registrou.includes(
         "Nome de quem aprovou: Mestre A",
       ) &&
-      about("Cadastrou um aluno.")[0]?.confira_antes_de_entregar ===
-        "Feito por: priv.dono.a@beltflow.test",
-    "o nome de quem escreveu, registrou ou aprovou sai só na coluna de conferir",
+      about("Cadastrou um aluno.")[0]?.quem_registrou === "Feito por: priv.dono.a@beltflow.test",
+    "o nome de quem escreveu, registrou ou aprovou sai só na coluna quem_registrou",
+  );
+  const OF_OTHERS =
+    /^(Dado deste responsável|Texto livre|Anotação interna|O nome aparece|Nome: |Responsável: |Outras assinaturas: |Mesmo telefone)/;
+  check(
+    toRead(rows).every((row) => OF_OTHERS.test(row.confira_antes_de_entregar)),
+    "a coluna de conferir só fala de dado de outra pessoa e de texto livre",
+  );
+  check(
+    about("Número: 2020-0001;")[0]?.confira_antes_de_entregar.startsWith(
+      "Outras assinaturas: Mestre Convidado",
+    ) && !all.includes("Presidente"),
+    "as outras assinaturas do certificado saem marcadas",
+  );
+  // O telefone do pai na ficha da criança: sem o aviso, ele iria para a mãe.
+  const phone = (answer, text) => answer.filter((row) => row.o_que_esta_guardado.includes(text));
+  check(
+    phone(back, "Telefone: 5521933330001").length === 2 &&
+      phone(back, "Telefone: 5521933330001").every(
+        (row) =>
+          row.confira_antes_de_entregar ===
+          "É também o contato de Qzsaiu Madrasta e Qzsaiu Pai: confira",
+      ) &&
+      about("Telefone: 21911110001").every((row) => row.confira_antes_de_entregar === ""),
+    "o contato do aluno que é também o de um responsável sai marcado, na ficha e no Histórico",
+  );
+  // As entradas, o aparelho e o IP são da pessoa, e não da academia: só na lista dela.
+  check(
+    rows
+      .filter((row) => /^auth\.|^profiles$/.test(row.onde_fica))
+      .every((row) => row.o_que_esta_guardado.startsWith("Tem conta de acesso. ")) &&
+      !/203\.0\.113\.7|Navegador da Qzmarca/.test(all) &&
+      like(/^Tem conta de acesso\. .* só saem na lista do próprio responsável/).length === 2 &&
+      [
+        "auth.sessions",
+        "auth.audit_log_entries",
+        "auth.users",
+        "auth.identities",
+        "profiles",
+      ].every((name) => forMother.some((row) => row.onde_fica === name)) &&
+      ["203.0.113.7", "Navegador da Qzmarca"].every((text) => everything(forMother).includes(text)),
+    "as entradas, o aparelho e o IP do responsável só saem na lista dele",
   );
   check(
     rows
@@ -400,18 +593,19 @@ export function checkSubjectAccess(check, database) {
     "cada responsável sai separado e marcado, e de quem já foi responsável sai só o nome",
   );
   check(
-    about("qzmarca pergunta o horário")[0]?.confira_antes_de_entregar.includes(
-      "Mesmo telefone ou e-mail",
+    [
+      about("qzmarca pergunta o horário"),
+      phone(adult, "Mensagem: pelo telefone com o 55;"),
+      phone(adult, "Mensagem: pelo e-mail;"),
+    ].every(
+      (lines) =>
+        lines.length === 1 &&
+        lines[0].confira_antes_de_entregar.includes("Mesmo telefone ou e-mail"),
     ),
-    "o interessado com o mesmo telefone aparece, marcado para conferir",
+    "o interessado com o mesmo telefone, com ou sem o 55, ou só com o mesmo e-mail aparece, marcado para conferir",
   );
 
   // O responsável por si mesmo: só ele, e cada filho só pelo nome, marcado.
-  const [forMother, forUncle, removed] = lists([
-    ["priv-a", mother],
-    ["priv-a", people["Tio de Dois"]],
-    ["priv-a", "5"],
-  ]);
   check(
     !/Qzmarca Menor|Professor Pai|Tio de Dois|07\/03\/2015/.test(
       everything(forMother.filter((row) => !row.confira_antes_de_entregar)),
@@ -425,17 +619,29 @@ export function checkSubjectAccess(check, database) {
         .join() === "Aluno: Irmão Que Fica,Aluno: Qzmarca Menor",
     "o pedido do responsável por si mesmo traz os dados dele, e do aluno só o nome",
   );
-  const found = run(fill(lookup, "priv-a", "").replaceAll("TROQUE-PELO-NOME", "avo desvinculada"));
+  // O responsável que saiu numa importação desfeita: o código está na lista do filho e na busca pelo nome.
+  const found = (name) =>
+    run(fill(lookup, "priv-a", "").replaceAll("TROQUE-PELO-NOME", name)).split("\n");
   check(
-    found.startsWith(`${people["Avó Desvinculada"]}|Avó Desvinculada|`),
-    "o código do responsável sem aluno se acha pelo nome",
+    found("avo desvinculada")[0].startsWith(`${people["Avó Desvinculada"]}|Avó Desvinculada|`) &&
+      found("qzsaiu pai").some(
+        (line) => line === `${goneCode}|Qzsaiu Pai|qzsaiu.pai@beltflow.test||saiu`,
+      ),
+    "o código do responsável sem aluno se acha pelo nome, também o de quem saiu",
   );
+  const gone = "A ficha não existe mais: saiu quando a academia desfez uma importação";
+  const forGone = list("priv-a", goneCode);
   check(
     removed[0].o_que_esta_guardado.startsWith("Dados de Qzsaiu Importado, matrícula 5") &&
+      forGone[0].o_que_esta_guardado.startsWith("Dados de Qzsaiu Pai, responsável") &&
+      [removed, forGone].every((answer) => intro(answer).some((text) => text.startsWith(gone))) &&
       ["01/02/2016", "qzsaiu.pai@beltflow.test", "Apagou a ficha do aluno"].every((text) =>
         everything(removed).includes(text),
+      ) &&
+      everything(forGone).includes(
+        "Apagou um responsável. Nome: Qzsaiu Pai; E-mail: qzsaiu.pai@beltflow.test",
       ),
-    "quem saiu ao desfazer uma importação também tem resposta, pela cópia do Histórico",
+    "quem saiu ao desfazer uma importação, aluno ou responsável, também tem resposta, pela cópia do Histórico",
   );
 
   // As outras pessoas das academias que têm responsáveis, uma por uma. Na lista do aluno só cabem ele e os responsáveis
@@ -498,6 +704,12 @@ export function checkSubjectAccess(check, database) {
     leaks.length === 0 && answers.length >= 60 && answers.every((answer) => answer.length > 10),
     `nas listas de ${answers.length} pessoas, nenhuma mostra outro aluno, outro responsável nem outra academia`,
   );
+  const hashes = before.map(({ rec }) => rec.token_hash).filter(Boolean);
+  const everyAnswer = everything(answers.flat());
+  check(
+    hashes.length >= 4 && !hashes.some((hash) => everyAnswer.includes(hash)),
+    "o código dos convites não está em nenhuma lista",
+  );
 
   // Cabe no painel, que corta a consulta em 60 segundos, e na planilha, que aceita 32.767 letras por célula e leria
   // como fórmula o que começa com um sinal. O painel escreve "null" onde o banco devolve nulo.
@@ -514,10 +726,11 @@ export function checkSubjectAccess(check, database) {
       long.some((row) => row.o_que_esta_guardado === `Observação: ${note}`),
     ) &&
       long.length > 3000 &&
+      toRead(long).length < 30 &&
       seconds < 20 &&
       megabytes < 5 &&
       [...long, ...rows, ...forMother].flatMap(Object.values).every(fits),
-    `cinco anos de treino cabem no painel e na planilha: ${long.length} linhas, ${megabytes.toFixed(1)} MB, ${seconds.toFixed(1)} s`,
+    `cinco anos de treino cabem no painel e na planilha: ${long.length} linhas, ${toRead(long).length} para ler, ${megabytes.toFixed(1)} MB, ${seconds.toFixed(1)} s`,
   );
 
   // Depois da exclusão, a mesma lista não traz mais a pessoa: só o caminho da foto, que sai no painel.

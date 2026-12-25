@@ -780,10 +780,10 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | # | Decisão | Por quê |
 |---|---|---|
 | L1 | Quem opera o banco tira a lista, a pedido da academia (`supabase/production/06_subject_access.sql`). Sem botão no app | É raro, e os termos do portal já prometem. O botão para o dono fica para depois |
-| L2 | A lista traz **tudo**, inclusive as observações da equipe, o histórico e o registro de acessos, e marca o que é de outra pessoa. Quem tira, antes de entregar, é a academia | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram |
+| L2 | A lista traz **tudo**, inclusive as observações da equipe e o histórico, e marca o que é de outra pessoa e o texto livre. Quem tira, antes de entregar, é a academia. **Uma exceção:** as entradas, o aparelho e o endereço de internet (IP) do responsável não saem na lista do aluno, só na dele | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram. As entradas são da pessoa, e não da academia. **Custo:** quem pede os do filho e os próprios recebe duas listas, e a dele ainda passa pela academia. O advogado diz quem responde por esse dado: ela ou a BeltFlow |
 | L3 | De quem já foi responsável sai só o nome. Os dados dele são de outro pedido | É outra pessoa |
-| L4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir | O banco não liga esse pedido à ficha. **Custo:** pode ser outra pessoa da família |
-| L5 | A lista vai para a academia pela pasta do Google Drive do cadastro inicial, e sai do computador e da pasta depois da entrega | É a pasta que só os dois abrem. **Custo:** o Drive ganha mais um uso, que o inventário já diz |
+| L4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir. Se a pessoa pode ter outra ficha (a de uma importação desfeita, ou a de responsável), a lista não junta: diz com que número rodar de novo | O banco não liga uma coisa à outra. **Custo:** pode ser outra pessoa da família |
+| L5 | A lista vai para a academia por uma pasta **nova** do Google Drive, Restrita e só com o e-mail do dono. A pasta é apagada depois da entrega, e a lista sai também do computador | A pasta do cadastro inicial é apagada antes de o portal abrir. **Custo:** o Drive ganha mais um uso, que o termo do piloto e o inventário já dizem |
 | L6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
 
 ## WhatsApp automático: em stand-by (24/12/2026)
