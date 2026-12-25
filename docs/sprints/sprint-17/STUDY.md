@@ -28,6 +28,9 @@
 17. Vigia de graça (operação): o caminho novo responde à recusa de 24/12, mas cria um repositório público e pede o "pode". Ver na semana da subida.
 18. Avisar antes que um dia não tem treino (uso): é um feriado nas oito semanas, o Mural já avisa, e pede migration.
 19. Página inicial para o dono interessado (negócio): só quando for vender. Pede o canal e o texto dele.
+19a. "Salvo" fora da tela nos formulários compridos (uso), achado ao fechar a Sprint 16: em Configurações, no iPhone, a confirmação nasce no alto, longe do botão. `FormMessage` só leva o foco nos erros, e uns 30 formulários a usam: é uma decisão sobre a peça, e não um remendo por tela.
+19b. Lista de academias da Plataforma (operação): corta em 1.000, o limite da API. Só importa com muitos clientes.
+19c. Convite aceito no mesmo instante em que alguém desfaz a conferência (uso): a conta pode ser desligada. Raro; fechar pede mudar a função do banco.
 
 **Recusados agora**
 20. App no endereço da BeltFlow em 05/02 (negócio): depende do domínio, que está fora da regra. Mas pede uma resposta dele até 04/01, por isso está nas perguntas.

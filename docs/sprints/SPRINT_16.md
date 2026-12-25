@@ -1,6 +1,6 @@
 # Sprint 16 — Do cadastro ao portal
 
-> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G11, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
+> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G12, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
 
 ## O que entrou
 - **Chamada sem sinal.** O professor continua marcando sem internet. Quando a tela volta a falar com o banco, o que ficou parado sai sozinho. **Trava:** só sai sozinha a marcação de um aluno que ninguém mudou nesse meio tempo; nos outros, vale o que está no sistema, e a linha pergunta. "Fechar chamada" salva antes o que falta.
@@ -9,6 +9,7 @@
 - **Planilha com uma coluna só de e-mail,** a forma mais comum: a prévia pergunta se o e-mail das crianças é do responsável. Sem isso, ele ficava na ficha da criança, e ninguém da família poderia ser convidado. A resposta vale para todos os filhos dele, e a linha de quem tem 13 anos ou mais pede para conferir.
 - **O resultado da importação mostra o que o banco gravou,** também quando alguém mexe no cadastro com a prévia aberta.
 - **Convidar para o portal**, em Alunos: um cartão por pessoa, por turma, em **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Primeiro confere o vínculo, depois cria o convite, e o WhatsApp abre com o texto pronto. Conferiu a pessoa errada? Dá para desfazer. A Visão geral avisa quando alguém entrou e espera a conferência.
+- **Formulários com internet lenta:** os campos de dinheiro param enquanto o envio está no ar, a resposta sempre recebe o foco de quem só espera, e o modelo do certificado pergunta antes de sair com mudança não salva.
 - **Papéis do piloto:** guias do mestre e do professor, roteiro do cadastro, treinamento, calendário, planilha fictícia nova e o inventário de dados com os anexos 2 e 3 do advogado.
 
 ## Regras

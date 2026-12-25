@@ -35,6 +35,7 @@
 | 25 | **E-mail de alguém da equipe na ficha de um aluno:** avisa e deixa (G9) | O mestre que é pai pode estar certo |
 | 26 | **A mensagem do convite diz o que a pessoa vai ver** no portal: frequência, graduação e mensalidades (G10) | Quem nunca ouviu falar do BeltFlow podia achar que era golpe |
 | 27 | **"Conferiu por engano? Desfazer"**, enquanto a pessoa não entrou (G11) | Um toque errado ligava a criança a quem não devia |
+| 36 | **Campos de dinheiro param enquanto a tela salva,** e o modelo do certificado pergunta antes de sair com mudança não salva (G12) | Com internet lenta, o valor corrigido na espera voltava ao antigo sem avisar |
 
 ## Como os dados reais são cuidados
 
