@@ -659,6 +659,23 @@ describe("formulário de anulação", () => {
     expect(notice).toContain("ligue o aluno de novo a partir de 01/12/2026.");
   });
 
+  // Os botões têm o mesmo nome na tela: é a confirmação que diz de qual plano é.
+  it("dois planos anteriores: cada confirmação é a do plano dela", () => {
+    opened.inline = true;
+    const history = [
+      past({ id: "newer", planName: "Livre", startsOn: "2026-12-01", endsOn: "2026-12-05" }),
+      past({ id: "older" }),
+    ];
+    const html = render({ current: plan({ startsOn: "2026-12-06" }), history });
+    for (const [name, start] of [
+      ["Livre", "01/12/2026"],
+      ["Kids", "01/03/2026"],
+    ] as const)
+      expect(noticeOf(formOf(html, `Anular ligação: ${name}`))).toMatch(
+        new RegExp(`^Anular desfaz a ligação com o plano ${name} desde o início, em ${start}\\.`),
+      );
+  });
+
   it("plano anterior, com um atual: o atual não muda", () => {
     opened.inline = true;
     const html = render({ current: plan(), history: [past()] });
