@@ -205,6 +205,64 @@ export function planExit(
   return plan.endsOn === null ? "end" : "correct";
 }
 
+/** Uma ligação do aluno, só com o que diz de que meses ainda sai mensalidade. */
+export type BillingLink = {
+  startsOn: string;
+  endsOn: string | null;
+  /** Gera mensalidade: não é bolsa, e o desconto não zera. */
+  charges: boolean;
+  /** Os meses desta ligação com a mensalidade cancelada. */
+  cancelled: readonly string[];
+};
+
+/** Um passo na ficha: o botão, no plano aberto ou em Planos anteriores, e até que dia ir. */
+export type PlanStep = { exit: PlanExit; ended: boolean; until: string | null };
+
+/**
+ * Os passos que tiram `month` e os meses seguintes da conta, na ordem em que a ficha os aceita: da última
+ * ligação para trás, porque o último dia de um plano só se corrige sem outro depois dele. `links`: as não
+ * anuladas, da mais antiga à mais nova.
+ */
+export function planSteps(
+  links: readonly { startsOn: string; endsOn: string | null }[],
+  month: string,
+): PlanStep[] {
+  const steps: PlanStep[] = [];
+  for (const link of links.toReversed()) {
+    if (link.endsOn !== null && link.endsOn < month) break;
+    const exit = planExit(link, month);
+    const until = exit === "void" ? null : addDaysIso(month, -1);
+    steps.push({ exit, ended: link.endsOn !== null, until });
+    if (exit !== "void") break;
+  }
+  return steps;
+}
+
+/**
+ * O primeiro mês, de `from` em diante, de que ainda sai mensalidade, pela regra de previewGeneration: cada
+ * mês é da ligação que começou primeiro, e o que já saiu (`billed`) ou foi cancelado nela não sai de novo.
+ * `links` como em planSteps. null: nenhum.
+ */
+export function nextDueMonth(
+  links: readonly BillingLink[],
+  billed: readonly string[],
+  from: string,
+): string | null {
+  let month = from;
+  for (const { startsOn, endsOn, charges, cancelled } of links) {
+    const start = competenceOf(startsOn);
+    const end = endsOn && competenceOf(endsOn);
+    if (month < start) month = start;
+    while (charges && (end === null || month <= end)) {
+      if (!billed.includes(month) && !cancelled.includes(month)) return month;
+      month = addMonths(month, 1);
+    }
+    if (end === null) return null;
+    if (month <= end) month = addMonths(end, 1);
+  }
+  return null;
+}
+
 /**
  * Quem não está treinando e entra em `toCreate`. `endsOn` e `exit` são da última ligação dele, por onde a
  * ficha começa: numa troca de plano, o que cobra o mês só se corrige depois de anular o novo. "ahead": já
@@ -259,6 +317,10 @@ export function hasLeft(status: StudentStatus): boolean {
 
 /** Quem parou de treinar, por um tempo ou de vez. O plano não para junto (D-S15-2). */
 export const AWAY_STATUSES = ["on_leave", "inactive", "cancelled"] as const;
+
+export function isAway(status: StudentStatus): boolean {
+  return (AWAY_STATUSES as readonly StudentStatus[]).includes(status);
+}
 
 /** As quantidades somadas por dia, do primeiro ao último. */
 function byDueDate(dates: readonly GenerationDueDate[]): GenerationDueDate[] {

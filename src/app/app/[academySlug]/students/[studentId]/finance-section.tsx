@@ -6,6 +6,7 @@ import { WritableOnly } from "@/components/app/academy-read-only";
 import { InvoiceStatusBadge } from "@/components/finance/invoices/invoice-status-badge";
 import { CorrectLastDay } from "@/components/finance/student/correct-last-day";
 import { RecordPayment, ReversePayment } from "@/components/finance/student/payment-controls";
+import { PlanNotice } from "@/components/finance/student/plan-notice";
 import { SubscriptionControls } from "@/components/finance/student/subscription-controls";
 import {
   canSubscribeStudent,
@@ -29,7 +30,7 @@ import {
   type StudentSubscription,
   STUDENT_INVOICES_LIMIT,
 } from "@/lib/data/finance";
-import { formatCompetence, hasLeft, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
+import { formatCompetence, isAway, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { formatDateBR, formatDateTimeBR } from "@/lib/students/domain";
@@ -313,11 +314,17 @@ export function FinanceSection({
   const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
   // O afastado, e quem saiu com o plano já encerrado, só quando ainda há o que cobrar.
   const stop = planStop(finance);
-  const away = finance.studentStatus === "on_leave" || hasLeft(finance.studentStatus);
   const warning =
-    stop && (finance.inactiveWithOpenSubscription || (away && stop.charges))
+    stop &&
+    (finance.inactiveWithOpenSubscription || (isAway(finance.studentStatus) && stop.charges))
       ? openPlanWarning(finance.studentStatus, finance.studentArchived, stop, canManage)
       : null;
+  const ending = current
+    ? null
+    : endingPlanText(finance, stop, {
+        warned: warning !== null,
+        canCorrect: canManage && lastDay !== null,
+      });
 
   return (
     <div className="grid gap-5">
@@ -326,7 +333,10 @@ export function FinanceSection({
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             {warning.fact}
-            <WritableOnly> {warning.next}</WritableOnly>
+            <WritableOnly>
+              {" "}
+              <PlanNotice slug={slug} text={warning.next} />
+            </WritableOnly>
           </p>
         </div>
       ) : null}
@@ -356,14 +366,10 @@ export function FinanceSection({
         <h3 className="text-base">Plano atual</h3>
         {current ? (
           <CurrentPlan plan={current} today={today} />
-        ) : lastEnded && lastEnded.endsOn >= today ? (
+        ) : ending ? (
           <p className="flex items-start gap-2 text-sm wrap-anywhere">
             <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {endingPlanText(lastEnded, {
-              today,
-              archived: finance.studentArchived,
-              canCorrect: canManage && lastDay !== null,
-            })}
+            {ending}
           </p>
         ) : (
           <p className="text-muted-foreground flex items-start gap-2 text-sm">
