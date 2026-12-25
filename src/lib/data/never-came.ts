@@ -31,13 +31,16 @@ const NEVER_CAME_ERROR = "Falha ao carregar os alunos que ainda não vieram.";
 export async function listNeverCame(academyId: string, today: string): Promise<NeverCameStudent[]> {
   if (!isUuid(academyId)) return [];
   const supabase = await createClient();
+  // Sem { count: "exact" }, ao contrário das outras leituras em páginas. A contagem é outra consulta: na academia que
+  // acabou de entrar, e que a estatística do Postgres ainda não conhece, ela cruzava cada aluno com todas as faltas e
+  // aulas, passava dos 8 s do banco, e a lista não carregava. Sem o total, a leitura acaba na primeira página com
+  // menos de PAGE_ROWS linhas.
   const rows = await fetchAllRows(
     (from, to) =>
       supabase
         .from("students")
         .select(
           "id, full_name, class_enrollments!inner(classes!inner(id, name)), presence:attendance(session_id, class_sessions!inner(id)), absence:attendance!inner(class_sessions!inner(session_date))",
-          { count: "exact" },
         )
         .eq("academy_id", academyId)
         .eq("status", "active")
