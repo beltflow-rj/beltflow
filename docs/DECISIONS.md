@@ -776,6 +776,16 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | D-S16-4 | Não guardar marcações no celular depois de fechar o app | Deixaria dado de aluno no aparelho. Rever com a resposta do mestre sobre a internet no tatame |
 | D-S16-5 | Frequência de antes: quem só sabe alunos por aula divide pelos matriculados na turma | É a conta que o BeltFlow faz. **Troca** o que a Sprint 12 mandava, que era deixar vazio |
 
+## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| V1 | Quem opera o banco tira a lista, a pedido da academia (`supabase/production/06_subject_access.sql`). Sem botão no app | É raro, e os termos do portal já prometem. O botão para o dono fica para depois |
+| V2 | A lista traz **tudo**, inclusive as observações da equipe, o histórico e o registro de acessos, e marca o que é de outra pessoa. Quem tira, antes de entregar, é a academia | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram |
+| V3 | De quem já foi responsável sai só o nome. Os dados dele são de outro pedido | É outra pessoa |
+| V4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir | O banco não liga esse pedido à ficha. **Custo:** pode ser outra pessoa da família |
+| V5 | A lista vai para a academia pela pasta do Google Drive do cadastro inicial, e sai do computador e da pasta depois da entrega | É a pasta que só os dois abrem. **Custo:** o Drive ganha mais um uso, que o inventário já diz |
+| V6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
+
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
 

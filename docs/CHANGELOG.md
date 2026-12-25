@@ -9,6 +9,14 @@
 - **Falha ao salvar deixa rastro:** o log do servidor guarda o código do erro do banco, sem nenhum dado da pessoa. Antes, só a frase genérica aparecia na tela, e não havia como investigar.
 - **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
 
+## Não lançado — Quem pede para ver os próprios dados
+> 25/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 8. Sem mudança no app e sem migration.
+### Adicionado
+- **`supabase/production/06_subject_access.sql`:** com a matrícula do aluno, lista por assunto tudo o que o banco guarda dele e dos responsáveis, pronto para baixar no SQL Editor. Com o código do responsável, só o dele. Só lê, e marca o que é de outra pessoa. Os termos do portal prometiam, e só existia o roteiro para apagar.
+- **Tabela nova com dado do aluno que fique fora da lista para o CI** (`tests/unit/subject-access.test.ts`).
+### Mudou
+- **`npm run db:verify-production`** confere tudo numa cópia descartável do banco. Só os agendamentos continuam no banco local. Antes, a conferência travava por instantes o banco que os outros testes usam.
+
 ## Não lançado — Conferência da cópia da nuvem
 > 24/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 1. Sem mudança no app.
 ### Corrigido
