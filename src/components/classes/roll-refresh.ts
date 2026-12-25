@@ -43,6 +43,8 @@ export const ROLL_JUMP_MS = 1_000;
 export const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
 /** Um lugar na tela (DOMRect). */
 type Spot = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+const holds = (spot: Spot | undefined, x: number, y: number) =>
+  spot !== undefined && x >= spot.left && x <= spot.right && y >= spot.top && y <= spot.bottom;
 /** Onde está agora cada um desses botões. */
 export function markSpots(): Map<Element, Spot> {
   const buttons = [...document.querySelectorAll(MARK_BUTTONS)];
@@ -112,14 +114,14 @@ export function listTouches() {
     },
     /**
      * O toque neste ponto já vinha a caminho de outra coisa quando elas andaram? Não, se o ponto já era deste
-     * botão: o toque é dele mesmo.
+     * botão: o toque é dele mesmo. `button` nulo: ele caiu fora dos botões, e vinha para um se o ponto era de um.
      */
-    strays(button: Element, x: number, y: number): boolean {
+    strays(button: Element | null, x: number, y: number): boolean {
       return jumps.some(({ at, before }) => {
         const since = (pressed >= at ? pressed : performance.now()) - at;
         if (since >= ROLL_JUMP_MS) return false;
-        const spot = before.get(button);
-        return !spot || x < spot.left || x > spot.right || y < spot.top || y > spot.bottom;
+        if (button) return !holds(before.get(button), x, y);
+        return [...before.values()].some((spot) => holds(spot, x, y));
       });
     },
     /** Espera a lista parar. */

@@ -352,6 +352,10 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.strays(bia!, 50, 400)).toBe(true);
     expect(touches.strays(aline!, 50, 260)).toBe(true);
     expect(touches.strays(ana!, 50, 130)).toBe(false);
+    // Caiu fora dos botões, e o lugar era o da Bia: a pessoa precisa saber que não marcou.
+    expect(touches.strays(null, 50, 260)).toBe(true);
+    // Ali nunca houve botão: é um toque qualquer na tela.
+    expect(touches.strays(null, 50, 200)).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(touches.strays(bia!, 50, 400)).toBe(false);
   });
