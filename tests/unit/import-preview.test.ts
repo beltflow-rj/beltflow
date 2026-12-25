@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +11,7 @@ import {
 import type { ImportPreviewData } from "@/features/students/import-actions";
 import { translateDbError } from "@/lib/errors";
 import { parseCsv } from "@/lib/import/csv";
-import type { KnownGuardian } from "@/lib/import/guardians";
+import { type KnownGuardian, withEmailOnGuardian } from "@/lib/import/guardians";
 import { applyLinks, type ImportLinks, sheetNames } from "@/lib/import/links";
 import {
   annotateDuplicates,
@@ -25,8 +25,8 @@ import {
 // Revisão antes do piloto (C1 e C2): a última etapa da importação como a pessoa a vê. O aviso das linhas
 // sem data de matrícula fica acima da lista, e a data no futuro aparece junto com os outros problemas.
 // Sprint 10d: a turma, o plano e o vencimento de cada um, o que é completado e o que fazer depois.
-// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno, e o de alguém da equipe; a bolsa na coluna do
-// plano e o filtro "Com aviso", que lista o que pede algo da pessoa.
+// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno; o da mãe na linha da criança, o de alguém da
+// equipe, a bolsa na coluna do plano e o filtro "Com aviso", que lista o que pede algo da pessoa.
 
 const TODAY = "2026-12-22";
 
@@ -44,12 +44,15 @@ function previewOf(
   const table = parseCsv(csv);
   const mapping = autoMapColumns(table.headers);
   const { rows: sheetRows, names, lines, exampleLine } = prepareImportRows(table, mapping);
-  const rows = applyLinks(
+  const linkedRows = applyLinks(
     sheetRows,
     names,
     links?.classes?.answers ?? [],
     links?.plans?.answers ?? [],
   );
+  const rows = extra.childEmailsMoved
+    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
+    : linkedRows;
   const preview = annotateDuplicates(
     rows,
     results.map(([outcome, errorKey, gains], index) => ({
@@ -78,6 +81,7 @@ function previewOf(
     links,
     plansFrom: preview.some((r) => r.planLinked) ? "2027-01-01" : null,
     unused: [],
+    childEmailsMoved: false,
     knownGuardians: known,
     knownStudents: [],
     team: [],
@@ -87,14 +91,16 @@ function previewOf(
   };
 }
 
-const render = (data: ImportPreviewData) =>
+const render = (data: ImportPreviewData, props: Partial<ComponentProps<typeof PreviewStep>> = {}) =>
   renderToStaticMarkup(
     createElement(PreviewStep, {
       data,
       commitError: null,
       committing: false,
+      onChildEmails: () => {},
       onCommit: () => {},
       onBack: () => {},
+      ...props,
     }),
   );
 
@@ -1043,6 +1049,109 @@ describe("e-mail repetido na planilha", () => {
     );
     expect(junior).toContain("na ficha de Bruno Lima Jr.<");
     expect(junior).not.toContain("Jr..");
+  });
+
+  // Uso do app (email-da-mae-na-linha-da-crianca).
+  describe("o e-mail da mãe na linha da criança", () => {
+    const child = (name: string, guardian = "Rosa Areiúna", email = "mae@exemplo.test") =>
+      `${name};10/05/2018;${email};01/02/2024;${guardian};Mãe;(20) 99999-3010;`;
+    const FAMILY = [child("Lia"), child("Téo"), child("Ian")];
+    const family = (extra: Partial<ImportPreviewData> = {}, lines = FAMILY) =>
+      previewOf(
+        [COLUMNS, ...lines].join("\n"),
+        lines.map(() => ["create"]),
+        TODAY,
+        null,
+        [],
+        extra,
+      );
+    /** A caixa da pergunta, com o que vem escrito nela. */
+    const question = (html: string) => {
+      const start = html.indexOf("data-import-child-emails");
+      if (start < 0) return null;
+      const box = html
+        .slice(html.lastIndexOf("<", start))
+        .split(/<p role="note"|<div role="note"/)[0]!;
+      const input = /<input type="checkbox"[^>]*>/.exec(box)![0];
+      return { text: text(box), checked: input.includes("checked"), input };
+    };
+
+    it("pergunta uma vez no alto, antes dos avisos, com a caixa desmarcada; a linha diz o que acontece", () => {
+      const html = render(family({}, [...FAMILY, LIA, DAVI]));
+      const asked = question(html)!;
+      expect(asked.text).toContain(
+        "Em 3 crianças, o e-mail está na coluna do aluno, e o responsável está sem e-mail. O e-mail é do responsável: usar na ficha dele",
+      );
+      expect(asked.checked).toBe(false);
+      expect(html.split("data-import-child-emails")).toHaveLength(2);
+      expect(repeated(html)).not.toBeNull();
+      expect(html.indexOf("data-import-child-emails")).toBeLessThan(
+        html.indexOf("data-import-repeated-emails"),
+      );
+      expect(rowText(html, 2)).toContain("E-mail: mae@exemplo.test");
+      expect(marks(html, 2)).toEqual([
+        "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal. Se é dele, marque a caixa no alto.",
+      ]);
+      expect(filters(html)["Com aviso"]).toBe(4);
+    });
+
+    it("marcada: a pergunta continua, e as linhas mostram o e-mail no responsável", () => {
+      const html = render(family({ childEmailsMoved: true }));
+      const asked = question(html)!;
+      expect(asked.checked).toBe(true);
+      expect(asked.text).toContain("Em 3 crianças, o e-mail está na coluna do aluno");
+      // Em que passo a escolha fica quando o arquivo muda.
+      expect(asked.text).toContain("Se trocar a planilha, a pergunta volta, desmarcada.");
+      expect(rowText(html, 2)).not.toContain("E-mail:");
+      expect(rowText(html, 2)).toContain(
+        "Responsável: Rosa Areiúna (mãe), (20) 99999-3010, mae@exemplo.test",
+      );
+      expect(marks(html, 2)).toEqual([]);
+      expect(filters(html)["Com aviso"]).toBeUndefined();
+    });
+
+    it("marcada com duas mães no mesmo e-mail: o aviso de e-mail repetido vale para o resultado", () => {
+      const lines = [child("Lia"), child("Caio", "Joana Reis")];
+      expect(repeated(render(family({}, lines)))).toBeNull();
+      expect(repeated(render(family({ childEmailsMoved: true }, lines)))!.items).toEqual([
+        "mae@exemplo.test : fica Rosa Areiúna (linha 2), e não entra Joana Reis (linha 3).",
+      ]);
+    });
+
+    it("uma criança só, no singular; nenhuma, sem pergunta", () => {
+      expect(question(render(family({}, [child("Lia")])))!.text).toContain(
+        "Em 1 criança, o e-mail está na coluna do aluno, e o responsável está sem e-mail.",
+      );
+      expect(question(render(family({}, [adult("Rui"), LIA])))).toBeNull();
+      // Quem já está cadastrado não muda: a mesma planilha enviada de novo não pergunta nada.
+      expect(
+        question(
+          render(
+            previewOf([COLUMNS, ...FAMILY].join("\n"), [
+              ["duplicate"],
+              ["completed"],
+              ["duplicate"],
+            ]),
+          ),
+        ),
+      ).toBeNull();
+    });
+
+    it("com a prévia nova a caminho, a caixa já aparece como ficou e nada é gravado", () => {
+      const html = render(family(), { checking: true });
+      expect(question(html)).toMatchObject({ checked: true });
+      expect(question(html)!.input).toContain('aria-disabled="true"');
+      expect(question(html)!.text).toContain("Conferindo a planilha de novo…");
+      const submit = (screen: string) => /<button[^>]*type="submit"[^>]*>/.exec(screen)![0];
+      expect(submit(html)).toContain('disabled=""');
+      expect(submit(render(family()))).not.toContain('disabled=""');
+    });
+
+    it("o pedido que falha diz por quê ao lado da caixa, que volta a como estava", () => {
+      const html = render(family(), { error: { status: "error", message: "Tente de novo." } });
+      expect(question(html)).toMatchObject({ checked: false });
+      expect(question(html)!.text).toContain("Tente de novo.");
+    });
   });
 });
 

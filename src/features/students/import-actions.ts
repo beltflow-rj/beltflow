@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
+  childEmailsMoved,
   csvErrorMessage,
   IMPORT_CLASS_INVALID,
   IMPORT_FILE_AND_NOTICE_REQUIRED,
@@ -63,6 +64,7 @@ import {
   sheetEmails,
   studentsOutsideSheet,
   type TeamEmail,
+  withEmailOnGuardian,
 } from "@/lib/import/guardians";
 import {
   applyLinks,
@@ -110,7 +112,8 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 // administrador ela nem é lida, e um plano mandado à força é recusado aqui e no banco.
 //
 // Sprint 16: a prévia também lê quem na academia já usa um e-mail da planilha (responsável, aluno adulto
-// e equipe). Sem essa leitura não há prévia: ela mostraria um responsável que não vai para a ficha.
+// e equipe). Sem essa leitura não há prévia: ela mostraria um responsável que não vai para a ficha. E, quando
+// a pessoa diz que o e-mail na linha da criança é do responsável, as linhas são refeitas aqui, antes do banco.
 //
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
@@ -121,6 +124,8 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 //                                     Turma ou plano na planilha → data.step = "links": a tela manda
 //                                     tudo de novo com IMPORT_LINKS_FIELD, IMPORT_BILLING_FIELD e
 //                                     IMPORT_LINKS_DONE_FIELD, e só então vem a prévia.
+//                                     A caixa da prévia (IMPORT_CHILD_EMAILS_FIELD) manda tudo de novo
+//                                     também, com a ligação e as respostas que estavam na tela.
 //   commitStudentImportAction(slug)   IMPORT_ROWS_FIELD = JSON.stringify(data.rows) da prévia +
 //                                     IMPORT_PLANS_FROM_FIELD (data.plansFrom, se houver) +
 //                                     IMPORT_NOTICE_FIELD. data.preview traz o resultado gravado.
@@ -154,6 +159,8 @@ export type ImportPreviewData = {
   plansFrom: string | null;
   /** As colunas da planilha que não entram em lugar nenhum (na prévia). */
   unused: string[];
+  /** O e-mail na linha da criança é do responsável, e as linhas já o trazem na ficha dele. */
+  childEmailsMoved: boolean;
   // Quem na academia já usa um e-mail da planilha (importEmails): os responsáveis, os alunos adultos que
   // ela não traz e a equipe.
   knownGuardians: KnownGuardian[];
@@ -269,6 +276,8 @@ export async function previewStudentImportAction(
     links: null as ImportLinks | null,
     plansFrom: null as string | null,
     unused: [] as string[],
+    // A resposta é da planilha que estava na tela: um arquivo novo começa sem ela.
+    childEmailsMoved: !read.fromFile && childEmailsMoved(formData),
     knownGuardians: [] as KnownGuardian[],
     knownStudents: [] as KnownStudent[],
     team: [] as TeamEmail[],
@@ -347,14 +356,14 @@ export async function previewStudentImportAction(
     );
     if (unanswered) return { status: "error", message: IMPORT_LINKS_REQUIRED, data };
   }
-  const rows = applyLinks(
+  const linkedRows = applyLinks(
     sheetRows,
     names,
     links?.classes?.answers ?? [],
     links?.plans?.answers ?? [],
   );
   const plansFrom =
-    links?.plans && rows.some((row) => row.plan_id)
+    links?.plans && linkedRows.some((row) => row.plan_id)
       ? plansStart(links.plans.billing, links.plans.today)
       : null;
   // Sem plano, o vencimento não vai para lugar nenhum; do administrador, nem o plano vai.
@@ -369,6 +378,9 @@ export async function previewStudentImportAction(
     academyMaxDegrees(academy.id),
     academyToday(academy.id),
   ]);
+  const rows = base.childEmailsMoved
+    ? linkedRows.map((row) => withEmailOnGuardian(row, today))
+    : linkedRows;
   if (rows.length === 0) {
     // Só a linha de exemplo do modelo: nada para o banco conferir (UX-A2).
     return {

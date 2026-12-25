@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // de planos só para quem liga alunos a planos, e o que volta do navegador é conferido contra elas.
 //
 // Sprint 16: quem na academia já usa um e-mail da planilha (responsável, aluno adulto e equipe). Sem saber, não
-// há prévia.
+// há prévia. E a caixa da prévia que põe na ficha do responsável o e-mail que veio na linha da criança.
 
 const ACADEMY = { id: "11111111-0000-4000-8000-000000000001", name: "Academia", slug: "academia" };
 const KIDS = "a0000000-0000-4000-8000-000000000001";
@@ -309,6 +309,112 @@ describe("previewStudentImportAction: quem já é responsável na academia (Spri
     expect((await preview(FAMILY)).message).toBe(IMPORT_FORBIDDEN);
     expect(mocks.knownFor).toEqual([]);
     expect(mocks.calls).toEqual([]);
+  });
+});
+
+// Uso do app (email-da-mae-na-linha-da-crianca): a caixa da prévia pede tudo de novo, e o que a prévia mostra é o que grava.
+describe("o e-mail na linha da criança é do responsável", () => {
+  const KIDS_SHEET = [
+    "Aluno;Nasc.;E-mail;Turma;Responsável;Telefone do responsável",
+    "Lia;10/05/2018;MAE@exemplo.test;Kids;Rosa;(20) 99999-3010",
+    "Téo;11/05/2019;mae@exemplo.test;Kids;Rosa;(20) 99999-3010",
+    "Rui;12/05/1990;rui@exemplo.test;Kids;;",
+  ].join("\n");
+  const toggle = (state: PreviewState, moved: boolean) =>
+    previewStudentImportAction(
+      ACADEMY.slug,
+      state,
+      linksForm({ ...state.data!, childEmailsMoved: moved }, state.data!.links, true),
+    );
+
+  it("desmarcada, o e-mail fica com a criança; marcada, as linhas são refeitas e o banco confere de novo", async () => {
+    const first = await sendLinks(await preview(KIDS_SHEET));
+    expect(first.data).toMatchObject({ step: "preview", childEmailsMoved: false });
+    expect(lastCall().rows[0]).toMatchObject({ email: "mae@exemplo.test" });
+    expect(mocks.knownFor).toEqual([]);
+
+    const moved = await toggle(first, true);
+    expect(moved.data).toMatchObject({ step: "preview", childEmailsMoved: true });
+    // As turmas e a ligação das colunas são as que estavam na tela.
+    expect(lastCall().rows).toEqual([
+      {
+        full_name: "Lia",
+        birth_date: "2018-05-10",
+        guardian_full_name: "Rosa",
+        guardian_phone: "20999993010",
+        guardian_email: "mae@exemplo.test",
+        class_ids: [KIDS],
+      },
+      {
+        full_name: "Téo",
+        birth_date: "2019-05-11",
+        guardian_full_name: "Rosa",
+        guardian_phone: "20999993010",
+        guardian_email: "mae@exemplo.test",
+        class_ids: [KIDS],
+      },
+      // O do adulto é dele.
+      { full_name: "Rui", birth_date: "1990-05-12", email: "rui@exemplo.test", class_ids: [KIDS] },
+    ]);
+    // Agora é o e-mail de um responsável: a prévia pergunta se ele já tem ficha.
+    expect(mocks.knownFor).toEqual([{ academyId: ACADEMY.id, emails: ["mae@exemplo.test"] }]);
+    const checked = lastCall();
+
+    const done = await commitStudentImportAction(
+      ACADEMY.slug,
+      initialActionState,
+      commitForm(moved.data!),
+    );
+    expect(done.status).toBe("success");
+    expect(lastCall()).toEqual({ ...checked, commit: true });
+
+    // Desmarcar volta ao que era.
+    const back = await toggle(moved, false);
+    expect(back.data?.childEmailsMoved).toBe(false);
+    expect(back.data?.rows).toEqual(first.data?.rows);
+  });
+
+  it("sem turma nem plano na planilha, a caixa também só refaz a prévia", async () => {
+    const first = await preview(KIDS_SHEET.replaceAll(";Kids", ";").replace(";Turma", ";Obs"));
+    expect(first.data).toMatchObject({ step: "preview", links: null });
+    const moved = await toggle(first, true);
+    expect(moved.data).toMatchObject({ step: "preview", links: null, childEmailsMoved: true });
+    expect(moved.data?.rows[0]).toMatchObject({ guardian_email: "mae@exemplo.test" });
+  });
+
+  it("a escolha fica ao voltar para as colunas e para as turmas, e some com um arquivo novo", async () => {
+    const moved = await toggle(await sendLinks(await preview(KIDS_SHEET)), true);
+    const columns = new FormData();
+    for (const [key, column] of Object.entries(moved.data!.mapping))
+      columns.set(`map_${key}`, column === null ? "" : String(column));
+    const remapped = await previewStudentImportAction(
+      ACADEMY.slug,
+      moved,
+      sheetForm(moved.data!, columns),
+    );
+    expect(remapped.data).toMatchObject({ step: "links", childEmailsMoved: true });
+    const again = await previewStudentImportAction(
+      ACADEMY.slug,
+      remapped,
+      linksForm(remapped.data!, remapped.data!.links!, true),
+    );
+    expect(again.data).toMatchObject({ step: "preview", childEmailsMoved: true });
+    expect(again.data?.rows).toEqual(moved.data?.rows);
+    // Nem com o campo mandado junto do arquivo.
+    const file = await preview(KIDS_SHEET, { childEmails: "on" });
+    expect(file.data?.childEmailsMoved).toBe(false);
+  });
+
+  it("menor ou adulto é pelo dia da academia", async () => {
+    // Faz 18 anos no dia 23, e na academia ainda é dia 22.
+    const csv =
+      "Aluno;Nasc.;E-mail;Responsável;Telefone do responsável\nLia;23/12/2008;mae@exemplo.test;Rosa;20999993010\n";
+    const kid = await toggle(await preview(csv), true);
+    expect(kid.data?.rows[0]).toHaveProperty("guardian_email");
+    mocks.timezone = "Pacific/Auckland";
+    const adult = await toggle(await preview(csv), true);
+    expect(adult.data?.rows[0]).toHaveProperty("email");
+    expect(adult.data?.rows[0]).not.toHaveProperty("guardian_email");
   });
 });
 

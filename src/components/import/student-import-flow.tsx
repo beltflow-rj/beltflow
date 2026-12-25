@@ -33,6 +33,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
 import { FormMessage, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
+import { ChildEmailsQuestion } from "@/components/import/child-emails";
 import { ImportNote, PendingButton } from "@/components/import/import-parts";
 import { LinksStep } from "@/components/import/links-step";
 import { RepeatedEmailsNotice } from "@/components/import/repeated-emails";
@@ -58,6 +59,7 @@ import {
   chosenFileProblem,
   EXCEL_SAVE_AS,
   IMPORT_BILLING_FIELD,
+  IMPORT_CHILD_EMAILS_FIELD,
   IMPORT_FILE_ACCEPT,
   IMPORT_FILE_CHANGED,
   IMPORT_FILE_FIELD,
@@ -76,7 +78,7 @@ import { competenceMonth, competenceOf, formatCompetence } from "@/lib/finance/d
 import { financePath } from "@/lib/finance/paths";
 import { initialActionState, settledAction } from "@/lib/forms";
 import { startingBeltsPath } from "@/lib/graduation/paths";
-import { rowIsMinor, withKeptGuardian } from "@/lib/import/guardians";
+import { childEmailCount, rowIsMinor, withKeptGuardian } from "@/lib/import/guardians";
 import { discountRows, type ImportLinks, linkNames } from "@/lib/import/links";
 import {
   finalDot,
@@ -121,7 +123,9 @@ import { cn } from "@/lib/utils";
 //
 // Sprint 16: com um e-mail repetido, a prévia e o resultado mostram quem fica na ficha, e não quem está
 // na planilha (repeated-emails.tsx e src/lib/import/guardians.ts). O que cada linha pede para conferir sai de
-// uma conta só (sheet-checks.ts), e o filtro "Com aviso" lista essas linhas.
+// uma conta só (sheet-checks.ts), e o filtro "Com aviso" lista essas linhas. O e-mail na linha da criança é
+// uma pergunta da prévia (child-emails.tsx): a resposta fica enquanto a planilha for a mesma, também ao voltar
+// para as colunas ou para as turmas, e some em "Trocar a planilha".
 
 type PreviewAction = (prev: ImportPreviewState, formData: FormData) => Promise<ImportPreviewState>;
 type CommitAction = (prev: ImportCommitState, formData: FormData) => Promise<ImportCommitState>;
@@ -232,11 +236,12 @@ function bringIntoView(element: HTMLElement | null) {
 // Os envios depois do arquivo, montados fora dos componentes: o teste confere que a ação lê o que a tela
 // manda (tests/unit/student-import-actions.test.ts).
 
-/** O que todo envio leva: a planilha já lida e as turmas e os planos escolhidos. */
+/** O que todo envio leva: a planilha já lida, as turmas e os planos escolhidos e de quem é o e-mail da criança. */
 export function sheetForm(data: ImportPreviewData, formData = new FormData()): FormData {
   formData.set(IMPORT_TABLE_FIELD, JSON.stringify(data.table));
   formData.set(IMPORT_FILE_NAME_FIELD, data.fileName);
   formData.set(IMPORT_NOTICE_FIELD, "on");
+  if (data.childEmailsMoved) formData.set(IMPORT_CHILD_EMAILS_FIELD, "on");
   if (data.links) {
     const answers: LinkAnswers = {
       classes: data.links.classes?.answers ?? [],
@@ -263,8 +268,15 @@ export function keepAnswers(
     : data;
 }
 
-/** "Turmas e planos" com as respostas. Sem `done`, a etapa volta com as listas lidas de novo. */
-export function linksForm(data: ImportPreviewData, links: ImportLinks, done: boolean): FormData {
+/**
+ * "Turmas e planos" com as respostas. Sem `done`, a etapa volta com as listas lidas de novo. Com ele e o que já está na
+ * tela, é a mesma prévia pedida outra vez (a caixa do e-mail da criança).
+ */
+export function linksForm(
+  data: ImportPreviewData,
+  links: ImportLinks | null,
+  done: boolean,
+): FormData {
   const formData = sheetForm({ ...data, links });
   for (const key of IMPORT_FIELD_KEYS) {
     const column = data.mapping[key];
@@ -383,12 +395,15 @@ function ImportFlow({
   );
   // De onde veio o último envio: o arquivo ou uma das etapas seguintes. O erro aparece perto de onde
   // a pessoa tocou.
-  const [source, setSource] = useState<"file" | "mapping" | "links">("file");
+  const [source, setSource] = useState<"file" | ImportStep>("file");
   // A última planilha lida com sucesso fica na tela enquanto a pessoa religa as colunas, mesmo
   // que um envio falhe (ex.: limite de tentativas). Um arquivo novo com erro volta à etapa 1.
   const [seen, setSeen] = useState(preview);
   const [data, setData] = useState<ImportPreviewData | undefined>(undefined);
   const [version, setVersion] = useState(0);
+  // A etapa na tela. A caixa da prévia só troca as linhas: a etapa continua a mesma, com a rolagem, o foco e o
+  // filtro onde a pessoa deixou.
+  const [shown, setShown] = useState(0);
   // A etapa para onde a pessoa voltou, até o próximo envio.
   const [back, setBack] = useState<"mapping" | "links" | null>(null);
   if (seen !== preview) {
@@ -396,6 +411,7 @@ function ImportFlow({
     if (preview.data) {
       setData(keepAnswers(data, { ...preview, data: preview.data }));
       setVersion((v) => v + 1);
+      if (source !== "preview") setShown((s) => s + 1);
       setBack(null);
     } else if (preview.status === "error" && source === "file") {
       setData(undefined);
@@ -432,11 +448,11 @@ function ImportFlow({
   const stepRef = useRef<HTMLDivElement>(null);
   const shownStep = useRef<string>("1-0");
   useEffect(() => {
-    const key = `${current}-${version}`;
+    const key = `${current}-${shown}`;
     if (shownStep.current === key) return;
     shownStep.current = key;
     if (current > 1) bringIntoView(stepRef.current);
-  }, [current, version]);
+  }, [current, shown]);
 
   const localErrorRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -475,8 +491,15 @@ function ImportFlow({
     setSource("links");
     startTransition(() => previewDispatch(formData));
   };
-  const submitCommit = () => {
+  const submitChildEmails = (moved: boolean) => {
     if (!data) return;
+    const formData = linksForm({ ...data, childEmailsMoved: moved }, data.links, true);
+    setSource("preview");
+    startTransition(() => previewDispatch(formData));
+  };
+  const submitCommit = () => {
+    // Com a prévia a caminho, as linhas da tela já não são as que a pessoa escolheu.
+    if (!data || previewPending) return;
     const formData = commitForm(data);
     setCommitVersion(version);
     startTransition(() => commitDispatch(formData));
@@ -662,7 +685,7 @@ function ImportFlow({
         >
           {step === "mapping" ? (
             <MappingStep
-              key={version}
+              key={shown}
               data={data}
               error={stepError}
               pending={previewPending}
@@ -670,7 +693,7 @@ function ImportFlow({
             />
           ) : step === "links" && data.links ? (
             <LinksStep
-              key={version}
+              key={shown}
               links={data.links}
               slug={slug}
               error={stepError}
@@ -683,10 +706,13 @@ function ImportFlow({
             />
           ) : (
             <PreviewStep
-              key={version}
+              key={shown}
               data={data}
+              error={stepError}
+              checking={previewPending}
               commitError={commitError}
               committing={committing}
+              onChildEmails={submitChildEmails}
               onCommit={submitCommit}
               onBack={setBack}
             />
@@ -927,7 +953,7 @@ function RowList({
   sheet: { rows, preview: results },
   data,
   checks,
-  filter,
+  filter: chosen,
   onFilter,
   done,
   ref,
@@ -959,6 +985,8 @@ function RowList({
     for (const r of results) c[importRowKind(r)] += 1;
     return c;
   }, [results, checks]);
+  // A caixa do e-mail da criança refaz as linhas com a lista à vista: o filtro que ficou vazio some.
+  const filter = counts[chosen] > 0 ? chosen : "all";
   const shown =
     filter === "all"
       ? results
@@ -1146,14 +1174,22 @@ const NOTHING_TO_IMPORT = "Nada a importar: nenhum aluno novo e nada a completar
 /** A última etapa antes de gravar: a prévia e a confirmação (exportada para o teste). */
 export function PreviewStep({
   data,
+  error = null,
+  checking = false,
   commitError,
   committing,
+  onChildEmails,
   onCommit,
   onBack,
 }: {
   data: ImportPreviewData;
+  /** O erro do último pedido da caixa do e-mail da criança, ou null. */
+  error?: ImportPreviewState | null;
+  /** A prévia está sendo pedida de novo por essa caixa: até ela chegar, nada é gravado. */
+  checking?: boolean;
   commitError: ImportCommitState | null;
   committing: boolean;
+  onChildEmails: (moved: boolean) => void;
   onCommit: () => void;
   onBack: (step: "mapping" | "links") => void;
 }) {
@@ -1161,10 +1197,17 @@ export function PreviewStep({
   const [filter, setFilter] = useState<Filter>("all");
   const listRef = useRef<HTMLDivElement>(null);
   const checks = useMemo(() => sheetChecks(data, data, { done: false }), [data]);
+  const childEmails = useMemo(
+    // Antes da escolha: marcada a caixa, as linhas da prévia já não têm o e-mail na criança.
+    () =>
+      childEmailCount(prepareImportRows(data.table, data.mapping).rows, data.preview, data.today),
+    [data],
+  );
   const counts = data.counts;
   const empty = data.rows.length === 0;
   const nothing = counts.toCreate + counts.completed === 0;
   const links = linksSentence(data);
+  const busy = checking || committing;
   const toCheck = checks.flagged.size;
 
   return (
@@ -1222,6 +1265,15 @@ export function PreviewStep({
           ) : null}
         </div>
 
+        {/* Antes dos avisos: a resposta muda de quem são os e-mails, e com isso os avisos. */}
+        <ChildEmailsQuestion
+          count={childEmails}
+          moved={data.childEmailsMoved}
+          pending={checking}
+          disabled={committing}
+          error={error}
+          onChange={onChildEmails}
+        />
         {/* O primeiro aviso: um responsável trocado não dá erro e não aparece em mais nenhum. */}
         <RepeatedEmailsNotice emails={checks.emails} lineOf={lineIn(data)} />
         <ExampleNotice line={data.exampleLine} />
@@ -1256,7 +1308,12 @@ export function PreviewStep({
                   onCommit();
                 }}
               >
-                <PendingButton variant="action" pending={committing} pendingLabel="Importando…">
+                <PendingButton
+                  variant="action"
+                  pending={committing}
+                  pendingLabel="Importando…"
+                  disabled={checking}
+                >
                   {importLabel(counts)}
                 </PendingButton>
               </form>
@@ -1283,7 +1340,7 @@ export function PreviewStep({
                 type="button"
                 variant="ghost"
                 className="h-11 rounded-full px-4"
-                disabled={committing}
+                disabled={busy}
                 onClick={() => onBack("links")}
               >
                 <Users aria-hidden />
@@ -1294,7 +1351,7 @@ export function PreviewStep({
               type="button"
               variant="ghost"
               className="h-11 rounded-full px-4"
-              disabled={committing}
+              disabled={busy}
               onClick={() => onBack("mapping")}
             >
               <Columns3 aria-hidden />

@@ -152,6 +152,32 @@ export function studentsOutsideSheet(
   });
 }
 
+// ---------------------------------------------------------------------------- o e-mail na linha da criança
+/**
+ * Uma criança com e-mail e o responsável sem. Criança não tem conta: em planilha com uma coluna só de e-mail, o da linha
+ * dela costuma ser o da mãe, e na ficha da criança ele não convida ninguém.
+ */
+export const childHoldsEmail = (row: ImportRow, today: string | null): boolean =>
+  rowIsMinor(row, today) === true &&
+  cell(row.email) !== "" &&
+  cell(row.guardian_full_name) !== "" &&
+  cell(row.guardian_email) === "";
+
+/** A linha com o e-mail da criança na ficha do responsável, quando a pessoa diz que ele é o dono. */
+export function withEmailOnGuardian(row: ImportRow, today: string | null): ImportRow {
+  if (!childHoldsEmail(row, today)) return row;
+  const { email, ...rest } = row;
+  return { ...rest, guardian_email: email };
+}
+
+/** Em quantas crianças a escolha muda alguma coisa. `rows`: antes dela. Quem já está cadastrado não conta. */
+export const childEmailCount = (rows: Rows, results: Results, today: string | null): number =>
+  results.filter(
+    (result) => !skipped(result) && childHoldsEmail(rows[result.rowNumber - 1] ?? {}, today),
+  ).length;
+
+// ---------------------------------------------------------------------------- de quem é cada e-mail
+
 /** Os e-mails em que alguém de outro nome fica de fora, na ordem da planilha e com um item por nome. */
 function emailConflicts(guardians: ReadonlyMap<number, RowGuardian>): EmailConflict[] {
   const conflicts = new Map<string, EmailConflict>();
@@ -394,6 +420,15 @@ function oddPhoneText(
   return `O telefone do ${whose}${personal ? `, ${formatPhoneBR(phone)},` : ""} parece ter dígito a mais ou trocado. Confira.`;
 }
 
+/** O e-mail que veio na linha da criança e ficou nela. Na prévia, o conserto é a caixa do alto; depois, a ficha. */
+function childEmailText(done: boolean, personal: boolean): string {
+  if (done)
+    return "O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele.";
+  const text =
+    "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal.";
+  return personal ? `${text} Se é dele, marque a caixa no alto.` : text;
+}
+
 /**
  * O que uma linha perde, repete ou pede para conferir, em frases. `personal: false` nos arquivos baixados. No aluno de
  * 18 anos ou mais, o banco ignora o responsável da planilha sem dizer nada, e o ano de nascimento pode estar errado.
@@ -420,6 +455,8 @@ export function rowNotes(
         ? lostText(kept, options, memberWith(emails.guardian) !== undefined)
         : lostReason(kept, options),
     );
+  if (childHoldsEmail(row, today) && (!done || recorded))
+    notes.push(childEmailText(done, personal));
   for (const [whose, email] of [
     ["aluno", emails.own],
     ["responsável", emails.guardian],

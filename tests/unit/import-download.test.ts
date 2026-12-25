@@ -84,6 +84,7 @@ const previewData = (today: string | null, from: Sheet): ImportPreviewData => ({
   links: null,
   plansFrom: null,
   unused: [],
+  childEmailsMoved: false,
   knownGuardians: [],
   knownStudents: [],
   team: [],
@@ -95,6 +96,7 @@ const previewStep = (today: string | null, from: Sheet = sheet()) => {
     data: previewData(today, from),
     commitError: null,
     committing: false,
+    onChildEmails: () => {},
     onCommit: () => {},
     onBack: () => {},
   });
@@ -207,6 +209,7 @@ describe.each([
       ...sheet(
         [
           "Aluno;Nasc.;E-mail;Responsável;Telefone do responsável;E-mail do responsável;Faixa;Graus;Plano",
+          "Lia Reis;10/05/2018;mae@exemplo.test;Rosa Reis;(21) 99999-0001;;;;",
           "Davi Rocha;11/05/2018;;Adelia Rocha;(21) 98888-0002;mestre@exemplo.test;;;",
           "Vera Lima;13/05/1990;bruno@exemplo.test;;;;Marrom;9;BOLSA",
         ].join("\n"),
@@ -220,10 +223,13 @@ describe.each([
     const { html, lines } = await download(screen(TODAY, from), button);
     expect(lines.map((line) => line.split(";")[4]!.replace(/^"|"$/g, ""))).toEqual([
       "Motivo",
+      done
+        ? "O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele."
+        : "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal.",
       `O e-mail do responsável é de alguém da equipe. Se for outra pessoa, ${done ? "corrija o e-mail na ficha" : "apague o e-mail na planilha"}.`,
       `O e-mail do aluno também está na ficha de outro aluno. Marrom vai até o 4º grau na sua regra. Confira. A planilha diz “BOLSA”, e o plano ${done ? "ligou" : "liga"} sem desconto. Antes de gerar, dê o desconto Bolsa na ficha.`,
     ]);
-    expect(lines.join("\n")).not.toMatch(/Adelia|Raul|Bruno|exemplo\.test|\d{5}-\d{4}/);
+    expect(lines.join("\n")).not.toMatch(/Rosa|Adelia|Raul|Bruno|exemplo\.test|\d{5}-\d{4}/);
     // Na tela, com o nome.
     expect(html).toContain("de Raul Fontes, da equipe");
     expect(html).toContain("na ficha de Bruno Lima");

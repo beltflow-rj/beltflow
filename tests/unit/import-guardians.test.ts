@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseCsv } from "@/lib/import/csv";
 import {
+  childEmailCount,
+  childHoldsEmail,
   conflictText,
   importEmails,
   type KnownGuardian,
@@ -13,6 +15,7 @@ import {
   studentsOutsideSheet,
   type TeamEmail,
   teamOwner,
+  withEmailOnGuardian,
 } from "@/lib/import/guardians";
 import {
   autoMapColumns,
@@ -664,6 +667,76 @@ describe("e-mail de alguém da equipe", () => {
     expect(teamOwner({ name: "Raul Fontes", you: true })).toBe("de Raul Fontes (você), da equipe");
     expect(teamOwner({ name: "", you: true })).toBe("seu");
     expect(teamOwner({ name: "", you: false })).toBe("de alguém da equipe");
+  });
+});
+
+// Uso do app (email-da-mae-na-linha-da-crianca): a mãe chegava à tela de convites "Sem e-mail".
+describe("e-mail da mãe na linha da criança", () => {
+  const lia = kid("Lia", "Rosa Areiúna", "20999993010", { email: EMAIL, guardian_email: "" });
+  const NOTE =
+    "O e-mail fica na ficha da criança, e o responsável não poderá ser convidado para o portal.";
+
+  it("a linha diz que o e-mail fica com a criança, que o responsável não poderá ser convidado e o que fazer", () => {
+    const { notes } = check([lia]);
+    expect(notes(1)).toEqual([`${NOTE} Se é dele, marque a caixa no alto.`]);
+    // O arquivo não tem a caixa.
+    expect(notes(1, { personal: false })).toEqual([NOTE]);
+    for (const personal of [true, false])
+      expect(notes(1, { done: true, personal })).toEqual([
+        "O e-mail ficou na ficha da criança. Para convidar o responsável para o portal, preencha o e-mail na ficha dele.",
+      ]);
+  });
+
+  it("a linha com erro avisa na prévia; no resultado, ela não gravou e-mail nenhum", () => {
+    const { notes } = check([lia], { outcomes: { 1: "error" } });
+    expect(notes(1)[0]).toContain(NOTE);
+    expect(notes(1, { done: true })).toEqual([]);
+  });
+
+  it("no responsável, sai da criança, e a mesma mãe de três filhos é uma ficha só", () => {
+    const rows = [lia, { ...lia, full_name: "Téo" }, { ...lia, full_name: "Ian" }].map((row) =>
+      withEmailOnGuardian(row, TODAY),
+    );
+    expect(rows[0]).not.toHaveProperty("email");
+    expect(rows[0]).toMatchObject({ guardian_full_name: "Rosa Areiúna", guardian_email: EMAIL });
+    const { guardians, conflicts, notes } = check(rows);
+    expect(guardians.get(3)).toMatchObject({ email: EMAIL, from: 1, lostName: null });
+    expect(conflicts).toEqual([]);
+    expect(notes(1)).toEqual([]);
+  });
+
+  it("depois da escolha, os avisos de e-mail repetido valem para o resultado", () => {
+    const rows = [lia, { ...lia, full_name: "Caio", guardian_full_name: "Joana Reis" }];
+    expect(check(rows).conflicts).toEqual([]);
+    expect(check(rows.map((row) => withEmailOnGuardian(row, TODAY))).texts).toEqual([
+      "familia@exemplo.test: fica Rosa Areiúna (linha 2), e não entra Joana Reis (linha 3).",
+    ]);
+  });
+
+  it.each<[string, ImportRow]>([
+    ["o responsável já tem e-mail", { guardian_email: "rosa@exemplo.test" }],
+    ["a criança está sem e-mail", { email: "" }],
+    ["não há responsável", { guardian_full_name: "" }],
+    ["é um adulto", { birth_date: "1990-05-10" }],
+    ["o nascimento não se lê", { birth_date: "ontem" }],
+  ])("não muda a linha quando %s", (_, extra) => {
+    const row = { ...lia, ...extra };
+    expect(childHoldsEmail(row, TODAY)).toBe(false);
+    expect(withEmailOnGuardian(row, TODAY)).toBe(row);
+    expect(check([row]).notes(1).join(" ")).not.toContain("na ficha da criança");
+  });
+
+  it("conta as crianças em que a escolha muda algo: a com erro sim, a já cadastrada não", () => {
+    const rows = Array.from({ length: 5 }, () => lia);
+    const outcomes = ["create", "create_inactive_minor", "error", "duplicate", "completed"];
+    const results = outcomes.map((outcome, i) => ({
+      rowNumber: i + 1,
+      outcome: outcome as ImportOutcome,
+    }));
+    expect(childEmailCount(rows, results, TODAY)).toBe(3);
+    // A ficha que já existe não muda: a linha dela não fala disso.
+    const { notes } = check(rows, { outcomes: { 4: "duplicate", 5: "completed" } });
+    expect([notes(4), notes(5)]).toEqual([[], []]);
   });
 });
 
