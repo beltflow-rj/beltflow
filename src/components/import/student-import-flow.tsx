@@ -114,6 +114,9 @@ import { cn } from "@/lib/utils";
 // linha e a tela leva a rolagem e o foco à etapa nova (UX-A1); o resultado aparece sozinho no topo
 // (UX-M3, UX-B9); "Linha N" é a linha do Excel (UX-M2); repetido na planilha e já cadastrado são
 // coisas diferentes (UX-M1); a linha de exemplo do modelo é ignorada (UX-A2).
+//
+// Sprint 16: com um e-mail repetido, a prévia e o resultado mostram quem fica na ficha, e não quem está
+// na planilha (repeated-emails.tsx e src/lib/import/guardians.ts).
 
 type PreviewAction = (prev: ImportPreviewState, formData: FormData) => Promise<ImportPreviewState>;
 type CommitAction = (prev: ImportCommitState, formData: FormData) => Promise<ImportCommitState>;
@@ -1253,19 +1256,19 @@ const NAMED = 10;
 
 /** Os alunos destas linhas: "Ana, Bia e mais 3". */
 function namesText(rows: readonly ImportRow[], rowNumbers: readonly number[]): string {
-  const listed = rowNumbers.slice(0, NAMED).map((line) => String(rows[line - 1]?.full_name ?? ""));
+  const listed = rowNumbers.slice(0, NAMED).map((r) => String(rows[r - 1]?.full_name ?? ""));
   if (rowNumbers.length > NAMED) listed.push(`mais ${n(rowNumbers.length - NAMED)}`);
   return listText(listed);
 }
 
 /** "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. ..." */
 function otherGuardianText(data: ImportPreviewData, imported: ImportCommitData): string | null {
-  const lines = [...emailsOf(data, imported).guardians].flatMap(([rowNumber, { lostName }]) =>
+  const linked = [...emailsOf(data, imported).guardians].flatMap(([rowNumber, { lostName }]) =>
     lostName ? [rowNumber] : [],
   );
-  if (lines.length === 0) return null;
-  const one = lines.length === 1;
-  return `${one ? "1 aluno ficou" : `${n(lines.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesText(imported.rows, lines)}. Se não for a mesma pessoa, na ficha ${one ? "do aluno" : "de cada aluno"} cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
+  if (linked.length === 0) return null;
+  const one = linked.length === 1;
+  return `${one ? "1 aluno ficou" : `${n(linked.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesText(imported.rows, linked)}. Se não for a mesma pessoa, na ficha ${one ? "do aluno" : "de cada aluno"} cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
 }
 
 /** "2 alunos têm na planilha um valor diferente do preço do plano: Ana e Bia. Se há desconto, ..." */

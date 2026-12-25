@@ -100,6 +100,9 @@ import { DATA_NOTICE_VERSION, todayIn } from "@/lib/students/domain";
 // academia são lidas aqui, a de planos só para quem liga alunos a planos (can.manageFinance): para o
 // administrador ela nem é lida, e um plano mandado à força é recusado aqui e no banco.
 //
+// Sprint 16: a prévia também lê quem já é responsável na academia com um e-mail da planilha. Sem essa
+// leitura não há prévia: ela mostraria um responsável que não vai para a ficha.
+//
 // API para a frente TELAS (useActionState, depois do bind do slug):
 //   previewStudentImportAction(slug)  1ª vez: IMPORT_FILE_FIELD + IMPORT_NOTICE_FIELD. Colunas
 //                                     reconhecidas → data.step = "preview". Faltou nome ou data de
