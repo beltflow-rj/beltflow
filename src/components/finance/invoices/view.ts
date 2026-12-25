@@ -228,10 +228,12 @@ export type ReviewGroupText = { reason: string; next: string };
  * mês cobrado.
  */
 function stopChargingText(students: readonly ChargedStudent[], competence: string): string {
+  const month = formatCompetence(competence);
+  const starting = students.filter((s) => s.startsOn >= competence).length;
+  if (starting > 0 && starting === students.length)
+    return `use “Anular ligação”, na ficha: o plano só começa em ${month}.`;
   const end = `encerre o plano na ficha, com o último dia até ${formatDateBR(addDaysIso(competence, -1))}.`;
-  return students.some((s) => s.startsOn >= competence)
-    ? `${end} Se o plano só começa em ${formatCompetence(competence)}, use “Anular ligação”.`
-    : end;
+  return starting > 0 ? `${end} Se o plano só começa em ${month}, use “Anular ligação”.` : end;
 }
 
 /** Os grupos de alunos para conferir antes de gerar o mês. */

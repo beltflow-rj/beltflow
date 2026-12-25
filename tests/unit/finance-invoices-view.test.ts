@@ -263,16 +263,27 @@ describe("textos", () => {
   });
 
   it("plano que começa no próprio mês não se encerra antes dele: a saída é anular a ligação", () => {
-    const zeca = { id: "a1", name: "Zeca", status: "on_leave" as const };
-    const texts = (startsOn: string) =>
-      reviewTexts("2027-03-01", { left: [], onLeave: [{ ...zeca, startsOn }] });
-    const exit = " Se o plano só começa em março de 2027, use “Anular ligação”.";
-    for (const startsOn of ["2027-03-01", "2027-03-15"]) {
-      expect(texts(startsOn).onLeave.next).toContain(exit);
-      // Cada grupo olha só os alunos dele.
-      expect(texts(startsOn).left.next).not.toContain("Anular ligação");
-    }
-    expect(texts("2027-02-28").onLeave.next).not.toContain("Anular ligação");
+    const texts = (...starts: string[]) =>
+      reviewTexts("2027-03-01", {
+        left: [],
+        onLeave: starts.map((startsOn, i) => ({
+          id: `a${i}`,
+          name: `Aluno ${i}`,
+          status: "on_leave",
+          startsOn,
+        })),
+      });
+    const end = "Se ele não vai pagar, encerre o plano na ficha, com o último dia até 28/02/2027.";
+    // Todos começam no mês (o primeiro mês do piloto): encerrar não serve para nenhum.
+    expect(texts("2027-03-01", "2027-03-15").onLeave.next).toBe(
+      "Se ele não vai pagar, use “Anular ligação”, na ficha: o plano só começa em março de 2027.",
+    );
+    expect(texts("2027-02-28", "2027-03-01").onLeave.next).toBe(
+      `${end} Se o plano só começa em março de 2027, use “Anular ligação”.`,
+    );
+    expect(texts("2027-02-28").onLeave.next).toBe(end);
+    // Cada grupo olha só os alunos dele.
+    expect(texts("2027-03-01").left.next).not.toContain("Anular ligação");
   });
 
   it("quem teve a mensalidade cancelada, no singular e no plural, e a situação de quem saiu", () => {

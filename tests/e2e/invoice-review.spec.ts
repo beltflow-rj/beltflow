@@ -362,7 +362,11 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
   await expect(region.getByText("1 mensalidade será gerada.")).toBeVisible();
   await expect(onLeave.getByRole("link")).toHaveText([name("Rui")]);
 
-  // Rui: anular a ligação que ainda não começou.
+  // Rui: anular a ligação que ainda não começou. Só com ele na lista, encerrar nem é mencionado.
+  await expect(onLeave).toContainText(
+    `use “Anular ligação”, na ficha: o plano só começa em ${LABEL}.`,
+  );
+  await expect(onLeave).not.toContainText("encerre o plano");
   await onLeave.getByRole("link", { name: name("Rui") }).click();
   const undo = section.getByRole("button", { name: /^Anular ligação/ });
   await waitForHydration(undo);
