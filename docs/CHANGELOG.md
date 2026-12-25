@@ -5,6 +5,7 @@
 ### Corrigido
 - **Teclado e leitor de tela:** depois de um envio recusado, o foco vai para o primeiro campo com erro ou para a mensagem. Antes caía no começo da página. Quem já está digitando em outro campo não é interrompido.
 ### Mudou
+- **Folha da conversa com o mestre:** pergunta se o aluno vem em todos os dias da turma e como é a internet no tatame. A mensagem do cadastro pede um e-mail por pessoa.
 - **Falha ao salvar deixa rastro:** o log do servidor guarda o código do erro do banco, sem nenhum dado da pessoa. Antes, só a frase genérica aparecia na tela, e não havia como investigar.
 - **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
 

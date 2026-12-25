@@ -17,6 +17,7 @@
 | O que trava | A lista do fundador: `docs/FOUNDER_CHECKLIST.md` (domínio, Resend, advogado, mestre, data, Supabase Pro, Vercel Pro, repositório privado). Domínio e advogado são os que mais demoram |
 | Decisões para confirmar | **N1 a N6** (ensaio do app), **M1 a M10** (Mural) e **K1 a K3** (conferência da cópia da nuvem), em `docs/DECISIONS.md`. As anteriores, até E6, ele já confirmou |
 | Sprint em andamento | **Sprint 15, aprovada em 24/12 com as três recomendações** ("Aprovo com todas"): `docs/sprints/SPRINT_15_PLAN.md` (aulas sem chamada, quem ainda não veio, conferência antes de gerar mensalidades). Em construção na `feature/sprint-15-first-month`, com o contrato em `docs/sprints/sprint-15/CONTRACT.md`; sem migration. As outras lacunas conferidas estão em `docs/research/PILOT_GAPS_24_12_2026.md` |
+| Próxima sprint | **Sprint 16, proposta, espera a aprovação dele:** `docs/sprints/SPRINT_16_PLAN.md` (chamada sem sinal, e-mail repetido na planilha, convite do portal por turma), com cinco decisões e sem mudança no banco. Precisa estar pronta antes de 05/02 |
 | Em stand-by | **WhatsApp automático:** ele está resolvendo. Não propor de novo; a pesquisa está em `docs/WHATSAPP_STANDBY.md` |
 | Depois do piloto | 09b (pagamento online) |
 | Instagram e vídeos | Em outra sessão e outra branch (seção 0.3b) |
