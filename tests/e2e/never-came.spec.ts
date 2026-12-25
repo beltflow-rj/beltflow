@@ -33,7 +33,7 @@ const pill = (page: Page) =>
   page
     .getByRole("navigation", { name: "Filtrar avisos" })
     .getByRole("link", { name: /^Ainda não vieram/ });
-const INSTRUCTION = "Quem parou de vez, mude a situação na ficha";
+const INSTRUCTION = "Quem parou de vez, mude o status na ficha";
 
 /** `count` alunos que faltaram há 10 dias e nunca vieram, numa turma só. */
 async function seedNeverCame(academy: NeverCameAcademy, count: number, label = "Aluno") {
@@ -126,7 +126,7 @@ test.describe("Ainda não vieram: a equipe", () => {
       new RegExp(`Nina ${id}Adulto NoitePrimeira falta em ${br(daysAgo(7))}, há 7 dias$`),
     ]);
     await expect(section(page)).toContainText(
-      "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude a situação na ficha; quem vai voltar fica aqui até o primeiro treino.",
+      "Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença. Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro treino.",
     );
 
     // Não é aviso: a contagem dos avisos fica em zero, e a tela não diz que está tudo em dia.
@@ -150,7 +150,7 @@ test.describe("Ainda não vieram: a equipe", () => {
     await expect(page).toHaveURL(new RegExp(`/students/${zoe}$`));
     await expect(page.getByRole("heading", { level: 1, name: `Zoe ${id}` })).toBeVisible();
 
-    // Quem parou de vez: a situação muda na ficha, como o texto manda, e ele sai da lista já ao voltar.
+    // Quem parou de vez: o status muda na ficha, como o texto manda, e ele sai da lista já ao voltar.
     const status = page.getByLabel("Novo status");
     await waitForHydration(status);
     await status.selectOption("inactive");

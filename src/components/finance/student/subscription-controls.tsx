@@ -27,6 +27,7 @@ import { formatDateBR } from "@/lib/students/domain";
 
 import { useAttemptAction } from "./use-attempt-action";
 import {
+  endPlanForm,
   firstStartDate,
   type PlanOption,
   previewAmountCents,
@@ -470,6 +471,7 @@ function EndForm({
   onCancel: () => void;
 }) {
   const descriptionId = useId();
+  const { earliest, suggested, hint } = endPlanForm(current, today);
 
   return (
     <form
@@ -484,9 +486,9 @@ function EndForm({
         name="endsOn"
         type="date"
         label="Último dia do plano"
-        min={current.startsOn}
-        defaultValue={error?.values?.endsOn ?? today}
-        hint={`O plano ${current.planName} começou em ${formatDateBR(current.startsOn)}. O último dia conta.`}
+        min={earliest}
+        defaultValue={error?.values?.endsOn ?? suggested}
+        hint={hint}
         errors={error?.fieldErrors?.endsOn}
       />
       <p id={descriptionId} className="text-sm">

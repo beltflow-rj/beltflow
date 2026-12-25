@@ -38,6 +38,7 @@ export function MissedRollActions({
   rowId,
   classId,
   scheduleId,
+  extra,
   sessionDate,
   context,
 }: {
@@ -46,6 +47,8 @@ export function MissedRollActions({
   rowId: string;
   classId: string;
   scheduleId: string;
+  /** Para "Abrir chamada", quando o horário já saiu da grade (DaySlotOpenForm). */
+  extra?: { startTime: string; durationMinutes: number };
   sessionDate: string;
   /** Para leitor de tela: "Treino livre, Ontem, terça-feira, 22 de dezembro, 07:00–08:00". */
   context: string;
@@ -90,6 +93,7 @@ export function MissedRollActions({
           slug={slug}
           classId={classId}
           scheduleId={scheduleId}
+          extra={extra}
           sessionDate={sessionDate}
           context={context}
           className="min-w-0 flex-1 basis-35 has-[[role=alert]]:basis-full sm:flex-none sm:basis-auto"

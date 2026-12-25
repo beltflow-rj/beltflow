@@ -74,10 +74,10 @@ export function NeverCameSection({
         <>
           <p className="text-muted-foreground -mt-1 max-w-[75ch] text-sm text-pretty">
             Alunos ativos que já levaram falta e ainda não tiveram nenhuma presença.
-            {/* Suspensa ou encerrada: a situação não muda, e a frase não manda mudar. */}
+            {/* Suspensa ou encerrada: o status não muda, e a frase não manda mudar. */}
             <WritableOnly>
               {" "}
-              Quem parou de vez, mude a situação na ficha; quem vai voltar fica aqui até o primeiro
+              Quem parou de vez, mude o status na ficha; quem vai voltar fica aqui até o primeiro
               treino.
             </WritableOnly>
           </p>

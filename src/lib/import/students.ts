@@ -1242,7 +1242,7 @@ const INACTIVE_NOTE =
   "Fica sem turma e sem plano enquanto estiver inativo. Depois de vincular o responsável legal, mude o status para Ativo na ficha e envie a planilha de novo.";
 // Só quem já vem afastado na planilha: quem se afasta depois continua com o plano, e é cobrado.
 const ON_LEAVE_NOTE =
-  "Fica sem plano: já vem afastado na planilha, então não é cobrado. Quando voltar, ligue o plano na ficha ou envie a planilha de novo.";
+  "Fica sem plano: já vem afastado na planilha, então não é cobrado. Quando voltar, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.";
 
 /** A turma, o plano e o vencimento que a linha recebe: o banco diz se ganha, a planilha diz qual. */
 export function importRowLinks(

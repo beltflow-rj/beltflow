@@ -9,6 +9,7 @@ import {
   expectWithinScreenWidth,
   PASSWORD,
   slotCards,
+  timeInAcademyIn,
   uniqueSuffix,
   waitForHydration,
 } from "./helpers";
@@ -18,8 +19,10 @@ import {
   createRollAcademy,
   daysAgo,
   gridClass,
+  holdActions,
   moveClass,
   openedLongAgo,
+  openedOn,
   openRoll,
   recordExtra,
   sessionsOn,
@@ -42,6 +45,36 @@ const rowOn = (page: Page, ago: number) =>
 const openButton = (row: Locator) => row.getByRole("button", { name: /^Abrir chamada/ });
 const skipButton = (row: Locator) => row.getByRole("button", { name: /^Não houve aula/ });
 const agenda = (page: Page) => card(page, "Agenda de hoje");
+/** O cartão de destaque da Frequência, pelo título. */
+const highlight = (page: Page, title: string) =>
+  page.getByRole("region", { name: title, exact: true });
+
+/** Os dias da faixa cujo texto passa da caixa do link, ou o link, da faixa. */
+const cutDays = (page: Page) =>
+  page.getByRole("navigation", { name: "Escolher o dia" }).evaluate((nav) => {
+    const strip = nav.querySelector("ol")!.getBoundingClientRect();
+    return [...nav.querySelectorAll("ol a")].flatMap((link) => {
+      const box = link.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(link.querySelector("span")!);
+      const { left, right } = text.getBoundingClientRect();
+      const fits =
+        left >= box.left &&
+        right <= box.right &&
+        box.left >= strip.left &&
+        box.right <= strip.right + 0.5;
+      return fits ? [] : [link.textContent];
+    });
+  });
+
+/** Volta ao campo e continua escrevendo do fim do que já está nele. */
+async function writeOn(field: Locator, text: string) {
+  await field.click();
+  await field.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  );
+  await field.page().keyboard.type(text);
+}
 
 /** Abre o motivo na linha da aula, escreve e confirma. */
 async function skip(row: Locator, reason: string) {
@@ -57,7 +90,12 @@ test("a conta começa na primeira chamada da academia; abrir a aula tira ela da 
   page,
 }) => {
   const academy = await createRollAcademy(uniqueSuffix());
-  const kids = await gridClass(academy, "Infantil", { 1: "07:00", 3: "07:00" }, "Rita (fictícia)");
+  const kids = await gridClass(
+    academy,
+    "Infantil",
+    { 1: "07:00", 3: "07:00" },
+    { instructorName: "Rita (fictícia)" },
+  );
   const home = `/app/${academy.slug}`;
   await loginAs(page, academy.ownerEmail, PASSWORD);
   const nothingMissed = async () => {
@@ -79,7 +117,7 @@ test("a conta começa na primeira chamada da academia; abrir a aula tira ela da 
   // A mesma chamada, se tivesse sido aberta há um mês: as duas da semana aparecem, a mais recente antes.
   openedLongAgo(academy, first);
   await page.goto(home);
-  await expect(agenda(page)).toContainText("2 aulas dos últimos 7 dias ficaram sem chamada.");
+  await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
   const link = agenda(page).getByRole("link", { name: "Ver quais foram" });
   await expectTapTarget(link);
   await link.click();
@@ -102,7 +140,7 @@ test("a conta começa na primeira chamada da academia; abrir a aula tira ela da 
   await expect(rows(page)).not.toContainText("Ontem");
   await expect(page.getByRole("region", { name: "Chamadas em aberto" })).toContainText("Ontem, ");
   await page.goto(home);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
 });
 
 test("Não houve aula pede o motivo, tira a aula da lista, e Reabrir aula desfaz", async ({
@@ -192,6 +230,142 @@ test("com a tela velha: a aula que alguém abriu não é cancelada, e a já canc
   ]);
 });
 
+test("com sinal fraco, a resposta de uma aula não tira do campo quem já escreve o motivo de outra", async ({
+  page,
+}) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 1: "07:00" });
+  const adults = await gridClass(academy, "Adulto", { 1: "19:00" });
+  await gridClass(academy, "Feminina", { 1: "10:00" });
+  await startedLongAgo(academy, kids);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(attendanceUrl(academy.slug));
+  const first = rows(page, "Infantil");
+  const second = rows(page, "Adulto");
+  const typing = second.getByLabel("Motivo");
+  const answer = await holdActions(page);
+
+  // A recusa do motivo curto de uma chega no meio do motivo da outra.
+  await skip(first, "ok");
+  await skipButton(second).click();
+  await expect(typing).toBeFocused();
+  await page.keyboard.type("Professor doente");
+  await answer();
+  await expect(first.getByText(/^Informe o motivo do cancelamento/)).toBeVisible();
+  await page.keyboard.type(", sem substituto");
+  await expect(first.getByLabel("Motivo")).toHaveValue("ok");
+  await expect(typing).toHaveValue("Professor doente, sem substituto");
+
+  // Corrigido o primeiro, a linha dele sai da lista: também não interrompe.
+  await first.getByLabel("Motivo").fill("Feriado municipal");
+  await first.getByRole("button", { name: "Confirmar que não houve" }).click();
+  await writeOn(typing, " para");
+  await answer();
+  await expect(page.getByText(/^Registrado: não houve aula de Infantil em /)).toBeVisible();
+  await page.keyboard.type(" dar aula");
+
+  // Nem a falta de resposta de "Abrir chamada" de uma terceira.
+  await openButton(rows(page, "Feminina")).click();
+  await writeOn(typing, " na");
+  await answer(false);
+  await expect(rows(page, "Feminina").getByRole("alert")).toBeVisible();
+  await page.keyboard.type(" cidade");
+  const reason = "Professor doente, sem substituto para dar aula na cidade";
+  await expect(typing).toHaveValue(reason);
+
+  // Quem só esperou a resposta continua recebendo o foco nela: o botão saiu com a linha.
+  await second.getByRole("button", { name: "Confirmar que não houve" }).click();
+  await answer();
+  await expect(page.locator(":focus")).toContainText("Registrado: não houve aula de Adulto em ");
+  expect(await sessionsOn(academy.owner, kids, 1)).toEqual([
+    { status: "cancelled", cancel_reason: "Feriado municipal" },
+  ]);
+  expect(await sessionsOn(academy.owner, adults, 1)).toEqual([
+    { status: "cancelled", cancel_reason: reason },
+  ]);
+});
+
+test("a aula esquecida continua na lista quando a turma muda de hora, e se resolve na hora em que era", async ({
+  page,
+}) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 1: "17:30", 2: "17:30" }, { minutes: 75 });
+  await startedLongAgo(academy, kids);
+  await moveClass(academy, kids, "18:00");
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(`/app/${academy.slug}`);
+  await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
+  await page.goto(attendanceUrl(academy.slug));
+  await expect(rows(page)).toHaveCount(2);
+  for (const ago of [1, 2]) await expect(rowOn(page, ago)).toContainText("17:30–18:45");
+
+  await skip(rowOn(page, 2), "Chuva forte");
+  await expect(
+    page.getByText(`em ${formatDateBR(daysAgo(2))}, às 17:30. Para desfazer`),
+  ).toBeVisible();
+  expect(await openedOn(academy.owner, kids, 2)).toEqual([
+    { at: "17:30", minutes: 75, extra: true, status: "cancelled", reason: "Chuva forte" },
+  ]);
+  await expect(rows(page)).toHaveCount(1);
+
+  await waitForHydration(openButton(rowOn(page, 1)));
+  await openButton(rowOn(page, 1)).click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await expect(page.getByText(/^Ontem, .+, 17:30–18:45$/)).toBeVisible();
+  expect(await openedOn(academy.owner, kids, 1)).toEqual([
+    { at: "17:30", minutes: 75, extra: true, status: "open", reason: null },
+  ]);
+  await page.goto(attendanceUrl(academy.slug));
+  await expect(page.getByRole("region", { name: "Chamadas em aberto" })).toContainText("Infantil");
+  await expect(missed(page)).toHaveCount(0);
+});
+
+test("na hora do treino, o destaque abre a chamada da aula de agora", async ({ page }) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const now = await gridClass(academy, "Infantil", { 0: timeInAcademyIn(-5)! });
+  await startedLongAgo(academy, now);
+  const instructor = await addMember(academy, "instructor");
+  await loginAs(page, instructor, PASSWORD);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(attendanceUrl(academy.slug));
+  const today = highlight(page, "1 aula hoje");
+  await expect(today).toContainText(/Infantil está acontecendo agora, até as \d{2}:\d{2}\./);
+  // O botão aparece na primeira tela do celular; o do cartão da aula fica mais embaixo.
+  await expect(openButton(today)).toBeInViewport({ ratio: 0.5 });
+  await expect(openButton(slotCards(page, "Infantil"))).not.toBeInViewport();
+  await expectTapTarget(openButton(today));
+  await waitForHydration(openButton(today));
+  await openButton(today).click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Infantil" })).toBeVisible();
+  await expect(page.getByText(/^Hoje, /)).toBeVisible();
+});
+
+test("a aula de hoje que passou sem chamada abre pelo destaque; com duas, ele só diz quantas são", async ({
+  page,
+}) => {
+  const start = timeInAcademyIn(-20)!;
+  test.skip(start === "00:00", "Logo depois da meia-noite, nenhuma aula de hoje acabou ainda.");
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 0: start }, { minutes: 15 });
+  await startedLongAgo(academy, kids);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(attendanceUrl(academy.slug));
+  const one = highlight(page, "1 aula de hoje sem chamada");
+  await expect(one).toContainText(
+    `A aula de Infantil das ${start} ficou sem chamada. Abra a chamada para registrar quem treinou.`,
+  );
+  await expect(openButton(one)).toBeVisible();
+
+  await gridClass(academy, "Adulto", { 0: start }, { minutes: 15 });
+  await page.reload();
+  const two = highlight(page, "2 aulas de hoje sem chamada");
+  await expect(two).toContainText("Abra as chamadas para registrar quem treinou.");
+  await expect(two.getByRole("button")).toHaveCount(0);
+  await expect(openButton(slotCards(page, "Adulto"))).toBeVisible();
+});
+
 test("a turma que mudou de hora e voltou: a chamada feita não vira aula sem chamada; com uma por fazer, não está em dia", async ({
   page,
 }) => {
@@ -205,7 +379,7 @@ test("a turma que mudou de hora e voltou: a chamada feita não vira aula sem cha
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(`/app/${academy.slug}`);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
   await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(1);
   await expect(rowOn(page, 2)).toContainText("19:00–20:00");
@@ -213,11 +387,69 @@ test("a turma que mudou de hora e voltou: a chamada feita não vira aula sem cha
   // A chamada de hoje está fechada, e a lista logo abaixo tem uma por fazer.
   const highlight = page.getByRole("region", { name: "Chamada de hoje fechada", exact: true });
   await expect(highlight).toContainText("1 aula de outro dia ficou sem chamada.");
-  await highlight.getByRole("link", { name: "Ver qual foi" }).click();
+  // Pelo teclado, o link leva junto quem lê a tela: o próximo Tab já cai no primeiro botão da lista.
+  await highlight.getByRole("link", { name: "Ver qual foi" }).press("Enter");
   await expect(page).toHaveURL(/#aulas-sem-chamada$/);
+  await page.keyboard.press("Tab");
+  await expect(openButton(rows(page))).toBeFocused();
   await skip(rows(page), "Feriado");
   await expect(page.getByRole("region", { name: "Chamada em dia", exact: true })).toBeVisible();
   await expect(missed(page)).toHaveCount(0);
+});
+
+test("fechada a chamada esquecida de ontem, Frequência conta as de outros dias e leva a elas; fora do prazo, diz a quem pedir", async ({
+  page,
+}) => {
+  const academy = await createRollAcademy(uniqueSuffix());
+  const kids = await gridClass(academy, "Infantil", { 1: "07:00", 2: "07:00", 4: "07:00" });
+  await startedLongAgo(academy, kids);
+  const instructor = await addMember(academy, "instructor");
+  const financial = await addMember(academy, "financial");
+  const dayUrl = (ago: number) => `${attendanceUrl(academy.slug)}?date=${daysAgo(ago)}`;
+  const main = page.getByRole("main");
+
+  await loginAs(page, instructor, PASSWORD);
+  await page.goto(attendanceUrl(academy.slug));
+  await waitForHydration(openButton(rowOn(page, 1)));
+  await openButton(rowOn(page, 1)).click();
+  await page.waitForURL(/\/attendance\/[0-9a-f-]{36}$/);
+  await waitForHydration(page.getByRole("button", { name: "Fechar chamada" }));
+  await page.getByRole("button", { name: "Fechar chamada" }).click();
+  await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+  await expect(page.getByText(/^Chamada fechada\./).first()).toBeVisible();
+  await main.getByRole("link", { name: "Frequência", exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.get("date") === daysAgo(1));
+  const closed = highlight(page, "Chamada do dia fechada");
+  await expect(closed).toContainText("2 aulas de outros dias ficaram sem chamada.");
+  await expect(main).not.toContainText("Chamada em dia");
+  // A lista mora na tela de hoje: o link leva até ela.
+  await expect(missed(page)).toHaveCount(0);
+  await closed.getByRole("link", { name: "Ver quais foram" }).click();
+  await expect(page).toHaveURL(/\/attendance#aulas-sem-chamada$/);
+  await expect(missed(page).getByRole("heading")).toBeInViewport();
+  await expect(rows(page)).toHaveCount(2);
+
+  // Quatro dias atrás: o professor não abre mais, e a tela diz a quem pedir, no destaque e na aula.
+  await page.goto(dayUrl(4));
+  const ask = "Prazo do professor encerrado. Peça ao dono ou a um administrador para abrir.";
+  await expect(highlight(page, "1 aula do dia sem chamada")).toContainText(ask);
+  await expect(slotCards(page, "Infantil")).toContainText(ask);
+  await expect(main).not.toContainText("Abra a chamada");
+  await expect(card(page, "Aula extra")).toContainText(
+    "Hoje ou até 48 horas depois do fim da aula.",
+  );
+
+  // O financeiro não vê a lista: lê que o dia está fechado, e nada sobre as que faltam.
+  await loginAs(page, financial, PASSWORD);
+  await page.goto(dayUrl(1));
+  await expect(highlight(page, "Chamada do dia fechada")).toBeVisible();
+  await expect(main).not.toContainText(/Chamada em dia|sem chamada/);
+
+  // Em dia, só quando não falta mais nenhuma.
+  for (const ago of [2, 4]) await takeRoll(academy.owner, kids, ago);
+  await loginAs(page, instructor, PASSWORD);
+  await page.goto(dayUrl(1));
+  await expect(highlight(page, "Chamada em dia")).toBeVisible();
 });
 
 test("o professor perde os botões depois de 48 horas, o financeiro não vê, e a academia suspensa só lê", async ({
@@ -258,7 +490,7 @@ test("o professor perde os botões depois de 48 horas, o financeiro não vê, e 
 
   await loginAs(page, academy.ownerEmail, PASSWORD);
   await page.goto(home);
-  await expect(agenda(page)).toContainText("1 aula dos últimos 7 dias ficou sem chamada.");
+  await expect(agenda(page)).toContainText("1 aula de outro dia ficou sem chamada.");
   try {
     await suspendAcademy(academy.academyId);
     await page.goto(home);
@@ -285,7 +517,7 @@ test("lista comprida cabe no celular; quem trabalha em duas academias vê em cad
     academy,
     `Infantil e juvenil de competição, com ${"quimono".repeat(5)}`,
     { 0: "07:00", 1: "07:00", 2: "07:00", 3: "07:00", 4: "07:00", 5: "07:00", 6: "07:00" },
-    "Maximiliano Wanderley Albuquerque de Vasconcelos (fictício)",
+    { instructorName: "Maximiliano Wanderley Albuquerque de Vasconcelos (fictício)" },
   );
   await gridClass(academy, "Adulto", { 1: "19:00", 2: "19:00" });
   const theirs = await gridClass(other, "Turma da outra academia", { 1: "10:00" });
@@ -346,6 +578,13 @@ test("lista comprida cabe no celular; quem trabalha em duas academias vê em cad
       await expectTapTarget(control);
     }
   }
+  // "Ontem" aparece inteiro na faixa dos dias, também com a letra no dobro do tamanho.
+  await page.setViewportSize({ width: 320, height: 812 });
+  for (const size of ["", "200%"]) {
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size);
+    expect(await cutDays(page), `letra ${size || "normal"}`).toEqual([]);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ""));
   await page.setViewportSize(before);
   expect(await expectTimeRangesOnOneLineAt(page, list)).toBe(9);
 
@@ -358,7 +597,7 @@ test("lista comprida cabe no celular; quem trabalha em duas academias vê em cad
   await expect(rowOn(page, 5).getByLabel("Motivo")).toHaveValue("Viagem para o campeonato");
 
   await page.goto(`/app/${academy.slug}`);
-  await expect(agenda(page)).toContainText("8 aulas dos últimos 7 dias ficaram sem chamada.");
+  await expect(agenda(page)).toContainText("8 aulas de outros dias ficaram sem chamada.");
   await page.setViewportSize({ width: 320, height: 812 });
   await expectNoHorizontalScroll(page);
   await expectWithinScreenWidth(page, agenda(page).getByRole("link", { name: "Ver quais foram" }));

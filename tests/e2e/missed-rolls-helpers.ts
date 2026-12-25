@@ -1,8 +1,15 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { type BillingAcademy, confirmedAccount } from "./billing-helpers";
 import type { Client } from "./certificates-helpers";
-import { addDaysIso, PASSWORD, supabaseAs, todayInAcademy, weekdayOfIso } from "./helpers";
+import {
+  addDaysIso,
+  hhmmInAcademy,
+  PASSWORD,
+  supabaseAs,
+  todayInAcademy,
+  weekdayOfIso,
+} from "./helpers";
 import { createPilotAcademy } from "./pilot-helpers";
 import { psql } from "./site-helpers";
 
@@ -47,12 +54,12 @@ export async function addMember(
   return email;
 }
 
-/** Grava a grade da turma (nova, ou a de `classId`): uma aula de 1 hora em cada dia pedido, e nenhuma outra. */
+/** Grava a grade da turma (nova, ou a de `classId`): uma aula em cada dia pedido, e nenhuma outra. */
 async function saveGrid(
   { owner, academyId }: RollAcademy,
   name: string,
   days: Record<number, string>,
-  { classId = none, instructorId = none } = {},
+  { classId = none, instructorId = none, minutes = 60 } = {},
 ): Promise<GridClass> {
   const weekday = (ago: string) => weekdayOfIso(daysAgo(Number(ago)));
   const id = ok(
@@ -68,7 +75,7 @@ async function saveGrid(
       p_schedules: Object.entries(days).map(([ago, startsAt]) => ({
         weekday: weekday(ago),
         starts_at: startsAt,
-        duration_minutes: 60,
+        duration_minutes: minutes,
       })),
     }),
   );
@@ -82,14 +89,14 @@ async function saveGrid(
 }
 
 /**
- * Turma com uma aula de 1 hora em cada dia pedido (`{ 1: "07:00" }`: ontem às 07:00), como se a grade existisse há 60
- * dias. No máximo 7 dias seguidos: a grade é da semana, e quem tem aula hoje também teve há 7 dias.
+ * Turma com uma aula (de 1 hora, ou de `minutes`) em cada dia pedido (`{ 1: "07:00" }`: ontem às 07:00), como se a grade
+ * existisse há 60 dias. No máximo 7 dias seguidos: a grade é da semana, e quem tem aula hoje também teve há 7 dias.
  */
 export async function gridClass(
   academy: RollAcademy,
   name: string,
   days: Record<number, string>,
-  instructorName?: string,
+  { instructorName, minutes }: { instructorName?: string; minutes?: number } = {},
 ): Promise<GridClass> {
   const instructorId = instructorName
     ? ok(
@@ -104,7 +111,7 @@ export async function gridClass(
         }),
       )
     : none;
-  const grid = await saveGrid(academy, name, days, { instructorId });
+  const grid = await saveGrid(academy, name, days, { instructorId, minutes });
   psql(
     `update public.class_schedules set created_at = now() - interval '60 days'
       where class_id = '${grid.id}' and academy_id = '${academy.academyId}'`,
@@ -178,4 +185,37 @@ export async function sessionsOn(client: Client, grid: GridClass, ago: number) {
       .eq("class_id", grid.id)
       .eq("session_date", daysAgo(ago)),
   );
+}
+
+/** As aulas de uma turma num dia, como foram abertas: a hora, a duração, se é extra e como estão. */
+export async function openedOn(client: Client, grid: GridClass, ago: number) {
+  const rows = ok(
+    await client
+      .from("class_sessions")
+      .select("starts_at, duration_minutes, schedule_id, status, cancel_reason")
+      .eq("class_id", grid.id)
+      .eq("session_date", daysAgo(ago)),
+  );
+  return rows.map((row) => ({
+    at: hhmmInAcademy(row.starts_at),
+    minutes: row.duration_minutes,
+    extra: row.schedule_id === null,
+    status: row.status,
+    reason: row.cancel_reason,
+  }));
+}
+
+/** Segura os envios desta página, como um sinal fraco, até `answer` soltar o mais antigo ou derrubá-lo (`false`). */
+export async function holdActions(page: Page) {
+  const waiting: ((arrives: boolean) => void)[] = [];
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) return route.continue();
+    const arrives = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    await (arrives ? route.continue() : route.abort()).catch(() => {});
+  });
+  return async function answer(arrives = true) {
+    await expect.poll(() => waiting.length, { message: "nenhum envio esperando" }).toBe(1);
+    waiting.shift()!(arrives);
+  };
 }

@@ -356,11 +356,18 @@ describe("Gerar mensalidades", () => {
         cancelled: [],
         alreadyGenerated: 0,
         zeroAmount: 0,
+        nextPlanMonth: null,
         ...over,
       },
     });
   const generate = (over: Partial<GenerationPreview>, past = false) => mount(element(over, past));
-  const cancelled = { ...student, amountCents: 15000, moved: false, invoiceIds: ["i1", "i2"] };
+  const cancelled = {
+    ...student,
+    amountCents: 15000,
+    dueOn: "2026-12-28",
+    moved: false,
+    invoiceIds: ["i1", "i2"],
+  };
   const shownIds = () =>
     box
       .all()
@@ -424,18 +431,20 @@ describe("Gerar mensalidades", () => {
 
   it("a confirmação leva a conta que a pessoa leu; recusada, a pergunta passa a valer para a nova", async () => {
     const shown = () => box.all().find((e) => e.name === "shownTotal")?.value;
-    await generate({ toCreate: 1, totalCents: 15000, cancelled: [cancelled] });
+    const dueDates = [{ dueOn: "2026-12-10", count: 1 }];
+    await generate({ toCreate: 1, totalCents: 15000, dueDates, cancelled: [cancelled] });
     await click("Gerar de novo para ele");
-    expect(shown()).toBe("2/30000");
+    expect(shown()).toBe("2/30000 1/2026-12-10 1/2026-12-28");
     await click("Voltar");
     await click("Gerar mensalidades de");
-    expect(shown()).toBe("1/15000");
+    expect(shown()).toBe("1/15000 1/2026-12-10");
     server.stale = true;
     await send({ competence: "2026-12" });
-    await act(async () => root.render(element({ toCreate: 2, totalCents: 114000 })));
+    const now = { toCreate: 2, totalCents: 114000, dueDates: [{ dueOn: "2026-12-20", count: 2 }] };
+    await act(async () => root.render(element(now)));
     expect(reads("A lista mudou.")).toBe(true);
     expect(reads("Confirma a geração de 2 mensalidades")).toBe(true);
-    expect(shown()).toBe("2/114000");
+    expect(shown()).toBe("2/114000 2/2026-12-20");
   });
 
   it("sem conseguir conferir antes, não há conta para comparar", async () => {

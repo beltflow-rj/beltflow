@@ -1,10 +1,10 @@
 "use client";
 
 import { ClipboardList } from "lucide-react";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 
 import { HighlightArrow, highlightButtonClass } from "@/components/app/highlight-card";
-import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { openSessionAction } from "@/features/attendance/actions";
 import { type ActionState, initialActionState, settleFormAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils";
 /**
  * "Abrir chamada" de um horário da grade: campos ocultos (turma, horário e data) para
  * openSessionAction, que abre a aula (ou devolve a que já existe) e leva para a chamada dela. No
- * erro, o motivo aparece logo abaixo do botão, inclusive sem conexão (settleFormAction): a tela
- * "Chamada" continua, e não vira a tela de erro.
+ * erro, o motivo aparece logo abaixo do botão, com o foco (useFormError), inclusive sem conexão
+ * (settleFormAction): a tela "Chamada" continua, e não vira a tela de erro.
  */
 export function DaySlotOpenForm({
   slug,
   classId,
   scheduleId,
+  extra,
   sessionDate,
   context,
   className,
@@ -27,6 +28,8 @@ export function DaySlotOpenForm({
   slug: string;
   classId: string;
   scheduleId: string;
+  /** O horário já saiu da grade: a aula abre como extra, na hora e com a duração que ele tinha. */
+  extra?: { startTime: string; durationMinutes: number };
   sessionDate: string;
   /** Complemento para leitor de tela: "Treino livre, 07:00–08:00". */
   context: string;
@@ -38,17 +41,19 @@ export function DaySlotOpenForm({
     (prev, formData) => settleFormAction(() => openSessionAction(slug, prev, formData)),
     initialActionState,
   );
-  // O erro recebe o foco: o botão fica parado durante o envio, e o foco iria para o começo da
-  // página.
-  const messageRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (state.status === "error") messageRef.current?.focus();
-  }, [state]);
+  const { message } = useFormError(state);
   return (
     // grid-cols-1: na coluna estreita (320 px), o botão encolhe em vez de passar da borda.
     <form action={formAction} className={cn("grid grid-cols-1 gap-2", className)}>
       <input type="hidden" name="classId" value={classId} />
-      <input type="hidden" name="scheduleId" value={scheduleId} />
+      {extra ? (
+        <>
+          <input type="hidden" name="startTime" value={extra.startTime} />
+          <input type="hidden" name="durationMinutes" value={extra.durationMinutes} />
+        </>
+      ) : (
+        <input type="hidden" name="scheduleId" value={scheduleId} />
+      )}
       <input type="hidden" name="sessionDate" value={sessionDate} />
       {tone === "highlight" ? (
         <SubmitButton pendingLabel="Abrindo…" className={cn(highlightButtonClass, "w-fit")}>
@@ -63,16 +68,12 @@ export function DaySlotOpenForm({
           <span className="sr-only">: {context}</span>
         </SubmitButton>
       )}
-      {state.status === "error" ? (
+      {message && tone === "highlight" ? (
         // No cartão de destaque, a mensagem ganha fundo claro (o vermelho não lê no azul-marinho).
-        <div
-          ref={messageRef}
-          tabIndex={-1}
-          className={cn("rounded-lg", tone === "highlight" && "bg-card max-w-md")}
-        >
-          <FormMessage state={state} />
-        </div>
-      ) : null}
+        <div className="bg-card max-w-md rounded-lg">{message}</div>
+      ) : (
+        message
+      )}
     </form>
   );
 }

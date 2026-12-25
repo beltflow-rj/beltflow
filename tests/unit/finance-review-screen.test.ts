@@ -17,6 +17,8 @@ const db = vi.hoisted(() => ({
   /** Ligações com o plano e o aluno, como a prévia lê. */
   subscriptions: [] as Record<string, unknown>[],
   invoices: [] as Record<string, unknown>[],
+  /** De quem não está treinando, as mensalidades dos meses depois do mostrado. */
+  ahead: [] as { student_id: string }[],
   /** Os ativos sem plano, já filtrados pelo banco. */
   withoutPlan: [] as Record<string, unknown>[],
   failing: [] as string[],
@@ -71,7 +73,9 @@ vi.mock("@/lib/supabase/server", () => ({
                 ? // A lista de baixo também lê esta tabela: aqui só a prévia tem o que contar.
                   call.ops.some(([op, columns]) => op === "select" && columns === PREVIEW_INVOICES)
                   ? db.invoices
-                  : []
+                  : call.ops.some(([op]) => op === "gt")
+                    ? db.ahead
+                    : []
                 : table === "students"
                   ? db.withoutPlan
                   : table === "membership_plans"
@@ -82,7 +86,7 @@ vi.mock("@/lib/supabase/server", () => ({
       const query: Record<string, unknown> = {
         then: (done: (value: unknown) => void) => done(answer()),
       };
-      for (const op of "select eq neq is in or lt lte gte ilike order range limit maybeSingle".split(
+      for (const op of "select eq neq is in or lt lte gt gte ilike order range limit maybeSingle".split(
         " ",
       ))
         query[op] = (...args: unknown[]) => (call.ops.push([op, ...args]), query);
@@ -168,6 +172,7 @@ beforeEach(() => {
     subscription(4, "Caio Bolsista", { discount_kind: "scholarship" }),
   ];
   db.invoices = [];
+  db.ahead = [];
   db.withoutPlan = [student(9, "Eva Nova")];
   db.failing = [];
   db.calls = [];
@@ -232,6 +237,17 @@ describe("quem gera confere antes", () => {
     expect(text(group(html, ON_LEAVE)!)).not.toContain("Corrigir último dia");
   });
 
+  it("quem já tem mensalidade de um mês depois: o cartão manda ao aviso da ficha, sem data nem botão", async () => {
+    db.ahead = [{ student_id: "s3" }];
+    const leave = text(group(await open({ month: "2027-02" }), ON_LEAVE)!);
+    expect(leave).toContain("Se ele não vai pagar, siga o aviso da ficha.");
+    expect(leave).not.toMatch(/encerre o plano|Anular ligação|Corrigir último dia/);
+    // Num mês que já passou, a ficha não ajuda.
+    expect(text(group(await open({ month: "2027-01" }), ON_LEAVE)!)).toContain(
+      "Se ele não vai pagar, cancele a mensalidade dele depois de gerar.",
+    );
+  });
+
   it("o administrador só consulta: nem os nomes nem a leitura", async () => {
     const seen = await open({ role: "admin" });
     expect(seen).toContain("Mensalidades de março de 2027");
@@ -290,6 +306,36 @@ describe("Ativos sem plano continua à vista", () => {
     const list = group(await open(), WITHOUT_PLAN)!;
     expect(names(list)).toHaveLength(10);
     expect(list).not.toContain("<details");
+  });
+});
+
+describe("logo depois de importar: o mês de hoje não tem plano nenhum, e o que vem tem todos", () => {
+  const list = (html: string) => html.slice(html.indexOf('id="invoices-title"'));
+  beforeEach(() => {
+    db.subscriptions = [1, 2].map((n) =>
+      subscription(n, `Aluno ${n}`, { starts_on: "2027-03-01" }),
+    );
+    db.withoutPlan = [];
+  });
+
+  it("diz o mês em que os planos começam, com o link para ele, e não manda ligar plano", async () => {
+    const html = await open({ month: "" });
+    expect(text(html)).toContain("Nada a gerar em fevereiro de 2027 agora.");
+    expect(text(list(html))).toContain(
+      "Nenhuma mensalidade em fevereiro de 2027. Os planos dos alunos começam em março de 2027. Ver março de 2027",
+    );
+    expect(list(html)).toMatch(/<a href="\/app\/academia-a\/finance\?month=2027-03"[^>]*\bh-11\b/);
+    expect(text(html)).not.toMatch(/Ligue os alunos|Ver planos/);
+    // No mês que vem, o próximo passo é gerar.
+    expect(text(await open())).toContain("2 mensalidades serão geradas.");
+  });
+
+  it("sem plano nenhum à frente, manda ligar os alunos", async () => {
+    db.subscriptions = [];
+    const html = await open({ month: "" });
+    expect(text(list(html))).toContain(
+      "Nenhum aluno tem plano neste mês. Ligue os alunos a um plano na ficha de cada aluno. Ver planos",
+    );
   });
 });
 

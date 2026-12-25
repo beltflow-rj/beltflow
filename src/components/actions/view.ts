@@ -305,6 +305,22 @@ export function actionsHeadline({
   return linked ? "Nada pedindo ação agora." : null;
 }
 
+/** O que cada tipo de aviso olha, na ordem da frase. */
+const WATCHED: readonly [what: string, kinds: readonly AlertKind[]][] = [
+  ["a frequência", ["absence_short", "absence_long", "class_low_attendance"]],
+  ["as mensalidades", ["invoice_overdue"]],
+  ["os interessados", ["lead_unattended"]],
+  ["as graduações", ["graduation_ready"]],
+  ["os certificados", ["certificate_pending"]],
+];
+const LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+/** A frase da tela sem nenhum aviso: só o que gera aviso para quem está vendo (`kinds`: os tipos do papel dele). */
+export function watchedText(kinds: readonly AlertKind[]): string {
+  const watched = WATCHED.filter(([, from]) => from.some((kind) => kinds.includes(kind)));
+  return `O app olha ${LIST.format(watched.map(([what]) => what))}. Quando algo pedir ação, aparece aqui.`;
+}
+
 /** Contador do menu: até 99, depois "99+"; zero não aparece. */
 export function navBadge(n: number): { text: string; label: string } | null {
   if (!Number.isFinite(n) || n <= 0) return null;

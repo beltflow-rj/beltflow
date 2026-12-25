@@ -415,8 +415,9 @@ export async function voidSubscriptionAction(
  * até o mês seguinte ao de hoje (fuso da academia). Com CANCELLED_INVOICE_FIELD (as canceladas que a
  * tela mostrou), também para quem teve a do mês cancelada; se elas mudaram, nada é gerado e a tela se
  * atualiza. A que for cancelada entre esta conferência e a RPC fica de fora: quem garante é o banco.
- * SHOWN_TOTAL_FIELD é a conta que a pessoa confirmou: se agora sairia outra, também nada é gerado. Sem
- * nada a gerar (a resposta de antes se perdeu, ou outra pessoa já gerou), a RPC responde que não havia.
+ * SHOWN_TOTAL_FIELD é a conta que a pessoa confirmou, com os vencimentos: se agora sairia outra, também
+ * nada é gerado. Sem nada a gerar (a resposta de antes se perdeu, ou outra pessoa já gerou), a RPC responde
+ * que não havia.
  * Sucesso: `data.created` (quantas criou) e `data.competence` ("AAAA-MM-01").
  */
 export async function generateInvoicesAction(

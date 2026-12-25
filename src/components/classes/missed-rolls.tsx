@@ -1,10 +1,11 @@
-import { Clock, TriangleAlert, UserRound } from "lucide-react";
+import { TriangleAlert, UserRound } from "lucide-react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { RowResults } from "@/components/app/row-results";
 import { MissedRollActions } from "@/components/classes/missed-roll-actions";
 import { MissedRollList } from "@/components/classes/missed-roll-list";
 import { TimeRange } from "@/components/classes/time-range";
+import { WindowExpired } from "@/components/classes/window-expired";
 import { formatDayHeading, formatTimeRange } from "@/lib/classes/format";
 import { MISSED_ROLLS_ANCHOR } from "@/lib/classes/paths";
 import { MISSED_ROLLS_DAYS } from "@/lib/classes/slots";
@@ -26,15 +27,7 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
             {item.instructor ? `Professor: ${item.instructor.fullName}` : "Sem professor"}
           </span>
         </p>
-        {item.action === "expired" ? (
-          <p className="text-muted-foreground mt-1 flex items-start gap-1.5 text-sm">
-            <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              Prazo do professor encerrado.
-              <WritableOnly> Peça ao dono ou a um administrador para abrir.</WritableOnly>
-            </span>
-          </p>
-        ) : null}
+        {item.action === "expired" ? <WindowExpired className="mt-1" /> : null}
       </div>
       {item.action === "open" ? (
         <WritableOnly>
@@ -43,6 +36,11 @@ function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; 
             rowId={item.key}
             classId={item.classId}
             scheduleId={item.scheduleId}
+            extra={
+              item.offGrid
+                ? { startTime: item.startTime, durationMinutes: item.durationMinutes }
+                : undefined
+            }
             sessionDate={item.sessionDate}
             context={`${item.className}, ${day}, ${formatTimeRange(item.startTime, item.endTime)}`}
           />
@@ -78,8 +76,16 @@ export function MissedRolls({
             className="grid min-w-0 scroll-mt-6 gap-3"
           >
             <div>
-              <h2 id="missed-rolls-title" className="text-xl font-extrabold tracking-[-0.02em]">
+              <h2
+                id="missed-rolls-title"
+                className="flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]"
+              >
                 Aulas sem chamada
+                {result.ok ? (
+                  <span className="text-muted-foreground text-sm font-semibold tabular-nums">
+                    {items.length}
+                  </span>
+                ) : null}
               </h2>
               {result.ok ? (
                 <p className="text-muted-foreground mt-1 text-sm text-pretty">

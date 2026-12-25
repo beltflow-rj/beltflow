@@ -17,6 +17,7 @@ import {
   countAlerts,
   GROUP_LIMIT,
   groupAlerts,
+  watchedText,
 } from "@/components/actions/view";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
@@ -246,7 +247,7 @@ export default async function ActionsPage({
             }
           />
         ) : neverCameCount !== 0 || filter.neverCame ? null : linked ? (
-          <ActionsEmptyState description="O app olha a frequência, as mensalidades, os interessados, as graduações e os certificados. Quando algo pedir ação, aparece aqui." />
+          <ActionsEmptyState description={watchedText(visibleKinds)} />
         ) : (
           <ActionsEmptyState
             title="Falta ligar o seu cadastro de professor"

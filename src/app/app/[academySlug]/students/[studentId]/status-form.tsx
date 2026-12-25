@@ -4,6 +4,8 @@ import { TriangleAlert } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import { useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { PlanNotice } from "@/components/finance/student/plan-notice";
+import type { NoticeText } from "@/components/finance/student/view";
 import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
@@ -19,18 +21,19 @@ type Props = {
   targets: StudentStatus[];
   /** Menor sem responsável legal: "Ativo" aparece, mas desabilitado e explicado. */
   activeBlocked: boolean;
-  /** O que dizer do plano a quem escolhe "Afastado"; null: não há plano que cobre. */
-  onLeaveNotice: string | null;
+  /** O que dizer do plano a quem escolhe cada situação; null: não há o que avisar. */
+  planNotices: Partial<Record<StudentStatus, NoticeText | null>>;
 };
 
-/** O seletor e, com "Afastado" escolhido, o aviso sobre o plano. */
+/** O seletor e, com uma situação de quem parou de treinar escolhida, o aviso sobre o plano. */
 function StatusSelect({
+  slug,
   selected,
   targets,
   isBlocked,
-  onLeaveNotice,
+  planNotices,
   errors,
-}: Pick<Props, "targets" | "onLeaveNotice"> & {
+}: Pick<Props, "slug" | "targets" | "planNotices"> & {
   selected: StudentStatus | "";
   isBlocked: (status: StudentStatus) => boolean;
   errors?: string[];
@@ -43,7 +46,7 @@ function StatusSelect({
     if (ref.current) setChosen(ref.current.value);
   }, []);
   const readOnly = useAcademyReadOnly();
-  const notice = chosen === "on_leave" && !readOnly ? onLeaveNotice : null;
+  const notice = readOnly ? null : planNotices[chosen as StudentStatus];
   return (
     <div>
       <SelectField
@@ -69,7 +72,9 @@ function StatusSelect({
         {notice ? (
           <p className="bg-warning-soft mt-2 flex items-start gap-2 rounded-lg p-3 text-sm">
             <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-            <span className="min-w-0">{notice}</span>
+            <span className="min-w-0">
+              <PlanNotice slug={slug} text={notice} />
+            </span>
           </p>
         ) : null}
       </div>
@@ -83,7 +88,7 @@ export function StatusForm({
   current,
   targets,
   activeBlocked,
-  onLeaveNotice,
+  planNotices,
 }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     settledAction(changeStatusAction.bind(null, slug, studentId), ["status", "reason"]),
@@ -106,10 +111,11 @@ export function StatusForm({
       */}
       <StatusSelect
         key={`${current}:${formKey(state)}`}
+        slug={slug}
         selected={selected}
         targets={targets}
         isBlocked={isBlocked}
-        onLeaveNotice={onLeaveNotice}
+        planNotices={planNotices}
         errors={state.fieldErrors?.status}
       />
       <TextareaField

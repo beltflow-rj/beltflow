@@ -29,7 +29,7 @@ import { SectionCard } from "@/components/app/section-card";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
 import { portalInviteBlock } from "@/components/portal-access/view";
 import { toStudentCertificates } from "@/components/certificates/view";
-import { onLeaveNotice } from "@/components/finance/student/view";
+import { statusNotice } from "@/components/finance/student/view";
 import { BeltChip } from "@/components/students/belt-chip";
 import { StudentStatusBadge } from "@/components/students/status-badge";
 import { Button } from "@/components/ui/button";
@@ -299,6 +299,17 @@ export default async function StudentPage({
   // Mesma regra do banco (unlink_guardian): menor ativo não fica sem responsável legal.
   const requiresLegalGuardian = minor && student.status === "active";
   const targets = student.archived ? [] : allowedStatusTargets(role, student.status);
+  // O professor não vê dinheiro: o texto dele não diz se o aluno tem plano.
+  const plans = finance.ok ? (finance.value?.[0] ?? null) : null;
+  const planNotices = Object.fromEntries(
+    targets.map((to) => [
+      to,
+      statusNotice(to, plans, {
+        seesFinance: can.seeFinance(role),
+        canManage: can.manageFinance(role),
+      }),
+    ]),
+  );
   const canChangeStatus = targets.some((t) => !(t === "active" && activeBlocked));
   const suggestActive =
     targets.includes("active") &&
@@ -767,11 +778,7 @@ export default async function StudentPage({
                 current={student.status}
                 targets={targets}
                 activeBlocked={activeBlocked}
-                // O professor não vê dinheiro: o texto dele não diz se o aluno tem plano.
-                onLeaveNotice={onLeaveNotice(finance.ok ? (finance.value?.[0] ?? null) : null, {
-                  seesFinance: can.seeFinance(role),
-                  canManage: can.manageFinance(role),
-                })}
+                planNotices={planNotices}
               />
             ) : null}
             {role === "instructor" && !student.archived ? (

@@ -462,7 +462,7 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
       "1 menor entrou como inativo. Vincule o responsável legal e mude o status para Ativo na ficha. Depois, envie a planilha de novo para ligar a turma e o plano.",
     );
     expect(step("on-leave")).toBe(
-      "1 aluno já veio afastado na planilha e ficou sem plano, então não é cobrado. Quando ele voltar, ligue o plano na ficha ou envie a planilha de novo.",
+      "1 aluno já veio afastado na planilha e ficou sem plano, então não é cobrado. Quando ele voltar, mude o status para Ativo na ficha e, depois, ligue o plano ou envie a planilha de novo.",
     );
     // Três que entraram treinando e o que ganhou a faixa.
     expect(step("belts")).toContain("4 alunos com faixa a confirmar.");

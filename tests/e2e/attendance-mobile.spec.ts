@@ -955,7 +955,8 @@ test.describe("Sprint 03 — chamada no celular", () => {
     await page.route(
       (url) => url.href.startsWith(attendance) && !url.pathname.includes("/attendance/"),
       async (route) => {
-        await slow;
+        // O pré-carregamento não espera: preso, ele às vezes segurava também a tela de carregando.
+        if (!route.request().headers()["next-router-prefetch"]) await slow;
         await route.continue().catch(() => {});
       },
     );

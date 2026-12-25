@@ -116,8 +116,9 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     ...over,
   });
 
-  // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede.
-  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10 };
+  // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede. Ninguém
+  // tem mensalidade de um mês depois.
+  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10, billedAhead: new Set<string>() };
   const preview = (
     competence: string,
     candidates: GenerationCandidate[],
@@ -203,6 +204,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
           name: "Ana Fictícia",
           status: "active",
           amountCents: 18000,
+          dueOn: "2026-12-10",
           moved: false,
           invoiceIds: ["i1"],
         },
@@ -258,7 +260,7 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       { today: "2026-12-28" },
     );
     expect(result).toMatchObject({ toCreate: 1, moved: 1, movedDueOn: "2027-01-04" });
-    expect(result.cancelled[0]?.moved).toBe(true);
+    expect(result.cancelled[0]).toMatchObject({ moved: true, dueOn: "2027-01-04" });
   });
 
   it("quem saiu e quem está afastado entram na conta e são citados à parte, por nome", () => {
@@ -353,6 +355,40 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     );
   });
 
+  it("quem já tem mensalidade de um mês depois: o banco recusa o botão, e a saída é outra", () => {
+    const people = [
+      ["a1", "on_leave"],
+      ["a2", "inactive"],
+      ["a3", "on_leave"],
+    ] as const;
+    const result = preview(
+      "2026-12-01",
+      people.map(([id, studentStatus]) => c({ subscriptionId: id, studentId: id, studentStatus })),
+      [],
+      { billedAhead: new Set(["a1", "a2"]) },
+    );
+    expect(result.left.map((s) => [s.id, s.exit])).toEqual([["a2", "ahead"]]);
+    expect(result.onLeave.map((s) => [s.id, s.exit])).toEqual([
+      ["a1", "ahead"],
+      ["a3", "end"],
+    ]);
+    // A mensalidade deste mês sai do mesmo jeito.
+    expect(result.toCreate).toBe(3);
+  });
+
+  it("o próximo mês em que um plano começa: o primeiro, e só de quem pode ser cobrado", () => {
+    const starts = (...days: string[]) =>
+      days.map((startsOn, i) => c({ subscriptionId: `s${i}`, studentId: `a${i}`, startsOn }));
+    const next = (competence: string, links: GenerationCandidate[]) =>
+      preview(competence, links, []).nextPlanMonth;
+    expect(next("2026-12-01", starts("2027-03-10", "2027-01-01", "2026-12-31"))).toBe("2027-01-01");
+    expect(next("2027-01-01", starts("2027-03-10", "2027-01-31"))).toBe("2027-03-01");
+    expect(next("2026-12-01", starts("2026-01-01", "2026-12-31"))).toBeNull();
+    const [future] = starts("2027-01-01");
+    for (const gone of [{ voided: true }, { studentArchived: true }])
+      expect(next("2026-12-01", [{ ...future!, ...gone }])).toBeNull();
+  });
+
   it("afastado que não sai na conta não é citado: já tem a do mês, bolsa, cancelada ou plano encerrado", () => {
     const away = (id: string, over: Partial<GenerationCandidate> = {}) =>
       c({ subscriptionId: `s-${id}`, studentId: id, studentStatus: "on_leave", ...over });
@@ -398,8 +434,29 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     expect(result).toMatchObject({ toCreate: 3, zeroAmount: 1, alreadyGenerated: 1 });
     // A cancelada fica fora do total do mês: só volta em "Gerar de novo", com o valor dela.
     expect(result.cancelled.map((s) => s.amountCents)).toEqual([10001 - 5001]);
-    expect(generationTotal(result, false)).toEqual({ count: 3, cents: result.totalCents });
-    expect(generationTotal(result, true)).toEqual({ count: 4, cents: result.totalCents + 5000 });
+    const { totalCents, dueDates } = result;
+    expect(generationTotal(result, false)).toEqual({ count: 3, cents: totalCents, dueDates });
+    expect(generationTotal(result, true)).toMatchObject({ count: 4, cents: totalCents + 5000 });
+  });
+
+  it("Gerar de novo: os vencimentos de tudo o que sai ali, somados por dia", () => {
+    const people = [
+      c({ subscriptionId: "s1", studentId: "a1" }),
+      c({ subscriptionId: "s2", studentId: "a2" }),
+      c({ subscriptionId: "s3", studentId: "a3", dueDay: 28 }),
+    ];
+    const cancelled = ["2", "3"].map((n) => ({
+      id: `i${n}`,
+      subscriptionId: `s${n}`,
+      studentId: `a${n}`,
+      status: "cancelled" as const,
+    }));
+    const result = preview("2026-12-01", people, cancelled);
+    expect(result.dueDates).toEqual([{ dueOn: "2026-12-10", count: 1 }]);
+    expect(generationTotal(result, true).dueDates).toEqual([
+      { dueOn: "2026-12-10", count: 2 },
+      { dueOn: "2026-12-28", count: 1 },
+    ]);
   });
 
   it("os vencimentos são os que o banco grava, do primeiro ao último, com quantas em cada um", () => {
