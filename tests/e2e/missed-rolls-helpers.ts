@@ -31,49 +31,34 @@ export async function createRollAcademy(id: string): Promise<RollAcademy> {
   return { ...academy, owner: await supabaseAs(academy.ownerEmail, PASSWORD) };
 }
 
-/** Uma conta da equipe, convidada pelo dono. Devolve o e-mail. */
+/** Uma conta na equipe, convidada pelo dono: nova ou, com `existing`, a de quem já usa o app. Devolve o e-mail. */
 export async function addMember(
   { owner, academyId, slug }: RollAcademy,
   role: "instructor" | "financial",
+  existing?: string,
 ): Promise<string> {
-  const email = `${role}-${slug}@beltflow.test`;
+  const email = existing ?? `${role}-${slug}@beltflow.test`;
   const invite = ok(
     await owner.rpc("create_invitation", { p_academy_id: academyId, p_email: email, p_role: role }),
   );
-  await confirmedAccount(email, `Equipe ${role} (fictícia)`);
+  if (!existing) await confirmedAccount(email, `Equipe ${role} (fictícia)`);
   const member = await supabaseAs(email, PASSWORD);
   ok(await member.rpc("accept_invitation", { p_token: invite }));
   return email;
 }
 
-/**
- * Turma com uma aula de 1 hora em cada dia pedido (`{ 1: "07:00" }`: ontem às 07:00), como se a grade existisse há 60
- * dias. No máximo 7 dias seguidos: a grade é da semana.
- */
-export async function gridClass(
+/** Grava a grade da turma (nova, ou a de `classId`): uma aula de 1 hora em cada dia pedido, e nenhuma outra. */
+async function saveGrid(
   { owner, academyId }: RollAcademy,
   name: string,
   days: Record<number, string>,
-  instructorName?: string,
+  { classId = none, instructorId = none } = {},
 ): Promise<GridClass> {
   const weekday = (ago: string) => weekdayOfIso(daysAgo(Number(ago)));
-  const instructorId = instructorName
-    ? ok(
-        await owner.rpc("save_instructor", {
-          p_academy_id: academyId,
-          p_instructor_id: none,
-          p_membership_id: none,
-          p_full_name: instructorName,
-          p_belt: "black",
-          p_degree: 0,
-          p_active: true,
-        }),
-      )
-    : none;
   const id = ok(
     await owner.rpc("save_class", {
       p_academy_id: academyId,
-      p_class_id: none,
+      p_class_id: classId,
       p_name: name,
       p_audience: "all",
       p_min_age: noNumber,
@@ -87,15 +72,50 @@ export async function gridClass(
       })),
     }),
   );
-  psql(
-    `update public.class_schedules set created_at = now() - interval '60 days'
-      where class_id = '${id}' and academy_id = '${academyId}'`,
+  const rows = ok(
+    await owner.from("class_schedules").select("id, weekday").eq("class_id", id).eq("active", true),
   );
-  const rows = ok(await owner.from("class_schedules").select("id, weekday").eq("class_id", id));
   const schedules = Object.fromEntries(
     Object.keys(days).map((ago) => [ago, rows.find((r) => r.weekday === weekday(ago))!.id]),
   );
   return { id, name, schedules };
+}
+
+/**
+ * Turma com uma aula de 1 hora em cada dia pedido (`{ 1: "07:00" }`: ontem às 07:00), como se a grade existisse há 60
+ * dias. No máximo 7 dias seguidos: a grade é da semana, e quem tem aula hoje também teve há 7 dias.
+ */
+export async function gridClass(
+  academy: RollAcademy,
+  name: string,
+  days: Record<number, string>,
+  instructorName?: string,
+): Promise<GridClass> {
+  const instructorId = instructorName
+    ? ok(
+        await academy.owner.rpc("save_instructor", {
+          p_academy_id: academy.academyId,
+          p_instructor_id: none,
+          p_membership_id: none,
+          p_full_name: instructorName,
+          p_belt: "black",
+          p_degree: 0,
+          p_active: true,
+        }),
+      )
+    : none;
+  const grid = await saveGrid(academy, name, days, { instructorId });
+  psql(
+    `update public.class_schedules set created_at = now() - interval '60 days'
+      where class_id = '${grid.id}' and academy_id = '${academy.academyId}'`,
+  );
+  return grid;
+}
+
+/** Passa todas as aulas da turma para outra hora, como em "Editar turma". Uma hora que já foi dela volta à grade. */
+export function moveClass(academy: RollAcademy, grid: GridClass, startsAt: string) {
+  const days = Object.fromEntries(Object.keys(grid.schedules).map((ago) => [ago, startsAt]));
+  return saveGrid(academy, grid.name, days, { classId: grid.id });
 }
 
 /** Abre pela API, como o app, a chamada de um horário da grade. Devolve o id da aula. */
@@ -111,19 +131,28 @@ export async function openRoll(client: Client, grid: GridClass, ago: number): Pr
   );
 }
 
-/** Registra agora, e fecha, uma aula extra de 20 dias atrás. Devolve o id. */
-export async function recordOldExtra({ owner }: RollAcademy, grid: GridClass): Promise<string> {
+async function closeRoll(client: Client, sessionId: string) {
+  const { error } = await client.rpc("close_session", { p_session_id: sessionId });
+  expect(error, error?.message).toBeNull();
+}
+
+/** A chamada de um horário da grade, aberta e fechada. */
+export async function takeRoll(client: Client, grid: GridClass, ago: number) {
+  await closeRoll(client, await openRoll(client, grid, ago));
+}
+
+/** Registra agora, e fecha, uma aula extra de `ago` dias atrás (0: hoje). Devolve o id. */
+export async function recordExtra({ owner }: RollAcademy, grid: GridClass, ago: number) {
   const id = ok(
     await owner.rpc("open_session", {
       p_class_id: grid.id,
       p_schedule_id: none,
-      p_session_date: daysAgo(20),
+      p_session_date: daysAgo(ago),
       p_start_time: "05:00",
       p_duration_minutes: 30,
     }),
   );
-  const { error } = await owner.rpc("close_session", { p_session_id: id });
-  expect(error, error?.message).toBeNull();
+  await closeRoll(owner, id);
   return id;
 }
 
@@ -137,7 +166,7 @@ export function openedLongAgo({ academyId }: RollAcademy, sessionId: string) {
 
 /** A academia já usa o app há um mês: as aulas sem chamada dos últimos 7 dias contam. */
 export async function startedLongAgo(academy: RollAcademy, grid: GridClass) {
-  openedLongAgo(academy, await recordOldExtra(academy, grid));
+  openedLongAgo(academy, await recordExtra(academy, grid, 20));
 }
 
 /** As aulas de uma turma num dia: situação e motivo, como estão no banco. */
