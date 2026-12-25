@@ -83,7 +83,7 @@ const entering = (rows: Rows, results: Results) =>
 export function guardianEmails(rows: Rows, results: Results, today: string | null): Set<string> {
   return new Set(
     entering(rows, results)
-      .filter(({ row }) => rowIsMinor(row, today))
+      .filter(({ row }) => rowIsMinor(row, today) !== false)
       .map(({ row }) => emailKey(row.guardian_email))
       .filter((email) => email !== ""),
   );
@@ -126,7 +126,8 @@ export function importEmails(
   const guardians = new Map<number, RowGuardian>();
   const adults = new Map<string, number[]>();
   for (const { rowNumber, row } of entering(rows, results)) {
-    if (!rowIsMinor(row, today)) {
+    // O banco ignora o responsável do adulto. Nascimento que daqui não se lê não faz de ninguém um adulto.
+    if (rowIsMinor(row, today) === false) {
       const email = emailKey(row.email);
       if (email !== "") adults.set(email, [...(adults.get(email) ?? []), rowNumber]);
       continue;

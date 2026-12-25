@@ -429,9 +429,16 @@ export function unusedColumns(
 }
 
 // ---------------------------------------------------------------------------- normalização
+/** O texto como o banco o lê (private.squish_text): sem os caracteres que ninguém vê e com um espaço só. */
+const squish = (value: string) =>
+  value
+    .replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
+    .replace(/[\s\u0001-\u001f\u007f-\u009f]+/g, " ")
+    .trim();
+
 /** "18/12/2026", "8/1/2010" ou "2026-12-18" → "2026-12-18". Outra forma segue como veio. */
 export function normalizeImportDate(value: string): string {
-  const text = value.trim();
+  const text = squish(value);
   const br = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
   if (br) {
     const [, d, m, y] = br as unknown as [string, string, string, string];

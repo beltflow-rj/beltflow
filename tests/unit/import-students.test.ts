@@ -77,6 +77,25 @@ describe("normalizeImportDate", () => {
     expect(normalizeImportDate("dezembro de 2010")).toBe("dezembro de 2010");
     expect(normalizeImportDate("18/12/10")).toBe("18/12/10");
   });
+
+  // Sprint 16: o banco tira estes caracteres (private.squish_text) e aceita a data; a prévia lia outra coisa.
+  it.each([
+    ["espaço de largura zero", "\u200b"],
+    ["não separador de largura zero", "\u200c"],
+    ["separador de largura zero", "\u200d"],
+    ["junção de palavras", "\u2060"],
+    ["BOM", "\ufeff"],
+    ["controle", "\u0001"],
+    ["controle do Windows", "\u0085"],
+    ["espaço que não quebra", "\u00a0"],
+  ])("tira o que ninguém vê: %s", (_, hidden) => {
+    for (const date of ["18/12/2010", "2010-12-18"])
+      expect(normalizeImportDate(`${hidden}${date}${hidden}`)).toBe("2010-12-18");
+  });
+
+  it("também no meio da data, quando o caractere não ocupa lugar", () => {
+    expect(normalizeImportDate("18/\u200b12/2010")).toBe("2010-12-18");
+  });
 });
 
 describe("normalizeImportBelt", () => {

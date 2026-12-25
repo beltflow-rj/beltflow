@@ -261,8 +261,10 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       ('${higher}', '${academy.academyId}', 'Ficha Maior', '${record}', '5520911110001', '2026-01-01'),
       ('${lower}', '${academy.academyId}', 'Ficha Menor', '${record}', '5520911110002', '2026-01-01')`);
     const name = (first: string) => `${first} ${id}`;
+    // Um espaço de largura zero colado na data da Lia: ninguém vê, e o banco aceita.
+    const hidden = `${new Date().getFullYear() - 9}-03-15\u200b`;
     const csv = familySheet([
-      [name("Lia"), KID_BIRTH, "", "Carla Prado", "Mãe", "(20) 99999-0001", family],
+      [name("Lia"), hidden, "", "Carla Prado", "Mãe", "(20) 99999-0001", family],
       [name("Davi"), KID_BIRTH, "", "Jorge Rocha", "Pai", "(20) 98888-0002", family.toUpperCase()],
       [name("Theo"), KID_BIRTH, "", "CARLA  PRADO", "Mãe", "(20) 97777-0003", family],
       [name("Neto"), KID_BIRTH, "", "Outra Pessoa", "Avó", "(20) 96666-0004", record],

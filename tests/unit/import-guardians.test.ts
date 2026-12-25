@@ -136,6 +136,16 @@ describe("quem fica com o e-mail", () => {
     expect(texts[0]).toContain("fica Carla Prado (linha 3), e não entra Jorge Rocha (linha 4)");
   });
 
+  it("o nascimento que daqui não se lê não faz da criança um adulto: o banco a criou", () => {
+    const rows = [{ ...LIA, birth_date: `${KID}\u200b` }, DAVI];
+    const { kept, texts } = check(rows);
+    expect(kept(1)).toBe("Carla Prado, 21999990001");
+    expect(kept(2)).toBe("Carla Prado, 21999990001");
+    expect(texts).toHaveLength(1);
+    const results = [{ rowNumber: 1, outcome: "create" as const }];
+    expect([...guardianEmails(rows, results, TODAY)]).toEqual([EMAIL]);
+  });
+
   it("o menor que entra inativo também cria a ficha do responsável", () => {
     const avo = kid("Neto", "Avó Rosa", "", { guardian_relationship: "grandparent" });
     const { texts } = check([avo, DAVI], { outcomes: { 1: "create_inactive_minor" } });

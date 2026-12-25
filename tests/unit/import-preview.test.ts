@@ -681,6 +681,16 @@ describe("e-mail repetido na planilha", () => {
     ]);
   });
 
+  it("um caractere que ninguém vê no nascimento não esconde o responsável nem troca o de outra criança", () => {
+    const html = render(sheet([LIA.replace("10/05/2018", "2018-05-10\u200b"), DAVI]));
+    expect(rowText(html, 2)).toContain("Lia Prado 10/05/2018");
+    expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 99999-0001");
+    expect(repeated(html)!.items).toEqual([
+      "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
+    ]);
+    expect(rowText(html, 3)).toContain("Responsável: Carla Prado (pai), (21) 99999-0001");
+  });
+
   it("quem já tem ficha na academia aparece como está na ficha, e não na planilha", () => {
     const known = [{ email: EMAIL, fullName: "Carla Prado Lima", phone: "5521977770003" }];
     const html = render(sheet([LIA, DAVI], known));
