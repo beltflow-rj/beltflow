@@ -352,8 +352,39 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.strays(bia!, 50, 400)).toBe(true);
     expect(touches.strays(aline!, 50, 260)).toBe(true);
     expect(touches.strays(ana!, 50, 130)).toBe(false);
+    // Caiu fora dos botões, e o lugar era o da Bia: a pessoa precisa saber que não marcou.
+    expect(touches.strays(null, 50, 260)).toBe(true);
+    // Ali nunca houve botão: é um toque qualquer na tela.
+    expect(touches.strays(null, 50, 200)).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(touches.strays(bia!, 50, 400)).toBe(false);
+  });
+
+  it("o toque é de quando o dedo desce, e não de quando ele sobe", async () => {
+    const touches = listTouches();
+    const button = {} as Element;
+    touches.jump(new Map());
+    await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS - 1);
+    touches.press();
+    await vi.advanceTimersByTimeAsync(80);
+    // Antes: o dedo que desceu a tempo e subiu depois do limite marcava a turma inteira em "Marcar restantes".
+    expect(touches.strays(button, 0, 0)).toBe(true);
+    touches.press();
+    expect(touches.strays(button, 0, 0)).toBe(false);
+  });
+
+  it("as linhas andaram duas vezes seguidas: o toque que vinha de antes da primeira também não conta", async () => {
+    const touches = listTouches();
+    const bia = {} as Element;
+    const at = (top: number) => new Map([[bia, { left: 0, right: 100, top, bottom: top + 56 }]]);
+    touches.jump(at(100));
+    await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS / 2);
+    touches.jump(at(200));
+    // No lugar de agora, que é o de depois da primeira vez.
+    expect(touches.strays(bia, 50, 230)).toBe(true);
+    await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS / 2);
+    expect(touches.strays(bia, 50, 230)).toBe(false);
+    expect(touches.strays(bia, 50, 130)).toBe(true);
   });
 
   it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {

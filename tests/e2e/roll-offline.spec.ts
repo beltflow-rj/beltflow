@@ -39,10 +39,14 @@ const CLOSED =
   "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.";
 /** A tela confere o banco a cada 45 segundos (ROLL_REFRESH_MS). */
 const NEXT_READ_MS = 46_000;
+/** Um pouco mais que o tempo em que um toque ainda é o de antes de as linhas andarem (ROLL_JUMP_MS). */
+const JUMP_MS = 1_100;
 /** Quanto a página está rolada. */
 const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 /** A lista inteira cabe na tela: sem rolagem, o Chromium não disfarça as linhas que andam. */
 const TALL = { width: 375, height: 1_800 };
+/** O que a tela diz do toque que não contou, porque as linhas andaram com o dedo a caminho. */
+const TAP_AGAIN = "A lista andou na hora do toque. Toque de novo.";
 /** O erro de um formulário sem resposta (forms.ts). */
 const UNANSWERED =
   "Não recebemos a resposta do servidor. Confira a conexão e veja se já foi salvo antes de tentar de novo.";
@@ -500,18 +504,73 @@ test.describe("chamada com o sinal ruim", () => {
     await expect(page.getByText(`7 marcações estão sem confirmação. ${WAITING}`)).toHaveCount(1);
     const stray = await strayed(page, points);
     expect(stray, "nenhuma Falta foi parar no lugar da de outro aluno").not.toBeNull();
+    const moved = await spots(page);
     await page.mouse.click(stray!.x, stray!.y);
-    await page.waitForTimeout(300);
+    // Ele não conta, e não some calado. O aviso flutua, longe do dedo: a lista não anda outra vez.
+    await expect(page.getByText(TAP_AGAIN)).toBeVisible();
+    expect(await spots(page)).toEqual(moved);
+    const notice = (await page.getByText(TAP_AGAIN).boundingBox())!;
+    expect(notice.y < 350, "o aviso ficou na metade da tela em que o dedo está").toBe(
+      stray!.y > 350,
+    );
     expect(await recorded()).toEqual({ Elis: "absent" });
 
     // Um instante depois, o toque é de quem viu a lista nova.
-    await page.clock.runFor(700);
+    await page.clock.runFor(JUMP_MS);
     await markButton(page, "Hugo", "Falta").click();
+    await expect(page.getByText(TAP_AGAIN)).toHaveCount(0);
     await expect.poll(recorded).toEqual({ Elis: "absent", Hugo: "absent" });
     network.set("up");
     await page.clock.resume();
     await page.clock.fastForward(NEXT_READ_MS);
     await expect.poll(recorded).toEqual({ ...everyone("present"), Elis: "absent", Hugo: "absent" });
+  });
+
+  test("no alto da lista, o aviso que abre empurra Marcar restantes para debaixo do dedo que ia na Falta: ninguém é marcado", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setViewportSize(TALL);
+    const { network, recorded } = await openRoll(page);
+    network.set("held", "down");
+    await markButton(page, "Ana", "Presente").click();
+    await expect.poll(() => network.sent.length).toBe(1);
+    await freeze(page);
+    await page.clock.runFor(3_000);
+    network.release("down");
+    await expect(rollRow(page, "Ana").getByText("Conferir", { exact: true })).toBeVisible();
+    await page.clock.runFor(2_900);
+    // Ela viu que errou, e vai em Falta: a parte de cima do botão.
+    const rest = page.getByRole("button", { name: "Marcar restantes como presentes" });
+    const old = (await markButton(page, "Ana", "Falta").boundingBox())!;
+    await page.clock.runFor(200);
+    await expect(rollRow(page, "Ana").getByText("Sem confirmação: Presente.")).toBeVisible();
+    const now = (await rest.boundingBox())!;
+    const point = { x: old.x + old.width / 2, y: (old.y + now.y + now.height) / 2 };
+    expect(point.y, "Marcar restantes não chegou ao lugar da Falta").toBeGreaterThan(old.y);
+    network.set("up", "down");
+    // No meio do lugar da Falta não há mais botão: o toque cai no vazio, e a tela diz que ele não contou.
+    await page.mouse.click(point.x, old.y + old.height / 2);
+    await expect(page.getByText(TAP_AGAIN)).toBeVisible();
+    // Um toque no vazio que não ia para botão nenhum é só um toque na tela.
+    await page.mouse.click(old.x - 6, old.y + old.height / 2);
+    await expect(page.getByText(TAP_AGAIN)).toHaveCount(0);
+    // O dedo desce antes de completar 1 segundo, e sobe depois.
+    await page.clock.runFor(700);
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.clock.runFor(400);
+    await page.mouse.up();
+    await expect(page.getByText(TAP_AGAIN)).toBeVisible();
+    await expect(rest).toHaveAttribute("aria-busy", "false");
+    await page.clock.runFor(4_900);
+    await expect(page.getByText(TAP_AGAIN)).toBeVisible();
+    await page.clock.runFor(200);
+    await expect(page.getByText(TAP_AGAIN)).toHaveCount(0);
+    // Antes: a turma inteira virava Presente.
+    expect(await recorded()).toEqual({});
+    await markButton(page, "Ana", "Falta").click();
+    await expect.poll(recorded).toEqual({ Ana: "absent" });
   });
 
   test("a página recarrega com marcações paradas, e o envio delas cai: a lista não anda debaixo do dedo", async ({
@@ -639,7 +698,7 @@ test.describe("chamada com o sinal ruim", () => {
       await page.waitForTimeout(300);
       expect(await recorded()).toEqual({});
       await expect(read).toBeVisible();
-      await page.clock.runFor(700);
+      await page.clock.runFor(JUMP_MS);
       await read.click();
       await expect(read).toHaveCount(0);
       await markButton(page, "Bia", "Falta").click();
@@ -721,7 +780,7 @@ test.describe("chamada com o sinal ruim", () => {
       const read = page.getByRole("button", { name: "Entendi" });
       await expectTapTarget(read);
       // O aviso acabou de entrar: antes de um instante, o toque ainda seria o que vinha a caminho.
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(JUMP_MS);
       await read.click();
       await expect(lost).toHaveCount(0);
     } finally {
@@ -1086,7 +1145,7 @@ test.describe("chamada com o sinal ruim", () => {
       await page.clock.resume();
       // O aviso dela saiu agora, e as linhas subiram: um toque nesse instante não contaria.
       await nothingParked(page);
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(JUMP_MS);
     }
   });
 

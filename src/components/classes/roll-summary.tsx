@@ -3,6 +3,7 @@
 import { CheckCheck, CircleAlert, Clock, LoaderCircle, LogIn, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
+import { createPortal } from "react-dom";
 
 import {
   changedCountText,
@@ -160,6 +161,34 @@ export function LostMarks({
         Entendi
       </Button>
     </div>
+  );
+}
+
+/**
+ * O toque não contou: as linhas andaram com o dedo a caminho, e ele cairia noutro aluno (RollCall:
+ * dropStrayTap). Sem isto, a pessoa acharia que marcou. Flutua, para não empurrar a lista outra vez, não
+ * segura toque nenhum e fica na outra metade da tela, para não cobrir a linha em que ela vai tocar de novo.
+ */
+export function TapAgain({ atTop }: { atTop: boolean }) {
+  return createPortal(
+    <div
+      role="status"
+      className={cn(
+        "pointer-events-none fixed inset-x-4 z-50 flex justify-center",
+        atTop
+          ? "top-[max(1rem,env(safe-area-inset-top))]"
+          : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
+      )}
+    >
+      <p className="bg-foreground text-background shadow-raised flex items-start gap-1.5 rounded-xl px-4 py-3 text-sm font-semibold">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          <span className="inline-block">A lista andou na hora do toque.</span>{" "}
+          <span className="inline-block">Toque de novo.</span>
+        </span>
+      </p>
+    </div>,
+    document.body,
   );
 }
 

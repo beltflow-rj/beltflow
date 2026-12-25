@@ -57,6 +57,7 @@ import {
   MarkAllDone,
   type RetryStatus,
   RollFailureSummary,
+  TapAgain,
 } from "@/components/classes/roll-summary";
 import {
   clearableRows,
@@ -118,6 +119,9 @@ import { CLASS_LIMITS } from "@/lib/validations/classes";
 const SAVED_VISIBLE_MS = 2500;
 /** Os resultados são anunciados juntos, no máximo um anúncio por segundo. */
 const ANNOUNCE_DELAY_MS = 1000;
+/** Quanto fica na tela o aviso de que o toque não contou. */
+const TAP_AGAIN_VISIBLE_MS = 5000;
+
 /** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
 const QUESTION_READ_MS = 1000;
 
@@ -392,6 +396,13 @@ export function RollCall({
   const [savingToClose, setSavingToClose] = useState(false);
   /** "Marcar todos presentes" tocado: a tela ainda está lendo o banco. */
   const [markingAll, setMarkingAll] = useState(false);
+  /** O último toque não contou (dropStrayTap). `low`: ele foi na metade de baixo da tela. */
+  const [dropped, setDropped] = useState<{ low: boolean } | null>(null);
+  useEffect(() => {
+    if (!dropped) return;
+    const timer = setTimeout(() => setDropped(null), TAP_AGAIN_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [dropped]);
   // A recusa de "Cancelar aula" que já ficou para trás: a pessoa mexeu na chamada depois dela.
   const [pastCancel, setPastCancel] = useState<ActionState<undefined> | null>(null);
 
@@ -852,15 +863,23 @@ export function RollCall({
   const isWaiting = ({ target }: SyntheticEvent) =>
     target instanceof Element && target.closest('[aria-busy="true"]') !== null;
   const noteTouch = (event: SyntheticEvent) => touches.note(isWaiting(event));
+  const pressTouch = (event: SyntheticEvent) => touches.press(isWaiting(event));
   const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
-  /** O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno: ele não conta. */
+  /**
+   * O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno, ou em botão nenhum: ele não
+   * conta, e a tela diz isso até o toque seguinte.
+   */
   const dropStrayTap = (event: MouseEvent) => {
-    const button = event.target instanceof Element && event.target.closest(MARK_BUTTONS);
+    const { target, detail, clientX, clientY } = event;
+    const button = target instanceof Element ? target.closest(MARK_BUTTONS) : null;
     // detail 0: teclado e leitor de tela, que não erram de linha.
-    if (!button || event.detail === 0) return;
-    if (!touches.strays(button, event.clientX, event.clientY)) return;
+    if (detail === 0 || !touches.strays(button, clientX, clientY)) {
+      setDropped(null);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
+    setDropped({ low: clientY > window.innerHeight / 2 });
   };
 
   // Celular: dados da aula, a chamada e, no fim, o destaque (o topo da tela fica para os alunos).
@@ -874,7 +893,7 @@ export function RollCall({
       <div
         className="grid min-w-0 gap-4 sm:gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
         onClickCapture={dropStrayTap}
-        onPointerDownCapture={noteTouch}
+        onPointerDownCapture={pressTouch}
         onKeyDownCapture={noteTouch}
         onWheelCapture={noteTouch}
         onTouchStartCapture={holdTouch}
@@ -1089,6 +1108,8 @@ export function RollCall({
           className="lg:col-start-1 lg:row-start-2 lg:self-start"
         />
       ) : null}
+
+      {dropped ? <TapAgain atTop={dropped.low} /> : null}
 
       <p role="status" className="sr-only">
         {announcement.text}
