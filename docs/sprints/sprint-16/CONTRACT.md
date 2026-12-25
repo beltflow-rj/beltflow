@@ -31,16 +31,17 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 - **Requisição presa** (Wi-Fi ligado, sem internet): cortar aos 20 segundos, com `AbortController`, e tratar como falta de resposta. Enquanto havia uma presa, a tela nem tentava ler.
 - **Fechar chamada** lê e manda antes o que falta, com o texto que já existe ("Salvando as últimas marcações…"). Se não der, o aviso de hoje continua.
 - Desfazer, remover avulso e marcação recusada não saem sozinhos.
-- **Internet lenta:** o que a tela leu há mais de 2 segundos não libera o envio, porque alguém pode ter marcado nesse meio tempo. Duas leituras lentas seguidas, com o aluno igual nas duas, liberam. A marcação que esperou mais do que isso atrás de outra sem resposta também volta a ser conferida.
+- **Internet lenta:** o que a tela leu há mais de 2 segundos não libera o envio, porque alguém pode ter marcado nesse meio tempo. Duas leituras lentas seguidas, com o aluno igual nas duas, liberam.
+- **A fila lê antes de mandar** o que esperou nela mais de 2 segundos, atrás de uma requisição presa ou lenta, e o que veio de **Marcar todos presentes**. Só sai o que passa pela trava, e vale também para Desfazer e Remover avulso, que ainda não tinham saído. O resto volta à linha, que pergunta. A leitura é da fila, e não da tela: ela acontece também com a pessoa já fora da chamada, e a linha continua em "Salvando…", sem aviso falso de falta de sinal.
 
 **3. A lista não anda debaixo do dedo** (depois do uso com o Wi-Fi ruim).
 - O aviso que chega atrasado ou termina, o aluno que entra ou sai da lista e o aviso de outra chamada, em cima dela, esperam 3 segundos sem toque. Na hora, a falha aparece só no que não muda a altura da linha.
-- Quando as linhas andam sem ninguém ter tocado, o toque do segundo seguinte só marca se aquele ponto já era daquele botão. O tempo conta de quando o dedo desce. O que não valeu avisa: `A lista andou na hora do toque. Toque de novo.`, na outra metade da tela. Em botão que não marca ninguém (**Tentar todas**, um link), o toque sempre vale. Teclado e leitor de tela não erram de linha, e ficam de fora.
+- Quando as linhas andam sem ninguém ter tocado, o toque do segundo seguinte só marca se aquele ponto já era daquele botão. O tempo conta de quando o dedo desce. O que não valeu avisa: `A lista andou na hora do toque. Toque de novo.`, na outra metade da tela. Em botão que não marca ninguém (**Tentar todas**, um link), o toque sempre vale. O **Tentar de novo** de uma linha que pergunta só vale como resposta um segundo depois de a pergunta abrir. Teclado e leitor de tela não erram de linha, e ficam de fora.
 - A marcação parada de quem saiu da lista (inativado) vira um aviso com o nome e o que tinha sido marcado, até a pessoa dispensar.
 
 **4. Marcar todos e fechar.**
-- **Marcar todos presentes** lê o banco antes e não mexe em quem outra pessoa marcou. Sem resposta em 3 segundos, marca com o que a tela sabe.
-- **Confirmar e fechar** tenta salvar de novo o que está parado. Se a gravação cair, o segundo toque fecha, e o resultado diz quantas ficaram de fora e onde resolver.
+- **Marcar todos presentes** marca a tela na hora, e as marcações só saem depois da leitura da fila: quem outra pessoa marcou fica como está. Sem resposta, elas esperam o sinal, como as outras. Se a chamada foi fechada por outra pessoa, nada muda sozinho, e a tela pergunta.
+- **Confirmar e fechar** espera o que está a caminho e tenta salvar de novo o que está parado. **Sem resposta do servidor, a chamada não fecha:** `Sem resposta do servidor: a chamada continua aberta. Confirme de novo quando o sinal voltar.` Fechar pede a mesma internet, e o pedido que chegasse com o sinal voltando daria falta a quem treinou. Se o banco responde e a gravação cai, a tela diz `Se confirmar de novo, a chamada fecha sem elas.`, e o segundo toque fecha; o resultado diz quantas ficaram de fora e onde resolver.
 - Fechar, buscar avulso e o relógio da aba têm caminho próprio, com corte (20 e 10 segundos): nenhuma Server Action presa segura a chamada.
 - Junto de "Fechar chamada", a tela diz quantas marcações esperam o sinal e que é para deixá-la aberta.
 

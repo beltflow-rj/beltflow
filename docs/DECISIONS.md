@@ -808,6 +808,7 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | G10 | A mensagem do convite diz o que a pessoa vai acompanhar (frequência, graduação e mensalidades), ainda sem nome de aluno. **Troca** o texto da Sprint 07 | A mãe que nunca ouviu falar do BeltFlow não sabia do que se tratava, e podia tomar por golpe |
 | G11 | "Conferiu por engano? Desfazer", para quem ainda não entrou. A pergunta diz tudo o que volta atrás, inclusive o convite aberto, que deixa de valer | Um toque no cartão errado ligava uma criança a quem não devia, e só dava para consertar pela ficha |
 | G12 | Nos formulários de dinheiro e nos números de antes, os campos param enquanto o envio está no ar. O modelo do certificado pergunta antes de sair com mudança não salva | Com internet lenta, o valor corrigido durante a espera voltava ao antigo, e o segundo toque registrava o errado. No certificado, a tela dizia "Modelo salvo" do que não foi |
+| G13 | Com marcação parada e sem resposta do servidor, "Confirmar e fechar" não fecha: a chamada continua aberta, e a tela diz para confirmar de novo quando o sinal voltar | Fechar com o sinal indo e voltando dava falta a quem o professor já tinha marcado presente |
 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |

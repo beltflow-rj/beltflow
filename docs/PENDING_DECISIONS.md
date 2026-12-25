@@ -36,6 +36,7 @@
 | 26 | **A mensagem do convite diz o que a pessoa vai ver** no portal: frequência, graduação e mensalidades (G10) | Quem nunca ouviu falar do BeltFlow podia achar que era golpe |
 | 27 | **"Conferiu por engano? Desfazer"**, enquanto a pessoa não entrou (G11) | Um toque errado ligava a criança a quem não devia |
 | 36 | **Campos de dinheiro param enquanto a tela salva,** e o modelo do certificado pergunta antes de sair com mudança não salva (G12) | Com internet lenta, o valor corrigido na espera voltava ao antigo sem avisar |
+| 37 | **Sem sinal e com marcação por salvar, a chamada não fecha:** a tela diz que ela continua aberta e pede para confirmar de novo quando o sinal voltar (G13) | Fechar com o sinal indo e voltando dava falta a quem já estava marcado presente |
 
 ## Como os dados reais são cuidados
 

@@ -1,6 +1,6 @@
 # Sprint 16 — Do cadastro ao portal
 
-> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G12, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
+> Aprovada pelo fundador em 24/12/2026 com as cinco recomendações ("Aprovo com todas"). Plano em `docs/sprints/SPRINT_16_PLAN.md`, contrato em `docs/sprints/sprint-16/CONTRACT.md`. **Sem migration e sem dependência nova.** As decisões G1 a G13, tomadas na construção, esperam a confirmação dele (`docs/DECISIONS.md`).
 
 ## O que entrou
 - **Chamada sem sinal.** O professor continua marcando sem internet. Quando a tela volta a falar com o banco, o que ficou parado sai sozinho. **Trava:** só sai sozinha a marcação de um aluno que ninguém mudou nesse meio tempo; nos outros, vale o que está no sistema, e a linha pergunta. "Fechar chamada" salva antes o que falta.
@@ -39,10 +39,12 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 
 **A chamada foi usada à parte, com o Wi-Fi ruim,** por um professor simulado e por um revisor: 13 pontos, seis de efeito sério, embora raros. Quase todos eram mais antigos que esta sprint:
 - **A lista andava debaixo do dedo:** quando a gravação caía com atraso, os avisos apareciam de uma vez, as linhas desciam, e a falta ia para outro aluno. O mesmo quando alguém matriculava um aluno no meio da chamada. Agora a tela espera a lista parar, e o toque que já vinha a caminho não conta: a tela pede para tocar de novo.
-- **Marcar todos presentes** trocava o que o mestre tinha marcado nos últimos 45 segundos. Agora lê o banco antes.
+- **Marcar todos presentes** trocava o que o mestre tinha marcado nos últimos 45 segundos. Agora a tela marca na hora, e as marcações só saem depois de uma leitura do banco.
 - **A marcação que esperava atrás de um pedido preso** passava por cima do mestre, até com a chamada fechada.
 - **Confirmar e fechar** deixava para trás o que estava parado, se a internet voltasse com a pergunta aberta, e quem treinou levava falta.
 - **Fechar chamada** podia ficar minutos em "Fechando…". Agora corta aos 20 segundos.
+
+**A última conferência da chamada, com as correções juntas, achou mais 8 pontos, um grave,** quase todos criados pelas próprias correções. O grave: sem sinal nenhum, o primeiro "Confirmar e fechar" não fazia nada na tela, e o segundo fechava sem salvar o que estava parado: quem treinou levava falta. Fechar logo depois de "Marcar todos presentes", com internet lenta, dava falta à turma inteira. A saída foi pôr a leitura do banco dentro da fila de envio, em vez de em cada botão, e não fechar sem resposta do servidor.
 
 ## Verificação
 | O quê | Resultado |
