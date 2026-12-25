@@ -98,7 +98,7 @@ Assinar o Pro deixa a sua forma de pagamento na conta. Dali em diante, cada minu
 - **Dependabot:** ligue só os alertas. Os PRs automáticos dele vão para a branch padrão, o `main`, e cada um rodaria a suíte inteira.
 - **No dia, logo depois de privado:**
   1. criar a etiqueta: `gh label create browser-tests --description "Roda os testes no navegador neste PR"`;
-  2. num PR só de documento, os três trabalhos terminam em menos de 1 minuto, dizendo que não precisam rodar; depois do merge, os dois também;
+  2. num PR só de documento (menos o `CLOUD_RUNBOOK.md`, que um teste lê), os três trabalhos terminam em menos de 1 minuto, dizendo que não precisam rodar; depois do merge, os dois também;
   3. num PR de tela, o do banco termina em segundos. Com a etiqueta, conferir se os testes no navegador passam na máquina menor. Depois do merge, se o `develop` não andou nesse meio-tempo, os dois do CI terminam em menos de 1 minuto, dizendo que o PR já passou;
   4. trocar os números da tabela pelos medidos.
 - **Dá para provar antes, de graça:** num repositório privado de rascunho, na mesma conta, com uma cópia do código. O plano gratuito dá 2.000 minutos por mês, e o ensaio gasta uns 150. Pede o "pode" do fundador, porque cria algo no GitHub.
