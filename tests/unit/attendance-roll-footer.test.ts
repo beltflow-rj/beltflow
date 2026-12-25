@@ -311,6 +311,17 @@ describe("cancelar recusado porque outro aparelho marcou", () => {
   });
 });
 
+describe("a pergunta de Fechar chamada", () => {
+  const ABSENT = "Quem ficou sem marcação vai ficar com falta.";
+  it("só fala em falta quando há alguém sem marcação", () => {
+    opened.panels = true;
+    expect(textOf(render("open", [student("Ana", "present"), student("Bia")]))).toContain(ABSENT);
+    const all = textOf(render("open", [student("Ana", "present"), student("Bia", "excused")]));
+    expect(all).toContain("Todos os alunos da lista já têm marcação.");
+    expect(all).not.toContain(ABSENT);
+  });
+});
+
 describe("aula cancelada", () => {
   it("quem pode cancelar pode reabrir, com confirmação", () => {
     const html = render("cancelled", [student("Ana")]);

@@ -1412,7 +1412,9 @@ function CloseRollControl({
     >
       {message}
       <div id={descriptionId} className="grid gap-1 text-sm">
-        <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
+        {unmarked > 0 ? (
+          <p className="font-semibold">Quem ficou sem marcação vai ficar com falta.</p>
+        ) : null}
         <p>
           {closeListText(listSize, unmarked)}
           {hasOnLeave ? " Quem está afastado não leva falta." : null}
