@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { applyExceptions, compareApi } from "../../scripts/lib/api-compat.mjs";
 
@@ -149,6 +149,12 @@ describe("cada tipo de mudança", () => {
       [],
     ],
     [
+      "uma segunda versão que não aceita o que a chamada sempre manda",
+      SUM,
+      `${SUM} |\n${sum(`{ "p_b"?: number }`)}`,
+      [],
+    ],
+    [
       "já eram duas versões assim, e continuam",
       `${SUM} |\n${sum(`{ "p_a": number,"p_b"?: number,"p_c"?: number }`)}`,
       `${SUM} |\n${sum(`{ "p_a": number,"p_b"?: number,"p_c"?: number }`)}`,
@@ -187,6 +193,30 @@ describe("cada tipo de mudança", () => {
       sum("{}", `{ "id": number }`),
       ["Functions.f -> type"],
     ],
+    [
+      "devolvia jsonb, e agora linhas",
+      sum("{}", "Json"),
+      sum("{}", `{ "id": number }[]`),
+      ["Functions.f -> type"],
+    ],
+    [
+      "devolvia jsonb, e agora uma lista dele",
+      sum("{}", "Json"),
+      sum("{}", "Json[]"),
+      ["Functions.f -> type"],
+    ],
+    [
+      "devolvia uma lista de jsonb, e agora de textos",
+      sum("{}", "Json[]"),
+      sum("{}", "(string)[]"),
+      ["Functions.f -> type"],
+    ],
+    [
+      "no retorno, um campo jsonb virou texto",
+      sum("{}", `{ "id": number,"last_action": Json }[]`),
+      sum("{}", `{ "id": number,"last_action": string }[]`),
+      ["Functions.f -> last_action type"],
+    ],
   ];
   it.each(FUNCTIONS)("função: %s", (_, was, now, expected) => {
     const version = (signature: string | null) => ({
@@ -202,7 +232,7 @@ describe("cada tipo de mudança", () => {
       ComputedFields: never
       Insert: { ${insert} }
       Update: { ${insert} }
-      Relationships: [${links.map((to) => `{ foreignKeyName: "${to}_fkey"\nreferencedRelation: "${to}" }`)}]
+      Relationships: [${links}]
     }`;
   const NOTES = table(`"id": number,"note": string | null`, `"id": number,"note"?: string | null`);
   const TABLES: [change: string, was: string, now: string[], ids: string[]][] = [
@@ -259,6 +289,12 @@ describe("cada tipo de mudança", () => {
       [table(`"id": number,"qty": number`, `"id": number,"qty"?: never`)],
       ["Tables.t.qty type"],
     ],
+    [
+      "coluna jsonb que virou texto",
+      table(`"evidence": Json | null`),
+      [table(`"evidence": string | null`)],
+      ["Tables.t.evidence type"],
+    ],
   ];
   it.each(TABLES)("tabela: %s", (_, was, now, expected) => {
     expect(ids({ tables: [was] }, { tables: now })).toEqual(expected);
@@ -290,29 +326,90 @@ describe("cada tipo de mudança", () => {
     ]);
   });
 
+  /** Um vínculo, e um banco em que a tabela payments tem estes. */
+  const link = (to: string, name = `payments_${to}_fkey`, isOneToOne = false) =>
+    `{ foreignKeyName: "${name}"\nisOneToOne: ${isOneToOne}\nreferencedRelation: "${to}" }`;
+  const linked = (links: string[], others = ["invoices", "people"]) => ({
+    tables: [
+      table(`"id": number`, undefined, links, "payments"),
+      ...others.map((name) => table(`"id": number`, undefined, [], name)),
+    ],
+  });
+  const [INVOICE, PERSON] = [link("invoices"), link("people")];
+  const LINKS: [change: string, was: string[], now: string[], ids: string[]][] = [
+    ["sumiu", [INVOICE, PERSON], [PERSON], ["Relationships.payments.payments_invoices_fkey gone"]],
+    [
+      "mudou de nome",
+      [INVOICE],
+      [link("invoices", "payments_bill_fkey")],
+      ["Relationships.payments.payments_invoices_fkey gone"],
+    ],
+    [
+      "vai para outra tabela, com o mesmo nome",
+      [INVOICE],
+      [link("people", "payments_invoices_fkey")],
+      ["Relationships.payments.payments_invoices_fkey gone"],
+    ],
+    [
+      "virou um para um",
+      [INVOICE],
+      [link("invoices", undefined, true)],
+      ["Relationships.payments.payments_invoices_fkey type"],
+    ],
+    [
+      "deixou de ser um para um",
+      [link("invoices", undefined, true)],
+      [INVOICE],
+      ["Relationships.payments.payments_invoices_fkey type"],
+    ],
+    ["é novo, entre duas tabelas que não tinham nenhum", [PERSON], [PERSON, INVOICE], []],
+  ];
+  it.each(LINKS)("vínculo entre duas tabelas: %s", (_, was, now, expected) => {
+    expect(ids(linked(was), linked(now))).toEqual(expected);
+    expect(ids(linked(was), linked(now), false)).toEqual([]);
+  });
+
+  it("a tabela que sumiu já diz tudo: os vínculos dela não viram outro achado", () => {
+    expect(ids(linked([INVOICE, PERSON]), linked([PERSON], ["people"]))).toEqual([
+      "Tables.invoices gone",
+    ]);
+    expect(ids(linked([INVOICE]), { tables: linked([]).tables.slice(1) })).toEqual([
+      "Tables.payments gone",
+    ]);
+  });
+
   it("segundo vínculo entre duas tabelas: não acusa, mas manda conferir", () => {
-    const version = (links: string[]) => ({
-      tables: [table(`"id": number`, undefined, links, "sessions"), table(`"id": number`)],
-    });
-    const [one, two] = [version(["t"]), version(["t", "t"])];
-    expect(ids(one, two)).toEqual([]);
-    expect(ids(one, two, false)).toEqual(["Relationships.sessions+t ambiguous"]);
-    // Do primeiro vínculo ninguém dependia; com dois, a versão no ar já dizia por qual ler.
-    expect(ids(version([]), one, false)).toEqual([]);
-    expect(ids(two, version(["t", "t", "t"]), false)).toEqual([]);
+    const two = [INVOICE, link("invoices", "payments_refund_fkey")];
+    expect(ids(linked([INVOICE]), linked(two))).toEqual([]);
+    const note = ["Relationships.invoices+payments ambiguous"];
+    expect(ids(linked([INVOICE]), linked(two), false)).toEqual(note);
+    // Com dois, a versão no ar já dizia por qual ler.
+    expect(ids(linked(two), linked([...two, link("invoices", "x_fkey")]), false)).toEqual([]);
+    // O segundo pode ser no sentido contrário.
+    const back = table(`"id": number`, undefined, [link("payments", "last_fkey")], "invoices");
+    const both = { tables: [...linked([INVOICE], ["people"]).tables, back] };
+    expect(ids(linked([INVOICE]), both, false)).toEqual(note);
   });
 });
 
 describe("o database.ts de verdade", () => {
-  it("contra ele mesmo, nada; sem uma função ou uma coluna, acusa pelo nome", () => {
+  it("contra ele mesmo, nada; sem uma função, uma coluna ou um vínculo, acusa pelo nome", () => {
     expect(compareApi(REAL, REAL)).toEqual([]);
-    const without = REAL.replace('"act_on_alert":', '"act_on_alert_v2":').replaceAll(
-      '"registration_number": number,"search_name":',
-      '"search_name":',
-    );
-    const found = compareApi(REAL, without).map(({ id }) => id);
-    expect(found).toContain("Functions.act_on_alert gone");
-    expect(found).toContain("Tables.students.registration_number gone");
+    const changes = [
+      ['"act_on_alert":', '"act_on_alert_v2":'],
+      ['"registration_number": number,"search_name":', '"search_name":'],
+      // O Mural pede este vínculo pelo nome (src/lib/data/announcements.ts).
+      ['"announcements_created_by_fkey"', '"announcements_author_fkey"'],
+      // A página pública da academia (src/lib/public/site.ts).
+      ['"p_slug": string }; Returns: Json', '"p_slug": string }; Returns: { "name": string }[]'],
+    ] as const;
+    const after = changes.reduce((types, [was, now]) => types.replaceAll(was, now), REAL);
+    expect(compareApi(REAL, after).map(({ id }) => id)).toEqual([
+      "Tables.students.registration_number gone",
+      "Relationships.announcements.announcements_created_by_fkey gone",
+      "Functions.act_on_alert gone",
+      "Functions.public_site -> type",
+    ]);
   });
 
   it("arquivo que o TypeScript não entende é erro, e não 'nada mudou'", () => {
@@ -355,8 +452,17 @@ describe("api-compat.mjs", () => {
   const TIMEOUT = 120_000;
   const TYPES = "src/types/database.ts";
   const EXCEPTIONS = "supabase/api-compat-exceptions.json";
-  const photo = (args: string) =>
-    database({ functions: [`"set_photo": { Args: { ${args} }; Returns: string }`] });
+  const photo = (args: string, methods = `"pix"`) =>
+    database({
+      functions: [`"set_photo": { Args: { ${args} }; Returns: string }`],
+      enums: [`"payment_method": ${methods}`],
+    });
+  const [OLD, NEW] = [
+    photo(`"p_path": string`),
+    photo(`"p_academy_id": string,"p_path": string`),
+  ] as const;
+  /** O main do GitHub, e a pasta do fundador, que é uma cópia dele. */
+  let github: string;
   let repo: string;
 
   // Sem as variáveis de quem chamou: num hook, GIT_DIR aponta para o repositório de verdade; no CI, o resumo é o
@@ -370,13 +476,24 @@ describe("api-compat.mjs", () => {
     GIT_AUTHOR_EMAIL: "teste@example.invalid",
     GIT_COMMITTER_NAME: "Teste",
     GIT_COMMITTER_EMAIL: "teste@example.invalid",
-    GIT_COMMITTER_DATE: "2027-02-05T12:00:00-03:00",
   });
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: repo, env, encoding: "utf8", stdio: "pipe" }).trim();
-  const write = (path: string, content: string) => {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), content);
+  const git = (cwd: string, args: string[], extra: Record<string, string> = {}) =>
+    execFileSync("git", args, {
+      cwd,
+      env: { ...env, ...extra },
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+  const write = (path: string, content: string, folder = repo) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), content);
+  };
+  /** Um merge no main do GitHub, nesta data. */
+  const publish = (day: string, path: string, content: string) => {
+    write(path, content, github);
+    git(github, ["add", "-A"]);
+    const date = { GIT_COMMITTER_DATE: `${day}T12:00:00-03:00` };
+    git(github, ["commit", "-q", "-m", "publicação"], date);
   };
   const run = (args: string[] = [], extra: Record<string, string> = {}) => {
     const { status, stdout, stderr } = spawnSync(
@@ -388,30 +505,31 @@ describe("api-compat.mjs", () => {
   };
 
   beforeAll(() => {
-    repo = mkdtempSync(join(tmpdir(), "beltflow-compat-"));
-    git("init", "-q", "-b", "develop");
-    write("README.md", "Kit de planejamento\n");
-    write(EXCEPTIONS, "{}\n");
-    git("add", "-A");
-    git("commit", "-q", "-m", "docs: kit");
-    git("tag", "kit");
-    write(TYPES, photo(`"p_path": string`));
-    git("add", "-A");
-    git("commit", "-q", "-m", "feat: app");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
-    // A pasta de trabalho: a função passou a pedir a academia.
-    write(TYPES, photo(`"p_academy_id": string,"p_path": string`));
+    const base = mkdtempSync(join(tmpdir(), "beltflow-compat-"));
+    [github, repo] = [join(base, "github"), join(base, "repo")];
+    git(base, ["init", "-q", "-b", "main", "github"]);
+    publish("2026-12-17", "README.md", "Kit de planejamento\n");
+    git(github, ["tag", "kit"]);
+    publish("2027-02-05", TYPES, OLD);
+    git(base, ["clone", "-q", "github", "repo"]);
   }, TIMEOUT);
-  afterAll(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5 }));
+  // O que está na pasta e ainda não foi publicado: a função passou a pedir a academia.
+  beforeEach(() => {
+    write(TYPES, NEW);
+    write(EXCEPTIONS, "{}\n");
+  });
+  afterAll(() => rmSync(dirname(repo), { recursive: true, force: true, maxRetries: 5 }));
 
   it(
     "quebra: falha, diz o que é e onde ler; com --warn, só avisa, também no resumo do GitHub",
     () => {
       const strict = run();
       expect(strict.code).toBe(1);
-      expect(strict.out).toContain("(origin/main, de 05/02/2027) quebra com o banco novo");
+      expect(strict.out).toContain(
+        "A versão no ar (origin/main, de 05/02/2027) quebra com o banco desta pasta (último commit em 05/02/2027).",
+      );
       expect(strict.out).toContain("a função set_photo passou a exigir o parâmetro p_academy_id");
-      expect(strict.out).toContain("seção 11, caso 2");
+      expect(strict.out).toContain(`seção 11, "O teste barrou"`);
 
       const summary = join(repo, "summary.md");
       const warned = run(["--warn"], { GITHUB_STEP_SUMMARY: summary });
@@ -423,11 +541,28 @@ describe("api-compat.mjs", () => {
   );
 
   it(
+    "o que não barra, mas pode quebrar, sai na tela e no resumo",
+    () => {
+      write(TYPES, photo(`"p_path": string`, `"pix"|"cash"`));
+      const summary = join(repo, "notes.md");
+      const { code, out } = run([], { GITHUB_STEP_SUMMARY: summary });
+      expect(code).toBe(0);
+      expect(out).toMatch(/^Nada que quebre a versão no ar \(origin\/main, de 05\/02\/2027\)/);
+      for (const text of [out, readFileSync(summary, "utf8")]) {
+        expect(text).toContain("Não barra, mas confira:\n\n- a lista payment_method ganhou cash");
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "a versão no ar ainda não tem o app (o main só com o kit): diz isso e passa",
     () => {
       expect(run(["kit"])).toEqual({
         code: 0,
-        out: `A versão no ar (kit, de 05/02/2027) ainda não tem o app (${TYPES}): não há o que quebrar.\n`,
+        out:
+          `A versão no ar (kit, de 17/12/2026) ainda não tem o app (${TYPES}).\n` +
+          "Com o banco desta pasta (último commit em 05/02/2027), não há o que quebrar.\n",
       });
     },
     TIMEOUT,
@@ -448,7 +583,26 @@ describe("api-compat.mjs", () => {
       const silent = run(["--warn"]);
       expect(silent.code).toBe(1);
       expect(silent.out).toContain("sem o motivo");
-      write(EXCEPTIONS, "{}\n");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "exceção que sobrou reprova, também com --warn: ela aceitaria a próxima mudança igual",
+    () => {
+      write(TYPES, OLD);
+      write(EXCEPTIONS, JSON.stringify({ "Functions.old gone": "Publicado em 05/02/2027." }));
+      for (const args of [[], ["--warn"]]) {
+        const { code, out } = run(args);
+        expect(code).toBe(1);
+        expect(out).toContain("Nada que quebre a versão no ar");
+        expect(out).toContain("Exceção que não serve mais, e por isso o teste reprova");
+        expect(out).toContain("- `Functions.old gone`");
+      }
+      // Entre dois commits, não: as exceções são as desta pasta.
+      const { code, out } = run(["HEAD", "HEAD"]);
+      expect(code).toBe(0);
+      expect(out).not.toContain("Exceção");
     },
     TIMEOUT,
   );
@@ -461,25 +615,63 @@ describe("api-compat.mjs", () => {
       expect(missing.code).toBe(1);
       // Dois commits: a primeira versão com o banco da segunda, que aqui não tem app.
       expect(run(["origin/main", "kit"]).code).toBe(1);
-      expect(run(["origin/main", "develop"]).code).toBe(0);
+      expect(run(["origin/main", "HEAD"]).code).toBe(0);
       expect(run(["--wrn"]).code).toBe(2);
+    },
+    TIMEOUT,
+  );
+
+  // O último: publica no "GitHub", e a versão no ar passa a ser outra.
+  it(
+    "dá para voltar atrás? Busca o GitHub antes de responder; sem rede, avisa e responde com o que tem",
+    () => {
+      publish("2027-02-17", TYPES, NEW);
+      const online = run(["origin/main~1", "origin/main"]);
+      expect(online.code).toBe(1);
+      expect(online.out).toContain(
+        "A versão no ar (origin/main~1, de 05/02/2027) quebra com o banco de origin/main, de 17/02/2027.",
+      );
+      expect(online.out).not.toContain("Aviso");
+
+      publish("2027-02-20", "README.md", "BeltFlow\n");
+      git(repo, ["remote", "set-url", "origin", join(github, "nao-existe")]);
+      const offline = run(["origin/main~1", "origin/main"]);
+      expect(offline.code).toBe(1);
+      expect(offline.out).toContain("Aviso: não consegui buscar o GitHub");
+      expect(offline.out).toContain("com o banco de origin/main, de 17/02/2027.");
     },
     TIMEOUT,
   );
 });
 
 describe("o CI confere", () => {
-  const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  /** Os passos de um trabalho do ci.yml, inteiros e sem os comentários: passo comentado não roda. */
+  const steps = (job: string) =>
+    readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*#.*\n/gm, "")
+      .split(`\n  ${job}:\n`)[1]!
+      .split(/\n {2}(?=\w)/)[0]!
+      .split(/\n {6}- /)
+      .map((step) => step.trim().split(/\n\s*/));
 
   it("nos PRs: para o main, barra; para os outros, avisa", () => {
-    expect(ci).toContain(
+    // O passo inteiro: um `continue-on-error` ou outro `if` deixaria de barrar.
+    expect(steps("app")).toContainEqual([
+      "name: Live app against the new database",
+      "if: steps.plan.outputs.run != 'false' && github.event_name == 'pull_request'",
       "run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}",
-    );
+    ]);
+    // Com o histórico inteiro: a versão no ar é outra branch.
+    const checkout = steps("app").find(([uses]) => uses!.startsWith("uses: actions/checkout@"));
+    expect(checkout!.slice(1)).toEqual(["with:", "fetch-depth: 0"]);
   });
 
   it("e o arquivo de tipos é o que as migrations geram: sem isso, o teste não vê a mudança", () => {
-    expect(ci).toContain(
-      "supabase gen types typescript --schema public | diff src/types/database.ts -",
-    );
+    expect(steps("database")).toContainEqual([
+      "name: Generated types match the migrations",
+      "if: steps.plan.outputs.run != 'false'",
+      "run: npx supabase gen types typescript --schema public | diff src/types/database.ts -",
+    ]);
   });
 });

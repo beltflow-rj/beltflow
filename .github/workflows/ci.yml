@@ -76,7 +76,7 @@ jobs:
       - run: npm run build
         if: steps.plan.outputs.run != 'false'
       # Quem está com o app aberto usa a versão no ar (o main) com o banco novo. No PR para o main, barra; nos
-      # outros, só avisa, no resumo: docs/CLOUD_RUNBOOK.md, seção 11.
+      # outros, avisa no resumo e só barra a exceção que sobrou: docs/CLOUD_RUNBOOK.md, seção 11.
       - name: Live app against the new database
         if: steps.plan.outputs.run != 'false' && github.event_name == 'pull_request'
         run: npm run db:api-compat -- ${{ github.base_ref == 'main' && 'origin/main' || '--warn' }}
