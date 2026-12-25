@@ -1077,6 +1077,12 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await answered(w);
     expect(dbOf(w, "A")).toBe("present");
     expect(rowOf(w, "B")).toMatchObject({ failure: { system: "reopened" } });
+    // Na linha que ficou parada da aula de antes, o toque de agora também é da aula de agora.
+    await lostTap(w, "B", "present");
+    await readNow(w);
+    expect(w.calls.at(-1)!.marks.map((m) => m.studentId)).toEqual([id(w, "B")]);
+    await answered(w);
+    expect(dbOf(w, "B")).toBe("present");
     await finish(w);
   });
 
