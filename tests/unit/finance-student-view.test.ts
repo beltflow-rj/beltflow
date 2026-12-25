@@ -241,9 +241,8 @@ describe("planStop: what the page says to do, done to the letter, stops the char
           ? [{ id: status, subscriptionId: "s1", studentId: "a1", status }]
           : [];
       const existing = [...of("open", billed), ...of("cancelled", cancelled)];
-      return (
-        previewGeneration(month, [candidate], existing, { today, defaultDueDay: 10 }).toCreate > 0
-      );
+      const settings = { today, defaultDueDay: 10, billedAhead: new Set<string>() };
+      return previewGeneration(month, [candidate], existing, settings).toCreate > 0;
     });
 
   const INVOICE = ["none", "open", "paid", "cancelled"] as const;

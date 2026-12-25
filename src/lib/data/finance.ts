@@ -6,6 +6,7 @@ import { byPtName, isUuid } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import {
   addMonths,
+  AWAY_STATUSES,
   balanceCents,
   competenceOf,
   type DiscountKind,
@@ -740,7 +741,8 @@ export type InvoiceGenerationPreview = GenerationPreview & { competence: string 
  * depois do dia combinado, quem já saiu e quem teve a do mês cancelada. Lê as tabelas pelo RLS e
  * aplica a mesma regra de generate_invoices (previewGeneration). É uma prévia: entre a leitura e o
  * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve. As que só
- * começam depois do mês também vêm: não cobram nele, mas mudam a saída que a ficha oferece.
+ * começam depois do mês também vêm: não cobram nele, mas mudam a saída que a ficha oferece. De quem não está
+ * treinando vêm também as mensalidades dos meses depois deste, pelo mesmo motivo.
  */
 export async function previewInvoiceGeneration(
   academyId: string,
@@ -748,7 +750,7 @@ export async function previewInvoiceGeneration(
 ): Promise<InvoiceGenerationPreview> {
   if (!isCompetence(competence)) throw new Error(PREVIEW_ERROR);
   const supabase = await createClient();
-  const [{ today, defaultDueDay }, subs, invoices] = await Promise.all([
+  const [{ today, defaultDueDay }, subs, invoices, ahead] = await Promise.all([
     getFinanceSettings(academyId),
     fetchAllRows(
       (from, to) =>
@@ -771,6 +773,19 @@ export async function previewInvoiceGeneration(
           .select("id, subscription_id, student_id, status", { count: "exact" })
           .eq("academy_id", academyId)
           .eq("competence", competence)
+          .order("id")
+          .range(from, to),
+      PREVIEW_ERROR,
+    ),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("invoices")
+          .select("student_id, students!inner(status)", { count: "exact" })
+          .eq("academy_id", academyId)
+          .gt("competence", competence)
+          .neq("status", "cancelled")
+          .in("students.status", AWAY_STATUSES)
           .order("id")
           .range(from, to),
       PREVIEW_ERROR,
@@ -798,7 +813,7 @@ export async function previewInvoiceGeneration(
       studentId: i.student_id,
       status: i.status,
     })),
-    { today, defaultDueDay },
+    { today, defaultDueDay, billedAhead: new Set(ahead.map((i) => i.student_id)) },
   );
   return { ...preview, competence };
 }

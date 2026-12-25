@@ -116,8 +116,9 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     ...over,
   });
 
-  // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede.
-  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10 };
+  // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede. Ninguém
+  // tem mensalidade de um mês depois.
+  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10, billedAhead: new Set<string>() };
   const preview = (
     competence: string,
     candidates: GenerationCandidate[],
@@ -352,6 +353,27 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
         expect(preview(month, after, [], { today }).toCreate).toBe(0);
       },
     );
+  });
+
+  it("quem já tem mensalidade de um mês depois: o banco recusa o botão, e a saída é outra", () => {
+    const people = [
+      ["a1", "on_leave"],
+      ["a2", "inactive"],
+      ["a3", "on_leave"],
+    ] as const;
+    const result = preview(
+      "2026-12-01",
+      people.map(([id, studentStatus]) => c({ subscriptionId: id, studentId: id, studentStatus })),
+      [],
+      { billedAhead: new Set(["a1", "a2"]) },
+    );
+    expect(result.left.map((s) => [s.id, s.exit])).toEqual([["a2", "ahead"]]);
+    expect(result.onLeave.map((s) => [s.id, s.exit])).toEqual([
+      ["a1", "ahead"],
+      ["a3", "end"],
+    ]);
+    // A mensalidade deste mês sai do mesmo jeito.
+    expect(result.toCreate).toBe(3);
   });
 
   it("o próximo mês em que um plano começa: o primeiro, e só de quem pode ser cobrado", () => {

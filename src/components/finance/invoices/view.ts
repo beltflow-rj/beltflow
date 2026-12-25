@@ -14,7 +14,6 @@ import {
   isCompetence,
   isInvoiceFilter,
   isPending,
-  type PlanExit,
 } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { formatDateBR, type StudentStatus } from "@/lib/students/domain";
@@ -226,25 +225,35 @@ export type ReviewGroupText = { reason: string; next: string };
 /**
  * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planExit). Encerrar e corrigir
  * dizem até que dia: com o último dia dentro do mês, a mensalidade sai do mesmo jeito. Com mais de um caso no
- * grupo, o primeiro vale para todos, e os outros dizem para quem são.
+ * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quem já tem mensalidade de um mês
+ * depois tem mais de um passo, e quem os diz é a ficha (planStop). Ela só olha de hoje em diante: num mês que
+ * já passou (`past`), o que resta é gerar e cancelar.
  */
-function stopChargingText(students: readonly ChargedStudent[], competence: string): string {
-  const has = (exit: PlanExit) => students.some((s) => s.exit === exit);
+function stopChargingText(
+  students: readonly ChargedStudent[],
+  competence: string,
+  past: boolean,
+): string {
+  const has = (exit: ChargedStudent["exit"]) => students.some((s) => s.exit === exit);
   const lastDay = formatDateBR(addDaysIso(competence, -1));
-  const past = "na ficha, em Planos anteriores";
+  const inHistory = "na ficha, em Planos anteriores";
   const texts: string[] = [];
   if (has("end")) texts.push(`encerre o plano na ficha, com o último dia até ${lastDay}.`);
   if (has("correct")) {
-    const correct = `use “Corrigir último dia” ${past}, com um dia até ${lastDay}.`;
+    const correct = `use “Corrigir último dia” ${inHistory}, com um dia até ${lastDay}.`;
     texts.push(texts.length > 0 ? `Se o plano já tem último dia, ${correct}` : correct);
   }
   if (has("void")) {
-    const place = students.every((s) => s.endsOn !== null) ? past : "na ficha";
+    const place = students.every((s) => s.endsOn !== null) ? inHistory : "na ficha";
     texts.push(
       texts.length > 0
         ? `Se o plano começa em ${formatCompetence(competence)} ou depois, use “Anular ligação”.`
         : `use “Anular ligação” ${place}: encerrar o plano não tira o primeiro mês da conta.`,
     );
+  }
+  if (has("ahead")) {
+    const ahead = past ? "cancele a mensalidade dele depois de gerar." : "siga o aviso da ficha.";
+    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${ahead}` : ahead);
   }
   return texts.join(" ");
 }
@@ -252,7 +261,11 @@ function stopChargingText(students: readonly ChargedStudent[], competence: strin
 /** Os grupos de alunos para conferir antes de gerar o mês. */
 export function reviewTexts(
   competence: string,
-  { left, onLeave }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[] },
+  {
+    left,
+    onLeave,
+    past,
+  }: { left: readonly ChargedStudent[]; onLeave: readonly ChargedStudent[]; past: boolean },
 ): Record<"left" | "onLeave" | "withoutPlan", ReviewGroupText> {
   const plan = (students: readonly ChargedStudent[]) =>
     students.some((s) => s.endsOn !== null)
@@ -261,11 +274,11 @@ export function reviewTexts(
   return {
     left: {
       reason: `O aluno saiu, mas ${plan(left)}`,
-      next: `Se ele não vai mais pagar, ${stopChargingText(left, competence)}`,
+      next: `Se ele não vai mais pagar, ${stopChargingText(left, competence, past)}`,
     },
     onLeave: {
       reason: `O aluno se afastou, mas ${plan(onLeave)}`,
-      next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence)}`,
+      next: `Se ele não vai pagar, ${stopChargingText(onLeave, competence, past)}`,
     },
     withoutPlan: {
       reason: "Sem plano, não sai mensalidade.",

@@ -207,9 +207,13 @@ export function planExit(
 
 /**
  * Quem não está treinando e entra em `toCreate`. `endsOn` e `exit` são da última ligação dele, por onde a
- * ficha começa: numa troca de plano, o que cobra o mês só se corrige depois de anular o novo.
+ * ficha começa: numa troca de plano, o que cobra o mês só se corrige depois de anular o novo. "ahead": já
+ * saiu a mensalidade de um mês depois, e o banco recusa o botão e a data que tirariam este.
  */
-export type ChargedStudent = GenerationStudent & { endsOn: string | null; exit: PlanExit };
+export type ChargedStudent = GenerationStudent & {
+  endsOn: string | null;
+  exit: PlanExit | "ahead";
+};
 
 /** Um dia de vencimento e quantas das mensalidades de `toCreate` vencem nele. */
 export type GenerationDueDate = { dueOn: string; count: number };
@@ -253,6 +257,9 @@ export function hasLeft(status: StudentStatus): boolean {
   return status === "inactive" || status === "cancelled";
 }
 
+/** Quem parou de treinar, por um tempo ou de vez. O plano não para junto (D-S15-2). */
+export const AWAY_STATUSES = ["on_leave", "inactive", "cancelled"] as const;
+
 /** As quantidades somadas por dia, do primeiro ao último. */
 function byDueDate(dates: readonly GenerationDueDate[]): GenerationDueDate[] {
   const counts = new Map<string, number>();
@@ -267,13 +274,17 @@ function byDueDate(dates: readonly GenerationDueDate[]): GenerationDueDate[] {
  * assinatura não anulada em vigor no mês que começou primeiro; não gera se o valor com desconto é
  * zero, se o aluno já tem mensalidade não cancelada no mês ou se a desta assinatura foi cancelada (a
  * não ser que ela venha em p_cancelled_invoice_ids). Do mês de hoje em diante, a que venceria hoje ou
- * antes vale hoje + 7.
+ * antes vale hoje + 7. `billedAhead`: os alunos com mensalidade não cancelada de um mês depois deste.
  */
 export function previewGeneration(
   competence: string,
   candidates: readonly GenerationCandidate[],
   existing: readonly ExistingInvoice[],
-  { today, defaultDueDay }: { today: string; defaultDueDay: number },
+  {
+    today,
+    defaultDueDay,
+    billedAhead,
+  }: { today: string; defaultDueDay: number; billedAhead: ReadonlySet<string> },
 ): GenerationPreview {
   const last = lastDayOf(competence);
   const movedDueOn = addDaysIso(today, 7);
@@ -334,7 +345,8 @@ export function previewGeneration(
       dueDates.push({ dueOn, count: 1 });
       if (moved) preview.moved += 1;
       const plan = latest.get(c.studentId) ?? c;
-      const charged = { ...student, endsOn: plan.endsOn, exit: planExit(plan, competence) };
+      const exit = billedAhead.has(c.studentId) ? "ahead" : planExit(plan, competence);
+      const charged: ChargedStudent = { ...student, endsOn: plan.endsOn, exit };
       if (hasLeft(c.studentStatus)) preview.left.push(charged);
       else if (c.studentStatus === "on_leave") preview.onLeave.push(charged);
     }
