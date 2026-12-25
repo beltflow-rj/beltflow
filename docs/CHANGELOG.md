@@ -15,8 +15,8 @@
 ### Corrigido
 - **O roteiro dizia que voltar atrás é seguro porque "as migrations só acrescentam".** Não é o que está no repositório: 26 vezes uma função foi apagada e refeita, em 17 das 65 migrations, e cinco delas passaram a recusar a chamada antiga.
 ### Adicionado
-- **`npm run db:api-compat`** diz o que o banco novo quebra na versão que está no ar. No PR para o `main`, barra; nos outros, avisa no resumo. Exceção só por escrito, em `supabase/api-compat-exceptions.json`.
-- **Roteiro de quatro casos:** só tela, tela e banco, voltar atrás e correção urgente com o `develop` pela metade.
+- **`npm run db:api-compat`** diz o que o banco novo quebra na versão que está no ar: parâmetro, coluna, retorno e vínculo entre duas tabelas. No PR para o `main`, barra; nos outros, avisa no resumo. Busca o GitHub antes de responder e mostra a data dos dois lados. Exceção só por escrito, em `supabase/api-compat-exceptions.json`, e o teste reprova a que sobrar depois da publicação.
+- **Roteiro de quatro casos:** só tela, tela e banco, voltar atrás e correção urgente com o `develop` pela metade. Em cada um, primeiro o que o fundador faz, com os comandos prontos; o que o Claude confere fica no fim.
 ### Mudou
 - **CI:** confere que o `src/types/database.ts` é o que as migrations geram. Esquecer de regravar o arquivo passava sem ninguém ver.
 
