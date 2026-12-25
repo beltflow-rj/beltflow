@@ -267,7 +267,7 @@ export async function listPortalPeople(
   now: Date = new Date(),
 ): Promise<{ people: PortalPerson[]; classes: ClassOption[] }> {
   const supabase = await createClient();
-  const [students, invitations, classes, { timezone }] = await Promise.all([
+  const [students, former, invitations, classes, { timezone }] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
@@ -285,6 +285,19 @@ export async function listPortalPeople(
           // Uma mudança de situação basta: separa quem parou de quem entrou inativo pela planilha.
           .not("student_status_events.from_status", "is", null)
           .limit(1, { referencedTable: "student_status_events" })
+          .order("id")
+          .range(from, to),
+      PEOPLE_ERROR,
+    ),
+    // Quem saiu com a conta ainda ligada: o banco não deixa a mesma conta entrar em outra ficha da academia.
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("students")
+          .select("id, full_name, email, archived_at", { count: "exact" })
+          .eq("academy_id", academyId)
+          .not("profile_id", "is", null)
+          .or("status.eq.cancelled,archived_at.not.is.null")
           .order("id")
           .range(from, to),
       PEOPLE_ERROR,
@@ -327,6 +340,12 @@ export async function listPortalPeople(
           relationship: link.relationship,
           verified: link.verified_at !== null,
         })),
+      })),
+      former: former.map((s) => ({
+        id: s.id,
+        name: s.full_name,
+        email: s.email,
+        archived: s.archived_at !== null,
       })),
       invitations: invitations.flatMap((i): PortalInvitationSource[] => {
         const invitation = {

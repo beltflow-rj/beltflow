@@ -23,7 +23,8 @@ vi.mock("@/lib/supabase/server", () => ({
       global: {
         fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = new URL(String(input));
-          const table = url.pathname.split("/").at(-1)!;
+          // Os alunos são lidos duas vezes: os de agora e, com o filtro `or`, os que saíram.
+          const table = `${url.pathname.split("/").at(-1)!}${url.searchParams.has("or") ? ":or" : ""}`;
           const method = init?.method ?? "GET";
           db.asked.push({ table, method, params: url.searchParams });
           const {
@@ -178,6 +179,31 @@ describe("quem entra no portal", () => {
     ]);
   });
 
+  it("a conta que ficou numa ficha cancelada ou arquivada não ganha cartão, mas impede o convite", async () => {
+    const adult = { birth_date: "1990-01-01", student_guardians: [] };
+    db.tables.students = {
+      rows: [
+        student({ ...adult, id: "s-nova", full_name: "Rita Souza", email: "r@exemplo.test" }),
+        student({ ...adult, id: "s-ana", full_name: "Ana", email: "a@exemplo.test" }),
+      ],
+    };
+    db.tables["students:or"] = {
+      rows: [
+        { id: "s-velha", full_name: "Rita", email: "r@exemplo.test", archived_at: "2027-01-10" },
+      ],
+    };
+    const { people } = await load();
+    expect(people.map((p) => [p.key, p.situation, p.former?.id])).toEqual([
+      ["student:s-ana", "ready", undefined],
+      ["student:s-nova", "same_email", "s-velha"],
+    ]);
+    expect(people[1]!.former!.archived).toBe(true);
+    expect(param("students:or", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("students:or", "profile_id")).toBe("not.is.null");
+    expect(param("students:or", "or")).toBe("(status.eq.cancelled,archived_at.not.is.null)");
+    expect(param("students:or", "select")).toBe("id,full_name,email,archived_at");
+  });
+
   it("mais de mil alunos: a leitura não corta", async () => {
     db.tables.students = {
       rows: Array.from({ length: 1203 }, (_, i) =>
@@ -193,7 +219,7 @@ describe("quem entra no portal", () => {
     expect(requests("students")).toHaveLength(2);
   });
 
-  it.each(["students", "portal_invitations", "classes"])(
+  it.each(["students", "students:or", "portal_invitations", "classes"])(
     "falha ao ler %s sobe: a tela não pode dizer que não há ninguém",
     async (table) => {
       db.tables[table] = { status: 500 };

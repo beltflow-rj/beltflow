@@ -231,6 +231,34 @@ describe("a situação de cada um", () => {
     expect(oneInside.map((p) => p.situation)).toEqual(["same_email", "in"]);
   });
 
+  it("a ficha cancelada ou arquivada que ainda tem a conta: o banco recusaria o aceite, e a saída é nela", () => {
+    const email = "rita@exemplo.test";
+    const nova = adult("nova", { name: "Rita Lima Souza", email });
+    const antiga = { id: "antiga", name: "Rita Lima", email, archived: false };
+    const cardWith = (former: (typeof antiga)[], students = [nova]) =>
+      toPortalCard(portalPeople({ students, invitations: [], former }, DONO, NOW).at(-1)!, TZ, NOW);
+    const cancelled = cardWith([antiga]);
+    expect([cancelled.situation, cancelled.label]).toEqual([
+      "same_email",
+      "Mesmo e-mail de Rita Lima (ficha cancelada)",
+    ]);
+    expect(cancelled.notes).toEqual([
+      "Aquela ficha ainda tem a conta do portal com este e-mail, e cada conta entra num cadastro só. Abra a ficha antiga e revogue o acesso: aí dá para convidar por aqui.",
+    ]);
+    expect(portalFixLink(cancelled, "academia", "")).toEqual({
+      href: "/app/academia/students/antiga#portal",
+      label: "Abrir a ficha antiga",
+    });
+    expect(cardWith([{ ...antiga, archived: true }]).label).toContain("(ficha arquivada)");
+    // Outro e-mail, ou uma ficha de agora com o mesmo: vale a regra de sempre.
+    expect(cardWith([{ ...antiga, email: "outra@exemplo.test" }]).situation).toBe("ready");
+    const both = cardWith([antiga], [adult("outra", { name: "Ana", email }), nova]);
+    expect([both.label, both.formerId]).toEqual(["Mesmo e-mail de Ana", null]);
+    // O responsável com o mesmo e-mail pode entrar: a conta abre um aluno e um responsável.
+    const mae = child("Theo", [guardian("mae", { email, verified: true })]);
+    expect(cardWith([antiga], [mae]).situation).toBe("ready");
+  });
+
   it("é quem está usando: pelo e-mail, sem diferença de maiúscula, ou pela conta", () => {
     const pai = { email: "dono@exemplo.test" };
     expect(situation([child("Filho", [guardian("pai", pai)])])).toBe("self");
@@ -507,6 +535,7 @@ describe("o que vai para o navegador", () => {
     expect(Object.keys(c).sort()).toEqual([
       "children",
       "email",
+      "formerId",
       "id",
       "invitationId",
       "key",

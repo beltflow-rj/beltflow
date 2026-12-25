@@ -50,6 +50,7 @@ const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
   email: `${name}@exemplo.test`,
   children: [child("Theo", "mother", true)],
   invitationId: null,
+  formerId: null,
   notes: [],
   ...over,
 });

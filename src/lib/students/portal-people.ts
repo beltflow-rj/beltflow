@@ -58,6 +58,8 @@ export type PortalPerson = {
   invitation: PortalInvitation | null;
   /** Os outros do mesmo tipo com este e-mail: uma conta entra num cadastro só. */
   sameEmailAs: string[];
+  /** Sem outro de agora com este e-mail, a ficha antiga que ainda tem a conta dele: o banco recusaria o aceite. */
+  former: PortalFormer | null;
   /** O outro cadastro com este e-mail (aluno e responsável): a mesma conta abre os dois. */
   twin: { name: string; samePerson: boolean } | null;
   /** Criança que a planilha trouxe inativa: vincular o responsável legal não muda o status dela. */
@@ -87,6 +89,9 @@ export type PortalStudentSource = {
   }[];
 };
 
+/** Aluno cancelado ou arquivado com a conta ainda ligada. Não tem cartão. */
+export type PortalFormer = { id: string; name: string; email: string | null; archived: boolean };
+
 /** Convite sem aceite e sem revogação, inclusive o vencido. */
 export type PortalInvitationSource = Omit<PortalInvitation, "own"> & {
   kind: "student" | "guardian";
@@ -101,7 +106,10 @@ const byName = (a: { name: string; id: string }, b: { name: string; id: string }
 
 export const portalPersonKey = (kind: PortalPersonKind, id: string) => `${kind}:${id}`;
 
-type Draft = Omit<PortalPerson, "key" | "situation" | "invitation" | "sameEmailAs" | "twin"> & {
+type Draft = Omit<
+  PortalPerson,
+  "key" | "situation" | "invitation" | "sameEmailAs" | "former" | "twin"
+> & {
   profileId: string | null;
   /** Na criança: já tem responsável legal. */
   guarded?: boolean;
@@ -161,7 +169,7 @@ function drafts(students: readonly PortalStudentSource[]): Draft[] {
 }
 
 function situationOf(
-  p: Draft & Pick<PortalPerson, "invitation" | "sameEmailAs">,
+  p: Draft & Pick<PortalPerson, "invitation" | "sameEmailAs" | "former">,
   mine: boolean,
   now: Date,
 ): PortalSituation {
@@ -170,7 +178,7 @@ function situationOf(
   if (p.hasAccount) return !pending ? "in" : mine ? "self" : "waiting";
   if (!p.email) return "no_email";
   // Antes de "é você": com o e-mail de quem usa a tela em várias pessoas, o que falta é corrigir o e-mail.
-  if (p.sameEmailAs.length > 0) return "same_email";
+  if (p.sameEmailAs.length > 0 || p.former) return "same_email";
   if (mine) return "self";
   // Conferir vem antes do convite aberto: quem entra sem a conferência não vê nada.
   if (pending) return "unverified";
@@ -186,6 +194,7 @@ export function portalPeople(
   source: {
     students: readonly PortalStudentSource[];
     invitations: readonly PortalInvitationSource[];
+    former?: readonly PortalFormer[];
   },
   viewer: PortalViewer,
   now: Date = new Date(),
@@ -211,13 +220,21 @@ export function portalPeople(
     const sameEmailAs = (sharing.get(`${p.kind}:${p.email}`) ?? [])
       .filter((other) => other.id !== p.id)
       .map((other) => other.name);
+    const former =
+      p.kind === "student" && p.email && sameEmailAs.length === 0
+        ? (source.former?.find((f) => f.email === p.email) ?? null)
+        : null;
     const twin =
       p.kind === "child"
         ? undefined
         : sharing.get(`${p.kind === "student" ? "guardian" : "student"}:${p.email}`)?.[0];
     const invitation = invitations.get(key) ?? null;
     const mine = profileId === viewer.id || (p.email !== null && p.email === viewerEmail);
-    const situation = situationOf({ ...p, profileId, guarded, invitation, sameEmailAs }, mine, now);
+    const situation = situationOf(
+      { ...p, profileId, guarded, invitation, sameEmailAs, former },
+      mine,
+      now,
+    );
     if (!p.listed && situation !== "waiting") return [];
     return {
       ...p,
@@ -225,6 +242,7 @@ export function portalPeople(
       situation,
       invitation,
       sameEmailAs,
+      former,
       twin: twin ? { name: twin.name, samePerson: nameKey(twin.name) === nameKey(p.name) } : null,
     };
   });
@@ -422,7 +440,7 @@ export function openInvitationText(invitation: PortalInvitation, timeZone: strin
 
 /** A etiqueta do cartão. */
 export function portalLabel(
-  p: Pick<PortalPerson, "situation" | "invitation" | "sameEmailAs">,
+  p: Pick<PortalPerson, "situation" | "invitation" | "sameEmailAs" | "former">,
   timeZone: string,
 ): string {
   switch (p.situation) {
@@ -441,6 +459,8 @@ export function portalLabel(
     case "no_email":
       return "Sem e-mail";
     case "same_email": {
+      if (p.former)
+        return `Mesmo e-mail de ${p.former.name} (ficha ${p.former.archived ? "arquivada" : "cancelada"})`;
       const [first, ...others] = p.sameEmailAs;
       return `Mesmo e-mail de ${first}${others.length > 0 ? ` e mais ${others.length}` : ""}`;
     }
@@ -470,7 +490,9 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
   if (p.situation === "self") notes.push(selfNote(p, now));
   if (p.situation === "same_email")
     notes.push(
-      "No BeltFlow, cada e-mail é de uma pessoa só. Confira de quem é este e corrija o outro.",
+      p.former
+        ? "Aquela ficha ainda tem a conta do portal com este e-mail, e cada conta entra num cadastro só. Abra a ficha antiga e revogue o acesso: aí dá para convidar por aqui."
+        : "No BeltFlow, cada e-mail é de uma pessoa só. Confira de quem é este e corrija o outro.",
     );
   if (p.situation === "no_guardian")
     notes.push(
@@ -507,6 +529,8 @@ export type PortalCard = {
   email: string | null;
   children: PortalChild[];
   invitationId: string | null;
+  /** A ficha antiga em que se revoga o acesso, quando é ela que impede o convite. */
+  formerId: string | null;
   notes: string[];
 };
 
@@ -528,6 +552,7 @@ export function toPortalCard(
     email: showEmail ? p.email : null,
     children: p.children,
     invitationId: p.situation === "open" ? (p.invitation?.id ?? null) : null,
+    formerId: p.situation === "same_email" ? (p.former?.id ?? null) : null,
     notes: portalNotes(p, now),
   };
 }
@@ -611,13 +636,15 @@ const EMAIL_FIXES: Partial<Record<PortalSituation, string>> = {
 
 /** Onde se conserta o que impede o convite; null quando não é o cadastro. `back`: a tela, para voltar a ela. */
 export function portalFixLink(
-  p: Pick<PortalCard, "kind" | "id" | "situation">,
+  p: Pick<PortalCard, "kind" | "id" | "situation" | "formerId">,
   slug: string,
   back: string,
 ): { href: string; label: string } | null {
   const student = `/app/${slug}/students/${p.id}`;
   if (p.situation === "no_guardian") return { href: student, label: "Abrir a ficha" };
   if (p.situation === "inactive") return { href: `${student}#status`, label: "Abrir a ficha" };
+  if (p.formerId)
+    return { href: `/app/${slug}/students/${p.formerId}#portal`, label: "Abrir a ficha antiga" };
   const label = EMAIL_FIXES[p.situation];
   if (!label) return null;
   return {
