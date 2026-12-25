@@ -12,10 +12,10 @@
 // O Node tem uma opção com o mesmo nome, --env-file, e a atende mesmo escrita depois do script. É por isso que
 // o comando do package.json termina em `--`: sem ele, o Node abriria o arquivo antes da recusa.
 //
-// 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as seis obrigatórias existem e têm o
-//    formato da nuvem (https, chaves sb_publishable_/sb_secret_ que não são as do local, segredo do
-//    HMAC com 32+ caracteres, chave do Next em base64); CSP_MODE e LEAD_ALLOW_FIXED_IP não existem;
-//    nenhum segredo com NEXT_PUBLIC_.
+// 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as seis obrigatórias existem, não são mais o
+//    texto do modelo e têm o formato da nuvem (https, chaves sb_publishable_/sb_secret_ inteiras, que não
+//    são as do local, segredo do HMAC com 32+ caracteres, chave do Next em base64); CSP_MODE e
+//    LEAD_ALLOW_FIXED_IP não existem; nenhum segredo com NEXT_PUBLIC_.
 // 2. Migrations: `supabase migration list` do projeto da nuvem (--target remote, o padrão; precisa do
 //    `supabase login`, e o CLI não pede a senha do banco) ou do local (--target local). Todas as do
 //    repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As migrations

@@ -31,7 +31,7 @@ const GOOD = {
 };
 
 // A chave padrão do local não fica escrita aqui: o teste usa uma fictícia e o hash dela.
-const FAKE_LOCAL_KEY = "sb_secret_ficticiaDoLocal";
+const FAKE_LOCAL_KEY = "sb_secret_ficticiaDoLocal1234567890";
 const localSecretKeySha256 = createHash("sha256").update(FAKE_LOCAL_KEY).digest("hex");
 
 const failures = (env: Record<string, string | undefined>) =>
@@ -50,6 +50,30 @@ describe("checkCloudEnv", () => {
     expect(failures({ ...GOOD, LEAD_IP_HMAC_SECRET: "  " })).toEqual(["LEAD_IP_HMAC_SECRET"]);
     const { NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: _key, ...noKey } = GOOD;
     expect(failures(noKey)).toEqual(["NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"]);
+  });
+
+  it("o texto do modelo do roteiro no lugar do valor falha, dizendo isso", () => {
+    for (const [name, model] of [
+      ["NEXT_PUBLIC_SUPABASE_URL", "https://<ref-do-beltflow-prod>.supabase.co"],
+      ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_..."],
+      ["SUPABASE_SECRET_KEY", "sb_secret_..."],
+      ["SUPABASE_SECRET_KEY", `${GOOD.SUPABASE_SECRET_KEY}…`],
+      ["LEAD_IP_HMAC_SECRET", "<saída de: node -e \"console.log(require('crypto'))\">"],
+      // Sem os sinais de menor e maior, ainda é o comando, e não o que ele respondeu.
+      ["LEAD_IP_HMAC_SECRET", "saída de: node -e console.log(require('crypto').randomBytes(32))"],
+    ]) {
+      const wrong = checkCloudEnv({ ...GOOD, [name!]: model }).filter((r) => !r.ok);
+      expect(wrong, model).toEqual([{ name, ok: false, why: "ainda está com o texto do modelo" }]);
+    }
+  });
+
+  it("chave do Supabase cortada, ou copiada com os pontos que a escondem no painel, falha", () => {
+    for (const name of ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"] as const) {
+      const [prefix] = /^sb_[a-z]+_/.exec(GOOD[name])!;
+      for (const rest of ["", "ficticia", `ficti${"•".repeat(26)}`]) {
+        expect(failures({ ...GOOD, [name]: prefix + rest }), rest).toEqual([name]);
+      }
+    }
   });
 
   it("a chave do Next em hexadecimal, em base64 de URL ou de outro tamanho falha", async () => {

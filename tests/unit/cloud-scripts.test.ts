@@ -30,6 +30,8 @@ const TIMEOUT = 60_000;
 const PROD = "prodprodprodprodprod";
 const DEV = "devdevdevdevdevdevde";
 const MIGRATION = "20261218000100";
+/** O roteiro do dia da subida, que o fundador segue ao pé da letra. */
+const runbook = readFileSync("docs/CLOUD_RUNBOOK.md", "utf8");
 
 const EXTENSION = 'CREATE EXTENSION IF NOT EXISTS "unaccent" WITH SCHEMA "extensions";';
 const TABLES = 'CREATE TABLE IF NOT EXISTS "public"."academies" ();\n';
@@ -411,6 +413,27 @@ describe("cloud-preflight", () => {
   );
 
   it(
+    "o modelo do roteiro, sem preencher, não passa",
+    async () => {
+      link(PROD);
+      const [, model] = /^```\n(NEXT_PUBLIC_SITE_URL=[^]+?)^```$/m.exec(runbook)!;
+      mkdirSync(dirname(place()), { recursive: true });
+      writeFileSync(place(), model!);
+      const { code, out } = await npmRun("cloud:preflight", ["--env-file", place()]);
+      const left = out.matchAll(/^FALHOU (\S+): ainda está com o texto do modelo$/gm);
+      expect([...left].map(([, name]) => name)).toEqual([
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_SECRET_KEY",
+        "LEAD_IP_HMAC_SECRET",
+        "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+      ]);
+      expect(code).toBe(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "o projeto é a pasta dos scripts e cada worktree do repositório, e não a pasta de onde se chama",
     async () => {
       const worktree = join(home, "worktree");
@@ -463,7 +486,6 @@ describe("cloud-preflight", () => {
 
 describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
   const FILE = '"$HOME\\beltflow-copias\\.env.cloud.local"';
-  const runbook = readFileSync("docs/CLOUD_RUNBOOK.md", "utf8");
   /** As linhas que mandam ler o arquivo de produção. As das prévias têm --preview. */
   const readers = (text: string) =>
     text.split("\n").filter((line) => line.includes("--env-file") && !line.includes("--preview"));
