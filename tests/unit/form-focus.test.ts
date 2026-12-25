@@ -36,6 +36,7 @@ vi.mock("@/lib/students/shrink-photo", () => ({
 }));
 
 const { ContactForm } = await import("@/components/actions/alert-actions");
+const { RowResults, useReportRow } = await import("@/components/app/row-results");
 const { ResultForm } = await import("@/components/championships/result-form");
 const { DaySlotOpenForm } = await import("@/components/classes/day-slot-open-form");
 const { PlanForm } = await import("@/components/finance/plans/plan-form");
@@ -106,6 +107,53 @@ const photo = () =>
     maxBytes: 1000,
     accept: "image/png",
   });
+
+const openRoll = () =>
+  createElement(DaySlotOpenForm, {
+    slug: "academia-demo",
+    classId: "c1",
+    scheduleId: "h1",
+    sessionDate: "2026-12-24",
+    context: "Treino livre",
+  });
+
+const extraSession = () =>
+  createElement(ExtraSessionForm, {
+    slug: "academia-demo",
+    classes: [{ id: "c1", name: "Adulto" }],
+    defaultDate: "2027-02-15",
+    bounds: { min: "2027-01-16", max: "2027-02-15" },
+  });
+
+/** Um passo que abre e fecha, com o erro dele e um campo: `toField` leva o foco para o campo. */
+function Step({ toField = false }: { toField?: boolean }) {
+  const [state, action] = useActionState<ActionState, FormData>(reply, initialActionState);
+  const { message } = useFormError(state, () => (toField ? (field("body") as never) : null));
+  return createElement(
+    "form",
+    { action },
+    message,
+    createElement("input", { name: "body", "aria-invalid": true }),
+  );
+}
+
+/** A lista em que a resposta de uma linha aparece fora dela, quando ela sai (RowResults). */
+function Row() {
+  const report = useReportRow();
+  const [, action] = useActionState<ActionState, FormData>(async () => {
+    const next = await reply();
+    report("a", next);
+    return next;
+  }, initialActionState);
+  return createElement("form", { action });
+}
+const list = (present: string[]) =>
+  createElement(
+    RowResults,
+    // O TypeScript pede `children` nas props; quem vale é o terceiro argumento.
+    { present } as unknown as Parameters<typeof RowResults>[0],
+    present.map((id) => createElement(Row, { key: id })),
+  );
 
 beforeEach(() => {
   doc.activeElement = doc.body;
@@ -242,18 +290,11 @@ describe("o foco que não se perdeu", () => {
   });
 
   it("a tela que se atualiza sozinha não volta à recusa antiga da aula extra", async () => {
-    const extra = () =>
-      createElement(ExtraSessionForm, {
-        slug: "academia-demo",
-        classes: [{ id: "c1", name: "Adulto" }],
-        defaultDate: "2027-02-15",
-        bounds: { min: "2027-01-16", max: "2027-02-15" },
-      });
-    await mount(extra());
+    await mount(extraSession());
     await refuse({ message: "x", fieldErrors: { classId: ["Escolha a turma."] } });
     expect(doc.activeElement.name).toBe("classId");
     doc.activeElement = doc.body;
-    await render(extra());
+    await render(extraSession());
     expect(doc.activeElement).toBe(doc.body);
   });
 
@@ -285,17 +326,7 @@ describe("quem leva o foco por conta própria: uma vez só, e para onde sempre l
   const focus = () => vi.spyOn(Object.getPrototypeOf(doc.body), "focus");
 
   it("useFormError, com o foco perdido ou num campo", async () => {
-    function Own() {
-      const [state, action] = useActionState<ActionState, FormData>(reply, initialActionState);
-      const { message } = useFormError(state);
-      return createElement(
-        "form",
-        { action },
-        message,
-        createElement("input", { name: "body", "aria-invalid": true }),
-      );
-    }
-    await mount(createElement(Own));
+    await mount(createElement(Step));
     for (const from of [doc.body, field("body")]) {
       const spy = focus();
       await refuse({ message: REVIEW, fieldErrors: { body: ["Escreva."] } }, from);
@@ -306,15 +337,7 @@ describe("quem leva o foco por conta própria: uma vez só, e para onde sempre l
   });
 
   it("Abrir chamada, que foca a caixa em volta da mensagem", async () => {
-    await mount(
-      createElement(DaySlotOpenForm, {
-        slug: "academia-demo",
-        classId: "c1",
-        scheduleId: "h1",
-        sessionDate: "2026-12-24",
-        context: "Treino livre",
-      }),
-    );
+    await mount(openRoll());
     const spy = focus();
     await refuse(FAILED);
     expect(spy).toHaveBeenCalledOnce();
@@ -342,5 +365,103 @@ describe("quem leva o foco por conta própria: uma vez só, e para onde sempre l
     await click("Cancelar");
     expect(spy).toHaveBeenCalledOnce();
     expect(doc.activeElement.textContent).toBe("Excluir");
+  });
+});
+
+// Com sinal fraco, a resposta de uma aula chegava com a pessoa já escrevendo o motivo de outra e levava o foco: o resto
+// do texto se perdia ou caía na aula errada, e era isso que ia para o banco. No navegador: tests/e2e/missed-rolls.spec.ts.
+describe("a resposta de uma linha chega com a pessoa em outra", () => {
+  const other = () => createElement("input", { name: "other" });
+  const NO_ROW = "Registrado: não houve aula.";
+  /** Cada peça que leva o foco para a resposta: a tela, a resposta, a tela depois dela e quem recebe o foco. */
+  const PIECES = [
+    {
+      name: "a recusa de um passo, no campo",
+      before: () => createElement(Step, { toField: true }),
+      answer: { message: REVIEW, fieldErrors: { body: ["Escreva."] } },
+      after: null,
+      target: () => field("body"),
+    },
+    {
+      name: "a recusa de um passo, na mensagem",
+      before: () => createElement(Step),
+      answer: FAILED,
+      after: null,
+      target: null,
+    },
+    { name: "Abrir chamada", before: openRoll, answer: FAILED, after: null, target: null },
+    {
+      name: "Aula extra",
+      before: extraSession,
+      answer: { message: "x", fieldErrors: { classId: ["Escolha a turma."] } },
+      after: null,
+      target: () => field("classId"),
+    },
+    {
+      name: "a linha que saiu da lista",
+      before: () => list(["a"]),
+      answer: { status: "success", message: NO_ROW },
+      after: () => list([]),
+      target: null,
+    },
+  ];
+  const screen = (part: ReactNode) => createElement("div", null, part, other());
+  type Piece = (typeof PIECES)[number];
+  /** A resposta chega com o foco em `from`. */
+  const arrive = async ({ answer, after }: Piece, from: El) => {
+    await refuse(answer, from);
+    if (after) await render(screen(after()));
+  };
+  const expectOnReply = ({ answer, target }: Piece) => {
+    if (target) expect(doc.activeElement).toBe(target());
+    else expect(doc.activeElement.textContent).toBe(answer.message);
+  };
+
+  it.each(PIECES)("$name: quem trocou de campo ou digitou fica onde está", async (piece) => {
+    await mount(screen(piece.before()));
+    for (const sign of ["focusin", "input"]) {
+      await render(screen(piece.before()));
+      doc.emit("submit");
+      field("other").focus();
+      doc.emit(sign);
+      await arrive(piece, field("other"));
+      expect(doc.activeElement.name, sign).toBe("other");
+    }
+  });
+
+  it.each(PIECES)("$name: com o foco perdido, a resposta o recebe", async (piece) => {
+    await mount(screen(piece.before()));
+    await arrive(piece, doc.body);
+    expectOnReply(piece);
+  });
+
+  it.each(PIECES)(
+    "$name: a pessoa se mexeu e o foco se perdeu, vai para a mensagem, e nunca para um campo",
+    async (piece) => {
+      await mount(screen(piece.before()));
+      field("other").focus();
+      doc.emit("focusin");
+      // O campo em que ela estava saiu da tela.
+      await arrive(piece, doc.body);
+      expect(doc.activeElement).not.toBe(doc.body);
+      expect(doc.activeElement.name).toBeFalsy();
+      expect(doc.activeElement.textContent).not.toBe("");
+    },
+  );
+
+  it("o foco que a própria tela levou não conta como a pessoa ter se mexido: a resposta seguinte também o recebe", async () => {
+    vi.spyOn(Object.getPrototypeOf(doc.body), "focus").mockImplementation(function (this: unknown) {
+      doc.activeElement = this;
+      doc.emit("focusin");
+    });
+    await mount(createElement("div", null, list(["a"]), createElement(Step)));
+    const [first, second] = box.all().filter((el) => el.localName === "form") as [El, El];
+    server.answer = { status: "success", message: NO_ROW };
+    await act(async () => startTransition(() => props(first).action(new FormData())));
+    await render(createElement("div", null, list([]), createElement(Step)));
+    expect(doc.activeElement.textContent).toBe(NO_ROW);
+    server.answer = { status: "error", ...FAILED };
+    await act(async () => startTransition(() => props(second).action(new FormData())));
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
   });
 });
