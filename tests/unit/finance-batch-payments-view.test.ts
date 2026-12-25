@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  alreadyText,
   batchQuestion,
   batchSubmitLabel,
   batchUnansweredMessage,
+  dayPayments,
   guardiansText,
-  homonyms,
   invoiceLine,
+  isOldDate,
   leftReasonText,
   markedCountText,
   type PendingInvoice,
   pendingMatcher,
   recordedText,
+  repeatedNames,
 } from "@/lib/finance/batch-payments";
 
 // Sprint 17b — a busca e os textos de "Registrar vários pagamentos" (src/lib/finance/batch-payments.ts).
@@ -25,6 +28,9 @@ const invoice = (over: Partial<PendingInvoice> = {}): PendingInvoice => ({
   competence: "2027-03-01",
   dueOn: "2027-03-10",
   balanceCents: 15000,
+  homonym: false,
+  version: "v1",
+  payments: [],
   ...over,
 });
 
@@ -51,15 +57,13 @@ describe("a frase final", () => {
   });
 
   it("cada linha, com a matrícula quando há dois alunos de mesmo nome", () => {
-    const theo = invoice();
-    const second = invoice({ competence: "2027-02-01" });
-    expect(invoiceLine(theo, homonyms([theo, second]))).toBe(
-      "Theo Martins, março de 2027, R$ 150,00",
-    );
-    const other = invoice({ studentId: "s2", studentName: "theo  MARTINS", registrationNumber: 9 });
-    expect(invoiceLine(theo, homonyms([theo, second, other]))).toBe(
+    expect(invoiceLine(invoice())).toBe("Theo Martins, março de 2027, R$ 150,00");
+    expect(invoiceLine(invoice({ homonym: true }))).toBe(
       "Theo Martins, matrícula 0012, março de 2027, R$ 150,00",
     );
+    expect([...repeatedNames(["Theo Martins", "Ana", "theo  MARTÍNS", "Bia"])]).toEqual([
+      "theo martins",
+    ]);
   });
 });
 
@@ -130,6 +134,33 @@ describe("os outros textos", () => {
     expect(text("mismatch")).toBe("um envio anterior gravou outros dados: confira na ficha");
     expect(text("no_time")).toBe("não deu tempo de registrar: continua marcada");
     expect(text("unconfirmed")).toBe("não deu para confirmar: continua marcada");
+  });
+
+  it("o que o aluno já pagou no dia, e o motivo de ficar de fora por isso", () => {
+    const pix = { id: "p1", paidOn: "2026-12-10", amountCents: 18000, method: "pix" as const };
+    const cash = { ...pix, id: "p2", amountCents: 5000, method: "cash" as const };
+    expect(alreadyText([])).toBeNull();
+    expect(alreadyText([pix])).toBe("Já tem R$ 180,00 por Pix em 10/12/2026.");
+    expect(alreadyText([pix, cash])).toBe(
+      "Já tem R$ 180,00 por Pix e R$ 50,00 em dinheiro em 10/12/2026.",
+    );
+    expect(leftReasonText({ invoiceId: "i", reason: "same_day", payments: [pix] })).toBe(
+      "já tem R$ 180,00 por Pix em 10/12/2026: continua marcada, confira com o extrato",
+    );
+    // O que a resposta contou se soma ao da lista, sem repetir.
+    const known = invoice({ payments: [pix, { ...pix, id: "p3", paidOn: "2026-12-09" }] });
+    const ids = (paidOn: string) =>
+      dayPayments(known, paidOn, new Map([["s1", [pix, cash]]])).map((p) => p.id);
+    expect(ids("2026-12-10")).toEqual(["p1", "p2"]);
+    expect(ids("2026-12-09")).toEqual(["p3"]);
+    expect(ids("")).toEqual([]);
+  });
+
+  it("a data velha: só com mais de 60 dias", () => {
+    expect(isOldDate("2026-12-01", "2027-01-30")).toBe(false);
+    expect(isOldDate("2026-11-30", "2027-01-30")).toBe(true);
+    expect(isOldDate("2025-12-10", "2026-12-25")).toBe(true);
+    expect(isOldDate("", "2026-12-25")).toBe(false);
   });
 
   it("sem resposta, cita o botão que está na folha", () => {

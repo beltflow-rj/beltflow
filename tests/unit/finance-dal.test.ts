@@ -116,6 +116,7 @@ function invoiceRow(over: Record<string, unknown> = {}) {
     cancelled_at: null,
     students: { full_name: "Ana", registration_number: 3, status: "active", archived_at: null },
     membership_plans: { name: "Adulto" },
+    payments: [],
     ...over,
   };
 }
@@ -213,6 +214,23 @@ describe("listInvoices", () => {
     const q = calls("invoices")[0]?.calls ?? [];
     expect(q).toContainEqual(["eq", "academy_id", ACADEMY]);
     expect(q).toContainEqual(["eq", "competence", thisMonth]);
+  });
+
+  it("a data do último pagamento não estornado", async () => {
+    const paid_on = (day: string) => ({ paid_on: day });
+    mocks.results.invoices = {
+      data: [
+        invoiceRow({
+          payments: [paid_on("2026-12-10"), paid_on("2026-12-12"), paid_on("2026-11-30")],
+        }),
+        invoiceRow({ id: "sem" }),
+      ],
+      error: null,
+      count: 2,
+    };
+    const { items } = await dal.listInvoices(ACADEMY);
+    expect(items.map((i) => i.lastPaidOn)).toEqual(["2026-12-12", null]);
+    expect(calls("invoices")[0]?.calls).toContainEqual(["is", "payments.reversed_at", null]);
   });
 
   it("filtro 'overdue': em aberto ou parcial com vencimento antes de hoje", async () => {
@@ -831,9 +849,19 @@ describe("listPendingInvoices", () => {
   });
   const row = (id: string, name: string, over: Record<string, unknown> = {}) => ({
     ...{ id, student_id: `s-${name}`, competence: "2027-03-01", due_on: "2027-03-10" },
-    ...{ status: "open", amount_cents: 15000, paid_cents: 0 },
+    ...{ status: "open", amount_cents: 15000, paid_cents: 0, updated_at: "v1" },
     students: { full_name: name, registration_number: 7, student_guardians: [] },
     ...over,
+  });
+  const REQUEST = "99999999-0000-4000-8000-000000000001";
+  const payment = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+    invoices: { student_id: `s-${name}` },
+    ...{ id, paid_on: "2027-03-10", amount_cents: 18000, method: "pix", request_id: null },
+    ...over,
+  });
+  /** O que a tela recebe de cada pagamento. */
+  const seen = (id: string) => ({
+    ...{ id, paidOn: "2027-03-10", amountCents: 18000, method: "pix" },
   });
 
   it("todas as que faltam receber, de todos os meses: por nome e da mais antiga para a mais nova", async () => {
@@ -855,6 +883,10 @@ describe("listPendingInvoices", () => {
       error: null,
       count: 3,
     };
+    mocks.results.payments = {
+      data: [payment("p1", "Theo"), payment("p2", "Theo"), payment("p3", "Quem não deve")],
+      ...{ error: null, count: 3 },
+    };
     const list = await dal.listPendingInvoices(ACADEMY);
     expect(list.map((i) => [i.id, i.balanceCents])).toEqual([
       ["i3", 10000],
@@ -866,7 +898,10 @@ describe("listPendingInvoices", () => {
       ...{ id: "i1", studentId: "s-Theo", studentName: "Theo", registrationNumber: 7 },
       ...{ competence: "2027-03-01", dueOn: "2027-03-10", balanceCents: 15000 },
       guardians: ["Ágata Lima", "Beto Lima", "Ana Avó"],
+      ...{ homonym: false, version: "v1", payments: [seen("p1"), seen("p2")] },
     });
+    // Os dois meses do mesmo aluno levam a mesma lista de pagamentos, uma vez só.
+    expect(list[1]!.payments).toBe(list[2]!.payments);
     const [query] = calls("invoices");
     expect(query?.calls.slice(1)).toEqual([
       ["eq", "academy_id", ACADEMY],
@@ -875,6 +910,75 @@ describe("listPendingInvoices", () => {
       ["order", "id"],
       ["range", 0, 999],
     ]);
+  });
+
+  it("homônimo de quem não deve nada também conta", async () => {
+    mocks.results.invoices = { data: [row("i1", "Theo"), row("i2", "Bia")], error: null, count: 2 };
+    mocks.results.students = {
+      data: ["Theo", "theo ", "Bia"].map((full_name) => ({ full_name })),
+      ...{ error: null, count: 3 },
+    };
+    const list = await dal.listPendingInvoices(ACADEMY);
+    expect(list.map((i) => [i.studentName, i.homonym])).toEqual([
+      ["Bia", false],
+      ["Theo", true],
+    ]);
+    expect(calls("students")[0]?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
+  });
+
+  it("o envio que a aba guardou: o valor gravado, o que falta ou, se mudou, o cheio", async () => {
+    mocks.results.invoices = {
+      data: [
+        // Entrou: o pagamento do próprio envio não vira aviso.
+        row("i1", "Ana", {
+          ...{ status: "paid", paid_cents: 15000, updated_at: "v2" },
+          payments: [{ amount_cents: 12000 }],
+          students: {
+            ...{ full_name: "Ana", registration_number: 1, student_guardians: [] },
+          },
+        }),
+        row("i2", "Bia", { status: "partial", paid_cents: 5000, payments: [] }),
+        row("i3", "Caio", { status: "partial", paid_cents: 5000, updated_at: "v2", payments: [] }),
+        row("i4", "Duda", { status: "paid", paid_cents: 15000, updated_at: "v2", payments: [] }),
+      ],
+      error: null,
+    };
+    mocks.results.payments = {
+      data: [payment("p1", "Ana", { request_id: REQUEST }), payment("p2", "Ana")],
+      ...{ error: null, count: 2 },
+    };
+    const items = ["i1", "i2", "i3", "i4"].map((invoiceId) => ({ invoiceId, version: "v1" }));
+    const list = await dal.lostBatchInvoices(ACADEMY, { requestId: REQUEST, items });
+    expect(list.map((i) => i.balanceCents)).toEqual([12000, 10000, 15000, 15000]);
+    expect(list[0]!.payments).toEqual([seen("p2")]);
+    const [query] = calls("invoices");
+    expect(query?.calls).toEqual(
+      expect.arrayContaining([
+        ["eq", "academy_id", ACADEMY],
+        ["in", "id", ["i1", "i2", "i3", "i4"]],
+        ["eq", "payments.request_id", REQUEST],
+      ]),
+    );
+  });
+
+  it("os pagamentos de um dia, por aluno: sem os estornados", async () => {
+    mocks.results.payments = {
+      data: [payment("p1", "Ana"), payment("p2", "Bia"), payment("p3", "Ana")],
+      ...{ error: null, count: 3 },
+    };
+    const day = await dal.paymentsBetween(ACADEMY, "2027-03-10", "2027-03-10");
+    expect([...day].map(([s, all]) => [s, all.map((p) => p.id)])).toEqual([
+      ["s-Ana", ["p1", "p3"]],
+      ["s-Bia", ["p2"]],
+    ]);
+    expect(calls("payments")[0]?.calls).toEqual(
+      expect.arrayContaining([
+        ["eq", "academy_id", ACADEMY],
+        ["is", "reversed_at", null],
+        ["gte", "paid_on", "2027-03-10"],
+        ["lte", "paid_on", "2027-03-10"],
+      ]),
+    );
   });
 
   it("lê todas as páginas, e a falha é erro, nunca lista vazia", async () => {

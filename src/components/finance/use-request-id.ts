@@ -10,7 +10,8 @@ import type { ActionState } from "@/lib/forms";
 /**
  * Id do envio de um pagamento: o reenvio com o mesmo id não grava outro. Chame `renew` ao abrir o
  * formulário. O id só troca se o anterior já cumpriu o papel dele (requestSpent): fechar e abrir de novo
- * depois de uma resposta perdida, ou com o envio ainda no ar, mantém o mesmo.
+ * depois de uma resposta perdida, ou com o envio ainda no ar, mantém o mesmo. `adopt`: a tela recarregou, e o
+ * envio sem resposta que ela guardou volta com o número dele.
  */
 export function useRequestId(state: ActionState<unknown>) {
   const [request, setRequest] = useState<{ id: string; since: ActionState<unknown> } | null>(null);
@@ -20,6 +21,9 @@ export function useRequestId(state: ActionState<unknown>) {
       // `since`: a resposta que já estava na tela quando o id nasceu não fala dele.
       if (request && (request.since === state || !requestSpent(state))) return;
       setRequest({ id: crypto.randomUUID(), since: state });
+    },
+    adopt(id: string) {
+      setRequest({ id, since: state });
     },
   };
 }

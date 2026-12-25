@@ -6,7 +6,12 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/classes/domain";
 import { ROUTE_FILES } from "@/lib/classes/paths";
 import { getMyAcademies, type MyAcademy } from "@/lib/data/academies";
-import { type BatchInvoice, invoicesForBatch } from "@/lib/data/finance";
+import {
+  type BatchInvoice,
+  invoicesForBatch,
+  lostBatchInvoices,
+  paymentsBetween,
+} from "@/lib/data/finance";
 import { getAcademySettings } from "@/lib/data/students";
 import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import {
@@ -15,12 +20,14 @@ import {
   type BatchResult,
   type LeftInvoice,
   type LeftReason,
+  type LostBatch,
+  type PendingInvoice,
 } from "@/lib/finance/batch-payments";
 import { FINANCE_MESSAGES, fieldErrorState } from "@/lib/finance/form-data";
 import { type ActionState, sqlNullable } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { createClient } from "@/lib/supabase/server";
-import { batchPaymentSchema } from "@/lib/validations/finance";
+import { batchPaymentSchema, lostBatchSchema } from "@/lib/validations/finance";
 
 import { revalidateFinanceViews } from "./revalidate";
 
@@ -50,7 +57,10 @@ function stopsTheBatch(error: { message: string; code?: string }): string | null
   return null;
 }
 
-type Answer = { recorded: number } | { left: LeftReason; balanceCents?: number } | { stop: string };
+type Answer =
+  | { recorded: number }
+  | { left: LeftReason; balanceCents?: number; payments?: LeftInvoice["payments"] }
+  | { stop: string };
 
 /**
  * O que se sabe de uma mensalidade só pela leitura, sem ir ao banco gravar. null: ela vai. A que este envio já
@@ -73,22 +83,13 @@ function known(invoice: BatchInvoice, amountCents: number, batch: BatchPayment):
 }
 
 /**
- * Registra vários pagamentos do mesmo dia e da mesma forma (Sprint 17b), cada um no valor que faltava e a tela
- * mostrou. Antes da primeira gravação, confere tudo: papel, dados e se todas são desta academia. A que mudou de
- * valor, foi paga ou cancelada fica de fora, com o motivo, e as outras entram por record_payment, na ordem da
- * lista, cinco de cada vez.
- *
- * `success`: o servidor disse o que houve com cada uma, e o próximo envio pode ter outro número. `error`: não
- * disse (recusa geral, ou alguma sem resposta clara), e a tela tenta de novo com o mesmo, que não repete nada;
- * o que entrou, se entrou, vem em `data`. Sessão acabada volta como resposta: o redirect jogaria fora as marcas.
- * A de uma conta sem vínculo com a academia também, com a mesma frase, exista a academia ou não: por isso
- * getMyAcademies, e não requireAcademy, que troca a tela por "Página não encontrada".
+ * A academia do endereço, para quem registra nela; senão, a frase da recusa. Sessão acabada volta como resposta: o
+ * redirect jogaria fora as marcas. A de uma conta sem vínculo com a academia também, com a mesma frase, exista a
+ * academia ou não: por isso getMyAcademies, e não requireAcademy, que troca a tela por "Página não encontrada".
  */
-export async function recordPaymentBatchAction(
+async function financeAcademy(
   slug: string,
-  input: BatchPayment,
-): Promise<ActionState<BatchResult>> {
-  const startedAt = Date.now();
+): Promise<{ academy: MyAcademy } | { status: "error"; message: string }> {
   if (!(await getCurrentUser())) return { status: "error", message: BATCH_MESSAGES.sessionEnded };
   let academy: MyAcademy | undefined;
   try {
@@ -99,6 +100,50 @@ export async function recordPaymentBatchAction(
   if (!academy) return { status: "error", message: BATCH_MESSAGES.sessionEnded };
   if (!can.manageFinance(academy.role))
     return { status: "error", message: translateDbError({ message: "forbidden" }) };
+  return { academy };
+}
+
+/**
+ * Só lê: as mensalidades do envio que ficou sem resposta e a aba guardou, para a tela que recarregou mostrar o envio
+ * inteiro e repeti-lo. A de outra academia não vem.
+ */
+export async function resumePaymentBatchAction(
+  slug: string,
+  input: LostBatch,
+): Promise<ActionState<PendingInvoice[]>> {
+  const allowed = await financeAcademy(slug);
+  if (!("academy" in allowed)) return allowed;
+  const parsed = lostBatchSchema.safeParse(input);
+  if (!parsed.success) return { status: "error", message: GENERIC_ERROR };
+  try {
+    return {
+      status: "success",
+      data: await lostBatchInvoices(allowed.academy.id, parsed.data),
+    };
+  } catch {
+    return { status: "error", message: GENERIC_ERROR };
+  }
+}
+
+/**
+ * Registra vários pagamentos do mesmo dia e da mesma forma (Sprint 17b), cada um no valor que faltava e a tela
+ * mostrou. Antes da primeira gravação, confere tudo: papel, dados e se todas são desta academia. A que mudou de
+ * valor, foi paga ou cancelada fica de fora, com o motivo, e as outras entram por record_payment, na ordem da
+ * lista, cinco de cada vez. Fica de fora também a do aluno que já tem um pagamento deste dia que a tela não mostrou:
+ * pode ser o mesmo Pix, registrado por um colega. Com o aviso à vista (`shown`), ela entra.
+ *
+ * `success`: o servidor disse o que houve com cada uma, e o próximo envio pode ter outro número. `error`: não
+ * disse (recusa geral, ou alguma sem resposta clara), e a tela tenta de novo com o mesmo, que não repete nada;
+ * o que entrou, se entrou, vem em `data`.
+ */
+export async function recordPaymentBatchAction(
+  slug: string,
+  input: BatchPayment,
+): Promise<ActionState<BatchResult>> {
+  const startedAt = Date.now();
+  const allowed = await financeAcademy(slug);
+  if (!("academy" in allowed)) return allowed;
+  const { academy } = allowed;
   const parsed = batchPaymentSchema.safeParse(input);
   if (!parsed.success) {
     const [issue] = parsed.error.issues;
@@ -111,13 +156,16 @@ export async function recordPaymentBatchAction(
   const ids = batch.items.map((i) => i.invoiceId);
   let today: string;
   let invoices: Map<string, BatchInvoice>;
+  let sameDay: Awaited<ReturnType<typeof paymentsBetween>>;
   try {
-    const [settings, found] = await Promise.all([
+    const [settings, found, payments] = await Promise.all([
       getAcademySettings(academy.id),
       invoicesForBatch(academy.id, ids, batch.requestId),
+      paymentsBetween(academy.id, batch.paidOn, batch.paidOn),
     ]);
     today = todayIn(settings.timezone);
     invoices = found;
+    sameDay = payments;
   } catch {
     return { status: "error", message: GENERIC_ERROR };
   }
@@ -126,7 +174,14 @@ export async function recordPaymentBatchAction(
 
   const answers = new Map<string, Answer>();
   for (const { invoiceId, amountCents } of batch.items) {
-    const answer = known(invoices.get(invoiceId)!, amountCents, batch);
+    const invoice = invoices.get(invoiceId)!;
+    // Os deste envio, no outro mês do mesmo aluno, não contam.
+    const unseen = (sameDay.get(invoice.studentId) ?? [])
+      .filter((p) => p.requestId !== batch.requestId && !batch.shown.includes(p.id))
+      .map(({ id, paidOn, amountCents, method }) => ({ id, paidOn, amountCents, method }));
+    const answer =
+      known(invoice, amountCents, batch) ??
+      (unseen.length > 0 ? { left: "same_day" as const, payments: unseen } : null);
     if (answer) answers.set(invoiceId, answer);
   }
 
@@ -178,7 +233,10 @@ export async function recordPaymentBatchAction(
     const answer = answers.get(invoiceId) ?? { left: "no_time" as const };
     if ("recorded" in answer) recorded.push({ invoiceId, amountCents: answer.recorded });
     else if ("left" in answer)
-      left.push({ invoiceId, reason: answer.left, balanceCents: answer.balanceCents });
+      left.push({
+        ...{ invoiceId, reason: answer.left },
+        ...{ balanceCents: answer.balanceCents, payments: answer.payments },
+      });
   }
 
   // Recusa geral: uma frase só, sem lista, e a tela continua como está, com as marcas (não revalida: a academia

@@ -307,9 +307,9 @@ export function reviewTexts(
   };
 }
 
-/** Há quantos dias o experimental entrou. */
+/** Depois do nome: "entrou há 14 dias". */
 export function trialDaysText(days: number): string {
-  return days === 0 ? "entrou hoje" : `há ${plural(days, "dia", "dias")}`;
+  return days === 0 ? "entrou hoje" : `entrou há ${plural(days, "dia", "dias")}`;
 }
 
 /** A pergunta antes de gerar o mês: quantas e quanto. Sem a prévia, o número só aparece depois. */

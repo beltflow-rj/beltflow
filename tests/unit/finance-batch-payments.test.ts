@@ -13,6 +13,7 @@ type Payment = {
   paid_on: string;
   method: string;
   reversed_at: string | null;
+  id?: string;
 };
 type Invoice = {
   id: string;
@@ -21,6 +22,7 @@ type Invoice = {
   amount_cents: number;
   paid_cents: number;
   payments: Payment[];
+  student_id: string;
 };
 type RpcArgs = {
   p_request_id: string;
@@ -98,16 +100,26 @@ function recordPayment(args: RpcArgs): RpcAnswer {
 }
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    from: () => {
+    from: (table: string) => {
       const eq: Record<string, unknown> = {};
       let ids: string[] = [];
       const query = {
         select: () => query,
         eq: (column: string, value: unknown) => ((eq[column] = value), query),
         in: (_: string, values: string[]) => ((ids = values), query),
+        ...{ is: () => query, order: () => query, range: () => query },
+        gte: (column: string, value: unknown) => ((eq[column] = value), query),
+        lte: (column: string, value: unknown) => (expect(value).toBe(eq[column]), query),
         then: (done: (value: unknown) => void) => {
           mocks.reads += 1;
           if (mocks.failRead) return done({ data: null, error: { message: "tempo esgotado" } });
+          if (table === "payments") {
+            const data = [...bank.values()]
+              .filter((i) => i.academy_id === eq.academy_id)
+              .flatMap((i) => i.payments.map((p) => ({ ...p, invoices: i })))
+              .filter((p) => p.paid_on === eq.paid_on && !p.reversed_at);
+            return done({ data, error: null, count: data.length });
+          }
           const data = [...bank.values()]
             .filter((i) => i.academy_id === eq.academy_id && ids.includes(i.id))
             .map((i) => ({
@@ -135,7 +147,8 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { recordPaymentBatchAction } = await import("@/features/finance/batch-payments");
+const { recordPaymentBatchAction, resumePaymentBatchAction } =
+  await import("@/features/finance/batch-payments");
 
 const id = (n: number) => `77777777-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const REQUEST = "99999999-0000-4000-8000-000000000001";
@@ -150,6 +163,7 @@ function add(n: number, over: Partial<Invoice> = {}) {
   const invoice: Invoice = {
     id: id(n),
     academy_id: "academy-a",
+    student_id: `s${n}`,
     status: "open",
     amount_cents: 15000,
     paid_cents: 0,
@@ -165,6 +179,7 @@ const send = (numbers: number[], over: Partial<BatchPayment> = {}) =>
     method: "pix",
     requestId: REQUEST,
     items: numbers.map((n) => ({ invoiceId: id(n), amountCents: 15000 })),
+    shown: [],
     ...over,
   });
 const paymentsIn = () => [...bank.values()].flatMap((i) => i.payments).length;
@@ -279,8 +294,10 @@ describe("nada é gravado", () => {
     mocks.slugs = ["academia-b"];
     const refused = { status: "error", message: SESSION };
     expect(await send([1])).toEqual(refused);
-    const batch = { paidOn: "2027-03-10", method: "pix", requestId: REQUEST, items: [] } as const;
-    expect(await recordPaymentBatchAction("nao-existe", { ...batch, items: [] })).toEqual(refused);
+    const batch = { paidOn: "2027-03-10", method: "pix", requestId: REQUEST } as const;
+    expect(
+      await recordPaymentBatchAction("nao-existe", { ...batch, items: [], shown: [] }),
+    ).toEqual(refused);
     expect(mocks.reads).toBe(0);
     expect(sent).toEqual([]);
   });
@@ -297,7 +314,7 @@ describe("nada é gravado", () => {
 });
 
 describe("a gravação", () => {
-  it("na ordem da lista, cinco de cada vez, com uma leitura só, e um pagamento em cada", async () => {
+  it("na ordem da lista, cinco de cada vez, com as leituras de uma vez só, e um pagamento em cada", async () => {
     range(12).forEach((n) => add(n));
     const answer = await send(range(12));
     expect(answer).toEqual({ status: "success", data: { recorded: range(12).map(ok), left: [] } });
@@ -311,7 +328,8 @@ describe("a gravação", () => {
       p_reference: null,
     });
     expect(mocks.peak).toBe(5);
-    expect(mocks.reads).toBe(1);
+    // As mensalidades, e os pagamentos do dia.
+    expect(mocks.reads).toBe(2);
     expect(paymentsIn()).toBe(12);
     expect(mocks.revalidated).toEqual(
       expect.arrayContaining([
@@ -390,7 +408,7 @@ describe("a gravação", () => {
         left: [left(1, "unconfirmed")],
       },
     });
-    expect(mocks.reads).toBe(2);
+    expect(mocks.reads).toBe(3);
     instead.clear();
     // O número do envio continua valendo.
     expect(await send([1, 2])).toEqual({
@@ -433,6 +451,72 @@ describe("a gravação", () => {
       throw new TypeError("fetch failed");
     });
     expect((await send([1])).data).toEqual({ recorded: [], left: [left(1, "paid")] });
+  });
+});
+
+describe("o aluno já tem um pagamento deste dia", () => {
+  const PIX = "88888888-0000-4000-8000-00000000000a";
+  const paid = (over: Partial<Payment> = {}): Payment => ({
+    ...{ id: PIX, request_id: OTHER_REQUEST, amount_cents: 18000, paid_on: "2027-03-10" },
+    ...{ method: "pix", reversed_at: null, ...over },
+  });
+  /** A 1 é o mês pago; a 2, o mês seguinte do mesmo aluno; a 3, de outro. */
+  function twoMonths(payment: Payment) {
+    add(1, { status: "paid", paid_cents: 15000, payments: [payment] });
+    add(2, { student_id: "s1" });
+    add(3);
+  }
+  const seen = { id: PIX, paidOn: "2027-03-10", amountCents: 18000, method: "pix" };
+
+  it("que a tela não mostrou: ela fica de fora, com o motivo; à vista, entra", async () => {
+    twoMonths(paid());
+    expect(await send([2, 3])).toEqual({
+      status: "success",
+      data: { recorded: [ok(3)], left: [{ ...left(2, "same_day"), payments: [seen] }] },
+    });
+    expect((await send([2], { shown: [PIX.toUpperCase()] })).data?.recorded).toEqual([ok(2)]);
+  });
+
+  it("estornado, de outro dia ou de outra academia não conta", async () => {
+    for (const payment of [
+      paid({ reversed_at: "2027-03-10T15:00:00Z" }),
+      paid({ paid_on: "2027-03-09" }),
+    ]) {
+      twoMonths(payment);
+      expect((await send([2])).data?.recorded).toEqual([ok(2)]);
+    }
+    twoMonths(paid());
+    bank.get(id(1))!.academy_id = "academy-b";
+    expect((await send([2])).data?.recorded).toEqual([ok(2)]);
+  });
+
+  it("os dois meses no mesmo envio entram, também quando a resposta do primeiro se perdeu", async () => {
+    add(1);
+    add(2, { student_id: "s1" });
+    await send([1]);
+    expect((await send([1, 2])).data).toEqual({ recorded: [ok(1), ok(2)], left: [] });
+  });
+});
+
+describe("o envio que a aba guardou", () => {
+  const resume = (items: { invoiceId: string; version: string }[], slug = "academia-a") =>
+    resumePaymentBatchAction(slug, { requestId: REQUEST, items });
+
+  it.each(["admin", "instructor"])("%s não lê", async (role) => {
+    mocks.role = role;
+    expect(await resume([{ invoiceId: id(1), version: "v" }])).toEqual({
+      ...{ status: "error", message: FORBIDDEN },
+    });
+    expect(mocks.reads).toBe(0);
+  });
+
+  it("sem sessão, em academia de outra conta ou montado à mão: nada é lido", async () => {
+    expect((await resume([{ invoiceId: "x", version: "v" }])).status).toBe("error");
+    expect((await resume([])).status).toBe("error");
+    expect((await resume([{ invoiceId: id(1), version: "v" }], "outra")).message).toBe(SESSION);
+    mocks.user = null;
+    expect((await resume([{ invoiceId: id(1), version: "v" }])).message).toBe(SESSION);
+    expect(mocks.reads).toBe(0);
   });
 });
 

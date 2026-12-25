@@ -249,8 +249,9 @@ test("do extrato à ficha: acha pelo pai e pela mãe, confere a frase e grava s�
   await expect(screen.sheet.getByRole("listitem")).toHaveText([
     `Bia Souza ${id}, ${MONTH}, R$ 123,41`,
     new RegExp(`^Duda Alves ${id}, matrícula \\d{4}, ${MONTH}, R\\$ 150,00$`),
-    `Theo Martins ${id}, ${formatCompetence(LAST_MONTH)}, R$ 150,00`,
-    `Theo Martins ${id}, ${MONTH}, R$ 150,00`,
+    // O extrato traz o nome dos pais.
+    `Theo Martins ${id}, ${formatCompetence(LAST_MONTH)}, R$ 150,00Responsáveis: Ana Lima ${id} e Beto Conceição ${id}`,
+    `Theo Martins ${id}, ${MONTH}, R$ 150,00Responsáveis: Ana Lima ${id} e Beto Conceição ${id}`,
   ]);
   await screen.confirm.click();
 
@@ -278,6 +279,13 @@ test("do extrato à ficha: acha pelo pai e pela mãe, confere a frase e grava s�
   await screen.confirm.click();
   await expect(screen.result).toContainText("1 pagamento registrado, de R$ 150,00.");
   expect(await payments()).toHaveLength(5);
+
+  // Na lista do mês, o dia de cada um.
+  await page.goto(`/app/${academy.slug}/finance?status=paid`);
+  await expect(page.getByRole("listitem").filter({ hasText: `Caio Reis ${id}` })).toContainText(
+    `Paga em ${formatDateBR(sunday)}`,
+  );
+  await expectNoHorizontalScroll(page);
 
   // Na ficha: quem registrou, e o estorno de um só.
   await page.goto(`/app/${academy.slug}/students/${theo}`);
@@ -346,6 +354,194 @@ test("a resposta se perde depois de gravar: tentar de novo não repete nada", as
   await expect(screen.result).toContainText("3 pagamentos registrados, no total de R$ 450,00.");
   await expect(page.getByText("Nenhuma mensalidade a receber.")).toBeVisible();
   expect(await payments()).toHaveLength(3);
+});
+
+test("o mesmo Pix, com dois meses em aberto: avisa na linha e na folha, também o que um colega registrou agora", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(180_000);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 740 });
+  const id = uniqueSuffix();
+  const { add, generate, invoices, payments, owner, ...academy } = await financeAcademy(id);
+  const theo = await add(`Theo Repetido ${id}`, { startsOn: LAST_MONTH });
+  const ana = await add(`Ana Repetida ${id}`, { startsOn: LAST_MONTH });
+  await generate(LAST_MONTH, THIS_MONTH);
+  const all = await invoices();
+  const pay = async (studentId: string, cents: number) =>
+    ok(
+      await owner.rpc("record_payment", {
+        p_invoice_id: all.find((i) => i.student_id === studentId && i.competence === LAST_MONTH)!
+          .id,
+        p_amount_cents: cents,
+        p_paid_on: TODAY,
+        p_method: "pix",
+        p_reference: none,
+      }),
+    );
+  await pay(theo, 15000);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const screen = batchPage(page);
+  await screen.open(academy.slug);
+  await expect(screen.rows).toHaveCount(3);
+  const already = `Já tem R$ 150,00 por Pix em ${formatDateBR(TODAY)}.`;
+  const second = screen.row(`Theo Repetido ${id}`);
+  await screen.date.fill(addDaysIso(TODAY, -1));
+  await expect(page.getByText(already)).toHaveCount(0);
+  await screen.date.fill(TODAY);
+  await expect(second).toContainText(already);
+  await expectNoHorizontalScroll(page);
+  await mark(second);
+  const next = screen.row(`Ana Repetida ${id}`).filter({ hasText: MONTH });
+  await mark(next);
+
+  // Com a lista aberta, um colega registra o Pix da Ana no mês anterior.
+  const paymentId = await pay(ana, 15000);
+  await screen.review.click();
+  await expect(screen.sheet.getByRole("listitem").filter({ hasText: "Theo" })).toContainText(
+    already,
+  );
+  await expect(screen.sheet.getByRole("listitem").filter({ hasText: "Ana" })).not.toContainText(
+    "Já tem",
+  );
+  await screen.confirm.click();
+  await expect(screen.result).toContainText("1 pagamento registrado, de R$ 150,00.");
+  await expect(screen.result).toContainText(
+    `${MONTH}: já tem R$ 150,00 por Pix em ${formatDateBR(TODAY)}: continua marcada, confira com o extrato`,
+  );
+  expect(await payments()).toHaveLength(3);
+  // Continua marcada, com a data e, agora, com o aviso. Eram mesmo dois meses: entra.
+  await expect(next.getByRole("checkbox")).toBeChecked();
+  await expect(screen.date).toHaveValue(TODAY);
+  await expect(next).toContainText(already);
+  await screen.review.click();
+  await expect(screen.sheet).toContainText(already);
+  await screen.confirm.click();
+  await expect(page.getByText("Nenhuma mensalidade a receber.")).toBeVisible();
+  expect(await payments()).toHaveLength(4);
+
+  // Estornado não conta: a do mês anterior volta, e o aviso cita só o pagamento deste mês.
+  const reversed = await owner.rpc("reverse_payment", {
+    p_payment_id: paymentId,
+    p_reason: "Pix repetido no extrato",
+  });
+  expect(reversed.error, reversed.error?.message).toBeNull();
+  await screen.open(academy.slug);
+  await expect(screen.date).toHaveValue("");
+  await screen.date.fill(TODAY);
+  await expect(screen.rows).toHaveCount(1);
+  await expect(screen.rows).toContainText(already);
+});
+
+test("sair da tela e voltar: as marcas continuam, sem o que mudou no banco, e o “Sair” apaga", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const id = uniqueSuffix();
+  const { add, generate, invoices, owner, ...academy } = await financeAcademy(id);
+  const ana = await add(`Ana Volta ${id}`);
+  for (const first of ["Bia", "Caio"]) await add(`${first} Volta ${id}`);
+  await generate(THIS_MONTH);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const screen = batchPage(page);
+  await screen.open(academy.slug);
+  await expect(page.getByText("Suas marcas de antes")).toHaveCount(0);
+  await screen.date.fill(LAST_MONTH);
+  await screen.method.selectOption({ label: "Dinheiro" });
+  await mark(screen.rows.nth(0));
+  await mark(screen.rows.nth(1));
+  const back = page.getByText("Suas marcas de antes continuam aqui.");
+  const kept = async (count: number) => {
+    await expect(back).toBeVisible();
+    await expect(screen.date).toHaveValue(LAST_MONTH);
+    await expect(screen.method).toHaveValue("cash");
+    await expect(screen.list.getByRole("checkbox", { checked: true })).toHaveCount(count);
+  };
+  await page.reload();
+  await kept(2);
+  // Pelo link do app, e Voltar do navegador.
+  await page.getByRole("link", { name: "Financeiro" }).last().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Financeiro" })).toBeVisible();
+  await page.goBack();
+  await kept(2);
+  // Com metade já paga em outro computador, a Ana sai das marcas.
+  ok(
+    await owner.rpc("record_payment", {
+      p_invoice_id: (await invoices()).find((i) => i.student_id === ana)!.id,
+      p_amount_cents: 5000,
+      p_paid_on: TODAY,
+      p_method: "cash",
+      p_reference: none,
+    }),
+  );
+  await page.goto(`/app/${academy.slug}/students/${ana}`);
+  await screen.open(academy.slug);
+  await kept(1);
+  await expect(screen.row(`Ana Volta ${id}`).getByRole("checkbox")).not.toBeChecked();
+  const stored = () =>
+    page.evaluate(() =>
+      Object.entries(sessionStorage).filter(([key]) => key.startsWith("beltflow.batch-payments.")),
+    );
+  const [entry] = await stored();
+  expect(entry![1]).not.toMatch(/Volta|15000|10000/);
+
+  await page.evaluate(() =>
+    document.querySelector<HTMLFormElement>('form[action*="sign-out"]')!.requestSubmit(),
+  );
+  await expect(page).toHaveURL(/\/login/);
+  expect(await stored()).toEqual([]);
+});
+
+test("a página recarrega sem a resposta: o envio volta travado, e repetir diz o que entrou", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const id = uniqueSuffix();
+  const { add, generate, payments, ...academy } = await financeAcademy(id);
+  for (const first of ["Ana", "Bia", "Caio"]) await add(`${first} Recarrega ${id}`);
+  await generate(THIS_MONTH);
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  const screen = batchPage(page);
+  await screen.open(academy.slug);
+  await screen.date.fill(TODAY);
+  await mark(screen.rows.nth(0));
+  await mark(screen.rows.nth(1));
+  // Grava, e a resposta nunca chega.
+  let recorded = () => {};
+  const arrived = new Promise<void>((done) => (recorded = done));
+  await page.route(`**${url(academy.slug)}`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fetch();
+    recorded();
+  });
+  await screen.review.click();
+  await screen.confirm.click();
+  await arrived;
+  expect(await payments()).toHaveLength(2);
+  await page.unroute(`**${url(academy.slug)}`);
+  await page.reload();
+  await expect(page.getByRole("alert").filter({ hasText: "Não recebemos a resposta" })).toHaveText(
+    "Não recebemos a resposta do servidor. Até ele responder, as marcas, a data e a forma ficam paradas. Toque em Conferir e repita o mesmo envio: o que já entrou não entra em dobro.",
+  );
+  await expect(screen.rows).toHaveCount(1);
+  await expect(screen.date).toBeDisabled();
+  await expect(screen.date).toHaveValue(TODAY);
+  await expect(screen.boxes).toBeDisabled();
+  await screen.review.click();
+  await expect(screen.sheet.getByRole("listitem")).toHaveText([
+    `Ana Recarrega ${id}, ${MONTH}, R$ 150,00`,
+    `Bia Recarrega ${id}, ${MONTH}, R$ 150,00`,
+  ]);
+  await expect(screen.sheet).not.toContainText("Já tem");
+  await screen.confirm.click();
+  await expect(screen.result).toContainText("2 pagamentos registrados, no total de R$ 300,00.");
+  expect(await payments()).toHaveLength(2);
+  await expect(screen.date).toBeEnabled();
+  await expect(screen.date).toHaveValue("");
+  await page.reload();
+  await waitForHydration(screen.review);
+  await expect(screen.date).toBeEnabled();
+  await expect(page.getByRole("alert").filter({ hasText: "Não recebemos" })).toHaveCount(0);
 });
 
 test("fechar a folha devolve o foco ao Conferir, dos três jeitos", async ({ page }) => {
@@ -451,7 +647,10 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
       expect(box.end, key).toBeLessThanOrEqual(bottom + 1);
     }
   }
-  for (const target of [screen.search, screen.review, screen.rows.nth(99).locator("label")])
+  const other = screen.rows.nth(98).getByRole("link", { name: /^Pagou outro valor/ });
+  await expect(other).toHaveAttribute("href", /\/students\/[0-9a-f-]+#mensalidades$/);
+  await expect(other).toHaveAttribute("target", "_blank");
+  for (const target of [screen.search, screen.review, screen.rows.nth(99).locator("label"), other])
     await expectTapTarget(target);
 
   // Buscar com a lista rolada: o primeiro achado aparece logo abaixo da busca, e o foco continua nela.
@@ -473,8 +672,10 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
   await expect(screen.rows).toHaveCount(1);
   await mark(screen.rows);
   await expect(page.getByText("2 marcadas, 1 fora da busca")).toBeVisible();
-  await screen.date.fill(TODAY);
+  // Com a data de há mais de dois meses, a folha destaca.
+  await screen.date.fill(addDaysIso(TODAY, -61));
   await screen.review.click();
+  await expect(screen.sheet).toContainText("Esta data é de há mais de dois meses. Confira o ano.");
   await expect(screen.sheet.getByRole("listitem")).toHaveCount(2);
   await expectNoHorizontalScroll(page);
   expect(await screen.sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
@@ -533,6 +734,23 @@ test.describe("as regras", () => {
     await expect(screen.result).toContainText(
       `Caio ${id} (abre em outra aba), ${MONTH}: foi cancelada`,
     );
+    // A primeira linha de cada um não se afasta das outras, e o nome continua um alvo de 44 px.
+    await page.setViewportSize({ width: 375, height: 812 });
+    const bia = screen.result.getByRole("listitem").filter({ hasText: `Bia ${id}` });
+    const { height, lines } = await bia.evaluate((li) => {
+      const style = getComputedStyle(li);
+      const range = document.createRange();
+      range.selectNodeContents(li);
+      const tops = [...range.getClientRects()].map((r) => Math.round(r.bottom / 4));
+      return {
+        height: li.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+        lines: { of: parseFloat(style.lineHeight), some: new Set(tops).size },
+      };
+    });
+    expect(lines.some).toBeGreaterThan(1);
+    expect(height % lines.of).toBeLessThan(0.5);
+    await expectTapTarget(bia.getByRole("link"));
+    await page.setViewportSize({ width: 1280, height: 720 });
     await expect(screen.result.getByRole("link", { name: `Ana ${id}` })).toHaveAttribute(
       "href",
       `/app/${academy.slug}/students/${ids.Ana}#mensalidades`,
