@@ -825,13 +825,11 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
   const academy = await createRollAcademy(uniqueSuffix());
   await loginAs(page, await addMember(academy, "instructor"), PASSWORD);
   const open = openButton(highlightCard(page));
-  const answered = async () => {
+  const answered = async (name: string) => {
     await expect(page.locator(":focus")).toHaveText(
-      "A grade da turma Infantil mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.",
+      `A grade da turma ${name} mudou, e a tela já foi atualizada. Se ainda faltar a chamada, toque de novo em Abrir chamada.`,
     );
-    await expect(page.getByRole("main").getByText("A grade da turma Infantil mudou")).toHaveCount(
-      1,
-    );
+    await expect(page.getByRole("main").getByText(`A grade da turma ${name} mudou`)).toHaveCount(1);
   };
 
   // Nas duas telas: outra pessoa fez a chamada e corrigiu a hora.
@@ -847,7 +845,7 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
     await open.click();
     await expect(highlightCard(page)).toContainText(text);
     await expect(open).toHaveCount(0);
-    await answered();
+    await answered(name);
     await expectNoHorizontalScroll(page);
     expect(await sessionsOn(academy.owner, grid, 0)).toHaveLength(1);
   }
@@ -861,7 +859,7 @@ test("com a tela velha, Abrir chamada no destaque: a aula sai dele, e a resposta
   await moveClass(academy, grid, later);
   await open.click();
   await expect(highlightCard(page)).toContainText(`Próxima: Avançado às ${later}.`);
-  await answered();
+  await answered("Avançado");
   expect(await sessionsOn(academy.owner, grid, 0)).toHaveLength(0);
 });
 
