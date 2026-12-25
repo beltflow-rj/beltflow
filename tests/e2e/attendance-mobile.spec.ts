@@ -1386,7 +1386,13 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // Recarregar pela própria página (como F5): o navegador pergunta antes (beforeunload: ainda há
     // marcação a caminho), e a pessoa confirma.
     const reloaded = page.waitForEvent("load");
-    void page.evaluate(() => window.location.reload()).catch(() => {});
+    // A página que fecha às vezes ainda manda a que esperava na fila, por fora da rede do teste: aqui, não.
+    void page
+      .evaluate(() => {
+        window.fetch = () => new Promise(() => {});
+        window.location.reload();
+      })
+      .catch(() => {});
     await reloaded;
     expect(dialogs).toContain("beforeunload");
 
