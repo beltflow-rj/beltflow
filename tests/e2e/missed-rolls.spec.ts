@@ -7,6 +7,7 @@ import {
   expectTapTarget,
   expectTimeRangesOnOneLineAt,
   expectWithinScreenWidth,
+  openAppMenu,
   PASSWORD,
   slotCards,
   timeInAcademyIn,
@@ -327,7 +328,7 @@ test("duas aulas resolvidas em seguida, com a internet lenta: a segunda é regis
   // O Next manda um envio por vez: este espera o de cima.
   await skip(rows(page, "Adulto"), "Chuva forte");
   expect(from).toEqual([attendanceUrl(academy.slug)]);
-  await page.getByRole("link", { name: "Alunos", exact: true }).first().click();
+  await (await openAppMenu(page)).getByRole("link", { name: "Alunos", exact: true }).click();
   await expect
     .poll(() => from)
     .toEqual([attendanceUrl(academy.slug), `/app/${academy.slug}/students`]);
