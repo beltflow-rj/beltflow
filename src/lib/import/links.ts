@@ -128,6 +128,11 @@ const FREE =
 /** Paga uma parte: "Meia bolsa", "Bolsa parcial" e, com um número junto, "Bolsa 50%" ou "Bolsa R$ 90". */
 const PARTIAL = /\b(mei[ao]|metade|parcial)\b|\d/;
 const FULL_DISCOUNT = /\b100\s*%/g;
+/** Aqui "100%" é quanto a pessoa paga: "Paga 100%", "Integral (100% do valor)". Com "desconto" junto, é o desconto. */
+const PAYS_IN_FULL = /^(?!.*\bdesconto).*\b(paga|pagante|integral)\b/;
+/** O texto para as regras acima. Quem está "sem bolsa" ou "não tem bolsa" paga inteiro. */
+const planLabel = (name: string) =>
+  normalizeLabel(name).replace(/\b(sem|nao tem|n tem) bolsas?\b/g, "integral");
 
 /**
  * O que a coluna do plano diz e o plano escolhido não traz: outro valor (`price`), que a pessoa paga só uma parte
@@ -140,10 +145,11 @@ export function sheetDiscount(name: string, plan: PlanOption | undefined): Sheet
   if (!plan || cents === plan.amountCents) return null;
   if (cents !== null) return cents === 0 ? "free" : "price";
   // O plano pode ser o da bolsa, com o preço dela.
-  if (nameKey(name) === nameKey(plan.name) || FREE.test(normalizeLabel(plan.name))) return null;
+  if (nameKey(name) === nameKey(plan.name) || FREE.test(planLabel(plan.name))) return null;
   const rest = name.replace(FULL_DISCOUNT, " ");
-  if (rest !== name || FREE.test(normalizeLabel(rest)))
-    return PARTIAL.test(normalizeLabel(rest)) ? "partial" : "free";
+  const label = planLabel(rest);
+  const fullDiscount = rest !== name && !PAYS_IN_FULL.test(label);
+  if (fullDiscount || FREE.test(label)) return PARTIAL.test(label) ? "partial" : "free";
   return /\d\s*%/.test(rest) ? "partial" : null;
 }
 

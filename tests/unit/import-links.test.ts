@@ -147,7 +147,10 @@ describe("sheetDiscount: o que a coluna do plano diz do preço", () => {
     "100%",
     "100 %",
     "Bolsa 100%",
+    "Bolsa integral (100%)",
     "desconto de 100%",
+    "Desconto integral (100%)",
+    "Não paga (100%)",
     "0",
     "R$ 0,00",
   ])("não paga: %s", (name) => {
@@ -164,6 +167,21 @@ describe("sheetDiscount: o que a coluna do plano diz do preço", () => {
     "metade, bolsista",
   ])("paga uma parte: %s", (name) => {
     expect(sheetDiscount(name, PLANS[0])).toBe("partial");
+  });
+
+  // Conferência (sem-bolsa-e-paga-100): seguir a frase dava a Bolsa a quem paga inteiro.
+  it.each([
+    "Sem bolsa",
+    "SEM BOLSAS",
+    "Não tem bolsa",
+    "ñ tem bolsa",
+    "Paga 100%",
+    "Pagante 100 %",
+    "Integral (100% do valor)",
+    "Sem bolsa, paga 100%",
+    "100% sem bolsa",
+  ])("paga inteiro, e não é aviso: %s", (name) => {
+    expect(sheetDiscount(name, PLANS[0])).toBeNull();
   });
 
   it("um valor de verdade continua sendo um valor", () => {
@@ -189,6 +207,8 @@ describe("sheetDiscount: o que a coluna do plano diz do preço", () => {
     const social = { id: "s", name: "Bolsa Atleta", amountCents: 5000 };
     for (const name of ["Bolsa atleta", "BOLSA", "bolsista"])
       expect(sheetDiscount(name, social), name).toBeNull();
+    // O plano de quem não tem bolsa não é o da bolsa.
+    expect(sheetDiscount("BOLSA", { ...social, name: "Mensal sem bolsa" })).toBe("free");
     expect(
       sheetDiscount("Família 20%", { id: "f", name: "FAMILIA 20%", amountCents: 1 }),
     ).toBeNull();
