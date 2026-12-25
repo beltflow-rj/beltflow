@@ -408,6 +408,15 @@ describe("o e-mail na linha da criança é do responsável", () => {
     expect(file.data?.childEmailsMoved).toBe(false);
   });
 
+  it("só a caixa marcada vale: outro valor no campo não muda de quem é o e-mail", async () => {
+    const first = await sendLinks(await preview(KIDS_SHEET));
+    const forged = linksForm(first.data!, first.data!.links, true);
+    forged.set("childEmails", "1");
+    const state = await previewStudentImportAction(ACADEMY.slug, first, forged);
+    expect(state.data).toMatchObject({ step: "preview", childEmailsMoved: false });
+    expect(state.data?.rows).toEqual(first.data?.rows);
+  });
+
   // Conferência (caixa-divide-a-mae-em-duas-fichas): o banco tem de receber o e-mail também na linha do irmão.
   it("o irmão sem e-mail vai ao banco com o da mãe; com dois e-mails para ela, nada muda", async () => {
     const send = async (second: string) => {
