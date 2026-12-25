@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado — Formulários e servidor de teste
+> 24/12/2026. Sem migration.
+### Corrigido
+- **Teclado e leitor de tela:** depois de um envio recusado, o foco vai para o primeiro campo com erro ou para a mensagem. Antes caía no começo da página. Quem já está digitando em outro campo não é interrompido.
+### Mudou
+- **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
+
 ## Não lançado — Sprint 14: Mural de recados
 > 24/12/2026. Relatório: `docs/sprints/SPRINT_14.md`. Migration `20270101001900_announcements.sql`.
 ### Adicionado
