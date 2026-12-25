@@ -1,0 +1,71 @@
+name: Browser
+
+# A suíte do Playwright, em partes ao mesmo tempo, cada uma com o próprio Supabase local e o app compilado. Só os dados
+# fictícios do seed, e chaves que só valem dentro da máquina do GitHub. Não é check obrigatório do merge.
+on:
+  pull_request:
+    branches: [develop]
+    paths-ignore: ["docs/**", "brand/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Browser tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "1 of 4", engine: chromium, args: "--shard=1/4" }
+          - { name: "2 of 4", engine: chromium, args: "--shard=2/4" }
+          - { name: "3 of 4", engine: chromium, args: "--shard=3/4" }
+          - { name: "4 of 4", engine: chromium, args: "--shard=4/4" }
+          - { name: "Safari engine", engine: webkit, args: "--config=playwright.webkit.config.ts" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase (migrations and synthetic seed)
+        run: npx supabase start --exclude studio,imgproxy,realtime,edge-runtime,logflare,vector,postgres-meta,supavisor
+      - name: Write the local environment
+        run: |
+          npx supabase status -o env > status.env
+          value() { grep "^$1=" status.env | cut -d= -f2- | tr -d '"'; }
+          {
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(value API_URL)"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(value PUBLISHABLE_KEY)"
+            echo "SUPABASE_SECRET_KEY=$(value SECRET_KEY)"
+            echo "LEAD_IP_HMAC_SECRET=$(openssl rand -hex 32)"
+            echo "LEAD_ALLOW_FIXED_IP=1"
+          } > .env.local
+          rm status.env
+      - run: npm run build
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Run the browser tests
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+        run: |
+          npx next start -p 3000 > server.log 2>&1 &
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null http://localhost:3000/login
+          npx playwright test ${{ matrix.args }}
+      - name: Keep what failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            server.log
+          retention-days: 7
