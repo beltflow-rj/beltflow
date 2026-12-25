@@ -116,7 +116,7 @@ export function GuardianLinks({
                     confirmLabel="Sim, conferi"
                     pendingLabel="Registrando…"
                     action={action}
-                    fields={{ studentId: link.studentId }}
+                    fields={{ studentId: link.studentId, email: guardianEmail ?? "" }}
                   >
                     <ShieldCheck aria-hidden />
                     Confirmar vínculo

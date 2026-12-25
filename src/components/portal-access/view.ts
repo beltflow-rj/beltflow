@@ -120,11 +120,32 @@ export function portalSuspension(
 /**
  * A pergunta exata da conferência do vínculo (plano, 3.2). É a equipe que confere e ela já vê o
  * cadastro: o e-mail vai inteiro, para conferir letra por letra com a pessoa (nada disso vai ao
- * portal).
+ * portal). `subject`: de quem é a relação, quando a tela não é a de um aluno só (verifyQuestions).
  */
-export function verifyGuardianQuestion(email: string | null): string {
+export function verifyGuardianQuestion(email: string | null, subject = "o aluno"): string {
   const shown = email?.trim() ? email.trim() : "do cadastro";
-  return `Você conferiu pessoalmente quem é esta pessoa, a relação com o aluno e o e-mail ${shown}?`;
+  return `Você conferiu pessoalmente quem é esta pessoa, a relação com ${subject} e o e-mail ${shown}?`;
+}
+
+/**
+ * O aviso embaixo do e-mail, na edição do aluno e do responsável: o que a troca desfaz no banco (os
+ * gatilhos students_email_changed e guardians_email_changed). Sem nada a desfazer, undefined.
+ * `access` nulo: a situação não carregou, e o aviso vale para o caso de haver.
+ */
+export function emailChangeNote(
+  input: { access: PortalAccessState | null; verified?: boolean },
+  now: Date = new Date(),
+): string | undefined {
+  const { access, verified = false } = input;
+  if (!access) return "Trocar o e-mail tira do portal quem já tem convite ou acesso.";
+  if (
+    access.state === "active" ||
+    (access.state === "pending" && !isExpired(access.expiresAt, now))
+  )
+    return `Trocar o e-mail tira esta pessoa do portal: será preciso convidar de novo${verified ? " e conferir o vínculo outra vez" : ""}.`;
+  return verified
+    ? "Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez."
+    : undefined;
 }
 
 /**

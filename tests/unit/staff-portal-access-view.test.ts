@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  emailChangeNote,
   guardianLinkNote,
   guardianLinkVerificationText,
   isExpired,
@@ -121,6 +122,12 @@ describe("conferência do vínculo", () => {
     );
   });
 
+  it("na tela por turma, a mesma pergunta com os nomes dos filhos", () => {
+    expect(verifyGuardianQuestion("ana@exemplo.com", "Theo e Nina")).toBe(
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo e Nina e o e-mail ana@exemplo.com?",
+    );
+  });
+
   it("a frase de cada vínculo segue a regra e a situação real do acesso", () => {
     const ok = { isLegal: true, minor: true, verified: true };
     expect(guardianLinkNote(ok, "active")).toBe("Vê este aluno no portal.");
@@ -160,6 +167,37 @@ describe("conferência do vínculo", () => {
     expect(guardianLinkVerificationText("2026-12-19T13:05:00Z", null, TZ)).toBe(
       "Conferido em 19/12/2026, 10:05",
     );
+  });
+});
+
+describe("aviso embaixo do e-mail, nos formulários", () => {
+  const pending = (expiresAt: string) =>
+    ({ state: "pending", invitationId: "i", expiresAt }) as const;
+  const active = { state: "active", since: null } as const;
+  const note = (access: Parameters<typeof emailChangeNote>[0]["access"], verified?: boolean) =>
+    emailChangeNote({ access, verified }, NOW);
+  const LEAVES = "Trocar o e-mail tira esta pessoa do portal: será preciso convidar de novo";
+
+  it("com conta ou convite aberto: sai do portal; com o vínculo conferido, também confere de novo", () => {
+    for (const access of [active, pending("2026-12-26T15:00:00Z")]) {
+      expect(note(access)).toBe(`${LEAVES}.`);
+      expect(note(access, true)).toBe(`${LEAVES} e conferir o vínculo outra vez.`);
+    }
+  });
+
+  it("só conferido: a conferência se desfaz; sem nada a perder, sem aviso", () => {
+    const none = { state: "none" } as const;
+    const VERIFY =
+      "Trocar o e-mail desfaz a conferência do vínculo: será preciso conferir outra vez.";
+    expect(note(none, true)).toBe(VERIFY);
+    // O convite vencido já não funciona.
+    expect(note(pending("2026-12-19T15:00:00Z"), true)).toBe(VERIFY);
+    expect(note(none)).toBeUndefined();
+    expect(note(pending("2026-12-19T15:00:00Z"))).toBeUndefined();
+  });
+
+  it("sem conseguir ler a situação, avisa para o caso de haver", () => {
+    expect(note(null)).toBe("Trocar o e-mail tira do portal quem já tem convite ou acesso.");
   });
 });
 
