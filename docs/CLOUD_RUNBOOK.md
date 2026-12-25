@@ -204,7 +204,7 @@ Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 ver
   - `select academy_id, last_refresh_error_at from public.alert_settings where last_refresh_error_at is not null;` volta vazio;
   - Vercel → Logs: erros 500 (o código do erro da 10a liga a tela ao log), linhas `[auth]`, que dizem por que alguém não entrou ou não recebeu e-mail, e a frase `lead intake:`, que quer dizer formulário do site sem gravar (`docs/OPERATIONS.md`, seção 2);
   - Supabase → Logs → Auth: e-mail recusado ou limite estourado, principalmente no dia em que os alunos forem convidados.
-- **No fim da semana, e toda sexta do piloto:** `npm run cloud:weekly` (seção 7), que copia, sai da conta, confere e anota; os limites do Auth; o uso dos planos.
+- **No fim da semana, e toda sexta do piloto:** `npm run cloud:weekly` (seção 7), que copia, sai da conta, confere, anota e oferece apagar, com um **sim**, a cópia que venceria antes da sexta seguinte; os limites do Auth; o uso dos planos.
 - **Relatório** `docs/sprints/SPRINT_10B.md` (parte 2), a memória e a página de acompanhamento.
 
 ## 11. Publicar uma correção com a academia usando

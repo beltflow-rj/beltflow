@@ -23,12 +23,12 @@ Situação em 22/12/2026: tudo roda no **Supabase local**. A preparação da nuv
   3. copia para `beltflow-copias\cloud-<data>`;
   4. **sai da conta e desliga a pasta do projeto, sempre:** também se algo falhar ou com Ctrl+C. Só diz "Conta fechada" depois de o CLI responder que não há login. Se você já estava na conta por outro motivo, ele sai do mesmo jeito;
   5. testa a cópia no banco descartável;
-  6. anota data, resultado, tempo e pasta em `beltflow-copias\registro-das-copias.txt`, sem dado de ninguém, e mostra as cópias com mais de 30 dias. Digitar **sim** apaga; qualquer outra resposta deixa como está.
+  6. anota data, resultado, tempo e pasta em `beltflow-copias\registro-das-copias.txt`, sem dado de ninguém, e mostra as cópias que venceram ou que passariam dos 30 dias antes da próxima semana, com a data. Digitar **sim** apaga; qualquer outra resposta deixa como está.
 
   O certo é terminar com **"TUDO CERTO"** e **"Conta do Supabase: fechada."** Qualquer outra coisa vem escrita no fim, com o que fazer.
   - **Depois do Ctrl+C, o cursor pode voltar antes da hora:** espere a linha da conta. Se a janela fechar ou o computador desligar no meio, rode `npx supabase logout --yes`.
   - **Ele só apaga o que o próprio `cloud:backup` gravou**, reconhecido pelo conteúdo, e só se houver outra mais nova que passou na conferência e continua inteira. A mais nova que passou nunca sai. Atalho e pasta com outra coisa dentro, como fotos, ele não apaga: só avisa.
-  - **O prazo de 30 dias cai entre duas sextas:** na sexta anterior, a tela mostra o dia e o comando para apagar.
+  - **O prazo de 30 dias cai entre duas sextas:** por isso a pergunta vem na sexta anterior. A cópia de 05/02, que vence no domingo, 07/03, já pode sair em 05/03. Se a cópia do dia não passar na conferência, resolva e rode de novo antes do vencimento.
   - **Ensaio:** `npm run cloud:weekly -- --dev` faz o mesmo com o `beltflow-dev`, que só tem dados fictícios. Aí o BitLocker desligado só avisa.
 - **O mesmo à mão, como reserva,** se o comando não funcionar. Os comandos são do PowerShell, na pasta do projeto:
   1. **Copiar.** Com o projeto ligado (`npx supabase link --project-ref <ref>`), o fundador roda `npm run cloud:backup` (script `scripts/backup-cloud.mjs`) **no próprio terminal**. O CLI usa o login dele (`npx supabase login`) e **não pede a senha do banco**: enquanto o login existir, qualquer programa do mesmo Windows alcança os dados. Por isso cada sessão termina com o passo 2.
