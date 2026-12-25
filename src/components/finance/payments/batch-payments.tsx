@@ -20,6 +20,7 @@ import { Field, FormFields, FormMessage, focusReply } from "@/components/forms/f
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BATCH_LIMIT_MS } from "@/lib/answer-limit";
 import { type DraftOwner, loadDraft, saveDraft } from "@/lib/finance/batch-draft";
 import {
   alreadyText,
@@ -102,7 +103,9 @@ export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: 
   const openedBy = useOpenedBy();
   const [answer, send, pending] = useActionState<Answer, Sending>(
     async (_, sending) => {
-      const state = await settleFormAction(() => record(openedBy, sending.batch));
+      const state = await settleFormAction(() => record(openedBy, sending.batch), undefined, {
+        limitMs: BATCH_LIMIT_MS,
+      });
       // A recusa sem `data` (sessão, permissão) não fala do envio de antes. A da data fala: ele também foi recusado.
       const told = state.data || state.fieldErrors;
       const lost = state.unanswered || (sending.repeats && !told);

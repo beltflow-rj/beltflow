@@ -8,6 +8,7 @@ import type { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
+import { repeatedSend } from "@/lib/data/repeated-send";
 import {
   findGuardianByEmail,
   getAcademySettings,
@@ -239,21 +240,30 @@ export async function setArchivedAction(
 export async function addNoteAction(
   slug: string,
   studentId: string,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAcademy(slug);
+  const { academy, user } = await requireAcademy(slug);
   const id = uuidSchema.safeParse(studentId);
   const values = formValues(formData, ["body"]);
   const parsed = noteSchema.safeParse(values);
   if (!id.success) return { status: "error", message: "Aluno inválido." };
   if (!parsed.success) return validationError(parsed.error, values);
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("add_student_note", {
-    p_student_id: id.data,
-    p_body: parsed.data.body,
-  });
-  if (error) return { status: "error", message: translateDbError(error), values };
+  const row = { student_id: id.data, body: parsed.data.body, author_id: user.id };
+  let sentBefore: string | null;
+  try {
+    sentBefore = await repeatedSend("student_notes", academy.id, row, prev);
+  } catch {
+    return { status: "error", message: GENERIC_ERROR, values };
+  }
+  if (!sentBefore) {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("add_student_note", {
+      p_student_id: id.data,
+      p_body: parsed.data.body,
+    });
+    if (error) return { status: "error", message: translateDbError(error), values };
+  }
   revalidatePath(studentsPath(slug, id.data));
   return { status: "success", message: "Observação registrada." };
 }

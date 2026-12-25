@@ -26,6 +26,7 @@ const OWN = [
   "mural",
   "never-came",
   "new-student",
+  "no-answer",
   "own-account",
   "photo-and-signature",
   "portal-invites",

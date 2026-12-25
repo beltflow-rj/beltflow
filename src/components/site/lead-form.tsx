@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { ANSWER_LIMIT_MS } from "@/lib/answer-limit";
 import { cn } from "@/lib/utils";
 
 import {
@@ -195,6 +196,7 @@ export function LeadForm({
         headers: { Accept: "application/json" },
         credentials: "same-origin",
         cache: "no-store",
+        signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
       });
       const isJson = response.headers.get("content-type")?.includes("application/json");
       const json: unknown = isJson ? await response.json().catch(() => undefined) : undefined;

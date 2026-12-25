@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import { setThemeAction } from "@/features/account/actions";
+import { readAction } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { THEME_LABEL, THEMES, type Theme } from "@/lib/theme";
 
@@ -69,7 +70,7 @@ export function ThemePicker({ current }: { current: Theme }) {
     setTheme(next);
     setMessage(null);
     startTransition(async () => {
-      const ok = await setThemeAction(next).catch(() => false);
+      const ok = await readAction(() => setThemeAction(next)).catch(() => false);
       if (ok) saved.current = next;
       if (wanted.current !== next) return;
       if (ok) {

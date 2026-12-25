@@ -63,19 +63,26 @@ export function RollWorkspace({ slug, sessionId, userId, ...roll }: Props) {
     FormData
   >(
     (prev) =>
-      settleFormAction(async () => {
-        const result = await closeRoll(slug, sessionId, userId);
-        if (result === "signed_out") {
-          // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
-          router.push(`/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`);
-          return prev;
-        }
-        // O caminho próprio não traz a página nova. Ela é pedida depois da ação, e não dentro dela: com a
-        // internet caindo logo depois da resposta, a chamada não fica presa em "Fechando…". Vale também para
-        // quem saiu no meio: a página em que a pessoa está é de antes de a chamada fechar.
-        if (result.status === "success") setTimeout(() => whenOnline(() => router.refresh()));
-        return result;
-      }),
+      settleFormAction(
+        async () => {
+          const result = await closeRoll(slug, sessionId, userId);
+          if (result === "signed_out") {
+            // Como na Server Action: o login diz que nada foi salvo, e a pessoa volta para a chamada.
+            router.push(
+              `/login?next=${encodeURIComponent(rollPath(slug, sessionId))}&error=session`,
+            );
+            return prev;
+          }
+          // O caminho próprio não traz a página nova. Ela é pedida depois da ação, e não dentro dela: com a
+          // internet caindo logo depois da resposta, a chamada não fica presa em "Fechando…". Vale também para
+          // quem saiu no meio: a página em que a pessoa está é de antes de a chamada fechar.
+          if (result.status === "success") setTimeout(() => whenOnline(() => router.refresh()));
+          return result;
+          // closeRoll já corta sozinho, e não passa pela fila de ações.
+        },
+        undefined,
+        { limitMs: null },
+      ),
     initialActionState,
   );
   const [cancelState, cancelAction, cancelPending] = useActionState<ActionState, FormData>(

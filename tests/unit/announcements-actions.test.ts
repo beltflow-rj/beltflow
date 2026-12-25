@@ -31,11 +31,14 @@ vi.mock("@/lib/data/academies", () => ({
   requireAcademy: async (slug: string) => ({
     academy: { id: ACADEMY_ID, slug, name: "Academia Sintética" },
     membership: { role: mocks.role },
+    user: { id: "u1" },
   }),
 }));
 vi.mock("@/lib/data/students", () => ({
   getAcademySettings: async () => ({ timezone: mocks.timezone }),
 }));
+// O envio repetido: repeated-send-actions.test.ts.
+vi.mock("@/lib/data/announcements", () => ({ findSentAnnouncement: async () => null }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
 const { saveAnnouncementAction, withdrawAnnouncementAction } =
   await import("@/features/announcements/actions");

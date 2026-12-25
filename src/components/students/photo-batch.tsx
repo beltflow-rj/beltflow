@@ -13,6 +13,7 @@ import { ImportNote } from "@/components/import/import-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BATCH_LIMIT_MS, uploadMs } from "@/lib/answer-limit";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, settleFormAction } from "@/lib/forms";
 import {
@@ -260,8 +261,10 @@ export function PhotoBatch({ targets, upload, studentsHref, loginHref, maxBytes,
       const studentId = row.studentId!;
       let answer: ActionState;
       try {
-        answer = await settleFormAction(() =>
-          upload(studentId, row.photoId, row.replace, formData),
+        answer = await settleFormAction(
+          () => upload(studentId, row.photoId, row.replace, formData),
+          undefined,
+          { limitMs: BATCH_LIMIT_MS + uploadMs(formData) },
         );
       } catch (error) {
         setCrash({ error });

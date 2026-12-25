@@ -7,8 +7,10 @@ import { announcementValues } from "@/features/announcements/form-values";
 import { announcementSchema } from "@/features/announcements/schemas";
 import { announcementDonePath, announcementsPath } from "@/lib/announcements/domain";
 import { requireAcademy } from "@/lib/data/academies";
+import { findSentAnnouncement } from "@/lib/data/announcements";
+import { findTwice } from "@/lib/data/repeated-send";
 import { getAcademySettings } from "@/lib/data/students";
-import { translateDbError } from "@/lib/errors";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, sqlNullable, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
 import { todayIn } from "@/lib/students/domain";
@@ -36,10 +38,10 @@ const errorField = (key: string) =>
 export async function saveAnnouncementAction(
   slug: string,
   announcementId: string | null,
-  _prev: ActionState,
+  prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { academy, membership } = await requireAcademy(slug);
+  const { academy, membership, user } = await requireAcademy(slug);
   if (!can.manageAnnouncements(membership.role)) return refused("forbidden");
   if (announcementId !== null && !uuidSchema.safeParse(announcementId).success)
     return refused("announcement_not_found");
@@ -50,6 +52,21 @@ export async function saveAnnouncementAction(
   const { title, body, audience, classIds, expiresOn } = parsed.data;
   // A versão que a pessoa abriu, como o banco a escreveu: passar por Date perderia os microssegundos.
   const seenAt = formData.get("seenAt");
+
+  const done = (id: string) => {
+    revalidatePath(announcementsPath(academy.slug), "layout");
+    redirect(announcementDonePath(academy.slug, id));
+  };
+  if (announcementId === null) {
+    const sent = { title, body, classIds: audience === "classes" ? classIds : [], expiresOn };
+    let sentBefore: string | null;
+    try {
+      sentBefore = await findTwice(prev, () => findSentAnnouncement(academy.id, user.id, sent));
+    } catch {
+      return { status: "error", message: GENERIC_ERROR, values };
+    }
+    if (sentBefore) done(sentBefore);
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_announcement", {
@@ -71,8 +88,7 @@ export async function saveAnnouncementAction(
       values,
     };
   }
-  revalidatePath(announcementsPath(academy.slug), "layout");
-  redirect(announcementDonePath(academy.slug, data));
+  return done(data);
 }
 
 /** `seenAt`: a versão que a página mostrava. Tirar não tem volta: se o recado mudou, a pessoa confere antes. */

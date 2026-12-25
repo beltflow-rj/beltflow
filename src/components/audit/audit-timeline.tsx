@@ -16,7 +16,7 @@ import {
   auditDayLabel,
   groupAuditByDay,
 } from "@/lib/audit/domain";
-import { failedReadMessage } from "@/lib/forms";
+import { failedReadMessage, readAction } from "@/lib/forms";
 
 type Props = {
   initialEntries: AuditEntry[];
@@ -140,7 +140,7 @@ export function AuditTimeline({
     startTransition(async () => {
       // Sem resposta (sem rede, aba de antes de uma publicação), o que já está na tela fica: sem
       // este catch, a transição relançaria o erro e a página viraria a tela de erro.
-      const result = await loadMore(filters, cursor).catch(
+      const result = await readAction(() => loadMore(filters, cursor)).catch(
         (failure: unknown): LoadMoreAuditResult => ({
           ok: false,
           message: failedReadMessage(failure),

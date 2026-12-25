@@ -41,11 +41,12 @@ type Props = {
 export function PlanForm({ mode, action, defaults, updatedAt, listHref }: Props) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<ActionState<{ planId: string }>, FormData>(
-    settledAction(async (prev, formData) => {
-      const result = await action(prev, formData);
+    async (prev, formData) => {
+      const result = await settledAction(action, PLAN_FIELDS)(prev, formData);
+      // Depois da espera: a resposta que chega tarde não leva a pessoa de onde ela já está.
       if (result.status === "success") router.push(listHref);
       return result;
-    }, PLAN_FIELDS),
+    },
     initialActionState,
   );
 
