@@ -141,6 +141,19 @@ function spellings(folder: string) {
   ];
 }
 
+/** A pasta do projeto vira um repositório, aberto também numa segunda pasta, na do usuário. */
+function addWorktree() {
+  const worktree = join(home, "worktree");
+  // Sem a configuração do Git desta máquina (assinatura, nome de quem commita).
+  const env = { ...inherited(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
+  const author = ["-c", "user.name=Teste", "-c", "user.email=teste@example.invalid"];
+  git("init", "-q");
+  git(...author, "commit", "-q", "--allow-empty", "-m", "x");
+  git("worktree", "add", "-q", "--detach", worktree);
+  return worktree;
+}
+
 function link(ref: string) {
   mkdirSync(join(dir, "supabase/.temp"), { recursive: true });
   writeFileSync(join(dir, "supabase/.temp/project-ref"), ref);
@@ -415,6 +428,33 @@ describe("cloud-preflight", () => {
   );
 
   it(
+    "a recusa não chega a abrir o arquivo",
+    async () => {
+      link(PROD);
+      // Anota o que o script abre: a chave só pode ser lida no lugar certo.
+      const hook = join(dir, "opened.cjs");
+      writeFileSync(
+        hook,
+        `const fs = require("node:fs");
+        for (const name of ["readFileSync", "openSync", "readFile", "open", "createReadStream"]) {
+          const real = fs[name];
+          fs[name] = (...args) => {
+            if (String(args[0]).includes(".env")) console.log("abriu " + args[0]);
+            return real(...args);
+          };
+        }
+        require("node:module").syncBuiltinESMExports();`,
+      );
+      const env = { NODE_OPTIONS: `--require ${JSON.stringify(hook.replaceAll("\\", "/"))}` };
+      const refused = envFile(PROD, PRODUCTION_SITE_URL, ".env.cloud.local");
+      expect((await npmRun("cloud:preflight", refused, env)).out).not.toContain("abriu");
+      const accepted = envFile(PROD, PRODUCTION_SITE_URL);
+      expect((await npmRun("cloud:preflight", accepted, env)).out).toContain(`abriu ${place()}`);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "o arquivo certo, escrito de qualquer jeito, passa; sem as migrations, ainda não é para publicar",
     async () => {
       link(PROD);
@@ -454,15 +494,7 @@ describe("cloud-preflight", () => {
   it(
     "o projeto é a pasta dos scripts e cada worktree do repositório, e não a pasta de onde se chama",
     async () => {
-      const worktree = join(home, "worktree");
-      // Sem a configuração do Git desta máquina (assinatura, nome de quem commita).
-      const env = { ...inherited(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-      const git = (...args: string[]) =>
-        execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
-      const author = ["-c", "user.name=Teste", "-c", "user.email=teste@example.invalid"];
-      git("init", "-q");
-      git(...author, "commit", "-q", "--allow-empty", "-m", "x");
-      git("worktree", "add", "-q", "--detach", worktree);
+      const worktree = addWorktree();
       cpSync(SCRIPTS, join(worktree, "scripts"), { recursive: true });
       // Chamado da pasta do usuário, que contém a worktree e também a pasta certa.
       const check = (project: string, file: string) => {
@@ -514,6 +546,10 @@ describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
     for (const line of steps) expect(line).toMatch(/^\| [\d.]+ \| Você, no seu terminal\b/);
     const prMain = readers(readFileSync("docs/sprints/sprint-10/PR_MAIN.md", "utf8"));
     for (const line of [...steps, ...prMain]) expect(line).toContain(`--env-file ${FILE}`);
+    // Quem copia os valores para a Vercel (4.2) também é ele.
+    const mentions = runbook.split("\n").filter((line) => line.includes(".env.cloud.local"));
+    expect(mentions.some((line) => line.startsWith("| 4.2 |"))).toBe(true);
+    for (const line of mentions) expect(line).not.toContain("Claude");
   });
 
   it("ele nasce antes do primeiro uso e, depois do último, é apagado e conferido", () => {
@@ -521,9 +557,14 @@ describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
     // Com o `*`, some também a cópia que o editor tenha deixado (.env.cloud.local.txt).
     const all = FILE.replace(".cloud.local", "*");
     const order = [
+      runbook.indexOf(
+        `New-Item -ItemType Directory -Force ${FILE.replace("\\.env.cloud.local", "")}`,
+      ),
       runbook.indexOf(`New-Item -ItemType File ${FILE}`),
+      runbook.indexOf(`notepad ${FILE}`),
       runbook.indexOf(use),
       runbook.lastIndexOf(use),
+      runbook.indexOf("| 4.2 |"),
       runbook.indexOf(`Remove-Item ${all}`),
       runbook.indexOf(`Test-Path ${all}`),
     ];
@@ -585,7 +626,8 @@ describe("backup-cloud", () => {
       link(PROD);
       // Com a letra do disco minúscula, por um atalho de pasta e pelo nome curto, ela já passou. Aqui, a pasta
       // da cópia ainda não existe, como na vida real.
-      for (const folder of ["backups/copia", ...spellings(dir).map((to) => `${to}/docs/copia`)]) {
+      const project = [...spellings(dir), addWorktree()].map((to) => `${to}/docs/copia`);
+      for (const folder of ["backups/copia", ...project]) {
         const { code, out } = await run("backup-cloud.mjs", [folder]);
         expect(out, folder).toContain("Esta pasta é a do projeto");
         expect(out).toContain(copies());
