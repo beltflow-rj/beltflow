@@ -73,6 +73,7 @@ import {
   mainSaveCounts,
   type MarkEntry,
   markTapAction,
+  needsReading,
   needsTabClock,
   noticeOf,
   noticeRows,
@@ -80,7 +81,6 @@ import {
   removeDropInAction,
   retryAllRows,
   retryEntry,
-  ROLL_FRESH_MS,
   type RollEvent,
   rollCounts,
   type RollGroupName,
@@ -313,9 +313,6 @@ export function RollCall({
       initial,
       groups: atOpen.groups,
       ...atOpen.page,
-      // O retrato veio no documento, e é no máximo tão velho quanto ele. Por um link, o documento é o
-      // da primeira página, e a chamada lê o banco antes de mandar o que ficou guardado.
-      fresh: performance.now() <= ROLL_FRESH_MS,
       send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
       tabClock: async (tabId) => {
         const clock = await attendanceTabClockAction(slug, sessionId, tabId);
@@ -510,7 +507,7 @@ export function RollCall({
         parked: {
           waiting: () => {
             const roll = rollStore.getState(sessionId);
-            return roll !== null && rollSync(roll).failed > 0;
+            return roll !== null && needsReading(roll);
           },
           calmIn: touches.calmIn,
           send: () => {
@@ -525,10 +522,7 @@ export function RollCall({
     // A volta pelo navegador pode trazer uma página mais velha que o que a aba já tinha lido, e só
     // uma leitura diz se dá para mandar a marcação parada: a tela não espera a próxima.
     const opened = rollStore.getState(sessionId);
-    if (
-      opened &&
-      (opened.snapshotAt > opening.current.page.renderedAt || rollSync(opened).failed > 0)
-    ) {
+    if (opened && (opened.snapshotAt > opening.current.page.renderedAt || needsReading(opened))) {
       void rollStore.idle(sessionId).then(watch.check);
     }
     return watch.stop;
@@ -676,11 +670,11 @@ export function RollCall({
   async function saveBeforeClosing() {
     // O toque foi no rodapé: o que esperava a lista parar entra já, e a confirmação conta com isso.
     dispatch({ type: "releasePlaces" });
-    if (savingToClose || sync.pending + sync.failed === 0) return;
+    if (savingToClose || (sync.pending === 0 && !needsReading(state))) return;
     setSavingToClose(true);
     await rollStore.idle(sessionId);
-    const hasFailed = () => rollSync(rollStore.getState(sessionId) ?? initial).failed > 0;
-    if (hasFailed() && (await readNow()) === "shown" && !live.current.locked) {
+    const unclear = () => needsReading(rollStore.getState(sessionId) ?? initial);
+    if (unclear() && (await readNow()) === "shown" && !live.current.locked) {
       const roll = rollStore.getState(sessionId) ?? initial;
       submit(
         rowsToResend(roll, true).flatMap((row) => retryEntry(row) ?? []),

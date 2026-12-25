@@ -319,8 +319,8 @@ export type RollEvent =
   | ({ type: "restore"; groups: RollGroupsInput } & SnapshotInfo)
   /**
    * A página recarregou: as marcações que a aba guardou sem confirmação voltam às linhas como falha
-   * sem resposta, já comparadas com o retrato da página. As que ninguém mudou saem em seguida
-   * (rowsToResend).
+   * sem resposta, já comparadas com o retrato da página. As que ninguém mudou saem depois da primeira
+   * leitura (rowsToResend), e com a internet boa isso leva um instante: o aviso espera a lista parar.
    */
   | { type: "recover"; entries: readonly OutboxEntry[] }
   /** Passou do prazo do envio sozinho (QUEUE_MAX_AGE_MS): estas marcações esperam a pessoa. */
@@ -419,6 +419,16 @@ function toRow(student: RollStudent, group: RollGroupName): RollRow {
  */
 export function isUnsure(row: RollRow): boolean {
   return row.unsureAfter !== null;
+}
+
+/**
+ * A tela não sabe o que o banco tem de algum aluno: a marcação dele falhou, ou foi aceita numa resposta que
+ * não diz se ela valeu (ambiguous). Só uma leitura resolve.
+ */
+export function needsReading(state: RollState): boolean {
+  return Object.values(state.rows).some(
+    (row) => row.sync === "failed" || (row.sync !== "pending" && isUnsure(row)),
+  );
 }
 
 /**
@@ -1237,7 +1247,7 @@ function restore(state: RollState, groups: RollGroupsInput, snapshot: SnapshotIn
 
 /**
  * A página recarregou com marcações sem confirmação guardadas na aba (o evento "recover"). O leitor
- * de tela ouve só as que ficam esperando a pessoa: as outras saem em seguida.
+ * de tela ouve só as que ficam esperando a pessoa: as outras saem depois da primeira leitura.
  */
 function recover(state: RollState, entries: readonly OutboxEntry[]): RollState {
   const rows = { ...state.rows };
@@ -1251,7 +1261,7 @@ function recover(state: RollState, entries: readonly OutboxEntry[]): RollState {
       latest: entry.request,
       shown: row.saved,
       sync: "failed",
-      failure: { ...failure, system },
+      failure: { ...failure, system, waits: true },
     };
   }
   const next = { ...state, rows };

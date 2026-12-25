@@ -12,6 +12,7 @@ import { MinorBadge, NoMarkBadge, RollPill } from "@/components/classes/roll-bad
 import {
   failureMayBeSaved,
   failureTitle,
+  isUnsure,
   noticeIsOver,
   noticeOf,
   noticeWaits,
@@ -131,10 +132,10 @@ function MarkButton({
  * Andamento da gravação da linha: "Salvando…" e depois "Salvo" (some sozinho). O espaço é fixo e
  * fica sempre reservado, vazio quando não há nada a mostrar: as linhas não mudam de altura nem de
  * quebra no meio dos toques rápidos. "Conferir": a marcação falhou, e o aviso com o motivo ainda espera a
- * lista parar.
+ * lista parar. Nunca "Salvo" com a linha em dúvida: a tela ainda está lendo o que o banco tem.
  */
 function SyncIndicator({ row }: { row: RollRow }) {
-  const pending = row.sync === "pending";
+  const pending = row.sync === "pending" || (row.sync === "saved" && isUnsure(row));
   const failed = row.sync === "failed" && noticeWaits(row);
   return (
     <span

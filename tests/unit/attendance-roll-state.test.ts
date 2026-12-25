@@ -29,6 +29,7 @@ import {
   markAllDoneText,
   type MarkEntry,
   markTapAction,
+  needsReading,
   needsTabClock,
   NETWORK_ERROR,
   noticeIsOver,
@@ -1954,6 +1955,22 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     expect(system(one, { [ana.studentId]: 12 })).toBe("same");
     // Sem o relógio (a página recarregada), ela pode sair: se tinha chegado, o banco a ignora.
     expect(system(one)).toBe("same");
+  });
+
+  it("a tela precisa ler o banco com marcação parada, e também com a aceita numa resposta que não diz se valeu", () => {
+    const start = initRollState(groups(), { renderedAt: T });
+    expect(needsReading(start)).toBe(false);
+    expect(needsReading(parked(ana, "absent"))).toBe(true);
+    const entries = [{ ...entry(ana, "absent", 1), seq: 40, resend: true }];
+    const sending = run(start, { type: "request", request: 1, entries });
+    expect(needsReading(sending)).toBe(false);
+    const answer = (saved: number) =>
+      run(sending, { type: "resolve", entries, result: { ok: true, saved, at: T + 1 } });
+    expect(needsReading(answer(1))).toBe(false);
+    // Aceita, mas o banco pode tê-la ignorado: a primeira tinha chegado, e alguém mudou o aluno depois.
+    const doubtful = run(answer(0), { type: "settleSaved" });
+    expect(needsReading(doubtful)).toBe(true);
+    expect(needsReading(run(doubtful, read({}, { renderedAt: T + 2 })))).toBe(false);
   });
 
   it("a leitura pede o relógio da aba enquanto há marcação sem resposta", () => {

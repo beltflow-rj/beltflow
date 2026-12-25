@@ -144,7 +144,7 @@ export async function fetchRollSnapshot(
   return body.userId === userId ? body : "other_account";
 }
 
-/** As marcações paradas na tela. */
+/** As marcações paradas na tela, e as que ela ainda não sabe se valeram (needsReading). */
 export type ParkedMarks = {
   /** Há alguma? */
   waiting: () => boolean;

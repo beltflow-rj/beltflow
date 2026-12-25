@@ -1331,8 +1331,6 @@ export class World {
       closed: snap.closed,
       canSend: snap.props.canEdit,
       changedAt: snap.changedAt,
-      // Só o documento que acabou de abrir manda com o retrato da página: por um link, ela lê antes.
-      fresh: how === "recarregar",
       send: this.makeSend(),
     });
     this.aloneAt = null;

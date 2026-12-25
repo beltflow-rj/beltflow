@@ -127,6 +127,26 @@ describe("linha em dúvida: nada parece salvo quando não se sabe (ux-UX-R1-DUVI
     expect(button(html, "absent")).toContain("border-dashed");
   });
 
+  it("aceita numa resposta que não diz se valeu: nunca 'Salvo' antes de a leitura dizer", () => {
+    const again = { ...entry("absent", 2), seq: 7, resend: true };
+    const said = (saved: number) =>
+      renderRow(
+        run(
+          initRollState(
+            { main: [carla], onLeave: [], dropIns: [], others: [] },
+            { renderedAt: 1_000 },
+          ),
+          tap("absent", 2),
+          { type: "resolve", entries: [again], result: { ok: true, saved, at: 2_000 } },
+        ),
+      );
+    expect(said(1)).toContain("Salvo");
+    // Antes: a linha dizia "Salvo", e o banco, que tinha ignorado a repetida, estava vazio.
+    expect(said(0)).not.toContain("Salvo");
+    expect(said(0)).toContain("Salvando…");
+    expect(button(said(0), "absent")).toContain("border-dashed");
+  });
+
   it("sem falha, a descrição dos botões é só o nome e a matrícula", () => {
     const html = renderRow(initRollState({ main: [carla], onLeave: [], dropIns: [], others: [] }));
     expect(button(html, "present")).toMatch(
