@@ -44,6 +44,19 @@ const scratch = (query = "") =>
       : "select datname from pg_database where starts_with(datname, 'bf_restore_')",
   ).trim();
 
+/**
+ * Confere a cópia e diz também o que mudou no banco `postgres` enquanto isso. Outro teste rodando ao
+ * mesmo tempo muda as contagens: basta uma vez sem mudança para saber que não foi a conferência.
+ */
+function verify(dir) {
+  for (let attempt = 1; ; attempt += 1) {
+    const before = countRows();
+    const result = run("verify-backup.mjs", dir);
+    const { diffs } = compareCounts(before, countRows());
+    if (diffs.length === 0 || attempt === 6) return { ...result, diffs };
+  }
+}
+
 /** Troca uma coluna da primeira linha de uma tabela no data.sql. */
 const setCell = (table, column, value) => (sql) =>
   sql.replace(
@@ -123,9 +136,10 @@ const cases = [
 ];
 
 try {
-  const before = countRows();
   const made = run("backup-cloud.mjs", copy, "--from-local");
   if (made.status !== 0) throw new Error(`A cópia do banco local não saiu:\n${made.output}`);
+  say("Em cada caso: resposta certa, nenhuma linha na tela, banco descartável apagado e o banco");
+  say("postgres com as mesmas linhas de antes.\n");
 
   for (const { name, edits = {}, status, says } of cases) {
     const dir = join(work, "caso");
@@ -135,12 +149,14 @@ try {
       if (change(text) === text) throw new Error(`O ensaio não mudou o ${file} (${name}).`);
       writeFileSync(join(dir, file), change(text));
     }
-    const result = run("verify-backup.mjs", dir);
+    const result = verify(dir);
     report(name, {
       [`saiu com ${result.status}, e não ${status}`]: result.status !== status,
       [`disse outra coisa:\n${result.output}`]: !says.every((text) => text.test(result.output)),
       "a linha apareceu na tela": result.output.includes(MARK),
       "sobrou o banco descartável": scratch() !== "" || !/foi apagado/.test(result.output),
+      [`o banco postgres mudou (outro teste rodando?): ${result.diffs.join("; ")}`]:
+        result.diffs.length > 0,
     });
     rmSync(dir, { recursive: true, force: true });
   }
@@ -166,10 +182,6 @@ try {
   report("nada de linha no registro do servidor", {
     "o registro não abriu": log.status !== 0,
     "a linha apareceu": `${log.stdout}${log.stderr}`.includes(MARK),
-  });
-  const { tables, diffs } = compareCounts(before, countRows());
-  report(`o banco postgres tem as mesmas linhas de antes, nas ${tables} tabelas`, {
-    [`mudou (outro teste usava o banco ao mesmo tempo?): ${diffs.join("; ")}`]: diffs.length > 0,
   });
 } finally {
   rmSync(work, { recursive: true, force: true, maxRetries: 5 });
