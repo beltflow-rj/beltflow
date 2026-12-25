@@ -78,6 +78,7 @@ import {
 import { differentPriceRows, type ImportLinks, linkNames } from "@/lib/import/links";
 import {
   degreeWarning,
+  finalDot,
   IMPORT_FIELD_KEYS,
   IMPORT_FIELDS,
   IMPORT_FIELD_LABELS,
@@ -778,7 +779,7 @@ function RowWarning({ children, ...props }: Omit<ComponentProps<"span">, "classN
   );
 }
 
-const PHONE_TEXT = /((?:\+55 )?\(\d{2}\) \d{4,5}-\d{4})/;
+const PHONE_TEXT = /((?:\+55 )?(?:\(\d{2}\) ?)?\d{4,5}-\d{4})/;
 
 /** O texto com cada telefone inteiro numa linha: é aqui que a pessoa compara o que fica com o que não entra. */
 function WholePhones({ children }: { children: string }) {
@@ -868,7 +869,11 @@ function RowDetails({
       ) : null}
       {completed ? null : (
         <span className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">
-          {details.phone ? <Detail label="Telefone">{details.phone}</Detail> : null}
+          {details.phone ? (
+            <Detail label="Telefone">
+              <WholePhones>{details.phone}</WholePhones>
+            </Detail>
+          ) : null}
           {details.email ? <Detail label="E-mail">{details.email}</Detail> : null}
           {details.enrolledOn || entering ? (
             <Detail label="Matrícula">{details.enrolledOn ?? "hoje"}</Detail>
@@ -1068,10 +1073,12 @@ function UnusedColumnsNotice({ data }: { data: ImportPreviewData }) {
   if (data.unused.length === 0) return null;
   const listed = data.unused.slice(0, 12);
   if (data.unused.length > listed.length) listed.push(`mais ${data.unused.length - listed.length}`);
+  const columns = listText(listed);
   return (
     <ImportNote data-import-unused-columns>
       O BeltFlow não usou {data.unused.length === 1 ? "a coluna" : "as colunas"}{" "}
-      <span className="font-bold">{listText(listed)}</span>.
+      <span className="font-bold">{columns}</span>
+      {finalDot(columns)}
       {data.links?.plansForOwner
         ? " Só o dono liga alunos a planos: ele pode enviar esta mesma planilha depois."
         : data.mapping.due_day !== null && data.plansFrom === null

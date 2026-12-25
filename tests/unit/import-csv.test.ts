@@ -86,6 +86,18 @@ describe("parseCsv", () => {
     ]);
   });
 
+  it("ignora também a linha só com traços, e o número de cada linha continua o do Excel", () => {
+    const table = parseCsv("-----;---\nNome;Data\n--;—\nAna;-\n–;\nBia;x\n");
+    expect(table.headers).toEqual(["Nome", "Data"]);
+    // Ao lado de um dado, o traço fica na célula: quem diz que ela é vazia é cada coluna.
+    expect(table.rows).toEqual([
+      ["Ana", "-"],
+      ["Bia", "x"],
+    ]);
+    expect(table.lines).toEqual([4, 6]);
+    expect(keyOf(() => parseCsv("Nome;Data\n-;-\n"))).toBe("import_empty");
+  });
+
   it("sem linha de dados: import_empty", () => {
     expect(keyOf(() => parseCsv("Nome;Data\n"))).toBe("import_empty");
     expect(keyOf(() => parseCsv(""))).toBe("import_empty");

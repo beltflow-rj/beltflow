@@ -415,6 +415,13 @@ describe("colunas que o BeltFlow não usou", () => {
     );
   });
 
+  it("a coluna que termina em ponto não ganha outro", () => {
+    expect(notice({ unused: ["VENCTO", "ZAP RESP."] })).toBe(
+      "O BeltFlow não usou as colunas VENCTO e ZAP RESP. Se faltou alguma coisa, toque em Ligar as colunas.",
+    );
+    expect(notice({ unused: ["ZAP RESP.", "VENCTO"] })).toContain("ZAP RESP. e VENCTO . Se");
+  });
+
   it("diz por que o vencimento e o plano sobraram", () => {
     const data = previewOf("Aluno;Nasc.;Vencimento\nAna;10/05/1990;10\n", [["create"]]);
     expect(notice({ ...data, unused: ["Vencimento"] })).toContain(

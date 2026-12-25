@@ -1,6 +1,6 @@
 import { translateDbError } from "@/lib/errors";
 import { toCsv } from "@/lib/export/csv";
-import type { CsvTable } from "@/lib/import/csv";
+import { type CsvTable, isEmptyCell } from "@/lib/import/csv";
 import {
   BELT_LABELS,
   BELTS,
@@ -9,6 +9,7 @@ import {
   formatPhoneBR,
   type GuardianRelationship,
   isMinor,
+  onlyDigits,
   phoneDigits,
   RELATIONSHIP_LABELS,
   STUDENT_STATUS_LABELS,
@@ -406,8 +407,8 @@ export function duplicatedColumns(mapping: ColumnMapping): number[] {
 
 /**
  * As colunas da planilha que a importação não aproveita, pelo nome, para a prévia dizer antes de
- * gravar. Coluna sem nada escrito não conta. `ignored`: campos com coluna ligada que não valem nesta
- * importação (o vencimento sem plano, por exemplo).
+ * gravar. Coluna sem nada escrito, ou só com traços, não conta. `ignored`: campos com coluna ligada que
+ * não valem nesta importação (o vencimento sem plano, por exemplo).
  */
 export function unusedColumns(
   table: Pick<CsvTable, "headers" | "rows">,
@@ -419,8 +420,7 @@ export function unusedColumns(
   );
   const labels = table.headers.map(normalizeLabel);
   return table.headers.flatMap((header, index) => {
-    if (used.has(index) || table.rows.every((cells) => (cells[index] ?? "").trim() === ""))
-      return [];
+    if (used.has(index) || table.rows.every((cells) => isEmptyCell(cells[index] ?? ""))) return [];
     const name = oneLine(header).slice(0, 60);
     if (name === "") return [`Coluna ${index + 1}`];
     const repeated = labels.some((label, other) => other !== index && label === labels[index]);
@@ -570,21 +570,36 @@ export function normalizeImportDueDay(value: string): number | string | null {
   return isCalendarDay(date) ? Number(date.slice(8)) : text;
 }
 
+/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o 55, ou o "+" de outro país. */
+const PHONE = /^\+?\d{10,13}$/;
 /** Letra entre dígitos: "(21) 3333-4444 ramal 2". Em "WhatsApp: (21) 99999-0001 Ana", o número está inteiro. */
 const LETTER_BETWEEN_DIGITS = /\d[^\d\p{L}]*\p{L}\D*\d/u;
+/** Cada número inteiro da célula: oito dígitos ou mais, sem letra, barra nem vírgula no meio. */
+const WHOLE_NUMBERS = /\d(?:[^\d\p{L}/|,;\n]*\d){7,}/gu;
+
+/**
+ * Dois telefones na mesma célula: "(21) 99999-0001 / (21) 3333-0001", "... ou ..." ou só com um espaço. Em
+ * "(21) 3333-4444/45" o número é um só. Um número não passa de 15 dígitos, nem com "00 55" na frente.
+ */
+function hasManyPhones(value: string): boolean {
+  const numbers = value.match(WHOLE_NUMBERS) ?? [];
+  return numbers.length > 1 || numbers.some((number) => onlyDigits(number).length > 15);
+}
+
 /** A discagem de longa distância no começo, "(0xx21)": os xis não são um ramal. */
 const LONG_DISTANCE = /^(\D*)0\s*xx/i;
 
 /**
- * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
- * veio. Com letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria. O "+"
- * de outro país fica (o banco o tira ao gravar): sem ele, pareceria um número daqui com dígito a mais.
+ * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). O que o banco não aceita como um
+ * número segue como veio: juntos, os dígitos de dois telefones mostrariam um que não está na planilha. Com
+ * letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria. O "+" de outro país
+ * fica (o banco o tira ao gravar): sem ele, pareceria um número daqui com dígito a mais.
  */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
   const number = text.replace(LONG_DISTANCE, "$1");
   const digits = phoneDigits(number);
-  if (digits === "" || LETTER_BETWEEN_DIGITS.test(number)) return text;
+  if (!PHONE.test(digits) || LETTER_BETWEEN_DIGITS.test(number)) return text;
   return /^\D*\+/.test(number) && !digits.startsWith("55") ? `+${digits}` : digits;
 }
 
@@ -620,6 +635,24 @@ const NORMALIZERS: Record<ImportFieldKey, (value: string) => string | number | n
   due_day: normalizeImportDueDay,
 };
 
+/** Onde se escreve "não tem" no lugar do dado: o contato e tudo do responsável. */
+const ABSENT_COLUMNS: ReadonlySet<ImportFieldKey> = new Set([
+  "email",
+  "phone",
+  "guardian_full_name",
+  "guardian_email",
+  "guardian_phone",
+  "guardian_relationship",
+] satisfies ImportFieldKey[]);
+/** "x", "n/a", "nenhum", "sem", "não tem", "sem e-mail", "não possui responsável". */
+const ABSENT = new RegExp(
+  `^(x+|n ?a|(nenhum|sem|nao (tem|ha|possui|se aplica))( (responsavel|${[...EMAIL_WORDS, ...PHONE_WORDS].join("|")}))?)$`,
+);
+
+/** A célula não diz nada deste campo? Um traço ou um "não tem" preenche a célula, e não é um dado errado. */
+const saysNothing = (key: ImportFieldKey, cell: string) =>
+  isEmptyCell(cell) || (ABSENT_COLUMNS.has(key) && ABSENT.test(normalizeLabel(cell)));
+
 /** As linhas da planilha normalizadas, na ordem do arquivo. */
 export function buildImportRows(table: Pick<CsvTable, "rows">, mapping: ColumnMapping): SheetRow[] {
   return table.rows.map((cells) => {
@@ -628,7 +661,7 @@ export function buildImportRows(table: Pick<CsvTable, "rows">, mapping: ColumnMa
       const index = mapping[key];
       if (index === null) continue;
       const raw = cells[index] ?? "";
-      if (raw.trim() === "") continue;
+      if (saysNothing(key, raw)) continue;
       const value = NORMALIZERS[key](raw);
       if (value !== null && value !== "") row[key] = value;
     }
@@ -986,8 +1019,6 @@ export function importGains(
 
 // ---------------------------------------------------------------------------- problemas da linha
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o 55, ou o "+" de outro país. */
-const PHONE = /^\+?\d{10,13}$/;
 /** O daqui: o DDD e oito dígitos, com o 9 antes deles no celular. */
 const BRAZIL_PHONE = /^(55)?\d{2}9?\d{8}$/;
 
@@ -998,7 +1029,9 @@ const BRAZIL_PHONE = /^(55)?\d{2}9?\d{8}$/;
 export const isOddPhone = (phone: string): boolean =>
   /^\d{10,13}$/.test(phone) && !BRAZIL_PHONE.test(phone);
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** O e-mail que o banco aceita (private.import_email_ok). */
+const isEmail = (value: string) =>
+  value.length <= 254 && /^[a-z0-9_'+.-]+@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(squish(value));
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));
 
@@ -1012,6 +1045,17 @@ export function listText(parts: readonly string[]): string {
   return parts.length < 2
     ? parts.join("")
     : `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}`;
+}
+
+/** O ponto depois de um texto da planilha: o que já termina em um ("ZAP RESP.", "Ana Souza Jr.") não ganha outro. */
+export const finalDot = (text: string) => (text.endsWith(".") ? "" : ".");
+
+/** O que há de errado num telefone, sem dizer o que a célula já cumpre. */
+function phoneMessage(phone: string, whose: "" | " do responsável"): string {
+  if (hasManyPhones(phone)) return `Telefone${whose} com mais de um número: deixe um só, com DDD.`;
+  if (LETTER_BETWEEN_DIGITS.test(phone))
+    return `Telefone${whose} com ramal ou texto junto: deixe só o número, com DDD.`;
+  return `Telefone${whose} inválido: informe com DDD (10 ou 11 dígitos).`;
 }
 
 /**
@@ -1038,16 +1082,11 @@ export function importRowProblems(row: ImportRow, today: string | null = null): 
       message: translateDbError({ message: "import_birth_date_invalid" }),
     });
   const email = text(row.email);
-  if (email !== "" && !EMAIL.test(email))
+  if (email !== "" && !isEmail(email))
     problems.push({ key: "import_email_invalid", message: "E-mail do aluno inválido." });
   const phone = text(row.phone);
   if (phone !== "" && !PHONE.test(phone))
-    problems.push({
-      key: "import_phone_invalid",
-      message: LETTER_BETWEEN_DIGITS.test(phone)
-        ? "Telefone com ramal ou texto junto: deixe só o número, com DDD."
-        : translateDbError({ message: "import_phone_invalid" }),
-    });
+    problems.push({ key: "import_phone_invalid", message: phoneMessage(phone, "") });
   const enrolled = text(row.enrolled_on);
   const beforeBirth = ISO_DAY.test(birth) && enrolled < birth;
   const inFuture = today !== null && enrolled > today;
@@ -1121,25 +1160,23 @@ function guardianProblems(row: ImportRow): RowProblem[] {
   if (name === "" && email === "" && phone === "" && relationship === "") return [];
   const messages: string[] = [];
   if (name === "") messages.push("Falta o nome do responsável.");
+  else if (name.length < 2 || name.length > 120)
+    messages.push("Nome do responsável inválido: informe o nome completo, com até 120 caracteres.");
   if (email === "" && phone === "") messages.push("Falta o telefone ou o e-mail do responsável.");
   if (relationship !== "" && !RELATIONSHIP_CODES.has(relationship))
     messages.push(
       "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
     );
-  if (email !== "" && !EMAIL.test(email)) messages.push("E-mail do responsável inválido.");
-  if (phone !== "" && !PHONE.test(phone))
-    messages.push(
-      LETTER_BETWEEN_DIGITS.test(phone)
-        ? "Telefone do responsável com ramal ou texto junto: deixe só o número, com DDD."
-        : "Telefone do responsável inválido: informe com DDD (10 ou 11 dígitos).",
-    );
+  if (email !== "" && !isEmail(email)) messages.push("E-mail do responsável inválido.");
+  if (phone !== "" && !PHONE.test(phone)) messages.push(phoneMessage(phone, " do responsável"));
   return messages.map((message) => ({ key: "import_guardian_invalid", message }));
 }
 
 /**
- * As mensagens de erro de uma linha: a do banco primeiro (quando um campo veio vazio, "Falta...", e
- * quando o telefone veio com ramal, a frase que diz isso, no lugar dela) e depois os outros problemas
- * que a linha tem, sem repetir o mesmo assunto. `today`: o de importRowProblems.
+ * As mensagens de erro de uma linha: a do banco primeiro e depois os outros problemas que a linha tem,
+ * sem repetir o mesmo assunto. A do banco serve para tudo de um assunto ("Dados do responsável
+ * incompletos ou inválidos..."): quando daqui se vê qual é o dado errado, vale a frase dele no lugar.
+ * `today`: o de importRowProblems.
  */
 export function importRowMessages(
   row: ImportRow,
@@ -1148,14 +1185,15 @@ export function importRowMessages(
 ): string[] {
   if (result.outcome !== "error") return [];
   const problems = importRowProblems(row, today);
-  const own = problems.filter((p) => p.key === result.errorKey);
-  const others = problems.filter((p) => p.key !== result.errorKey);
-  const messages = own.some((p) => /^Falta|com ramal/.test(p.message))
-    ? own.map((p) => p.message)
+  const own = problems.filter((p) => p.key === result.errorKey).map((p) => p.message);
+  const others = problems.filter((p) => p.key !== result.errorKey).map((p) => p.message);
+  const general = translateDbError({ message: result.errorKey ?? "" });
+  const messages = own.some((message) => message !== general)
+    ? own
     : result.errorMessage
       ? [result.errorMessage]
       : [];
-  return [...new Set([...messages, ...others.map((p) => p.message)])];
+  return [...new Set([...messages, ...others])];
 }
 
 // ---------------------------------------------------------------------------- o que a prévia mostra
