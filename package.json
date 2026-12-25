@@ -24,6 +24,7 @@
     "cloud:preflight": "node scripts/cloud-preflight.mjs --",
     "cloud:smoke": "node scripts/smoke-cloud.mjs",
     "cloud:backup": "node scripts/backup-cloud.mjs",
+    "cloud:weekly": "node scripts/cloud-weekly.mjs",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

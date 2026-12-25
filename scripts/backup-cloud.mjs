@@ -43,6 +43,8 @@ import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
 
 const args = process.argv.slice(2);
 const fromLocal = args.includes("--from-local");
+// Chamado pelo scripts/cloud-weekly.mjs, que sai da conta e confere a cópia ele mesmo.
+const weekly = args.includes("--weekly");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const home = privateFolder();
 const dir = resolve(args.find((a) => !a.startsWith("--")) ?? join(home, `cloud-${stamp}`));
@@ -184,8 +186,10 @@ try {
   say(
     `Pronto: ${Object.keys(counts).length} tabelas com dados, ${rows} linhas, ${size} MB. Migration: ${last}.`,
   );
-  if (!fromLocal) say(`Projeto copiado: ${projectRef}. Confira que é o beltflow-prod.`);
-  if (!process.exitCode) {
+  if (!fromLocal && !weekly) {
+    say(`Projeto copiado: ${projectRef}. Confira que é o beltflow-prod.`);
+  }
+  if (!process.exitCode && !weekly) {
     say(`Para provar que ela se restaura: node scripts/verify-backup.mjs "${dir}"`);
   }
 } catch (error) {
@@ -194,6 +198,6 @@ try {
   if (discard()) console.error("O que já estava gravado foi apagado. Rode de novo.");
   else console.error(`Não consegui apagar o que já estava gravado. Apague você: ${remove}`);
 }
-if (!fromLocal) {
+if (!fromLocal && !weekly) {
   say("Feche o acesso ao banco agora: npx supabase unlink e npx supabase logout --yes");
 }
