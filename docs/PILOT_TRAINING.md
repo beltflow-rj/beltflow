@@ -62,6 +62,6 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 
 ## Acompanhamento
 - Conversa semanal com o mestre; ler as mensagens em **Plataforma → Mensagens** antes de cada conversa.
-- Na primeira semana, conferir com ele os avisos "Sem treinar": os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
+- Na primeira semana, conferir com ele os avisos "Sem treinar" (depois de **Sim, mandei**, o aviso sai da lista e volta em 3 dias se nada mudar): os prazos (7 e 15 dias) se ajustam em Ações → Prazos e mensagens. O aviso só abre para quem perdeu aula, e a aula só conta quando alguém abre a chamada dela.
 - Bugs que impedem o uso vêm antes de qualquer recurso novo.
 - Comparar os números com os de antes no fim do piloto, sem atribuir à BeltFlow o que ela não causou.

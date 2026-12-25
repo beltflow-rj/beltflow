@@ -827,6 +827,17 @@ Escolhas de detalhe do contrato, tomadas sem ele; **a confirmar**:
 | P7 | Sem resposta do servidor, as duas telas param e só deixam repetir o **mesmo** envio | Trocar o nome ou desmarcar um aluno nessa hora criava outro cadastro, ou escondia um pagamento que já tinha entrado |
 | P8 | Refazer o cadastro para trocar o desconto ou o responsável não muda a ficha que já existe, e ela diz isso e onde mudar | Trocar sozinho passaria por cima do que alguém já conferiu |
 
+## Sprint 18 — O primeiro mês sem atrito (25/12/2026, tomadas com a permissão geral do fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| S1 | O aviso respondido descansa **3 dias**, também quando ninguém atendeu, e nunca encurta um prazo maior que alguém escolheu. Muda a Sprint 08 | Os já respondidos ficavam na lista, misturados aos novos |
+| S2 | De 30 minutos antes até o fim da aula, a chamada fica na frente do aviso na Visão geral. O professor vê as turmas dele; a de outro nunca toma a frente. Muda a ordem aprovada na Sprint 08 | Na hora do treino, o botão da chamada ficava fora da primeira tela |
+| S3 | O convite do portal vale **30 dias** (eram 7, da Sprint 07). O da equipe e o do dono continuam em 7. Convite já criado não ganha prazo | Os convites saem na mesma semana e venciam juntos. Risco aceito: o link fica aberto por mais tempo, mas funciona uma vez, e só para o e-mail confirmado do cadastro |
+| S6 | A cópia da semana só apaga pasta que o `cloud:backup` criou, com "sim" digitado, e só se outra mais nova, do mesmo projeto, passou e continua inteira. A pergunta vem na sexta anterior ao vencimento | Nunca ficar sem uma cópia boa, nem passar dos 30 dias num domingo |
+| S7 | Com o BitLocker desligado, o `cloud:weekly` não copia a produção | A cópia tem dados reais de alunos. **Custo:** ele precisa estar ligado antes de 05/02 |
+| S8 | O `cloud:weekly` sai da conta do Supabase mesmo que ela já estivesse aberta, e só acredita quando a saída deu certo e o programa responde que não há login | Enquanto o login existe, qualquer programa do computador alcança o banco |
+| S9 | **Para completar** conta aluno Ativo sem turma ou sem plano. Turma arquivada não conta como turma, e bolsa conta como plano. O administrador só vê os sem turma | Quem o professor matriculava ficava sem plano até alguém abrir o Financeiro |
+
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|

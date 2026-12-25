@@ -1,5 +1,17 @@
 # Changelog
 
+## Não lançado — Sprint 18: o primeiro mês sem atrito
+> 25/12/2026. Relatório: `docs/sprints/SPRINT_18.md`. Migration `20270101002100`.
+### Adicionado
+- **Alunos para completar,** na Visão geral, e o filtro **Para completar** em Alunos.
+- **`npm run cloud:weekly`:** a cópia de segurança da semana num comando só. `-- --dev` ensaia com o banco de teste.
+### Mudou
+- **Aviso respondido** vai sozinho para **Lembrar depois** por 3 dias.
+- **Na hora da aula,** a Visão geral abre a chamada, e o aviso fica no link ao lado.
+- **O convite do portal vale 30 dias.** O da equipe continua em 7.
+### Corrigido
+- **Cópia da nuvem interrompida** não deixa mais um programa lendo o banco no Docker.
+
 ## Não lançado — Sprint 17: da matrícula ao pagamento
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_17.md`. Sem migration.
 ### Adicionado

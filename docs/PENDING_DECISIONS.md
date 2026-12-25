@@ -43,6 +43,11 @@
 | 41 | **Com a conta de outra pessoa no aparelho, a chamada não fecha, nem cancela, nem reabre:** a tela mostra Entrar de novo (G14) | Ela fechava com faltas erradas, em nome de quem não a fez |
 | 42 | **Planilha com aspas abertas é recusada,** com a linha e a coluna (G15) | Alunos sumiam da prévia sem aviso |
 | 43 | **Sem resposta do servidor, só dá para repetir o mesmo envio,** no aluno novo e nos vários pagamentos. E refazer um cadastro não troca o desconto nem o responsável da ficha que já existe: ela diz onde mudar (P7 e P8) | Evita aluno em dobro e pagamento que entrou sem ninguém saber |
+| 44 | **Aviso respondido sai da lista por 3 dias** e volta se nada mudar (S1) | Os já respondidos se misturavam aos novos |
+| 45 | **Na hora da aula, a chamada fica na frente do aviso** na Visão geral, e o professor vê as turmas dele (S2) | O botão ficava fora da primeira tela |
+| 46 | **O convite do portal vale 30 dias,** e não 7. O da equipe continua em 7 (S3) | Venciam todos juntos, antes de a mãe abrir |
+| 47 | **A cópia da semana** só apaga com o seu "sim", não roda com o BitLocker desligado e sempre sai da conta (S6 a S8) | Protege os dados dos alunos e nunca deixa você sem uma cópia boa |
+| 48 | **Alunos para completar,** na Visão geral: quem está Ativo sem turma ou sem plano (S9) | Aluno treinava sem ser cobrado, ou era cobrado sem estar na chamada |
 
 ## Como os dados reais são cuidados
 
