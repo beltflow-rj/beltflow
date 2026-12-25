@@ -65,6 +65,11 @@ jobs:
         run: npx supabase db start
       - name: Apply migrations and synthetic seed
         run: npx supabase db reset
+      # Prova que a cópia da nuvem se confere sem deixar dado para trás e que a cortada não passa. O teste
+      # unitário não alcança: pede o Docker e um banco. Só com os dados fictícios do seed, e antes do
+      # pgTAP, que deixa os auxiliares dele no banco.
+      - name: Cloud copy rehearsal
+        run: node scripts/rehearse-backup.mjs
       - name: Run pgTAP tests
         run: npx supabase test db
       # Função que passou a ser aberta pela API sem ninguém notar aparece aqui, pelo nome.

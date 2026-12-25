@@ -28,6 +28,7 @@
 | Roteiro de exclusão a pedido | o passo 7 acha o nome com e sem acento e limpa as cópias (`scripts/verify-production-sql.mjs`) |
 
 - **Usado por agentes** como equipe e como família, no computador, no celular e no motor do Safari: 14 pontos achados, todos corrigidos e conferidos por um terceiro no app novo.
+- **Depois do merge:** a revisão dos testes achou oito regras sem prova; entraram mais 3 verificações do banco (136 no Mural), 6 sabotagens (70) e 3 testes de tela.
 - **Revisado duas vezes** por quem não escreveu. A segunda revisão achou, entre outros, que o passo 7 não ignorava acento e que "Tirar do mural" numa página velha tirava o recado que outra pessoa tinha acabado de mudar.
 
 ## Limites

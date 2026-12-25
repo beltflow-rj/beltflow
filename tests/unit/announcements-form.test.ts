@@ -44,26 +44,36 @@ function fields(values: Record<string, string>) {
   );
 }
 
-async function open(action: (prev: ActionState, data: FormData) => Promise<ActionState>) {
+async function open(
+  action: (prev: ActionState, data: FormData) => Promise<ActionState>,
+  seenAt?: string,
+) {
   const box = doc.createElement("div");
   doc.body.appendChild(box);
   root = createRoot(box);
-  await act(async () =>
-    root!.render(
-      createElement(AnnouncementForm, {
-        action,
-        defaults: BLANK,
-        classes: [{ id: KIDS, name: "Kids" }],
-        expiry: { min: "2026-12-24", max: "2027-03-24" },
-        published: { publishedAt: "2026-12-24T15:00:00Z", editedAt: null },
-        submitLabel: "Publicar recado",
-        pendingLabel: "Publicando…",
-        cancelHref: "/app/academia/announcements",
-      }),
-    ),
-  );
+  const show = (version?: string) =>
+    act(async () =>
+      root!.render(
+        createElement(AnnouncementForm, {
+          action,
+          defaults: BLANK,
+          seenAt: version,
+          classes: [{ id: KIDS, name: "Kids" }],
+          expiry: { min: "2026-12-24", max: "2027-03-24" },
+          published: { publishedAt: "2026-12-24T15:00:00Z", editedAt: null },
+          submitLabel: "Publicar recado",
+          pendingLabel: "Publicando…",
+          cancelHref: "/app/academia/announcements",
+        }),
+      ),
+    );
+  await show(seenAt);
   return {
+    /** A página se refaz embaixo do formulário aberto, com o recado noutra versão. */
+    show,
     text: () => box.textContent as string,
+    value: (name: string) =>
+      box.all().find((el: { name: string }) => el.name === name).value as string,
     send: () =>
       act(async () => startTransition(() => props(box.all().find(isForm)).action(new FormData()))),
   };
@@ -118,6 +128,15 @@ describe("escrever um recado", () => {
     await form.send();
     expect(form.text()).toContain("Treino às 8h");
     expect(form.text()).not.toContain("Treino às 7h");
+  });
+
+  it("a página se refez com o recado já mudado por outra pessoa: o formulário manda a versão que abriu", async () => {
+    fields(BLANK);
+    const form = await open(async (prev) => prev, "versão 1");
+    expect(form.value("seenAt")).toBe("versão 1");
+    // Os campos continuam os da abertura: com a versão nova, salvar apagaria a mudança da outra pessoa sem aviso.
+    await form.show("versão 2");
+    expect(form.value("seenAt")).toBe("versão 1");
   });
 });
 

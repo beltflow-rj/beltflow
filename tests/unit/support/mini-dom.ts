@@ -151,7 +151,9 @@ class E extends N {
       this.all().find((e) =>
         m[2] === undefined
           ? e.hasAttribute(m[1]!)
-          : (e.getAttribute(m[1]!) ?? (m[1] === "name" ? e.name : null)) === m[2],
+          : // O React grava `name` e `type` como propriedade; no navegador, elas viram atributo.
+            (e.getAttribute(m[1]!) ?? (m[1] === "name" || m[1] === "type" ? e[m[1]] : null)) ===
+            m[2],
       ) ?? null
     );
   }
@@ -182,6 +184,14 @@ class D extends N {
     const c = new T(this, s);
     c.nodeType = 8;
     return c;
+  }
+  listeners: [string, (event: object) => void][] = [];
+  override addEventListener(...[type, listener]: any[]) {
+    this.listeners.push([type, listener]);
+  }
+  /** Avisa só quem ouve o documento: aqui, focar e digitar não disparam nada sozinhos. */
+  emit(type: string) {
+    for (const [name, listener] of this.listeners) if (name === type) listener({});
   }
   getElementById(id: string) {
     return this.documentElement.all().find((e) => e.getAttribute("id") === id) ?? null;

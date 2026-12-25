@@ -3,7 +3,7 @@
 --   F. o limite de 20; G. o portal: quem vê o quê; H. o fuso da academia; I. tirar do mural; J. exportação;
 --   K. Histórico; L. academia suspensa.
 begin;
-select plan(133);
+select plan(136);
 
 select tests.create_user('11111111-1111-4111-8111-111111111111', 'mural.dono@beltflow.test');
 select tests.create_user('22222222-2222-4222-8222-222222222222', 'mural.dono.b@beltflow.test');
@@ -162,6 +162,8 @@ select lives_ok($$ insert into ids select 'da_b', public.save_announcement(pg_te
 reset role;
 select throws_ok($$ insert into public.announcement_classes values (pg_temp.b(), pg_temp.id('da_b'), pg_temp.class('1')) $$, '23503', null,
   'B9: a chave recusa a turma de outra academia, mesmo por fora da função');
+select throws_ok($$ insert into public.announcement_classes values (pg_temp.b(), pg_temp.id('todos'), pg_temp.class('5')) $$, '23503', null,
+  'B10: e o recado de outra academia');
 
 -- D. As regras de cada campo ----------------------------------------------------------------------
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
@@ -226,17 +228,22 @@ update public.classes set archived_at = null where id = pg_temp.class('2');
 select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
 select public.save_announcement(pg_temp.a(), pg_temp.id('adultos'), 'Exame de faixa', 'Dia 20.',
   array[pg_temp.class('1'), pg_temp.class('2')], pg_temp.today(), now());
--- Salvar sem mudar nada não é edição. Cada tentativa se desfaz sozinha.
+-- Salvar sem mudar nada não é edição nem versão nova: quem já estava com o recado aberto continua podendo salvar. A
+-- versão aberta é de uma hora atrás, como no E3. Cada tentativa se desfaz sozinha.
 insert into ids select 'kids', public.save_announcement(pg_temp.a(), null, 'Aulão', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('3')], pg_temp.today() + 3);
-create function pg_temp.is_edit(p_title text, p_body text, p_class_ids uuid[], p_days integer) returns boolean language plpgsql as $$
-declare v_edited boolean;
+reset role;
+update public.announcements set updated_at = now() - interval '1 hour' where id = pg_temp.id('kids');
+select tests.authenticate_as('11111111-1111-4111-8111-111111111111');
+create function pg_temp.is_edit(p_title text, p_body text, p_class_ids uuid[], p_days integer) returns boolean[] language plpgsql as $$
+declare v_edited boolean[];  -- marcou "Editado em", trocou a versão
 begin
-  perform public.save_announcement(pg_temp.a(), pg_temp.id('kids'), p_title, p_body, p_class_ids, pg_temp.today() + p_days, now());
-  select an.edited_at is not null into v_edited from public.announcements an where an.id = pg_temp.id('kids');
+  perform public.save_announcement(pg_temp.a(), pg_temp.id('kids'), p_title, p_body, p_class_ids, pg_temp.today() + p_days, now() - interval '1 hour');
+  select array[an.edited_at is not null, an.updated_at <> now() - interval '1 hour'] into v_edited
+    from public.announcements an where an.id = pg_temp.id('kids');
   raise exception using errcode = 'BF000', message = v_edited::text;
-exception when sqlstate 'BF000' then return sqlerrm::boolean;
+exception when sqlstate 'BF000' then return sqlerrm::boolean[];
 end $$;
-select is(pg_temp.is_edit(v.title, v.body, v.class_ids, v.days), v.edited, 'E8: ' || v.label) from (values
+select is(pg_temp.is_edit(v.title, v.body, v.class_ids, v.days), array[v.edited, v.edited], 'E8: ' || v.label) from (values
   ('Aulão', 'Às 18h.', array[pg_temp.class('3'), pg_temp.class('1')], 3, false, 'nada mudou, só a ordem das turmas'),
   (' Aulão ', E'Às 18h.\r\n', array[pg_temp.class('1'), pg_temp.class('3')], 3, false, 'só espaço nas pontas'),
   ('Aulão!', 'Às 18h.', array[pg_temp.class('1'), pg_temp.class('3')], 3, true, 'o título mudou'),
@@ -287,6 +294,12 @@ reset role;
 select is((select array_agg(x order by o) from (select unnest(proargnames[3:]) x, generate_series(1, 7) o from pg_proc
              where oid = 'public.portal_announcements(text, uuid)'::regprocedure) y),
   array['id', 'title', 'body', 'class_names', 'published_at', 'edited_at', 'expires_on'], 'G11: os campos são estes, sem autor');
+select tests.authenticate_as('70000000-0000-4000-8000-000000000001');
+select results_eq($$ select title, body, published_at, edited_at, expires_on from public.portal_announcements('mural-a', pg_temp.student('1')) $$,
+  $$ values ('Treino de competição', 'Às 7h.', now(), null::timestamptz, pg_temp.today() + 90),
+      ('Sábado não tem treino', E'Voltamos na segunda.\nBom descanso!', now() - interval '1 hour', null, pg_temp.today() + 7),
+      ('Exame de faixa', 'Dia 20.', now() - interval '2 days', now(), pg_temp.today()) $$, 'G12: com o texto e as datas de cada recado');
+reset role;
 
 -- H. O fuso da academia -------------------------------------------------------------------------------
 -- Pago Pago (UTC-11) e Kiritimati (UTC+14) nunca estão no mesmo dia: a qualquer hora, um dos dois difere do dia do servidor.
@@ -367,6 +380,9 @@ select set_eq($$ select (r ->> 'id')::uuid from exported, jsonb_array_elements(r
   $$ select id from public.announcements where academy_id = pg_temp.a() $$, 'J1: todos os da academia, com os vencidos e os tirados, e só eles');
 select is((select r -> 'class_names' from exported, jsonb_array_elements(rows) r where r ->> 'id' = pg_temp.id('adultos')::text),
   '["Adultos", "Kids"]'::jsonb, 'J2: com o nome das turmas');
+select results_eq($$ select r ->> 'title', (r ->> 'withdrawn_at')::timestamptz from exported, jsonb_array_elements(rows) r
+    where r ->> 'withdrawn_at' is not null order by 1 $$,
+  $$ values ('Sábado não tem treino', now() - interval '1 day'), ('Tirado', now()) $$, 'J3: e quando cada um foi tirado, só nos tirados');
 
 -- K. Histórico --------------------------------------------------------------------------------------
 select set_eq($$ select distinct private.audit_action_text(l.entity, l.action, l.old_data, l.new_data) from public.audit_logs l
