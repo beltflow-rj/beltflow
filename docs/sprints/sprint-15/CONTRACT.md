@@ -52,9 +52,11 @@
   - plano aberto: **Encerrar plano**, com o último dia até a véspera do mês a livrar;
   - plano que já tem último dia (o cartão não diz que ele está aberto): **Corrigir último dia**, em Planos anteriores, até a mesma véspera;
   - plano que começa no mês a livrar ou depois, sem nenhuma mensalidade que valha: **Anular ligação**, na ficha e no formulário, porque encerrar não tira o primeiro mês;
-  - mês passado que ninguém gerou ainda pode sair: a ficha diz isso, em vez de negar a cobrança, e dá mais uma saída, com o mês;
+  - mês passado que ninguém gerou ainda pode sair: a ficha diz isso, em vez de negar a cobrança, e dá mais uma saída, com o mês (com mais de um: `As mensalidades até novembro de 2026 ainda não saíram`);
+  - ligação antiga que nunca foi cobrada: **Anular ligação** dela, em Planos anteriores, também quando um mês depois já foi cobrado por outro plano;
+  - mês que nenhum botão tira da conta: dito como fato, `Se alguém gerar dezembro de 2026, cancele a mensalidade dele.` Gerada, a ficha manda cancelar, e o cartão mantém o nome em **Falta cancelar a mensalidade** (`toCancel`) até ela ser cancelada ou paga. A dívida de quem ainda treinava continua sendo dívida;
   - na ficha, o mês a livrar é o de hoje ou, se a mensalidade dele já saiu, o seguinte. Quando a de hoje ainda não saiu, ela dá as duas saídas, cada uma com o mês: não pagar nem este, ou pagar só este. A mensalidade que já saiu à frente se cancela antes (com ela, o botão nem aparece), e o mês é um link para ela; a que já foi paga fica, e o plano acaba com ela;
-  - numa troca, a conta olha todas as ligações: quem cobra o mês pode ser o plano de antes, inclusive quando o novo é bolsa. Aí são dois passos, na ordem em que os botões aparecem (`planSteps`);
+  - numa troca, a conta olha todas as ligações: quem cobra o mês pode ser o plano de antes, inclusive quando o novo é bolsa. Aí são dois passos, na ordem em que os botões aparecem (`planSteps`), e o cartão do Financeiro diz só `siga o aviso da ficha`;
   - anular quem parou de treinar nunca manda ligar de novo: a confirmação diz que ele fica sem plano e, quando voltar, é só ligar um.
 - **Ativos sem plano** continua à vista depois de gerar o mês e quando não há nada a gerar, também na forma curta do cartão.
 - A confirmação diz quantas e quanto: `Confirma a geração de 104 mensalidades de março de 2027, no total de R$ 15.600,00?` Em "Gerar de novo", o total é o das que saem ali, e a lista diz quem está afastado. O botão de confirmar traz a pergunta para o leitor de tela. Se a conta ou os vencimentos mudaram com a pergunta aberta, nada é gerado, e a tela se atualiza.

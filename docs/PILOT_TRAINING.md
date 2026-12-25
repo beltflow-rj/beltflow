@@ -49,7 +49,7 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 5. Fale com a BeltFlow.
 
 ## 3. Financeiro
-1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados** e os **Ativos sem plano**), registrar pagamento, pendências.
+1. Mensalidades: planos, gerar as do mês (antes de confirmar, o total, os **Afastados que serão cobrados** e os **Ativos sem plano**; depois, **Falta cancelar a mensalidade**, se aparecer), registrar pagamento, pendências.
 2. Plano ligado errado: "Anular ligação", enquanto não houver mensalidade valendo. Mensalidade errada: cancelar e gerar de novo.
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
