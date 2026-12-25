@@ -1,6 +1,11 @@
 import type { SentMark } from "@/components/classes/roll-store";
 import { rollPath } from "@/lib/classes/paths";
-import type { RecordAttendanceResult } from "@/lib/classes/results";
+import type {
+  CandidateSearchResult,
+  DropInCandidate,
+  RecordAttendanceResult,
+} from "@/lib/classes/results";
+import { translateDbError } from "@/lib/errors";
 
 // Caminho próprio das marcações da chamada no navegador (Route Handler
 // attendance/[sessionId]/marks/route.ts, o mesmo núcleo de recordAttendanceAction). As Server
@@ -55,4 +60,42 @@ export async function postMarks(
     signal,
   });
   return parseMarksResponse(await response.json());
+}
+
+/** Quanto tempo a busca de avulso espera a resposta antes de ser cortada. */
+export const SEARCH_TIMEOUT_MS = 10_000;
+
+/**
+ * Busca quem pode entrar como avulso, pelo caminho próprio (drop-ins/route.ts): com o Wi-Fi sem internet,
+ * ela é cortada em SEARCH_TIMEOUT_MS e não segura "Fechar chamada". `controller`: quem chama também pode
+ * cortá-la. Falha de rede, corte ou resposta fora do formato: rejeita.
+ */
+export async function searchDropIns(
+  slug: string,
+  sessionId: string,
+  query: string,
+  controller: AbortController,
+): Promise<CandidateSearchResult<DropInCandidate>> {
+  const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${rollPath(slug, sessionId)}/drop-ins`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+      credentials: "same-origin",
+      cache: "no-store",
+      // Sem sessão, a resposta manda para o login.
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (response.type === "opaqueredirect") {
+      return { ok: false, error: translateDbError({ message: "not_authenticated" }) };
+    }
+    const body = (await response.json()) as CandidateSearchResult<DropInCandidate> | null;
+    if (body?.ok === true && Array.isArray(body.students)) return body;
+    if (body?.ok === false && typeof body.error === "string") return body;
+    throw new Error("Resposta inválida.");
+  } finally {
+    clearTimeout(timer);
+  }
 }

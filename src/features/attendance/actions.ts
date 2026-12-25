@@ -274,10 +274,10 @@ export async function setSessionInstructorAction(
 }
 
 /**
- * Busca para "Incluir avulso": argumentos simples, chamada direto pelo componente da chamada.
- * Até 10 alunos que podem treinar, fora da lista da aula e ainda não marcados nela. Busca vazia
- * ou de uma letra devolve lista vazia. Para incluir, chame recordAttendanceAction com
- * status "present" (o banco marca como avulso).
+ * Busca para "Incluir avulso": argumentos simples. A chamada a faz pelo caminho próprio
+ * (attendance/[sessionId]/drop-ins/route.ts), que passa por aqui. Até 10 alunos que podem treinar,
+ * fora da lista da aula e ainda não marcados nela. Busca vazia ou de uma letra devolve lista vazia.
+ * Para incluir, chame recordAttendanceAction com status "present" (o banco marca como avulso).
  */
 export async function searchDropInCandidatesAction(
   slug: string,
