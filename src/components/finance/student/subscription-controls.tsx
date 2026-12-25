@@ -2,7 +2,7 @@
 
 import { CalendarX2, Repeat, Undo2, WalletCards } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -32,6 +32,8 @@ import type { ActionState } from "@/lib/forms";
 import { DISCOUNT_KINDS, FINANCE_LIMITS as L } from "@/lib/validations/finance";
 import { formatDateBR } from "@/lib/students/domain";
 
+import { useRefresh, useRefreshWhenClosed } from "../use-request-id";
+import { CloseButton } from "./inline-form";
 import { useAttemptAction } from "./use-attempt-action";
 import {
   endPlanForm,
@@ -109,25 +111,21 @@ export function SubscriptionControls({
     subscribeStudentAction.bind(null, slug, studentId),
     SUBSCRIPTION_FIELDS,
   );
-  const [endState, endAction] = useAttemptAction(
+  const [endState, endAction, endPending, endSent] = useAttemptAction(
     endSubscriptionAction.bind(null, slug, current?.id ?? ""),
     END_SUBSCRIPTION_FIELDS,
   );
-  const [voidState, voidAction] = useAttemptAction(
+  const [voidState, voidAction, voidPending, voidSent] = useAttemptAction(
     voidSubscriptionAction.bind(null, slug, current?.id ?? ""),
     REASON_FIELDS,
   );
   const states = { subscribe: subState, end: endState, void: voidState };
   // Aqui, e não dentro de cada formulário: ele remonta a cada resposta (key), e o erro novo já
   // nasceria visto, sem levar o foco (iria para o começo da página).
-  const subscribeFormRef = useRef<HTMLFormElement>(null);
   const formErrors = {
-    subscribe: useFormError(
-      subState,
-      () => subscribeFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null,
-    ),
-    end: useFormError(endState, () => document.getElementById(FIRST_FIELD.end)),
-    void: useFormError(voidState, () => document.getElementById(FIRST_FIELD.void)),
+    subscribe: useFormError(subState),
+    end: useFormError(endState),
+    void: useFormError(voidState),
   };
   // O formulário aberto e o número da resposta dele quando abriu: uma resposta de sucesso depois
   // disso fecha o formulário (sem estado extra) e a confirmação fica no lugar dele.
@@ -144,6 +142,11 @@ export function SubscriptionControls({
   const result = last?.status === "success" && last.attempt > opened.attempt ? last : null;
   const mode: Mode = result ? "idle" : opened.mode;
 
+  const refresh = useRefresh();
+  useRefreshWhenClosed(subState, mode === "subscribe");
+  useRefreshWhenClosed(endState, mode === "end");
+  useRefreshWhenClosed(voidState, mode === "void");
+
   // Deu certo: o botão de envio sumiu, então o foco vai para a confirmação.
   useEffect(() => {
     if (result) focusReply(resultRef.current);
@@ -154,11 +157,16 @@ export function SubscriptionControls({
     document.getElementById(FIRST_FIELD[next])?.focus();
   }
 
-  /** Cancelar ou voltar: o erro é dispensado e o foco vai para o botão que abriu o formulário. */
+  /**
+   * Cancelar ou voltar: o erro é dispensado e o foco vai para o botão que abriu o formulário. Depois
+   * de um erro, a ficha se atualiza, como em useInlineForm: sem resposta, o plano pode ter sido gravado.
+   */
   function close(from: Exclude<Mode, "idle">) {
-    formErrors[from].dismiss();
+    const { error, dismiss } = formErrors[from];
+    dismiss();
     flushSync(() => setOpened({ mode: "idle", attempt: 0 }));
     ({ subscribe: subscribeRef, end: endRef, void: voidRef })[from].current?.focus();
+    if (error) refresh();
   }
 
   return (
@@ -170,7 +178,6 @@ export function SubscriptionControls({
       {mode === "subscribe" ? (
         <SubscribeForm
           key={subState.attempt}
-          ref={subscribeFormRef}
           action={subAction}
           pending={subPending}
           sent={subSent}
@@ -187,6 +194,8 @@ export function SubscriptionControls({
         <EndForm
           key={endState.attempt}
           action={endAction}
+          pending={endPending}
+          sent={endSent}
           current={current}
           today={today}
           error={formErrors.end.error}
@@ -197,6 +206,8 @@ export function SubscriptionControls({
         <VoidSubscriptionForm
           state={voidState}
           action={voidAction}
+          pending={voidPending}
+          sent={voidSent}
           reasonId={FIRST_FIELD.void}
           label={`Anular ligação: ${current.planName}`}
           notice={current.voidNotice}
@@ -267,8 +278,15 @@ export function SubscriptionControls({
   );
 }
 
+type SendingProps = {
+  action: (formData: FormData) => void;
+  /** Há um envio deste formulário no ar. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
+};
+
 function SubscribeForm({
-  ref,
   action,
   pending,
   sent,
@@ -280,13 +298,7 @@ function SubscribeForm({
   error,
   message,
   onCancel,
-}: {
-  ref: Ref<HTMLFormElement>;
-  action: (formData: FormData) => void;
-  /** Há um envio deste formulário no ar, daqui ou de antes de fechar e abrir de novo. */
-  pending: boolean;
-  /** O que está no ar. */
-  sent: Record<string, string> | null;
+}: SendingProps & {
   current: CurrentPlan | null;
   lastEnded: LastEnded | null;
   plans: PlanOption[];
@@ -313,7 +325,6 @@ function SubscribeForm({
 
   return (
     <form
-      ref={ref}
       action={action}
       noValidate
       className="grid gap-4 rounded-lg border p-3"
@@ -466,9 +477,9 @@ function SubscribeForm({
         <SubmitButton pendingLabel="Salvando…" sending={pending}>
           {current ? "Salvar troca de plano" : "Ligar ao plano"}
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
+        <CloseButton pending={pending} onClick={onCancel}>
           Cancelar
-        </Button>
+        </CloseButton>
       </div>
     </form>
   );
@@ -476,13 +487,14 @@ function SubscribeForm({
 
 function EndForm({
   action,
+  pending,
+  sent,
   current,
   today,
   error,
   message,
   onCancel,
-}: {
-  action: (formData: FormData) => void;
+}: SendingProps & {
   current: CurrentPlan;
   today: string;
   error: ActionState<unknown> | null;
@@ -500,16 +512,18 @@ function EndForm({
       aria-label="Encerrar plano"
     >
       {message}
-      <Field
-        id={FIRST_FIELD.end}
-        name="endsOn"
-        type="date"
-        label="Último dia do plano"
-        min={earliest}
-        defaultValue={error?.values?.endsOn ?? suggested}
-        hint={hint}
-        errors={error?.fieldErrors?.endsOn}
-      />
+      <FormFields locked={pending} legend="Encerramento">
+        <Field
+          id={FIRST_FIELD.end}
+          name="endsOn"
+          type="date"
+          label="Último dia do plano"
+          min={earliest}
+          defaultValue={(sent ?? error?.values)?.endsOn ?? suggested}
+          hint={hint}
+          errors={error?.fieldErrors?.endsOn}
+        />
+      </FormFields>
       <p id={descriptionId} className="text-sm">
         {current.charges ? (
           <>
@@ -524,13 +538,14 @@ function EndForm({
         <SubmitButton
           variant="destructive"
           pendingLabel="Encerrando…"
+          sending={pending}
           aria-describedby={descriptionId}
         >
           Confirmar encerramento
         </SubmitButton>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
+        <CloseButton pending={pending} onClick={onCancel}>
           Cancelar
-        </Button>
+        </CloseButton>
       </div>
     </form>
   );

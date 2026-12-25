@@ -36,6 +36,7 @@ vi.mock("@/features/auth/actions", () => ({
   signInAction: reply,
 }));
 vi.mock("@/features/finance/actions", () => ({
+  correctSubscriptionEndAction: reply,
   endSubscriptionAction: reply,
   generateInvoicesAction: reply,
   recordPaymentAction: reply,
@@ -87,8 +88,11 @@ const { EnrollList } = await import("@/components/classes/enroll-list");
 const { RollInstructorForm } = await import("@/components/classes/roll-instructor-form");
 const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { PlanForm } = await import("@/components/finance/plans/plan-form");
-const { RecordPayment } = await import("@/components/finance/student/payment-controls");
+const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
+const { RecordPayment, ReversePayment } =
+  await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { VoidPastSubscription } = await import("@/components/finance/student/void-subscription");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
 const { BaselineEditor } = await import("@/components/results/baseline-form");
 const { LeadForm } = await import("@/components/site/lead-form");
@@ -227,17 +231,53 @@ const payment = () =>
     payable: true,
     today: "2026-12-25",
   });
-const subscription = () =>
+const subscription = (current = false) =>
   createElement(SubscriptionControls, {
     slug: "academia-demo",
     studentId: "s1",
-    current: null,
+    current: current
+      ? {
+          id: "l1",
+          planName: "Adulto",
+          startsOn: "2026-10-01",
+          charges: true,
+          discountKind: "none",
+          discountValue: null,
+          dueDay: null,
+          billedCompetences: [],
+          voidNotice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        }
+      : null,
     lastEnded: null,
     plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
     today: "2026-12-25",
     defaultDueDay: 10,
     canSubscribe: true,
     plansHref: "/planos",
+  });
+const reversal = () =>
+  createElement(ReversePayment, {
+    slug: "academia-demo",
+    paymentId: "p1",
+    label: "R$ 90,00 em 05/12/2026",
+    reversed: false,
+  });
+const pastSubscription = () =>
+  createElement(VoidPastSubscription, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    notice: { effect: "Sai da conta.", next: "Ligue de novo." },
+    billedCompetences: [],
+    voided: false,
+  });
+const lastDay = () =>
+  createElement(CorrectLastDay, {
+    slug: "academia-demo",
+    subscriptionId: "l0",
+    label: "Adulto",
+    endsOn: "2027-02-28",
+    limits: { earliest: "2026-12-01", latest: "2027-02-27", billed: null },
   });
 const invoices = () =>
   createElement(GenerateInvoices, {
@@ -347,6 +387,22 @@ describe("o foco que se perdeu no envio", () => {
     await refuse({ message: REVIEW, fieldErrors: { placement: ["Escolha o resultado."] } });
     expect(doc.activeElement.name).toBe("placement");
     expect(doc.activeElement.isConnected).toBe(true);
+  });
+
+  // O foco num campo certo encobria a mensagem de quem ouve a tela: a leitura do campo vinha por cima.
+  it.each([
+    ["Estornar", "reason", () => reversal()],
+    ["Encerrar plano", "endsOn", () => subscription(true)],
+    ["Anular ligação", "reason", () => subscription(true)],
+    ["Anular ligação", "reason", () => pastSubscription()],
+    ["Corrigir último dia", "endsOn", () => lastDay()],
+  ])("%s: o campo só o recebe quando tem erro", async (opens, name, node) => {
+    await mount(node());
+    await click(opens);
+    await refuse({ message: REVIEW, fieldErrors: { [name]: ["Confira."] } });
+    expect(doc.activeElement.name).toBe(name);
+    await refuse(FAILED);
+    expect(doc.activeElement.textContent).toBe(FAILED.message);
   });
 
   it("dentro de uma folha, onde o Radix segura o foco na caixa dela", async () => {
@@ -607,7 +663,7 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
     },
     {
       name: "aluno ligado a um plano",
-      before: subscription,
+      before: () => subscription(),
       opens: "Ligar a um plano",
       answer: { status: "success", message: "Aluno ligado ao plano." },
       after: null,

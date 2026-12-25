@@ -3,12 +3,12 @@
 import { CalendarClock } from "lucide-react";
 import { useId, useRef } from "react";
 
-import { Field, SubmitButton, useFormError } from "@/components/forms/form-parts";
+import { Field, FormFields, SubmitButton, useFormError } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { correctSubscriptionEndAction } from "@/features/finance/actions";
 import { END_SUBSCRIPTION_FIELDS } from "@/lib/finance/form-data";
 
-import { InlineResult, useInlineForm } from "./inline-form";
+import { CloseButton, InlineResult, useInlineForm } from "./inline-form";
 import { useAttemptAction } from "./use-attempt-action";
 import { lastDayHint, type LastDayLimits } from "./view";
 
@@ -32,7 +32,7 @@ export function CorrectLastDay({
   /** null: não é o último plano encerrado, há um plano atual ou não sobra dia para escolher. */
   limits: LastDayLimits | null;
 }) {
-  const [state, formAction] = useAttemptAction(
+  const [state, formAction, pending, sent] = useAttemptAction(
     correctSubscriptionEndAction.bind(null, slug, subscriptionId),
     END_SUBSCRIPTION_FIELDS,
   );
@@ -40,7 +40,7 @@ export function CorrectLastDay({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const form = useInlineForm(state, dateId, triggerRef, resultRef);
-  const { error, message, dismiss } = useFormError(state, () => document.getElementById(dateId));
+  const { error, message, dismiss } = useFormError(state);
   const descriptionId = useId();
 
   if (!limits && !form.result) return null;
@@ -57,36 +57,40 @@ export function CorrectLastDay({
           aria-label={`Corrigir último dia: ${label}`}
         >
           {message}
-          <Field
-            id={dateId}
-            name="endsOn"
-            type="date"
-            label="Último dia do plano"
-            min={limits.earliest}
-            max={limits.latest}
-            defaultValue={error?.values?.endsOn ?? endsOn ?? ""}
-            hint={lastDayHint(limits)}
-            errors={error?.fieldErrors?.endsOn}
-          />
+          <FormFields locked={pending} legend="Correção do último dia">
+            <Field
+              id={dateId}
+              name="endsOn"
+              type="date"
+              label="Último dia do plano"
+              min={limits.earliest}
+              max={limits.latest}
+              defaultValue={(sent ?? error?.values)?.endsOn ?? endsOn ?? ""}
+              hint={lastDayHint(limits)}
+              errors={error?.fieldErrors?.endsOn}
+            />
+          </FormFields>
           <p id={descriptionId} className="text-sm">
             O mês desse dia ainda conta inteiro neste plano. A partir do dia seguinte, o aluno pode
             ser ligado a outro plano, ou a este de novo se for ficar mais tempo.
           </p>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton pendingLabel="Salvando…" aria-describedby={descriptionId}>
+            <SubmitButton
+              pendingLabel="Salvando…"
+              sending={pending}
+              aria-describedby={descriptionId}
+            >
               Salvar último dia
             </SubmitButton>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
+            <CloseButton
+              pending={pending}
               onClick={() => {
                 dismiss();
                 form.close();
               }}
             >
               Voltar
-            </Button>
+            </CloseButton>
           </div>
         </form>
       ) : (

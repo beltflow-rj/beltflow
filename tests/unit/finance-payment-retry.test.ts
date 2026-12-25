@@ -46,12 +46,19 @@ const pay = vi.hoisted(() => async (fd: FormData): Promise<Answer> => {
   if (step === "hang-lose") throw new TypeError("Failed to fetch");
   return { status: "success", message: "Pagamento registrado.", data: { paymentId: "p" } };
 });
+/** Um envio do plano do aluno: a resposta se perde, na hora ou quando o teste soltar. */
+const lost = vi.hoisted(() => async () => {
+  if (server.script.shift() === "hang-lose")
+    await new Promise<void>((resolve) => (server.release = resolve));
+  throw new TypeError("Failed to fetch");
+});
 vi.mock("@/features/finance/actions", () => ({
   recordPaymentAction: (_slug: string, _id: string, _prev: unknown, fd: FormData) => pay(fd),
   reversePaymentAction: async () => ({ status: "error", message: "Já estornado." }),
-  subscribeStudentAction: async () => ({ status: "idle" }),
-  endSubscriptionAction: async () => ({ status: "idle" }),
-  voidSubscriptionAction: async () => ({ status: "idle" }),
+  subscribeStudentAction: lost,
+  endSubscriptionAction: lost,
+  voidSubscriptionAction: lost,
+  correctSubscriptionEndAction: lost,
   cancelInvoiceAction: async () => ({ status: "error", message: "Já está paga." }),
   generateInvoicesAction: async (_slug: string, _prev: unknown, fd: FormData) => {
     server.generated.push(fd.getAll("cancelledInvoice") as string[]);
@@ -84,7 +91,9 @@ const { RecordPayment, ReversePayment } =
 const { InvoiceActions } = await import("@/components/finance/invoices/invoice-actions");
 const { GenerateInvoices } = await import("@/components/finance/invoices/generate-invoices");
 const { BillingSheet } = await import("@/components/billing/billing-sheet");
+const { CorrectLastDay } = await import("@/components/finance/student/correct-last-day");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
+const { VoidPastSubscription } = await import("@/components/finance/student/void-subscription");
 const { PaymentForm } = await import("@/components/billing/sheet-forms");
 
 type El = {
@@ -110,6 +119,8 @@ const button = (label: string) =>
 async function click(label: string) {
   const el = button(label);
   if (!el) throw new Error(`sem o botão ${label}`);
+  // Como no navegador: o botão parado não responde.
+  if (props(el).disabled) throw new Error(`o botão ${label} está parado`);
   await act(async () => void props(el).onClick({}));
 }
 const form = () => {
@@ -153,8 +164,8 @@ const CASES = [
       }),
     open: "Registrar pagamento",
     close: "Voltar",
-    // Na ficha e na plataforma dá para fechar com o envio no ar (a folha da lista fica travada).
-    closesWhilePending: true,
+    // Só a folha da plataforma fecha com o envio no ar: na ficha e na lista, "Voltar" para.
+    closesWhilePending: false,
   },
   {
     name: "lista do Financeiro",
@@ -315,24 +326,98 @@ it("estornar e cancelar com a tela velha: ao fechar, a tela se atualiza", async 
   expect(nav.refresh).toHaveBeenCalledTimes(2);
 });
 
-it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", async () => {
-  await mount(
-    createElement(SubscriptionControls, {
+const plan = (current: boolean) =>
+  createElement(SubscriptionControls, {
+    slug: "academia-demo",
+    studentId: "a1",
+    current: current
+      ? {
+          id: "l1",
+          planName: "Adulto",
+          startsOn: "2026-10-01",
+          charges: true,
+          discountKind: "none",
+          discountValue: null,
+          dueDay: null,
+          billedCompetences: [],
+          voidNotice: { effect: "Sai da conta.", next: "Ligue de novo." },
+        }
+      : null,
+    lastEnded: null,
+    plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
+    today: "2026-12-22",
+    defaultDueDay: 10,
+    canSubscribe: true,
+    plansHref: "/planos",
+  });
+
+// A tela diz "veja se já foi salvo", e a ficha continuava em "Sem plano" com o plano ligado no banco.
+describe.each([
+  ["Ligar a um plano", "Cancelar", plan(false)],
+  ["Trocar de plano", "Cancelar", plan(true)],
+  ["Encerrar plano", "Cancelar", plan(true)],
+  ["Anular ligação", "Voltar", plan(true)],
+  [
+    "Anular ligação",
+    "Voltar",
+    createElement(VoidPastSubscription, {
       slug: "academia-demo",
-      studentId: "a1",
-      current: null,
-      lastEnded: null,
-      plans: [{ id: "p1", name: "Adulto", amountCents: 15000 }],
-      today: "2026-12-22",
-      defaultDueDay: 10,
-      canSubscribe: true,
-      plansHref: "/planos",
+      subscriptionId: "l0",
+      label: "Adulto",
+      notice: { effect: "Sai da conta.", next: "Ligue de novo." },
+      billedCompetences: [],
+      voided: false,
     }),
   );
   await click("Ligar a um plano");
   expect(reads("Gerada naquele mesmo mês, com o vencimento já passado, ela vence em 7 dias.")).toBe(
     true,
-  );
+  ],
+  [
+    "Corrigir último dia",
+    "Voltar",
+    createElement(CorrectLastDay, {
+      slug: "academia-demo",
+      subscriptionId: "l0",
+      label: "Adulto",
+      endsOn: "2027-02-28",
+      limits: { earliest: "2026-12-01", latest: "2027-02-27", billed: null },
+    }),
+  ],
+])("%s, sem resposta do servidor", (open, close, node) => {
+  beforeEach(() => mount(node));
+
+  it("fechar atualiza a ficha, e fechar sem ter enviado não", async () => {
+    await click(open);
+    await click(close);
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await click(open);
+    await send({});
+    expect(reads("Não recebemos a resposta do servidor.")).toBe(true);
+    expect(nav.refresh).not.toHaveBeenCalled(); // com o formulário aberto, a tela não muda
+    await click(close);
+    expect(nav.refresh).toHaveBeenCalledOnce();
+    // A recusa de antes já foi vista.
+    await click(open);
+    await click(close);
+    expect(nav.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("e também a resposta que se perde com o formulário já fechado", async () => {
+    server.script = ["hang-lose"];
+    await click(open);
+    await send({});
+    // Hoje o botão para durante o envio: isto é a rede para o dia em que ele soltar antes.
+    expect(props(button(close)).disabled).toBe(true);
+    await act(async () => props(button(close)).onClick({}));
+    expect(nav.refresh).not.toHaveBeenCalled();
+    await act(async () => server.release?.());
+    expect(nav.refresh).toHaveBeenCalledOnce();
+  });
+});
+
+it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", async () => {
+  await mount(plan(false));
 });
 
 describe("Gerar mensalidades", () => {

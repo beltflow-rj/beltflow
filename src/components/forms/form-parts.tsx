@@ -93,7 +93,7 @@ export function FormFields({
     <fieldset
       disabled={locked}
       className={cn(
-        "grid min-w-0 gap-4 [&_:is(input,select,textarea):disabled]:opacity-100",
+        "grid min-w-0 gap-4 [&_:is(input,select,textarea,[role=combobox]):disabled]:opacity-100",
         className,
       )}
     >
@@ -239,8 +239,9 @@ export function FormMessage({
  * dele. "Voltar" (`dismiss`) dispensa o erro: ele não volta quando a pessoa abre o formulário de
  * novo, nem fica ao lado do resultado de outra ação; só um envio novo mostra outro erro. Cada erro
  * novo recebe o foco: o botão de envio fica parado durante o envio, e o foco iria para o começo da
- * página. Vai para o campo com erro (`focusField`), se houver, ou para a mensagem, pela regra de
- * focusReply: quem já está em outro ponto da tela não é interrompido.
+ * página. Vai para o primeiro campo com erro do formulário (ou para o que `focusField` disser), se
+ * houver, ou para a mensagem, pela regra de focusReply: quem já está em outro ponto da tela não é
+ * interrompido. Num campo certo, a leitura dele encobriria a mensagem de quem ouve a tela.
  */
 export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLElement | null) {
   const [dismissed, setDismissed] = useState<ActionState<T> | null>(null);
@@ -250,7 +251,11 @@ export function useFormError<T>(state: ActionState<T>, focusField?: () => HTMLEl
   useEffect(() => {
     if (seen.current === state) return;
     seen.current = state;
-    if (state.status === "error") focusReply(ref.current, focusField?.());
+    if (state.status !== "error" || !ref.current) return;
+    focusReply(
+      ref.current,
+      focusField ? focusField() : firstInvalid(ref.current, state.fieldErrors),
+    );
   }, [state, focusField]);
   return {
     error,
