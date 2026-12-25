@@ -45,7 +45,12 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 - **Telefone com ramal:** se há letra **entre** dígitos (`(21) 3333-4444 ramal 2`), o texto vai como veio, o banco recusa e a linha diz por quê. Rótulo antes ou nome depois não muda qual é o número: `Cel. (21) 99999-0001`, `(21) 99999-0001 Ana` e `(0xx21) 99999-0001` continuam passando. O primeiro desenho recusava qualquer dígito depois de letra e deixava criança de fora.
 - **Dígito a mais sem letra** (`(20) 3333-4444 (2)`): entra como o banco grava, e a linha mostra o número que vai para a ficha e pede para conferir. Não trava.
 - **18 anos ou mais** com responsável na planilha: `Tem 18 anos ou mais: o responsável da planilha não entra.`
-- Se a leitura dos responsáveis falhar, a prévia não aparece, e a tela pede para tentar de novo.
+- **O mesmo aviso vale contra quem já está cadastrado:** o adulto com o e-mail de um aluno da academia aparece com o nome dele, e o e-mail de **alguém da equipe** avisa com o nome, mesmo uma vez só. Nada disso trava: o mestre que é pai pode estar certo.
+- **E-mail na linha da criança:** criança não tem conta. Quando há menores com e-mail na coluna do aluno e responsável com nome e sem e-mail, a prévia pergunta uma vez, no alto, com a caixa `O e-mail é do responsável: usar na ficha dele`, desmarcada. Marcada, o servidor refaz as linhas e o banco confere de novo: o que a tela mostra é o que grava. A escolha some quando a planilha é trocada.
+- **Célula vazia:** só traços valem como vazio em qualquer coluna; `n/a`, `não tem` e parecidos, no telefone, no e-mail e nas colunas do responsável.
+- **Com aviso:** um filtro com as linhas que entram, mas pedem uma ação, com a contagem, na prévia e no resultado. O alto da prévia diz quantas são e leva até elas. Só o que explica (afastado, menor inativo) não conta.
+- **Quem não paga:** "BOLSA", "isento" e parecidos ligados a um plano pago avisam na etapa dos planos, na linha e em Próximos passos, antes de gerar.
+- Se a leitura dos responsáveis, dos alunos ou da equipe falhar, a prévia não aparece, e a tela pede para tentar de novo.
 - Os dois arquivos baixados levam o motivo com o número da linha, **sem** nome, e-mail nem telefone de responsável.
 - **Nova turma e Editar turma**, embaixo de "Grade semanal": `Quem está na turma leva falta em toda aula dela. Se os alunos se dividem por dia ou horário, faça uma turma para cada grupo.`
 - **Informar os números de antes:** `Só sabe alunos por aula? Divida pelos matriculados na turma: 15 de 30 dá 50.`
@@ -56,13 +61,18 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 **Arquivos:** `src/app/app/[academySlug]/students/portal/` (nova), `src/lib/students/portal-people.ts` (novo) e `domain.ts`, `src/lib/data/portal-access.ts` e `students.ts`, `src/features/portal/*`, `src/features/students/actions.ts`, `src/components/portal-access/*`, `src/components/students/student-form.tsx`, a lista de alunos, a página da turma, os formulários de aluno e de responsável, a Visão geral (por último), os testes do portal e `tests/e2e/portal-invites.spec.ts` (novo).
 
 - Só dono e administrador; para os outros, página não encontrada antes do streaming. As situações, as etiquetas e o botão único de cada cartão são os do estudo.
-- **Uma pergunta por criança quando o parentesco é diferente.** Os irmãos só vão juntos quando o parentesco é o mesmo em todos. É a segunda barreira contra ligar o filho de outra família; prove com alguém que é mãe de um e pai de outro.
+- **Uma pergunta por criança quando o parentesco é diferente, quando a planilha não o trouxe ou quando não há sobrenome em comum.** Os irmãos só vão juntos quando o parentesco é o mesmo e há um sobrenome de todos. Com mais de uma criança, a pergunta traz o link da ficha de cada uma. É a segunda barreira contra ligar o filho de outra família; prove com alguém que é mãe de um e pai de outro.
 - A conferência vale para o **e-mail que estava na tela**: se alguém o trocou, é recusada e mostra o novo.
 - **Criar convite** só depois de conferir (D-S16-2). Pela ficha, continua como hoje.
-- O link aparece uma vez, no mesmo cartão, que não muda de lugar. **Abrir WhatsApp** vai ao número do cadastro. Sem telefone, só copiar. "Não quer mensagens" no aluno **ou** no responsável: entregar pessoalmente.
+- O link aparece uma vez, no mesmo cartão, que não muda de lugar. **Abrir WhatsApp** vai ao número do cadastro. Sem telefone, só copiar. "Não quer mensagens" no aluno **ou** no responsável: a tela manda combinar com a pessoa por onde mandar.
 - **Criar outro link** confere antes se há vaga na hora: no limite, nenhum convite aberto é derrubado.
 - **Limite de 30 por hora:** a tela conta pelas datas de criação dos convites do portal e da equipe e diz a hora em que volta, no fuso da academia.
-- O total conta **pessoas**, e não a soma das turmas: a mesma pessoa pode estar em duas.
+- **Três grupos,** nesta ordem: Falta conferir, Falta convidar e Precisa de acerto. Os cartões seguem o nome da criança, que é quem a pessoa na porta conhece. Depois de um toque, o cartão não muda de lugar.
+- **Conferiu por engano? Desfazer:** só para quem ainda não entrou, com um segundo passo que diz que o convite aberto deixa de valer.
+- **Corrigir o e-mail** em todo cartão de quem não entrou. A mesma pessoa com dois e-mails avisa nos dois cartões; o telefone é comparado no servidor e não vai para o navegador.
+- **Sem resposta em 20 segundos,** o cartão avisa e oferece recarregar: as ações do servidor saem uma de cada vez e não dá para cortar.
+- **Conta errada no aparelho:** a tela do convite tem sempre "Sair e entrar com outra conta", que volta ao convite.
+- O total, a pílula e o título de cada grupo contam **pessoas**, e não a soma das turmas nem os cartões: a mesma pessoa pode estar em duas turmas, e quem treina e é responsável tem dois cartões.
 - Telefone e data de nascimento não vão na lista para o navegador; o telefone só entra no link, depois de criar.
 - Em Alunos, "Sem acesso" passa a trazer só adultos, com a frase que explica. A Visão geral diz quantos entraram e esperam a conferência.
 - Trocar o e-mail de quem já tem convite ou conta avisa, no formulário, que a pessoa sai do portal.

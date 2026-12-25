@@ -25,8 +25,8 @@ A ordem importa: cada passo usa o anterior.
    - **três alunos primeiro.** Abra as três fichas com ele e confira telefone, turma, plano e faixa. Só então mande a planilha inteira: os três que já entraram são pulados;
    - confirmar a ciência dos dados;
    - responder qual turma e qual plano do BeltFlow vale para cada nome da planilha, e a partir de quando cobrar (o normal é "a partir do mês que vem");
-   - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou. **Aviso de e-mail repetido:** de dois responsáveis fica um só, com os filhos dos dois; dois adultos entram, mas só um usa o portal com aquele e-mail. Se não for a mesma pessoa, corrijam a planilha antes de importar;
-   - em Próximos passos, ver quem tem valor diferente do preço do plano. Desconto: **antes de gerar as mensalidades**, "Anular ligação" na ficha e ligar de novo com o desconto e a **mesma data de início**;
+   - ler a prévia com ele: quem entra, quem já existe, quem tem erro e as colunas que o BeltFlow não usou. O botão **Ver as linhas com aviso** mostra só as que pedem uma olhada. **E-mail repetido:** de dois responsáveis fica um só, com os filhos dos dois; dois adultos entram, mas só um usa o portal com aquele e-mail. Se não for a mesma pessoa, corrijam a planilha antes de importar. **Uma coluna só de e-mail:** a tela pergunta se o das crianças é do responsável; só ele sabe responder;
+   - em Próximos passos, ver quem tem valor diferente do preço do plano e quem a planilha diz que não paga. Desconto ou bolsa: **antes de gerar as mensalidades**, "Anular ligação" na ficha e ligar de novo com o desconto e a **mesma data de início**;
    - aluno que já vem trancado na planilha entra como **Afastado**, na turma e sem plano: por isso não é cobrado. Quando voltar, mude o status para **Ativo** na ficha e só depois envie a planilha de novo. Quem trancar **depois da importação** continua com o plano e é cobrado inteiro: a ficha avisa e diz como parar a cobrança;
    - menor sem responsável legal entra inativo. Depois de vincular o responsável, mude o status para **Ativo** na ficha: não muda sozinho. Depois envie a mesma planilha de novo: o BeltFlow liga a turma e o plano que faltavam. No segundo filho, repita o e-mail da mãe ou do pai: o BeltFlow usa a mesma ficha.
 6. **Graduações → Conferir faixas:** o mestre marca aluno por aluno, com a data (sem o dia exato, o primeiro do mês), toca em "Confirmar marcados", lê a frase e confirma. É a assinatura dele, e o sistema nunca aprova sozinho.
@@ -52,9 +52,9 @@ O cartão **Primeiros passos**, na Visão geral, acompanha essa lista. O passo d
 3. O que o financeiro não vê (detalhe da chamada, observações), e por quê.
 
 ## 4. Aluno e responsável (portal)
-1. **Alunos → Convidar para o portal**, turma por turma: a tela diz quem está sem e-mail, quem falta conferir e quem já entrou, cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora.
+1. **Alunos → Convidar para o portal**, turma por turma. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto** (sem e-mail, por exemplo), cria o link e abre o WhatsApp com o texto pronto. O BeltFlow não manda nada: quem envia é o mestre. São até 30 convites por hora.
 2. O que o aluno vê: os recados do Mural, frequência, faixa, certificados, mensalidades, campeonatos e horários.
-3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
+3. **Responsável: conferir primeiro.** Na porta do treino, o mestre pergunta quem é responsável por quem e confere na mesma tela. Tocou na pessoa errada? **Conferiu por engano? Desfazer**, no próprio cartão. Quem é conferido antes do convite entra e já vê o filho. Quem entrou sem conferência não vê nada, e a Visão geral avisa o mestre.
 4. O e-mail que confirma a conta é do BeltFlow e tem limite: no plano gratuito do Resend, 100 por dia. Mais um motivo para convidar por turma.
 
 ## Acompanhamento

@@ -426,7 +426,7 @@ Na quarta, a Patrícia escreve: "Entrei, e só aparece que a academia precisa co
 | Convite aberto | "Criado em 22/02, vale até 01/03, 19:41" | Criar outro link |
 | Tudo certo | "Já entrou" | Nenhum |
 
-- **Grupos:** "Entraram e esperam você" (no alto, da academia toda, qualquer que seja a turma), "Por fazer", "Convite aberto" e "Já entraram" (fechado).
+- **Grupos:** "Entraram e esperam você" (no alto, da academia toda, qualquer que seja a turma), "Por fazer", "Convite aberto" e "Já entraram" (fechado). *(Depois do uso, "Por fazer" virou "Falta conferir", "Falta convidar" e "Precisa de acerto": vale o contrato.)*
 - **Confirmar vínculo** abre no próprio cartão: "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo e Nina e o e-mail patricia@exemplo.com?" Botões **Sim, conferi** e Cancelar. Uma pergunta para os irmãos, um registro por filho.
 - **Criar convite** mostra ali mesmo: "Convite criado. Agora mande." com **Abrir WhatsApp** (no número do cadastro, com o texto que já existe) e **Copiar mensagem**. Embaixo: "O link aparece só agora e funciona uma vez, até 01/03, 19:41."
   - Sem telefone: "Sem telefone no cadastro: copie a mensagem e mande por onde preferir."

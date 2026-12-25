@@ -14,7 +14,7 @@
 - [ ] 2.1 Abra o link, toque em **Já tenho conta**, entre como mestre, escreva o nome e aceite.
 - [ ] 2.2 **Turmas → Nova turma:** "Adulto Noite" e "Infantil", as duas **com aula no dia de hoje**, para testar a chamada.
 - [ ] 2.3 **Financeiro → Planos → Novo plano:** "Adulto mensal" e "Infantil mensal", com o preço que quiser.
-- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Em "Adulto Noite e Infantil", escolha uma turma e toque em **Adicionar outra turma**. A prévia mostra **dois e-mails repetidos e uma linha com erro**, de propósito: dá para entender o que houve e como corrigir? Importe assim mesmo. Entram **10 alunos**.
+- [ ] 2.4 **Alunos → Importar planilha:** o arquivo `docs/test-data/alunos-ficticios.csv`. Em "Adulto Noite e Infantil", escolha uma turma e toque em **Adicionar outra turma**. A prévia mostra **dois e-mails repetidos e uma linha com erro**, de propósito. Toque em **Ver as linhas com aviso**: dá para entender o que houve e como corrigir? Importe assim mesmo. Entram **10 alunos**.
 - [ ] 2.5 Abra duas fichas e confira turma, plano, faixa e responsável.
 - [ ] 2.6 **Professores:** cadastre o mestre, com faixa preta, e escolha o nome dele em "Acesso ao painel".
 - [ ] 2.7 **Graduações → Conferir faixas:** marque alguns e toque em **Confirmar marcados**.
@@ -31,8 +31,8 @@
 - [ ] 3.6 Confira que o professor **não** vê Financeiro no menu.
 
 ## 4. A aluna entra no portal (celular, 5 min)
-- [ ] 4.1 Como mestre, **Alunos → Convidar para o portal**. A tela diz quem está sem e-mail, quem falta conferir e quem já dá para convidar. Em Infantil, veja a família do e-mail repetido: a tela pergunta criança por criança. Crie o convite da "Ana Fictícia Moura" e copie o link.
-- [ ] 4.2 Saia da conta do professor no celular, abra o link, entre como aluna e aceite os termos.
+- [ ] 4.1 Como mestre, **Alunos → Convidar para o portal**. A tela separa **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Confira uma pessoa e use **Desfazer**: ela volta para o lugar? Em Infantil, veja a família do e-mail repetido: a tela pergunta criança por criança. Crie o convite da "Ana Fictícia Moura" e copie o link.
+- [ ] 4.2 No celular, ainda na conta do professor, abra o link. A tela diz que o convite é de outro e-mail: toque em **Sair e entrar com outra conta**, entre como aluna e aceite os termos.
 - [ ] 4.3 Passe pelas abas: presença, faixa e mensalidade batem com o que o mestre vê?
 
 ## 5. O resto (computador, 15 min)
