@@ -174,6 +174,11 @@ export type RollWatch = {
 
 /** Quantas leituras um botão faz, no máximo, quando elas cruzam com toques na lista. */
 const READ_ATTEMPTS = 3;
+/**
+ * As de "Tentar de novo" e "Tentar todas", que esperam a pessoa parar de marcar entre uma e outra. Com
+ * poucas, numa internet lenta, o botão parava calado, sem ter mandado nada.
+ */
+export const RETRY_ATTEMPTS = 50;
 
 /**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
@@ -182,9 +187,10 @@ const READ_ATTEMPTS = 3;
 export async function readWhenIdle(
   read: () => Promise<ReadResult>,
   idle: () => Promise<void>,
+  attempts = READ_ATTEMPTS,
 ): Promise<ReadResult> {
   let result: ReadResult = "crossed";
-  for (let i = 0; i < READ_ATTEMPTS && result === "crossed"; i += 1) {
+  for (let i = 0; i < attempts && result === "crossed"; i += 1) {
     await idle();
     result = await read();
   }
@@ -197,7 +203,8 @@ export async function readWhenIdle(
  * Depois da que vale, manda o que ficou parado (`parked`), uma vez. Com marcação parada e toque há
  * pouco na lista, espera a pausa antes de ler; com toque durante a leitura, espera e lê de novo,
  * porque ela já ficou velha para dizer que ninguém mudou os alunos. A que passou de ROLL_FRESH_MS
- * também: mostra o que veio e lê mais uma vez, e, se demorar de novo, o envio fica para a próxima.
+ * também: mostra o que veio e lê mais uma vez. Se demorar de novo, a internet é lenta assim, nenhuma
+ * leitura volta antes, e a segunda libera: senão, o que ficou parado nunca sairia sozinho.
  */
 export function watchRoll(
   read: (signal: AbortSignal) => Promise<ReadResult>,
@@ -241,7 +248,7 @@ export function watchRoll(
       const result = await run();
       if (stopped || waitForCalm()) return;
       if (result !== "shown" || !parked?.waiting()) return;
-      if (took <= ROLL_FRESH_MS) {
+      if (took <= ROLL_FRESH_MS || i > 0) {
         parked.send();
         return;
       }

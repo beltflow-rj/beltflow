@@ -39,6 +39,7 @@ import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
   readWhenIdle,
+  RETRY_ATTEMPTS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
   rollTouches as touches,
@@ -608,7 +609,7 @@ export function RollCall({
   }
 
   /** Um botão lê o banco. Se a pessoa volta à lista depois dele, a leitura espera a lista parar. */
-  function readNow() {
+  function readNow(attempts?: number) {
     const asked = performance.now();
     return readWhenIdle(
       async () => watching.current?.read() ?? "unreachable",
@@ -616,6 +617,7 @@ export function RollCall({
         await rollStore.idle(sessionId);
         if (touches.since(asked) && !live.current.savingToClose) await touches.calm();
       },
+      attempts,
     );
   }
 
@@ -642,7 +644,7 @@ export function RollCall({
       return;
     }
     setRetrying({ target, status: "reading" });
-    const result = await readNow();
+    const result = await readNow(RETRY_ATTEMPTS);
     setRetrying(result === "unreachable" ? { target, status: result } : null);
     const roll = rollStore.getState(sessionId);
     if (result !== "shown" || !roll || live.current.locked) return;

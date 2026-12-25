@@ -5,6 +5,7 @@ import {
   listTouches,
   type ReadResult,
   readWhenIdle,
+  RETRY_ATTEMPTS,
   ROLL_CALM_MS,
   ROLL_JUMP_MS,
   ROLL_REFRESH_MS,
@@ -283,20 +284,21 @@ describe("watchRoll: a leitura lenta não libera o envio sozinho", () => {
     watch.stop();
   });
 
-  it("no limite, ainda vale; lenta outra vez, o envio fica para a próxima conferência", async () => {
+  it("no limite, ainda vale; lenta outra vez, a internet é lenta assim, e a segunda libera", async () => {
     const edge = slowReads(ROLL_FRESH_MS);
     edge.watch.check();
     await vi.advanceTimersByTimeAsync(ROLL_FRESH_MS);
     expect(edge.send).toHaveBeenCalledTimes(1);
     edge.watch.stop();
 
-    const { read, send, watch } = slowReads(2_001, 5_000, 200);
+    // No 3G lento, toda leitura leva pouco mais de 2 segundos.
+    const { read, send, watch } = slowReads(2_060, 2_060);
     watch.check();
-    await vi.advanceTimersByTimeAsync(ROLL_REFRESH_MS - 1);
-    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_060);
     expect(send).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(201);
-    expect(read).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2_060);
+    // Antes: nada saía nunca, e a tela seguia dizendo que o envio recomeça sozinho.
+    expect(read).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
     watch.stop();
   });
@@ -395,6 +397,12 @@ describe("readWhenIdle: um botão lê o banco com a fila vazia", () => {
     steps.length = 0;
     await expect(readWhenIdle(read, idle)).resolves.toBe("crossed");
     expect(steps).toHaveLength(6);
+  });
+
+  it("Tentar todas espera a pessoa parar de marcar, e não desiste calado depois de 3 leituras", async () => {
+    let left = 5;
+    const read = async (): Promise<ReadResult> => (left-- > 0 ? "crossed" : "shown");
+    await expect(readWhenIdle(read, async () => {}, RETRY_ATTEMPTS)).resolves.toBe("shown");
   });
 });
 
