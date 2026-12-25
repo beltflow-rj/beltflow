@@ -35,7 +35,8 @@ export function ChoicePills<T extends string>({
       aria-describedby={errorId}
     >
       <legend className={cn("mb-2 text-sm font-semibold", legendClassName)}>{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+      {/* Com frase embaixo, as opções empilham no celular: do mesmo tamanho, nenhuma parece valer mais. */}
+      <div className={cn("flex flex-wrap gap-2", options.some((o) => o.hint) && "max-sm:grid")}>
         {options.map((o) => (
           <label key={o.value} className="relative inline-flex">
             <input
@@ -52,7 +53,7 @@ export function ChoicePills<T extends string>({
                 // A última classe: sem ela, o fundo do mouse em cima cobria o azul e o texto sumia.
                 "peer-hover:bg-muted peer-checked:bg-brand peer-checked:ring-brand peer-checked:text-primary-foreground peer-checked:peer-hover:bg-brand",
                 "peer-focus-visible:ring-ring/50 peer-focus-visible:ring-3",
-                o.hint && "flex-col items-start justify-center rounded-2xl py-2",
+                o.hint && "w-full flex-col items-start justify-center rounded-2xl py-2",
               )}
             >
               {o.label}
