@@ -104,9 +104,11 @@ const SPRINT_12: Permission[] = ["editReportedBaseline"];
 const SPRINT_14: Permission[] = ["manageAnnouncements", "seeAnnouncements"];
 /** Sprint 15 (D-S15-3): "Ainda não vieram", testada em actions-permissions.test.ts (sem RPC no db-mirror). */
 const SPRINT_15: Permission[] = ["seeNeverCame"];
+/** Sprint 18: alunos para completar, testada em home-page.test.ts (sem RPC no db-mirror). */
+const SPRINT_18: Permission[] = ["seeToComplete"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14 e 15", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14, 15 e 18", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -125,6 +127,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_12,
         ...SPRINT_14,
         ...SPRINT_15,
+        ...SPRINT_18,
       ].sort(),
     );
   });
