@@ -165,6 +165,8 @@ export default async function AttendancePage({
     readOnly,
     now,
   });
+  /** O horário da aula que o destaque abre. */
+  const opens = highlight?.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   /** Uma seção da tela de hoje, a partir de qualquer dia. */
   const onToday = (anchor: string) => `${isToday ? "" : attendancePath(slug)}#${anchor}`;
   const highlightAction =
@@ -174,11 +176,13 @@ export default async function AttendancePage({
       <HighlightLink href={onToday(MISSED_ROLLS_ANCHOR)}>
         {highlight.action.count === 1 ? "Ver qual foi" : "Ver quais foram"}
       </HighlightLink>
-    ) : highlight?.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+    ) : highlight?.action?.kind === "open" && opens ? (
       <DaySlotOpenForm
+        key={opens}
         slug={slug}
+        rowId={opens}
         classId={highlight.action.slot.classId}
-        scheduleId={highlight.action.slot.scheduleId}
+        scheduleId={opens}
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"
@@ -259,16 +263,21 @@ export default async function AttendancePage({
           </nav>
         </Card>
 
-        {highlight ? (
-          <HighlightCard
-            eyebrow={formatDateLong(view.date)}
-            title={highlight.title}
-            description={highlight.description}
-            action={highlightAction}
-            beltinho={{ pose: highlight.pose, decorative: true }}
-            className="xl:min-h-full"
-          />
-        ) : null}
+        {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
+        <div className="flex min-w-0 flex-col empty:hidden xl:min-h-full">
+          <RowResults key={view.date} present={opens ? [opens] : []}>
+            {highlight ? (
+              <HighlightCard
+                eyebrow={formatDateLong(view.date)}
+                title={highlight.title}
+                description={highlight.description}
+                action={highlightAction}
+                beltinho={{ pose: highlight.pose, decorative: true }}
+                className="grow"
+              />
+            ) : null}
+          </RowResults>
+        </div>
       </div>
 
       {view.rejected ? (

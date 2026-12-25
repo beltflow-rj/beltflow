@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils";
  * openSessionAction, que abre a aula (ou devolve a que já existe) e leva para a chamada dela. No
  * erro, o motivo aparece logo abaixo do botão, com o foco (useFormError), inclusive sem conexão
  * (settleFormAction): a tela "Chamada" continua, e não vira a tela de erro. A aula que saiu da tela
- * com a resposta (a turma mudou de hora) deixa o motivo no RowResults da lista, pelo `rowId`.
+ * com a resposta (a turma mudou de hora) deixa o motivo no RowResults da lista, ou do destaque, pelo
+ * `rowId`.
  */
 export function DaySlotOpenForm({
   slug,
@@ -29,7 +30,7 @@ export function DaySlotOpenForm({
   tone = "default",
 }: {
   slug: string;
-  /** O id da aula na lista dela (RowResults), quando a lista guarda as respostas. */
+  /** O id da aula na lista dela, ou no destaque (RowResults), quando ali se guardam as respostas. */
   rowId?: string;
   classId: string;
   scheduleId: string;

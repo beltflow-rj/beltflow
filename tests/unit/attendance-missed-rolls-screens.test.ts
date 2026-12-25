@@ -629,6 +629,7 @@ describe("registrar que não houve aula, na tela", () => {
     selectionEnd: number;
     textContent: string;
     getAttribute: (name: string) => string | null;
+    all: () => El[];
   };
   let box: { all: () => El[]; textContent: string };
   let root: Root;
@@ -749,6 +750,63 @@ describe("registrar que não houve aula, na tela", () => {
     expect(focused()).toBe(GRID_CHANGED.message);
     expect(box.textContent).toContain("18:00");
     expect(box.textContent).not.toContain("17:30");
+  });
+
+  describe("Abrir chamada no destaque, com a tela velha", () => {
+    const visit = async (...slots: DaySlot[]) => {
+      mocks.slots = slots;
+      const page = await AttendancePage({
+        params: Promise.resolve({ academySlug: "academia-a" }),
+        searchParams: Promise.resolve({}),
+      });
+      await act(async () => root.render(page));
+    };
+    const highlightCard = () => find((el) => el.getAttribute("data-slot") === "highlight-card");
+    const formIn = (el: El) => el.all().find(({ localName }) => localName === "form");
+    /** Toca no botão do destaque, e o horário já saiu da grade. */
+    const tap = async () => {
+      mocks.answer = GRID_CHANGED;
+      doc.activeElement = doc.body;
+      await act(async () =>
+        startTransition(() => props(formIn(highlightCard())).action(new FormData())),
+      );
+    };
+    const answers = () => box.textContent.match(/A grade da turma mudou/g);
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T10:20:00Z`) });
+      Object.assign(mocks, { role: "instructor", readOnly: false, open: [], classes: [] });
+      mocks.missed.mockReset();
+      mocks.missed.mockResolvedValue([]);
+      await visit(daySlot());
+      await tap();
+      // Enquanto a aula está no destaque, a resposta é do formulário dele.
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("a aula sai dele, e a resposta fica no lugar, com o foco, mesmo que não sobre destaque nenhum", async () => {
+      const later = { startTime: "12:00", startsAt: `${today}T15:00:00+00:00` };
+      await visit(daySlot({ key: "nova", scheduleId: "das-12:00", ...later }));
+      expect(highlightCard().textContent).toContain("Próxima: Infantil às 12:00.");
+      expect(formIn(highlightCard())).toBeUndefined();
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+      await visit();
+      expect(() => highlightCard()).toThrow();
+      expect(answers()).toHaveLength(1);
+    });
+
+    it("outra aula toma o lugar dela: a resposta fica fora do botão novo, uma vez só", async () => {
+      await visit(daySlot({ key: "outra", className: "Adulto", scheduleId: "da-outra" }));
+      expect(formIn(highlightCard())!.textContent).toContain("Adulto");
+      expect(highlightCard().textContent).not.toContain("A grade da turma mudou");
+      expect(focused()).toBe(GRID_CHANGED.message);
+      expect(answers()).toHaveLength(1);
+    });
   });
 
   it("deu certo: a linha sai, e a resposta fica na tela, com o foco", async () => {

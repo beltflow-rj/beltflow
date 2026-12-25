@@ -176,12 +176,16 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     openSessions: today.openBefore,
     readOnly: today.readOnly,
   });
+  /** O horário da aula que o destaque abre. */
+  const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
   const highlightAction =
-    highlight.action?.kind === "open" && highlight.action.slot.scheduleId ? (
+    highlight.action?.kind === "open" && opens ? (
       <DaySlotOpenForm
+        key={opens}
         slug={slug}
+        rowId={opens}
         classId={highlight.action.slot.classId}
-        scheduleId={highlight.action.slot.scheduleId}
+        scheduleId={opens}
         sessionDate={highlight.action.slot.date}
         context={`${highlight.action.slot.className}, ${formatTimeRange(highlight.action.slot.startTime, highlight.action.slot.endTime)}`}
         tone="highlight"
@@ -248,14 +252,19 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
 
       {/* Destaque e agenda lado a lado no computador largo; um embaixo do outro antes disso. */}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <HighlightCard
-          eyebrow={formatDateLong(today.date)}
-          title={highlight.title}
-          description={highlight.description}
-          action={highlightAction}
-          beltinho={{ pose: highlight.pose, decorative: true }}
-          className="xl:min-h-full"
-        />
+        {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
+        <div className="flex min-w-0 flex-col xl:min-h-full">
+          <RowResults present={opens ? [opens] : []}>
+            <HighlightCard
+              eyebrow={formatDateLong(today.date)}
+              title={highlight.title}
+              description={highlight.description}
+              action={highlightAction}
+              beltinho={{ pose: highlight.pose, decorative: true }}
+              className="grow"
+            />
+          </RowResults>
+        </div>
 
         <Card className="min-w-0 xl:min-h-full">
           <CardHeader>

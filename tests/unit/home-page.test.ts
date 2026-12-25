@@ -58,7 +58,9 @@ vi.mock("@/components/app/row-results", () => ({
   RowResults: ({ present, children }: { present: string[]; children: ReactNode }) =>
     createElement("div", { "data-row-results": present.join(" ") }, children),
 }));
-vi.mock("@/components/classes/day-slot-open-form", () => ({ DaySlotOpenForm: () => null }));
+vi.mock("@/components/classes/day-slot-open-form", () => ({
+  DaySlotOpenForm: ({ rowId }: { rowId?: string }) => createElement("form", { id: rowId }),
+}));
 vi.mock("@/components/leads/home-card", () => ({
   LeadsHomeCard: () => null,
   LeadsSpamNotice: () => null,
@@ -183,6 +185,24 @@ describe("a Agenda de hoje", () => {
     const five = await render();
     expect(five).toContain("5 aulas hoje.");
     expect(five).toContain("(5)");
+  });
+
+  it("o destaque também guarda a resposta da aula que ele abre", async () => {
+    mocks.role = "instructor";
+    const highlight = async () =>
+      /<div data-row-results="[^"]*"><section[^>]*data-slot="highlight-card".*?<\/section>/s.exec(
+        await render(),
+      )?.[0];
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    mocks.slots = [
+      slot("agora", { session: null, action: "open", scheduleId: "das-10:00", startsAt: soon }),
+    ];
+    expect(await highlight()).toMatch(
+      /^<div data-row-results="das-10:00">.*<form id="das-10:00">/s,
+    );
+    mocks.slots = [slot("feita")];
+    expect(await highlight()).toMatch(/^<div data-row-results="">/);
+    expect(await highlight()).not.toContain("<form");
   });
 
   it("guarda a resposta da aula que sai dela, também quando era a única", async () => {
