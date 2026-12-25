@@ -43,6 +43,8 @@ describe("que arquivo interessa a cada trabalho", () => {
     // Arquivo que ninguém previu conta como código.
     ["qualquer-coisa.toml", ["app", "browser"]],
     [DATABASE, ["app", "database", "browser"]],
+    ["supabase/tests/database/59_cross_academy_writers.sql", ["app", "database", "browser"]],
+    ["supabase/config.jsonc", ["app", "database", "browser"]],
     ["scripts/db-clones.mjs", ["app", "database", "browser"]],
     [".github/workflows/ci.yml", ["app", "database", "browser"]],
     // A versão do Supabase e a do Node vêm destes.
@@ -601,7 +603,11 @@ describe("os arquivos de .github/workflows", () => {
       "on:\n  pull_request:\n    types: [opened, synchronize, reopened, labeled]\n" +
         "    branches: [main, develop]\n  workflow_dispatch:\n\n",
     );
-    expect(job(browser, "plan").steps.at(-1)).toContain("run: node scripts/ci-plan.mjs browser");
+    // Sem uma destas linhas, a decisão falha ou não chega ao outro trabalho, e a suíte roda sempre.
+    const plan = job(browser, "plan");
+    expect(plan.steps[0]).toMatch(/^uses: actions\/checkout@\S+\n +with:\n +fetch-depth: 2$/);
+    expect(plan.steps[1]).toContain("id: plan\n        run: node scripts/ci-plan.mjs browser\n");
+    expect(plan.head).toContain("    outputs:\n      run: ${{ steps.plan.outputs.run }}\n");
     const { head } = job(browser, "browser");
     expect(head).toContain("needs: plan\n");
     expect(head).toContain("if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}\n");
