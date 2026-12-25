@@ -1,0 +1,356 @@
+import { doc, props } from "./support/mini-dom";
+
+import { act, createElement, type ReactNode, startTransition } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PortalCard } from "@/lib/students/portal-people";
+
+// Sprint 16 — os cartões de Convidar para o portal (src/components/portal-access/portal-people.tsx) com o React de
+// verdade: o que cada um oferece, e o link, que só aparece uma vez, no meio das atualizações da lista. As ações são um
+// servidor de mentira que responde o que o teste mandar.
+
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) =>
+    createElement("a", { href, ...rest }, children),
+  useLinkStatus: () => ({ pending: false }),
+}));
+
+const { PortalInvites, PortalWaiting } = await import("@/components/portal-access/portal-people");
+
+type El = {
+  localName: string;
+  textContent: string;
+  name: string;
+  parentNode: El;
+  childNodes: El[];
+  all: () => El[];
+  contains: (el: El) => boolean;
+  getAttribute: (name: string) => string | null;
+};
+type Answer = { status: "success" | "error"; message?: string; data?: object };
+const server = { sent: [] as Record<string, string>[], answer: {} as Answer | "lost" };
+const act_ = async (_prev: unknown, formData: FormData) => {
+  server.sent.push(Object.fromEntries(formData) as Record<string, string>);
+  if (server.answer === "lost") throw new TypeError("Failed to fetch");
+  return server.answer as never;
+};
+
+const child = (name: string, relationship = "mother", verified = false) =>
+  ({ id: `id-${name}`, name, relationship, verified }) as PortalCard["children"][number];
+const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
+  key: `guardian:${name}`,
+  kind: "guardian",
+  id: name,
+  name,
+  situation: "ready",
+  label: "Sem convite",
+  relation: ["Mãe de Theo"],
+  email: `${name}@exemplo.test`,
+  children: [child("Theo", "mother", true)],
+  invitationId: null,
+  notes: [],
+  ...over,
+});
+const LINK = {
+  invitationId: "convite-1",
+  message: "Oi! O link: https://beltflow.test/invite/portal/abc",
+  validUntil: "01/03, 19:41",
+  whatsappHref: "https://wa.me/5521999990000?text=Oi",
+  note: null,
+};
+const created = (over: object = {}): Answer => ({
+  status: "success",
+  message: "Convite criado. Agora mande.",
+  data: { created: { ...LINK, ...over } },
+});
+
+let box: El;
+let root: Root;
+const shared = {
+  slug: "academia",
+  back: "/app/academia/students/portal?class=none",
+  actions: { verify: act_, create: act_, replace: act_ },
+};
+const show = (cards: PortalCard[] | null) =>
+  act(async () =>
+    root.render(
+      createElement(PortalInvites, { cards, nobodyText: "Ninguém por fazer.", ...shared }),
+    ),
+  );
+const showWaiting = (cards: PortalCard[] | null) =>
+  act(async () => root.render(createElement(PortalWaiting, { cards, ...shared })));
+
+const person = (name: string) => {
+  const el = box.all().find((e) => e.localName === "li" && e.getAttribute("aria-label") === name);
+  if (!el) throw new Error(`sem o cartão de ${name}`);
+  return el;
+};
+const has = (name: string) => box.all().some((e) => e.getAttribute("aria-label") === name);
+/** O que se toca no cartão. */
+const controls = (name: string) =>
+  person(name)
+    .all()
+    .filter((e) => e.localName === "button" || e.localName === "a")
+    .map((e) => e.textContent);
+async function tap(name: string, label: string) {
+  const el = person(name)
+    .all()
+    .find((e) => e.localName === "button" && e.textContent.startsWith(label));
+  if (!el) throw new Error(`sem o botão ${label}`);
+  await act(async () => props(el).onClick({}));
+}
+/** Envia o formulário do cartão com o que ele leva escondido, como o navegador faria. */
+async function send(name: string, answer: Answer | "lost") {
+  server.answer = answer;
+  const li = person(name);
+  const form = li.all().find((e) => e.localName === "form");
+  if (!form) throw new Error("sem formulário");
+  const data = new FormData();
+  for (const input of form.all().filter((e) => e.localName === "input"))
+    data.set(props(input).name, props(input).value);
+  // O navegador tira o foco do botão que some; o mini-dom, não.
+  doc.activeElement = doc.body;
+  await act(async () => {
+    props(li).onSubmitCapture?.({});
+    startTransition(() => props(form).action(data));
+  });
+}
+const heading = (text: string) =>
+  box
+    .all()
+    .find((e) => /^h[23]$/.test(e.localName) && e.textContent.startsWith(text))
+    ?.textContent.trim();
+
+beforeEach(async () => {
+  server.sent = [];
+  doc.activeElement = doc.body;
+  const el = doc.createElement("div");
+  doc.body.appendChild(el);
+  box = el as unknown as El;
+  root = createRoot(el);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+describe("o link criado", () => {
+  const list = [card("Ana"), card("Bia"), card("Caio")];
+  const opened = (id = "convite-1") => [
+    list[0]!,
+    card("Bia", { situation: "open", label: "Criado em 22/02", invitationId: id, email: null }),
+    list[2]!,
+  ];
+
+  it("fica no mesmo cartão, no mesmo lugar, depois que a lista volta com o convite aberto", async () => {
+    await show(list);
+    const before = person("Bia");
+    const place = before.parentNode.childNodes.indexOf(before);
+    await send("Bia", created());
+    expect(server.sent).toEqual([
+      { op: "create", kind: "guardian", personId: "Bia", email: "Bia@exemplo.test" },
+    ]);
+    await show(opened());
+
+    expect(person("Bia") === before).toBe(true);
+    expect(before.parentNode.childNodes.indexOf(before)).toBe(place);
+    expect(before.textContent).toContain(LINK.message);
+    expect(before.textContent).toContain(
+      "O link aparece só agora e funciona uma vez, até 01/03, 19:41.",
+    );
+    expect(controls("Bia")).toEqual([
+      "Abrir WhatsApp para Bia (abre em outra aba)",
+      "Copiar mensagem",
+    ]);
+    const whatsapp = before.all().find((e) => e.localName === "a")!;
+    expect(whatsapp.getAttribute("href")).toBe(LINK.whatsappHref);
+    expect(whatsapp.getAttribute("target")).toBe("_blank");
+    // A contagem segue a situação de agora: três cartões à vista, dois por fazer.
+    expect(heading("Por fazer")).toBe("Por fazer2");
+    expect(before.parentNode.childNodes).toHaveLength(3);
+    // O botão sumiu: o foco segue para o link.
+    expect(before.contains(doc.activeElement)).toBe(true);
+    expect(doc.activeElement.textContent).toContain("Convite criado. Agora mande.");
+  });
+
+  it("continua na tela quando a lista não volta, e quando outro cartão recebe um erro", async () => {
+    await show(list);
+    await send("Bia", created());
+    await show(null);
+    expect(person("Bia").textContent).toContain(LINK.message);
+    await show(opened());
+    await send("Ana", { status: "error", message: "Não foi possível." });
+    await send("Caio", "lost");
+    await show(opened());
+    expect(person("Bia").textContent).toContain(LINK.message);
+    expect(person("Ana").textContent).toContain("Não foi possível.");
+    expect(person("Caio").textContent).toContain("Não recebemos a resposta do servidor.");
+  });
+
+  it("sem telefone ou com 'não quer mensagens': só copiar, com o motivo", async () => {
+    await show(list);
+    await send("Bia", created({ whatsappHref: null, note: "Pediu para não receber mensagens." }));
+    expect(controls("Bia")).toEqual(["Copiar mensagem"]);
+    expect(person("Bia").textContent).toContain("Pediu para não receber mensagens.");
+  });
+
+  it.each([
+    ["outra pessoa criou outro", opened("convite-2")[1]!],
+    ["a pessoa já entrou", card("Bia", { situation: "in", label: "Já entrou", email: null })],
+    ["o e-mail mudou", card("Bia", { situation: "unverified", label: "Falta conferir" })],
+  ])("some quando deixa de valer: %s", async (_why, now) => {
+    await show(list);
+    await send("Bia", created());
+    await show([list[0]!, now, list[2]!]);
+    expect(person("Bia").textContent).not.toContain(LINK.message);
+    expect(person("Bia").textContent).toContain(now.label);
+  });
+
+  it("criar outro link: pergunta antes, manda o convite que estava na tela e troca o link", async () => {
+    await show(opened());
+    // O convite aberto tem o grupo dele.
+    expect(heading("Convite aberto")).toBe("Convite aberto1");
+    await tap("Bia", "Criar outro link");
+    expect(person("Bia").textContent).toContain("O de antes deixa de funcionar.");
+    await send("Bia", created({ invitationId: "convite-2" }));
+    expect(server.sent.at(-1)).toEqual({
+      op: "replace",
+      kind: "guardian",
+      personId: "Bia",
+      invitationId: "convite-1",
+    });
+    await show(opened("convite-2"));
+    expect(person("Bia").textContent).toContain(LINK.message);
+  });
+
+  it("recusado, a pergunta fecha e o motivo fica no cartão", async () => {
+    await show(opened());
+    await tap("Bia", "Criar outro link");
+    await send("Bia", { status: "error", message: "No limite. O link de antes continua valendo." });
+    await show(opened());
+    expect(person("Bia").textContent).toContain("O link de antes continua valendo.");
+    expect(controls("Bia")).toEqual(["Criar outro link"]);
+  });
+});
+
+describe("a conferência", () => {
+  const unverified = (name: string, children: PortalCard["children"]) =>
+    card(name, { situation: "unverified", label: "Falta conferir", children });
+
+  it("irmãos: uma pergunta, com os nomes e o e-mail; sem conferir, não há como convidar", async () => {
+    await show([unverified("Bia", [child("Nina"), child("Theo")])]);
+    expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
+    await tap("Bia", "Confirmar vínculo");
+    expect(person("Bia").textContent).toContain(
+      "Você conferiu pessoalmente quem é esta pessoa, a relação com Nina e Theo e o e-mail Bia@exemplo.test?",
+    );
+    await send("Bia", { status: "success", message: "Vínculo confirmado. Agora crie o convite." });
+    expect(server.sent).toEqual([
+      {
+        op: "verify",
+        personId: "Bia",
+        childIds: "id-Nina,id-Theo",
+        relationship: "mother",
+        email: "Bia@exemplo.test",
+      },
+    ]);
+    await show([card("Bia")]);
+    expect(person("Bia").textContent).toContain("Vínculo confirmado. Agora crie o convite.");
+    expect(controls("Bia")).toEqual(["Criar convite para Bia"]);
+    expect(doc.activeElement.textContent).toContain("Vínculo confirmado.");
+  });
+
+  it("mãe de um e pai de outro: o aviso, a ficha de cada um e uma pergunta por criança", async () => {
+    await show([unverified("Bia", [child("Davi", "father"), child("Theo")])]);
+    expect(person("Bia").textContent).toContain(
+      "pode ser outra família com o mesmo e-mail. Confira uma por uma.",
+    );
+    expect(controls("Bia")).toEqual([
+      "Ficha de Davi",
+      "Ficha de Theo",
+      "Confirmar vínculo com Davi",
+      "Confirmar vínculo com Theo",
+    ]);
+    await tap("Bia", "Confirmar vínculo com Davi");
+    expect(person("Bia").textContent).toContain("a relação com Davi (pai) e o e-mail");
+    await send("Bia", { status: "success", message: "Falta conferir Theo." });
+    expect(server.sent[0]).toMatchObject({ childIds: "id-Davi", relationship: "father" });
+    // A resposta fecha a pergunta: a do outro filho começa do zero.
+    await show([unverified("Bia", [child("Davi", "father", true), child("Theo")])]);
+    expect(controls("Bia")).toEqual([
+      "Ficha de Davi",
+      "Ficha de Theo",
+      "Confirmar vínculo com Theo",
+    ]);
+  });
+
+  it("e-mail trocado no meio: a pergunta fecha, e a de agora já traz o novo", async () => {
+    await show([unverified("Bia", [child("Theo")])]);
+    await tap("Bia", "Confirmar vínculo");
+    await send("Bia", { status: "error", message: "Agora é nova@exemplo.test." });
+    await show([{ ...unverified("Bia", [child("Theo")]), email: "nova@exemplo.test" }]);
+    expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
+    await tap("Bia", "Confirmar vínculo");
+    expect(person("Bia").textContent).toContain("e o e-mail nova@exemplo.test?");
+  });
+
+  it("quem entrou e espera: conferido, o cartão sai e a resposta fica no lugar, com o foco", async () => {
+    const waiting = card("Bia", {
+      situation: "waiting",
+      label: "Entrou, falta conferir",
+      children: [child("Theo")],
+    });
+    await showWaiting([waiting]);
+    expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você1");
+    await tap("Bia", "Confirmar vínculo");
+    await send("Bia", { status: "success", message: "Bia já vê Theo no portal." });
+    await showWaiting([]);
+    expect(has("Bia")).toBe(false);
+    expect(heading("Entraram e esperam você")).toBeUndefined();
+    expect(box.textContent).toBe("Bia já vê Theo no portal.");
+    expect(doc.activeElement.textContent).toBe("Bia já vê Theo no portal.");
+  });
+});
+
+describe("o que cada cartão oferece", () => {
+  it("um botão só, ou nenhum", async () => {
+    const adult: Partial<PortalCard> = { kind: "student", relation: ["Aluno"], children: [] };
+    await show([
+      card("Sem", { ...adult, situation: "no_email", email: null }),
+      card("Mesmo", { ...adult, situation: "same_email" }),
+      card("Orfa", {
+        ...adult,
+        kind: "child",
+        situation: "no_guardian",
+        email: null,
+      }),
+      card("Dono", { situation: "self", notes: ["Outra pessoa precisa convidar."] }),
+      card("Vencido", { situation: "expired" }),
+    ]);
+    expect(["Sem", "Mesmo", "Orfa", "Dono", "Vencido"].map(controls)).toEqual([
+      ["Preencher o e-mail de Sem"],
+      ["Corrigir o e-mail de Mesmo"],
+      ["Abrir a ficha de Orfa"],
+      [],
+      ["Criar convite para Vencido"],
+    ]);
+    expect(person("Dono").textContent).toContain("Outra pessoa precisa convidar.");
+  });
+
+  it("quem já entrou fica recolhido; sem ninguém por fazer, a tela diz", async () => {
+    await show([card("Ana", { situation: "in", label: "Já entrou", email: null })]);
+    expect(box.textContent).toContain("Ninguém por fazer.");
+    const details = box.all().find((e) => e.localName === "details")!;
+    expect(details.textContent).toContain("Já entraram 1");
+    expect(details.textContent).toContain("Ana");
+    // Quem espera a conferência está no alto da página, e não aqui.
+    await show([card("Bia", { situation: "waiting" })]);
+    expect(has("Bia")).toBe(false);
+  });
+
+  it("nada carregou: nem cartão nem 'ninguém'", async () => {
+    await show(null);
+    expect(box.textContent).toBe("");
+  });
+});
