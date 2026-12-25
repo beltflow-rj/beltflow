@@ -149,6 +149,12 @@ describe("cada tipo de mudança", () => {
       [],
     ],
     [
+      "uma segunda versão que não aceita o que a chamada sempre manda",
+      SUM,
+      `${SUM} |\n${sum(`{ "p_b"?: number }`)}`,
+      [],
+    ],
+    [
       "já eram duas versões assim, e continuam",
       `${SUM} |\n${sum(`{ "p_a": number,"p_b"?: number,"p_c"?: number }`)}`,
       `${SUM} |\n${sum(`{ "p_a": number,"p_b"?: number,"p_c"?: number }`)}`,
@@ -187,6 +193,30 @@ describe("cada tipo de mudança", () => {
       sum("{}", `{ "id": number }`),
       ["Functions.f -> type"],
     ],
+    [
+      "devolvia jsonb, e agora linhas",
+      sum("{}", "Json"),
+      sum("{}", `{ "id": number }[]`),
+      ["Functions.f -> type"],
+    ],
+    [
+      "devolvia jsonb, e agora uma lista dele",
+      sum("{}", "Json"),
+      sum("{}", "Json[]"),
+      ["Functions.f -> type"],
+    ],
+    [
+      "devolvia uma lista de jsonb, e agora de textos",
+      sum("{}", "Json[]"),
+      sum("{}", "(string)[]"),
+      ["Functions.f -> type"],
+    ],
+    [
+      "no retorno, um campo jsonb virou texto",
+      sum("{}", `{ "id": number,"last_action": Json }[]`),
+      sum("{}", `{ "id": number,"last_action": string }[]`),
+      ["Functions.f -> last_action type"],
+    ],
   ];
   it.each(FUNCTIONS)("função: %s", (_, was, now, expected) => {
     const version = (signature: string | null) => ({
@@ -202,7 +232,7 @@ describe("cada tipo de mudança", () => {
       ComputedFields: never
       Insert: { ${insert} }
       Update: { ${insert} }
-      Relationships: [${links.map((to) => `{ foreignKeyName: "${to}_fkey"\nreferencedRelation: "${to}" }`)}]
+      Relationships: [${links}]
     }`;
   const NOTES = table(`"id": number,"note": string | null`, `"id": number,"note"?: string | null`);
   const TABLES: [change: string, was: string, now: string[], ids: string[]][] = [
@@ -259,6 +289,12 @@ describe("cada tipo de mudança", () => {
       [table(`"id": number,"qty": number`, `"id": number,"qty"?: never`)],
       ["Tables.t.qty type"],
     ],
+    [
+      "coluna jsonb que virou texto",
+      table(`"evidence": Json | null`),
+      [table(`"evidence": string | null`)],
+      ["Tables.t.evidence type"],
+    ],
   ];
   it.each(TABLES)("tabela: %s", (_, was, now, expected) => {
     expect(ids({ tables: [was] }, { tables: now })).toEqual(expected);
@@ -290,29 +326,90 @@ describe("cada tipo de mudança", () => {
     ]);
   });
 
+  /** Um vínculo, e um banco em que a tabela payments tem estes. */
+  const link = (to: string, name = `payments_${to}_fkey`, isOneToOne = false) =>
+    `{ foreignKeyName: "${name}"\nisOneToOne: ${isOneToOne}\nreferencedRelation: "${to}" }`;
+  const linked = (links: string[], others = ["invoices", "people"]) => ({
+    tables: [
+      table(`"id": number`, undefined, links, "payments"),
+      ...others.map((name) => table(`"id": number`, undefined, [], name)),
+    ],
+  });
+  const [INVOICE, PERSON] = [link("invoices"), link("people")];
+  const LINKS: [change: string, was: string[], now: string[], ids: string[]][] = [
+    ["sumiu", [INVOICE, PERSON], [PERSON], ["Relationships.payments.payments_invoices_fkey gone"]],
+    [
+      "mudou de nome",
+      [INVOICE],
+      [link("invoices", "payments_bill_fkey")],
+      ["Relationships.payments.payments_invoices_fkey gone"],
+    ],
+    [
+      "vai para outra tabela, com o mesmo nome",
+      [INVOICE],
+      [link("people", "payments_invoices_fkey")],
+      ["Relationships.payments.payments_invoices_fkey gone"],
+    ],
+    [
+      "virou um para um",
+      [INVOICE],
+      [link("invoices", undefined, true)],
+      ["Relationships.payments.payments_invoices_fkey type"],
+    ],
+    [
+      "deixou de ser um para um",
+      [link("invoices", undefined, true)],
+      [INVOICE],
+      ["Relationships.payments.payments_invoices_fkey type"],
+    ],
+    ["é novo, entre duas tabelas que não tinham nenhum", [PERSON], [PERSON, INVOICE], []],
+  ];
+  it.each(LINKS)("vínculo entre duas tabelas: %s", (_, was, now, expected) => {
+    expect(ids(linked(was), linked(now))).toEqual(expected);
+    expect(ids(linked(was), linked(now), false)).toEqual([]);
+  });
+
+  it("a tabela que sumiu já diz tudo: os vínculos dela não viram outro achado", () => {
+    expect(ids(linked([INVOICE, PERSON]), linked([PERSON], ["people"]))).toEqual([
+      "Tables.invoices gone",
+    ]);
+    expect(ids(linked([INVOICE]), { tables: linked([]).tables.slice(1) })).toEqual([
+      "Tables.payments gone",
+    ]);
+  });
+
   it("segundo vínculo entre duas tabelas: não acusa, mas manda conferir", () => {
-    const version = (links: string[]) => ({
-      tables: [table(`"id": number`, undefined, links, "sessions"), table(`"id": number`)],
-    });
-    const [one, two] = [version(["t"]), version(["t", "t"])];
-    expect(ids(one, two)).toEqual([]);
-    expect(ids(one, two, false)).toEqual(["Relationships.sessions+t ambiguous"]);
-    // Do primeiro vínculo ninguém dependia; com dois, a versão no ar já dizia por qual ler.
-    expect(ids(version([]), one, false)).toEqual([]);
-    expect(ids(two, version(["t", "t", "t"]), false)).toEqual([]);
+    const two = [INVOICE, link("invoices", "payments_refund_fkey")];
+    expect(ids(linked([INVOICE]), linked(two))).toEqual([]);
+    const note = ["Relationships.invoices+payments ambiguous"];
+    expect(ids(linked([INVOICE]), linked(two), false)).toEqual(note);
+    // Com dois, a versão no ar já dizia por qual ler.
+    expect(ids(linked(two), linked([...two, link("invoices", "x_fkey")]), false)).toEqual([]);
+    // O segundo pode ser no sentido contrário.
+    const back = table(`"id": number`, undefined, [link("payments", "last_fkey")], "invoices");
+    const both = { tables: [...linked([INVOICE], ["people"]).tables, back] };
+    expect(ids(linked([INVOICE]), both, false)).toEqual(note);
   });
 });
 
 describe("o database.ts de verdade", () => {
-  it("contra ele mesmo, nada; sem uma função ou uma coluna, acusa pelo nome", () => {
+  it("contra ele mesmo, nada; sem uma função, uma coluna ou um vínculo, acusa pelo nome", () => {
     expect(compareApi(REAL, REAL)).toEqual([]);
-    const without = REAL.replace('"act_on_alert":', '"act_on_alert_v2":').replaceAll(
-      '"registration_number": number,"search_name":',
-      '"search_name":',
-    );
-    const found = compareApi(REAL, without).map(({ id }) => id);
-    expect(found).toContain("Functions.act_on_alert gone");
-    expect(found).toContain("Tables.students.registration_number gone");
+    const changes = [
+      ['"act_on_alert":', '"act_on_alert_v2":'],
+      ['"registration_number": number,"search_name":', '"search_name":'],
+      // O Mural pede este vínculo pelo nome (src/lib/data/announcements.ts).
+      ['"announcements_created_by_fkey"', '"announcements_author_fkey"'],
+      // A página pública da academia (src/lib/public/site.ts).
+      ['"p_slug": string }; Returns: Json', '"p_slug": string }; Returns: { "name": string }[]'],
+    ] as const;
+    const after = changes.reduce((types, [was, now]) => types.replaceAll(was, now), REAL);
+    expect(compareApi(REAL, after).map(({ id }) => id)).toEqual([
+      "Tables.students.registration_number gone",
+      "Relationships.announcements.announcements_created_by_fkey gone",
+      "Functions.act_on_alert gone",
+      "Functions.public_site -> type",
+    ]);
   });
 
   it("arquivo que o TypeScript não entende é erro, e não 'nada mudou'", () => {

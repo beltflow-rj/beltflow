@@ -2,7 +2,7 @@
 // já está no ar. Funções puras, testadas em tests/unit/api-compat.test.ts; quem lê o Git é scripts/api-compat.mjs.
 //
 // Compara dois src/types/database.ts, lidos pelo próprio TypeScript. O que a versão antiga manda (parâmetros e
-// INSERT) o banco novo tem de aceitar; o que ela lê (colunas e retornos) tem de continuar vindo do mesmo tipo.
+// INSERT) o banco novo tem de aceitar; o que ela lê (colunas, retornos e vínculos) tem de continuar vindo igual.
 import ts from "typescript";
 
 const OPTIONS = { strict: true, noEmit: true, types: [], lib: ["lib.es5.d.ts"] };
@@ -64,6 +64,11 @@ export function compareApi(before, after) {
   const listed = new Set();
   const fits = (values, type) =>
     values.every((value) => listed.has(value) || checker.isTypeAssignableTo(value, type));
+  /** jsonb. É o único tipo do arquivo que aceita uma chave qualquer. */
+  const isJson = (type) =>
+    parts(type).some((part) => checker.getIndexTypeOfType(part, ts.IndexKind.String));
+  /** O que vem agora ainda é o que a versão antiga espera? No Json cabe tudo, e trocá-lo por outro muda o formato. */
+  const keeps = (was, now) => fits(parts(now), was) && (!isJson(was) || isJson(now));
 
   function compareLists(oldLists, newLists) {
     for (const [list, symbol] of fields(oldLists)) {
@@ -88,7 +93,7 @@ export function compareApi(before, after) {
     for (const [name, symbol] of fields(oldRow)) {
       const target = now.get(name);
       if (!target) add(`${id(name)} gone`, `${label(name)} sumiu`);
-      else if (!fits(parts(typeOf(target)), typeOf(symbol))) {
+      else if (!keeps(typeOf(symbol), typeOf(target))) {
         add(`${id(name)} type`, `${label(name)} ${change(typeOf(symbol), typeOf(target))}`);
       }
     }
@@ -137,23 +142,45 @@ export function compareApi(before, after) {
     }
   }
 
-  /** Quantos vínculos (chaves estrangeiras) há entre cada duas tabelas. */
+  /** Os vínculos (chaves estrangeiras) de cada tabela. É por eles que a API lê duas tabelas juntas. */
   function links(tables) {
-    const count = new Map();
-    for (const [table, symbol] of fields(tables)) {
-      for (const link of checker.getTypeArguments(get(typeOf(symbol), "Relationships"))) {
-        const pair = [table, get(link, "referencedRelation").value].sort().join("+");
-        count.set(pair, (count.get(pair) ?? 0) + 1);
-      }
-    }
-    return count;
+    return [...fields(tables)].flatMap(([table, symbol]) =>
+      checker.getTypeArguments(get(typeOf(symbol), "Relationships")).map((link) => {
+        const name = get(link, "foreignKeyName").value;
+        const to = get(link, "referencedRelation").value;
+        return {
+          id: `Relationships.${table}.${name}`,
+          label: `o vínculo ${name}, de ${table} para ${to},`,
+          pair: [table, to].sort().join("+"),
+          to,
+          isOneToOne: show(get(link, "isOneToOne")) === "true",
+        };
+      }),
+    );
   }
 
-  /** Com um vínculo só, a API lê as duas tabelas juntas sem perguntar por qual; com dois, recusa (PGRST201). */
+  /** A tela pede o vínculo pelo nome (`profiles!x_fkey`) ou só pela outra tabela (`payments`). */
   function compareLinks(oldTables, newTables) {
-    const now = links(newTables);
-    for (const [pair, count] of links(oldTables)) {
-      if (count !== 1 || !(now.get(pair) > 1)) continue;
+    const [was, now] = [links(oldTables), links(newTables)];
+    // A tabela que sumiu já foi dita, e não deixa vínculo.
+    const isGone = (table) => findings.some(({ id }) => id === `Tables.${table} gone`);
+    for (const { id, label, pair, to, isOneToOne } of was) {
+      const target = now.find((link) => link.id === id && link.to === to);
+      if (!target && !pair.split("+").some(isGone)) {
+        const text = "sumiu ou mudou de nome: a tela que lê as duas juntas pode falhar";
+        add(`${id} gone`, `${label} ${text}`);
+      }
+      if (target && target.isOneToOne !== isOneToOne) {
+        const text = isOneToOne
+          ? "deixou de ser um para um: no lugar de um registro, a API devolve uma lista"
+          : "virou um para um: no lugar de uma lista, a API devolve um registro só";
+        add(`${id} type`, `${label} ${text}`);
+      }
+    }
+    // Com um vínculo só, a API lê as duas juntas sem perguntar por qual; com dois, recusa (PGRST201).
+    const count = (all, pair) => all.filter((link) => link.pair === pair).length;
+    for (const pair of new Set(was.map((link) => link.pair))) {
+      if (count(was, pair) !== 1 || count(now, pair) < 2) continue;
       const tables = pair.replace("+", " e ");
       const text = `${tables} ganharam um segundo vínculo: a tela que lê as duas juntas pode falhar`;
       add(`Relationships.${pair} ambiguous`, text, false);
@@ -165,10 +192,11 @@ export function compareApi(before, after) {
     const isList = (type) => checker.isArrayType(type);
     const row = (type) => (isList(type) ? checker.getTypeArguments(type)[0] : type);
     const isRow = (type) => is(type, ts.TypeFlags.Object) && !isList(type);
-    if (isList(was) === isList(now) && isRow(row(was)) && isRow(row(now))) {
+    const [from, to] = isList(was) === isList(now) ? [row(was), row(now)] : [was, now];
+    if (isRow(from) && isRow(to)) {
       const id = (field) => `Functions.${name} -> ${field}`;
-      reads(row(was), row(now), id, (field) => `o campo ${field}, que a função ${name} devolve,`);
-    } else if (!fits(parts(now), was)) {
+      reads(from, to, id, (field) => `o campo ${field}, que a função ${name} devolve,`);
+    } else if (!keeps(from, to)) {
       add(`Functions.${name} -> type`, `o que a função ${name} devolve ${change(was, now)}`);
     }
   }
