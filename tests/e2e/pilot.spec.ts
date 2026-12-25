@@ -282,6 +282,9 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       [name("Ramal"), KID_BIRTH, "", "Rosa Lima", "Mãe", "(20) 3333-4444 ramal 2", ""],
       [name("Rui"), "10/05/1990", adults, "Rosa Lima", "Mãe", "(20) 95555-0005", ""],
       [name("Bia"), "11/06/1991", adults, "", "", "", ""],
+      [name("Nina"), KID_BIRTH, "", "Rita Nunes", "Mãe", "(20) 3333-4444 (2)", ""],
+      [name("Igor"), KID_BIRTH, "", "Ivo Nunes", "Pai", "(0xx20) 99999-0006", ""],
+      [name("Noa"), KID_BIRTH, "", "Ada Nunes", "Mãe", "WhatsApp: +351 912 345 678", ""],
     ]);
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
@@ -316,14 +319,21 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       "Tem 18 anos ou mais: o responsável da planilha não entra.",
       "Este e-mail também está na linha 8.",
     ]);
+    await expect(note(9)).toHaveText(
+      "O telefone do responsável, (20) 33334-4442, parece ter dígito a mais ou trocado. Confira.",
+    );
+    for (const line of [10, 11]) await expect(note(line)).toHaveCount(0);
     const shown = {
       Lia: await shownGuardian(importRow(preview, 2)),
       Davi: await shownGuardian(importRow(preview, 3)),
       Theo: await shownGuardian(importRow(preview, 4)),
       Neto: await shownGuardian(importRow(preview, 5)),
+      Nina: await shownGuardian(importRow(preview, 9)),
+      Igor: await shownGuardian(importRow(preview, 10)),
     };
     expect(shown.Davi).toBe(`Carla Prado (pai), (20) 99999-0001, ${family}`);
     expect(shown.Neto).toBe(`Ficha Menor (avó ou avô), +55 (20) 91111-0002, ${record}`);
+    expect(shown.Igor).toBe("Ivo Nunes (pai), (20) 99999-0006");
 
     // O arquivo diz o motivo com a linha, e nada do responsável.
     const download = page.waitForEvent("download");
@@ -334,7 +344,7 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     );
     expect(file).not.toMatch(/Carla|Jorge|Ficha Menor|Outra Pessoa|exemplo\.test|\d-\d{4}/i);
 
-    await preview.getByRole("button", { name: "Importar 6 alunos" }).click();
+    await preview.getByRole("button", { name: "Importar 9 alunos" }).click();
     const result = page.locator("[data-import-result]");
     await expect(result).toBeVisible({ timeout: 30_000 });
     await expect(importRow(result, 3)).toContainText(
@@ -355,12 +365,15 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
       expect(await savedGuardian(page, url(first)), first).toBe(guardian);
     const { data: guardians } = await owner
       .from("guardians")
-      .select("full_name")
+      .select("full_name, phone")
       .eq("academy_id", academy.academyId);
-    expect(guardians!.map((g) => g.full_name).sort()).toEqual([
-      "Carla Prado",
-      "Ficha Maior",
-      "Ficha Menor",
+    expect(guardians!.map((g) => `${g.full_name}, ${g.phone}`).sort()).toEqual([
+      "Ada Nunes, 351912345678",
+      "Carla Prado, 20999990001",
+      "Ficha Maior, 5520911110001",
+      "Ficha Menor, 5520911110002",
+      "Ivo Nunes, 20999990006",
+      "Rita Nunes, 20333344442",
     ]);
 
     // O conserto de Próximos passos: cadastrar o certo só com o telefone e desvincular o outro.

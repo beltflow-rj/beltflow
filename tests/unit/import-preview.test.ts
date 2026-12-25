@@ -782,6 +782,15 @@ describe("e-mail repetido na planilha", () => {
     expect(repeated(html)).toBeNull();
   });
 
+  it("telefone com dígito a mais: a linha mostra o número que vai para a ficha, e não trava", () => {
+    const html = render(sheet([kid("Lia", "Carla Prado", "Mãe", "(21) 3333-4444 (2)")]));
+    expect(rowText(html, 2)).toContain("Responsável: Carla Prado (mãe), (21) 33334-4442");
+    expect(marks(html, 2)).toEqual([
+      "O telefone do responsável, (21) 33334-4442, parece ter dígito a mais ou trocado. Confira.",
+    ]);
+    expect(text(html)).toContain("Importar 1 aluno");
+  });
+
   it("menor ou adulto é pelo dia da academia, e não pelo relógio do aparelho", () => {
     // Faz 18 anos no dia 23.
     const line = `Lia;23/12/2008;;01/02/2024;Carla;Mãe;;${EMAIL}`;

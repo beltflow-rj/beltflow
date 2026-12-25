@@ -577,13 +577,15 @@ const LONG_DISTANCE = /^(\D*)0\s*xx/i;
 
 /**
  * Telefone: só os dígitos, sem o zero antes do DDD (como no cadastro). Texto sem dígito segue como
- * veio. Com letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria.
+ * veio. Com letra entre dígitos também: juntar o ramal daria outro número, que o banco aceitaria. O "+"
+ * de outro país fica (o banco o tira ao gravar): sem ele, pareceria um número daqui com dígito a mais.
  */
 export function normalizeImportPhone(value: string): string {
   const text = value.trim();
   const number = text.replace(LONG_DISTANCE, "$1");
   const digits = phoneDigits(number);
-  return digits === "" || LETTER_BETWEEN_DIGITS.test(number) ? text : digits;
+  if (digits === "" || LETTER_BETWEEN_DIGITS.test(number)) return text;
+  return /^\D*\+/.test(number) && !digits.startsWith("55") ? `+${digits}` : digits;
 }
 
 /** Uma linha da planilha, já normalizada, com todos os campos ligados. */
@@ -983,8 +985,18 @@ export function importGains(
 
 // ---------------------------------------------------------------------------- problemas da linha
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o +55. */
-const PHONE = /^\d{10,13}$/;
+/** O telefone que o banco aceita (public.import_students): com o DDD, com ou sem o 55, ou o "+" de outro país. */
+const PHONE = /^\+?\d{10,13}$/;
+/** O daqui: o DDD e oito dígitos, com o 9 antes deles no celular. */
+const BRAZIL_PHONE = /^(55)?\d{2}9?\d{8}$/;
+
+/**
+ * Um número que o banco aceita, mas com dígito a mais ou trocado: "(21) 3333-4444 (2)" vira 21333344442, que
+ * tem 11 dígitos e não é de celular.
+ */
+export const isOddPhone = (phone: string): boolean =>
+  /^\d{10,13}$/.test(phone) && !BRAZIL_PHONE.test(phone);
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RELATIONSHIP_CODES = new Set(Object.keys(RELATIONSHIP_LABELS));
 const BELT_CODES = new Set<string>(BELTS.map((belt) => belt.value));

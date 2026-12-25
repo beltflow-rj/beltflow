@@ -168,6 +168,7 @@ describe.each([
         "Theo Prado;12/05/2018;;Carla Prado;(21) 97777-0003;familia@exemplo.test",
         "Rui Lima;13/05/1990;lima@exemplo.test;Rosa Lima;(21) 96666-0004;",
         "Bia Lima;14/05/1991;lima@exemplo.test;;;",
+        "Nina Lima;15/05/2018;;Rosa Lima;(21) 3333-4444 (2);",
       ].join("\n"),
       {},
     );
@@ -180,6 +181,7 @@ describe.each([
       `O telefone do responsável ${out}: vale o da linha 3.`,
       `Tem 18 anos ou mais: o responsável da planilha ${out}. O e-mail do aluno também está na linha 7.`,
       "O e-mail do aluno também está na linha 6.",
+      "O telefone do responsável parece ter dígito a mais ou trocado. Confira.",
     ]);
     expect(lines.join("\n")).not.toMatch(/Carla|Jorge|Rosa|exemplo\.test|\d{5}-\d{4}/);
     // Na tela, quem importa vê de quem se trata.

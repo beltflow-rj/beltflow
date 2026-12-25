@@ -8,7 +8,7 @@ import {
   rowIsMinor,
   rowNotes,
 } from "@/lib/import/guardians";
-import type { ImportOutcome, ImportRow } from "@/lib/import/students";
+import { type ImportOutcome, type ImportRow, normalizeImportPhone } from "@/lib/import/students";
 
 // Sprint 16, parte B: de quem é a ficha do responsável quando a planilha repete um e-mail. A mesma regra está em
 // public.import_students (parte L do teste supabase/tests/database/61_import_classes_plans.sql).
@@ -323,6 +323,79 @@ describe("18 anos ou mais com responsável na planilha", () => {
     expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toEqual([NOTE]);
     for (const outcome of ["duplicate", "completed"] as const)
       expect(check(rows, { outcomes: { 1: outcome } }).notes(1)).toEqual([]);
+  });
+});
+
+describe("telefone com dígito a mais, que o banco aceita", () => {
+  it.each([
+    ["(20) 3333-4444 (2)", "(20) 33334-4442"],
+    ["(20) 3333-4444 / 2", "(20) 33334-4442"],
+    ["(20) 3333-4444/45", "203333444445"],
+    ["(20) 3333-4444 18h", "203333444418"],
+    ["(20) 99999-0001 2º contato", "209999900012"],
+    ["20999990001,00", "2099999000100"],
+    ["Tel. 1: (20) 99999-0001", "120999990001"],
+    ["(20) 89999-0001", "(20) 89999-0001"],
+    ["+55 (20) 3333-4444 (2)", "+55 (20) 33334-4442"],
+    ["351 912 345 678", "351912345678"],
+  ])("%s: a linha mostra o número que vai para a ficha", (cell, shown) => {
+    const phone = normalizeImportPhone(cell);
+    const { notes } = check([kid("Lia", "Carla Prado", phone), adult("Rui", "", { phone })]);
+    expect(notes(1)).toEqual([
+      `O telefone do responsável, ${shown}, parece ter dígito a mais ou trocado. Confira.`,
+    ]);
+    expect(notes(2)).toEqual([
+      `O telefone do aluno, ${shown}, parece ter dígito a mais ou trocado. Confira.`,
+    ]);
+    // Nos arquivos baixados, sem o número.
+    expect(notes(1, { personal: false })).toEqual([
+      "O telefone do responsável parece ter dígito a mais ou trocado. Confira.",
+    ]);
+    expect(notes(2, { personal: false, done: true })).toEqual([
+      "O telefone do aluno parece ter dígito a mais ou trocado. Confira.",
+    ]);
+  });
+
+  it("o número daqui inteiro, com e sem o +55, e o de outro país com o +: nada", () => {
+    for (const cell of [
+      "(20) 99999-0001",
+      "(20) 3333-4444",
+      "020 99999-0001",
+      "+55 (20) 99999-0001",
+      "55 20 3333-4444",
+      "(55) 99999-0001",
+      "+351 912 345 678",
+      "+1 212 555 0100",
+    ]) {
+      const phone = normalizeImportPhone(cell);
+      const { notes } = check([kid("Lia", "Carla Prado", phone), adult("Rui", "", { phone })]);
+      expect([notes(1), notes(2)], cell).toEqual([[], []]);
+    }
+  });
+
+  it("só o que a linha grava, ou gravaria sem o erro dela", () => {
+    const odd = "20333344442";
+    // Quem fica é o da linha 2 ou o da ficha: o telefone errado desta linha não vai para lugar nenhum.
+    const lost = check([LIA, kid("Theo", "Carla Prado", odd)]).notes(2);
+    expect(lost).toEqual(["O telefone (20) 33334-4442 não entra: vale o da linha 2."]);
+    expect(check([kid("Theo", "Carla Prado", odd)], { known: [CARLA] }).notes(1)).toHaveLength(1);
+    // O responsável do adulto é ignorado.
+    expect(
+      check([adult("Rui", "", { guardian_full_name: "Rosa", guardian_phone: odd })]).notes(1),
+    ).toEqual(["Tem 18 anos ou mais: o responsável da planilha não entra."]);
+    const rows = [kid("Lia", "Carla Prado", odd, { phone: odd })];
+    expect(check(rows, { outcomes: { 1: "error" } }).notes(1)).toHaveLength(2);
+    expect(check(rows, { outcomes: { 1: "create_inactive_minor" } }).notes(1)).toHaveLength(2);
+    for (const outcome of ["duplicate", "completed"] as const)
+      expect(check(rows, { outcomes: { 1: outcome } }).notes(1)).toEqual([]);
+  });
+
+  it("sem e-mail, irmãos com o mesmo número de fora dividem a ficha, com e sem o +", () => {
+    const { kept } = check([
+      kid("Um", "José Silva", normalizeImportPhone("+351 912 345 678"), { guardian_email: "" }),
+      kid("Dois", "JOSE SILVA", normalizeImportPhone("351 912 345 678"), { guardian_email: "" }),
+    ]);
+    expect(kept(2)).toBe(kept(1));
   });
 });
 

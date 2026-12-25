@@ -806,6 +806,16 @@ describe("telefone com ramal ou texto junto (Sprint 16)", () => {
     ).toEqual(["Data inválida.", "Telefone com ramal ou texto junto: deixe só o número, com DDD."]);
   });
 
+  it("o número de outro país guarda o +, sem virar erro nem mudar o que a prévia mostra", () => {
+    expect(normalizeImportPhone("+351 912 345 678")).toBe("+351912345678");
+    expect(normalizeImportPhone("WhatsApp: (+1) 212 555-0100")).toBe("+12125550100");
+    expect(importRowDetails({ phone: "+351912345678" }).phone).toBe("351912345678");
+    for (const extra of [{ phone: "+351912345678" }, { guardian_phone: "+351912345678" }])
+      expect(messages(extra, "import_birth_date_invalid", "Data inválida.")).toEqual([
+        "Data inválida.",
+      ]);
+  });
+
   it("a prévia mostra o que veio, e o número com +55 como fica na ficha", () => {
     expect(
       importRowDetails(row({ guardian_phone: "(21) 3333-4444 ramal 2" })).guardianContact,
