@@ -101,10 +101,10 @@ export async function menuCount(nav: Locator): Promise<number> {
   return Number(/\d+/.exec(label ?? "")?.[0] ?? 0);
 }
 
-/** Inteiro na primeira tela, sem rolar. */
-export async function expectOnFirstScreen(page: Page, target: Locator) {
+/** Inteiro na primeira tela, sem rolar, com `spare` pixels de sobra embaixo. */
+export async function expectOnFirstScreen(page: Page, target: Locator, spare = 0) {
   await expect(target).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   const box = (await target.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(box.y + box.height + spare).toBeLessThanOrEqual(page.viewportSize()!.height);
 }

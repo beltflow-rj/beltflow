@@ -371,7 +371,8 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   );
 
   return (
-    <div className="grid gap-6 lg:gap-8">
+    // Na hora da aula, no celular de menos de 360 px, menos espaço entre os blocos: folga para o botão da chamada.
+    <div className={cn("grid gap-6 lg:gap-8", highlight.classTime && "max-[359px]:gap-4")}>
       <PageHeader
         title="Visão geral"
         action={

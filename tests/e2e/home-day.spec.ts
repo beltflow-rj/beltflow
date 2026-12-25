@@ -191,7 +191,12 @@ test("com nome de turma comprido e a faixa da assinatura no alto, Abrir chamada 
   );
   await signIn(page, a.ownerEmail, PASSWORD, { next: `/app/${a.slug}` });
   await expect(page.locator("[data-billing-banner]")).toBeVisible();
-  await expectOnFirstScreen(page, highlight(page).getByRole("button", { name: /^Abrir chamada/ }));
+  // Uma linha de sobra: noutro sistema as letras são um pouco mais largas, e a saudação quebra.
+  await expectOnFirstScreen(
+    page,
+    highlight(page).getByRole("button", { name: /^Abrir chamada/ }),
+    24,
+  );
   await expectNoHorizontalScroll(page);
 });
 

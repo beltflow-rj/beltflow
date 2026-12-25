@@ -15,6 +15,11 @@ import { SupportOpenButton } from "@/components/support/support-sheet";
 
 import { BannerLink } from "./banner-link";
 
+// Na hora da aula, no celular de menos de 360 px, a faixa encolhe: a primeira linha e o link, com menos respiro. O botão
+// da chamada cabe na primeira tela com folga, também onde as letras são um pouco mais largas e a saudação quebra.
+const TIGHT_BOX =
+  "max-[359px]:[main:has([data-class-time])_&]:gap-y-0 max-[359px]:[main:has([data-class-time])_&]:pb-1";
+
 /**
  * A frase de apoio de cada aviso (a primeira linha vem de bannerText, em domain.ts). Na suspensa e
  * na encerrada, o contato da equipe BeltFlow vem junto quando estiver cadastrado (UX-A3).
@@ -79,7 +84,7 @@ export function BillingBannerStrip({
   return (
     <aside
       aria-label="Avisos da assinatura"
-      className="mb-6 grid gap-2 lg:mb-8"
+      className="mb-6 grid gap-2 lg:mb-8 max-[359px]:[main:has([data-class-time])_&]:mb-4"
       data-billing-banner
     >
       {sortBanners(banners).map((banner) => {
@@ -94,6 +99,7 @@ export function BillingBannerStrip({
             data-banner-kind={banner.kind}
             className={cn(
               "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-4 py-3",
+              TIGHT_BOX,
               box,
             )}
           >
