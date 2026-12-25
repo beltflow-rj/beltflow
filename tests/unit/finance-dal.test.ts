@@ -735,24 +735,42 @@ describe("previewInvoiceGeneration", () => {
   });
 });
 
-describe("listActiveWithoutPlan", () => {
-  const student = (id: string, full_name: string) => ({ id, full_name, status: "active" });
+describe("listWithoutPlan", () => {
+  const TODAY = "2027-03-01";
+  const student = (id: string, full_name: string, over: Record<string, unknown> = {}) => ({
+    ...{ id, full_name, status: "active", enrolled_on: "2027-02-01", ...over },
+  });
+  const trial = (id: string, full_name: string, enrolled_on: string) =>
+    student(id, full_name, { status: "experimental", enrolled_on });
+  const list = (competence = "2027-03-01") => dal.listWithoutPlan(ACADEMY, competence, TODAY);
 
-  it("pede ao banco os ativos desta academia sem ligação que valha do mês em diante", async () => {
+  it("pede ao banco, numa leitura, ativos e experimentais daqui sem ligação que valha do mês em diante", async () => {
     mocks.results.students = {
-      data: [student("a3", "Zeca"), student("a2", "Bia"), student("a1", "Ágata")],
+      data: [
+        student("a3", "Zeca"),
+        trial("e1", "Duda", "2027-03-01"),
+        student("a2", "Bia"),
+        student("a1", "Ágata"),
+      ],
       error: null,
-      count: 3,
+      count: 4,
     };
-    expect(await dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).toEqual([
-      { id: "a1", name: "Ágata", status: "active" },
-      { id: "a2", name: "Bia", status: "active" },
-      { id: "a3", name: "Zeca", status: "active" },
-    ]);
-    const [query, ...others] = calls("students");
-    expect(others).toEqual([]);
+    expect(await list()).toEqual({
+      active: [
+        { id: "a1", name: "Ágata", status: "active" },
+        { id: "a2", name: "Bia", status: "active" },
+        { id: "a3", name: "Zeca", status: "active" },
+      ],
+      trial: [{ id: "e1", name: "Duda", status: "experimental", days: 0 }],
+    });
+    // Só dos alunos e das ligações: presença e observação o financeiro não lê.
+    expect(mocks.queries.map((q) => q.table)).toEqual(["students"]);
+    const [query] = calls("students");
+    expect(query?.calls[0]?.[1]).toBe(
+      "id, full_name, status, enrolled_on, student_subscriptions()",
+    );
     expect(query?.calls).toContainEqual(["eq", "academy_id", ACADEMY]);
-    expect(query?.calls).toContainEqual(["eq", "status", "active"]);
+    expect(query?.calls).toContainEqual(["in", "status", ["active", "experimental"]]);
     expect(query?.calls).toContainEqual(["is", "archived_at", null]);
     // Só fica quem não tem nenhuma: a anulada não conta, e a encerrada conta até o mês do último dia.
     expect(query?.calls).toContainEqual(["is", "student_subscriptions", null]);
@@ -766,22 +784,42 @@ describe("listActiveWithoutPlan", () => {
     expect(JSON.stringify(query?.calls)).not.toMatch(/starts_on|discount_kind/);
   });
 
+  it("experimentais: quem entrou há mais tempo vem primeiro e, no mesmo dia, por nome", async () => {
+    mocks.results.students = {
+      data: [
+        trial("e1", "Zeca", "2027-02-15"),
+        trial("e2", "Bia", "2027-02-28"),
+        trial("e3", "Ágata", "2027-02-15"),
+        trial("e4", "Caio", "2026-03-01"),
+        // Matrícula marcada para a frente: nunca "há -4 dias".
+        trial("e5", "Duda", "2027-03-05"),
+      ],
+      error: null,
+      count: 5,
+    };
+    expect((await list()).trial.map((s) => [s.name, s.days])).toEqual([
+      ["Caio", 365],
+      ["Ágata", 14],
+      ["Zeca", 14],
+      ["Bia", 1],
+      ["Duda", 0],
+    ]);
+  });
+
   it("lê todas as páginas: academia grande sem plano nenhum não é cortada em mil", async () => {
     const people = Array.from({ length: 1200 }, (_, i) => student(`s${i}`, `Aluno ${i}`));
     mocks.results.students = (c) => {
       const [, from, to] = c.find(([method]) => method === "range") as [string, number, number];
       return { data: people.slice(from, to + 1), error: null, count: people.length };
     };
-    expect(await dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).toHaveLength(1200);
+    expect((await list()).active).toHaveLength(1200);
   });
 
   it("falha da leitura é erro, nunca 'ninguém sem plano'; mês inválido nem consulta", async () => {
     mocks.results.students = { data: null, error: { message: "tempo esgotado" } };
-    await expect(dal.listActiveWithoutPlan(ACADEMY, "2027-03-01")).rejects.toThrow(
-      "Falha ao conferir os alunos sem plano.",
-    );
+    await expect(list()).rejects.toThrow("Falha ao conferir os alunos sem plano.");
     mocks.queries.length = 0;
-    await expect(dal.listActiveWithoutPlan(ACADEMY, "2027-03")).rejects.toThrow();
+    await expect(list("2027-03")).rejects.toThrow();
     expect(mocks.queries).toEqual([]);
   });
 });

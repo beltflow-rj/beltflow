@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleMinus, CirclePause, CircleSlash, CircleX, FilePlus2 } from "lucide-react";
+import { CircleMinus, CirclePause, CircleSlash, CircleX, FilePlus2, Hourglass } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -14,6 +14,7 @@ import {
   type GenerationPreview,
   type GenerationStudent,
   generationTotal,
+  type TrialStudent,
 } from "@/lib/finance/domain";
 import {
   CANCELLED_INVOICE_FIELD,
@@ -35,6 +36,7 @@ import {
   regenerateConfirmLines,
   reviewTexts,
   studentSituation,
+  trialDaysText,
 } from "./view";
 
 type Props = {
@@ -45,8 +47,12 @@ type Props = {
   monthLabel: string;
   /** Contagem antes de confirmar; null = não deu para conferir agora (gera mesmo assim). */
   preview: GenerationPreview | null;
-  /** Ativos sem plano, por nome; null = não deu para conferir agora. */
+  /** Ativos sem plano, por nome; null = não deu para conferir agora (nem os experimentais). */
   withoutPlan: readonly GenerationStudent[] | null;
+  /** Experimentais sem plano, de quem entrou há mais tempo ao mais novo. */
+  trial?: readonly TrialStudent[];
+  /** Quem vê muda o status do aluno (dono) ou só avisa quem muda (financeiro). */
+  canChangeStatus?: boolean;
   /** O mês já passou: as mensalidades nascem com a data dele, vencidas. */
   past: boolean;
 };
@@ -83,7 +89,7 @@ function StudentLinks({
  * duplica (generate_invoices é idempotente). Sem nada a gerar, não há botão: o texto explica.
  *
  * Quem passa em branco aparece com nome e link (Sprint 15): quem saiu ou se afastou e será cobrado, e os
- * ativos sem plano. Estes não entram na conta do mês, então ficam à vista também depois de gerar. Quem o texto
+ * ativos e os experimentais sem plano. Estes não entram na conta do mês, então ficam à vista também depois de gerar. Quem o texto
  * mandou cancelar depois de gerar continua com o nome na tela até a mensalidade ser cancelada ou paga.
  *
  * Quem teve a do mês cancelada fica à parte, com os nomes e "Gerar de novo para eles", que confirma
@@ -92,7 +98,16 @@ function StudentLinks({
  * e a pergunta se atualizam aqui mesmo.
  * Monte com key = mês.
  */
-export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan, past }: Props) {
+export function GenerateInvoices({
+  slug,
+  month,
+  monthLabel,
+  preview,
+  withoutPlan,
+  trial = [],
+  canChangeStatus = false,
+  past,
+}: Props) {
   const [state, formAction, pending] = useActionState<
     ActionState<{ created: number; competence: string }>,
     FormData
@@ -156,7 +171,7 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
   const nothing = nothingToGenerate && !succeeded;
   const compact = nothing && cancelled.length === 0;
   const [countLine, ...noteLines] = preview ? generationPreviewLines(preview) : [];
-  const texts = reviewTexts(`${month}-01`, { left, onLeave, past });
+  const texts = reviewTexts(`${month}-01`, { left, onLeave, past, canChangeStatus });
 
   return (
     <section
@@ -249,18 +264,29 @@ export function GenerateInvoices({ slug, month, monthLabel, preview, withoutPlan
         students={toCancel}
       />
       {withoutPlan ? (
-        <ReviewGroup
-          slug={slug}
-          title="Ativos sem plano"
-          icon={CircleSlash}
-          tone="info"
-          text={texts.withoutPlan}
-          students={withoutPlan}
-        />
+        <>
+          <ReviewGroup
+            slug={slug}
+            title="Ativos sem plano"
+            icon={CircleSlash}
+            tone="info"
+            text={texts.withoutPlan}
+            students={withoutPlan}
+          />
+          <ReviewGroup
+            slug={slug}
+            title="Experimentais sem plano"
+            icon={Hourglass}
+            tone="info"
+            text={texts.trial}
+            students={trial}
+            note={(s) => trialDaysText(s.days)}
+            section="top"
+          />
+        </>
       ) : (
         <p className="text-muted-foreground text-sm">
-          Não foi possível conferir agora quem está ativo e sem plano. Recarregue a página em
-          instantes.
+          Não foi possível conferir agora quem está sem plano. Recarregue a página em instantes.
         </p>
       )}
 

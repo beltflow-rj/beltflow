@@ -194,6 +194,12 @@ export type NearbyInvoice = Omit<ExistingInvoice, "id" | "billedAway"> & { compe
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
 
+/** Experimental sem plano: `days` conta da data de matrícula até hoje, no dia da academia. */
+export type TrialStudent = GenerationStudent & { days: number };
+
+/** Quem está sem plano: os ativos, por nome, e os experimentais, de quem entrou há mais tempo ao mais novo. */
+export type StudentsWithoutPlan = { active: GenerationStudent[]; trial: TrialStudent[] };
+
 /** O botão da ficha que para a cobrança: "Encerrar plano", "Corrigir último dia" ou "Anular ligação". */
 export type PlanExit = "end" | "correct" | "void";
 

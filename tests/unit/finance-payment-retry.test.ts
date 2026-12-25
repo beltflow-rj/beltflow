@@ -446,6 +446,7 @@ it("ligar a um plano: só a mensalidade gerada no próprio mês ganha 7 dias", a
 describe("Gerar mensalidades", () => {
   const student = { id: "a1", name: "Ana Fictícia", status: "inactive" as const };
   const noPlan = { id: "a9", name: "Eva Fictícia", status: "active" as const };
+  const trial = { id: "a8", name: "Gil Fictício", status: "experimental" as const, days: 14 };
   const element = (over: Partial<GenerationPreview>, past = false, withoutPlan = [noPlan]) =>
     createElement(GenerateInvoices, {
       slug: "academia-demo",
@@ -453,6 +454,8 @@ describe("Gerar mensalidades", () => {
       monthLabel: "dezembro de 2026",
       past,
       withoutPlan,
+      trial: [trial],
+      canChangeStatus: true,
       preview: {
         toCreate: 0,
         totalCents: 0,
@@ -483,8 +486,15 @@ describe("Gerar mensalidades", () => {
       .filter((e) => e.name === "cancelledInvoice")
       .map((e) => e.value);
   /** Os links dos alunos, sem o de quem está sem plano (que fica em toda tela deste teste). */
-  const links = () => box.all().filter((e) => e.localName === "a" && e.textContent !== noPlan.name);
-  const withoutPlanShown = () => reads("Ativos sem plano (1)") && reads(noPlan.name);
+  const links = () =>
+    box
+      .all()
+      .filter((e) => e.localName === "a" && ![noPlan.name, trial.name].includes(e.textContent));
+  const withoutPlanShown = () =>
+    reads("Ativos sem plano (1)") &&
+    reads(noPlan.name) &&
+    reads("Experimentais sem plano (1)") &&
+    reads(`${trial.name} há 14 dias`);
 
   it("a confirmação do mês diz quantas e quanto; a de Gerar de novo soma as duas partes", async () => {
     await generate({ toCreate: 104, totalCents: 1560000, cancelled: [cancelled] });
@@ -509,7 +519,7 @@ describe("Gerar mensalidades", () => {
     expect(reads("Nada a gerar em dezembro de 2026 agora.")).toBe(true);
   });
 
-  it("os ativos sem plano ficam na tela antes, na confirmação, no resultado e depois", async () => {
+  it("os ativos e os experimentais sem plano ficam na tela antes, na confirmação, no resultado e depois", async () => {
     await generate({ toCreate: 1, totalCents: 15000 });
     expect(withoutPlanShown()).toBe(true);
     await click("Gerar mensalidades de");
