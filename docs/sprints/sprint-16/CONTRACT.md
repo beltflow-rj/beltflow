@@ -31,6 +31,18 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 - **Requisição presa** (Wi-Fi ligado, sem internet): cortar aos 20 segundos, com `AbortController`, e tratar como falta de resposta. Enquanto havia uma presa, a tela nem tentava ler.
 - **Fechar chamada** lê e manda antes o que falta, com o texto que já existe ("Salvando as últimas marcações…"). Se não der, o aviso de hoje continua.
 - Desfazer, remover avulso e marcação recusada não saem sozinhos.
+- **Internet lenta:** o que a tela leu há mais de 2 segundos não libera o envio, porque alguém pode ter marcado nesse meio tempo. Duas leituras lentas seguidas, com o aluno igual nas duas, liberam. A marcação que esperou mais do que isso atrás de outra sem resposta também volta a ser conferida.
+
+**3. A lista não anda debaixo do dedo** (depois do uso com o Wi-Fi ruim).
+- O aviso que chega atrasado ou termina, o aluno que entra ou sai da lista e o aviso de outra chamada, em cima dela, esperam 3 segundos sem toque. Na hora, a falha aparece só no que não muda a altura da linha.
+- Quando as linhas andam sem ninguém ter tocado, o toque dos 600 ms seguintes só vale se aquele ponto já era daquele botão. Teclado e leitor de tela não erram de linha, e ficam de fora.
+- A marcação parada de quem saiu da lista (inativado) vira um aviso com o nome e o que tinha sido marcado, até a pessoa dispensar.
+
+**4. Marcar todos e fechar.**
+- **Marcar todos presentes** lê o banco antes e não mexe em quem outra pessoa marcou. Sem resposta em 3 segundos, marca com o que a tela sabe.
+- **Confirmar e fechar** tenta salvar de novo o que está parado. Se a gravação cair, o segundo toque fecha, e o resultado diz quantas ficaram de fora e onde resolver.
+- Fechar, buscar avulso e o relógio da aba têm caminho próprio, com corte (20 e 10 segundos): nenhuma Server Action presa segura a chamada.
+- Junto de "Fechar chamada", a tela diz quantas marcações esperam o sinal e que é para deixá-la aberta.
 
 **Provas:** no teste de modelo, a regra nova: o reenvio sozinho nunca troca o que outro aparelho gravou e a leitura já mostrava; sem a trava, ele falha. No navegador, dois aparelhos na mesma chamada, a página recarregada, a chamada fechada e a aula cancelada no meio, e a requisição presa. Cinco testes de `attendance-mobile.spec.ts` esperam a falha parada: ajuste com cuidado, sem afrouxar o que eles provam. Rode também no motor do Safari (`playwright.webkit.config.ts`).
 

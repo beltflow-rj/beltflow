@@ -25,3 +25,18 @@ Três partes construídas ao mesmo tempo, cada uma revisada por quem não a escr
 - **Convite:** "Criar outro link" na academia suspensa derrubava o convite aberto sem criar outro. E um link recém-criado podia sumir da tela sem ninguém ver.
 - **Convite:** planilha sem a coluna Parentesco, com o mesmo e-mail em duas famílias: um único "sim" liberava as duas crianças. Agora a pergunta é uma por criança (G4).
 - **Planilha:** o telefone com "Cel." antes do número era recusado, e a criança ficava de fora (G3).
+
+## O uso, por agentes
+Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlow cadastrando com uma planilha suja de 121 linhas, o mestre conferindo e convidando na porta do treino, as famílias no celular e um olhar visual nas três versões. Um quinto refez cada achado. Foram **34 pontos reais, nenhum grave: 14 médios e 20 leves**. Os que mais importam:
+- **Coluna só de e-mail:** o da mãe ia para a ficha da criança, e ninguém da família poderia ser convidado. Agora a tela pergunta de quem é.
+- **Célula com um traço** fazia a linha ser recusada, e os avisos se perdiam no meio de 121 linhas. Agora há **Com aviso**.
+- **"BOLSA" na planilha** virava mensalidade cheia, sem ninguém avisar.
+- **Conferir a pessoa errada** não tinha volta na tela, e duas famílias com o mesmo e-mail iam numa pergunta só.
+- **Celular na conta de outra pessoa:** a mãe abria o convite e não tinha como sair dali para a conta dela.
+
+**A chamada foi usada à parte, com o Wi-Fi ruim,** por um professor simulado e por um revisor: 13 pontos, seis de efeito sério, embora raros. Quase todos eram mais antigos que esta sprint:
+- **A lista andava debaixo do dedo:** quando a gravação caía com atraso, os avisos apareciam de uma vez, as linhas desciam, e a falta ia para outro aluno. O mesmo quando alguém matriculava um aluno no meio da chamada. Agora a tela espera a lista parar, e o toque que já vinha a caminho não conta.
+- **Marcar todos presentes** trocava o que o mestre tinha marcado nos últimos 45 segundos. Agora lê o banco antes.
+- **A marcação que esperava atrás de um pedido preso** passava por cima do mestre, até com a chamada fechada.
+- **Confirmar e fechar** deixava para trás o que estava parado, se a internet voltasse com a pergunta aberta, e quem treinou levava falta.
+- **Fechar chamada** podia ficar minutos em "Fechando…". Agora corta aos 20 segundos.
