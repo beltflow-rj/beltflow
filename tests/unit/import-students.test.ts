@@ -314,6 +314,41 @@ describe("célula que diz que não tem", () => {
     expect(names).toEqual([{ className: nothing, planName: nothing }]);
   });
 
+  // Conferência (parentesco-nenhum-vira-responsavel-legal): a vizinha virava responsável legal da criança.
+  describe("no parentesco, ao lado de um responsável de verdade", () => {
+    /** Uma criança com este nome, e-mail, telefone e parentesco do responsável. */
+    const relationship = (...cells: [string, string, string, string]) =>
+      read(`Kim Lagunar;24/06/2018;;;;;;;;;${cells.join(";")};;;`).rows[0]!.guardian_relationship;
+
+    it.each(["Nenhum", "não tem", "sem", "x", "n/a"])("%j não é uma célula vazia", (word) => {
+      for (const [name, email, phone] of [
+        ["Zilda", "", "(20) 99999-5700"],
+        ["Zilda", "", ""],
+        ["-", "zilda@exemplo.test", "não tem"],
+        ["", "", "(20) 99999-5700"],
+      ] as const)
+        expect(relationship(name, email, phone, word), `${name}|${email}|${phone}`).toBe(word);
+      // Sem ninguém na linha, continua sendo.
+      for (const nobody of ["", "-", "não tem"])
+        expect(relationship(nobody, nobody, nobody, word)).toBeUndefined();
+    });
+
+    it("e a linha pede um parentesco que existe; o traço continua vazio", () => {
+      const row = read("Kim;24/06/2018;;;;;;;;;Zilda;;(20) 99999-5700;Nenhum;;;").rows[0]!;
+      expect(
+        importRowMessages(row, {
+          outcome: "error",
+          errorKey: "import_guardian_invalid",
+          errorMessage: "Frase geral.",
+        }),
+      ).toEqual([
+        "Parentesco desconhecido. Use Mãe, Pai, Responsável legal, Avó ou avô, ou Outro.",
+      ]);
+      for (const dash of ["-", "—", ""])
+        expect(relationship("Zilda", "", "(20) 99999-5700", dash)).toBeUndefined();
+    });
+  });
+
   it("o que parece com um desses continua sendo um dado", () => {
     const { rows } = read(
       "Ana;10/05/1990;xavier@exemplo.test;(20) 99999-0001;;;;;;;Nana;;;Outro;;;",
