@@ -310,9 +310,15 @@ export function BatchPayments({ slug, owner, invoices, today, record, lookUp }: 
     searched.current = query;
     const [section, bar] = [listRef.current, searchBarRef.current];
     if (!section || !bar) return;
-    // Solta, a busca está no começo da lista, a menos de uma borda dele.
-    if (bar.getBoundingClientRect().top - section.getBoundingClientRect().top > 2)
-      section.scrollIntoView({ block: "start" });
+    const toStart = () => {
+      // Solta, a busca está no começo da lista, a menos de uma borda dele.
+      if (bar.getBoundingClientRect().top - section.getBoundingClientRect().top > 2)
+        section.scrollIntoView({ block: "start" });
+    };
+    toStart();
+    // No Safari, a rolagem que ainda terminava desfaz a primeira.
+    const frame = requestAnimationFrame(toStart);
+    return () => cancelAnimationFrame(frame);
   }, [query]);
 
   function review() {

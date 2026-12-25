@@ -657,6 +657,8 @@ test("duzentas em 320 px: a busca e a barra presas, dois terços livres, e o foc
   for (const query of ["aluno 1", "albuquerque", ""]) {
     await screen.boxes.nth(40).scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 1500));
+    // Ninguém digita 30 ms depois de rolar.
+    await page.waitForTimeout(300);
     await screen.search.fill(query);
     await expect
       .poll(async () => {

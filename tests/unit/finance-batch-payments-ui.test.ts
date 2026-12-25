@@ -139,12 +139,15 @@ const recordAll = async (batch: BatchPayment): Promise<ActionState<BatchResult>>
 /** Onde cada caixa começa na tela: o mini-dom não desenha. */
 const top = { section: 0, bar: 1 };
 const scrolled: string[] = [];
+/** Quantas rolagens o navegador desfaz (o Safari, com a de antes ainda terminando). */
+let undone = 0;
 Object.assign(HTMLElement.prototype, {
   getBoundingClientRect(this: HTMLElement) {
     return { top: this.localName === "section" ? top.section : top.bar };
   },
   scrollIntoView(this: HTMLElement) {
     scrolled.push(this.localName);
+    if (scrolled.length > undone) Object.assign(top, { section: 0, bar: 1 });
   },
 });
 
@@ -152,6 +155,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   Object.assign(top, { section: 0, bar: 1 });
   scrolled.length = 0;
+  undone = 0;
   sent.length = 0;
   drawn.length = 0;
   answer = recordAll;
@@ -197,8 +201,13 @@ describe("marcar", () => {
     expect(scrolled).toEqual([]);
     await search("aluno");
     expect(scrolled).toEqual(["section"]);
+    // O navegador desfaz a primeira: a do quadro seguinte vale.
+    undone = 2;
+    Object.assign(top, { section: -900, bar: 64 });
     await search("");
-    expect(scrolled).toEqual(["section", "section"]);
+    await ready();
+    expect(scrolled).toEqual(["section", "section", "section"]);
+    expect(top).toEqual({ section: 0, bar: 1 });
   });
 
   it("em cinquenta, as outras param, e desmarcar uma solta", async () => {
