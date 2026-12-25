@@ -102,9 +102,11 @@ const SPRINT_10C: Permission[] = ["backdateEnrollments"];
 const SPRINT_12: Permission[] = ["editReportedBaseline"];
 /** Sprint 14 (M2): o Mural, testada abaixo e no db-mirror. */
 const SPRINT_14: Permission[] = ["manageAnnouncements", "seeAnnouncements"];
+/** Sprint 15 (D-S15-3): "Ainda não vieram", testada em actions-permissions.test.ts (sem RPC no db-mirror). */
+const SPRINT_15: Permission[] = ["seeNeverCame"];
 
 describe("can.* (matriz da Sprint 04)", () => {
-  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12 e 14", () => {
+  it("can tem exatamente as permissões das Sprints 02, 03, 04, 05, 06a, 06b, 07a, 07b, 08a, 08b, 09a, 10a, 10c, 12, 14 e 15", () => {
     expect(Object.keys(can).sort()).toEqual(
       [
         ...SPRINT_02,
@@ -122,6 +124,7 @@ describe("can.* (matriz da Sprint 04)", () => {
         ...SPRINT_10C,
         ...SPRINT_12,
         ...SPRINT_14,
+        ...SPRINT_15,
       ].sort(),
     );
   });
