@@ -364,7 +364,7 @@ test("quem tranca: o status avisa, a ficha avisa, e a saída que elas mostram ti
 
   // Rui: anular a ligação que ainda não começou. Só com ele na lista, encerrar nem é mencionado.
   await expect(onLeave).toContainText(
-    `use “Anular ligação”, na ficha: o plano só começa em ${LABEL}.`,
+    `use “Anular ligação” na ficha: o plano só começa em ${LABEL}.`,
   );
   await expect(onLeave).not.toContainText("encerre o plano");
   await onLeave.getByRole("link", { name: name("Rui") }).click();

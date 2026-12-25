@@ -276,7 +276,7 @@ describe("textos", () => {
     const end = "Se ele não vai pagar, encerre o plano na ficha, com o último dia até 28/02/2027.";
     // Todos começam no mês (o primeiro mês do piloto): encerrar não serve para nenhum.
     expect(texts("2027-03-01", "2027-03-15").onLeave.next).toBe(
-      "Se ele não vai pagar, use “Anular ligação”, na ficha: o plano só começa em março de 2027.",
+      "Se ele não vai pagar, use “Anular ligação” na ficha: o plano só começa em março de 2027.",
     );
     expect(texts("2027-02-28", "2027-03-01").onLeave.next).toBe(
       `${end} Se o plano só começa em março de 2027, use “Anular ligação”.`,

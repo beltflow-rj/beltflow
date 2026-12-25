@@ -231,7 +231,7 @@ function stopChargingText(students: readonly ChargedStudent[], competence: strin
   const month = formatCompetence(competence);
   const starting = students.filter((s) => s.startsOn >= competence).length;
   if (starting > 0 && starting === students.length)
-    return `use “Anular ligação”, na ficha: o plano só começa em ${month}.`;
+    return `use “Anular ligação” na ficha: o plano só começa em ${month}.`;
   const end = `encerre o plano na ficha, com o último dia até ${formatDateBR(addDaysIso(competence, -1))}.`;
   return starting > 0 ? `${end} Se o plano só começa em ${month}, use “Anular ligação”.` : end;
 }
