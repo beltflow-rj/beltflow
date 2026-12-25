@@ -1883,6 +1883,22 @@ export function failureReason(situation: Situation, row: RollRow): string {
   return goesAlone(situation, failure) ? WAITING_SIGNAL : message;
 }
 
+/**
+ * Junto de "Fechar chamada", no fim da lista: quantas marcações saem sozinhas quando o sinal voltar, e o que a pessoa
+ * precisa fazer para isso. O motivo já está acima da lista, longe de quem marca os últimos. Vazio quando não há.
+ */
+export function waitingSignalText(state: RollState): string {
+  const waiting = noticeRows(state).filter(
+    (row) => !noticeIsOver(row) && failureReason(state, row) === WAITING_SIGNAL,
+  ).length;
+  if (waiting === 0) return "";
+  const them =
+    waiting === 1
+      ? "1 marcação espera o sinal e sai sozinha"
+      : `${waiting} marcações esperam o sinal e saem sozinhas`;
+  return `${them} quando ele voltar. Deixe esta tela aberta.`;
+}
+
 /** Quantos alunos outra pessoa mudou com a marcação desta tela sem salvar. Vazio quando nenhum. */
 export function changedCountText(count: number): string {
   if (count === 0) return "";

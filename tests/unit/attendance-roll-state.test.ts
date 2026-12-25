@@ -58,6 +58,7 @@ import {
   unsavedCountText,
   unsavedLeaveMessage,
   unsavedText,
+  waitingSignalText,
 } from "@/components/classes/roll-state";
 import type { MarkTap } from "@/components/classes/roll-tab";
 import type { RecordAttendanceResult } from "@/lib/classes/results";
@@ -2163,6 +2164,30 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       expect(failureSummary(s)).toMatchObject({ sharedMessage: WAITING, retriable: 1 });
       expect(markAllDoneText(mainSaveCounts(s))).toBe("Resta salvar 1 marcação.");
     }
+  });
+
+  it("no fim da lista, junto de Fechar chamada: quantas esperam o sinal, e que a tela fica aberta", () => {
+    const one = parked(ana, "absent");
+    expect(waitingSignalText(one)).toBe(
+      "1 marcação espera o sinal e sai sozinha quando ele voltar. Deixe esta tela aberta.",
+    );
+    const two = run(
+      one,
+      { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(bia, "present", 2), seq: 41, tap: tapped() }],
+        result: fail(NETWORK_ERROR),
+      },
+    );
+    expect(waitingSignalText(two)).toBe(
+      "2 marcações esperam o sinal e saem sozinhas quando ele voltar. Deixe esta tela aberta.",
+    );
+    // Quem não sai sozinha não entra na conta: outra pessoa mudou o aluno, a chamada fechou, a sessão acabou.
+    expect(waitingSignalText(run(two, read({ Ana: "present" })))).toContain("1 marcação espera");
+    expect(waitingSignalText(run(two, read({}, { closed: true })))).toBe("");
+    expect(waitingSignalText(run(two, { type: "denied", reason: "signed_out" }))).toBe("");
+    expect(waitingSignalText(run(parked(ana, "absent", tapped({ sends: 5 })), read({})))).toBe("");
   });
 
   it("depois de 5 envios sozinhos, ou de 12 horas do toque, a marcação espera a pessoa, e a tela para de prometer", () => {

@@ -191,6 +191,11 @@ describe("rodapé da chamada: desfazer, cancelar e reabrir", () => {
     );
     const confirm = /<button\b[^>]*>(?:(?!<\/button>).)*Confirmar e fechar<\/button>/s.exec(html)!;
     expect(confirm[0]).toMatch(/^<button\b[^>]* disabled=""/);
+    // Com ele parado, o foco vai para "Voltar": a pergunta é lida ali, e o andamento é falado sozinho.
+    const id = /aria-describedby="([^"]+)"/.exec(confirm[0])![1]!;
+    const back = /<button\b[^>]*>Voltar<\/button>/.exec(html.slice(html.indexOf(confirm[0])))!;
+    expect(back[0]).toContain(`aria-describedby="${id}"`);
+    expect(html).toMatch(/role="status">(?:(?!<\/div>).)*Salvando as últimas marcações/s);
   });
 
   it("a confirmação de cancelar diz que dá para reabrir", () => {

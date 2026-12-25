@@ -121,6 +121,12 @@ test.describe("chamada com o sinal ruim", () => {
     for (const name of ROLL_NAMES) await park(page, name, "Presente");
     await expect(page.getByText(`8 marcações estão sem confirmação. ${WAITING}`)).toBeVisible();
     await expect(page.getByText("Restam 8 marcações para salvar.", { exact: true })).toBeVisible();
+    // Quem marca os últimos não vê o aviso do alto: a frase está também junto de "Fechar chamada".
+    await expect(
+      page.getByText(
+        "8 marcações esperam o sinal e saem sozinhas quando ele voltar. Deixe esta tela aberta.",
+      ),
+    ).toBeVisible();
     await expectTapTarget(page.getByRole("button", { name: "Tentar todas" }));
     await expectTapTarget(rollRow(page, "Ana").getByRole("button", { name: "Tentar de novo" }));
     await expectNoHorizontalScroll(page);

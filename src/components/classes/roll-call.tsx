@@ -97,6 +97,7 @@ import {
   stillGoing,
   unmarkedMainIds,
   unsavedCountText,
+  waitingSignalText,
 } from "@/components/classes/roll-state";
 import { postMarks } from "@/components/classes/roll-send";
 import { rollStore } from "@/components/classes/roll-store";
@@ -1049,6 +1050,7 @@ export function RollCall({
                 disabled={locked}
                 saving={savingToClose || sync.pending > 0}
                 failureText={failures && !failures.over ? closeFailureText(failures) : null}
+                waitingText={waitingSignalText(state)}
                 listSize={mainRows.length}
                 unmarked={counts.unmarked}
                 hasOnLeave={onLeaveRows.length > 0}
@@ -1177,9 +1179,12 @@ function ResultMessage({ state }: { state: ActionState<unknown> }) {
 function BackButton({
   onClick,
   buttonRef,
+  describedBy,
 }: {
   onClick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** A pergunta, quando é este botão que recebe o foco porque o de confirmar está parado. */
+  describedBy?: string;
 }) {
   const { pending } = useFormStatus();
   return (
@@ -1188,6 +1193,7 @@ function BackButton({
       type="button"
       variant="ghost"
       className="h-11 px-4"
+      aria-describedby={describedBy}
       disabled={pending}
       onClick={onClick}
     >
@@ -1216,6 +1222,7 @@ function CloseRollControl({
   disabled,
   saving,
   failureText,
+  waitingText,
   listSize,
   unmarked,
   hasOnLeave,
@@ -1232,6 +1239,8 @@ function CloseRollControl({
   saving: boolean;
   /** O que não foi salvo e onde resolver (closeFailureText; null: nada falhou). */
   failureText: string | null;
+  /** As marcações que saem sozinhas quando o sinal voltar (waitingSignalText; vazio: nenhuma). */
+  waitingText: string;
   /** Alunos da lista principal (0: ninguém leva falta). */
   listSize: number;
   unmarked: number;
@@ -1307,17 +1316,25 @@ function CloseRollControl({
   if (readOnly) return <ReadOnlyNotice />;
   if (!confirming) {
     return (
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="action"
-        className="w-full sm:w-fit"
-        disabled={disabled}
-        onClick={open}
-      >
-        Fechar chamada
-        <ClipboardCheck aria-hidden />
-      </Button>
+      <div className="grid gap-3">
+        {waitingText ? (
+          <p className="flex items-start gap-1.5 text-sm">
+            <Clock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+            {waitingText}
+          </p>
+        ) : null}
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="action"
+          className="w-full sm:w-fit"
+          disabled={disabled}
+          onClick={open}
+        >
+          Fechar chamada
+          <ClipboardCheck aria-hidden />
+        </Button>
+      </div>
     );
   }
 
@@ -1340,14 +1357,17 @@ function CloseRollControl({
             {sessionNotEndedText(endTime)}
           </p>
         ) : null}
-        {saving ? (
-          <p className="text-muted-foreground flex items-start gap-1.5">
-            <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
-            Salvando as últimas marcações. Já dá para fechar quando terminar.
-          </p>
-        ) : failureText ? (
-          <UnsavedText ref={failureRef}>{failureText}</UnsavedText>
-        ) : null}
+        {/* Falado: com o botão de confirmar parado, o foco está em "Voltar", e isto muda sem ninguém tocar. */}
+        <div role="status">
+          {saving ? (
+            <p className="text-muted-foreground flex items-start gap-1.5">
+              <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+              Salvando as últimas marcações. Já dá para fechar quando terminar.
+            </p>
+          ) : failureText ? (
+            <UnsavedText ref={failureRef}>{failureText}</UnsavedText>
+          ) : null}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <SubmitButton
@@ -1359,7 +1379,7 @@ function CloseRollControl({
           <ClipboardCheck aria-hidden />
           Confirmar e fechar
         </SubmitButton>
-        <BackButton buttonRef={backRef} onClick={back} />
+        <BackButton buttonRef={backRef} describedBy={descriptionId} onClick={back} />
       </div>
     </form>
   );
