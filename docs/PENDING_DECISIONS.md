@@ -56,7 +56,7 @@ Aqui não há escolha feita: o app segue o comportamento atual até você decidi
 | 28 | 03 | **Dá para abrir a chamada antes de a aula começar**, com aviso. | O professor costuma abrir minutos antes. | Bloquear até alguns minutos antes. |
 | 29 | 03 | **"Cancelar aula" continua oferecido com marcação não salva na tela.** O banco recusa se a marcação chegou. | O banco é a trava final. | Esconder o botão enquanto houver falha. |
 | 30 | 03 | **A frequência arredonda para o inteiro mais próximo** (199 presenças e 1 falta dão 100%). | É a regra comum. | Arredondar para baixo: 100% só sem nenhuma falta. |
-| 31 | Chamada | **As marcações vão por uma rota própria**, não por Server Action, e o "Tentar de novo" usa o mesmo número de sequência. | Uma marcação presa não trava as outras, e um reenvio não passa por cima de outro aparelho. | Voltar à Server Action e ao número novo no reenvio. |
+| 31 | Chamada | **As marcações vão por uma rota própria**, não por Server Action, e o "Tentar de novo" usa o mesmo número de sequência. | Uma marcação presa não trava as outras, e um reenvio não passa por cima de outro aparelho. *(Até a Sprint 16, isso só valia quando a primeira tentativa tinha chegado ao banco. Agora a marcação parada só sai sozinha se ninguém mudou aquele aluno: D-S16-3.)* | Voltar à Server Action e ao número novo no reenvio. |
 | 32 | Design v2 | **Rótulo em caixa-alta só no cartão de destaque**, como você escolheu, apesar de o manual v3 desaconselhar. | É a sua escolha de 19/12. | Tirar a caixa-alta. |
 
 ## C. Confirmar em bloco (técnicas e de segurança)
