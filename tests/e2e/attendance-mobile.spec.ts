@@ -387,8 +387,11 @@ test.describe("Sprint 03 — chamada no celular", () => {
     // "Tentar de novo" pelo teclado, com a rede de volta: salva, e o foco vai para a Falta (o
     // botão usado sai da tela; roll-R7).
     await saves.restore();
+    // O menu, ao sair, devolve o foco ao botão dele: antes disso, o Enter o abriria de novo.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     const retry = rows.first().getByRole("button", { name: "Tentar de novo" });
     await retry.focus();
+    await expect(retry).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(rows.first().getByText("Salvo", { exact: true })).toBeVisible();
     await expect(absent).toHaveAttribute("aria-pressed", "true");
