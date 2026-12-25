@@ -91,12 +91,12 @@ export async function recordedMarks({ owner, ids }: RollAcademy, sessionId: stri
   return Object.fromEntries(rows.map((row) => [nameOf(row.student_id), row.status]));
 }
 
-/** Outra pessoa marca o aluno, sem passar por esta tela. */
+/** Outra pessoa marca o aluno (null: tira a marcação), sem passar por esta tela. */
 export async function markElsewhere(
   { owner, ids }: RollAcademy,
   sessionId: string,
   name: RollName,
-  status: AttendanceStatus,
+  status: AttendanceStatus | null,
 ) {
   ok(
     await owner.rpc("record_attendance", {
@@ -114,8 +114,11 @@ export type SentMark = {
   seq: number;
 };
 
-/** "up": passa. "down": falha na hora. "stuck": ninguém responde, até a requisição ser cortada. */
-type Link = "up" | "down" | "stuck";
+/**
+ * "up": passa. "down": falha na hora. "stuck": ninguém responde, até a requisição ser cortada. "lost":
+ * chega ao servidor, e a resposta se perde. "held": espera o teste decidir (release).
+ */
+type Link = "up" | "down" | "stuck" | "lost" | "held";
 
 /**
  * O caminho próprio das marcações da chamada (<chamada>/marks: o POST grava, o GET lê) nas mãos do
@@ -134,8 +137,13 @@ export async function rollNetwork(page: Page, rollPath: string) {
     set(saves: Link, reads: Link = saves) {
       links = { saves, reads };
     },
+    /** O que esperava ("held") passa ou falha agora. */
+    release(link: "up" | "down") {
+      for (const decide of held.splice(0)) decide(link);
+    },
   };
   let links: { saves: Link; reads: Link } = { saves: "up", reads: "up" };
+  const held: ((link: Link) => void)[] = [];
   await page.route(
     (url) => url.pathname === `${rollPath}/marks`,
     async (route) => {
@@ -146,8 +154,10 @@ export async function rollNetwork(page: Page, rollPath: string) {
         network.bodies.push(body);
         network.sent.push(body.entries);
       } else network.reads += 1;
-      const link = save ? links.saves : links.reads;
+      let link = save ? links.saves : links.reads;
+      if (link === "held") link = await new Promise<Link>((resolve) => held.push(resolve));
       if (link === "stuck") return;
+      if (link === "lost") await route.fetch();
       // A página pode ter saído ou cortado a requisição no meio.
       await (link === "up" ? route.continue() : route.abort("internetdisconnected")).catch(
         () => {},
