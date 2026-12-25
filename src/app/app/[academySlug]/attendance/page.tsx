@@ -9,6 +9,7 @@ import { FormPending, LinkPending } from "@/components/app/link-pending";
 import { ActionLink, PageHeader } from "@/components/app/page-header";
 import { AttendanceWeekStrip } from "@/components/classes/attendance-week-strip";
 import { DaySlotCard } from "@/components/classes/day-slot-card";
+import { MissedRolls } from "@/components/classes/missed-rolls";
 import { RollNotice } from "@/components/classes/roll-notice";
 import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
@@ -20,10 +21,16 @@ import { formatDateLong, formatDayHeading, formatTimeRange } from "@/lib/classes
 import { attendancePath, classesPath, newClassPath, rollPath } from "@/lib/classes/paths";
 import { ATTENDANCE_LOOKBACK_DAYS } from "@/lib/classes/slots";
 import { requireAcademy } from "@/lib/data/academies";
-import { listDaySlots, listOpenSessionsBefore, type OpenSessionItem } from "@/lib/data/attendance";
+import {
+  listDaySlots,
+  listMissedRolls,
+  listOpenSessionsBefore,
+  type OpenSessionItem,
+} from "@/lib/data/attendance";
 import { listClassOptions } from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
 import { dayHighlight } from "./day-highlight";
@@ -100,12 +107,15 @@ export default async function AttendancePage({
   const { timezone } = await getAcademySettings(academy.id);
   const today = todayIn(timezone);
   const view = attendanceDayView(sp.date, today);
-  const [day, openSessions, classOptions] = await Promise.all([
+  // Pendências: só na tela de hoje, para quem faz a chamada.
+  const showsPending = takesAttendance && view.date === today;
+  const [day, openSessions, missedRolls, classOptions] = await Promise.all([
     listDaySlots(academy.id, timezone, view.date, { role }),
-    // Pendências: só na tela de hoje, para quem faz a chamada.
-    takesAttendance && view.date === today
+    showsPending
       ? listOpenSessionsBefore(academy.id, today, { role, days: OPEN_SESSIONS_DAYS })
       : Promise.resolve([]),
+    // Falha sozinha: a seção diz que não carregou, e a chamada de hoje continua.
+    showsPending ? loadSection(listMissedRolls(academy.id, today, { role })) : null,
     takesAttendance ? listClassOptions(academy.id) : Promise.resolve([]),
   ]);
   const { slots, emptyReason } = day;
@@ -240,6 +250,7 @@ export default async function AttendancePage({
           </ul>
         </section>
       ) : null}
+      {missedRolls ? <MissedRolls slug={slug} today={today} result={missedRolls} /> : null}
 
       <section aria-labelledby="day-title" className="grid min-w-0 gap-3">
         <h2 id="day-title" className="text-xl font-extrabold tracking-[-0.02em]">

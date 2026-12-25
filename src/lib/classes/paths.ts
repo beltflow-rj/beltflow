@@ -12,6 +12,9 @@ export const editClassPath = (slug: string, classId: string) =>
 /** Tela "Chamada". Com `date` (AAAA-MM-DD), abre naquele dia (`?date=`). */
 export const attendancePath = (slug: string, date?: string) =>
   date ? `/app/${slug}/attendance?date=${date}` : `/app/${slug}/attendance`;
+/** Âncora da seção "Aulas sem chamada" na tela de hoje (a Visão geral leva a ela). */
+export const MISSED_ROLLS_ANCHOR = "aulas-sem-chamada";
+export const missedRollsPath = (slug: string) => `${attendancePath(slug)}#${MISSED_ROLLS_ANCHOR}`;
 /** Chamada de uma aula (lista de alunos). */
 export const rollPath = (slug: string, sessionId: string) => `/app/${slug}/attendance/${sessionId}`;
 

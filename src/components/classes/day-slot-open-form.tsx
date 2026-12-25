@@ -45,7 +45,8 @@ export function DaySlotOpenForm({
     if (state.status === "error") messageRef.current?.focus();
   }, [state]);
   return (
-    <form action={formAction} className={cn("grid gap-2", className)}>
+    // grid-cols-1: na coluna estreita (320 px), o botão encolhe em vez de passar da borda.
+    <form action={formAction} className={cn("grid grid-cols-1 gap-2", className)}>
       <input type="hidden" name="classId" value={classId} />
       <input type="hidden" name="scheduleId" value={scheduleId} />
       <input type="hidden" name="sessionDate" value={sessionDate} />
