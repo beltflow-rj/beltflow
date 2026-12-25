@@ -9,9 +9,13 @@ export const CONTAINER = "supabase_db_beltflow";
 /**
  * Roda SQL no banco local e devolve a saída sem alinhamento (`-At`). Por padrão como `postgres`; a
  * carga da restauração usa `supabase_admin` (superusuário do container local), porque as tabelas do
- * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las.
+ * Storage e do Auth pertencem a outros papéis do Supabase e o `postgres` não pode esvaziá-las. `database` é
+ * para quem trabalha numa cópia (scripts/db-clones.mjs).
  */
-export function psql(sql, { input, user = "postgres", quietErrors = false } = {}) {
+export function psql(
+  sql,
+  { input, user = "postgres", database = "postgres", quietErrors = false } = {},
+) {
   const args = [
     "exec",
     "-i",
@@ -20,7 +24,7 @@ export function psql(sql, { input, user = "postgres", quietErrors = false } = {}
     "-U",
     user,
     "-d",
-    "postgres",
+    database,
     "-v",
     "ON_ERROR_STOP=1",
     "-At",

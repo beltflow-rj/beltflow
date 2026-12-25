@@ -1,7 +1,7 @@
 /* eslint-disable no-console -- script de linha de comando: o console é a saída dele */
-// Sprint 10b (P2): confere os arquivos de supabase/production/ no banco LOCAL, cada um numa
-// transação desfeita no fim (nada fica gravado). Prova que o SQL que vai para a produção roda limpo
-// depois das migrations e faz o que promete:
+// Sprint 10b (P2): confere os arquivos de supabase/production/ numa CÓPIA descartável do banco local, que some no
+// fim. Só os agendamentos rodam no banco local, porque o pg_cron só existe nele, e numa transação desfeita. Prova que
+// o SQL que vai para a produção roda limpo depois das migrations e faz o que promete:
 //   - 01_schedules.sql: cria os três agendamentos do pg_cron, ativos, do `postgres`; rodar de novo
 //     não duplica; e o `postgres` executa cada comando agendado sem erro;
 //   - 02_first_super_admin.sql: com um e-mail confirmado, vira Super Admin; com um e-mail que não
@@ -10,12 +10,16 @@
 //     as do passo 4, os do responsável sem aluno; as do passo 7 acham o nome num recado do Mural e o tiram de lá;
 //   - 04_erase_academy.sql: como está, só mostra a prévia; os passos comentados apagam uma academia com o
 //     contrato encerrado, e as contas de login que só ela usava;
-//   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada.
+//   - 05_orphan_photos.sql: lista a foto sem dono com mais de um dia, nunca a que está na ficha nem a recém-enviada;
+//   - 06_subject_access.sql: só lê; mostra tudo o que a exclusão apagaria e nada de outro aluno nem de outra academia,
+//     marca o que é de outra pessoa e cabe no SQL Editor (lib/subject-access-check.mjs).
 // Como usar, da raiz do repositório, com o Supabase local no ar: node scripts/verify-production-sql.mjs
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { psql } from "./lib/local-db.mjs";
+import { psql as psqlIn } from "./lib/local-db.mjs";
+import { checkSubjectAccess } from "./lib/subject-access-check.mjs";
 
 const DIR = path.join(process.cwd(), "supabase", "production");
 const schedules = readFileSync(path.join(DIR, "01_schedules.sql"), "utf8");
@@ -43,11 +47,32 @@ function check(ok, what) {
   if (!ok) problems += 1;
 }
 
+/** scripts/db-clones.mjs: cria a cópia a partir do molde (`test`) e a apaga (`drop`). */
+const clones = (...args) =>
+  execFileSync(process.execPath, [path.join("scripts", "db-clones.mjs"), ...args], {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+const LAST_MIGRATION = "select max(version) from supabase_migrations.schema_migrations;";
+if (!psqlIn("select 1 from pg_database where datname = 'bf_template';").trim()) clones("template");
+const copy = `prod_${process.pid}`;
+process.on("exit", () => clones("drop", copy));
+process.on("SIGINT", () => process.exit(130));
+clones("test", copy);
+const database = `bf_${copy}`;
+if (psqlIn(LAST_MIGRATION, { database }) !== psqlIn(LAST_MIGRATION)) {
+  console.error(
+    "O molde está atrás do banco local. Rode `node scripts/db-clones.mjs template` e repita.",
+  );
+  process.exit(1);
+}
+const psql = (sql, options) => psqlIn(sql, { database, ...options });
+
 /** Roda o SQL numa transação desfeita e devolve só a saída do último comando de conferência. */
-function inRollback(sql, probe) {
+function inRollback(sql, probe, options) {
   const marker = "--8<-- conferência";
   const out = psql(null, {
     input: `begin;\n${sql}\n\\echo ${marker}\n${probe}\nrollback;\n`,
+    ...options,
   });
   // O psql também imprime a etiqueta do comando (ROLLBACK): fica de fora.
   return (out.split(marker)[1] ?? "")
@@ -61,6 +86,7 @@ function inRollback(sql, probe) {
 const jobs = inRollback(
   `${schedules}\n${schedules}`,
   "select jobname || '|' || schedule || '|' || username || '|' || active::int || '|' || command from cron.job where jobname like 'beltflow-%' order by jobname;",
+  { database: "postgres" },
 )
   .split("\n")
   .filter(Boolean)
@@ -198,7 +224,7 @@ try {
   wrongId = true;
 }
 check(wrongId, "com o id por trocar, o arquivo para com erro");
-check(psql(nameQuery).trim() === studentName, "o aluno continua como estava no banco local");
+check(psql(nameQuery).trim() === studentName, "o aluno continua como estava");
 
 // 5. Apagar uma academia: como está só mostra a prévia, e exige o contrato encerrado; os passos comentados
 // apagam os dados, as contas que sobraram e conferem.
@@ -232,7 +258,7 @@ try {
 }
 check(contract, "com o contrato valendo, o arquivo para com erro");
 check(inRollback("", academyErasure) === "", "com o endereço por trocar, nada acontece");
-check(psql(students).trim() === total, "a academia continua como estava no banco local");
+check(psql(students).trim() === total, "a academia continua como estava");
 
 // 6. Fotos sem dono: uma linha por motivo; a foto em uso e a recém-enviada ficam de fora.
 const noPhoto = psql(
@@ -272,11 +298,14 @@ check(
   "o arquivo das fotos sem dono só lê",
 );
 
-// Nada ficou gravado.
+// 7. Quem pede para ver os próprios dados. Por último, porque grava o cenário na cópia.
+checkSubjectAccess(check, database);
+
+// Nada ficou gravado no banco local.
 // Sem o pg_cron instalado no local, a própria extensão saiu com o rollback.
-const cronInstalled = psql("select to_regclass('cron.job') is not null;").trim() === "t";
+const cronInstalled = psqlIn("select to_regclass('cron.job') is not null;").trim() === "t";
 const left = cronInstalled
-  ? psql("select count(*) from cron.job where jobname like 'beltflow-%';").trim()
+  ? psqlIn("select count(*) from cron.job where jobname like 'beltflow-%';").trim()
   : "0";
 check(left === "0", "nenhum agendamento ficou no banco local");
 
