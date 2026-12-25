@@ -155,6 +155,13 @@ function PersonCard({
       ? created
       : null;
   const fix = portalFixLink(card, slug, back);
+  const fixLink = fix && (
+    <Link href={fix.href} className={situation === "self" ? cn(TEXT_LINK, "-my-2") : undefined}>
+      {fix.label}
+      <span className="sr-only"> de {card.name}</span>
+      <LinkPending />
+    </Link>
+  );
   const [tone, icon] = PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
 
@@ -231,15 +238,14 @@ function PersonCard({
           <RefreshCw aria-hidden />
           Criar outro link
         </ConfirmAction>
-      ) : fix ? (
+      ) : fixLink && situation !== "self" ? (
         <Button asChild variant="outline" className={cn(WIDE, "px-4")}>
-          <Link href={fix.href}>
-            {fix.label}
-            <span className="sr-only"> de {card.name}</span>
-            <LinkPending />
-          </Link>
+          {fixLink}
         </Button>
-      ) : null}
+      ) : (
+        // "É você" não tem botão: é só a saída de quem não é.
+        fixLink
+      )}
     </li>
   );
 }

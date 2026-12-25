@@ -293,7 +293,9 @@ export async function listPortalPeople(
       (from, to) =>
         supabase
           .from("portal_invitations")
-          .select("id, kind, student_id, guardian_id, created_at, expires_at", { count: "exact" })
+          .select("id, kind, student_id, guardian_id, created_by, created_at, expires_at", {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
           .is("accepted_at", null)
           .is("revoked_at", null)
@@ -327,9 +329,14 @@ export async function listPortalPeople(
         })),
       })),
       invitations: invitations.flatMap((i): PortalInvitationSource[] => {
-        const times = { id: i.id, createdAt: i.created_at, expiresAt: i.expires_at };
-        if (i.student_id) return [{ ...times, kind: "student", targetId: i.student_id }];
-        return i.guardian_id ? [{ ...times, kind: "guardian", targetId: i.guardian_id }] : [];
+        const invitation = {
+          id: i.id,
+          createdAt: i.created_at,
+          expiresAt: i.expires_at,
+          createdBy: i.created_by,
+        };
+        if (i.student_id) return [{ ...invitation, kind: "student", targetId: i.student_id }];
+        return i.guardian_id ? [{ ...invitation, kind: "guardian", targetId: i.guardian_id }] : [];
       }),
     },
     viewer,

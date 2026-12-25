@@ -332,7 +332,7 @@ describe("o que cada cartão oferece", () => {
       ["Preencher o e-mail de Sem"],
       ["Corrigir o e-mail de Mesmo"],
       ["Abrir a ficha de Orfa"],
-      [],
+      ["Não é você? Corrigir o e-mail de Dono"],
       ["Criar convite para Vencido"],
     ]);
     expect(person("Dono").textContent).toContain("Outra pessoa precisa convidar.");

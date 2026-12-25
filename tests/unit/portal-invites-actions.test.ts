@@ -149,6 +149,7 @@ const open = (kind: "student" | "guardian", targetId: string): PortalInvitationS
   targetId,
   createdAt: "2027-02-22T15:00:00Z",
   expiresAt: "2027-03-01T15:00:00Z",
+  createdBy: DONO.id,
 });
 /** O formulário da tela, com campos que tentam escolher a academia. */
 function form(fields: Record<string, string>): FormData {

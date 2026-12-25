@@ -31,7 +31,13 @@ export type PortalSituation =
   /** O e-mail ou a conta é de quem está usando: outra pessoa confere e convida. */
   | "self";
 
-export type PortalInvitation = { id: string; createdAt: string; expiresAt: string };
+export type PortalInvitation = {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  /** Criado por quem está usando: o banco não deixa ninguém aceitar o convite que criou. */
+  own: boolean;
+};
 
 export type PortalPerson = {
   key: string;
@@ -80,9 +86,10 @@ export type PortalStudentSource = {
 };
 
 /** Convite sem aceite e sem revogação, inclusive o vencido. */
-export type PortalInvitationSource = PortalInvitation & {
+export type PortalInvitationSource = Omit<PortalInvitation, "own"> & {
   kind: "student" | "guardian";
   targetId: string;
+  createdBy: string | null;
 };
 
 export type PortalViewer = { id: string; email: string };
@@ -156,8 +163,9 @@ function situationOf(
   if (p.kind === "child") return "no_guardian";
   if (p.hasAccount) return !pending ? "in" : mine ? "self" : "waiting";
   if (!p.email) return "no_email";
-  if (mine) return "self";
+  // Antes de "é você": com o e-mail de quem usa a tela em várias pessoas, o que falta é corrigir o e-mail.
   if (p.sameEmailAs.length > 0) return "same_email";
+  if (mine) return "self";
   // Conferir vem antes do convite aberto: quem entra sem a conferência não vê nada.
   if (pending) return "unverified";
   if (!p.invitation) return "ready";
@@ -177,9 +185,9 @@ export function portalPeople(
   now: Date = new Date(),
 ): PortalPerson[] {
   const invitations = new Map(
-    source.invitations.map(({ kind, targetId, id, createdAt, expiresAt }) => [
+    source.invitations.map(({ kind, targetId, id, createdAt, expiresAt, createdBy }) => [
       portalPersonKey(kind, targetId),
-      { id, createdAt, expiresAt },
+      { id, createdAt, expiresAt, own: createdBy === viewer.id },
     ]),
   );
   const all = drafts(source.students);
@@ -423,7 +431,9 @@ function selfNote(p: PortalPerson, now: Date): string {
   if (p.hasAccount) return `Você já entrou. ${other} conferir o vínculo.`;
   if (p.children.some((c) => !c.verified)) return `${other} conferir e convidar.`;
   if (p.invitation && Date.parse(p.invitation.expiresAt) > now.getTime())
-    return "O convite para você já está aberto: use o link que recebeu.";
+    return p.invitation.own
+      ? `Você mesmo criou este convite, e ele não funciona para você. ${other} criar outro.`
+      : "O convite para você já está aberto: use o link que recebeu.";
   return `${other} convidar.`;
 }
 
@@ -561,6 +571,13 @@ export const portalInvitesPath = (slug: string, tab?: string) =>
 /** O lugar do cartão na página: quem volta de preencher o e-mail cai nele. */
 export const portalPersonAnchor = (kind: PortalPersonKind, id: string) => `${kind}-${id}`;
 
+/** O que se resolve trocando o e-mail do cadastro. */
+const EMAIL_FIXES: Partial<Record<PortalSituation, string>> = {
+  no_email: "Preencher o e-mail",
+  same_email: "Corrigir o e-mail",
+  self: "Não é você? Corrigir o e-mail",
+};
+
 /** Onde se conserta o que impede o convite; null quando não é o cadastro. `back`: a tela, para voltar a ela. */
 export function portalFixLink(
   p: Pick<PortalCard, "kind" | "id" | "situation">,
@@ -569,12 +586,13 @@ export function portalFixLink(
 ): { href: string; label: string } | null {
   const student = `/app/${slug}/students/${p.id}`;
   if (p.situation === "no_guardian") return { href: student, label: "Abrir a ficha" };
-  if (p.situation !== "no_email" && p.situation !== "same_email") return null;
+  const label = EMAIL_FIXES[p.situation];
+  if (!label) return null;
   return {
     href:
       p.kind === "guardian"
         ? `/app/${slug}/guardians/${p.id}/edit?from=${encodeURIComponent(back)}`
         : `${student}/edit`,
-    label: p.situation === "no_email" ? "Preencher o e-mail" : "Corrigir o e-mail",
+    label,
   };
 }

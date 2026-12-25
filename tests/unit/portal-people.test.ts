@@ -77,6 +77,7 @@ const invite = (
   targetId,
   createdAt: "2027-02-22T15:00:00Z",
   expiresAt: "2027-03-01T22:41:00Z",
+  createdBy: "outra-pessoa",
   ...over,
 });
 const people = (
@@ -217,6 +218,17 @@ describe("a situação de cada um", () => {
     expect(situation([child("Filho", [{ ...comConta, verified: true }])])).toBe("in");
   });
 
+  it("o e-mail de quem usa a tela em várias pessoas é e-mail repetido, e não 'É você'", () => {
+    // A coluna de e-mail da planilha preenchida com o do mestre: chamar outro administrador não resolveria nada.
+    const meu = { email: "dono@exemplo.test" };
+    const list = people([adult("Rita", meu), adult("Paulo", meu), adult("Sérgio", meu)]);
+    expect(list.map((p) => p.situation)).toEqual(["same_email", "same_email", "same_email"]);
+    expect(toPortalCard(list[0]!, TZ, NOW).label).toBe("Mesmo e-mail de Rita e mais 1");
+    // Sozinho com o e-mail, é ele mesmo.
+    expect(situation([adult("Rita", meu), adult("Paulo")])).toBe("ready");
+    expect(people([adult("Rita", meu), adult("Paulo")])[1]!.situation).toBe("self");
+  });
+
   it("o que cada situação diz a quem está usando", () => {
     const pai = (over: Partial<Guardian> = {}) =>
       guardian("pai", { email: "dono@exemplo.test", ...over });
@@ -233,6 +245,11 @@ describe("a situação de cada um", () => {
     ]);
     expect(note(pai({ verified: true }), [invite("guardian", "pai")])).toEqual([
       "O convite para você já está aberto: use o link que recebeu.",
+    ]);
+    // Pela ficha dá para convidar a si mesmo, e o banco recusa o aceite (portal_invitation_own).
+    const own = invite("guardian", "pai", { createdBy: DONO.id });
+    expect(note(pai({ verified: true }), [own])).toEqual([
+      "Você mesmo criou este convite, e ele não funciona para você. Outra pessoa, dono ou administrador, precisa criar outro.",
     ]);
   });
 });
@@ -312,10 +329,8 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
     expect(verifiedText({ ...person, hasAccount: true }, both, NOW)).toBe(
       "Vínculo confirmado. Patrícia já vê Theo e Davi no portal.",
     );
-    const { id, createdAt, expiresAt } = invite("guardian", "patricia");
-    expect(
-      verifiedText({ ...person, invitation: { id, createdAt, expiresAt } }, both, NOW),
-    ).toContain("continua valendo");
+    const invitation = { ...invite("guardian", "patricia"), own: false };
+    expect(verifiedText({ ...person, invitation }, both, NOW)).toContain("continua valendo");
   });
 });
 
@@ -477,6 +492,19 @@ describe("onde se conserta", () => {
       label: "Abrir a ficha",
     });
     expect(fix([adult("rita")])).toBeNull();
+  });
+
+  it("'É você' por engano tem saída: corrigir o e-mail da ficha", () => {
+    const meu = { email: DONO.email.toLowerCase() };
+    const label = "Não é você? Corrigir o e-mail";
+    expect(fix([adult("rita", meu)])).toEqual({
+      href: "/app/academia/students/rita/edit",
+      label,
+    });
+    expect(fix([child("Theo", [guardian("carla", meu)])])).toEqual({
+      href: `/app/academia/guardians/carla/edit?from=${encodeURIComponent(back)}`,
+      label,
+    });
   });
 });
 

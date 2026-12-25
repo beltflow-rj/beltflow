@@ -161,13 +161,20 @@ describe("quem entra no portal", () => {
     db.tables.portal_invitations = {
       rows: [
         { id: "i-rita", kind: "student", student_id: "s-rita", guardian_id: null, ...times },
-        { id: "i-mae", kind: "guardian", student_id: null, guardian_id: "g-mae", ...times },
+        {
+          id: "i-mae",
+          kind: "guardian",
+          student_id: null,
+          guardian_id: "g-mae",
+          created_by: DONO.id,
+          ...times,
+        },
       ],
     };
     const { people } = await load();
-    expect(people.map((p) => [p.key, p.invitation?.id])).toEqual([
-      ["guardian:g-mae", "i-mae"],
-      ["student:s-rita", "i-rita"],
+    expect(people.map((p) => [p.key, p.invitation?.id, p.invitation?.own])).toEqual([
+      ["guardian:g-mae", "i-mae", true],
+      ["student:s-rita", "i-rita", false],
     ]);
   });
 
