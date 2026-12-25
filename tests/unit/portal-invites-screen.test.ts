@@ -470,6 +470,58 @@ describe("quem falta conferir e quem falta convidar", () => {
     expect(groupOf("Ana")).toBe("Falta convidar 1");
     expect(groupOf("Bia")).toBe("Falta conferir 1");
   });
+
+  describe("outra pessoa confere e convida ao mesmo tempo", () => {
+    const kid = [child("Theo")];
+    const names = () =>
+      box
+        .all()
+        .filter((e) => e.localName === "li" && e.getAttribute("aria-label"))
+        .map((e) => e.getAttribute("aria-label"));
+
+    it("ninguém sai do lugar: a grade não anda debaixo do dedo, e as contagens seguem", async () => {
+      await show(["Ana", "Bia", "Caio", "Dora"].map((name) => unverified(name, kid)));
+      const after = [
+        card("Ana"),
+        card("Bia", { situation: "open", invitationId: "convite-9" }),
+        card("Caio", { situation: "no_email", email: null }),
+        unverified("Dora", kid),
+      ];
+      await show(after);
+      expect(headings()).toEqual(["Falta conferir 1"]);
+      expect(names()).toEqual(["Ana", "Bia", "Caio", "Dora"]);
+      expect(controls("Ana")).toEqual(["Criar convite para Ana"]);
+      // Recarregar põe cada um no lugar dele.
+      await show([], "outra");
+      await show(after);
+      expect(["Ana", "Bia", "Caio", "Dora"].map(groupOf)).toEqual([
+        "Falta convidar 1",
+        "Convite aberto 1",
+        "Precisa de acerto 1",
+        "Falta conferir 1",
+      ]);
+    });
+
+    it("quem apareceu com a tela aberta também não anda depois", async () => {
+      await show([unverified("Ana", kid)]);
+      await show([unverified("Ana", kid), unverified("Bia", kid)]);
+      await show([unverified("Ana", kid), card("Bia")]);
+      expect(groupOf("Bia")).toBe("Falta conferir 1");
+    });
+
+    it("quem entrou vai para Já entraram; quem perdeu o acesso volta a ter o que fazer", async () => {
+      const inside = (name: string) => card(name, { situation: "in", label: "Já entrou" });
+      await show([card("Ana"), inside("Bia"), card("Caio")]);
+      // O cartão em que se mexeu fica: ele tem o link e a resposta.
+      await send("Caio", created());
+      await show([inside("Ana"), unverified("Bia", kid), inside("Caio")]);
+      expect(headings()).toEqual(["Falta conferir 1", "Falta convidar 0", "Já entraram 2"]);
+      expect(names()).toEqual(["Bia", "Caio"]);
+      expect(groupOf("Caio")).toBe("Falta convidar 0");
+      const details = box.all().find((e) => e.localName === "details")!;
+      expect(details.textContent).toContain("Ana");
+    });
+  });
 });
 
 describe("Conferiu por engano? Desfazer", () => {

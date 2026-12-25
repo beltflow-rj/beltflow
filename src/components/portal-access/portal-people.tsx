@@ -561,10 +561,13 @@ const TO_DO = [
   ["fix", "Precisa de acerto"],
 ] as const;
 
+const hasEntered = (group: PortalGroup) => group === "in" || group === "waiting";
+
 /**
- * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. O cartão em que
- * alguém mexeu fica no grupo em que estava: ele tem o link, e não pode mudar de lugar debaixo do dedo. As contagens
- * seguem a situação de agora.
+ * As pessoas de uma turma: o que falta fazer, com convite aberto e, recolhidas, as que já entraram. Cada cartão fica no
+ * grupo em que apareceu, até recarregar ou trocar de turma: saindo dele, também pelo que outra pessoa fez, a grade andava
+ * e o cartão mudava de lugar debaixo do dedo. Só quem entrou passa para "Já entraram", a menos que alguém tenha mexido no
+ * cartão aqui: ele tem o link e a resposta. As contagens seguem a situação de agora.
  */
 export function PortalInvites({
   cards,
@@ -576,7 +579,13 @@ export function PortalInvites({
   nobodyText: string;
 }) {
   const people = useLastLoaded(cards);
-  const [held, setHeld] = useState<Record<string, PortalGroup>>({});
+  const [held, setHeld] = useState<Record<string, { group: PortalGroup; touched?: true }>>({});
+  const unseen = people?.filter((card) => !held[card.key]) ?? [];
+  if (unseen.length > 0)
+    setHeld((all) => ({
+      ...all,
+      ...Object.fromEntries(unseen.map((c) => [c.key, { group: portalGroup(c.situation) }])),
+    }));
   const { links } = usePortalLinks();
   const loose = links.filter(
     (link) => link.works && !people?.some((card) => card.key === link.key),
@@ -585,7 +594,9 @@ export function PortalInvites({
   if (!people) return <LooseLinks links={loose} />;
   const groupOf = (card: PortalCard): PortalGroup => {
     const now = portalGroup(card.situation);
-    return now === "waiting" ? now : (held[card.key] ?? now);
+    const { group, touched } = held[card.key] ?? { group: now };
+    if (now === "waiting") return now;
+    return touched || !(hasEntered(now) || hasEntered(group)) ? group : now;
   };
   // Pessoas, como no resumo e na pílula da turma: quem treina e é responsável tem dois cartões.
   const count = (group: PortalGroup) =>
@@ -599,7 +610,7 @@ export function PortalInvites({
         key={card.key}
         card={card}
         {...shared}
-        onAct={() => setHeld((all) => ({ ...all, [card.key]: group }))}
+        onAct={() => setHeld((all) => ({ ...all, [card.key]: { group, touched: true } }))}
       />
     ));
   const todo = TO_DO.map(([group, title]) => [group, title, cardsOf(group)] as const).filter(
