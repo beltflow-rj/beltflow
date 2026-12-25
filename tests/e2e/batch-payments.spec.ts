@@ -213,7 +213,10 @@ test("do extrato à ficha: acha pelo pai e pela mãe, confere a frase e grava s�
 
   // A busca acha pelos dois, sem nenhum pedido ao servidor e sem nome no endereço.
   const requests: string[] = [];
-  const note = (request: { url: () => string }) => void requests.push(request.url());
+  // O Next adianta as páginas do menu quando quer: isso não vem da busca.
+  const note = (request: { url: () => string; headers: () => Record<string, string> }) => {
+    if (!request.headers()["next-router-prefetch"]) requests.push(request.url());
+  };
   page.on("request", note);
   for (const query of [`ana lima ${id}`, `CONCEICAO beto`, `theo`]) {
     await screen.search.fill(query);

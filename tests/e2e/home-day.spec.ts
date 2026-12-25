@@ -136,9 +136,9 @@ test("aviso respondido vai para Lembrar depois por 3 dias, com a resposta à vis
   await expect(alertCard(page, caio)).toHaveCount(0);
 
   // Outro contato num aviso guardado por mais tempo: a data dele fica.
-  await alertCard(page, ana)
-    .getByRole("button", { name: /^Registrar contato/ })
-    .click();
+  const contact = alertCard(page, ana).getByRole("button", { name: /^Registrar contato/ });
+  await waitForHydration(contact);
+  await contact.click();
   const again = alertCard(page, ana).getByRole("form");
   await again.getByRole("radio", { name: "Conversamos" }).check();
   await again.getByRole("button", { name: "Registrar contato" }).click();
