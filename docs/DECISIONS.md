@@ -793,6 +793,17 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | D-S16-4 | Não guardar marcações no celular depois de fechar o app | Deixaria dado de aluno no aparelho. Rever com a resposta do mestre sobre a internet no tatame |
 | D-S16-5 | Frequência de antes: quem só sabe alunos por aula divide pelos matriculados na turma | É a conta que o BeltFlow faz. **Troca** o que a Sprint 12 mandava, que era deixar vazio |
 
+**Tomadas na construção, sem o fundador (a confirmar):**
+| # | Decisão | Por quê |
+|---|---|---|
+| G1 | Se a sessão vence com marcação parada, a chamada pede para entrar de novo, e o que ficou parado sai sozinho na volta | Sem isso, a tela prometeria um envio que nunca aconteceria |
+| G2 | "Fechar chamada" manda antes tudo o que ninguém mudou, e "Tentar todas" nunca troca a marcação de outra pessoa | Quem fecha quer a chamada certa. A troca é sempre um aluno por vez, com um toque |
+| G3 | Na planilha, só o telefone com ramal é recusado. O que tem um dígito a mais entra, com o pedido de conferir | A regra mais dura deixava criança de fora por causa de "Cel." antes do número |
+| G4 | Sem a coluna Parentesco na planilha, a tela pergunta uma criança por vez antes de convidar | "Responsável legal" é o que o BeltFlow preenche quando a planilha não diz: não prova que são da mesma família |
+| G5 | Na tela de convites, só quem treina e o responsável de quem treina. Quem parou ou foi arquivado não aparece | A tela é para quem está vindo. A criança que entrou inativa por falta de responsável aparece até alguém ativar |
+| G6 | O convite feito pela ficha do aluno continua sem exigir a conferência antes | Era assim, e quem entra sem ser conferido não vê nada. Só a tela por turma exige (D-S16-2) |
+| G7 | Com 29 convites na última hora, "Criar outro link" espera; a última vaga fica para quem ainda não tem convite | Criar outro derruba o link de antes, e sem vaga a pessoa ficaria sem nenhum |
+
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
 

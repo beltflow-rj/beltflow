@@ -16,3 +16,11 @@
 - O convite só aparece depois da conferência, e vale para o e-mail que estava na tela.
 - No limite de 30 convites por hora, nenhum convite aberto é derrubado, e a tela diz a hora em que volta.
 - Telefone e data de nascimento não vão na lista para o navegador. Só dono e administrador veem a tela.
+
+## Como foi feito
+Três partes construídas ao mesmo tempo, cada uma revisada por quem não a escreveu e corrigida por um terceiro. As revisões acharam **30 pontos: 1 grave, 13 médios e 16 leves**, todos corrigidos. Os que mais importam:
+- **Chamada (o grave):** depois de "Tentar todas", a tela pulava para o alto da lista, e o toque seguinte marcava outro aluno. Agora nada se mexe enquanto o dedo está na lista.
+- **Chamada:** "Tentar todas" trocava, sem perguntar, a falta que outra pessoa tinha marcado antes de fechar; e o guia impresso mandava tocar em "Tentar de novo" também nesse caso.
+- **Convite:** "Criar outro link" na academia suspensa derrubava o convite aberto sem criar outro. E um link recém-criado podia sumir da tela sem ninguém ver.
+- **Convite:** planilha sem a coluna Parentesco, com o mesmo e-mail em duas famílias: um único "sim" liberava as duas crianças. Agora a pergunta é uma por criança (G4).
+- **Planilha:** o telefone com "Cel." antes do número era recusado, e a criança ficava de fora (G3).
