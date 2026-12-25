@@ -56,18 +56,25 @@ const line: Waiting[] = [];
 let unsettled = 0;
 
 /** Tira da fila; o seguinte sai, e o prazo dele começa. */
-function dequeue(waiting: Waiting) {
-  const at = line.indexOf(waiting);
+function dequeue(waiting: Waiting | undefined) {
+  const at = waiting ? line.indexOf(waiting) : -1;
   if (at < 0) return;
   line.splice(at, 1);
   if (at === 0) line[0]?.start();
 }
 
-/** Uma página foi pedida. Voltar ou avançar no navegador não espera a rede, e o endereço já mudou. */
+/**
+ * Uma página foi pedida. No Next, ela descarta o envio que está no ar e passa na frente dos outros (dispatchAction, em
+ * app-router-instance.js): esse envio continua com o próprio prazo, mas já não segura ninguém, e soltar a fila por ele
+ * descartaria outro envio, talvez já da página nova. Com outra ida em curso, é ela que é descartada.
+ * Voltar ou avançar no navegador não espera a rede, e o endereço já mudou.
+ */
 export function noteNavigation(url: string, type?: string) {
   const { href } = window.location;
+  const head = isLeaving() ? undefined : line[0];
   leaving =
     type === "traverse" ? null : { from: href, to: new URL(url, href).href, at: Date.now() };
+  dequeue(head);
 }
 
 /**
@@ -113,9 +120,10 @@ export function answerWithin<T>(run: () => Promise<T>, limitMs: number | null): 
     const me: Waiting = {
       start: () => {
         timer = setTimeout(() => {
+          const inLine = line.includes(me);
           leave();
           // Com uma ida em curso, quem passou na frente foi ela: soltar a fila a desfaria (limitPage).
-          if (!isLeaving()) releaseQueue();
+          if (inLine && !isLeaving()) releaseQueue();
           reject(new NoAnswerError());
         }, limitMs!);
       },

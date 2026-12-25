@@ -198,6 +198,62 @@ describe("a página pedida também tem prazo", () => {
   });
 });
 
+describe("o envio de uma página deixada para trás", () => {
+  /** A foto fica presa, e a pessoa vai para Interessados. */
+  async function leaveBehind() {
+    const old = watch(answerWithin(slow().run, 2 * ANSWER_LIMIT_MS));
+    await pass(1_000);
+    noteNavigation("/app/a/leads");
+    window.location.href = "https://app.test/app/a/leads";
+    return old;
+  }
+
+  it("o prazo dele não solta a fila: o da página nova está no ar, e a pessoa vê a resposta", async () => {
+    const old = await leaveBehind();
+    await pass(44_000);
+    const lead = slow();
+    const seen = watch(answerWithin(lead.run, ANSWER_LIMIT_MS));
+    await pass(20_000);
+    expect(old.error).toBeInstanceOf(NoAnswerError);
+    expect(release).not.toHaveBeenCalled();
+    lead.answer("salvo");
+    await pass(0);
+    expect(seen.value).toBe("salvo");
+  });
+
+  it("o da página nova espera só o próprio prazo, e solta a fila", async () => {
+    const old = await leaveBehind();
+    const seen = watch(answerWithin(slow().run, ANSWER_LIMIT_MS));
+    await pass(29_999);
+    expect(seen.done).toBe(false);
+    await pass(1);
+    expect(seen.error).toBeInstanceOf(NoAnswerError);
+    expect(old.done).toBe(false);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("voltar pelo navegador também o deixa para trás, e nada desfaz a volta", async () => {
+    const old = watch(answerWithin(slow().run, ANSWER_LIMIT_MS));
+    window.location.href = "https://app.test/app/a/students";
+    noteNavigation(window.location.href, "traverse");
+    await pass(2 * ANSWER_LIMIT_MS);
+    expect(old.error).toBeInstanceOf(NoAnswerError);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it("o segundo toque no menu descarta a ida anterior, e não o envio que espera atrás dela", async () => {
+    void answerWithin(slow().run, ANSWER_LIMIT_MS).catch(() => {});
+    const next = watch(answerWithin(slow().run, ANSWER_LIMIT_MS));
+    noteNavigation("/app/a/students");
+    noteNavigation("/app/a/leads");
+    window.location.href = "https://app.test/app/a/leads";
+    // Ele saiu com a página: é ele que está no ar, e o prazo dele solta quem vier depois.
+    await pass(ANSWER_LIMIT_MS);
+    expect(next.error).toBeInstanceOf(NoAnswerError);
+    expect(release).toHaveBeenCalledOnce();
+  });
+});
+
 describe("quem demora de verdade", () => {
   it("o que sobe ganha tempo: 3 MB são mais 98 segundos, e as linhas da planilha contam", async () => {
     const form = new FormData();
