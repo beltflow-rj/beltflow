@@ -2,14 +2,21 @@
 // Sprint 10b (P3): conferência ANTES de publicar o app na nuvem (docs/CLOUD_RUNBOOK.md).
 // Nunca imprime o valor de nenhuma variável: só o nome e se passou.
 //
-//   node scripts/cloud-preflight.mjs --env-file <arquivo> [--preview <ref-do-beltflow-dev>]
-//                                    [--target remote|local] [--skip-migrations]
+//   npm run cloud:preflight -- --env-file <arquivo> [--preview <ref-do-beltflow-dev>]
+//                              [--target remote|local] [--skip-migrations]
+//
+// Quem roda com o arquivo de produção é o fundador, no terminal dele. O arquivo fica em beltflow-copias, na
+// pasta do usuário, e só existe no dia da subida (decisão K5). Na pasta do projeto, onde as IAs trabalham, ou
+// no OneDrive, ele é recusado sem ser aberto. O das prévias (--preview) só tem dados fictícios e pode ficar
+// no projeto.
+//
+// O Node tem uma opção com o mesmo nome, --env-file, e a atende mesmo escrita depois do script. É por isso que
+// o comando do package.json termina em `--`: sem ele, o Node abriria o arquivo antes da recusa.
 //
 // 1. Variáveis (scripts/lib/cloud-checks.mjs, checkCloudEnv): as seis obrigatórias existem e têm o
 //    formato da nuvem (https, chaves sb_publishable_/sb_secret_ que não são as do local, segredo do
 //    HMAC com 32+ caracteres, chave do Next em base64); CSP_MODE e LEAD_ALLOW_FIXED_IP não existem;
-//    nenhum segredo com NEXT_PUBLIC_. O arquivo é o .env que você preencheu com as chaves da nuvem
-//    (fora do Git).
+//    nenhum segredo com NEXT_PUBLIC_.
 // 2. Migrations: `supabase migration list` do projeto da nuvem (--target remote, o padrão; precisa do
 //    `supabase login`, e o CLI não pede a senha do banco) ou do local (--target local). Todas as do
 //    repositório têm de estar no banco, e nenhuma do banco pode faltar no repositório. As migrations
@@ -19,9 +26,10 @@
 // o das prévias, pelo ref, e a pasta CONTINUA ligada à produção: o cloud:backup copia o projeto
 // ligado, e religar ao beltflow-dev faria a cópia da semana sair do banco errado.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
+import { folderRefusal, forbiddenFolders, privateFolder } from "./lib/backup-check.mjs";
 import {
   checkCloudEnv,
   checkMigrations,
@@ -55,6 +63,35 @@ if (!["remote", "local"].includes(target)) {
 if (preview && !isProjectRef(previewRef)) {
   console.error(
     "Informe o projeto das prévias: --preview <ref-do-beltflow-dev>, o nome dele em https://<ref>.supabase.co.",
+  );
+  process.exit(2);
+}
+
+// O lugar vem antes do conteúdo: o arquivo de produção no lugar errado nem chega a ser aberto. O certo é um
+// só, porque é ele que o último passo do dia apaga.
+const file = path.resolve(envFile);
+const right = path.join(privateFolder(), ".env.cloud.local");
+if (!statSync(file, { throwIfNoEntry: false })?.isFile()) {
+  console.error(`Não achei o arquivo ${file}.`);
+  if (!preview) {
+    console.error(`O de produção é ${right}, e só existe no dia da subida.`);
+    console.error("Para criar: docs/CLOUD_RUNBOOK.md, seção 1.");
+  }
+  process.exit(2);
+}
+const refusal = preview ? "" : folderRefusal(file, forbiddenFolders());
+if (refusal) {
+  console.error(
+    refusal === "repo"
+      ? "Este arquivo está na pasta do projeto, onde as IAs trabalham: a chave de produção não pode ficar nela."
+      : "Este arquivo está no OneDrive: a chave de produção vai para a internet e para os outros aparelhos.",
+  );
+  console.error("Para mover, cole estas duas linhas no PowerShell:");
+  console.error(`New-Item -ItemType Directory -Force "${path.dirname(right)}"`);
+  console.error(`Move-Item "${file}" "${right}"`);
+  console.error(`Depois, rode de novo com --env-file "${right}".`);
+  console.error(
+    "As chaves que já estavam nele precisam ser trocadas: docs/OPERATIONS.md, seção 6.",
   );
   process.exit(2);
 }
@@ -102,7 +139,7 @@ if (target === "remote" && !linkedRef) {
 }
 const projectRef = preview ? previewRef : linkedRef;
 const expected = { projectRef, preview, siteUrl: preview ? undefined : PRODUCTION_SITE_URL };
-for (const { name, ok, why } of checkCloudEnv(readEnvFile(envFile), expected)) {
+for (const { name, ok, why } of checkCloudEnv(readEnvFile(file), expected)) {
   report(ok, name, why);
 }
 

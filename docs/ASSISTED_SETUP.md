@@ -25,7 +25,8 @@
 3. **O acesso é temporário.** Terminou, o mestre remove você em Equipe.
 4. **Os dados não passam por IA.** Quem abre a planilha e as fotos é você. No chat com o Claude, só dúvidas e exemplos inventados.
 5. **Nada por grupo de WhatsApp.** O mestre põe tudo numa pasta do **Google Drive da BeltFlow**, compartilhada só com o e-mail dele (acesso geral **Restrito**, nunca "qualquer pessoa com o link").
-6. **Apague o que recebeu** em até **7 dias** depois que o mestre conferir: os downloads, a pasta e as lixeiras. *(Prazo aprovado pelo fundador; o advogado pode mudar.)* **No Drive, o arquivo é de quem enviou:** você não consegue apagar de vez o que o mestre pôs lá. Ele apaga os dele, e a lixeira do Drive guarda por 30 dias, então os dois precisam usar **"Excluir definitivamente"**.
+6. **A planilha e as fotos ficam numa pasta só:** `beltflow-copias\cadastro`, na sua pasta de usuário. Crie a pasta e mova para lá o que baixar do Drive. Nunca na pasta do projeto, onde as IAs trabalham, nem em Documentos, Imagens ou na Área de Trabalho, que costumam ir para o OneDrive. Ela sai inteira no prazo de 7 dias da regra 7, pelo PowerShell, porque o Explorador só a manda para a Lixeira: `Remove-Item -Recurse "$HOME\beltflow-copias\cadastro"`.
+7. **Apague o que recebeu** em até **7 dias** depois que o mestre conferir: os downloads, a pasta do cadastro, a do Drive e as lixeiras. *(Prazo aprovado pelo fundador; o advogado pode mudar.)* **No Drive, o arquivo é de quem enviou:** você não consegue apagar de vez o que o mestre pôs lá. Ele apaga os dele, e a lixeira do Drive guarda por 30 dias, então os dois precisam usar **"Excluir definitivamente"**.
 
 ## Passo a passo
 
@@ -60,7 +61,7 @@
 ### 4. Fechar
 - [ ] O mestre confirmou que os cadastros estão certos.
 - [ ] O mestre removeu o seu acesso em **Equipe**. Peça para ele abrir a lista e ver que você saiu.
-- [ ] Você apagou os seus downloads e esvaziou a lixeira do computador.
+- [ ] Você apagou a pasta `beltflow-copias\cadastro` (regra 6) e os seus downloads, e esvaziou a lixeira do computador.
 - [ ] O mestre apagou da pasta o que ele enviou e usou "Excluir definitivamente" na lixeira do Drive dele. Faça junto com ele, na hora da conferência.
 - [ ] Depois que o mestre apagou os dele, você apagou a pasta e usou "Excluir definitivamente" na lixeira do Drive da BeltFlow.
 - [ ] Tempo gasto anotado.

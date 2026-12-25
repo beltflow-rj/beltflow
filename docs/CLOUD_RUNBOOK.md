@@ -4,14 +4,14 @@
 >
 > **Regras do dia:**
 > - Só contas e projetos próprios da BeltFlow.
-> - Chave nunca passa pelo chat: só vai para o arquivo `.env.cloud.local` da sua máquina (fora do Git) e para as variáveis da Vercel.
+> - Chave nunca passa pelo chat: só vai para o arquivo da seção 1, fora da pasta do projeto, e para as variáveis da Vercel. O último passo do dia apaga esse arquivo (seção 8b).
 > - Cada publicação só acontece com o seu "pode".
 > - Os nomes de menus dos painéis mudam com o tempo. Se um caminho daqui não bater, procure pelo nome da opção e anote a correção neste arquivo.
 
-**Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não pedem senha e confere.
+**Quem faz:** **Você** = o fundador. **Claude** = conduz, roda os scripts que não leem chave nem pedem senha, e confere.
 
 **Acesso ao banco e dados reais:** o `supabase login` dá ao CLI acesso ao banco inteiro, **sem pedir a senha** (conferido na versão 3.7.0 em 22/12/2026). Enquanto você estiver logado, com o projeto ligado, qualquer programa aberto no seu Windows alcança os dados, inclusive o Claude. Quem fecha a porta é o logout. Por isso:
-- o login, o `link`, o `db push`, o `cloud:backup` e a conferência da cópia rodam no **seu** terminal, e Claude só lê o resumo que você mostrar;
+- o login, o `link`, o `db push`, o `cloud:preflight` da produção, o `cloud:backup` e a conferência da cópia rodam no **seu** terminal, e Claude só lê o resumo que você mostrar. Seu terminal é uma janela do PowerShell que você mesmo abriu na pasta do projeto, e não o painel de terminal do Claude, que ele consegue ler;
 - **cada sessão termina com `npx supabase unlink` e `npx supabase logout --yes`**, também nos backups da semana. Sem o `--yes`, o CLI pergunta se você quer sair, e o Enter responde que não;
 - nunca cole senha, chave nem dado de aluno no chat.
 
@@ -37,10 +37,17 @@
 4. Deixe terminar, com o computador na tomada. Dá para usar durante o processo.
 5. Volte ao "Gerenciar BitLocker" e veja se o C: aparece como ativado. Abra a chave guardada e confira que consegue lê-la.
 
-## 1. Arquivo de variáveis da nuvem (você, na sua máquina)
+## 1. Arquivo de variáveis da nuvem (você, no seu terminal)
 
-1. Na raiz do repositório, criar `.env.cloud.local`. A regra `.env*` do `.gitignore` já deixa o arquivo fora do Git: confira com `git status`, que não pode mostrar esse arquivo.
-2. Preencher, copiando do painel do Supabase (`beltflow-prod`, Project Settings → API Keys / Data API) e gerando o segredo do HMAC:
+1. Crie o arquivo em `beltflow-copias`, na sua pasta de usuário, a mesma da cópia do banco (decisão K5). **Nunca na pasta do projeto**, onde as IAs trabalham, nem em Documentos, Imagens ou na Área de Trabalho, que costumam ir para o OneDrive. Cole no PowerShell:
+
+```
+New-Item -ItemType Directory -Force "$HOME\beltflow-copias"
+New-Item -ItemType File "$HOME\beltflow-copias\.env.cloud.local"
+notepad "$HOME\beltflow-copias\.env.cloud.local"
+```
+
+2. No Bloco de Notas, preencha e salve, copiando do painel do Supabase (`beltflow-prod`, Project Settings → API Keys / Data API) e gerando os dois últimos valores:
 
 ```
 NEXT_PUBLIC_SITE_URL=https://beltflow-wheat.vercel.app
@@ -61,9 +68,9 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 |---|---|---|---|
 | 2.0 | Você, no seu terminal | `npx supabase login` (abre o navegador: entre com a conta **da BeltFlow**) e `npx supabase projects list` | A lista mostra só o `beltflow-prod` e o `beltflow-dev`. Apareceu projeto de outra empresa: é a conta errada, rode `npx supabase logout --yes` e entre com a certa |
 | 2.1 | Você, no seu terminal | `npx supabase link --project-ref <ref-do-beltflow-prod>` | "Finished supabase link" |
-| 2.2 | Claude | `npm run cloud:preflight -- --env-file .env.cloud.local --skip-migrations` | Variáveis: todas "ok" |
+| 2.2 | Você, no seu terminal | `npm run cloud:preflight -- --env-file "$HOME\beltflow-copias\.env.cloud.local" --skip-migrations` | Variáveis: todas "ok". Se ele recusar o lugar do arquivo, faça o que ele mostrar na tela |
 | 2.3 | Você, no seu terminal, com Claude conferindo a saída | `npx supabase db push --remote --dry-run` e, depois de vermos a lista juntos, `npx supabase db push --remote` (o CLI só pede a confirmação, sim ou não). **Nunca** o `seed.sql` | Todas as migrations aplicadas: o total é o número de arquivos em `supabase/migrations/` |
-| 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file .env.cloud.local` | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
+| 2.4 | Você, no seu terminal | `npm run cloud:preflight -- --env-file "$HOME\beltflow-copias\.env.cloud.local"` | "Pronto para publicar.": variáveis do projeto ligado, URL de produção e todas as migrations no banco |
 | 2.5 | Você | Painel → Database → Extensions: confirmar que dá para ligar `pg_cron`. Depois, no SQL Editor, colar e rodar `supabase/production/01_schedules.sql` | A última consulta lista os 3 agendamentos ativos, do `postgres` |
 | 2.6 | Você, no seu terminal; Claude compara | `npx supabase db advisors --remote --type security --level info -o json > advisor.json`. Depois, Claude roda `node scripts/security-advisor.mjs --compare advisor.json`, e o arquivo pode ser apagado (só tem nomes de tabelas e funções) | "O painel mostra só o que se espera." A lista está em `docs/SECURITY_ADVISOR.md`: uma função aberta a quem não entrou (`public_site`), as abertas a quem entrou (são as portas do app: cada uma confere o papel por dentro) e as tabelas com RLS e sem policy (fechadas de propósito). Saiu "FORA DA LISTA": parar. O painel (Advisors) mostra o mesmo, com mais de cem linhas. Os avisos de autenticação são conferidos depois da seção 3 |
 
@@ -127,7 +134,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 7. Backup testado (D-10b-6)
 
-1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e mostra "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o mesmo ref do `NEXT_PUBLIC_SUPABASE_URL` do `.env.cloud.local`. Sem projeto ligado, ele para e diz o que rodar. A cópia fica em `beltflow-copias`, na sua pasta de usuário, fora do projeto e do OneDrive (decisão K4).
+1. **No seu terminal**, rode `npm run cloud:backup`. Ele usa o login do CLI (2.0) e mostra "Projeto copiado: <ref>", que também fica no `meta.json` (`project_ref`): tem de ser o do `beltflow-prod`, que aparece no endereço dele no painel. Sem projeto ligado, ele para e diz o que rodar. A cópia fica em `beltflow-copias`, na sua pasta de usuário, fora do projeto e do OneDrive (decisão K4).
 2. **Feche a porta:** `npx supabase unlink` e `npx supabase logout --yes`. Sem isso, qualquer programa do seu Windows continua com acesso ao banco. O passo seguinte não usa a nuvem.
 3. **No seu terminal também**, com o Supabase local no ar (`npm run db:start`), rode o comando que o passo 1 mostrou no fim: `node scripts/verify-backup.mjs "$HOME\beltflow-copias\cloud-<data>"`. Ele remonta a cópia num banco descartável, confere e apaga esse banco sozinho, dando certo ou errado. O banco local não é tocado. O certo é terminar assim:
    - "Conferido em N s: N tabelas e N linhas iguais às da cópia.", com o mesmo total que a cópia mostrou;
@@ -149,6 +156,22 @@ Settings → Branches (ou Rules → Rulesets), para `main` e para `develop`:
 - exigir os checks `Lint, typecheck, unit tests, build` e `Database (migrations + pgTAP RLS tests)` verdes;
 - bloquear force-push e a exclusão da branch;
 - Dependabot alerts ligado (Settings → Code security). O Secret scanning do GitHub não existe em repositório privado de conta pessoal: quem confere as chaves é o CI, a cada PR, no passo "Secret scan (all commits)", que fica dentro do check `Lint, typecheck, unit tests, build` (não há um terceiro check para exigir). Ele só avisa depois do push: antes de enviar uma branch, rode `node scripts/scan-secrets.mjs` (`docs/SECURITY.md`).
+
+## 8b. Fechar o dia: apagar o arquivo da chave (você, no seu terminal)
+
+É o último passo do dia, também se a subida parar no meio e continuar depois: enquanto o arquivo existe, qualquer programa do seu Windows consegue lê-lo. Os valores ficam na Vercel, que é quem usa.
+
+1. No Bloco de Notas, feche a **aba** do arquivo, e não só a janela: ele reabre sozinho o que ficou aberto.
+2. Apague e confira, no PowerShell. Pelo Explorador, o arquivo iria para a Lixeira, com a chave dentro. O `*` pega também uma cópia que o editor tenha deixado:
+
+```
+Remove-Item "$HOME\beltflow-copias\.env*"
+Test-Path "$HOME\beltflow-copias\.env*"
+```
+
+3. Tem de aparecer **False**. Apareceu True, ou uma mensagem de erro: o arquivo pode continuar lá. Mostre a mensagem ao Claude, nunca o arquivo.
+
+**Precisou dele de novo**, por exemplo porque o projeto foi refeito: faça a seção 1 outra vez. As chaves estão no painel do Supabase, e os dois últimos valores se geram de novo. O valor que mudar, troque também na Vercel (4.2).
 
 ## 9. Só então: dados reais (D-10b-6)
 

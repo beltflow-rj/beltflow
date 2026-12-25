@@ -1,17 +1,19 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -67,6 +69,8 @@ let home: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "beltflow-cloud-"));
   home = mkdtempSync(join(tmpdir(), "beltflow-home-"));
+  // Os scripts vão junto: a pasta do projeto, que eles recusam, é aquela em que eles estão.
+  cpSync(SCRIPTS, join(dir, "scripts"), { recursive: true });
   mkdirSync(join(dir, "node_modules/supabase/dist"), { recursive: true });
   writeFileSync(join(dir, "node_modules/supabase/dist/supabase.js"), FAKE_CLI);
   mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
@@ -76,21 +80,62 @@ afterEach(() => {
   for (const temp of [dir, home]) rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function run(script: string, args: string[], env: Record<string, string> = {}) {
+/** O ambiente desta máquina, sem o que é do usuário nem do repositório de verdade. */
+function inherited() {
+  const env = { ...process.env };
   // No Windows os nomes não diferenciam maiúsculas: sai o de verdade antes de entrar o de mentira.
-  const inherited = { ...process.env };
-  for (const name of Object.keys(inherited)) {
-    if (/^(home|userprofile|onedrive.*)$/i.test(name)) delete inherited[name];
+  for (const name of Object.keys(env)) {
+    if (/^(home|userprofile|onedrive.*|git_.*)$/i.test(name)) delete env[name];
   }
+  // Da pasta temporária para cima, o Git não procura outro repositório.
+  return { ...env, GIT_CEILING_DIRECTORIES: tmpdir() };
+}
+
+/** Roda um script da pasta do projeto ou, com o caminho inteiro, o de outra pasta. */
+function run(script: string, args: string[], env: Record<string, string> = {}, cwd = dir) {
+  const file = resolve(dir, "scripts", script);
   const user = { HOME: home, USERPROFILE: home, OneDrive: join(home, "OneDrive") };
-  return new Promise<{ code: number | string | null | undefined; out: string }>((resolve) => {
+  return new Promise<{ code: number | string | null | undefined; out: string }>((done) => {
     execFile(
       process.execPath,
-      [join(SCRIPTS, script), ...args],
-      { cwd: dir, env: { ...inherited, ...user, ...env } },
-      (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout + stderr }),
+      [file, ...args],
+      { cwd, env: { ...inherited(), ...user, ...env } },
+      (error, stdout, stderr) => done({ code: error ? error.code : 0, out: stdout + stderr }),
     );
   });
+}
+
+/** O comando do package.json, como o npm o roda: o texto dele e, no fim, os argumentos de quem chamou. */
+function npmRun(name: string, args: string[], env: Record<string, string> = {}, cwd = dir) {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  const [, script, ...fixed] = scripts[name]!.split(" ");
+  return run(basename(script!), [...fixed, ...args], env, cwd);
+}
+
+/** O nome curto (8.3) da pasta. Há disco do Windows que não cria nenhum: aí volta o nome comprido. */
+function shortName(folder: string) {
+  const command = `for %I in ("${folder}") do @echo %~sI`;
+  const options = { encoding: "utf8", windowsVerbatimArguments: true } as const;
+  return execFileSync("cmd.exe", ["/d", "/s", "/c", command], options).trim();
+}
+
+/** A mesma pasta, escrita de cada jeito que o computador aceita. No CI, que é Linux, só os dois primeiros. */
+function spellings(folder: string) {
+  const shortcut = join(home, `atalho-${basename(folder)}`);
+  // No Windows, uma junction; no Linux, um link simbólico.
+  symlinkSync(folder, shortcut, "junction");
+  if (process.platform !== "win32") return [folder, shortcut];
+  return [
+    folder,
+    shortcut,
+    folder.toUpperCase(),
+    // `c:` e `C:` são o mesmo disco.
+    folder.replace(/^[A-Z]:/, (drive) => drive.toLowerCase()),
+    folder.replaceAll("\\", "/"),
+    shortName(folder),
+  ];
 }
 
 function link(ref: string) {
@@ -109,9 +154,14 @@ const cliCalls = (): string[][] => {
 
 describe("cloud-preflight", () => {
   const PREVIEW_URL = "https://beltflow-git-develop-x.vercel.app";
+  /** Onde o roteiro manda criar o arquivo de produção (decisão K5). */
+  const place = () => join(home, "beltflow-copias", ".env.cloud.local");
 
-  /** Grava o arquivo de variáveis de um projeto e devolve os argumentos para o script. */
-  function envFile(ref: string, siteUrl: string) {
+  /** Os valores do último arquivo gravado. */
+  let written: string[] = [];
+
+  /** Grava as variáveis de um projeto no arquivo dado e devolve os argumentos para o script. */
+  function envFile(ref: string, siteUrl: string, file = place()) {
     const env = {
       NEXT_PUBLIC_SITE_URL: siteUrl,
       NEXT_PUBLIC_SUPABASE_URL: `https://${ref}.supabase.co`,
@@ -120,20 +170,36 @@ describe("cloud-preflight", () => {
       LEAD_IP_HMAC_SECRET: "0123456789abcdef0123456789abcdef0123456789abcdef",
       NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: Buffer.alloc(32, "ficticia").toString("base64"),
     };
+    written = Object.values(env);
+    const target = resolve(dir, file);
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(
-      join(dir, ".env.cloud.local"),
+      target,
       Object.entries(env)
         .map(([name, value]) => `${name}=${value}\n`)
         .join(""),
     );
-    return ["--env-file", ".env.cloud.local"];
+    return ["--env-file", file];
+  }
+  /** O das prévias só tem dados fictícios e continua na pasta do projeto. */
+  const previewFile = (ref: string, siteUrl: string) => envFile(ref, siteUrl, ".env.preview.local");
+
+  /** A recusa: diz por quê e para onde mover, sem abrir o arquivo. */
+  function expectRefusal(result: Awaited<ReturnType<typeof run>>, why: string, file: string) {
+    expect(result.out, file).toContain(why);
+    expect(result.out).toContain(`New-Item -ItemType Directory -Force "${dirname(place())}"`);
+    expect(result.out).toContain(`Move-Item "${resolve(dir, file)}" "${place()}"`);
+    expect(result.out).toContain(`--env-file "${place()}"`);
+    expect(result.out).not.toContain("Variáveis de ambiente");
+    for (const value of written) expect(result.out).not.toContain(value);
+    expect(result.code).toBe(2);
   }
 
   it(
     "produção: confere o projeto ligado, com o ref escrito no comando do CLI",
     async () => {
       link(PROD);
-      const { code, out } = await run("cloud-preflight.mjs", envFile(PROD, PRODUCTION_SITE_URL));
+      const { code, out } = await npmRun("cloud:preflight", envFile(PROD, PRODUCTION_SITE_URL));
       expect(out).toContain("Pronto para publicar.");
       expect(code).toBe(0);
       expect(cliCalls()).toEqual([
@@ -147,8 +213,8 @@ describe("cloud-preflight", () => {
     "--preview: confere o beltflow-dev com a pasta ligada à produção",
     async () => {
       link(PROD);
-      const args = [...envFile(DEV, PREVIEW_URL), "--preview", DEV];
-      const { code, out } = await run("cloud-preflight.mjs", args);
+      const args = [...previewFile(DEV, PREVIEW_URL), "--preview", DEV];
+      const { code, out } = await npmRun("cloud:preflight", args);
       expect(out).toContain("ok     prévias separadas da produção");
       expect(out).toContain("ok     projeto das prévias");
       expect(out).toContain("Pronto para publicar.");
@@ -162,15 +228,15 @@ describe("cloud-preflight", () => {
     "--preview: recusa o projeto ligado, a pasta sem projeto e as variáveis da produção",
     async () => {
       link(PROD);
-      const linked = await run("cloud-preflight.mjs", [
-        ...envFile(PROD, PREVIEW_URL),
+      const linked = await npmRun("cloud:preflight", [
+        ...previewFile(PROD, PREVIEW_URL),
         ...["--preview", PROD, "--skip-migrations"],
       ]);
       expect(linked.out).toContain("FALHOU prévias separadas da produção");
       expect(linked.code).toBe(1);
 
-      const prodEnv = await run("cloud-preflight.mjs", [
-        ...envFile(PROD, PRODUCTION_SITE_URL),
+      const prodEnv = await npmRun("cloud:preflight", [
+        ...previewFile(PROD, PRODUCTION_SITE_URL),
         ...["--preview", DEV, "--skip-migrations"],
       ]);
       expect(prodEnv.out).toContain("FALHOU projeto das prévias");
@@ -178,16 +244,16 @@ describe("cloud-preflight", () => {
       expect(prodEnv.code).toBe(1);
 
       // Só a URL é a da produção, com outra caixa: o resto está certo.
-      const prodUrl = await run("cloud-preflight.mjs", [
-        ...envFile(DEV, "https://BeltFlow-Wheat.vercel.app"),
+      const prodUrl = await npmRun("cloud:preflight", [
+        ...previewFile(DEV, "https://BeltFlow-Wheat.vercel.app"),
         ...["--preview", DEV, "--skip-migrations"],
       ]);
       expect(prodUrl.out).toContain("FALHOU URL da prévia");
       expect(prodUrl.code).toBe(1);
 
       rmSync(join(dir, "supabase/.temp"), { recursive: true });
-      const unlinked = await run("cloud-preflight.mjs", [
-        ...envFile(DEV, PREVIEW_URL),
+      const unlinked = await npmRun("cloud:preflight", [
+        ...previewFile(DEV, PREVIEW_URL),
         ...["--preview", DEV, "--skip-migrations"],
       ]);
       expect(unlinked.out).toContain("FALHOU projeto ligado");
@@ -201,8 +267,8 @@ describe("cloud-preflight", () => {
     async () => {
       link(PROD);
       for (const rest of [["--preview"], ["--preview", "--skip-migrations"]]) {
-        const args = [...envFile(DEV, PREVIEW_URL), ...rest];
-        const { code, out } = await run("cloud-preflight.mjs", args);
+        const args = [...previewFile(DEV, PREVIEW_URL), ...rest];
+        const { code, out } = await npmRun("cloud:preflight", args);
         expect(out).toContain("--preview <ref-do-beltflow-dev>");
         expect(code).toBe(2);
       }
@@ -215,7 +281,7 @@ describe("cloud-preflight", () => {
     "quando o CLI falha, mostra a causa dele e lembra do login, sem falar em senha",
     async () => {
       link(PROD);
-      const { code, out } = await run("cloud-preflight.mjs", envFile(PROD, PRODUCTION_SITE_URL), {
+      const { code, out } = await npmRun("cloud:preflight", envFile(PROD, PRODUCTION_SITE_URL), {
         FAKE_CLI_ERROR: "Access token not provided.",
       });
       expect(out).toContain("O CLI disse: Access token not provided.");
@@ -226,6 +292,123 @@ describe("cloud-preflight", () => {
     },
     TIMEOUT,
   );
+
+  it(
+    "o arquivo de produção no projeto: recusa, escrito de qualquer jeito, e diz para onde mover",
+    async () => {
+      link(PROD);
+      const files = spellings(dir).map((folder) => `${folder}/.env.cloud.local`);
+      for (const file of [".env.cloud.local", "docs/chaves.txt", ...files]) {
+        const args = envFile(PROD, PRODUCTION_SITE_URL, file);
+        const result = await npmRun("cloud:preflight", args);
+        expectRefusal(result, "Este arquivo está na pasta do projeto, onde as IAs trabalham", file);
+      }
+      // Quem move é a pessoa: o script não mexe no arquivo nem cria a pasta.
+      expect(existsSync(join(dir, ".env.cloud.local"))).toBe(true);
+      expect(existsSync(dirname(place()))).toBe(false);
+      expect(cliCalls()).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o arquivo de produção no OneDrive: recusa também, escrito de qualquer jeito",
+    async () => {
+      link(PROD);
+      for (const name of ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]) {
+        const drive = join(home, "nuvem", name);
+        mkdirSync(drive, { recursive: true });
+        for (const folder of spellings(drive)) {
+          const args = envFile(PROD, PRODUCTION_SITE_URL, `${folder}/.env.cloud.local`);
+          const result = await npmRun("cloud:preflight", args, { [name]: drive });
+          expectRefusal(result, "Este arquivo está no OneDrive", args[1]!);
+        }
+      }
+      expect(cliCalls()).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "o projeto é a pasta dos scripts e cada worktree do repositório, e não a pasta de onde se chama",
+    async () => {
+      const worktree = join(home, "worktree");
+      // Sem a configuração do Git desta máquina (assinatura, nome de quem commita).
+      const env = { ...inherited(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
+      const author = ["-c", "user.name=Teste", "-c", "user.email=teste@example.invalid"];
+      git("init", "-q");
+      git(...author, "commit", "-q", "--allow-empty", "-m", "x");
+      git("worktree", "add", "-q", "--detach", worktree);
+      cpSync(SCRIPTS, join(worktree, "scripts"), { recursive: true });
+      // Chamado da pasta do usuário, que contém a worktree e também a pasta certa.
+      const check = (project: string, file: string) => {
+        const args = envFile(PROD, PRODUCTION_SITE_URL, file);
+        const local = ["--target", "local", "--skip-migrations"];
+        const script = join(project, "scripts/cloud-preflight.mjs");
+        return run(script, ["--", ...args, ...local], {}, home);
+      };
+      for (const project of [dir, worktree]) {
+        for (const folder of [dir, worktree]) {
+          const file = join(folder, ".env.cloud.local");
+          expectRefusal(await check(project, file), "Este arquivo está na pasta do projeto", file);
+        }
+        const { code, out } = await check(project, place());
+        expect(out).toContain("Pronto para publicar.");
+        expect(code).toBe(0);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "arquivo que não existe: diz qual é o de produção, em vez do erro em inglês do Node",
+    async () => {
+      link(PROD);
+      // A opção tem o nome de uma do Node. Sem o `--` no fim do comando do package.json, é ele quem abre o
+      // arquivo, antes do script, e quem responde.
+      const { code, out } = await npmRun("cloud:preflight", ["--env-file", ".env.cloud.local"]);
+      expect(out).toContain(`Não achei o arquivo ${join(dir, ".env.cloud.local")}.`);
+      expect(out).toContain(place());
+      expect(out).not.toContain("not found");
+      expect(code).toBe(2);
+      // Uma pasta no lugar do arquivo também não derruba o script.
+      expect((await npmRun("cloud:preflight", ["--env-file", home])).code).toBe(2);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
+  const FILE = '"$HOME\\beltflow-copias\\.env.cloud.local"';
+  const runbook = readFileSync("docs/CLOUD_RUNBOOK.md", "utf8");
+  /** As linhas que mandam ler o arquivo de produção. As das prévias têm --preview. */
+  const readers = (text: string) =>
+    text.split("\n").filter((line) => line.includes("--env-file") && !line.includes("--preview"));
+
+  it("quem lê o arquivo é o fundador, no terminal dele, e o caminho é o de fora do projeto", () => {
+    const steps = readers(runbook);
+    expect(steps.length).toBeGreaterThan(0);
+    for (const line of steps) expect(line).toMatch(/^\| [\d.]+ \| Você, no seu terminal\b/);
+    const prMain = readers(readFileSync("docs/sprints/sprint-10/PR_MAIN.md", "utf8"));
+    for (const line of [...steps, ...prMain]) expect(line).toContain(`--env-file ${FILE}`);
+  });
+
+  it("ele nasce antes do primeiro uso e, depois do último, é apagado e conferido", () => {
+    const use = `--env-file ${FILE}`;
+    // Com o `*`, some também a cópia que o editor tenha deixado (.env.cloud.local.txt).
+    const all = FILE.replace(".cloud.local", "*");
+    const order = [
+      runbook.indexOf(`New-Item -ItemType File ${FILE}`),
+      runbook.indexOf(use),
+      runbook.lastIndexOf(use),
+      runbook.indexOf(`Remove-Item ${all}`),
+      runbook.indexOf(`Test-Path ${all}`),
+    ];
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
 });
 
 describe("backup-cloud", () => {
@@ -279,9 +462,9 @@ describe("backup-cloud", () => {
     "recusa a pasta do projeto e o OneDrive antes de chamar o CLI",
     async () => {
       link(PROD);
-      // `c:` e `C:` são o mesmo disco: a pasta escrita com a letra minúscula passava.
-      const lower = join(dir, "docs/copia").replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
-      for (const folder of ["backups/copia", "docs/copia", lower]) {
+      // Com a letra do disco minúscula, por um atalho de pasta e pelo nome curto, ela já passou. Aqui, a pasta
+      // da cópia ainda não existe, como na vida real.
+      for (const folder of ["backups/copia", ...spellings(dir).map((to) => `${to}/docs/copia`)]) {
         const { code, out } = await run("backup-cloud.mjs", [folder]);
         expect(out, folder).toContain("Esta pasta é a do projeto");
         expect(out).toContain(copies());

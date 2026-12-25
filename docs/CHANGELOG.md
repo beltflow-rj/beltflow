@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado — Chave de produção fora da pasta do projeto
+> 25/12/2026. Roteiro: `docs/CLOUD_RUNBOOK.md`, seções 1 e 8b. Sem mudança no app.
+### Corrigido
+- **A chave de produção nascia na pasta do projeto**, onde as IAs trabalham, e nenhum passo a apagava. Agora o arquivo fica em `beltflow-copias`, na pasta do usuário, e some no último passo do dia da subida.
+- **A recusa do projeto e do OneDrive, que já protegia a cópia da nuvem, tinha três furos:** o atalho de pasta (junction), o nome curto do Windows (8.3) e as outras pastas em que o repositório está aberto (worktrees), onde também há IAs.
+### Mudou
+- **`cloud:preflight`** recusa, sem abrir, o arquivo de produção que estiver no projeto ou no OneDrive, e mostra os comandos para mover. O das prévias continua como estava.
+- **Os passos que leem a chave** são do fundador, no terminal dele.
+- **Cadastro feito pela BeltFlow:** o roteiro diz em que pasta ficam a planilha e as fotos recebidas, até saírem no prazo de 7 dias.
+
 ## Não lançado — Formulários e servidor de teste
 > 24/12/2026. Sem migration.
 ### Corrigido

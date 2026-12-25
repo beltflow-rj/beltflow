@@ -1,6 +1,8 @@
-import { posix, win32 } from "node:path";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, posix, win32 } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   buildCheck,
@@ -11,6 +13,7 @@ import {
   folderRefusal,
   isWhole,
   readCheck,
+  realPlace,
 } from "../../scripts/lib/backup-check.mjs";
 
 // A cópia da nuvem (scripts/backup-cloud.mjs) e a conferência dela num banco descartável
@@ -54,37 +57,118 @@ describe("copySource", () => {
 });
 
 describe("folderRefusal", () => {
+  /** O disco sem atalho nenhum: cada caminho já é o de verdade. */
+  const plain = (place: string) => place;
   const forbidden = {
-    repo: "C:\\Users\\ana\\beltflow",
+    repo: ["C:\\Users\\ana\\beltflow"],
     oneDrive: ["C:\\Users\\ana\\OneDrive", undefined, ""],
   };
-  const windows = (dir: string) => folderRefusal(dir, forbidden, win32);
+  const windows = (place: string) => folderRefusal(place, forbidden, win32, plain);
 
   it("aceita a pasta padrão, que só tem o nome parecido com o do projeto, e outro disco", () => {
     expect(windows("C:\\Users\\ana\\beltflow-copias\\cloud-1")).toBe("");
+    expect(windows("C:\\Users\\ana\\beltflow-copias\\.env.cloud.local")).toBe("");
     expect(windows("C:\\Users\\ana\\OneDrive-antigo")).toBe("");
     expect(windows("D:\\copias")).toBe("");
-    const linux = { repo: "/home/ana/app", oneDrive: [] };
-    expect(folderRefusal("/home/ana/copias", linux, posix)).toBe("");
-    expect(folderRefusal("/home/ana/app/backups", linux, posix)).toBe("repo");
+    const linux = { repo: ["/home/ana/app"], oneDrive: [] };
+    expect(folderRefusal("/home/ana/copias", linux, posix, plain)).toBe("");
+    expect(folderRefusal("/home/ana/app/backups", linux, posix, plain)).toBe("repo");
+    expect(folderRefusal("/home/ana/app/.env.cloud.local", linux, posix, plain)).toBe("repo");
   });
 
   it("recusa a pasta do projeto, escrita de qualquer jeito, inclusive a backups/", () => {
-    for (const dir of [
+    for (const place of [
       "C:\\Users\\ana\\beltflow",
+      "C:\\Users\\ana\\beltflow\\.env.cloud.local",
       "C:\\Users\\ana\\beltflow\\backups\\cloud-1",
       "c:/Users/ana/beltflow/docs/copia",
       "C:\\USERS\\Ana\\BeltFlow\\docs",
       "C:\\Users\\ana\\beltflow-copias\\..\\beltflow\\docs",
       "C:\\Users\\ana\\beltflow\\..copias",
     ]) {
-      expect(windows(dir), dir).toBe("repo");
+      expect(windows(place), place).toBe("repo");
     }
   });
 
   it("recusa o OneDrive, onde o Windows guarda Documentos e a Área de Trabalho", () => {
     expect(windows("C:\\Users\\ana\\OneDrive\\Documentos\\copias")).toBe("onedrive");
     expect(windows("c:/users/ana/onedrive")).toBe("onedrive");
+  });
+
+  it("o projeto pode ter mais de uma pasta: a cópia de trabalho do Git e a principal", () => {
+    const both = { repo: ["D:\\worktree", "C:\\Users\\ana\\beltflow"], oneDrive: [] };
+    for (const place of ["D:\\worktree\\docs", "C:\\Users\\ana\\beltflow\\.env.cloud.local"]) {
+      expect(folderRefusal(place, both, win32, plain), place).toBe("repo");
+    }
+    expect(folderRefusal("D:\\outra", both, win32, plain)).toBe("");
+  });
+
+  // O mesmo lugar do Windows também atende pelo nome curto (8.3) e por um atalho de pasta (junction). O
+  // disco daqui é de mentira, para a prova valer também no Linux do CI; o de verdade é testado abaixo, em
+  // realPlace, e nos scripts inteiros (cloud-scripts.test.ts).
+  describe("nome curto e atalho de pasta", () => {
+    const home = "C:\\Users\\Ana Maria";
+    const disk: [alias: string, target: string][] = [
+      ["C:\\Users\\ANAMAR~1", home],
+      // O nome curto parece o do projeto, e é o da pasta certa.
+      [`${home}\\BELTFL~1`, `${home}\\beltflow-copias`],
+      [`${home}\\beltflow\\saida`, `${home}\\beltflow-copias`],
+      ["D:\\atalho", `${home}\\beltflow\\docs`],
+      ["D:\\fotos", `${home}\\OneDrive\\Imagens`],
+    ];
+    const real = (place: string) =>
+      disk.reduce(
+        (at, [alias, target]) => (at.startsWith(alias) ? target + at.slice(alias.length) : at),
+        place,
+      );
+    const check = (place: string, repo = `${home}\\beltflow`) =>
+      folderRefusal(place, { repo: [repo], oneDrive: [`${home}\\OneDrive`] }, win32, real);
+
+    it("não deixam passar o que fica no projeto ou no OneDrive", () => {
+      expect(check("C:\\Users\\ANAMAR~1\\beltflow\\.env.cloud.local")).toBe("repo");
+      expect(check("D:\\atalho\\.env.cloud.local")).toBe("repo");
+      expect(check("D:\\fotos\\copia")).toBe("onedrive");
+      expect(check("C:\\Users\\ANAMAR~1\\ONEDRIVE\\copia")).toBe("onedrive");
+    });
+
+    it("valem também para o projeto aberto pelo nome curto", () => {
+      const repo = "C:\\Users\\ANAMAR~1\\beltflow";
+      expect(check(`${home}\\beltflow\\docs`, repo)).toBe("repo");
+      expect(check(`${home}\\beltflow-copias`, repo)).toBe("");
+    });
+
+    it("não recusam a pasta certa, nem quando o nome curto dela parece o do projeto", () => {
+      expect(check("C:\\Users\\ANAMAR~1\\BELTFL~1\\.env.cloud.local")).toBe("");
+    });
+
+    it("o atalho dentro do projeto que leva para fora continua recusado: por ele, as IAs chegam lá", () => {
+      expect(check(`${home}\\beltflow\\saida\\.env.cloud.local`)).toBe("repo");
+    });
+  });
+});
+
+describe("realPlace", () => {
+  let base: string;
+  beforeEach(() => {
+    base = realpathSync.native(mkdtempSync(join(tmpdir(), "beltflow-place-")));
+    mkdirSync(join(base, "projeto/docs"), { recursive: true });
+    // No Windows, uma junction; no Linux do CI, um link simbólico.
+    symlinkSync(join(base, "projeto"), join(base, "atalho"), "junction");
+  });
+  afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
+
+  it("segue o atalho de pasta até o lugar de verdade", () => {
+    expect(realPlace(join(base, "atalho"))).toBe(join(base, "projeto"));
+    expect(realPlace(join(base, "atalho", "docs"))).toBe(join(base, "projeto", "docs"));
+  });
+
+  it("o que ainda não existe conta a partir da pasta que existe", () => {
+    expect(realPlace(join(base, "atalho", "nova", "cloud-1"))).toBe(
+      join(base, "projeto", "nova", "cloud-1"),
+    );
+    // Nem o disco existe: fica como foi escrito, sem erro.
+    const nowhere = process.platform === "win32" ? "B:\\nada\\copia" : "/nada-aqui/copia";
+    expect(realPlace(nowhere)).toBe(nowhere);
   });
 });
 
