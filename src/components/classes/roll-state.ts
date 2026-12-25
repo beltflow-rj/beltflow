@@ -143,6 +143,12 @@ export type RollRow = {
  */
 export type SystemView = "same" | "changed" | "closed" | "reopened";
 
+/**
+ * Por que o servidor negou a leitura: a sessão acabou, a conectada é de outra conta, ou a conta não vê
+ * mais esta chamada (o papel mudou, saiu da equipe).
+ */
+export type Denial = "signed_out" | "other_account" | "no_access";
+
 /** Marcação que não foi salva: o motivo e o que "Tentar de novo" manda de novo. */
 export type RollFailure = {
   message: string;
@@ -197,8 +203,8 @@ export type RollState = {
   canSend: boolean;
   /** A última mudança da aula que a tela conhece (SessionRoll: changedAt). */
   changedAt?: string;
-  /** O servidor negou a última leitura: a sessão acabou ou é de outra conta, e nada sai sozinho. */
-  signedOut: boolean;
+  /** Por que o servidor negou a última leitura (null: não negou). Com isso, nada sai sozinho. */
+  denied: Denial | null;
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
   savedVersion: number;
   /**
@@ -294,7 +300,7 @@ export type RollEvent =
   /** Passou do prazo do envio sozinho (QUEUE_MAX_AGE_MS): estas marcações esperam a pessoa. */
   | { type: "holdForTap"; studentIds: readonly string[] }
   /** O servidor negou a leitura desta sessão. Vale até a próxima leitura (ou gravação) que der certo. */
-  | { type: "denied" };
+  | { type: "denied"; reason: Denial };
 
 /** O que se sabe do retrato além das listas (ver "rebase"). */
 type SnapshotInfo = {
@@ -307,7 +313,7 @@ type SnapshotInfo = {
 };
 
 /** Para o envio sozinho: ele só existe numa chamada aberta, em que a tela lê e grava. */
-type Situation = Pick<RollState, "cancelled" | "closed" | "canSend" | "signedOut">;
+type Situation = Pick<RollState, "cancelled" | "closed" | "canSend" | "denied">;
 
 export type RollGroupsInput = Record<RollGroupName, readonly RollStudent[]>;
 
@@ -426,7 +432,7 @@ export function initRollState(
     closed: snapshot.closed ?? false,
     canSend: snapshot.canSend ?? true,
     changedAt: snapshot.changedAt,
-    signedOut: false,
+    denied: null,
     savedVersion: 0,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
     announcement: { text: "", version: 0 },
@@ -580,7 +586,7 @@ function settle(state: RollState, outcome: Outcome, result: RecordAttendanceResu
     ...state,
     rows: outcome.rows,
     removedAt,
-    signedOut: state.signedOut && !result.ok,
+    denied: result.ok ? null : state.denied,
     serverTime:
       result.ok && result.at !== undefined
         ? Math.max(state.serverTime, result.at)
@@ -829,12 +835,12 @@ function settlesDoubt(row: RollRow, renderedAt: number | undefined): boolean {
  * diz isso (`system` undefined), ainda pode.
  */
 function passesLock(situation: Situation, { unsure, status, tap, system }: RollFailure): boolean {
-  const { cancelled, closed, canSend, signedOut } = situation;
+  const { cancelled, closed, canSend, denied } = situation;
   return (
     canSend &&
     !cancelled &&
     !closed &&
-    !signedOut &&
+    !denied &&
     unsure &&
     status !== null &&
     tap !== undefined &&
@@ -1054,7 +1060,7 @@ function rebase(
       closed,
       canSend,
       changedAt,
-      signedOut: false,
+      denied: null,
       clock,
     });
     const now = rows[row.studentId];
@@ -1071,7 +1077,7 @@ function rebase(
     closed,
     canSend,
     changedAt,
-    signedOut: false,
+    denied: null,
     unannounced:
       changed.length > 0
         ? {
@@ -1271,7 +1277,7 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
     case "holdForTap":
       return holdForTap(state, event.studentIds);
     case "denied":
-      return state.signedOut ? state : { ...state, signedOut: true };
+      return state.denied === event.reason ? state : { ...state, denied: event.reason };
   }
 }
 
@@ -1494,18 +1500,19 @@ export function markAllDoneText({ failed, alone, changed, waiting }: MainSaveCou
 
 /**
  * Confirmação de "Fechar chamada" com falha na lista: o que falta e onde resolver. Quem fecha assim dá
- * falta a quem treinou.
+ * falta a quem treinou. Com aluno que outra pessoa mudou, manda conferir: "Tentar de novo" passaria por
+ * cima dela.
  */
 export function closeFailureText(failures: {
   text: string;
   count: number;
-  retriable: number;
+  changed: number;
 }): string {
-  const { text, count, retriable } = failures;
-  if (count === 1) return `${text} Para salvá-la, toque em Tentar de novo na lista.`;
-  return retriable === count
-    ? `${text} Para salvá-las, toque em Tentar todas, acima da lista.`
-    : `${text} Confira na lista antes de fechar.`;
+  const { text, count, changed } = failures;
+  if (changed > 0) return `${text} ${changedCountText(changed)}`;
+  return count === 1
+    ? `${text} Para salvá-la, toque em Tentar de novo na lista.`
+    : `${text} Para salvá-las, toque em Tentar todas, acima da lista.`;
 }
 
 /** Confirmação de "Fechar chamada": quem da lista principal ainda leva falta. */
@@ -1674,35 +1681,55 @@ export function unsavedText(refused: number, unconfirmed: number): string {
   return "";
 }
 
-/**
- * Outra pessoa mudou o aluno: a linha mostra o que está no sistema e pergunta. Sem o "sem sinal" na
- * marcação que o banco recusou, porque aí houve resposta.
- */
-const CHANGED_WHILE_OFFLINE =
-  "Este aluno mudou no sistema enquanto você estava sem sinal. Se a sua marcação é a certa, toque em Tentar de novo.";
-const CHANGED_MEANWHILE =
-  "Este aluno mudou no sistema nesse meio-tempo. Se a sua marcação é a certa, toque em Tentar de novo.";
-/** A falta é do fechamento: vale para uma linha e para o aviso acima da lista. */
+/** O começo da pergunta quando outra pessoa mudou o aluno. Na recusa do banco houve resposta: sem "sem sinal". */
+const CHANGED_WHILE_OFFLINE = "Este aluno mudou no sistema enquanto você estava sem sinal.";
+const CHANGED_MEANWHILE = "Este aluno mudou no sistema nesse meio-tempo.";
+// Os motivos abaixo valem para uma linha e para o aviso acima da lista, de uma marcação ou de várias.
+/** A falta é do fechamento. */
 const CLOSED_BEFORE =
   "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.";
-/** A aula mudou depois do toque: também vale para os dois. */
+/** Avulso ou afastado, que não levam falta ao fechar: o aluno está como no toque. */
+const CLOSED = "A chamada está fechada, e nada sai sozinho. Para salvar, tente de novo.";
 const REOPENED =
   "A aula mudou no sistema depois do seu toque. Se a marcação ainda vale, tente de novo.";
 /** Nada a tocar: a marcação sai sozinha (goesAlone). */
 const WAITING_SIGNAL =
   "Sem resposta do servidor. Deixe esta tela aberta: o envio recomeça sozinho quando o sinal voltar.";
+/** Há sinal, mas a tela não grava aqui (academia suspensa, prazo do professor): não há o que tentar. */
+const READ_ONLY = "Agora esta chamada está só para consulta: nada mais é salvo por aqui.";
 /** Há sinal, mas a tela não lê mais nada: esperar não adianta. */
-const SIGNED_OUT = translateDbError({ message: "not_authenticated" });
+const DENIED: Record<Denial, string> = {
+  signed_out: translateDbError({ message: "not_authenticated" }),
+  other_account:
+    "Outra conta entrou neste aparelho. Toque em Entrar de novo para voltar à sua conta.",
+  no_access: "Esta conta não vê mais esta chamada. Fale com o dono da academia.",
+};
+
+/**
+ * A pergunta da linha do aluno que outra pessoa mudou: o que está no sistema já aparece marcado nela, e
+ * as duas saídas ficam ditas. Sem marcação no sistema não há em que tocar para ficar com ela, nem no
+ * avulso, que só tem "Remover avulso".
+ */
+function changedText({ unsure }: RollFailure, { saved, group }: RollRow): string {
+  const question = `${unsure ? CHANGED_WHILE_OFFLINE : CHANGED_MEANWHILE} Se a sua marcação é a certa, toque em Tentar de novo.`;
+  return saved && group !== "dropIns"
+    ? `${question} Para ficar com a do sistema, toque em ${ATTENDANCE_STATUS_SHORT_LABELS[saved]}.`
+    : question;
+}
 
 /** O motivo do aviso da linha, como a tela o diz: o que a última leitura mostrou e o que acontece agora. */
 export function failureReason(situation: Situation, row: RollRow): string {
   const failure = noticeOf(row);
   if (!failure) return "";
   const { message, unsure, system } = failure;
-  if (system === "changed") return unsure ? CHANGED_WHILE_OFFLINE : CHANGED_MEANWHILE;
+  if (system === "changed") return changedText(failure, row);
   if (system === "closed") return CLOSED_BEFORE;
-  if (unsure && situation.signedOut) return SIGNED_OUT;
-  if (unsure && system === "reopened") return REOPENED;
+  // A recusa do banco traz o próprio motivo.
+  if (!unsure) return message;
+  if (situation.denied) return DENIED[situation.denied];
+  if (!situation.canSend) return READ_ONLY;
+  if (situation.closed) return CLOSED;
+  if (system === "reopened") return REOPENED;
   return goesAlone(situation, failure) ? WAITING_SIGNAL : message;
 }
 
@@ -1750,7 +1777,9 @@ export function failureSummary(state: RollState): {
     text: unsavedText(rows.length - unsure, unsure),
     sharedMessage: reasons.size === 1 && only ? only : null,
     signIn:
-      state.signedOut || rows.some((row) => SIGN_IN_CODES.includes(noticeOf(row)?.code ?? "")),
+      state.denied === "signed_out" ||
+      state.denied === "other_account" ||
+      rows.some((row) => SIGN_IN_CODES.includes(noticeOf(row)?.code ?? "")),
     sending: rest.length > 0 && rest.every((row) => row.sync === "pending"),
     over,
   };

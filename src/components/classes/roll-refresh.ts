@@ -1,5 +1,10 @@
 import { marksPath } from "@/components/classes/roll-send";
-import { type RollGroupsInput, type RollState, rollSync } from "@/components/classes/roll-state";
+import {
+  type Denial,
+  type RollGroupsInput,
+  type RollState,
+  rollSync,
+} from "@/components/classes/roll-state";
 import type { SessionStatus } from "@/lib/classes/domain";
 
 // A mesma chamada em dois aparelhos: a tela busca de tempos em tempos o que o banco tem e mostra a
@@ -89,9 +94,8 @@ export function rollIsQuiet(state: RollState): boolean {
 }
 
 /**
- * Lê a chamada. `tabId`: pede também o relógio dessa aba (needsTabClock). null: o servidor respondeu,
- * mas a leitura não vale (a sessão acabou ou é de outro usuário, ou não vê esta chamada). Falha de
- * rede, erro do servidor ou resposta estranha: rejeita.
+ * Lê a chamada. `tabId`: pede também o relógio dessa aba (needsTabClock). O servidor respondeu, mas não
+ * deixa ler: devolve por quê. Falha de rede, erro do servidor ou resposta estranha: rejeita.
  */
 export async function fetchRollSnapshot(
   slug: string,
@@ -99,7 +103,7 @@ export async function fetchRollSnapshot(
   userId: string,
   signal: AbortSignal,
   tabId: string | null = null,
-): Promise<RollSnapshot | null> {
+): Promise<RollSnapshot | Denial> {
   const path = marksPath(slug, sessionId);
   const response = await fetch(tabId ? `${path}?tab=${tabId}` : path, {
     credentials: "same-origin",
@@ -108,7 +112,8 @@ export async function fetchRollSnapshot(
     redirect: "manual",
     signal,
   });
-  if (response.type === "opaqueredirect" || [401, 403, 404].includes(response.status)) return null;
+  if (response.type === "opaqueredirect" || response.status === 401) return "signed_out";
+  if ([403, 404].includes(response.status)) return "no_access";
   if (!response.ok) throw new Error("Sem leitura.");
   const body = (await response.json()) as RollSnapshot | null;
   const lists = body?.groups;
@@ -119,7 +124,7 @@ export async function fetchRollSnapshot(
   ) {
     throw new Error("Resposta inválida.");
   }
-  return body.userId === userId ? body : null;
+  return body.userId === userId ? body : "other_account";
 }
 
 /** As marcações paradas na tela. */

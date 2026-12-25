@@ -272,6 +272,7 @@ describe("outra pessoa mudou o aluno com a marcação desta tela parada (D-S16-3
     expect(button(html, "absent")).toContain("border-dashed");
     expect(html).toContain("Sem confirmação: Falta.");
     expect(html).toContain("Este aluno mudou no sistema enquanto você estava sem sinal.");
+    expect(html).toContain("Para ficar com a do sistema, toque em Presente.");
     expect(html).toContain("Tentar de novo");
   });
 

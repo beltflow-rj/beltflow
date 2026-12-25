@@ -1762,16 +1762,20 @@ describe("confirmação de fechar a chamada (pages-PAGES-01)", () => {
 
   it("com falha na lista: o que falta e onde resolver", () => {
     const text = "Falta algo.";
-    const failures = (count: number, retriable: number) => ({ text, count, retriable });
-    const one = `${text} Para salvá-la, toque em Tentar de novo na lista.`;
-    expect(closeFailureText(failures(1, 1))).toBe(one);
-    expect(closeFailureText(failures(1, 0))).toBe(one);
-    expect(closeFailureText(failures(3, 3))).toBe(
+    const failures = (count: number, changed = 0) => ({ text, count, changed });
+    expect(closeFailureText(failures(1))).toBe(
+      `${text} Para salvá-la, toque em Tentar de novo na lista.`,
+    );
+    expect(closeFailureText(failures(3))).toBe(
       `${text} Para salvá-las, toque em Tentar todas, acima da lista.`,
     );
-    // Aluno que outra pessoa mudou: "Tentar todas" não o leva.
-    expect(closeFailureText(failures(3, 2))).toBe(`${text} Confira na lista antes de fechar.`);
-    expect(closeFailureText(failures(2, 0))).toBe(`${text} Confira na lista antes de fechar.`);
+    // Aluno que outra pessoa mudou. Antes: mandava tocar em Tentar de novo, que passa por cima dela.
+    const one = `${text} 1 aluno mudou no sistema: confira na lista.`;
+    expect(closeFailureText(failures(1, 1))).toBe(one);
+    expect(closeFailureText(failures(3, 1))).toBe(one);
+    expect(closeFailureText(failures(2, 2))).toBe(
+      `${text} 2 alunos mudaram no sistema: confira um por um na lista.`,
+    );
   });
 });
 
@@ -1862,6 +1866,14 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       expect(names(s)).toEqual([]);
     }
     expect(reason(s, ana)).toBe(
+      "Este aluno mudou no sistema enquanto você estava sem sinal. Se a sua marcação é a certa, toque em Tentar de novo. Para ficar com a do sistema, toque em Presente.",
+    );
+    // Sem marcação no sistema, não há em que tocar para ficar com ela.
+    const cleared = run(
+      parked(ana, "absent", tapped({ before: "present" }), { marks: { Ana: "present" } }),
+      read({}),
+    );
+    expect(reason(cleared, ana)).toBe(
       "Este aluno mudou no sistema enquanto você estava sem sinal. Se a sua marcação é a certa, toque em Tentar de novo.",
     );
     // O toque troca: é uma decisão nova, com seq novo (o banco ignoraria o de antes, se tivesse chegado).
@@ -1928,10 +1940,14 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.",
     );
     expect(retryEntries(s)).toEqual([{ studentId: ana.studentId, status: "present" }]);
-    // Ninguém mudou, e a chamada está fechada: também espera a pessoa.
+    // Quem não leva falta ao fechar está como no toque: também espera a pessoa. Antes, a tela mandava
+    // conferir a conexão, que estava boa.
     const same = run(parked(davi, "present"), read({}, { closed: true }));
     expect(row(same, davi).failure!.system).toBe("same");
     expect(names(same)).toEqual([]);
+    expect(reason(same, davi)).toBe(
+      "A chamada está fechada, e nada sai sozinho. Para salvar, tente de novo.",
+    );
   });
 
   it("a falta que outra pessoa marcou antes de fechar não é a do fechamento, mesmo que esta tela nunca a tenha visto: Tentar todas não a troca", () => {
@@ -2005,7 +2021,7 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     const refusal = refused("not_authenticated", "Sua sessão terminou.");
     const s = run(parked(ana, "absent", tapped(), { result: refusal }), read({ Ana: "present" }));
     expect(reason(s, ana)).toBe(
-      "Este aluno mudou no sistema nesse meio-tempo. Se a sua marcação é a certa, toque em Tentar de novo.",
+      "Este aluno mudou no sistema nesse meio-tempo. Se a sua marcação é a certa, toque em Tentar de novo. Para ficar com a do sistema, toque em Presente.",
     );
   });
 
@@ -2131,16 +2147,40 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
   it("a tela que não grava (prazo do professor, academia suspensa) não manda nem promete", () => {
     const s = run(parked(ana, "absent"), read({}, { canSend: false }));
     expect(names(s)).toEqual([]);
-    expect(reason(s, ana)).toBe(NETWORK_ERROR);
+    // Antes: "Não foi possível falar com o servidor. Confira a conexão", com a conexão boa.
+    expect(reason(s, ana)).toBe(
+      "Agora esta chamada está só para consulta: nada mais é salvo por aqui.",
+    );
     expect(names(run(s, read({})))).toEqual(["Ana"]);
+    // A recusa do banco continua com o motivo dela.
+    const refusal = { result: refused("academy_suspended", "A academia está suspensa.") };
+    const told = run(parked(ana, "absent", tapped(), refusal), read({}, { canSend: false }));
+    expect(reason(told, ana)).toBe("A academia está suspensa.");
   });
 
-  it("leitura negada (a sessão acabou): a tela oferece entrar de novo em vez de esperar o sinal, até uma leitura ou gravação dar certo", () => {
-    const denied = run(parked(ana, "absent"), read({}), { type: "denied" });
-    expect(names(denied)).toEqual([]);
-    expect(reason(denied, ana)).toBe("Sua sessão expirou. Entre de novo.");
-    expect(failureSummary(denied)).toMatchObject({ signIn: true });
-    expect(run(denied, { type: "denied" })).toBe(denied);
+  it("leitura negada: a tela diz por quê, e só oferece entrar de novo quando isso resolve", () => {
+    const denied = (why: "signed_out" | "other_account" | "no_access") =>
+      run(parked(ana, "absent"), read({}), { type: "denied", reason: why });
+    const said = {
+      signed_out: ["Sua sessão expirou. Entre de novo.", true],
+      // Antes, as duas abaixo também diziam que a sessão tinha expirado.
+      other_account: [
+        "Outra conta entrou neste aparelho. Toque em Entrar de novo para voltar à sua conta.",
+        true,
+      ],
+      no_access: ["Esta conta não vê mais esta chamada. Fale com o dono da academia.", false],
+    } as const;
+    for (const why of ["signed_out", "other_account", "no_access"] as const) {
+      const [text, signIn] = said[why];
+      expect(names(denied(why))).toEqual([]);
+      expect(reason(denied(why), ana)).toBe(text);
+      expect(failureSummary(denied(why))).toMatchObject({ sharedMessage: text, signIn });
+    }
+  });
+
+  it("leitura negada (a sessão acabou): vale até uma leitura ou gravação dar certo", () => {
+    const denied = run(parked(ana, "absent"), read({}), { type: "denied", reason: "signed_out" });
+    expect(run(denied, { type: "denied", reason: "signed_out" })).toBe(denied);
     const saved = run(
       denied,
       { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },

@@ -10,6 +10,7 @@ import {
   ROLL_REFRESH_MS,
   ROLL_REFRESH_TIMEOUT_MS,
   rollIsQuiet,
+  type RollSnapshot,
   watchRoll,
 } from "@/components/classes/roll-refresh";
 import {
@@ -409,7 +410,7 @@ describe("fetchRollSnapshot", () => {
 
   it("o retrato lido troca Presente por Falta na tela, e tocar em Presente volta a gravar", async () => {
     const mock = answer(snapshot);
-    const read = await fetchRollSnapshot("academia-demo", SESSION, "u", signal);
+    const read = (await fetchRollSnapshot("academia-demo", SESSION, "u", signal)) as RollSnapshot;
     expect(mock).toHaveBeenCalledWith(`/app/academia-demo/attendance/${SESSION}/marks`, {
       credentials: "same-origin",
       cache: "no-store",
@@ -421,8 +422,8 @@ describe("fetchRollSnapshot", () => {
     expect(markTapAction(before.rows[id]!, "present")).toBe("none");
     const after = rollReducer(before, {
       type: "rebase",
-      groups: read!.groups,
-      renderedAt: read!.renderedAt,
+      groups: read.groups,
+      renderedAt: read.renderedAt,
     });
     expect(after.rows[id]).toMatchObject({ shown: "absent", saved: "absent", sync: "idle" });
     expect(markTapAction(after.rows[id]!, "present")).toBe("send");
@@ -437,21 +438,27 @@ describe("fetchRollSnapshot", () => {
       `/app/academia-demo/attendance/${SESSION}/marks?tab=${tab}`,
       expect.anything(),
     );
-    expect(read!.clock).toEqual(clock);
+    expect(read).toEqual({ ...snapshot, clock });
   });
 
-  it("sem sessão (a resposta manda para o login), sem acesso, ou com a sessão de outro usuário na aba: não vale", async () => {
+  it("sem sessão (a resposta manda para o login), sem acesso, ou com a sessão de outro usuário na aba: não vale, e diz por quê", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({ type: "opaqueredirect", status: 0, ok: false })),
     );
-    await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
-    for (const status of [401, 403, 404]) {
+    const denied = () => fetchRollSnapshot("a", SESSION, "u", signal);
+    await expect(denied()).resolves.toBe("signed_out");
+    // Antes: os três casos eram "sua sessão expirou".
+    for (const [status, why] of [
+      [401, "signed_out"],
+      [403, "no_access"],
+      [404, "no_access"],
+    ] as const) {
       answer(null, status);
-      await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
+      await expect(denied()).resolves.toBe(why);
     }
     answer({ ...snapshot, userId: "outro" });
-    await expect(fetchRollSnapshot("a", SESSION, "u", signal)).resolves.toBeNull();
+    await expect(denied()).resolves.toBe("other_account");
   });
 
   it("erro do servidor ou resposta fora do formato: rejeita, e a tela fica como está", async () => {

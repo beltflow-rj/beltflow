@@ -445,8 +445,8 @@ export function RollCall({
         const started = performance.now();
         const tabId = needsTabClock(asking) ? rollStore.tabId(sessionId) : null;
         const snapshot = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
-        if (!snapshot) {
-          dispatch({ type: "denied" });
+        if (typeof snapshot === "string") {
+          dispatch({ type: "denied", reason: snapshot });
           return "denied";
         }
         const roll = quiet();
