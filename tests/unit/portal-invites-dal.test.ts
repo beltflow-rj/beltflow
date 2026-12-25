@@ -1,0 +1,304 @@
+import { createClient } from "@supabase/supabase-js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { adultBornUntil } from "@/lib/students/domain";
+
+// Sprint 16 — as leituras de Convidar para o portal (src/lib/data/portal-access.ts): a lista das pessoas, os convites da
+// hora, quem espera a conferência e o contato de quem vai receber o link. O cliente é o de verdade; só a rede é falsa, e
+// cada pedido fica guardado para conferir os filtros.
+
+type Row = Record<string, unknown>;
+type Reply = { rows?: Row[]; total?: number; status?: number };
+const db = vi.hoisted(() => ({
+  asked: [] as { table: string; method: string; params: URLSearchParams }[],
+  tables: {} as Record<string, unknown>,
+  timezone: "America/Sao_Paulo",
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () =>
+    createClient("http://127.0.0.1:55321", "sb_publishable_teste_unitario_000000000", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(String(input));
+          const table = url.pathname.split("/").at(-1)!;
+          const method = init?.method ?? "GET";
+          db.asked.push({ table, method, params: url.searchParams });
+          const {
+            rows = [],
+            total = rows.length,
+            status = 200,
+          } = (db.tables[table] ?? {}) as Reply;
+          if (status !== 200) return Response.json({ message: "falha" }, { status });
+          const from = Number(url.searchParams.get("offset") ?? 0);
+          const limit = Number(url.searchParams.get("limit") ?? rows.length);
+          const headers = { "content-range": `${from}-${from + limit - 1}/${total}` };
+          if (method === "HEAD") return new Response(null, { headers });
+          return Response.json(rows.slice(from, from + limit), { headers });
+        },
+      },
+    }),
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: db.timezone }),
+}));
+
+const { countGuardiansWaiting, countInvitesThisHour, getInviteContact, listPortalPeople } =
+  await import("@/lib/data/portal-access");
+
+const ACADEMY = "11111111-0000-4000-8000-000000000001";
+const DONO = { id: "aaaaaaaa-0000-4000-8000-000000000001", email: "dono@exemplo.test" };
+const NOW = new Date("2027-02-23T01:30:00Z"); // 22:30 do dia 22, na academia
+const TURMA = "77777777-0000-4000-8000-000000000001";
+
+const requests = (table: string) => db.asked.filter((r) => r.table === table);
+const param = (table: string, name: string) => requests(table)[0]?.params.get(name);
+
+const mae: Row = {
+  relationship: "mother",
+  verified_at: null,
+  guardians: { id: "g-mae", full_name: "Mãe", email: "mae@exemplo.test", profile_id: null },
+};
+const student = (over: Row = {}): Row => ({
+  id: "s-theo",
+  full_name: "Theo",
+  birth_date: "2016-05-10",
+  status: "active",
+  email: null,
+  profile_id: null,
+  class_enrollments: [{ class_id: TURMA }],
+  student_status_events: [],
+  student_guardians: [mae],
+  ...over,
+});
+const load = (now = NOW) => listPortalPeople(ACADEMY, DONO, now);
+
+beforeEach(() => {
+  db.asked = [];
+  db.timezone = "America/Sao_Paulo";
+  db.tables = { classes: { rows: [{ id: TURMA, name: "Infantil" }] } };
+});
+
+describe("quem entra no portal", () => {
+  it("lê só a academia da URL, sem arquivado nem cancelado, e nunca pede o telefone", async () => {
+    db.tables.students = { rows: [student()] };
+    const { people, classes } = await load();
+    expect(people.map((p) => [p.key, p.situation, p.classIds])).toEqual([
+      ["guardian:g-mae", "unverified", [TURMA]],
+    ]);
+    expect(classes).toEqual([{ id: TURMA, name: "Infantil" }]);
+    for (const table of ["students", "portal_invitations", "classes"])
+      expect(param(table, "academy_id"), table).toBe(`eq.${ACADEMY}`);
+    expect(param("students", "archived_at")).toBe("is.null");
+    expect(param("students", "status")).toBe("neq.cancelled");
+    expect(param("students", "class_enrollments.ends_on")).toBe("is.null");
+    expect(param("students", "student_guardians.is_legal_guardian")).toBe("eq.true");
+    expect(param("students", "student_status_events.from_status")).toBe("not.is.null");
+    expect(param("students", "select")).not.toMatch(/phone|\*/);
+    expect(param("portal_invitations", "accepted_at")).toBe("is.null");
+    expect(param("portal_invitations", "revoked_at")).toBe("is.null");
+    expect(param("portal_invitations", "select")).not.toMatch(/token|\*/);
+  });
+
+  it("a situação do aluno diz se ele treina, se a planilha o trouxe inativo ou se parou", async () => {
+    const orphan = (id: string, status: string, events: Row[] = []) =>
+      student({
+        id,
+        full_name: id,
+        status,
+        student_status_events: events,
+        student_guardians: [],
+      });
+    db.tables.students = {
+      rows: [
+        orphan("ativo", "active", [{ id: 1 }]),
+        orphan("afastado", "on_leave"),
+        orphan("da planilha", "inactive"),
+        orphan("parou", "inactive", [{ id: 2 }]),
+      ],
+    };
+    expect((await load()).people.map((p) => [p.name, p.inactive])).toEqual([
+      ["afastado", false],
+      ["ativo", false],
+      ["da planilha", true],
+    ]);
+  });
+
+  it("a matrícula em turma arquivada não deixa ninguém sem pílula: vai para Sem turma", async () => {
+    db.tables.students = {
+      rows: [student({ class_enrollments: [{ class_id: "arquivada" }] })],
+    };
+    expect((await load()).people[0]!.classIds).toEqual([]);
+  });
+
+  it("os 18 anos contam no dia da academia, e não no do servidor", async () => {
+    // Faz 18 em 23/02: na academia ainda é dia 22; em UTC, já é 23.
+    db.tables.students = { rows: [student({ birth_date: "2009-02-23", email: "t@exemplo.test" })] };
+    expect((await load()).people.map((p) => p.kind)).toEqual(["guardian"]);
+    expect((await load(new Date("2027-02-23T03:00:00Z"))).people.map((p) => p.kind)).toEqual([
+      "student",
+    ]);
+  });
+
+  it("o convite aberto é de quem ele diz ser", async () => {
+    const times = {
+      created_at: "2027-02-22T15:00:00Z",
+      expires_at: "2027-03-01T15:00:00Z",
+    };
+    db.tables.students = {
+      rows: [
+        student(),
+        student({ id: "s-rita", birth_date: "1990-01-01", email: "r@exemplo.test" }),
+      ],
+    };
+    db.tables.portal_invitations = {
+      rows: [
+        { id: "i-rita", kind: "student", student_id: "s-rita", guardian_id: null, ...times },
+        { id: "i-mae", kind: "guardian", student_id: null, guardian_id: "g-mae", ...times },
+      ],
+    };
+    const { people } = await load();
+    expect(people.map((p) => [p.key, p.invitation?.id])).toEqual([
+      ["guardian:g-mae", "i-mae"],
+      ["student:s-rita", "i-rita"],
+    ]);
+  });
+
+  it("mais de mil alunos: a leitura não corta", async () => {
+    db.tables.students = {
+      rows: Array.from({ length: 1203 }, (_, i) =>
+        student({
+          id: `s-${i}`,
+          full_name: `Adulto ${i}`,
+          birth_date: "1990-01-01",
+          student_guardians: [],
+        }),
+      ),
+    };
+    expect((await load()).people).toHaveLength(1203);
+    expect(requests("students")).toHaveLength(2);
+  });
+
+  it.each(["students", "portal_invitations", "classes"])(
+    "falha ao ler %s sobe: a tela não pode dizer que não há ninguém",
+    async (table) => {
+      db.tables[table] = { status: 500 };
+      await expect(load()).rejects.toThrow(/^Falha ao carregar/);
+    },
+  );
+});
+
+describe("convites da hora", () => {
+  it("soma os do portal e os da equipe desde a hora cheia; o de dono é da BeltFlow", async () => {
+    db.tables.portal_invitations = { total: 18 };
+    db.tables.academy_invitations = { total: 3 };
+    expect(await countInvitesThisHour(ACADEMY, NOW)).toBe(21);
+    for (const table of ["portal_invitations", "academy_invitations"]) {
+      expect(requests(table)[0]!.method).toBe("HEAD");
+      expect(param(table, "academy_id")).toBe(`eq.${ACADEMY}`);
+      expect(param(table, "created_at")).toBe("gte.2027-02-23T01:00:00.000Z");
+      // Revogado e aceito também gastaram o limite.
+      expect(param(table, "revoked_at")).toBeNull();
+    }
+    expect(param("academy_invitations", "role")).toBe("neq.owner");
+  });
+
+  it.each(["portal_invitations", "academy_invitations"])(
+    "sem conseguir contar %s, não finge que há vaga",
+    async (table) => {
+      db.tables[table] = { status: 500 };
+      await expect(countInvitesThisHour(ACADEMY, NOW)).rejects.toThrow(/^Falha ao contar/);
+    },
+  );
+});
+
+describe("quem espera a conferência", () => {
+  const link = (guardian: string, over: Row = {}): Row => ({
+    guardian_id: guardian,
+    guardians: { profile_id: `conta-${guardian}`, email: `${guardian}@exemplo.test`, ...over },
+    students: { birth_date: "2016-05-10" },
+  });
+
+  it("conta pessoas, e não vínculos, e deixa de fora quem está usando", async () => {
+    db.tables.student_guardians = {
+      rows: [
+        link("mae"),
+        link("mae"),
+        link("pai"),
+        link("dono-pela-conta", { profile_id: DONO.id }),
+        link("dono-pelo-email", { email: DONO.email }),
+      ],
+    };
+    expect(await countGuardiansWaiting(ACADEMY, { ...DONO, email: "DONO@exemplo.test" })).toBe(2);
+    expect(param("student_guardians", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("student_guardians", "is_legal_guardian")).toBe("eq.true");
+    expect(param("student_guardians", "verified_at")).toBe("is.null");
+    expect(param("student_guardians", "guardians.profile_id")).toBe("not.is.null");
+    expect(param("student_guardians", "students.archived_at")).toBe("is.null");
+    expect(param("student_guardians", "students.status")).toBe("neq.cancelled");
+    // Só filho menor: do adulto, o responsável não vê nada.
+    expect(param("student_guardians", "students.birth_date")).toMatch(/^gt\.\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("falha ao ler sobe", async () => {
+    db.tables.student_guardians = { status: 500 };
+    await expect(countGuardiansWaiting(ACADEMY, DONO)).rejects.toThrow(/^Falha ao carregar/);
+  });
+
+  it("o corte dos 18 anos é uma data que existe, também em 29/02", () => {
+    expect(adultBornUntil("2028-02-29")).toBe("2010-02-28");
+    expect(adultBornUntil("2026-03-01")).toBe("2008-03-01");
+  });
+});
+
+describe("o contato de quem recebe o link", () => {
+  const guardian = {
+    kind: "guardian",
+    id: "g-mae",
+    children: [
+      { id: "s-theo", name: "Theo", relationship: "mother", verified: true },
+      { id: "s-nina", name: "Nina", relationship: "mother", verified: true },
+    ],
+  } as const;
+  const contact = (
+    person: Parameters<typeof getInviteContact>[1] = {
+      ...guardian,
+      children: [...guardian.children],
+    },
+  ) => getInviteContact(ACADEMY, person);
+
+  it("o telefone do cadastro da própria pessoa, só da academia da URL", async () => {
+    db.tables.guardians = { rows: [{ phone: "21999990000", contact_opt_out: false }] };
+    expect(await contact()).toEqual({ phone: "21999990000", optedOut: false });
+    expect(param("guardians", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("guardians", "id")).toBe("eq.g-mae");
+    expect(param("students", "academy_id")).toBe(`eq.${ACADEMY}`);
+    expect(param("students", "id")).toBe("in.(s-theo,s-nina)");
+    expect(param("students", "contact_opt_out")).toBe("eq.true");
+  });
+
+  it("'não quer mensagens' no responsável ou em qualquer filho", async () => {
+    db.tables.guardians = { rows: [{ phone: "21999990000", contact_opt_out: true }] };
+    expect((await contact())!.optedOut).toBe(true);
+    db.tables.guardians = { rows: [{ phone: "21999990000", contact_opt_out: false }] };
+    db.tables.students = { rows: [{ id: "s-nina" }] };
+    expect((await contact())!.optedOut).toBe(true);
+  });
+
+  it("aluno adulto: o telefone e a marca dele; quem não é daqui, null", async () => {
+    db.tables.students = { rows: [{ phone: null, contact_opt_out: true }] };
+    const rita = { kind: "student", id: "s-rita", children: [] } as const;
+    expect(await contact({ ...rita, children: [] })).toEqual({ phone: null, optedOut: true });
+    expect(requests("students")).toHaveLength(1);
+    db.tables.students = { rows: [] };
+    expect(await contact({ ...rita, children: [] })).toBeNull();
+  });
+
+  it("falha ao ler sobe: sem saber, nada é criado", async () => {
+    db.tables.students = { status: 500 };
+    db.tables.guardians = { rows: [{ phone: null, contact_opt_out: false }] };
+    await expect(contact()).rejects.toThrow("Falha ao carregar o contato.");
+  });
+});

@@ -99,6 +99,16 @@ export function isMinor(birthDate: string, today: string): boolean {
 }
 
 /**
+ * A data de nascimento mais recente de quem já tem 18 anos em `today`: a mesma linha de corte de isMinor, para a consulta
+ * filtrar no banco. No dia 29/02, há 18 anos o mês acabou no dia 28.
+ */
+export function adultBornUntil(today: string): string {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y - 18, m, 0)).getUTCDate();
+  return new Date(Date.UTC(y - 18, m - 1, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+/**
  * Menor que entrou inativo (a planilha traz assim quem ainda não tem responsável legal), nunca mudou
  * de status e agora já tem um: pode ficar ativo, e ninguém muda isso por ele.
  */
@@ -223,16 +233,21 @@ export function phoneHref(value: string | null | undefined): string | null {
 // UUID estrito (RFC 9562), em minúsculas como o Postgres devolve.
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 
+// Convidar para o portal (portalInvitesPath), com a turma em que a pessoa estava.
+const PORTAL_INVITES_PATTERN = `portal(?:\\?class=(?:none|${UUID_PATTERN}))?`;
+
 /**
- * Caminho de volta seguro (ex.: `?from=` da edição de responsável). Só vale se for
- * exatamente a ficha de um aluno DESTA academia; qualquer outro valor (outra academia,
- * URL externa, `..`, query) devolve null. Usado na página e de novo na Server Action.
+ * Caminho de volta seguro (ex.: `?from=` da edição de responsável). Só vale se for exatamente a
+ * ficha de um aluno DESTA academia ou a tela Convidar para o portal dela; qualquer outro valor
+ * (outra academia, URL externa, `..`, outra query) devolve null. Usado na página e de novo na
+ * Server Action.
  */
 export function studentReturnPath(slug: string, from: unknown): string | null {
   const value = Array.isArray(from) ? from[0] : from;
   if (typeof value !== "string") return null;
   const escapedSlug = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^/app/${escapedSlug}/students/${UUID_PATTERN}$`).test(value) ? value : null;
+  const page = `(?:${UUID_PATTERN}|${PORTAL_INVITES_PATTERN})`;
+  return new RegExp(`^/app/${escapedSlug}/students/${page}$`).test(value) ? value : null;
 }
 
 /** Letras que o unaccent do banco troca e o NFD não separa em letra e acento. */
