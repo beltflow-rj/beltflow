@@ -18,8 +18,8 @@ import {
   lastEndedPlan,
   openPlanWarning,
   periodText,
+  planLabel,
   type PlanOption,
-  planStop,
   voidNotice,
 } from "@/components/finance/student/view";
 import { VoidPastSubscription } from "@/components/finance/student/void-subscription";
@@ -30,7 +30,7 @@ import {
   type StudentSubscription,
   STUDENT_INVOICES_LIMIT,
 } from "@/lib/data/finance";
-import { formatCompetence, isAway, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
+import { formatCompetence, isPending, PAYMENT_METHOD_LABELS } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
 import { financePath, financePlansPath } from "@/lib/finance/paths";
 import { formatDateBR, formatDateTimeBR } from "@/lib/students/domain";
@@ -312,16 +312,10 @@ export function FinanceSection({
   const lastEnded = lastEndedPlan(history);
   // Só sem plano atual: com um, antecipar o fim do anterior deixaria um mês sem plano no meio.
   const lastDay = current === null && lastEnded ? lastDayLimits(lastEnded) : null;
-  // O afastado, e quem saiu com o plano já encerrado, só quando ainda há o que cobrar.
-  const stop = planStop(finance);
-  const warning =
-    stop &&
-    (finance.inactiveWithOpenSubscription || (isAway(finance.studentStatus) && stop.charges))
-      ? openPlanWarning(finance.studentStatus, finance.studentArchived, stop, canManage)
-      : null;
+  const warning = openPlanWarning(finance, canManage);
   const ending = current
     ? null
-    : endingPlanText(finance, stop, {
+    : endingPlanText(finance, {
         warned: warning !== null,
         canCorrect: canManage && lastDay !== null,
       });
@@ -453,7 +447,7 @@ export function FinanceSection({
           </summary>
           <ol className="grid gap-3 border-t p-4">
             {history.map((plan) => {
-              const label = `${plan.planName}, ${periodText(plan.startsOn, plan.endsOn).toLowerCase()}`;
+              const label = planLabel(plan);
               return (
                 <HistoryItem
                   key={plan.id}
