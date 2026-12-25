@@ -56,7 +56,7 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 | Chamada, no modelo | a regra "nunca troca sozinha o que outra pessoa gravou" em sequências sorteadas de dois aparelhos, quedas, recargas, fechamento e cancelamento; sem a trava, o teste falha |
 | Hora da turma corrigida | 39 mil histórias sorteadas, sem aula escondida nem aula feita pedida sem aviso; e 158.400 telas de dias comuns iguais às de antes |
 | Regras quebradas de propósito, uma por vez | em cada parte, até os testes pegarem todas |
-| No GitHub, a suíte inteira | unitários, banco com as sabotagens, navegador no computador e no celular e o motor do Safari |
+| No GitHub, a suíte inteira | 6.919 unitários, o banco com todas as sabotagens, 551 cenas no navegador (computador e celular) e 211 no motor do Safari |
 
 ## Limites
 - **Nada foi provado em aparelho de verdade,** com leitor de tela real, no WhatsApp real nem na nuvem. O roteiro para o fundador é `docs/TEST_SCRIPT.md`.

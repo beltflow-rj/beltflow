@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado — Academia nova sem lentidão
+> 25/12/2026. Migration `20270101002000`, já no banco de teste. Estudo: `docs/research/SECOND_ACADEMY_SPEED_25_12_2026.md`.
+### Corrigido
+- **A academia que chegasse depois de outras ficaria lenta por semanas:** com 500 alunos, Turmas e o Financeiro levariam de 2 a 4 segundos, e um relatório nem abriria. Agora o banco se ajusta em cerca de um minuto. O piloto não seria atingido.
+
 ## Não lançado — Sprint 16: do cadastro ao portal
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_16.md`. Sem migration.
 ### Adicionado

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+import { LinkPending } from "@/components/app/link-pending";
 import { Button } from "@/components/ui/button";
 import { formatCount } from "@/lib/actions/metrics";
 
@@ -26,6 +27,7 @@ export function ProofPager({
           <Link href={hrefFor(page - 1)}>
             <ChevronLeft aria-hidden />
             Anterior
+            <LinkPending />
           </Link>
         </Button>
       ) : (
@@ -39,6 +41,7 @@ export function ProofPager({
           <Link href={hrefFor(page + 1)}>
             Próxima
             <ChevronRight aria-hidden />
+            <LinkPending />
           </Link>
         </Button>
       ) : (
