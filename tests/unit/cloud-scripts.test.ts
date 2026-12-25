@@ -571,6 +571,13 @@ describe("o roteiro da subida e o arquivo de produção (decisão K5)", () => {
     expect(order).not.toContain(-1);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
+
+  it("o fim do dia fecha também o login, e o dado real espera pelo False", () => {
+    const section = (from: string, to: string) =>
+      runbook.slice(runbook.indexOf(`\n## ${from} `), runbook.indexOf(`\n## ${to} `));
+    expect(section("8b.", "9.")).toContain("\nnpx supabase unlink\nnpx supabase logout --yes\n");
+    expect(section("9.", "10.")).toContain("**False** da seção 8b");
+  });
 });
 
 describe("backup-cloud", () => {

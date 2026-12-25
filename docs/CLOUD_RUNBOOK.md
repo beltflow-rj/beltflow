@@ -17,6 +17,8 @@
 - **cada sessão termina com `npx supabase unlink` e `npx supabase logout --yes`**, também nos backups da semana. Sem o `--yes`, o CLI pergunta se você quer sair, e o Enter responde que não;
 - nunca cole senha, chave nem dado de aluno no chat.
 
+**Para abrir o seu terminal:** no Explorador, entre na pasta do projeto, a `beltflow`, clique com o botão direito num espaço vazio e escolha **Abrir no Terminal**. Aparece uma linha que começa com `PS` e termina com `beltflow>`. Ao colar várias linhas, ele pergunta se você quer continuar: escolha **Colar mesmo assim** e, no fim, aperte Enter. Se um comando responder "Could not read package.json", a janela está em outra pasta: feche e abra de novo assim.
+
 > **O ambiente de teste já existe, desde 24/12/2026:** `docs/TEST_ENVIRONMENT.md` adiantou o `beltflow-dev` e a prévia (4.3 e 4.3b). No dia, confira esses dois passos em vez de repetir, e lembre que lá as contas nascem no painel, com o cadastro desligado.
 
 ## 0. Antes do dia (só você)
@@ -159,7 +161,7 @@ Settings → Branches (ou Rules → Rulesets), para `main` e para `develop`:
 - bloquear force-push e a exclusão da branch;
 - Dependabot alerts ligado (Settings → Code security). O Secret scanning do GitHub não existe em repositório privado de conta pessoal: quem confere as chaves é o CI, a cada PR, no passo "Secret scan (all commits)", que fica dentro do check `Lint, typecheck, unit tests, build` (não há um terceiro check para exigir). Ele só avisa depois do push: antes de enviar uma branch, rode `node scripts/scan-secrets.mjs` (`docs/SECURITY.md`).
 
-## 8b. Fechar o dia: apagar o arquivo da chave (você, no seu terminal)
+## 8b. Fechar o dia: apagar o arquivo da chave e fechar o login (você, no seu terminal)
 
 É o último passo do dia, também se a subida parar no meio e continuar depois: enquanto o arquivo existe, qualquer programa do seu Windows consegue lê-lo. Os valores ficam na Vercel, que é quem usa.
 
@@ -172,12 +174,22 @@ Test-Path "$HOME\beltflow-copias\.env*"
 ```
 
 3. Tem de aparecer **False**. Apareceu True, ou uma mensagem de erro: o arquivo pode continuar lá. Mostre a mensagem ao Claude, nunca o arquivo.
+4. Feche o login do Supabase, no mesmo terminal. Se já fez isso na seção 7, pode repetir:
 
-**Precisou dele de novo**, por exemplo porque o projeto foi refeito: faça a seção 1 outra vez. As chaves estão no painel do Supabase, e os dois últimos valores se geram de novo. O valor que mudar, troque também na Vercel (4.2).
+```
+npx supabase unlink
+npx supabase logout --yes
+```
+
+5. Tem de aparecer **You are now logged out** ou, se já estava fechado, **You were not logged in**. O `unlink` pode responder "Cannot find project ref": a pasta já estava desligada.
+
+**Parou no meio?** Para continuar outro dia, refaça o 2.0 e o 2.1 e siga de onde parou. Se ainda não passou do 4.2, refaça antes a seção 1.
+
+**Precisou do arquivo de novo**, por exemplo porque o projeto foi refeito: faça a seção 1 outra vez. As chaves estão no painel do Supabase, e os dois últimos valores se geram de novo. O valor que mudar, troque também na Vercel (4.2) e, com o app já no ar, publique de novo (Deployments → a publicação que está no ar → ⋮ → **Redeploy**, até aparecer **Ready**): a troca só vale a partir daí.
 
 ## 9. Só então: dados reais (D-10b-6)
 
-Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 verde, a seção 7 feita, o repositório privado e a **exclusão a pedido do titular** ensaiada na academia de teste até o fim (`docs/OPERATIONS.md`, seção 8), inclusive apagar a foto em Storage e a conta em Authentication, porque os termos do portal prometem isso desde o primeiro dia. O dono importa a planilha da academia pela importação da 10a, revisando a prévia.
+Os dados reais entram só quando quatro coisas estiverem feitas: a seção 6 verde; a seção 7 feita e o dia fechado, com o **False** da seção 8b; o repositório privado; e a **exclusão a pedido do titular** ensaiada na academia de teste até o fim (`docs/OPERATIONS.md`, seção 8), inclusive apagar a foto em Storage e a conta em Authentication, porque os termos do portal prometem isso desde o primeiro dia. O dono importa a planilha da academia pela importação da 10a, revisando a prévia.
 
 ## 10. Primeira semana
 
