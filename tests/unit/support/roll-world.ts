@@ -15,13 +15,16 @@
 //   volta; ou a conexão cai antes de chegar, ou depois de o servidor processar ("rede limpa"). As
 //   marcações vão pelo caminho próprio da chamada (fetch, roll-send.ts): saem na hora, várias ao
 //   mesmo tempo, e chegam ao servidor em qualquer ordem;
+// - "Fechar chamada" também vai por um caminho próprio (closeRoll): sai na hora, a navegação não a
+//   descarta, e ela é cortada em 20 s. A resposta não traz a página: até o refresh que vem depois dela, a
+//   tela ainda é a da chamada aberta (roll-workspace.tsx);
 // - fila de Server Actions do Next 16.5 (node_modules/next/dist/client/components/
-//   app-router-instance.js) para o resto (fechar, cancelar, reabrir, buscar): uma ação por vez; a
-//   navegação descarta a cabeça da fila (que continua no ar e ainda resolve a promessa) e as
-//   seguintes saem depois dela; router.refresh() entra no fim da fila; a ação que revalida (fechar,
-//   cancelar, reabrir) invalida o cache de voltar/avançar;
+//   app-router-instance.js) para o resto (cancelar, reabrir, buscar): uma ação por vez; a navegação
+//   descarta a cabeça da fila (que continua no ar e ainda resolve a promessa) e as seguintes saem depois
+//   dela; router.refresh() entra no fim da fila; a ação que revalida (cancelar, reabrir) invalida o cache
+//   de voltar/avançar;
 // - recarregar a página: a memória da página some (outro createRollStore), o sessionStorage da aba
-//   fica (um falso, o mesmo objeto), e a fila guardada sai de novo. As requisições no ar ficam
+//   fica (um falso, o mesmo objeto), e a fila guardada sai de novo na primeira leitura. As requisições no ar ficam
 //   órfãs: a resposta não volta para ninguém, e cada uma já tinha saído inteira do navegador
 //   (chega ao servidor antes de qualquer requisição da página nova, é processada na ordem de
 //   chegada e antes de o servidor renderizar outra página pedida depois; só o retrato da própria
@@ -258,8 +261,10 @@ export type Snap = {
 };
 
 type Kind = "record" | "close" | "cancel" | "reopen" | "search";
+/** Os pedidos de caminho próprio (fetch): saem na hora, fora da fila de Server Actions do Next. */
+const OWN_PATH: readonly Kind[] = ["record", "close"];
 /** Ações que revalidam: a resposta traz a página renderizada de novo. */
-const REVALIDATES: readonly Kind[] = ["close", "cancel", "reopen"];
+const REVALIDATES: readonly Kind[] = ["cancel", "reopen"];
 
 export type Call = {
   id: number;
@@ -297,7 +302,7 @@ export type Call = {
   committed: boolean;
   /** Gravada com uma página da chamada em trânsito (renderizada e ainda não entregue). */
   committedInTransit: boolean;
-  /** close, cancel e reopen: a página renderizada pela ação que revalida. */
+  /** cancel e reopen: a página renderizada pela ação que revalida. */
   snapshot: Snap | null;
   respLost: boolean;
   /** O remetente já recebeu o resultado. */
@@ -567,7 +572,7 @@ export class World {
 
   /**
    * Alguma página da chamada está em trânsito: renderizada no servidor e ainda não aplicada pela
-   * aba (navegação ou refresh na cabeça da fila do Next, ou fechar/cancelar já processado com a
+   * aba (navegação ou refresh na cabeça da fila do Next, ou cancelar/reabrir já processado com a
    * resposta a caminho).
    */
   inTransit(): boolean {
@@ -826,8 +831,7 @@ export class World {
       userId: o.userId ?? this.user,
       batch: null,
       mountId: o.mountId ?? 0,
-      // A marcação sai na hora (fetch); o resto entra na fila de Server Actions do Next.
-      client: kind === "record" ? "inflight" : "queued",
+      client: OWN_PATH.includes(kind) ? "inflight" : "queued",
       discarded: false,
       resolve: o.resolve ?? (() => {}),
       reject: o.reject ?? (() => {}),
@@ -841,7 +845,7 @@ export class World {
       answered: false,
     };
     this.calls.push(call);
-    if (kind !== "record") this.enqueue({ call });
+    if (!OWN_PATH.includes(kind)) this.enqueue({ call });
     return call;
   }
 
@@ -1127,7 +1131,6 @@ export class World {
         else {
           if (this.sessionStatus === "open") this.closeSession("close", call.id);
           call.result = { ok: true, saved: 0 };
-          call.snapshot = this.takeSnapshot();
         }
         break;
       case "cancel":
@@ -1213,7 +1216,7 @@ export class World {
     this.note(
       `resposta de #${call.id} chega${call.discarded ? " (ação descartada da fila do Next: a promessa ainda resolve)" : ""}`,
     );
-    if (call.kind === "record") call.resolve(call.result!);
+    if (OWN_PATH.includes(call.kind)) call.resolve(call.result!);
     else if (REVALIDATES.includes(call.kind)) {
       if (call.result!.ok) {
         // serverActionReducer: a ação revalidou → invalidateBfCache(); descartada, pede refresh.
@@ -1238,7 +1241,7 @@ export class World {
     return !(call.committed && call.committedInTransit);
   }
 
-  /** O navegador corta a requisição sem resposta em 20 s (createRollSender). */
+  /** O navegador corta a requisição sem resposta em 20 s (createRollSender e closeRoll). */
   cut(call: Call) {
     if (call.client !== "inflight") return;
     this.count(`cortada:${call.server}`);
@@ -1279,7 +1282,7 @@ export class World {
     this.note(
       `conexão de #${call.id} cai (${call.server === "lost" ? "não chegou ao servidor" : "resposta perdida"})`,
     );
-    if (call.kind === "record") call.reject(new TypeError("Failed to fetch"));
+    if (OWN_PATH.includes(call.kind)) call.reject(new TypeError("Failed to fetch"));
     else if (REVALIDATES.includes(call.kind)) this.formSettled(call, false);
     this.finishQueue(call);
     return true;
@@ -1299,6 +1302,22 @@ export class World {
       );
       this.applyRebase(call.snapshot);
     }
+  }
+
+  /**
+   * "Fechar chamada" terminou (closed: a resposta chegou, e a chamada fechou). O formulário destrava e não
+   * oferece fechar de novo, e a página nova é pedida, também com a pessoa já fora da chamada (RollWorkspace).
+   */
+  closeSettled(call: Call, closed: boolean) {
+    // A página que recarregou não ouve mais nada.
+    if (call.epoch !== this.epoch) return;
+    const m = this.mount?.id === call.mountId ? this.mount : null;
+    if (m?.lockedBy === call.id) m.lockedBy = null;
+    if (!closed) return;
+    if (m) m.props = { ...m.props, canClose: false };
+    this.count(m ? "fechou:na-chamada" : "fechou:fora-dela");
+    this.note(`fechada (#${call.id}): a página nova é pedida`);
+    this.enqueue({ page: { id: ++this.seq.page, kind: "refresh", snap: null } });
   }
 
   // ------------------------------------------------------------ páginas (RollCall)
@@ -1413,7 +1432,7 @@ export class World {
    * depois disso (outra conta: "Sair", que recarrega, e outra pessoa entra). A memória da página
    * some; o sessionStorage da aba fica. As requisições no ar ficam órfãs; o que estava só na fila
    * do Next não sai mais. Se a chamada estava na tela, ela monta de novo com um retrato novo, e a
-   * fila guardada sai de novo (roll-store.ts: resume).
+   * fila guardada volta às linhas e espera a primeira leitura (roll-store.ts: resume).
    */
   reloadPage(user: string = this.user, orphansArrive = true) {
     const wasMounted = this.mount !== null;
@@ -1436,7 +1455,7 @@ export class World {
         if (c.server === "arrived") c.client = "orphan";
         else if (c.server === "none") {
           // Já tinha saído inteira (chega agora, antes de tudo da página nova) ou se perdeu.
-          if (c.kind === "record" && orphansArrive) {
+          if (OWN_PATH.includes(c.kind) && orphansArrive) {
             c.client = "orphan";
             this.arrive(c);
           } else {
@@ -1708,8 +1727,13 @@ export class World {
         if (!m || !this.canUi() || !m.props.canClose || !st || rollSync(st).pending > 0) break;
         this.releaseList();
         released = true;
-        const call = this.newCall("close", { mountId: m.id });
+        const call = this.newCall("close", {
+          mountId: m.id,
+          resolve: (result) => this.closeSettled(call, result.ok),
+          reject: () => this.closeSettled(call, false),
+        });
         m.lockedBy = call.id;
+        setTimeout(() => this.cut(call), ROLL_SEND_TIMEOUT_MS);
         this.note(`Fechar chamada: #${call.id}`);
         break;
       }
@@ -2214,7 +2238,7 @@ export class World {
       await this.apply({ t: "render" });
       await this.apply({ t: "deliver" });
     }
-    // A chamada que monta depois de recarregar manda de novo a fila guardada: termina também.
+    // O que a chamada mandou ao montar termina também.
     await this.settleAll();
     if (this.violation) return;
     const st = this.state()!;

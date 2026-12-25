@@ -209,6 +209,11 @@ const MIN_COVERAGE: Record<string, number> = {
   "servidor-processa-acao-descartada": 50,
   "servidor:cancel:ok": 3,
   "servidor:close:ok": 20,
+  // "Fechar chamada" fora da fila do Next: a página nova vem depois da resposta, também com a pessoa já fora
+  // da chamada, e a cortada ainda pode fechar.
+  "fechou:na-chamada": 20,
+  "fechou:fora-dela": 5,
+  "servidor-processa-orfa:close": 5,
   rebase: 100,
   // Revisão antes do piloto: "Desfazer marcações" e "Reabrir aula".
   "desfazer-marcacoes": 100,
@@ -520,6 +525,8 @@ describe("modelo da chamada: desfazer as marcações, cancelar e reabrir a aula"
     expect(rowOf(w, "A")).toMatchObject({ sync: "failed", failure: { status: null } });
     await w.apply({ t: "close" });
     await answered(w);
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
     expect(rowOf(w, "A")).toMatchObject({ shown: "absent", failure: { status: null } });
     await w.apply({ t: "retry", k: 0 });
     await answered(w);
@@ -1090,6 +1097,45 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await w.apply({ t: "markAll" });
     expect(records(w)).toBe(0);
     expect(dbOf(w, "A")).toBe("absent");
+    await finish(w);
+  });
+
+  it("fechou com uma marcação parada, e a página nova ainda não veio: nada sai sozinho para a chamada fechada, e o toque da pessoa troca a falta", async () => {
+    const w = await scenario();
+    await lostTap(w, "B", "present");
+    await w.apply({ t: "close" });
+    await answered(w);
+    expect([dbOf(w, "A"), dbOf(w, "B")]).toEqual(["absent", "absent"]);
+    // A tela ainda é a da chamada aberta: a leitura vê que ela fechou, e não libera nada.
+    const before = records(w);
+    await readNow(w);
+    expect(records(w)).toBe(before);
+    await tapRow(w, "A", "present");
+    await answered(w);
+    expect(dbOf(w, "A")).toBe("present");
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
+    expect(rowOf(w, "A")).toMatchObject({ shown: "present", failure: null });
+    expect(rowOf(w, "B")).toMatchObject({ shown: "absent", failure: { system: "closed" } });
+    await finish(w);
+    expect(dbOf(w, "B")).toBe("absent");
+  });
+
+  it("Fechar chamada preso é cortado em 20 segundos, e a tela destrava; se ele chegou, a leitura seguinte mostra a chamada fechada", async () => {
+    const w = await scenario();
+    w.cutArrives = () => true;
+    await w.apply({ t: "close" });
+    expect(w.canUi()).toBe(false);
+    await w.apply({ t: "time", ms: 21_000 });
+    // Antes: "Fechando…" enquanto o navegador segurasse o pedido, com a lista parada.
+    expect(w.canUi()).toBe(true);
+    await w.apply({ t: "process" });
+    expect(dbOf(w, "A")).toBe("absent");
+    await readNow(w);
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
+    expect(w.state()!.closed).toBe(true);
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", fromClosing: true });
     await finish(w);
   });
 
