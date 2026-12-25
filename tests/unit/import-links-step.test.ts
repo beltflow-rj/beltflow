@@ -126,6 +126,26 @@ describe("LinksStep", () => {
     ]);
   });
 
+  // Uso do app (bolsa-fora-da-lista).
+  it("quem não paga na planilha, ligado a um plano: o aviso embaixo do nome", () => {
+    const names = ["BOLSA", "Mensalista", "Isento"].map((name) => ({ name, students: 1 }));
+    const notices = (ids: string[]) =>
+      [
+        ...render({
+          ...LINKS,
+          plans: { ...LINKS.plans!, names, answers: names.map(({ name }) => ({ name, ids })) },
+        }).matchAll(/<p data-import-price-notice[\s\S]*?<\/p>/g),
+      ].map(([notice]) => text(notice));
+    expect(notices(["p"])).toEqual(
+      ["BOLSA", "Isento"].map(
+        (name) =>
+          `A planilha diz “${name}”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha: anule a ligação e ligue de novo com ele.`,
+      ),
+    );
+    // "Deixar sem plano": não há o que cobrar.
+    expect(notices([])).toEqual([]);
+  });
+
   it("a cobrança começa no mês que vem, e cada opção diz o mês da primeira mensalidade", () => {
     const billing = /<fieldset data-import-billing[\s\S]*?<\/fieldset>/.exec(
       html.replace(/<fieldset ([^>]*?)(data-import-billing="[^"]*")/, "<fieldset $2 $1"),

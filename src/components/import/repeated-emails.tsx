@@ -27,7 +27,7 @@ function EmailList({ items }: { items: { email: string; text: string }[] }) {
         <li>
           E mais{" "}
           {rest === 1 ? "1 e-mail, marcado" : `${rest.toLocaleString("pt-BR")} e-mails, marcados`}{" "}
-          nas linhas.
+          nas linhas: veja em Com aviso.
         </li>
       ) : null}
     </ul>

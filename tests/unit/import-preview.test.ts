@@ -25,7 +25,8 @@ import {
 // Revisão antes do piloto (C1 e C2): a última etapa da importação como a pessoa a vê. O aviso das linhas
 // sem data de matrícula fica acima da lista, e a data no futuro aparece junto com os outros problemas.
 // Sprint 10d: a turma, o plano e o vencimento de cada um, o que é completado e o que fazer depois.
-// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno, e o de alguém da equipe.
+// Sprint 16: o e-mail repetido, com quem fica na ficha de cada aluno, e o de alguém da equipe; a bolsa na coluna do
+// plano e o filtro "Com aviso", que lista o que pede algo da pessoa.
 
 const TODAY = "2026-12-22";
 
@@ -226,6 +227,14 @@ const rowText = (html: string, line: number) =>
       html,
     )?.[0] ?? "",
   );
+/** Os filtros da lista, com a contagem de cada um. */
+const filters = (html: string): Record<string, number> =>
+  Object.fromEntries(
+    [...html.matchAll(/<button[^>]*aria-pressed="[^>]*>([\s\S]*?)<\/button>/g)].map((m) => {
+      const [, label, count] = /^(.+) ([\d.]+)$/.exec(text(m[1]!))!;
+      return [label, Number(count!.replace(".", ""))];
+    }),
+  );
 /** O texto do elemento com o data-atributo, ou null quando a tela não o mostra. */
 const block = (html: string, name: string, tag = "p") => {
   const match = new RegExp(`<${tag}[^>]*${name}[^>]*>([\\s\\S]*?)</${tag}>`).exec(html);
@@ -419,6 +428,7 @@ describe("colunas que o BeltFlow não usou", () => {
     );
   });
 
+  // Uso do app (ponto-duplo-zap-resp).
   it("a coluna que termina em ponto não ganha outro", () => {
     expect(notice({ unused: ["VENCTO", "ZAP RESP."] })).toBe(
       "O BeltFlow não usou as colunas VENCTO e ZAP RESP. Se faltou alguma coisa, toque em Ligar as colunas.",
@@ -534,6 +544,74 @@ describe("depois de importar: o que ficou pronto e o próximo passo", () => {
     expect(steps(priced(Array(12).fill("R$ 130,00"))).step("discounts")).toContain(
       "Aluno 10 e mais 2.",
     );
+  });
+
+  // Uso do app (bolsa-fora-da-lista): o bolsista entrava no total das mensalidades, sem aviso em nenhuma tela.
+  describe("quem não paga na planilha e recebeu o plano cheio", () => {
+    const priced = (values: string[], outcome: ImportOutcome = "create") =>
+      previewOf(
+        ["Aluno;Nasc.;Plano", ...values.map((v, i) => `Aluno ${i + 1};10/05/1990;${v}`)].join("\n"),
+        values.map(() => [outcome, null, { planLinked: true }]),
+        TODAY,
+        {
+          ...LINKS,
+          classes: null,
+          plans: {
+            ...LINKS.plans!,
+            ...sheetNames(values),
+            answers: [...new Set(values)].map((name) => ({ name, ids: ["p"] })),
+          },
+        },
+      );
+
+    it("vai para a lista com o texto da planilha, antes de gerar, e não como valor diferente", () => {
+      const { step, html } = steps(priced(["Mensal", "BOLSA", "R$ 130,00"]));
+      expect(step("scholarships")).toBe(
+        "A planilha diz “BOLSA”, e o plano ligou sem desconto: Aluno 2. Antes de gerar, dê o desconto Bolsa na ficha dele: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+      );
+      expect(step("discounts")).toContain("1 aluno tem na planilha um valor diferente");
+      expect(step("discounts")).toContain(": Aluno 3. Se há desconto");
+      expect(html.indexOf('data-import-next-step="scholarships"')).toBeLessThan(
+        html.indexOf("Gerar mensalidades"),
+      );
+    });
+
+    it("vários, com cada texto uma vez; quem paga uma parte fica no outro item", () => {
+      const { step } = steps(priced(["BOLSA", "Isento", "BOLSA", "Bolsa 50%"]));
+      expect(step("scholarships")).toBe(
+        "A planilha diz “BOLSA” e “Isento”, e o plano ligou sem desconto em 3 alunos: Aluno 1, Aluno 2 e Aluno 3. Antes de gerar, dê o desconto Bolsa na ficha de cada um: anule a ligação e ligue de novo com o desconto e a mesma data de início.",
+      );
+      expect(step("discounts")).toContain(": Aluno 4. Se há desconto");
+    });
+
+    it("a linha avisa na prévia e no resultado, também a de quem o dono só completa", () => {
+      const html = render(priced(["Mensal", "BOLSA", "Isento"], "completed"));
+      expect(rowText(html, 3)).toContain(
+        "A planilha diz “BOLSA”, e o plano liga sem desconto. Antes de gerar, dê o desconto Bolsa na ficha.",
+      );
+      expect(rowText(html, 2)).not.toContain("A planilha diz");
+      expect(filters(html)["Com aviso"]).toBe(2);
+    });
+  });
+
+  it("um nome que termina em ponto não deixa a frase com dois", () => {
+    const { step } = steps(
+      previewOf(
+        "Aluno;Nasc.;Plano\nAna Souza Jr.;10/05/1990;R$ 130\n",
+        [["create", null, { planLinked: true }]],
+        TODAY,
+        {
+          ...LINKS,
+          classes: null,
+          plans: {
+            ...LINKS.plans!,
+            ...sheetNames(["R$ 130"]),
+            answers: [{ name: "R$ 130", ids: ["p"] }],
+          },
+        },
+      ),
+    );
+    expect(step("discounts")).toContain("do plano: Ana Souza Jr. Se há desconto");
   });
 
   it("faixa completada sem turma nem plano na linha: não promete que o aluno está na lista", () => {
@@ -750,10 +828,12 @@ describe("e-mail repetido na planilha", () => {
     const { items } = repeated(seven)!;
     expect(items).toHaveLength(6);
     expect(items[4]).toContain("f4@exemplo.test");
-    expect(items[5]).toBe("E mais 2 e-mails, marcados nas linhas.");
+    expect(items[5]).toBe("E mais 2 e-mails, marcados nas linhas: veja em Com aviso.");
+    // E o filtro tem mesmo os sete.
+    expect(filters(seven)["Com aviso"]).toBe(7);
     expect(marks(seven, 15)).toEqual(["Bia 6 não entra: este e-mail é de Ana 6, na linha 14."]);
     const six = render(sheet(Array.from({ length: 6 }, (_, i) => pair(i)).flat()));
-    expect(repeated(six)!.items[5]).toBe("E mais 1 e-mail, marcado nas linhas.");
+    expect(repeated(six)!.items[5]).toBe("E mais 1 e-mail, marcado nas linhas: veja em Com aviso.");
   });
 
   it("alunos adultos com o mesmo e-mail: no mesmo aviso, sem falar de responsável", () => {
@@ -845,18 +925,31 @@ describe("e-mail repetido na planilha", () => {
         "Jorge Rocha, (21) 98888-0002, não entrou: este e-mail era de Carla Prado, na linha 2.",
       ]);
       expect(step(html)).toBe(
-        "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. Se não for a mesma pessoa, na ficha do aluno cadastre o responsável certo, com outro e-mail ou só o telefone, e depois desvincule o outro. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.",
+        "1 aluno ficou com um responsável de outro nome, porque o e-mail era o mesmo: Davi Rocha. Se não for a mesma pessoa, na ficha do aluno abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.",
       );
       expect(/data-import-next-step="(\w+)"/.exec(html)![1]).toBe("guardians");
       // O aviso do alto é o de antes de importar.
       expect(repeated(html)).toBeNull();
     });
 
-    it("muitos: dez pelo nome e quantos faltam", () => {
+    it("muitos: dez pelo nome, quantos faltam e onde achar todos, e desfazer vem antes", () => {
       const lines = Array.from({ length: 13 }, (_, i) => kid(`Aluno ${i + 1}`, `P${i}`));
-      expect(step(result(sheet(lines)))).toContain(
-        "12 alunos ficaram com um responsável de outro nome, porque o e-mail era o mesmo: Aluno 2, Aluno 3, Aluno 4, Aluno 5, Aluno 6, Aluno 7, Aluno 8, Aluno 9, Aluno 10, Aluno 11 e mais 2. Se não for a mesma pessoa, na ficha de cada aluno cadastre",
+      const html = result(sheet(lines));
+      expect(step(html)).toContain(
+        "12 alunos ficaram com um responsável de outro nome, porque o e-mail era o mesmo: Aluno 2, Aluno 3, Aluno 4, Aluno 5, Aluno 6, Aluno 7, Aluno 8, Aluno 9, Aluno 10, Aluno 11 e mais 2. Todos estão em Linha por linha, em Com aviso. Se não forem as mesmas pessoas, o mais rápido é tocar em Desfazer a importação, logo abaixo, corrigir a planilha e enviar de novo. Para acertar só um ou outro, na ficha de cada aluno abra Cadastrar novo responsável,",
       );
+      // Está mesmo logo abaixo, e a lista tem mesmo o filtro.
+      expect(html.indexOf("data-import-next-steps")).toBeLessThan(
+        html.indexOf('href="/app/demo/students/import/undo"'),
+      );
+      expect(filters(html)["Com aviso"]).toBe(12);
+    });
+
+    it("até três, a ficha é o caminho; com quatro, desfazer vem antes", () => {
+      const swapped = (count: number) =>
+        step(result(sheet(Array.from({ length: count + 1 }, (_, i) => kid(`A${i}`, `P${i}`)))));
+      expect(swapped(3)).not.toContain("Desfazer a importação");
+      expect(swapped(4)).toContain("Desfazer a importação");
     });
 
     it("só outro telefone não é outro responsável", () => {
@@ -950,5 +1043,105 @@ describe("e-mail repetido na planilha", () => {
     );
     expect(junior).toContain("na ficha de Bruno Lima Jr.<");
     expect(junior).not.toContain("Jr..");
+  });
+});
+
+// Uso do app (avisos-sem-filtro): os avisos ficavam perdidos em 24 telas, com a etiqueta verde "Será criado".
+describe('filtro "Com aviso"', () => {
+  const COLUMNS =
+    "Aluno;Nasc.;Telefone;E-mail;Desde;Situação;Faixa;Graus;Plano;Responsável;Telefone do responsável";
+  const LINES = [
+    "Otto;10/05/1990;(20) 3333-1015 (2);;01/02/2024;;Azul;1;Mensal;;", // 2: telefone com dígito a mais
+    "Rafa;20/11/2007;;;01/02/2024;;Azul;1;Mensal;Sonia;", // 3: 18 anos ou mais com responsável
+    "Beto;11/05/1990;;;01/02/2024;;Marrom;9;Mensal;;", // 4: grau acima da regra
+    "Luan;12/05/1990;;;01/02/2024;;Azul;1;BOLSA;;", // 5: não paga
+    "Davi;13/05/1990;;;01/02/2024;Trancado;Azul;1;Mensal;;", // 6: afastado, sem plano
+    "Bia;14/05/2018;;;01/02/2024;;Cinza;1;Mensal;;", // 7: menor inativa
+    "Ciro;15/05/1990;;;;;Azul;1;Mensal;;", // 8: sem data de matrícula
+    "Erro;ontem;(20) 3333-1015 (2);;01/02/2024;;Azul;1;Mensal;;", // 9: com erro
+    "Ana;17/05/1990;(20) 3333-1015 (2);;01/02/2024;;Azul;1;Mensal;;", // 10: já cadastrada
+    "Nina;18/05/1990;(20) 3333-1015 (2);;01/02/2024;;Marrom;9;Mensal;;", // 11: completada só com o plano
+    "Iva;19/05/1990;;;01/02/2024;;Marrom;9;Mensal;;", // 12: completada com a faixa acima da regra
+  ];
+  const links: ImportLinks = {
+    ...LINKS,
+    classes: null,
+    plans: {
+      ...LINKS.plans!,
+      ...sheetNames(["Mensal", "BOLSA"]),
+      answers: ["Mensal", "BOLSA"].map((name) => ({ name, ids: ["p"] })),
+    },
+  };
+  const plan = { planLinked: true };
+  const data = (extra: Partial<ImportPreviewData> = {}) =>
+    previewOf(
+      [COLUMNS, ...LINES].join("\n"),
+      [
+        ["create", null, plan],
+        ["create", null, plan],
+        ["create", null, plan],
+        ["create", null, plan],
+        ["create"],
+        ["create_inactive_minor"],
+        ["create", null, plan],
+        ["error", "import_birth_date_invalid"],
+        ["duplicate", "import_duplicate_existing"],
+        ["completed", null, plan],
+        ["completed", null, { beltFilled: true }],
+      ],
+      TODAY,
+      links,
+      [],
+      { maxDegrees: { brown: 4 }, ...extra },
+    );
+
+  it("conta só o que entra e pede algo da pessoa, e o alto da prévia diz quantas são", () => {
+    const html = render(data());
+    expect(filters(html)).toEqual({
+      Todas: 11,
+      "Com erro": 1,
+      "Com aviso": 5,
+      "Serão criados": 6,
+      "Menores inativos": 1,
+      "Serão completados": 2,
+      "Já cadastrados": 1,
+    });
+    const top = html.slice(0, html.indexOf("data-import-rows"));
+    expect(text(top)).toContain("5 linhas têm algo para conferir. Ver as linhas com aviso");
+    // Todo ícone de aviso numa linha que entra está no filtro, e só ele.
+    const marked = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((line) =>
+      new RegExp(`<li data-import-row="${line}"[\\s\\S]*?(?=<li data-import-row=|</ul><)`)
+        .exec(html)![0]
+        .includes("data-import-row-note"),
+    );
+    expect(marked).toEqual([2, 3, 4, 5, 9, 12]);
+  });
+
+  it("uma linha, no singular; nenhuma, sem frase e sem filtro", () => {
+    const only = (line: string) =>
+      render(previewOf(`${COLUMNS}\n${line}`, [["create"]], TODAY, null, []));
+    expect(text(only(LINES[0]!))).toContain(
+      "1 linha tem algo para conferir. Ver a linha com aviso",
+    );
+    const none = only(LINES[4]!);
+    expect(none).not.toContain("data-import-to-check");
+    expect(filters(none)).toEqual({ Todas: 1, "Serão criados": 1 });
+  });
+
+  it("no resultado também, com as mesmas linhas", () => {
+    const preview = data();
+    const html = renderToStaticMarkup(
+      createElement(Result, {
+        slug: "demo",
+        data: preview,
+        imported: { rows: preview.rows, preview: preview.preview, counts: preview.counts },
+        studentsHref: "/app/demo/students",
+        linksPlans: true,
+        approvesBelts: true,
+        onRestart: () => {},
+      }),
+    );
+    expect(filters(html)["Com aviso"]).toBe(5);
+    expect(rowText(html, 5)).toContain("A planilha diz “BOLSA”, e o plano ligou sem desconto.");
   });
 });
