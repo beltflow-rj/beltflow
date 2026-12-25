@@ -10,6 +10,16 @@
 - **Os passos que leem a chave** são do fundador, no terminal dele.
 - **Cadastro feito pela BeltFlow:** o roteiro diz em que pasta ficam a planilha e as fotos recebidas, até saírem no prazo de 7 dias.
 
+## Não lançado — Publicar uma correção com a academia usando
+> 25/12/2026. Roteiro: `docs/CLOUD_RUNBOOK.md`, seção 11. Sem mudança no app nem no banco.
+### Corrigido
+- **O roteiro dizia que voltar atrás é seguro porque "as migrations só acrescentam".** Não é o que está no repositório: 26 vezes uma função foi apagada e refeita, em 17 das 65 migrations, e cinco delas passaram a recusar a chamada antiga.
+### Adicionado
+- **`npm run db:api-compat`** diz o que o banco novo quebra na versão que está no ar. No PR para o `main`, barra; nos outros, avisa no resumo. Exceção só por escrito, em `supabase/api-compat-exceptions.json`.
+- **Roteiro de quatro casos:** só tela, tela e banco, voltar atrás e correção urgente com o `develop` pela metade.
+### Mudou
+- **CI:** confere que o `src/types/database.ts` é o que as migrations geram. Esquecer de regravar o arquivo passava sem ninguém ver.
+
 ## Não lançado — Formulários e servidor de teste
 > 24/12/2026. Sem migration.
 ### Corrigido

@@ -125,7 +125,7 @@ Quem pede é o titular (o aluno adulto ou o responsável legal), à academia; a 
 4. **Tirar a lista.** No SQL Editor, colar `supabase/production/06_subject_access.sql`, trocar as duas marcas e rodar o arquivo inteiro. Ele só lê. Confira a academia e a matrícula na primeira linha e baixe em **Export → Download CSV**. Se o responsável quer só os dados dele mesmo, rode de novo com o código dele, como o começo do arquivo explica.
 5. **Baixar a foto**, se houver, em Storage → `student-photos`. A lista traz só o caminho.
 6. **Cuidar do arquivo.** São dados reais, muitas vezes de menor: não mostre a nenhuma IA, nem à do painel do Supabase. Tire da pasta Downloads e deixe em `beltflow-copias`.
-7. **Mandar à academia** pela pasta do Google Drive do cadastro inicial, que só a BeltFlow e o dono abrem (`docs/ASSISTED_SETUP.md`, regra 5; a confirmar, V5 em `docs/DECISIONS.md`). Nunca por WhatsApp nem por e-mail.
+7. **Mandar à academia** pela pasta do Google Drive do cadastro inicial, que só a BeltFlow e o dono abrem (`docs/ASSISTED_SETUP.md`, regra 5; a confirmar, L5 em `docs/DECISIONS.md`). Nunca por WhatsApp nem por e-mail.
 8. **A academia confere antes de entregar.** No Excel: Dados → De Texto/CSV, origem **65001: Unicode (UTF-8)**, delimitador **Vírgula**. A coluna `de_quem` diz de quem é cada linha, e a `confira_antes_de_entregar`, o que olhar. Tirar:
    - as linhas do outro responsável;
    - o que um texto livre disser de outra pessoa;

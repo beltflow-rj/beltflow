@@ -25,6 +25,6 @@ Leva ao `main` tudo o que está no `develop`, para a Vercel publicar a primeira 
 - [ ] Proteção das branches `main` e `develop` aplicada (`docs/CLOUD_RUNBOOK.md`, seção 8).
 
 ### Voltar atrás
-Vercel → Deployments → Instant Rollback (detalhes em `docs/CLOUD_RUNBOOK.md`, seção 5). O banco não volta, mas as migrations só acrescentam.
+Vercel → Deployments → Instant Rollback (detalhes em `docs/CLOUD_RUNBOOK.md`, seção 5). O banco não volta junto, e a versão anterior só funciona com ele se o teste `db:api-compat` tiver passado sem exceção (seção 11, caso 3). Nesta primeira publicação a anterior é só o kit: o caminho é corrigir e publicar de novo.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

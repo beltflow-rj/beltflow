@@ -779,12 +779,12 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 ## Quem pede para ver os próprios dados (25/12/2026, tomadas sem o fundador; **a confirmar**)
 | # | Decisão | Por quê |
 |---|---|---|
-| V1 | Quem opera o banco tira a lista, a pedido da academia (`supabase/production/06_subject_access.sql`). Sem botão no app | É raro, e os termos do portal já prometem. O botão para o dono fica para depois |
-| V2 | A lista traz **tudo**, inclusive as observações da equipe, o histórico e o registro de acessos, e marca o que é de outra pessoa. Quem tira, antes de entregar, é a academia | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram |
-| V3 | De quem já foi responsável sai só o nome. Os dados dele são de outro pedido | É outra pessoa |
-| V4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir | O banco não liga esse pedido à ficha. **Custo:** pode ser outra pessoa da família |
-| V5 | A lista vai para a academia pela pasta do Google Drive do cadastro inicial, e sai do computador e da pasta depois da entrega | É a pasta que só os dois abrem. **Custo:** o Drive ganha mais um uso, que o inventário já diz |
-| V6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
+| L1 | Quem opera o banco tira a lista, a pedido da academia (`supabase/production/06_subject_access.sql`). Sem botão no app | É raro, e os termos do portal já prometem. O botão para o dono fica para depois |
+| L2 | A lista traz **tudo**, inclusive as observações da equipe, o histórico e o registro de acessos, e marca o que é de outra pessoa. Quem tira, antes de entregar, é a academia | Esconder seria decidir no lugar do advogado: é ele quem diz se as observações entram |
+| L3 | De quem já foi responsável sai só o nome. Os dados dele são de outro pedido | É outra pessoa |
+| L4 | Entra também o interessado que deixou o mesmo telefone ou e-mail, marcado para conferir | O banco não liga esse pedido à ficha. **Custo:** pode ser outra pessoa da família |
+| L5 | A lista vai para a academia pela pasta do Google Drive do cadastro inicial, e sai do computador e da pasta depois da entrega | É a pasta que só os dois abrem. **Custo:** o Drive ganha mais um uso, que o inventário já diz |
+| L6 | O roteiro usa 15 dias, contados do pedido da pessoa à academia | É o prazo do art. 19, II, da LGPD. O advogado confirma |
 
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
@@ -809,3 +809,11 @@ O teto de gasto é dele: `docs/FOUNDER_CHECKLIST.md`, item 8c.
 | Q4 | A versão do Supabase (`package-lock.json`) também faz o banco ser testado, além de `supabase/`, `scripts/` e do próprio workflow | Trocar a versão muda o banco que os testes sobem |
 | Q5 | Depois do merge no `develop`, só não repete se o que entrou é, arquivo por arquivo, o que o PR testou, e se as duas rodadas de antes passaram | É o que prova que nada novo entrou. **Custo:** dois merges em cima da hora um do outro podem rodar tudo de novo |
 | Q6 | No `main`, a rodada depois do merge continua completa | É o que está no ar. Custa de 18 a 32 minutos por publicação |
+
+## Publicar com a academia usando (25/12/2026, tomadas sem o fundador; **a confirmar**)
+| # | Decisão | Por quê |
+|---|---|---|
+| V1 | O banco novo tem de servir à versão que está no ar. O CI confere: **barra** no PR para o `main` e só avisa nos outros. Exceção, só escrita, com o motivo | O banco vai antes do app, quem está com a tela aberta fica na versão antiga por até 7 dias, e voltar atrás também volta para ela |
+| V2 | Mudança que quebra a versão antiga sai em duas publicações, com 7 dias entre elas: primeiro acrescenta, depois tira o velho | Sete dias é a idade máxima da Skew Protection (passo 4.2b do roteiro) |
+| V3 | Valor novo numa lista e segundo vínculo entre duas tabelas não barram: o teste manda conferir | Só quebram se a versão antiga ler aquilo, e o arquivo de tipos não diz se lê |
+| V4 | A migration da correção urgente leva um número entre o da última da produção e o da primeira pendente do `develop`. Na produção, `--include-all` nunca | Ensaiado em 25/12/2026: com o número depois, o CLI recusa a do `develop`, e o `--include-all` roda a antiga por cima da correção, sem o CI perceber |

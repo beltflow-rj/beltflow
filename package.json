@@ -18,6 +18,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:api-compat": "node scripts/api-compat.mjs",
     "db:verify-production": "node scripts/verify-production-sql.mjs",
     "brand:png": "node brand/scripts/export-png.mjs",
     "cloud:preflight": "node scripts/cloud-preflight.mjs --",
