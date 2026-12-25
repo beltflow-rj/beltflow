@@ -7,6 +7,24 @@ import { SubmitButton } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/**
+ * A saída de quem não vai pelo botão principal: "O e-mail está errado? Corrigir", "Conferiu por engano? Desfazer". Só
+ * texto, com 44 px de altura e sem empurrar o resto do cartão. Vale no link e no botão.
+ */
+export const EXIT =
+  "group/exit focus-visible:ring-ring/50 -my-3 block h-auto w-fit rounded-lg px-0 py-3 text-left text-sm font-normal text-pretty whitespace-normal outline-none hover:no-underline focus-visible:ring-3";
+
+export function ExitText({ question, children }: { question: string; children: ReactNode }) {
+  return (
+    <>
+      <span className="text-muted-foreground">{question}</span>{" "}
+      <span className="text-action-ink font-bold underline-offset-4 group-hover/exit:underline">
+        {children}
+      </span>
+    </>
+  );
+}
+
 /** "Cancelar" de um passo aberto: para durante o envio, que já não dá para desfazer. */
 export function CancelButton({ onClick }: { onClick: () => void }) {
   const { pending } = useFormStatus();

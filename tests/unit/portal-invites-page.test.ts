@@ -278,7 +278,7 @@ describe("no alto, quem espera a conferência", () => {
     mocks.students = [student("Rita"), kid("Theo", { profileId: "conta-da-mae" })];
     const inAdult = text(await page({ class: ADULTO }));
     expect(inAdult).toContain("Entraram e esperam você 1");
-    expect(inAdult).toContain("Patrícia Mãe de Theo patricia@exemplo.test Entrou, falta conferir");
+    expect(inAdult).toMatch(/Patrícia Mãe de Theo patricia@exemplo\.test .*Entrou, falta conferir/);
     const inKids = text(await page({ class: INFANTIL }));
     expect(inKids.match(/Entrou, falta conferir/g)).toHaveLength(1);
     expect(inKids).toContain("1 pessoa. 1 entrou e espera você.");

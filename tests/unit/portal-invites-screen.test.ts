@@ -115,12 +115,18 @@ const person = (name: string) => {
   return el;
 };
 const has = (name: string) => box.all().some((e) => e.getAttribute("aria-label") === name);
-/** O que se toca no cartão. */
-const controls = (name: string) =>
+const touchable = (name: string) =>
   person(name)
     .all()
-    .filter((e) => e.localName === "button" || e.localName === "a")
-    .map((e) => e.textContent);
+    .filter((e) => e.localName === "button" || e.localName === "a");
+/** As saídas discretas, em texto, ao lado do passo principal: corrigir o e-mail e desfazer a conferência. */
+const EXIT = /^(O e-mail está errado\?|Conferiu por engano\?)/;
+const exits = (name: string) => touchable(name).filter((e) => EXIT.test(e.textContent));
+/** O que se toca no cartão, fora as saídas. */
+const controls = (name: string) =>
+  touchable(name)
+    .map((e) => e.textContent)
+    .filter((text) => !EXIT.test(text));
 async function tap(name: string, label: string) {
   const el = person(name)
     .all()
@@ -182,7 +188,7 @@ describe("o link criado", () => {
   const list = [card("Ana"), card("Bia"), card("Caio")];
   const opened = (id = "convite-1") => [
     list[0]!,
-    card("Bia", { situation: "open", label: "Criado em 22/02", invitationId: id, email: null }),
+    card("Bia", { situation: "open", label: "Criado em 22/02", invitationId: id }),
     list[2]!,
   ];
 
@@ -206,7 +212,7 @@ describe("o link criado", () => {
       "Abrir WhatsApp para Bia (abre em outra aba)",
       "Copiar mensagem",
     ]);
-    const whatsapp = before.all().find((e) => e.localName === "a")!;
+    const whatsapp = touchable("Bia").find((e) => e.textContent.startsWith("Abrir WhatsApp"))!;
     expect(whatsapp.getAttribute("href")).toBe(LINK.whatsappHref);
     expect(whatsapp.getAttribute("target")).toBe("_blank");
     // A contagem segue a situação de agora: três cartões à vista, dois por convidar.
@@ -449,6 +455,48 @@ describe("quem falta conferir e quem falta convidar", () => {
   });
 });
 
+describe("O e-mail está errado? Corrigir", () => {
+  const fix = (name: string) =>
+    exits(name)
+      .find((e) => e.textContent === `O e-mail está errado? Corrigir o e-mail de ${name}`)
+      ?.getAttribute("href");
+
+  it("em todo cartão de quem ainda não entrou, com o e-mail à vista; com convite aberto, antes de trocar o link", async () => {
+    const adult: Partial<PortalCard> = { kind: "student", children: [] };
+    await show([
+      unverified("Nova", [child("Theo")]),
+      card("Pronta"),
+      card("Vencida", { situation: "expired" }),
+      card("Aberta", { situation: "open", invitationId: "convite-1" }),
+      card("Hugo", { ...adult, situation: "open", invitationId: "convite-2" }),
+    ]);
+    const guardianForm = (name: string) =>
+      `/app/academia/guardians/${name}/edit?from=${encodeURIComponent(shared.back)}`;
+    expect(["Nova", "Pronta", "Vencida", "Aberta"].map(fix)).toEqual(
+      ["Nova", "Pronta", "Vencida", "Aberta"].map(guardianForm),
+    );
+    expect(fix("Hugo")).toBe("/app/academia/students/Hugo/edit");
+    expect(person("Hugo").textContent).toContain("Hugo@exemplo.test");
+    expect(touchable("Hugo").map((e) => e.textContent)).toEqual([
+      "O e-mail está errado? Corrigir o e-mail de Hugo",
+      "Criar outro link",
+    ]);
+  });
+
+  it("quando corrigir o e-mail já é o botão do cartão, não aparece duas vezes", async () => {
+    await show([
+      card("Sem", { situation: "no_email", email: null }),
+      card("Mesmo", { kind: "student", children: [], situation: "same_email" }),
+      card("Dono", { situation: "self" }),
+      card("Volta", { kind: "student", children: [], situation: "same_email", formerId: "velha" }),
+    ]);
+    expect(["Sem", "Mesmo", "Dono"].map(fix)).toEqual([undefined, undefined, undefined]);
+    // Aqui o botão é a ficha antiga: o e-mail também pode ser o errado.
+    expect(controls("Volta")).toEqual(["Abrir a ficha antiga de Volta"]);
+    expect(fix("Volta")).toBe("/app/academia/students/Volta/edit");
+  });
+});
+
 describe("a conferência", () => {
   it("irmãos: uma pergunta, com os nomes e o e-mail; sem conferir, não há como convidar", async () => {
     await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
@@ -470,6 +518,23 @@ describe("a conferência", () => {
     await show([card("Bia")]);
     expect(controls("Bia")).toEqual(["Criar convite para Bia"]);
     expect(doc.activeElement.textContent).toContain("Vínculo confirmado.");
+  });
+
+  it("com mais de uma criança, a pergunta diz o que fazer se uma não for desta pessoa", async () => {
+    await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
+    await tap("Bia", "Confirmar vínculo");
+    expect(person("Bia").textContent).toContain(
+      "Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+    );
+    const records = touchable("Bia").filter((e) => e.textContent.startsWith("Ficha de"));
+    expect(records.map((e) => [e.textContent, e.getAttribute("href")])).toEqual([
+      ["Ficha de Nina Sá", "/app/academia/students/id-Nina Sá#responsaveis"],
+      ["Ficha de Theo Sá", "/app/academia/students/id-Theo Sá#responsaveis"],
+    ]);
+    // Uma criança só: não há outra para não ser dela.
+    await show([unverified("Caio", [child("Lia")])]);
+    await tap("Caio", "Confirmar vínculo");
+    expect(person("Caio").textContent).not.toContain("Se alguma não for desta pessoa");
   });
 
   it("mãe das duas, sem nenhum sobrenome em comum: uma pergunta por criança, e o motivo", async () => {
@@ -545,9 +610,7 @@ describe("a conferência", () => {
     expect(heading("Entraram e esperam você")).toBe("Entraram e esperam você 1");
     await tap("Bia", "Confirmar vínculo");
     // Corrigir o e-mail volta para a turma dela, e não para a que está aberta: depois da troca, é lá que o cartão fica.
-    const fix = person("Bia")
-      .all()
-      .find((e) => e.textContent.startsWith("O e-mail está errado? Corrigir"));
+    const [fix] = exits("Bia");
     expect(fix!.getAttribute("href")).toBe(
       `/app/academia/guardians/Bia/edit?from=${encodeURIComponent("/app/academia/students/portal?class=Bia")}`,
     );

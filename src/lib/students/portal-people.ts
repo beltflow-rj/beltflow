@@ -602,8 +602,8 @@ export function portalNotes(p: PortalPerson, now: Date = new Date()): string[] {
 
 // ---------------------------------------------------------------------------- o cartão no navegador
 /**
- * O que vai para o navegador, campo a campo: sem telefone e sem data de nascimento, e com o e-mail só de quem ainda está
- * por fazer (é ele que se confere). O da criança não vai: ela não entra no portal.
+ * O que vai para o navegador, campo a campo: sem telefone e sem data de nascimento, e com o e-mail só de quem ainda não
+ * entrou ou espera a conferência (é ele que se confere e se corrige). O da criança não vai: ela não entra no portal.
  */
 export type PortalCard = {
   key: string;
@@ -626,8 +626,6 @@ export function toPortalCard(
   timeZone: string,
   now: Date = new Date(),
 ): PortalCard {
-  const group = portalGroup(p.situation);
-  const showEmail = p.kind !== "child" && group !== "open" && group !== "in";
   return {
     key: p.key,
     kind: p.kind,
@@ -636,7 +634,7 @@ export function toPortalCard(
     situation: p.situation,
     label: portalLabel(p, timeZone),
     relation: relationLines(p),
-    email: showEmail ? p.email : null,
+    email: p.kind === "child" || p.situation === "in" ? null : p.email,
     children: p.children.map(({ id, name, relationship, verified }) => ({
       id,
       name,
@@ -727,6 +725,12 @@ const EMAIL_FIXES: Partial<Record<PortalSituation, string>> = {
   self: "Não é você? Corrigir o e-mail",
 };
 
+/** Onde se troca o e-mail: o responsável volta para a tela (`back`), e o aluno adulto cai na própria ficha. */
+export const portalEmailHref = (p: Pick<PortalCard, "kind" | "id">, slug: string, back: string) =>
+  p.kind === "guardian"
+    ? `/app/${slug}/guardians/${p.id}/edit?from=${encodeURIComponent(back)}`
+    : `/app/${slug}/students/${p.id}/edit`;
+
 /** Onde se conserta o que impede o convite; null quando não é o cadastro. `back`: a tela, para voltar a ela. */
 export function portalFixLink(
   p: Pick<PortalCard, "kind" | "id" | "situation" | "formerId">,
@@ -739,12 +743,5 @@ export function portalFixLink(
   if (p.formerId)
     return { href: `/app/${slug}/students/${p.formerId}#portal`, label: "Abrir a ficha antiga" };
   const label = EMAIL_FIXES[p.situation];
-  if (!label) return null;
-  return {
-    href:
-      p.kind === "guardian"
-        ? `/app/${slug}/guardians/${p.id}/edit?from=${encodeURIComponent(back)}`
-        : `${student}/edit`,
-    label,
-  };
+  return label ? { href: portalEmailHref(p, slug, back), label } : null;
 }

@@ -16,6 +16,7 @@ import {
   NO_CLASS,
   oneByOneReason,
   type PortalCounts,
+  portalEmailHref,
   portalFixLink,
   portalGroup,
   portalInvitesPath,
@@ -679,10 +680,13 @@ describe("o que vai para o navegador", () => {
     expect(Object.keys(c.children[0]!).sort()).toEqual(["id", "name", "relationship", "verified"]);
   });
 
-  it("o e-mail só de quem está por fazer, e nunca o da criança", () => {
+  it("o e-mail de quem ainda não entrou, também com o convite aberto, e nunca o da criança", () => {
     const mae = (over: Partial<Guardian> = {}) => guardian("mae", { verified: true, ...over });
     expect(card([child("Theo", [mae()])]).email).toBe("mae@exemplo.test");
-    expect(card([child("Theo", [mae()])], [invite("guardian", "mae")]).email).toBeNull();
+    // Foi para ele que o link saiu: sem ele à vista, ninguém percebe que está errado.
+    expect(card([child("Theo", [mae()])], [invite("guardian", "mae")]).email).toBe(
+      "mae@exemplo.test",
+    );
     expect(card([child("Theo", [mae({ profileId: "conta" })])]).email).toBeNull();
     expect(card([child("Theo", [], { email: "theo@exemplo.test" })]).email).toBeNull();
   });
@@ -740,6 +744,16 @@ describe("onde se conserta", () => {
       label: "Abrir a ficha",
     });
     expect(fix([adult("rita")])).toBeNull();
+  });
+
+  it("o e-mail se troca no mesmo lugar, tenha ou não o que impeça o convite", () => {
+    const mae = card([child("Theo", [guardian("mae", { verified: true })])]);
+    expect(portalEmailHref(mae, "academia", back)).toBe(
+      `/app/academia/guardians/mae/edit?from=${encodeURIComponent(back)}`,
+    );
+    expect(portalEmailHref(card([adult("rita")]), "academia", back)).toBe(
+      "/app/academia/students/rita/edit",
+    );
   });
 
   it("'É você' por engano tem saída: corrigir o e-mail da ficha", () => {

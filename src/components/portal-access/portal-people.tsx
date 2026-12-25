@@ -41,6 +41,7 @@ import {
   type OneByOneReason,
   oneByOneReason,
   type PortalCard,
+  portalEmailHref,
   portalFixLink,
   type PortalGroup,
   portalGroup,
@@ -50,7 +51,7 @@ import {
 } from "@/lib/students/portal-people";
 import { cn } from "@/lib/utils";
 
-import { ConfirmAction } from "./confirm-action";
+import { ConfirmAction, EXIT, ExitText } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
 import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
 import { verifyGuardianQuestion } from "./view";
@@ -98,7 +99,16 @@ const PRIMARY = "bg-brand text-primary-foreground dark:hover:bg-brand/85 hover:b
 const TEXT_LINK =
   "text-action-ink focus-visible:ring-ring/50 inline-flex min-h-11 w-fit items-center rounded-full text-sm font-bold underline-offset-4 outline-none hover:underline focus-visible:ring-3";
 
-function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
+function Who({
+  card,
+  emailExit,
+  children,
+}: {
+  card: PortalCard;
+  /** Embaixo do e-mail: por onde se corrige. */
+  emailExit?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-x-3">
       <InitialsAvatar name={card.name} className="size-11" />
@@ -121,6 +131,7 @@ function Who({ card, children }: { card: PortalCard; children?: ReactNode }) {
             <p className="text-muted-foreground text-sm wrap-anywhere">{card.email}</p>
           ) : null}
         </div>
+        {emailExit}
         {children}
       </div>
     </div>
@@ -238,6 +249,7 @@ function PersonCard({
   const [tone, icon] =
     situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
+  const emailHref = portalEmailHref(card, slug, back);
 
   return (
     <li
@@ -247,7 +259,19 @@ function PersonCard({
       className="bg-card shadow-card ring-foreground/[0.06] grid min-w-0 scroll-mt-20 content-start gap-4 rounded-2xl p-4 ring-1 sm:p-5 lg:scroll-mt-6"
       onSubmitCapture={onAct}
     >
-      <Who card={card}>
+      <Who
+        card={card}
+        emailExit={
+          card.email && fix?.href !== emailHref ? (
+            <Link href={emailHref} className={EXIT}>
+              <ExitText question="O e-mail está errado?">
+                Corrigir<span className="sr-only"> o e-mail de {card.name}</span>
+              </ExitText>
+              <LinkPending />
+            </Link>
+          ) : null
+        }
+      >
         <StatusPill tone={tone} icon={icon} className="whitespace-normal">
           {card.label}
         </StatusPill>
@@ -279,7 +303,7 @@ function PersonCard({
 
       {/* Com o link à vista, o cartão não oferece criar outro. O que falta no cadastro continua oferecido. */}
       {situation === "waiting" || situation === "unverified" ? (
-        <VerifyStep card={card} slug={slug} back={back} action={dispatch} round={state.round} />
+        <VerifyStep card={card} slug={slug} action={dispatch} round={state.round} />
       ) : fixLink ? (
         // "É você" não tem botão: é só a saída de quem não é.
         situation === "self" ? (
@@ -355,13 +379,11 @@ function ChildRecords({ card, slug }: { card: PortalCard; slug: string }) {
 function VerifyStep({
   card,
   slug,
-  back,
   action,
   round,
 }: {
   card: PortalCard;
   slug: string;
-  back: string;
   action: (formData: FormData) => void;
   round: number;
 }) {
@@ -398,13 +420,12 @@ function VerifyStep({
             email: card.email ?? "",
           }}
           aside={
-            <Link
-              href={`/app/${slug}/guardians/${card.id}/edit?from=${encodeURIComponent(back)}`}
-              className={cn(TEXT_LINK, "-my-2")}
-            >
-              O e-mail está errado? Corrigir
-              <LinkPending />
-            </Link>
+            !reason && card.children.length > 1 ? (
+              <div className="grid gap-1 text-sm">
+                <p className="text-pretty">{NOT_THEIRS}</p>
+                <ChildRecords card={card} slug={slug} />
+              </div>
+            ) : undefined
           }
         >
           <ShieldCheck aria-hidden />
