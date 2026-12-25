@@ -767,5 +767,12 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | M9 | Renovar um recado que já terminou é publicá-lo de novo: volta ao alto da lista, com a data e o autor de agora | Com a data antiga, ele voltava no fim da lista e não aparecia no Início do aluno |
 | M10 | O histórico de alterações, que só o dono vê, mostra o título do recado | Sem ele, três recados tirados viravam três linhas iguais. O texto continua aparecendo só como "alterado" |
 
+## Sprint 15 — Da primeira chamada à primeira cobrança (24/12/2026, aprovadas pelo fundador: "Aprovo com todas")
+| # | Decisão | Por quê |
+|---|---|---|
+| D-S15-1 | Esta sprint antes do convite do portal por turma | Protege os dois números que o piloto vai comparar: frequência e inadimplência. O convite só faz falta em 22/02 |
+| D-S15-2 | Quem tranca e ainda tem plano: o app avisa, e a pessoa encerra o plano | Plano não se encerra sozinho (Sprint 05), e o mestre pode cobrar uma parte |
+| D-S15-3 | "Ainda não vieram" é uma lista, só para dono e administrador, e não um aviso por aluno | Como aviso, seriam dezenas no mesmo dia |
+
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
