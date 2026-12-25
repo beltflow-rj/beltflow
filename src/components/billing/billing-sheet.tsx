@@ -31,8 +31,12 @@ import { cn } from "@/lib/utils";
 // aparece no topo da página (região de status), porque o botão que abriu a folha pode sumir com a
 // mudança (ex.: "Reativar" depois de reativar).
 
-type Feedback = { notify: (message: string) => void };
-const FeedbackContext = createContext<Feedback>({ notify: () => {} });
+type Feedback = {
+  notify: (message: string) => void;
+  /** Leva o foco para a confirmação que está no topo (focusReply). */
+  focus: () => void;
+};
+const FeedbackContext = createContext<Feedback>({ notify: () => {}, focus: () => {} });
 
 /**
  * Mostra no topo da página a confirmação da última ação das folhas ("Pagamento registrado."). A
@@ -42,10 +46,11 @@ export function BillingFeedbackProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string; id: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const notify = useCallback((text: string) => setMessage({ text, id: Date.now() }), []);
-  const value = useMemo(() => ({ notify }), [notify]);
+  const focus = useCallback(() => focusReply(ref.current), []);
+  const value = useMemo(() => ({ notify, focus }), [notify, focus]);
   useEffect(() => {
-    if (message) focusReply(ref.current);
-  }, [message]);
+    if (message) focus();
+  }, [message, focus]);
   return (
     <FeedbackContext.Provider value={value}>
       <div role="status" aria-live="polite" className="empty:hidden">
@@ -119,15 +124,16 @@ export function BillingSheet({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { notify } = useContext(FeedbackContext);
+  const { notify, focus } = useContext(FeedbackContext);
   const refresh = useRefresh();
   const [requestId, setRequestId] = useState("");
-  // O que as respostas deixaram para a próxima abertura (id novo) e para o fechamento (atualizar).
-  const pending = useRef({ open: false, spent: true, stale: false });
+  // O que as respostas deixaram para a próxima abertura (id novo) e para o fechamento (atualizar, e onde fica o foco).
+  const pending = useRef({ open: false, spent: true, stale: false, answered: false });
 
   function change(next: boolean) {
     const p = pending.current;
     p.open = next;
+    if (next) p.answered = false;
     if (next && p.spent) {
       p.spent = false;
       setRequestId(crypto.randomUUID());
@@ -145,6 +151,7 @@ export function BillingSheet({
     if (result.status === "success") {
       // A ação já atualizou a página.
       p.stale = false;
+      p.answered = p.open;
       change(false);
       notify(result.message || successMessage);
     } else if (p.open) p.stale = true;
@@ -172,6 +179,13 @@ export function BillingSheet({
         side="right"
         closeLabel="Fechar"
         className="bg-card w-[min(30rem,100vw)] overflow-y-auto max-sm:rounded-none"
+        // Ao acabar de fechar, a folha devolve o foco ao botão que a abriu, e a tela vai junto. Depois de uma resposta,
+        // o foco é da confirmação, que está no topo.
+        onCloseAutoFocus={(event) => {
+          if (!pending.current.answered) return;
+          event.preventDefault();
+          focus();
+        }}
       >
         <div className="grid content-start gap-5 px-5 pt-6 pb-8 sm:px-6">
           <div className="grid gap-1.5 pr-12">

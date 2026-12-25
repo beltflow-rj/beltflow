@@ -15,7 +15,7 @@ import { flushSync } from "react-dom";
 import { get, useFieldArray, useForm, useWatch } from "react-hook-form";
 
 import { ScheduleSummary } from "@/components/classes/time-range";
-import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts";
+import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { AUDIENCE_LABELS, CLASS_AUDIENCES } from "@/lib/classes/domain";
@@ -99,7 +99,7 @@ export function ClassForm({
     mode: "onTouched",
     defaultValues: defaults,
   });
-  const { register, control, formState, getValues, setFocus } = form;
+  const { register, control, formState, getValues } = form;
   const { fields, append, remove } = useFieldArray({ control, name: "schedules" });
 
   // useWatch (e não watch) para o React Compiler conseguir memoizar o componente.
@@ -122,12 +122,13 @@ export function ClassForm({
     schedules: serializeScheduleRows(rows),
   });
 
-  // Erro devolvido pelo servidor (ex.: nome repetido): o foco vai para o primeiro campo marcado.
+  // Erro devolvido pelo servidor (ex.: nome repetido): o foco vai para o primeiro campo marcado. Sem o setFocus do
+  // React Hook Form, que não pergunta: quem já digitava a capacidade terminava o número no nome da turma.
   useEffect(() => {
     if (state.status !== "error" || !state.fieldErrors) return;
     const first = Object.keys(state.fieldErrors).find((key) => key !== "schedules");
-    if (first) setFocus(first as never);
-  }, [state, setFocus]);
+    if (first) focusReply(null, formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`));
+  }, [state]);
 
   const clientError = (name: string): string | undefined => {
     const found = get(formState.errors, name) as { message?: unknown } | undefined;

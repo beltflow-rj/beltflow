@@ -31,7 +31,7 @@ import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-rea
 import { HighlightCard, HighlightLink } from "@/components/app/highlight-card";
 import { SectionCard } from "@/components/app/section-card";
 import { StatusPill, type StatusTone } from "@/components/app/status-pill";
-import { FormMessage, useFormError } from "@/components/forms/form-parts";
+import { FormMessage, focusReply, useFormError } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
 import { ChildEmailsQuestion } from "@/components/import/child-emails";
 import { ImportNote, PendingButton } from "@/components/import/import-parts";
@@ -454,7 +454,11 @@ function ImportFlow({
     if (current > 1) bringIntoView(stepRef.current);
   }, [current, shown]);
 
+  // Num efeito, a mensagem já está na tela. Conferir o arquivo é assíncrono, e o requestAnimationFrame podia vir antes.
   const localErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (localErrors.length > 0) focusReply(localErrorRef.current);
+  }, [localErrors]);
   const fileRef = useRef<HTMLInputElement>(null);
   const submitFile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -471,10 +475,7 @@ function ImportFlow({
       if (fileRef.current) fileRef.current.value = "";
     }
     setLocalErrors(errors);
-    if (errors.length > 0) {
-      requestAnimationFrame(() => localErrorRef.current?.focus());
-      return;
-    }
+    if (errors.length > 0) return;
     const formData = new FormData();
     formData.set(IMPORT_FILE_FIELD, file!);
     formData.set(IMPORT_NOTICE_FIELD, "on");

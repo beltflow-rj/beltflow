@@ -1,10 +1,16 @@
 "use client";
 
 import { type ReactNode, useActionState, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { flushSync, useFormStatus } from "react-dom";
 import type { z } from "zod";
 
-import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
+import {
+  Field,
+  FormFields,
+  FormMessage,
+  focusReply,
+  SubmitButton,
+} from "@/components/forms/form-parts";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { Button } from "@/components/ui/button";
@@ -169,6 +175,25 @@ function SimpleFooter({ label, pendingLabel }: { label: string; pendingLabel: st
   );
 }
 
+/**
+ * "Voltar" do passo de confirmação. Para durante o envio: ele traria de volta os campos, e o valor corrigido ali
+ * sumiria com a resposta (FormFields).
+ */
+function BackButton({ onClick }: { onClick: () => void }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-11 rounded-full px-4"
+      disabled={pending}
+      onClick={onClick}
+    >
+      Voltar
+    </Button>
+  );
+}
+
 type ErrorsOf = (key: string) => string[] | undefined;
 
 /**
@@ -270,17 +295,12 @@ function ConfirmForm({
             <SubmitButton ref={confirmRef} variant={confirmVariant} pendingLabel={pendingLabel}>
               {confirmLabel}
             </SubmitButton>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 rounded-full px-4"
+            <BackButton
               onClick={() => {
                 flushSync(() => setConfirmed(null));
                 continueRef.current?.focus();
               }}
-            >
-              Voltar
-            </Button>
+            />
           </div>
         </div>
       ) : null}
@@ -575,7 +595,7 @@ export function DiscountForm({
   action: FormAction;
   discount: SubscriptionDiscount;
 }) {
-  const [state, formAction] = useSheetAction(action, DISCOUNT_FIELDS, "Desconto salvo.");
+  const [state, formAction, pending] = useSheetAction(action, DISCOUNT_FIELDS, "Desconto salvo.");
   const currentKind =
     (discount.percent ?? 0) > 0 ? "percent" : (discount.cents ?? 0) > 0 ? "fixed" : "none";
   const currentValue =
@@ -587,40 +607,42 @@ export function DiscountForm({
   return (
     <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
       <FormMessage state={state} />
-      <SelectField
-        name="discountKind"
-        id="discount-kind"
-        label="Tipo de desconto"
-        hint="Escolha “Sem desconto” para tirar o desconto atual."
-        required
-        defaultValue={valueOf(state, "discountKind", currentKind)}
-        errors={errorsOf(state, "discountKind")}
-      >
-        {DISCOUNT_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {DISCOUNT_KIND_LABELS[k]}
-          </option>
-        ))}
-      </SelectField>
-      <Field
-        name="discountValue"
-        id="discount-value"
-        label="Valor do desconto"
-        hint="Em reais (ex.: 20,00) no valor fixo, ou de 1 a 100 no percentual."
-        inputMode="decimal"
-        autoComplete="off"
-        defaultValue={valueOf(state, "discountValue", currentValue)}
-        errors={errorsOf(state, "discountValue")}
-      />
-      <Field
-        name="discountUntil"
-        id="discount-until"
-        label="Vale até"
-        type="date"
-        defaultValue={valueOf(state, "discountUntil", discount.until ?? "")}
-        errors={errorsOf(state, "discountUntil")}
-      />
-      <ReasonField state={state} idPrefix="discount" />
+      <FormFields locked={pending} legend="Desconto">
+        <SelectField
+          name="discountKind"
+          id="discount-kind"
+          label="Tipo de desconto"
+          hint="Escolha “Sem desconto” para tirar o desconto atual."
+          required
+          defaultValue={valueOf(state, "discountKind", currentKind)}
+          errors={errorsOf(state, "discountKind")}
+        >
+          {DISCOUNT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {DISCOUNT_KIND_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
+        <Field
+          name="discountValue"
+          id="discount-value"
+          label="Valor do desconto"
+          hint="Em reais (ex.: 20,00) no valor fixo, ou de 1 a 100 no percentual."
+          inputMode="decimal"
+          autoComplete="off"
+          defaultValue={valueOf(state, "discountValue", currentValue)}
+          errors={errorsOf(state, "discountValue")}
+        />
+        <Field
+          name="discountUntil"
+          id="discount-until"
+          label="Vale até"
+          type="date"
+          defaultValue={valueOf(state, "discountUntil", discount.until ?? "")}
+          errors={errorsOf(state, "discountUntil")}
+        />
+        <ReasonField state={state} idPrefix="discount" />
+      </FormFields>
       <SimpleFooter label="Salvar desconto" pendingLabel="Salvando…" />
     </form>
   );
@@ -1145,63 +1167,69 @@ export function PlanForm({
   studentLimit: number;
   features: readonly PlanFeature[];
 }) {
-  const [state, formAction] = useSheetAction(action, PLAN_FIELDS, "Nova versão do plano salva.");
+  const [state, formAction, pending] = useSheetAction(
+    action,
+    PLAN_FIELDS,
+    "Nova versão do plano salva.",
+  );
   const appFeatures = PLAN_FEATURES.filter((f) => f !== "priority_support");
   return (
     <form key={formKey(state)} action={formAction} noValidate className="grid gap-4">
       <FormMessage state={state} />
-      <Field
-        name="name"
-        id={`${idPrefix}-name`}
-        label="Nome do plano"
-        maxLength={PLAN_NAME_MAX}
-        required
-        defaultValue={valueOf(state, "name", name)}
-        errors={errorsOf(state, "name")}
-      />
-      <div className="grid grid-cols-2 items-start gap-3">
+      <FormFields locked={pending} legend="Dados do plano">
         <Field
-          name="price"
-          id={`${idPrefix}-price`}
-          label="Valor da assinatura (R$)"
-          inputMode="decimal"
-          autoComplete="off"
+          name="name"
+          id={`${idPrefix}-name`}
+          label="Nome do plano"
+          maxLength={PLAN_NAME_MAX}
           required
-          defaultValue={valueOf(state, "price", centsToInput(priceCents))}
-          errors={errorsOf(state, "price")}
+          defaultValue={valueOf(state, "name", name)}
+          errors={errorsOf(state, "name")}
         />
-        <Field
-          name="studentLimit"
-          id={`${idPrefix}-studentLimit`}
-          label="Limite de alunos ativos"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          required
-          defaultValue={valueOf(state, "studentLimit", String(studentLimit))}
-          errors={errorsOf(state, "studentLimit")}
-        />
-      </div>
-      {appFeatures.map((f) => (
-        <input key={f} type="hidden" name={PLAN_FEATURES_FIELD} value={f} />
-      ))}
-      <fieldset className="grid gap-1">
-        <legend className="mb-1 text-sm font-medium">O que o plano inclui</legend>
-        <p className="text-muted-foreground mb-1 text-xs text-pretty">
-          Todos os planos incluem todos os recursos do BeltFlow. O que muda é o valor, o limite de
-          alunos ativos e o suporte prioritário.
-        </p>
-        <CheckboxField
-          name={PLAN_FEATURES_FIELD}
-          id={`${idPrefix}-feature-priority_support`}
-          value="priority_support"
-          label={PLAN_FEATURE_LABELS.priority_support}
-          defaultChecked={features.includes("priority_support")}
-        />
-        {errorsOf(state, "features") ? (
-          <p className="text-destructive text-xs">{errorsOf(state, "features")?.join(" ")}</p>
-        ) : null}
-      </fieldset>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field
+            name="price"
+            id={`${idPrefix}-price`}
+            label="Valor da assinatura (R$)"
+            inputMode="decimal"
+            autoComplete="off"
+            required
+            defaultValue={valueOf(state, "price", centsToInput(priceCents))}
+            errors={errorsOf(state, "price")}
+          />
+          <Field
+            name="studentLimit"
+            id={`${idPrefix}-studentLimit`}
+            label="Limite de alunos ativos"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            required
+            defaultValue={valueOf(state, "studentLimit", String(studentLimit))}
+            errors={errorsOf(state, "studentLimit")}
+          />
+        </div>
+        {appFeatures.map((f) => (
+          <input key={f} type="hidden" name={PLAN_FEATURES_FIELD} value={f} />
+        ))}
+        <fieldset className="grid gap-1">
+          <legend className="mb-1 text-sm font-medium">O que o plano inclui</legend>
+          <p className="text-muted-foreground mb-1 text-xs text-pretty">
+            Todos os planos incluem todos os recursos do BeltFlow. O que muda é o valor, o limite de
+            alunos ativos e o suporte prioritário.
+          </p>
+          <CheckboxField
+            name={PLAN_FEATURES_FIELD}
+            id={`${idPrefix}-feature-priority_support`}
+            value="priority_support"
+            label={PLAN_FEATURE_LABELS.priority_support}
+            defaultChecked={features.includes("priority_support")}
+          />
+          {errorsOf(state, "features") ? (
+            <p className="text-destructive text-xs">{errorsOf(state, "features")?.join(" ")}</p>
+          ) : null}
+        </fieldset>
+      </FormFields>
       <SimpleFooter label="Salvar nova versão" pendingLabel="Salvando…" />
     </form>
   );

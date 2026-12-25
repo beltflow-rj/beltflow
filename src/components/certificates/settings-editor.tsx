@@ -15,6 +15,7 @@ import {
 import { type FormEvent, useEffect, useId, useRef, useState, startTransition } from "react";
 
 import { ReadOnlyNotice, useAcademyReadOnly } from "@/components/app/academy-read-only";
+import { leavingTo } from "@/components/classes/leave-guard";
 import { Field, FormMessage, focusReply, useFormError } from "@/components/forms/form-parts";
 import { TextareaField } from "@/components/forms/textarea-field";
 import { useAttemptAction } from "@/components/finance/student/use-attempt-action";
@@ -68,6 +69,8 @@ export type BodyPreviewAcademy = {
 };
 
 type Signature = ExtraSignature & { key: number };
+
+const LEAVE_QUESTION = "Há alterações ainda não salvas. Sair desta tela?";
 
 /** "Fica assim: Certificamos que Aluno Exemplo recebeu a faixa azul em …". */
 function bodyPreview(body: string, academy: BodyPreviewAcademy): string {
@@ -129,10 +132,35 @@ export function CertificateSettingsEditor({
   const [signatures, setSignatures] = useState<Signature[]>(
     defaults.extraSignatures.map((s, i) => ({ ...s, key: i })),
   );
-  // Mudou algo depois da última gravação? `editedAt` guarda o número da resposta da edição.
+  // Mudou algo que ainda não foi salvo? `editedAt` guarda o número da última resposta que não conta com a edição: a que
+  // está na tela ou, com o envio no ar, a que vai chegar, porque ele saiu sem o que foi escrito depois.
+  const uncounted = pending ? state.attempt + 1 : state.attempt;
   const [editedAt, setEditedAt] = useState<number | null>(null);
-  const touch = () => setEditedAt(state.attempt);
+  const touch = () => setEditedAt(uncounted);
   const dirty = editedAt !== null && !(state.status === "success" && state.attempt > editedAt);
+  // O campo do logo recomeça na gravação que levou o arquivo dele. O escolhido com o envio no ar fica para a próxima.
+  const [logo, setLogo] = useState({ savedAt: 0, editedAt: -1 });
+  if (state.status === "success" && state.attempt > logo.savedAt && state.attempt > logo.editedAt)
+    setLogo({ ...logo, savedAt: state.attempt });
+
+  // Sair perde o que não foi salvo: a tela pergunta antes, como a das fotos (photo-batch.tsx).
+  const unsaved = dirty && !readOnly;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    // Os links do app não passam pelo beforeunload. Captura na janela: roda antes do <Link> do Next.
+    const guardLinks = (event: MouseEvent) => {
+      if (!leavingTo(event) || window.confirm(LEAVE_QUESTION)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("click", guardLinks, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("click", guardLinks, true);
+    };
+  }, [unsaved]);
 
   // Conferências no cliente, as mesmas do servidor (settings-schema): campo desconhecido no texto
   // e cor clara demais (abaixo de 3:1 no branco) seguram o envio; entre 3:1 e 4,5:1, só o aviso.
@@ -502,10 +530,13 @@ export function CertificateSettingsEditor({
       </fieldset>
 
       <LogoField
-        key={state.status === "success" ? state.attempt : 0}
+        key={logo.savedAt}
         savedDataUrl={defaults.logoDataUrl}
         errors={errors?.logo}
-        onChange={touch}
+        onChange={() => {
+          touch();
+          setLogo((current) => ({ ...current, editedAt: uncounted }));
+        }}
       />
 
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
@@ -528,9 +559,10 @@ export function CertificateSettingsEditor({
         )}
         <PreviewLink slug={slug} version={defaults.version} />
       </div>
-      {dirty && !readOnly ? (
+      {unsaved ? (
         <p className="text-muted-foreground -mt-3 text-sm">
-          A prévia mostra o modelo salvo. Salve para ver as mudanças.
+          Há alterações ainda não salvas. A prévia mostra o modelo salvo. Salve para ver as
+          mudanças.
         </p>
       ) : null}
     </form>
@@ -545,6 +577,8 @@ export function PreviewLink({ slug, version }: { slug: string; version: number }
         href={certificatePreviewPath(slug, version)}
         aria-label={`Ver prévia (PDF) do modelo salvo, versão ${version}`}
         rel="nofollow"
+        // Sai da página do app: com algo não salvo, quem pergunta é o navegador, e uma vez só.
+        data-leave-guard="skip"
       >
         <FileText aria-hidden />
         Ver prévia (PDF)
@@ -554,8 +588,8 @@ export function PreviewLink({ slug, version }: { slug: string; version: number }
 }
 
 /**
- * Logo da academia (PNG ou JPEG até 1 MB). Remonta (key) a cada gravação: o arquivo escolhido já
- * virou o logo salvo. Ao escolher um arquivo, a prévia aparece na hora, só
+ * Logo da academia (PNG ou JPEG até 1 MB). Remonta (key) na gravação que levou o arquivo escolhido:
+ * ele já virou o logo salvo. Ao escolher um arquivo, a prévia aparece na hora, só
  * no aparelho; o envio acontece ao salvar. "Remover logo" tira o logo salvo (campo removeLogo).
  */
 function LogoField({
