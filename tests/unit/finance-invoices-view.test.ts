@@ -307,8 +307,9 @@ describe("textos", () => {
           next: `Se ele não vai pagar, ${CORRECT}`,
         },
       });
-      expect(onLeave(charged("void", "2027-03-10")).next).toBe(
-        "Se ele não vai pagar, use “Anular ligação” na ficha, em Planos anteriores: encerrar o plano não tira o primeiro mês da conta.",
+      // O que só vale para um aluno, o plano ou o dia, quem diz é a ficha dele.
+      expect(onLeave(charged("notice", "2027-03-10")).next).toBe(
+        "Se ele não vai pagar, siga o aviso da ficha.",
       );
     });
 
@@ -338,10 +339,11 @@ describe("textos", () => {
     it("quem já tem mensalidade de um mês depois: nem a data nem o botão, que o banco recusa", () => {
       const ahead = charged("ahead");
       expect(onLeave(ahead).next).toBe("Se ele não vai pagar, siga o aviso da ficha.");
-      expect(onLeave(ahead, charged("end")).next).toBe(
-        `Se ele não vai pagar, ${END} Se ele já tem mensalidade de um mês depois, siga o aviso da ficha.`,
-      );
-      // Num mês que já passou, a ficha não o tira da conta: ela fala de hoje em diante.
+      for (const special of [[ahead], [charged("notice")], [ahead, charged("notice")]])
+        expect(onLeave(...special, charged("end")).next).toBe(
+          `Se ele não vai pagar, ${END} Se a ficha disser outra coisa, siga a ficha.`,
+        );
+      // Num mês que já passou, nenhum passo da ficha o tira da conta.
       const past = (...students: ChargedStudent[]) =>
         reviewTexts("2027-03-01", { left: students, onLeave: [], past: true }).left.next;
       expect(past(ahead)).toBe(
@@ -350,6 +352,7 @@ describe("textos", () => {
       expect(past(ahead, charged("end"))).toBe(
         `Se ele não vai mais pagar, ${END} Se ele já tem mensalidade de um mês depois, cancele a mensalidade dele depois de gerar.`,
       );
+      expect(past(charged("notice"))).toBe("Se ele não vai mais pagar, siga o aviso da ficha.");
     });
   });
 

@@ -223,11 +223,11 @@ export function dueDatesText(dueDates: readonly GenerationDueDate[]): string {
 export type ReviewGroupText = { reason: string; next: string };
 
 /**
- * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planExit). Encerrar e corrigir
+ * Como tirar o grupo da conta do mês, com o botão que a ficha de cada um tem (planSteps). Encerrar e corrigir
  * dizem até que dia: com o último dia dentro do mês, a mensalidade sai do mesmo jeito. Com mais de um caso no
- * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quem já tem mensalidade de um mês
- * depois tem mais de um passo, e quem os diz é a ficha (planStop). Ela só olha de hoje em diante: num mês que
- * já passou (`past`), o que resta é gerar e cancelar.
+ * grupo, o primeiro vale para todos, e os outros dizem para quem são. Quando a saída é só daquele aluno, quem a
+ * diz é o aviso da ficha: também a de quem já tem mensalidade de um mês depois, a não ser num mês que já passou
+ * (`past`), em que o que resta é gerar e cancelar.
  */
 function stopChargingText(
   students: readonly ChargedStudent[],
@@ -244,17 +244,20 @@ function stopChargingText(
     texts.push(texts.length > 0 ? `Se o plano já tem último dia, ${correct}` : correct);
   }
   if (has("void")) {
-    const place = students.every((s) => s.endsOn !== null) ? inHistory : "na ficha";
     texts.push(
       texts.length > 0
         ? `Se o plano começa em ${formatCompetence(competence)} ou depois, use “Anular ligação”.`
-        : `use “Anular ligação” ${place}: encerrar o plano não tira o primeiro mês da conta.`,
+        : "use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
     );
   }
-  if (has("ahead")) {
-    const ahead = past ? "cancele a mensalidade dele depois de gerar." : "siga o aviso da ficha.";
-    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${ahead}` : ahead);
+  if (past && has("ahead")) {
+    const cancel = "cancele a mensalidade dele depois de gerar.";
+    texts.push(texts.length > 0 ? `Se ele já tem mensalidade de um mês depois, ${cancel}` : cancel);
   }
+  if (has("notice") || (!past && has("ahead")))
+    texts.push(
+      texts.length > 0 ? "Se a ficha disser outra coisa, siga a ficha." : "siga o aviso da ficha.",
+    );
   return texts.join(" ");
 }
 

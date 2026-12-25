@@ -17,6 +17,7 @@ import {
   isInvoiceFilter,
   isOverdue,
   lastDayOf,
+  type NearbyInvoice,
   previewGeneration,
 } from "@/lib/finance/domain";
 import {
@@ -117,8 +118,8 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
   });
 
   // Hoje é 05/12 e o vencimento padrão é dia 10: nada muda de data, a não ser quando o teste pede. Ninguém
-  // tem mensalidade de um mês depois.
-  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10, billedAhead: new Set<string>() };
+  // tem mensalidade do mês anterior nem de um depois.
+  const SETTINGS = { today: "2026-12-05", defaultDueDay: 10, nearby: [] as NearbyInvoice[] };
   const preview = (
     competence: string,
     candidates: GenerationCandidate[],
@@ -303,6 +304,18 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       return { ...link, endsOn };
     };
 
+    /** O que o cartão de janeiro diz de quem tem estas ligações e estas mensalidades por perto. */
+    const january = (
+      links: GenerationCandidate[],
+      nearby: [string, string, "open" | "cancelled"][],
+    ) =>
+      preview("2027-01-01", links, [], {
+        today,
+        nearby: nearby.map(([subscriptionId, competence, status]) => ({
+          ...{ subscriptionId, studentId: "a1", competence, status },
+        })),
+      }).onLeave[0]?.exit;
+
     it.each([
       ["plano antigo, aberto", { startsOn: "2026-10-01" }, "end"],
       ["começou no dia 1º deste mês", { startsOn: "2026-12-01" }, "void"],
@@ -310,7 +323,6 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       ["ainda vai começar", { startsOn: "2026-12-28" }, "void"],
       ["encerrado hoje: o mês do último dia é cobrado", { endsOn: today }, "correct"],
       ["com fim marcado para o mês que vem", { endsOn: "2027-01-15" }, "correct"],
-      ["encerrado no mês em que começou", { startsOn: "2026-12-01", endsOn: "2026-12-31" }, "void"],
     ] as const)("%s", (_name, over, exit) => {
       const link = away(over);
       const month = "2026-12-01";
@@ -323,10 +335,43 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
     });
 
     it("no cartão do mês que vem, o plano que começou neste já se encerra", () => {
-      const exit = (startsOn: string) =>
-        preview("2027-01-01", [away({ startsOn })], [], { today }).onLeave[0]?.exit;
+      const exit = (startsOn: string) => january([away({ startsOn })], []);
       expect(["2026-12-01", today, "2026-12-31"].map(exit)).toEqual(["end", "end", "end"]);
       expect(exit("2027-01-01")).toBe("void");
+    });
+
+    // O texto do cartão é de todos do grupo: o que só vale para um, quem diz é o aviso da ficha dele.
+    it("Anular em Planos anteriores, onde pode haver dois botões iguais: o aviso da ficha diz de qual", () => {
+      const link = away({ startsOn: "2026-12-01", endsOn: "2026-12-31" });
+      expect(preview("2026-12-01", [link], [], { today }).onLeave).toMatchObject([
+        { exit: "notice", endsOn: "2026-12-31" },
+      ]);
+    });
+
+    it("com a deste mês cancelada, a saída começa por ela, e não pelo mês do cartão", () => {
+      const link = away({ startsOn: "2026-10-01" });
+      expect(january([link], [["s1", "2026-12-01", "cancelled"]])).toBe("notice");
+      // Gerada de novo, ela vale: basta livrar o mês que vem.
+      expect(
+        january(
+          [link],
+          [
+            ["s1", "2026-12-01", "cancelled"],
+            ["s1", "2026-12-01", "open"],
+          ],
+        ),
+      ).toBe("end");
+      // Cancelada numa ligação que já foi anulada: não é deste plano.
+      expect(january([link], [["s0", "2026-12-01", "cancelled"]])).toBe("end");
+    });
+
+    it("troca marcada para mais adiante neste mês, que o plano antigo paga: a ficha anula o novo", () => {
+      const old = away({ subscriptionId: "old", startsOn: "2026-10-01", endsOn: "2026-12-27" });
+      const next = away({ subscriptionId: "new", startsOn: "2026-12-28" });
+      const billed: [string, string, "open"][] = [["old", "2026-12-01", "open"]];
+      expect(january([old, next], billed)).toBe("notice");
+      // Sem o antigo, é ele quem cobra este mês: encerra depois, como qualquer um.
+      expect(january([next], [["new", "2026-12-01", "open"]])).toBe("end");
     });
 
     it.each([
@@ -361,11 +406,14 @@ describe("previewGeneration espelha generate_invoices (uma por aluno e mês)", (
       ["a2", "inactive"],
       ["a3", "on_leave"],
     ] as const;
+    const later = (id: string, status: "paid" | "cancelled") => {
+      return { subscriptionId: id, studentId: id, competence: "2027-01-01", status };
+    };
     const result = preview(
       "2026-12-01",
       people.map(([id, studentStatus]) => c({ subscriptionId: id, studentId: id, studentStatus })),
       [],
-      { billedAhead: new Set(["a1", "a2"]) },
+      { nearby: [later("a1", "paid"), later("a2", "paid"), later("a3", "cancelled")] },
     );
     expect(result.left.map((s) => [s.id, s.exit])).toEqual([["a2", "ahead"]]);
     expect(result.onLeave.map((s) => [s.id, s.exit])).toEqual([

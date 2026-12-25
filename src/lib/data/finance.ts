@@ -446,6 +446,8 @@ export type StudentSubscription = {
    * alguma, o banco recusa anular (subscription_void_has_invoices).
    */
   billedCompetences: string[];
+  /** Competências com mensalidade cancelada desta ligação: só voltam em "Gerar de novo". */
+  cancelledCompetences: string[];
 };
 
 export type StudentPayment = {
@@ -488,11 +490,6 @@ export type StudentFinance = {
   pendingCents: number;
   /** Quanto disso já venceu. */
   overdueCents: number;
-  /**
-   * Aluno inativo, cancelado ou arquivado com assinatura aberta: a tela avisa e alguém decide
-   * encerrar (regra 9; nada se encerra sozinho).
-   */
-  inactiveWithOpenSubscription: boolean;
 };
 
 type SubscriptionDbRow = {
@@ -513,13 +510,15 @@ type SubscriptionDbRow = {
 
 /**
  * Linha do banco → assinatura (exportada para os testes). `names`: nome por conta (quem anulou);
- * `billed`: competências não canceladas por assinatura, em ordem.
+ * `billed` e `cancelled`: as competências das mensalidades não canceladas e das canceladas por
+ * assinatura, em ordem.
  */
 export function mapSubscriptionRow(
   r: SubscriptionDbRow,
   defaultDueDay: number,
   names: ReadonlyMap<string, string> = new Map(),
   billed: ReadonlyMap<string, string[]> = new Map(),
+  cancelled: ReadonlyMap<string, string[]> = new Map(),
 ): StudentSubscription {
   const plan = r.membership_plans;
   const discount = discountCents(plan.amount_cents, r.discount_kind, r.discount_value);
@@ -543,6 +542,7 @@ export function mapSubscriptionRow(
     voidReason: r.void_reason,
     voidedByName: r.voided_by ? (names.get(r.voided_by) ?? null) : null,
     billedCompetences: billed.get(r.id) ?? [],
+    cancelledCompetences: cancelled.get(r.id) ?? [],
   };
 }
 
@@ -570,7 +570,7 @@ export async function getStudentFinance(
   if (!student.data) return null;
   const { today, defaultDueDay } = settings;
 
-  const [subs, invoices, live] = await Promise.all([
+  const [subs, invoices, all] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
@@ -598,8 +598,8 @@ export async function getStudentFinance(
       .order("competence", { ascending: false })
       .order("id")
       .limit(STUDENT_INVOICES_LIMIT),
-    // Todas as não canceladas, em todas as páginas: os totais "A receber" e "Vencido" nunca saem
-    // cortados (revisão SEC, L1), e cada ligação sabe os meses que a impedem de ser anulada.
+    // Todas, em todas as páginas: os totais "A receber" e "Vencido" nunca saem cortados (revisão SEC,
+    // L1), e cada ligação sabe os meses que a impedem de ser anulada e os que não saem de novo sozinhos.
     fetchAllRows(
       (from, to) =>
         supabase
@@ -609,7 +609,6 @@ export async function getStudentFinance(
           })
           .eq("academy_id", academyId)
           .eq("student_id", studentId)
-          .neq("status", "cancelled")
           .order("competence")
           .order("id")
           .range(from, to),
@@ -644,24 +643,21 @@ export async function getStudentFinance(
   let pendingCents = 0;
   let overdueCents = 0;
   const billed = new Map<string, string[]>();
-  for (const i of live) {
+  const cancelled = new Map<string, string[]>();
+  for (const i of all) {
     const left = balanceCents(i.status, i.amount_cents, i.paid_cents);
     pendingCents += left;
     if (isOverdue(i.status, i.due_on, today)) overdueCents += left;
-    billed.set(i.subscription_id, [...(billed.get(i.subscription_id) ?? []), i.competence]);
+    const months = i.status === "cancelled" ? cancelled : billed;
+    months.set(i.subscription_id, [...(months.get(i.subscription_id) ?? []), i.competence]);
   }
 
   const subscriptions = subs.map((s) =>
-    mapSubscriptionRow(s as unknown as SubscriptionDbRow, defaultDueDay, names, billed),
+    mapSubscriptionRow(s as unknown as SubscriptionDbRow, defaultDueDay, names, billed, cancelled),
   );
   const isCurrent = (s: StudentSubscription) => s.endsOn === null && s.voidedAt === null;
   const current = subscriptions.find(isCurrent) ?? null;
   const history = subscriptions.filter((s) => !isCurrent(s));
-
-  const inactive =
-    student.data.archived_at !== null ||
-    student.data.status === "inactive" ||
-    student.data.status === "cancelled";
 
   return {
     today,
@@ -709,7 +705,6 @@ export async function getStudentFinance(
     })),
     pendingCents,
     overdueCents,
-    inactiveWithOpenSubscription: inactive && current !== null,
   };
 }
 
@@ -741,8 +736,9 @@ export type InvoiceGenerationPreview = GenerationPreview & { competence: string 
  * depois do dia combinado, quem já saiu e quem teve a do mês cancelada. Lê as tabelas pelo RLS e
  * aplica a mesma regra de generate_invoices (previewGeneration). É uma prévia: entre a leitura e o
  * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve. As que só
- * começam depois do mês também vêm: não cobram nele, mas mudam a saída que a ficha oferece. De quem não está
- * treinando vêm também as mensalidades dos meses depois deste, pelo mesmo motivo.
+ * começam depois do mês, e as que acabaram no mês anterior, também vêm: não cobram nele, mas mudam a saída que a
+ * ficha oferece (planSteps). De quem não está treinando vêm também as mensalidades do mês anterior e dos meses
+ * depois deste, pelo mesmo motivo.
  */
 export async function previewInvoiceGeneration(
   academyId: string,
@@ -750,7 +746,8 @@ export async function previewInvoiceGeneration(
 ): Promise<InvoiceGenerationPreview> {
   if (!isCompetence(competence)) throw new Error(PREVIEW_ERROR);
   const supabase = await createClient();
-  const [{ today, defaultDueDay }, subs, invoices, ahead] = await Promise.all([
+  const previous = addMonths(competence, -1);
+  const [{ today, defaultDueDay }, subs, invoices, nearby] = await Promise.all([
     getFinanceSettings(academyId),
     fetchAllRows(
       (from, to) =>
@@ -761,7 +758,7 @@ export async function previewInvoiceGeneration(
             { count: "exact" },
           )
           .eq("academy_id", academyId)
-          .or(`ends_on.is.null,ends_on.gte.${competence}`)
+          .or(`ends_on.is.null,ends_on.gte.${previous}`)
           .order("id")
           .range(from, to),
       PREVIEW_ERROR,
@@ -781,10 +778,12 @@ export async function previewInvoiceGeneration(
       (from, to) =>
         supabase
           .from("invoices")
-          .select("student_id, students!inner(status)", { count: "exact" })
+          .select("student_id, subscription_id, competence, status, students!inner(status)", {
+            count: "exact",
+          })
           .eq("academy_id", academyId)
-          .gt("competence", competence)
-          .neq("status", "cancelled")
+          .gte("competence", previous)
+          .neq("competence", competence)
           .in("students.status", AWAY_STATUSES)
           .order("id")
           .range(from, to),
@@ -813,7 +812,16 @@ export async function previewInvoiceGeneration(
       studentId: i.student_id,
       status: i.status,
     })),
-    { today, defaultDueDay, billedAhead: new Set(ahead.map((i) => i.student_id)) },
+    {
+      today,
+      defaultDueDay,
+      nearby: nearby.map((i) => ({
+        subscriptionId: i.subscription_id,
+        studentId: i.student_id,
+        competence: i.competence,
+        status: i.status,
+      })),
+    },
   );
   return { ...preview, competence };
 }
