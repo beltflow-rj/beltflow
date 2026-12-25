@@ -26,6 +26,8 @@ type Props = {
   endTime: string;
   /** Instante do servidor (ms) em que o retrato da chamada foi lido (ver RollCall). */
   renderedAt: number;
+  /** Última mudança da aula no banco, como o retrato a trouxe (ver RollCall). */
+  changedAt: string;
   status: SessionStatus;
   canEdit: boolean;
   canClose: boolean;

@@ -24,7 +24,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   "Salvando…".
 // - L (a trava do envio sozinho, D-S16-3): a marcação que sai sem ninguém tocar nunca troca o que
 //   outro aparelho gravou e a leitura já mostrava, nunca vai para uma chamada que a tela já sabe
-//   fechada ou cancelada, nunca é desfazer nem remover, e sai no máximo 5 vezes por toque.
+//   fechada ou cancelada, nem para a aula que foi cancelada e reaberta depois do toque, nunca é desfazer
+//   nem remover, e sai no máximo 5 vezes por toque.
 // - R (o envio sozinho acontece): no fim, com a rede boa, uma leitura basta para sair tudo o que a
 //   trava deixa.
 //
@@ -166,7 +167,9 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "sozinha:saiu": 100,
   "sozinha:depois-da-leitura": 10,
   "sozinha:a-trava-segurou": 100,
+  "sozinha:a-aula-mudou": 20,
   "antes-de-fechar:saiu": 10,
+  "outro-aparelho:cancela-e-reabre": 30,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -1010,6 +1013,47 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await w.apply({ t: "retryAll" });
     await answered(w);
     expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["absent", "present", "present"]);
+    await finish(w);
+  });
+
+  it("a falta que outra pessoa marcou, e só depois fechou a chamada, sem esta tela ver nada: Tentar todas também não a troca", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "present");
+    await lostTap(w, "C", "present");
+    await other(w, "A", "absent"); // de propósito
+    await w.apply({ t: "extClose" });
+    await w.apply({ t: "rerender" });
+    await w.apply({ t: "render" });
+    await w.apply({ t: "deliver" });
+    expect(rowOf(w, "A")).toMatchObject({ shown: "absent", failure: { system: "changed" } });
+    for (const key of ["B", "C"])
+      expect(rowOf(w, key)).toMatchObject({ shown: "absent", failure: { system: "closed" } });
+    await w.apply({ t: "retryAll" });
+    await answered(w);
+    // Antes: as três faltas eram iguais para a tela, e a de Ana virava Presente sem ninguém perguntar.
+    expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["absent", "present", "present"]);
+    await finish(w);
+  });
+
+  it("a aula foi cancelada e reaberta em outro aparelho sem esta tela ver: a marcação de antes não entra sozinha, e um toque a manda", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "absent");
+    await w.apply({ t: "extRedo" });
+    const before = records(w);
+    await readNow(w);
+    // Antes: as duas eram gravadas na aula reaberta.
+    expect(records(w)).toBe(before);
+    expect(rowOf(w, "A")).toMatchObject({ shown: null, failure: { system: "reopened" } });
+    // Recarregar também não as solta.
+    await w.apply({ t: "reload", s: 1 });
+    await w.apply({ t: "readBack" });
+    expect(records(w)).toBe(before);
+    expect(w.db.size).toBe(0);
+    await w.apply({ t: "retryAll" });
+    await answered(w);
+    expect([dbOf(w, "A"), dbOf(w, "B")]).toEqual(["present", "absent"]);
     await finish(w);
   });
 

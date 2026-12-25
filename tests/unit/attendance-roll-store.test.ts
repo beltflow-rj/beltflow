@@ -109,16 +109,19 @@ function openRoll(
     snapshot?: RollGroupsInput;
     renderedAt?: number;
     closed?: boolean;
+    changedAt?: string;
   } = {},
 ) {
-  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, closed } = opts;
-  const initial = initRollState(snapshot, { renderedAt, closed });
+  const { sessionId = SESSION, slug, userId, snapshot = groups, renderedAt = T0, ...info } = opts;
+  const { closed, changedAt } = info;
+  const initial = initRollState(snapshot, { renderedAt, closed, changedAt });
   store.open(sessionId, {
     label: label(sessionId, slug, userId),
     initial,
     groups: snapshot,
     renderedAt,
     closed,
+    changedAt,
     send,
   });
   return initial;
@@ -1291,6 +1294,31 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
       expect(rollSync(after.getState(SESSION)!)).toEqual({ pending: 0, failed: 1, unsure: 1 });
       expect(stored(storage)).toHaveLength(1);
     }
+  });
+
+  it("a aula foi cancelada e reaberta: a marcação guardada antes não sai com a página nova", async () => {
+    const storage = new MemoryStorage();
+    const before = page(storage);
+    openRoll(before, fakeServer().send, { changedAt: "antes" });
+    tap(before, ana, "present");
+    expect(stored(storage)[0]!.tap).toMatchObject({ changedAt: "antes" });
+    const after = page(storage);
+    const server = fakeServer();
+    openRoll(after, server.send, { renderedAt: T0 + 60_000, changedAt: "depois" });
+    await tick();
+    expect(server.calls).toEqual([]);
+    expect(rowOf(after, ana)).toMatchObject({ sync: "failed", failure: { system: "reopened" } });
+    // O toque de agora é sobre a aula de agora: se falhar, a marcação volta a sair sozinha.
+    const mark = retryEntry(rowOf(after, ana))!;
+    const request = after.nextRequest();
+    after.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    after.send(SESSION, [{ ...mark, request }]);
+    expect(stored(storage)[0]!.tap).toMatchObject({ changedAt: "depois" });
+    await tick();
+    server.calls[0]!.drop();
+    await tick();
+    after.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 70_000, clock: {} });
+    expect(after.resend(SESSION)).toBe(1);
   });
 
   it("depois de recarregar, o leitor de tela ouve só o que ficou esperando a pessoa", () => {

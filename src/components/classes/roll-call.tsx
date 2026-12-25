@@ -133,6 +133,8 @@ export type RollCallProps = {
    * com gravação confirmada depois dele fica com o que ela sabe (o retrato é mais velho).
    */
   renderedAt: number;
+  /** Última mudança da aula no banco (SessionRoll: changedAt): a marcação de antes dela não sai sozinha. */
+  changedAt: string;
   /** Status da aula no último retrato do banco (cancelada: lista simples, sem contagens). */
   status: SessionStatus;
   /** Registrar e corrigir marcações, incluir e remover avulso (canEditSession). */
@@ -203,6 +205,7 @@ export function RollCall({
   endsAt,
   endTime,
   renderedAt,
+  changedAt,
   status,
   canEdit,
   canClose,
@@ -231,7 +234,7 @@ export function RollCall({
   const canSend = canEdit && !readOnly;
   const cancelled = status === "cancelled";
   const closed = status === "closed";
-  const page = { renderedAt, cancelled, closed, canSend };
+  const page = { renderedAt, cancelled, closed, canSend, changedAt };
   // O que a tela mostra antes de a chamada entrar na memória da aba (servidor e hidratação).
   const [initial] = useState(() => initRollState(groups, page));
   const state = useSyncExternalStore(
@@ -291,8 +294,8 @@ export function RollCall({
   useLayoutEffect(() => {
     if (seenGroups.current === groups) return;
     seenGroups.current = groups;
-    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed, canSend });
-  }, [groups, renderedAt, cancelled, closed, canSend, dispatch]);
+    dispatch({ type: "rebase", groups, renderedAt, cancelled, closed, canSend, changedAt });
+  }, [groups, renderedAt, cancelled, closed, canSend, changedAt, dispatch]);
 
   // O controle usado saiu da tela ("Tentar de novo", "Tentar todas", "Marcar todos presentes"):
   // o foco vai para o lugar certo na mesma renderização, e não para o começo da página (quem usa
@@ -412,16 +415,16 @@ export function RollCall({
           router.refresh();
           return "refreshing";
         }
-        const { groups: fresh, renderedAt: readAt, clock } = snapshot;
         keepFocus();
         dispatch({
           type: "rebase",
-          groups: fresh,
-          renderedAt: readAt,
+          groups: snapshot.groups,
+          renderedAt: snapshot.renderedAt,
           cancelled: snapshot.status === "cancelled",
           closed: snapshot.status === "closed",
           canSend: live.current.canSend,
-          clock,
+          changedAt: snapshot.changedAt,
+          clock: snapshot.clock,
         });
         setRetryingAll((now) => (now === "unreachable" ? "idle" : now));
         return "shown";

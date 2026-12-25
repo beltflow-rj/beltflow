@@ -294,6 +294,7 @@ describe("fetchRollSnapshot", () => {
     userId: "u",
     renderedAt: 2_000,
     status: "open",
+    changedAt: "2026-12-22T21:55:00.000000+00:00",
     groups: groupsWith("absent"),
   };
   const answer = (body: unknown, status = 200) => {

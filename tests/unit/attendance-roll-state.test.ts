@@ -1774,12 +1774,16 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
   const ana = student("Ana");
   const bia = student("Bia");
   const davi = student("Davi", null, { studentStatus: "on_leave" });
-  type Marks = Partial<Record<string, AttendanceStatus>>;
+  /** "closing": a falta que nasceu do fechamento. */
+  type Marks = Partial<Record<string, AttendanceStatus | "closing">>;
   /** O retrato com as marcações dadas (por nome); os outros, sem marcação. */
   const groups = (marks: Marks = {}) => {
-    const at = (s: RollStudent) => {
+    const at = (s: RollStudent): RollStudent => {
       const status = marks[s.fullName];
-      return { ...s, mark: status ? { status, dropIn: false } : null };
+      if (!status) return { ...s, mark: null };
+      return status === "closing"
+        ? { ...s, mark: { status: "absent", dropIn: false, fromClosing: true } }
+        : { ...s, mark: { status, dropIn: false } };
     };
     return { main: [at(ana), at(bia)], onLeave: [at(davi)], dropIns: [], others: [] };
   };
@@ -1908,7 +1912,10 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
   });
 
   it("chamada fechada: nada sai sozinho, e a falta que nasceu do fechamento não conta como mudança de outra pessoa", () => {
-    const s = run(parked(ana, "present"), read({ Ana: "absent", Bia: "absent" }, { closed: true }));
+    const s = run(
+      parked(ana, "present"),
+      read({ Ana: "closing", Bia: "closing" }, { closed: true }),
+    );
     expect(row(s, ana)).toMatchObject({ shown: "absent", failure: { system: "closed" } });
     expect(names(s)).toEqual([]);
     expect(reason(s, ana)).toBe(
@@ -1921,23 +1928,55 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
     expect(names(same)).toEqual([]);
   });
 
-  it("a falta não é do fechamento: já estava lá com a chamada aberta, é de um afastado, ou o aluno tinha marcação", () => {
+  it("a falta que outra pessoa marcou antes de fechar não é a do fechamento, mesmo que esta tela nunca a tenha visto: Tentar todas não a troca", () => {
     const system = (state: RollState, s: RollStudent) => row(state, s).failure!.system;
-    const seen = run(
+    const both = run(
       parked(ana, "present"),
-      read({ Ana: "absent" }),
-      read({ Ana: "absent" }, { closed: true }),
+      { type: "request", request: 2, entries: [{ studentId: bia.studentId, status: "present" }] },
+      {
+        type: "resolve",
+        entries: [{ ...entry(bia, "present", 2), seq: 41, tap: tapped() }],
+        result: fail(NETWORK_ERROR),
+      },
     );
-    expect(system(seen, ana)).toBe("changed");
-    const onLeave = run(parked(davi, "present"), read({ Davi: "absent" }, { closed: true }));
-    expect(system(onLeave, davi)).toBe("changed");
-    const marked = parked(ana, "excused", tapped({ before: "present" }), {
-      marks: { Ana: "present" },
-    });
-    expect(system(run(marked, read({ Ana: "absent" }, { closed: true })), ana)).toBe("changed");
+    // Antes: as duas passavam pela do fechamento, e um toque trocava também a que ela marcou.
+    const closed = run(both, read({ Ana: "absent", Bia: "closing" }, { closed: true }));
+    expect(system(closed, ana)).toBe("changed");
+    expect(system(closed, bia)).toBe("closed");
+    expect(retryEntries(closed)).toEqual([{ studentId: bia.studentId, status: "present" }]);
+    // Numa segunda leitura, igual; e a do fechamento que alguém trocou depois não é mais dele.
+    const later = run(closed, read({ Ana: "absent", Bia: "excused" }, { closed: true }));
+    expect([system(later, ana), system(later, bia)]).toEqual(["changed", "changed"]);
     // Desfeita antes de fechar: o aluno estava sem marcação, e a falta é do fechamento.
     const undone = parked(ana, null, tapped({ before: "present" }), { marks: { Ana: "present" } });
-    expect(system(run(undone, read({ Ana: "absent" }, { closed: true })), ana)).toBe("closed");
+    expect(system(run(undone, read({ Ana: "closing" }, { closed: true })), ana)).toBe("closed");
+  });
+
+  it("a aula cancelada e reaberta sem esta tela ver: a marcação de antes não sai sozinha, e um toque a manda", () => {
+    const before = { changedAt: "2027-02-19T21:50:00.000001+00:00" };
+    const after = { changedAt: "2027-02-19T22:05:00.000002+00:00" };
+    const failed = parked(ana, "present", tapped(before));
+    expect(names(run(failed, read({}, before)))).toEqual(["Ana"]);
+    const s = run(failed, read({}, after));
+    expect(row(s, ana).failure!.system).toBe("reopened");
+    expect(names(s)).toEqual([]);
+    expect(rowsToResend(s, true)).toEqual([]);
+    expect(reason(s, ana)).toBe(
+      "A aula mudou no sistema depois do seu toque. Se a marcação ainda vale, tente de novo.",
+    );
+    expect(mainSaveCounts(s)).toMatchObject({ failed: 1, alone: 0 });
+    // Um toque só, também por "Tentar todas", com um seq novo: é uma decisão sobre a aula de agora.
+    expect(retryEntries(s)).toEqual([{ studentId: ana.studentId, status: "present" }]);
+    // Outra pessoa também marcou o aluno, ou a chamada foi fechada: é isso que a tela diz.
+    expect(row(run(failed, read({ Ana: "excused" }, after)), ana).failure!.system).toBe("changed");
+    const closed = run(failed, read({ Ana: "closing" }, { ...after, closed: true }));
+    expect(row(closed, ana).failure!.system).toBe("closed");
+    const onLeave = parked(davi, "present", tapped(before));
+    expect(row(run(onLeave, read({}, { ...after, closed: true })), davi).failure!.system).toBe(
+      "same",
+    );
+    // Marcação guardada por uma versão que não sabia da aula: continua saindo sozinha.
+    expect(names(run(parked(ana, "present"), read({}, after)))).toEqual(["Ana"]);
   });
 
   it("não saem sozinhas: a recusada, a de desfazer ou remover, a sem o toque guardado e a de aula cancelada", () => {

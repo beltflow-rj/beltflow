@@ -66,7 +66,8 @@ export { NETWORK_ERROR };
 //   Falta ou Justificada, é de chamada aberta e de um aluno que a leitura mostra como no toque
 //   (rowsToResend). O banco guarda quem chegou por último: sem a trava, uma Falta das 19h05 apagaria
 //   sozinha o Presente que outra pessoa marcou às 19h20. O aluno que mudou mostra o que está no
-//   sistema e pergunta (`failure.system`), e só um toque troca;
+//   sistema e pergunta (`failure.system`), e só um toque troca. A aula que mudou sem a tela ver
+//   (cancelada e reaberta) também espera um toque: a marcação era da aula de antes (`tap.changedAt`);
 // - o envio sozinho sai depois de cada leitura que dá certo (ela prova que há internet e sessão), até
 //   ROLL_RESEND_MAX vezes por toque e até QUEUE_MAX_AGE_MS depois dele. Ler bem e falhar ao gravar
 //   tantas vezes não é falta de sinal: daí em diante, a marcação espera a pessoa;
@@ -93,6 +94,8 @@ export type RollRow = {
   dropIn: boolean;
   /** O que o banco tem, até onde a tela sabe (última resposta de sucesso aplicada). */
   saved: AttendanceStatus | null;
+  /** `saved` é a falta que nasceu de "Fechar chamada", e não de um toque (RollMark). */
+  fromClosing: boolean;
   /** O que a tela mostra: a última escolha (otimista). */
   shown: AttendanceStatus | null;
   /** Última requisição que mexeu na linha (0 = nenhuma). */
@@ -126,9 +129,11 @@ export type RollRow = {
  * - "same": ninguém mudou. O banco tem o que tinha no toque, a própria marcação, ou uma mais velha
  *   desta aba que acabou chegando;
  * - "changed": outra pessoa mudou o aluno;
- * - "closed": a chamada foi fechada, e a falta nasceu do fechamento.
+ * - "closed": a chamada foi fechada, e a falta nasceu do fechamento;
+ * - "reopened": o aluno está como no toque, mas a aula mudou depois dele sem esta tela ver. Foi
+ *   cancelada e reaberta, ou trocaram o professor: o banco não diz qual.
  */
-export type SystemView = "same" | "changed" | "closed";
+export type SystemView = "same" | "changed" | "closed" | "reopened";
 
 /** Marcação que não foi salva: o motivo e o que "Tentar de novo" manda de novo. */
 export type RollFailure = {
@@ -182,6 +187,8 @@ export type RollState = {
   closed: boolean;
   /** Esta tela pode gravar nesta chamada (papel, prazo do professor e academia ativa). */
   canSend: boolean;
+  /** A última mudança da aula que a tela conhece (SessionRoll: changedAt). */
+  changedAt?: string;
   /** O servidor negou a última leitura: a sessão acabou ou é de outra conta, e nada sai sozinho. */
   signedOut: boolean;
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
@@ -252,8 +259,9 @@ export type RollEvent =
    * `renderedAt` (instante do servidor em que o retrato foi feito), uma linha com gravação
    * confirmada depois dele fica com o que ela sabe; sem ele, o retrato manda. `cancelled`: a aula
    * está cancelada no retrato (nenhuma falha fica). `closed`: a chamada está fechada nele. `canSend`:
-   * a tela pode gravar (ausente: pode). `clock`: o maior seq desta aba que o banco já tinha aplicado
-   * em cada aluno antes da leitura, quando ela trouxe (systemView).
+   * a tela pode gravar (ausente: pode). `changedAt`: a última mudança da aula. `clock`: o maior seq
+   * desta aba que o banco já tinha aplicado em cada aluno antes da leitura, quando ela trouxe
+   * (systemView).
    */
   | ({ type: "rebase"; groups: RollGroupsInput } & SnapshotInfo)
   /**
@@ -280,6 +288,7 @@ type SnapshotInfo = {
   cancelled?: boolean;
   closed?: boolean;
   canSend?: boolean;
+  changedAt?: string;
   clock?: Readonly<Record<string, number>>;
 };
 
@@ -332,6 +341,7 @@ function toRow(student: RollStudent, group: RollGroupName): RollRow {
     group,
     dropIn: student.mark?.dropIn ?? group === "dropIns",
     saved: status,
+    fromClosing: student.mark?.fromClosing ?? false,
     shown: status,
     latest: 0,
     confirmed: 0,
@@ -390,6 +400,7 @@ export function initRollState(
     cancelled: snapshot.cancelled ?? false,
     closed: snapshot.closed ?? false,
     canSend: snapshot.canSend ?? true,
+    changedAt: snapshot.changedAt,
     signedOut: false,
     savedVersion: 0,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
@@ -434,6 +445,7 @@ function addDropIn(state: RollState, id: number, student: DropInCandidate): Roll
     group: "dropIns",
     dropIn: true,
     saved: null,
+    fromClosing: false,
     shown: "present",
     latest: id,
     // Toda requisição anterior deste aluno já terminou, foi recusada ou foi superada pela remoção
@@ -568,7 +580,13 @@ function confirm(row: RollRow, entry: OutboxEntry, at: number | undefined, stale
   // Gravação mais velha que o retrato mais novo: o banco tem o que o retrato mostra (a linha já
   // tem esse `saved`); só fica registrado que esta requisição terminou bem.
   if (stale) return { ...row, confirmed: entry.request };
-  return { ...row, saved: entry.status, confirmed: entry.request, confirmedAt: at ?? 0 };
+  return {
+    ...row,
+    saved: entry.status,
+    fromClosing: false,
+    confirmed: entry.request,
+    confirmedAt: at ?? 0,
+  };
 }
 
 /**
@@ -649,7 +667,14 @@ function failureOf(entry: OutboxEntry, message: string, code?: string): RollFail
 
 /** Aula cancelada: o banco não tem nem aceita marcação nela, então nada ficou sem salvar. */
 function cancelledRow(row: RollRow): RollRow {
-  return { ...row, shown: row.saved, sync: "idle", failure: null, unsureAfter: null, unsureReq: 0 };
+  return {
+    ...row,
+    shown: row.saved,
+    sync: "idle",
+    failure: null,
+    unsureAfter: null,
+    unsureReq: 0,
+  };
 }
 
 function resolve(
@@ -724,6 +749,7 @@ function resolve(
         const failed: RollRow = {
           ...doubted,
           saved,
+          fromClosing: saved !== null && row.fromClosing,
           shown: saved,
           sync: "failed",
           failure: failureOf(entry, result.error, result.code),
@@ -804,27 +830,29 @@ function olderMayArrive({ failure, studentId }: RollRow, clock: SnapshotInfo["cl
  * relógio da aba (`clock`), a conta é exata: depois da última marcação desta aba que o banco aplicou,
  * só outra pessoa mudaria o aluno; se nenhuma das que ficaram sem resposta foi aplicada, vale o que
  * havia no toque. Não dá para dizer (undefined) sem o toque guardado, nem sem o relógio quando uma
- * mais velha desta aba pode ter chegado. A falta do fechamento só nasce em quem está na lista
- * principal sem marcação; a que a tela já via com a chamada aberta é de outra pessoa.
+ * mais velha desta aba pode ter chegado. A falta do fechamento vem dita pelo banco (`fromClosing`): a
+ * que outra pessoa marcou antes de fechar é igual na tela, e conta como mudança dela.
  */
 function systemView(
   row: RollRow,
-  read: Pick<RollRow, "saved" | "group">,
-  { closed, clock }: Pick<Situation, "closed"> & Pick<SnapshotInfo, "clock">,
+  read: Pick<RollRow, "saved" | "fromClosing">,
+  {
+    closed,
+    changedAt,
+    clock,
+  }: Pick<RollState, "closed" | "changedAt"> & Pick<SnapshotInfo, "clock">,
 ): SystemView | undefined {
   const { failure, studentId } = row;
   if (!failure?.tap) return undefined;
-  const { before, mine } = failure.tap;
-  if (read.saved === failure.status) return "same";
+  const { before, mine, changedAt: known = changedAt } = failure.tap;
+  // Fechar também muda a aula, e isso a chamada já diz de outro jeito.
+  const same = closed || known === changedAt ? "same" : "reopened";
+  if (read.saved === failure.status) return same;
   const older = mine.map((mark) => mark.status);
   if (!clock && mine.length > 0 && [before, ...older].includes(read.saved)) return undefined;
   const arrived = clock && [...mine, failure].find((mark) => mark.seq === clock[studentId]);
-  if (read.saved === (arrived ? arrived.status : before)) return "same";
-  const wasUnmarked = [before, failure.status, ...older].includes(null);
-  const seenOpen = failure.system === "changed" && row.saved === "absent";
-  return closed && read.saved === "absent" && read.group === "main" && wasUnmarked && !seenOpen
-    ? "closed"
-    : "changed";
+  if (read.saved === (arrived ? arrived.status : before)) return same;
+  return read.fromClosing ? "closed" : "changed";
 }
 
 /**
@@ -853,7 +881,7 @@ function carry(
   rows: Record<string, RollRow>,
   order: Record<RollGroupName, string[]>,
   row: RollRow,
-  snapshot: Situation & Pick<SnapshotInfo, "renderedAt" | "clock">,
+  snapshot: Situation & Pick<SnapshotInfo, "renderedAt" | "changedAt" | "clock">,
 ): void {
   const id = row.studentId;
   const base = rows[id];
@@ -871,7 +899,7 @@ function carry(
   const fresher = confirmedAfter(row, renderedAt);
   const wanted = row.failure?.status ?? null;
   /** A falha, com o que esta leitura diz do aluno. */
-  const viewed = (read: Pick<RollRow, "saved" | "group">): RollFailure | null =>
+  const viewed = (read: Pick<RollRow, "saved" | "fromClosing">): RollFailure | null =>
     row.failure && settled
       ? { ...row.failure, system: systemView(row, read, snapshot) }
       : row.failure;
@@ -888,17 +916,23 @@ function carry(
     // esta marcação" numa recusa, e a tela mostraria "Salvo" sem nada no banco.
     const known =
       settled && !fresher
-        ? { ...row, saved: null, ...(row.sync === "pending" ? {} : { shown: null }) }
+        ? {
+            ...row,
+            saved: null,
+            fromClosing: false,
+            ...(row.sync === "pending" ? {} : { shown: null }),
+          }
         : row;
     const failure = viewed(known);
     rows[id] = settled ? { ...known, failure, unsureAfter: null, unsureReq: 0 } : known;
     order[row.group] = insertByName(order[row.group], rows, id);
     return;
   }
-  const saved = fresher ? row.saved : base.saved;
+  const { saved, fromClosing } = fresher ? row : base;
   const kept = {
     ...requests,
     saved,
+    fromClosing,
     shown: saved,
     unsureAfter: settled ? null : row.unsureAfter,
     unsureReq: settled ? 0 : row.unsureReq,
@@ -908,7 +942,7 @@ function carry(
       rows[id] = { ...base, ...kept, shown: row.shown, sync: "pending" };
       return;
     case "failed": {
-      const failure = viewed({ saved, group: base.group });
+      const failure = viewed(kept);
       const again = failure && goesAlone(snapshot, failure) && olderMayArrive(row, clock);
       rows[id] =
         settled && saved === wanted && !again
@@ -961,7 +995,14 @@ function withoutRemoved(
 function rebase(
   state: RollState,
   snapshot: RollGroupsInput,
-  { renderedAt, cancelled = false, closed = false, canSend = true, clock }: SnapshotInfo,
+  {
+    renderedAt,
+    cancelled = false,
+    closed = false,
+    canSend = true,
+    changedAt = state.changedAt,
+    clock,
+  }: SnapshotInfo,
 ): RollState {
   const older = renderedAt !== undefined && renderedAt < state.snapshotAt;
   if (older && cancelled === state.cancelled && closed === state.closed) return state;
@@ -971,7 +1012,15 @@ function rebase(
   const order = { ...fresh.order };
   const changed: string[] = [];
   for (const row of Object.values(state.rows)) {
-    carry(rows, order, row, { renderedAt, cancelled, closed, canSend, signedOut: false, clock });
+    carry(rows, order, row, {
+      renderedAt,
+      cancelled,
+      closed,
+      canSend,
+      changedAt,
+      signedOut: false,
+      clock,
+    });
     const now = rows[row.studentId];
     if (now?.failure?.system === "changed" && row.failure?.system !== "changed") {
       changed.push(now.fullName);
@@ -985,6 +1034,7 @@ function rebase(
     cancelled,
     closed,
     canSend,
+    changedAt,
     signedOut: false,
     unannounced:
       changed.length > 0
@@ -1503,17 +1553,17 @@ export function retryAllRows(state: RollState): RollRow[] {
  * A marcação que "Tentar de novo" manda: a mesma que não foi salva, com o mesmo seq da aba (se a
  * primeira chegou ao banco, a segunda não muda nada; e nunca passa por cima de uma mais nova).
  * Leva um seq novo quando a pessoa decide sobre o que está no banco agora, e não sobre o de antes:
- * trocar a marcação que outra pessoa fez ou a falta do fechamento, e desfazer a de quem está na
- * lista. Com o mesmo seq, se a primeira tivesse chegado, o banco ignoraria o pedido e a tela diria
- * que deu certo.
+ * trocar a marcação que outra pessoa fez ou a falta do fechamento, marcar na aula que mudou depois do
+ * toque, e desfazer a de quem está na lista. Com o mesmo seq, se a primeira tivesse chegado, o banco
+ * ignoraria o pedido e a tela diria que deu certo.
  */
 export function retryEntry(row: RollRow): MarkEntry | null {
   const { failure, studentId } = row;
   if (!failure) return null;
   const { status, seq, system } = failure;
   const undo = status === null && row.group !== "dropIns";
-  const replaces = system === "changed" || system === "closed";
-  return seq !== undefined && !undo && !replaces
+  const decidesNow = system !== undefined && system !== "same";
+  return seq !== undefined && !undo && !decidesNow
     ? { studentId, status, seq }
     : { studentId, status };
 }
@@ -1582,6 +1632,9 @@ const CHANGED_MEANWHILE =
 /** A falta é do fechamento: vale para uma linha e para o aviso acima da lista. */
 const CLOSED_BEFORE =
   "A chamada foi fechada antes, e quem estava sem marcação levou falta. Para trocar, tente de novo.";
+/** A aula mudou depois do toque: também vale para os dois. */
+const REOPENED =
+  "A aula mudou no sistema depois do seu toque. Se a marcação ainda vale, tente de novo.";
 /** Nada a tocar: a marcação sai sozinha (goesAlone). */
 const WAITING_SIGNAL =
   "Sem resposta do servidor. Deixe esta tela aberta: o envio recomeça sozinho quando o sinal voltar.";
@@ -1594,6 +1647,7 @@ export function failureReason(situation: Situation, failure: RollFailure): strin
   if (system === "changed") return unsure ? CHANGED_WHILE_OFFLINE : CHANGED_MEANWHILE;
   if (system === "closed") return CLOSED_BEFORE;
   if (unsure && situation.signedOut) return SIGNED_OUT;
+  if (unsure && system === "reopened") return REOPENED;
   return goesAlone(situation, failure) ? WAITING_SIGNAL : message;
 }
 
@@ -1630,7 +1684,7 @@ export function failureSummary(state: RollState): {
   const unsure = failures.filter((failure) => failure.unsure).length;
   return {
     count: failures.length,
-    retriable: retryAllRows(state).length,
+    retriable: rest.length,
     changed: failures.length - rest.length,
     text: unsavedText(failures.length - unsure, unsure),
     sharedMessage: reasons.size === 1 && only ? only : null,

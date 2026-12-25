@@ -38,7 +38,8 @@
 // - relógio falso (vi.useFakeTimers) para o corte de 20 s de cada requisição. O corte não alcança o
 //   servidor: a que já tinha saído inteira do navegador chega (antes de qualquer pedido mais novo) e
 //   é processada, sem resposta para ninguém, como a de uma página que recarregou; a outra se perdeu;
-// - outro aparelho (marca, arquiva, fecha a chamada) e o fim do prazo de 48 h do professor;
+// - outro aparelho (marca, arquiva, fecha a chamada, cancela e reabre a aula) e o fim do prazo de 48 h
+//   do professor;
 // - o envio sozinho (a marcação guardada que sai de novo sem ninguém tocar): o mundo sabe qual envio
 //   foi assim e com qual leitura, e confere no banco que ele não trocou o que a leitura já mostrava.
 //
@@ -143,6 +144,7 @@ export type Act =
   | { t: "other"; i: number; s: number }
   | { t: "archive"; i: number }
   | { t: "extClose" }
+  | { t: "extRedo" }
   | { t: "expire" }
   | { t: "reload"; s: number };
 
@@ -243,6 +245,8 @@ export type Snap = {
   groups: RollGroupsInput;
   cancelled: boolean;
   closed: boolean;
+  /** Última mudança da aula (class_sessions.updated_at): fechar, cancelar e reabrir. */
+  changedAt: string;
   props: Props;
   /** Alunos com requisição que ainda podia gravar quando o retrato foi feito. */
   alive: string[];
@@ -323,7 +327,15 @@ type Mount = { id: number; props: Props; lockedBy: number | null; changed: boole
 /** A leitura da tela aberta que está no ar: o que o servidor leu e quantos envios a tela já tinha feito. */
 type Reading = { snap: Snap; clock: Record<string, number> | undefined; sends: number };
 
-type Write = { by: "record" | "close" | "other"; callId: number; clock: number };
+type Write = {
+  by: "record" | "close" | "other";
+  callId: number;
+  clock: number;
+  /** A aba que mandou a marcação (SentMark). */
+  tabId?: string;
+  /** A falta que nasceu do fechamento feito em outro aparelho. */
+  closing?: true;
+};
 
 // ---------------------------------------------------------------- utilidades
 
@@ -350,7 +362,7 @@ const short = (s: AttendanceStatus | null | undefined) =>
 export class World {
   readonly cfg: ModelConfig;
   clock = 1_000;
-  db = new Map<string, { status: AttendanceStatus; dropIn: boolean }>();
+  db = new Map<string, { status: AttendanceStatus; dropIn: boolean; fromClosing?: boolean }>();
   lastWrite = new Map<string, Write>();
   /** Gravações de marcação feitas por esta aba, na ordem do banco. */
   commits: {
@@ -359,12 +371,15 @@ export class World {
     status: AttendanceStatus | null;
     clock: number;
     seq: number;
+    tabId: string;
     /** De outra conta que usou a aba: para a página atual, é como outro aparelho. */
     foreign: boolean;
   }[] = [];
   /** Relógio da aba no banco (attendance_mark_clock): último seq e a conta, por aluno e aba. */
   markClock = new Map<string, { seq: number; by: string }>();
   sessionStatus: "open" | "closed" | "cancelled" = "open";
+  /** Quantas vezes a aula mudou no banco (class_sessions.updated_at). */
+  sessionVersion = 0;
   windowExpired = false;
   /** Quantos ms do relógio falso já passaram. */
   ms = 0;
@@ -389,6 +404,7 @@ export class World {
   /** Como estava a aula no último retrato que a chamada aplicou (o que ela sabe). */
   clientCancelled = false;
   clientClosed = false;
+  clientChangedAt = "";
   /** Enquanto a chamada manda sozinha: o instante da leitura em que ela se baseou. */
   aloneAt: number | null = null;
   /** A última marcação de cada aluno que saiu sozinha, e quantas vezes. Um toque nele a tira daqui. */
@@ -397,6 +413,8 @@ export class World {
   tapSaw = new Map<string, AttendanceStatus | null>();
   /** Até que instante do banco a tela sabia do aluno no último toque. */
   tapAsOf = new Map<string, number>();
+  /** A última mudança da aula que a tela conhecia no último toque em cada aluno. */
+  tapChangedAt = new Map<string, string>();
   reading: Reading | null = null;
   /** Quantos envios esta tela já pôs na fila (RollCall: sends). */
   sends = 0;
@@ -509,6 +527,7 @@ export class World {
         student: input(this.student(id)),
         status: m.status,
         dropIn: m.dropIn,
+        fromClosing: m.fromClosing,
       })),
     });
     const cancelled = this.sessionStatus === "cancelled";
@@ -525,6 +544,7 @@ export class World {
       },
       cancelled,
       closed: this.sessionStatus === "closed",
+      changedAt: String(this.sessionVersion),
       props: {
         canEdit,
         canClose: canEdit && this.sessionStatus === "open",
@@ -569,34 +589,47 @@ export class World {
   }
 
   /**
-   * A leitura volta: a tela a aplica, atualiza a página (outro status) ou a joga fora (RollCall).
-   * `closing`: quem leu foi "Fechar chamada".
+   * A leitura volta: a tela a aplica, atualiza a página (outro status) ou a joga fora (RollCall). Só a
+   * aplicada vale para o que vem depois dela.
    */
-  applyReading({ snap, clock, sends }: Reading, closing = false) {
-    const m = this.mount;
+  applyReading({ snap, clock, sends }: Reading): boolean {
     const st = this.state();
-    if (!m || !st || !this.canRead() || sends !== this.sends || snap.renderedAt <= st.snapshotAt) {
+    if (!st || !this.canRead() || sends !== this.sends || snap.renderedAt <= st.snapshotAt) {
       this.count("leitura:jogada-fora");
-      return;
+      return false;
     }
     if (snap.cancelled !== this.clientCancelled || snap.closed !== this.clientClosed) {
       this.count("leitura:outro-status");
       this.enqueue({ page: { id: ++this.seq.page, kind: "refresh", snap: null } });
-      return;
+      return false;
     }
     this.count("leitura:aplicada");
     this.applyRebase(snap, { clock });
-    // Depois da leitura que vale, sai o que ficou parado (RollCall: parked).
-    this.aloneAt = snap.renderedAt;
-    if (closing) this.sendBeforeClosing();
-    else if (this.store.resend(SESSION) > 0) {
-      m.changed = true;
+    return true;
+  }
+
+  /** A leitura da tela aberta volta. Depois da que vale, sai o que ficou parado (RollCall: parked). */
+  screenReadBack(reading: Reading) {
+    if (!this.applyReading(reading)) return;
+    this.aloneAt = reading.snap.renderedAt;
+    if (this.store.resend(SESSION) > 0) {
+      this.mount!.changed = true;
       this.sends += 1;
       this.count("sozinha:depois-da-leitura");
     }
     this.aloneAt = null;
-    for (const row of failedRows(this.state()!))
+    for (const row of failedRows(this.state()!)) {
       if (this.heldByLock({ studentId: row.studentId })) this.count("sozinha:a-trava-segurou");
+      if (row.failure?.system === "reopened") this.count("sozinha:a-aula-mudou");
+    }
+  }
+
+  /** Um botão lê o banco antes de mandar (RollCall: readNow). Com algo a caminho, ele espera. */
+  readForButton(): boolean {
+    this.reading = null;
+    const reading = this.startReading();
+    this.reading = null;
+    return reading !== null && this.applyReading(reading);
   }
 
   /**
@@ -878,6 +911,7 @@ export class World {
         by: foreign ? "other" : "record",
         callId: call.id,
         clock: commit,
+        tabId: m.tabId,
       });
       if (foreign) this.externalAt.set(m.studentId, commit);
       this.commits.push({
@@ -886,6 +920,7 @@ export class World {
         status: m.status,
         clock: commit,
         seq: m.seq,
+        tabId: m.tabId,
         foreign,
       });
       saved += 1;
@@ -914,20 +949,34 @@ export class World {
     // L-fechada: a chamada que a tela já sabe fechada nunca muda sozinha.
     if (this.clientClosed || this.clientCancelled)
       this.fail("L-fechada", `saiu sozinha para uma aula ${this.sessionStatus}`);
+    // L-reaberta: a marcação da aula de antes não entra sozinha na que foi cancelada e reaberta.
+    for (const m of marks) {
+      const known = this.tapChangedAt.get(m.studentId);
+      if (known !== undefined && known !== this.clientChangedAt)
+        this.fail(
+          "L-reaberta",
+          `${this.key(m.studentId)} saiu sozinha: a aula era a @${known} no toque, e agora é a @${this.clientChangedAt}`,
+        );
+    }
   }
 
   /**
    * L (a trava): a marcação que sai sozinha nunca troca o que outro aparelho gravou e a leitura já
    * mostrava. Fica de fora o que a tela não tem como ver: o outro aparelho gravou depois da leitura,
    * ou deixou o aluno como a última marcação desta aba que chegou, ou como estava no toque sem que
-   * nenhuma desta aba tivesse chegado no meio.
+   * nenhuma desta aba tivesse chegado no meio. A falta do fechamento não é marcação de ninguém, e a que
+   * saiu com o id desta aba é dela, mesmo que outra conta tenha entrado e saído no meio.
    */
   checkLock(call: Call, m: SentMark) {
+    const tabId = this.store.tabId(SESSION);
     const readAt = call.alone.get(m.studentId);
     const last = this.lastWrite.get(m.studentId);
     const db = this.dbStatus(m.studentId);
-    if (readAt === undefined || last?.by !== "other" || last.clock > readAt) return;
-    const own = this.commits.filter((c) => c.studentId === m.studentId && !c.foreign).at(-1);
+    if (readAt === undefined || last?.by !== "other" || last.closing || last.clock > readAt) return;
+    if (last.tabId === tabId) return;
+    const own = this.commits
+      .filter((c) => c.studentId === m.studentId && (!c.foreign || c.tabId === tabId))
+      .at(-1);
     if (db === m.status || db === own?.status) return;
     const arrived = own !== undefined && own.clock > (this.tapAsOf.get(m.studentId) ?? 0);
     if (db === this.tapSaw.get(m.studentId) && !arrived) return;
@@ -942,11 +991,17 @@ export class World {
     for (const s of this.students) {
       if (!s.enrolled || s.archived || !CLOSE_ABSENT.includes(s.status) || this.db.has(s.id))
         continue;
-      this.db.set(s.id, { status: "absent", dropIn: false });
-      this.lastWrite.set(s.id, { by, callId, clock: at });
+      this.db.set(s.id, { status: "absent", dropIn: false, fromClosing: true });
+      this.lastWrite.set(s.id, { by, callId, clock: at, closing: true });
       if (by === "other") this.externalAt.set(s.id, at);
     }
-    this.sessionStatus = "closed";
+    this.setSession("closed");
+  }
+
+  /** A aula muda no banco, e updated_at com ela. */
+  setSession(status: World["sessionStatus"]) {
+    this.sessionStatus = status;
+    this.sessionVersion += 1;
   }
 
   doProcess(call: Call) {
@@ -975,7 +1030,7 @@ export class World {
         else if (this.db.size > 0)
           call.result = { ok: false, error: "tem marcação", code: "session_has_attendance" };
         else {
-          this.sessionStatus = "cancelled";
+          this.setSession("cancelled");
           ++this.clock;
           call.result = { ok: true, saved: 0 };
         }
@@ -987,7 +1042,7 @@ export class World {
         else if (this.cfg.external && this.windowExpired)
           call.result = { ok: false, error: "prazo", code: "correction_window_expired" };
         else {
-          this.sessionStatus = "open";
+          if (this.sessionStatus === "cancelled") this.setSession("open");
           ++this.clock;
           call.result = { ok: true, saved: 0 };
           call.snapshot = this.takeSnapshot();
@@ -1142,8 +1197,7 @@ export class World {
   doMount(snap: Snap, how: string, fresh: boolean) {
     this.count(`monta:${how}`);
     this.mount = { id: ++this.seq.mount, props: snap.props, lockedBy: null, changed: false };
-    this.clientCancelled = snap.cancelled;
-    this.clientClosed = snap.closed;
+    this.learnSession(snap);
     const kept = loadQueue(this.storage, this.user, SESSION, 0);
     this.aloneAt = snap.renderedAt;
     this.store.open(SESSION, {
@@ -1160,12 +1214,14 @@ export class World {
         cancelled: snap.cancelled,
         closed: snap.closed,
         canSend: snap.props.canEdit,
+        changedAt: snap.changedAt,
       }),
       groups: snap.groups,
       renderedAt: snap.renderedAt,
       cancelled: snap.cancelled,
       closed: snap.closed,
       canSend: snap.props.canEdit,
+      changedAt: snap.changedAt,
       send: this.makeSend(),
     });
     this.aloneAt = null;
@@ -1222,6 +1278,7 @@ export class World {
       cancelled: snap.cancelled,
       closed: snap.closed,
       canSend: read ? this.mount.props.canEdit : snap.props.canEdit,
+      changedAt: snap.changedAt,
       clock: read?.clock,
     });
     if (!read) {
@@ -1315,6 +1372,7 @@ export class World {
     const row = st?.rows[id];
     this.tapSaw.set(id, row?.saved ?? null);
     this.tapAsOf.set(id, Math.max(st?.snapshotAt ?? 0, row?.confirmedAt ?? 0));
+    this.tapChangedAt.set(id, this.clientChangedAt);
   }
 
   submit(entries: RollEntry[]) {
@@ -1408,6 +1466,8 @@ export class World {
       add({ t: "other", i: r(6), s: r(4) }, 2);
       add({ t: "archive", i: r(6) }, 1);
       if (this.sessionStatus === "open") add({ t: "extClose" }, 1);
+      // Só dá para cancelar sem nenhuma marcação no banco: quando dá, a chance é maior.
+      if (this.sessionStatus === "open" && this.db.size === 0) add({ t: "extRedo" }, 6);
       if (!this.windowExpired) add({ t: "expire" }, 1);
     }
     let total = 0;
@@ -1517,10 +1577,7 @@ export class World {
         break;
       case "beforeClose": {
         if (!this.canUi() || !this.mount!.props.canClose) break;
-        const reading = this.startReading();
-        if (!reading) break;
-        this.reading = null;
-        this.applyReading(reading, true);
+        if (this.readForButton()) this.sendBeforeClosing();
         break;
       }
       case "close": {
@@ -1666,7 +1723,7 @@ export class World {
       case "readBack": {
         const reading = this.reading;
         this.reading = null;
-        if (reading) this.applyReading(reading);
+        if (reading) this.screenReadBack(reading);
         break;
       }
       case "readLost":
@@ -1702,6 +1759,14 @@ export class World {
         if (!this.cfg.external || this.sessionStatus !== "open") break;
         this.closeSession("other", 0);
         this.note("outro aparelho fecha a chamada");
+        break;
+      case "extRedo":
+        if (!this.cfg.external || this.sessionStatus !== "open" || this.db.size > 0) break;
+        this.setSession("cancelled");
+        this.setSession("open");
+        ++this.clock;
+        this.count("outro-aparelho:cancela-e-reabre");
+        this.note("outro aparelho cancela a aula e a reabre");
         break;
       case "expire":
         if (!this.cfg.external || this.windowExpired) break;
@@ -1774,10 +1839,21 @@ export class World {
     return this.cfg.external && (this.externalAt.get(id) ?? 0) > this.knownUpTo;
   }
 
-  afterSnapshot(snap: Snap, fresh: boolean) {
-    this.knownUpTo = Math.max(this.knownUpTo, snap.renderedAt);
+  /**
+   * O que a chamada fica sabendo da aula por este retrato. Um mais velho que o último (a volta pelo
+   * navegador), com a aula na mesma situação, não traz nada: ela já leu coisa mais nova.
+   */
+  learnSession(snap: Snap) {
+    const same = snap.cancelled === this.clientCancelled && snap.closed === this.clientClosed;
+    if (snap.renderedAt < this.knownUpTo && same) return;
     this.clientCancelled = snap.cancelled;
     this.clientClosed = snap.closed;
+    this.clientChangedAt = snap.changedAt;
+  }
+
+  afterSnapshot(snap: Snap, fresh: boolean) {
+    this.learnSession(snap);
+    this.knownUpTo = Math.max(this.knownUpTo, snap.renderedAt);
     // A tela mostrou a aula cancelada, sem marcação: o que a pessoa tinha escolhido nela (e o banco
     // não tem) não vale mais, nem com a aula reaberta.
     if (snap.cancelled) this.intent.clear();

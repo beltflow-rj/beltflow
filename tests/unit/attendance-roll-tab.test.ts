@@ -213,6 +213,19 @@ describe("o toque de cada marcação (a trava do envio sozinho)", () => {
     });
   });
 
+  it("guarda a última mudança da aula que a tela conhecia no toque, para saber se ela mudou depois", () => {
+    const changedAt = "2026-12-19T09:55:00.000001+00:00";
+    expect(newTap(null, undefined, 1, T0, changedAt)).toEqual({
+      before: null,
+      mine: [],
+      changedAt,
+      ...fresh,
+    });
+    // O toque novo é sobre a aula de agora.
+    const first = { ...seen, tap: newTap(null, undefined, 7, T0, "antes") };
+    expect(newTap(null, first, 8, T0, changedAt).changedAt).toBe(changedAt);
+  });
+
   it("muitos toques seguidos no mesmo aluno: ficam os mais novos", () => {
     let mark: PersistedMark | undefined;
     for (let seq = 1; seq <= 40; seq += 1)
@@ -225,7 +238,13 @@ describe("o toque de cada marcação (a trava do envio sozinho)", () => {
     const storage = new MemoryStorage();
     const mark: PersistedMark = {
       ...seen,
-      tap: { before: null, mine: [{ status: "absent", seq: 3 }], at: T0, sends: 2 },
+      tap: {
+        before: null,
+        mine: [{ status: "absent", seq: 3 }],
+        at: T0,
+        sends: 2,
+        changedAt: "2026-12-19T09:55:00.000001+00:00",
+      },
     };
     saveQueue(storage, USER_A, SESSION, [mark], T0);
     expect(loadQueue(storage, USER_A, SESSION, T0)).toEqual([mark]);

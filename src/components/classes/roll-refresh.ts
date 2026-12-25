@@ -25,6 +25,8 @@ export type RollSnapshot = {
   userId: string;
   renderedAt: number;
   status: SessionStatus;
+  /** A última mudança da aula (SessionRoll: changedAt). */
+  changedAt: string;
   groups: RollGroupsInput;
   /** Com `tabId` no pedido: o maior seq dessa aba que o banco já tinha aplicado em cada aluno. */
   clock?: Record<string, number>;

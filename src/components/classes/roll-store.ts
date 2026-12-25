@@ -172,8 +172,8 @@ export type RollStore = {
    * marcações sem confirmação guardadas na aba por este usuário voltam às linhas, e as que ninguém
    * mudou saem de novo, com o mesmo seq (rowsToResend). Na aula cancelada, que não aceita marcação, a
    * fila é descartada. `closed`: a chamada está fechada no retrato. `canSend`: esta tela pode gravar
-   * (ausente: pode). `tabClock` (opcional) lê o relógio da aba no banco, e o seq das marcações novas
-   * fica acima dele.
+   * (ausente: pode). `changedAt`: a última mudança da aula. `tabClock` (opcional) lê o relógio da aba no
+   * banco, e o seq das marcações novas fica acima dele.
    */
   open(
     sessionId: string,
@@ -185,6 +185,7 @@ export type RollStore = {
       cancelled?: boolean;
       closed?: boolean;
       canSend?: boolean;
+      changedAt?: string;
       send: RollSend;
       tabClock?: RollTabClock;
     },
@@ -422,7 +423,7 @@ export function createRollStore(
         studentId: entry.studentId,
         status: entry.status,
         seq: entry.seq,
-        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now()),
+        tap: kept ?? newTap(row?.saved ?? null, last, entry.seq, now(), session.state.changedAt),
         // Avulso: o retrato depois de recarregar pode não trazê-lo (a inclusão ainda no ar, ou
         // removido e incluído de novo), e a linha é refeita com estes dados.
         ...(row && row.group === "dropIns"
