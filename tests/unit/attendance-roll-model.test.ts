@@ -13,7 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   marcação desta aba de quem não aparece na chamada.
 // - I2 (nenhuma escolha some em silêncio): a falha só sai da tela quando a marcação foi salva,
 //   quando a pessoa mexeu na linha (tocar, "Tentar de novo", desistir de uma recusa), com a aula
-//   cancelada ou com o banco mudado por outro aparelho.
+//   cancelada ou com o banco mudado por outro aparelho. Se o aluno saiu da lista com a marcação sem
+//   resposta, a tela diz que ela não entrou (I2-lista).
 // - I3 (a dúvida acaba): com nada mais vivo que possa gravar o aluno, uma gravação confirmada ou um
 //   retrato feito depois da última gravação encerra a dúvida; no fim, com tudo parado e um retrato
 //   novo, nenhuma linha fica em dúvida e a tela é o banco.
@@ -184,6 +185,7 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "lista:entrou": 30,
   "fila:esperou-demais": 20,
   "marcar-todos:leu": 20,
+  "lista:saiu-com-marcacao": 1,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */

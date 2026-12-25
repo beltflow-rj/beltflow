@@ -24,6 +24,7 @@ import {
   isNoop,
   isUnsure,
   leaveWarningCounts,
+  lostMarkText,
   mainFailedCount,
   mainSaveCounts,
   markAllDoneText,
@@ -2426,23 +2427,59 @@ describe("a lista não anda debaixo do dedo: os alunos só entram, saem ou troca
     expect(row(now, bia)).toMatchObject({ group: "onLeave", shown: "present" });
   });
 
-  it("inativaram um aluno: a linha fica sem marcação, como está no banco, e a parada dele não sai sozinha", () => {
-    const tap = { before: null, mine: [], at: T, sends: 0 };
-    const parked = run(
+  /** A marcação da Bia falhou `after` milésimos depois do toque. */
+  const parkedBia = (
+    status: AttendanceStatus | null = "present",
+    result: RecordAttendanceResult = fail(NETWORK_ERROR),
+    after = 0,
+  ) =>
+    run(
       screen,
-      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status: "present" }] },
+      { type: "request", request: 1, entries: [{ studentId: bia.studentId, status }] },
       {
         type: "resolve",
-        entries: [{ ...entry(bia, "present", 1), seq: 40, tap }],
-        result: fail(NETWORK_ERROR),
+        entries: [
+          {
+            ...entry(bia, status, 1),
+            seq: 40,
+            tap: { before: null, mine: [], at: T, sends: 0 },
+          },
+        ],
+        result,
+        now: T + after,
       },
-      read(lists([ana, bia, caio])),
     );
+
+  it("inativaram um aluno: a linha fica sem marcação, como está no banco, e a parada dele não sai sozinha; quando ela sai, a tela diz que a marcação não entrou", () => {
+    const parked = run(parkedBia(), read(lists([ana, bia, caio])));
     expect(rowsToResend(parked).map((r) => r.fullName)).toEqual(["Bia"]);
     const s = run(parked, read(lists([ana, caio]), {}, T + 2_000));
     expect(row(s, bia)).toMatchObject({ shown: null, saved: null, sync: "failed" });
     expect(rowsToResend(s)).toEqual([]);
-    expect(run(s, still).rows[bia.studentId]).toBeUndefined();
+    expect(s.lost).toEqual([]);
+    const gone = run(s, still);
+    expect(gone.rows[bia.studentId]).toBeUndefined();
+    // Antes: a linha sumia com a marcação, sem uma palavra.
+    expect(gone.lost.map(lostMarkText)).toEqual([
+      "Bia saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    ]);
+    expect(rowsLayout(run(gone, { type: "dismissLost" }))).not.toBe(rowsLayout(gone));
+    expect(run(gone, { type: "dismissLost" }).lost).toEqual([]);
+    // Uma leitura seguinte não o tira da tela, nem o repete.
+    expect(run(gone, read(lists([ana, caio]), {}, T + 3_000)).lost).toEqual(gone.lost);
+  });
+
+  it("não repete o que a pessoa já leu (a recusa na linha), nem fala do que ela pediu para apagar", () => {
+    const without = lists([ana, caio]);
+    const lost = (state: RollState) => run(state, read(without), still).lost.length;
+    expect(lost(parkedBia("present", refused()))).toBe(0);
+    // Recusada com o aviso ainda por abrir: a pessoa não chegou a ler.
+    expect(lost(parkedBia("present", refused(), 6_000))).toBe(1);
+    expect(lost(parkedBia(null))).toBe(0);
+    expect(lost(screen)).toBe(0);
+    // Aula cancelada: nenhuma marcação vale, e a página diz isso.
+    const cancelled = { cancelled: true } as Partial<RollEvent>;
+    expect(run(parkedBia(), read(without, cancelled)).lost).toEqual([]);
   });
 
   it("a mesma lista não espera nada; um retrato mais novo decide, e a aula cancelada ou a volta à chamada entram já", () => {

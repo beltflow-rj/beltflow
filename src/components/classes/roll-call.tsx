@@ -51,6 +51,7 @@ import {
 } from "@/components/classes/roll-refresh";
 import { rollControlId, RollRowItem } from "@/components/classes/roll-row";
 import {
+  LostMarks,
   MarkAllDone,
   type RetryStatus,
   RollFailureSummary,
@@ -762,6 +763,12 @@ export function RollCall({
       document.getElementById(GROUP_TITLE_IDS.main);
   }
 
+  /** "Entendi", no aviso de quem saiu da lista. O botão sai da tela, e o foco fica na lista. */
+  function dismissLost() {
+    focusNext.current = () => document.getElementById(GROUP_TITLE_IDS.main);
+    dispatch({ type: "dismissLost" });
+  }
+
   function addDropIn(student: DropInCandidate) {
     if (!canEdit || locked) return;
     if (state.rows[student.id]) {
@@ -875,6 +882,8 @@ export function RollCall({
 
         {/* Aula cancelada não aconteceu: sem contagens nem "Sem marcação", só a lista. */}
         {cancelled ? null : <RollCountsBar counts={counts} />}
+
+        <LostMarks marks={state.lost} onDismiss={dismissLost} />
 
         {notices ? (
           <RollFailureSummary

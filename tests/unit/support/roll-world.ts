@@ -1340,6 +1340,10 @@ export class World {
       for (const m of kept) {
         this.learnedAt.set(m.studentId, snap.renderedAt);
         if (this.heldByLock(m)) this.count("sozinha:a-trava-segurou");
+        const st = this.state();
+        const told = !st || st.rows[m.studentId] || st.cancelled || m.status === null;
+        if (!told && !st.lost.some((mark) => mark.studentId === m.studentId))
+          this.fail("I2-lista", `${this.key(m.studentId)} não está na página nova, sem aviso`);
       }
     this.openedIn = this.epoch;
     if (fresh) {
@@ -2071,6 +2075,11 @@ export class World {
         continue;
       }
       if (this.touched.has(id)) continue;
+      // A linha saiu da lista com a marcação sem resposta: a tela diz que ela não entrou.
+      const told = !st || row || st.cancelled || !f.unsure || f.status === null;
+      if (!told && !st.lost.some((mark) => mark.studentId === id))
+        this.fail("I2-lista", `${this.key(id)} saiu da lista com ${short(f.status)}, sem aviso`);
+      else if (!told) this.count("lista:saiu-com-marcacao");
       if (row && row.sync === "pending" && row.shown === f.status) continue; // a fila reenvia a mesma
       if (this.dbStatus(id) === f.status || this.sessionStatus === "cancelled") continue;
       if (this.cfg.external && (this.externalAt.get(id) ?? 0) > 0) continue;

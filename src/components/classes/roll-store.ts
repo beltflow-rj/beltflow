@@ -1,6 +1,7 @@
 import {
   createRollSender,
   failedRows,
+  type LostMark,
   type OutboxEntry,
   type RollEvent,
   retryEntry,
@@ -479,14 +480,15 @@ export function createRollStore(
    * guardadas sem confirmação: elas voltam às linhas, comparadas com o retrato da página ("recover"). O
    * avulso incluído antes de recarregar (ainda sem confirmação) volta como linha, também com "Remover
    * avulso" pedido: o retrato não traz o avulso cuja inclusão ainda pode chegar ao banco. Uma marcação de
-   * quem o retrato não traz e não é um avulso assim fica de fora: o aluno não pode mais ser marcado nesta
-   * chamada (ou já foi removido).
+   * quem o retrato não traz e não é um avulso assim fica de fora, e a tela diz isso: o aluno não pode mais
+   * ser marcado nesta chamada.
    * Nada sai daqui: a tela lê o banco antes (RollCall). O retrato da página não traz o relógio da aba, e
    * só ele diz se a marcação já tinha chegado. Se tinha, e outra pessoa a desfez depois, o banco ignoraria
    * a de agora, e a linha diria "Salvo" com ele vazio.
    */
   function resume(sessionId: string, session: Session) {
     const request = ++lastRequest;
+    const gone: LostMark[] = [];
     for (const mark of loadQueue(storage(), session.label.userId, sessionId, now())) {
       if (!session.state.rows[mark.studentId] && mark.dropIn) {
         dispatch(sessionId, {
@@ -495,12 +497,15 @@ export function createRollStore(
           student: { id: mark.studentId, ...mark.dropIn },
         });
       }
-      if (session.state.rows[mark.studentId]) session.pending.set(mark.studentId, mark);
+      const { studentId, status } = mark;
+      if (session.state.rows[studentId]) session.pending.set(studentId, mark);
+      else if (status) gone.push({ studentId, fullName: null, status });
     }
-    if (session.pending.size === 0) return;
+    if (session.pending.size + gone.length === 0) return;
     dispatch(sessionId, {
       type: "recover",
       entries: [...session.pending.values()].map((mark) => ({ ...mark, request })),
+      gone,
     });
   }
 

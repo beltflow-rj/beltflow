@@ -184,6 +184,12 @@ export type RollFailure = {
   unsent?: true;
 };
 
+/**
+ * A marcação parada de quem saiu da lista no sistema (inativado, arquivado): não sobra linha para dizer que ela
+ * não entrou. `fullName` nulo: ela estava guardada na aba quando a página recarregou, e a aba não guarda nomes.
+ */
+export type LostMark = { studentId: string; fullName: string | null; status: AttendanceStatus };
+
 /** Recusas que pedem para entrar de novo: a sessão acabou, ou é de outra conta (outra pessoa). */
 export const SIGN_IN_CODES: readonly string[] = ["not_authenticated", "session_changed"];
 
@@ -217,6 +223,8 @@ export type RollState = {
   denied: Denial | null;
   /** O último retrato, quando a lista de alunos dele é outra e ainda espera a da tela parar (rebase: hold). */
   list: ({ groups: RollGroupsInput } & SnapshotInfo) | null;
+  /** Marcações que não entraram porque o aluno saiu da lista. Ficam à vista até a pessoa dispensar. */
+  lost: readonly LostMark[];
   /** Muda a cada gravação confirmada: o "Salvo" some um pouco depois da última. */
   savedVersion: number;
   /**
@@ -296,6 +304,8 @@ export type RollEvent =
    * lista de alunos que esperava entra.
    */
   | { type: "releasePlaces" }
+  /** A pessoa leu que as marcações de quem saiu da lista não entraram. */
+  | { type: "dismissLost" }
   /** Junta os resultados pendentes num anúncio só. */
   | { type: "announce" }
   /**
@@ -321,8 +331,9 @@ export type RollEvent =
    * A página recarregou: as marcações que a aba guardou sem confirmação voltam às linhas como falha
    * sem resposta, já comparadas com o retrato da página. As que ninguém mudou saem depois da primeira
    * leitura (rowsToResend), e com a internet boa isso leva um instante: o aviso espera a lista parar.
+   * `gone`: as de quem não está mais na lista.
    */
-  | { type: "recover"; entries: readonly OutboxEntry[] }
+  | { type: "recover"; entries: readonly OutboxEntry[]; gone?: readonly LostMark[] }
   /** Passou do prazo do envio sozinho (QUEUE_MAX_AGE_MS): estas marcações esperam a pessoa. */
   | { type: "holdForTap"; studentIds: readonly string[] }
   /** O servidor negou a leitura desta sessão. Vale até a próxima leitura (ou gravação) que der certo. */
@@ -488,6 +499,7 @@ export function initRollState(
     changedAt: snapshot.changedAt,
     denied: null,
     list: null,
+    lost: [],
     savedVersion: 0,
     unannounced: { saved: 0, cleared: 0, failed: [], unsure: [] },
     announcement: { text: "", version: 0 },
@@ -978,7 +990,8 @@ function systemView(
  * avulso que falhou, continua com o "Tentar de novo" (a pessoa ainda pode incluí-lo); com uma
  * gravação confirmada depois do retrato (o retrato não sabe dela), continua. Outra falha
  * sai: um aluno da lista que o retrato não traz (arquivado ou inativado em outro aparelho) não
- * pode mais ser marcado, e a remoção de um avulso que o banco já não tem já aconteceu. Parada,
+ * pode mais ser marcado (a marcação que ninguém leu que não entrou vai para `lost`), e a remoção de um
+ * avulso que o banco já não tem já aconteceu. Parada,
  * continua só se gravou depois do retrato (avulso incluído depois dele). A linha em dúvida
  * continua como está enquanto o retrato não a resolve.
  * Aula cancelada no retrato: o banco não tem nem aceita marcação, então a linha volta ao retrato,
@@ -1146,6 +1159,7 @@ function rebase(
   const rows = { ...fresh.rows };
   const order = { ...fresh.order };
   const changed: string[] = [];
+  const lost = [...state.lost];
   for (const row of Object.values(state.rows)) {
     carry(rows, order, row, {
       renderedAt,
@@ -1160,6 +1174,11 @@ function rebase(
     if (now?.failure?.system === "changed" && row.failure?.system !== "changed") {
       changed.push(now.fullName);
     }
+    const { studentId, fullName, failure } = row;
+    // A linha saiu com uma marcação que ninguém leu que não entrou: sem resposta, ou com o aviso por abrir.
+    if (!now && !cancelled && failure?.status && (failure.unsure || failure.waits)) {
+      lost.push({ studentId, fullName, status: failure.status });
+    }
   }
   const next: RollState = {
     ...state,
@@ -1172,6 +1191,7 @@ function rebase(
     changedAt,
     denied: null,
     list: null,
+    lost,
     unannounced:
       changed.length > 0
         ? {
@@ -1186,7 +1206,7 @@ function rebase(
   };
   if (!hold || cancelled || sameList(order, state.order)) return next;
   const list = { groups: snapshot, renderedAt, cancelled, closed, canSend, changedAt, clock };
-  return { ...next, rows: stay(state.rows, rows), order: state.order, list };
+  return { ...next, rows: stay(state.rows, rows), order: state.order, lost: state.lost, list };
 }
 
 function settleSaved(state: RollState): RollState {
@@ -1249,7 +1269,11 @@ function restore(state: RollState, groups: RollGroupsInput, snapshot: SnapshotIn
  * A página recarregou com marcações sem confirmação guardadas na aba (o evento "recover"). O leitor
  * de tela ouve só as que ficam esperando a pessoa: as outras saem depois da primeira leitura.
  */
-function recover(state: RollState, entries: readonly OutboxEntry[]): RollState {
+function recover(
+  state: RollState,
+  entries: readonly OutboxEntry[],
+  gone: readonly LostMark[] = [],
+): RollState {
   const rows = { ...state.rows };
   for (const entry of entries) {
     const row = rows[entry.studentId];
@@ -1264,7 +1288,7 @@ function recover(state: RollState, entries: readonly OutboxEntry[]): RollState {
       failure: { ...failure, system, waits: true },
     };
   }
-  const next = { ...state, rows };
+  const next = { ...state, rows, lost: [...state.lost, ...gone] };
   const leaving = new Set(rowsToResend(next).map((row) => row.studentId));
   const waiting = failedRows(next).filter((row) => !leaving.has(row.studentId));
   return { ...next, unannounced: failuresToAnnounce(waiting) };
@@ -1370,6 +1394,8 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
       return settleSaved(state);
     case "releasePlaces":
       return releasePlaces(state);
+    case "dismissLost":
+      return { ...state, lost: [] };
     case "announce":
       return announce(state);
     case "rebase":
@@ -1377,7 +1403,7 @@ export function rollReducer(state: RollState, event: RollEvent): RollState {
     case "restore":
       return restore(state, event.groups, event);
     case "recover":
-      return recover(state, event.entries);
+      return recover(state, event.entries, event.gone);
     case "holdForTap":
       return holdForTap(state, event.studentIds);
     case "denied":
@@ -1792,6 +1818,11 @@ export function unsavedText(refused: number, unconfirmed: number): string {
   return "";
 }
 
+/** "Gina Torres saiu da lista no sistema. A sua marcação (Presente) não entrou." */
+export function lostMarkText({ fullName, status }: LostMark): string {
+  return `${fullName ?? "Um aluno"} saiu da lista no sistema. A sua marcação (${ATTENDANCE_STATUS_SHORT_LABELS[status]}) não entrou.`;
+}
+
 /** O começo da pergunta quando outra pessoa mudou o aluno. Na recusa do banco houve resposta: sem "sem sinal". */
 const CHANGED_WHILE_OFFLINE = "Este aluno mudou no sistema enquanto você estava sem sinal.";
 const CHANGED_MEANWHILE = "Este aluno mudou no sistema nesse meio-tempo.";
@@ -1901,7 +1932,7 @@ export function failureSummary(
 }
 
 /**
- * O que põe cada linha no lugar em que ela está na tela: a ordem, os avisos abertos e o quadro de cima, com o
+ * O que põe cada linha no lugar em que ela está na tela: a ordem, os avisos abertos e os quadros de cima, com o
  * texto de cada um. Se isto muda sem um toque, as linhas andaram.
  */
 export function rowsLayout(state: RollState): string {
@@ -1909,6 +1940,7 @@ export function rowsLayout(state: RollState): string {
   const open = noticeRows(state).filter((row) => !noticeWaits(row));
   return JSON.stringify([
     state.order,
+    state.lost,
     box && [box.text, box.sharedMessage, box.changed, box.signIn, box.retriable > 1],
     open.map((row) => [row.studentId, failureReason(state, row)]),
   ]);

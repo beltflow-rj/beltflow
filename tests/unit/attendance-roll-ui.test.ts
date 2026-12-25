@@ -15,6 +15,7 @@ import {
   SIGNED_IN_AGAIN,
 } from "@/components/classes/roll-state";
 import {
+  LostMarks,
   MarkAllDone,
   type RetryStatus,
   RollFailureSummary,
@@ -262,6 +263,28 @@ describe("o que falta salvar, no lugar de Marcar todos presentes (ux-UX3-04)", (
     );
     expect(changed).toContain("Resta conferir 1 aluno na lista.");
     expect(changed).toContain("text-destructive");
+  });
+});
+
+describe("a marcação parada de quem saiu da lista no sistema", () => {
+  const lost = (marks: Parameters<typeof LostMarks>[0]["marks"]) =>
+    renderToStaticMarkup(createElement(LostMarks, { marks, onDismiss: () => {} }));
+
+  it("diz o aluno e a marcação que não entrou, até a pessoa dispensar", () => {
+    const { studentId, fullName } = carla;
+    const html = lost([
+      { studentId, fullName, status: "present" },
+      { studentId: "outro", fullName: null, status: "excused" },
+    ]);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      "Carla Moraes (fictício) saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    );
+    expect(html).toContain(
+      "Um aluno saiu da lista no sistema. A sua marcação (Justificada) não entrou.",
+    );
+    expect(html).toContain("Entendi");
+    expect(lost([])).toBe("");
   });
 });
 

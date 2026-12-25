@@ -4,6 +4,7 @@ import { clearRollStorage } from "@/components/app/sign-out-form";
 import {
   failureSummary,
   initRollState,
+  lostMarkText,
   markTapAction,
   NETWORK_ERROR,
   removeDropInAction,
@@ -1369,6 +1370,26 @@ describe("roll-store: recarregar não passa por cima de outra pessoa (a trava, D
     await tick();
     after.dispatch(SESSION, { type: "rebase", groups, renderedAt: T0 + 70_000, clock: {} });
     expect(after.resend(SESSION)).toBe(1);
+  });
+
+  it("recarregou, e o aluno não está mais na lista: a marcação guardada não some calada", () => {
+    const storage = new MemoryStorage();
+    const before = parked(storage);
+    tap(before, ana, "present");
+    tap(before, bia, null);
+    const after = page(storage);
+    openRoll(after, fakeServer().send, {
+      snapshot: { ...groups, main: [caio] },
+      renderedAt: T0 + 60_000,
+    });
+    // A aba não guarda o nome de quem é da turma. O desfazer já aconteceu: não há marcação para apagar.
+    expect(after.getState(SESSION)!.lost).toEqual([
+      { studentId: ana.studentId, fullName: null, status: "present" },
+    ]);
+    expect(lostMarkText(after.getState(SESSION)!.lost[0]!)).toBe(
+      "Um aluno saiu da lista no sistema. A sua marcação (Presente) não entrou.",
+    );
+    expect(queueKeys(storage)).toEqual([]);
   });
 
   it("depois de recarregar, o leitor de tela ouve só o que ficou esperando a pessoa", () => {

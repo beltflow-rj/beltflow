@@ -7,6 +7,8 @@ import type { ReactNode, Ref } from "react";
 import {
   changedCountText,
   type failureSummary,
+  type LostMark,
+  lostMarkText,
   type MainSaveCounts,
   markAllDoneText,
 } from "@/components/classes/roll-state";
@@ -125,6 +127,38 @@ export function RollFailureSummary({
           </p>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * As marcações paradas de quem saiu da lista no sistema (inativado, arquivado). A linha do aluno saiu junto, e
+ * sem isto a pessoa acharia que elas entraram. Fica até "Entendi".
+ */
+export function LostMarks({
+  marks,
+  onDismiss,
+}: {
+  marks: readonly LostMark[];
+  onDismiss: () => void;
+}) {
+  if (marks.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="border-destructive/40 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-3"
+    >
+      <ul className="text-destructive grid min-w-0 flex-1 basis-60 gap-1 text-sm">
+        {marks.map((mark, i) => (
+          <li key={`${mark.studentId} ${i}`} className="flex items-start gap-1.5">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 wrap-anywhere">{lostMarkText(mark)}</span>
+          </li>
+        ))}
+      </ul>
+      <Button type="button" variant="outline" className="h-11 px-4" onClick={onDismiss}>
+        Entendi
+      </Button>
     </div>
   );
 }
