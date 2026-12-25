@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   role: "owner" as string,
   rpc: vi.fn(),
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
+  /** A resposta de uma RPC só; "lost": a conexão cai no meio. */
+  only: {} as Record<string, { data: unknown; error: { message: string } | null } | "lost">,
+  settings: async () => ({ timezone: "America/Sao_Paulo" }),
   revalidated: [] as string[],
 }));
 
@@ -34,13 +37,15 @@ vi.mock("@/lib/data/academies", () => ({
   },
 }));
 vi.mock("@/lib/data/students", () => ({
-  getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+  getAcademySettings: () => mocks.settings(),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string, args: unknown) => {
       mocks.rpc(name, args);
-      return mocks.rpcResult;
+      const only = mocks.only[name];
+      if (only === "lost") throw new Error("fetch failed");
+      return only ?? mocks.rpcResult;
     },
   }),
 }));
@@ -70,6 +75,8 @@ beforeEach(() => {
   mocks.role = "owner";
   mocks.rpc.mockReset();
   mocks.rpcResult = { data: null, error: null };
+  mocks.only = {};
+  mocks.settings = async () => ({ timezone: "America/Sao_Paulo" });
   mocks.revalidated = [];
   vi.useRealTimers();
 });
@@ -152,9 +159,66 @@ describe("actOnAlertAction", () => {
         idle,
         form({ channel: "in_person", outcome: "reached" }),
       );
-      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+      expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["act_on_alert", "snooze_alert"]);
     },
   );
+});
+
+describe("aviso respondido descansa 3 dias (Sprint 18, S1)", () => {
+  const answer = () =>
+    actions.actOnAlertAction(
+      ACADEMY.slug,
+      ALERT,
+      idle,
+      form({ channel: "whatsapp", outcome: "message_sent" }),
+    );
+
+  it("guarda sozinho, no dia da academia, e a frase diz quando volta", async () => {
+    vi.useFakeTimers();
+    // 02:00 UTC de 26/12 ainda é 25/12 em São Paulo.
+    vi.setSystemTime(new Date("2026-12-26T02:00:00Z"));
+    expect(await answer()).toEqual({
+      status: "success",
+      message: "Contato registrado. O aviso volta em 28/12 se nada mudar.",
+      data: { until: "2026-12-28" },
+    });
+    expect(mocks.rpc.mock.calls[1]).toEqual([
+      "snooze_alert",
+      { p_academy_id: ACADEMY.id, p_alert_id: ALERT, p_until: "2026-12-28" },
+    ]);
+    expectNoFormAcademy();
+    // Em Rio Branco, às 02:00 UTC, também é a véspera; às 05:00 de São Paulo já virou o dia, e lá não.
+    vi.setSystemTime(new Date("2026-12-26T04:00:00Z"));
+    mocks.settings = async () => ({ timezone: "America/Rio_Branco" });
+    expect((await answer()).data).toEqual({ until: "2026-12-28" });
+  });
+
+  it("o contato recusado não guarda nada", async () => {
+    mocks.only.act_on_alert = { data: null, error: { message: "alert_closed" } };
+    expect((await answer()).status).toBe("error");
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["o banco recusa", () => (mocks.only.snooze_alert = { data: null, error: { message: "x" } })],
+    ["a conexão cai", () => (mocks.only.snooze_alert = "lost")],
+    [
+      "o fuso não carrega",
+      () =>
+        (mocks.settings = async () => {
+          throw new Error("Falha ao carregar as configurações da academia.");
+        }),
+    ],
+  ])("guardar falhou (%s): o contato vale, e a frase diz a verdade", async (_why, fail) => {
+    fail();
+    // Nunca erro: o formulário voltaria, e a pessoa registraria o mesmo contato de novo.
+    expect(await answer()).toEqual({
+      status: "success",
+      message:
+        "Contato registrado, mas não foi possível guardar o aviso para depois. Se ele continuar na lista, toque em Mais e em Lembrar depois.",
+    });
+    expect(mocks.revalidated).toContain(`/app/${ACADEMY.slug}/actions`);
+  });
 });
 
 describe("snoozeAlertAction", () => {
@@ -163,7 +227,11 @@ describe("snoozeAlertAction", () => {
     // 02:00 UTC de 21/12 ainda é 20/12 em São Paulo.
     vi.setSystemTime(new Date("2026-12-21T02:00:00Z"));
     const result = await actions.snoozeAlertAction(ACADEMY.slug, ALERT, idle, form({ days: "3" }));
-    expect(result.status).toBe("success");
+    expect(result).toEqual({
+      status: "success",
+      message: "O aviso volta em 23/12 se nada mudar.",
+      data: { until: "2026-12-23" },
+    });
     expect(mocks.rpc).toHaveBeenCalledWith("snooze_alert", {
       p_academy_id: ACADEMY.id,
       p_alert_id: ALERT,

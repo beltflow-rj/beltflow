@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { AlertCard } from "@/components/actions/alert-card";
+import { AlertReplies } from "@/components/actions/alert-replies";
 import { alertCardItem } from "@/components/actions/card-item";
 import { ActionsEmptyState } from "@/components/actions/empty-state";
 import { FilterNav } from "@/components/actions/filter-nav";
@@ -231,78 +232,84 @@ export default async function ActionsPage({
         ) : null}
       </FilterNav>
 
-      {groups.length === 0 ? (
-        filter.kind || filter.snoozed ? (
-          <ActionsEmptyState
-            title={
-              filter.snoozed
-                ? "Nenhum aviso para lembrar depois."
-                : `Nada em “${ALERT_GROUP_LABELS[filter.kind!]}”.`
-            }
-            description="Veja os outros avisos ou volte mais tarde."
-            action={
-              <Button asChild variant="outline" className="h-11 rounded-full px-5">
-                <Link href={base}>Ver todos os avisos</Link>
-              </Button>
-            }
-          />
-        ) : neverCameCount !== 0 || filter.neverCame ? null : linked ? (
-          <ActionsEmptyState description={watchedText(visibleKinds)} />
+      {/* Respondido ou guardado, o aviso sai da lista: a resposta fica à vista. Outro filtro começa sem ela. */}
+      <AlertReplies
+        key={filter.neverCame ? "never" : filter.snoozed ? "snoozed" : (filter.kind ?? "all")}
+        present={groups.flatMap((group) => group.items.map((alert) => alert.id))}
+      >
+        {groups.length === 0 ? (
+          filter.kind || filter.snoozed ? (
+            <ActionsEmptyState
+              title={
+                filter.snoozed
+                  ? "Nenhum aviso para lembrar depois."
+                  : `Nada em “${ALERT_GROUP_LABELS[filter.kind!]}”.`
+              }
+              description="Veja os outros avisos ou volte mais tarde."
+              action={
+                <Button asChild variant="outline" className="h-11 rounded-full px-5">
+                  <Link href={base}>Ver todos os avisos</Link>
+                </Button>
+              }
+            />
+          ) : neverCameCount !== 0 || filter.neverCame ? null : linked ? (
+            <ActionsEmptyState description={watchedText(visibleKinds)} />
+          ) : (
+            <ActionsEmptyState
+              title="Falta ligar o seu cadastro de professor"
+              description="Depois de ligado, as ausências dos alunos das suas turmas aparecem aqui."
+            />
+          )
         ) : (
-          <ActionsEmptyState
-            title="Falta ligar o seu cadastro de professor"
-            description="Depois de ligado, as ausências dos alunos das suas turmas aparecem aqui."
-          />
-        )
-      ) : (
-        groups.map((group) => {
-          const id = `grupo-${group.kind}`;
-          const total = shown.filter((a) => a.kind === group.kind).length;
-          // Prontos para avaliação: a Graduação conta à parte quem está na passagem para o adulto.
-          const adult =
-            group.kind === "graduation_ready"
-              ? shown.filter((a) => a.kind === group.kind && a.details.adultTransition).length
-              : 0;
-          return (
-            <section key={group.kind} aria-labelledby={id} className="grid gap-3">
-              <h2
-                id={id}
-                className="flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]"
-              >
-                {ALERT_GROUP_LABELS[group.kind]}
-                <span className="text-muted-foreground text-sm font-semibold tabular-nums">
-                  {total}
-                </span>
-              </h2>
-              {adult > 0 ? (
-                <p className="text-muted-foreground -mt-1 text-sm text-pretty">
-                  {adult === 1
-                    ? "Inclui 1 aluno na passagem para o adulto: na Graduação, ele aparece em “na passagem para o adulto”, não entre os prontos."
-                    : `Inclui ${adult} alunos na passagem para o adulto: na Graduação, eles aparecem em “na passagem para o adulto”, não entre os prontos.`}
-                </p>
-              ) : null}
-              <ul className="grid items-start gap-3 lg:grid-cols-2">
-                {group.items.map((alert) => (
-                  <AlertCard key={alert.id} item={card(alert)} />
-                ))}
-              </ul>
-              {group.hidden > 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  E mais {countAlerts(group.hidden)}.{" "}
-                  {filter.kind ? null : (
-                    <Link
-                      href={`${base}?kind=${group.kind}`}
-                      className="text-action-ink inline-flex min-h-11 items-center font-bold underline underline-offset-4"
-                    >
-                      Ver só este grupo
-                    </Link>
-                  )}
-                </p>
-              ) : null}
-            </section>
-          );
-        })
-      )}
+          groups.map((group) => {
+            const id = `grupo-${group.kind}`;
+            const total = shown.filter((a) => a.kind === group.kind).length;
+            // Prontos para avaliação: a Graduação conta à parte quem está na passagem para o adulto.
+            const adult =
+              group.kind === "graduation_ready"
+                ? shown.filter((a) => a.kind === group.kind && a.details.adultTransition).length
+                : 0;
+            return (
+              <section key={group.kind} aria-labelledby={id} className="grid gap-3">
+                <h2
+                  id={id}
+                  className="flex items-baseline gap-2 text-xl font-extrabold tracking-[-0.02em]"
+                >
+                  {ALERT_GROUP_LABELS[group.kind]}
+                  <span className="text-muted-foreground text-sm font-semibold tabular-nums">
+                    {total}
+                  </span>
+                </h2>
+                {adult > 0 ? (
+                  <p className="text-muted-foreground -mt-1 text-sm text-pretty">
+                    {adult === 1
+                      ? "Inclui 1 aluno na passagem para o adulto: na Graduação, ele aparece em “na passagem para o adulto”, não entre os prontos."
+                      : `Inclui ${adult} alunos na passagem para o adulto: na Graduação, eles aparecem em “na passagem para o adulto”, não entre os prontos.`}
+                  </p>
+                ) : null}
+                <ul className="grid items-start gap-3 lg:grid-cols-2">
+                  {group.items.map((alert) => (
+                    <AlertCard key={alert.id} item={card(alert)} />
+                  ))}
+                </ul>
+                {group.hidden > 0 ? (
+                  <p className="text-muted-foreground text-sm">
+                    E mais {countAlerts(group.hidden)}.{" "}
+                    {filter.kind ? null : (
+                      <Link
+                        href={`${base}?kind=${group.kind}`}
+                        className="text-action-ink inline-flex min-h-11 items-center font-bold underline underline-offset-4"
+                      >
+                        Ver só este grupo
+                      </Link>
+                    )}
+                  </p>
+                ) : null}
+              </section>
+            );
+          })
+        )}
+      </AlertReplies>
 
       {neverCame && (unfiltered || filter.neverCame) ? (
         <NeverCameSection

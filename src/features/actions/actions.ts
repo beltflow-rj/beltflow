@@ -10,6 +10,7 @@ import {
   ALERT_SETTINGS_FIELDS,
   alertSettingsPayload,
   alertSettingsSchema,
+  CONTACT_NOT_RESTED,
   DISMISS_FIELDS,
   dismissSchema,
   isOptOutSubjectType,
@@ -24,13 +25,20 @@ import {
   snoozeUntil,
 } from "@/features/actions/schemas";
 import { untyped } from "@/lib/actions/db";
-import { actionsPath, actionsSettingsPath, alertPath } from "@/lib/actions/domain";
+import {
+  type AlertReply,
+  actionsPath,
+  actionsSettingsPath,
+  alertPath,
+  ANSWERED_REST_DAYS,
+} from "@/lib/actions/domain";
+import { addDaysIso } from "@/lib/classes/domain";
 import { requireAcademy } from "@/lib/data/academies";
 import { getAcademySettings } from "@/lib/data/students";
 import { translateDbError } from "@/lib/errors";
 import { type ActionState, formValues, validationError } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
-import { todayIn } from "@/lib/students/domain";
+import { formatDateBR, todayIn } from "@/lib/students/domain";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -65,13 +73,39 @@ async function rpc(name: string, args: Record<string, unknown>) {
   return supabase.rpc(name, args);
 }
 
-/** "Registrar contato" num aviso (ou o "Sim, mandei" depois de abrir o WhatsApp). */
+/** "O aviso volta em 28/12 se nada mudar.": o que vale para quem guardou e para quem só registrou o contato. */
+const restText = (until: string) =>
+  `O aviso volta em ${formatDateBR(until).slice(0, 5)} se nada mudar.`;
+
+/**
+ * Guarda o aviso já respondido por ANSWERED_REST_DAYS, no dia da academia, e devolve até quando; null se não deu.
+ * Nunca lança: o contato já está gravado, e um erro aqui faria a pessoa registrar o mesmo contato de novo.
+ */
+async function restAnswered(academyId: string, alertId: string): Promise<string | null> {
+  try {
+    const { timezone } = await getAcademySettings(academyId);
+    const until = addDaysIso(todayIn(timezone), ANSWERED_REST_DAYS);
+    const { error } = await rpc("snooze_alert", {
+      p_academy_id: academyId,
+      p_alert_id: alertId,
+      p_until: until,
+    });
+    return error ? null : until;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * "Registrar contato" num aviso (ou o "Sim, mandei" depois de abrir o WhatsApp). Registrado, o aviso vai sozinho para
+ * "Lembrar depois" (Sprint 18, S1). São duas gravações: se a segunda falha, o contato vale e a frase diz a verdade.
+ */
 export async function actOnAlertAction(
   slug: string,
   alertId: string,
-  _prev: ActionState,
+  _prev: ActionState<AlertReply>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<AlertReply>> {
   const { academy, membership } = await requireAcademy(slug);
   const id = readId(alertId);
   if (!id) return { status: "error", message: ACTIONS_INVALID };
@@ -89,17 +123,23 @@ export async function actOnAlertAction(
   });
   if (error) return { status: "error", message: translateDbError(error), values };
 
+  const until = await restAnswered(academy.id, id);
   revalidateAlerts(academy.slug, id);
-  return { status: "success", message: "Contato registrado." };
+  if (!until) return { status: "success", message: CONTACT_NOT_RESTED };
+  return {
+    status: "success",
+    message: `Contato registrado. ${restText(until)}`,
+    data: { until },
+  };
 }
 
 /** "Lembrar em 3 dias", "em 7 dias" ou numa data (até 30 dias). */
 export async function snoozeAlertAction(
   slug: string,
   alertId: string,
-  _prev: ActionState,
+  _prev: ActionState<AlertReply>,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<ActionState<AlertReply>> {
   const { academy, membership } = await requireAcademy(slug);
   const id = readId(alertId);
   if (!id) return { status: "error", message: ACTIONS_INVALID };
@@ -127,7 +167,7 @@ export async function snoozeAlertAction(
   if (error) return { status: "error", message: translateDbError(error), values };
 
   revalidateAlerts(academy.slug, id);
-  return { status: "success", message: "Aviso silenciado." };
+  return { status: "success", message: restText(until), data: { until } };
 }
 
 /** Dispensar com motivo da lista ("Outro" com nota). Some até o próximo episódio. */

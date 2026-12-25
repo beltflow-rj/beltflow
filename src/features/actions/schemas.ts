@@ -99,6 +99,10 @@ export const snoozeSchema = z
   );
 export type SnoozeInput = z.output<typeof snoozeSchema>;
 
+/** O contato foi gravado, e guardar o aviso não deu certo (ou a resposta do banco se perdeu). */
+export const CONTACT_NOT_RESTED =
+  "Contato registrado, mas não foi possível guardar o aviso para depois. Se ele continuar na lista, toque em Mais e em Lembrar depois.";
+
 export const SNOOZE_RANGE_MESSAGE = `Escolha uma data a partir de amanhã, até ${SNOOZE_MAX_DAYS} dias.`;
 
 /**
