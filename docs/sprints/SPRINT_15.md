@@ -52,7 +52,8 @@ As duas regras foram reescritas e comparadas com simuladores independentes. Uma 
 | Papéis e academias | pedidos forjados recusados sem gravar nada; o HTML do professor e do financeiro não traz o que eles não veem |
 
 ## Limites
-- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5). A grade só guarda a criação e a última mudança de cada horário: quando não dá para saber, a aula aparece com um aviso, em vez de sumir.
+- **Turma ou horário que saiu da grade e voltou** mostra, por até 7 dias, as aulas de quando esteve fora (F5). A grade só guarda a criação e a última mudança de cada horário: quando não dá para saber, a aula aparece com um aviso, em vez de sumir. Por isso, uma aula já feita ainda pode ser pedida, mas sempre com o aviso; e, na tela do próprio dia, a dúvida não tem como ser dispensada: "Não houve aula" fica na lista do dia seguinte.
+- **Hora trocada em duas gravações** (tira a errada, salva, e só depois põe a certa): a mesma aula pode aparecer em duas linhas, com o aviso.
 - **Mensalidade deste mês que ninguém gerou, com a do mês que vem já paga, no mesmo plano:** a ficha avisa ("Se alguém gerar dezembro de 2026, cancele a mensalidade dele"), mas "Gerar de novo" daquele mês ainda alcança o aluno. Só mudando o banco.
 - **Velocidade da segunda academia em diante:** com 300 a 500 alunos novos num banco que já tem outras, Turmas, Financeiro e a lista de registros em Resultados levam de 2 a 9 segundos, até o Postgres refazer a estatística. O conserto é uma migration pequena, que pede o "pode" para a nuvem, antes da segunda academia. O piloto, sozinho no banco, não é atingido: as páginas abriram em até 0,55 segundo, e a primeira vez, em até 1,2.
 - **Duas pessoas no mesmo instante:** ver F6.

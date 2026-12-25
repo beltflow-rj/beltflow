@@ -35,7 +35,7 @@ As do contrato da Sprint 15 (`docs/sprints/sprint-15/CONTRACT.md`, "Regras comun
 
 **3. A lista não anda debaixo do dedo** (depois do uso com o Wi-Fi ruim).
 - O aviso que chega atrasado ou termina, o aluno que entra ou sai da lista e o aviso de outra chamada, em cima dela, esperam 3 segundos sem toque. Na hora, a falha aparece só no que não muda a altura da linha.
-- Quando as linhas andam sem ninguém ter tocado, o toque dos 600 ms seguintes só vale se aquele ponto já era daquele botão. Teclado e leitor de tela não erram de linha, e ficam de fora.
+- Quando as linhas andam sem ninguém ter tocado, o toque do segundo seguinte só marca se aquele ponto já era daquele botão. O tempo conta de quando o dedo desce. O que não valeu avisa: `A lista andou na hora do toque. Toque de novo.`, na outra metade da tela. Em botão que não marca ninguém (**Tentar todas**, um link), o toque sempre vale. Teclado e leitor de tela não erram de linha, e ficam de fora.
 - A marcação parada de quem saiu da lista (inativado) vira um aviso com o nome e o que tinha sido marcado, até a pessoa dispensar.
 
 **4. Marcar todos e fechar.**

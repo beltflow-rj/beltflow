@@ -7,6 +7,9 @@
 - **Chamada sem sinal:** o que ficou parado sai sozinho quando a internet volta, sem passar por cima do que outra pessoa marcou.
 - **Prévia da importação:** avisa do e-mail repetido, do telefone com ramal ou com dígito a mais e do responsável de quem já é adulto.
 ### Corrigido
+- **Hora da turma corrigida depois da chamada:** a tela pedia a chamada de novo, na hora nova. Agora diz que é a mesma aula. A turma cadastrada na noite do treino passa a aparecer em **Aulas sem chamada**.
+- **Toque no aluno errado:** quando a lista anda na hora do toque, a marcação não vale, e a tela pede para tocar de novo.
+- **Internet lenta nos formulários de dinheiro:** o valor corrigido durante a espera voltava ao antigo, sem aviso. Agora os campos param até a resposta.
 - **Marcação antiga por cima da nova:** ao recarregar a chamada, a marcação guardada na aba trocava o que outra pessoa tinha marcado depois.
 - **Dois responsáveis viravam um só, sem aviso,** quando a planilha repetia o e-mail.
 - **Requisição presa:** com Wi-Fi ligado e sem internet, a chamada esperava minutos. Agora corta aos 20 segundos.

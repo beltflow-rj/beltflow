@@ -10,6 +10,7 @@
 - **O resultado da importação mostra o que o banco gravou,** também quando alguém mexe no cadastro com a prévia aberta.
 - **Convidar para o portal**, em Alunos: um cartão por pessoa, por turma, em **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Primeiro confere o vínculo, depois cria o convite, e o WhatsApp abre com o texto pronto. Conferiu a pessoa errada? Dá para desfazer. A Visão geral avisa quando alguém entrou e espera a conferência.
 - **Formulários com internet lenta:** os campos de dinheiro param enquanto o envio está no ar, a resposta sempre recebe o foco de quem só espera, e o modelo do certificado pergunta antes de sair com mudança não salva.
+- **Hora da turma corrigida depois da chamada:** a Frequência e a Visão geral pediam a chamada de novo, e quem abrisse e fechasse daria falta a quem treinou. Agora dizem que é a mesma aula. Vinha da Sprint 15.
 - **Papéis do piloto:** guias do mestre e do professor, roteiro do cadastro, treinamento, calendário, planilha fictícia nova e o inventário de dados com os anexos 2 e 3 do advogado.
 
 ## Regras
@@ -37,7 +38,7 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 - **Celular na conta de outra pessoa:** a mãe abria o convite e não tinha como sair dali para a conta dela.
 
 **A chamada foi usada à parte, com o Wi-Fi ruim,** por um professor simulado e por um revisor: 13 pontos, seis de efeito sério, embora raros. Quase todos eram mais antigos que esta sprint:
-- **A lista andava debaixo do dedo:** quando a gravação caía com atraso, os avisos apareciam de uma vez, as linhas desciam, e a falta ia para outro aluno. O mesmo quando alguém matriculava um aluno no meio da chamada. Agora a tela espera a lista parar, e o toque que já vinha a caminho não conta.
+- **A lista andava debaixo do dedo:** quando a gravação caía com atraso, os avisos apareciam de uma vez, as linhas desciam, e a falta ia para outro aluno. O mesmo quando alguém matriculava um aluno no meio da chamada. Agora a tela espera a lista parar, e o toque que já vinha a caminho não conta: a tela pede para tocar de novo.
 - **Marcar todos presentes** trocava o que o mestre tinha marcado nos últimos 45 segundos. Agora lê o banco antes.
 - **A marcação que esperava atrás de um pedido preso** passava por cima do mestre, até com a chamada fechada.
 - **Confirmar e fechar** deixava para trás o que estava parado, se a internet voltasse com a pergunta aberta, e quem treinou levava falta.
