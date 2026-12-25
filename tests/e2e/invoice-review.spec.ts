@@ -1,7 +1,6 @@
-import type { Page } from "@playwright/test";
-
 import { addMonths, competenceOf, formatCompetence, lastDayOf } from "@/lib/finance/domain";
 import { formatBRL } from "@/lib/finance/money";
+import type { StudentStatus } from "@/lib/students/domain";
 
 import { confirmedAccount } from "./billing-helpers";
 import {
@@ -12,7 +11,7 @@ import {
   loginAs,
   monthParam,
 } from "./finance-helpers";
-import { expect, test } from "./fixtures";
+import { expect, type Page, test } from "./fixtures";
 import {
   card,
   expectNoHorizontalScroll,
@@ -41,7 +40,6 @@ const MONTH = addMonths(THIS_MONTH, 1);
 const LABEL = formatCompetence(MONTH);
 const EVE = lastDayOf(THIS_MONTH);
 
-type StudentStatus = "active" | "experimental" | "on_leave" | "inactive";
 type Link = {
   cents: number;
   startsOn?: string;
@@ -51,10 +49,15 @@ type Link = {
   voided?: boolean;
 };
 
-/** O dado da resposta da API; com erro, o teste para nele. */
-function ok<T>({ data, error }: { data: T; error: { message: string } | null }): NonNullable<T> {
+type Answer<T> = { data: T; error: { message: string } | null };
+/** A resposta da API sem erro; com erro, o teste para nele. */
+function done({ error }: Answer<unknown>) {
   expect(error, error?.message).toBeNull();
-  return data!;
+}
+/** O dado da resposta da API. */
+function ok<T>(answer: Answer<T>): NonNullable<T> {
+  done(answer);
+  return answer.data!;
 }
 
 /** Academia nova, com um atalho para cadastrar aluno com situação e plano, tudo pela API, como o dono. */
@@ -94,31 +97,28 @@ function studentsOf(owner: Client, academyId: string) {
         }),
       );
       if (link.endsOn)
-        ok({
-          ...(await owner.rpc("end_subscription", {
+        done(
+          await owner.rpc("end_subscription", {
             p_subscription_id: subscription,
             p_ends_on: link.endsOn,
-          })),
-          data: true,
-        });
+          }),
+        );
       if (link.voided)
-        ok({
-          ...(await owner.rpc("void_subscription", {
+        done(
+          await owner.rpc("void_subscription", {
             p_subscription_id: subscription,
             p_reason: "Ligação errada (teste)",
-          })),
-          data: true,
-        });
+          }),
+        );
     }
     if (status !== "active")
-      ok({
-        ...(await owner.rpc("change_student_status", {
+      done(
+        await owner.rpc("change_student_status", {
           p_student_id: id,
           p_to: status,
           p_reason: none,
-        })),
-        data: true,
-      });
+        }),
+      );
     return id;
   };
 }
@@ -433,7 +433,7 @@ test.describe("as regras", () => {
       );
       await confirmedAccount(email, `Pessoa ${role} ${id}`);
       const member = await supabaseAs(email, PASSWORD);
-      ok({ ...(await member.rpc("accept_invitation", { p_token: token })), data: true });
+      done(await member.rpc("accept_invitation", { p_token: token }));
       return email;
     };
     const financial = await invite("financial");
@@ -482,20 +482,19 @@ test.describe("as regras", () => {
       cents: 9990,
       discount: { kind: "percent", value: 33 },
     });
-    ok(
+    done(
       await owner.rpc("generate_invoices", {
         p_academy_id: academy.academyId,
         p_competence: MONTH,
       }),
     );
     const [first] = await invoicesOf(owner, academy.academyId);
-    ok({
-      ...(await owner.rpc("cancel_invoice", {
+    done(
+      await owner.rpc("cancel_invoice", {
         p_invoice_id: first!.id,
         p_reason: "Valor errado (teste)",
-      })),
-      data: true,
-    });
+      }),
+    );
     await add(`Bia Denovo ${id}`, { cents: 12050 });
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
@@ -529,10 +528,7 @@ test.describe("as regras", () => {
         p_owner_email: academy.ownerEmail,
       }),
     )[0]!;
-    ok({
-      ...(await owner.rpc("accept_invitation", { p_token: other.invitation_token })),
-      data: true,
-    });
+    done(await owner.rpc("accept_invitation", { p_token: other.invitation_token }));
     const addThere = studentsOf(owner, other.academy_id);
     // O dono lê as duas pela RLS: quem separa é o filtro de cada leitura.
     await add(`João Aqui ${id}`, { cents: 15000 }, "on_leave");
