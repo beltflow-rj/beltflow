@@ -7,20 +7,25 @@ import {
   addDaysIso,
   card,
   PASSWORD,
+  rollCount,
   supabaseAs,
   todayInAcademy,
   uniqueSuffix,
   waitForHydration,
   weekdayOfIso,
 } from "./helpers";
+import { attendanceUrl, createRollAcademy, gridClass, openRoll } from "./missed-rolls-helpers";
 import { createPilotAcademy, importRow, importUrl, uploadSpreadsheet } from "./pilot-helpers";
 import { loginAs } from "./portal-helpers";
+import { psql } from "./site-helpers";
 
 // Sprint 10d — o primeiro dia inteiro, do jeito que o piloto vai fazer: uma planilha com turma,
 // plano, vencimento e datas de faixa → prévia → gravar → conferir as faixas em lista → gerar as
 // mensalidades do mês seguinte. Conta os toques: antes da 10d eram 2 toques e 12 teclas por aluno na
 // turma, 7 toques por aluno no plano e a faixa um a um (ensaio de 22/12/2026,
 // docs/sprints/PRE_PILOT_REVIEW.md). Academia descartável por teste, dados sintéticos.
+//
+// Sprint 16 — quem só treina em alguns dias entra numa turma para cada grupo de dias (D-S16-1).
 
 const none = null as unknown as string;
 const noNumber = null as unknown as number;
@@ -411,4 +416,85 @@ test.describe("Sprint 10d — o primeiro dia inteiro pela planilha", () => {
       await context.close();
     }
   });
+});
+
+test("um nome da planilha em duas turmas: cada um só leva falta no dia dele", async ({ page }) => {
+  test.setTimeout(180_000);
+  const id = uniqueSuffix();
+  const academy = await createRollAcademy(id);
+  const { owner, academyId, slug } = academy;
+  // A aula de ontem é a da turma de segunda, quarta e sexta; a de hoje, a da de terça e quinta.
+  const mainDays = await gridClass(academy, "Adulto noite (seg, qua e sex)", { 1: "07:00" });
+  const otherDays = await gridClass(academy, "Adulto noite (ter e qui)", { 0: "07:00" });
+  const everyDay = `Aa Todo Dia ${id}`;
+  const twoDays = `Bb Terça E Quinta ${id}`;
+  const csv = [
+    "Nome completo;Data de nascimento;Data de matrícula;Turma",
+    `${everyDay};10/05/1990;01/02/2024;Adulto noite`,
+    `${twoDays};11/06/1991;01/02/2024;Adulto noite, ter e qui`,
+  ].join("\r\n");
+
+  await loginAs(page, academy.ownerEmail, PASSWORD);
+  await page.goto(importUrl(slug));
+  await uploadSpreadsheet(page, csv);
+  const links = page.locator("[data-import-links]");
+  await links.getByLabel(/^Adulto noite \(/).selectOption(mainDays.id);
+  await links
+    .getByRole("button", { name: "Adicionar outra turma de Adulto noite", exact: true })
+    .click();
+  await links.getByLabel("Outra turma de Adulto noite", { exact: true }).selectOption(otherDays.id);
+  await links.getByLabel(/^Adulto noite, ter e qui \(/).selectOption(otherDays.id);
+  await links.getByRole("button", { name: "Conferir a planilha" }).click();
+  const preview = card(page, "4. Conferir e importar");
+  await expect(importRow(preview, 2)).toContainText(
+    "Turmas: Adulto noite (seg, qua e sex) e Adulto noite (ter e qui)",
+  );
+  await expect(importRow(preview, 3)).toContainText("Turma: Adulto noite (ter e qui)");
+  await preview.getByRole("button", { name: "Importar 2 alunos" }).click();
+  await expect(page.getByRole("region", { name: "Resultado da importação" })).toBeVisible({
+    timeout: 30_000,
+  });
+  // A matrícula vale a partir de hoje: para a aula de ontem contar, ela recua, só nesta academia.
+  psql(
+    `update public.class_enrollments set starts_on = starts_on - 1 where academy_id = '${academyId}'`,
+  );
+
+  const roll = page.getByRole("region", { name: "Alunos da turma" }).getByRole("listitem");
+  const closeRoll = async () => {
+    await page.getByRole("button", { name: "Fechar chamada" }).click();
+    await page.getByRole("button", { name: "Confirmar e fechar" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Chamada fechada." })).toBeVisible();
+  };
+  // Ontem não era dia dele: ele não está na chamada e não leva a falta de quem não foi.
+  await page.goto(`${attendanceUrl(slug)}/${await openRoll(owner, mainDays, 1)}`);
+  await expect(roll).toHaveCount(1);
+  await expect(roll).toContainText(everyDay);
+  await waitForHydration(page.getByRole("button", { name: "Fechar chamada" }));
+  await closeRoll();
+  await expect(rollCount(page, "Faltas")).toHaveText("1");
+  // Hoje os dois estão na lista, e os dois vieram.
+  await page.goto(`${attendanceUrl(slug)}/${await openRoll(owner, otherDays, 0)}`);
+  await expect(roll).toHaveCount(2);
+  const markAll = page.getByRole("button", { name: "Marcar todos presentes" });
+  await waitForHydration(markAll);
+  await markAll.click();
+  await expect(roll.getByText("Salvo", { exact: true })).toHaveCount(2);
+  await closeRoll();
+
+  // Quem foi a todos os treinos dele tem 100%. Quem treina todo dia soma as duas turmas.
+  const { data: students } = await owner
+    .from("students")
+    .select("id, full_name")
+    .eq("academy_id", academyId);
+  for (const [name, rate, absences] of [
+    [twoDays, "100%", "0"],
+    [everyDay, "50%", "1"],
+  ] as const) {
+    await page.goto(`/app/${slug}/students/${students!.find((s) => s.full_name === name)!.id}`);
+    const attendance = card(page, "Frequência");
+    await expect(attendance.getByText(rate, { exact: true })).toBeVisible();
+    await expect(
+      attendance.locator("dl > div").filter({ hasText: "Faltas" }).locator("dd"),
+    ).toHaveText(absences);
+  }
 });
