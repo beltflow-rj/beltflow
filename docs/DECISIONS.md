@@ -767,6 +767,15 @@ Substitui as decisões de "tema escuro para depois" e "o app segue o aparelho". 
 | M9 | Renovar um recado que já terminou é publicá-lo de novo: volta ao alto da lista, com a data e o autor de agora | Com a data antiga, ele voltava no fim da lista e não aparecia no Início do aluno |
 | M10 | O histórico de alterações, que só o dono vê, mostra o título do recado | Sem ele, três recados tirados viravam três linhas iguais. O texto continua aparecendo só como "alterado" |
 
+## Sprint 16 — Do cadastro ao portal (24/12/2026, aprovadas pelo fundador: "Aprovo com todas")
+| # | Decisão | Por quê |
+|---|---|---|
+| D-S16-1 | Quem só treina em alguns dias: perguntar ao mestre e, se houver dias certos, uma turma para cada grupo de dias | O app já aceita, e a frequência, o portal e a comparação com os números de antes ficam certos juntos. Dias na ficha de cada aluno pediriam migration |
+| D-S16-2 | Na tela de convites, conferir o vínculo antes de convidar | Quem entra já vê o filho. Custo aceito: com pressa, alguém pode dizer que conferiu sem conferir |
+| D-S16-3 | Duas marcações diferentes para o mesmo aluno: vale a que já está no sistema, a tela pergunta, e um toque troca. Chamada fechada nunca muda sozinha | O celular não sabe quem marcou por último. Corrige a decisão 31, que só valia quando a primeira tentativa tinha chegado |
+| D-S16-4 | Não guardar marcações no celular depois de fechar o app | Deixaria dado de aluno no aparelho. Rever com a resposta do mestre sobre a internet no tatame |
+| D-S16-5 | Frequência de antes: quem só sabe alunos por aula divide pelos matriculados na turma | É a conta que o BeltFlow faz. **Troca** o que a Sprint 12 mandava, que era deixar vazio |
+
 ## WhatsApp automático: em stand-by (24/12/2026)
 O fundador quer recados e lembretes de mensalidade saindo pelo WhatsApp, e pediu para deixar parado enquanto resolve por conta própria. Nada foi construído. Pesquisa, comparação e desenho em `docs/WHATSAPP_STANDBY.md`. Até ele retomar, continua valendo a D-S8-4: nenhuma mensagem sai sem a pessoa apertar enviar.
 

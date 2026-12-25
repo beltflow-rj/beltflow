@@ -1,6 +1,6 @@
 # Sprint 16 — Do cadastro ao portal (plano)
 
-> 24/12/2026. **Proposta: espera a aprovação do fundador.** Três consertos com data marcada no piloto, estudados no código por quatro agentes e conferidos por um quinto. **Sem mudança no banco nem na nuvem.** Três construtores em paralelo, um por parte, depois que a Sprint 15 entrar no `develop`. O estudo inteiro, com arquivo e linha, está em `docs/sprints/sprint-16/STUDY.md`.
+> 24/12/2026. **Aprovado pelo fundador em 24/12/2026, com as cinco recomendações ("Aprovo com todas").** Contrato: `docs/sprints/sprint-16/CONTRACT.md`. Três consertos com data marcada no piloto, estudados no código por quatro agentes e conferidos por um quinto. **Sem mudança no banco nem na nuvem.** Três construtores em paralelo, um por parte, depois que a Sprint 15 entrar no `develop`. O estudo inteiro, com arquivo e linha, está em `docs/sprints/sprint-16/STUDY.md`.
 
 ## Para quê
 Três cenas do piloto, com nomes inventados:
