@@ -577,6 +577,12 @@ describe("missedRollSlots (aulas da grade sem chamada)", () => {
         [on("19:30"), { "18:00": 60 }],
       ];
       expect(list(earlier, [roll("20:00", SATURDAY, extra)])).toEqual([]);
+      // Aberta à mão na hora que está na grade, é a chamada da aula, também da que ficou esquecida na hora antiga.
+      const forgotten: Saves = [
+        [OLD, { "17:30": 60 }],
+        [on("18:45"), { "20:00": 60 }],
+      ];
+      expect(list(forgotten, [roll("20:00", on("20:05"), extra)])).toEqual([]);
     });
 
     it("a hora que saiu da grade dias antes não é mais da aula: a extra nela só avisa, quantos dias a lista leia", () => {
