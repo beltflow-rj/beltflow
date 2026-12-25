@@ -428,6 +428,7 @@ describe("uma pergunta para os irmãos, ou uma por criança", () => {
     [["Lia Ramos (fictício)", "Davi Ramos (fictício)"], "com o que vem entre parênteses"],
     [["Ana Sá-Leitão", "Bia Leitão"], "no composto com traço"],
     [["Ana Lima", "Bia Lima", "Caio Lima Reis"], "nas três"],
+    [["Ana Clara Souza", "Maria Clara Souza"], "com o segundo nome também igual"],
   ])("com sobrenome em comum vão juntas: %s (%s)", (names) => {
     expect(reason(names)).toBeNull();
   });
@@ -437,8 +438,12 @@ describe("uma pergunta para os irmãos, ou uma por criança", () => {
     [["Ana da Silva", "Bia da Costa"], "só a partícula"],
     [["Ana dos Reis e Lima", "Bia dos Santos e Sá"], "só as partículas"],
     [["Caio Alves Filho", "Davi Nunes Filho"], "só o Filho"],
-    [["Caio Alves Jr.", "Davi Nunes Júnior"], "só o Júnior"],
+    [["Caio Alves Júnior", "Davi Nunes Junior"], "só o Júnior"],
+    [["Caio Alves Jr.", "Davi Nunes Jr."], "só o Jr."],
     [["Lucas Alves", "Lucas Nunes"], "só o primeiro nome"],
+    [["Ana Clara Souza", "Maria Clara Lima"], "só o segundo nome"],
+    // O preço de não confundir com o segundo nome: meio-irmãos com o sobrenome comum só no meio.
+    [["Theo Souza Almeida", "Nina Souza Reis"], "só no meio do nome"],
     [["Lia (fictício)", "Davi (fictício)"], "só o que vem entre parênteses"],
     [["Theo", "Nina"], "sem sobrenome no cadastro, não dá para saber"],
     [["Ana Lima", "Bia Lima", "Caio Reis"], "uma das três fica de fora"],
@@ -666,6 +671,21 @@ describe("turmas e total", () => {
     });
     // O mesmo e-mail com outro nome são duas pessoas.
     expect(total({ name: "Beto Souza" }, {}).total).toBe(3);
+  });
+
+  it("com um cartão por conferir e o outro em acerto, ela conta em quem falta conferir", () => {
+    const casal = { email: "casal@exemplo.test" };
+    const list = people([
+      adult("ana-aluna", { ...casal, name: "Ana Souza" }),
+      adult("beto-aluno", { ...casal, name: "Beto Souza" }),
+      child("Theo", [guardian("ana-mae", { ...casal, name: "Ana Souza" })]),
+    ]);
+    expect(list.map((p) => [p.key, p.situation])).toEqual([
+      ["student:ana-aluna", "same_email"],
+      ["student:beto-aluno", "same_email"],
+      ["guardian:ana-mae", "unverified"],
+    ]);
+    expect(countPortalPeople(list)).toEqual({ ...zero, total: 2, verify: 1, fix: 1 });
   });
 
   it("os dois cartões dela dizem que são da mesma pessoa, sem levar o e-mail de quem já entrou", () => {

@@ -439,7 +439,8 @@ function surnames(name: string): string[] {
 /**
  * Por que a conferência é uma pergunta por criança; null quando elas vão juntas. Um e-mail repetido na planilha junta
  * duas famílias num responsável só, e um "sim" para as duas abriria o filho de outra. Vão juntas só com o mesmo
- * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum a todas.
+ * parentesco escrito ("responsável legal" não diz qual é) e com um sobrenome comum: a palavra que fecha o nome de uma e
+ * está no de todas. Só no meio, ela pode ser o segundo nome (Ana Clara Souza e Maria Clara Lima).
  */
 export type OneByOneReason = "relationship" | "unknown" | "surname";
 export function oneByOneReason(
@@ -449,10 +450,9 @@ export function oneByOneReason(
   if (!first || others.length === 0) return null;
   if (others.some((c) => c.relationship !== first.relationship)) return "relationship";
   if (VAGUE_RELATIONSHIPS.includes(first.relationship)) return "unknown";
-  const names = others.map((c) => surnames(c.name));
-  return surnames(first.name).some((name) => names.every((own) => own.includes(name)))
-    ? null
-    : "surname";
+  const names = children.map((c) => surnames(c.name));
+  const shared = names.some((own) => names.every((other) => other.includes(own.at(-1) ?? "")));
+  return shared ? null : "surname";
 }
 
 const relationshipWord = (r: GuardianRelationship) =>
