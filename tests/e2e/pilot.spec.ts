@@ -245,6 +245,15 @@ async function savedGuardian(page: Page, studentUrl: string): Promise<string> {
   ].join(", ");
 }
 
+/** Quantos pixels o texto dos detalhes passa da borda direita da linha. */
+const textPastEdge = (row: Locator) =>
+  row.evaluate((item) => {
+    const range = document.createRange();
+    range.selectNodeContents(item.querySelector("[data-import-row-details]")!);
+    const right = Math.max(...[...range.getClientRects()].map((rect) => rect.right));
+    return Math.max(0, Math.round(right - item.getBoundingClientRect().right));
+  });
+
 test.describe("Sprint 16 — e-mail repetido na planilha", () => {
   test.setTimeout(180_000);
 
@@ -426,9 +435,9 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     const owner = await supabaseAs(academy.ownerEmail, PASSWORD);
     // Sem hífen nem ponto no meio: não há onde quebrar a linha.
     const long = `responsavelcomumenderecodeemailbemcomprido${id}@escolinhadejiujitsu.exemplo.test`;
-    const kids = (email: (index: number) => string) =>
-      familySheet(
-        Array.from({ length: 40 }, (_, i) => [
+    const kids = (email: (index: number) => string, others: string[][] = []) =>
+      familySheet([
+        ...Array.from({ length: 40 }, (_, i) => [
           `Aluno ${String(i + 1).padStart(2, "0")} ${id}`,
           KID_BIRTH,
           "",
@@ -437,13 +446,20 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
           `(20) 9${String(80_000_000 + i).slice(0, 4)}-${String(80_000_000 + i).slice(4)}`,
           email(i),
         ]),
-      );
+        ...others,
+      ]);
+    const adults = ["Rosa Lima", ""].map((guardian, i) => [
+      `Adulto ${i + 1} ${id}`,
+      "10/05/1990",
+      `mariaaparecidadeoliveira${id}@exemplo.test`,
+      ...[guardian, "", "", ""],
+    ]);
 
     await loginAs(page, academy.ownerEmail, PASSWORD);
     await page.goto(importUrl(academy.slug));
     await uploadSpreadsheet(
       page,
-      kids(() => long),
+      kids(() => long, adults),
     );
     const preview = previewSection(page);
     const notice = preview.locator("[data-import-repeated-emails]");
@@ -452,6 +468,12 @@ test.describe("Sprint 16 — e-mail repetido na planilha", () => {
     await expectNoHorizontalScroll(page);
     await expectWithinScreenWidth(page, notice);
     await expectWithinScreenWidth(page, importRow(preview, 41));
+    // O texto, e não só a caixa: o que passa da borda some, porque a página não rola de lado.
+    await expect(importRow(preview, 42).locator("[data-import-row-note]")).toHaveText([
+      "Tem 18 anos ou mais: o responsável da planilha não entra.",
+      "Este e-mail também está na linha 43.",
+    ]);
+    for (const line of [41, 42, 43]) expect(await textPastEdge(importRow(preview, line))).toBe(0);
 
     // Só o telefone, sem o e-mail emprestado: o aviso some, e nascem 40 fichas.
     await page.getByRole("button", { name: "Trocar a planilha" }).click();

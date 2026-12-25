@@ -827,8 +827,9 @@ function RowDetails({
     ...(details.beltSince ? [`na faixa desde ${details.beltSince}`] : []),
     ...(details.degreeSince ? [`último grau em ${details.degreeSince}`] : []),
   ]);
+  // grid-cols-1: a coluna fica na largura do cartão. Um e-mail comprido a alargava, e o fim dos avisos sumia no celular.
   return (
-    <span className="grid min-w-0 gap-1 text-xs" data-import-row-details>
+    <span className="grid min-w-0 grid-cols-1 gap-1 text-xs" data-import-row-details>
       {showBelt ? (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {details.belt ? (
