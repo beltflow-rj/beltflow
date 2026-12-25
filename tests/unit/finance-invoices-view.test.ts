@@ -21,7 +21,7 @@ import {
   reviewTexts,
   studentSituation,
 } from "@/components/finance/invoices/view";
-import type { GenerationPreview } from "@/lib/finance/domain";
+import type { ChargedStudent, GenerationPreview, PlanExit } from "@/lib/finance/domain";
 import { parseBRLToCents } from "@/lib/finance/money";
 
 const preview = (over: Partial<GenerationPreview> = {}): GenerationPreview => ({
@@ -246,44 +246,83 @@ describe("textos", () => {
     );
   });
 
-  it("quem não vai pagar: o último dia que tira o plano do mês é a véspera, também em ano bissexto", () => {
-    for (const [competence, last] of [
-      ["2027-03-01", "28/02/2027"],
-      ["2028-03-01", "29/02/2028"],
-      ["2027-01-01", "31/12/2026"],
-    ] as const) {
-      const { left, onLeave } = reviewTexts(competence, { left: [], onLeave: [] });
-      expect(onLeave.next).toBe(
-        `Se ele não vai pagar, encerre o plano na ficha, com o último dia até ${last}.`,
-      );
-      expect(left.next).toBe(
-        `Se ele não vai mais pagar, encerre o plano na ficha, com o último dia até ${last}.`,
-      );
-    }
-  });
+  describe("quem é cobrado sem treinar: o porquê e a saída que a ficha tem", () => {
+    const charged = (exit: PlanExit, endsOn: string | null = null): ChargedStudent => ({
+      id: exit,
+      name: "Aluno",
+      status: "on_leave",
+      endsOn,
+      exit,
+    });
+    const onLeave = (...students: ChargedStudent[]) =>
+      reviewTexts("2027-03-01", { left: [], onLeave: students }).onLeave;
+    const END = "encerre o plano na ficha, com o último dia até 28/02/2027.";
+    const CORRECT =
+      "use “Corrigir último dia” na ficha, em Planos anteriores, com um dia até 28/02/2027.";
 
-  it("plano que começa no próprio mês não se encerra antes dele: a saída é anular a ligação", () => {
-    const texts = (...starts: string[]) =>
-      reviewTexts("2027-03-01", {
-        left: [],
-        onLeave: starts.map((startsOn, i) => ({
-          id: `a${i}`,
-          name: `Aluno ${i}`,
-          status: "on_leave",
-          startsOn,
-        })),
+    it("plano aberto: o último dia que o tira do mês é a véspera, também em ano bissexto", () => {
+      for (const [competence, last] of [
+        ["2027-03-01", "28/02/2027"],
+        ["2028-03-01", "29/02/2028"],
+        ["2027-01-01", "31/12/2026"],
+      ] as const) {
+        const students = [charged("end"), charged("end")];
+        const texts = reviewTexts(competence, { left: students, onLeave: students });
+        expect(texts.onLeave).toEqual({
+          reason: "O aluno se afastou, mas o plano continua aberto.",
+          next: `Se ele não vai pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+        });
+        expect(texts.left).toEqual({
+          reason: "O aluno saiu, mas o plano continua aberto.",
+          next: `Se ele não vai mais pagar, encerre o plano na ficha, com o último dia até ${last}.`,
+        });
+      }
+    });
+
+    it("plano que começa no mês, já valendo ou não: encerrar não serve, a saída é anular", () => {
+      expect(onLeave(charged("void"), charged("void"))).toEqual({
+        reason: "O aluno se afastou, mas o plano continua aberto.",
+        next: "Se ele não vai pagar, use “Anular ligação” na ficha: encerrar o plano não tira o primeiro mês da conta.",
       });
-    const end = "Se ele não vai pagar, encerre o plano na ficha, com o último dia até 28/02/2027.";
-    // Todos começam no mês (o primeiro mês do piloto): encerrar não serve para nenhum.
-    expect(texts("2027-03-01", "2027-03-15").onLeave.next).toBe(
-      "Se ele não vai pagar, use “Anular ligação” na ficha: o plano só começa em março de 2027.",
-    );
-    expect(texts("2027-02-28", "2027-03-01").onLeave.next).toBe(
-      `${end} Se o plano só começa em março de 2027, use “Anular ligação”.`,
-    );
-    expect(texts("2027-02-28").onLeave.next).toBe(end);
-    // Cada grupo olha só os alunos dele.
-    expect(texts("2027-03-01").left.next).not.toContain("Anular ligação");
+    });
+
+    it("plano que já tem último dia: não diz que está aberto nem manda encerrar de novo", () => {
+      const students = [charged("correct", "2027-03-10")];
+      expect(reviewTexts("2027-03-01", { left: students, onLeave: students })).toMatchObject({
+        left: {
+          reason:
+            "O aluno saiu, mas o plano ainda vale em março de 2027: o mês do último dia é cobrado inteiro.",
+          next: `Se ele não vai mais pagar, ${CORRECT}`,
+        },
+        onLeave: {
+          reason:
+            "O aluno se afastou, mas o plano ainda vale em março de 2027: o mês do último dia é cobrado inteiro.",
+          next: `Se ele não vai pagar, ${CORRECT}`,
+        },
+      });
+      expect(onLeave(charged("void", "2027-03-10")).next).toBe(
+        "Se ele não vai pagar, use “Anular ligação” na ficha, em Planos anteriores: encerrar o plano não tira o primeiro mês da conta.",
+      );
+    });
+
+    it("mais de um caso no grupo: cada saída diz para quem é", () => {
+      const starting = "Se o plano começa em março de 2027 ou depois, use “Anular ligação”.";
+      expect(onLeave(charged("void"), charged("end")).next).toBe(
+        `Se ele não vai pagar, ${END} ${starting}`,
+      );
+      const all = onLeave(charged("void"), charged("correct", "2027-03-10"), charged("end"));
+      expect(all.reason).toContain("o plano ainda vale em março de 2027");
+      expect(all.next).toBe(
+        `Se ele não vai pagar, ${END} Se o plano já tem último dia, ${CORRECT} ${starting}`,
+      );
+      expect(onLeave(charged("void"), charged("correct", "2027-03-10")).next).toBe(
+        `Se ele não vai pagar, ${CORRECT} ${starting}`,
+      );
+      // Cada grupo olha só os alunos dele.
+      expect(
+        reviewTexts("2027-03-01", { left: [charged("end")], onLeave: [charged("void")] }).left.next,
+      ).toBe(`Se ele não vai mais pagar, ${END}`);
+    });
   });
 
   it("quem teve a mensalidade cancelada, no singular e no plural, e a situação de quem saiu", () => {

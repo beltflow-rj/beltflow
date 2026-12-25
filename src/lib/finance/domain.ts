@@ -188,8 +188,28 @@ export type ExistingInvoice = {
 /** Aluno citado na prévia, com o link para a ficha. */
 export type GenerationStudent = { id: string; name: string; status: StudentStatus };
 
-/** Quem não está treinando e entra em `toCreate`. `startsOn`: o início do plano que cobra. */
-export type ChargedStudent = GenerationStudent & { startsOn: string };
+/** O botão da ficha que para a cobrança: "Encerrar plano", "Corrigir último dia" ou "Anular ligação". */
+export type PlanExit = "end" | "correct" | "void";
+
+/**
+ * O que tira `month` e os meses seguintes da conta, com o que o banco aceita (end_subscription e
+ * void_subscription). O mês do último dia é cobrado inteiro, então o plano tem de acabar até a véspera de
+ * `month`. O que começa em `month` ou depois não acaba antes do início: só anulando a ligação. O cartão do
+ * Financeiro, a seção Mensalidades e Mudar status usam esta mesma regra.
+ */
+export function planExit(
+  plan: { startsOn: string; endsOn: string | null },
+  month: string,
+): PlanExit {
+  if (plan.startsOn >= month) return "void";
+  return plan.endsOn === null ? "end" : "correct";
+}
+
+/**
+ * Quem não está treinando e entra em `toCreate`. `endsOn` e `exit` são da última ligação dele, por onde a
+ * ficha começa: numa troca de plano, o que cobra o mês só se corrige depois de anular o novo.
+ */
+export type ChargedStudent = GenerationStudent & { endsOn: string | null; exit: PlanExit };
 
 /** Um dia de vencimento e quantas das mensalidades de `toCreate` vencem nele. */
 export type GenerationDueDate = { dueOn: string; count: number };
@@ -205,7 +225,7 @@ export type GenerationPreview = {
   moved: number;
   /** Hoje + 7 dias: o vencimento de quem não pode nascer vencido. */
   movedDueOn: string;
-  /** Inativos e cancelados com plano aberto que entram em `toCreate`, por nome. */
+  /** Inativos e cancelados que entram em `toCreate`, por nome. */
   left: ChargedStudent[];
   /** Afastados que entram em `toCreate`, por nome: o plano não para com o afastamento (D-S15-2). */
   onLeave: ChargedStudent[];
@@ -261,8 +281,11 @@ export function previewGeneration(
     return { dueOn: moved ? movedDueOn : dueOn, moved };
   };
   const chosen = new Map<string, GenerationCandidate>();
+  const latest = new Map<string, GenerationCandidate>();
   for (const c of candidates) {
     if (c.studentArchived || c.voided) continue;
+    const newest = latest.get(c.studentId);
+    if (!newest || c.startsOn > newest.startsOn) latest.set(c.studentId, c);
     if (c.startsOn > last || (c.endsOn !== null && c.endsOn < competence)) continue;
     const current = chosen.get(c.studentId);
     if (!current || c.startsOn < current.startsOn) chosen.set(c.studentId, c);
@@ -295,7 +318,8 @@ export function previewGeneration(
       preview.totalCents += amount;
       dueCounts.set(dueOn, (dueCounts.get(dueOn) ?? 0) + 1);
       if (moved) preview.moved += 1;
-      const charged = { ...student, startsOn: c.startsOn };
+      const plan = latest.get(c.studentId) ?? c;
+      const charged = { ...student, endsOn: plan.endsOn, exit: planExit(plan, competence) };
       if (hasLeft(c.studentStatus)) preview.left.push(charged);
       else if (c.studentStatus === "on_leave") preview.onLeave.push(charged);
     }

@@ -458,7 +458,7 @@ describe("Gerar mensalidades", () => {
   });
 
   it("quem saiu é citado, com o link para a ficha", async () => {
-    await generate({ toCreate: 1, left: [{ ...student, startsOn: "2026-01-01" }] });
+    await generate({ toCreate: 1, left: [{ ...student, endsOn: null, exit: "end" }] });
     expect(reads("Inativos e cancelados que serão cobrados (1)")).toBe(true);
     expect(links().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Ana Fictícia", "/app/academia-demo/students/a1#mensalidades"],

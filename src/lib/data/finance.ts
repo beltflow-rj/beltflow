@@ -17,7 +17,6 @@ import {
   type InvoiceStatus,
   isCompetence,
   isOverdue,
-  lastDayOf,
   type PaymentMethod,
   previewGeneration,
 } from "@/lib/finance/domain";
@@ -737,14 +736,14 @@ export type InvoiceGenerationPreview = GenerationPreview & { competence: string 
  * O que "Gerar mensalidades de {mês}" faria agora, antes de confirmar: quantas cria, quantas vencem
  * depois do dia combinado, quem já saiu e quem teve a do mês cancelada. Lê as tabelas pelo RLS e
  * aplica a mesma regra de generate_invoices (previewGeneration). É uma prévia: entre a leitura e o
- * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve.
+ * clique alguém pode gerar ou mudar uma assinatura; o número final é o que a RPC devolve. As que só
+ * começam depois do mês também vêm: não cobram nele, mas mudam a saída que a ficha oferece.
  */
 export async function previewInvoiceGeneration(
   academyId: string,
   competence: string,
 ): Promise<InvoiceGenerationPreview> {
   if (!isCompetence(competence)) throw new Error(PREVIEW_ERROR);
-  const last = lastDayOf(competence);
   const supabase = await createClient();
   const [{ today, defaultDueDay }, subs, invoices] = await Promise.all([
     getFinanceSettings(academyId),
@@ -757,7 +756,6 @@ export async function previewInvoiceGeneration(
             { count: "exact" },
           )
           .eq("academy_id", academyId)
-          .lte("starts_on", last)
           .or(`ends_on.is.null,ends_on.gte.${competence}`)
           .order("id")
           .range(from, to),
