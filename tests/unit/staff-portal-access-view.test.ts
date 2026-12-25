@@ -20,12 +20,13 @@ const TZ = "America/Sao_Paulo";
 const NOW = new Date("2026-12-19T15:00:00Z");
 
 describe("mensagem pronta do convite", () => {
-  it("sem os detalhes, leva só o nome da academia e o link", () => {
+  const STUDENT =
+    "Oi! A Academia Demo usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades.";
+
+  it("diz o que é o BeltFlow e o que a pessoa vai ver; sem os detalhes, só mais o link", () => {
     expect(
       portalInviteMessage("Academia Demo", "student", "https://x.test/invite/portal/abc"),
-    ).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/invite/portal/abc",
-    );
+    ).toBe(`${STUDENT} Link: https://x.test/invite/portal/abc`);
   });
 
   it("diz qual e-mail usar (mascarado) e até quando o link vale, no fuso da academia", () => {
@@ -35,16 +36,16 @@ describe("mensagem pronta do convite", () => {
       timeZone: TZ,
     });
     expect(text).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar seus treinos na BeltFlow. Para aceitar, crie a conta (ou entre) com o e-mail a***@exemplo.com. O link vale até 26/12/2026, 12:00, uma vez só: https://x.test/i",
+      `${STUDENT} Para aceitar o convite, crie a conta (ou entre) com o e-mail a***@exemplo.com. O link vale até 26/12/2026, 12:00, uma vez só: https://x.test/i`,
     );
     // O e-mail inteiro não vai na mensagem (ela pode ser encaminhada).
     expect(text).not.toContain("ana.souza");
   });
 
-  it("para o responsável, não fala em 'seus treinos' e não cita o aluno", () => {
+  it("para o responsável, é sobre o filho ou a filha, sem o nome do aluno", () => {
     const text = portalInviteMessage(" Academia Demo ", "guardian", "L");
     expect(text).toBe(
-      "Oi! A Academia Demo te convidou para acompanhar os treinos do aluno na BeltFlow. Link: L",
+      "Oi! A Academia Demo usa o BeltFlow. Por ele, você acompanha a frequência, a graduação e as mensalidades do seu filho ou da sua filha. Link: L",
     );
   });
 });

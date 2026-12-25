@@ -120,7 +120,7 @@ describe("convidar para o portal", () => {
     const link = `https://beltflow.test/invite/portal/${TOKEN}`;
     expect(result.data).toEqual({
       inviteUrl: link,
-      message: `Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: ${link}`,
+      message: `Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades. Link: ${link}`,
       expiresAt: null,
     });
     expect(mocks.revalidated).toContain(`/app/${ACADEMY.slug}/students/${STUDENT}`);
@@ -128,7 +128,7 @@ describe("convidar para o portal", () => {
 
   it("a mensagem pronta só tem o nome da academia e o link (nem nome nem e-mail)", () => {
     expect(portalInviteMessage("  Academia A ", "student", "https://x.test/l")).toBe(
-      "Oi! A Academia A te convidou para acompanhar seus treinos na BeltFlow. Link: https://x.test/l",
+      "Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a sua frequência, a sua graduação e as suas mensalidades. Link: https://x.test/l",
     );
   });
 

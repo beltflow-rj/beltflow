@@ -331,7 +331,7 @@ describe("Criar convite", () => {
       email: "patricia@exemplo.test",
       ...over,
     });
-  const MESSAGE = `Oi! A Academia A te convidou para acompanhar os treinos do aluno na BeltFlow. Para aceitar, crie a conta (ou entre) com o e-mail p***@exemplo.test. O link vale até 01/03/2027, 19:41, uma vez só: https://beltflow.test/invite/portal/${TOKEN}`;
+  const MESSAGE = `Oi! A Academia A usa o BeltFlow. Por ele, você acompanha a frequência, a graduação e as mensalidades do seu filho ou da sua filha. Para aceitar o convite, crie a conta (ou entre) com o e-mail p***@exemplo.test. O link vale até 01/03/2027, 19:41, uma vez só: https://beltflow.test/invite/portal/${TOKEN}`;
 
   it("devolve a mensagem de sempre, e o WhatsApp vai ao número do cadastro", async () => {
     mocks.students = conferida();
@@ -412,7 +412,7 @@ describe("Criar convite", () => {
     mocks.students = [rita];
     expect((await invite(student)).status).toBe("success");
     mocks.invitations = [{ ...open("student", RITA), expiresAt: "2027-02-20T15:00:00Z" }];
-    expect((await invite(student)).data!.message).toContain("acompanhar seus treinos");
+    expect((await invite(student)).data!.message).toContain("você acompanha a sua frequência");
     expect(names()).toEqual(["create_portal_invitation", "create_portal_invitation"]);
 
     mocks.invitations = [];

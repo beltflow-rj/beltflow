@@ -88,8 +88,9 @@ export function readInvitationToken(token: unknown): string | null {
 }
 
 /**
- * A mensagem pronta (plano, 3.1): o nome da academia, o link e, quando a tela sabe, qual e-mail
- * usar (mascarado: a mensagem pode ser encaminhada) e até quando o link vale. Nada do aluno.
+ * A mensagem pronta (plano, 3.1): o que é o BeltFlow para quem nunca ouviu falar nele, o link e, quando a
+ * tela sabe, qual e-mail usar (mascarado: a mensagem pode ser encaminhada) e até quando o link vale. Sem o
+ * nome do aluno.
  */
 export function portalInviteMessage(
   academyName: string,
@@ -97,10 +98,15 @@ export function portalInviteMessage(
   link: string,
   details: { emailHint?: string | null; validUntil?: string | null } = {},
 ): string {
-  const what = kind === "student" ? "acompanhar seus treinos" : "acompanhar os treinos do aluno";
+  const what =
+    kind === "student"
+      ? "a sua frequência, a sua graduação e as suas mensalidades"
+      : "a frequência, a graduação e as mensalidades do seu filho ou da sua filha";
   const email = details.emailHint?.trim();
   const until = details.validUntil?.trim();
-  const steps = email ? ` Para aceitar, crie a conta (ou entre) com o e-mail ${email}.` : "";
+  const steps = email
+    ? ` Para aceitar o convite, crie a conta (ou entre) com o e-mail ${email}.`
+    : "";
   const valid = until ? ` O link vale até ${until}, uma vez só` : " Link";
-  return `Oi! A ${academyName.trim()} te convidou para ${what} na BeltFlow.${steps}${valid}: ${link}`;
+  return `Oi! A ${academyName.trim()} usa o BeltFlow. Por ele, você acompanha ${what}.${steps}${valid}: ${link}`;
 }

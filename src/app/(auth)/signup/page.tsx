@@ -9,6 +9,15 @@ import { SignUpForm } from "./signup-form";
 
 export const metadata: Metadata = { title: "Criar conta" };
 
+/** Quem vem de um convite não sabe o que é o piloto: a frase só diz qual e-mail usar, como a de Entrar. */
+function signUpDescription(next: string): string {
+  if (next.startsWith("/invite/portal/"))
+    return "Crie a conta com o e-mail que a academia tem no seu cadastro para aceitar o convite.";
+  if (next.startsWith("/invite/"))
+    return "Crie a conta com o e-mail para o qual o convite foi feito.";
+  return "Durante o piloto, o acesso a uma academia acontece por convite. Use o e-mail para o qual o convite foi feito.";
+}
+
 export default async function SignUpPage({ searchParams }: PageProps<"/signup">) {
   const params = await searchParams;
   const next = safeNextPath(params.next);
@@ -20,8 +29,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/signup">)
           <AuthTitle>Criar conta</AuthTitle>
         </CardTitle>
         <CardDescription className="text-base text-pretty">
-          Durante o piloto, o acesso a uma academia acontece por convite. Use o e-mail para o qual o
-          convite foi feito.
+          {signUpDescription(next)}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
