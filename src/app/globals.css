@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Só src/. Sem isto, o Tailwind lê o repositório inteiro: classe citada num documento entra no CSS do app,
+ * e um texto como bg-[url(...)] derruba a montagem. */
+@import "tailwindcss" source("../../src");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 

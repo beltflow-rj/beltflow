@@ -52,7 +52,8 @@ scripts/ db-mirror-mutations.mjs, pgtap-sabotage.mjs   # provam que os testes pe
          db-clock.mjs                               # testes do banco com o calendário adiantado
          scan-secrets.mjs                           # procura chaves em todos os commits (roda no CI)
          security-advisor.mjs                       # lista das funções abertas pela API (o CI compara com o banco)
-.github/workflows/ci.yml
+         ci-plan.mjs                                # o que cada rodada do GitHub precisa testar (muda quando o repositório fica privado)
+.github/workflows/ci.yml, browser.yml
 ```
 Decisão sobre route groups: a área autenticada usa o segmento explícito `/app` (evita colisão entre grupos). Grupos por papel (`(instructor)`, `(student)`...) serão avaliados quando houver portais distintos.
 

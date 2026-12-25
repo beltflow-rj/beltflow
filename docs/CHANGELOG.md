@@ -1,5 +1,28 @@
 # Changelog
 
+## Não lançado — Chave de produção fora da pasta do projeto
+> 25/12/2026. Roteiro: `docs/CLOUD_RUNBOOK.md`, seções 1 e 8b. Sem mudança no app.
+### Corrigido
+- **A chave de produção nascia na pasta do projeto**, onde as IAs trabalham, e nenhum passo a apagava. Agora o arquivo fica em `beltflow-copias`, na pasta do usuário, e some no último passo do dia da subida.
+- **A recusa do projeto e do OneDrive, que já protegia a cópia da nuvem, tinha três furos:** o atalho de pasta (junction), o nome curto do Windows (8.3) e as outras pastas em que o repositório está aberto (worktrees), onde também há IAs.
+- **O modelo do roteiro, sem preencher, saía como "Pronto para publicar".** Agora reprova, e a chave do Supabase cortada também.
+### Mudou
+- **`cloud:preflight`** só aceita o arquivo de produção no lugar certo. Em outro, recusa sem abrir e mostra o que fazer. Se ele esteve no projeto ou no OneDrive, manda trocar as chaves antes de rodar de novo. O das prévias continua como estava.
+- **Sem conferir as migrations** (`--skip-migrations`), ele termina em "Variáveis certas", e não em "Pronto para publicar".
+- **O fim do dia da subida** fecha também o login do Supabase, e dado real só entra depois dele.
+- **Os passos que leem a chave** são do fundador, no terminal dele.
+- **Cadastro feito pela BeltFlow:** o roteiro diz em que pasta ficam a planilha e as fotos recebidas, até saírem no prazo de 7 dias.
+
+## Não lançado — Publicar uma correção com a academia usando
+> 25/12/2026. Roteiro: `docs/CLOUD_RUNBOOK.md`, seção 11. Sem mudança no app nem no banco.
+### Corrigido
+- **O roteiro dizia que voltar atrás é seguro porque "as migrations só acrescentam".** Não é o que está no repositório: 26 vezes uma função foi apagada e refeita, em 17 das 65 migrations, e cinco delas passaram a recusar a chamada antiga.
+### Adicionado
+- **`npm run db:api-compat`** diz o que o banco novo quebra na versão que está no ar: parâmetro, coluna, retorno e vínculo entre duas tabelas. No PR para o `main`, barra; nos outros, avisa no resumo. Busca o GitHub antes de responder e mostra a data dos dois lados. Exceção só por escrito, em `supabase/api-compat-exceptions.json`, e o teste reprova a que sobrar depois da publicação.
+- **Roteiro de quatro casos:** só tela, tela e banco, voltar atrás e correção urgente com o `develop` pela metade. Em cada um, primeiro o que o fundador faz, com os comandos prontos; o que o Claude confere fica no fim.
+### Mudou
+- **CI:** confere que o `src/types/database.ts` é o que as migrations geram. Esquecer de regravar o arquivo passava sem ninguém ver.
+
 ## Não lançado — Sprint 15: da primeira chamada à primeira cobrança
 > 25/12/2026. Relatório: `docs/sprints/SPRINT_15.md`. Sem migration.
 ### Adicionado
@@ -20,6 +43,27 @@
 - **Folha da conversa com o mestre:** pergunta se o aluno vem em todos os dias da turma e como é a internet no tatame. A mensagem do cadastro pede um e-mail por pessoa.
 - **Falha ao salvar deixa rastro:** o log do servidor guarda o código do erro do banco, sem nenhum dado da pessoa. Antes, só a frase genérica aparecia na tela, e não havia como investigar.
 - **`scripts/watch-server.mjs`** sobe o app de novo quando o Node cai no Windows e avisa se a versão tem o defeito (`docs/research/NODE_CRASH_24_12_2026.md`).
+
+## Não lançado — Testes do GitHub dentro da cota
+> 25/12/2026. Nenhuma tela muda. A conta dos minutos: `docs/GITHUB_TRANSFER.md`.
+### Corrigido
+- **Uma frase num documento podia derrubar a montagem do app:** o Tailwind lia o repositório inteiro. Agora lê só `src/`.
+### Adicionado
+- **Quando o repositório ficar privado, os testes passam sozinhos a rodar só o que a mudança pode ter quebrado.** Quem decide é `scripts/ci-plan.mjs`, com uma tabela de casos, e na dúvida roda tudo. Enquanto for público, os testes são os mesmos.
+- **Etiqueta `browser-tests`:** pede os testes no navegador num PR.
+### Mudou
+- **Os testes no navegador rodam também no PR para o `main`**, o da publicação. Antes, só nos do `develop`.
+- **Trabalho travado para sozinho:** gastaria 6 horas da cota.
+
+## Não lançado — Quem pede para ver os próprios dados
+> 25/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 8. Sem mudança no app e sem migration.
+### Adicionado
+- **`supabase/production/06_subject_access.sql`:** com a matrícula do aluno, lista por assunto tudo o que o banco guarda dele e dos responsáveis, pronto para baixar no SQL Editor. Com o código do responsável, só o dele. Só lê, marca o que é de outra pessoa e o texto livre, e diz quantas linhas é preciso ler. Avisa quando a pessoa tem outra ficha, como a de uma importação desfeita. Os termos do portal prometiam, e só existia o roteiro para apagar.
+- **Mensagem pronta para o dono da academia:** como abrir a lista, o que tirar e como entregar.
+- **Uma pergunta a mais para o advogado** (`docs/legal/lawyer/MESSAGE.md`, item 11), e a entrega da lista no rascunho do termo do piloto.
+- **Tabela nova com dado do aluno que fique fora da lista para o CI** (`tests/unit/subject-access.test.ts`).
+### Mudou
+- **`npm run db:verify-production`** confere tudo numa cópia descartável do banco. Só os agendamentos continuam no banco local. Antes, a conferência travava por instantes o banco que os outros testes usam.
 
 ## Não lançado — Conferência da cópia da nuvem
 > 24/12/2026. Roteiro: `docs/OPERATIONS.md`, seção 1. Sem mudança no app.

@@ -268,7 +268,7 @@ insert into public.student_declared_belt_dates (student_id, academy_id, belt_sin
 insert into public.students (id, academy_id, profile_id, full_name, birth_date, status, registration_number, data_notice_version)
 values ('5b000000-0000-4000-8000-000000000001', pg_temp.id('B'), '8a000000-0000-4000-8000-000000000003', 'Qzduplo Em B', '1985-05-05', 'active', 1, 'v1');
 
--- Como estava antes.
+-- Como estava antes. (O cenário vai até esta linha; scripts/lib/subject-access-check.mjs também o usa.)
 insert into vals select 'results', pg_temp.results();
 insert into vals select 'fp_b', pg_temp.fingerprint(pg_temp.id('B'));
 insert into vals select 'irmao', to_jsonb(s)::text from public.students s where s.id = pg_temp.id('irmao');

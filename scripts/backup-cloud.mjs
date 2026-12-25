@@ -27,10 +27,16 @@
 // Uma cópia que para no meio não deixa nada para trás: seriam dados de alunos esquecidos numa pasta.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { decodeText, fingerprint, folderRefusal, isWhole } from "./lib/backup-check.mjs";
+import {
+  decodeText,
+  fingerprint,
+  folderRefusal,
+  forbiddenFolders,
+  isWhole,
+  privateFolder,
+} from "./lib/backup-check.mjs";
 import { cliErrorMessage, linkedProjectRef, parseMigrationList } from "./lib/cloud-checks.mjs";
 import { countCopyRows, COUNTED_SCHEMAS } from "./lib/dump-counts.mjs";
 import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
@@ -38,13 +44,9 @@ import { lastMigration, say, supabaseCli } from "./lib/local-db.mjs";
 const args = process.argv.slice(2);
 const fromLocal = args.includes("--from-local");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const home = join(homedir(), "beltflow-copias");
+const home = privateFolder();
 const dir = resolve(args.find((a) => !a.startsWith("--")) ?? join(home, `cloud-${stamp}`));
-const { OneDrive, OneDriveConsumer, OneDriveCommercial } = process.env;
-const refusal = folderRefusal(dir, {
-  repo: resolve("."),
-  oneDrive: [OneDrive, OneDriveConsumer, OneDriveCommercial],
-});
+const refusal = folderRefusal(dir, forbiddenFolders());
 if (refusal) {
   console.error(
     refusal === "repo"
