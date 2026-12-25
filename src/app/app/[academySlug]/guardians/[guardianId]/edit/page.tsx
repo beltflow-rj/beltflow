@@ -8,7 +8,11 @@ import { PageHeader } from "@/components/app/page-header";
 import { SectionCard } from "@/components/app/section-card";
 import { GuardianLinks } from "@/components/portal-access/guardian-links";
 import { PortalAccessSection } from "@/components/portal-access/portal-access-section";
-import { emailChangeNote, isExpired, portalInviteBlock } from "@/components/portal-access/view";
+import {
+  emailChangeNote,
+  openInvitationId,
+  portalInviteBlock,
+} from "@/components/portal-access/view";
 import {
   createPortalInvitationAction,
   revokePortalAccessAction,
@@ -195,8 +199,8 @@ export default async function EditGuardianPage({
                           ? {
                               action: undoVerificationAction.bind(null, academy.slug),
                               guardianId: guardian.id,
-                              openInvitation:
-                                access.state === "pending" && !isExpired(access.expiresAt),
+                              verified: portal.value.verified,
+                              invitationId: openInvitationId(access),
                             }
                           : null
                       }

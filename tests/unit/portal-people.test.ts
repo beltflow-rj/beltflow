@@ -793,8 +793,24 @@ describe("o que vai para o navegador", () => {
       "person",
       "relation",
       "situation",
+      "verified",
     ]);
     expect(Object.keys(c.children[0]!).sort()).toEqual(["id", "name", "relationship", "verified"]);
+  });
+
+  it("os vínculos conferidos da pessoa, também o de quem não está no cartão, e nenhum de outra", () => {
+    const link = (guardianId: string, id: string, name: string) => ({ guardianId, id, name });
+    const students = [child("Theo", [guardian("mae", { verified: true })])];
+    const verified = [
+      link("mae", "s-theo", "Theo"),
+      link("vizinha", "s-lia", "Lia"),
+      link("mae", "s-beto", "Beto Cancelado"),
+    ];
+    const [mae] = portalPeople({ students, invitations: [], verified }, DONO, NOW);
+    expect(toPortalCard(mae!, TZ, NOW).verified).toEqual([
+      { id: "s-beto", name: "Beto Cancelado" },
+      { id: "s-theo", name: "Theo" },
+    ]);
   });
 
   it("o e-mail de quem ainda não entrou, também com o convite aberto, e nunca o da criança", () => {

@@ -54,7 +54,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmAction, EXIT, ExitText } from "./confirm-action";
 import { CopyMessageButton, InviteReady } from "./invite-ready";
 import { type CreatedLink, useLastLoaded, usePortalLinks } from "./portal-links";
-import { undoVerificationQuestion, verifyGuardianQuestion } from "./view";
+import { undoSeen, undoVerificationQuestion, verifyGuardianQuestion } from "./view";
 
 // Sprint 16 — Alunos → Convidar para o portal: um cartão por pessoa e um passo de cada vez (conferir, criar o convite,
 // mandar). Nada sai sozinho: o WhatsApp abre com o texto pronto, e quem manda é a pessoa.
@@ -276,7 +276,7 @@ function PersonCard({
     situation === "ready" && card.kind === "guardian" ? VERIFIED_PILL : PILLS[situation];
   const person = { kind: card.kind, personId: card.id };
   const emailHref = portalEmailHref(card, slug, back);
-  const verified = card.children.filter((child) => child.verified);
+  const undoable = card.verified.length > 0 && card.children.some((child) => child.verified);
 
   return (
     <li
@@ -384,19 +384,23 @@ function PersonCard({
       ) : null}
 
       {/* De quem ainda não entrou: tirar o acesso de quem já entrou é na ficha, com a pergunta de lá. */}
-      {verified.length > 0 && !entered && !fix ? (
+      {undoable && !entered && !fix ? (
         <ConfirmAction
           key={`undo:${state.round}`}
           triggerVariant="link"
           triggerAriaLabel={`Conferiu por engano? Desfazer a conferência de ${card.name}`}
           question={undoVerificationQuestion(
-            verified.map((child) => child.name),
+            card.verified.map(({ name }) => name),
             { status: "Falta conferir", openInvitation: card.invitationId !== null },
           )}
           confirmLabel="Sim, desfazer"
           pendingLabel="Desfazendo…"
           action={dispatch}
-          fields={{ op: "undo", personId: card.id }}
+          fields={{
+            op: "undo",
+            personId: card.id,
+            ...undoSeen(card.verified, card.invitationId),
+          }}
         >
           <ExitText question="Conferiu por engano?">Desfazer</ExitText>
         </ConfirmAction>

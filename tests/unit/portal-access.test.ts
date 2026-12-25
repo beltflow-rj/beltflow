@@ -161,6 +161,29 @@ describe("aluno cancelado", () => {
     expect(await inactives({ archived_at: "2026-12-20T12:00:00Z" })).toEqual([]);
   });
 
+  it("o que Desfazer volta atrás é todo vínculo conferido, também o do arquivado e o sem a marca", async () => {
+    const student = (id: string, full_name: string, over: Row = {}, kid: Row = {}) => ({
+      ...link({ full_name, ...kid }),
+      student_id: id,
+      ...over,
+    });
+    db.rows.student_guardians = [
+      student("s-theo", "Theo"),
+      student("s-nina", "Nina", { verified_at: null }),
+      student("s-beto", "Beto", {}, { archived_at: "2026-12-20T12:00:00Z" }),
+      student("s-caio", "Caio", {}, { status: "cancelled" }),
+      student("s-bia", "Bia", { is_legal_guardian: false }),
+    ];
+    const { links, verified } = await getGuardianPortalAccess(ACADEMY, GUARDIAN);
+    expect(verified).toEqual([
+      { id: "s-beto", name: "Beto" },
+      { id: "s-bia", name: "Bia" },
+      { id: "s-caio", name: "Caio" },
+      { id: "s-theo", name: "Theo" },
+    ]);
+    expect(links.map((l) => l.studentName)).toEqual(["Bia", "Caio", "Nina", "Theo"]);
+  });
+
   it("falha do banco lança: a ficha avisa que não carregou", async () => {
     db.down = true;
     await expect(isFollowedByGuardian(ACADEMY, STUDENT)).rejects.toThrow(

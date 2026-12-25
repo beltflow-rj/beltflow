@@ -24,9 +24,10 @@ import {
   verifyPersonSchema,
 } from "@/features/portal/form-data";
 import {
-  isExpired,
+  openInvitationId,
   portalInviteMessage as inviteMessageFor,
   undoneVerificationText,
+  undoSeen,
 } from "@/components/portal-access/view";
 import { WELCOME_PARAM } from "@/components/portal/view";
 import { whatsappMessageHref } from "@/lib/actions/messages";
@@ -264,7 +265,8 @@ export async function verifyGuardianLinkAction(
 /**
  * "Conferiu por engano? Desfazer" (dono e admin), em Convidar para o portal e em Editar responsável: a
  * conferência volta atrás em todas as crianças da pessoa, e o convite aberto cai. A função do banco é a de
- * "Revogar acesso", que também desliga a conta de quem já entrou: por isso, quem já entrou é recusado aqui.
+ * "Revogar acesso", que também desliga a conta de quem já entrou e vale na academia suspensa, por ser pedido de
+ * titular: por isso, os dois casos são recusados aqui.
  */
 export async function undoVerificationAction(
   slug: string,
@@ -277,18 +279,30 @@ export async function undoVerificationAction(
   if (!can.verifyGuardianLink(membership.role))
     return { status: "error", message: PORTAL_FORBIDDEN };
 
-  const read = await loadSection(getGuardianPortalAccess(academy.id, guardian.data));
+  const read = await loadSection(
+    Promise.all([
+      getGuardianPortalAccess(academy.id, guardian.data),
+      isAcademySuspended(academy.id),
+    ]),
+  );
   if (!read.ok) return { status: "error", message: GENERIC_ERROR };
-  const { access, links } = read.value;
+  const [{ access, links, verified }, suspended] = read.value;
+  // Sem refazer a tela: na suspensa a lista vem só com o aviso, e a resposta iria junto.
+  if (suspended)
+    return { status: "error", message: translateDbError({ message: "academy_suspended" }) };
   revalidateGuardianLink(
     academy.slug,
     guardian.data,
     links.map((link) => link.studentId),
   );
   if (access.state === "active") return { status: "error", message: PORTAL_UNDO_ENTERED };
-  const undone = links.filter((link) => link.verifiedAt !== null);
-  // Outra pessoa já desfez: a função derrubaria o convite sem ter o que desfazer.
-  if (undone.length === 0) return { status: "error", message: PORTAL_PERSON_CHANGED };
+  // Outra pessoa conferiu, desfez ou convidou com a pergunta aberta: ela já não diz tudo o que a função desfaz.
+  const invitationId = openInvitationId(access);
+  const current = undoSeen(verified, invitationId);
+  const seen = formValues(formData, ["childIds", "invitationId"]);
+  const same = seen.childIds === current.childIds && seen.invitationId === current.invitationId;
+  // Sem nada conferido, a função só derrubaria o convite.
+  if (!same || verified.length === 0) return { status: "error", message: PORTAL_PERSON_CHANGED };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("revoke_portal_access", {
@@ -300,8 +314,8 @@ export async function undoVerificationAction(
   return {
     status: "success",
     message: undoneVerificationText(
-      undone.map((link) => link.studentName),
-      access.state === "pending" && !isExpired(access.expiresAt),
+      verified.map(({ name }) => name),
+      invitationId !== null,
     ),
   };
 }

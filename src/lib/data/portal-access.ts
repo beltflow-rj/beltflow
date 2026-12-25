@@ -24,6 +24,7 @@ import {
   type PortalPerson,
   type PortalStudentSource,
   type PortalViewer,
+  type VerifiedLink,
 } from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
 
@@ -169,7 +170,12 @@ export type GuardianPortalLink = {
   verifiedByName: string | null;
 };
 
-export type GuardianPortalAccess = { access: PortalAccess; links: GuardianPortalLink[] };
+export type GuardianPortalAccess = {
+  access: PortalAccess;
+  links: GuardianPortalLink[];
+  /** O que "Desfazer" volta atrás (revoke_portal_access): também o vínculo com o aluno arquivado. */
+  verified: VerifiedLink[];
+};
 
 /**
  * Situação do acesso de um responsável e os vínculos dele com a conferência. Responsável que não é
@@ -179,7 +185,7 @@ export async function getGuardianPortalAccess(
   academyId: string,
   guardianId: string,
 ): Promise<GuardianPortalAccess> {
-  if (!isUuid(guardianId)) return { access: NO_ACCESS, links: [] };
+  if (!isUuid(guardianId)) return { access: NO_ACCESS, links: [], verified: [] };
   const supabase = await createClient();
   const { data: guardian, error } = await supabase
     .from("guardians")
@@ -188,7 +194,7 @@ export async function getGuardianPortalAccess(
     .eq("id", guardianId)
     .maybeSingle();
   if (error) throw new Error("Falha ao carregar o acesso ao portal.");
-  if (!guardian) return { access: NO_ACCESS, links: [] };
+  if (!guardian) return { access: NO_ACCESS, links: [], verified: [] };
 
   const [invitations, twin, settings, linksResult] = await Promise.all([
     invitationsFor(academyId, "guardian_id", guardianId),
@@ -231,8 +237,16 @@ export async function getGuardianPortalAccess(
       verifiedByName: r.verified_by ? (names.get(r.verified_by) ?? null) : null,
     }))
     .sort((a, b) => a.studentName.localeCompare(b.studentName, "pt-BR"));
+  const verified = rows
+    .filter((r) => r.verified_at !== null)
+    .map((r) => ({ id: r.student_id, name: r.students.full_name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
-  return { access: { ...portalAccessFrom(guardian.profile_id, invitations), twin }, links };
+  return {
+    access: { ...portalAccessFrom(guardian.profile_id, invitations), twin },
+    links,
+    verified,
+  };
 }
 
 /**
@@ -283,7 +297,7 @@ export async function listPortalPeople(
   now: Date = new Date(),
 ): Promise<{ people: PortalPerson[]; classes: ClassOption[]; openInvitations: string[] }> {
   const supabase = await createClient();
-  const [students, former, invitations, classes, { timezone }] = await Promise.all([
+  const [students, former, invitations, verified, classes, { timezone }] = await Promise.all([
     fetchAllRows(
       (from, to) =>
         supabase
@@ -332,6 +346,19 @@ export async function listPortalPeople(
           .range(from, to),
       PEOPLE_ERROR,
     ),
+    // O que "Desfazer" volta atrás: sem os filtros dos alunos, porque a função do banco também não os tem.
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("student_guardians")
+          .select("guardian_id, student_id, students!inner(full_name)", { count: "exact" })
+          .eq("academy_id", academyId)
+          .not("verified_at", "is", null)
+          .order("guardian_id")
+          .order("student_id")
+          .range(from, to),
+      PEOPLE_ERROR,
+    ),
     listClassOptions(academyId),
     getAcademySettings(academyId),
   ]);
@@ -375,6 +402,11 @@ export async function listPortalPeople(
         if (i.student_id) return [{ ...invitation, kind: "student", targetId: i.student_id }];
         return i.guardian_id ? [{ ...invitation, kind: "guardian", targetId: i.guardian_id }] : [];
       }),
+      verified: verified.map((link) => ({
+        guardianId: link.guardian_id,
+        id: link.student_id,
+        name: link.students.full_name,
+      })),
     },
     viewer,
     now,

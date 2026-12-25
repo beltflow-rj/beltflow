@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
   suspended: false as boolean | Error,
   contact: { phone: "21999990000", optedOut: false } as unknown,
   /** O acesso e os vínculos do responsável, como Editar responsável os lê. */
-  links: { access: { state: "none" }, links: [] } as unknown,
+  links: { access: { state: "none" }, links: [], verified: [] } as unknown,
   rpcs: [] as [string, Record<string, unknown>][],
   /** Uma resposta por função; sem nada, sucesso vazio. */
   answers: {} as Record<string, unknown[]>,
@@ -200,7 +200,7 @@ beforeEach(() => {
   mocks.used = 0;
   mocks.suspended = false;
   mocks.contact = { phone: "21999990000", optedOut: false };
-  mocks.links = { access: { state: "none" }, links: [] };
+  mocks.links = { access: { state: "none" }, links: [], verified: [] };
   mocks.rpcs = [];
   mocks.answers = {};
   mocks.revalidated = [];
@@ -459,24 +459,48 @@ describe("Criar convite", () => {
 });
 
 describe("Conferiu por engano? Desfazer", () => {
-  const undo = (fields: Record<string, string> = { personId: MAE }) =>
-    run(undoVerificationAction, fields);
+  /** O que a pergunta dizia: a Nina e o Theo, sem convite aberto. */
+  const undo = (over: Record<string, string> = {}) =>
+    run(undoVerificationAction, {
+      personId: MAE,
+      childIds: `${THEO},${NINA}`,
+      invitationId: "",
+      ...over,
+    });
   const link = (studentId: string, studentName: string, verified = true) => ({
     ...{ studentId, studentName, relationship: "mother", isLegal: true, minor: true },
     ...{ inactive: false, verifiedByName: "Dono" },
     verifiedAt: verified ? "2027-02-20T12:00:00Z" : null,
   });
-  const both = [link(NINA, "Nina Almeida"), link(THEO, "Theo Almeida")];
-  const invitation = (expiresAt: string) => ({ state: "pending", invitationId: "i", expiresAt });
+  const nina = link(NINA, "Nina Almeida");
+  const theo = link(THEO, "Theo Almeida");
+  type Link = typeof nina;
+  /** Como a leitura entrega: os vínculos da tela e, à parte, os conferidos. */
+  const now = (access: object, links: Link[] = [nina, theo], hidden: Link[] = []) => ({
+    access,
+    links,
+    verified: [...links, ...hidden]
+      .filter((l) => l.verifiedAt)
+      .map((l) => ({ id: l.studentId, name: l.studentName })),
+  });
+  const NONE = { state: "none" };
+  const invitation = (expiresAt = "2027-03-01T15:00:00Z") => ({
+    state: "pending",
+    invitationId: INVITATION,
+    expiresAt,
+  });
 
   it("a função de Revogar acesso, com a academia da URL: a conferência volta em todas as crianças", async () => {
-    mocks.links = { access: { state: "none" }, links: both };
+    mocks.links = now(NONE);
     expect(await undo()).toEqual({
       status: "success",
       message:
         "Conferência desfeita. O vínculo com Nina Almeida e Theo Almeida precisa ser conferido de novo.",
     });
-    expect(mocks.asked).toEqual([["links", ACADEMY.id, MAE]]);
+    expect(mocks.asked).toEqual([
+      ["links", ACADEMY.id, MAE],
+      ["suspended", ACADEMY.id],
+    ]);
     expect(mocks.rpcs).toEqual([
       ["revoke_portal_access", { p_academy_id: ACADEMY.id, p_kind: "guardian", p_target_id: MAE }],
     ]);
@@ -492,34 +516,78 @@ describe("Conferiu por engano? Desfazer", () => {
 
   it("com o convite aberto, a resposta diz que ele caiu; o vencido já não valia", async () => {
     const dropped = "O convite que estava aberto não vale mais.";
-    mocks.links = { access: invitation("2027-03-01T15:00:00Z"), links: both };
-    expect((await undo()).message).toContain(dropped);
-    mocks.links = { access: invitation("2027-02-20T15:00:00Z"), links: both };
-    expect((await undo()).message).not.toContain(dropped);
+    mocks.links = now(invitation());
+    expect((await undo({ invitationId: INVITATION })).message).toContain(dropped);
+    mocks.links = now(invitation("2027-02-20T15:00:00Z"));
+    const expired = await undo();
+    expect(expired.status).toBe("success");
+    expect(expired.message).not.toContain(dropped);
+  });
+
+  it("a resposta cita o que foi desfeito, também o que a tela não mostra, e não o que já faltava conferir", async () => {
+    mocks.links = now(
+      NONE,
+      [nina, link(THEO, "Theo Almeida", false)],
+      [link(DAVI, "Davi Arquivado")],
+    );
+    expect((await undo({ childIds: `${NINA},${DAVI}` })).message).toBe(
+      "Conferência desfeita. O vínculo com Nina Almeida e Davi Arquivado precisa ser conferido de novo.",
+    );
   });
 
   it("quem já entrou não perde o acesso por aqui: o caminho é o da ficha", async () => {
-    mocks.links = { access: { state: "active", since: null }, links: both };
+    mocks.links = now({ state: "active", since: null });
     expect(await undo()).toEqual({ status: "error", message: PORTAL_UNDO_ENTERED });
     expect(mocks.rpcs).toEqual([]);
     expect(mocks.revalidated).toContain(PAGE);
   });
 
-  it("outra pessoa já desfez, ou não é desta academia: nada é feito, e o convite não cai", async () => {
-    const access = invitation("2027-03-01T15:00:00Z");
-    for (const links of [[link(THEO, "Theo Almeida", false)], []]) {
-      mocks.links = { access, links };
-      expect(await undo()).toEqual({ status: "error", message: PORTAL_PERSON_CHANGED });
-    }
-    expect((await undo({ personId: "x" })).message).toContain("Dados inválidos.");
+  it.each<[string, object, Record<string, string>]>([
+    ["outra pessoa convidou", now(invitation()), {}],
+    ["trocaram o convite", now(invitation()), { invitationId: NEW_INVITATION }],
+    ["o convite caiu", now(NONE), { invitationId: INVITATION }],
+    ["conferiram outra criança", now(NONE), { childIds: THEO }],
+    ["desfizeram a de uma", now(NONE, [theo]), {}],
+    ["o formulário não diz o que a tela mostrava", now(NONE), { childIds: "" }],
+    // Nada conferido: a função só derrubaria o convite.
+    [
+      "já desfizeram, e o convite é novo",
+      now(invitation(), [link(THEO, "Theo Almeida", false)]),
+      { childIds: "", invitationId: INVITATION },
+    ],
+    ["não é desta academia", now(NONE, []), {}],
+  ])(
+    "%s com a pergunta aberta: nada é feito, e a tela volta refeita",
+    async (_why, links, over) => {
+      mocks.links = links;
+      expect(await undo(over)).toEqual({ status: "error", message: PORTAL_PERSON_CHANGED });
+      expect(mocks.rpcs).toEqual([]);
+      expect(mocks.revalidated).toContain(PAGE);
+    },
+  );
+
+  it("academia suspensa com a pergunta aberta: o banco deixaria desfazer, e não deixaria conferir de novo", async () => {
+    mocks.links = now(NONE);
+    mocks.suspended = true;
+    expect(await undo()).toEqual({
+      status: "error",
+      message: translateDbError({ message: "academy_suspended" }),
+    });
     expect(mocks.rpcs).toEqual([]);
+    // Como em "Criar outro link": refeita, a lista viria só com o aviso, e levaria a resposta junto.
+    expect(mocks.revalidated).toEqual([]);
   });
 
   it("sem conseguir ler, nada é feito; a recusa do banco chega traduzida", async () => {
-    mocks.links = new Error("banco fora");
-    expect(await undo()).toEqual({ status: "error", message: GENERIC_ERROR });
+    mocks.links = now(NONE);
+    for (const read of ["links", "suspended"] as const) {
+      const before = mocks[read];
+      mocks[read] = new Error("banco fora");
+      expect(await undo(), read).toEqual({ status: "error", message: GENERIC_ERROR });
+      mocks[read] = before as never;
+    }
+    expect((await undo({ personId: "x" })).message).toContain("Dados inválidos.");
     expect(mocks.rpcs).toEqual([]);
-    mocks.links = { access: { state: "none" }, links: both };
     mocks.answers.revoke_portal_access = [refused("not_found")];
     expect((await undo()).message).toBe(translateDbError({ message: "not_found" }));
   });

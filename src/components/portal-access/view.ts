@@ -1,7 +1,7 @@
 import { portalInviteMessage as sharedPortalInviteMessage } from "@/features/portal/form-data";
 import type { ActionState } from "@/lib/forms";
 import { formatDateTimeBR, maskEmail } from "@/lib/students/domain";
-import { listNames } from "@/lib/students/portal-people";
+import { listNames, type VerifiedLink } from "@/lib/students/portal-people";
 
 // Sprint 07a — textos e regras de tela do "Acesso ao portal" do lado da equipe (ficha do aluno,
 // ficha do responsável e filtro da lista de alunos). Puro: usado no servidor, no navegador e nos
@@ -75,6 +75,13 @@ export function isExpired(expiresAt: string, now: Date = new Date()): boolean {
   return Number.isFinite(at) && at <= now.getTime();
 }
 
+/** O convite que ainda dá para aceitar; null sem nenhum, com o vencido e depois do aceite. */
+export function openInvitationId(access: PortalAccessState, now: Date = new Date()): string | null {
+  return access.state === "pending" && !isExpired(access.expiresAt, now)
+    ? access.invitationId
+    : null;
+}
+
 /** A frase de apoio da situação, com datas no fuso da academia. */
 export function portalAccessDetail(
   access: PortalAccessState,
@@ -134,8 +141,8 @@ export function verifyGuardianQuestion(email: string | null, subject = "o aluno"
 
 /**
  * "Conferiu por engano? Desfazer": o que acontece se a pessoa disser que sim. O banco desfaz a conferência com todas as
- * crianças dela de uma vez (`names`, as conferidas) e derruba o convite aberto. `status`: como a tela chama quem ainda
- * não foi conferido.
+ * crianças dela de uma vez (`names`: todas as conferidas, também a que a tela não mostra) e derruba o convite aberto.
+ * `status`: como a tela chama quem ainda não foi conferido.
  */
 export function undoVerificationQuestion(
   names: readonly string[],
@@ -143,6 +150,18 @@ export function undoVerificationQuestion(
 ): string {
   return `Desfazer a conferência? O vínculo com ${listNames(names)} volta para “${status}”${openInvitation ? ", e o convite aberto deixa de valer" : ""}.`;
 }
+
+/**
+ * O que a pergunta de "Desfazer" dizia, para o formulário levar. A ação monta o mesmo com o cadastro de agora e recusa
+ * quando não bate: outra pessoa conferiu, desfez ou convidou com a pergunta aberta.
+ */
+export const undoSeen = (verified: readonly VerifiedLink[], invitationId: string | null) => ({
+  childIds: verified
+    .map(({ id }) => id)
+    .sort()
+    .join(),
+  invitationId: invitationId ?? "",
+});
 
 /** A resposta de "Sim, desfazer". */
 export function undoneVerificationText(names: readonly string[], openInvitation: boolean): string {

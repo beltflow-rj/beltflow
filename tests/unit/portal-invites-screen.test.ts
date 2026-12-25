@@ -43,7 +43,10 @@ const act_ = async (_prev: unknown, formData: FormData) => {
 
 const child = (name: string, relationship = "mother", verified = false) =>
   ({ id: `id-${name}`, name, relationship, verified }) as PortalCard["children"][number];
-const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
+const card = (
+  name: string,
+  { children = [child("Theo", "mother", true)], ...over }: Partial<PortalCard> = {},
+): PortalCard => ({
   key: `guardian:${name}`,
   person: `guardian:${name}`,
   kind: "guardian",
@@ -53,7 +56,8 @@ const card = (name: string, over: Partial<PortalCard> = {}): PortalCard => ({
   label: "Sem convite",
   relation: ["Mãe de Theo"],
   email: `${name}@exemplo.test`,
-  children: [child("Theo", "mother", true)],
+  children,
+  verified: children.filter((c) => c.verified).map((c) => ({ id: c.id, name: c.name })),
   invitationId: null,
   formerId: null,
   notes: [],
@@ -503,7 +507,14 @@ describe("Conferiu por engano? Desfazer", () => {
       "Desfazer a conferência? O vínculo com Nina Sá e Theo Sá volta para “Falta conferir”, e o convite aberto deixa de valer.",
     );
     await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
-    expect(server.sent).toEqual([{ op: "undo", personId: "Bia" }]);
+    expect(server.sent).toEqual([
+      {
+        op: "undo",
+        personId: "Bia",
+        childIds: "id-Nina Sá,id-Theo Sá",
+        invitationId: "convite-1",
+      },
+    ]);
     await show([unverified("Bia", [child("Nina Sá"), child("Theo Sá")])]);
     expect(groupOf("Bia")).toBe("Convite aberto 0");
     expect(controls("Bia")).toEqual(["Confirmar vínculo"]);
@@ -516,6 +527,23 @@ describe("Conferiu por engano? Desfazer", () => {
     await tap("Bia", undo);
     expect(person("Bia").textContent).toContain("O vínculo com Theo volta para “Falta conferir”.");
     expect(person("Bia").textContent).not.toContain("deixa de valer");
+    await send("Bia", { status: "error", message: "Mudou." }, "undo");
+    expect(server.sent).toEqual([
+      { op: "undo", personId: "Bia", childIds: "id-Theo", invitationId: "" },
+    ]);
+  });
+
+  it("cita os vínculos conferidos, também o de quem não está no cartão, e só eles", async () => {
+    const children = [child("Nina Sá", "mother", true), child("Theo Sá")];
+    // O Beto saiu da academia: o cartão não o mostra, e o vínculo conferido com ele também volta atrás.
+    const verified = ["Beto Sá", "Nina Sá"].map((name) => ({ id: `id-${name}`, name }));
+    await show([{ ...unverified("Bia", children), verified }]);
+    await tap("Bia", undo);
+    expect(person("Bia").textContent).toContain(
+      "Desfazer a conferência? O vínculo com Beto Sá e Nina Sá volta para “Falta conferir”.",
+    );
+    await send("Bia", { status: "success", message: "Conferência desfeita." }, "undo");
+    expect(server.sent[0]).toMatchObject({ childIds: "id-Beto Sá,id-Nina Sá" });
   });
 
   it("o link criado aqui cai junto, e o cartão diz isso", async () => {

@@ -145,7 +145,12 @@ describe("Editar responsável: conferiu por engano", () => {
     verifiedAt,
     verifiedByName: "Ana Dona",
   });
-  const undo = { action: noop, guardianId: "g-1", openInvitation: true };
+  const undo = {
+    action: noop,
+    guardianId: "g-1",
+    verified: ["Nina", "Theo"].map((name) => ({ id: `id-${name}`, name })),
+    invitationId: "i-1" as string | null,
+  };
   const render = (props: Partial<Parameters<typeof GuardianLinks>[0]> = {}) =>
     renderToStaticMarkup(
       createElement(GuardianLinks, {
@@ -168,9 +173,24 @@ describe("Editar responsável: conferiu por engano", () => {
     expect(text(html)).toContain(
       "Desfazer a conferência? O vínculo com Nina e Theo volta para “Não conferido”, e o convite aberto deixa de valer.",
     );
-    expect(html).toContain('name="personId" value="g-1"');
-    expect(text(render({ undo: { ...undo, openInvitation: false } }))).not.toContain(
-      "deixa de valer",
+    // O formulário leva o que a pergunta diz: mudou no meio, a ação recusa.
+    for (const [name, value] of [
+      ["personId", "g-1"],
+      ["childIds", "id-Nina,id-Theo"],
+      ["invitationId", "i-1"],
+    ])
+      expect(html).toContain(`name="${name}" value="${value}"`);
+    const closed = render({ undo: { ...undo, invitationId: null } });
+    expect(text(closed)).not.toContain("deixa de valer");
+    expect(closed).toContain('name="invitationId" value=""');
+  });
+
+  it("cita também o aluno arquivado, que não está na lista, e não o que falta conferir", () => {
+    secondStep.open = true;
+    const verified = ["Beto", "Nina"].map((name) => ({ id: `id-${name}`, name }));
+    const links = [link("Nina", "2026-12-19T13:05:00Z"), link("Theo", null)];
+    expect(text(render({ links, undo: { ...undo, verified } }))).toContain(
+      "O vínculo com Beto e Nina volta para “Não conferido”",
     );
   });
 
