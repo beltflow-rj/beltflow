@@ -26,7 +26,7 @@
 | 0.1 | **Domínio de envio** (D-10b-2): registrar ou escolher o domínio que vai mandar os e-mails | O domínio é seu e você acessa o DNS dele |
 | 0.2 | **Resend:** criar a conta da BeltFlow, adicionar o domínio (de preferência um subdomínio só para envio, como o Resend recomenda) e pôr no DNS os registros que ele pedir. **Plano:** o gratuito manda no máximo 100 e-mails por dia e 3.000 por mês. Na semana dos convites do portal, uma turma de 100 alunos passa disso numa noite: assine o Pro nesse mês (US$ 20, sem limite por dia) ou convide em lotes de menos de 100 por dia. Deixe o **rastreio de cliques desligado**, como vem de fábrica: ligado, ele troca os links, e o token passaria por outro endereço | O Resend mostra o domínio como verificado (pode levar horas ou dias) |
 | 0.3 | **Supabase:** passar a organização **beltflow** para o plano **Pro** e criar nela o projeto `beltflow-prod` (backup diário), na região South America (São Paulo), com a opção **"Automatically expose new tables" desligada**. Guardar a senha do banco num gerenciador de senhas. A outra organização, **BeltFlow Teste**, já existe com o `beltflow-dev` e continua gratuita: são duas porque o plano é da organização, e não dá para misturar pago e gratuito na mesma | O `beltflow-prod` aparece na organização beltflow, no plano Pro |
-| 0.4 | **GitHub:** tornar o repositório privado (D11). Para proteger branches num repositório privado de conta pessoal, conferir se o plano atual permite e, se precisar, assinar | O repositório aparece como "Private" |
+| 0.4 | **GitHub, nesta ordem:** assinar o Pro, pôr o teto de gasto (`docs/FOUNDER_CHECKLIST.md`, item 8c) e só então tornar o repositório privado (D11): sem o Pro, o `main` e o `develop` ficam sem proteção. Logo em seguida, avisar o Claude, que confere os testes | O repositório aparece como "Private", e o Claude conferiu os testes |
 | 0.5 | **Vercel:** conferir o plano. Os termos da Vercel (seção 4, "Hobby Plan") só permitem o gratuito para uso pessoal ou não comercial; o Pro custa US$ 20 por mês por pessoa que publica | O plano está certo |
 | 0.6 | **Revisão jurídica:** a mensagem pronta e os anexos em Word estão em `docs/legal/lawyer/`. Eles levam ao advogado o inventário (`docs/legal/DATA_INVENTORY.md`), o rascunho do termo do piloto (`docs/legal/PILOT_TERMS_DRAFT.md`), os termos e a política do portal (`src/components/portal/terms.ts`), a ciência que a academia confirma no cadastro (`src/lib/students/domain.ts`), o aviso do formulário do site (`src/components/site/legal.ts`) e a pergunta sobre os termos para a equipe da academia, que hoje não existem | Ok do advogado, ou risco aceito por escrito, texto por texto |
 | 0.7 | **Marcar o dia**, de preferência uma semana antes do piloto, com 3 a 4 horas livres | Data marcada |
@@ -105,7 +105,7 @@ A última é do próprio Next: sem ela, a chave interna dos formulários muda no
 
 ## 5. Levar o app ao `main` (Claude, com o seu "pode")
 
-1. Abrir o PR `develop` → `main` com o texto de `docs/sprints/sprint-10/PR_MAIN.md` e esperar o CI verde.
+1. Abrir o PR `develop` → `main` com o texto de `docs/sprints/sprint-10/PR_MAIN.md` e esperar tudo verde: os dois checks do CI e os cinco `Browser tests`, que o GitHub não exige. Reserve até 40 minutos: o mais demorado leva uns 16 com o repositório público e deve levar mais com ele privado, porque a máquina é menor.
 2. Com o seu "pode", fazer o merge. A Vercel publica.
 3. Logo depois, você aplica a proteção das branches (seção 8).
 

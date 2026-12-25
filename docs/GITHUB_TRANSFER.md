@@ -43,13 +43,17 @@ O plano Pro já estava na lista do piloto (`docs/FOUNDER_CHECKLIST.md`, item 8).
 
 ### Fechar
 8. **Você, na conta nova, só depois do CI verde:** Settings → Collaborators → **remover a conta antiga**.
-9. **Você, em 01/02/2027, com o Pro já assinado:** tornar o repositório privado. Dali em diante, os testes do GitHub gastam os minutos do plano. Eles mudam sozinhos nesse dia; falta só você escolher o teto de gasto ("Os minutos dos testes", abaixo).
+9. **Você, em 01/02/2027, nesta ordem:**
+   1. assinar o Pro;
+   2. pôr o teto de gasto ("O que você decide", abaixo);
+   3. tornar o repositório privado: na página dele, Settings → General → Danger Zone → **Change visibility** → private, e confirmar;
+   4. **avisar o Claude na mesma hora.** Dali em diante, os testes gastam os minutos do plano e devem mudar sozinhos. Ele confere se mudaram mesmo.
 10. ~~Proteger o `main` e o `develop`~~ (`docs/CLOUD_RUNBOOK.md`, seção 8). **Feito em 23/12/2026** pelo Claude, com o "Pode ligar" do fundador. Ao tornar privado sem o Pro, a proteção para de valer: assine antes.
 
 **Voltar atrás:** até o passo 8, a conta nova pode transferir de volta pelo mesmo caminho.
 
 ## Os minutos dos testes
-Hoje o repositório é público, e os testes do GitHub são de graça: tudo roda em toda mudança do app. Privado, cada minuto sai do plano. O Pro dá US$ 18 por mês, que são **3.000 minutos**. Quando acabam, ou o GitHub cobra o que passar, ou os testes param até o mês virar. Sem eles, nada entra no app, nem uma correção urgente.
+Hoje o repositório é público, e os testes do GitHub são de graça: tudo roda em toda mudança do app. Privado, cada minuto sai do plano. O Pro dá US$ 18 por mês, que são **3.000 minutos**. Quando acabam, o GitHub cobra o que passar, até o teto de gasto que você puser. No teto, os testes param até o mês virar ou até você aumentar o valor. Sem eles, nada entra no app, nem uma correção urgente.
 
 **No dia em que ficar privado, os testes passam sozinhos a rodar só o que a mudança pode ter quebrado:**
 - **Só documento:** nada é testado, menos a busca de senhas e chaves, que roda sempre.
@@ -70,20 +74,32 @@ Hoje o repositório é público, e os testes do GitHub são de graça: tudo roda
 **Quanto dura:** no ritmo da semana de 18 a 24/12, com 91 envios e 60 merges, os 3.000 minutos acabariam em 2 a 4 dias sem o ajuste, e em 12 a 18 com ele. Em fevereiro o ritmo deve ser menor, mas um mês cheio ainda pode passar da cota.
 
 ### O que você decide: o teto de gasto
-Assinar o Pro deixa a sua forma de pagamento na conta. Dali em diante, cada minuto além dos 3.000 custa US$ 0,006, e quem segura a conta é o teto que você puser. **Ponha no mesmo dia da assinatura:** ele só vale para o gasto feito depois de criado.
+Assinar o Pro deixa a sua forma de pagamento na conta. Dali em diante, cada minuto além dos 3.000 custa US$ 0,006, e quem segura a conta é o teto que você puser. **Ponha logo depois de assinar, antes de tornar o repositório privado:** ele só vale para o gasto feito depois de criado.
 - **US$ 10 por mês (recomendo):** são mais uns 1.600 minutos. Em mês calmo, não cobra nada.
-- **Nada a mais:** teto zero, se a página aceitar (a documentação não diz). Acabou a cota, tudo espera o mês virar.
-- **Onde:** github.com/settings/billing → **Budgets and alerts** → **New budget** → **Product-level budget** → Actions. Marque **Stop usage when budget limit is reached**: sem isso, o teto só avisa, e a conta continua subindo. Na mesma página, ligue o aviso por e-mail em 90% e 100% da cota.
+- **Nada a mais:** teto zero, se a página aceitar (a documentação não diz). Acabou a cota, tudo para até o mês virar ou até você aumentar o teto.
+
+**Os cliques, na ordem:**
+1. Abra github.com/settings/billing e toque em **Budgets and alerts**.
+2. **Primeiro, o aviso da cota.** Em "Included usage alerts", marque **Receive alerts when my included usage reaches 90% and 100%**: o e-mail chega antes de começar a cobrança.
+3. Toque em **New budget**. Em "Budget Type", escolha **Product-level budget** e, na lista, **Actions**.
+4. Em "Budget scope", escolha a conta inteira, e não um repositório.
+5. Em "Budget", digite o valor em dólares: 10, se ficar com o recomendado.
+6. Marque **Stop usage when budget limit is reached**. Sem isso, o teto só avisa, e a conta continua subindo.
+7. Em "Alerts", marque **Receive budget threshold alerts**: avisa em 75%, 90% e 100% do teto.
+8. Toque em **Create budget**. O teto tem de aparecer na lista.
+
+**O teto chegou e uma correção urgente ficou parada?** Na mesma página, toque nos três pontinhos ao lado do teto, em **Edit**, e aumente o valor. O GitHub libera os testes; peça ao Claude para rodar de novo os que pararam.
 
 ### Para o Claude
-- **Quem decide** é `scripts/ci-plan.mjs`, no começo de cada trabalho, pela visibilidade que vem no evento. Cada rodada diz o motivo. As regras estão em `scripts/lib/ci-plan.mjs`, com a tabela de casos em `tests/unit/ci-plan.test.ts` (decisões Q1 a Q6).
+- **Quem decide** é `scripts/ci-plan.mjs`, no começo de cada trabalho, pela visibilidade que vem no evento. Cada rodada diz o motivo. As regras estão em `scripts/lib/ci-plan.mjs`, com a tabela de casos em `tests/unit/ci-plan.test.ts` (decisões Q1 a Q7).
 - **Testes no navegador num PR para o `develop`:** rode antes neste computador, que não gasta minutos. Para rodar no GitHub, ponha a etiqueta: `gh pr edit N --add-label browser-tests`. Enquanto ela estiver no PR, cada envio roda a suíte de novo: tire quando não precisar.
-- **PR para o `main`:** o GitHub não exige os testes no navegador para o merge. Só peça o "pode" com os cinco verdes. Abra o PR já com esse destino: trocar o destino de um PR aberto não roda os testes de novo, e o jeito é fechar e reabrir.
+- **PR para o `main`:** o GitHub não exige os testes no navegador para o merge. Só peça o "pode" com os cinco verdes.
+- **Trocou o destino de um PR aberto?** Isso não roda os testes de novo: feche e reabra antes do merge. A rodada feita contra outra branch não vale como prova, e os testes rodam depois do merge.
 - **Dependabot:** ligue só os alertas. Os PRs automáticos dele vão para a branch padrão, o `main`, e cada um rodaria a suíte inteira.
 - **No dia, logo depois de privado:**
   1. criar a etiqueta: `gh label create browser-tests --description "Roda os testes no navegador neste PR"`;
   2. num PR só de documento, os três trabalhos terminam em menos de 1 minuto, dizendo que não precisam rodar; depois do merge, os dois também;
-  3. num PR de tela, o do banco termina em segundos. Com a etiqueta, conferir se os testes no navegador passam na máquina menor;
+  3. num PR de tela, o do banco termina em segundos. Com a etiqueta, conferir se os testes no navegador passam na máquina menor. Depois do merge, se o `develop` não andou nesse meio-tempo, os dois do CI terminam em menos de 1 minuto, dizendo que o PR já passou;
   4. trocar os números da tabela pelos medidos.
 - **Dá para provar antes, de graça:** num repositório privado de rascunho, na mesma conta, com uma cópia do código. O plano gratuito dá 2.000 minutos por mês, e o ensaio gasta uns 150. Pede o "pode" do fundador, porque cria algo no GitHub.
 
