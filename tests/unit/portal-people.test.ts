@@ -289,6 +289,29 @@ describe("uma pergunta por criança quando o parentesco é diferente", () => {
     ]);
   });
 
+  it("sem o parentesco escrito, também: 'responsável legal' é o que a planilha grava sem a coluna", () => {
+    expect(
+      ask(link("Theo Almeida", "legal_guardian"), link("Davi Lima", "legal_guardian")),
+    ).toEqual([
+      [
+        ["id-Theo Almeida"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Theo Almeida (responsável legal) e o e-mail p@x.test?",
+      ],
+      [
+        ["id-Davi Lima"],
+        "Você conferiu pessoalmente quem é esta pessoa, a relação com Davi Lima (responsável legal) e o e-mail p@x.test?",
+      ],
+    ]);
+    expect(ask(link("Theo", "other"), link("Nina", "other")).map(([ids]) => ids)).toEqual([
+      ["id-Theo"],
+      ["id-Nina"],
+    ]);
+    // Um filho só: não há com quem confundir.
+    expect(ask(link("Theo", "legal_guardian"))[0]![1]).toContain("a relação com Theo e o e-mail");
+    // Avó dos dois diz alguma coisa: vão juntos, como mãe e pai.
+    expect(ask(link("Theo", "grandparent"), link("Nina", "grandparent"))).toHaveLength(1);
+  });
+
   it("vale contra os já conferidos: o que falta não volta a ser uma pergunta só", () => {
     const children = [
       link("Theo", "mother", true),

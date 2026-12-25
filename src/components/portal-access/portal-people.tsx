@@ -252,8 +252,8 @@ function PersonCard({
 
 /**
  * "Confirmar vínculo", com a pergunta no próprio cartão. Irmãos com o mesmo parentesco vão juntos. Com parentescos
- * diferentes, uma pergunta por criança e o aviso: um e-mail repetido na planilha junta duas famílias num responsável só, e
- * um "sim" abriria os dados do filho de outra.
+ * diferentes, ou sem o parentesco escrito, uma pergunta por criança e o aviso: um e-mail repetido na planilha junta duas
+ * famílias num responsável só, e um "sim" abriria os dados do filho de outra.
  */
 function VerifyStep({
   card,
@@ -269,6 +269,8 @@ function VerifyStep({
   round: number;
 }) {
   const mixed = !sameRelationship(card.children);
+  // Todos iguais e mesmo assim um por um: o que está escrito não é um parentesco.
+  const unknown = new Set(card.children.map((c) => c.relationship)).size === 1;
   return (
     <div className="grid gap-3">
       {mixed ? (
@@ -276,9 +278,11 @@ function VerifyStep({
           <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
           <div className="grid min-w-0 gap-1">
             <p className="text-pretty">
-              O parentesco não é o mesmo com todas as crianças: pode ser outra família com o mesmo
-              e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na
-              ficha dela.
+              {unknown
+                ? "O cadastro não diz o parentesco com estas crianças"
+                : "O parentesco não é o mesmo com todas as crianças"}
+              : pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for
+              desta pessoa, acerte o responsável na ficha dela.
             </p>
             <div className="-mb-2 flex flex-wrap gap-x-5">
               {card.children.map((child) => (

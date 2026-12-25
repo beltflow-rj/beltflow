@@ -248,6 +248,16 @@ describe("Confirmar vínculo, com o que estava na tela", () => {
     ]);
   });
 
+  it("sem o parentesco escrito, um 'sim' também só vale para uma criança", async () => {
+    const legal = { relationship: "legal_guardian" } as const;
+    mocks.students = [kid(THEO, "Theo Almeida", legal), kid(DAVI, "Davi Lima", legal)];
+    expect((await ask({ childIds: `${THEO},${DAVI}`, ...legal })).status).toBe("error");
+    expect(mocks.rpcs).toEqual([]);
+    expect((await ask({ childIds: THEO, ...legal })).message).toBe(
+      "Vínculo com Theo Almeida confirmado. Falta conferir Davi Lima.",
+    );
+  });
+
   it("o e-mail mudou com a tela aberta: recusa, mostra o novo e refaz a lista", async () => {
     mocks.students = [kid(THEO, "Theo Almeida", { email: "outra@exemplo.test" })];
     const answer = await ask({ childIds: THEO });

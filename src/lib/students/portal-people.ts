@@ -297,9 +297,17 @@ export function listNames(names: readonly string[]): string {
   return new Intl.ListFormat("pt-BR").format(names);
 }
 
-/** O parentesco é o mesmo com todas as crianças? Só assim os irmãos vão numa pergunta só. */
+/** Não dizem quem a pessoa é: "responsável legal" é o que a planilha grava quando não traz o parentesco. */
+const VAGUE_RELATIONSHIPS: readonly GuardianRelationship[] = ["legal_guardian", "other"];
+
+/**
+ * O parentesco é o mesmo com todas as crianças? Só assim os irmãos vão numa pergunta só. Sem o parentesco escrito não dá
+ * para dizer que é o mesmo: duas famílias com o mesmo e-mail entram como "responsável legal" das duas crianças.
+ */
 export function sameRelationship(children: readonly Pick<PortalChild, "relationship">[]): boolean {
-  return new Set(children.map((c) => c.relationship)).size <= 1;
+  const [first, ...others] = children.map((c) => c.relationship);
+  if (!first || others.length === 0) return true;
+  return !VAGUE_RELATIONSHIPS.includes(first) && others.every((r) => r === first);
 }
 
 const relationshipWord = (r: GuardianRelationship) =>
@@ -315,7 +323,8 @@ export type VerifyQuestion = {
 
 /**
  * As perguntas que faltam. O parentesco é de cada vínculo, e não da pessoa: um e-mail repetido na planilha junta duas
- * famílias, e aí a mesma pessoa vira mãe de um e pai de outro. Nesse caso é uma pergunta por criança, com o parentesco.
+ * famílias, e aí a mesma pessoa vira mãe de um e pai de outro. Nesse caso (e quando o cadastro não diz o parentesco) é uma
+ * pergunta por criança, com o parentesco.
  */
 export function verifyQuestions(children: readonly PortalChild[]): VerifyQuestion[] {
   const pending = children.filter((c) => !c.verified);

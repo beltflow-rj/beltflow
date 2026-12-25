@@ -264,7 +264,7 @@ describe("a conferência", () => {
   it("mãe de um e pai de outro: o aviso, a ficha de cada um e uma pergunta por criança", async () => {
     await show([unverified("Bia", [child("Davi", "father"), child("Theo")])]);
     expect(person("Bia").textContent).toContain(
-      "pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
+      "O parentesco não é o mesmo com todas as crianças: pode ser outra família com o mesmo e-mail. Confira uma por uma. Se alguma não for desta pessoa, acerte o responsável na ficha dela.",
     );
     expect(controls("Bia")).toEqual([
       "Ficha de Davi",
@@ -281,6 +281,19 @@ describe("a conferência", () => {
     expect(controls("Bia")).toEqual([
       "Ficha de Davi",
       "Ficha de Theo",
+      "Confirmar vínculo com Theo",
+    ]);
+  });
+
+  it("sem o parentesco no cadastro: uma pergunta por criança, e o aviso diz o motivo certo", async () => {
+    const kids = [child("Davi", "legal_guardian"), child("Theo", "legal_guardian")];
+    await show([unverified("Bia", kids)]);
+    expect(person("Bia").textContent).toContain(
+      "O cadastro não diz o parentesco com estas crianças: pode ser outra família com o mesmo e-mail. Confira uma por uma.",
+    );
+    expect(person("Bia").textContent).not.toContain("não é o mesmo com todas");
+    expect(controls("Bia").slice(-2)).toEqual([
+      "Confirmar vínculo com Davi",
       "Confirmar vínculo com Theo",
     ]);
   });
