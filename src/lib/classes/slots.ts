@@ -631,24 +631,28 @@ export function slotAction(
 
 // ---------------------------------------------------------------- card do início
 
-/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou. */
-function homeRank(
-  slot: Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
-  now: Date,
-): number {
+type HomeSlot = Pick<MergedSlot, "startsAt" | "durationMinutes" | "session"> &
+  Partial<Pick<ScreenSlot, "sameAs">>;
+
+/** Prioridade no card "Chamadas de hoje": 0 aberta, 1 acontecendo ou por vir, 2 já passou, 3 sameAs. */
+function homeRank(slot: HomeSlot, now: Date): number {
   if (slot.session?.status === "open") return 0;
+  if (slot.sameAs) return 3;
   const endsAt = new Date(slot.startsAt).getTime() + slot.durationMinutes * 60_000;
   return endsAt >= now.getTime() ? 1 : 2;
 }
 
 /**
  * Aulas do card "Chamadas de hoje" do início (no máximo `limit`): primeiro as chamadas abertas,
- * depois as aulas acontecendo ou por vir, e só então as que já passaram. As escolhidas aparecem
- * na ordem do dia (a mesma de `slots`, por horário); as demais ficam no "Ver todas".
+ * depois as aulas acontecendo ou por vir, e só então as que já passaram. A hora nova de uma aula já
+ * respondida (sameAs) não tira o lugar de nenhuma. As escolhidas aparecem na ordem do dia (a mesma de
+ * `slots`, por horário); as demais ficam no "Ver todas".
  */
-export function pickHomeSlots<
-  T extends Pick<MergedSlot, "startsAt" | "durationMinutes" | "session">,
->(slots: readonly T[], now: Date, limit: number): T[] {
+export function pickHomeSlots<T extends HomeSlot>(
+  slots: readonly T[],
+  now: Date,
+  limit: number,
+): T[] {
   return slots
     .map((slot, index) => ({ slot, index, rank: homeRank(slot, now) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)

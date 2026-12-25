@@ -274,10 +274,19 @@ describe("a aula do dia, na Frequência e na Agenda de hoje", () => {
 
   it("a de um horário que saiu da grade diz isso, e abre como extra; a que mudou de hora diz qual era", () => {
     for (const markup of both(daySlot({ offGrid: true, durationMinutes: 75 }))) {
-      expect(textOf(markup)).toContain("Este horário já saiu da grade. Abrir chamada");
+      expect(textOf(markup)).toContain(
+        "Este horário já saiu da grade. Só abra se houve aula. Abrir chamada",
+      );
       expect(markup).toContain('name="startTime" value="07:00"');
       expect(markup).toContain('name="durationMinutes" value="75"');
       expect(markup).not.toContain('name="scheduleId"');
+    }
+    for (const markup of [
+      ...both(daySlot({ offGrid: true, action: "none" })),
+      ...both(daySlot({ offGrid: true }), "suspended"),
+    ]) {
+      expect(textOf(markup)).toContain("Este horário já saiu da grade.");
+      expect(textOf(markup)).not.toContain("Só abra");
     }
     // A que mudou de hora no dia abre na nova, e diz a antiga, que é a da lista. Com a dúvida, o aviso basta.
     for (const markup of both(daySlot({ movedFrom: "06:30" }))) {
@@ -454,15 +463,16 @@ describe("a página da Frequência", () => {
     mocks.missed.mockResolvedValue([missedOn(1, { offGrid: true }), missedOn(3)]);
     const markup = await page(date);
     expect(textOf(highlight(markup))).toContain(
-      "1 aula do dia sem chamada 1 de 2 chamadas fechadas. Abra a chamada para registrar quem treinou.",
+      "1 aula do dia sem chamada A aula de Infantil das 07:00 ficou sem chamada, mas o horário saiu da grade. Confira na lista se houve aula. Ver qual foi",
     );
     expect(markup).toContain('name="startTime" value="07:00"');
-    // A única de hoje abre pelo destaque, também como extra.
+    // Hoje, a lista ainda não a tem, e o destaque não traz o botão: ele está só na aula.
     mocks.slots = [daySlot({ offGrid: true })];
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T12:00:00Z`) });
-    const button = highlight(await page());
-    expect(button).toContain('name="startTime" value="07:00"');
-    expect(button).not.toContain('name="scheduleId"');
+    const now = await page();
+    expect(textOf(highlight(now))).toContain("Confira se houve aula antes de abrir.");
+    expect(highlight(now)).not.toContain("<form");
+    expect(now).toContain('name="startTime" value="07:00"');
   });
 
   it("a turma mudou de hora depois da chamada: em dia, e a hora nova não pede outra", async () => {

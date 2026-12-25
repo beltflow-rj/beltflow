@@ -218,17 +218,28 @@ describe("dayHighlight", () => {
     });
   });
 
-  it("a esquecida cujo horário saiu da grade conta como as outras, e hoje abre pelo destaque", () => {
-    const gone = passed("b", { offGrid: true });
+  // Pode ter sido esquecida, e pode ser um dia errado que o mestre acabou de corrigir.
+  it("a que ficou sem chamada e cujo horário saiu da grade conta, mas o destaque não manda abrir", () => {
+    const gone = passed("Kids", { offGrid: true });
+    const which = "A aula de Kids das 07:00 ficou sem chamada, mas o horário saiu da grade.";
     expect(dayHighlight({ ...base, slots: [closed("a"), gone] })).toMatchObject({
       title: "1 aula de hoje sem chamada",
-      action: { kind: "open", slot: gone },
+      description: `${which} Confira se houve aula antes de abrir.`,
+      action: null,
     });
     expect(
       dayHighlight({ ...past, slots: [gone], missed: around({ ofDay: 1, otherDays: 2 }) }),
     ).toMatchObject({
       title: "1 aula do dia sem chamada",
-      description: "Abra a chamada para registrar quem treinou.",
+      description: `${which} Confira na lista se houve aula.`,
+      action: { kind: "missedRolls", count: 1 },
+    });
+    // Com as duas dúvidas no mesmo dia, cada uma é contada.
+    const doubt = passed("Adulto", { maybeDoneAt: "07:30", offGrid: true });
+    expect(dayHighlight({ ...base, slots: [gone, doubt, passed("b")] })).toMatchObject({
+      title: "3 aulas de hoje sem chamada",
+      description:
+        "Em 1 delas, a turma já tem chamada neste dia. Em 1 delas, o horário saiu da grade. Confira antes de abrir.",
     });
   });
 

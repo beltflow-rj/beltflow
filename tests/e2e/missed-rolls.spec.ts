@@ -315,10 +315,12 @@ test("a aula esquecida continua na lista quando a turma muda de hora, e se resol
   await expect(agenda(page)).toContainText("2 aulas de outros dias ficaram sem chamada.");
   // Na tela de ontem, a hora em que ela foi, com o aviso de que o horário saiu da grade; a nova ainda não existia.
   await page.goto(`${attendanceUrl(academy.slug)}?date=${daysAgo(1)}`);
-  await expect(highlight(page, "1 aula do dia sem chamada")).toBeVisible();
+  await expect(highlight(page, "1 aula do dia sem chamada")).toContainText(
+    "A aula de Infantil das 17:30 ficou sem chamada, mas o horário saiu da grade. Confira na lista se houve aula.",
+  );
   await expect(slotCards(page, "Infantil")).toHaveCount(1);
   await expect(slotCards(page, "Infantil", "17:30–18:45")).toContainText(
-    "Este horário já saiu da grade.",
+    "Este horário já saiu da grade. Só abra se houve aula.",
   );
   await page.goto(attendanceUrl(academy.slug));
   await expect(rows(page)).toHaveCount(2);

@@ -102,19 +102,36 @@ export const WINDOW_EXPIRED_ASK_CLOSE = "Peça ao dono ou a um administrador par
 
 /**
  * Das aulas sem chamada do dia, a dúvida que os destaques contam antes de pedir: a turma já tem chamada, e pode ser a
- * mesma aula (maybeDoneAt). null quando não há nenhuma.
+ * mesma aula (maybeDoneAt); ou o horário saiu da grade, e pode não ter havido aula (offGrid). `check` completa o
+ * "Confira". null sem nenhuma dúvida.
  */
-export function maybeDoneText(
-  missed: readonly { className: string; startTime: string; maybeDoneAt: string | null }[],
-): string | null {
-  const doubts = missed.filter((slot) => slot.maybeDoneAt !== null);
-  const [first] = doubts;
+export function missedDoubt(
+  missed: readonly {
+    className: string;
+    startTime: string;
+    maybeDoneAt: string | null;
+    offGrid: boolean;
+  }[],
+): { text: string; check: string } | null {
+  const done = missed.filter((slot) => slot.maybeDoneAt !== null);
+  const gone = missed.filter((slot) => slot.maybeDoneAt === null && slot.offGrid);
+  const [first] = [...done, ...gone];
   if (!first) return null;
-  return missed.length === 1
-    ? `A aula de ${first.className} das ${first.startTime} ficou sem chamada, mas a turma já tem a das ${first.maybeDoneAt}.`
-    : `Em ${doubts.length} delas, a turma já tem chamada neste dia.`;
+  const check =
+    gone.length === 0 ? " se não é a mesma aula" : done.length === 0 ? " se houve aula" : "";
+  if (missed.length === 1) {
+    const why = first.maybeDoneAt
+      ? `a turma já tem a das ${first.maybeDoneAt}`
+      : "o horário saiu da grade";
+    const text = `A aula de ${first.className} das ${first.startTime} ficou sem chamada, mas ${why}.`;
+    return { text, check };
+  }
+  const text = [
+    done.length > 0 ? `Em ${done.length} delas, a turma já tem chamada neste dia.` : "",
+    gone.length > 0 ? `Em ${gone.length} delas, o horário saiu da grade.` : "",
+  ];
+  return { text: text.filter(Boolean).join(" "), check };
 }
-export const MAYBE_DONE_ASK = "Confira se não é a mesma aula antes de abrir.";
 
 const WEEKDAY_LIST = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
 

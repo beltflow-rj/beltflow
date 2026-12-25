@@ -1,7 +1,7 @@
 import { alertSummary, alertTitle, countAlerts } from "@/components/actions/view";
 import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { AlertItem } from "@/lib/actions/domain";
-import { MAYBE_DONE_ASK, maybeDoneText } from "@/lib/classes/format";
+import { missedDoubt } from "@/lib/classes/format";
 import type { DaySlot } from "@/lib/data/attendance";
 import { greetingName } from "@/lib/people";
 import { type AcademyRole, can } from "@/lib/permissions/roles";
@@ -196,13 +196,13 @@ export function homeHighlight({
   const [firstMissed] = missed;
   if (firstMissed) {
     const one = missed.length === 1;
-    const doubt = maybeDoneText(missed);
+    const doubt = missedDoubt(missed);
     const what = one
-      ? (doubt ??
+      ? (doubt?.text ??
         `A aula de ${firstMissed.className} das ${firstMissed.startTime} ficou sem chamada.`)
-      : `${missed.length} aulas de hoje ficaram sem chamada.${doubt ? ` ${doubt}` : ""}`;
+      : `${missed.length} aulas de hoje ficaram sem chamada.${doubt ? ` ${doubt.text}` : ""}`;
     const ask = doubt
-      ? MAYBE_DONE_ASK
+      ? `Confira${doubt.check} antes de abrir.`
       : `${one ? "Abra a chamada" : "Abra as chamadas"} para registrar quem treinou.`;
     return {
       title,

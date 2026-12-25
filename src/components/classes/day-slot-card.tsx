@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { WritableOnly } from "@/components/app/academy-read-only";
 import { LinkPending } from "@/components/app/link-pending";
 import { DaySlotOpenForm } from "@/components/classes/day-slot-open-form";
 import { MaybeDone } from "@/components/classes/maybe-done";
@@ -125,6 +126,9 @@ function SlotNote({ slot }: { slot: DaySlot }) {
       {slot.movedFrom
         ? `Mudou de hora: era às ${slot.movedFrom}.`
         : "Este horário já saiu da grade."}
+      {slot.offGrid && slot.action === "open" ? (
+        <WritableOnly> Só abra se houve aula.</WritableOnly>
+      ) : null}
     </p>
   );
 }
