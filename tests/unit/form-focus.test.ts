@@ -90,6 +90,7 @@ const { PlanForm } = await import("@/components/finance/plans/plan-form");
 const { RecordPayment } = await import("@/components/finance/student/payment-controls");
 const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
 const { ConfirmTwice } = await import("@/components/leads/confirm-twice");
+const { BaselineEditor } = await import("@/components/results/baseline-form");
 const { LeadForm } = await import("@/components/site/lead-form");
 const { ForgotPasswordForm } =
   await import("../../src/app/(auth)/forgot-password/forgot-password-form");
@@ -215,6 +216,8 @@ const newClass = () =>
     instructorsHref: "/instructors",
     cancelHref: "/classes",
   });
+const baseline = (saved: boolean) =>
+  createElement(BaselineEditor, { save: reply, clear: reply, initial: {}, saved });
 const payment = () =>
   createElement(RecordPayment, {
     slug: "academia-demo",
@@ -571,6 +574,13 @@ describe("a resposta de uma linha chega com a pessoa em outra", () => {
       answer: { message: REVIEW, fieldErrors: { name: ["Já existe uma turma com esse nome."] } },
       after: null,
       target: () => field("name"),
+    },
+    {
+      name: "números de antes salvos, que só aparecem com a tela atualizada",
+      before: () => baseline(false),
+      answer: { status: "success", message: "Números de antes salvos." },
+      after: () => baseline(true),
+      target: null,
     },
     {
       name: "a linha que saiu da lista",

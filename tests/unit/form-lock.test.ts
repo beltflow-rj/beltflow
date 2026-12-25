@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionState } from "@/lib/forms";
 
 // Os campos param enquanto o envio está no ar (FormFields). Com sinal fraco, quem corrigia 150 para 100 via o 150
-// voltar com a recusa, sem aviso, e o segundo toque registrava 150. Os formulários são os reais; só a Server Action é
-// trocada, por uma que espera. No navegador: tests/e2e/phone-feedback.spec.ts.
+// voltar com a recusa, sem aviso, e o segundo toque registrava 150; nos números de antes, 81 virava 815. Os formulários
+// são os reais; só a Server Action é trocada, por uma que espera. No navegador: tests/e2e/phone-feedback.spec.ts.
 
 const server = vi.hoisted(() => ({ answer: (_: object) => {} }));
 const waits = vi.hoisted(
@@ -37,6 +37,7 @@ const { InvoiceActions } = await import("@/components/finance/invoices/invoice-a
 const { PlanForm: MembershipPlanForm } = await import("@/components/finance/plans/plan-form");
 const { RecordPayment, ReversePayment } =
   await import("@/components/finance/student/payment-controls");
+const { BaselineEditor } = await import("@/components/results/baseline-form");
 
 type El = {
   localName: string;
@@ -174,6 +175,12 @@ const FORMS: {
       }),
     sent: { name: "Start", price: "89,90", studentLimit: "60" },
   },
+  {
+    name: "números de antes",
+    node: () =>
+      createElement(BaselineEditor, { save: waits, clear: waits, initial: {}, saved: false }),
+    sent: { activeStudents: "81", period: "dezembro de 2026" },
+  },
 ];
 
 beforeEach(() => {
@@ -269,4 +276,23 @@ it("a fatura da BeltFlow: com o envio no ar, Voltar não traz os campos de volta
   await render(createElement("div", null, bill()));
   await click("Revisar pagamento");
   expect(props(button("Voltar")).disabled).toBe(true);
+});
+
+it("números de antes: com Apagar no ar, a folha inteira para, e não só os campos", async () => {
+  await mount(
+    createElement(BaselineEditor, {
+      save: waits,
+      clear: waits,
+      initial: { activeStudents: "81" },
+      saved: true,
+    }),
+  );
+  await click("Apagar números de antes");
+  await send(all("form")[1]!, {});
+  expect(stopped(field("activeStudents"))).toBe(true);
+  // Com os campos parados, um "Salvar" sairia vazio.
+  expect(props(button("Salvar números")).disabled).toBe(true);
+  await answer({ status: "error", message: "Não deu." });
+  expect(stopped(field("activeStudents"))).toBe(false);
+  expect(props(button("Salvar números")).disabled).toBeFalsy();
 });
