@@ -54,6 +54,7 @@ vi.mock("@/features/students/actions", () => ({
 
 const { AcademyReadOnlyProvider } = await import("@/components/app/academy-read-only");
 const { StudentForm } = await import("@/components/students/student-form");
+const { sentValues } = await import("@/components/students/student-form-values");
 const { PhoneField } = await import("@/components/forms/phone-field");
 const { GuardiansSection } =
   await import("../../src/app/app/[academySlug]/students/[studentId]/guardians-section");
@@ -252,6 +253,47 @@ describe("StudentForm: os blocos do cadastro", () => {
     const down = create(setup("owner", { classes: null, plans: null, guardians: null }), enrolled);
     expect(down).not.toContain("ainda não tem");
     expect(down.match(/Não foi possível carregar/g)).toHaveLength(3);
+  });
+
+  it("falta só o responsável do reenvio: os dados do aluno param, e o resto se corrige", () => {
+    const parts = (html: string) =>
+      [
+        ...html.matchAll(/<fieldset role="presentation"( disabled="")?[^>]*>(.*?)<\/fieldset>/gs),
+      ].map(([, off, inside]) => [
+        off !== undefined,
+        [...inside!.matchAll(/ name="(\w+)"/g)].map((m) => m[1]),
+      ]);
+    const names = [
+      ["fullName", "birthDate", "enrolledOn"],
+      ["phone", "email", "declaredBelt", "declaredDegree"],
+    ];
+    expect(parts(create(setup("owner"), enrolled))).toEqual(names.map((n) => [false, n]));
+    ui.response = {
+      status: "error",
+      message: "x",
+      data: { key: "g", students: [], guardian: "O e-mail já é de Ana.", studentSaved: true },
+    };
+    expect(parts(create(setup("owner"), enrolled))).toEqual(names.map((n) => [true, n]));
+  });
+
+  it("o que foi enviado volta como foi digitado, e o que não estava na tela não vem", () => {
+    const data = new FormData();
+    for (const [name, value] of [
+      ["fullName", "Theo"],
+      ["situation", "enrolled"],
+      ["dataNotice", "on"],
+      ["classIds", "c1"],
+      ["classIds", "c2"],
+      ["classesToday", "2027-02-16"],
+      ["academy_id", "x"],
+    ] as const)
+      data.append(name, value);
+    expect(sentValues(data)).toEqual({
+      fullName: "Theo",
+      situation: "enrolled",
+      dataNotice: "on",
+      classIds: ["c1", "c2"],
+    });
   });
 
   it("sem resposta: os campos e o Cancelar param, e só o botão volta", () => {

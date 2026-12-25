@@ -3,7 +3,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Info, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, startTransition, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Resolver, useForm, useWatch } from "react-hook-form";
 
 import { PlanFields, type PlanValues } from "@/components/finance/student/plan-fields";
@@ -44,7 +51,12 @@ import {
 import { ClassFields } from "./class-fields";
 import { GuardianFields } from "./guardian-fields";
 import { RepeatedNotice } from "./repeated-notice";
-import { enrollmentValues, type StudentFormValues as Values } from "./student-form-values";
+import {
+  enrollmentValues,
+  sentValues,
+  STUDENT_DATA,
+  type StudentFormValues as Values,
+} from "./student-form-values";
 
 /** O que o cadastro oferece além dos dados do aluno, já pelo papel. Lista null: não carregou, e a tela diz. */
 export type EnrollmentSetup = {
@@ -121,6 +133,15 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
   control?.focus();
 }
 
+/** Os dados do aluno, que param quando ele já está gravado e falta só o responsável. */
+function StudentData({ saved, children }: { saved: boolean; children: ReactNode }) {
+  return (
+    <fieldset role="presentation" disabled={saved} className="grid min-w-0 gap-5">
+      {children}
+    </fieldset>
+  );
+}
+
 export function StudentForm({
   mode,
   action,
@@ -134,12 +155,17 @@ export function StudentForm({
   emailHint,
 }: Props) {
   const setup = mode === "create" ? enrollment : undefined;
+  const formRef = useRef<HTMLFormElement>(null);
+  /** O último envio, guardado só aqui: sem resposta, é ele que vai de novo. */
+  const lastSent = useRef<FormData | null>(null);
   // `isPending` (e não useFormStatus): o envio passa pela validação assíncrona do React Hook Form
   // e só depois entra na transição, então o React não marca o <form> como pendente sozinho.
   // Com um campo em `values`, cada falha traz um objeto novo: a mensagem do topo volta à tela também no segundo
   // erro igual (FormMessage). Os campos em si são do React Hook Form.
   const [state, formAction, isPending] = useAttemptAction<RepeatedRecords | undefined>(
     async (prev, formData) => {
+      // Aqui, e não no envio: o toque dado antes de o JavaScript chegar vem direto para a ação.
+      lastSent.current = formData;
       const answer = await settleFormAction(
         () => action(initialActionState, formData),
         formValues(formData, ["fullName"]),
@@ -148,17 +174,14 @@ export function StudentForm({
     },
     ["fullName"],
   );
-  const formRef = useRef<HTMLFormElement>(null);
   /** Do toque à resposta: a validação é assíncrona, e o segundo toque chegava antes de o botão parar. */
   const sending = useRef(false);
-  /** O último envio, guardado só aqui: sem resposta, é ele que vai de novo. */
-  const lastSent = useRef<FormData | null>(null);
-  useEffect(() => {
-    sending.current = false;
-  }, [state]);
   /** Sem resposta, o aluno pode ter entrado: com os campos soltos, um nome corrigido criaria outro. */
   const unsure = mode === "create" && state.unanswered === true;
   const locked = mode === "create" && (isPending || unsure);
+  /** Até sair da tela: um nome corrigido depois disso criaria outro aluno. */
+  const [studentSaved, setStudentSaved] = useState(false);
+  if (state.data?.studentSaved && !studentSaved) setStudentSaved(true);
 
   // Os campos guardam o que a tela abriu mostrando; a data da leitura fica com eles.
   const [shownVersion] = useState(updatedAt);
@@ -196,6 +219,15 @@ export function StudentForm({
     },
   });
   const { register, formState, control, getValues, setError, setValue, trigger } = form;
+
+  useEffect(() => {
+    // O toque dado antes de o JavaScript chegar não passou por `submit`, e o React limpa o formulário na resposta.
+    const early = mode === "create" && !sending.current && state.status === "error";
+    sending.current = false;
+    if (!early || !lastSent.current) return;
+    for (const [name, value] of Object.entries(sentValues(lastSent.current)))
+      setValue(name as keyof Values, value);
+  }, [mode, state, setValue]);
 
   // useWatch (e não watch) para o React Compiler conseguir memoizar o componente.
   const watched = useWatch({ control, name: WATCHED });
@@ -241,7 +273,6 @@ export function StudentForm({
 
   function send(formData: FormData) {
     sending.current = true;
-    lastSent.current = formData;
     startTransition(() => formAction(formData));
   }
 
@@ -263,7 +294,10 @@ export function StudentForm({
           setError("enrolledOn", { message: ENROLLED_IN_FUTURE_MESSAGE }, { shouldFocus: true });
           return;
         }
-        send(new FormData(formRef.current!));
+        const formData = new FormData(formRef.current!);
+        // Campo parado não entra no FormData.
+        if (studentSaved) for (const name of STUDENT_DATA) formData.set(name, getValues(name));
+        send(formData);
       },
       () => {
         sending.current = false;
@@ -276,38 +310,40 @@ export function StudentForm({
       {state.status === "error" && state.data ? <RepeatedNotice records={state.data} /> : null}
       {shownVersion ? <input type="hidden" readOnly name="updatedAt" value={shownVersion} /> : null}
 
-      <Field
-        label="Nome completo"
-        autoComplete="off"
-        required
-        errors={err("fullName")}
-        {...register("fullName")}
-      />
-
-      <div className="grid items-start gap-5 sm:grid-cols-2">
+      <StudentData saved={studentSaved}>
         <Field
-          label="Data de nascimento"
-          type="date"
-          min={MIN_BIRTH_DATE}
-          max={today}
+          label="Nome completo"
+          autoComplete="off"
           required
-          hint={birthDateHint}
-          errors={err("birthDate")}
-          {...register("birthDate", recheck)}
+          errors={err("fullName")}
+          {...register("fullName")}
         />
-        <Field
-          label="Data de matrícula"
-          type="date"
-          max={today}
-          hint={
-            mode === "create"
-              ? "Se ficar em branco, vale a data de hoje."
-              : "Se ficar em branco, a data já registrada é mantida."
-          }
-          errors={err("enrolledOn")}
-          {...register("enrolledOn", recheck)}
-        />
-      </div>
+
+        <div className="grid items-start gap-5 sm:grid-cols-2">
+          <Field
+            label="Data de nascimento"
+            type="date"
+            min={MIN_BIRTH_DATE}
+            max={today}
+            required
+            hint={birthDateHint}
+            errors={err("birthDate")}
+            {...register("birthDate", recheck)}
+          />
+          <Field
+            label="Data de matrícula"
+            type="date"
+            max={today}
+            hint={
+              mode === "create"
+                ? "Se ficar em branco, vale a data de hoje."
+                : "Se ficar em branco, a data já registrada é mantida."
+            }
+            errors={err("enrolledOn")}
+            {...register("enrolledOn", recheck)}
+          />
+        </div>
+      </StudentData>
 
       {setup ? (
         // Região viva: a recusa do professor aparece com a escolha, antes do envio.
@@ -345,77 +381,84 @@ export function StudentForm({
         </div>
       ) : null}
 
-      <div className="grid items-start gap-5 sm:grid-cols-2">
-        <PhoneField
-          label={minor ? "Telefone do aluno (opcional)" : "Telefone (opcional)"}
-          errors={err("phone")}
-          {...register("phone")}
-        />
-        <Field
-          label={minor ? "E-mail do aluno (opcional)" : "E-mail (opcional)"}
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          hint={emailHint}
-          errors={err("email")}
-          {...register("email")}
-        />
-      </div>
-
-      {beltLock ? (
-        <div
-          role="note"
-          className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
-        >
-          <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{beltLock}</p>
-          {/* Valores gravados, sem mudança (o banco recusaria qualquer mudança). */}
-          <input type="hidden" readOnly name="declaredBelt" value={defaults?.declaredBelt ?? ""} />
-          <input
-            type="hidden"
-            readOnly
-            name="declaredDegree"
-            value={defaults?.declaredDegree ?? ""}
+      <StudentData saved={studentSaved}>
+        <div className="grid items-start gap-5 sm:grid-cols-2">
+          <PhoneField
+            label={minor ? "Telefone do aluno (opcional)" : "Telefone (opcional)"}
+            errors={err("phone")}
+            {...register("phone")}
+          />
+          <Field
+            label={minor ? "E-mail do aluno (opcional)" : "E-mail (opcional)"}
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            hint={emailHint}
+            errors={err("email")}
+            {...register("email")}
           />
         </div>
-      ) : (
-        <div className="grid items-start gap-5 sm:grid-cols-2">
-          <SelectField
-            label="Faixa declarada"
-            hint="A faixa que o aluno informa. Não substitui a graduação oficial."
-            errors={err("declaredBelt")}
-            {...register("declaredBelt", {
-              // O grau que a faixa nova não tem some da lista: sem limpar, ele iria escondido.
-              onChange: (event: { target: { value: BeltColor | "" } }) => {
-                if (Number(getValues("declaredDegree")) > maxDegree(event.target.value || null))
-                  setValue("declaredDegree", "");
-              },
-            })}
+
+        {beltLock ? (
+          <div
+            role="note"
+            className="bg-info-soft flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
           >
-            <option value="">Não informada</option>
-            {BELTS.map((b) => (
-              <option key={b.value} value={b.value}>
-                {b.label}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label="Grau"
-            disabled={!belt}
-            errors={err("declaredDegree")}
-            {...register("declaredDegree")}
-          >
-            <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
-            {belt
-              ? degrees.map((d) => (
-                  <option key={d} value={d}>
-                    {d}º grau
-                  </option>
-                ))
-              : null}
-          </SelectField>
-        </div>
-      )}
+            <Info className="text-info mt-0.5 size-4 shrink-0" aria-hidden />
+            <p>{beltLock}</p>
+            {/* Valores gravados, sem mudança (o banco recusaria qualquer mudança). */}
+            <input
+              type="hidden"
+              readOnly
+              name="declaredBelt"
+              value={defaults?.declaredBelt ?? ""}
+            />
+            <input
+              type="hidden"
+              readOnly
+              name="declaredDegree"
+              value={defaults?.declaredDegree ?? ""}
+            />
+          </div>
+        ) : (
+          <div className="grid items-start gap-5 sm:grid-cols-2">
+            <SelectField
+              label="Faixa declarada"
+              hint="A faixa que o aluno informa. Não substitui a graduação oficial."
+              errors={err("declaredBelt")}
+              {...register("declaredBelt", {
+                // O grau que a faixa nova não tem some da lista: sem limpar, ele iria escondido.
+                onChange: (event: { target: { value: BeltColor | "" } }) => {
+                  if (Number(getValues("declaredDegree")) > maxDegree(event.target.value || null))
+                    setValue("declaredDegree", "");
+                },
+              })}
+            >
+              <option value="">Não informada</option>
+              {BELTS.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="Grau"
+              disabled={!belt}
+              errors={err("declaredDegree")}
+              {...register("declaredDegree")}
+            >
+              <option value="">{belt ? "Sem grau" : "Escolha a faixa primeiro"}</option>
+              {belt
+                ? degrees.map((d) => (
+                    <option key={d} value={d}>
+                      {d}º grau
+                    </option>
+                  ))
+                : null}
+            </SelectField>
+          </div>
+        )}
+      </StudentData>
 
       {setup && withGuardian ? (
         <GuardianFields

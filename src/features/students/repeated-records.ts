@@ -14,6 +14,8 @@ export type RepeatedRecords = {
   students: { href: string; name: string; details: string }[];
   /** De quem já é o e-mail do responsável, quando algo digitado nele vai se perder. */
   guardian: string | null;
+  /** O reenvio: o aluno já está na academia, e falta só o responsável. Os dados dele não mudam mais nesta tela. */
+  studentSaved?: true;
 };
 
 /** As fichas que a pessoa já viu e confirmou em "Já conferi, pode cadastrar". */
@@ -58,11 +60,14 @@ export async function repeatedRecordWarning(
   return {
     status: "error",
     message:
-      students.length > 0
-        ? "Este aluno parece já ter cadastro. Nada foi salvo ainda: confira abaixo."
-        : "O responsável já tem ficha na academia. Nada foi salvo ainda: confira abaixo.",
+      student === null
+        ? "O aluno já está cadastrado. Falta o responsável: confira abaixo."
+        : students.length > 0
+          ? "Este aluno parece já ter cadastro. Nada foi salvo ainda: confira abaixo."
+          : "O responsável já tem ficha na academia. Nada foi salvo ainda: confira abaixo.",
     values,
     data: {
+      ...(student === null ? { studentSaved: true as const } : {}),
       key: ids.join(","),
       students: students.map((s) => ({
         href: `/app/${academy.slug}/students/${s.id}`,
