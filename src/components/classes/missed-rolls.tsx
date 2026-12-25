@@ -1,17 +1,15 @@
-import { ChevronDown, Clock, TriangleAlert, UserRound } from "lucide-react";
+import { Clock, TriangleAlert, UserRound } from "lucide-react";
 
 import { WritableOnly } from "@/components/app/academy-read-only";
 import { RowResults } from "@/components/app/row-results";
 import { MissedRollActions } from "@/components/classes/missed-roll-actions";
+import { MissedRollList } from "@/components/classes/missed-roll-list";
 import { TimeRange } from "@/components/classes/time-range";
 import { formatDayHeading, formatTimeRange } from "@/lib/classes/format";
 import { MISSED_ROLLS_ANCHOR } from "@/lib/classes/paths";
 import { MISSED_ROLLS_DAYS } from "@/lib/classes/slots";
 import type { MissedRoll } from "@/lib/data/attendance";
 import type { SectionResult } from "@/lib/sections";
-
-/** Quantas aulas ficam à vista; as demais ficam recolhidas. */
-const VISIBLE = 6;
 
 function MissedRollRow({ slug, item, today }: { slug: string; item: MissedRoll; today: string }) {
   const day = formatDayHeading(item.sessionDate, today);
@@ -69,9 +67,6 @@ export function MissedRolls({
   result: SectionResult<MissedRoll[]>;
 }) {
   const items = result.ok ? result.value : [];
-  const rows = (part: readonly MissedRoll[]) =>
-    part.map((item) => <MissedRollRow key={item.key} slug={slug} item={item} today={today} />);
-  const more = items.slice(VISIBLE);
 
   return (
     <div className="min-w-0 empty:hidden">
@@ -101,23 +96,12 @@ export function MissedRolls({
               ) : null}
             </div>
             {result.ok ? (
-              <div className="bg-card shadow-card ring-foreground/[0.06] min-w-0 rounded-(--radius-card) ring-1">
-                <ul className="divide-border/70 divide-y">{rows(items.slice(0, VISIBLE))}</ul>
-                {more.length > 0 ? (
-                  <details className="group/more border-border/70 border-t">
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-bold sm:px-6 [&::-webkit-details-marker]:hidden">
-                      {more.length === 1 ? "Mais 1 aula" : `Mais ${more.length} aulas`}
-                      <ChevronDown
-                        className="text-muted-foreground size-5 shrink-0 transition-transform duration-200 ease-(--ease-brand) group-open/more:rotate-180 motion-reduce:transition-none"
-                        aria-hidden
-                      />
-                    </summary>
-                    <ul className="divide-border/70 border-border/70 divide-y border-t">
-                      {rows(more)}
-                    </ul>
-                  </details>
-                ) : null}
-              </div>
+              <MissedRollList
+                rows={items.map((item) => ({
+                  key: item.key,
+                  row: <MissedRollRow slug={slug} item={item} today={today} />,
+                }))}
+              />
             ) : (
               <p role="status" className="text-muted-foreground flex items-start gap-2 text-sm">
                 <TriangleAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />

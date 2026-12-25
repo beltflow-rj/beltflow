@@ -2,9 +2,9 @@ import type { BeltinhoPose } from "@/components/app/beltinho";
 import type { DaySlot } from "@/lib/data/attendance";
 
 // Cartão de destaque da tela Frequência (design v2): o resumo do dia mostrado, só com o que o DAL
-// já trouxe para a tela (as aulas do dia e as chamadas em aberto). Sem dependência de servidor;
-// testado em tests/unit/attendance-day-highlight.test.ts. A ação só leva a algo que já está na
-// tela ou a uma chamada; quem decide de verdade são as páginas e as RPCs.
+// já trouxe para a tela (as aulas do dia, as chamadas em aberto e as aulas sem chamada). Sem
+// dependência de servidor; testado em tests/unit/attendance-day-highlight.test.ts. A ação só leva a
+// algo que já está na tela ou a uma chamada; quem decide de verdade são as páginas e as RPCs.
 
 export type DayHighlightSlot = Pick<
   DaySlot,
@@ -14,6 +14,8 @@ export type DayHighlightSlot = Pick<
 export type DayHighlightAction =
   /** Âncora da seção "Chamadas em aberto", na mesma página. */
   | { kind: "openSessions" }
+  /** Âncora da seção "Aulas sem chamada", na mesma página, e quantas são. */
+  | { kind: "missedRolls"; count: number }
   /** "Continuar chamada" da aula aberta (a sessão e o contexto para leitor de tela). */
   | { kind: "continue"; sessionId: string; context: string };
 
@@ -31,12 +33,14 @@ const endOf = (slot: Pick<DaySlot, "startsAt" | "durationMinutes">) =>
 
 /**
  * Mensagem do destaque. Primeiro as chamadas de dias anteriores ainda abertas (só hoje, para quem
- * faz a chamada); depois o dia: chamada aberta, tudo fechado ("Chamada em dia"), aulas sem chamada
- * ou a próxima aula. Dia sem aula não tem destaque: o estado vazio da lista já fala por ele.
+ * faz a chamada); depois o dia: chamada aberta, tudo fechado ("Chamada em dia", só quando nenhuma
+ * aula de outro dia ficou sem chamada), aulas sem chamada ou a próxima aula. Dia sem aula não tem
+ * destaque: o estado vazio da lista já fala por ele.
  */
 export function dayHighlight({
   slots,
   openSessions,
+  missedRolls,
   isToday,
   takesAttendance,
   now,
@@ -44,6 +48,8 @@ export function dayHighlight({
   slots: readonly DayHighlightSlot[];
   /** Quantas chamadas de dias anteriores seguem abertas (a tela só as busca hoje). */
   openSessions: number;
+  /** Quantas aulas de dias anteriores ficaram sem chamada (idem); null quando não deu para conferir. */
+  missedRolls: number | null;
   isToday: boolean;
   takesAttendance: boolean;
   now: Date;
@@ -95,8 +101,17 @@ export function dayHighlight({
   }
 
   if (closed === held.length) {
+    const dayTitle = plural(held.length, `Chamada ${day} fechada`, `Chamadas ${day} fechadas`);
+    if (missedRolls) {
+      return {
+        title: dayTitle,
+        description: `${missedRolls} ${plural(missedRolls, "aula de outro dia ficou", "aulas de outros dias ficaram")} sem chamada.`,
+        pose: "guarda",
+        action: { kind: "missedRolls", count: missedRolls },
+      };
+    }
     return {
-      title: "Chamada em dia",
+      title: missedRolls === null ? dayTitle : "Chamada em dia",
       description:
         held.length === 1
           ? `A chamada da aula ${day} está fechada.`
