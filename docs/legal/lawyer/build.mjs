@@ -32,8 +32,12 @@ registerHooks({
     const names = [
       ...["telHref", "whatsappHref", "CONTACT_BLOCKED_LABELS", "isTemplateKind"],
       ...["TEMPLATE_BODY_MAX", "TEMPLATE_KINDS", "formatBRL", "formatDateBR"],
+      ...["PORTAL_TERMS_VERSION", "invitationTokenSchema", "uuidSchema"],
     ];
-    const source = names.map((name) => `export const ${name} = [];`).join("\n");
+    const source = [
+      ...names.map((name) => `export const ${name} = [];`),
+      'export const translateDbError = () => "";',
+    ].join("\n");
     return { format: "module", source, shortCircuit: true };
   },
 });
@@ -41,6 +45,7 @@ const app = (file) => import(pathToFileURL(path.join(ROOT, "src", file)).href);
 const terms = await app("components/portal/terms.ts");
 const site = await app("components/site/legal.ts");
 const messages = await app("lib/actions/messages.ts");
+const portal = await app("features/portal/form-data.ts");
 const domain = readFileSync(path.join(ROOT, "src/lib/students/domain.ts"), "utf8");
 const noticeVersion = /DATA_NOTICE_VERSION = "([^"]+)"/.exec(domain)[1];
 const noticeText = new RegExp(`"${noticeVersion}":\\s*"([^"]+)"`).exec(domain)[1];
@@ -62,6 +67,11 @@ function appTexts() {
   const notice = site.sitePrivacyNotice({ academyName: "[nome da academia]", contactEmail: "x" });
   const m = messages.DEFAULT_MESSAGE_TEMPLATES;
   const g = messages.DEFAULT_GUARDIAN_MESSAGE_TEMPLATES;
+  const invite = (kind) =>
+    portal.portalInviteMessage("[nome da academia]", kind, "[link]", {
+      emailHint: "m***@exemplo.com",
+      validUntil: "[data e hora]",
+    });
   return `# Textos que o aplicativo mostra hoje
 
 > **São provisórios**, escritos sem advogado. Pode corrigir direto neste arquivo, de preferência com o controle de alterações ligado.
@@ -120,6 +130,9 @@ ${notice.map((s) => `#### ${s.title}\n\n${paragraphs(s.paragraphs)}`).join("\n")
 | Falta há muitos dias | ${m.absence_long} | ${g.absence_long} |
 | Mensalidade vencida | ${m.invoice_overdue} | ${g.invoice_overdue} |
 | Interessado sem resposta | ${m.lead_unattended} | Não se aplica |
+| Convite para o portal | ${invite("student")} | ${invite("guardian")} |
+
+No convite, a academia não muda o texto. Ele não cita os termos: a pessoa os lê antes de entrar (parte 1). O e-mail vai com as letras escondidas, porque a mensagem pode ser encaminhada, e não há nome de aluno.
 
 ## 5. O que ainda não existe e precisa de texto
 
