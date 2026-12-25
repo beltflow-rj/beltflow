@@ -128,7 +128,8 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
               <p className="text-muted-foreground text-sm">{ROLE_LABELS[preview.role]}</p>
             </div>
           </div>
-          <CardDescription className="text-base text-pretty">
+          {/* Um e-mail comprido quebra a linha, em vez de sair do cartão. */}
+          <CardDescription className="text-base text-pretty wrap-anywhere">
             Você foi convidado para{" "}
             <strong className="text-foreground">{preview.academy_name}</strong> como{" "}
             <strong className="text-foreground">{ROLE_LABELS[preview.role]}</strong>. O convite foi

@@ -129,7 +129,7 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
       // conectada com certeza é outra, a tela avisa antes e oferece sair e entrar com a certa.
       const otherAccount = !emailMatchesHint(user.email, preview.email_hint);
       body = (
-        <div className="grid gap-5">
+        <div className="grid min-w-0 gap-5">
           <div className="bg-muted/60 flex min-w-0 items-center gap-3 rounded-2xl p-4">
             <InitialsAvatar
               name={preview.academy_name}
@@ -143,7 +143,8 @@ export default async function PortalInvitePage({ params }: PageProps<"/invite/po
               </p>
             </div>
           </div>
-          <CardDescription className="text-base text-pretty">
+          {/* Um e-mail comprido quebra a linha: sem isto ele alargava a tela toda, e o cartão cortava os termos. */}
+          <CardDescription className="text-base text-pretty wrap-anywhere">
             A <strong className="text-foreground">{preview.academy_name}</strong> convidou você para{" "}
             {KIND_TEXT[preview.kind] ?? "acompanhar os treinos"} na BeltFlow. O convite foi feito
             para {preview.email_hint}; você está conectado como {user.email}.

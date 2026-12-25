@@ -145,6 +145,16 @@ describe("convite aberto com a conta conectada", () => {
     expect(html).toMatch(/<input[^>]*name="fullName"/);
   });
 
+  // Em 320 px, um e-mail sem hífen alargava a tela inteira, e o cartão cortava os termos.
+  it.each(PAGES)("$name: o e-mail comprido quebra a linha", async (p) => {
+    const long = "mariaaparecidadossantosalbuquerquecavalcanti@academia.test";
+    mocks.user = { id: "u1", email: long, fullName: "Maria" };
+    show(p.name, "pending", { email_hint: "ma***@academia.test" });
+    const paragraph =
+      /<div data-slot="card-description" class="([^"]*)">(?:(?!<\/div>).)*conectado/s;
+    expect(paragraph.exec(await open(p.page))![1]).toContain("wrap-anywhere");
+  });
+
   it.each(PAGES)("$name: diz para quem o convite foi feito, não que foi enviado", async (p) => {
     show(p.name, "pending");
     const read = text(await open(p.page));
