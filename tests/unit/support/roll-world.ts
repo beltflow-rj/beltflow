@@ -34,8 +34,8 @@
 // - a leitura que a tela aberta faz sozinha (GET no caminho das marcações, roll-refresh.ts), feita e
 //   entregue em dois passos: a que cruza com um envio é jogada fora, e a que vale manda de novo o que
 //   ficou parado (a lista está sempre calma, e a leitura é sempre rápida: a pausa de 3 s e o limite de
-//   2 s são provados em roll-refresh). "Tentar de novo", "Tentar todas" e "Fechar chamada" leem antes de
-//   mandar;
+//   2 s são provados em roll-refresh). "Tentar de novo", "Tentar todas", "Marcar todos presentes" e "Fechar
+//   chamada" leem antes de mandar;
 // - a pessoa toca exatamente como os manipuladores de src/components/classes/roll-call.tsx;
 // - o relógio do aparelho anda com o tempo do mundo: a marcação que esperou na fila mais de 2 s, atrás de uma
 //   requisição presa ou lenta, volta à linha sem sair, e a leitura seguinte a manda pela trava;
@@ -691,6 +691,27 @@ export class World {
     this.count(target === "all" ? "tentar:todas" : "tentar:uma");
     this.checkButton(target === "all" ? "Tentar todas" : "Tentar de novo", entries);
     this.submit(entries, true);
+  }
+
+  /**
+   * "Marcar todos presentes" (RollCall: markAllPresent): lê o banco antes, e sem a leitura (algo a caminho, sem
+   * resposta) marca com o que a tela sabe. A aula noutra situação: não marca.
+   * L-todos: depois da leitura, ele só marca quem está sem marcação no banco.
+   */
+  markAll() {
+    const changed = () => this.stats["leitura:outro-status"] ?? 0;
+    const before = changed();
+    const read = this.readForButton();
+    if (changed() > before) return;
+    const ids = unmarkedMainIds(this.state()!);
+    this.count(read ? "marcar-todos:leu" : "marcar-todos:sem-leitura");
+    const taken = read ? ids.filter((id) => this.db.has(id)) : [];
+    if (taken.length > 0)
+      this.fail(
+        "L-todos",
+        `Marcar todos presentes trocou ${taken.map((id) => this.key(id)).join()}`,
+      );
+    this.submit(ids.map((studentId) => ({ studentId, status: "present" as const })));
   }
 
   /** A tela lê o banco (o servidor lê o relógio da aba antes das listas: a rota). */
@@ -1598,10 +1619,7 @@ export class World {
         break;
       }
       case "markAll":
-        if (this.canUi() && st)
-          this.submit(
-            unmarkedMainIds(st).map((studentId) => ({ studentId, status: "present" as const })),
-          );
+        if (this.canUi() && unmarkedMainIds(st!).length > 0) this.markAll();
         break;
       case "retry": {
         if (!this.canUi() || !st) break;

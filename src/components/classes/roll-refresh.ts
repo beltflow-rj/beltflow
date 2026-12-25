@@ -181,6 +181,23 @@ const READ_ATTEMPTS = 3;
 export const RETRY_ATTEMPTS = 50;
 
 /**
+ * Quanto "Marcar todos presentes" espera a leitura antes de marcar. Cobre o 3G lento; sem resposta, ele marca
+ * com o que a tela sabe: é o primeiro toque de quase toda chamada, e não pode ficar preso à internet.
+ */
+export const MARK_ALL_WAIT_MS = 3_000;
+
+/** O resultado de `read`, ou "unreachable" se ele não chega em `ms`. */
+export function readWithin(read: Promise<ReadResult>, ms: number): Promise<ReadResult> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve("unreachable"), ms);
+    void read.then((result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+  });
+}
+
+/**
  * Lê o banco com a fila vazia (`idle`), para um botão decidir com o que ele tem agora. A leitura que
  * cruzou com um toque não vale: espera e lê de novo.
  */

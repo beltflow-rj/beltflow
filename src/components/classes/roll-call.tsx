@@ -38,7 +38,9 @@ import { RollDropInSearch } from "@/components/classes/roll-drop-in-search";
 import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
+  MARK_ALL_WAIT_MS,
   readWhenIdle,
+  readWithin,
   RETRY_ATTEMPTS,
   ROLL_REFRESH_MS,
   rollIsQuiet,
@@ -374,6 +376,8 @@ export function RollCall({
   const retryStatus = (target: string) => (retrying?.target === target ? retrying.status : "idle");
   /** "Fechar chamada" tocado: a tela ainda está mandando o que falta. */
   const [savingToClose, setSavingToClose] = useState(false);
+  /** "Marcar todos presentes" tocado: a tela ainda está lendo o banco. */
+  const [markingAll, setMarkingAll] = useState(false);
   // A recusa de "Cancelar aula" que já ficou para trás: a pessoa mexeu na chamada depois dela.
   const [pastCancel, setPastCancel] = useState<ActionState<undefined> | null>(null);
 
@@ -687,9 +691,22 @@ export function RollCall({
     setSavingToClose(false);
   }
 
-  function markAllPresent() {
-    if (!canEdit || locked) return;
-    const ids = unmarkedMainIds(state);
+  /**
+   * "Marcar todos presentes" mexe na lista inteira de uma vez, e por isso lê o banco antes: quem outra pessoa
+   * marcou desde a última leitura fica como está. Sem resposta, marca com o que a tela sabe, e, se a gravação
+   * cair, a trava cuida dela. Se a chamada foi fechada ou cancelada, ou esta conta não a lê mais, não marca nada.
+   */
+  async function markAllPresent() {
+    if (!canEdit || locked || markingAll) return;
+    setMarkingAll(true);
+    const read = readWhenIdle(
+      async () => watching.current?.read() ?? "unreachable",
+      () => rollStore.idle(sessionId),
+    );
+    const result = await readWithin(read, MARK_ALL_WAIT_MS);
+    setMarkingAll(false);
+    if (live.current.locked || result === "refreshing" || result === "denied") return;
+    const ids = unmarkedMainIds(rollStore.getState(sessionId) ?? state);
     if (ids.length === 0) return;
     focusNext.current = () => markAllDoneRef.current;
     submit(ids.map((studentId) => ({ studentId, status: "present" as const })));
@@ -866,10 +883,15 @@ export function RollCall({
                   type="button"
                   className="h-12 w-full px-4 sm:w-auto"
                   data-mark-all
+                  aria-busy={markingAll}
                   disabled={locked}
                   onClick={markAllPresent}
                 >
-                  <CheckCheck aria-hidden />
+                  {markingAll ? (
+                    <LoaderCircle className="animate-spin" aria-hidden />
+                  ) : (
+                    <CheckCheck aria-hidden />
+                  )}
                   {someMainMarked(state)
                     ? "Marcar restantes como presentes"
                     : "Marcar todos presentes"}

@@ -5,6 +5,7 @@ import {
   listTouches,
   type ReadResult,
   readWhenIdle,
+  readWithin,
   RETRY_ATTEMPTS,
   ROLL_CALM_MS,
   ROLL_JUMP_MS,
@@ -397,6 +398,17 @@ describe("readWhenIdle: um botão lê o banco com a fila vazia", () => {
     steps.length = 0;
     await expect(readWhenIdle(read, idle)).resolves.toBe("crossed");
     expect(steps).toHaveLength(6);
+  });
+
+  it("Marcar todos presentes não fica preso à internet: sem a leitura no prazo, segue como sem resposta", async () => {
+    const slow = readWithin(
+      new Promise<ReadResult>((resolve) => setTimeout(() => resolve("shown"), 9_000)),
+      3_000,
+    );
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(slow).resolves.toBe("unreachable");
+    await expect(readWithin(Promise.resolve("refreshing"), 3_000)).resolves.toBe("refreshing");
+    expect(vi.getTimerCount()).toBe(1); // só a leitura lenta, que ainda vai voltar
   });
 
   it("Tentar todas espera a pessoa parar de marcar, e não desiste calado depois de 3 leituras", async () => {

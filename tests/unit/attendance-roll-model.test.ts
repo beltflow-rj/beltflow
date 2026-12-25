@@ -28,7 +28,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 //   nem remover, e sai no máximo 5 vezes por toque. A que esperou na fila atrás de uma requisição presa ou
 //   lenta obedece à mesma trava, também no primeiro envio dela (L-fila). "Tentar de novo", "Tentar todas" e "Fechar chamada"
 //   leem antes e também não trocam o que outro aparelho marcou (L-botao), nem a falta que ele deu antes
-//   de fechar a chamada: quem troca é o toque que responde à pergunta da linha.
+//   de fechar a chamada: quem troca é o toque que responde à pergunta da linha. "Marcar todos presentes" também
+//   lê antes, e só marca quem está sem marcação no banco (L-todos).
 // - P (a lista não anda debaixo do dedo): o aviso de falha só libera o lugar dele na linha com um toque
 //   nela ou com a lista parada. As linhas também: o aluno que entra, sai ou troca de grupo em outro
 //   aparelho só muda a lista com ela parada, e a marcação dele aparece já.
@@ -182,6 +183,7 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "lista:espera-parar": 100,
   "lista:entrou": 30,
   "fila:esperou-demais": 20,
+  "marcar-todos:leu": 20,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -1029,6 +1031,26 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     await answered(w);
     expect(dbOf(w, "A")).toBe("present");
     expect(rowOf(w, "B")).toMatchObject({ failure: { system: "reopened" } });
+    await finish(w);
+  });
+
+  it("Marcar todos presentes lê o banco antes: quem outra pessoa marcou desde a última leitura fica como está", async () => {
+    const w = await scenario({}, true);
+    await other(w, "B", "excused");
+    await w.apply({ t: "markAll" });
+    // Antes: a Justificada da Bia virava Presente, e ninguém ficava sabendo.
+    expect(w.calls.at(-1)!.marks.map((m) => m.studentId)).toEqual([id(w, "A"), id(w, "C")]);
+    await answered(w);
+    expect([dbOf(w, "A"), dbOf(w, "B"), dbOf(w, "C")]).toEqual(["present", "excused", "present"]);
+    await finish(w);
+  });
+
+  it("Marcar todos presentes numa chamada que outra pessoa acabou de fechar não marca ninguém: a página se atualiza", async () => {
+    const w = await scenario({}, true);
+    await w.apply({ t: "extClose" });
+    await w.apply({ t: "markAll" });
+    expect(records(w)).toBe(0);
+    expect(dbOf(w, "A")).toBe("absent");
     await finish(w);
   });
 
