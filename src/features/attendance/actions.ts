@@ -215,12 +215,14 @@ export async function cancelSessionAction(
 const ALREADY_OPENED = "Alguém já abriu a chamada desta aula. Recarregue a página para ver.";
 const LEFT_OPEN =
   "A aula foi aberta, mas o cancelamento não foi salvo. Ela está em Chamadas em aberto: entre nela e toque em Cancelar aula.";
+const UNCONFIRMED = "Não foi possível confirmar se ficou registrado. Recarregue a página para ver.";
 
 /**
  * "Não houve aula" num horário da grade sem chamada: abre a aula e a cancela com o motivo (open_session e
  * cancel_session). Campos do FormData: classId, scheduleId, sessionDate (de hoje − 30 até ontem) e reason. Com a
  * aula já aberta ou fechada por alguém, recusa: open_session devolveria essa mesma aula, e o cancelamento cairia
- * nela. Já cancelada é sucesso. São duas gravações: se só a primeira valer, a resposta diz onde a aula ficou.
+ * nela. Já cancelada é sucesso. São duas gravações: se só a primeira valer, a resposta diz onde a aula ficou. Se o
+ * banco não responder a uma delas, a gravação pode ter valido, e a resposta sai de como a aula está agora.
  */
 export async function skipMissedRollAction(
   slug: string,
@@ -271,18 +273,32 @@ export async function skipMissedRollAction(
     "open_session",
     openSessionArgs({ ...slot, startTime: null, durationMinutes: null }),
   );
-  if (openError || !sessionId) {
+  if (dbErrorKey(openError)) {
     return { status: "error", message: translateDbError(openError), values };
   }
-  const { error } = await supabase.rpc("cancel_session", {
-    p_session_id: sessionId,
-    p_reason: reason,
-  });
-  revalidateSessionViews(academy.slug, sessionId);
-  if (!error) return done;
-  // Alguém marcou ou fechou entre a conferência e o cancelamento.
-  const taken = STALE_ROLL_KEYS.includes(dbErrorKey(error) ?? "");
-  return { status: "error", message: taken ? ALREADY_OPENED : LEFT_OPEN, values };
+  if (sessionId) {
+    const { error } = await supabase.rpc("cancel_session", {
+      p_session_id: sessionId,
+      p_reason: reason,
+    });
+    const refusal = dbErrorKey(error);
+    if (!error || refusal) revalidateSessionViews(academy.slug, sessionId);
+    if (!error) return done;
+    if (refusal) {
+      // Alguém marcou ou fechou entre a conferência e o cancelamento.
+      const taken = STALE_ROLL_KEYS.includes(refusal);
+      return { status: "error", message: taken ? ALREADY_OPENED : LEFT_OPEN, values };
+    }
+  }
+
+  // Erro sem chave nossa: o banco não respondeu.
+  const current = await getScheduledSlot(academy.id, slot).catch(() => undefined);
+  if (current === undefined) return { status: "error", message: UNCONFIRMED, values };
+  if (!current?.session) return { status: "error", message: translateDbError(openError), values };
+  revalidateSessionViews(academy.slug, current.session.id);
+  if (current.session.status === "cancelled") return done;
+  const message = current.session.status === "open" ? LEFT_OPEN : ALREADY_OPENED;
+  return { status: "error", message, values };
 }
 
 /**
