@@ -368,6 +368,29 @@ export async function classExists(academyId: string, classId: string): Promise<b
   );
 }
 
+/** Todas estas turmas são desta academia (arquivadas ou não)? */
+export async function classesExist(
+  academyId: string,
+  classIds: readonly string[],
+): Promise<boolean> {
+  if (classIds.length === 0) return true;
+  if (!classIds.every(isUuid)) return false;
+  const supabase = await createClient();
+  // As da academia, e não as pedidas: com os ids no endereço, muitas turmas marcadas passariam do tamanho aceito.
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("classes")
+        .select("id", { count: "exact" })
+        .eq("academy_id", academyId)
+        .order("id")
+        .range(from, to),
+    CLASSES_ERROR,
+  );
+  const known = new Set(rows.map((c) => c.id));
+  return classIds.every((id) => known.has(id));
+}
+
 /** A aula existe nesta academia (qualquer status)? */
 export async function sessionExists(academyId: string, sessionId: string): Promise<boolean> {
   if (!isUuid(sessionId)) return false;
@@ -414,6 +437,34 @@ export async function listClassOptions(academyId: string): Promise<ClassOption[]
     CLASSES_ERROR,
   );
   return rows.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => byPtName(a.name, b.name));
+}
+
+/** Turma que o cadastro do aluno oferece. A idade só dá um aviso (D-S3-6). */
+export type EnrollmentClass = {
+  id: string;
+  name: string;
+  minAge: number | null;
+  maxAge: number | null;
+};
+
+/** Turmas NÃO arquivadas, com a faixa etária, para matricular o aluno novo já no cadastro. */
+export async function listEnrollmentClasses(academyId: string): Promise<EnrollmentClass[]> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("classes")
+        .select("id, name, min_age, max_age", { count: "exact" })
+        .eq("academy_id", academyId)
+        .is("archived_at", null)
+        .order("name")
+        .order("id")
+        .range(from, to),
+    CLASSES_ERROR,
+  );
+  return rows
+    .map((c) => ({ id: c.id, name: c.name, minAge: c.min_age, maxAge: c.max_age }))
+    .sort((a, b) => byPtName(a.name, b.name));
 }
 
 /** As turmas NÃO arquivadas com a grade ativa, para marcar a aula experimental num dia que existe. */

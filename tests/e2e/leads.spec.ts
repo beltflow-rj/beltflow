@@ -196,13 +196,13 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     await expect(page.getByLabel("Nome completo")).toHaveValue(lead.name);
     await expect(page.getByLabel("E-mail (opcional)")).toHaveValue(lead.email);
     await page.getByLabel("Data de nascimento").fill(`${Number(today.slice(0, 4)) - 32}-03-10`);
-    await page.getByLabel("Status inicial").selectOption("active");
+    await page.getByRole("radio", { name: "Já se matriculou" }).check();
     await page.getByLabel(/Confirmo que o aluno/).check();
     const save = page.getByRole("button", { name: "Cadastrar aluno" });
     await waitForHydration(save);
     await save.click();
-    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
-    const studentId = /\/students\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}\?cadastro=matricula/);
+    const studentId = /\/students\/([0-9a-f-]{36})\?/.exec(page.url())![1]!;
     studentsToArchive.push(studentId);
     await expect(page.getByRole("heading", { level: 1, name: lead.name })).toBeVisible();
 
@@ -242,13 +242,13 @@ test.describe("Sprint 07b — Interessados (CRM)", () => {
     await page.getByLabel("Nome completo", { exact: true }).fill(`Theo ${lead.name}`);
     await page.getByLabel("Data de nascimento").fill(`${Number(today.slice(0, 4)) - 8}-03-10`);
     await page.getByLabel("Parentesco").selectOption("mother");
-    await page.getByLabel("Status inicial").selectOption("active");
+    await page.getByRole("radio", { name: "Já se matriculou" }).check();
     await page.getByLabel(/Confirmo que o aluno/).check();
     const save = page.getByRole("button", { name: "Cadastrar aluno" });
     await waitForHydration(save);
     await save.click();
-    await page.waitForURL(/\/students\/[0-9a-f-]{36}$/);
-    const studentId = /\/students\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+    await page.waitForURL(/\/students\/[0-9a-f-]{36}\?cadastro=matricula/);
+    const studentId = /\/students\/([0-9a-f-]{36})\?/.exec(page.url())![1]!;
     studentsToArchive.push(studentId);
 
     // O aluno nasce ativo, com o responsável legal; o lead fica sem contato.

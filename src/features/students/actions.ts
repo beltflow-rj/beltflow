@@ -21,7 +21,6 @@ import { type ActionState, formValues, sqlNullable, validationError } from "@/li
 import { can } from "@/lib/permissions/roles";
 import { loadSection } from "@/lib/sections";
 import {
-  DATA_NOTICE_VERSION,
   detectImageType,
   guardianVersion,
   minorCanActivate,
@@ -44,7 +43,6 @@ import {
 import { portalInvitesPath, portalPersonAnchor } from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
 import {
-  createStudentSchema,
   ENROLLED_BEFORE_BIRTH_MESSAGE,
   ENROLLED_IN_FUTURE_MESSAGE,
   guardianLinkSchema,
@@ -56,7 +54,8 @@ import {
 } from "@/lib/validations/students";
 import { uuidSchema } from "@/lib/validations/schemas";
 
-import { type RepeatedRecords, repeatedRecordWarning } from "./repeated-records";
+import { enrollNewStudent } from "./enroll-new-student";
+import type { RepeatedRecords } from "./repeated-records";
 
 // Regra de todas as ações: o slug vem da URL, a academia é resolvida no servidor
 // (requireAcademy) e a autorização final é das RPCs. Nada do formulário é confiável.
@@ -134,45 +133,18 @@ async function removePhotoFile(supabase: SupabaseClient, path: string): Promise<
   }
 }
 
+/** "Novo aluno": o aluno, o responsável, as turmas e o plano num envio só (enrollNewStudent). Abre a ficha. */
 export async function createStudentAction(
   slug: string,
   _prev: ActionState<never>,
   formData: FormData,
 ): Promise<ActionState<RepeatedRecords | undefined>> {
-  const { academy } = await requireAcademy(slug);
-  const values = formValues(formData, [...STUDENT_FIELDS, "status", "dataNotice"]);
-  const parsed = createStudentSchema.safeParse(values);
-  const futureEnrollment = await enrolledInFuture(academy.id, values.enrolledOn);
-  if (!parsed.success || futureEnrollment)
-    return studentValidationError(parsed, values, futureEnrollment);
-  const d = parsed.data;
-  const repeated = await repeatedRecordWarning(academy, formData, values, d);
-  if (repeated) return repeated;
-
-  const supabase = await createClient();
-  const { data: id, error } = await supabase.rpc("create_student", {
-    p_academy_id: academy.id,
-    p_full_name: d.fullName,
-    p_birth_date: d.birthDate,
-    p_email: d.email,
-    p_phone: d.phone,
-    p_status: d.status,
-    p_enrolled_on: sqlNullable(d.enrolledOn),
-    p_declared_belt: sqlNullable(d.declaredBelt),
-    p_declared_degree: sqlNullable(d.declaredDegree),
-    p_notice_version: DATA_NOTICE_VERSION,
-  });
-  if (error || !id)
-    return (
-      enrollmentBeforeBirthError(error, values) ?? {
-        status: "error",
-        message: translateDbError(error),
-        values,
-      }
-    );
-
-  revalidatePath(studentsPath(slug));
-  redirect(studentsPath(slug, id));
+  const context = await requireAcademy(slug);
+  if (!can.editStudents(context.membership.role))
+    return { status: "error", message: translateDbError({ message: "forbidden" }) };
+  const result = await enrollNewStudent(context, formData);
+  if ("state" in result) return result.state;
+  redirect(result.href);
 }
 
 export async function updateStudentAction(

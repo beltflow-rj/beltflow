@@ -63,7 +63,7 @@ const birthDate = isoDate.refine((v) => !isCalendarDate(v) || v >= MIN_BIRTH_DAT
 
 export const ENROLLED_BEFORE_BIRTH_MESSAGE =
   "A data de matrícula não pode ser antes do nascimento.";
-/** Conferida na ação, no fuso da academia (o schema não sabe que dia é hoje lá). */
+/** Conferida fora do schema, que não sabe que dia é hoje no fuso da academia. */
 export const ENROLLED_IN_FUTURE_MESSAGE = "A data de matrícula não pode estar no futuro.";
 
 export const fullName = z
@@ -153,6 +153,13 @@ export function studentSchemaFor(saved: SavedBelt | null = null) {
 
 export const studentSchema = studentSchemaFor();
 
+/** "O aluno já se matriculou?" (D-S17-2): nada vem marcado, e a pessoa escolhe. */
+export const SITUATIONS = ["enrolled", "trial"] as const;
+export type Situation = (typeof SITUATIONS)[number];
+export const SITUATION_REQUIRED_MESSAGE =
+  "Escolha se o aluno já se matriculou ou veio experimentar.";
+
+/** `status` não vem da tela: sai da situação e da idade (checkEnrollment). */
 export const createStudentSchema = studentSchema.and(
   z.object({
     status: z.enum(["experimental", "active"], { error: "Status inválido." }),
@@ -196,33 +203,22 @@ export const guardianLinkSchema = z.object({
 });
 
 /**
- * "Virou aluno" de criança (convert_lead_to_student, migration 000500): o responsável vem junto,
- * já preenchido com o contato do interessado. Os nomes dos campos têm o prefixo "guardian" para
- * conviverem com os do aluno no mesmo formulário.
+ * O responsável novo no mesmo formulário do aluno ("Novo aluno" e "Virou aluno"). Os nomes dos campos têm
+ * o prefixo "guardian" para conviverem com os do aluno.
  */
-export const conversionGuardianSchema = z
-  .object({
-    guardianFullName: z
-      .string({ error: "Informe o nome do responsável." })
-      .trim()
-      .min(2, { error: "Informe o nome completo do responsável." })
-      .max(120, { error: "Nome muito longo." }),
-    guardianEmail: optionalEmail,
-    guardianPhone: optionalPhone,
-    guardianRelationship: z.enum(["mother", "father", "legal_guardian", "grandparent", "other"], {
-      error: "Escolha o parentesco.",
-    }),
-    // No cliente (React Hook Form) a caixa marcada por padrão chega como booleano; no servidor,
-    // como "on" ou ausente.
-    guardianIsLegal: z
-      .union([z.boolean(), z.enum(["on", ""])], { error: "Opção inválida." })
-      .optional()
-      .transform((v) => v === true || v === "on"),
-  })
-  .refine((d) => d.guardianEmail !== "" || d.guardianPhone !== "", {
-    path: ["guardianPhone"],
-    message: "Informe telefone ou e-mail do responsável.",
-  });
+export const newGuardianSchema = z.object({
+  guardianFullName: z
+    .string({ error: "Informe o nome do responsável." })
+    .trim()
+    .min(2, { error: "Informe o nome completo do responsável." })
+    .max(120, { error: "Nome muito longo." }),
+  guardianEmail: optionalEmail,
+  guardianPhone: optionalPhone,
+  guardianRelationship: guardianLinkSchema.shape.relationship,
+  guardianIsLegal: checkbox,
+});
+/** Conferida fora do schema: nele, a regra só rodaria com os outros campos já certos (checkEnrollment). */
+export const GUARDIAN_CONTACT_MESSAGE = "Informe telefone ou e-mail do responsável.";
 
 export const timezones = [
   "America/Sao_Paulo",

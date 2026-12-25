@@ -8,6 +8,7 @@ import { Field, FormMessage, SubmitButton } from "@/components/forms/form-parts"
 import { PhoneField } from "@/components/forms/phone-field";
 import { CheckboxField, SelectField } from "@/components/forms/select-field";
 import { InitialsAvatar } from "@/components/app/app-shell";
+import { LEGAL_GUARDIAN_LABEL, RelationshipOptions } from "@/components/students/guardian-fields";
 import { Button } from "@/components/ui/button";
 import {
   createAndLinkGuardianAction,
@@ -20,7 +21,7 @@ import { type GuardianOption, RELATIONSHIP_LABELS } from "@/lib/students/domain"
 
 import { ConfirmStep } from "./confirm-step";
 import { EmailLink, PhoneLink } from "./contact-links";
-import { LEGAL_GUARDIAN_LABEL, RelationshipOptions, RelationshipStep } from "./relationship-step";
+import { RelationshipStep } from "./relationship-step";
 
 type LinkedGuardian = StudentDetail["guardians"][number];
 

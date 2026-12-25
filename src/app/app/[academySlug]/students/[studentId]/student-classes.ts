@@ -1,7 +1,6 @@
 import {
   ATTENDANCE_RATE_DAYS,
   type AttendanceCounts,
-  formatAgeRange,
   WEEKDAY_SHORT_LABELS,
   weekdayOf,
 } from "@/lib/classes/domain";
@@ -83,16 +82,7 @@ export function enrollmentControls(
   };
 }
 
-/**
- * Aviso de faixa etária ao escolher a turma (só aviso: a matrícula é permitida, D-S3-6):
- * "Fora da faixa etária da turma (6 a 11 anos)." No meio da frase a faixa começa em minúscula
- * ("(a partir de 16 anos)"). null quando a turma não tem faixa.
- */
-export function ageRangeWarning(minAge: number | null, maxAge: number | null): string | null {
-  const range = formatAgeRange(minAge, maxAge);
-  if (!range) return null;
-  return `Fora da faixa etária da turma (${range.charAt(0).toLocaleLowerCase("pt-BR")}${range.slice(1)}).`;
-}
+export { ageRangeWarning } from "@/lib/students/age-range";
 
 /** "2026-12-03" → "Na turma desde 03/12/2026". */
 export function formatEnrolledSince(startsOn: string): string {
