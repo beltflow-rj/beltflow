@@ -37,6 +37,7 @@ vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => {},
   alertCounts: async () => ({ total: 0, byKind: {} }),
   listAlerts: async () => [],
+  linkedInstructorId: async () => null,
 }));
 vi.mock("@/lib/data/attendance", async (original) => ({
   ...(await original<object>()),

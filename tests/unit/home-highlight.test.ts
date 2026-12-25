@@ -554,6 +554,43 @@ describe("homeHighlight", () => {
       ).toBeUndefined();
     });
 
+    describe("o professor com ficha ligada", () => {
+      const by = (of: DaySlot, id: string | null) => ({
+        ...of,
+        instructor: id ? { id, fullName: id, active: true } : null,
+      });
+      const view = (slots: DaySlot[], input: Partial<Parameters<typeof homeHighlight>[0]> = {}) =>
+        at("2026-12-19T21:45:00Z", { role: "instructor", instructorId: "eu", slots, ...input });
+
+      it("a dele na frente; depois, a sem professor, mesmo que comece antes", () => {
+        const six = slot("Livre", "2026-12-19T21:20:00Z", "18:20", { endTime: "19:20" });
+        const mine = by(eight, "eu");
+        const both = view([by(six, null), by(seven, "outro"), mine]);
+        expect(both.action).toEqual({ kind: "open", slot: mine });
+        // A do outro professor nem é citada: já está na Agenda.
+        expect(both.note).toBe("A de Livre das 18:20 está na Agenda de hoje.");
+        expect(view([by(seven, "outro"), by(six, null)]).action).toMatchObject({ kind: "open" });
+      });
+
+      it("a de outro nunca passa à frente do aviso, nem com a chamada aberta", () => {
+        for (const of of [by(seven, "outro"), going(by(seven, "outro"))])
+          expect(view([of]).action).toEqual(seeAlert);
+        // Substituto: a aula aberta diz quem a dá.
+        expect(view([going(by(seven, "eu"))]).action).toMatchObject({ label: "Continuar chamada" });
+        // Sem aviso, o destaque é o de antes.
+        expect(view([going(by(seven, "outro"))], { alerts: null }).action).toMatchObject({
+          label: "Continuar chamada",
+        });
+      });
+
+      it("sem ficha ligada, dono e administrador: qualquer uma", () => {
+        for (const role of ["instructor", "owner", "admin"] as const)
+          expect(view([by(seven, "outro")], { role, instructorId: null }).action).toMatchObject({
+            kind: "open",
+          });
+      });
+    });
+
     it("a aula que passou da meia-noite continua na frente até o fim", () => {
       // 23:30 às 00:30 em São Paulo; já é dia 20.
       const late = slot("Noite", "2026-12-20T02:30:00Z", "23:30", { endTime: "00:30" });

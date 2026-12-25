@@ -101,7 +101,8 @@ export function BillingBannerStrip({
               <Icon className={cn("mt-0.5 size-5 shrink-0", ICON_TONE[banner.kind])} aria-hidden />
               <p className="grid min-w-0 gap-0.5 text-sm">
                 <strong className="font-bold">{bannerText(banner.kind, banner.daysLeft)}</strong>
-                <span className="text-muted-foreground text-pretty">
+                {/* Na hora da aula, no celular de 320 px, só a primeira linha: o botão da chamada cabe na primeira tela. */}
+                <span className="text-muted-foreground text-pretty max-[359px]:[main:has([data-class-time])_&]:sr-only">
                   {bannerDetail(banner.kind, banner.supportContact)}
                 </span>
               </p>

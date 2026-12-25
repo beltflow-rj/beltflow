@@ -51,11 +51,19 @@ const BEFORE_CLASS_MS = 30 * 60_000;
 
 /**
  * As aulas de agora sem chamada fechada que quem vê pode abrir ou continuar: de 30 minutos antes do começo até o fim. A
- * que já começou vem antes da próxima; entre as duas ao mesmo tempo, a que já tem a chamada aberta.
+ * que já começou vem antes da próxima; entre as duas ao mesmo tempo, a que já tem a chamada aberta. Para o professor,
+ * as dele antes das que não têm professor.
  */
-function classTimeSlots(slots: readonly DaySlot[], nowMs: number): DaySlot[] {
+function classTimeSlots(
+  slots: readonly DaySlot[],
+  nowMs: number,
+  instructorId: string | null,
+): DaySlot[] {
   const starts = (slot: DaySlot) => new Date(slot.startsAt).getTime();
-  const rank = (slot: DaySlot) => (starts(slot) <= nowMs ? 0 : 2) + (slot.session ? 0 : 1);
+  const rank = (slot: DaySlot) =>
+    (instructorId && !slot.instructor ? 4 : 0) +
+    (starts(slot) <= nowMs ? 0 : 2) +
+    (slot.session ? 0 : 1);
   return slots
     .filter(
       (slot) =>
@@ -129,6 +137,7 @@ export function homeHighlight({
   alerts = null,
   openSessions = 0,
   readOnly = false,
+  instructorId = null,
 }: {
   role: AcademyRole;
   fullName: string;
@@ -143,6 +152,8 @@ export function homeHighlight({
   openSessions?: number;
   /** Academia somente leitura: ninguém abre chamada, e o texto não pede. */
   readOnly?: boolean;
+  /** A ficha de quem vê, se é professor: a aula de outro professor nunca passa à frente do aviso. */
+  instructorId?: string | null;
 }): HomeHighlight {
   const title = homeGreeting(role, fullName);
   // A hora nova de uma aula já respondida não é outra aula.
@@ -153,9 +164,16 @@ export function homeHighlight({
 
   const nowMs = now.getTime();
   const urgent = alerts?.urgent;
+  // Na aula aberta, o professor é quem a deu, também o substituto.
+  const notOthers = (slot: DaySlot) =>
+    !instructorId || !slot.instructor || slot.instructor.id === instructorId;
   const [current, ...alsoNow] =
     takesAttendance && !readOnly
-      ? classTimeSlots([...overnight.filter((slot) => !slot.sameAs), ...slots], nowMs)
+      ? classTimeSlots(
+          [...overnight.filter((slot) => !slot.sameAs), ...slots].filter(notOthers),
+          nowMs,
+          instructorId,
+        )
       : [];
   if (current) {
     const going = current.action === "continue" ? current.session : null;
@@ -176,7 +194,9 @@ export function homeHighlight({
           : `Mais ${others.length} aulas deste horário estão na Agenda de hoje.`,
       );
     // A chamada da aula que acabou agora há pouco: ninguém pode esquecer de fechar.
-    const left = slots.find((slot) => slot.action === "continue" && endOf(slot) <= nowMs);
+    const left = slots.find(
+      (slot) => slot.action === "continue" && endOf(slot) <= nowMs && notOthers(slot),
+    );
     if (left) text.push(`A chamada de ${left.className} das ${left.startTime} continua aberta.`);
     // A de ontem que ainda acontece já é a do cartão.
     const before = Math.max(0, openBefore - (going && !slots.includes(current) ? 1 : 0));
@@ -216,7 +236,9 @@ export function homeHighlight({
   }
 
   const open = takesAttendance
-    ? slots.find((slot) => slot.action === "continue" && slot.session)
+    ? slots.find(
+        (slot) => slot.action === "continue" && slot.session && (!urgent || notOthers(slot)),
+      )
     : undefined;
   if (open?.session) {
     return {

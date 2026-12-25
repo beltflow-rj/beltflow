@@ -34,7 +34,7 @@ import { formatDateLong, formatTimeRange } from "@/lib/classes/format";
 import { attendancePath, classesPath, missedRollsPath, rollPath } from "@/lib/classes/paths";
 import { pickHomeSlots } from "@/lib/classes/slots";
 import { getTeam, requireAcademy } from "@/lib/data/academies";
-import { alertCounts, listAlerts, refreshAlerts } from "@/lib/data/actions";
+import { alertCounts, linkedInstructorId, listAlerts, refreshAlerts } from "@/lib/data/actions";
 import {
   type DaySlot,
   listDaySlots,
@@ -161,6 +161,9 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const toComplete = can.seeToComplete(role)
     ? loadSection(countToComplete(academy.id, { plan: can.manageFinance(role) }))
     : null;
+  // A ficha do professor: só as aulas dele passam à frente do aviso. Sem ligação, ou se não carregou, todas.
+  const profile =
+    role === "instructor" ? loadSection(linkedInstructorId(academy.id, membership.id)) : null;
   // Primeiros passos (Sprint 10a): dono e admin. academyOnboarding nunca lança (null: some).
   const [team, activeStudents, experimentalStudents, today, leads, openAlerts, onboarding] =
     await Promise.all([
@@ -172,6 +175,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
       alerts,
       can.seeOnboarding(role) ? academyOnboarding(academy.id) : null,
     ]);
+  const ownProfile = await profile;
   const studentsHref = `/app/${slug}/students`;
   // A turma que mudou de hora hoje, com a chamada já feita, aparece nas duas horas, e a aula é uma só.
   const lessons = today.slots.filter((slot) => !slot.sameAs).length;
@@ -196,6 +200,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
     alerts: openAlerts?.ok ? openAlerts.value : null,
     openSessions: today.openBefore,
     readOnly: today.readOnly,
+    instructorId: ownProfile?.ok ? ownProfile.value : null,
   });
   /** O horário da aula que o destaque abre. */
   const opens = highlight.action?.kind === "open" ? highlight.action.slot.scheduleId : null;
@@ -278,6 +283,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
   const momentCards = (
     <div
       key="moment"
+      data-class-time={highlight.classTime}
       className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]"
     >
       {/* A turma mudou de hora com a tela aberta: a aula sai do destaque, e a resposta fica no lugar. */}
@@ -288,6 +294,7 @@ export default async function AcademyHomePage({ params }: PageProps<"/app/[acade
             title={highlight.title}
             description={highlight.description}
             action={highlightAction}
+            brief={highlight.classTime}
             beltinho={{ pose: highlight.pose, decorative: true }}
             className="grow"
           />

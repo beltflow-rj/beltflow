@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   yesterday: [] as object[],
   days: [] as string[],
   toComplete: vi.fn(),
+  profile: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -31,6 +32,7 @@ vi.mock("@/lib/data/actions", () => ({
   refreshAlerts: async () => {},
   alertCounts: async () => ({ total: 0, byKind: {} }),
   listAlerts: async () => [],
+  linkedInstructorId: async (...args: unknown[]) => mocks.profile(...args),
 }));
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async (_academy: string, _zone: string, day: string) => {
@@ -102,6 +104,8 @@ beforeEach(() => {
   mocks.yesterday = [];
   mocks.toComplete.mockReset();
   mocks.toComplete.mockResolvedValue(0);
+  mocks.profile.mockReset();
+  mocks.profile.mockResolvedValue(null);
 });
 
 describe("chamadas abertas de outros dias no Início do dono", () => {
@@ -258,6 +262,23 @@ describe("na hora da aula (Sprint 18)", () => {
     expect(await cardFirst()).toBe(true);
     at("2027-02-15T18:00:00Z");
     expect(await cardFirst()).toBe(false);
+  });
+
+  it("o professor: a ficha é a do vínculo dele, e a aula de outro não toma a frente", async () => {
+    mocks.open = [];
+    mocks.role = "instructor";
+    mocks.slots = [{ ...seven, instructor: { id: "outro", fullName: "Paulo", active: true } }];
+    at("2027-02-15T21:45:00Z");
+    const own = async () => /data-class-time="true"/.test(await render());
+    // Sem ficha ligada, ou sem conseguir ler, como antes.
+    expect(await own()).toBe(true);
+    mocks.profile.mockResolvedValue("eu");
+    expect(await own()).toBe(false);
+    expect(mocks.profile).toHaveBeenLastCalledWith("a", "m");
+    mocks.profile.mockClear();
+    mocks.role = "owner";
+    expect(await own()).toBe(true);
+    expect(mocks.profile).not.toHaveBeenCalled();
   });
 
   it("de madrugada, a aula de ontem que ainda acontece; de dia, ontem nem é lido", async () => {
