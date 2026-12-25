@@ -24,7 +24,7 @@ LGPD: mapear finalidades, bases legais, minimização, retenção, direitos de t
 | Isolamento entre academias por UUID conhecido (leitura e escrita) | policies + RPCs | `02_tenant_isolation.sql` (16 asserções) |
 | Sem autoelevação; admin não promove a admin; ninguém promove a owner nem altera o owner | RPCs | `03_roles.sql` |
 | Membro removido perde acesso imediatamente | `is_academy_member` exige `status = active` | `03_roles.sql` + teste de sabotagem |
-| Convite: token 256 bits, só hash no banco, uso único, 7 dias, preso ao e-mail confirmado | RPCs | `04_invitations.sql` |
+| Convite: token 256 bits, só hash no banco, uso único, 7 dias (o do portal, 30), preso ao e-mail confirmado | RPCs | `04_invitations.sql`, `29_portal.sql`, `71_portal_invitation_validity.sql` |
 | Super Admin não ganha acesso a dados privados das academias. Vê o e-mail e a validade do convite do dono **só enquanto não há dono ativo**, e só nesse período gera outro | policies, `platform_owner_invitations`, `reissue_owner_invitation` | `04_invitations.sql`, `55_access_and_invites.sql`, E2E |
 | Quem sai da equipe não volta por um convite que criou: os pendentes caem com a saída, e os que passam do papel novo caem com o rebaixamento | `remove_member`, `change_member_role` | `55_access_and_invites.sql` (76 asserções, S850 a S869) |
 | Funções privilegiadas com `search_path = ''`; helpers em schema `private` fora da API | migration | `supabase db lint` sem erros |
@@ -201,7 +201,7 @@ Nenhum achado alto ou médio. Corrigidos: o nome de um ex-integrante da equipe B
 ## Controles implementados (Sprint 07a — portais do aluno e do responsável)
 - Duas portas: `/app` (equipe, `requireAcademy`) e `/portal` (aluno e responsável, `requirePortal`); o portal lê só por RPCs `portal_*` que conferem `private.portal_can_see_student` com o slug da URL; qualquer recusa vira 404.
 - Conta do portal lê zero linhas por SELECT direto e não executa RPC da equipe (pgTAP P5). Nenhum menor tem conta; o responsável precisa de vínculo legal conferido presencialmente; ninguém confere o próprio vínculo (nem antes de ligar a conta); quem cria o convite não o aceita; trocar o e-mail desliga a conta; revogar corta na hora.
-- Convite com token de 256 bits só em hash, uso único, 7 dias, preso ao e-mail confirmado; página do convite com `strict-origin` (desde a revisão antes do piloto).
+- Convite com token de 256 bits só em hash, uso único, 30 dias (eram 7 até a Sprint 18b), preso ao e-mail confirmado; página do convite com `strict-origin` (desde a revisão antes do piloto).
 - Produção: a garantia de "e-mail confirmado" exige confirmação obrigatória no cadastro **e na troca de e-mail** (ver `docs/DEPLOYMENT.md`).
 
 ## Controles implementados (Sprint 07b — site e CRM)

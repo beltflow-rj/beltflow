@@ -34,7 +34,7 @@
 | **O primeiro dia** | 15/02 (seg) | Todos | Primeira chamada no BeltFlow, com você no tatame. O controle antigo continua em paralelo | — |
 | 4 dias depois | 19/02 (sex) | Você | Antes da conversa, baixar a cópia das fotos que estão no app, pelo painel do Supabase (Storage), e guardar com a cópia do banco (`docs/OPERATIONS.md`, seção 1) | A cópia do banco não traz as fotos: apagadas as originais, as do app seriam as únicas |
 | 4 dias depois | 19/02 (sex) | Você e o mestre | Primeira conversa semanal, e apagar juntos a planilha e as fotos recebidas | Vence o prazo de 7 dias |
-| 0 a 7 dias depois | 15 a 22/02 | O mestre | Conferir os responsáveis na porta do treino, em **Alunos → Convidar para o portal**: perguntar quem é responsável por quem, olhando a pessoa. Quem quiser já pode convidar na hora; o convite vale 7 dias | Quem é conferido antes do convite entra e já vê o filho |
+| 0 a 7 dias depois | 15 a 22/02 | O mestre | Conferir os responsáveis na porta do treino, em **Alunos → Convidar para o portal**: perguntar quem é responsável por quem, olhando a pessoa. Quem quiser já pode convidar na hora; o convite vale 30 dias | Quem é conferido antes do convite entra e já vê o filho |
 | 7 dias depois | 22/02 (seg) | O mestre | Convidar alunos e responsáveis, turma por turma, na mesma tela: ela cria o link e abre o WhatsApp com o texto pronto. São 30 convites por hora | Depois que a chamada pegou o ritmo |
 | 28 dias depois | 15/03 (seg) | Você e o mestre | Fim das 4 semanas: preencher as horas de administração "Com o BeltFlow", comparar em Resultados com os números de antes e decidir se continua | — |
 

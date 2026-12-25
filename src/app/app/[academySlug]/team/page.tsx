@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getTeam, requireAcademy } from "@/lib/data/academies";
 import { getTeamGraduationInfo, type MemberGraduationInfo } from "@/lib/data/graduation";
 import { getTeamInvitations } from "@/lib/data/invitations";
+import { TEAM_INVITATION_DAYS } from "@/lib/invitations";
 import { UNNAMED } from "@/lib/people";
 import {
   assignableRoles,
@@ -345,8 +346,8 @@ export default async function TeamPage({ params }: PageProps<"/app/[academySlug]
                 <h2 className={H2}>Convidar pessoa</h2>
               </CardTitle>
               <CardDescription>
-                O convite gera um link que vale por 7 dias, uma vez, só para o e-mail informado. O
-                BeltFlow não manda e-mail: copie o link e envie você mesmo.
+                O convite gera um link que vale por {TEAM_INVITATION_DAYS} dias, uma vez, só para o
+                e-mail informado. O BeltFlow não manda e-mail: copie o link e envie você mesmo.
               </CardDescription>
             </CardHeader>
             <CardContent>

@@ -637,16 +637,16 @@ begin
   insert into public.portal_invitations (academy_id, kind, student_id, guardian_id, email, token_hash, expires_at,
     created_by, created_at, accepted_at, accepted_by, accepted_terms_version) values
     (v_academy, 'student', v_bia, null, 'demo.aluno@beltflow.test', private.hash_token(gen_random_uuid()::text),
-     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_aluno, 'seed-v1'),
+     now() + interval '28 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_aluno, 'seed-v1'),
     (v_academy, 'guardian', null, v_g_ramos, 'demo.responsavel@beltflow.test', private.hash_token(gen_random_uuid()::text),
-     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_resp, 'seed-v1'),
+     now() + interval '28 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_resp, 'seed-v1'),
     (v_academy, 'guardian', null, v_g_unverified, 'demo.naoconferido@beltflow.test', private.hash_token(gen_random_uuid()::text),
-     now() + interval '5 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_unverified, 'seed-v1');
+     now() + interval '28 days', v_owner, now() - interval '2 days', now() - interval '1 day', v_unverified, 'seed-v1');
   insert into public.portal_invitations (academy_id, kind, student_id, guardian_id, email, token_hash, expires_at, created_by, created_at) values
     (v_academy, 'guardian', null, v_g_limit, 'resp.limite@beltflow.test', private.hash_token(gen_random_uuid()::text),
-     now() + interval '6 days', v_owner, now() - interval '1 day'),
+     now() + interval '29 days', v_owner, now() - interval '1 day'),
     (v_academy, 'student', v_caio, null, 'caio.dezoito@beltflow.test', private.hash_token(gen_random_uuid()::text),
-     now() - interval '1 day', v_owner, now() - interval '8 days');
+     now() - interval '1 day', v_owner, now() - interval '31 days');
 
   -- Matrículas e presenças nas aulas fechadas dos últimos dias (Bia no Adulto, Lia no Kids,
   -- Davi no Treino livre), sempre o mesmo resultado: presente, com uma falta de vez em quando.
