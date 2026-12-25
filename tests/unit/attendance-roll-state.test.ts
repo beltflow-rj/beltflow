@@ -2031,12 +2031,27 @@ describe("a trava do envio sozinho: o que a leitura diz do aluno de uma marcaç�
       expect(markAllDoneText(mainSaveCounts(s))).toBe(
         "Resta salvar 1 marcação: toque em Tentar de novo.",
       );
-      // O toque ainda manda a mesma marcação.
+      // "Fechar chamada" é um toque, e o de cada marcação também: as duas ainda vão.
+      expect(rowsToResend(s, true).map((r) => r.fullName)).toEqual(["Ana"]);
       expect(retryEntries(s)).toEqual([{ studentId: ana.studentId, status: "absent", seq: 40 }]);
     }
     const twelveHours = 12 * 60 * 60 * 1000;
     expect(tapIsRecent(row(fourth, ana), T + twelveHours)).toBe(true);
     expect(tapIsRecent(row(fourth, ana), T + twelveHours + 1)).toBe(false);
+  });
+
+  it("Fechar chamada manda antes só o que a trava deixa", () => {
+    const closing = (s: RollState) => rowsToResend(s, true);
+    // Sem uma leitura, ou com o aluno mudado, a chamada fechada ou a marcação de desfazer: não.
+    expect(closing(parked(ana, "absent"))).toEqual([]);
+    expect(closing(run(parked(ana, "absent"), read({ Ana: "present" })))).toEqual([]);
+    expect(closing(run(parked(ana, "absent"), read({}, { closed: true })))).toEqual([]);
+    const undo = parked(ana, null, tapped({ before: "present" }), { marks: { Ana: "present" } });
+    expect(closing(run(undo, read({ Ana: "present" })))).toEqual([]);
+    const refusal = refused("not_authenticated", "Sua sessão terminou.");
+    expect(closing(run(parked(ana, "absent", tapped(), { result: refusal }), read({})))).toEqual(
+      [],
+    );
   });
 
   it("a tela que não grava (prazo do professor, academia suspensa) não manda nem promete", () => {

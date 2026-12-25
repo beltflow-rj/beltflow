@@ -765,12 +765,11 @@ function settlesDoubt(row: RollRow, renderedAt: number | undefined): boolean {
 }
 
 /**
- * A marcação parada sai sozinha quando a tela conseguir ler o banco, se ninguém tiver mudado o aluno.
- * É o que a tela promete a quem espera o sinal voltar (failureReason).
+ * A trava: a marcação parada pode sair sem um toque nela, se ninguém mudou o aluno. Sem a leitura que
+ * diz isso (`system` undefined), ainda pode.
  */
-function goesAlone(situation: Situation, failure: RollFailure): boolean {
+function passesLock(situation: Situation, { unsure, status, tap, system }: RollFailure): boolean {
   const { cancelled, closed, canSend, signedOut } = situation;
-  const { unsure, status, tap, system } = failure;
   return (
     canSend &&
     !cancelled &&
@@ -779,9 +778,16 @@ function goesAlone(situation: Situation, failure: RollFailure): boolean {
     unsure &&
     status !== null &&
     tap !== undefined &&
-    tap.sends < ROLL_RESEND_MAX &&
     (system === undefined || system === "same")
   );
+}
+
+/**
+ * A marcação parada sai sozinha quando a tela conseguir ler o banco. É o que a tela promete a quem
+ * espera o sinal voltar (failureReason).
+ */
+function goesAlone(situation: Situation, failure: RollFailure): boolean {
+  return passesLock(situation, failure) && (failure.tap?.sends ?? 0) < ROLL_RESEND_MAX;
 }
 
 /**
@@ -1467,13 +1473,15 @@ export function needsTabClock(state: RollState): boolean {
 }
 
 /**
- * As marcações paradas que podem sair sem ninguém tocar, na ordem da tela (a trava). A recusada,
+ * As marcações paradas que podem sair sem ninguém tocar nelas, na ordem da tela. A recusada,
  * "Desfazer marcações" e "Remover avulso" esperam a pessoa, e nada sai sozinho para uma chamada
  * fechada: quem fechou viu o número de faltas. Só valem as que a última leitura já comparou.
+ * `closing`: a pessoa tocou em "Fechar chamada". A trava é a mesma, sem o limite de envios.
  */
-export function rowsToResend(state: RollState): RollRow[] {
+export function rowsToResend(state: RollState, closing = false): RollRow[] {
+  const passes = closing ? passesLock : goesAlone;
   return failedRows(state).filter(
-    ({ failure }) => failure?.system === "same" && goesAlone(state, failure),
+    ({ failure }) => failure?.system === "same" && passes(state, failure),
   );
 }
 

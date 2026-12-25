@@ -120,6 +120,7 @@ export type Act =
   | { t: "clearAll" }
   | { t: "settleSaved" }
   | { t: "search" }
+  | { t: "beforeClose" }
   | { t: "close" }
   | { t: "cancel" }
   | { t: "reopen" }
@@ -563,8 +564,11 @@ export class World {
     return !!this.mount && this.mount.lockedBy === null && !!st && rollIsQuiet(st);
   }
 
-  /** A leitura volta: a tela a aplica, atualiza a página (outro status) ou a joga fora (RollCall). */
-  applyReading({ snap, clock, sends }: Reading) {
+  /**
+   * A leitura volta: a tela a aplica, atualiza a página (outro status) ou a joga fora (RollCall).
+   * `closing`: quem leu foi "Fechar chamada".
+   */
+  applyReading({ snap, clock, sends }: Reading, closing = false) {
     const m = this.mount;
     const st = this.state();
     if (!m || !st || !this.canRead() || sends !== this.sends || snap.renderedAt <= st.snapshotAt) {
@@ -580,7 +584,8 @@ export class World {
     this.applyRebase(snap, { clock });
     // Depois da leitura que vale, sai o que ficou parado (RollCall: parked).
     this.aloneAt = snap.renderedAt;
-    if (this.store.resend(SESSION) > 0) {
+    if (closing) this.sendBeforeClosing();
+    else if (this.store.resend(SESSION) > 0) {
       m.changed = true;
       this.sends += 1;
       this.count("sozinha:depois-da-leitura");
@@ -590,13 +595,33 @@ export class World {
       if (this.heldByLock({ studentId: row.studentId })) this.count("sozinha:a-trava-segurou");
   }
 
+  /**
+   * O que "Fechar chamada" manda antes de fechar (RollCall: saveBeforeClosing). É um toque no botão, e
+   * não nas marcações: a trava vale, e o limite de envios recomeça.
+   */
+  sendBeforeClosing() {
+    const entries = rowsToResend(this.state()!, true).flatMap((row) => retryEntry(row) ?? []);
+    if (entries.length === 0) return;
+    this.count("antes-de-fechar:saiu");
+    for (const { studentId } of entries) this.alone.delete(studentId);
+    const request = this.store.nextRequest();
+    this.store.dispatch(SESSION, { type: "request", request, entries });
+    this.mount!.changed = true;
+    this.sends += 1;
+    this.store.send(
+      SESSION,
+      entries.map((e) => ({ ...e, request })),
+    );
+  }
+
   /** A tela lê o banco (o servidor lê o relógio da aba antes das listas: a rota). */
-  startReading() {
-    if (this.reading || !this.canRead()) return;
+  startReading(): Reading | null {
+    if (this.reading || !this.canRead()) return null;
     this.processOrphans();
     const clock = this.tabClockNow();
     this.reading = { snap: this.takeSnapshot(), clock, sends: this.sends };
     this.note(`a tela lê o banco @${this.reading.snap.renderedAt}`);
+    return this.reading;
   }
 
   // ------------------------------------------------------------ fila de ações do Next
@@ -1333,6 +1358,7 @@ export class World {
       if (clearableRows(st).length > 0) add({ t: "clearAll" }, 3);
       const sync = rollSync(st);
       if (m!.props.canClose && sync.pending === 0) add({ t: "close" }, 1);
+      if (m!.props.canClose && sync.failed > 0) add({ t: "beforeClose" }, 3);
       // Só há o que cancelar antes de qualquer marcação: quando dá, a chance é maior.
       if (m!.props.canCancel && !hasAnyMark(st)) add({ t: "cancel" }, 8);
     }
@@ -1478,6 +1504,14 @@ export class World {
         if (this.mount && this.mount.lockedBy === null && st)
           this.newCall("search", { mountId: this.mount.id });
         break;
+      case "beforeClose": {
+        if (!this.canUi() || !this.mount!.props.canClose) break;
+        const reading = this.startReading();
+        if (!reading) break;
+        this.reading = null;
+        this.applyReading(reading, true);
+        break;
+      }
       case "close": {
         const m = this.mount;
         if (!m || !this.canUi() || !m.props.canClose || !st || rollSync(st).pending > 0) break;

@@ -166,6 +166,7 @@ const MIN_COVERAGE_EXTERNAL: Record<string, number> = {
   "sozinha:saiu": 100,
   "sozinha:depois-da-leitura": 10,
   "sozinha:a-trava-segurou": 100,
+  "antes-de-fechar:saiu": 10,
 };
 
 /** Situações que a exploração precisa visitar (senão ela não prova nada sobre elas). */
@@ -194,6 +195,7 @@ const MIN_COVERAGE: Record<string, number> = {
   "leitura:aplicada": 200,
   "sozinha:saiu": 200,
   "sozinha:depois-da-leitura": 100,
+  "antes-de-fechar:saiu": 50,
 };
 
 // A busca é trabalho, não prazo: numa máquina ocupada ela passa dos 5 s do padrão do Vitest.
@@ -884,6 +886,27 @@ describe("modelo da chamada: a trava do envio sozinho (D-S16-3)", () => {
     expect(records(w)).toBe(before + 1);
     await answered(w);
     expect(dbOf(w, "A")).toBe("present");
+    await finish(w);
+  });
+
+  it("Fechar chamada manda antes o que falta, também depois dos 5 envios, menos o aluno que outra pessoa mudou", async () => {
+    const w = await scenario({}, true);
+    await lostTap(w, "A", "present");
+    await lostTap(w, "B", "present");
+    for (let i = 1; i <= 5; i += 1) {
+      await readNow(w);
+      await w.apply({ t: "netFail", k: k(w, lastCall(w)) });
+    }
+    await other(w, "B", "absent");
+    const before = records(w);
+    await readNow(w);
+    expect(records(w)).toBe(before); // sozinha, nenhuma sai mais
+    await w.apply({ t: "beforeClose" });
+    await answered(w);
+    expect(records(w)).toBe(before + 1);
+    expect(dbOf(w, "A")).toBe("present");
+    expect(dbOf(w, "B")).toBe("absent");
+    expect(rowOf(w, "B")).toMatchObject({ failure: { status: "present", system: "changed" } });
     await finish(w);
   });
 
