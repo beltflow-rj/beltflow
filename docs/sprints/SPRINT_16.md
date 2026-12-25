@@ -9,7 +9,7 @@
 - **Planilha com uma coluna só de e-mail,** a forma mais comum: a prévia pergunta se o e-mail das crianças é do responsável. Sem isso, ele ficava na ficha da criança, e ninguém da família poderia ser convidado. A resposta vale para todos os filhos dele, e a linha de quem tem 13 anos ou mais pede para conferir.
 - **O resultado da importação mostra o que o banco gravou,** também quando alguém mexe no cadastro com a prévia aberta.
 - **Convidar para o portal**, em Alunos: um cartão por pessoa, por turma, em **Falta conferir**, **Falta convidar** e **Precisa de acerto**. Primeiro confere o vínculo, depois cria o convite, e o WhatsApp abre com o texto pronto. Conferiu a pessoa errada? Dá para desfazer. A Visão geral avisa quando alguém entrou e espera a conferência.
-- **Formulários com internet lenta:** os campos de dinheiro param enquanto o envio está no ar, a resposta sempre recebe o foco de quem só espera, e o modelo do certificado pergunta antes de sair com mudança não salva.
+- **Formulários com internet lenta:** os campos e o **Cancelar** param enquanto o envio está no ar, nos de dinheiro (também os da plataforma), nos números de antes, na observação do aluno, nas configurações e no convite da equipe. A resposta sempre recebe o foco de quem só espera, e, se ela se perder, a ficha se atualiza quando o formulário fecha. O modelo do certificado pergunta antes de sair com mudança não salva.
 - **Hora da turma corrigida depois da chamada:** a Frequência e a Visão geral pediam a chamada de novo, e quem abrisse e fechasse daria falta a quem treinou. Agora dizem que é a mesma aula. Vinha da Sprint 15.
 - **Papéis do piloto:** guias do mestre e do professor, roteiro do cadastro, treinamento, calendário, planilha fictícia nova e o inventário de dados com os anexos 2 e 3 do advogado.
 
@@ -62,4 +62,5 @@ Com as três partes juntas, quatro agentes viveram as cenas do piloto: a BeltFlo
 - **Lista que anda na hora do toque:** o toque não marca ninguém, e a tela pede outro. Se ele cair em **Tentar todas** ou num link, vale.
 - **Convite aceito no mesmo instante em que alguém desfaz a conferência:** a conta pode ser desligada, e a pessoa precisa de outro link. Raro; fechar de vez pede mudar o banco.
 - **Histórico:** a ficha que saiu por "Desfazer importação" aparece como mudança de situação. Dizer melhor pede mudar o banco.
-- **"Salvo" longe do botão** nos formulários compridos, no celular: está na fila de `docs/sprints/sprint-17/STUDY.md`.
+- **Formulário sem resposta do servidor:** a pessoa fica presa na tela até o navegador desistir, ou até recarregar. A chamada já corta aos 20 segundos.
+- **Na fila** de `docs/sprints/sprint-17/STUDY.md`: "Salvo" longe do botão nos formulários compridos, no celular, e o **Cancelar** que ainda vale durante o envio em Ações, Campeonatos e Interessados.

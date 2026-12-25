@@ -9,7 +9,10 @@
 ### Corrigido
 - **Hora da turma corrigida depois da chamada:** a tela pedia a chamada de novo, na hora nova. Agora diz que é a mesma aula. A turma cadastrada na noite do treino passa a aparecer em **Aulas sem chamada**.
 - **Toque no aluno errado:** quando a lista anda na hora do toque, a marcação não vale, e a tela pede para tocar de novo.
-- **Internet lenta nos formulários de dinheiro:** o valor corrigido durante a espera voltava ao antigo, sem aviso. Agora os campos param até a resposta.
+- **Internet lenta nos formulários:** o valor corrigido durante a espera voltava ao antigo, sem aviso, e **Cancelar** parecia desfazer o que já tinha saído. Agora os dois param até a resposta: nos de dinheiro, na observação do aluno, nas configurações e no convite da equipe.
+- **Resposta perdida ao ligar ou encerrar um plano:** a ficha continuava como antes. Agora se atualiza quando o formulário fecha.
+- **Folha da plataforma** aberta de novo no meio de um envio: fechava sozinha.
+- **Equipe na tela de 320 px:** botões e textos saíam cortados.
 - **Campos desalinhados no computador:** o campo sem dica ficava uns pixels abaixo do vizinho com dica, como o Horário da aula extra.
 - **Marcação antiga por cima da nova:** ao recarregar a chamada, a marcação guardada na aba trocava o que outra pessoa tinha marcado depois.
 - **Dois responsáveis viravam um só, sem aviso,** quando a planilha repetia o e-mail.

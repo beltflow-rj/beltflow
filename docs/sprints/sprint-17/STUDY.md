@@ -33,6 +33,7 @@
 19c. Convite aceito no mesmo instante em que alguém desfaz a conferência (uso): a conta pode ser desligada. Raro; fechar pede mudar a função do banco.
 19d. Formulário sem limite de espera (uso), achado ao fechar a Sprint 16: com o Wi-Fi sem internet, um envio preso segura também o menu e o voltar, e só recarregar solta. A chamada já corta aos 20 segundos; os outros formulários, não. O lugar é um só (`settleFormAction`), mas a importação da planilha e os lotes demoram de verdade: o limite tem de ser por formulário.
 19e. Telefone de outro país (uso): a planilha guarda "+51 987 654 321" sem o "+", e o link do WhatsApp põe o 55 na frente: abre a conversa de outra pessoa, em Porto Alegre. Muito raro. Resolver de vez é guardar o código do país e acertar os números já gravados.
+19f. Sobras do envio no ar (uso), achadas ao fechar a Sprint 16: **Cancelar** ainda vale durante o envio em Ações (`alert-actions.tsx`), Campeonatos (`archive-control.tsx`) e Interessados (`contact-form.tsx` e `stage-forms.tsx`). Em Anular graduação e Cancelar certificado, o motivo corrigido na espera se perde. Na plataforma, a nova versão do plano recusada volta com **Suporte prioritário** como estava antes. O jeito é o de sempre: `disabled={pending}` e `FormFields`.
 
 **Recusados agora**
 20. App no endereço da BeltFlow em 05/02 (negócio): depende do domínio, que está fora da regra. Mas pede uma resposta dele até 04/01, por isso está nas perguntas.
