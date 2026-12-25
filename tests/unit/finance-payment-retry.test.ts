@@ -407,6 +407,21 @@ describe("Gerar mensalidades", () => {
     expect(reads("Ativos sem plano")).toBe(false);
   });
 
+  it("quem ouve a tela: o botão que recebe o foco traz a pergunta, com quantas e quanto", async () => {
+    await generate({ toCreate: 2, totalCents: 30000, cancelled: [cancelled] });
+    const heard = () => {
+      const id = button("Confirmar geração")!.getAttribute("aria-describedby");
+      return box.all().find((e) => e.getAttribute("id") === id)?.textContent;
+    };
+    await click("Gerar mensalidades de");
+    expect(heard()).toBe(
+      "Confirma a geração de 2 mensalidades de dezembro de 2026, no total de R$ 300,00?",
+    );
+    await click("Voltar");
+    await click("Gerar de novo para ele");
+    expect(heard()).toMatch(/^Gerar de novo para o aluno.*Total: R\$ 450,00 em 3 mensalidades\.$/);
+  });
+
   it("a confirmação leva a conta que a pessoa leu; recusada, a pergunta passa a valer para a nova", async () => {
     const shown = () => box.all().find((e) => e.name === "shownTotal")?.value;
     await generate({ toCreate: 1, totalCents: 15000, cancelled: [cancelled] });
@@ -437,6 +452,15 @@ describe("Gerar mensalidades", () => {
     await click("Gerar mensalidades de");
     expect(button("Confirmar geração")).toBeDefined();
     expect(box.all().some((e) => e.name === "shownTotal")).toBe(false);
+  });
+
+  it("afastado entre os que tiveram a mensalidade cancelada: a lista diz que ele está afastado", async () => {
+    const away = { ...cancelled, id: "a2", name: "João Fictício", status: "on_leave" as const };
+    const active = { ...cancelled, id: "a3", name: "Lia Fictícia", status: "active" as const };
+    await generate({ cancelled: [cancelled, away, active] });
+    expect(
+      reads("Ana Fictícia (aluno inativo), João Fictício (aluno afastado), Lia Fictícia."),
+    ).toBe(true);
   });
 
   it("a geração de sempre não pede as canceladas; Gerar de novo pede, depois de confirmar", async () => {
