@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 
 import {
   Field,
+  FormFields,
   FormMessage,
   focusReply,
   SubmitButton,
@@ -104,7 +105,7 @@ export function SubscriptionControls({
   canSubscribe,
   plansHref,
 }: Props) {
-  const [subState, subAction] = useAttemptAction(
+  const [subState, subAction, subPending, subSent] = useAttemptAction(
     subscribeStudentAction.bind(null, slug, studentId),
     SUBSCRIPTION_FIELDS,
   );
@@ -171,6 +172,8 @@ export function SubscriptionControls({
           key={subState.attempt}
           ref={subscribeFormRef}
           action={subAction}
+          pending={subPending}
+          sent={subSent}
           current={current}
           lastEnded={lastEnded}
           plans={plans}
@@ -267,6 +270,8 @@ export function SubscriptionControls({
 function SubscribeForm({
   ref,
   action,
+  pending,
+  sent,
   current,
   lastEnded,
   plans,
@@ -278,6 +283,10 @@ function SubscribeForm({
 }: {
   ref: Ref<HTMLFormElement>;
   action: (formData: FormData) => void;
+  /** Há um envio deste formulário no ar, daqui ou de antes de fechar e abrir de novo. */
+  pending: boolean;
+  /** O que está no ar. */
+  sent: Record<string, string> | null;
   current: CurrentPlan | null;
   lastEnded: LastEnded | null;
   plans: PlanOption[];
@@ -290,7 +299,7 @@ function SubscribeForm({
   const initial = subscriptionDefaults(
     current ? today : firstStartDate(today, lastEnded?.endsOn ?? null),
     current,
-    error?.values,
+    sent ?? error?.values,
   );
   const [planId, setPlanId] = useState(
     plans.some((p) => p.id === initial.planId) ? initial.planId : "",
@@ -311,148 +320,150 @@ function SubscribeForm({
       aria-label={current ? "Trocar de plano" : "Ligar a um plano"}
     >
       {message}
-      <SelectField
-        id="field-sub-plan"
-        name="planId"
-        label="Plano"
-        value={planId}
-        onChange={(e) => setPlanId(e.target.value)}
-        errors={errors?.planId}
-        className="[&_select]:h-11"
-      >
-        <option value="">Escolha o plano</option>
-        {plans.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({formatBRL(p.amountCents)})
-          </option>
-        ))}
-      </SelectField>
+      <FormFields locked={pending} legend="Dados do plano">
+        <SelectField
+          id="field-sub-plan"
+          name="planId"
+          label="Plano"
+          value={planId}
+          onChange={(e) => setPlanId(e.target.value)}
+          errors={errors?.planId}
+          className="[&_select]:h-11"
+        >
+          <option value="">Escolha o plano</option>
+          {plans.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({formatBRL(p.amountCents)})
+            </option>
+          ))}
+        </SelectField>
 
-      <Field
-        id="field-sub-starts"
-        name="startsOn"
-        type="date"
-        label="Começa em"
-        defaultValue={initial.startsOn}
-        errors={errors?.startsOn}
-        hint={
-          <>
-            <span className="block">
-              Começando no meio do mês, a mensalidade daquele mês vem cheia. Gerada naquele mesmo
-              mês, com o vencimento já passado, ela vence em 7 dias.
-            </span>
-            {current ? (
-              <>
-                <span className="mt-1 block">
-                  Na troca, o plano atual ({current.planName}) termina na véspera desta data. Se a
-                  troca for no meio do mês, aquele mês fica no plano atual e o novo vale a partir do
-                  mês seguinte.
-                </span>
-                <span className="mt-1 block">
-                  A data tem de ser depois de {formatDateBR(current.startsOn)}, o início do plano
-                  atual, e não pode vir antes de um mês que já tem mensalidade gerada. Se o plano
-                  atual foi ligado errado, não troque: anule a ligação errada e ligue de novo.
-                </span>
-              </>
-            ) : lastEnded ? (
-              <span className="mt-1 block">
-                A data tem de ser depois de {formatDateBR(lastEnded.endsOn)}, o fim do plano
-                anterior.{" "}
-                {lastEnded.canCorrect
-                  ? "Se esse dia está errado, corrija o último dia em Planos anteriores. "
-                  : ""}
-                Se o plano foi ligado errado, anule a ligação errada em Planos anteriores.
-              </span>
-            ) : null}
-          </>
-        }
-      />
-
-      <SelectField
-        id="field-sub-discount"
-        name="discountKind"
-        label="Desconto"
-        value={kind}
-        onChange={(e) => setKind(e.target.value as DiscountKind)}
-        errors={errors?.discountKind}
-        className="[&_select]:h-11"
-      >
-        {DISCOUNT_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {DISCOUNT_KIND_LABELS[k]}
-          </option>
-        ))}
-      </SelectField>
-      {kind === "percent" ? (
         <Field
-          id="field-sub-percent"
-          name="discountPercent"
-          label="Percentual de desconto"
+          id="field-sub-starts"
+          name="startsOn"
+          type="date"
+          label="Começa em"
+          defaultValue={initial.startsOn}
+          errors={errors?.startsOn}
+          hint={
+            <>
+              <span className="block">
+                Começando no meio do mês, a mensalidade daquele mês vem cheia. Gerada naquele mesmo
+                mês, com o vencimento já passado, ela vence em 7 dias.
+              </span>
+              {current ? (
+                <>
+                  <span className="mt-1 block">
+                    Na troca, o plano atual ({current.planName}) termina na véspera desta data. Se a
+                    troca for no meio do mês, aquele mês fica no plano atual e o novo vale a partir
+                    do mês seguinte.
+                  </span>
+                  <span className="mt-1 block">
+                    A data tem de ser depois de {formatDateBR(current.startsOn)}, o início do plano
+                    atual, e não pode vir antes de um mês que já tem mensalidade gerada. Se o plano
+                    atual foi ligado errado, não troque: anule a ligação errada e ligue de novo.
+                  </span>
+                </>
+              ) : lastEnded ? (
+                <span className="mt-1 block">
+                  A data tem de ser depois de {formatDateBR(lastEnded.endsOn)}, o fim do plano
+                  anterior.{" "}
+                  {lastEnded.canCorrect
+                    ? "Se esse dia está errado, corrija o último dia em Planos anteriores. "
+                    : ""}
+                  Se o plano foi ligado errado, anule a ligação errada em Planos anteriores.
+                </span>
+              ) : null}
+            </>
+          }
+        />
+
+        <SelectField
+          id="field-sub-discount"
+          name="discountKind"
+          label="Desconto"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as DiscountKind)}
+          errors={errors?.discountKind}
+          className="[&_select]:h-11"
+        >
+          {DISCOUNT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {DISCOUNT_KIND_LABELS[k]}
+            </option>
+          ))}
+        </SelectField>
+        {kind === "percent" ? (
+          <Field
+            id="field-sub-percent"
+            name="discountPercent"
+            label="Percentual de desconto"
+            inputMode="numeric"
+            autoComplete="off"
+            value={percent}
+            onChange={(e) => setPercent(e.target.value)}
+            hint={`De ${L.percentMin} a ${L.percentMax}%. Arredonda para o centavo mais próximo.`}
+            errors={errors?.discountPercent}
+          />
+        ) : null}
+        {kind === "fixed" ? (
+          <Field
+            id="field-sub-amount"
+            name="discountAmount"
+            label="Desconto em reais"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            hint="Ex.: 30,00. Maior que o plano, a mensalidade fica zerada e não é gerada."
+            errors={errors?.discountAmount}
+          />
+        ) : null}
+        {kind === "scholarship" ? (
+          <p className="text-muted-foreground -mt-2 text-xs">
+            Bolsa integral: este plano não gera mensalidade.
+          </p>
+        ) : null}
+
+        <p className="text-sm" aria-live="polite">
+          {preview === null ? (
+            <span className="text-muted-foreground">
+              Escolha o plano e o desconto para ver o valor previsto.
+            </span>
+          ) : (
+            <>
+              Valor previsto da mensalidade:{" "}
+              <strong className="tabular-nums">{formatBRL(preview)}</strong>
+            </>
+          )}
+        </p>
+
+        <Field
+          id="field-sub-due"
+          name="dueDay"
+          label="Dia de vencimento (opcional)"
           inputMode="numeric"
           autoComplete="off"
-          value={percent}
-          onChange={(e) => setPercent(e.target.value)}
-          hint={`De ${L.percentMin} a ${L.percentMax}%. Arredonda para o centavo mais próximo.`}
-          errors={errors?.discountPercent}
+          defaultValue={initial.dueDay}
+          hint={`Em branco, vale o padrão da academia (dia ${defaultDueDay}). De ${L.dueDayMin} a ${L.dueDayMax}; dia 31 em mês mais curto vence no último dia.`}
+          errors={errors?.dueDay}
         />
-      ) : null}
-      {kind === "fixed" ? (
-        <Field
-          id="field-sub-amount"
-          name="discountAmount"
-          label="Desconto em reais"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0,00"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          hint="Ex.: 30,00. Maior que o plano, a mensalidade fica zerada e não é gerada."
-          errors={errors?.discountAmount}
+
+        <TextareaField
+          id="field-sub-notes"
+          name="notes"
+          label="Observações (opcional)"
+          maxLength={L.notesMax}
+          rows={2}
+          defaultValue={initial.notes}
+          hint={`Até ${L.notesMax} caracteres. Ex.: motivo da bolsa.`}
+          errors={errors?.notes}
         />
-      ) : null}
-      {kind === "scholarship" ? (
-        <p className="text-muted-foreground -mt-2 text-xs">
-          Bolsa integral: este plano não gera mensalidade.
-        </p>
-      ) : null}
-
-      <p className="text-sm" aria-live="polite">
-        {preview === null ? (
-          <span className="text-muted-foreground">
-            Escolha o plano e o desconto para ver o valor previsto.
-          </span>
-        ) : (
-          <>
-            Valor previsto da mensalidade:{" "}
-            <strong className="tabular-nums">{formatBRL(preview)}</strong>
-          </>
-        )}
-      </p>
-
-      <Field
-        id="field-sub-due"
-        name="dueDay"
-        label="Dia de vencimento (opcional)"
-        inputMode="numeric"
-        autoComplete="off"
-        defaultValue={initial.dueDay}
-        hint={`Em branco, vale o padrão da academia (dia ${defaultDueDay}). De ${L.dueDayMin} a ${L.dueDayMax}; dia 31 em mês mais curto vence no último dia.`}
-        errors={errors?.dueDay}
-      />
-
-      <TextareaField
-        id="field-sub-notes"
-        name="notes"
-        label="Observações (opcional)"
-        maxLength={L.notesMax}
-        rows={2}
-        defaultValue={initial.notes}
-        hint={`Até ${L.notesMax} caracteres. Ex.: motivo da bolsa.`}
-        errors={errors?.notes}
-      />
+      </FormFields>
 
       <div className="flex flex-wrap gap-2">
-        <SubmitButton pendingLabel="Salvando…">
+        <SubmitButton pendingLabel="Salvando…" sending={pending}>
           {current ? "Salvar troca de plano" : "Ligar ao plano"}
         </SubmitButton>
         <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>

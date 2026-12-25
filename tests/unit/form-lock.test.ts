@@ -30,6 +30,9 @@ vi.mock("@/features/finance/actions", () => ({
   cancelInvoiceAction: waits,
   recordPaymentAction: waits,
   reversePaymentAction: waits,
+  subscribeStudentAction: waits,
+  endSubscriptionAction: waits,
+  voidSubscriptionAction: waits,
 }));
 
 const { DiscountForm, PaymentForm, PlanForm } = await import("@/components/billing/sheet-forms");
@@ -37,6 +40,7 @@ const { InvoiceActions } = await import("@/components/finance/invoices/invoice-a
 const { PlanForm: MembershipPlanForm } = await import("@/components/finance/plans/plan-form");
 const { RecordPayment, ReversePayment } =
   await import("@/components/finance/student/payment-controls");
+const { SubscriptionControls } = await import("@/components/finance/student/subscription-controls");
 const { BaselineEditor } = await import("@/components/results/baseline-form");
 
 type El = {
@@ -248,6 +252,45 @@ it.each([
     expect(button(sending)).toBeUndefined();
   },
 );
+
+// O plano e o desconto moram em estado: o que volta é o enviado, e o "valor previsto" acompanha.
+it("ligar a um plano com desconto em reais: para no envio, também reaberto no meio dele, e a recusa traz o que foi enviado", async () => {
+  await mount(
+    createElement(SubscriptionControls, {
+      slug: "academia-demo",
+      studentId: "s1",
+      current: null,
+      lastEnded: null,
+      plans: [{ id: "p1", name: "Mensal", amountCents: 15000 }],
+      today: "2026-12-25",
+      defaultDueDay: 10,
+      canSubscribe: true,
+      plansHref: "/planos",
+    }),
+  );
+  const sent = {
+    planId: "p1",
+    startsOn: "2026-12-25",
+    discountKind: "fixed",
+    discountAmount: "30,00",
+    dueDay: "",
+    notes: "",
+  };
+  const stops = () => all("fieldset").map((group) => group.hasAttribute("disabled"));
+  await click("Ligar a um plano");
+  expect(stops()).toEqual([false]);
+  await send(all("form")[0]!, sent);
+  expect(stops()).toEqual([true]);
+  await click("Cancelar");
+  await click("Ligar a um plano");
+  expect(stops()).toEqual([true]);
+  expect(field("discountAmount").value).toBe("30,00");
+  expect(box.textContent).toContain("R$ 120,00");
+  expect(props(button("Salvando…")).disabled).toBe(true);
+  await answer({ status: "error", message: "Não deu.", values: sent });
+  expect(stops()).toEqual([false]);
+  expect(field("discountAmount").value).toBe("30,00");
+});
 
 it("a fatura da BeltFlow: com o envio no ar, Voltar não traz os campos de volta", async () => {
   const values = { amount: "30,00", paidOn: "2026-12-25", method: "pix", reference: "" };
