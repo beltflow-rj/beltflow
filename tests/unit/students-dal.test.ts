@@ -22,7 +22,10 @@ function builder(table: string) {
   const call = { table, ops: [] as [string, ...unknown[]][] };
   db.calls.push(call);
   const query: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "in", "order", "limit", "maybeSingle"])
+  for (const op of [
+    ...["select", "eq", "in", "order", "limit", "maybeSingle"],
+    ...["is", "not", "lte", "range"],
+  ])
     query[op] = (...args: unknown[]) => {
       call.ops.push([op, ...args]);
       return query;
@@ -213,6 +216,34 @@ describe("a ficha como está agora", () => {
     expect(links!.guardians.map((g) => [g.id, g.isNew])).toEqual([
       ["novo", true],
       ["antigo", false],
+    ]);
+  });
+});
+
+describe("filtro Acesso ao portal da lista", () => {
+  const filter = { pendingIds: [STUDENT], adultBornUntil: "2008-12-24" };
+  const ops = async (state: "none" | "pending" | "active") => {
+    db.calls = [];
+    await dal.listStudents(ACADEMY, { portal: { state, ...filter } });
+    return db.calls[0]!.ops.filter(([op]) => ["is", "not", "in", "lte"].includes(op));
+  };
+  const live = ["is", "archived_at", null];
+
+  it("sem acesso traz só quem já tem 18 anos: criança não tem conta", async () => {
+    expect(await ops("none")).toEqual([
+      live,
+      ["is", "profile_id", null],
+      ["lte", "birth_date", "2008-12-24"],
+      ["not", "id", "in", `(${STUDENT})`],
+    ]);
+  });
+
+  it("os outros dois continuam pela conta e pelo convite", async () => {
+    expect(await ops("active")).toEqual([live, ["not", "profile_id", "is", null]]);
+    expect(await ops("pending")).toEqual([
+      live,
+      ["is", "profile_id", null],
+      ["in", "id", [STUDENT]],
     ]);
   });
 });

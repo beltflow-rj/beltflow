@@ -1,0 +1,294 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AcademyRole } from "@/lib/permissions/roles";
+import { PATHNAME_HEADER } from "@/lib/request-path";
+import {
+  type PortalInvitationSource,
+  portalInvitesPath,
+  portalPeople,
+  type PortalStudentSource,
+} from "@/lib/students/portal-people";
+
+// Sprint 16 — a página Convidar para o portal: quem entra nela, a turma que abre, o que sai do servidor e o que ela diz
+// quando a lista ou o limite não carregam. As regras de cada pessoa: portal-people.test.ts.
+
+const SLUG = "academia-a";
+const INFANTIL = "77777777-0000-4000-8000-000000000001";
+const ADULTO = "77777777-0000-4000-8000-000000000002";
+const VAZIA = "77777777-0000-4000-8000-000000000003";
+const DONO = { id: "u", email: "dono@exemplo.test" };
+
+const mocks = vi.hoisted(() => ({
+  role: "owner" as string,
+  pathname: "",
+  readOnly: false,
+  students: [] as unknown,
+  invitations: [] as unknown[],
+  used: 0 as unknown,
+  reads: [] as string[],
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/image", () => ({ default: () => null }));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    scroll: _scroll,
+    ...rest
+  }: {
+    href: string;
+    children: ReactNode;
+    scroll?: boolean;
+  }) => createElement("a", { href, ...rest }, children),
+  useLinkStatus: () => ({ pending: false }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT ${url}`);
+  },
+  unstable_rethrow: () => {},
+  usePathname: () => mocks.pathname,
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ [PATHNAME_HEADER]: mocks.pathname }),
+}));
+vi.mock("@/features/support/actions", () => ({ sendSupportMessageAction: async () => ({}) }));
+vi.mock("@/features/portal/actions", () => ({
+  createPortalLinkAction: async () => ({ status: "idle" }),
+  replacePortalLinkAction: async () => ({ status: "idle" }),
+  verifyPortalPersonAction: async () => ({ status: "idle" }),
+}));
+vi.mock("@/lib/auth/session", () => ({ isPlatformAdmin: async () => false }));
+vi.mock("@/lib/data/academies", () => ({
+  getMyAcademies: async () => [],
+  requireAcademy: async () => ({
+    academy: { id: "a", slug: "academia-a", name: "Academia A" },
+    membership: { role: mocks.role, permissions: [] },
+    user: { id: "u", email: "dono@exemplo.test", fullName: "Dono" },
+  }),
+}));
+vi.mock("@/lib/data/actions", () => ({
+  refreshAlerts: async () => 0,
+  alertCounts: async () => ({ total: 0 }),
+}));
+vi.mock("@/lib/data/support", () => ({ mySupportMessages: async () => [] }));
+vi.mock("@/lib/data/subscription", () => ({
+  billingBanner: async () => (mocks.readOnly ? [{ kind: "suspended" }] : []),
+  isAcademyReadOnly: async () => mocks.readOnly,
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: "America/Sao_Paulo" }),
+}));
+vi.mock("@/lib/data/portal-access", () => ({
+  listPortalPeople: async () => {
+    mocks.reads.push("people");
+    if (mocks.students instanceof Error) throw mocks.students;
+    return {
+      people: portalPeople(
+        {
+          students: mocks.students as PortalStudentSource[],
+          invitations: mocks.invitations as PortalInvitationSource[],
+        },
+        { id: "u", email: "dono@exemplo.test" },
+      ),
+      classes: [
+        { id: "77777777-0000-4000-8000-000000000002", name: "Adulto Noite" },
+        { id: "77777777-0000-4000-8000-000000000001", name: "Infantil" },
+        { id: "77777777-0000-4000-8000-000000000003", name: "Turma Nova" },
+      ],
+    };
+  },
+  countInvitesThisHour: async () => {
+    mocks.reads.push("used");
+    if (mocks.used instanceof Error) throw mocks.used;
+    return mocks.used;
+  },
+}));
+
+const { default: PortalInvitesPage } = await import("@/app/app/[academySlug]/students/portal/page");
+const { default: AcademyLayout } = await import("@/app/app/[academySlug]/layout");
+const { AcademyReadOnlyProvider, readOnlyNoticeText } =
+  await import("@/components/app/academy-read-only");
+
+const student = (name: string, over: Partial<PortalStudentSource> = {}): PortalStudentSource => ({
+  id: `id-${name}`,
+  name,
+  minor: false,
+  stage: "training",
+  email: `${name.toLowerCase()}@exemplo.test`,
+  profileId: null,
+  classIds: [ADULTO],
+  guardians: [],
+  ...over,
+});
+const kid = (name: string, guardian: object = {}) =>
+  student(name, {
+    minor: true,
+    email: null,
+    classIds: [INFANTIL],
+    guardians: [
+      {
+        id: "mae",
+        name: "Patrícia",
+        email: "patricia@exemplo.test",
+        profileId: null,
+        relationship: "mother",
+        verified: false,
+        ...guardian,
+      },
+    ],
+  });
+async function page(query: Record<string, string> = {}) {
+  const element = await PortalInvitesPage({
+    params: Promise.resolve({ academySlug: SLUG }),
+    searchParams: Promise.resolve(query),
+  });
+  const kind = mocks.readOnly ? "suspended" : null;
+  type Provider = Parameters<typeof AcademyReadOnlyProvider>[0];
+  return renderToStaticMarkup(
+    createElement(AcademyReadOnlyProvider, { kind } as Provider, element),
+  );
+}
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const layout = (pathname: string) => {
+  mocks.pathname = pathname;
+  return AcademyLayout({ children: null, params: Promise.resolve({ academySlug: SLUG }) });
+};
+
+beforeEach(() => {
+  mocks.role = "owner";
+  mocks.readOnly = false;
+  mocks.students = [student("Rita"), kid("Theo")];
+  mocks.invitations = [];
+  mocks.used = 8;
+  mocks.reads = [];
+});
+
+describe("quem entra na página", () => {
+  it("dono e administrador; para os outros ela não existe, e nada é lido", async () => {
+    for (const role of ["owner", "admin"] satisfies AcademyRole[]) {
+      mocks.role = role;
+      expect(text(await page({ class: ADULTO }))).toContain("Convidar para o portal");
+    }
+    mocks.reads = [];
+    for (const role of ["instructor", "financial"] satisfies AcademyRole[]) {
+      mocks.role = role;
+      await expect(page({ class: ADULTO })).rejects.toThrow("NOT_FOUND");
+      // No layout, antes do streaming: a resposta sai com 404 de verdade.
+      await expect(layout(portalInvitesPath(SLUG))).rejects.toThrow("NOT_FOUND");
+    }
+    expect(mocks.reads).toEqual([]);
+  });
+
+  it("o layout não fecha a lista de alunos do professor, nem esta página para o administrador", async () => {
+    mocks.role = "instructor";
+    await expect(layout(`/app/${SLUG}/students`)).resolves.toBeTruthy();
+    mocks.role = "admin";
+    await expect(layout(portalInvitesPath(SLUG))).resolves.toBeTruthy();
+  });
+
+  it("academia suspensa: só o aviso, e a lista nem sai do servidor", async () => {
+    mocks.readOnly = true;
+    const html = await page();
+    expect(html).toContain(readOnlyNoticeText("suspended"));
+    expect(html).not.toMatch(/Rita|Patrícia|exemplo\.test|<button/);
+    expect(mocks.reads).toEqual([]);
+  });
+});
+
+describe("a turma", () => {
+  it("sem turma no endereço, vai para a primeira com gente por fazer, e a escolha fica no endereço", async () => {
+    await expect(page()).rejects.toThrow(`REDIRECT ${portalInvitesPath(SLUG, ADULTO)}`);
+    mocks.students = [student("Rita", { profileId: "conta" }), kid("Theo")];
+    await expect(page()).rejects.toThrow(`REDIRECT ${portalInvitesPath(SLUG, INFANTIL)}`);
+    await expect(page({ class: "outra" })).rejects.toThrow(
+      `REDIRECT ${portalInvitesPath(SLUG, INFANTIL)}`,
+    );
+    // Pedida, ela não muda sozinha quando a última pessoa fica pronta: o link criado está na tela.
+    expect(text(await page({ class: ADULTO }))).toContain("Ninguém por fazer em Adulto Noite.");
+  });
+
+  it("as pílulas com quantos faltam, a escolhida marcada, e o total sem contar ninguém duas vezes", async () => {
+    mocks.students = [student("Rita"), student("Paulo", { classIds: [] }), kid("Theo")];
+    const html = await page({ class: INFANTIL });
+    const nav = /<nav aria-label="Turmas".*?<\/nav>/s.exec(html)![0];
+    expect(text(nav)).toBe("Adulto Noite 1 por fazer Infantil 1 por fazer Sem turma 1 por fazer");
+    expect(nav).toMatch(
+      new RegExp(
+        `<a href="${portalInvitesPath(SLUG, INFANTIL).replace("?", "\\?")}"[^>]*aria-current="page"`,
+      ),
+    );
+    expect(text(html)).toContain("Na academia toda: 3 pessoas. 3 por fazer.");
+    expect(text(html)).toContain("Infantil 1 pessoa. 1 por fazer.");
+    expect(text(html)).toContain("Patrícia Mãe de Theo");
+    expect(html).not.toContain("Rita");
+  });
+
+  it("a turma pedida pela página dela aparece mesmo sem ninguém", async () => {
+    const html = text(await page({ class: VAZIA }));
+    expect(html).toContain("Turma Nova");
+    expect(html).toContain("Nenhum aluno treinando nesta turma.");
+  });
+
+  it("academia sem ninguém para convidar: diz o que falta, sem redirecionar", async () => {
+    mocks.students = [];
+    expect(text(await page())).toContain("Ninguém para convidar ainda.");
+  });
+});
+
+describe("no alto, quem espera a conferência", () => {
+  it("de qualquer turma, uma vez só na página", async () => {
+    mocks.students = [student("Rita"), kid("Theo", { profileId: "conta-da-mae" })];
+    const inAdult = text(await page({ class: ADULTO }));
+    expect(inAdult).toContain("Entraram e esperam você 1");
+    expect(inAdult).toContain("Patrícia Mãe de Theo patricia@exemplo.test Entrou, falta conferir");
+    const inKids = text(await page({ class: INFANTIL }));
+    expect(inKids.match(/Entrou, falta conferir/g)).toHaveLength(1);
+    expect(inKids).toContain("1 pessoa. 1 entrou e espera você.");
+  });
+});
+
+describe("o limite da hora", () => {
+  it("diz quantos cabem; no limite, a hora em que volta; sem conseguir contar, não diz nada", async () => {
+    const free = await page({ class: ADULTO });
+    expect(text(free)).toMatch(/Ainda dá para criar 22 convites até as? \d{2}:00\./);
+    expect(free).not.toContain('role="note"');
+    mocks.used = 30;
+    // No limite vira aviso, e não uma linha miúda: é por ele que o botão não vai funcionar.
+    const note = (await page({ class: ADULTO })).split('role="note"')[1]!.split("</p>")[0]!;
+    expect(text(`<p ${note}`)).toMatch(
+      /A academia já criou 30 convites nesta hora, o limite\. Dá para criar mais a partir das? \d{2}:00\. Confirmar vínculo continua funcionando\./,
+    );
+    mocks.used = new Error("banco fora");
+    const html = text(await page({ class: ADULTO }));
+    expect(html).not.toMatch(/dá para criar|limite/);
+    expect(html).toContain("Criar convite para Rita");
+  });
+});
+
+it("a lista não carregou: a página fica de pé e diz isso, sem 'ninguém'", async () => {
+  mocks.students = new Error("banco fora");
+  for (const query of [{}, { class: ADULTO }] as Record<string, string>[]) {
+    const html = text(await page(query));
+    expect(html).toContain("Não foi possível carregar a lista agora.");
+    expect(html).not.toMatch(/Ninguém|Nenhum/);
+  }
+});
+
+it("quem usa a tela é o dono da conta: o cartão dele não tem botão", async () => {
+  mocks.students = [student("Dono", { email: DONO.email })];
+  const html = await page({ class: ADULTO });
+  expect(text(html)).toContain("É você Outra pessoa, dono ou administrador, precisa convidar.");
+  expect(html).not.toContain("<button");
+});

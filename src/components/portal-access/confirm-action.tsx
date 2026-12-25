@@ -38,6 +38,8 @@ export function ConfirmAction({
   fields,
   tone = "destructive",
   allowWhenReadOnly = false,
+  triggerClassName,
+  aside,
 }: {
   /** Conteúdo do botão inicial (ícone + texto). */
   children: ReactNode;
@@ -51,6 +53,10 @@ export function ConfirmAction({
   tone?: "destructive" | "brand";
   /** Pedido de titular (LGPD) que a academia suspensa ainda faz (09a, BD-B7). */
   allowWhenReadOnly?: boolean;
+  /** Classes do botão inicial (a largura do cartão no celular, por exemplo). */
+  triggerClassName?: string;
+  /** Embaixo dos botões do passo aberto: outra saída, para quem não vai confirmar. */
+  aside?: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -76,6 +82,7 @@ export function ConfirmAction({
         className={cn(
           "h-11 rounded-full px-4",
           tone === "destructive" ? "text-destructive hover:text-destructive" : null,
+          triggerClassName,
         )}
         aria-label={triggerAriaLabel}
         onClick={open}
@@ -96,7 +103,8 @@ export function ConfirmAction({
       {Object.entries(fields ?? {}).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <p id={questionId} className="text-sm font-semibold text-pretty">
+      {/* A pergunta traz o e-mail inteiro: comprido, ele quebra de linha em vez de alargar a página no celular. */}
+      <p id={questionId} className="text-sm font-semibold text-pretty wrap-anywhere">
         {question}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -117,6 +125,7 @@ export function ConfirmAction({
         </SubmitButton>
         <CancelButton onClick={cancel} />
       </div>
+      {aside}
     </form>
   );
 }

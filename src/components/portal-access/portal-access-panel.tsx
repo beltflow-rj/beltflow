@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Link2, MailPlus, MessageSquareText, UserX, XCircle } from "lucide-react";
+import { KeyRound, Link2, MailPlus, UserX, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
@@ -10,6 +10,7 @@ import { FormMessage, SubmitButton } from "@/components/forms/form-parts";
 import { type ActionState, initialActionState, settledAction } from "@/lib/forms";
 
 import { ConfirmAction } from "./confirm-action";
+import { CopyMessageButton, InviteReady } from "./invite-ready";
 import {
   isExpired,
   type PortalAccessState,
@@ -191,33 +192,19 @@ export function PortalAccessPanel({
       {lastState && !(last === "invite" && created) ? <FormMessage state={lastState} /> : null}
 
       {created && message ? (
-        <div
-          role="status"
-          className="border-highlight-border bg-highlight-tint/60 grid gap-3 rounded-2xl border p-4"
+        <InviteReady
+          title="Convite criado. Copie e mande pelo canal que preferir."
+          message={message}
+          footnote="O link aparece só agora e vale por 7 dias, uma vez. Se ele se perder, revogue o convite e crie outro."
         >
-          <p className="text-sm font-bold">
-            Convite criado. Copie e mande pelo canal que preferir.
-          </p>
-          <p className="bg-card rounded-xl px-3 py-2.5 text-sm wrap-anywhere">{message}</p>
-          <div className="grid gap-2 sm:flex sm:flex-wrap">
-            <CopyButton
-              value={created}
-              label="Copiar link"
-              done="Link copiado."
-              icon={<Link2 aria-hidden />}
-            />
-            <CopyButton
-              value={message}
-              label="Copiar mensagem"
-              done="Mensagem copiada."
-              icon={<MessageSquareText aria-hidden />}
-            />
-          </div>
-          <p className="text-muted-foreground text-xs text-pretty">
-            O link aparece só agora e vale por 7 dias, uma vez. Se ele se perder, revogue o convite
-            e crie outro.
-          </p>
-        </div>
+          <CopyButton
+            value={created}
+            label="Copiar link"
+            done="Link copiado."
+            icon={<Link2 aria-hidden />}
+          />
+          <CopyMessageButton message={message} />
+        </InviteReady>
       ) : null}
 
       {canInvite && inviteEmail ? (

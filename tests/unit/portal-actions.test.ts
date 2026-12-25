@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   rpcResult: { data: null as unknown, error: null as { message: string } | null },
   revalidated: [] as string[],
+  /** O responsável como está no cadastro agora. */
+  guardian: null as { fullName: string; email: string | null } | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -38,6 +40,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`);
   },
+  unstable_rethrow: () => {},
 }));
 vi.mock("@/lib/env", () => ({
   siteUrl: (path: string) => new URL(path, "https://beltflow.test").toString(),
@@ -51,6 +54,10 @@ vi.mock("@/lib/data/academies", () => ({
       user: { id: "u", email: "dono@beltflow.test", fullName: "Dono" },
     };
   },
+}));
+vi.mock("@/lib/data/students", () => ({
+  getAcademySettings: async () => ({ timezone: "America/Manaus" }),
+  getGuardian: async () => mocks.guardian,
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async (next?: string) => {
@@ -91,6 +98,7 @@ beforeEach(() => {
   mocks.rpc.mockReset();
   mocks.rpcResult = { data: null, error: null };
   mocks.revalidated = [];
+  mocks.guardian = null;
 });
 
 describe("convidar para o portal", () => {
@@ -175,6 +183,24 @@ describe("convidar para o portal", () => {
     });
   });
 
+  it("no limite de 30 por hora, diz a hora em que volta, no fuso da academia", async () => {
+    mocks.rpcResult = { data: null, error: { message: "rate_limited" } };
+    const { message } = await actions.createPortalInvitationAction(
+      ACADEMY.slug,
+      "student",
+      STUDENT,
+      idle,
+      hostileForm(),
+    );
+    const back = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Manaus",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format((Math.floor(Date.now() / 3_600_000) + 1) * 3_600_000);
+    expect(message).toContain("A academia já criou 30 convites nesta hora, o limite.");
+    expect(message).toContain(`${back}.`);
+  });
+
   it("slug de outra academia: 404 antes de qualquer coisa", async () => {
     await expect(
       actions.createPortalInvitationAction("academia-b", "student", STUDENT, idle, hostileForm()),
@@ -244,6 +270,26 @@ describe("confirmar o vínculo do responsável", () => {
       p_student_id: STUDENT,
       p_guardian_id: GUARDIAN,
     });
+  });
+
+  it("vale para o e-mail que estava na pergunta: trocado no meio, recusa e mostra o novo", async () => {
+    const verify = (email: string) =>
+      actions.verifyGuardianLinkAction(
+        ACADEMY.slug,
+        GUARDIAN,
+        idle,
+        hostileForm({ studentId: STUDENT, email }),
+      );
+    mocks.guardian = { fullName: "Patrícia", email: "nova@exemplo.test" };
+    const refused = await verify("antiga@exemplo.test");
+    expect(refused.status).toBe("error");
+    expect(refused.message).toContain("Agora é nova@exemplo.test. Confira de novo.");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidated).toEqual([`/app/${ACADEMY.slug}/guardians/${GUARDIAN}/edit`]);
+    expect((await verify("nova@exemplo.test")).status).toBe("success");
+    // Sem e-mail no cadastro, a pergunta diz "do cadastro".
+    mocks.guardian = { fullName: "Patrícia", email: null };
+    expect((await verify("")).status).toBe("success");
   });
 
   it("ninguém confere o próprio vínculo (a recusa do banco chega traduzida)", async () => {

@@ -5,21 +5,47 @@ import { redirect } from "next/navigation";
 
 import {
   acceptTermsSchema,
+  createLinkSchema,
+  emailChangedText,
   guardianLinkSchema,
   PORTAL_FORBIDDEN,
   PORTAL_INVALID,
+  PORTAL_LINK_DROPPED,
+  PORTAL_PERSON_CHANGED,
+  PORTAL_VERIFY_FIRST,
+  portalAlreadyOpenText,
   portalInviteMessage,
   portalKindSchema,
   readInvitationToken,
+  replaceLinkSchema,
+  verifyPersonSchema,
 } from "@/features/portal/form-data";
+import { portalInviteMessage as inviteMessageFor } from "@/components/portal-access/view";
 import { WELCOME_PARAM } from "@/components/portal/view";
+import { whatsappMessageHref } from "@/lib/actions/messages";
 import { readAccountName, saveAccountName } from "@/lib/auth/account-name";
 import { requireUser } from "@/lib/auth/session";
 import { requireAcademy } from "@/lib/data/academies";
+import { countInvitesThisHour, getInviteContact, listPortalPeople } from "@/lib/data/portal-access";
+import { getAcademySettings, getGuardian } from "@/lib/data/students";
 import { siteUrl } from "@/lib/env";
-import { translateDbError } from "@/lib/errors";
+import { GENERIC_ERROR, translateDbError } from "@/lib/errors";
 import { type ActionState, formValues } from "@/lib/forms";
 import { can } from "@/lib/permissions/roles";
+import { loadSection } from "@/lib/sections";
+import {
+  type InviteContact,
+  inviteContactNote,
+  inviteLimitReachedText,
+  INVITES_PER_HOUR,
+  portalInvitesPath,
+  type PortalPerson,
+  portalPersonKey,
+  portalValidUntil,
+  type PortalViewer,
+  sameRelationship,
+  verifiedText,
+} from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validations/schemas";
 
@@ -38,20 +64,44 @@ export type PortalInvitationCreated = {
   expiresAt: string | null;
 };
 
-/** Caminhos que mostram a situação do acesso ao portal (a ficha e a lista de alunos). */
+/** O convite criado em Convidar para o portal. O link vai uma vez só, dentro da mensagem. */
+export type PortalNewLink = {
+  invitationId: string;
+  message: string;
+  /** Até quando vale, no fuso da academia ("01/03, 19:41"). */
+  validUntil: string | null;
+  whatsappHref: string | null;
+  /** Por que não abre o WhatsApp; null quando abre. */
+  note: string | null;
+};
+
+/** Caminhos que mostram a situação do acesso ao portal (a ficha, a lista de alunos e os convites). */
 function revalidatePortalPaths(slug: string, kind?: "student" | "guardian", targetId?: string) {
   revalidatePath(`/app/${slug}/students`);
+  revalidatePath(portalInvitesPath(slug));
   if (kind === "student" && targetId) revalidatePath(`/app/${slug}/students/${targetId}`);
   if (kind === "guardian" && targetId) revalidatePath(`/app/${slug}/guardians/${targetId}/edit`);
 }
 
-/** O token e a validade, na forma que a RPC devolver (uma linha, uma lista de uma linha). */
-function readCreated(data: unknown): { token: string; expiresAt: string | null } | null {
+/** O id, o token e a validade, na forma que a RPC devolver (uma linha, uma lista de uma linha). */
+function readCreated(
+  data: unknown,
+): { invitationId: string; token: string; expiresAt: string | null } | null {
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
   const token = row?.token;
   if (typeof token !== "string" || token.length === 0) return null;
   const expiresAt = typeof row?.expires_at === "string" ? row.expires_at : null;
-  return { token, expiresAt };
+  return { invitationId: String(row?.invitation_id ?? ""), token, expiresAt };
+}
+
+/** A recusa do convite. No limite, a hora em que volta: "alguns minutos" podia ser quase uma hora. */
+async function inviteErrorText(
+  academyId: string,
+  error: { message?: string; code?: string } | null,
+): Promise<string> {
+  if (error?.message !== "rate_limited") return translateDbError(error);
+  const settings = await loadSection(getAcademySettings(academyId));
+  return settings.ok ? inviteLimitReachedText(settings.value.timezone) : translateDbError(error);
 }
 
 /**
@@ -82,7 +132,7 @@ export async function createPortalInvitationAction(
     p_target_id: parsedTarget.data,
   });
   const created = error ? null : readCreated(data);
-  if (!created) return { status: "error", message: translateDbError(error) };
+  if (!created) return { status: "error", message: await inviteErrorText(academy.id, error) };
 
   revalidatePortalPaths(academy.slug, parsedKind.data, parsedTarget.data);
   const inviteUrl = siteUrl(`/invite/portal/${created.token}`);
@@ -149,11 +199,18 @@ export async function revokePortalAccessAction(
   return { status: "success", message: "Acesso revogado. A conta não entra mais no portal." };
 }
 
+/** As telas em que a conferência do vínculo aparece, e o aviso de quem espera, na Visão geral. */
+function revalidateGuardianLink(slug: string, guardianId: string, studentIds: readonly string[]) {
+  revalidatePortalPaths(slug, "guardian", guardianId);
+  revalidatePath(`/app/${slug}`);
+  for (const id of studentIds) revalidatePath(`/app/${slug}/students/${id}`);
+}
+
 /**
  * "Confirmar vínculo" (dono e admin), depois da pergunta da seção 3.2 do plano. O responsável vem
  * da URL (bind) e o aluno do formulário (`studentId`); o banco confere que os dois são desta
  * academia, que o vínculo existe e que quem confere não é o próprio responsável
- * (cannot_verify_own_link).
+ * (cannot_verify_own_link). A conferência vale para o e-mail que estava na pergunta (`email`).
  */
 export async function verifyGuardianLinkAction(
   slug: string,
@@ -167,6 +224,19 @@ export async function verifyGuardianLinkAction(
   if (!can.verifyGuardianLink(membership.role))
     return { status: "error", message: PORTAL_FORBIDDEN };
 
+  const seenEmail = formData.get("email");
+  if (typeof seenEmail === "string") {
+    const guardian = await loadSection(getGuardian(academy.id, parsed.data.guardianId));
+    if (!guardian.ok) return { status: "error", message: GENERIC_ERROR };
+    if (guardian.value && (guardian.value.email ?? "") !== seenEmail) {
+      revalidatePath(`/app/${academy.slug}/guardians/${parsed.data.guardianId}/edit`);
+      return {
+        status: "error",
+        message: emailChangedText(guardian.value.fullName, guardian.value.email),
+      };
+    }
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("verify_guardian_link", {
     p_student_id: parsed.data.studentId,
@@ -174,9 +244,219 @@ export async function verifyGuardianLinkAction(
   });
   if (error) return { status: "error", message: translateDbError(error) };
 
-  revalidatePath(`/app/${academy.slug}/guardians/${parsed.data.guardianId}/edit`);
-  revalidatePath(`/app/${academy.slug}/students/${parsed.data.studentId}`);
+  revalidateGuardianLink(academy.slug, parsed.data.guardianId, [parsed.data.studentId]);
   return { status: "success", message: "Vínculo confirmado." };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alunos → Convidar para o portal (Sprint 16). As três ações releem a pessoa pela mesma regra da tela
+// (listPortalPeople): a tela pode ter aberto antes de alguém conferir, convidar ou trocar o e-mail, e
+// aqui se recusa o que ela não ofereceria agora. A lista volta refeita, e o cartão mostra a situação
+// nova.
+// ---------------------------------------------------------------------------------------------
+
+type PersonState = ActionState<PortalNewLink>;
+
+function refusePerson(slug: string, message: string): PersonState {
+  revalidatePath(portalInvitesPath(slug));
+  return { status: "error", message };
+}
+
+/** A pessoa como está agora; a leitura que falha lança, e nada foi feito ainda. */
+async function currentPerson(
+  academyId: string,
+  viewer: PortalViewer,
+  kind: "student" | "guardian",
+  id: string,
+): Promise<PortalPerson | null> {
+  const { people } = await listPortalPeople(academyId, viewer);
+  return people.find((p) => p.key === portalPersonKey(kind, id)) ?? null;
+}
+
+/**
+ * "Sim, conferi": um registro por filho (verify_guardian_link). Irmãos vão juntos só com o mesmo
+ * parentesco em todos: um e-mail repetido na planilha junta duas famílias num responsável, e um "sim"
+ * só abriria os dados do filho de outra.
+ */
+export async function verifyPortalPersonAction(
+  slug: string,
+  _prev: ActionState<unknown>,
+  formData: FormData,
+): Promise<PersonState> {
+  const { academy, membership, user } = await requireAcademy(slug);
+  const parsed = verifyPersonSchema.safeParse(
+    formValues(formData, ["personId", "childIds", "relationship", "email"]),
+  );
+  if (!parsed.success) return { status: "error", message: PORTAL_INVALID };
+  if (!can.verifyGuardianLink(membership.role))
+    return { status: "error", message: PORTAL_FORBIDDEN };
+  const { personId, childIds, relationship, email } = parsed.data;
+
+  const read = await loadSection(currentPerson(academy.id, user, "guardian", personId));
+  if (!read.ok) return { status: "error", message: GENERIC_ERROR };
+  const person = read.value;
+  if (!person) return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+  if (person.situation === "self")
+    return refusePerson(academy.slug, translateDbError({ message: "cannot_verify_own_link" }));
+  if (!person.email || person.email !== email)
+    return refusePerson(academy.slug, emailChangedText(person.name, person.email));
+  const asked = person.children.filter((c) => childIds.includes(c.id));
+  const sameQuestion =
+    asked.length === new Set(childIds).size &&
+    asked.every((c) => c.relationship === relationship) &&
+    (asked.length === 1 || sameRelationship(person.children));
+  if (!sameQuestion) return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+
+  const supabase = await createClient();
+  for (const child of asked) {
+    const { error } = await supabase.rpc("verify_guardian_link", {
+      p_student_id: child.id,
+      p_guardian_id: person.id,
+    });
+    if (error) return refusePerson(academy.slug, translateDbError(error));
+  }
+  revalidateGuardianLink(
+    academy.slug,
+    person.id,
+    asked.map((c) => c.id),
+  );
+  return { status: "success", message: verifiedText(person, asked) };
+}
+
+function linkErrorText(error: { message?: string } | null, name: string, timezone: string): string {
+  if (error?.message === "portal_invitation_pending") return portalAlreadyOpenText(name);
+  if (error?.message === "rate_limited") return inviteLimitReachedText(timezone);
+  return translateDbError(error);
+}
+
+/**
+ * Cria o convite e devolve a mensagem pronta com o link, que não aparece de novo. O contato e o fuso
+ * chegam lidos: depois de criar, uma leitura que falhasse levaria o link junto.
+ */
+async function createLink(
+  academy: { id: string; name: string; slug: string },
+  person: PortalPerson,
+  kind: "student" | "guardian",
+  { contact, timezone }: { contact: InviteContact; timezone: string },
+): Promise<{ link: PortalNewLink } | { error: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_portal_invitation", {
+    p_academy_id: academy.id,
+    p_kind: kind,
+    p_target_id: person.id,
+  });
+  const row = error ? null : readCreated(data);
+  if (!row) return { error: linkErrorText(error, person.name, timezone) };
+  revalidatePortalPaths(academy.slug, kind, person.id);
+  const message = inviteMessageFor(academy.name, kind, siteUrl(`/invite/portal/${row.token}`), {
+    email: person.email,
+    expiresAt: row.expiresAt,
+    timeZone: timezone,
+  });
+  const whatsappHref = contact.optedOut ? null : whatsappMessageHref(contact.phone, message);
+  return {
+    link: {
+      invitationId: row.invitationId,
+      message,
+      validUntil: row.expiresAt && portalValidUntil(row.expiresAt, timezone),
+      whatsappHref,
+      note: inviteContactNote(contact, whatsappHref !== null),
+    },
+  };
+}
+
+/** O que createLink precisa, lido antes de mexer em qualquer coisa. */
+async function linkReads(academyId: string, person: PortalPerson) {
+  const [contact, { timezone }] = await Promise.all([
+    getInviteContact(academyId, person),
+    getAcademySettings(academyId),
+  ]);
+  return contact && { contact, timezone };
+}
+
+const CREATED_TEXT = "Convite criado. Agora mande.";
+
+/**
+ * "Criar convite". O do responsável só depois da conferência (D-S16-2); pela ficha, continua como era.
+ * O convite vale para o e-mail que estava na tela.
+ */
+export async function createPortalLinkAction(
+  slug: string,
+  _prev: ActionState<unknown>,
+  formData: FormData,
+): Promise<PersonState> {
+  const { academy, membership, user } = await requireAcademy(slug);
+  const parsed = createLinkSchema.safeParse(formValues(formData, ["kind", "personId", "email"]));
+  if (!parsed.success) return { status: "error", message: PORTAL_INVALID };
+  if (!can.managePortalAccess(membership.role))
+    return { status: "error", message: PORTAL_FORBIDDEN };
+  const { kind, personId, email } = parsed.data;
+
+  const read = await loadSection(currentPerson(academy.id, user, kind, personId));
+  if (!read.ok) return { status: "error", message: GENERIC_ERROR };
+  const person = read.value;
+  if (!person) return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+  if (person.email !== email)
+    return refusePerson(academy.slug, emailChangedText(person.name, person.email));
+  if (person.situation === "open")
+    return refusePerson(academy.slug, portalAlreadyOpenText(person.name));
+  if (person.situation === "unverified") return refusePerson(academy.slug, PORTAL_VERIFY_FIRST);
+  if (person.situation !== "ready" && person.situation !== "expired")
+    return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+
+  const reads = await loadSection(linkReads(academy.id, person));
+  if (!reads.ok || !reads.value) return { status: "error", message: GENERIC_ERROR };
+  const result = await createLink(academy, person, kind, reads.value);
+  if ("error" in result) return refusePerson(academy.slug, result.error);
+  return { status: "success", message: CREATED_TEXT, data: result.link };
+}
+
+/**
+ * "Criar outro link" para o convite aberto cujo link se perdeu. O banco não aceita dois convites
+ * abertos para a mesma pessoa, então o de antes cai primeiro: por isso a vaga na hora é conferida
+ * antes, e no limite nada é derrubado.
+ */
+export async function replacePortalLinkAction(
+  slug: string,
+  _prev: ActionState<unknown>,
+  formData: FormData,
+): Promise<PersonState> {
+  const { academy, membership, user } = await requireAcademy(slug);
+  const parsed = replaceLinkSchema.safeParse(
+    formValues(formData, ["kind", "personId", "invitationId"]),
+  );
+  if (!parsed.success) return { status: "error", message: PORTAL_INVALID };
+  if (!can.managePortalAccess(membership.role))
+    return { status: "error", message: PORTAL_FORBIDDEN };
+  const { kind, personId, invitationId } = parsed.data;
+
+  const read = await loadSection(currentPerson(academy.id, user, kind, personId));
+  if (!read.ok) return { status: "error", message: GENERIC_ERROR };
+  const person = read.value;
+  // Outro convite no lugar do que a tela mostrava: alguém acabou de criar, e o link dele pode já ter ido.
+  if (!person || person.situation !== "open" || person.invitation?.id !== invitationId)
+    return refusePerson(academy.slug, PORTAL_PERSON_CHANGED);
+
+  const reads = await loadSection(
+    Promise.all([linkReads(academy.id, person), countInvitesThisHour(academy.id)]),
+  );
+  if (!reads.ok || !reads.value[0]) return { status: "error", message: GENERIC_ERROR };
+  const [ready, used] = reads.value;
+  if (used >= INVITES_PER_HOUR)
+    return refusePerson(
+      academy.slug,
+      `${inviteLimitReachedText(ready.timezone)} O link de antes continua valendo.`,
+    );
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("revoke_portal_invitation", {
+    p_invitation_id: invitationId,
+  });
+  if (error) return refusePerson(academy.slug, translateDbError(error));
+  const result = await createLink(academy, person, kind, ready);
+  if ("error" in result)
+    return refusePerson(academy.slug, `${PORTAL_LINK_DROPPED} ${result.error}`);
+  return { status: "success", message: CREATED_TEXT, data: result.link };
 }
 
 /**

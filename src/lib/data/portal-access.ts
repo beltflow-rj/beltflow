@@ -1,8 +1,29 @@
 import "server-only";
 
-import { isUuid } from "@/lib/data/classes";
+import {
+  type ClassOption,
+  ELIGIBLE_STUDENT_STATUSES,
+  isUuid,
+  listClassOptions,
+} from "@/lib/data/classes";
 import { getAcademySettings } from "@/lib/data/students";
-import { type GuardianRelationship, isMinor, todayIn } from "@/lib/students/domain";
+import { fetchAllRows } from "@/lib/paging";
+import {
+  adultBornUntil,
+  type GuardianRelationship,
+  isMinor,
+  type StudentStatus,
+  todayIn,
+} from "@/lib/students/domain";
+import {
+  type InviteContact,
+  inviteHour,
+  type PortalInvitationSource,
+  portalPeople,
+  type PortalPerson,
+  type PortalStudentSource,
+  type PortalViewer,
+} from "@/lib/students/portal-people";
 import { createClient } from "@/lib/supabase/server";
 
 // Sprint 07a — o lado da EQUIPE do portal: a situação do acesso de um aluno ou de um responsável
@@ -222,4 +243,202 @@ export async function listPendingPortalStudentIds(
       (data ?? []).map((r) => r.student_id).filter((id): id is string => id !== null && isUuid(id)),
     ),
   ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sprint 16 — Alunos → Convidar para o portal. Quem chama já conferiu o papel (dono e administrador);
+// a RLS só entrega a própria academia.
+// ---------------------------------------------------------------------------------------------
+
+const PEOPLE_ERROR = "Falha ao carregar quem entra no portal.";
+
+function stageOf(status: StudentStatus, changed: boolean): PortalStudentSource["stage"] {
+  if ((ELIGIBLE_STUDENT_STATUSES as readonly StudentStatus[]).includes(status)) return "training";
+  return changed ? "away" : "new";
+}
+
+/**
+ * Quem entra no portal, com a situação de cada um, e as turmas de agora. O telefone não é lido aqui:
+ * ele só entra no link do WhatsApp, depois de criar o convite (getInviteContact).
+ */
+export async function listPortalPeople(
+  academyId: string,
+  viewer: PortalViewer,
+  now: Date = new Date(),
+): Promise<{ people: PortalPerson[]; classes: ClassOption[] }> {
+  const supabase = await createClient();
+  const [students, invitations, classes, { timezone }] = await Promise.all([
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("students")
+          .select(
+            "id, full_name, birth_date, status, email, profile_id, class_enrollments(class_id), student_status_events(id), student_guardians(relationship, verified_at, guardians!inner(id, full_name, email, profile_id))",
+            { count: "exact" },
+          )
+          .eq("academy_id", academyId)
+          // O cancelado e o arquivado saem do portal na hora (private.portal_can_see_student).
+          .is("archived_at", null)
+          .neq("status", "cancelled")
+          .is("class_enrollments.ends_on", null)
+          .eq("student_guardians.is_legal_guardian", true)
+          // Uma mudança de situação basta: separa quem parou de quem entrou inativo pela planilha.
+          .not("student_status_events.from_status", "is", null)
+          .limit(1, { referencedTable: "student_status_events" })
+          .order("id")
+          .range(from, to),
+      PEOPLE_ERROR,
+    ),
+    fetchAllRows(
+      (from, to) =>
+        supabase
+          .from("portal_invitations")
+          .select("id, kind, student_id, guardian_id, created_at, expires_at", { count: "exact" })
+          .eq("academy_id", academyId)
+          .is("accepted_at", null)
+          .is("revoked_at", null)
+          .order("id")
+          .range(from, to),
+      PEOPLE_ERROR,
+    ),
+    listClassOptions(academyId),
+    getAcademySettings(academyId),
+  ]);
+  const today = todayIn(timezone, now);
+  // A matrícula numa turma arquivada não conta: a turma não tem pílula, e a pessoa ficaria sem lugar.
+  const current = new Set(classes.map((c) => c.id));
+  const people = portalPeople(
+    {
+      students: students.map((s) => ({
+        id: s.id,
+        name: s.full_name,
+        minor: isMinor(s.birth_date, today),
+        stage: stageOf(s.status, s.student_status_events.length > 0),
+        email: s.email,
+        profileId: s.profile_id,
+        classIds: s.class_enrollments.map((e) => e.class_id).filter((id) => current.has(id)),
+        guardians: s.student_guardians.map((link) => ({
+          id: link.guardians.id,
+          name: link.guardians.full_name,
+          email: link.guardians.email,
+          profileId: link.guardians.profile_id,
+          relationship: link.relationship,
+          verified: link.verified_at !== null,
+        })),
+      })),
+      invitations: invitations.flatMap((i): PortalInvitationSource[] => {
+        const times = { id: i.id, createdAt: i.created_at, expiresAt: i.expires_at };
+        if (i.student_id) return [{ ...times, kind: "student", targetId: i.student_id }];
+        return i.guardian_id ? [{ ...times, kind: "guardian", targetId: i.guardian_id }] : [];
+      }),
+    },
+    viewer,
+    now,
+  );
+  return { people, classes };
+}
+
+/**
+ * Quantos convites a academia criou na hora cheia de agora, os do portal e os da equipe: é a conta do
+ * banco (private.consume_rate_limit, balde "invitation"), que o app não lê. O de dono fica de fora:
+ * quem o cria é a BeltFlow, sem gastar o limite. Revogado também gastou.
+ */
+export async function countInvitesThisHour(
+  academyId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const supabase = await createClient();
+  const since = inviteHour(now).start.toISOString();
+  const created = { count: "exact", head: true } as const;
+  const [portal, team] = await Promise.all([
+    supabase
+      .from("portal_invitations")
+      .select("id", created)
+      .eq("academy_id", academyId)
+      .gte("created_at", since),
+    supabase
+      .from("academy_invitations")
+      .select("id", created)
+      .eq("academy_id", academyId)
+      .neq("role", "owner")
+      .gte("created_at", since),
+  ]);
+  if (portal.error || team.error || portal.count === null || team.count === null)
+    throw new Error("Falha ao contar os convites da hora.");
+  return portal.count + team.count;
+}
+
+/**
+ * Quantos responsáveis já entraram e esperam a conferência do vínculo: os mesmos do grupo "Entraram e
+ * esperam você" (situação "waiting"), sem ler a academia inteira. Quem está usando não conta: ninguém
+ * confere o próprio vínculo.
+ */
+export async function countGuardiansWaiting(
+  academyId: string,
+  viewer: PortalViewer,
+): Promise<number> {
+  const supabase = await createClient();
+  const { timezone } = await getAcademySettings(academyId);
+  const links = await fetchAllRows(
+    (from, to) =>
+      supabase
+        .from("student_guardians")
+        .select("guardian_id, guardians!inner(profile_id, email), students!inner(birth_date)", {
+          count: "exact",
+        })
+        .eq("academy_id", academyId)
+        .eq("is_legal_guardian", true)
+        .is("verified_at", null)
+        .not("guardians.profile_id", "is", null)
+        .is("students.archived_at", null)
+        .neq("students.status", "cancelled")
+        .gt("students.birth_date", adultBornUntil(todayIn(timezone)))
+        .order("guardian_id")
+        .order("student_id")
+        .range(from, to),
+    PEOPLE_ERROR,
+  );
+  const email = viewer.email.trim().toLowerCase();
+  return new Set(
+    links
+      .filter(({ guardians: g }) => g.profile_id !== viewer.id && g.email !== email)
+      .map((link) => link.guardian_id),
+  ).size;
+}
+
+/**
+ * O telefone do convite e se dá para usá-lo. "Não quer mensagens" vale no aluno e no responsável, como
+ * nas Ações: basta um dos filhos do cartão. Aluno ou responsável de outra academia: null.
+ */
+export async function getInviteContact(
+  academyId: string,
+  person: Pick<PortalPerson, "kind" | "id" | "children">,
+): Promise<InviteContact | null> {
+  const supabase = await createClient();
+  const [own, children] = await Promise.all([
+    supabase
+      .from(person.kind === "guardian" ? "guardians" : "students")
+      .select("phone, contact_opt_out")
+      .eq("academy_id", academyId)
+      .eq("id", person.id)
+      .maybeSingle(),
+    person.children.length > 0
+      ? supabase
+          .from("students")
+          .select("id")
+          .eq("academy_id", academyId)
+          .eq("contact_opt_out", true)
+          .in(
+            "id",
+            person.children.map((c) => c.id),
+          )
+          .limit(1)
+      : { data: [], error: null },
+  ]);
+  if (own.error || children.error) throw new Error("Falha ao carregar o contato.");
+  if (!own.data) return null;
+  return {
+    phone: own.data.phone,
+    optedOut: own.data.contact_opt_out || (children.data ?? []).length > 0,
+  };
 }

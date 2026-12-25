@@ -57,9 +57,10 @@ export type StudentListQuery = {
   /**
    * Filtro "Acesso ao portal" (Sprint 07a): ativo é a conta ligada (students.profile_id);
    * pendente e sem acesso dependem dos convites pendentes, que o DAL do portal entrega
-   * (`pendingIds`, ids de alunos desta academia; só uuids).
+   * (`pendingIds`, ids de alunos desta academia; só uuids). "Sem acesso" é só de adulto
+   * (`adultBornUntil`, a data de adultBornUntil): criança não tem conta, quem entra é o responsável.
    */
-  portal?: { state: "none" | "pending" | "active"; pendingIds: string[] };
+  portal?: { state: "none" | "pending" | "active"; pendingIds: string[]; adultBornUntil: string };
 };
 
 /** Nenhum aluno tem este id: filtro vazio sem mandar `in.()` para o PostgREST. */
@@ -98,7 +99,7 @@ function filteredStudents(
     } else if (portal.state === "pending") {
       query = query.is("profile_id", null).in("id", pending.length ? pending : [NO_STUDENT_ID]);
     } else {
-      query = query.is("profile_id", null);
+      query = query.is("profile_id", null).lte("birth_date", portal.adultBornUntil);
       if (pending.length) query = query.not("id", "in", `(${pending.join(",")})`);
     }
   }

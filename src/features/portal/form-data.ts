@@ -20,6 +20,48 @@ export const guardianLinkSchema = z.object({
   studentId: uuidSchema,
 });
 
+// Alunos → Convidar para o portal (Sprint 16). Os formulários levam o que a tela mostrava: a ação compara com o cadastro
+// de agora, porque outra pessoa pode ter mexido nele no meio.
+
+/** A pergunta que a pessoa respondeu: quem, com quais alunos, com que parentesco e com qual e-mail. */
+export const verifyPersonSchema = z.object({
+  personId: uuidSchema,
+  childIds: z
+    .string()
+    .transform((ids) => ids.split(","))
+    .pipe(z.array(uuidSchema).max(50)),
+  relationship: z.string(),
+  email: z.string(),
+});
+
+export const createLinkSchema = z.object({
+  kind: portalKindSchema,
+  personId: uuidSchema,
+  email: z.string(),
+});
+
+export const replaceLinkSchema = z.object({
+  kind: portalKindSchema,
+  personId: uuidSchema,
+  invitationId: uuidSchema,
+});
+
+export const PORTAL_PERSON_CHANGED =
+  "O cadastro desta pessoa mudou depois que você abriu a tela, e nada foi feito. Veja como está agora.";
+
+export const PORTAL_VERIFY_FIRST = "Confira o vínculo antes de criar o convite.";
+
+export const portalAlreadyOpenText = (name: string) =>
+  `Já existe um convite aberto para ${name}, e nenhum outro foi criado. Se o link se perdeu, toque em “Criar outro link”.`;
+
+export const PORTAL_LINK_DROPPED = "O link de antes já não funciona, e o novo não foi criado.";
+
+/** A conferência e o convite valem para o e-mail que estava na tela: trocado no meio, a pessoa confere o novo. */
+export function emailChangedText(name: string, email: string | null): string {
+  const next = email ? `Agora é ${email}. Confira de novo.` : "Agora está sem e-mail.";
+  return `O e-mail de ${name} mudou depois que você abriu a tela, e nada foi feito. ${next}`;
+}
+
 /**
  * O aceite dos termos: a caixa marcada e a versão que a tela mostrou. Só a versão em vigor é aceita
  * (uma tela antiga, ou um formulário montado à mão, não registra outra versão no aceite).
