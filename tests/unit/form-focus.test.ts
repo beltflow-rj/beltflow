@@ -123,6 +123,7 @@ const extraSession = () =>
     classes: [{ id: "c1", name: "Adulto" }],
     defaultDate: "2027-02-15",
     bounds: { min: "2027-01-16", max: "2027-02-15" },
+    dateHint: "Hoje ou até 30 dias atrás.",
   });
 
 /** Um passo que abre e fecha, com o erro dele e um campo: `toField` leva o foco para o campo. */

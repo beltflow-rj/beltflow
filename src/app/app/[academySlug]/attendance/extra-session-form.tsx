@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarPlus } from "lucide-react";
-import { useActionState, useEffect, useRef } from "react";
+import { type ReactNode, useActionState, useEffect, useRef } from "react";
 
 import { Field, FormMessage, focusReply, SubmitButton } from "@/components/forms/form-parts";
 import { SelectField } from "@/components/forms/select-field";
@@ -23,6 +23,8 @@ type Props = {
   defaultDate: string;
   /** De hoje − 30 até hoje (attendanceDateBounds). */
   bounds: { min: string; max: string };
+  /** Até quando este papel abre uma aula que já passou. */
+  dateHint: ReactNode;
 };
 
 /**
@@ -31,7 +33,7 @@ type Props = {
  * erro, os campos voltam com o que foi enviado; sem conexão também (settleFormAction), com o
  * erro no formulário, e a tela "Chamada" continua. Monte com key = dia mostrado.
  */
-export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) {
+export function ExtraSessionForm({ slug, classes, defaultDate, bounds, dateHint }: Props) {
   const [state, formAction] = useActionState<ActionState, FormData>(
     (prev, formData) =>
       settleFormAction(
@@ -99,7 +101,7 @@ export function ExtraSessionForm({ slug, classes, defaultDate, bounds }: Props) 
           max={bounds.max}
           required
           defaultValue={sent?.sessionDate ?? defaultDate}
-          hint="Hoje ou até 30 dias atrás."
+          hint={dateHint}
           errors={errors?.sessionDate}
         />
         <Field
