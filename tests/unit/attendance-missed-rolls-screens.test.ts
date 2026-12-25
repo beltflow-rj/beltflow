@@ -356,6 +356,26 @@ describe("registrar que não houve aula, na tela", () => {
     expect(focused()).toBe("Registrado: não houve aula de Infantil.");
   });
 
+  it("resolver uma aula não mexe nas outras: o motivo já escrito numa recolhida continua lá", async () => {
+    const nine = many(9);
+    await show([]);
+    await show(nine);
+    await click("Não houve aula: Turma 7");
+    const typed = reason();
+    // Com uma a menos à vista, a sétima continua recolhida, e o campo é o mesmo.
+    await show(nine.slice(1));
+    expect(reason()).toBe(typed);
+    expect(box.textContent).toContain("Mais 3 aulas");
+    // Resolvidas todas as que estavam à vista, também.
+    await show(nine.slice(6));
+    expect(reason()).toBe(typed);
+    expect(box.all().filter((el) => el.localName === "ul")).toHaveLength(1);
+    // A que entrou na lista com a tela aberta (virou o dia) fica à vista.
+    await show([item({ key: "nova", className: "Turma nova" }), ...nine.slice(6)]);
+    expect(reason()).toBe(typed);
+    expect(box.textContent).toMatch(/Turma nova.*Mais 3 aulas/);
+  });
+
   it("só a primeira gravação valeu: a linha sai, e o aviso de que ela ficou aberta não se perde", async () => {
     await click("Não houve aula: Infantil");
     await send({ status: "error", message: "Ela está em Chamadas em aberto." });
