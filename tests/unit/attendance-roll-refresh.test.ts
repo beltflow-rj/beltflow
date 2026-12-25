@@ -373,6 +373,17 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.calmIn()).toBe(1);
   });
 
+  it("outra chamada na tela começa parada, também com o dedo que a de antes não viu subir", () => {
+    const touches = listTouches();
+    touches.hold(1);
+    touches.jump();
+    expect(touches.calmIn()).toBe(ROLL_CALM_MS);
+    touches.reset();
+    expect(touches.calmIn()).toBeLessThanOrEqual(0);
+    expect(touches.justJumped()).toBe(false);
+    expect(touches.since(Number.NEGATIVE_INFINITY)).toBe(false);
+  });
+
   it("o dedo que não avisou que subiu (o botão saiu da tela debaixo dele) não segura o envio para sempre", async () => {
     const touches = listTouches();
     touches.hold(1);

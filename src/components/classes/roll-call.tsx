@@ -117,8 +117,8 @@ const ANNOUNCE_DELAY_MS = 1000;
 /** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
 const QUESTION_READ_MS = 1000;
 
-/** Os botões que gravam na hora: as marcações, "Remover avulso" e "Marcar todos presentes". */
-const MARK_BUTTONS = 'button[id^="roll-"], [data-mark-all]';
+/** Os botões que gravam na hora: as marcações, "Remover avulso", "Incluir" e "Marcar todos presentes". */
+const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
 
 /** A linha pergunta desde `since` (performance.now): o toque de agora já vinha a caminho, ou responde? */
 function answersQuestion(since: number | undefined): boolean {
@@ -303,6 +303,7 @@ export function RollCall({
   // Server Action sai sozinha ao abrir a chamada, porque a presa seguraria as que a pessoa pedir depois.
   useLayoutEffect(() => {
     const atOpen = opening.current;
+    touches.reset();
     rollStore.open(sessionId, {
       label: {
         userId,
@@ -723,6 +724,7 @@ export function RollCall({
    */
   async function markAllPresent() {
     if (!canEdit || locked || markingAll) return;
+    const at = Date.now();
     setMarkingAll(true);
     const read = readWhenIdle(
       async () => watching.current?.read() ?? "unreachable",
@@ -734,7 +736,7 @@ export function RollCall({
     const ids = unmarkedMainIds(rollStore.getState(sessionId) ?? state);
     if (ids.length === 0) return;
     focusNext.current = () => markAllDoneRef.current;
-    submit(ids.map((studentId) => ({ studentId, status: "present" as const })));
+    submit(ids.map((studentId) => ({ studentId, status: "present" as const, at })));
   }
 
   /**
@@ -915,7 +917,7 @@ export function RollCall({
                 <Button
                   type="button"
                   className="h-12 w-full px-4 sm:w-auto"
-                  data-mark-all
+                  data-marks
                   aria-busy={markingAll}
                   disabled={locked}
                   onClick={markAllPresent}

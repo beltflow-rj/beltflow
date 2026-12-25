@@ -249,9 +249,10 @@ export type RollEntry = { studentId: string; status: AttendanceStatus | null };
 
 /**
  * Marcação a mandar: com `seq` quando é a mesma marcação de novo ("Tentar de novo"); sem ele, a
- * aba dá um seq novo (roll-store.ts).
+ * aba dá um seq novo (roll-store.ts). `at`: quando foi o toque (relógio do aparelho, ms), se a tela leu o
+ * banco entre ele e o envio ("Marcar todos presentes"); ausente, é agora.
  */
-export type MarkEntry = RollEntry & { seq?: number };
+export type MarkEntry = RollEntry & { seq?: number; at?: number };
 
 /**
  * Marcação na fila de envio, com o número da requisição que a pediu e o seq da aba. `resend`: é a
@@ -259,9 +260,8 @@ export type MarkEntry = RollEntry & { seq?: number };
  * chegado, o banco ignora esta. `tap`: o toque que a pediu, que vai para a falha. `unsent`: ela esperou
  * demais e voltou sem sair.
  */
-export type OutboxEntry = RollEntry & {
+export type OutboxEntry = MarkEntry & {
   request: number;
-  seq?: number;
   resend?: boolean;
   tap?: MarkTap;
   unsent?: true;

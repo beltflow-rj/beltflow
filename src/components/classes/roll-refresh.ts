@@ -53,6 +53,11 @@ export function listTouches() {
   }
   return {
     note,
+    /** Outra chamada entrou na tela: o dedo que a de antes não viu subir não conta nela. */
+    reset() {
+      touched = moved = jumped = Number.NEGATIVE_INFINITY;
+      fingers = 0;
+    },
     /** Um dedo encostou ou subiu: quantos ficaram na tela. */
     hold(count: number, waiting = false) {
       fingers = count;

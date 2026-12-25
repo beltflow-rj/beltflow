@@ -1431,6 +1431,30 @@ describe("roll-store: a hora em que a falha chega (ROLL_INSTANT_MS)", () => {
   });
 });
 
+describe("roll-store: a tela leu o banco entre o toque e o envio (Marcar todos presentes)", () => {
+  it("a hora do toque é a do toque: a gravação que cai logo depois da leitura ainda espera a lista parar", async () => {
+    let device = T0;
+    const store = page(new MemoryStorage(), () => device);
+    const server = fakeServer();
+    openRoll(store, server.send);
+    device += 2_500; // a leitura demorou
+    const request = store.nextRequest();
+    const mark = { studentId: ana.studentId, status: "present" as const };
+    store.dispatch(SESSION, { type: "request", request, entries: [mark] });
+    store.send(SESSION, [{ ...mark, request, at: T0 }]);
+    device += 20;
+    server.calls[0]!.drop();
+    await tick();
+    expect(rowOf(store, ana).failure).toMatchObject({ waits: true, tap: { at: T0 } });
+    expect(Object.keys(server.calls[0]!.marks[0]!).sort()).toEqual([
+      "seq",
+      "status",
+      "studentId",
+      "tabId",
+    ]);
+  });
+});
+
 describe("roll-store: o envio sozinho depois de uma leitura (resend)", () => {
   const twelveHours = 12 * 60 * 60 * 1000;
   /** A leitura da tela aberta: o que o banco tem, no instante dela. */

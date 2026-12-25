@@ -216,6 +216,7 @@ export function RollDropInSearch({
                 <li key={student.id}>
                   <button
                     type="button"
+                    data-marks
                     disabled={disabled}
                     onClick={() => add(student)}
                     className="hover:bg-muted flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
