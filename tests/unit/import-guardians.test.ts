@@ -239,7 +239,7 @@ describe("muita gente com o mesmo e-mail", () => {
       "e não entra Jorge Rocha (linhas 3 e 4).",
     );
     expect(check([LIA, ...[1, 2, 3, 4, 5].map(jorge)]).texts[0]).toContain(
-      "Jorge Rocha (linhas 3, 4, 5 e mais 2).",
+      "Jorge Rocha (linhas 3, 4, 5 e outras 2).",
     );
   });
 
@@ -275,7 +275,13 @@ describe("alunos adultos com o mesmo e-mail", () => {
   it("a linha diz onde mais o e-mail está", () => {
     const rows = Array.from({ length: 6 }, (_, i) => adult(`Aluno ${i}`));
     expect(check(rows.slice(0, 2)).notes(1)).toEqual(["Este e-mail também está na linha 3."]);
-    expect(check(rows).notes(3)).toEqual(["Este e-mail também está nas linhas 2, 3, 5 e mais 2."]);
+    expect(check(rows).notes(3)).toEqual([
+      "Este e-mail também está nas linhas 2, 3, 5 e outras 2.",
+    ]);
+    // Uma a mais cabe: nada de "e outra".
+    expect(check(rows.slice(0, 5)).notes(1)).toEqual([
+      "Este e-mail também está nas linhas 3, 4, 5 e 6.",
+    ]);
   });
 
   it("o pai que treina, com o mesmo e-mail no filho, está certo assim: nenhum aviso", () => {

@@ -166,21 +166,25 @@ export const withKeptGuardian = (row: ImportRow, kept: RowGuardian): ImportRow =
 /** Quantos nomes e quantas linhas cada frase cita: um e-mail pode estar em 40 crianças. */
 const CITED = 3;
 
-/** "A, B e C" ou "A, B, C e mais 36". */
-function cited(items: readonly string[]): string {
-  const rest = items.length - CITED;
-  return listText(rest > 0 ? [...items.slice(0, CITED), `mais ${rest}`] : items);
+/** "linha 57", "linhas 57 e 58" ou "linhas 57, 58, 59 e outras 4": "e mais 4" pareceria a linha 4. */
+export function linesText(rowNumbers: readonly number[], lineOf: LineOf): string {
+  const lines = rowNumbers.map((rowNumber) => String(lineOf(rowNumber)));
+  const rest = lines.length - CITED;
+  const listed = rest > 1 ? [...lines.slice(0, CITED), `outras ${rest}`] : lines;
+  return `${lines.length === 1 ? "linha" : "linhas"} ${listText(listed)}`;
 }
 
-/** "linha 57", "linhas 57 e 58" */
-const linesText = (rowNumbers: readonly number[], lineOf: LineOf) =>
-  `${rowNumbers.length === 1 ? "linha" : "linhas"} ${cited(rowNumbers.map((n) => String(lineOf(n))))}`;
-
-/** "fica Carla Prado (linha 12), e não entra Jorge Rocha (linha 57)." A tela põe o e-mail antes. */
+/**
+ * "fica Carla Prado (linha 12), e não entra Jorge Rocha (linha 57).", com três nomes e "mais 36" quando são muitos. A
+ * tela põe o e-mail antes.
+ */
 export function conflictText({ keptName, from, lost }: EmailConflict, lineOf: LineOf): string {
   const where = from === null ? "já tem ficha na academia" : linesText([from], lineOf);
-  const names = lost.map(({ name, rowNumbers }) => `${name} (${linesText(rowNumbers, lineOf)})`);
-  return `fica ${keptName} (${where}), e não ${lost.length === 1 ? "entra" : "entram"} ${cited(names)}.`;
+  const names = lost
+    .slice(0, CITED)
+    .map(({ name, rowNumbers }) => `${name} (${linesText(rowNumbers, lineOf)})`);
+  if (lost.length > CITED) names.push(`mais ${lost.length - CITED}`);
+  return `fica ${keptName} (${where}), e não ${lost.length === 1 ? "entra" : "entram"} ${listText(names)}.`;
 }
 
 /** `done`: depois de gravar, no passado. */

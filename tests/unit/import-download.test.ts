@@ -183,6 +183,6 @@ describe.each([
     ]);
     expect(lines.join("\n")).not.toMatch(/Carla|Jorge|Rosa|exemplo\.test|\d{5}-\d{4}/);
     // Na tela, quem importa vê de quem se trata.
-    expect(html).toContain("Jorge Rocha, (21) 98888-0002,");
+    expect(html.replace(/<[^>]+>/g, "")).toContain("Jorge Rocha, (21) 98888-0002,");
   });
 });

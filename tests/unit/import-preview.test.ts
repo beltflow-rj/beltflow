@@ -95,6 +95,8 @@ const render = (data: ImportPreviewData) =>
 
 const text = (html: string) =>
   html
+    // O telefone que não quebra de linha não separa palavra nenhuma.
+    .replace(/<span class="whitespace-nowrap">([^<]*)<\/span>/g, "$1")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -671,6 +673,12 @@ describe("e-mail repetido na planilha", () => {
       "Responsável: Carla Prado (pai), (21) 99999-0001, familia@exemplo.test Jorge Rocha, (21) 98888-0002, não entra: este e-mail é de Carla Prado, na linha 2.",
     );
     expect(marks(html, 3)).toHaveLength(1);
+    // Os dois números que a pessoa compara não quebram no meio.
+    expect(html.match(/whitespace-nowrap">\([^<]+/g)).toEqual([
+      'whitespace-nowrap">(21) 99999-0001',
+      'whitespace-nowrap">(21) 99999-0001',
+      'whitespace-nowrap">(21) 98888-0002',
+    ]);
   });
 
   it("quem já tem ficha na academia aparece como está na ficha, e não na planilha", () => {
@@ -730,9 +738,9 @@ describe("e-mail repetido na planilha", () => {
   it("alunos adultos com o mesmo e-mail: no mesmo aviso, sem falar de responsável", () => {
     const html = render(sheet(Array.from({ length: 12 }, (_, i) => adult(`Aluno ${i}`))));
     expect(repeated(html)!.text).toBe(
-      "familia@exemplo.test aparece em 12 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem.",
+      "familia@exemplo.test aparece em 12 alunos. No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem. Está nas linhas 2, 3, 4 e outras 9.",
     );
-    expect(marks(html, 2)).toEqual(["Este e-mail também está nas linhas 3, 4, 5 e mais 8."]);
+    expect(marks(html, 2)).toEqual(["Este e-mail também está nas linhas 3, 4, 5 e outras 8."]);
     expect(text(html)).toContain("Importar 12 alunos");
   });
 
@@ -750,8 +758,8 @@ describe("e-mail repetido na planilha", () => {
     const notice = repeated(html)!;
     expect(notice.items).toEqual([
       "familia@exemplo.test : fica Carla Prado (linha 2), e não entra Jorge Rocha (linha 3).",
-      "a@exemplo.test aparece em 2 alunos.",
-      "b@exemplo.test aparece em 2 alunos.",
+      "a@exemplo.test aparece em 2 alunos (linhas 4 e 5).",
+      "b@exemplo.test aparece em 2 alunos (linhas 6 e 7).",
     ]);
     expect(notice.text.split("cada e-mail é de uma pessoa só")).toHaveLength(2);
     expect(html.split("data-import-repeated-emails")).toHaveLength(2);

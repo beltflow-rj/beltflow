@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ImportNote } from "@/components/import/import-parts";
-import { conflictText, type ImportEmails } from "@/lib/import/guardians";
+import { conflictText, type ImportEmails, linesText } from "@/lib/import/guardians";
 
 /** Quantos e-mails cada lista cita. Os outros têm o aviso na linha deles. */
 const LISTED = 5;
@@ -48,7 +48,8 @@ export function RepeatedEmailsNotice({
   const oneOut = conflicts.flatMap(({ lost }) => lost).length === 1;
   const adults = shared.map(({ email, rowNumbers }) => ({
     email,
-    text: ` aparece em ${rowNumbers.length.toLocaleString("pt-BR")} alunos.`,
+    where: `aparece em ${rowNumbers.length.toLocaleString("pt-BR")} alunos`,
+    lines: linesText(rowNumbers, lineOf),
   }));
   return (
     <ImportNote as="div" tone="warning" data-import-repeated-emails>
@@ -75,13 +76,18 @@ export function RepeatedEmailsNotice({
         ) : null}
         {adults.length === 1 ? (
           <p>
-            <span className="font-bold">{adults[0]!.email}</span>
-            {adults[0]!.text} {ONE_PERSON}
+            <span className="font-bold">{adults[0]!.email}</span> {adults[0]!.where}. {ONE_PERSON}{" "}
+            Está nas {adults[0]!.lines}.
           </p>
         ) : adults.length > 1 ? (
           <Part>
-            <EmailList items={adults} />
             <p>{ONE_PERSON}</p>
+            <EmailList
+              items={adults.map(({ email, where, lines }) => ({
+                email,
+                text: ` ${where} (${lines}).`,
+              }))}
+            />
           </Part>
         ) : null}
       </div>

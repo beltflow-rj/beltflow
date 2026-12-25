@@ -761,6 +761,21 @@ function RowWarning({ children, ...props }: Omit<ComponentProps<"span">, "classN
   );
 }
 
+const PHONE_TEXT = /((?:\+55 )?\(\d{2}\) \d{4,5}-\d{4})/;
+
+/** O texto com cada telefone inteiro numa linha: é aqui que a pessoa compara o que fica com o que não entra. */
+function WholePhones({ children }: { children: string }) {
+  return children.split(PHONE_TEXT).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** "Telefone: (21) 99999-0000" */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -844,13 +859,16 @@ function RowDetails({
       )}
       {!completed && minor && details.guardian ? (
         <Detail label="Responsável">
-          {details.guardian}
-          {details.guardianContact ? `, ${details.guardianContact}` : ""}
+          <WholePhones>
+            {details.guardianContact
+              ? `${details.guardian}, ${details.guardianContact}`
+              : details.guardian}
+          </WholePhones>
         </Detail>
       ) : null}
       {notes.map((note) => (
         <RowWarning key={note} data-import-row-note>
-          {note}
+          <WholePhones>{note}</WholePhones>
         </RowWarning>
       ))}
       {!completed && minor && details.guardianNotLegal ? (
