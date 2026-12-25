@@ -7,8 +7,9 @@
 // O que grava:
 //   data.sql    : só os dados (COPY), pelo `supabase db dump --data-only`, o caminho documentado
 //                 pelo Supabase. O esquema vem das migrations do repositório, não do backup.
-//   meta.json   : a última migration aplicada (a restauração só aceita o mesmo esquema), a data
-//                 e a contagem de linhas de cada tabela, para conferir depois da restauração.
+//   meta.json   : de onde veio (`source: "local"`, sem a qual a restauração recusa), a última
+//                 migration aplicada (a restauração só aceita o mesmo esquema), a data e a contagem de
+//                 linhas de cada tabela, para conferir depois da restauração.
 //
 // Nunca use este script contra a nuvem: na nuvem o backup é o do próprio Supabase (docs/OPERATIONS.md).
 import { execFileSync } from "node:child_process";
@@ -33,6 +34,7 @@ execFileSync(
 
 const meta = {
   created_at: new Date().toISOString(),
+  source: "local",
   last_migration: lastMigration(),
   counts: countRows(),
 };

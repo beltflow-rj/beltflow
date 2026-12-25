@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-// Restaura no banco LOCAL uma cópia feita por scripts/backup-local.mjs.
+// Restaura no banco LOCAL uma cópia feita por scripts/backup-local.mjs, com dados fictícios.
 //
 // Uso: node scripts/restore-local.mjs <pasta-do-backup> --yes
+//
+// Só aceita a cópia marcada como local no meta.json. A da nuvem tem dados reais de alunos, e o banco
+// local é o que os testes e as IAs usam: quem prova que ela se restaura é o scripts/verify-backup.mjs,
+// num banco descartável. A que não diz de onde veio (as locais de antes de 24/12/2026) também é
+// recusada: na dúvida, vale como real, e uma cópia de dados fictícios se refaz em segundos.
 //
 // Passos (o caminho documentado pelo Supabase para dados com --data-only):
 //   1. confere que a última migration do repositório é a mesma do backup (esquema igual);
@@ -16,6 +21,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { copySource } from "./lib/backup-check.mjs";
+import { compareCounts } from "./lib/dump-counts.mjs";
 import { countRows, lastMigration, psql, say, supabaseCli } from "./lib/local-db.mjs";
 
 const dir = process.argv[2] && !process.argv[2].startsWith("--") ? resolve(process.argv[2]) : null;
@@ -31,6 +38,20 @@ if (!existsSync(dataFile) || !existsSync(metaFile)) {
   process.exit(2);
 }
 const meta = JSON.parse(readFileSync(metaFile, "utf8"));
+
+const source = copySource(meta);
+if (source === "cloud") {
+  console.error(
+    "Esta cópia veio da nuvem: tem dados reais e não entra no banco local. Nada mudou.",
+  );
+  console.error(`Para provar que ela se restaura: node scripts/verify-backup.mjs "${dir}"`);
+  process.exit(2);
+}
+if (source === "unknown") {
+  console.error("Esta cópia não diz de onde veio, então pode ter dados reais. Nada mudou.");
+  console.error("Faça outra do banco local: node scripts/backup-local.mjs");
+  process.exit(2);
+}
 
 const repoLast = readdirSync(resolve("supabase", "migrations"))
   .filter((f) => f.endsWith(".sql"))
@@ -67,38 +88,20 @@ try {
     input: `begin;\nset session_replication_role = replica;\n${truncate}${sql}\nset session_replication_role = origin;\ncommit;\n`,
   });
 } catch (error) {
-  // Nunca a mensagem inteira: com dados reais, ela traria a linha que falhou. Só o código do erro e
-  // a última tabela que o psql começou a carregar (revisão de segurança da 10b, M1).
+  // Nunca a mensagem inteira: ela traria a linha que falhou. Só o código do erro (revisão de
+  // segurança da 10b, M1).
   const stderr = String(error?.stderr ?? "");
   const code = /ERROR:\s+([0-9A-Z]{5})/.exec(stderr)?.[1] ?? "desconhecido";
   console.error(`A carga falhou (código ${code}). Nada foi gravado: a transação foi desfeita.`);
-  console.error("Veja em docs/OPERATIONS.md o que fazer quando o esquema da nuvem é mais novo.");
   process.exit(1);
 }
 
 say("Conferindo as contagens ...");
-const now = countRows();
-const diffs = [];
-let checkedTables = 0;
-let checkedRows = 0;
-// Tabelas de versão dos próprios serviços do Supabase: o `db dump --data-only` não as copia, e o
-// reset as recria. O backup da nuvem (scripts/backup-cloud.mjs) conta pelas linhas do dump, então
-// elas só entram na conferência quando o backup as traz.
-const SUPABASE_SYSTEM = new Set(["auth.schema_migrations", "storage.migrations"]);
-for (const name of new Set([...Object.keys(meta.counts), ...Object.keys(now)])) {
-  if (SUPABASE_SYSTEM.has(name) && !(name in meta.counts)) continue;
-  checkedTables += 1;
-  checkedRows += now[name] ?? 0;
-  if ((meta.counts[name] ?? 0) !== (now[name] ?? 0)) {
-    diffs.push(
-      `${name}: backup ${meta.counts[name] ?? "ausente"}, agora ${now[name] ?? "ausente"}`,
-    );
-  }
-}
+const { tables: checked, rows, diffs } = compareCounts(meta.counts, countRows());
 if (diffs.length) {
   console.error(`Restauração com diferenças em ${diffs.length} tabela(s):`);
   for (const d of diffs) console.error(`  ${d}`);
   process.exit(1);
 }
 // Só o que foi comparado: é o mesmo número que o backup mostrou no fim da cópia.
-say(`Restaurado e conferido: ${checkedTables} tabelas, ${checkedRows} linhas iguais ao backup.`);
+say(`Restaurado e conferido: ${checked} tabelas, ${rows} linhas iguais ao backup.`);
