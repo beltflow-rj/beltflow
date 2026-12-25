@@ -262,8 +262,9 @@ function PersonCard({
   }, [state]);
 
   const { situation } = card;
-  const link = links.find((created) => created.key === card.key);
   const entered = situation === "in" || situation === "waiting";
+  const link = entered ? undefined : links.find((created) => created.key === card.key);
+  const unsent = links.some((created) => created.works && !created.used);
   const fix = portalFixLink(card, slug, back);
   const fixLink = fix && (
     <Link href={fix.href} className={situation === "self" ? cn(TEXT_LINK, "-my-2") : undefined}>
@@ -310,6 +311,9 @@ function PersonCard({
           <p>
             O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi
             salvo.
+            {unsent
+              ? " Antes, mande ou copie os convites que estão na tela: eles não aparecem de novo."
+              : null}
           </p>
           <Button
             type="button"
@@ -335,7 +339,7 @@ function PersonCard({
           link={link}
           title="Convite criado. Agora mande."
         />
-      ) : link && !entered ? (
+      ) : link ? (
         <ImportNote tone="warning" role="status">
           O link criado aqui já não funciona: o convite foi revogado ou trocado, ou o cadastro
           mudou. Se você já o mandou, será preciso mandar outro.

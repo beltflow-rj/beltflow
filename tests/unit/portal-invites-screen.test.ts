@@ -657,9 +657,20 @@ describe("O e-mail está errado? Corrigir", () => {
 
 describe("sem resposta do servidor", () => {
   const LATE = "O servidor ainda não respondeu.";
+  const KEEP = "Antes, mande ou copie os convites que estão na tela: eles não aparecem de novo.";
   beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
   afterEach(() => vi.useRealTimers());
   const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+  /** A conferência que não volta; `check` olha o aviso. Solta no fim: presa, ela seguraria as transições dos outros testes. */
+  async function stuck(name: string, check: () => Promise<void> | void) {
+    let answer!: (value: Answer) => void;
+    await tap(name, "Confirmar vínculo");
+    await send(name, new Promise((resolve) => (answer = resolve)), "verify");
+    await wait(20_000);
+    expect(person(name).textContent).toContain(LATE);
+    await check();
+    await act(async () => answer({ status: "success", message: "Pronto." }));
+  }
 
   it.each([
     ["conferir", unverified("Bia", [child("Theo")]), "Confirmar vínculo", "verify"],
@@ -677,6 +688,7 @@ describe("sem resposta do servidor", () => {
     expect(person("Bia").textContent).toContain(
       "O servidor ainda não respondeu. Confira a conexão e recarregue a página para ver se foi salvo.",
     );
+    expect(person("Bia").textContent).not.toContain(KEEP);
     expect(person("Caio").textContent).not.toContain(LATE);
     await tap("Bia", "Recarregar a página");
     expect(reload).toHaveBeenCalledOnce();
@@ -684,6 +696,44 @@ describe("sem resposta do servidor", () => {
     await act(async () => answer({ status: "success", message: "Pronto." }));
     expect(person("Bia").textContent).not.toContain(LATE);
     expect(person("Bia").textContent).toContain("Pronto.");
+  });
+
+  it("com um convite ainda por mandar, o aviso manda usá-lo antes: recarregar o apaga", async () => {
+    await show([card("Ana"), unverified("Bia", [child("Theo")])]);
+    await send("Ana", created());
+    await stuck("Bia", async () => {
+      expect(person("Bia").textContent).toContain(`para ver se foi salvo. ${KEEP}`);
+      // Mandado ou copiado, não há o que perder.
+      await useLink(person("Ana"));
+      expect(person("Bia").textContent).toContain(LATE);
+      expect(person("Bia").textContent).not.toContain(KEEP);
+    });
+  });
+
+  it("o convite que já caiu não pede nada", async () => {
+    const bia = unverified("Bia", [child("Theo")]);
+    await show([card("Ana"), bia]);
+    await send("Ana", created());
+    await show([card("Ana", { situation: "open", invitationId: "convite-1" }), bia]);
+    await show([card("Ana"), bia]);
+    await stuck("Bia", () => expect(person("Bia").textContent).not.toContain(KEEP));
+  });
+
+  it("no alto, o cartão de quem espera também sabe dos convites da turma embaixo", async () => {
+    const eva = card("Eva", { situation: "waiting", children: [child("Theo")] });
+    const { slug, back, actions } = shared;
+    await act(async () =>
+      root.render(
+        createElement(
+          PortalLinksProvider,
+          { tab: "turma", open: [] } as unknown as Parameters<typeof PortalLinksProvider>[0],
+          createElement(PortalWaiting, { cards: [{ ...eva, back }], slug, actions }),
+          createElement(PortalInvites, { cards: [card("Ana")], nobodyText: "", ...shared }),
+        ),
+      ),
+    );
+    await send("Ana", created());
+    await stuck("Eva", () => expect(person("Eva").textContent).toContain(KEEP));
   });
 });
 
