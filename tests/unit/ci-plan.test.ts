@@ -61,6 +61,8 @@ describe("que arquivo interessa a cada trabalho", () => {
     // Moram em docs/ e brand/, e um teste lê.
     ["docs/SECURITY_ADVISOR.md", ["database"]],
     ["docs/test-data/alunos-ficticios.csv", ["app"]],
+    ["docs/CLOUD_RUNBOOK.md", ["app"]],
+    ["docs/sprints/sprint-10/PR_MAIN.md", ["app"]],
     ["docs/design/temas/check.mjs", ["app"]],
     ["docs/sprints/sprint-06/check-pdf.mjs", ["app", "browser"]],
     ["brand/logo/beltflow-favicon.svg", ["app"]],

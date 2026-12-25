@@ -22,6 +22,9 @@ const AFFECTS = {
     // O lint e os tipos leem estes no repositório inteiro, também em docs/ e brand/.
     /\.[cm]?[jt]sx?$/.test(path) ||
     /^docs\/test-data\//.test(path) ||
+    // Um teste confere onde o roteiro da subida guarda a chave de produção.
+    path === "docs/CLOUD_RUNBOOK.md" ||
+    path === "docs/sprints/sprint-10/PR_MAIN.md" ||
     /^brand\/(?:logo|fonts|exports\/png)\//.test(path),
   database: (path) =>
     /^(?:supabase|scripts)\//.test(path) ||
