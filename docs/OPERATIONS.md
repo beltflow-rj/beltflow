@@ -57,6 +57,7 @@ Situação em 22/12/2026: tudo roda no **Supabase local**. A preparação da nuv
   - **local:** procure o código na saída do `next start`/`next dev`;
   - **nuvem (10b):** na Vercel, em Logs do projeto, filtre pelo código.
 - A mensagem do "Fale com a BeltFlow" já traz a página de onde veio (`page_path`).
+- **A pessoa leu "Não foi possível concluir a ação":** é uma falha do banco sem mensagem nossa. Na Vercel, em Logs, filtre por `[db]`, na hora em que aconteceu. A linha traz o código do Postgres e, se houver, o nome da restrição, nunca o que a pessoa digitou. No plano gratuito, os logs duram pouco: procure no mesmo dia.
 
 - **Formulário do site sem gravar:** quem preenche lê "Não foi possível enviar agora", e a academia não fica sabendo. Na Vercel, em Logs, filtre por `lead intake:`. A frase diz a causa, sem dado da pessoa:
   - `lead intake: no ip hmac secret`: falta o `LEAD_IP_HMAC_SECRET`, ou ele tem menos de 32 caracteres;

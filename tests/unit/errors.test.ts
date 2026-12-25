@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CERTIFICATE_GLYPH_ERROR, dbErrorKey, GENERIC_ERROR, translateDbError } from "@/lib/errors";
 
@@ -78,5 +78,37 @@ describe("CERTIFICATE_GLYPH_ERROR", () => {
     expect(CERTIFICATE_GLYPH_ERROR).toMatch(/PDF/);
     expect(CERTIFICATE_GLYPH_ERROR).toMatch(/Revise/);
     expect(CERTIFICATE_GLYPH_ERROR).not.toMatch(/glyph|glifo|font\b|Error/i);
+  });
+});
+
+describe("o que vai ao log quando o banco falha sem mensagem nossa", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  afterEach(() => log.mockClear());
+
+  it.each([
+    // O nome da restrição ajuda a achar a causa; o que a pessoa digitou fica fora.
+    [
+      {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "students_registration_key"',
+        details: "Key (email)=(ana@exemplo.com) already exists.",
+      },
+      "[db] 23505 students_registration_key",
+    ],
+    [{ code: "22P02", message: 'invalid input syntax for type uuid: "Ana Souza"' }, "[db] 22P02"],
+    [{ code: "P0001", message: "chave_sem_traducao" }, "[db] P0001 chave_sem_traducao"],
+    [{ code: "P0001", message: "A aluna Ana Souza não pode" }, "[db] P0001"],
+    [{ code: "PGRST116", message: "JSON object requested" }, "[db] PGRST116"],
+    [{ message: "TypeError: fetch failed" }, "[db] sem código"],
+    [{ code: "Ana Souza", message: "x" }, "[db] sem código"],
+  ])("%o", (error, line) => {
+    translateDbError(error);
+    expect(log.mock.calls).toEqual([[line]]);
+  });
+
+  it("a recusa com mensagem nossa não é falha: nada vai ao log", () => {
+    translateDbError({ code: "P0001", message: "student_archived" });
+    translateDbError(null);
+    expect(log).not.toHaveBeenCalled();
   });
 });
