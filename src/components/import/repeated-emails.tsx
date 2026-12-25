@@ -40,7 +40,21 @@ const Part = ({ children, ...props }: { children: ReactNode }) => (
   </div>
 );
 
+/** Quem fica com o e-mail também pode estar errado. A planilha não muda quem já tem ficha: esse se corrige na ficha. */
+function keptText(conflicts: ImportEmails["conflicts"]): string {
+  const registered = conflicts.filter(({ from }) => from === null).length;
+  const wrong = "Confira também quem fica: se o e-mail não for dessa pessoa,";
+  if (registered === conflicts.length)
+    return `${wrong} corrija na ficha dela, em Editar, e não na planilha.`;
+  const others =
+    registered > 0 ? " Quem já tem ficha se corrige na ficha, em Editar, e não na planilha." : "";
+  return `${wrong} apague o dela também.${others}`;
+}
+
 const ONE_PERSON = "No BeltFlow, cada e-mail é de uma pessoa só: deixe em branco quem não tem.";
+/** Sem o e-mail, quem já está cadastrado com o nome escrito de outro jeito entraria como mais um aluno. */
+const SAME_PERSON =
+  "Se for a mesma pessoa, escreva o nome como está na ficha: assim ela não entra outra vez.";
 
 /** O que fazer com o e-mail da equipe, e por quê: com ele, o banco não deixa essa pessoa confirmar a faixa do aluno. */
 const TEAM_EMAIL =
@@ -60,6 +74,7 @@ export function RepeatedEmailsNotice({
 }) {
   if (conflicts.length + shared.length + team.length === 0) return null;
   const oneOut = conflicts.flatMap(({ lost }) => lost).length === 1;
+  const samePerson = shared.some(({ registered }) => registered.length > 0) ? SAME_PERSON : null;
   const adults = shared.map((repeated) => {
     const places = sharedPlaces(repeated, lineOf);
     const students = repeated.rowNumbers.length + repeated.registered.length;
@@ -93,15 +108,15 @@ export function RepeatedEmailsNotice({
             />
             <p>
               Se for a mesma pessoa, pode importar. Se não for, corrija antes de importar: troque o
-              e-mail na planilha, ou apague e deixe só o telefone, e envie de novo. Confira também
-              quem fica: se o e-mail não for dessa pessoa, apague o dela também.
+              e-mail na planilha, ou apague e deixe só o telefone, e envie de novo.{" "}
+              {keptText(conflicts)}
             </p>
           </Part>
         ) : null}
         {adults.length === 1 ? (
           <p>
             <span className="font-bold">{adults[0]!.email}</span> {adults[0]!.where}. {ONE_PERSON}{" "}
-            Está {adults[0]!.places}
+            Está {adults[0]!.places} {samePerson}
           </p>
         ) : adults.length > 1 ? (
           <Part>
@@ -112,6 +127,7 @@ export function RepeatedEmailsNotice({
                 text: ` ${where}, ${places}`,
               }))}
             />
+            {samePerson ? <p>{samePerson}</p> : null}
           </Part>
         ) : null}
         {members.length === 1 ? (

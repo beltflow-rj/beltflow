@@ -1420,7 +1420,7 @@ function otherGuardianText(data: ImportPreviewData, imported: ImportCommitData):
     linked.length > FEW_TO_FIX
       ? "Se não forem as mesmas pessoas, o mais rápido é tocar em Desfazer a importação, logo abaixo, corrigir a planilha e enviar de novo. Para acertar só um ou outro"
       : "Se não for a mesma pessoa";
-  return `${one ? "1 aluno ficou" : `${n(linked.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesSentence(imported.rows, linked)} ${what}, na ficha ${one ? "do aluno" : "de cada aluno"} abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
+  return `${one ? "1 aluno ficou" : `${n(linked.length)} alunos ficaram`} com um responsável de outro nome, porque o e-mail era o mesmo: ${namesSentence(imported.rows, linked)} ${what}, na ficha ${one ? "do aluno" : "de cada aluno"} abra Cadastrar novo responsável, ponha o certo, com outro e-mail ou só o telefone, e marque “É responsável legal pelo aluno”: só então o outro ganha o botão Desvincular. No irmão, use “Vincular responsável já cadastrado”. Não troque o nome em Editar: ele vale para todos os alunos desse responsável.`;
 }
 
 /**
