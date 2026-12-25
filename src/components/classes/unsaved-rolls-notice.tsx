@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { leaveQuestion, leavingTo, OFFLINE_LEAVE_QUESTION } from "@/components/classes/leave-guard";
-import { rollTouches } from "@/components/classes/roll-refresh";
+import { markSpots, rollTouches } from "@/components/classes/roll-refresh";
 import {
   type LeftRoll,
   leftRollsOf,
@@ -23,22 +23,18 @@ import {
 } from "@/components/classes/roll-store";
 import { TimeRange } from "@/components/classes/time-range";
 import { Button } from "@/components/ui/button";
-
-const notOnScreen = () => false;
+import { attendancePath } from "@/lib/classes/paths";
 
 /**
- * Com uma chamada na tela, este aviso fica em cima da lista dela, e a empurra quando muda de tamanho: a de
- * outra chamada caiu, ou foi salva. Aí ele só muda com a lista parada, como os avisos da própria chamada
- * (RollCall). Fora dela, muda na hora.
+ * Com uma chamada na tela (`page`: o endereço dela), este aviso fica em cima da lista, e a empurra quando muda
+ * de tamanho: a de outra chamada caiu, ou foi salva. Aí ele só muda com a lista parada, como os avisos da
+ * própria chamada (RollCall). Vale também ao recarregar: a lista já está à vista quando o JavaScript chega e
+ * acha as marcações guardadas. Fora da chamada (`page` null), ou ao trocar de página, muda na hora.
  */
-function useSettledRolls(rolls: readonly LeftRoll[]): readonly LeftRoll[] {
-  const onScreen = useSyncExternalStore(rollStore.subscribe, rollStore.onScreen, notOnScreen);
-  const [settled, setSettled] = useState({ rolls, onScreen });
-  // A chamada entrou ou saiu da tela agora: nada a segurar.
-  if (settled.onScreen !== onScreen || (!onScreen && settled.rolls !== rolls)) {
-    setSettled({ rolls, onScreen });
-  }
-  const waits = onScreen && settled.rolls !== rolls;
+function useSettledRolls(rolls: readonly LeftRoll[], page: string | null): readonly LeftRoll[] {
+  const [settled, setSettled] = useState({ rolls, page });
+  if (settled.page !== page || (!page && settled.rolls !== rolls)) setSettled({ rolls, page });
+  const waits = page !== null && settled.rolls !== rolls;
   useEffect(() => {
     if (!waits) return;
     const arrived = performance.now();
@@ -49,12 +45,12 @@ function useSettledRolls(rolls: readonly LeftRoll[]): readonly LeftRoll[] {
         timer = setTimeout(settle, wait);
         return;
       }
-      rollTouches.jump();
-      setSettled({ rolls, onScreen: true });
+      rollTouches.jump(markSpots());
+      setSettled({ rolls, page });
     };
     settle();
     return () => clearTimeout(timer);
-  }, [waits, rolls]);
+  }, [waits, rolls, page]);
   return settled.rolls;
 }
 
@@ -75,6 +71,7 @@ export function UnsavedRollsNotice({ slug, userId }: { slug: string; userId: str
   const pathname = usePathname();
   const rolls = useSettledRolls(
     useMemo(() => leftRollsOf(left, { slug, userId, pathname }), [left, slug, userId, pathname]),
+    pathname.startsWith(`${attendancePath(slug)}/`) ? pathname : null,
   );
 
   useEffect(() => {

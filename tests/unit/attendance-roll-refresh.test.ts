@@ -337,14 +337,23 @@ describe("listTouches: a pausa conta do fim do toque", () => {
     expect(touches.settlesIn(arrived)).toBeLessThanOrEqual(0);
   });
 
-  it("as linhas andaram sozinhas: por um instante, o toque ainda é o que já vinha a caminho", async () => {
+  it("as linhas andaram sozinhas: por um instante, o toque que vinha para outro lugar não conta; o do próprio botão, sim", async () => {
     const touches = listTouches();
-    expect(touches.justJumped()).toBe(false);
-    touches.jump();
+    const [ana, bia, aline] = [{}, {}, {}] as Element[];
+    const spot = (top: number) => ({ left: 0, right: 100, top, bottom: top + 56 });
+    // A Bia desceu, e a Ana ficou onde estava. A linha da Aline entrou agora.
+    const before = new Map([
+      [ana!, spot(100)],
+      [bia!, spot(245)],
+    ]);
+    expect(touches.strays(bia!, 50, 400)).toBe(false);
+    touches.jump(before);
     await vi.advanceTimersByTimeAsync(ROLL_JUMP_MS - 1);
-    expect(touches.justJumped()).toBe(true);
+    expect(touches.strays(bia!, 50, 400)).toBe(true);
+    expect(touches.strays(aline!, 50, 260)).toBe(true);
+    expect(touches.strays(ana!, 50, 130)).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect(touches.justJumped()).toBe(false);
+    expect(touches.strays(bia!, 50, 400)).toBe(false);
   });
 
   it("sabe se a pessoa voltou à lista depois de um instante; a rolagem que a própria tela provoca não conta", async () => {
@@ -376,11 +385,11 @@ describe("listTouches: a pausa conta do fim do toque", () => {
   it("outra chamada na tela começa parada, também com o dedo que a de antes não viu subir", () => {
     const touches = listTouches();
     touches.hold(1);
-    touches.jump();
+    touches.jump(new Map());
     expect(touches.calmIn()).toBe(ROLL_CALM_MS);
     touches.reset();
     expect(touches.calmIn()).toBeLessThanOrEqual(0);
-    expect(touches.justJumped()).toBe(false);
+    expect(touches.strays({} as Element, 0, 0)).toBe(false);
     expect(touches.since(Number.NEGATIVE_INFINITY)).toBe(false);
   });
 

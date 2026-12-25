@@ -156,7 +156,7 @@ export function LostMarks({
           </li>
         ))}
       </ul>
-      <Button type="button" variant="outline" className="h-11 px-4" onClick={onDismiss}>
+      <Button type="button" variant="outline" className="h-11 px-4" data-marks onClick={onDismiss}>
         Entendi
       </Button>
     </div>

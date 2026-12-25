@@ -39,6 +39,8 @@ import { rollHighlight } from "@/components/classes/roll-highlight";
 import {
   fetchRollSnapshot,
   MARK_ALL_WAIT_MS,
+  MARK_BUTTONS,
+  markSpots,
   readWhenIdle,
   readWithin,
   RETRY_ATTEMPTS,
@@ -116,9 +118,6 @@ const SAVED_VISIBLE_MS = 2500;
 const ANNOUNCE_DELAY_MS = 1000;
 /** Quanto a pergunta de uma linha precisa estar na tela para o toque seguinte ser a resposta dela. */
 const QUESTION_READ_MS = 1000;
-
-/** Os botões que gravam na hora: as marcações, "Remover avulso", "Incluir" e "Marcar todos presentes". */
-const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
 
 /** A linha pergunta desde `since` (performance.now): o toque de agora já vinha a caminho, ou responde? */
 function answersQuestion(since: number | undefined): boolean {
@@ -268,19 +267,20 @@ export function RollCall({
     (event: RollEvent) => rollStore.dispatch(sessionId, event),
     [sessionId],
   );
-  /** Muda a chamada sem ninguém ter tocado nela. Se as linhas andam, o toque seguinte pode ser de antes disso. */
-  const move = useCallback(
-    (event: RollEvent) => {
-      const layout = () => {
-        const roll = rollStore.getState(sessionId);
-        return roll && rowsLayout(roll);
-      };
+  /**
+   * Muda a chamada sem ninguém ter tocado nela. Se as linhas andam, o toque seguinte pode ser de antes disso:
+   * fica guardado onde cada botão estava (a tela só muda depois daqui).
+   */
+  const moving = useCallback(
+    (change: () => void) => {
+      const layout = () => rowsLayout(rollStore.getState(sessionId) ?? initial);
       const before = layout();
-      dispatch(event);
-      if (layout() !== before) touches.jump();
+      change();
+      if (layout() !== before) touches.jump(markSpots());
     },
-    [sessionId, dispatch],
+    [sessionId, initial],
   );
+  const move = useCallback((event: RollEvent) => moving(() => dispatch(event)), [moving, dispatch]);
   const changed = useRef(false);
   /** Quantos envios esta tela já pôs na fila: a leitura do banco cruzada com um deles não vale. */
   const sends = useRef(0);
@@ -304,34 +304,38 @@ export function RollCall({
   useLayoutEffect(() => {
     const atOpen = opening.current;
     touches.reset();
-    rollStore.open(sessionId, {
-      label: {
-        userId,
-        slug,
-        href: rollPath(slug, sessionId),
-        title: atOpen.title,
-        startTime: atOpen.startTime,
-        endTime: atOpen.endTime,
-      },
-      initial,
-      groups: atOpen.groups,
-      ...atOpen.page,
-      send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
-      tabClock: async (tabId) => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), ROLL_REFRESH_TIMEOUT_MS);
-        try {
-          const { signal } = controller;
-          const read = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
-          if (typeof read === "string" || !read.clock) return null;
-          return Math.max(0, ...Object.values(read.clock));
-        } finally {
-          clearTimeout(timer);
-        }
-      },
-    });
+    const tabClock = async (tabId: string) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ROLL_REFRESH_TIMEOUT_MS);
+      try {
+        const { signal } = controller;
+        const read = await fetchRollSnapshot(slug, sessionId, userId, signal, tabId);
+        if (typeof read === "string" || !read.clock) return null;
+        return Math.max(0, ...Object.values(read.clock));
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    // Ao recarregar, a lista já estava à vista, e o que a aba guardou pode empurrá-la.
+    moving(() =>
+      rollStore.open(sessionId, {
+        label: {
+          userId,
+          slug,
+          href: rollPath(slug, sessionId),
+          title: atOpen.title,
+          startTime: atOpen.startTime,
+          endTime: atOpen.endTime,
+        },
+        initial,
+        groups: atOpen.groups,
+        ...atOpen.page,
+        send: (entries, signal) => postMarks(slug, sessionId, userId, entries, signal),
+        tabClock,
+      }),
+    );
     return () => rollStore.close(sessionId);
-  }, [userId, slug, sessionId, initial]);
+  }, [userId, slug, sessionId, initial, moving]);
 
   // Retrato novo do banco (fechar, cancelar, outro aparelho, revalidação): a chamada se reconstrói
   // com ele, antes de a tela ser pintada. Se a lista de alunos é outra, ela espera a da tela parar (`hold`).
@@ -848,9 +852,10 @@ export function RollCall({
   const holdTouch = (event: TouchEvent) => touches.hold(event.touches.length, isWaiting(event));
   /** O toque que já vinha a caminho quando as linhas andaram cairia noutro aluno: ele não conta. */
   const dropStrayTap = (event: MouseEvent) => {
+    const button = event.target instanceof Element && event.target.closest(MARK_BUTTONS);
     // detail 0: teclado e leitor de tela, que não erram de linha.
-    if (event.detail === 0 || !touches.justJumped() || !(event.target instanceof Element)) return;
-    if (!event.target.closest(MARK_BUTTONS)) return;
+    if (!button || event.detail === 0) return;
+    if (!touches.strays(button, event.clientX, event.clientY)) return;
     event.preventDefault();
     event.stopPropagation();
   };

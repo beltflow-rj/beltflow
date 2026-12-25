@@ -34,6 +34,19 @@ const FINGER_MAX_MS = 30_000;
 export const ROLL_JUMP_MS = 600;
 
 /**
+ * Os botões que um toque perdido estragaria. Os que gravam na hora: as marcações, "Remover avulso", "Incluir" e
+ * "Marcar todos presentes". E "Entendi", que tira da tela a marcação que não entrou.
+ */
+export const MARK_BUTTONS = 'button[id^="roll-"], [data-marks]';
+/** Um lugar na tela (DOMRect). */
+type Spot = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+/** Onde está agora cada um desses botões. */
+export function markSpots(): Map<Element, Spot> {
+  const buttons = [...document.querySelectorAll(MARK_BUTTONS)];
+  return new Map(buttons.map((button) => [button, button.getBoundingClientRect()]));
+}
+
+/**
  * Os toques na lista: o dedo, o mouse e o teclado. `waiting`: o toque é no botão que já está lendo o banco.
  * É de quem espera a resposta com pressa, e não de quem voltou a marcar.
  */
@@ -42,6 +55,7 @@ export function listTouches() {
   /** O último toque, ou a página rolando: o embalo continua depois de o dedo subir. */
   let moved = Number.NEGATIVE_INFINITY;
   let jumped = Number.NEGATIVE_INFINITY;
+  let spots: ReadonlyMap<Element, Spot> = new Map();
   let fingers = 0;
   function note(waiting = false) {
     moved = performance.now();
@@ -56,6 +70,7 @@ export function listTouches() {
     /** Outra chamada entrou na tela: o dedo que a de antes não viu subir não conta nela. */
     reset() {
       touched = moved = jumped = Number.NEGATIVE_INFINITY;
+      spots = new Map();
       fingers = 0;
     },
     /** Um dedo encostou ou subiu: quantos ficaram na tela. */
@@ -77,12 +92,23 @@ export function listTouches() {
      * desbloquear o celular.
      */
     settlesIn: (arrived: number) => Math.max(calmIn(), arrived + ROLL_CALM_MS - performance.now()),
-    /** As linhas andaram agora sem ninguém ter tocado: um aviso abriu ou saiu, um aluno entrou na lista. */
-    jump() {
+    /**
+     * As linhas vão andar agora sem ninguém ter tocado: um aviso abre ou sai, um aluno entra na lista.
+     * `before`: onde está, até este instante, cada botão que um toque perdido estragaria (markSpots).
+     */
+    jump(before: ReadonlyMap<Element, Spot>) {
       jumped = performance.now();
+      spots = before;
     },
-    /** O toque de agora pode ser o que já vinha a caminho quando elas andaram? */
-    justJumped: () => performance.now() - jumped < ROLL_JUMP_MS,
+    /**
+     * O toque neste ponto já vinha a caminho de outra coisa quando elas andaram? Não, se o ponto já era deste
+     * botão: o toque é dele mesmo.
+     */
+    strays(button: Element, x: number, y: number): boolean {
+      if (performance.now() - jumped >= ROLL_JUMP_MS) return false;
+      const spot = spots.get(button);
+      return !spot || x < spot.left || x > spot.right || y < spot.top || y > spot.bottom;
+    },
     /** Espera a lista parar. */
     async calm() {
       for (let wait = calmIn(); wait > 0; wait = calmIn()) {
