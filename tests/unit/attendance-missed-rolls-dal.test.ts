@@ -17,7 +17,8 @@ const LONG_AGO = "2026-06-01T12:00:00+00:00";
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
-  failing: null as string | null,
+  /** Quais leituras falham: "tabela: colunas". */
+  fails: (() => false) as (read: string) => boolean,
   reads: [] as string[],
   timezone: "America/Sao_Paulo",
 }));
@@ -32,16 +33,20 @@ function query(table: string) {
   db.reads.push(table);
   let rows: Row[] = [...(db.tables[table] ?? [])];
   let total: number | null = null;
+  let columns = "";
   const keep = (test: (row: Row) => boolean) => {
     rows = rows.filter(test);
     return chain;
   };
   const answer = () =>
-    db.failing === table
+    db.fails(`${table}: ${columns}`)
       ? { data: null, error: { message: "tempo esgotado" } }
       : { data: rows, error: null, count: total ?? rows.length };
   const chain: Record<string, unknown> = {
-    select: () => chain,
+    select: (list: string) => {
+      columns = list;
+      return chain;
+    },
     eq: (column: string, value: unknown) => keep((row) => at(row, column) === value),
     neq: (column: string, value: unknown) => keep((row) => at(row, column) !== value),
     is: (column: string, value: unknown) => keep((row) => at(row, column) === value),
@@ -65,7 +70,10 @@ function query(table: string) {
       rows = rows.slice(from, to + 1);
       return chain;
     },
-    maybeSingle: async () => ({ ...answer(), data: rows[0] ?? null }),
+    maybeSingle: async () => {
+      const result = answer();
+      return { ...result, data: result.error ? null : (rows[0] ?? null) };
+    },
     then: (done: (value: unknown) => void) => done(answer()),
   };
   return chain;
@@ -128,7 +136,7 @@ const days = async (over?: Parameters<typeof missed>[0]) =>
   (await missed(over)).map((item) => item.sessionDate);
 
 beforeEach(() => {
-  db.failing = null;
+  db.fails = () => false;
   db.reads = [];
   db.timezone = "America/Sao_Paulo";
   db.tables = {
@@ -169,11 +177,15 @@ describe("o que entra", () => {
 
   it("no mesmo dia, a mais tarde primeiro; no mesmo horário, pelo nome da turma", async () => {
     db.tables.class_schedules = [
-      schedule("cedo", 3, { starts_at: "07:00:00" }),
-      schedule("infantil", 3),
-      schedule("adulto", 3, { class_id: ADULTS }),
+      schedule("1", 3, { starts_at: "07:00:00" }),
+      schedule("2", 3),
+      schedule("3", 3, { class_id: ADULTS }),
     ];
-    expect((await missed()).map((item) => item.scheduleId)).toEqual(["adulto", "infantil", "cedo"]);
+    expect((await missed()).map((item) => `${item.startTime} ${item.className}`)).toEqual([
+      "19:00 Adulto",
+      "19:00 Infantil",
+      "07:00 Infantil",
+    ]);
   });
 
   it("some quando alguém abre, fecha ou cancela a aula do horário", async () => {
@@ -306,11 +318,21 @@ describe("a leitura", () => {
     expect(db.reads.toSorted()).toEqual(["class_schedules", "class_sessions", "class_sessions"]);
   });
 
-  it("falha de qualquer uma sobe, para a tela dizer que não carregou", async () => {
-    for (const table of ["class_sessions", "class_schedules"]) {
-      db.failing = table;
-      await expect(missed(), table).rejects.toThrow("Falha ao carregar as aulas sem chamada.");
+  it("falha de qualquer uma sobe, para a tela dizer que não carregou, e nunca que não há nenhuma", async () => {
+    const failure = "Falha ao carregar as aulas sem chamada.";
+    // A última é só a data da primeira chamada: sem ela, a lista sairia vazia.
+    for (const read of ["class_sessions: id", "class_schedules: ", "class_sessions: created_at"]) {
+      db.fails = (current) => current.startsWith(read);
+      await expect(missed(), read).rejects.toThrow(failure);
     }
+    // Se só a primeira consulta dela falhasse, a conta começaria em outubro, em dias que nem foram lidos.
+    let once = true;
+    db.fails = (read) => {
+      const fail = once && read === "class_sessions: created_at";
+      if (fail) once = false;
+      return fail;
+    };
+    await expect(missed()).rejects.toThrow(failure);
   });
 
   it("recusa data e período que não valem", async () => {
@@ -360,8 +382,10 @@ describe("getScheduledSlot: o horário e a aula que já existe nele", () => {
     expect(await getScheduledSlot(ACADEMY, { ...slot, classId: ADULTS })).toBeNull();
   });
 
-  it("falha da leitura sobe", async () => {
-    db.failing = "class_sessions";
-    await expect(getScheduledSlot(ACADEMY, slot)).rejects.toThrow();
+  it("falha de qualquer leitura sobe: sem ela, pareceria que ninguém abriu", async () => {
+    for (const table of ["class_sessions", "class_schedules"]) {
+      db.fails = (read) => read.startsWith(table);
+      await expect(getScheduledSlot(ACADEMY, slot), table).rejects.toThrow();
+    }
   });
 });

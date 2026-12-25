@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   readOnly: false,
   fullName: "Rafael Dono",
   role: "owner",
+  open: [{}, {}],
   missed: vi.fn(),
 }));
 
@@ -28,7 +29,7 @@ vi.mock("@/lib/data/actions", () => ({
 }));
 vi.mock("@/lib/data/attendance", () => ({
   listDaySlots: async () => ({ slots: [] }),
-  listOpenSessionsBefore: async () => [{}, {}],
+  listOpenSessionsBefore: async () => mocks.open,
   listMissedRolls: mocks.missed,
 }));
 vi.mock("@/lib/data/leads", () => ({
@@ -74,6 +75,7 @@ beforeEach(() => {
   mocks.readOnly = false;
   mocks.fullName = "Rafael Dono";
   mocks.role = "owner";
+  mocks.open = [{}, {}];
   mocks.missed.mockReset();
   mocks.missed.mockResolvedValue([]);
 });
@@ -122,6 +124,8 @@ describe("aulas sem chamada, na Agenda de hoje", () => {
   it("academia somente leitura: não aparece, nem com a leitura falhando", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.readOnly = true;
+    // Sem nenhuma chamada aberta de outro dia: só a lista de aulas sem chamada faz a pergunta.
+    mocks.open = [];
     mocks.missed.mockResolvedValue([{}]);
     expect(await render()).not.toMatch(/sem chamada/);
     mocks.missed.mockRejectedValue(new Error("Falha ao carregar as aulas sem chamada."));
